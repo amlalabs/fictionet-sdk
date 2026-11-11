@@ -422,11 +422,7 @@ fn expectation(name: &str, source: &str) -> Result<Expectation> {
         return Ok(Expectation::Violation(property.clone()));
     }
     if name.contains("_without_") {
-        let names = properties
-            .into_iter()
-            .filter(|p| p.name != "TypeOK")
-            .collect::<Vec<_>>();
-        return match names.as_slice() {
+        return match properties.as_slice() {
             [property] => Ok(Expectation::Violation(property.clone())),
             _ => {
                 Err("an ambiguous control needs a first line naming its expected violation".into())
@@ -592,9 +588,14 @@ mod tests {
             Expectation::Violation(_)
         ));
         assert!(matches!(
-            expectation("Queue_without_wake", "INVARIANT TypeOK\nPROPERTY Progress").unwrap(),
+            expectation(
+                "Queue_without_wake",
+                "\\* expect violation: Progress\nINVARIANT TypeOK\nPROPERTY Progress"
+            )
+            .unwrap(),
             Expectation::Violation(_)
         ));
+        assert!(expectation("Queue_without_wake", "INVARIANT TypeOK\nPROPERTY Progress").is_err());
         assert!(expectation("Queue_without_order", "INVARIANTS Paid Ordered").is_err());
     }
 
