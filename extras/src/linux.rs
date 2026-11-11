@@ -48,16 +48,19 @@ where
     use fictionet::stdlib::world::net::AnswerFor;
     let mut port = server.into();
     let inner = port.answer.take();
-    let shareable = inner.as_ref().is_none_or(|answer| answer.shareable);
+    let shareable = inner.as_ref().is_none_or(AnswerFor::shareable);
     let timestamp = Arc::new(timestamp);
-    let mut answer = AnswerFor::new(move || {
+    let make = move || -> Box<dyn tcp::Answer> {
         Box::new(Ipv4Answers {
             inner: inner.as_ref().map(AnswerFor::make),
             timestamp: timestamp.clone(),
         })
+    };
+    port.answer = Some(if shareable {
+        AnswerFor::shared(make)
+    } else {
+        AnswerFor::exclusive(make)
     });
-    answer.shareable = shareable;
-    port.answer = Some(answer);
     port
 }
 

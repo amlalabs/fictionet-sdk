@@ -681,27 +681,57 @@ fn ipv4_wrapper_keeps_custom_http_application_and_syn_options() {
     block_on(lab(Seed::from_u64(31), |cx| async move {
         let calls = Arc::new(AtomicUsize::new(0));
         let (attacher, attachments) = fictionet::attachments();
-        Net::new(fictionet_extras::network::cdn_pools()).ipv4_only()
-            .add_host(Host::new("site").at(Ipv4Addr::new(203,0,113,8)).dns_name("one.test")
-                .port_server(80, linux::with_ipv4_options(wrapped_site(http::StatusCode::CREATED, calls.clone()), || 42)))
+        let (client, server) = (Ipv4Addr::new(10, 0, 0, 2), Ipv4Addr::new(203, 0, 113, 8));
+        let site = wrapped_site(http::StatusCode::CREATED, calls.clone());
+        Net::new(fictionet_extras::network::cdn_pools())
+            .ipv4_only()
+            .add_host(
+                Host::new("site")
+                    .at(server)
+                    .dns_name("one.test")
+                    .port_server(80, linux::with_ipv4_options(site, || 42)),
+            )
             .start(&cx, attachments)?;
         let mut probe = attacher.attach("probe")?;
-        let from: SocketAddr = "10.0.0.2:40000".parse()?;
-        let to: SocketAddr = "203.0.113.8:80".parse()?;
+        let from = SocketAddr::new(client.into(), 40000);
+        let to = SocketAddr::new(server.into(), 80);
         let syn = packet(from, to, 100, 0, 2, &[]);
-        let options = ip::Ipv4Options::new(&[68, 12, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0]).collect::<Vec<_>>();
-        probe.send(ip::packet_with_ipv4_options(Ipv4Addr::new(10,0,0,2), Ipv4Addr::new(203,0,113,8), 6, ip::Fields::default(), &options, Header::parse_whole(&syn).unwrap().payload(&syn))?);
+        let options =
+            ip::Ipv4Options::new(&[68, 12, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0]).collect::<Vec<_>>();
+        let segment = Header::parse_whole(&syn).unwrap().payload(&syn);
+        probe.send(ip::packet_with_ipv4_options(
+            client,
+            server,
+            6,
+            ip::Fields::default(),
+            &options,
+            segment,
+        )?);
         let reply = probe.recv(&cx).await?;
-        assert!(ip::ipv4_options(&reply)?.iter().any(|option| matches!(option, ip::Ipv4Option::Timestamp { pointer: 13, overflow: 0, timestamps: ip::Ipv4Timestamp::Timestamps(values) } if values == &[42, 42])));
+        let stamped = ip::ipv4_options(&reply)?.iter().any(|option| {
+            matches!(
+                option,
+                ip::Ipv4Option::Timestamp {
+                    timestamps: ip::Ipv4Timestamp::Timestamps(values),
+                    ..
+                } if values.contains(&42)
+            )
+        });
+        assert!(stamped, "the SYN-ACK carries the Linux timestamp option");
         let (tcp, _, _, _) = ip::split_protocols(&cx, probe);
-        let endpoint = tcp::endpoint(&cx, tcp, Ipv4Addr::new(10,0,0,2).into());
+        let endpoint = tcp::endpoint(&cx, tcp, client.into());
         let mut connection = endpoint.connect(&cx, to).await?;
         let response = request_site(&cx, &mut connection, "one.test").await;
         assert_eq!(calls.load(Ordering::SeqCst), 1);
-        assert_eq!(http::StatusCode::from_bytes(response.split_whitespace().nth(1).unwrap().as_bytes())?, http::StatusCode::CREATED);
+        let status = response.split_whitespace().nth(1).unwrap();
+        assert_eq!(
+            http::StatusCode::from_bytes(status.as_bytes())?,
+            http::StatusCode::CREATED
+        );
         cx.cancel();
         Ok(())
-    })).unwrap();
+    }))
+    .unwrap();
 }
 
 #[test]

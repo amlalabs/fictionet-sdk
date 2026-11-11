@@ -121,18 +121,33 @@ pub trait Application: Send + Sync + 'static {
 #[derive(Clone)]
 pub struct AnswerFor {
     make: Arc<dyn Fn() -> Box<dyn tcp::Answer> + Send + Sync>,
-    /// Whether the first listener's policy may serve other hosts too.
-    /// Policies tied to one application's connection state leave this false.
-    pub shareable: bool,
+    shareable: bool,
 }
 
 impl AnswerFor {
-    /// A handshake policy exclusive to this port's application.
-    pub fn new(make: impl Fn() -> Box<dyn tcp::Answer> + Send + Sync + 'static) -> Self {
+    /// A handshake policy tied to this port's application, such as one
+    /// that keeps per-connection state. A port with one is never shared
+    /// with another host.
+    pub fn exclusive(make: impl Fn() -> Box<dyn tcp::Answer> + Send + Sync + 'static) -> Self {
         Self {
             make: Arc::new(make),
             shareable: false,
         }
+    }
+
+    /// A handshake policy of the machine rather than of one application,
+    /// such as an operating system's SYN options. When it is the first
+    /// on a port, it answers for every host that shares the port.
+    pub fn shared(make: impl Fn() -> Box<dyn tcp::Answer> + Send + Sync + 'static) -> Self {
+        Self {
+            make: Arc::new(make),
+            shareable: true,
+        }
+    }
+
+    /// Whether the policy may answer for other hosts on its port.
+    pub fn shareable(&self) -> bool {
+        self.shareable
     }
 
     /// Constructs the policy for a newly opened socket.
@@ -1963,11 +1978,11 @@ impl Machine {
                 && (front
                     .answer
                     .as_ref()
-                    .is_some_and(|answer| !answer.shareable)
+                    .is_some_and(|answer| !answer.shareable())
                     || accept
                         .answer
                         .as_ref()
-                        .is_some_and(|answer| !answer.shareable))
+                        .is_some_and(|answer| !answer.shareable()))
             {
                 return Err(format!(
                     "TCP port {number} at {addr} answers handshakes for one server, and cannot be shared"
@@ -3164,7 +3179,7 @@ mod tests {
         impl From<Answering> for Port {
             fn from(answering: Answering) -> Self {
                 let mut port = Port::new(answering);
-                port.answer = Some(AnswerFor::new(|| {
+                port.answer = Some(AnswerFor::exclusive(|| {
                     Box::new(|_: &tcp::Syn<'_>| tcp::SynAnswer::Accept(Vec::new()))
                 }));
                 port

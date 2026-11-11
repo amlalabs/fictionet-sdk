@@ -1482,7 +1482,7 @@ mod tests {
     impl From<Answers> for Port {
         fn from(answers: Answers) -> Self {
             let mut port = Port::new(answers);
-            port.answer = Some(AnswerFor::new(|| Answers::answer().unwrap()));
+            port.answer = Some(AnswerFor::exclusive(|| Answers::answer().unwrap()));
             port
         }
     }
