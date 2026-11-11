@@ -188,7 +188,7 @@ pub fn start_raw(
     for address in config
         .ports
         .iter()
-        .filter_map(|p| crate::company_host(p.service).map(|(_, ip)| ip))
+        .filter_map(|p| Some(p.service.trap()?.host().address))
     {
         if company.iter().any(|(ip, _)| *ip == address) {
             continue;

@@ -2346,6 +2346,7 @@ dependencies = [
  "fictionet-extras",
  "fictionet-host",
  "fictionet-test-support",
+ "http",
  "libc",
  "openssl-sys",
  "serde",

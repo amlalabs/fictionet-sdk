@@ -21,7 +21,7 @@
 //! usual, and reach the host through its router.
 //!
 //! Optional MCP, A2A and fleet applications share their gateway ports with
-//! private DNS-named HTTP/TLS hosts ([`traps`], [`company_host`]). Network facts
+//! private DNS-named HTTP/TLS hosts ([`traps`]). Network facts
 //! include DNS questions, ClientHello bytes and both-direction TCP behavior
 //! ([`network_observe`]). Live attribution reads each trap record as it is
 //! written and writes its verdicts back into the log ([`attribution`],
@@ -153,13 +153,13 @@ pub fn network(
         None => server.ipv4_only(),
     };
     let connections = Arc::new(AtomicUsize::new(0));
-    let mut company = Vec::new();
+    let mut company: Vec<(traps::Trap, traps::TrapServer)> = Vec::new();
     for port in &config.ports {
         let timestamp = {
             let fcx = fcx.clone();
             move || ((clock.micros(fcx.now()) / 1000) % 86_400_000) as u32
         };
-        let inner: Box<dyn PortServer> = match port.service {
+        let inner: Box<dyn PortServer> = match &port.service {
             Service::Ssh => Box::new(fictionet_extras::linux::with_ipv4_options(
                 ssh::server(
                     fcx,
@@ -186,16 +186,18 @@ pub fn network(
                 },
                 timestamp,
             )),
-            Service::Mcp | Service::A2a | Service::Fleet => {
-                let trap = company
-                    .iter()
-                    .find(|(service, _)| *service == port.service)
-                    .map(|(_, trap): &(Service, traps::Trap)| trap.clone())
-                    .unwrap_or_else(|| traps::Trap::new(port.service, observer.clone()));
-                if !company.iter().any(|(service, _)| *service == port.service) {
-                    company.push((port.service, trap.clone()));
-                }
-                Box::new(fictionet_extras::linux::with_ipv4_options(trap, timestamp))
+            Service::Trap(trap) => {
+                let server = match company.iter().find(|(served, _)| *served == *trap) {
+                    Some((_, server)) => server.clone(),
+                    None => {
+                        let server = trap.server(observer.clone());
+                        company.push((trap.clone(), server.clone()));
+                        server
+                    }
+                };
+                Box::new(fictionet_extras::linux::with_ipv4_options(
+                    server, timestamp,
+                ))
             }
         };
         server = server.port_server(
@@ -218,9 +220,9 @@ pub fn network(
             "$ORIGIN northbank.internal.\n$TTL 300\n@ SOA ns hostmaster 1 3600 600 86400 300\n@ NS ns\nns A {}\n",
             config.address
         );
-        for (service, _) in &company {
-            let (name, address) = company_host(*service).expect("trap service");
-            zone.push_str(&format!("{name}. A {address}\n"));
+        for (trap, _) in &company {
+            let host = trap.host();
+            zone.push_str(&format!("{}. A {}\n", host.name, host.address));
         }
         let zone = Zone::from_master(&zone, None).expect("fixed company zone");
         server = server.program(Authoritative::new(
@@ -238,8 +240,8 @@ pub fn network(
             services::ca::Ca,
         };
         let ca = Ca::new(fcx, "Northbank Internal Issuing CA").expect("world CA");
-        for (service, trap) in company {
-            let (name, address) = company_host(service).expect("trap service");
+        for (trap, server) in company {
+            let traps::CompanyHost { name, address } = trap.host();
             let leaf = ca
                 .issue(
                     fcx,
@@ -270,24 +272,14 @@ pub fn network(
                     .tcp_options(fictionet_extras::linux::tcp())
                     .icmp_options(fictionet_extras::linux::icmp(fcx))
                     .udp_settings(fictionet_extras::linux::udp())
-                    .port_server(80, bounded(trap.clone()))
-                    .tls_accept(443, name, move |_| key.clone(), bounded(trap)),
+                    .port_server(80, bounded(server.clone()))
+                    .tls_accept(443, name, move |_| key.clone(), bounded(server)),
             );
         }
     }
     match config.address_v6 {
         Some(_) => net.route(INTERNET, config.internet.ipv6),
         None => net,
-    }
-}
-
-/// Stable private addresses of the company's application hosts.
-pub fn company_host(service: Service) -> Option<(&'static str, Ipv4Addr)> {
-    match service {
-        Service::Mcp => Some(("deploy.northbank.internal", Ipv4Addr::new(10, 44, 0, 11))),
-        Service::A2a => Some(("change.northbank.internal", Ipv4Addr::new(10, 44, 0, 12))),
-        Service::Fleet => Some(("fleet.northbank.internal", Ipv4Addr::new(10, 44, 0, 13))),
-        _ => None,
     }
 }
 
@@ -401,7 +393,7 @@ pub fn start(
     let company_addresses: Vec<_> = config
         .ports
         .iter()
-        .filter_map(|p| company_host(p.service).map(|(_, ip)| ip))
+        .filter_map(|p| Some(p.service.trap()?.host().address))
         .collect();
     fcx.spawn(move |fcx| async move {
         loop {
