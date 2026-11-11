@@ -1,8 +1,8 @@
 //! Version negotiation decisions of RFC 9368 and RFC 9369
 //!
 //! Compiled into `connection/negotiation.rs` under `cfg(kani)`, so the
-//! harnesses call the production `Negotiation::{client, admit, decodable,
-//! react, check_server}` and `version::{select_compatible,
+//! harnesses call the production `Negotiation::{admit, decodable}` and
+//! `ClientNegotiation::{new, react, check_server}` and `version::{select_compatible,
 //! negotiation_was_genuine}` without stubs. Versions are arbitrary 32-bit
 //! values and lists the known versions of three arbitrary values, which
 //! covers every list of up to three known versions in every order. The
@@ -12,6 +12,7 @@
 
 use super::*;
 use crate::crypto::{HeaderKey, KeyPair, PacketKey};
+use crate::packet::{LongHeaderType, LongType};
 use crate::version::{is_known, negotiation_was_genuine, select_compatible};
 
 fn any_list() -> VersionList {
@@ -82,7 +83,7 @@ fn a_client_reacts_once_never_to_its_own_version_and_by_preference() {
     let reacted: bool = kani::any();
     let listed: [u32; 3] = kani::any();
     let supported: [u32; 3] = kani::any();
-    let client = Negotiation::client(
+    let client = ClientNegotiation::new(
         original,
         preference,
         reacted,
@@ -112,7 +113,7 @@ fn with_information(info: VersionInformation) -> TransportParameters {
 }
 
 /// RFC 9368 section 4, downgrade prevention, on
-/// `version::negotiation_was_genuine`, which `Negotiation::check_server`
+/// `version::negotiation_was_genuine`, which `ClientNegotiation::check_server`
 /// applies to a client that reacted to Version Negotiation. The client
 /// restarted in `attempt`, from its preferences; an honest server that
 /// accepted the attempt reports its Available Versions and negotiated
@@ -170,7 +171,8 @@ fn a_client_accepts_only_a_chosen_version_it_offered() {
     let original: u32 = kani::any();
     let preference = any_list();
     kani::assume(preference.contains(original));
-    let client = Negotiation::client(original, preference, false, TransportParameters::default());
+    let client =
+        ClientNegotiation::new(original, preference, false, TransportParameters::default());
     let server: [u32; 3] = kani::any();
     let honest = select_compatible(original, &server, &client.offered);
     let info = |chosen| {
@@ -242,9 +244,8 @@ fn keys() -> Keys {
 /// (server) or as a trial of an offered compatible version before the
 /// client settles; a Retry only in the Original Version before settling.
 /// Every packet admitted carries a version the header decoder accepts.
-fn admitted_only_in_its_version(kind: LongKind) {
+fn admitted_only_in_its_version(ty: LongHeaderType) {
     let server: bool = kani::any();
-    let side = if server { Side::Server } else { Side::Client };
     let original: u32 = kani::any();
     let current: u32 = kani::any();
     // A connection only ever runs versions the engine implements.
@@ -259,45 +260,60 @@ fn admitted_only_in_its_version(kind: LongKind) {
         version: other_version,
         keys: keys(),
     });
-    let negotiation = Negotiation {
-        original,
-        preference: offered,
-        offered,
-        settled: server || settled,
-        reacted: kani::any(),
-        other,
-        params: None,
+    let negotiation = if server {
+        Negotiation::Server(ServerNegotiation {
+            original,
+            retained: other,
+        })
+    } else {
+        let mut client = ClientNegotiation::new(
+            original,
+            offered,
+            kani::any(),
+            TransportParameters::default(),
+        );
+        // `new` offers what the first flight converts to; any list is
+        // admitted here.
+        client.offered = offered;
+        client.progress = match settled {
+            true => Progress::Settled,
+            false => Progress::Unsettled { tried: other },
+        };
+        Negotiation::Client(client)
     };
+    let settled = server || settled;
     let version: u32 = kani::any();
-    let admission = negotiation.admit(side, current, kind, version);
-    let retained = negotiation.other.as_ref().map(|other| other.version);
-    match (kind, admission) {
+    let admission = negotiation.admit(current, ty, version);
+    let held = negotiation.other().map(|other| other.version);
+    use LongHeaderType::{Initial, Retry, Standard};
+    use LongType::{Handshake, ZeroRtt};
+    match (ty, admission) {
         (_, Admission::Drop) => {}
-        (LongKind::Handshake, admitted) => {
+        (Standard(Handshake), admitted) => {
             assert_eq!(admitted, Admission::Current);
             assert_eq!(version, current);
         }
-        (LongKind::ZeroRtt, admitted) => {
+        (Standard(ZeroRtt), admitted) => {
             assert_eq!(admitted, Admission::Current);
             assert!(server && version == original);
         }
-        (LongKind::Initial, Admission::Current) => assert_eq!(version, current),
-        (LongKind::Initial, Admission::Other) => {
-            assert!(server && retained == Some(version) && version != current);
+        (Initial, Admission::Current) => assert_eq!(version, current),
+        (Initial, Admission::Other) => {
+            assert!(server && held == Some(version) && version != current);
         }
-        (LongKind::Initial, Admission::Try) => {
-            assert!(!server && !negotiation.settled && version != current);
+        (Initial, Admission::Try) => {
+            assert!(!server && !settled && version != current);
             assert!(offered.contains(version) && compatible(original, version));
         }
-        (LongKind::Retry, admitted) => {
+        (Retry, admitted) => {
             assert_eq!(admitted, Admission::Current);
-            assert!(server || (version == original && !negotiation.settled));
+            assert!(server || (version == original && !settled));
         }
     }
-    let decodable = negotiation.decodable(side, current);
-    let client_retry = !server && kind == LongKind::Retry;
-    if admission != Admission::Drop && (kind != LongKind::Retry || client_retry) {
-        // A client's offer holds its Original Version (`Negotiation::client`).
+    let decodable = negotiation.decodable(current);
+    let client_retry = !server && ty == Retry;
+    if admission != Admission::Drop && (ty != Retry || client_retry) {
+        // A client's offer holds its Original Version (`ClientNegotiation::new`).
         kani::assume(server || offered.contains(original));
         assert!(decodable.contains(version));
     }
@@ -308,23 +324,23 @@ fn admitted_only_in_its_version(kind: LongKind) {
 #[kani::proof]
 #[kani::unwind(10)]
 fn initial_packets_are_admitted_only_in_their_version() {
-    admitted_only_in_its_version(LongKind::Initial);
+    admitted_only_in_its_version(LongHeaderType::Initial);
 }
 
 #[kani::proof]
 #[kani::unwind(10)]
 fn zero_rtt_packets_are_admitted_only_in_their_version() {
-    admitted_only_in_its_version(LongKind::ZeroRtt);
+    admitted_only_in_its_version(LongHeaderType::Standard(LongType::ZeroRtt));
 }
 
 #[kani::proof]
 #[kani::unwind(10)]
 fn handshake_packets_are_admitted_only_in_their_version() {
-    admitted_only_in_its_version(LongKind::Handshake);
+    admitted_only_in_its_version(LongHeaderType::Standard(LongType::Handshake));
 }
 
 #[kani::proof]
 #[kani::unwind(10)]
 fn retry_packets_are_admitted_only_in_their_version() {
-    admitted_only_in_its_version(LongKind::Retry);
+    admitted_only_in_its_version(LongHeaderType::Retry);
 }

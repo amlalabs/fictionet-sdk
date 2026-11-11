@@ -61,8 +61,8 @@ mod packet_crypto;
 use packet_crypto::{PrevCrypto, ZeroRttCrypto};
 
 mod negotiation;
-use negotiation::{Admission, LongKind, Reaction};
-pub(crate) use negotiation::{Negotiation, OtherInitial};
+use negotiation::{Admission, Reaction};
+pub(crate) use negotiation::{ClientNegotiation, Negotiation, OtherInitial};
 
 mod paths;
 pub use paths::RttEstimator;
@@ -2148,11 +2148,10 @@ impl Connection {
         crypto: &frame::Crypto,
         payload_len: usize,
     ) -> Result<(), TransportError> {
-        if self.side.is_client() && space == SpaceId::Initial && !self.negotiation.settled {
-            // RFC 9369 section 4.1: CRYPTO in the original version means the
-            // server kept it.
-            self.negotiation.settled = true;
-            self.negotiation.other = None;
+        if space == SpaceId::Initial {
+            // RFC 9369 section 4.1: a client takes CRYPTO data in its current
+            // version as the server keeping it.
+            self.negotiation.settle();
         }
         let expected = if !self.state.is_handshake() {
             SpaceId::Data
@@ -2277,7 +2276,7 @@ impl Connection {
     /// their charge
     fn drop_initial_keys(&mut self, now: Instant) {
         self.discard_space(now, SpaceId::Initial);
-        self.negotiation.other = None;
+        self.negotiation.drop_other();
         self.initial_keys_charge.shrink_to(0);
     }
 
@@ -2311,7 +2310,7 @@ impl Connection {
         self.path.total_recvd = self.path.total_recvd.saturating_add(data.len() as u64);
         let mut remaining = Some(data);
         while let Some(data) = remaining {
-            let versions = self.negotiation.decodable(self.side.side(), self.version);
+            let versions = self.negotiation.decodable(self.version);
             match PartialDecode::new_buffer(
                 data,
                 &FixedLengthConnectionIdParser::new(self.local_cid_state.cid_len()),
@@ -2339,12 +2338,7 @@ impl Connection {
     ) {
         let admission = match partial_decode.long_header() {
             Some((ty, version)) => {
-                let admission = self.negotiation.admit(
-                    self.side.side(),
-                    self.version,
-                    LongKind::of(ty),
-                    version,
-                );
+                let admission = self.negotiation.admit(self.version, ty, version);
                 if admission == Admission::Try && !self.prepare_other_initial(version) {
                     return;
                 }
@@ -2356,18 +2350,12 @@ impl Connection {
             trace!("dropping a packet in a version this connection does not use for it");
             return;
         }
-        let other = match admission {
-            Admission::Other | Admission::Try => {
-                self.negotiation.other.as_ref().map(|other| &other.keys)
-            }
-            Admission::Current | Admission::Drop => None,
-        };
         if let Some(decoded) = packet_crypto::unprotect_header(
             partial_decode,
             &self.spaces,
             self.zero_rtt_crypto.as_ref(),
             self.peer_params.stateless_reset_token,
-            other,
+            self.negotiation.keys_for(admission),
         ) {
             self.handle_packet(
                 now,
@@ -2398,7 +2386,7 @@ impl Connection {
             .replace(keys)
             .expect("a server reads its client's first flight with Initial keys");
         debug!(negotiated, "compatible version negotiation");
-        self.negotiation.other = Some(OtherInitial {
+        self.negotiation.retain(OtherInitial {
             version: self.version,
             keys: retained,
         });
@@ -2409,26 +2397,20 @@ impl Connection {
     /// switched to. Returns false, dropping the packet, when the Initial
     /// keys are gone or the version has none.
     fn prepare_other_initial(&mut self, version: u32) -> bool {
-        if self
-            .negotiation
-            .other
-            .as_ref()
-            .is_some_and(|other| other.version == version)
-        {
+        if self.negotiation.holds(version) {
             return true;
         }
         if self.spaces[SpaceId::Initial].crypto.is_none() {
             return false;
         }
         // Release the previous candidate before deriving another.
-        self.negotiation.other = None;
+        self.negotiation.drop_other();
         let cid = self.initial_key_cid();
-        self.negotiation.other = self
-            .crypto
-            .initial_keys(version, &cid, Side::Client)
-            .ok()
-            .map(|keys| OtherInitial { version, keys });
-        self.negotiation.other.is_some()
+        let Ok(keys) = self.crypto.initial_keys(version, &cid, Side::Client) else {
+            return false;
+        };
+        self.negotiation.try_keys(OtherInitial { version, keys });
+        true
     }
 
     /// Adopt the version of a server Initial that authenticated under the
@@ -2438,7 +2420,7 @@ impl Connection {
         if admission != Admission::Try {
             return Ok(());
         }
-        let Some(other) = self.negotiation.other.take() else {
+        let Some(other) = self.negotiation.adopt() else {
             unreachable!("a tried packet has tried keys");
         };
         if self.crypto.set_negotiated_version(other.version).is_err() {
@@ -2451,7 +2433,6 @@ impl Connection {
         self.spaces[SpaceId::Initial].crypto = Some(keys);
         debug!(version, "the server negotiated a compatible version");
         self.version = version;
-        self.negotiation.settled = true;
         Ok(())
     }
 
@@ -2460,13 +2441,11 @@ impl Connection {
     fn restart_in_version(&mut self, now: Instant, version: u32) -> Result<(), ConnectionError> {
         // Tried keys are of no use to a new first flight; they go first, so
         // the new keys are derived beside the current ones alone.
-        self.negotiation.other = None;
-        let negotiation = Negotiation::client(
-            version,
-            self.negotiation.preference,
-            true,
-            *self.negotiation.client_params(),
-        );
+        self.negotiation.drop_other();
+        let Some(client) = self.negotiation.client() else {
+            unreachable!("only clients react to Version Negotiation");
+        };
+        let negotiation = client.restart(version);
         let ConnectionSide::Client {
             ref crypto,
             ref server_name,
@@ -2478,7 +2457,7 @@ impl Connection {
         };
         let session = crypto
             .clone()
-            .start_session(version, server_name, negotiation.client_params())
+            .start_session(version, server_name, negotiation.params())
             .map_err(|_| ConnectionError::VersionMismatch)?;
         let keys = session
             .initial_keys(version, &self.initial_dst_cid, Side::Client)
@@ -2487,7 +2466,7 @@ impl Connection {
         debug!(version, "starting again after Version Negotiation");
         self.crypto = session;
         self.version = version;
-        self.negotiation = negotiation;
+        self.negotiation = Negotiation::Client(negotiation);
 
         let next_packet_number = self.spaces[SpaceId::Initial].next_packet_number;
         self.discard_space(now, SpaceId::Initial);
@@ -2776,7 +2755,7 @@ impl Connection {
                 // A Retry answers the original version; keys tried for another
                 // are of no use, and go first, so the keys for the new
                 // connection ID are derived beside the current ones alone.
-                self.negotiation.other = None;
+                self.negotiation.drop_other();
 
                 trace!("retrying with CID {}", rem_cid);
                 let client_hello = state.client_hello.take().unwrap();
@@ -2850,7 +2829,7 @@ impl Connection {
                 self.process_early_payload(now, packet)?;
                 if self.side.is_server() {
                     // RFC 9369 section 4.1
-                    self.negotiation.other = None;
+                    self.negotiation.drop_other();
                 }
                 if self.state.is_closed() {
                     return Ok(Received::Read);
@@ -2871,7 +2850,9 @@ impl Connection {
                                 frame: None,
                                 reason: "transport parameters missing".into(),
                             })?;
-                    self.negotiation.check_server(&params, self.version)?;
+                    if let Some(client) = self.negotiation.client() {
+                        client.check_server(&params, self.version)?;
+                    }
 
                     if self.has_0rtt() {
                         if !self.crypto.early_data_accepted().unwrap() {
@@ -2963,7 +2944,10 @@ impl Connection {
             }
             Header::VersionNegotiate { .. } => {
                 // Servers ignore Version Negotiation (RFC 9368 section 2.1).
-                if self.side.is_server() || state.server_packet_accepted {
+                let Some(client) = self.negotiation.client() else {
+                    return Ok(Received::Discarded);
+                };
+                if state.server_packet_accepted {
                     return Ok(Received::Discarded);
                 }
                 let listed = |version: u32| {
@@ -2972,10 +2956,7 @@ impl Connection {
                         .chunks_exact(4)
                         .any(|x| x == version.to_be_bytes())
                 };
-                match self
-                    .negotiation
-                    .react(listed, &self.endpoint_config.supported_versions)
-                {
+                match client.react(listed, &self.endpoint_config.supported_versions) {
                     Reaction::Ignore => Ok(Received::Discarded),
                     Reaction::Restart(version) => self
                         .restart_in_version(now, version)
@@ -3848,12 +3829,6 @@ impl Connection {
         packet: &mut Packet,
         admission: Admission,
     ) -> Result<Option<u64>, Option<TransportError>> {
-        let other = match admission {
-            Admission::Other | Admission::Try => {
-                self.negotiation.other.as_ref().map(|other| &other.keys)
-            }
-            Admission::Current | Admission::Drop => None,
-        };
         let result = packet_crypto::decrypt_packet_body(
             packet,
             &self.spaces,
@@ -3861,7 +3836,7 @@ impl Connection {
             self.key_phase,
             self.prev_crypto.as_ref(),
             self.next_crypto.as_ref(),
-            other,
+            self.negotiation.keys_for(admission),
         )?;
 
         let result = match result {

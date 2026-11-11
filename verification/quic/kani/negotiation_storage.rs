@@ -1,6 +1,7 @@
 //! The negotiation decisions allocate nothing.
 use super::*;
 use crate::counting::{counted_proof, measure};
+use crate::packet::{LongHeaderType, LongType};
 use crate::version::{QUIC_V1, QUIC_V2};
 
 counted_proof! {
@@ -21,26 +22,27 @@ counted_proof! {
         };
         let version: u32 = kani::any();
         let reacted: bool = kani::any();
-        let kind = match kani::any::<u8>() % 4 {
-            0 => LongKind::Initial,
-            1 => LongKind::ZeroRtt,
-            2 => LongKind::Handshake,
-            _ => LongKind::Retry,
+        let ty = match kani::any::<u8>() % 4 {
+            0 => LongHeaderType::Initial,
+            1 => LongHeaderType::Standard(LongType::ZeroRtt),
+            2 => LongHeaderType::Standard(LongType::Handshake),
+            _ => LongHeaderType::Retry,
         };
         let supported = [QUIC_V1, QUIC_V2];
         let ((), cost) = measure(|| {
             let preference = VersionList::new(&[QUIC_V2, QUIC_V1]).unwrap();
             let client =
-                Negotiation::client(QUIC_V1, preference, reacted, TransportParameters::default());
+                ClientNegotiation::new(QUIC_V1, preference, reacted, TransportParameters::default());
             let lists = |v: u32| payload.chunks_exact(4).any(|x| x == v.to_be_bytes());
             let reaction = client.react(lists, &supported);
             if reacted || listed.contains(&QUIC_V1) {
                 assert!(reaction == Reaction::Ignore);
             }
-            let _ = client.admit(Side::Client, QUIC_V1, kind, version);
-            let _ = client.decodable(Side::Client, QUIC_V1);
-            let server = Negotiation::server(QUIC_V1, TransportParameters::default());
-            let _ = server.admit(Side::Server, version, kind, QUIC_V1);
+            let client = Negotiation::Client(client);
+            let _ = client.admit(QUIC_V1, ty, version);
+            let _ = client.decodable(QUIC_V1);
+            let server = Negotiation::server(QUIC_V1);
+            let _ = server.admit(version, ty, QUIC_V1);
         });
         assert!(cost.requested <= 0);
         assert!(cost.peak <= 0);

@@ -22,7 +22,7 @@ use crate::{
     cid_generator::ConnectionIdGenerator,
     coding::BufMutExt,
     config::{ClientConfig, EndpointConfig, ServerConfig},
-    connection::{Connection, ConnectionError, Negotiation, SideArgs},
+    connection::{ClientNegotiation, Connection, ConnectionError, Negotiation, SideArgs},
     crypto::{self, Keys, UnsupportedVersion},
     frame,
     packet::{
@@ -404,11 +404,11 @@ impl Endpoint {
                 .copied()
                 .filter(|version| self.config.supported_versions.contains(version)),
         );
-        let negotiation = Negotiation::client(config.version, preference, false, params);
+        let negotiation = ClientNegotiation::new(config.version, preference, false, params);
         let started = config
             .crypto
             .clone()
-            .start_session(config.version, server_name, negotiation.client_params())
+            .start_session(config.version, server_name, negotiation.params())
             .and_then(|tls| {
                 let keys = tls.initial_keys(config.version, &remote_id, Side::Client)?;
                 Ok((tls, keys))
@@ -438,7 +438,7 @@ impl Endpoint {
                 server_name: server_name.into(),
                 crypto: config.crypto,
             },
-            negotiation,
+            Negotiation::Client(negotiation),
         );
         Ok((ch, conn))
     }
