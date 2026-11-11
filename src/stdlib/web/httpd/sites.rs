@@ -629,7 +629,7 @@ impl From<Server> for Port {
                             .clone()
                     };
                     {
-                        let mut route = shared.write().unwrap_or_else(|e| e.into_inner());
+                        let route = shared.read().unwrap_or_else(|e| e.into_inner());
                         for name in names {
                             route.hosts.insert(&name, sites.vhost.clone());
                         }
