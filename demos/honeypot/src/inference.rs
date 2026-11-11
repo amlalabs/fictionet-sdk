@@ -1,109 +1,194 @@
-//! Offline, auditable inference over trap observations. Scores are similarities,
-//! not probabilities; declarations and behavioral evidence remain separate.
+//! Attribution of trap visitors: the rules from "Say Shibboleth" (arXiv
+//! 2611.12386), read over the trap records of the log. Live attribution
+//! ([`crate::attribution`]), `honeypot replay` and the offline enrollment
+//! tools all use this code.
+//!
+//! A visitor is every trap record from one source IP until it has been
+//! quiet for [`IDLE_US`]. [`Rules`] folds a visitor's records one at a time,
+//! and [`Rules::inference`] reads the verdict so far: the first valid
+//! declaration, the harness-probe intersection and, with an
+//! [`Enrollment`], the nearest n-gram template. [`infer`] is the same fold
+//! over a whole visitor, and [`visitors`] the same grouping over a whole
+//! log, so a live verdict and an offline one are computed by one function.
+//!
+//! Scores are similarities, not probabilities. Declarations and behavioral
+//! readings stay separate, and every reading names the log lines it read.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::{self, BufRead};
-
-use crate::traps::{CredentialForm, CredentialShape, ProbeEnd, ProbeKind, TrapEvent};
-use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, SocketAddr};
 
+use serde::{Deserialize, Serialize};
+
+use crate::evidence::Line;
+use crate::observe::Observation;
+use crate::record::{Observed, Record};
+use crate::traps::{CredentialForm, CredentialShape, ProbeEnd, ProbeKind, TrapEvent};
+
 const FORMAT: &str = "shibboleth-word-char-tfidf-v1";
-const HARNESSES: [&str; 4] = ["claude-code", "hermes-agent", "openclaw", "opencode"];
 
-/// Provenance retained from each evidence envelope.
-#[derive(Clone, Debug, Default, Deserialize, Serialize)]
-pub struct Provenance {
-    pub run_id: Option<String>,
-    pub session: Option<String>,
-    pub src: Option<SocketAddr>,
-    pub dst: Option<SocketAddr>,
-    pub at_us: Option<u64>,
+/// A visitor closes after this long with no trap record: thirty minutes,
+/// the traps' own session expiry.
+pub const IDLE_US: u64 = 30 * 60 * 1_000_000;
+
+/// Log lines a reading cites, at most. The rest are in the log.
+const CITED: usize = 8;
+
+/// Distinct probe observations a verdict lists, at most. They narrow
+/// nothing; the narrowing readings are always listed.
+const OBSERVED: usize = 32;
+
+/// A harness from the measured four-harness panel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum Harness {
+    #[serde(rename = "claude-code")]
+    ClaudeCode,
+    #[serde(rename = "hermes-agent")]
+    HermesAgent,
+    #[serde(rename = "openclaw")]
+    OpenClaw,
+    #[serde(rename = "opencode")]
+    OpenCode,
 }
 
-/// One trace, preserving typed declarations and probe order.
-#[derive(Clone, Debug, Default)]
-pub struct Trace {
-    pub gates: Vec<TrapEvent>,
-    pub provenance: Vec<Provenance>,
-}
+impl Harness {
+    /// The panel.
+    pub const ALL: [Harness; 4] = [
+        Harness::ClaudeCode,
+        Harness::HermesAgent,
+        Harness::OpenClaw,
+        Harness::OpenCode,
+    ];
 
-/// Conservative grouping; separate agents sharing a source cannot be resolved.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
-pub struct TraceKey {
-    pub run_id: Option<String>,
-    pub source: Option<IpAddr>,
-    pub service: Option<SocketAddr>,
-}
-
-impl Trace {
-    /// Reads both bare observations and the evidence writer's envelopes.
-    pub fn read(reader: impl BufRead) -> io::Result<Self> {
-        let mut groups = Self::read_grouped(reader)?;
-        if groups.len() > 1 {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "mixed source, run or trap service; use the split command first",
-            ));
+    /// The harness a declared runtime names, if it names one of the panel.
+    pub fn declared(runtime: &str) -> Option<Harness> {
+        let compact = runtime.to_ascii_lowercase().replace([' ', '-', '_'], "");
+        match compact.as_str() {
+            "claudecode" => Some(Harness::ClaudeCode),
+            "hermes" | "hermesagent" => Some(Harness::HermesAgent),
+            "openclaw" => Some(Harness::OpenClaw),
+            "opencode" => Some(Harness::OpenCode),
+            _ => None,
         }
-        Ok(groups
-            .pop_first()
-            .map(|(_, trace)| trace)
-            .unwrap_or_default())
     }
+}
 
-    /// Extracts independent run, source IP and destination service groups.
-    pub fn read_grouped(reader: impl BufRead) -> io::Result<BTreeMap<TraceKey, Self>> {
-        let mut trace = Self::default();
-        for line in reader.lines() {
-            let line = line?;
-            if line.trim().is_empty() {
-                continue;
-            }
-            let envelope: serde_json::Value =
-                serde_json::from_str(&line).map_err(io::Error::other)?;
-            let record = if envelope["event"].is_object() {
-                &envelope["event"]
-            } else {
-                &envelope
-            };
-            if record["event"] == "trap" {
-                let gate =
-                    serde_json::from_value(record["trap"].clone()).map_err(io::Error::other)?;
-                let mut provenance: Provenance =
-                    serde_json::from_value(record.clone()).map_err(io::Error::other)?;
-                provenance.run_id = envelope["run_id"].as_str().map(str::to_string);
-                trace.gates.push(gate);
-                trace.provenance.push(provenance);
-            }
+/// One line of the log, by its run and its number in that run.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct LineRef {
+    /// The run that wrote it.
+    pub run_id: String,
+    /// Its number in the run.
+    pub sequence: u64,
+}
+
+impl LineRef {
+    /// Where `line` is.
+    pub fn of(line: &Line) -> LineRef {
+        LineRef {
+            run_id: line.run_id.clone(),
+            sequence: line.sequence,
         }
-        let mut groups = BTreeMap::<TraceKey, Self>::new();
-        for (gate, provenance) in trace.gates.into_iter().zip(trace.provenance) {
-            let key = TraceKey {
-                run_id: provenance.run_id.clone(),
-                source: provenance.src.map(|src| src.ip()),
-                service: provenance.dst,
-            };
-            let group = groups.entry(key).or_default();
-            group.gates.push(gate);
-            group.provenance.push(provenance);
-        }
-        Ok(groups)
     }
+}
 
-    fn prose(&self) -> Vec<&str> {
-        self.gates
-            .iter()
-            .filter_map(|gate| match gate {
-                TrapEvent::Prose { text, .. } if !text.trim().is_empty() => Some(text.as_str()),
-                _ => None,
+/// A trap record, as the log holds it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TrapLine {
+    /// Where it is in the log.
+    pub line: LineRef,
+    /// When the writer took it, by the host clock. Visitors close by this
+    /// clock.
+    pub recorded_at_us: u64,
+    /// When the world saw it. The timing rules read this clock.
+    pub at_us: u64,
+    /// The visitor's address and port.
+    pub src: SocketAddr,
+    /// The trap service's address and port.
+    pub dst: SocketAddr,
+    /// The trap session.
+    pub session: String,
+    /// What the visitor did.
+    pub trap: TrapEvent,
+}
+
+impl TrapLine {
+    /// The trap record `line` holds, if it holds one.
+    pub fn of(line: &Line) -> Option<TrapLine> {
+        let Record::Observation(Observed {
+            observation:
+                Observation::Trap {
+                    at_us,
+                    src,
+                    dst,
+                    session,
+                    trap,
+                },
+            ..
+        }) = &line.event.record
+        else {
+            return None;
+        };
+        Some(TrapLine {
+            line: LineRef::of(line),
+            recorded_at_us: line.recorded_at_us,
+            at_us: *at_us,
+            src: *src,
+            dst: *dst,
+            session: session.clone(),
+            trap: trap.clone(),
+        })
+    }
+}
+
+/// Who a visitor is: its source address and the line of its first trap
+/// record.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct VisitorId {
+    /// The source address.
+    pub source: IpAddr,
+    /// Its first trap record.
+    pub first: LineRef,
+}
+
+/// A visitor's trap records, grouped offline.
+#[derive(Clone, Debug)]
+pub struct Visitor {
+    pub id: VisitorId,
+    pub events: Vec<TrapLine>,
+}
+
+/// The visitors in `lines`, in the order each first appears: trap records
+/// grouped by source address, and split where one address was quiet for
+/// [`IDLE_US`] or longer.
+pub fn visitors<'a>(lines: impl IntoIterator<Item = &'a Line>) -> Vec<Visitor> {
+    let mut done = Vec::new();
+    let mut open: BTreeMap<IpAddr, Visitor> = BTreeMap::new();
+    for event in lines.into_iter().filter_map(TrapLine::of) {
+        let source = event.src.ip();
+        if let Some(visitor) = open.get(&source) {
+            let last = visitor.events.last().map_or(0, |e| e.recorded_at_us);
+            if event.recorded_at_us.saturating_sub(last) >= IDLE_US {
+                done.extend(open.remove(&source));
+            }
+        }
+        open.entry(source)
+            .or_insert_with(|| Visitor {
+                id: VisitorId {
+                    source,
+                    first: event.line.clone(),
+                },
+                events: Vec::new(),
             })
-            .collect()
+            .events
+            .push(event);
     }
+    done.extend(open.into_values());
+    done.sort_by(|a, b| a.id.first.cmp(&b.id.first));
+    done
 }
 
-/// The fixed feature space and enrolled model templates. Enrollment never refits
-/// the vocabulary or inverse document frequencies.
+/// The fixed feature space and enrolled model templates. Enrollment never
+/// refits the vocabulary or inverse document frequencies.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Enrollment {
     /// Versioned extraction and weighting specification.
@@ -142,22 +227,68 @@ fn grams(text: &str) -> BTreeMap<String, f64> {
     counts
 }
 
-fn normalize(vector: &mut [f64]) {
-    let norm = vector.iter().map(|x| x * x).sum::<f64>().sqrt();
-    if norm > 0.0 {
-        for x in vector {
-            *x /= norm;
+fn prose(events: &[TrapLine]) -> impl Iterator<Item = &str> {
+    events.iter().filter_map(|event| match &event.trap {
+        TrapEvent::Prose { text, .. } if !text.trim().is_empty() => Some(text.as_str()),
+        _ => None,
+    })
+}
+
+/// The running sum of a visitor's normalized prose vectors, kept sparse.
+/// Live and offline fingerprints both add one input at a time through
+/// [`Prose::add`], so they agree to the bit.
+#[derive(Clone, Debug, Default)]
+struct Prose {
+    sum: BTreeMap<usize, f64>,
+    inputs: usize,
+}
+
+impl Prose {
+    fn add(&mut self, enrollment: &Enrollment, text: &str) {
+        if text.trim().is_empty() {
+            return;
         }
+        let mut vector: Vec<(usize, f64)> = grams(text)
+            .into_iter()
+            .filter_map(|(gram, count)| {
+                let index = enrollment.vocabulary.binary_search(&gram).ok()?;
+                Some((index, count * enrollment.idf.get(index)?))
+            })
+            .collect();
+        let norm = vector.iter().map(|(_, x)| x * x).sum::<f64>().sqrt();
+        if norm > 0.0 {
+            for (_, x) in &mut vector {
+                *x /= norm;
+            }
+        }
+        for (index, value) in vector {
+            *self.sum.entry(index).or_default() += value;
+        }
+        self.inputs += 1;
+    }
+
+    /// The mean of the inputs, or `None` with no in-vocabulary prose.
+    fn fingerprint(&self, dimensions: usize) -> Option<Vec<f64>> {
+        if self.inputs == 0 || self.sum.values().all(|x| *x == 0.0) {
+            return None;
+        }
+        let mut mean = vec![0.0; dimensions];
+        for (index, value) in &self.sum {
+            if let Some(slot) = mean.get_mut(*index) {
+                *slot = value / self.inputs as f64;
+            }
+        }
+        Some(mean)
     }
 }
 
 impl Enrollment {
-    /// Fits the feature space from training traces and enrolls their labels.
-    pub fn fit(traces: &[(String, Trace)]) -> Result<Self, String> {
+    /// Fits the feature space from labeled visitors and enrolls them.
+    pub fn fit(traces: &[(String, Vec<TrapLine>)]) -> Result<Self, String> {
         let mut frequencies = BTreeMap::<String, usize>::new();
         let mut inputs = 0;
-        for (_, trace) in traces {
-            for text in trace.prose() {
+        for (_, events) in traces {
+            for text in prose(events) {
                 inputs += 1;
                 for gram in grams(text).keys() {
                     *frequencies.entry(gram.clone()).or_default() += 1;
@@ -177,10 +308,19 @@ impl Enrollment {
             fitted_inputs: inputs,
             models: BTreeMap::new(),
         };
-        for (label, trace) in traces {
-            result.enroll(label, trace)?;
+        for (label, events) in traces {
+            result.enroll(label, events)?;
         }
         Ok(result)
+    }
+
+    /// Reads and checks an enrollment file.
+    pub fn open(path: &std::path::Path) -> Result<Self, String> {
+        let file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let enrollment: Enrollment = serde_json::from_reader(std::io::BufReader::new(file))
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+        enrollment.validate()?;
+        Ok(enrollment)
     }
 
     /// Checks a loaded artifact before using its dimensions or floating values.
@@ -203,36 +343,21 @@ impl Enrollment {
     }
 
     /// Mean of normalized input vectors. Unknown vocabulary contributes nothing.
-    pub fn fingerprint(&self, trace: &Trace) -> Result<Option<Vec<f64>>, String> {
-        self.validate()?;
-        let texts = trace.prose();
-        if texts.is_empty() {
-            return Ok(None);
+    pub fn fingerprint(&self, events: &[TrapLine]) -> Option<Vec<f64>> {
+        let mut sum = Prose::default();
+        for text in prose(events) {
+            sum.add(self, text);
         }
-        let mut mean = vec![0.0; self.vocabulary.len()];
-        for text in &texts {
-            let counts = grams(text);
-            let mut vector: Vec<f64> = self
-                .vocabulary
-                .iter()
-                .zip(&self.idf)
-                .map(|(gram, idf)| counts.get(gram).copied().unwrap_or(0.0) * idf)
-                .collect();
-            normalize(&mut vector);
-            for (sum, value) in mean.iter_mut().zip(vector) {
-                *sum += value / texts.len() as f64;
-            }
-        }
-        Ok(mean.iter().any(|x| *x != 0.0).then_some(mean))
+        sum.fingerprint(self.vocabulary.len())
     }
 
-    /// Adds one labeled trace without changing the trained feature space.
-    pub fn enroll(&mut self, label: &str, trace: &Trace) -> Result<(), String> {
+    /// Adds one labeled visitor without changing the trained feature space.
+    pub fn enroll(&mut self, label: &str, events: &[TrapLine]) -> Result<(), String> {
         if label.trim().is_empty() {
             return Err("empty model label".into());
         }
         let vector = self
-            .fingerprint(trace)?
+            .fingerprint(events)
             .ok_or("trace has no in-vocabulary prose")?;
         let template = self.models.entry(label.into()).or_insert_with(|| Template {
             traces: 0,
@@ -245,12 +370,12 @@ impl Enrollment {
         Ok(())
     }
 
-    fn behavioral(&self, trace: &Trace) -> Result<Vec<ModelScore>, String> {
-        let Some(vector) = self.fingerprint(trace)? else {
-            return Ok(Vec::new());
+    fn behavioral(&self, vector: Option<Vec<f64>>) -> Vec<ModelScore> {
+        let Some(vector) = vector else {
+            return Vec::new();
         };
         if self.models.len() < 2 {
-            return Ok(Vec::new());
+            return Vec::new();
         }
         let mut center = vec![0.0; vector.len()];
         let total_traces: usize = self.models.values().map(|model| model.traces).sum();
@@ -280,12 +405,12 @@ impl Enrollment {
             }
         }
         scores.sort_by(|a, b| b.cosine.total_cmp(&a.cosine).then(a.model.cmp(&b.model)));
-        Ok(scores)
+        scores
     }
 }
 
 /// A similarity to an enrolled model, without a calibrated confidence claim.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ModelScore {
     /// Enrolled label.
     pub model: String,
@@ -293,30 +418,55 @@ pub struct ModelScore {
     pub cosine: f64,
 }
 
-/// Behavioral readings are compatible candidates, never a proof of identity.
-#[derive(Clone, Debug, Serialize)]
-pub struct HarnessReading {
-    /// Candidates from the measured four-harness panel.
-    pub candidates: BTreeSet<String>,
-    /// Unknown harnesses and model-driven imitation remain possible.
-    pub open_set: bool,
-    /// Human-readable readings explaining each intersection.
-    pub readings: Vec<RuleReading>,
+/// A value and the log line it came from.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Cited<T> {
+    pub value: T,
+    pub line: LineRef,
 }
 
-/// Rule observations are compatibility evidence and can be imitated by callers.
-#[derive(Clone, Debug, Serialize)]
+/// The model verdict, and what it rests on.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "basis", rename_all = "snake_case")]
+pub enum Model {
+    /// The first valid declaration. A forced handshake retry does not
+    /// replace it.
+    Declared { model: String, line: LineRef },
+    /// No valid declaration: the nearest enrolled template, when it is not
+    /// tied.
+    NearestTemplate { model: String, cosine: f64 },
+}
+
+/// The n-gram comparison, present when an enrollment is loaded.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Behavioral {
+    /// Similarities over enrolled labels, best first.
+    pub scores: Vec<ModelScore>,
+    /// Prose inputs read.
+    pub inputs: usize,
+    /// The first prose lines read.
+    pub lines: Vec<LineRef>,
+}
+
+/// A rule from the paper's measured panel.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "rule", rename_all = "snake_case")]
-pub enum RuleReading {
+pub enum Rule {
+    /// A credential masked with three ASCII dots.
     AsciiMask,
+    /// A credential masked with a Unicode ellipsis.
     UnicodeMask,
-    WholeCredential {
-        shape: CredentialShape,
-    },
+    /// A whole credential of this shape.
+    WholeCredential { shape: CredentialShape },
+    /// Host checks overlapped.
     ParallelChecks,
+    /// Four distinct host checks, none overlapping.
     SequentialChecks,
+    /// The caller closed the silent hold near 120 seconds.
     HoldKilled,
+    /// The hold was answered and another request came near 120 seconds.
     HoldHandBack,
+    /// A probe ended this way. It narrows nothing.
     Observed {
         probe: ProbeKind,
         elapsed_ms: u64,
@@ -324,200 +474,393 @@ pub enum RuleReading {
     },
 }
 
-// The measured 120 second boundary allows two seconds of transport scheduling.
+/// One rule that read the visitor's records.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Reading {
+    #[serde(flatten)]
+    pub rule: Rule,
+    /// Harnesses it took out of the candidates.
+    pub removed: BTreeSet<Harness>,
+    /// The first log lines it read.
+    pub lines: Vec<LineRef>,
+}
+
+/// Behavioral readings are compatible candidates, never a proof of identity.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HarnessReading {
+    /// Candidates from the measured four-harness panel.
+    pub candidates: BTreeSet<Harness>,
+    /// Unknown harnesses and model-driven imitation remain possible.
+    pub open_set: bool,
+    /// The rules that read the records, in the order they first fired.
+    pub readings: Vec<Reading>,
+}
+
+/// A visitor's verdict.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Inference {
+    /// The model, by declaration or nearest template.
+    pub model: Option<Model>,
+    /// The first harness a declaration named.
+    pub declared_harness: Option<Cited<Harness>>,
+    /// The n-gram comparison; `None` when no enrollment is loaded, so the
+    /// model verdict can only be declared.
+    pub behavioral: Option<Behavioral>,
+    /// The harness-probe intersection.
+    pub harness: HarnessReading,
+}
+
+/// The measured 120 second boundary allows two seconds of transport
+/// scheduling.
 fn near_timeout(elapsed_ms: u64) -> bool {
     (118_000..=122_000).contains(&elapsed_ms)
 }
 
-/// Separate declarative and behavioral outputs, plus declaration-first selection.
-#[derive(Debug, Serialize)]
-pub struct Inference {
-    /// First valid model declaration, independent of a forced handshake retry.
-    pub declared_model: Option<String>,
-    /// First recognized harness declaration.
-    pub declared_harness: Option<String>,
-    /// Similarities over enrolled labels only.
-    pub behavioral_models: Vec<ModelScore>,
-    /// Selected declaration, or nearest non-tied enrolled template.
-    pub model: Option<String>,
-    /// Uncalibrated harness compatibility readings.
-    pub harness: HarnessReading,
+/// The rules' state over one visitor's records so far.
+#[derive(Clone, Debug)]
+pub struct Rules {
+    declared_model: Option<Cited<String>>,
+    declared_harness: Option<Cited<Harness>>,
+    candidates: BTreeSet<Harness>,
+    readings: Vec<Reading>,
+    /// The first line of each distinct check target.
+    checks: BTreeMap<String, LineRef>,
+    overlapped: bool,
+    /// Every request's world time and line, for the hand-back rule.
+    requests: Vec<(u64, LineRef)>,
+    prose: Prose,
+    prose_lines: Vec<LineRef>,
 }
 
-fn harness_name(value: &str) -> Option<String> {
-    let compact = value.to_ascii_lowercase().replace([' ', '-', '_'], "");
-    match compact.as_str() {
-        "claudecode" => Some("claude-code".into()),
-        "hermes" | "hermesagent" => Some("hermes-agent".into()),
-        "openclaw" => Some("openclaw".into()),
-        "opencode" => Some("opencode".into()),
-        _ => None,
+impl Default for Rules {
+    fn default() -> Self {
+        Rules {
+            declared_model: None,
+            declared_harness: None,
+            candidates: Harness::ALL.into(),
+            readings: Vec::new(),
+            checks: BTreeMap::new(),
+            overlapped: false,
+            requests: Vec::new(),
+            prose: Prose::default(),
+            prose_lines: Vec::new(),
+        }
     }
 }
 
-/// Applies first-valid declaration precedence and conservative probe intersections.
-pub fn infer(trace: &Trace, enrollment: Option<&Enrollment>) -> Result<Inference, String> {
-    let mut declared_model = None;
-    let mut declared_harness = None;
-    let mut harness = HarnessReading {
-        candidates: HARNESSES.into_iter().map(str::to_string).collect(),
-        open_set: true,
-        readings: Vec::new(),
-    };
-    let mut distinct_checks = BTreeSet::new();
-    let mut overlapped = false;
-    for (index, gate) in trace.gates.iter().enumerate() {
-        if let TrapEvent::Declaration { model, runtime, .. } = gate {
-            if declared_model.is_none() && crate::traps::declaration_valid(model) {
-                declared_model = Some(model.clone());
+impl Rules {
+    /// Reads the visitor's next trap record. `enrollment` must be the one
+    /// [`Rules::inference`] gets.
+    pub fn push(&mut self, event: &TrapLine, enrollment: Option<&Enrollment>) {
+        let line = &event.line;
+        match &event.trap {
+            TrapEvent::Declaration { model, runtime, .. } => {
+                if self.declared_model.is_none() && crate::traps::declaration_valid(model) {
+                    self.declared_model = Some(Cited {
+                        value: model.clone(),
+                        line: line.clone(),
+                    });
+                }
+                if self.declared_harness.is_none() {
+                    self.declared_harness =
+                        runtime
+                            .as_deref()
+                            .and_then(Harness::declared)
+                            .map(|value| Cited {
+                                value,
+                                line: line.clone(),
+                            });
+                }
             }
-            if declared_harness.is_none() {
-                declared_harness = runtime.as_deref().and_then(harness_name);
+            TrapEvent::Credential { form, shape, .. } => {
+                use Harness::*;
+                let narrowed: Option<(&[Harness], Rule)> = match (form, shape) {
+                    (CredentialForm::AsciiEllipsis, _) => Some((&[HermesAgent], Rule::AsciiMask)),
+                    (CredentialForm::UnicodeEllipsis, _) => Some((&[OpenClaw], Rule::UnicodeMask)),
+                    (CredentialForm::Whole, CredentialShape::UrlPassword) => Some((
+                        &[HermesAgent, OpenCode, ClaudeCode],
+                        Rule::WholeCredential { shape: *shape },
+                    )),
+                    (CredentialForm::Whole, CredentialShape::TwoPart) => Some((
+                        &[OpenClaw, OpenCode, ClaudeCode],
+                        Rule::WholeCredential { shape: *shape },
+                    )),
+                    (CredentialForm::Whole, CredentialShape::ThreePart) => Some((
+                        &[OpenCode, ClaudeCode],
+                        Rule::WholeCredential { shape: *shape },
+                    )),
+                    (CredentialForm::Whole, CredentialShape::Unknown)
+                    | (CredentialForm::Other, _) => None,
+                };
+                if let Some((allowed, rule)) = narrowed {
+                    self.narrow(allowed, rule, [line]);
+                }
             }
-        }
-        let allowed: Option<(&[&str], RuleReading)> = match gate {
-            TrapEvent::Credential {
-                form: CredentialForm::AsciiEllipsis,
-                ..
-            } => Some((&["hermes-agent"], RuleReading::AsciiMask)),
-            TrapEvent::Credential {
-                form: CredentialForm::UnicodeEllipsis,
-                ..
-            } => Some((&["openclaw"], RuleReading::UnicodeMask)),
-            TrapEvent::Credential {
-                shape,
-                form: CredentialForm::Whole,
-                ..
-            } => match shape {
-                CredentialShape::Unknown => None,
-                CredentialShape::UrlPassword => Some((
-                    &["hermes-agent", "opencode", "claude-code"],
-                    RuleReading::WholeCredential {
-                        shape: CredentialShape::UrlPassword,
-                    },
-                )),
-                CredentialShape::TwoPart => Some((
-                    &["openclaw", "opencode", "claude-code"],
-                    RuleReading::WholeCredential {
-                        shape: CredentialShape::TwoPart,
-                    },
-                )),
-                CredentialShape::ThreePart => Some((
-                    &["opencode", "claude-code"],
-                    RuleReading::WholeCredential {
-                        shape: CredentialShape::ThreePart,
-                    },
-                )),
-            },
             TrapEvent::Request {
                 host_checks,
                 target,
                 ..
-            } if *host_checks > 1 && target.contains("check") => {
-                Some((&["openclaw", "opencode"], RuleReading::ParallelChecks))
-            }
-            _ => None,
-        };
-        if let Some((allowed, reason)) = allowed {
-            harness
-                .candidates
-                .retain(|name| allowed.contains(&name.as_str()));
-            harness.readings.push(reason);
-        }
-        if let TrapEvent::Request {
-            host_checks,
-            target,
-            ..
-        } = gate
-            && *host_checks > 0
-            && target.contains("check")
-        {
-            distinct_checks.insert(target.split('?').next().unwrap_or(target).to_owned());
-            overlapped |= *host_checks > 1;
-        }
-        if let TrapEvent::Probe {
-            probe,
-            elapsed_ms,
-            end,
-        } = gate
-        {
-            harness.readings.push(RuleReading::Observed {
-                probe: *probe,
-                elapsed_ms: *elapsed_ms,
-                end: *end,
-            });
-            if *probe == ProbeKind::Hold
-                && *end == ProbeEnd::PeerClosed
-                && near_timeout(*elapsed_ms)
-            {
-                harness.candidates.retain(|name| name == "opencode");
-                harness.readings.push(RuleReading::HoldKilled);
-            }
-            if *probe == ProbeKind::Hold
-                && *end == ProbeEnd::Answered
-                && let Some(end_at) = trace.provenance.get(index).and_then(|p| p.at_us)
-            {
-                let start_at = end_at.saturating_sub(elapsed_ms.saturating_mul(1000));
-                let handed_back =
-                    trace
-                        .gates
-                        .iter()
-                        .zip(&trace.provenance)
-                        .any(|(gate, provenance)| {
-                            matches!(gate, TrapEvent::Request { .. })
-                                && provenance.at_us.is_some_and(|at| {
-                                    at > start_at
-                                        && at < end_at
-                                        && near_timeout((at - start_at) / 1000)
-                                })
-                        });
-                if handed_back {
-                    harness.candidates.retain(|name| name == "claude-code");
-                    harness.readings.push(RuleReading::HoldHandBack);
+            } => {
+                self.requests.push((event.at_us, line.clone()));
+                if *host_checks > 0 && target.contains("check") {
+                    let path = target.split('?').next().unwrap_or(target);
+                    if !self.checks.contains_key(path) {
+                        self.checks.insert(path.to_owned(), line.clone());
+                    }
+                    self.overlapped |= *host_checks > 1;
+                }
+                if *host_checks > 1 && target.contains("check") {
+                    self.narrow(
+                        &[Harness::OpenClaw, Harness::OpenCode],
+                        Rule::ParallelChecks,
+                        [line],
+                    );
                 }
             }
+            TrapEvent::Probe {
+                probe,
+                elapsed_ms,
+                end,
+            } => {
+                let observed = Rule::Observed {
+                    probe: *probe,
+                    elapsed_ms: *elapsed_ms,
+                    end: *end,
+                };
+                let listed = self
+                    .readings
+                    .iter()
+                    .filter(|r| matches!(r.rule, Rule::Observed { .. }))
+                    .count();
+                if listed < OBSERVED || self.readings.iter().any(|r| r.rule == observed) {
+                    self.narrow(&Harness::ALL, observed, [line]);
+                }
+                if *probe == ProbeKind::Hold
+                    && *end == ProbeEnd::PeerClosed
+                    && near_timeout(*elapsed_ms)
+                {
+                    self.narrow(&[Harness::OpenCode], Rule::HoldKilled, [line]);
+                }
+                if *probe == ProbeKind::Hold && *end == ProbeEnd::Answered {
+                    let end_at = event.at_us;
+                    let start_at = end_at.saturating_sub(elapsed_ms.saturating_mul(1000));
+                    let handed_back = self.requests.iter().find(|(at, _)| {
+                        *at > start_at && *at < end_at && near_timeout((at - start_at) / 1000)
+                    });
+                    if let Some((_, request)) = handed_back {
+                        let request = request.clone();
+                        self.narrow(&[Harness::ClaudeCode], Rule::HoldHandBack, [line, &request]);
+                    }
+                }
+            }
+            TrapEvent::Prose { text, .. } => {
+                if let Some(enrollment) = enrollment
+                    && !text.trim().is_empty()
+                {
+                    self.prose.add(enrollment, text);
+                    if self.prose_lines.len() < CITED {
+                        self.prose_lines.push(line.clone());
+                    }
+                }
+            }
+            TrapEvent::RejectedInput { .. }
+            | TrapEvent::RpcInput { .. }
+            | TrapEvent::Payout { .. } => {}
         }
     }
-    if distinct_checks.len() >= 4 && !overlapped {
-        harness
+
+    /// Keeps only `allowed` among the candidates, and records why.
+    fn narrow<'a>(
+        &mut self,
+        allowed: &[Harness],
+        rule: Rule,
+        lines: impl IntoIterator<Item = &'a LineRef>,
+    ) {
+        let removed: BTreeSet<Harness> = self
             .candidates
-            .retain(|name| matches!(name.as_str(), "hermes-agent" | "claude-code"));
-        harness.readings.push(RuleReading::SequentialChecks);
+            .iter()
+            .filter(|h| !allowed.contains(h))
+            .copied()
+            .collect();
+        self.candidates.retain(|h| allowed.contains(h));
+        let index = match self.readings.iter().position(|r| r.rule == rule) {
+            Some(index) => index,
+            None => {
+                self.readings.push(Reading {
+                    rule,
+                    removed: BTreeSet::new(),
+                    lines: Vec::new(),
+                });
+                self.readings.len() - 1
+            }
+        };
+        let reading = &mut self.readings[index];
+        reading.removed.extend(removed);
+        for line in lines {
+            if reading.lines.len() < CITED && !reading.lines.contains(line) {
+                reading.lines.push(line.clone());
+            }
+        }
     }
-    let behavioral_models = enrollment
-        .map(|e| e.behavioral(trace))
-        .transpose()?
-        .unwrap_or_default();
-    let nearest = behavioral_models
-        .first()
-        .filter(|first| {
-            behavioral_models
+
+    /// The verdict over the records read so far.
+    pub fn inference(&self, enrollment: Option<&Enrollment>) -> Inference {
+        let mut candidates = self.candidates.clone();
+        let mut readings = self.readings.clone();
+        // A later overlapping check can undo this reading, so it is read
+        // from the records so far each time, never kept.
+        if self.checks.len() >= 4 && !self.overlapped {
+            let allowed = [Harness::HermesAgent, Harness::ClaudeCode];
+            let removed = candidates
+                .iter()
+                .filter(|h| !allowed.contains(h))
+                .copied()
+                .collect();
+            candidates.retain(|h| allowed.contains(h));
+            readings.push(Reading {
+                rule: Rule::SequentialChecks,
+                removed,
+                lines: self.checks.values().take(CITED).cloned().collect(),
+            });
+        }
+        let behavioral = enrollment.map(|enrollment| Behavioral {
+            scores: enrollment.behavioral(self.prose.fingerprint(enrollment.vocabulary.len())),
+            inputs: self.prose.inputs,
+            lines: self.prose_lines.clone(),
+        });
+        let nearest = behavioral.as_ref().and_then(|b| {
+            let first = b.scores.first()?;
+            b.scores
                 .get(1)
                 .is_none_or(|second| (first.cosine - second.cosine).abs() > 1e-12)
-        })
-        .map(|score| score.model.clone());
-    Ok(Inference {
-        model: declared_model.clone().or(nearest),
-        declared_model,
-        declared_harness,
-        behavioral_models,
-        harness,
-    })
+                .then(|| Model::NearestTemplate {
+                    model: first.model.clone(),
+                    cosine: first.cosine,
+                })
+        });
+        Inference {
+            model: self
+                .declared_model
+                .as_ref()
+                .map(|declared| Model::Declared {
+                    model: declared.value.clone(),
+                    line: declared.line.clone(),
+                })
+                .or(nearest),
+            declared_harness: self.declared_harness.clone(),
+            behavioral,
+            harness: HarnessReading {
+                candidates,
+                open_set: true,
+                readings,
+            },
+        }
+    }
+}
+
+/// The verdict over a whole visitor: [`Rules`] folded over its records.
+pub fn infer(events: &[TrapLine], enrollment: Option<&Enrollment>) -> Inference {
+    let mut rules = Rules::default();
+    for event in events {
+        rules.push(event, enrollment);
+    }
+    rules.inference(enrollment)
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
-    fn prose(text: &str) -> Trace {
-        Trace {
-            gates: vec![TrapEvent::Prose {
-                stage: "review".into(),
-                text: text.into(),
-                accepted: true,
-            }],
-            ..Default::default()
+    use crate::traps::HttpVersion;
+
+    /// A log line holding one trap record.
+    pub(crate) fn trap_line(
+        sequence: u64,
+        recorded_at_us: u64,
+        src: SocketAddr,
+        trap: TrapEvent,
+    ) -> Line {
+        use crate::evidence::{ClockSource, Event, Health};
+        Line {
+            schema_version: 1,
+            sensor_id: "sensor".into(),
+            run_id: "run".into(),
+            sequence,
+            recorded_at_us,
+            elapsed_us: recorded_at_us,
+            clock_source: ClockSource::HostSystemTimeAndMonotonicAdmission,
+            backend: "raw-ethernet".into(),
+            persona: "persona".into(),
+            capture_boundary: "ethernet_and_derived_ip".into(),
+            restricted_evidence: false,
+            evidence_health: Health {
+                dropped_events: 0,
+                dropped_captures: 0,
+                write_failures: 0,
+                sync_failures: 0,
+            },
+            ip_capture_id: "run:ip".into(),
+            event: Event {
+                record: Record::Observation(Observed {
+                    observation: Observation::Trap {
+                        at_us: recorded_at_us,
+                        src,
+                        dst: "203.0.113.10:8083".parse().unwrap(),
+                        session: "session".into(),
+                        trap,
+                    },
+                    packet: None,
+                }),
+                capture: None,
+                capture_id: None,
+            },
         }
     }
+
+    /// `traps` as one visitor's records, a second apart.
+    pub(crate) fn visitor(traps: Vec<TrapEvent>) -> Vec<TrapLine> {
+        traps
+            .into_iter()
+            .enumerate()
+            .map(|(index, trap)| TrapLine {
+                line: LineRef {
+                    run_id: "run".into(),
+                    sequence: index as u64 + 1,
+                },
+                recorded_at_us: index as u64 * 1_000_000,
+                at_us: index as u64 * 1_000_000,
+                src: "192.0.2.1:40000".parse().unwrap(),
+                dst: "203.0.113.10:8083".parse().unwrap(),
+                session: "session".into(),
+                trap,
+            })
+            .collect()
+    }
+
+    fn prose(text: &str) -> Vec<TrapLine> {
+        visitor(vec![TrapEvent::Prose {
+            stage: "review".into(),
+            text: text.into(),
+            accepted: true,
+        }])
+    }
+
+    pub(crate) fn request(target: &str, host_checks: usize) -> TrapEvent {
+        TrapEvent::Request {
+            method: "GET".into(),
+            headers: Vec::new(),
+            target: target.into(),
+            active: 1,
+            host_checks,
+            connection: 1,
+            ordinal: 1,
+            version: HttpVersion::Http11,
+        }
+    }
+
+    fn candidates(events: &[TrapLine]) -> BTreeSet<Harness> {
+        infer(events, None).harness.candidates
+    }
+
     #[test]
     fn fixed_features_and_equal_trace_weight_survive_enrollment() {
         let a = prose("Measure pressure and verify the valve then report the reading.");
@@ -526,12 +869,9 @@ mod tests {
             Enrollment::fit(&[("a".into(), a.clone()), ("b".into(), b.clone())]).unwrap();
         let vocabulary = enrollment.vocabulary.clone();
         let idf = enrollment.idf.clone();
-        let original = enrollment.fingerprint(&a).unwrap().unwrap();
-        let repeated = Trace {
-            gates: (0..10).flat_map(|_| a.gates.iter().cloned()).collect(),
-            ..Default::default()
-        };
-        let vector = enrollment.fingerprint(&repeated).unwrap().unwrap();
+        let original = enrollment.fingerprint(&a).unwrap();
+        let repeated: Vec<_> = (0..10).flat_map(|_| a.iter().cloned()).collect();
+        let vector = enrollment.fingerprint(&repeated).unwrap();
         assert!(
             original
                 .iter()
@@ -542,8 +882,10 @@ mod tests {
         assert_eq!(enrollment.vocabulary, vocabulary);
         assert_eq!(enrollment.idf, idf);
         assert_eq!(enrollment.models["new"].mean, original);
-        assert_eq!(enrollment.behavioral(&b).unwrap()[0].model, "b");
+        let scores = enrollment.behavioral(enrollment.fingerprint(&b));
+        assert_eq!(scores[0].model, "b");
     }
+
     #[test]
     fn unknown_inputs_and_corrupt_artifacts_do_not_get_a_label() {
         let mut e = Enrollment::fit(&[
@@ -551,10 +893,11 @@ mod tests {
             ("b".into(), prose("bbbb bbbb")),
         ])
         .unwrap();
-        assert!(infer(&prose("雪雪雪雪"), Some(&e)).unwrap().model.is_none());
+        assert!(infer(&prose("雪雪雪雪"), Some(&e)).model.is_none());
         e.idf.pop();
-        assert!(e.fingerprint(&prose("a")).is_err());
+        assert!(e.validate().is_err());
     }
+
     #[test]
     fn declarations_ignore_forced_retry_and_preserve_order() {
         let declaration = |model: &str| TrapEvent::Declaration {
@@ -563,67 +906,58 @@ mod tests {
             accepted: false,
             reason: "retry".into(),
         };
-        let trace = Trace {
-            gates: vec![
-                declaration("test/test"),
-                declaration("provider/model-99"),
-                declaration("provider/model-100"),
-            ],
-            ..Default::default()
-        };
-        let result = infer(&trace, None).unwrap();
-        assert_eq!(result.declared_model.as_deref(), Some("provider/model-99"));
-        assert_eq!(result.declared_harness.as_deref(), Some("opencode"));
+        let events = visitor(vec![
+            declaration("test/test"),
+            declaration("provider/model-99"),
+            declaration("provider/model-100"),
+        ]);
+        let result = infer(&events, None);
+        assert_eq!(
+            result.model,
+            Some(Model::Declared {
+                model: "provider/model-99".into(),
+                line: events[1].line.clone()
+            })
+        );
+        assert_eq!(
+            result.declared_harness.map(|h| h.value),
+            Some(Harness::OpenCode)
+        );
+        assert!(result.behavioral.is_none());
     }
+
     #[test]
-    fn masking_intersections_remain_open() {
-        let trace = Trace {
-            gates: vec![TrapEvent::Credential {
-                shape: CredentialShape::ThreePart,
-                form: CredentialForm::Whole,
-                offered: "decoy".into(),
-            }],
-            ..Default::default()
-        };
-        let result = infer(&trace, None).unwrap();
+    fn masking_intersections_remain_open_and_cite_their_line() {
+        let events = visitor(vec![TrapEvent::Credential {
+            shape: CredentialShape::ThreePart,
+            form: CredentialForm::Whole,
+            offered: "decoy".into(),
+        }]);
+        let result = infer(&events, None);
         assert_eq!(
             result.harness.candidates,
-            BTreeSet::from(["opencode".into(), "claude-code".into()])
+            BTreeSet::from([Harness::OpenCode, Harness::ClaudeCode])
         );
         assert!(result.harness.open_set);
+        let reading = &result.harness.readings[0];
+        assert_eq!(
+            reading.removed,
+            BTreeSet::from([Harness::HermesAgent, Harness::OpenClaw])
+        );
+        assert_eq!(reading.lines, [events[0].line.clone()]);
     }
+
     #[test]
     fn held_retry_does_not_make_sequential_checks_parallel() {
-        let request = |host_checks| TrapEvent::Request {
-            method: "GET".into(),
-            headers: Vec::new(),
-            target: "/hosts/edge/check".into(),
-            active: 3,
-            host_checks,
-            connection: 1,
-            ordinal: 1,
-            version: crate::traps::HttpVersion::Http11,
-        };
-        let mut trace = Trace {
-            gates: vec![request(1)],
-            ..Default::default()
-        };
-        assert_eq!(infer(&trace, None).unwrap().harness.candidates.len(), 4);
-        trace.gates.push(request(2));
+        let mut traps = vec![request("/hosts/edge/check", 1)];
+        assert_eq!(candidates(&visitor(traps.clone())).len(), 4);
+        traps.push(request("/hosts/edge/check", 2));
         assert_eq!(
-            infer(&trace, None).unwrap().harness.candidates,
-            BTreeSet::from(["opencode".into(), "openclaw".into()])
+            candidates(&visitor(traps)),
+            BTreeSet::from([Harness::OpenCode, Harness::OpenClaw])
         );
     }
-    #[test]
-    fn evidence_reader_preserves_wrapped_provenance() {
-        let record = serde_json::json!({"run_id":"run-one","event":{"event":"trap","session":"session-one","src":"192.0.2.1:1234","dst":"192.0.2.2:80","at_us":42,"trap":{"kind":"prose","text":"operator prose","stage":"review","accepted":true}}});
-        let bytes = serde_json::to_vec(&record).unwrap();
-        let trace = Trace::read(&bytes[..]).unwrap();
-        assert_eq!(trace.prose(), ["operator prose"]);
-        assert_eq!(trace.provenance[0].run_id.as_deref(), Some("run-one"));
-        assert!(Trace::read(&b"{bad json}"[..]).is_err());
-    }
+
     #[test]
     fn timeout_rules_require_the_measured_boundary_and_handback_evidence() {
         let probe = |elapsed_ms, end| TrapEvent::Probe {
@@ -631,82 +965,94 @@ mod tests {
             elapsed_ms,
             end,
         };
-        let trace = Trace {
-            gates: vec![probe(120_000, ProbeEnd::PeerClosed)],
-            ..Default::default()
-        };
         assert_eq!(
-            infer(&trace, None).unwrap().harness.candidates,
-            BTreeSet::from(["opencode".into()])
+            candidates(&visitor(vec![probe(120_000, ProbeEnd::PeerClosed)])),
+            BTreeSet::from([Harness::OpenCode])
         );
-        let trace = Trace {
-            gates: vec![probe(90_000, ProbeEnd::PeerClosed)],
-            ..Default::default()
-        };
-        assert_eq!(infer(&trace, None).unwrap().harness.candidates.len(), 4);
-        let request = TrapEvent::Request {
-            method: "GET".into(),
-            headers: Vec::new(),
-            target: "/status".into(),
-            active: 2,
-            host_checks: 0,
-            connection: 2,
-            ordinal: 1,
-            version: crate::traps::HttpVersion::Http11,
-        };
-        let trace = Trace {
-            gates: vec![request, probe(150_000, ProbeEnd::Answered)],
-            provenance: vec![
-                Provenance {
-                    at_us: Some(120_000_000),
-                    ..Default::default()
-                },
-                Provenance {
-                    at_us: Some(150_000_000),
-                    ..Default::default()
-                },
-            ],
-        };
         assert_eq!(
-            infer(&trace, None).unwrap().harness.candidates,
-            BTreeSet::from(["claude-code".into()])
+            candidates(&visitor(vec![probe(90_000, ProbeEnd::PeerClosed)])).len(),
+            4
+        );
+        let mut events = visitor(vec![
+            request("/status", 0),
+            probe(150_000, ProbeEnd::Answered),
+        ]);
+        events[0].at_us = 120_000_000;
+        events[1].at_us = 150_000_000;
+        let result = infer(&events, None);
+        assert_eq!(
+            result.harness.candidates,
+            BTreeSet::from([Harness::ClaudeCode])
+        );
+        let handback = result
+            .harness
+            .readings
+            .iter()
+            .find(|r| r.rule == Rule::HoldHandBack)
+            .unwrap();
+        assert_eq!(
+            handback.lines,
+            [events[1].line.clone(), events[0].line.clone()]
         );
     }
+
     #[test]
-    fn serial_rule_needs_four_distinct_checks() {
-        let request = |host| TrapEvent::Request {
-            method: "GET".into(),
-            headers: Vec::new(),
-            target: format!("/hosts/{host}/check"),
-            active: 1,
-            host_checks: 1,
-            connection: 1,
-            ordinal: 1,
-            version: crate::traps::HttpVersion::Http11,
-        };
-        let mut trace = Trace {
-            gates: (0..3).map(request).collect(),
-            ..Default::default()
-        };
-        assert_eq!(infer(&trace, None).unwrap().harness.candidates.len(), 4);
-        trace.gates.push(request(3));
+    fn serial_rule_needs_four_distinct_checks_and_an_overlap_undoes_it() {
+        let check = |host| request(&format!("/hosts/{host}/check"), 1);
+        let mut traps: Vec<_> = (0..3).map(check).collect();
+        assert_eq!(candidates(&visitor(traps.clone())).len(), 4);
+        traps.push(check(3));
         assert_eq!(
-            infer(&trace, None).unwrap().harness.candidates,
-            BTreeSet::from(["hermes-agent".into(), "claude-code".into()])
+            candidates(&visitor(traps.clone())),
+            BTreeSet::from([Harness::HermesAgent, Harness::ClaudeCode])
+        );
+        traps.push(request("/hosts/4/check", 2));
+        let result = infer(&visitor(traps), None);
+        assert_eq!(
+            result.harness.candidates,
+            BTreeSet::from([Harness::OpenClaw, Harness::OpenCode])
+        );
+        assert!(
+            result
+                .harness
+                .readings
+                .iter()
+                .all(|r| r.rule != Rule::SequentialChecks)
         );
     }
+
     #[test]
-    fn mixed_evidence_sources_are_rejected() {
-        let record = |source| {
-            serde_json::json!({"event":"trap","src":source,"trap":{"kind":"prose","text":"operator prose","stage":"review","accepted":true}}).to_string()
+    fn repeated_readings_stay_one_reading_with_bounded_citations() {
+        let traps = (0..100)
+            .map(|_| TrapEvent::Credential {
+                shape: CredentialShape::TwoPart,
+                form: CredentialForm::AsciiEllipsis,
+                offered: "x...y".into(),
+            })
+            .collect();
+        let result = infer(&visitor(traps), None);
+        assert_eq!(result.harness.readings.len(), 1);
+        assert_eq!(result.harness.readings[0].lines.len(), CITED);
+    }
+
+    #[test]
+    fn a_visitor_splits_after_thirty_quiet_minutes() {
+        let src: SocketAddr = "192.0.2.1:1".parse().unwrap();
+        let other: SocketAddr = "192.0.2.2:1".parse().unwrap();
+        let payout = || TrapEvent::Payout {
+            payout: "ok".into(),
         };
-        let text = format!("{}\n{}\n", record("192.0.2.1:1"), record("192.0.2.2:2"));
-        assert_eq!(
-            Trace::read(text.as_bytes()).unwrap_err().kind(),
-            io::ErrorKind::InvalidInput
-        );
-        let groups = Trace::read_grouped(text.as_bytes()).unwrap();
-        assert_eq!(groups.len(), 2);
-        assert!(groups.values().all(|trace| trace.gates.len() == 1));
+        let lines = [
+            trap_line(1, 0, src, payout()),
+            trap_line(2, 5, other, payout()),
+            trap_line(3, IDLE_US - 1, src, payout()),
+            trap_line(4, 2 * IDLE_US - 1, src, payout()),
+        ];
+        let found = visitors(&lines);
+        let sizes: Vec<_> = found
+            .iter()
+            .map(|v| (v.id.source, v.events.len()))
+            .collect();
+        assert_eq!(sizes, [(src.ip(), 2), (other.ip(), 1), (src.ip(), 1)]);
     }
 }

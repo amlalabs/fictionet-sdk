@@ -27,7 +27,7 @@ use aws::{
     AllocationId, Aws, ImageId, InstanceId, Ipv4Cidr, KeyPairId, MacAddress, NetworkInterfaceId,
     SecurityGroupId, SubnetId, VpcId, carries, tag_specification,
 };
-use provision::{FirstBoot, Service};
+use provision::{FirstBoot, LinkName, Service};
 
 pub use provision::musl_cc_arguments;
 
@@ -164,13 +164,34 @@ impl State {
         })
     }
 
-    fn service(&self) -> Result<Service> {
+    /// The service for the running instance: the data interface by the
+    /// name its Linux gave it, and the public address AWS maps to it, if
+    /// any.
+    fn service(&self, aws: &Aws, ssh: &Ssh) -> Result<Service> {
         let data = self
             .data_interface
             .as_ref()
             .ok_or("launch created no data interface")?;
+        let interface = data_link(ssh, &data.mac)?.ok_or_else(|| {
+            format!(
+                "the data interface {} is not in the instance's Linux; is it attached?",
+                data.mac
+            )
+        })?;
+        let described: aws::NetworkInterfaces = aws.read(&[
+            "ec2",
+            "describe-network-interfaces",
+            "--network-interface-ids",
+            data.id.as_str(),
+        ])?;
+        let public_address = described
+            .network_interfaces
+            .iter()
+            .find_map(|i| i.association.as_ref().map(|a| a.public_ip));
         Ok(Service {
+            interface,
             address: data.private_ip,
+            public_address,
             gateway: self.cidr.router(),
             memory_max_mib: MEMORY_MAX_MIB,
         })
@@ -601,16 +622,24 @@ fn described(aws: &Aws, state: &State) -> Result<Option<aws::Instance>> {
     Ok(Some(instance))
 }
 
-/// The data interface as the instance's Linux sees it: its name, state and
-/// addresses (there should be none).
-fn data_interface_report(ssh: &Ssh, mac: &MacAddress) -> Result<String> {
+/// The name the instance's Linux gave the interface with `mac`, if it has
+/// one.
+fn data_link(ssh: &Ssh, mac: &MacAddress) -> Result<Option<LinkName>> {
     let name = ssh.run(&format!(
         "ip -o link | awk -v mac={mac} '$0 ~ mac {{sub(\":\", \"\", $2); print $2}}'"
     ))?;
-    let name = name.trim();
-    if name.is_empty() {
-        return Ok(format!("Data interface {mac}: not present in Linux"));
+    match name.trim() {
+        "" => Ok(None),
+        name => Ok(Some(LinkName::try_from(name)?)),
     }
+}
+
+/// The data interface as the instance's Linux sees it: its name, state and
+/// addresses (there should be none).
+fn data_interface_report(ssh: &Ssh, mac: &MacAddress) -> Result<String> {
+    let Some(name) = data_link(ssh, mac)? else {
+        return Ok(format!("Data interface {mac}: not present in Linux"));
+    };
     let addresses = ssh.run(&format!("ip -o addr show dev {name}"))?;
     let link = ssh.run(&format!("ip -br link show dev {name}"))?;
     let ipv6 = ssh.run(&format!("cat /proc/sys/net/ipv6/conf/{name}/disable_ipv6"))?;
@@ -641,8 +670,8 @@ fn deploy(aws: &Aws, files: &Files) -> Result {
         .ok_or("xtask lives in the repository")?;
     let commit = commit(root)?;
     let binary = build(root)?;
-    let service = state.service()?;
     let ssh = state.ssh(files)?;
+    let service = state.service(aws, &ssh)?;
 
     println!("Copying {} ({commit})", binary.display());
     ssh.copy(&binary, "honeypot.new")?;

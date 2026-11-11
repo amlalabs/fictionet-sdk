@@ -223,8 +223,16 @@ pub struct NetworkInterface {
     pub mac_address: MacAddress,
     pub private_ip_address: Ipv4Addr,
     pub attachment: Option<Attachment>,
+    /// The public address AWS maps to the primary private address, if any.
+    pub association: Option<Association>,
     #[serde(default, alias = "TagSet")]
     pub tags: Vec<Tag>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct Association {
+    pub public_ip: Ipv4Addr,
 }
 
 #[derive(Debug, Deserialize)]

@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use fictionet::stdlib::codec::le32;
 use fictionet::stdlib::world::net::Endpoints;
-use honeypot_world::evidence::{EventSink, Line, Writer, WriterConfig};
+use honeypot_world::evidence::{EventSink, Line, RecordConsumer, Writer, WriterConfig};
 use honeypot_world::{Config, Honeypot};
 use serde_json::Value;
 
@@ -28,6 +28,12 @@ pub struct Evidence {
 impl Evidence {
     /// A writer into a new, empty state directory.
     pub fn new() -> Evidence {
+        Evidence::with(Vec::new())
+    }
+
+    /// A writer into a new, empty state directory that hands its lines to
+    /// `consumers`.
+    pub fn with(consumers: Vec<Box<dyn RecordConsumer>>) -> Evidence {
         let directory = std::env::temp_dir().join(format!(
             "honeypot-test-{}-{}",
             std::process::id(),
@@ -38,7 +44,7 @@ impl Evidence {
                 state_dir: directory.clone(),
                 ..WriterConfig::default()
             },
-            Vec::new(),
+            consumers,
         )
         .unwrap();
         Evidence {
@@ -71,6 +77,11 @@ pub struct Written {
 }
 
 impl Written {
+    /// The state directory the writer filled.
+    pub fn directory(&self) -> &std::path::Path {
+        &self.directory
+    }
+
     fn file(&self, prefix: &str) -> Vec<u8> {
         let mut names: Vec<_> = fs::read_dir(&self.directory)
             .unwrap()
