@@ -9,6 +9,8 @@ use rand::{Rng, RngExt};
 use rustc_hash::FxHashSet;
 use tracing::trace;
 
+use fictionet_buf::Budget;
+
 use super::assembler::Assembler;
 use crate::{
     cid_queue::CidQueue, connection::StreamsState, crypto::Keys, frame, packet::SpaceId,
@@ -70,7 +72,7 @@ pub(super) struct PacketSpace {
 }
 
 impl PacketSpace {
-    pub(super) fn new(now: Instant) -> Self {
+    pub(super) fn new(now: Instant, budget: &Budget) -> Self {
         Self {
             crypto: None,
             dedup: Dedup::new(),
@@ -88,7 +90,7 @@ impl PacketSpace {
             ecn_counters: frame::EcnCounts::ZERO,
             ecn_feedback: frame::EcnCounts::ZERO,
 
-            crypto_stream: Assembler::new(),
+            crypto_stream: Assembler::new(budget),
             crypto_offset: 0,
 
             time_of_last_ack_eliciting_packet: None,

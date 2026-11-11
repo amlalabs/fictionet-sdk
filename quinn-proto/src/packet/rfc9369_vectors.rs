@@ -200,7 +200,13 @@ fn retry_matches_rfc9369_a4_and_is_bound_to_its_version() {
 
     let (header, token_and_tag) = RETRY.split_at(15);
     let valid = |version, odcid: &ConnectionId| {
-        let mut pseudo = retry::PseudoPacket::new(None, odcid, header, token_and_tag).unwrap();
+        let mut pseudo = retry::PseudoPacket::new(
+            &fictionet_buf::Budget::unlimited(),
+            odcid,
+            header,
+            token_and_tag,
+        )
+        .unwrap();
         is_valid_retry(version, pseudo.bytes_mut())
     };
     assert!(valid(QUIC_V2, &odcid));

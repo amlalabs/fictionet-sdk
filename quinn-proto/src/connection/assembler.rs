@@ -7,15 +7,20 @@ use std::{
 use bytes::{Buf, Bytes};
 use fictionet_buf::{Budget, Charge};
 
+use super::places::make_room;
 use crate::range_set::RangeSet;
 
 /// Helper to assemble unordered stream frames into an ordered stream
-#[derive(Debug, Default)]
+///
+/// Its descriptors and the copies it compacts pieces into are charged to
+/// the budget it is made with before they are allocated.
+#[derive(Debug)]
 pub(super) struct Assembler {
     state: State,
     data: BinaryHeap<Buffer>,
-    // Drop descriptors before releasing their reservation.
-    charge: Option<Charge>,
+    /// Pays for `data`'s allocation; declared after it, so it is released
+    /// after the descriptors are freed
+    charge: Charge,
     /// Total number of buffered bytes, including duplicates in ordered mode.
     buffered: usize,
     /// Estimated number of allocated bytes, will never be less than `buffered`.
@@ -28,28 +33,26 @@ pub(super) struct Assembler {
 }
 
 impl Assembler {
-    pub(super) fn new() -> Self {
-        Self::default()
-    }
-
-    /// Reset to the initial state
-    pub(super) fn reinit(&mut self) {
-        let old_data = mem::take(&mut self.data);
-        let charge = self.charge.take();
-        *self = Self::default();
-        self.charge = charge;
-        self.data = old_data;
-        self.data.clear();
-    }
-
-    /// Install before the first insertion; reinitialization retains this budget.
-    pub(super) fn set_budget(&mut self, budget: Option<&Budget>) {
-        if self.charge.is_none() {
-            if let Some(budget) = budget {
-                assert_eq!(self.data.capacity(), 0);
-                self.charge = Some(Charge::nothing(budget));
-            }
+    pub(super) fn new(budget: &Budget) -> Self {
+        Self {
+            state: State::default(),
+            data: BinaryHeap::new(),
+            charge: Charge::nothing(budget),
+            buffered: 0,
+            allocated: 0,
+            bytes_read: 0,
+            end: 0,
         }
+    }
+
+    /// Reset to the initial state, keeping the descriptors' allocation
+    pub(super) fn reinit(&mut self) {
+        self.data.clear();
+        self.state = State::default();
+        self.buffered = 0;
+        self.allocated = 0;
+        self.bytes_read = 0;
+        self.end = 0;
     }
 
     pub(super) fn ensure_ordering(&mut self, ordered: bool) -> Result<(), IllegalOrderedRead> {
@@ -137,10 +140,7 @@ impl Assembler {
         }
         buffers.retain(|chunk| !chunk.bytes.is_empty());
         if fragmented_buffered != 0 {
-            if let Some(mut compacted) = Compacted::new(
-                fragmented_buffered,
-                self.charge.as_ref().map(Charge::budget),
-            ) {
+            if let Some(mut compacted) = Compacted::new(fragmented_buffered, self.charge.budget()) {
                 for chunk in &buffers {
                     if !chunk.defragmented || chunk.bytes.len() < min_chunk_size {
                         compacted.bytes.extend_from_slice(&chunk.bytes);
@@ -304,33 +304,16 @@ impl crate::version::Received for Assembler {
     }
 }
 
-/// Grow the heap only after reserving both old and new descriptor allocations.
+/// Push a descriptor once room for it is charged
 fn push(
     data: &mut BinaryHeap<Buffer>,
-    charge: &mut Option<Charge>,
+    charge: &mut Charge,
     buffer: Buffer,
 ) -> Result<(), TooManyChunks> {
-    if data.len() == data.capacity() {
-        grow(data, charge)?;
+    if !make_room(data, charge) {
+        return Err(TooManyChunks);
     }
     data.push(buffer);
-    Ok(())
-}
-
-fn grow(data: &mut BinaryHeap<Buffer>, charge: &mut Option<Charge>) -> Result<(), TooManyChunks> {
-    let capacity = data.capacity().saturating_mul(2).max(4);
-    if let Some(charge) = charge {
-        let peak = capacity
-            .checked_mul(size_of::<Buffer>())
-            .and_then(|n| charge.bytes().checked_add(n))
-            .ok_or(TooManyChunks)?;
-        if !charge.grow_to(peak) {
-            return Err(TooManyChunks);
-        }
-    }
-    data.reserve_exact(capacity - data.len());
-    // Keep the growth history reserved. Geometric capacity bounds its sum
-    // below twice the current allocation, including each replacement copy.
     Ok(())
 }
 
@@ -338,17 +321,14 @@ fn grow(data: &mut BinaryHeap<Buffer>, charge: &mut Option<Charge>) -> Result<()
 struct Compacted {
     bytes: Vec<u8>,
     // The owner wrapper and payload are freed before the reservation is released.
-    _charge: Option<Charge>,
+    _charge: Charge,
 }
 
 impl Compacted {
     const OVERHEAD: usize = size_of::<Self>() + size_of::<usize>();
 
-    fn new(capacity: usize, budget: Option<&Budget>) -> Option<Self> {
-        let charge = match budget {
-            Some(budget) => Some(budget.charge(capacity.checked_add(Self::OVERHEAD)?)?),
-            None => None,
-        };
+    fn new(capacity: usize, budget: &Budget) -> Option<Self> {
+        let charge = budget.charge(capacity.checked_add(Self::OVERHEAD)?)?;
         Some(Self {
             bytes: Vec::with_capacity(capacity),
             _charge: charge,
@@ -505,7 +485,7 @@ mod test {
 
     #[test]
     fn assemble_ordered() {
-        let mut x = Assembler::new();
+        let mut x = Assembler::new(&Budget::unlimited());
         assert_matches!(next(&mut x, 32), None);
         x.insert(0, Bytes::from_static(b"123"), 3).unwrap();
         assert_matches!(next(&mut x, 1), Some(ref y) if &y[..] == b"1");
@@ -521,7 +501,7 @@ mod test {
 
     #[test]
     fn assemble_unordered() {
-        let mut x = Assembler::new();
+        let mut x = Assembler::new(&Budget::unlimited());
         x.ensure_ordering(false).unwrap();
         x.insert(3, Bytes::from_static(b"456"), 3).unwrap();
         assert_matches!(next(&mut x, 32), None);
@@ -533,7 +513,7 @@ mod test {
 
     #[test]
     fn assemble_duplicate() {
-        let mut x = Assembler::new();
+        let mut x = Assembler::new(&Budget::unlimited());
         x.insert(0, Bytes::from_static(b"123"), 3).unwrap();
         x.insert(0, Bytes::from_static(b"123"), 3).unwrap();
         assert_matches!(next(&mut x, 32), Some(ref y) if &y[..] == b"123");
@@ -542,7 +522,7 @@ mod test {
 
     #[test]
     fn assemble_duplicate_compact() {
-        let mut x = Assembler::new();
+        let mut x = Assembler::new(&Budget::unlimited());
         x.insert(0, Bytes::from_static(b"123"), 3).unwrap();
         x.insert(0, Bytes::from_static(b"123"), 3).unwrap();
         x.defragment();
@@ -552,7 +532,7 @@ mod test {
 
     #[test]
     fn assemble_contained() {
-        let mut x = Assembler::new();
+        let mut x = Assembler::new(&Budget::unlimited());
         x.insert(0, Bytes::from_static(b"12345"), 5).unwrap();
         x.insert(1, Bytes::from_static(b"234"), 3).unwrap();
         assert_matches!(next(&mut x, 32), Some(ref y) if &y[..] == b"12345");
@@ -561,7 +541,7 @@ mod test {
 
     #[test]
     fn assemble_contained_compact() {
-        let mut x = Assembler::new();
+        let mut x = Assembler::new(&Budget::unlimited());
         x.insert(0, Bytes::from_static(b"12345"), 5).unwrap();
         x.insert(1, Bytes::from_static(b"234"), 3).unwrap();
         x.defragment();
@@ -571,7 +551,7 @@ mod test {
 
     #[test]
     fn assemble_contains() {
-        let mut x = Assembler::new();
+        let mut x = Assembler::new(&Budget::unlimited());
         x.insert(1, Bytes::from_static(b"234"), 3).unwrap();
         x.insert(0, Bytes::from_static(b"12345"), 5).unwrap();
         assert_matches!(next(&mut x, 32), Some(ref y) if &y[..] == b"12345");
@@ -580,7 +560,7 @@ mod test {
 
     #[test]
     fn assemble_contains_compact() {
-        let mut x = Assembler::new();
+        let mut x = Assembler::new(&Budget::unlimited());
         x.insert(1, Bytes::from_static(b"234"), 3).unwrap();
         x.insert(0, Bytes::from_static(b"12345"), 5).unwrap();
         x.defragment();
@@ -590,7 +570,7 @@ mod test {
 
     #[test]
     fn assemble_overlapping() {
-        let mut x = Assembler::new();
+        let mut x = Assembler::new(&Budget::unlimited());
         x.insert(0, Bytes::from_static(b"123"), 3).unwrap();
         x.insert(1, Bytes::from_static(b"234"), 3).unwrap();
         assert_matches!(next(&mut x, 32), Some(ref y) if &y[..] == b"123");
@@ -600,7 +580,7 @@ mod test {
 
     #[test]
     fn assemble_overlapping_compact() {
-        let mut x = Assembler::new();
+        let mut x = Assembler::new(&Budget::unlimited());
         x.insert(0, Bytes::from_static(b"123"), 4).unwrap();
         x.insert(1, Bytes::from_static(b"234"), 4).unwrap();
         x.defragment();
@@ -610,7 +590,7 @@ mod test {
 
     #[test]
     fn assemble_complex() {
-        let mut x = Assembler::new();
+        let mut x = Assembler::new(&Budget::unlimited());
         x.insert(0, Bytes::from_static(b"1"), 1).unwrap();
         x.insert(2, Bytes::from_static(b"3"), 1).unwrap();
         x.insert(4, Bytes::from_static(b"5"), 1).unwrap();
@@ -621,7 +601,7 @@ mod test {
 
     #[test]
     fn assemble_complex_compact() {
-        let mut x = Assembler::new();
+        let mut x = Assembler::new(&Budget::unlimited());
         x.insert(0, Bytes::from_static(b"1"), 1).unwrap();
         x.insert(2, Bytes::from_static(b"3"), 1).unwrap();
         x.insert(4, Bytes::from_static(b"5"), 1).unwrap();
@@ -633,7 +613,7 @@ mod test {
 
     #[test]
     fn assemble_old() {
-        let mut x = Assembler::new();
+        let mut x = Assembler::new(&Budget::unlimited());
         x.insert(0, Bytes::from_static(b"1234"), 4).unwrap();
         assert_matches!(next(&mut x, 32), Some(ref y) if &y[..] == b"1234");
         x.insert(0, Bytes::from_static(b"1234"), 4).unwrap();
@@ -642,7 +622,7 @@ mod test {
 
     #[test]
     fn compact() {
-        let mut x = Assembler::new();
+        let mut x = Assembler::new(&Budget::unlimited());
         x.insert(0, Bytes::from_static(b"abc"), 4).unwrap();
         x.insert(3, Bytes::from_static(b"def"), 4).unwrap();
         x.insert(9, Bytes::from_static(b"jkl"), 4).unwrap();
@@ -660,7 +640,7 @@ mod test {
 
     #[test]
     fn defrag_with_missing_prefix() {
-        let mut x = Assembler::new();
+        let mut x = Assembler::new(&Budget::unlimited());
         x.insert(3, Bytes::from_static(b"def"), 3).unwrap();
         x.defragment();
         assert_eq!(
@@ -671,7 +651,7 @@ mod test {
 
     #[test]
     fn defrag_read_chunk() {
-        let mut x = Assembler::new();
+        let mut x = Assembler::new(&Budget::unlimited());
         x.insert(3, Bytes::from_static(b"def"), 4).unwrap();
         x.insert(0, Bytes::from_static(b"abc"), 4).unwrap();
         x.insert(7, Bytes::from_static(b"hij"), 4).unwrap();
@@ -689,7 +669,7 @@ mod test {
 
     #[test]
     fn unordered_happy_path() {
-        let mut x = Assembler::new();
+        let mut x = Assembler::new(&Budget::unlimited());
         x.ensure_ordering(false).unwrap();
         x.insert(0, Bytes::from_static(b"abc"), 3).unwrap();
         assert_eq!(
@@ -707,7 +687,7 @@ mod test {
 
     #[test]
     fn unordered_dedup() {
-        let mut x = Assembler::new();
+        let mut x = Assembler::new(&Budget::unlimited());
         x.ensure_ordering(false).unwrap();
         x.insert(3, Bytes::from_static(b"def"), 3).unwrap();
         assert_eq!(
@@ -749,7 +729,7 @@ mod test {
 
     #[test]
     fn chunks_dedup() {
-        let mut x = Assembler::new();
+        let mut x = Assembler::new(&Budget::unlimited());
         x.insert(3, Bytes::from_static(b"def"), 3).unwrap();
         assert_eq!(x.read(usize::MAX, true), None);
         x.insert(0, Bytes::from_static(b"a"), 1).unwrap();
@@ -782,7 +762,7 @@ mod test {
 
     #[test]
     fn ordered_eager_discard() {
-        let mut x = Assembler::new();
+        let mut x = Assembler::new(&Budget::unlimited());
         x.insert(0, Bytes::from_static(b"abc"), 3).unwrap();
         assert_eq!(x.data.len(), 1);
         assert_eq!(
@@ -800,7 +780,7 @@ mod test {
 
     #[test]
     fn ordered_insert_unordered_read() {
-        let mut x = Assembler::new();
+        let mut x = Assembler::new(&Budget::unlimited());
         x.insert(0, Bytes::from_static(b"abc"), 3).unwrap();
         x.insert(0, Bytes::from_static(b"abc"), 3).unwrap();
         x.ensure_ordering(false).unwrap();
@@ -815,7 +795,7 @@ mod test {
     fn ordered_lossless_stream_is_not_rejected() {
         const FRAME_LEN: usize = 32;
 
-        let mut x = Assembler::new();
+        let mut x = Assembler::new(&Budget::unlimited());
         let data = Bytes::from(vec![0; FRAME_LEN]);
         let mut offset = 0u64;
         while offset < (2 * COMPACT_THRESHOLD * FRAME_LEN) as u64 {
@@ -827,7 +807,7 @@ mod test {
 
     #[test]
     fn defrag_respects_max_chunks_at_rounding_boundary() {
-        let mut x = Assembler::new();
+        let mut x = Assembler::new(&Budget::unlimited());
         let data = Bytes::from(vec![0; MIN_RETAINED_CHUNK_SIZE]);
         let mut offset = 0;
         // Fill with minimium sized chunks.
@@ -846,7 +826,7 @@ mod test {
     fn bounded_chunks_under_low_over_allocation() {
         // Gapped frames whose `allocation_size` equals their length hold
         // `over_allocation` at zero, so that trigger never fires.
-        let mut x = Assembler::new();
+        let mut x = Assembler::new(&Budget::unlimited());
         // Withhold offset 0 so an ordered reader can never drain anything.
         let mut offset = 1u64;
         let mut result = Ok(());
@@ -870,7 +850,7 @@ mod test {
         // Overlapping frames whose tail is already received: the dedup loop pushes
         // the fresh head byte and leaves `bytes` empty, and `end` never rises, so
         // the flood costs the peer no flow control.
-        let mut x = Assembler::new();
+        let mut x = Assembler::new(&Budget::unlimited());
         x.ensure_ordering(false).unwrap();
         let top = 1_000_000u64;
         x.insert(top, Bytes::from_static(b"ab"), 2).unwrap();
@@ -888,7 +868,7 @@ mod test {
     fn bounded_chunks_duplicate_flood() {
         // Duplicates against a stream already at the cap. Ordered mode does not dedup,
         // so each one pushes a chunk; they must not be rejected, or compact every frame.
-        let mut x = Assembler::new();
+        let mut x = Assembler::new(&Budget::unlimited());
         // Withhold offset 0 so nothing can be drained.
         for i in 0..MAX_CHUNKS as u64 {
             x.insert(1 + i * 4, Bytes::from_static(b"abc"), 3).unwrap();
@@ -915,8 +895,7 @@ mod test {
     fn reassembly_refuses_descriptor_growth_before_allocating() {
         use crate::cost::{Charged, Costs, Linear};
         let budget = Budget::new(0);
-        let mut assembler = Assembler::new();
-        assembler.set_budget(Some(&budget));
+        let mut assembler = Assembler::new(&budget);
         let mut costs = Costs::new("QUIC reassembly refusal");
         let result = costs.step(
             4,
@@ -943,8 +922,7 @@ mod test {
     fn reassembly_descriptor_growth_and_reuse_are_reserved() {
         use crate::cost::{Charged, Costs, Linear};
         let budget = Budget::unlimited();
-        let mut assembler = Assembler::new();
-        assembler.set_budget(Some(&budget));
+        let mut assembler = Assembler::new(&budget);
         let mut costs = Costs::new("QUIC reassembly descriptors");
         for round in 0..2 {
             for offset in 0..64 {
@@ -961,7 +939,9 @@ mod test {
                         assembler
                             .insert(offset, Bytes::from_static(b"x"), 1)
                             .unwrap();
-                        Charged::new((), budget.used() - before)
+                        // A growth moves the old descriptors into the new allocation.
+                        let moved = if budget.used() > before { before } else { 0 };
+                        Charged::new((), budget.used() - before).moved(moved)
                     },
                 );
             }
@@ -1004,8 +984,7 @@ mod test {
             let second = crate::PacketBuffer::copy_from(&budget, &input)
                 .unwrap()
                 .freeze();
-            let mut assembler = Assembler::new();
-            assembler.set_budget(Some(&budget));
+            let mut assembler = Assembler::new(&budget);
             for (offset, data) in [(0, first), (size as u64 + 1, second)] {
                 let before = budget.used();
                 costs.step(
@@ -1053,12 +1032,31 @@ mod test {
         }
     }
 
+    /// Only the descriptors' current allocation stays charged: each larger
+    /// one replaces the last, which is given back once freed
+    #[test]
+    fn reassembly_descriptors_charge_only_their_allocation() {
+        let budget = Budget::unlimited();
+        let mut assembler = Assembler::new(&budget);
+        for piece in 0..40u64 {
+            // Pieces with gaps between them each keep a descriptor.
+            assembler
+                .insert(2 * piece + 1, Bytes::from_static(b"x"), 1)
+                .unwrap();
+            assert_eq!(
+                budget.used(),
+                assembler.data.capacity() * size_of::<Buffer>()
+            );
+        }
+        drop(assembler);
+        assert_eq!(budget.used(), 0);
+    }
+
     #[test]
     fn reassembly_refused_compaction_deduplicates_without_copying() {
         use crate::cost::{Charged, Costs, Linear};
         let budget = Budget::new(4 * size_of::<Buffer>());
-        let mut assembler = Assembler::new();
-        assembler.set_budget(Some(&budget));
+        let mut assembler = Assembler::new(&budget);
         assembler.insert(0, Bytes::from_static(b"abcd"), 8).unwrap();
         assembler.insert(1, Bytes::from_static(b"bcde"), 8).unwrap();
         assembler.insert(0, Bytes::from_static(b"abcd"), 8).unwrap();
@@ -1094,8 +1092,7 @@ mod test {
         let input: Vec<u8> = (0..4096).map(|i| (i % 251) as u8).collect();
         for seed in 1..17u64 {
             let budget = Budget::unlimited();
-            let mut assembler = Assembler::new();
-            assembler.set_budget(Some(&budget));
+            let mut assembler = Assembler::new(&budget);
             let mut rng = seed;
             for _ in 0..128 {
                 rng = rng.wrapping_mul(6364136223846793005).wrapping_add(1);

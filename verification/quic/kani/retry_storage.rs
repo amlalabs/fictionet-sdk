@@ -53,7 +53,7 @@ counted_proof! {
         let odcid = ConnectionId::new(&cid);
         let budget = Budget::new(limit);
         let len = PseudoPacket::len(&odcid, &header, &payload);
-        let (pseudo, cost) = measure(|| PseudoPacket::new(Some(&budget), &odcid, &header, &payload));
+        let (pseudo, cost) = measure(|| PseudoPacket::new(&budget, &odcid, &header, &payload));
         match pseudo {
             None => {
                 assert!(limit < len);

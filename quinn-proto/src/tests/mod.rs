@@ -141,9 +141,9 @@ use wasm_bindgen_test::wasm_bindgen_test as test;
 fn send_descriptor_refusal_preserves_the_write_and_recovers_after_release() {
     let budget = fictionet_buf::Budget::new(64 << 10);
     let mut pair = Pair::default();
-    pair.client.endpoint.set_send_buffer_budget(&budget);
+    pair.client.endpoint.set_budget(&budget);
     let (client, server) = pair.connect();
-    let held = budget.charge(budget.limit()).unwrap();
+    let held = budget.charge(budget.limit() - budget.used()).unwrap();
     let stream = pair.client_streams(client).open(Dir::Uni).unwrap();
     let payload_budget = fictionet_buf::Budget::new(8);
     let mut data = fictionet_buf::Chunk::copy_of(&payload_budget, b"retained").unwrap();
@@ -185,7 +185,7 @@ fn send_descriptor_refusal_preserves_the_write_and_recovers_after_release() {
 fn receive_reassembly_uses_the_endpoint_budget_and_refuses_stream_growth() {
     let budget = fictionet_buf::Budget::new(64 << 10);
     let mut pair = Pair::default();
-    pair.server.endpoint.set_reassembly_budget(&budget);
+    pair.server.endpoint.set_budget(&budget);
     let (client, server) = pair.connect();
     // The handshake's CRYPTO descriptors were admitted against the same budget.
     assert!(budget.used() > 0);
@@ -2684,48 +2684,48 @@ fn datagram_storage_pressure_does_not_close_the_connection() {
 
 #[test]
 fn early_datagrams_use_the_endpoint_receive_budget() {
-    for limit in [0, 64] {
-        let server = ServerConfig {
-            transport: Arc::new(TransportConfig {
-                datagram_receive_buffer_size: Some(64),
-                ..TransportConfig::default()
-            }),
-            ..server_config()
-        };
-        let mut pair = Pair::new(Default::default(), server);
-        let budget = fictionet_buf::Budget::new(limit);
-        pair.server.endpoint.set_datagram_receive_budget(&budget);
-        let config = client_config();
-        let first = pair.begin_connect(config.clone());
-        pair.drive();
-        pair.server.assert_accept();
-        let now = pair.time;
-        pair.client_conn_mut(first)
-            .close(now, VarInt(0), Bytes::new());
-        pair.drive();
-        pair.client.addr = SocketAddr::new(
-            Ipv6Addr::LOCALHOST.into(),
-            CLIENT_PORTS.lock().unwrap().next().unwrap(),
-        );
-        let client = pair.begin_connect(config);
-        assert!(pair.client_conn_mut(client).has_0rtt());
-        pair.client_datagrams(client)
-            .send(Bytes::from_static(b"early"), false)
-            .unwrap();
-        pair.drive();
-        let server = pair.server.assert_accept();
-        assert!(pair.client_conn_mut(client).accepted_0rtt());
-        assert!(!pair.server_conn_mut(server).is_closed());
-        let received = pair.server_datagrams(server).recv();
-        if limit == 0 {
-            assert!(received.is_none());
-        } else {
-            assert_eq!(received.unwrap(), &b"early"[..]);
-        }
-        assert_eq!(budget.used(), limit);
-        drop(pair);
-        assert_eq!(budget.used(), 0);
-    }
+    let server = ServerConfig {
+        transport: Arc::new(TransportConfig {
+            datagram_receive_buffer_size: Some(64),
+            ..TransportConfig::default()
+        }),
+        ..server_config()
+    };
+    let mut pair = Pair::new(Default::default(), server);
+    let budget = fictionet_buf::Budget::new(64 << 10);
+    pair.server.endpoint.set_budget(&budget);
+    let config = client_config();
+    let first = pair.begin_connect(config.clone());
+    pair.drive();
+    pair.server.assert_accept();
+    let now = pair.time;
+    pair.client_conn_mut(first)
+        .close(now, VarInt(0), Bytes::new());
+    pair.drive();
+    pair.client.addr = SocketAddr::new(
+        Ipv6Addr::LOCALHOST.into(),
+        CLIENT_PORTS.lock().unwrap().next().unwrap(),
+    );
+    let client = pair.begin_connect(config);
+    assert!(pair.client_conn_mut(client).has_0rtt());
+    pair.client_datagrams(client)
+        .send(Bytes::from_static(b"early"), false)
+        .unwrap();
+    pair.drive();
+    let server = pair.server.assert_accept();
+    assert!(pair.client_conn_mut(client).accepted_0rtt());
+    assert!(!pair.server_conn_mut(server).is_closed());
+    assert_eq!(pair.server_datagrams(server).recv().unwrap(), &b"early"[..]);
+    // The receive ring was paid from the endpoint's budget: moving its
+    // charge elsewhere gives that budget back the whole window.
+    let before = budget.used();
+    let other = fictionet_buf::Budget::new(64);
+    assert!(pair.server_datagrams(server).receive_budget(&other));
+    assert_eq!(other.used(), 64);
+    assert_eq!(budget.used(), before - 64);
+    drop(pair);
+    assert_eq!(budget.used(), 0);
+    assert_eq!(other.used(), 0);
 }
 
 #[test]
@@ -2738,10 +2738,11 @@ fn datagram_receive_budget_refusal_drops_locally_and_recovers() {
         ..server_config()
     };
     let mut pair = Pair::new(Default::default(), server);
-    let budget = fictionet_buf::Budget::new(64);
-    pair.server.endpoint.set_datagram_receive_budget(&budget);
+    let budget = fictionet_buf::Budget::new(64 << 10);
+    pair.server.endpoint.set_budget(&budget);
     let (client, server) = pair.connect();
-    let held = budget.charge(64).unwrap();
+    let connected = budget.used();
+    let held = budget.charge(budget.limit() - connected).unwrap();
     pair.client_datagrams(client)
         .send(Bytes::from_static(b"drop"), false)
         .unwrap();
@@ -2753,7 +2754,7 @@ fn datagram_receive_budget_refusal_drops_locally_and_recovers() {
         .send(Bytes::from_static(b"keep"), false)
         .unwrap();
     pair.drive();
-    assert_eq!(budget.used(), 64);
+    assert_eq!(budget.used(), connected + 64);
     assert_eq!(pair.server_datagrams(server).recv().unwrap(), &b"keep"[..]);
     assert!(!pair.client_conn_mut(client).is_closed());
     drop(pair);

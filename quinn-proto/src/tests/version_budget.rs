@@ -67,7 +67,7 @@ fn a_server_without_room_for_the_retained_keys_keeps_the_clients_version() {
     let mut pair = pair_with_server_versions(&[QUIC_V2, QUIC_V1]);
     // One byte short of what deriving the retained keys can hold.
     let (budget, hog) = budget_with_room(key_charge() - 1);
-    pair.server.endpoint.set_reassembly_budget(&budget);
+    pair.server.endpoint.set_budget(&budget);
     let client_ch = pair.begin_connect(client_in(QUIC_V1, &[QUIC_V2, QUIC_V1]));
     exchange_first_flights(&mut pair);
     drop(hog);
@@ -86,7 +86,7 @@ fn a_client_without_room_to_try_an_offered_version_waits_for_it() {
     let _guard = subscribe();
     let mut pair = pair_with_server_versions(&[QUIC_V2, QUIC_V1]);
     let (budget, hog) = budget_with_room(key_charge() - 1);
-    pair.client.endpoint.set_reassembly_budget(&budget);
+    pair.client.endpoint.set_budget(&budget);
     let client_ch = pair.begin_connect(client_in(QUIC_V1, &[QUIC_V2, QUIC_V1]));
     exchange_first_flights(&mut pair);
     // The server answered in version 2; the client could not try its keys,
@@ -111,7 +111,7 @@ fn a_client_without_room_to_start_again_ignores_version_negotiation_until_it_has
     let _guard = subscribe();
     let mut pair = pair_with_server_versions(&[QUIC_V2]);
     let (budget, hog) = budget_with_room(key_charge() - 1);
-    pair.client.endpoint.set_reassembly_budget(&budget);
+    pair.client.endpoint.set_budget(&budget);
     let client_ch = pair.begin_connect(client_in(QUIC_V1, &[QUIC_V1, QUIC_V2]));
     exchange_first_flights(&mut pair);
     assert_eq!(
@@ -137,7 +137,7 @@ fn a_client_without_room_to_check_a_retry_discards_it_until_it_has() {
         let mut pair = Pair::default();
         pair.server.handle_incoming = Box::new(validate_incoming);
         let (budget, hog) = budget_with_room(room);
-        pair.client.endpoint.set_reassembly_budget(&budget);
+        pair.client.endpoint.set_budget(&budget);
         let client_ch = pair.begin_connect(client_in(QUIC_V2, &[QUIC_V2]));
         exchange_first_flights(&mut pair);
         // A Retry arrived; the client could not check or follow it, so the

@@ -71,18 +71,15 @@ pub(super) enum Reaction {
 /// ([`crate::crypto::Session::initial_keys_charge`]). `None` inside on a
 /// connection without a budget.
 pub(crate) struct KeyCharge {
-    _charge: Option<Charge>,
+    _charge: Charge,
 }
 
 impl KeyCharge {
     /// Charges `bytes` to `budget`; `None` when the budget refuses
-    pub(crate) fn take(budget: Option<&Budget>, bytes: usize) -> Option<Self> {
-        match budget {
-            Some(budget) => Some(Self {
-                _charge: Some(budget.charge(bytes)?),
-            }),
-            None => Some(Self { _charge: None }),
-        }
+    pub(crate) fn take(budget: &Budget, bytes: usize) -> Option<Self> {
+        Some(Self {
+            _charge: budget.charge(bytes)?,
+        })
     }
 }
 
@@ -101,7 +98,7 @@ impl OtherInitial {
     /// anything is derived, or when the version has no keys.
     pub(crate) fn derive(
         version: u32,
-        budget: Option<&Budget>,
+        budget: &Budget,
         bytes: usize,
         derive: impl FnOnce() -> Result<Keys, UnsupportedVersion>,
     ) -> Option<Self> {

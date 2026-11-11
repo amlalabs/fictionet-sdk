@@ -72,6 +72,7 @@ use paths::{PathData, PathResponses};
 
 pub(crate) mod qlog;
 
+mod places;
 mod send_buffer;
 
 mod spaces;
@@ -140,7 +141,9 @@ use timer::{Timer, TimerTable};
 pub struct Connection {
     endpoint_config: Arc<EndpointConfig>,
     config: Arc<TransportConfig>,
-    reassembly_budget: Option<fictionet_buf::Budget>,
+    /// Pays for what the connection buffers and copies: reassembly, send
+    /// descriptors, received datagrams, Initial keys and Retry copies
+    budget: fictionet_buf::Budget,
     rng: StdRng,
     crypto: Box<dyn crypto::Session>,
     /// The CID we initially chose, for use during the handshake
@@ -273,9 +276,7 @@ impl Connection {
         rng_seed: [u8; 32],
         side_args: SideArgs,
         negotiation: Negotiation,
-        datagram_receive_budget: Option<&fictionet_buf::Budget>,
-        reassembly_budget: Option<&fictionet_buf::Budget>,
-        send_buffer_budget: Option<&fictionet_buf::Budget>,
+        budget: &fictionet_buf::Budget,
     ) -> Self {
         let pref_addr_cid = side_args.pref_addr_cid();
         let path_validated = side_args.path_validated();
@@ -283,7 +284,7 @@ impl Connection {
         let side = connection_side.side();
         let initial_space = PacketSpace {
             crypto: Some(initial_keys),
-            ..PacketSpace::new(now)
+            ..PacketSpace::new(now, budget)
         };
         let state = State::Handshake(state::Handshake {
             rem_cid_set: side.is_server(),
@@ -294,7 +295,7 @@ impl Connection {
         let mut rng = StdRng::from_seed(rng_seed);
         let mut this = Self {
             endpoint_config,
-            reassembly_budget: reassembly_budget.cloned(),
+            budget: budget.clone(),
             crypto,
             handshake_cid: loc_cid,
             rem_handshake_cid: rem_cid,
@@ -329,7 +330,11 @@ impl Connection {
             endpoint_events: VecDeque::new(),
             spin_enabled: config.allow_spin && rng.random_ratio(7, 8),
             spin: false,
-            spaces: [initial_space, PacketSpace::new(now), PacketSpace::new(now)],
+            spaces: [
+                initial_space,
+                PacketSpace::new(now, budget),
+                PacketSpace::new(now, budget),
+            ],
             highest_space: SpaceId::Initial,
             prev_crypto: None,
             next_crypto: None,
@@ -370,8 +375,9 @@ impl Connection {
                 config.send_window,
                 config.receive_window,
                 config.stream_receive_window,
+                budget,
             ),
-            datagrams: DatagramState::new(datagram_receive_budget),
+            datagrams: DatagramState::new(budget),
             config,
             rem_cids: CidQueue::new(rem_cid),
             rng,
@@ -379,8 +385,6 @@ impl Connection {
             version,
             negotiation,
         };
-        this.streams.reassembly_budget = reassembly_budget.cloned();
-        this.streams.send_buffer_budget = send_buffer_budget.cloned();
         if path_validated {
             this.on_path_validated();
         }
@@ -2179,9 +2183,6 @@ impl Connection {
 
         space
             .crypto_stream
-            .set_budget(self.reassembly_budget.as_ref());
-        space
-            .crypto_stream
             .insert(crypto.offset, crypto.data.clone(), payload_len)
             .map_err(|_| TransportError::INTERNAL_ERROR("crypto receive storage exhausted"))?;
 
@@ -2426,7 +2427,7 @@ impl Connection {
         let crypto = &self.crypto;
         let Some(new) = OtherInitial::derive(
             negotiated,
-            self.reassembly_budget.as_ref(),
+            &self.budget,
             crypto.initial_keys_charge(),
             || crypto.initial_keys(negotiated, &cid, Side::Server),
         ) else {
@@ -2481,12 +2482,10 @@ impl Connection {
         self.negotiation.other = None;
         let cid = self.initial_key_cid();
         let crypto = &self.crypto;
-        self.negotiation.other = OtherInitial::derive(
-            version,
-            self.reassembly_budget.as_ref(),
-            crypto.initial_keys_charge(),
-            || crypto.initial_keys(version, &cid, Side::Client),
-        );
+        self.negotiation.other =
+            OtherInitial::derive(version, &self.budget, crypto.initial_keys_charge(), || {
+                crypto.initial_keys(version, &cid, Side::Client)
+            });
         if self.negotiation.other.is_none() {
             debug!("no budget for the Initial keys of another version");
         }
@@ -2525,10 +2524,7 @@ impl Connection {
         // Tried keys are of no use to a new first flight; they go first.
         self.negotiation.other = None;
         // The new keys are derived while the old ones are held.
-        let Some(charge) = KeyCharge::take(
-            self.reassembly_budget.as_ref(),
-            self.crypto.initial_keys_charge(),
-        ) else {
+        let Some(charge) = KeyCharge::take(&self.budget, self.crypto.initial_keys_charge()) else {
             debug!("no budget to start again after Version Negotiation");
             return Ok(());
         };
@@ -2565,7 +2561,7 @@ impl Connection {
         self.spaces[SpaceId::Initial] = PacketSpace {
             crypto: Some(keys),
             next_packet_number,
-            ..PacketSpace::new(now)
+            ..PacketSpace::new(now, &self.budget)
         };
         drop(charge);
         if self.zero_rtt_enabled {
@@ -2832,7 +2828,7 @@ impl Connection {
                 // The tag covers a copy of the packet, which is charged first. A
                 // Retry the budget cannot pay for is discarded like a lost one.
                 let Some(mut pseudo) = PseudoPacket::new(
-                    self.reassembly_budget.as_ref(),
+                    &self.budget,
                     &self.rem_cids.active(),
                     &packet.header_data,
                     &packet.payload,
@@ -2850,10 +2846,8 @@ impl Connection {
                 self.negotiation.other = None;
                 // The Initial keys for the new connection ID are derived while
                 // the old ones are held.
-                let Some(charge) = KeyCharge::take(
-                    self.reassembly_budget.as_ref(),
-                    self.crypto.initial_keys_charge(),
-                ) else {
+                let Some(charge) = KeyCharge::take(&self.budget, self.crypto.initial_keys_charge())
+                else {
                     debug!("no budget for the Initial keys after a Retry");
                     return Ok(Received::Discarded);
                 };
@@ -2880,7 +2874,7 @@ impl Connection {
                     crypto: Some(keys),
                     next_packet_number: self.spaces[SpaceId::Initial].next_packet_number,
                     crypto_offset: client_hello.len() as u64,
-                    ..PacketSpace::new(now)
+                    ..PacketSpace::new(now, &self.budget)
                 };
                 drop(charge);
                 self.spaces[SpaceId::Initial]
