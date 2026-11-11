@@ -1771,14 +1771,30 @@ struct State {
 }
 impl Clone for State {
     fn clone(&self) -> Self {
-        self.visit(2 * self.entries.len() + self.undo.len());
-        let entries = self.entries.clone();
+        let mut allocated = 0;
+        let entries = self
+            .entries
+            .iter()
+            .map(|entry| {
+                self.visit();
+                let entry = entry.clone();
+                allocated += entry.allocated();
+                entry
+            })
+            .collect();
         Self {
-            allocated: entries.iter().map(Entry::allocated).sum(),
+            allocated,
             entries,
             template_id: self.template_id,
             bytes: self.bytes,
-            undo: self.undo.clone(),
+            undo: self
+                .undo
+                .iter()
+                .map(|(slot, entry)| {
+                    self.visit();
+                    (*slot, entry.clone())
+                })
+                .collect(),
             marked: self.marked.clone(),
             transactional: self.transactional,
             visits: AtomicUsize::new(0),
@@ -1798,8 +1814,8 @@ impl State {
             visits: AtomicUsize::new(0),
         }
     }
-    fn visit(&self, entries: usize) {
-        self.visits.fetch_add(entries, Ordering::Relaxed);
+    fn visit(&self) {
+        self.visits.fetch_add(1, Ordering::Relaxed);
     }
     fn transaction<T>(
         &mut self,
@@ -1808,12 +1824,11 @@ impl State {
         let saved = (self.template_id, self.bytes, self.allocated);
         self.transactional = true;
         let result = run(self);
-        self.visit(self.undo.len());
-        for (slot, old) in self.undo.drain(..).rev() {
-            if result.is_err()
-                && let Some(entry) = self.entries.get_mut(slot)
-            {
-                *entry = old;
+        while let Some((slot, old)) = self.undo.pop() {
+            self.visit();
+            if result.is_err() && slot < self.entries.len() {
+                self.visit();
+                self.entries[slot] = old;
             }
             if let Some(marked) = self.marked.get_mut(slot) {
                 *marked = false;
@@ -1836,7 +1851,7 @@ impl State {
         if !field.op.dictionary() {
             return Ok(None);
         }
-        self.visit(1);
+        self.visit();
         let e = self
             .entries
             .get(Self::slot(field, ty)?)
@@ -1848,7 +1863,7 @@ impl State {
     }
     fn set(&mut self, field: &Field, ty: usize, value: Atom) -> Result<(), Error> {
         let slot = Self::slot(field, ty)?;
-        self.visit(1);
+        self.visit();
         let e = self.entries.get_mut(slot).ok_or(Error::Template)?;
         let bytes = add(
             self.bytes
@@ -1880,18 +1895,20 @@ impl State {
         Ok(())
     }
     fn reset(&mut self, d: &Definitions, scope: Option<&Dictionary>) {
-        self.visit(3 * self.entries.len());
-        for (key, entry) in d.keys.iter().zip(&mut self.entries) {
-            if scope.is_none_or(|scope| scope == &key.scope) {
+        self.bytes = 0;
+        self.allocated = 0;
+        for slot in 0..self.entries.len() {
+            self.visit();
+            let entry = &mut self.entries[slot];
+            if d.keys
+                .get(slot)
+                .is_some_and(|key| scope.is_none_or(|scope| scope == &key.scope))
+            {
                 *entry = Entry::default();
             }
+            self.bytes += entry.value.as_ref().map_or(0, Atom::bytes);
+            self.allocated += entry.allocated();
         }
-        self.bytes = self
-            .entries
-            .iter()
-            .map(|e| e.value.as_ref().map_or(0, Atom::bytes))
-            .sum();
-        self.allocated = self.entries.iter().map(Entry::allocated).sum();
         if scope.is_none_or(|s| s == &Dictionary::Global) {
             self.template_id = None;
         }
@@ -1904,7 +1921,10 @@ impl State {
             + self
                 .undo
                 .iter()
-                .map(|(_, entry)| entry.allocated())
+                .map(|(_, entry)| {
+                    self.visit();
+                    entry.allocated()
+                })
                 .sum::<usize>()
     }
 }
@@ -2384,22 +2404,27 @@ impl Scanner {
             return Ok(());
         }
         let slot = State::slot(field, ty)?;
-        let marked = self.state.marked.get_mut(slot).ok_or(Error::Template)?;
-        if !*marked {
+        if !self
+            .state
+            .marked
+            .get(slot)
+            .copied()
+            .ok_or(Error::Template)?
+        {
             limit(
                 add(self.dirty.len(), 1)?,
                 MAX_DICTIONARY_ENTRIES,
                 "MAX_DICTIONARY_ENTRIES",
             )?;
-            committed.visit(1);
-            self.state.visits.fetch_add(1, Ordering::Relaxed);
+            committed.visit();
+            self.state.visit();
             let old = committed.entries.get(slot).ok_or(Error::Template)?;
             *self.state.entries.get_mut(slot).ok_or(Error::Template)? = Entry {
                 kind: old.kind,
                 value: old.value.as_ref().map(|value| shadow(value, true)),
             };
             self.dirty.push(slot);
-            *marked = true;
+            self.state.marked[slot] = true;
         }
         Ok(())
     }
@@ -2554,7 +2579,7 @@ impl Scanner {
                         None
                     };
                     let saved = slot.and_then(|i| {
-                        self.state.visit(1);
+                        self.state.visit();
                         self.state.entries.get(i).cloned()
                     });
                     let exponent =
@@ -2567,7 +2592,7 @@ impl Scanner {
                             read_field(&mut r, &mut frame.map, m, frame.ty, &mut self.state, true)
                         {
                             if let (Some(slot), Some(saved)) = (slot, saved) {
-                                self.state.visit(1);
+                                self.state.visit();
                                 *self.state.entries.get_mut(slot).ok_or(Error::Template)? = saved;
                             }
                             return Err(error);
