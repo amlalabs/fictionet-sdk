@@ -4,8 +4,11 @@
 //! of the long headers that crossed the wire, and that 1-RTT data flows,
 //! which needs both sides to derive the same version's keys.
 
+use std::ops::RangeInclusive;
+
 use super::*;
 use crate::crypto::rustls::QuicClientConfig;
+use crate::packet::{Header, InitialHeader, PacketNumber};
 use crate::version::{VersionList, QUIC_V1, QUIC_V2};
 use rustls::client::WebPkiServerVerifier;
 
@@ -610,4 +613,99 @@ fn a_server_refuses_a_ticket_from_another_version() {
     assert!(!pair.client_conn_mut(client_ch).accepted_0rtt());
     assert_versions(&mut pair, client_ch, server_ch, QUIC_V2);
     exchange(&mut pair, client_ch, server_ch);
+}
+
+/// The Initial packet numbers a server Initial in `datagram` acknowledges
+fn initial_acks(datagram: &[u8], dcid: ConnectionId) -> Vec<RangeInclusive<u64>> {
+    let (decode, _) = PartialDecode::new(
+        datagram.into(),
+        &FixedLengthConnectionIdParser::new(0),
+        &[QUIC_V1],
+        // The server may grease the fixed bit (RFC 9287).
+        true,
+    )
+    .unwrap();
+    if !decode.is_initial() {
+        return Vec::new();
+    }
+    let suite =
+        crate::crypto::rustls::initial_suite_from_provider(&Arc::new(default_provider())).unwrap();
+    let keys =
+        crate::crypto::rustls::initial_keys(rustls::quic::Version::V1, dcid, Side::Client, &suite);
+    let mut packet = decode.finish(Some(&*keys.header.remote)).unwrap();
+    let number = packet.header.number().unwrap().expand(0);
+    packet
+        .payload
+        .decrypt(&*keys.packet.remote, number, &packet.header_data)
+        .unwrap();
+    frame::Iter::new(packet.payload.freeze())
+        .unwrap()
+        .filter_map(|frame| match frame.unwrap() {
+            frame::Frame::Ack(ack) => Some(ack.iter().collect::<Vec<_>>()),
+            _ => None,
+        })
+        .flatten()
+        .collect()
+}
+
+/// A packet dropped for its connection ID was not processed, so it is not
+/// acknowledged, while the same packet from the client's connection ID is
+#[test]
+fn an_initial_dropped_for_its_connection_id_is_not_acknowledged() {
+    let _guard = subscribe();
+    let mut pair = Pair::default();
+    pair.begin_connect(client_in(QUIC_V1, &[QUIC_V1]));
+    pair.client.drive(pair.time, pair.server.addr);
+    let (_, first_flight) = pair.client.outbound.pop_front().unwrap();
+    pair.client.outbound.clear();
+    let dcid_len = usize::from(first_flight[5]);
+    let dcid = ConnectionId::new(&first_flight[6..6 + dcid_len]);
+    let scid_len = usize::from(first_flight[6 + dcid_len]);
+    let scid = ConnectionId::new(&first_flight[7 + dcid_len..7 + dcid_len + scid_len]);
+    pair.server
+        .inbound
+        .push_back((pair.time, None, first_flight[..].into()));
+    pair.server.drive(pair.time, pair.client.addr);
+    pair.server.assert_accept();
+    pair.server.outbound.clear();
+
+    let suite =
+        crate::crypto::rustls::initial_suite_from_provider(&Arc::new(default_provider())).unwrap();
+    let keys =
+        crate::crypto::rustls::initial_keys(rustls::quic::Version::V1, dcid, Side::Client, &suite);
+    // A client Initial with a PING, from `src_cid`
+    let initial = |number: u64, src_cid: ConnectionId| {
+        let mut packet = Vec::new();
+        let encode = Header::Initial(InitialHeader {
+            dst_cid: dcid,
+            src_cid,
+            number: PacketNumber::new(number, 0),
+            token: Bytes::new(),
+            version: QUIC_V1,
+        })
+        .encode(&mut packet);
+        packet.push(0x01);
+        packet.resize(usize::from(MIN_INITIAL_SIZE), 0);
+        encode.finish(
+            &mut packet,
+            &*keys.header.local,
+            Some((number, &*keys.packet.local)),
+        );
+        BytesMut::from(&packet[..])
+    };
+    const OTHER: u64 = 10;
+    const GENUINE: u64 = 11;
+    let mut acknowledged = Vec::new();
+    for (number, src_cid) in [(OTHER, ConnectionId::new(&[0xab; 8])), (GENUINE, scid)] {
+        pair.server
+            .inbound
+            .push_back((pair.time, None, initial(number, src_cid)));
+        pair.server.drive(pair.time, pair.client.addr);
+        for (_, datagram) in pair.server.outbound.drain(..) {
+            acknowledged.extend(initial_acks(&datagram, dcid));
+        }
+    }
+    let acknowledged = |number| acknowledged.iter().any(|range| range.contains(&number));
+    assert!(acknowledged(GENUINE));
+    assert!(!acknowledged(OTHER));
 }

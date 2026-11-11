@@ -1314,10 +1314,12 @@ budget and tracked storage in abstract descriptor/backing units; it is not
 a byte bound or a production trace replay.
 
 `ReceiveAdmission.tla` separately models two protected packets with two
-reliable frames each, partial processing, storage refusal, malformed frames
-and normal or closing ACK output. Its base passes with 61 generated states,
-41 distinct states and depth eight. Restoring ACK admission at authentication
-violates `AckAfterProcessing`. The reachability control violates
+reliable frames each, partial processing, storage refusal, malformed frames,
+packets discarded unread after authentication (an Initial or Handshake
+packet from another connection ID), and normal or closing ACK output. Only
+packets whose frames were read are acknowledged: `process_decrypted_packet`
+says whether it read a packet or discarded it. Restoring ACK admission at
+authentication violates `AckAfterProcessing`. The reachability control violates
 `NoCompletedPacket`. This model abstracts cryptography, frame parsing and
 application consumption; it does not prove the production packet loop.
 Run both modules' configurations with the scoped TLC command and shared

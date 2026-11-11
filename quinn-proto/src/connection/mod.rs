@@ -2702,13 +2702,13 @@ impl Connection {
                     let space = packet.header.space();
                     let result = self.process_decrypted_packet(now, remote, number, packet);
                     // A closing packet may carry ACKs, but never for a packet whose
-                    // frames failed processing or could not retain reliable data.
-                    if result.is_ok() && !was_closed {
-                        if let Some(number) = number {
-                            self.spaces[space].pending_acks.insert_one(number, now);
-                        }
+                    // frames failed processing, could not retain reliable data, or
+                    // were never read.
+                    if let (Ok(Received::Read), false, Some(number)) = (&result, was_closed, number)
+                    {
+                        self.spaces[space].pending_acks.insert_one(number, now);
                     }
-                    result
+                    result.map(|_| ())
                 }
             }
         };
@@ -2766,7 +2766,7 @@ impl Connection {
         remote: SocketAddr,
         number: Option<u64>,
         packet: Packet,
-    ) -> Result<(), ConnectionError> {
+    ) -> Result<Received, ConnectionError> {
         let state = match self.state {
             State::Established => {
                 match packet.header.space() {
@@ -2774,9 +2774,10 @@ impl Connection {
                     _ if packet.header.has_frames() => self.process_early_payload(now, packet)?,
                     _ => {
                         trace!("discarding unexpected pre-handshake packet");
+                        return Ok(Received::Discarded);
                     }
                 }
-                return Ok(());
+                return Ok(Received::Read);
             }
             State::Closed(_) => {
                 for result in frame::Iter::new(packet.payload.freeze())? {
@@ -2800,9 +2801,9 @@ impl Connection {
                         break;
                     }
                 }
-                return Ok(());
+                return Ok(Received::Read);
             }
-            State::Draining | State::Drained => return Ok(()),
+            State::Draining | State::Drained => return Ok(Received::Discarded),
             State::Handshake(ref mut state) => state,
         };
 
@@ -2823,7 +2824,7 @@ impl Connection {
                 //   field.
                 if state.server_packet_accepted || packet.payload.len() <= 16 {
                     trace!("discarding invalid Retry");
-                    return Ok(());
+                    return Ok(Received::Discarded);
                 }
                 // - Clients MUST discard Retry packets that have a Retry Integrity Tag
                 //   that cannot be validated
@@ -2837,11 +2838,11 @@ impl Connection {
                     &packet.payload,
                 ) else {
                     debug!("no budget to check a Retry");
-                    return Ok(());
+                    return Ok(Received::Discarded);
                 };
                 if !self.crypto.is_valid_retry(version, pseudo.bytes_mut()) {
                     trace!("discarding invalid Retry");
-                    return Ok(());
+                    return Ok(Received::Discarded);
                 }
                 drop(pseudo);
                 // A Retry answers the original version; keys tried for another
@@ -2854,7 +2855,7 @@ impl Connection {
                     self.crypto.initial_keys_charge(),
                 ) else {
                     debug!("no budget for the Initial keys after a Retry");
-                    return Ok(());
+                    return Ok(Received::Discarded);
                 };
 
                 trace!("retrying with CID {}", rem_cid);
@@ -2910,7 +2911,7 @@ impl Connection {
                     // The Retry itself, after which the attempt takes no other.
                     server_packet_accepted: true,
                 });
-                Ok(())
+                Ok(Received::Read)
             }
             Header::Long {
                 ty: LongType::Handshake,
@@ -2922,7 +2923,7 @@ impl Connection {
                         "discarding packet with mismatched remote CID: {} != {}",
                         self.rem_handshake_cid, rem_cid
                     );
-                    return Ok(());
+                    return Ok(Received::Discarded);
                 }
                 state.server_packet_accepted = true;
                 self.on_path_validated();
@@ -2933,12 +2934,12 @@ impl Connection {
                     self.negotiation.other = None;
                 }
                 if self.state.is_closed() {
-                    return Ok(());
+                    return Ok(Received::Read);
                 }
 
                 if self.crypto.is_handshaking() {
                     trace!("handshake ongoing");
-                    return Ok(());
+                    return Ok(Received::Read);
                 }
 
                 if self.side.is_client() {
@@ -2989,7 +2990,7 @@ impl Connection {
                 self.events.push_back(Event::Connected);
                 self.state = State::Established;
                 trace!("established");
-                Ok(())
+                Ok(Received::Read)
             }
             Header::Initial(InitialHeader {
                 src_cid: rem_cid, ..
@@ -3008,7 +3009,7 @@ impl Connection {
                         "discarding packet with mismatched remote CID: {} != {}",
                         self.rem_handshake_cid, rem_cid
                     );
-                    return Ok(());
+                    return Ok(Received::Discarded);
                 } else {
                     state.server_packet_accepted = true;
                 }
@@ -3032,19 +3033,19 @@ impl Connection {
                     self.issue_first_cids(now);
                     self.init_0rtt();
                 }
-                Ok(())
+                Ok(Received::Read)
             }
             Header::Long {
                 ty: LongType::ZeroRtt,
                 ..
             } => {
                 self.process_payload(now, remote, number.unwrap(), packet)?;
-                Ok(())
+                Ok(Received::Read)
             }
             Header::VersionNegotiate { .. } => {
                 // Servers ignore Version Negotiation (RFC 9368 section 2.1).
                 if self.side.is_server() || state.server_packet_accepted {
-                    return Ok(());
+                    return Ok(Received::Discarded);
                 }
                 let listed = |version: u32| {
                     packet
@@ -3056,8 +3057,10 @@ impl Connection {
                     .negotiation
                     .react(listed, &self.endpoint_config.supported_versions)
                 {
-                    Reaction::Ignore => Ok(()),
-                    Reaction::Restart(version) => self.restart_in_version(now, version),
+                    Reaction::Ignore => Ok(Received::Discarded),
+                    Reaction::Restart(version) => self
+                        .restart_in_version(now, version)
+                        .map(|()| Received::Read),
                     Reaction::Fail => {
                         debug!("remote doesn't support our version");
                         Err(ConnectionError::VersionMismatch)
@@ -4393,6 +4396,15 @@ impl State {
     fn is_drained(&self) -> bool {
         matches!(*self, Self::Drained)
     }
+}
+
+/// Whether the frames of a received packet were read
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Received {
+    /// Read, so it is acknowledged
+    Read,
+    /// Discarded unread: never acknowledged
+    Discarded,
 }
 
 mod state {
