@@ -4,10 +4,10 @@
 //! rapid-reset build                 build every target from pinned sources
 //! rapid-reset lassos                list every lasso and whether the gate admits it
 //! rapid-reset search <target>       screen every admitted lasso, then the ladder
-//! rapid-reset confirm               every flagged lasso on every version of its server
+//! rapid-reset confirm [<target>...]  every flagged lasso on every version of its server
 //! rapid-reset report                tables of the results, as Markdown
 //! rapid-reset replay <file> [<target>...]  run a replay file again
-//! rapid-reset demo                  the findings, old and new versions side by side
+//! rapid-reset demo                  the three largest findings, every version side by side
 //! ```
 //!
 //! Options: `--build <dir>` (built targets, default `demos/rapid-reset/build`),
@@ -309,6 +309,7 @@ impl World {
             for t in target::TARGETS
                 .iter()
                 .filter(|t| families.contains(&(t.family as u8)))
+                .filter(|t| o.rest.len() < 2 || o.rest[1..].iter().any(|n| n == t.name))
             {
                 let file = o.results.join(t.name).join("confirm.jsonl");
                 let have: BTreeSet<(String, u64)> = read_records(&file)
@@ -328,17 +329,46 @@ impl World {
         Ok(())
     }
 
-    /// Each finding's replay at the smallest and largest ladder sizes, on
+    /// The `DEMO` findings whose peak memory grew most per input byte on
+    /// any version in the confirmation runs, each at 64 KiB and 4 MiB on
     /// every version of its server.
     async fn demo(&mut self, o: &Options) -> Result<(), String> {
+        const DEMO: usize = 3;
         let dir = o.results.join("replays");
-        let mut files: Vec<PathBuf> = fs::read_dir(&dir)
+        let files: Vec<PathBuf> = fs::read_dir(&dir)
             .map_err(|e| format!("{}: {e} (run confirm first)", dir.display()))?
             .filter_map(|e| e.ok().map(|e| e.path()))
             .filter(|p| p.extension().is_some_and(|x| x == "json"))
             .collect();
-        files.sort();
+        let confirmed: Vec<Record> = target::TARGETS
+            .iter()
+            .flat_map(|t| read_records(&o.results.join(t.name).join("confirm.jsonl")))
+            .collect();
+        let worst = |lasso: &str| {
+            target::TARGETS
+                .iter()
+                .filter_map(|t| {
+                    let mut runs: Vec<&Record> = confirmed
+                        .iter()
+                        .filter(|r| r.target == t.name && r.lasso == lasso)
+                        .collect();
+                    runs.sort_by_key(|r| r.size);
+                    match runs.as_slice() {
+                        [.., a, b] => Some(search::growth(a, b).memory_per_byte),
+                        _ => None,
+                    }
+                })
+                .fold(f64::MIN, f64::max)
+        };
+        let mut ranked = Vec::new();
         for file in files {
+            let replay: Replay =
+                serde_json::from_str(&fs::read_to_string(&file).map_err(|e| e.to_string())?)
+                    .map_err(|e| e.to_string())?;
+            ranked.push((worst(&replay.lasso), file));
+        }
+        ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
+        for (_, file) in ranked.into_iter().take(DEMO) {
             let replay: Replay =
                 serde_json::from_str(&fs::read_to_string(&file).map_err(|e| e.to_string())?)
                     .map_err(|e| e.to_string())?;
