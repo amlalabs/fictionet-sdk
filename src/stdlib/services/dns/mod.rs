@@ -62,6 +62,7 @@ pub mod authority;
 mod clock;
 mod event;
 mod exchange;
+mod heap;
 mod lookup;
 pub mod memory;
 mod records;

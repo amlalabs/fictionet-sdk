@@ -21,6 +21,7 @@ use super::super::exchange::{
     Action, Answer, Client, ClientQuery, Engine, Generation, Input, Session, Token, Tokens,
     ignored, outstanding, request_heap,
 };
+use super::super::heap;
 use super::super::lookup::{Looked, Lookup};
 use super::super::records::rrsets;
 use super::{Authority, ServerConfig, Step, bare_reply};
@@ -177,16 +178,15 @@ impl<A: Authority> AuthorityEngine<A> {
         let why = if pending >= self.server.max_pending_clients {
             Some(AdmissionFailure::ClientLimit)
         } else {
+            // The waiter, its request heap, and the lookup vector with
+            // the question and zone names owned by each lookup.
             let bytes = size_of::<Waiter>()
                 + request_heap(&waiter.request)
                 + waiter.looked.capacity() * size_of::<Lookup>()
                 + waiter
                     .looked
                     .iter()
-                    .map(|lookup| {
-                        2 * (lookup.question.name().len().next_power_of_two()
-                            + lookup.zone.len().next_power_of_two())
-                    })
+                    .map(|lookup| heap::name(lookup.question.name()) + heap::name(&lookup.zone))
                     .sum::<usize>();
             let paid = match &mut waiter.charge {
                 Some(charge) => charge.grow_to(bytes),
