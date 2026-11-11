@@ -17,7 +17,7 @@ const MIB: f64 = (1 << 20) as f64;
 /// One run on one line.
 pub fn line(r: &Record) -> String {
     format!(
-        "{:<16} {:>8} B  {:<28} cpu {:>8.1} ms  peak {:>8.2} MiB  held {:>8.2} MiB  responses {:>6}  resets {:>6}  {}",
+        "{:<16} {:>8} B  {:<28} user cpu {:>8.1} ms  peak {:>8.2} MiB  held {:>8.2} MiB  responses {:>6}  resets {:>6}  {}",
         r.target,
         r.lasso_bytes,
         ending(&r.ending),

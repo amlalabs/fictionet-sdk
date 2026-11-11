@@ -19,8 +19,8 @@ pub const SANDBOX_ADDR: &str = "10.0.0.2";
 /// The world's address on the sandbox's link.
 pub const WORLD_ADDR: &str = "10.0.0.1";
 pub const PORT: u16 = 8080;
-/// The memory cap of a server's scope.
-pub const SERVER_MEMORY_MAX: &str = "2G";
+/// The memory cap of a server's scope, in bytes.
+pub const SERVER_MEMORY_BYTES: u64 = 2 << 30;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum Family {
@@ -133,7 +133,9 @@ impl Dirs {
     }
 }
 
-/// `systemd-run` for a transient scope in the work slice.
+/// `systemd-run` for a transient scope in the work slice. Its command is
+/// killed if this process dies first (`setpriv --pdeathsig`); every
+/// command in between execs, so that is the command itself.
 fn scoped(unit: &str, memory_max: &str) -> Command {
     let mut c = Command::new("systemd-run");
     c.args([
@@ -145,7 +147,8 @@ fn scoped(unit: &str, memory_max: &str) -> Command {
     ])
     .arg(format!("MemoryMax={memory_max}"))
     .args(["-p", "MemorySwapMax=0", "--unit"])
-    .arg(unit);
+    .arg(unit)
+    .args(["setpriv", "--pdeathsig", "KILL"]);
     c
 }
 
@@ -206,7 +209,7 @@ impl Server {
             .append(true)
             .open(dirs.run.join(format!("{}.log", t.name)))?;
         let command = dirs.server_command(t);
-        let child = scoped(&unit, SERVER_MEMORY_MAX)
+        let child = scoped(&unit, &SERVER_MEMORY_BYTES.to_string())
             .args(["nsenter", "-t"])
             .arg(sandbox.pid().to_string())
             .args(["-U", "-n", "--preserve-credentials"])
@@ -245,13 +248,22 @@ impl Server {
         matches!(self.child.try_wait(), Ok(None))
     }
 
-    /// CPU microseconds the scope has used.
+    /// User CPU microseconds the scope has used.
     pub fn cpu_us(&self) -> u64 {
+        self.cpu_stat("user_usec ")
+    }
+
+    /// Kernel CPU microseconds the scope has used.
+    pub fn system_us(&self) -> u64 {
+        self.cpu_stat("system_usec ")
+    }
+
+    fn cpu_stat(&self, key: &str) -> u64 {
         fs::read_to_string(self.cgroup.join("cpu.stat"))
             .ok()
             .and_then(|s| {
                 s.lines()
-                    .find_map(|l| l.strip_prefix("usage_usec ")?.trim().parse().ok())
+                    .find_map(|l| l.strip_prefix(key)?.trim().parse().ok())
             })
             .unwrap_or(0)
     }
@@ -301,6 +313,37 @@ fn read_u64(path: &Path) -> u64 {
         .ok()
         .and_then(|s| s.trim().parse().ok())
         .unwrap_or(0)
+}
+
+/// The slice this process runs in, which the servers' scopes share: its
+/// memory now and its `memory.high`, if it has one. Every task in a slice
+/// above its `memory.high` is throttled into reclaim, which would charge
+/// other jobs' memory to the server's CPU and time.
+pub fn slice_memory() -> Option<(u64, u64)> {
+    let text = fs::read_to_string("/proc/self/cgroup").ok()?;
+    let own = text.lines().find_map(|l| l.strip_prefix("0::"))?;
+    let slice = Path::new("/sys/fs/cgroup")
+        .join(own.trim_start_matches('/'))
+        .parent()?
+        .to_path_buf();
+    let high = fs::read_to_string(slice.join("memory.high")).ok()?;
+    let high = high.trim().parse().ok()?;
+    Some((read_u64(&slice.join("memory.current")), high))
+}
+
+/// The share of the last ten seconds in which some task on the machine
+/// waited for memory (`/proc/pressure/memory`, `some avg10`), recorded with
+/// each run.
+pub fn memory_pressure() -> f64 {
+    fs::read_to_string("/proc/pressure/memory")
+        .ok()
+        .and_then(|s| {
+            s.lines()
+                .next()?
+                .split_whitespace()
+                .find_map(|w| w.strip_prefix("avg10=")?.parse().ok())
+        })
+        .unwrap_or(0.0)
 }
 
 /// The one-minute load average, recorded with each run.

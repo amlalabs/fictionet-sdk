@@ -16,9 +16,9 @@ use crate::motif::Lasso;
 use crate::target::{self, Dirs, Sandbox, Server, Target};
 
 /// How long a step may wait for the server before the run ends as stalled.
-const STALL: Duration = Duration::from_secs(1);
+const STALL: Duration = Duration::from_secs(5);
 /// The longest a run may send.
-const SEND_LIMIT: Duration = Duration::from_secs(120);
+const SEND_LIMIT: Duration = Duration::from_secs(300);
 /// After sending, the server counts as done once its scope has used less
 /// than `IDLE_CPU` in `IDLE_FOR`.
 const IDLE_FOR: Duration = Duration::from_millis(300);
@@ -64,8 +64,13 @@ pub struct Record {
     /// limit, after which the gate's own rules went on alone.
     pub model_limit: Option<(u64, String)>,
     pub server: ServerView,
-    /// CPU the server's scope used, in microseconds.
+    /// User CPU the server's scope used, in microseconds: the cost every
+    /// slope is computed from. Kernel time is kept apart, because on a
+    /// shared machine it also holds the reclaim other jobs' memory
+    /// pressure charges to whoever allocates.
     pub cpu_us: u64,
+    /// Kernel CPU the scope used, in microseconds.
+    pub system_us: u64,
     /// The most the scope held above what it held before the connection.
     pub peak_bytes: i64,
     /// What it held above that when the client stopped sending.
@@ -77,6 +82,10 @@ pub struct Record {
     pub total_ms: u64,
     /// The machine's one-minute load average at the start.
     pub load: f64,
+    /// Memory pressure on the machine at the start, as `some avg10` in percent.
+    pub memory_pressure: f64,
+    /// How long the run waited for room below the slice's memory.high.
+    pub headroom_wait_ms: u64,
 }
 
 /// Runs `lasso` against a fresh `t` until it has sent `size` lasso bytes.
@@ -91,14 +100,34 @@ pub async fn run(
     lasso: &Lasso,
     size: u64,
 ) -> Result<Record, fictionet::Error> {
+    // Start only when the shared slice has room for a server at its cap
+    // below the slice's memory.high, so the server is not throttled for
+    // memory other jobs hold.
+    let waiting = Instant::now();
+    let mut told = false;
+    while let Some((now, high)) = target::slice_memory()
+        && now + target::SERVER_MEMORY_BYTES > high
+    {
+        if !told {
+            eprintln!(
+                "waiting: the slice holds {} MiB of its {} MiB memory.high",
+                now >> 20,
+                high >> 20
+            );
+            told = true;
+        }
+        fcx.sleep(Duration::from_secs(5)).await?;
+    }
+    let headroom_wait_ms = waiting.elapsed().as_millis() as u64;
     let start = Instant::now();
     let load = target::load();
+    let memory_pressure = target::memory_pressure();
     let mut server = Server::start(dirs, t, sandbox, serial)?;
     let addr: SocketAddr = format!("{}:{}", target::SANDBOX_ADDR, target::PORT).parse()?;
     let connection = loop {
         match endpoint.connect(fcx, addr).await {
             Ok(c) => break c,
-            Err(ConnError::Refused) if start.elapsed() < Duration::from_secs(10) => {
+            Err(ConnError::Refused) if start.elapsed() < Duration::from_secs(60) => {
                 if !server.alive() {
                     return Err(fictionet::Error::msg(format!("{} exited at start", t.name)));
                 }
@@ -110,6 +139,7 @@ pub async fn run(
     let base = server.memory();
     server.reset_peak();
     let base_cpu = server.cpu_us();
+    let base_system = server.system_us();
     let io = connection.into_tokio(fcx);
     let (mut rd, mut wr) = tokio::io::split(io);
     let mut gate = Gate::new();
@@ -237,6 +267,7 @@ pub async fn run(
     }
     let oom_killed = server.oom_killed();
     let cpu_us = server.cpu_us().saturating_sub(base_cpu);
+    let system_us = server.system_us().saturating_sub(base_system);
     let peak_bytes = server.peak() as i64 - base as i64;
     let mut ending = ending.unwrap_or(Ending::Complete);
     if !server.alive() {
@@ -258,6 +289,7 @@ pub async fn run(
         model_limit: gate.model_limit.clone(),
         server: gate.view.clone(),
         cpu_us,
+        system_us,
         peak_bytes,
         held_bytes: held,
         after_close_bytes: after_close,
@@ -265,6 +297,8 @@ pub async fn run(
         send_ms,
         total_ms: start.elapsed().as_millis() as u64,
         load,
+        memory_pressure,
+        headroom_wait_ms,
     };
     drop(server);
     Ok(record)
