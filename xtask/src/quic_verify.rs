@@ -12,7 +12,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::Result;
-use crate::lean_vectors::Report;
+use crate::report::Report;
 use crate::resources;
 
 const COMMAND: &str = "quic-verify";

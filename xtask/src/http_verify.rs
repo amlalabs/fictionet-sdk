@@ -25,7 +25,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::Result;
-use crate::lean_vectors::Report;
+use crate::report::{Report, logged, scoped};
 use crate::resources;
 
 /// The counter's own check and the constant the bounds use. The
@@ -155,41 +155,10 @@ impl Paths {
     }
 }
 
-/// Runs `command`, writes what it printed to `log`, and gives that text and
-/// whether it exited successfully.
-fn logged(command: &mut Command, log: &Path) -> Result<(String, bool)> {
-    if let Some(dir) = log.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    let file = std::fs::File::create(log)?;
-    let status = command
-        .stdout(file.try_clone()?)
-        .stderr(file)
-        .status()
-        .map_err(|e| format!("{:?}: {e}", command.get_program()))?;
-    Ok((std::fs::read_to_string(log)?, status.success()))
-}
-
-/// `program` in a user scope with a memory cap.
-fn scoped(memory: &str, program: impl AsRef<std::ffi::OsStr>) -> Command {
-    let mut command = Command::new("systemd-run");
-    command.args([
-        "--user",
-        "--scope",
-        "-q",
-        "--slice=fictionet-work.slice",
-        "-p",
-    ]);
-    command.arg(format!("MemoryMax={memory}"));
-    command.args(["-p", "MemorySwapMax=0", "--setenv=PATH"]);
-    command.arg(program);
-    command
-}
-
 fn lake() -> Command {
     scoped(
-        "6G",
         std::env::var_os("LAKE").unwrap_or_else(|| "lake".into()),
+        "6G",
     )
 }
 
@@ -294,7 +263,7 @@ fn diff(paths: &Paths, seeds: &[u64]) -> Result<Report> {
         let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
         let log = format!("diff-{seed}.out");
         let (text, passed) = logged(
-            scoped("8G", cargo)
+            scoped(cargo, "8G")
                 .args(["test", "-p", "fictionet", "--test", "http1_vectors"])
                 .args(["--", "--nocapture", "--test-threads=1"])
                 .env("HTTP1_VECTORS", paths.vectors(seed))

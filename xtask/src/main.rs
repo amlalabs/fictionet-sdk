@@ -17,6 +17,7 @@ mod layer_verify;
 mod lean_vectors;
 mod mptcp_verify;
 mod quic_verify;
+mod report;
 mod resources;
 #[cfg(feature = "shibboleth")]
 mod shibboleth_infer;
