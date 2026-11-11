@@ -42,6 +42,8 @@ unsafe extern "C" {
     fn fn_close(peer: *mut Raw, out: *mut u8, cap: usize, now: u64) -> i64;
     fn fn_peer_close(peer: *mut Raw, code: *mut u64, application: *mut i32) -> i32;
     fn fn_failure(peer: *mut Raw) -> i32;
+    fn fn_rejected_retry_switch(peer: *mut Raw) -> i32;
+    fn fn_library_version() -> u32;
     fn fn_stream_bytes(peer: *mut Raw, id: i64, sent: i32, bytes: *mut *const u8, len: *mut usize);
     fn fn_version(peer: *mut Raw) -> u32;
     fn fn_response(
@@ -69,6 +71,17 @@ pub enum App {
 /// An ngtcp2 error code (`NGTCP2_ERR_*`)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Failure(pub i32);
+
+/// A failure observed through ngtcp2's key installation callback and receive state
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UpstreamFailure {
+    RetrySwitchUsedAnotherConnectionId,
+}
+
+/// Whether the linked library includes the Retry key derivation fix
+pub fn retry_switch_fixed() -> bool {
+    unsafe { fn_library_version() >= 0x01_1a_00 }
+}
 
 /// How the remote endpoint closed the connection
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -188,6 +201,11 @@ impl Ngtcp2 {
         assert!(n >= 0, "close: {n}");
         out.truncate(n as usize);
         self.closing = (n > 0).then_some(out);
+    }
+
+    pub fn upstream_failure(&self) -> Option<UpstreamFailure> {
+        (unsafe { fn_rejected_retry_switch(self.raw.as_ptr()) } != 0)
+            .then_some(UpstreamFailure::RetrySwitchUsedAnotherConnectionId)
     }
 
     pub fn failure(&self) -> Option<Failure> {

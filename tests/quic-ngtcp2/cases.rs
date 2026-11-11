@@ -17,7 +17,7 @@ use fictionet::stdlib::services::quic::{AddressValidation, QUIC_V1, QUIC_V2};
 use fictionet::stdlib::web::httpd::{Http3Profile, Http3Setting, Http3Standard, Http3Stream};
 
 use crate::network::{Endpoint, Kind, Network, Scenario, Side};
-use crate::ngtcp2::{App, Clients, Closed, Ngtcp2};
+use crate::ngtcp2::{App, Clients, Closed, Ngtcp2, UpstreamFailure, retry_switch_fixed};
 use crate::sdk::{SdkH3, SdkHq, Versions};
 
 const KB: usize = 1 << 10;
@@ -97,7 +97,7 @@ struct Run {
 
 /// Run one connection, check the files, and close it as the runner's
 /// clients do: with no error once every file has arrived
-fn connect(case: Case, roles: Roles, seed: u64) -> Run {
+fn connect(case: Case, roles: Roles, seed: u64) -> Result<Run, UpstreamFailure> {
     let files = files(case.sizes, seed);
     let paths: Vec<String> = files.keys().cloned().collect();
     let mut net = Network::new((case.scenario)(seed));
@@ -139,12 +139,12 @@ fn connect(case: Case, roles: Roles, seed: u64) -> Run {
                 "every file arrives intact"
             );
             assert!(client.app.lost.is_none(), "{:?}", client.app.lost);
-            Run {
+            Ok(Run {
                 client: client.version(),
                 server: server.version(),
                 close: server.peer_close(),
                 net,
-            }
+            })
         }
         Roles::SdkServer => {
             let mut client = Ngtcp2::client(case.first, case.client, case.app, seed, net.now);
@@ -168,7 +168,7 @@ fn connect(case: Case, roles: Roles, seed: u64) -> Run {
                 }
                 // The close leaves on the next step; the server may then
                 // take it within the tail.
-                closed.is_some_and(|at| now >= at + tail)
+                client.upstream_failure().is_some() || closed.is_some_and(|at| now >= at + tail)
             };
             let (versions_seen, close);
             if case.app == App::H3 {
@@ -197,6 +197,10 @@ fn connect(case: Case, roles: Roles, seed: u64) -> Run {
                     other => panic!("the server lost the connection: {other}"),
                 });
             }
+            if let Some(failure) = client.upstream_failure() {
+                assert!(client.responses().is_none());
+                return Err(failure);
+            }
             assert_eq!(client.failure(), None);
             let responses = client.responses().unwrap();
             for (response, want) in responses.iter().zip(files.values()) {
@@ -204,12 +208,12 @@ fn connect(case: Case, roles: Roles, seed: u64) -> Run {
                 assert!(&response.body == want, "every file arrives intact");
                 assert_eq!(response.status, (case.app == App::H3).then_some(200));
             }
-            Run {
+            Ok(Run {
                 client: versions_seen.0,
                 server: versions_seen.1,
                 close,
                 net,
-            }
+            })
         }
     }
 }
@@ -306,7 +310,7 @@ fn interop(case: Case, roles: Roles, connections: u64) -> Vec<Run> {
     (0..connections)
         .map(|i| {
             eprintln!("{roles:?}, connection {i}");
-            let run = connect(case, roles, 0x5eed_0000 + i);
+            let run = connect(case, roles, 0x5eed_0000 + i).unwrap();
             if let Err(why) = check(case, &run) {
                 panic!("{roles:?}, connection {i}: {why}");
             }
@@ -392,9 +396,16 @@ fn retry() {
         retry: true,
         ..Case::new(&[10 * KB])
     };
-    // `check` requires a Retry in the client's version 1, an Initial that
-    // carries its token, and every later Handshake packet in version 2.
-    both(case, 1);
+    interop(case, Roles::SdkClient, 1);
+    let result = connect(case, Roles::SdkServer, 0x5eed_0000);
+    if retry_switch_fixed() {
+        check(case, &result.unwrap()).unwrap();
+    } else {
+        assert!(matches!(
+            result,
+            Err(UpstreamFailure::RetrySwitchUsedAnotherConnectionId)
+        ));
+    }
 }
 
 #[test]
@@ -809,7 +820,7 @@ fn versionnegotiation_into_version_2() {
         server: &[QUIC_V2],
         ..Case::new(&[KB])
     };
-    let run = connect(case, Roles::SdkClient, 7);
+    let run = connect(case, Roles::SdkClient, 7).unwrap();
     negotiated(&run, QUIC_V2).unwrap();
     let packets = run.net.packets();
     assert!(
@@ -829,7 +840,7 @@ fn the_version_2_checks_reject_a_connection_that_stays_in_version_1() {
         ..Case::new(&[KB])
     };
     for roles in [Roles::SdkClient, Roles::SdkServer] {
-        let run = connect(case, roles, 11);
+        let run = connect(case, roles, 11).unwrap();
         negotiated(&run, QUIC_V1).unwrap();
         assert!(version_2(&run).is_err());
         assert!(check(Case::new(&[KB]), &run).is_err());
