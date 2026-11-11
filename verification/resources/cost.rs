@@ -23,9 +23,9 @@
 //! allocated, less what they freed of that. Build what a session holds
 //! inside its steps (the table, the connection), or it is not counted.
 //! Input made outside the steps is not counted either, and a step that
-//! frees it lowers nothing. When a session ends, [`Costs::print`] prints what its steps came to as
-//! a [`CostLine`] (line.rs beside this file), which the verify commands
-//! read back.
+//! frees it lowers nothing. When a session ends, [`Costs::print`] prints
+//! what its steps came to as a [`CostLine`] (line.rs beside this file),
+//! which the verify commands read back.
 //!
 //! Include beside the allocator, in a test binary:
 //!
