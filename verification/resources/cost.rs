@@ -74,10 +74,12 @@ pub(crate) struct Costs {
     live: i128,
     /// What [`held_charge`](Self::held_charge) has risen to.
     charge: usize,
-    /// The step that came closest to its charge: (peak, allowed).
-    closest_charge: (usize, usize),
-    /// The step that came closest to its linear bound: (requested, allowed).
-    closest_linear: (usize, usize),
+    /// The step that came closest to its charge: its peak of what it
+    /// was allowed.
+    closest_charge: Closest,
+    /// The step that came closest to its linear bound: what it asked for
+    /// of what it was allowed.
+    closest_linear: Closest,
     /// Whether the linear bound holds over the session's steps together
     /// ([`amortized`](Self::amortized)) rather than each step's.
     amortized: bool,
@@ -127,8 +129,8 @@ impl Costs {
             steps: 0,
             live: 0,
             charge: 0,
-            closest_charge: (0, 1),
-            closest_linear: (0, 1),
+            closest_charge: Closest::NONE,
+            closest_linear: Closest::NONE,
             amortized: false,
             total_requested: 0,
             total_allowed: 0,
@@ -199,12 +201,14 @@ impl Costs {
             done.moved,
         );
         self.live += left;
-        if peak * self.closest_charge.1 > self.closest_charge.0 * allowed {
-            self.closest_charge = (peak, allowed);
-        }
-        if requested * self.closest_linear.1 > self.closest_linear.0 * bound {
-            self.closest_linear = (requested, bound.max(1));
-        }
+        self.closest_charge = self.closest_charge.nearer(Closest {
+            used: peak,
+            allowed,
+        });
+        self.closest_linear = self.closest_linear.nearer(Closest {
+            used: requested,
+            allowed: bound,
+        });
         done.value
     }
 
@@ -218,14 +222,8 @@ impl Costs {
     /// over many sessions.
     pub(crate) fn absorb(&mut self, other: &Self) {
         self.steps += other.steps;
-        let (p, a) = other.closest_charge;
-        if p * self.closest_charge.1 > self.closest_charge.0 * a {
-            self.closest_charge = (p, a);
-        }
-        let (r, b) = other.closest_linear;
-        if r * self.closest_linear.1 > self.closest_linear.0 * b {
-            self.closest_linear = (r, b);
-        }
+        self.closest_charge = self.closest_charge.nearer(other.closest_charge);
+        self.closest_linear = self.closest_linear.nearer(other.closest_linear);
     }
 
     /// What the session's steps came to: the steps checked, and the
@@ -234,14 +232,8 @@ impl Costs {
         CostLine {
             session: self.session.clone(),
             steps: self.steps,
-            charge: Closest {
-                used: self.closest_charge.0,
-                allowed: self.closest_charge.1,
-            },
-            linear: Closest {
-                used: self.closest_linear.0,
-                allowed: self.closest_linear.1,
-            },
+            charge: self.closest_charge,
+            linear: self.closest_linear,
         }
     }
 
