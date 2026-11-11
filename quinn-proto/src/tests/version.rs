@@ -621,6 +621,15 @@ fn initial_acks(datagram: &[u8], dcid: ConnectionId) -> Vec<RangeInclusive<u64>>
 /// acknowledged, while the same packet from the client's connection ID is
 #[test]
 fn an_initial_dropped_for_its_connection_id_is_not_acknowledged() {
+    check_initial_connection_id_admission(11);
+}
+
+#[test]
+fn an_initial_with_another_connection_id_does_not_consume_the_packet_number() {
+    check_initial_connection_id_admission(10);
+}
+
+fn check_initial_connection_id_admission(genuine: u64) {
     let _guard = subscribe();
     let mut pair = Pair::default();
     pair.begin_connect(client_in(QUIC_V1, &[QUIC_V1]));
@@ -663,9 +672,8 @@ fn an_initial_dropped_for_its_connection_id_is_not_acknowledged() {
         BytesMut::from(&packet[..])
     };
     const OTHER: u64 = 10;
-    const GENUINE: u64 = 11;
     let mut acknowledged = Vec::new();
-    for (number, src_cid) in [(OTHER, ConnectionId::new(&[0xab; 8])), (GENUINE, scid)] {
+    for (number, src_cid) in [(OTHER, ConnectionId::new(&[0xab; 8])), (genuine, scid)] {
         pair.server
             .inbound
             .push_back((pair.time, None, initial(number, src_cid)));
@@ -673,10 +681,16 @@ fn an_initial_dropped_for_its_connection_id_is_not_acknowledged() {
         for (_, datagram) in pair.server.outbound.drain(..) {
             acknowledged.extend(initial_acks(&datagram, dcid));
         }
+        let acknowledged = |number| acknowledged.iter().any(|range| range.contains(&number));
+        if src_cid != scid {
+            assert!(!acknowledged(OTHER));
+        } else {
+            assert!(acknowledged(genuine));
+            if genuine != OTHER {
+                assert!(!acknowledged(OTHER));
+            }
+        }
     }
-    let acknowledged = |number| acknowledged.iter().any(|range| range.contains(&number));
-    assert!(acknowledged(GENUINE));
-    assert!(!acknowledged(OTHER));
 }
 
 /// The client Initial keys of a first flight to `dcid`
