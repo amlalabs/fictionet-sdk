@@ -464,6 +464,8 @@ name = "fictionet"
 version = "0.1.0"
 dependencies = [
  "bytes",
+ "fictionet-buf",
+ "fictionet-quinn-proto",
  "fictionet-rustls",
  "getrandom 0.4.3",
  "hickory-proto",
@@ -476,13 +478,17 @@ dependencies = [
  "ring",
  "rsa",
  "rustls-pki-types",
+ "slab",
  "smoltcp",
  "tokio",
- "tower-service",
  "wasm-bindgen",
  "web-time",
  "x25519-dalek",
 ]
+
+[[package]]
+name = "fictionet-buf"
+version = "0.1.0"
 
 [[package]]
 name = "fictionet-cli"
@@ -512,17 +518,36 @@ dependencies = [
  "fictionet-codegen-golden",
  "fictionet-rustls",
  "http",
- "http-body-util",
  "libfuzzer-sys",
  "tokio",
  "tower-service",
 ]
 
 [[package]]
+name = "fictionet-quinn-proto"
+version = "0.11.19"
+dependencies = [
+ "bytes",
+ "fictionet-buf",
+ "fictionet-rustls",
+ "getrandom 0.4.3",
+ "lru-slab",
+ "rand 0.10.3",
+ "rand_pcg",
+ "ring",
+ "rustc-hash",
+ "rustls-pki-types",
+ "slab",
+ "thiserror",
+ "tinyvec",
+ "tracing",
+ "web-time",
+]
+
+[[package]]
 name = "fictionet-rustls"
 version = "0.23.46"
 dependencies = [
- "once_cell",
  "ring",
  "rustls-pki-types",
  "rustls-webpki",
@@ -681,19 +706,6 @@ checksum = "ca2a8f2913ee65f60facd6a5905613afaa448497a0230cc41ce022d93290bc2c"
 dependencies = [
  "bytes",
  "http",
-]
-
-[[package]]
-name = "http-body-util"
-version = "0.1.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "23169fe34a5fbcdd3f3862e78fb9b6fccd5f02a6dc6f732547005d45631ce71c"
-dependencies = [
- "bytes",
- "futures-core",
- "http",
- "http-body",
- "pin-project-lite",
 ]
 
 [[package]]
@@ -943,10 +955,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f9f8bd3e56ce4dfc153cf470fffbfa98c7620958b312ca5c3a4b8d5181fd13c6"
 
 [[package]]
-name = "managed"
-version = "0.8.0"
+name = "lru-slab"
+version = "0.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0ca88d725a0a943b096803bd34e73a4437208b6077654cc4ecb2947a5f91618d"
+checksum = "4050469837a6ff301cd14c1f8f24f88549e6d548f24f64e2148eb0f72cebc51f"
 
 [[package]]
 name = "memchr"
@@ -1258,6 +1270,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
 
 [[package]]
+name = "rand_pcg"
+version = "0.10.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "caa0f4137e1c0a72f4c651489402276c8e8e1cf081f3b0ba156d2cbeef09e86a"
+dependencies = [
+ "rand_core 0.10.1",
+]
+
+[[package]]
 name = "rfc6979"
 version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1301,6 +1322,12 @@ dependencies = [
  "subtle",
  "zeroize",
 ]
+
+[[package]]
+name = "rustc-hash"
+version = "2.1.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6b1e7f9a428571be2dc5bc0505c13fb6bf936822b894ec87abf8a08a4e51742d"
 
 [[package]]
 name = "rustc_version"
@@ -1487,7 +1514,7 @@ name = "smoltcp"
 version = "0.14.0"
 dependencies = [
  "byteorder",
- "managed",
+ "fictionet-buf",
 ]
 
 [[package]]
