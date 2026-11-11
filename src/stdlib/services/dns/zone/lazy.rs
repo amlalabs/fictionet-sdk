@@ -24,7 +24,8 @@ use super::zone::{Node, additional_targets, union};
 /// question's name, then whatever else the answer reads, such as the
 /// wildcard where the name is absent, CNAME and DNAME targets inside the
 /// zone, and the NS, MX, and SRV targets whose addresses the answer adds.
-/// `Present` RRsets are kept, each name a new revision.
+/// `Present` RRsets are kept up to the configured population. Each
+/// present answer advances the revision, including one used only by a view.
 /// `Absent` and `Unknown` are not kept, so the provider is asked again
 /// next time, and a world whose names come into being as it runs needs
 /// nothing more.
@@ -45,6 +46,7 @@ pub struct Lazy<P: Provider> {
     apex: LowerName,
     soa: RecordSet,
     provider: P,
+    max_names: usize,
     held: Mutex<Held>,
 }
 
@@ -57,7 +59,11 @@ struct Held {
 impl<P: Provider> Lazy<P> {
     /// A zone at `apex` with an SOA record of `soa` and `ttl` and the apex
     /// NS RRset `ns`, whose other names come from `provider`.
-    pub fn new(apex: Name, soa: SOA, ns: RecordSet, ttl: u32, provider: P) -> Lazy<P> {
+    /// At most `max_names` other names are retained; the apex is always
+    /// kept. Overflow answers live only in the requesting view. Nothing
+    /// is evicted while building a view, so all its facts share one
+    /// revision, including aliases and additional records.
+    pub fn new(apex: Name, soa: SOA, ns: RecordSet, ttl: u32, max_names: usize, provider: P) -> Lazy<P> {
         let mut soa_set = RecordSet::with_ttl(apex.clone(), RecordType::SOA, ttl);
         soa_set.set_records(vec![Record::from_rdata(apex.clone(), ttl, RData::SOA(soa))]);
         let apex = LowerName::new(&apex);
@@ -70,13 +76,14 @@ impl<P: Provider> Lazy<P> {
             apex,
             soa: soa_set,
             provider,
+            max_names,
         }
     }
 
     /// Asks the provider about `name` and keeps what is present. A zone
     /// cut whose glue for an NS target at or below it is unknown is not
     /// kept: it stays unknown until the provider knows the glue.
-    fn ask(&self, held: &mut Held, said: &mut BTreeMap<LowerName, Fact<()>>, name: LowerName) {
+    fn ask(&self, held: &mut Held, said: &mut BTreeMap<LowerName, Fact<Node>>, name: LowerName) {
         let node = match self.provider.lookup(&name) {
             Fact::Present(sets) => self.node_of(&name, sets),
             Fact::Absent => Fact::Absent,
@@ -84,7 +91,11 @@ impl<P: Provider> Lazy<P> {
         };
         match node {
             Fact::Present(node) => {
-                held.nodes.insert(name, node);
+                if held.nodes.len() - 1 < self.max_names {
+                    held.nodes.insert(name, node);
+                } else {
+                    said.insert(name, Fact::Present(node));
+                }
                 held.revision = Revision(held.revision.0 + 1);
             }
             Fact::Absent => {
@@ -144,8 +155,8 @@ impl<P: Provider> ZoneData for Lazy<P> {
         let qname = LowerName::new(question.name());
         let qtype = question.query_type();
         let mut held = self.held.lock();
-        // What the provider said this time about names it did not give
-        // RRsets to.
+        // Facts used only by this view, including present names past
+        // the population limit.
         let mut said = BTreeMap::new();
         // Every name from the apex down to the question's name first, so a
         // name the provider gives RRsets to is found even when it calls
@@ -189,7 +200,7 @@ impl<P: Provider> ZoneData for Lazy<P> {
 struct Probe<'a, P: Provider> {
     lazy: &'a Lazy<P>,
     held: &'a Held,
-    said: &'a BTreeMap<LowerName, Fact<()>>,
+    said: &'a BTreeMap<LowerName, Fact<Node>>,
     read: RefCell<BTreeSet<LowerName>>,
     wanted: RefCell<BTreeSet<LowerName>>,
 }
@@ -221,6 +232,7 @@ impl<P: Provider> Probe<'_, P> {
         // What the provider said comes first: a name it does not know
         // stays unknown whatever is below it.
         match self.said.get(name) {
+            Some(Fact::Present(node)) => Fact::Present(node),
             Some(Fact::Absent) => {
                 // Names below `name` follow it directly in canonical order.
                 let below = self
@@ -228,7 +240,10 @@ impl<P: Provider> Probe<'_, P> {
                     .nodes
                     .range(name.clone()..)
                     .next()
-                    .is_some_and(|(other, _)| name.zone_of(other));
+                    .is_some_and(|(other, _)| name.zone_of(other))
+                    || self.said.range(name.clone()..)
+                        .take_while(|(other, _)| name.zone_of(other))
+                        .any(|(_, fact)| matches!(fact, Fact::Present(_)));
                 if below {
                     Fact::Present(&EMPTY)
                 } else {
@@ -322,23 +337,40 @@ mod tests {
             RData::SOA(soa) => soa.clone(),
             _ => unreachable!(),
         };
+        for capacity in [0, 4] {
         let zone = Lazy::new(
             name("example."),
-            soa,
+            soa.clone(),
             rrset(
                 "example.",
                 vec![super::super::signed::tests::ns("ns.example.")],
             ),
-            300,
-            |owner: &LowerName| Fact::Present(vec![rrset(&owner.to_string(), vec![a(42)])]),
+            300, capacity,
+            |owner: &LowerName| {
+                if *owner == LowerName::new(&name("branch.example.")) {
+                    Fact::Absent
+                } else {
+                    Fact::Present(vec![rrset(&owner.to_string(), vec![a(42)])])
+                }
+            },
         );
+        let question = Query::query(name("leaf.branch.example."), RecordType::A);
+        let snapshot = zone.view(&question);
+        let revision = snapshot.revision();
         for i in 0..20 {
             let reply = ask(&zone, &format!("host{i}.example."), RecordType::A);
             assert!(reply.answers.iter().any(|record| record.data == a(42)));
             assert!(
-                zone.held.lock().nodes.len() <= 5,
+                zone.held.lock().nodes.len() <= capacity + 1,
                 "too many names were retained"
             );
+        }
+        assert!(zone.held.lock().nodes.contains_key(zone.apex()));
+        assert!(matches!(snapshot.node(&LowerName::new(&name("branch.example."))), Fact::Present(Node::Empty)));
+        assert!(matches!(snapshot.node(&LowerName::new(question.name())), Fact::Present(Node::Data(_))));
+        assert_eq!(snapshot.revision(), revision);
+        let reply = ask(&zone, "leaf.branch.example.", RecordType::A);
+        assert!(reply.answers.iter().any(|record| record.data == a(42)));
         }
     }
 }

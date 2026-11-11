@@ -649,7 +649,7 @@ fn an_unknown_fact_gives_servfail_never_a_negative() {
         name("lazy.test."),
         soa("lazy.test."),
         rrset("lazy.test.", 3600, vec![ns("lazy.test.")]),
-        3600,
+        3600, 1024,
         |_: &LowerName| Fact::Unknown,
     );
     let mut engine = AuthorityEngine::new(
@@ -686,7 +686,7 @@ fn lazy() -> Arc<dyn ZoneData> {
         name("lazy.test."),
         soa("lazy.test."),
         rrset("lazy.test.", 3600, vec![ns("lazy.test.")]),
-        3600,
+        3600, 1024,
         |asked: &LowerName| {
             if *asked == LowerName::new(&name("a.lazy.test.")) {
                 let target = RData::CNAME(CNAME(name("b.lazy.test.")));
@@ -824,7 +824,7 @@ fn ds_at_an_apex_takes_the_step_of_an_unknown_parent_first() {
         name("test."),
         soa("test."),
         rrset("test.", 3600, vec![ns("ns1.test.")]),
-        3600,
+        3600, 1024,
         |_: &LowerName| Fact::Unknown,
     );
     let hosted = [

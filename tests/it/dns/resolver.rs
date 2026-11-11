@@ -985,7 +985,7 @@ fn a_referral_to_in_zone_servers_without_glue_fails_once_and_is_cached() {
         name("com."),
         soa("com."),
         rrset("com.", 3600, vec![ns("ns.nic.com.")]),
-        3600,
+        3600, 1024,
         provider,
     );
     let mut net = MemoryNet::new();
@@ -1625,7 +1625,7 @@ fn local_zones_answer_deepest_first_and_the_last_added_first_at_equal_depth() {
         name("sub.test."),
         soa("sub.test."),
         rrset("sub.test.", 3600, vec![ns("sub.test.")]),
-        3600,
+        3600, 1024,
         unknown,
     );
     let config = config(None)

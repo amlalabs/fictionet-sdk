@@ -614,6 +614,7 @@ mod tests {
                 soa,
                 rrset(apex, vec![ns("ns1.grow.example.")]),
                 3600,
+                1024,
                 provider,
             );
             let signed = Signed::new(lazy, keys(30), window(), denial.clone(), super::signed::tests::signature_store());

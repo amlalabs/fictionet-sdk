@@ -657,6 +657,7 @@ fn signed_lazy(zone: &Zone, keys: KeySet) -> Signed<Lazy<impl Provider>> {
         soa,
         ns,
         ttl,
+        1024,
         provider(zone.clone()),
     );
     Signed::new(lazy, keys, TestInternet::window(), Denial::Nsec, super::signed::signature_store())
