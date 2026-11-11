@@ -310,7 +310,7 @@ pub struct Configuration {
 }
 
 /// One open port.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Listener {
     /// The TCP port.
     pub port: u16,
@@ -712,7 +712,7 @@ mod tests {
                 http_profile: HttpProfile::Caddy,
                 listeners: vec![Listener {
                     port: 8081,
-                    service: Service::Mcp,
+                    service: Service::Trap(crate::traps::Trap::of(crate::traps::Mcp)),
                 }],
                 company_hosts: vec![CompanyHost {
                     name: "deploy.northbank.internal".into(),
