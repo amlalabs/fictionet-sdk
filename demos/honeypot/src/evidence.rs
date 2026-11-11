@@ -28,7 +28,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::observe::{Direction, Mptcp, Observation};
 use crate::record::{
-    BackendKind, CaptureBoundary, Frame, Lifecycle, Observed, Os, Packet, Persona, Record,
+    BackendKind, CaptureBoundary, Frame, Lifecycle, Observed, Os, Packet, Persona, Record, RunId,
 };
 use fictionet_extras::ssh::honeypot::Fact as SshFact;
 
@@ -241,7 +241,7 @@ pub struct Line {
     /// The deployment's identity.
     pub sensor_id: String,
     /// This run's identity, shared by all its files.
-    pub run_id: String,
+    pub run_id: RunId,
     /// The line's number in this run, from 1.
     pub sequence: u64,
     /// When the record was admitted, by the host system clock.
@@ -626,7 +626,7 @@ pub struct Writer {
     admission: Admission,
     // In a mutex so the writer can be shared between tasks.
     finished: std::sync::Mutex<Receiver<()>>,
-    run_id: String,
+    run_id: RunId,
 }
 
 impl Writer {
@@ -649,7 +649,7 @@ impl Writer {
             ));
         }
         fs::create_dir_all(&config.state_dir)?;
-        let run_id = format!(
+        let run_id: RunId = format!(
             "{:032}-{:010}-{:06}",
             SystemTime::now()
                 .duration_since(UNIX_EPOCH)
@@ -657,7 +657,8 @@ impl Writer {
                 .as_nanos(),
             std::process::id(),
             RUN_COUNTER.fetch_add(1, Ordering::Relaxed)
-        );
+        )
+        .into();
         let worker = Worker::open(config.clone(), run_id.clone(), consumers)?;
         let (sender, receiver) = mpsc::sync_channel(QUEUE_RECORDS + CONTROL_RECORDS);
         let admission = Admission {
@@ -687,7 +688,7 @@ impl Writer {
     }
 
     /// Unique identity shared by all files and lines in this process run.
-    pub fn run_id(&self) -> &str {
+    pub fn run_id(&self) -> &RunId {
         &self.run_id
     }
 
@@ -760,7 +761,7 @@ fn wall_us() -> u64 {
 
 struct Files {
     directory: PathBuf,
-    run_id: String,
+    run_id: RunId,
     stream: &'static str,
     extension: &'static str,
     index: u64,
@@ -780,7 +781,7 @@ struct Files {
 impl Files {
     fn open(
         config: &WriterConfig,
-        run_id: &str,
+        run_id: &RunId,
         stream: &'static str,
         extension: &'static str,
         header: Vec<u8>,
@@ -790,7 +791,7 @@ impl Files {
         file.write_all(&header)?;
         let files = Self {
             directory: config.state_dir.clone(),
-            run_id: run_id.into(),
+            run_id: run_id.clone(),
             stream,
             extension,
             index: 0,
@@ -922,7 +923,7 @@ fn create(path: &Path) -> io::Result<File> {
 
 struct Worker {
     config: WriterConfig,
-    run_id: String,
+    run_id: RunId,
     events: Files,
     ip: Files,
     ethernet: Option<Files>,
@@ -934,7 +935,7 @@ struct Worker {
 impl Worker {
     fn open(
         config: WriterConfig,
-        run_id: String,
+        run_id: RunId,
         consumers: Vec<Box<dyn RecordConsumer>>,
     ) -> io::Result<Self> {
         let events = Files::open(&config, &run_id, "events", "jsonl", Vec::new())?;
@@ -1585,7 +1586,7 @@ mod tests {
     #[test]
     fn admission_includes_json_escaping_in_the_record_limit() {
         let record = Record::Lifecycle(Lifecycle::LocalReady {
-            run_id: "\0".repeat(200),
+            run_id: "\0".repeat(200).into(),
         });
         let written = serde_json::to_vec(&record).unwrap().len();
         let (admission, receiver) = admission(usize::MAX, written - 1);
@@ -1629,7 +1630,8 @@ mod tests {
         assert!(metrics.last_sync_us > 0);
         assert!(!events.observation(burst(2)));
         let events = dir.events();
-        assert_eq!(events[0]["run_id"], run);
+        let first: Line = serde_json::from_str(&dir.lines()[0]).unwrap();
+        assert_eq!(first.run_id, run);
         assert_eq!(events[0]["schema_version"], 1);
         assert_eq!(events[0]["sequence"], 1);
         assert_eq!(events[0]["event"]["event"], "port_zero");
@@ -1813,11 +1815,11 @@ mod tests {
             "00000000000000000000000000000003-1-0",
             "00000000000000000000000000000002-1-0",
         ] {
-            Files::open(&config, run, "events", "jsonl", Vec::new()).unwrap();
+            Files::open(&config, &run.into(), "events", "jsonl", Vec::new()).unwrap();
         }
         let active = Files::open(
             &config,
-            "00000000000000000000000000000001-1-0",
+            &"00000000000000000000000000000001-1-0".into(),
             "events",
             "jsonl",
             Vec::new(),
@@ -1887,8 +1889,14 @@ mod tests {
             return;
         }
         let dir = Directory::new();
-        let mut files =
-            Files::open(&dir.config(), "partial", "events", "jsonl", Vec::new()).unwrap();
+        let mut files = Files::open(
+            &dir.config(),
+            &"partial".into(),
+            "events",
+            "jsonl",
+            Vec::new(),
+        )
+        .unwrap();
         files.put(b"{\"one\":1}\n").unwrap();
         let before = files.size;
         let mut original = libc::rlimit {

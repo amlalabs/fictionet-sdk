@@ -24,7 +24,7 @@ use honeypot_world::evidence::{EventSink, RecordConsumer, Writer, WriterConfig, 
 use honeypot_world::inference::Enrollment;
 use honeypot_world::options::{self, Options, Replay};
 use honeypot_world::record::{
-    AfXdp, Backend, BackendStatistics, Lifecycle, Persona, Stopped, XskCounters,
+    AfXdp, Backend, BackendStatistics, Lifecycle, Persona, ShutdownError, Stopped, XskCounters,
 };
 use serde_json::json;
 use systemd::{Notification, Notifier};
@@ -110,13 +110,13 @@ fn replay(options: Replay) -> fictionet::Result {
 /// The attached interface, as the log records it.
 fn backend(attached: &Attached) -> Backend {
     Backend::AfXdp(AfXdp {
-        interface: attached.interface.as_str().into(),
+        interface: attached.interface.clone(),
         ifindex: attached.ifindex,
-        mac: attached.mac.map(|byte| format!("{byte:02x}")).join(":"),
+        mac: attached.mac,
         driver: attached.driver.name.clone(),
         driver_version: attached.driver.version.clone(),
         firmware_version: attached.driver.firmware.clone(),
-        bus: attached.driver.bus.clone(),
+        bus: attached.driver.bus.clone().into(),
         mtu: attached.mtu,
         queue: attached.queue,
         combined_channels: attached.channels.combined,
@@ -184,7 +184,7 @@ async fn run(
         } else {
             Stopped::Failed
         },
-        error: result.as_ref().err().map(ToString::to_string),
+        error: result.as_ref().err().map(ShutdownError::from),
         backend_statistics: pump.statistics().map(statistics),
     });
     let metrics = writer.metrics_handle();
@@ -241,7 +241,7 @@ async fn serve(
                 Ok(())
             });
             let ready = Lifecycle::LocalReady {
-                run_id: writer.run_id().to_owned(),
+                run_id: writer.run_id().clone(),
             };
             let line = serde_json::to_string(&ready);
             if let Err(error) = writer.lifecycle(ready) {

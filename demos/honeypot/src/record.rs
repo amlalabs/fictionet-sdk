@@ -1,20 +1,25 @@
 //! The typed records the honeypot emits.
 //!
 //! The world hands each [`Record`] to an [`EventSink`](crate::evidence::EventSink)
-//! as an owned value. Nothing on the world thread turns it into JSON. The
-//! evidence writer serializes it into the event log and passes the same
-//! value to its [`RecordConsumer`](crate::evidence::RecordConsumer)s. Every
+//! as an owned value. Admission counts serialized bytes without retaining
+//! a JSON copy. The evidence writer writes it into the event log and passes
+//! the same value to its [`RecordConsumer`](crate::evidence::RecordConsumer)s. Every
 //! record serializes to one JSON object with an `event` field, and reads
 //! back from it, so a stored log replays as the same values.
 //!
 //! Captured IP packets are not records. They go to the IP pcapng file as
 //! [`Packet`]s, and a record names one by its ordinal.
 
+use std::fmt;
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::path::PathBuf;
+use std::str::FromStr;
 
+use fictionet::stdlib::network::ethernet::frame::Mac;
 use fictionet::stdlib::network::ethernet::host::Ipv6Gateway;
 use fictionet::stdlib::network::route::Prefix;
+use fictionet::stdlib::protocols::dns::rr::Name;
+use fictionet_host::xdp::{DriverName, InterfaceName};
 use serde::{Deserialize, Serialize};
 
 use crate::config::{Config, HttpProfile, Service};
@@ -170,6 +175,35 @@ pub enum TimestampSource {
     WorldClock,
 }
 
+/// An opaque run identity shared by records, captures and attribution.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct RunId(String);
+
+impl RunId {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl From<String> for RunId {
+    fn from(value: String) -> Self {
+        Self(value)
+    }
+}
+
+impl From<&str> for RunId {
+    fn from(value: &str) -> Self {
+        Self(value.into())
+    }
+}
+
+impl fmt::Display for RunId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
 /// The executable's lifecycle.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
@@ -185,7 +219,7 @@ pub enum Lifecycle {
     /// tested from inside.
     LocalReady {
         /// The writer's run identity.
-        run_id: String,
+        run_id: RunId,
     },
     /// The sensor's health, every few seconds while it runs.
     Health {
@@ -199,7 +233,7 @@ pub enum Lifecycle {
         /// Whether it stopped cleanly.
         status: Stopped,
         /// Why it failed.
-        error: Option<String>,
+        error: Option<ShutdownError>,
         /// The backend's loss counters as last read, if it has them and
         /// they were read.
         backend_statistics: Option<BackendStatistics>,
@@ -249,19 +283,22 @@ pub enum BackendStatistics {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AfXdp {
     /// The interface's name.
-    pub interface: String,
+    #[serde(with = "text")]
+    pub interface: InterfaceName,
     /// The interface's index.
     pub ifindex: u32,
     /// The interface's MAC address, colon-separated hex.
-    pub mac: String,
+    #[serde(with = "mac")]
+    pub mac: Mac,
     /// The driver, from ethtool.
-    pub driver: String,
+    #[serde(with = "text")]
+    pub driver: DriverName,
     /// The driver's version.
     pub driver_version: String,
     /// The device firmware's version.
     pub firmware_version: String,
-    /// The device's bus address.
-    pub bus: String,
+    /// The device's bus address or the driver's description of it.
+    pub bus: BusAddress,
     /// The MTU, read back after setting it.
     pub mtu: u32,
     /// The receive queue the socket is bound to.
@@ -270,6 +307,108 @@ pub struct AfXdp {
     pub combined_channels: u32,
     /// The device's maximum combined channels.
     pub max_combined_channels: u32,
+}
+
+/// A recognized bus address, or ethtool's free-form description of another bus.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum BusAddress {
+    Pci(#[serde(with = "text")] PciAddress),
+    Other { description: String },
+}
+
+impl From<String> for BusAddress {
+    fn from(description: String) -> Self {
+        match description.parse() {
+            Ok(address) => Self::Pci(address),
+            Err(_) => Self::Other { description },
+        }
+    }
+}
+
+/// A PCI domain, bus and packed device/function address.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PciAddress {
+    pub domain: u16,
+    pub bus: u8,
+    /// Device in the upper five bits, function in the lower three.
+    pub device_function: u8,
+}
+
+impl FromStr for PciAddress {
+    type Err = &'static str;
+
+    fn from_str(address: &str) -> Result<Self, Self::Err> {
+        let invalid = "expected a PCI address domain:bus:device.function";
+        let (domain, rest) = address.split_once(':').ok_or(invalid)?;
+        let (bus, rest) = rest.split_once(':').ok_or(invalid)?;
+        let (device, function) = rest.split_once('.').ok_or(invalid)?;
+        for (part, width) in [(domain, 4), (bus, 2), (device, 2), (function, 1)] {
+            if part.len() != width || !part.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                return Err(invalid);
+            }
+        }
+        let device = u8::from_str_radix(device, 16).map_err(|_| invalid)?;
+        let function = u8::from_str_radix(function, 16).map_err(|_| invalid)?;
+        if device > 31 || function > 7 {
+            return Err(invalid);
+        }
+        Ok(Self {
+            domain: u16::from_str_radix(domain, 16).map_err(|_| invalid)?,
+            bus: u8::from_str_radix(bus, 16).map_err(|_| invalid)?,
+            device_function: device << 3 | function,
+        })
+    }
+}
+
+impl fmt::Display for PciAddress {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{:04x}:{:02x}:{:02x}.{:x}",
+            self.domain,
+            self.bus,
+            self.device_function >> 3,
+            self.device_function & 7
+        )
+    }
+}
+
+/// A shutdown failure, with its machine-readable cause and full context.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShutdownError {
+    pub kind: ErrorKind,
+    pub message: String,
+}
+
+/// The failure's recognized cause, found through its error sources.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ErrorKind {
+    Io,
+    Cancelled,
+    Other,
+}
+
+impl From<&fictionet::Error> for ShutdownError {
+    fn from(error: &fictionet::Error) -> Self {
+        let cause: &(dyn std::error::Error + 'static) = error.as_ref();
+        let kind = std::iter::successors(Some(cause), |error| error.source())
+            .find_map(|error| {
+                if error.is::<std::io::Error>() {
+                    Some(ErrorKind::Io)
+                } else if error.is::<fictionet::Cancelled>() {
+                    Some(ErrorKind::Cancelled)
+                } else {
+                    None
+                }
+            })
+            .unwrap_or(ErrorKind::Other);
+        Self {
+            kind,
+            message: fictionet::ErrorChain(error.as_ref()).to_string(),
+        }
+    }
 }
 
 /// The AF_XDP socket's loss counters, from `XDP_STATISTICS`.
@@ -375,7 +514,8 @@ pub struct Configuration {
     /// The executable's version.
     pub build: String,
     /// The data interface the honeypot takes over.
-    pub interface: String,
+    #[serde(with = "text")]
+    pub interface: InterfaceName,
     /// The public address mapped to `address`. Recorded only: the world
     /// uses `address`, which NAT puts in inbound packets.
     pub public_address: Option<Ipv4Addr>,
@@ -438,7 +578,8 @@ pub struct Listener {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CompanyHost {
     /// Its DNS name.
-    pub name: String,
+    #[serde(with = "text")]
+    pub name: Name,
     /// Its private address.
     pub address: Ipv4Addr,
     /// Its HTTP port.
@@ -475,6 +616,44 @@ impl From<Ipv6Gateway> for GatewayV6 {
             Ipv6Gateway::Configured(address) => GatewayV6::Configured(address),
             Ipv6Gateway::FromRouterAdvertisements => GatewayV6::FromRouterAdvertisements,
         }
+    }
+}
+
+/// MAC addresses remain colon-separated hexadecimal in the log.
+mod mac {
+    use super::{Mac, fmt};
+    use serde::{Deserialize, Deserializer, Serializer, de::Error};
+
+    struct Text<'a>(&'a Mac);
+
+    impl fmt::Display for Text<'_> {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            let [a, b, c, d, e, g] = self.0;
+            write!(f, "{a:02x}:{b:02x}:{c:02x}:{d:02x}:{e:02x}:{g:02x}")
+        }
+    }
+
+    pub fn serialize<S: Serializer>(value: &Mac, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_str(&Text(value))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Mac, D::Error> {
+        let text = String::deserialize(d)?;
+        let mut parts = text.split(':');
+        let mut mac = [0; 6];
+        for byte in &mut mac {
+            let part = parts
+                .next()
+                .ok_or_else(|| D::Error::custom("short MAC address"))?;
+            if part.len() != 2 || !part.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                return Err(D::Error::custom("invalid MAC octet"));
+            }
+            *byte = u8::from_str_radix(part, 16).map_err(D::Error::custom)?;
+        }
+        if parts.next().is_some() {
+            return Err(D::Error::custom("long MAC address"));
+        }
+        Ok(mac)
     }
 }
 
@@ -541,6 +720,103 @@ mod tests {
             observation,
             packet: None,
         })
+    }
+
+    fn attached() -> serde_json::Value {
+        serde_json::json!({
+            "interface": "ens6", "ifindex": 3,
+            "mac": "0a:00:00:00:00:02", "driver": "ena",
+            "driver_version": "6.12.0", "firmware_version": "",
+            "bus": "0000:00:06.0", "mtu": 1500, "queue": 0,
+            "combined_channels": 1, "max_combined_channels": 2
+        })
+    }
+
+    #[test]
+    fn attached_interface_names_are_validated_when_reading_evidence() {
+        assert!(serde_json::from_value::<AfXdp>(attached()).is_ok());
+        for name in ["", "..", "../ens6", "an interface", "abcdefghijklmnop"] {
+            let mut value = attached();
+            value["interface"] = name.into();
+            assert!(serde_json::from_value::<AfXdp>(value).is_err());
+        }
+    }
+
+    #[test]
+    fn attached_mac_addresses_are_validated_when_reading_evidence() {
+        for address in ["", "not a mac", "00:01:02:03:04", "00:01:02:03:04:ff:06"] {
+            let mut value = attached();
+            value["mac"] = address.into();
+            assert!(serde_json::from_value::<AfXdp>(value).is_err());
+        }
+    }
+
+    #[test]
+    fn attached_pci_addresses_are_validated_when_reading_evidence() {
+        for address in ["", "not a bus", "0000:00:20.0", "0000:00:06.8"] {
+            let mut value = attached();
+            value["bus"] = address.into();
+            assert!(serde_json::from_value::<AfXdp>(value).is_err());
+        }
+    }
+
+    #[test]
+    fn pci_bus_descriptions_become_structured_addresses() {
+        let BusAddress::Pci(address) = BusAddress::from("0123:45:1f.7".to_owned()) else {
+            panic!("a PCI bus description must retain its address components");
+        };
+        assert_eq!(address.domain, 0x0123);
+        assert_eq!(address.bus, 0x45);
+        assert_eq!(address.device_function, 0xff);
+        assert!(matches!(
+            BusAddress::from("platform device".to_owned()),
+            BusAddress::Other { .. }
+        ));
+    }
+
+    #[test]
+    fn attached_driver_names_are_validated_when_reading_evidence() {
+        for name in ["", "ena\0other"] {
+            let mut value = attached();
+            value["driver"] = name.into();
+            assert!(serde_json::from_value::<AfXdp>(value).is_err());
+        }
+    }
+
+    #[test]
+    fn company_host_names_are_validated_when_reading_evidence() {
+        let value = serde_json::json!({
+            "name": "a".repeat(64), "address": "10.44.0.11", "http": 80, "https": 443
+        });
+        assert!(serde_json::from_value::<CompanyHost>(value).is_err());
+    }
+
+    #[test]
+    fn shutdown_errors_classify_their_source_chain() {
+        let errors: [(fictionet::Error, ErrorKind); 5] = [
+            (
+                std::io::Error::from_raw_os_error(libc::EIO).into(),
+                ErrorKind::Io,
+            ),
+            (
+                fictionet::JoinError::Failed(std::io::Error::from_raw_os_error(libc::EIO).into())
+                    .into(),
+                ErrorKind::Io,
+            ),
+            (fictionet::Cancelled.into(), ErrorKind::Cancelled),
+            (fictionet::JoinError::Cancelled.into(), ErrorKind::Cancelled),
+            (fictionet::Error::msg("the world failed"), ErrorKind::Other),
+        ];
+        for (error, kind) in errors {
+            let recorded = ShutdownError::from(&error);
+            assert_eq!(recorded.kind, kind);
+            assert!(!recorded.message.is_empty());
+            round_trip(Record::Lifecycle(Lifecycle::Shutdown {
+                status: Stopped::Failed,
+                error: Some(recorded),
+                backend_statistics: None,
+            }));
+        }
     }
 
     #[test]
@@ -794,13 +1070,13 @@ mod tests {
             }),
             Record::Lifecycle(Lifecycle::BackendAttached {
                 backend: Backend::AfXdp(AfXdp {
-                    interface: "ens6".into(),
+                    interface: "ens6".parse().unwrap(),
                     ifindex: 3,
-                    mac: "0a:00:00:00:00:02".into(),
-                    driver: "ena".into(),
+                    mac: [0x0a, 0, 0, 0, 0, 2],
+                    driver: "ena".parse().unwrap(),
                     driver_version: "6.12.0".into(),
                     firmware_version: String::new(),
-                    bus: "0000:00:06.0".into(),
+                    bus: BusAddress::Pci("0000:00:06.0".parse().unwrap()),
                     mtu: 1500,
                     queue: 0,
                     combined_channels: 1,
@@ -835,7 +1111,7 @@ mod tests {
             }),
             Record::Lifecycle(Lifecycle::Shutdown {
                 status: Stopped::Failed,
-                error: Some("stopped".into()),
+                error: Some(ShutdownError::from(&fictionet::Error::msg("stopped"))),
                 backend_statistics: Some(BackendStatistics::AfXdp {
                     xsk_statistics: XskCounters {
                         rx_dropped: 1,
@@ -848,7 +1124,7 @@ mod tests {
             }),
             Record::Lifecycle(Lifecycle::Configuration(Box::new(Configuration {
                 build: "0.0.0".into(),
-                interface: "ens6".into(),
+                interface: "ens6".parse().unwrap(),
                 public_address: Some("198.51.100.20".parse().unwrap()),
                 address: "203.0.113.10".parse().unwrap(),
                 address_v6: Some("2001:db8::10".parse().unwrap()),
@@ -861,7 +1137,7 @@ mod tests {
                     service: Service::Trap(crate::traps::Trap::of(crate::traps::Mcp)),
                 }],
                 company_hosts: vec![CompanyHost {
-                    name: "deploy.northbank.internal".into(),
+                    name: "deploy.northbank.internal".parse().unwrap(),
                     address: "10.44.0.11".parse().unwrap(),
                     http: 80,
                     https: 443,
