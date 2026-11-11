@@ -580,6 +580,7 @@ pub mod client {
     mod tls13;
 
     pub use builder::WantsClientCert;
+    pub(crate) use client_conn::Transport;
     pub use client_conn::{
         ClientConfig, ClientConnectionData, ClientSessionStore, EarlyDataError, ResolvesClientCert,
         Resumption, TicketRequest, Tls12Resumption, UnbufferedClientConnection,

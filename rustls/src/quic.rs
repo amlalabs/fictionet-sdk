@@ -24,7 +24,7 @@ mod connection {
     use pki_types::ServerName;
 
     use super::{AnswerClientParameters, DirectionalKeys, KeyChange, Version};
-    use crate::client::{ClientConfig, ClientConnectionData};
+    use crate::client::{ClientConfig, ClientConnectionData, Transport};
     use crate::common_state::{CommonState, Protocol, DEFAULT_BUFFER_LIMIT};
     use crate::conn::{ConnectionCore, SideData};
     use crate::enums::{AlertDescription, ContentType, ProtocolVersion};
@@ -205,7 +205,7 @@ mod connection {
             };
 
             let inner =
-                ConnectionCore::for_client(config, name, exts, Protocol::Quic, Some(quic_version))?;
+                ConnectionCore::for_client(config, name, exts, Transport::Quic(quic_version))?;
             Ok(Self {
                 inner: inner.into(),
             })
