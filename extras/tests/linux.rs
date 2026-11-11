@@ -755,11 +755,15 @@ fn mptcp_wrapper_keeps_custom_tls_and_application() {
         let negotiations = Arc::new(AtomicUsize::new(0));
         let start = std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1_893_456_000);
         let configured = negotiations.clone();
-        let site = wrapped_site(http::StatusCode::CREATED, applications.clone()).tls_layer(
-            tls::Factory::rustls(start, Budget::unlimited(), move |_| {
-                configured.fetch_add(1, Ordering::SeqCst);
-            }),
-        );
+        let site = wrapped_site(http::StatusCode::CREATED, applications.clone())
+            .https()
+            .tls_layer(tls::Factory::rustls(
+                start,
+                Budget::unlimited(),
+                move |_| {
+                    configured.fetch_add(1, Ordering::SeqCst);
+                },
+            ));
         let material = fictionet_test_support::certs::certs(&cx, &["one.test"]);
         let roots = material.roots;
         let certificate = Arc::new(tls::CertifiedKey {
@@ -860,6 +864,7 @@ fn ipv4_wrapper_keeps_each_tls_application_and_shared_request_policy() {
                     .body(bytes::Bytes::new())
                     .unwrap()
             }))
+            .https()
             .applications(
                 vec![protocol.to_vec()],
                 move |cx, opening, handler, options| {
