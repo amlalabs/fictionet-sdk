@@ -292,9 +292,7 @@ fn layout() {
                 t[16..18].copy_from_slice(&sum.to_be_bytes());
                 peer.send(ip::packet(src, dst, 6, &t));
                 let packet = peer.recv(&fcx).await.expect("SYN-ACK");
-                let tcp = ip::Header::parse_whole(&packet.0)
-                    .unwrap()
-                    .payload(&packet.0);
+                let tcp = ip::Header::parse_whole(&packet).unwrap().payload(&packet);
                 assert_eq!(tcp[13] & 0x12, 0x12, "{v}");
                 assert_eq!(u64::from(tcp[12] >> 4) * 4 - 20, n(&v, "length"), "{v}");
                 let mut kinds = Vec::new();
@@ -367,7 +365,9 @@ fn data() {
                         }),
                     })],
                 );
-                level.arrived(seq, &payload, &mut out);
+                let mut data = fictionet_buf::Chunk::unpaid(payload.clone());
+                level.arrived(seq, &mut data, 65_535, &fictionet_buf::Budget::unlimited());
+                out.extend_from_slice(&data);
                 seq += payload.len() as u32;
             }
             assert_eq!(out, bytes(&event["output"]), "{v} at {event}");

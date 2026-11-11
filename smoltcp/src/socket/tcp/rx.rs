@@ -304,12 +304,12 @@ impl RxStore {
     }
 
     /// Replaces each ready chunk, in order, by what `f` makes of it with
-    /// the store's budget.
-    pub(crate) fn rewrite(&mut self, mut f: impl FnMut(Chunk, &Budget) -> Chunk) {
+    /// the available receive room and the store's budget.
+    pub(crate) fn rewrite(&mut self, mut f: impl FnMut(Chunk, usize, &Budget) -> Chunk) {
         for _ in 0..self.ready.len() {
             let chunk = self.ready.pop_front().expect("counted");
             self.unread -= chunk.len();
-            let chunk = f(chunk, &self.budget);
+            let chunk = f(chunk, self.window(), &self.budget);
             self.unread += chunk.len();
             if !chunk.is_empty() {
                 self.ready.push_back(chunk);
