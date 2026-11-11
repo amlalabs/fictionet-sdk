@@ -6828,3 +6828,56 @@ fn pending_resolver_clients_hold_their_budget_until_gone() {
     assert_eq!(budget.used(), 0);
     assert!(resolver.next_deadline().is_none());
 }
+
+#[test]
+fn resolver_admission_reports_the_bound_and_retains_nothing_on_refusal() {
+    use fictionet::stdlib::layer::Budget;
+    use fictionet::stdlib::services::dns::AdmissionFailure;
+    for (limit, memory) in [(0, 1 << 20), (2, 1 << 20), (2, 0)] {
+        let mut config = config(None);
+        config.max_pending_clients = limit;
+        let mut resolver = resolver(config);
+        let budget = Budget::new(memory);
+        for port in 1..=3 {
+            let before = budget.used();
+            let mut query = query(client(port), "www.example.com.", RecordType::A, |_| {});
+            query.budget = Some(budget.clone());
+            resolver.handle(Input::Query(query), at(0), &entropy());
+            let actions: Vec<_> = std::iter::from_fn(|| resolver.poll()).collect();
+            let refused = limit == 0 || memory == 0 || usize::from(port) > limit;
+            if refused {
+                let expected = if limit == 0 || (memory > 0 && usize::from(port) > limit) {
+                    AdmissionFailure::ClientLimit
+                } else { AdmissionFailure::Budget };
+                assert!(actions.iter().any(|action| matches!(action,
+                    Action::Event(Event::TurnedAway { why, .. }) if *why == expected)));
+                assert!(actions.iter().any(|action| matches!(action, Action::Answer(answer)
+                    if Message::from_vec(&answer.bytes).unwrap().metadata.response_code == ResponseCode::ServFail)));
+                assert!(!actions.iter().any(|action| matches!(action, Action::Send(_))));
+                assert_eq!(budget.used(), before);
+            } else {
+                assert!(budget.used() > before);
+                assert!(!actions.iter().any(|action| matches!(action, Action::Event(Event::TurnedAway { .. }))));
+            }
+        }
+        for port in 1..=3 {
+            resolver.handle(Input::Gone(client(port)), at(0), &entropy());
+            while resolver.poll().is_some() {}
+        }
+        assert_eq!(budget.used(), 0);
+        assert!(resolver.next_deadline().is_none());
+    }
+}
+
+#[test]
+fn answered_resolver_clients_release_their_charge() {
+    let budget = fictionet::stdlib::layer::Budget::new(1 << 20);
+    let (mut net, _) = internet(false);
+    let mut resolver = resolver(config(None));
+    let mut query = query(client(1), "www.example.com.", RecordType::A, |_| {});
+    query.budget = Some(budget.clone());
+    let reply = ask(&mut resolver, &mut net, 0, query);
+    assert_eq!(reply.metadata.response_code, ResponseCode::NoError);
+    assert!(!addresses(&reply).is_empty());
+    assert_eq!(budget.used(), 0);
+}

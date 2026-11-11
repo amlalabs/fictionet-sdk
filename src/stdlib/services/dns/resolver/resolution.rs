@@ -498,6 +498,11 @@ impl Material {
 }
 
 impl Graph {
+    /// The client and tree records held for each admitted query.
+    pub(super) fn client_storage() -> usize {
+        size_of::<(AskerId, super::Asker)>() + size_of::<(TreeId, Tree)>()
+    }
+
     /// A number no node has had.
     fn issue(&mut self) -> u64 {
         self.next += 1;

@@ -10,7 +10,8 @@ use fictionet::Entropy;
 use fictionet::stdlib::layer::Budget;
 use fictionet::stdlib::network::Transport;
 use fictionet::stdlib::protocols::dns::op::{Message, MessageType, Query};
-use fictionet::stdlib::protocols::dns::read_message;
+use fictionet::stdlib::protocols::dns::{Request, read_message};
+use fictionet::stdlib::protocols::dns::rr::rdata::opt::EdnsOption;
 use fictionet::stdlib::world::net::Sandbox;
 use fictionet::time::Instant;
 
@@ -322,7 +323,8 @@ pub struct Session {
 ///    [`Input::Gone`] drops only the waits of that client.
 /// 7. Every accepted query gets one answer, provided the driver keeps
 ///    delivering ticks, unless the engine stays silent on purpose, as a
-///    server that never replies does.
+///    server that never replies does. A query refused admission is answered
+///    SERVFAIL and emits [`Event::TurnedAway`]; it holds no pending client.
 /// 8. The actions are a function of the inputs, the `now` values, and the
 ///    entropy bytes.
 ///
@@ -340,4 +342,25 @@ pub trait Engine {
     fn advance(&mut self, session: Session);
     /// The current generation.
     fn generation(&self) -> Generation;
+}
+
+/// The retained heap of a parsed request, by estimate. Names reserve
+/// room for their label bytes and label ends; counting both at the next
+/// power of two also covers names whose labels fit inline.
+pub(super) fn request_heap(request: &Request) -> usize {
+    let name = |query: &Query| 2 * query.name().len().next_power_of_two();
+    let message = &request.message;
+    let options = message.edns.as_ref().map_or(0, |edns| {
+        let options = &edns.options().options;
+        options.capacity() * size_of::<(fictionet::stdlib::protocols::dns::rr::rdata::opt::EdnsCode, EdnsOption)>()
+            + options.iter().map(|(_, option)| match option {
+                EdnsOption::Unknown(_, data) => data.capacity(),
+                _ => usize::from(option.len()),
+            }).sum::<usize>()
+    });
+    request.question_bytes.capacity()
+        + name(&request.question)
+        + message.queries.capacity() * size_of::<Query>()
+        + message.queries.iter().map(name).sum::<usize>()
+        + options
 }

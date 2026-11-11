@@ -215,6 +215,7 @@ fn kinds(actions: &[Action]) -> Vec<&'static str> {
             Action::Lookup { .. } => "lookup",
             Action::Answer(_) => "answer",
             Action::Abandon(_) => "abandon",
+            Action::Event(Event::TurnedAway { .. }) => "turned away",
             Action::Event(Event::Query { .. }) => "query",
             Action::Event(Event::Reply { .. }) => "reply",
             Action::Event(Event::Looked { .. }) => "looked",
@@ -2764,4 +2765,73 @@ fn pending_authority_clients_hold_their_budget_until_gone() {
     }
     assert_eq!(budget.used(), 0);
     assert!(engine.next_deadline().is_none());
+}
+
+#[test]
+fn authority_admission_reports_the_bound_and_retains_nothing_on_refusal() {
+    use fictionet::stdlib::layer::Budget;
+    use fictionet::stdlib::services::dns::AdmissionFailure;
+    for (limit, memory) in [(0, 1 << 20), (2, 1 << 20), (2, 0)] {
+        let mut server = ServerConfig::generic();
+        server.max_pending_clients = limit;
+        let mut engine = AuthorityEngine::new(LookupAuthority::new("example.test."), server, local());
+        let budget = Budget::new(memory);
+        let message = query("www.example.test.", RecordType::A, |_| {});
+        for port in 1..=3 {
+            let before = budget.used();
+            let mut client = client(Transport::Udp);
+            client.peer.set_port(port);
+            let actions = run(&mut engine, Input::Query(ClientQuery {
+                client, bytes: message.to_vec().unwrap(), budget: Some(budget.clone()),
+            }), Instant::ZERO);
+            if limit == 0 || memory == 0 || usize::from(port) > limit {
+                let expected = if limit == 0 || (memory > 0 && usize::from(port) > limit) {
+                    AdmissionFailure::ClientLimit
+                } else { AdmissionFailure::Budget };
+                assert!(actions.iter().any(|action| matches!(action,
+                    Action::Event(Event::TurnedAway { why, .. }) if *why == expected)));
+                assert_eq!(the_answer(&actions).metadata.response_code, ResponseCode::ServFail);
+                assert!(lookups(&actions).is_empty());
+                assert_eq!(budget.used(), before);
+            } else {
+                assert!(budget.used() > before);
+                assert!(answers(&actions).is_empty());
+            }
+        }
+        for port in 1..=3 {
+            let mut client = client(Transport::Udp);
+            client.peer.set_port(port);
+            run(&mut engine, Input::Gone(client), Instant::ZERO);
+        }
+        assert_eq!(budget.used(), 0);
+        assert!(engine.next_deadline().is_none());
+    }
+}
+
+#[test]
+fn completed_authority_clients_release_their_charge() {
+    for answer in [false, true] {
+        let budget = fictionet::stdlib::layer::Budget::new(1 << 20);
+        let mut engine = lookup_engine();
+        let message = query("www.example.test.", RecordType::A, |_| {});
+        let actions = run(&mut engine, Input::Query(ClientQuery {
+            client: client(Transport::Udp),
+            bytes: message.to_vec().unwrap(),
+            budget: Some(budget.clone()),
+        }), Instant::ZERO);
+        assert!(budget.used() > 0);
+        let (token, lookup) = lookups(&actions)[0].clone();
+        if answer {
+            let response = real_response(&lookup, |m| {
+                m.add_answer(Record::from_rdata(name("www.example.test."), 60, a("192.0.2.10")));
+            });
+            let actions = run(&mut engine, looked(token, response), Instant::ZERO);
+            assert_eq!(the_answer(&actions).answers[0].data, a("192.0.2.10"));
+        } else {
+            let deadline = engine.next_deadline().unwrap();
+            run(&mut engine, Input::Tick, deadline);
+        }
+        assert_eq!(budget.used(), 0);
+        assert!(engine.next_deadline().is_none());
+    }
 }

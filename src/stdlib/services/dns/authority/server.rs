@@ -21,6 +21,10 @@ use super::super::zone::AnyResponse;
 /// §6.1.2), as the root servers and the large public resolvers do.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ServerConfig {
+    /// The most client queries waiting for lookups, including copies
+    /// sharing one lookup. Defaults to 1000, the same capacity as BIND's
+    /// recursive-clients default. Queries past this limit get SERVFAIL.
+    pub max_pending_clients: usize,
     /// What the server says about itself: its CHAOS data and its NSID,
     /// which come from this one source so that they describe the same
     /// instance.
@@ -51,6 +55,7 @@ impl ServerConfig {
     /// writes its values over this one.
     pub fn generic() -> ServerConfig {
         ServerConfig {
+            max_pending_clients: 1000,
             identity: Identity::none(),
             payload: 1232,
             ede: true,
