@@ -2,10 +2,30 @@
 
 Formal models and proofs of the Fictionet SDK, one folder per area. Each
 folder's README says what its models cover, what they leave out, what they
-found, and the counts of its last run; a VERIFICATION.md, where there is
+found, and which claims have passed; a VERIFICATION.md, where there is
 one, keeps the longer account. This page is the index: for every area, what
-is proved, how the proof is tied to the Rust, how to run it again, and what
+is claimed, how the proof is tied to the Rust, how to run it again, and what
 is known not to be covered.
+
+Run an area with `cargo xtask verify <area>`. It discovers every TLA+
+config and Rust Kani harness under that area and calls its existing Lean
+and replay runner. Use `cargo xtask verify <area> kani`, `tla`, or `lean`
+to run one kind. The `tla` selection includes generated trace replays;
+`lean` includes vectors and replay tests. A missing tool, unbound harness, ambiguous control,
+failed proof, or empty requested kind fails the command. A control must
+violate its named property; unrelated errors fail. Kani runs serially
+with an eight GiB memory cap and a five minute timeout per harness; a
+timeout is a failure, never a proof.
+
+Set `TLA2TOOLS` to `tla2tools.jar`, `JAVA` to Java, and `LAKE` to `lake`.
+Run Cargo in the work slice with its own target directory:
+
+```sh
+systemd-run --user --scope -q --slice=fictionet-work.slice \
+  -p MemoryMax=8G -p MemorySwapMax=0 \
+  env CARGO_BUILD_JOBS=4 CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=target-verify \
+  cargo xtask verify buf
+```
 
 Three kinds of artifact appear:
 
@@ -24,17 +44,12 @@ Three kinds of artifact appear:
   with `Gen.lean` reference vectors that a Rust test replays against the
   implementation.
 
-Run TLC as `java -Xmx2g -cp tla2tools.jar tlc2.TLC -workers 2 -metadir <dir
-outside the tree> -config <cfg> <module>.tla` from the model's folder;
-Cargo and Kani under a memory cap (`systemd-run --user --scope -p
-MemoryMax=10G`), with `CARGO_TARGET_DIR` outside the tree.
-
 ## Areas
 
-| Area | Proves | Tied to the code by | Rerun |
+| Area | Claim and status | Tied to the code by | Rerun |
 | --- | --- | --- | --- |
 | [`layer`](layer/README.md) | `Chain`, `Switch` and `Driver` route every byte once and in order (`Route.tla`); `Children` keep stale ids, credit and control progress right (`Children.tla`); `Slots`, `Budget`, `Timers`, `WorkOwner` in Kani | the real routing code's steps are replayed against `Route.tla` (`RouteTrace.tla`, `src/stdlib/layer/route_trace.rs`); Kani harnesses with no stubs | `cargo xtask layer-verify trace`; TLC per config; `cargo kani -p fictionet --harness <name>` |
-| [`buf`](buf/README.md) | a `Chunk`'s cursor, pieces and headroom; a pooled backing is paid by one budget at every instant and goes back only from its last piece; a `Packet`'s checksum flags clear on any byte change; all in Kani | harnesses compiled into `buf/src/lib.rs` and `src/packet.rs`, no stubs; not yet run | `cargo kani -p fictionet-buf --harness <name>`; `cargo kani -p fictionet --harness checksum_flags_clear_on_any_byte_change` |
+| [`buf`](buf/README.md) | a `Chunk`'s cursor, pieces and headroom; a pooled backing is paid by one budget at every instant and goes back only from its last piece; a `Packet`'s checksum flags clear on any byte change; all in Kani. The empty-view harness passes; all other buffer and packet harnesses timed out and have never passed. | production `fictionet-buf` and `Packet` APIs, without stubs | `cargo xtask verify buf` |
 | [`layer-runtime`](layer-runtime/README.md) | the stream and datagram runners that run layer stacks on live sockets (`StreamRunner.tla`, `DatagramRunner.tla`) and `Framed` | models named to `services/stack/live.rs` and `layer/framed.rs` | TLC per config |
 | [`runtime`](runtime/README.md) | the runtime's state machines: executor, job context, regions, timers and the lab clock | each locked section of `src/run.rs`, `src/cx/*.rs` and `src/timer.rs` is one step; `JobContext.tla` was brought to the code (the cancellation guards it never had are gone) | TLC per config |
 | [`lifecycle`](lifecycle/README.md) | one TCP connection's life, from handshake to retirement (`Conn.tla`) | model named to `tcp/engine.rs` and the handles in `tcp.rs` | TLC per config |
@@ -53,11 +68,11 @@ MemoryMax=10G`), with `CARGO_TARGET_DIR` outside the tree.
 | [`tcp-layer`](tcp-layer/README.md) | the TCP layer's handshakes, accept, close and orphan handling over smoltcp (`Layer.tla`) | model named to `tcp/engine.rs`; SYN cookies are left to `mptcp/tla/Listener.tla` | TLC per config |
 | [`tcp-rfc`](tcp-rfc/README.md) | the smoltcp socket refines RFC 9293 segment arrival with RFC 5961 (`Rfc9293.tla`, `Engine.tla`), with eight named departures; Lean: the arrival rules over the full 32-bit space | `Engine.tla` named to `process`; logs of the real socket replayed against `Rfc9293.tla` (`RfcTrace.tla`, `smoltcp/src/socket/tcp/rfc_trace.rs`); `Gen.lean` vectors replayed through `process` (`rfc_vectors.rs`) | `cargo xtask tcp-rfc-verify trace`, `lean`, `diff`; TLC per config |
 | [`tcp-port-zero`](tcp-port-zero/README.md) | smoltcp's socket with source port zero (`Socket.tla`), port allocation and preparation (`Binding.tla`); the wire and socket in Kani | models named to the vendored smoltcp, `engine.rs`, `hosts.rs`; Kani included in smoltcp's tests | TLC per config; `cargo kani` |
-| [`tcp-store`](tcp-store/README.md) | the TCP socket's receive and send stores of retained chunks: what they hold, the window, acknowledgements, and pieces within one chunk | none; harnesses call the stores in `smoltcp/src/socket/tcp/{rx,tx}.rs` | `cargo kani -p smoltcp` |
+| [`tcp-store`](tcp-store/README.md) | the TCP socket's receive and send stores of retained chunks: what they hold, the window, acknowledgements, and pieces within one chunk. The store and allocation harnesses timed out and have never passed. | harnesses compiled into smoltcp call its receive and transmit stores | `cargo xtask verify tcp-store` |
 | [`observer`](observer/README.md) | the passive observer delivers each byte once and in order with holes marked (`Observer.tla`); the same for `Flow` in Kani | model named to `observer/flow.rs`, `observer.rs`; Kani on the production `Flow` | TLC per config; `cargo kani` |
 | [`quic`](quic/README.md) | handshake amplification allowance, datagram completion ordering and progress, typed directional cancellation, connection-layer send ownership, application datagram wire admission and retirement, stream final-size validation, HTTP/3 critical-stream and completion rules, and shared-listener admission, routing lifetime and send ownership; partial transport coverage | Kani on production helpers and carriers; TLA+ refinement and negative controls; datagram-layer regressions with adverse delivery and independent quiche peers | See the area README; HTTP/3 handlers interoperate through a shared world UDP listener; whole-engine resource bounds and full transport verification remain incomplete |
 | [`packet-udp`](packet-udp/README.md) | TLA+: IP reassembly with the overlap kill, expiry and the cap (`Reassembly.tla`) and the IP layer's slots (`Dispatch.tla`), each checked to refine a spec written from the RFCs (`RfcReassembly.tla`, `RfcIpInput.tla`); UDP sockets and their queues (`UdpSockets.tla`); the trusted-checksum flag, ready for the core `Packet` (`TrustedChecksum.tla`). Lean ([lean/](packet-udp/lean/README.md)): the RFC 1071 checksum and the RFC 1624 hop update, IPv4 header checks, UDP, reassembly (any order and copies give the original; overlaps kill; limits; Time Exceeded on timeout), IPv6 extension headers, and the ICMP and ICMPv6 the engine sends (81 headline theorems, standard axioms only). Headers and checksums in Kani. Resources, for all of TCP and below: reassembly, UDP sockets, the blocks from attach, the TCP stores, DNS parsing and the resolver's cache hold no more than they are charged at any moment (`Holding.tla`, counted Kani harnesses, costed sessions) | `Gen.lean` vectors replayed by `tests/ip_vectors.rs`, each reassembly step costed; `cargo xtask ip-verify lean|vectors|diff|all`; models named to `network/ip.rs`, `packet.rs`, `udp/sockets.rs`; Kani on the production parsers and stores | `cargo xtask ip-verify all` and `resources`; TLC per config; `cargo kani` |
-| [`world-layers`](world-layers/README.md) | per-peer admission with holds and releases (`Admission.tla`), staging a machine's ports (`Staging.tla`); packet dispatch in Kani | models named to `world/net/hosts.rs`, `tcp.rs`, `children.rs` | TLC per config; `cargo kani` |
+| [`world-layers`](world-layers/README.md) | per-peer admission with holds and releases (`Admission.tla`), staging a machine's ports (`Staging.tla`); packet dispatch in Kani. TLA models and their controls pass; the current dispatch harness timed out and has never passed. | models named to `world/net/hosts.rs`, `tcp.rs`, `children.rs` | `cargo xtask verify world-layers` |
 | [`world-net`](world-net/README.md) | attachments and routes (`Attachments.tla`), the port table (`Ports.tla`), the routing table (`Table.tla`), cables (`Cable.tla`); prefixes in Kani | models named to `world/net/attachments.rs`, `network/route.rs`, `cable.rs` | TLC per config; `cargo kani` |
 
 ## Resource properties
@@ -439,8 +454,10 @@ fixed with a test that fails before its fix:
   client's CertificateVerify, and TLS 1.3 keeps the client's chain until
   the next message; each is at most one 64 KiB message. rustls's QUIC path
   has no budget; the SDK makes no rustls QUIC connection (`tls/README.md`).
-- **Kani in the audited areas was read, not rerun**, except where an
-  area's README gives a date for its last run.
+- **Kani execution is incomplete.** Each area's README distinguishes
+  successful proofs from timeouts and harnesses that have never passed.
+  The buffer, TCP store, and world dispatch commands report their actual
+  verdicts; their presence in this index does not claim a successful proof.
 - **The trace check covers data only.** `RouteTrace.tla` replays bytes
   through `Chain`, `Switch` and `Driver`; the urgent path (`Written`,
   `Reset`), ends of input, timers and work are checked by `Route_urgent`
