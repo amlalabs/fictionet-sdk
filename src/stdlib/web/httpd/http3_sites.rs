@@ -175,13 +175,18 @@ impl DatagramServer for Http3Sites {
             .vhosts
             .clone();
         let handler: Arc<dyn Handler> = Arc::new(vhosts);
-        let listener = Listener::new(self.config(fcx, local, &budget), Epoch::now(), Some(local));
+        let listener = Listener::new(
+            fcx.child_scopes(),
+            self.config(fcx, local, &budget),
+            Epoch::now(),
+            Some(local),
+        );
         let stack = Responder::shared(handler)
             .limits(self.limits)
             .maybe_observe(self.observe.clone())
             .maybe_date(self.date)
             .shared_http3_profile(self.profile.clone())
-            .http3_listener(listener);
+            .http3_listener(fcx.child_scopes(), listener);
         (Boxed::new(stack), budget)
     }
 

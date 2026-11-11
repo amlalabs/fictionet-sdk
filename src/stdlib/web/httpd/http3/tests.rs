@@ -1,5 +1,5 @@
 use super::*;
-use fictionet::stdlib::layer::{Driver, Observations};
+use fictionet::stdlib::layer::{Driver, Observations, ScopeSource};
 use fictionet::{Seed, SeededEntropy};
 use std::sync::Arc;
 
@@ -13,14 +13,15 @@ impl Test {
         Self::with_profile(Arc::new(Standard))
     }
     fn with_profile(profile: Arc<dyn Profile>) -> Self {
+        let child_scopes = ScopeSource::default();
         Self {
             driver: Driver::new(
-                Http3::new(Limits::default()).profile(profile),
+                Http3::new(&child_scopes, Limits::default()).profile(profile),
                 Arc::new(SeededEntropy::new(Seed::from_u64(8))),
                 Budget::new(32 << 20),
                 Instant::ZERO,
             ),
-            lower: Slots::new(32),
+            lower: Slots::new(&child_scopes, 32),
         }
     }
     fn open(&mut self, stream: u64) -> ChildId {
@@ -419,7 +420,7 @@ fn rejected_initial_storage_leaves_the_lower_event_owned() {
     let budget = Budget::new(0);
     let mut observations = Observations::new(0);
     let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observations);
-    let mut h3 = Http3::new(Limits::default());
+    let mut h3 = Http3::new(&ScopeSource::default(), Limits::default());
     assert!(matches!(
         h3.on_event(&mut env, MuxEvent::Control(ControlEvent::Connected))
             .unwrap(),
@@ -515,7 +516,7 @@ fn qpack_sensitive_marks_survive_request_and_response_conversion() {
     let entropy = SeededEntropy::new(Seed::from_u64(17));
     let mut reports = Observations::new(0);
     let env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports);
-    let mut h3 = Http3::new(Limits::default());
+    let mut h3 = Http3::new(&ScopeSource::default(), Limits::default());
     let mut headers = http::HeaderMap::new();
     let mut value = http::HeaderValue::from_static("private");
     value.set_sensitive(true);
@@ -564,7 +565,7 @@ fn a_small_response_head_reserves_only_its_encoded_output() {
     let entropy = SeededEntropy::new(Seed::from_u64(18));
     let mut reports = Observations::new(0);
     let env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports);
-    let mut h3 = Http3::new(Limits::default());
+    let mut h3 = Http3::new(&ScopeSource::default(), Limits::default());
     let encoded = h3
         .encode_headers(&env, 0, Some(http::StatusCode::OK), &http::HeaderMap::new())
         .unwrap();
@@ -852,5 +853,5 @@ fn a_profile_without_the_streams_it_needs_is_refused() {
             &[]
         }
     }
-    let _ = Http3::new(Limits::default()).profile(Arc::new(NoDecoder));
+    let _ = Http3::new(&ScopeSource::default(), Limits::default()).profile(Arc::new(NoDecoder));
 }

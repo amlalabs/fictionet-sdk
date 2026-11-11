@@ -159,7 +159,7 @@ pub fn prepare_endpoint(
 pub(crate) fn prepare_transport(fcx: &Cx, addr: IpAddr) -> (Endpoint, PacketDriver) {
     // UDP uses its engine limits; attached applications have their own byte budgets.
     let mut driver = Driver::new(
-        UdpLayer::new(addr, fcx),
+        UdpLayer::new(fcx.child_scopes(), addr, fcx),
         Arc::new(fcx.clone()),
         Budget::unlimited(),
         fcx.now(),

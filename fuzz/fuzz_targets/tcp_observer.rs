@@ -7,6 +7,7 @@ use std::sync::Arc;
 use arbitrary::Arbitrary;
 use fictionet::stdlib::layer::{
     Admit, Budget, Child, ChildId, Chunk, Direction, Driver, MuxEvent, ObservedEvent, PacketEvent,
+    ScopeSource,
 };
 use fictionet::stdlib::network::ip::{self, protocol};
 use fictionet::stdlib::network::observer::{Limits, Observer};
@@ -56,12 +57,15 @@ struct Seen {
 
 fuzz_target!(|input: Input| {
     let mut tcp = Driver::new(
-        Observer::new(Limits {
-            buffered: usize::from(input.byte_limit),
-            segments: usize::from(input.segment_limit),
-            connections: usize::from(input.connection_limit % 9),
-            waiting: usize::from(input.waiting_limit),
-        }),
+        Observer::new(
+            &ScopeSource::default(),
+            Limits {
+                buffered: usize::from(input.byte_limit),
+                segments: usize::from(input.segment_limit),
+                connections: usize::from(input.connection_limit % 9),
+                waiting: usize::from(input.waiting_limit),
+            },
+        ),
         Arc::new(SeededEntropy::new(Seed::from_u64(1))),
         Budget::unlimited(),
         Instant::ZERO,

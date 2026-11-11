@@ -1,5 +1,6 @@
 //! The same application directly on TCP and behind a stream packet tunnel.
 use crate::common::echo_stack::Echo;
+use fictionet::stdlib::layer::ScopeSource;
 use fictionet::stdlib::layer::*;
 use fictionet::stdlib::network::packet::{self, IpLayer};
 use fictionet::stdlib::network::tcp::{Options, TcpLayer};
@@ -63,7 +64,13 @@ fn endpoint_to(
     make: impl Fn() -> Boxed + Send + 'static,
 ) -> Boxed<Raw> {
     let entropy = SeededEntropy::new(Seed::from_u64(9));
-    let tcp = TcpLayer::new(addr, Options::default(), &entropy, Instant::ZERO);
+    let tcp = TcpLayer::new(
+        &ScopeSource::default(),
+        addr,
+        Options::default(),
+        &entropy,
+        Instant::ZERO,
+    );
     let commands = if server {
         vec![
             TcpControl::Listen {

@@ -138,17 +138,19 @@ impl<T: Copy> Transmission<T> {
 ///
 /// ```
 /// use fictionet::stdlib::{
-///     layer::{Chain, Children},
+///     layer::{Chain, Children, ScopeSource},
 ///     services::quic::{Accepted, Listener, ListenerConfig},
 ///     web::httpd::Responder,
 /// };
-/// # fn build(config: ListenerConfig, epoch: std::time::Instant,
+/// # fn build(scopes: &ScopeSource, config: ListenerConfig, epoch: std::time::Instant,
 /// #          local: Option<std::net::SocketAddr>, responder: Responder) {
+/// let listener = Listener::new(scopes, config.clone(), epoch, local);
+/// let scopes = scopes.clone();
 /// let applications = Children::new(config.connections, 0, move |_, accepted: Accepted, _| {
-///     Some(responder.clone().conn(accepted.info).http3())
+///     Some(responder.clone().conn(accepted.info).http3(&scopes))
 /// })
 /// .budgets(|_, accepted: &Accepted, _| accepted.budget.clone());
-/// let stack = Chain::new(Listener::new(config, epoch, local), applications);
+/// let stack = Chain::new(listener, applications);
 /// # let _ = stack;
 /// # }
 /// ```
@@ -156,6 +158,7 @@ impl<T: Copy> Transmission<T> {
 /// Build this stack in a `Host::udp_stack` factory, passing its socket's
 /// `ConnInfo::local`. Configure the TLS server to negotiate `h3`.
 pub struct Listener {
+    scopes: ScopeSource,
     config: ListenerConfig,
     epoch: EngineInstant,
     local: Option<SocketAddr>,
@@ -177,9 +180,15 @@ pub struct Listener {
 
 impl Listener {
     /// Make a listener for the supplied server configuration and socket.
-    pub fn new(config: ListenerConfig, epoch: EngineInstant, local: Option<SocketAddr>) -> Self {
+    pub fn new(
+        scopes: &ScopeSource,
+        config: ListenerConfig,
+        epoch: EngineInstant,
+        local: Option<SocketAddr>,
+    ) -> Self {
         Self {
-            sessions: Slots::new(config.connections),
+            scopes: scopes.clone(),
+            sessions: Slots::new(scopes, config.connections),
             released: None,
             config,
             epoch,
@@ -216,7 +225,7 @@ impl Listener {
             return true;
         }
         let connections = self.config.connections;
-        let Some(sessions) = Slots::with_budget(connections, env.budget()) else {
+        let Some(sessions) = Slots::with_budget(&self.scopes, connections, env.budget()) else {
             return false;
         };
         let Some(released) = ChargedVec::with_places(env.budget(), connections, connections) else {
@@ -299,7 +308,7 @@ impl Listener {
         }
         let paid = env.budget().charge(self.config.connection_budget)?;
         let budget = Budget::new(self.config.connection_budget);
-        let channels = Slots::with_budget(self.config.streams, &budget)?;
+        let channels = Slots::with_budget(&self.scopes, self.config.streams, &budget)?;
         Some((
             Share {
                 budget,

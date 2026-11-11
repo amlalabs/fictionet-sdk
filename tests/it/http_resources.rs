@@ -12,7 +12,7 @@ use std::sync::Arc;
 use bytes::Bytes;
 use fictionet::stdlib::codec::Wire;
 use fictionet::stdlib::layer::{
-    Admit, Budget, ChargedSegments, Chunk, Driver, Harness, StreamEvent,
+    Admit, Budget, ChargedSegments, Chunk, Driver, Harness, ScopeSource, StreamEvent,
 };
 use fictionet::stdlib::protocols::{hpack, http2};
 use fictionet::stdlib::services::stack::Polling;
@@ -151,8 +151,11 @@ fn opening() -> Vec<u8> {
 #[test]
 fn a_body_in_many_data_frames_is_collected_linearly() {
     const FRAMES: usize = 20_000;
-    let mut h = Harness::new(Seed::from_u64(1), Responder::shared(answer()).http2())
-        .with_worker(Polling::new());
+    let mut h = Harness::new(
+        Seed::from_u64(1),
+        Responder::shared(answer()).http2(&ScopeSource::default()),
+    )
+    .with_worker(Polling::new());
     h.push(&opening()).unwrap();
     let mut frames = Vec::new();
     for i in 0..FRAMES {

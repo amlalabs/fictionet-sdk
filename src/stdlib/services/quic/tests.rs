@@ -7,6 +7,7 @@ use crate::stdlib::layer::*;
 use crate::stdlib::services::tls;
 use crate::time::Instant;
 use crate::{Entropy, Seed, SeededEntropy};
+use fictionet::stdlib::layer::ScopeSource;
 
 const DATE: u64 = 1_893_456_000;
 
@@ -207,13 +208,17 @@ impl Pair {
         server_endpoint: Arc<EndpointConfig>,
         validation: AddressValidation,
     ) -> Self {
+        let child_scopes = ScopeSource::default();
         let epoch = std::time::Instant::now();
         let address: SocketAddr = "127.0.0.1:4433".parse().unwrap();
         let make = |endpoint: Arc<EndpointConfig>, server, client: Option<ClientConfig>| {
             let budget = Budget::new(8 << 20);
             let mut observe = Observations::new(0);
             let mut env = Env::new(Instant::ZERO, entropy.as_ref(), &budget, &mut observe);
-            let mut layer = QuicLayer::new(&mut env, endpoint, server, epoch, 16, |_| 0u32.into())
+            let mut layer =
+                QuicLayer::new(&child_scopes, &mut env, endpoint, server, epoch, 16, |_| {
+                    0u32.into()
+                })
                 .unwrap()
                 .with_address_validation(validation);
             if let Some(client) = client {

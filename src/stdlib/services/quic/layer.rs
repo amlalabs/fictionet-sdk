@@ -15,7 +15,7 @@ use quinn_proto::{Connection, ConnectionHandle, Dir, Endpoint, StreamId, VarInt}
 use crate::stdlib::layer::{
     Admit, Budget, ByteStream, ChargedBytes, ChargedDeque, ChildId, Chunk, Closing, Datagram,
     DatagramCommand, DatagramEvent, Datagrams, Env, Layer, Mux, MuxCommand, MuxEvent, MuxOp, Port,
-    Slots, StreamCommand, StreamEvent,
+    ScopeSource, Slots, StreamCommand, StreamEvent,
 };
 use crate::time::Instant;
 
@@ -276,6 +276,7 @@ impl QuicLayer {
     /// supplies the application's error code for generic child closure;
     /// QUIC defines no universal mapping for these causes.
     pub fn new(
+        scopes: &ScopeSource,
         env: &mut Env<'_, ()>,
         config: Arc<quinn_proto::EndpointConfig>,
         server: Option<Arc<quinn_proto::ServerConfig>>,
@@ -283,7 +284,7 @@ impl QuicLayer {
         streams: usize,
         cancel: fn(Closing) -> VarInt,
     ) -> Result<Self, Error> {
-        let channels = Slots::with_budget(streams, env.budget()).ok_or(Error::Budget)?;
+        let channels = Slots::with_budget(scopes, streams, env.budget()).ok_or(Error::Budget)?;
         let mut seed = [0; 32];
         env.entropy().fill_random(&mut seed);
         let mut endpoint = Endpoint::new(config, server, false, Some(seed));

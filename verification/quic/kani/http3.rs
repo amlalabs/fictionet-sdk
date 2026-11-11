@@ -1,5 +1,6 @@
 use super::*;
 use crate::counting::{counted_proof, measure};
+use fictionet::stdlib::layer::ScopeSource;
 
 counted_proof! {
     #[kani::unwind(8)]
@@ -63,7 +64,7 @@ counted_proof! {
     #[kani::unwind(4)]
     fn http3_refuses_connection_storage_before_allocating() {
         let budget = Budget::new(0);
-        let mut h3 = Http3::new(Limits { streams: 2, ..Limits::default() });
+        let mut h3 = Http3::new(&ScopeSource::default(), Limits { streams: 2, ..Limits::default() });
         let (result, cost) = measure(|| h3.init(&budget));
         assert!(!result);
         assert!(!h3.initialized);

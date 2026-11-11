@@ -38,7 +38,8 @@ fn field<'a>(block: &'a [(Vec<u8>, Vec<u8>)], name: &str) -> Option<&'a [u8]> {
 mod grpc_calls {
     use super::*;
     use fictionet::stdlib::layer::{
-        Admit, Chain, Children, Env, Layer, MessageCommand, MessageEvent, Messages, Top,
+        Admit, Chain, Children, Env, Layer, MessageCommand, MessageEvent, Messages, ScopeSource,
+        Top,
     };
     use fictionet::stdlib::protocols::grpc;
     use fictionet::stdlib::web::httpd::{Grpc, GrpcCommand, GrpcEvent, Http2, Opening};
@@ -101,7 +102,7 @@ mod grpc_calls {
 
     fn calls() -> Harness<Calls> {
         let server = Chain::new(
-            Http2::new(httpd::Limits::default()),
+            Http2::new(&ScopeSource::default(), httpd::Limits::default()),
             Children::new(8, Http2::WINDOW, |_, opening, _| {
                 Some(Chain::new(Grpc::new(opening), Echo::default()))
             }),
@@ -281,7 +282,7 @@ mod grpc_calls {
     #[test]
     fn a_length_over_the_limit_is_refused_while_the_application_is_behind() {
         let server = Chain::new(
-            Http2::new(httpd::Limits::default()),
+            Http2::new(&ScopeSource::default(), httpd::Limits::default()),
             Children::new(8, Http2::WINDOW, |_, opening, _| {
                 Some(Chain::new(Grpc::new(opening), Behind))
             }),
@@ -309,6 +310,7 @@ mod grpc_calls {
 mod h2c {
     use super::*;
     use fictionet::stdlib::codec::base64;
+    use fictionet::stdlib::layer::ScopeSource;
     use fictionet::stdlib::layer::Switch;
     use fictionet::stdlib::web::httpd::{Http1, Upgraded};
 
@@ -319,8 +321,11 @@ mod h2c {
     }
 
     fn server() -> Harness<Switch<Http1, Upgraded>> {
-        Harness::new(Seed::from_u64(1), Http1::new(echo()).h2c().upgradable())
-            .with_worker(Polling::new())
+        Harness::new(
+            Seed::from_u64(1),
+            Http1::new(echo()).h2c(&ScopeSource::default()).upgradable(),
+        )
+        .with_worker(Polling::new())
     }
 
     /// `HTTP2-Settings` for these settings: base64url, no padding.
@@ -486,6 +491,7 @@ mod h2c {
 
 mod detection {
     use super::*;
+    use fictionet::stdlib::layer::ScopeSource;
     use fictionet::stdlib::network::ConnInfo;
     use fictionet::stdlib::web::httpd::{Http, HttpOptions};
 
@@ -493,6 +499,7 @@ mod detection {
         let handler: Arc<dyn httpd::Handler> =
             fictionet_test_support::handler(|_, _| http::Response::new(Bytes::from_static(b"ok")));
         let stack = httpd::http_for(
+            &ScopeSource::default(),
             handler,
             opts,
             &ConnInfo::default(),
@@ -508,6 +515,7 @@ mod detection {
             fictionet_test_support::handler(|_, _| http::Response::new(Bytes::from_static(b"ok")));
         let made = |info: ConnInfo| {
             httpd::http_for(
+                &ScopeSource::default(),
                 handler.clone(),
                 &HttpOptions::default(),
                 &info,
@@ -553,7 +561,7 @@ mod detection {
                 },
                 move || {
                     two[1].fetch_add(1, Ordering::Relaxed);
-                    Responder::new(http2).http2()
+                    Responder::new(http2).http2(&ScopeSource::default())
                 },
             );
             let mut h = Harness::new(Seed::from_u64(1), Switch::<_, Versions>::new(detect))

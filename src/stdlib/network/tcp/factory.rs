@@ -95,7 +95,13 @@ impl Factory {
 impl Default for Factory {
     fn default() -> Self {
         Self::new(|opening| {
-            TcpLayer::new(opening.addr, opening.options, &opening.cx, opening.cx.now())
+            TcpLayer::new(
+                opening.cx.child_scopes(),
+                opening.addr,
+                opening.options,
+                &opening.cx,
+                opening.cx.now(),
+            )
         })
     }
 }

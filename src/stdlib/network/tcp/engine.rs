@@ -26,7 +26,7 @@ use fictionet::Entropy;
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, Charge, Child, ChildId, Chunk, Closing, CommandOf, Env, EventOf,
     Layer, MessageCommand, MessageEvent, Messages, MuxEvent, MuxOp, PacketCommand, PacketEvent,
-    Packets, Pool, Slots, StreamCommand, StreamEvent,
+    Packets, Pool, ScopeSource, Slots, StreamCommand, StreamEvent,
 };
 use fictionet::stdlib::network::Transport;
 use fictionet::stdlib::network::packet::{CheckedIpPacket, Sort};
@@ -860,7 +860,13 @@ pub enum Verdict {
 impl TcpLayer {
     /// TCP for a machine with address `addr` and `options`, made at `now`.
     /// Draws its keys and first ephemeral port from `entropy`.
-    pub fn new(addr: IpAddr, options: Options, entropy: &dyn Entropy, now: Instant) -> TcpLayer {
+    pub fn new(
+        scopes: &ScopeSource,
+        addr: IpAddr,
+        options: Options,
+        entropy: &dyn Entropy,
+        now: Instant,
+    ) -> TcpLayer {
         let output = Output::default();
         let mut cookie_key = [0; 32];
         entropy.fill_random(&mut cookie_key);
@@ -893,7 +899,7 @@ impl TcpLayer {
             cookie_key,
             settings: options.settings,
             isolated_peer: None,
-            children: Slots::new(usize::MAX),
+            children: Slots::new(scopes, usize::MAX),
             urgent: VecDeque::new(),
             up: VecDeque::new(),
             work: false,
