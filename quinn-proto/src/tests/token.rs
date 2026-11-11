@@ -162,12 +162,16 @@ fn oversized_retry_token() {
             version: initial.version,
         };
         let mut retry = Vec::new();
-        header.encode(&mut retry);
-        retry.resize(retry.len() + token_len, 0);
         let crypto = server_config().crypto;
-        crate::packet::retry::tag_in_place(&mut retry, 0, &initial.dst_cid, |pseudo| {
-            crypto.retry_tag(initial.version, pseudo)
-        });
+        crate::packet::retry::write_tagged(
+            &mut retry,
+            &initial.dst_cid,
+            |buf| {
+                header.encode(buf);
+                buf.resize(buf.len() + token_len, 0);
+            },
+            |pseudo| crypto.retry_tag(initial.version, pseudo),
+        );
         let Some(DatagramEvent::ConnectionEvent(_, event)) = endpoint.handle(
             now,
             address,

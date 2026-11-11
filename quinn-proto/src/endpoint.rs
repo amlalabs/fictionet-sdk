@@ -22,7 +22,10 @@ use crate::{
     cid_generator::ConnectionIdGenerator,
     coding::BufMutExt,
     config::{ClientConfig, EndpointConfig, ServerConfig},
-    connection::{Connection, ConnectionError, Negotiation, SideArgs},
+    connection::{
+        ClientNegotiation, Connection, ConnectionError, InitialCrypto, Negotiation, Opening,
+        OpeningCids, SideArgs,
+    },
     crypto::{self, Keys, UnsupportedVersion},
     frame,
     packet::{
@@ -51,9 +54,8 @@ pub struct Endpoint {
     local_cid_generator: Box<dyn ConnectionIdGenerator>,
     config: Arc<EndpointConfig>,
     server_config: Option<Arc<ServerConfig>>,
-    datagram_receive_budget: Option<fictionet_buf::Budget>,
-    reassembly_budget: Option<fictionet_buf::Budget>,
-    send_buffer_budget: Option<fictionet_buf::Budget>,
+    /// Pays for what each connection buffers and copies
+    budget: fictionet_buf::Budget,
     /// Whether the underlying UDP socket promises not to fragment packets
     allow_mtud: bool,
     /// Time at which a stateless reset was most recently sent
@@ -140,9 +142,7 @@ impl Endpoint {
             local_cid_generator,
             config,
             server_config,
-            datagram_receive_budget: None,
-            reassembly_budget: None,
-            send_buffer_budget: None,
+            budget: fictionet_buf::Budget::unlimited(),
             allow_mtud,
             last_stateless_reset: None,
             incoming_buffers: Slab::new(),
@@ -214,25 +214,14 @@ impl Endpoint {
             && ch.is_none_or(|ch| self.connections[ch].loc_cids.len() < RESERVED_CIDS)
     }
 
-    /// Pay for application datagram receive arenas of future connections.
-    /// The budget is installed before any connection processes packets,
-    /// including early data. Other engine allocations are not charged here.
-    pub fn set_datagram_receive_budget(&mut self, budget: &fictionet_buf::Budget) {
-        self.datagram_receive_budget = Some(budget.clone());
-    }
-
-    /// Reserve stream and CRYPTO reassembly descriptors and compacted payloads for
-    /// future connections. Wire backings must independently use `PacketBuffer`.
-    /// Unordered-read range sets and other engine metadata are not covered.
-    pub fn set_reassembly_budget(&mut self, budget: &fictionet_buf::Budget) {
-        self.reassembly_budget = Some(budget.clone());
-    }
-
-    /// Reserve application stream send descriptors before accepting writes on
-    /// future connections. Payloads still need `SendStream::write_chunk`;
-    /// acknowledgment ranges, loss records and CRYPTO queues are not covered.
-    pub fn set_send_buffer_budget(&mut self, budget: &fictionet_buf::Budget) {
-        self.send_buffer_budget = Some(budget.clone());
+    /// Pay from `budget` for what future connections buffer and copy: stream
+    /// and CRYPTO reassembly, stream send descriptors, received application
+    /// datagrams, Initial keys and a client's copy of a Retry. Wire input
+    /// is charged separately, through `PacketBuffer`. Unordered-read range
+    /// sets, acknowledgment and loss records, CRYPTO send queues and TLS
+    /// buffers are not covered.
+    pub fn set_budget(&mut self, budget: &fictionet_buf::Budget) {
+        self.budget = budget.clone();
     }
 
     /// Replace the server configuration, affecting new incoming connections only
@@ -518,6 +507,11 @@ impl Endpoint {
             return Err(ConnectError::UnsupportedVersion);
         }
 
+        let Some(initial_keys_charge) = self.budget.charge(config.crypto.initial_keys_room())
+        else {
+            return Err(ConnectError::Budget);
+        };
+
         let remote_id = (config.initial_dst_cid_provider)(&mut self.rng);
         trace!(initial_dcid = %remote_id);
 
@@ -540,11 +534,11 @@ impl Endpoint {
                 .copied()
                 .filter(|version| self.config.supported_versions.contains(version)),
         );
-        let negotiation = Negotiation::client(config.version, preference, false, params);
+        let negotiation = ClientNegotiation::new(config.version, preference, false, params);
         let started = config
             .crypto
             .clone()
-            .start_session(config.version, server_name, negotiation.client_params())
+            .start_session(config.version, server_name, negotiation.params())
             .and_then(|tls| {
                 let keys = tls.initial_keys(config.version, &remote_id, Side::Client)?;
                 Ok((tls, keys))
@@ -556,24 +550,29 @@ impl Endpoint {
 
         let conn = self.add_connection(
             ch,
-            config.version,
-            remote_id,
-            loc_cid,
-            remote_id,
+            OpeningCids {
+                initial: remote_id,
+                local: loc_cid,
+                remote: remote_id,
+            },
             FourTuple {
                 remote,
                 local_ip: None,
             },
             now,
-            tls,
-            initial_keys,
+            InitialCrypto {
+                session: tls,
+                version: config.version,
+                keys: initial_keys,
+                keys_charge: initial_keys_charge,
+                negotiation: Negotiation::Client(Box::new(negotiation)),
+            },
             config.transport,
             SideArgs::Client {
                 token_store: config.token_store,
                 server_name: server_name.into(),
                 crypto: config.crypto,
             },
-            negotiation,
             None,
         );
         Ok((ch, conn))
@@ -769,7 +768,8 @@ impl Endpoint {
     /// Attempt to accept this incoming connection (an error may still occur)
     ///
     /// With `budget`, the connection pays for its charged storage there,
-    /// datagrams routed to it included, instead of the endpoint's budgets:
+    /// its Initial keys and datagrams routed to it included, instead of the
+    /// endpoint's budget:
     /// one connection's storage then never takes room from another's.
     // AcceptError cannot be made smaller without semver breakage
     #[allow(clippy::result_large_err)]
@@ -826,6 +826,26 @@ impl Endpoint {
             });
         }
 
+        let Some(initial_keys_charge) = budget
+            .unwrap_or(&self.budget)
+            .charge(server_config.crypto.initial_keys_room())
+        else {
+            debug!("no budget for the connection's Initial keys");
+            self.index.remove_initial(dst_cid);
+            let reason = TransportError::CONNECTION_REFUSED("");
+            return Err(AcceptError {
+                cause: reason.clone().into(),
+                response: Some(self.initial_close(
+                    version,
+                    incoming.addresses,
+                    &incoming.crypto,
+                    &src_cid,
+                    reason,
+                    buf,
+                )),
+            });
+        };
+
         let first_packet_len = incoming.packet.header_data.len() + incoming.packet.payload.len();
         if incoming
             .packet
@@ -870,36 +890,48 @@ impl Endpoint {
             });
         }
 
-        // The connection starts in the client's version. It may move to a
-        // compatible one once the client's offer arrives, before its TLS
-        // session reads the ClientHello (RFC 9368 section 2.3).
+        // The connection starts in the client's version. Its TLS session
+        // may choose a compatible one as it reads the ClientHello (RFC 9368
+        // section 2.3).
+        let supported = VersionList::known(self.config.supported_versions.iter().copied());
         params.version_information = Some(VersionInformation {
             chosen: version,
-            available: VersionList::known(self.config.supported_versions.iter().copied()),
+            available: supported,
             unknown_available: false,
         });
-        let tls = server_config.crypto.clone().start_session(version, &params);
+        let tls = server_config.crypto.clone().start_session(
+            version,
+            crypto::ServerParameters {
+                params,
+                preference: supported,
+            },
+        );
         let Ok(initial_keys) = server_config.crypto.initial_keys(version, &dst_cid) else {
             unreachable!("the first packet was read with this version");
         };
         let transport_config = server_config.transport.clone();
         let mut conn = self.add_connection(
             ch,
-            version,
-            dst_cid,
-            loc_cid,
-            src_cid,
+            OpeningCids {
+                initial: dst_cid,
+                local: loc_cid,
+                remote: src_cid,
+            },
             incoming.addresses,
             incoming.received_at,
-            tls,
-            initial_keys,
+            InitialCrypto {
+                session: tls,
+                version,
+                keys: initial_keys,
+                keys_charge: initial_keys_charge,
+                negotiation: Negotiation::server(version),
+            },
             transport_config,
             SideArgs::Server {
                 server_config,
                 pref_addr_cid,
                 path_validated: remote_address_validated,
             },
-            Negotiation::server(version, params),
             budget,
         );
         self.index.insert_initial(dst_cid, ch);
@@ -1019,13 +1051,16 @@ impl Endpoint {
 
         // The token and the tag are written in place: a Retry allocates
         // nothing beyond `buf`.
-        let start = buf.len();
-        let encode = header.encode(buf);
-        token.encode_into(token_key, version, buf);
-        retry::tag_in_place(buf, start, &incoming.packet.header.dst_cid, |pseudo| {
-            server_config.crypto.retry_tag(version, pseudo)
-        });
-        encode.finish(buf, &*incoming.crypto.header.local, None);
+        retry::write_tagged(
+            buf,
+            &incoming.packet.header.dst_cid,
+            |buf| {
+                let encode = header.encode(buf);
+                token.encode_into(token_key, version, buf);
+                encode.finish(buf, &*incoming.crypto.header.local, None);
+            },
+            |pseudo| server_config.crypto.retry_tag(version, pseudo),
+        );
 
         Ok(Transmit {
             destination: incoming.addresses.remote,
@@ -1055,44 +1090,33 @@ impl Endpoint {
     fn add_connection(
         &mut self,
         ch: ConnectionHandle,
-        version: u32,
-        init_cid: ConnectionId,
-        loc_cid: ConnectionId,
-        rem_cid: ConnectionId,
+        cids: OpeningCids,
         addresses: FourTuple,
         now: Instant,
-        tls: Box<dyn crypto::Session>,
-        initial_keys: Keys,
+        crypto: InitialCrypto,
         transport_config: Arc<TransportConfig>,
         side_args: SideArgs,
-        negotiation: Negotiation,
         budget: Option<&fictionet_buf::Budget>,
     ) -> Connection {
         let mut rng_seed = [0; 32];
         self.rng.fill_bytes(&mut rng_seed);
         let side = side_args.side();
         let pref_addr_cid = side_args.pref_addr_cid();
-        let conn = Connection::new(
-            self.config.clone(),
-            transport_config,
-            init_cid,
-            loc_cid,
-            rem_cid,
-            addresses.remote,
-            addresses.local_ip,
-            tls,
-            initial_keys,
-            self.local_cid_generator.as_ref(),
+        let (init_cid, loc_cid) = (cids.initial, cids.local);
+        let conn = Connection::new(Opening {
+            endpoint_config: self.config.clone(),
+            config: transport_config,
+            cids,
+            remote: addresses.remote,
+            local_ip: addresses.local_ip,
+            crypto,
+            cid_gen: self.local_cid_generator.as_ref(),
             now,
-            version,
-            self.allow_mtud,
+            allow_mtud: self.allow_mtud,
             rng_seed,
             side_args,
-            negotiation,
-            budget.or(self.datagram_receive_budget.as_ref()),
-            budget.or(self.reassembly_budget.as_ref()),
-            budget.or(self.send_buffer_budget.as_ref()),
-        );
+            budget: budget.unwrap_or(&self.budget),
+        });
 
         let mut cids_issued = 0;
         let mut loc_cids = match self.reserved {
@@ -1571,6 +1595,9 @@ pub enum ConnectError {
     /// The local endpoint does not support the QUIC version specified in the client configuration
     #[error("unsupported QUIC version")]
     UnsupportedVersion,
+    /// The endpoint's budget has no room for the connection's Initial keys
+    #[error("no budget for the connection's keys")]
+    Budget,
 }
 
 /// Error type for attempting to accept an [`Incoming`]

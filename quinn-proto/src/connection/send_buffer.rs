@@ -6,6 +6,7 @@ use std::{
 use bytes::{Buf, Bytes};
 use fictionet_buf::{Budget, Charge, Chunk};
 
+use super::places::make_room;
 use crate::{range_set::RangeSet, VarInt};
 
 /// An owned send range. Charged chunks keep their backing and leases through
@@ -49,11 +50,16 @@ impl From<&'static [u8]> for Segment {
 }
 
 /// Buffer of outgoing retransmittable stream data
-#[derive(Default, Debug)]
+///
+/// Its descriptors are charged to the budget it is made with before they
+/// are allocated, and kept for reuse once acknowledged.
+#[derive(Debug)]
 pub(super) struct SendBuffer {
     /// Data queued by the application but not yet acknowledged. May or may not have been sent.
     unacked_segments: VecDeque<Segment>,
-    descriptor_charge: Option<Charge>,
+    /// Pays for `unacked_segments`' allocation; declared after it, so it is
+    /// released after the descriptors are freed
+    charge: Charge,
     /// Total size of `unacked_segments`
     unacked_len: usize,
     /// Acknowledged bytes removed from the first segment's view but still held by its allocation
@@ -74,50 +80,24 @@ pub(super) struct SendBuffer {
 
 impl SendBuffer {
     /// Construct an empty buffer at the initial offset
-    pub(super) fn new() -> Self {
-        Self::default()
-    }
-
-    pub(super) fn set_budget(&mut self, budget: Option<&Budget>) {
-        if self.descriptor_charge.is_none() {
-            if let Some(budget) = budget {
-                assert_eq!(self.unacked_segments.capacity(), 0);
-                self.descriptor_charge = Some(Charge::nothing(budget));
-            }
+    pub(super) fn new(budget: &Budget) -> Self {
+        Self {
+            unacked_segments: VecDeque::new(),
+            charge: Charge::nothing(budget),
+            unacked_len: 0,
+            front_trimmed: 0,
+            offset: 0,
+            unsent: 0,
+            acks: RangeSet::new(),
+            retransmits: RangeSet::new(),
         }
     }
 
-    /// Reserve a descriptor before taking any bytes from the caller.
-    pub(super) fn prepare_write(&mut self) -> bool {
-        let Some(charge) = &mut self.descriptor_charge else {
-            return true;
-        };
-        if self.unacked_segments.len() < self.unacked_segments.capacity() {
-            return true;
-        }
-        let Some(capacity) = self.unacked_segments.capacity().checked_mul(2) else {
-            return false;
-        };
-        let capacity = capacity.max(4);
-        let Some(reserved) = capacity
-            .checked_mul(size_of::<Segment>())
-            .and_then(|bytes| charge.bytes().checked_add(bytes))
-        else {
-            return false;
-        };
-        if !charge.grow_to(reserved) {
-            return false;
-        }
-        self.unacked_segments
-            .reserve_exact(capacity - self.unacked_segments.len());
-        true
-    }
-
-    /// Append application data to the end of the stream
-    pub(super) fn write(&mut self, data: Segment) {
-        self.unacked_len += data.len();
-        self.offset += data.len() as u64;
-        self.unacked_segments.push_back(data);
+    /// Room for one more write, its descriptor paid for, so the caller
+    /// takes bytes from the application only once they have a place.
+    /// `None` when the budget refuses.
+    pub(super) fn place(&mut self) -> Option<Place<'_>> {
+        make_room(&mut self.unacked_segments, &mut self.charge).then_some(Place(self))
     }
 
     /// Discard a range of acknowledged stream data
@@ -144,12 +124,6 @@ impl SendBuffer {
                     to_advance -= front.len();
                     self.unacked_segments.pop_front();
                     self.front_trimmed = 0;
-
-                    if self.descriptor_charge.is_none()
-                        && self.unacked_segments.len() * 4 < self.unacked_segments.capacity()
-                    {
-                        self.unacked_segments.shrink_to_fit();
-                    }
                 } else {
                     front.advance(to_advance);
                     self.front_trimmed += to_advance;
@@ -243,11 +217,13 @@ impl SendBuffer {
 
     /// Release abandoned data while preserving the final offset for RESET_STREAM
     pub(super) fn discard(&mut self) {
-        *self = Self {
-            offset: self.offset,
-            unsent: self.offset,
-            ..Self::default()
-        };
+        self.unacked_segments = VecDeque::new();
+        self.charge.shrink_to(0);
+        self.unacked_len = 0;
+        self.front_trimmed = 0;
+        self.unsent = self.offset;
+        self.acks = RangeSet::new();
+        self.retransmits = RangeSet::new();
     }
 
     /// Queue a range of sent but unacknowledged data to be retransmitted
@@ -285,6 +261,19 @@ impl SendBuffer {
     }
 }
 
+/// A place in a [`SendBuffer`] for one write
+pub(super) struct Place<'a>(&'a mut SendBuffer);
+
+impl Place<'_> {
+    /// Append application data to the end of the stream
+    pub(super) fn write(self, data: Segment) {
+        let buffer = self.0;
+        buffer.unacked_len += data.len();
+        buffer.offset += data.len() as u64;
+        buffer.unacked_segments.push_back(data);
+    }
+}
+
 #[cfg(kani)]
 #[path = "../../../verification/quic/kani/send_descriptors.rs"]
 mod descriptor_proofs;
@@ -297,8 +286,7 @@ mod tests {
     fn send_descriptors_grow_only_after_reservation() {
         use crate::cost::{Charged, Costs, Linear};
         let budget = Budget::unlimited();
-        let mut buffer = SendBuffer::new();
-        buffer.set_budget(Some(&budget));
+        let mut buffer = SendBuffer::new(&budget);
         let mut costs = Costs::new("QUIC send descriptors");
         for _ in 0..64 {
             let before = budget.used();
@@ -311,9 +299,10 @@ mod tests {
                     fixed: 0,
                 },
                 || {
-                    assert!(buffer.prepare_write());
-                    buffer.write(b"x".as_slice().into());
-                    Charged::new((), budget.used() - before)
+                    buffer.place().unwrap().write(b"x".as_slice().into());
+                    // A growth moves the old descriptors into the new allocation.
+                    let moved = if budget.used() > before { before } else { 0 };
+                    Charged::new((), budget.used() - before).moved(moved)
                 },
             );
         }
@@ -323,8 +312,7 @@ mod tests {
         assert_eq!(budget.used(), reserved);
         // The acknowledged descriptors remain available without growing again.
         for _ in 0..64 {
-            assert!(buffer.prepare_write());
-            buffer.write(b"y".as_slice().into());
+            buffer.place().unwrap().write(b"y".as_slice().into());
         }
         assert_eq!(budget.used(), reserved);
         buffer.discard();
@@ -337,8 +325,7 @@ mod tests {
     fn send_descriptor_refusal_allocates_nothing() {
         use crate::cost::{Charged, Costs, Linear};
         let budget = Budget::new(0);
-        let mut buffer = SendBuffer::new();
-        buffer.set_budget(Some(&budget));
+        let mut buffer = SendBuffer::new(&budget);
         let mut costs = Costs::new("QUIC send descriptor refusal");
         let admitted = costs.step(
             1,
@@ -348,7 +335,7 @@ mod tests {
                 den: 1,
                 fixed: 0,
             },
-            || Charged::new(buffer.prepare_write(), budget.used()),
+            || Charged::new(buffer.place().is_some(), budget.used()),
         );
         assert!(!admitted);
         assert_eq!(buffer.unacked_segments.capacity(), 0);
@@ -378,8 +365,8 @@ mod tests {
             let mut chunk = Chunk::copy_of(&budget, b"abcdefgh").unwrap();
             assert!(chunk.hold(Lease(released.clone())).is_ok());
             let pointer = chunk.as_ptr();
-            let mut buffer = SendBuffer::new();
-            buffer.write(Segment::Chunk(chunk));
+            let mut buffer = SendBuffer::new(&Budget::unlimited());
+            buffer.place().unwrap().write(Segment::Chunk(chunk));
             assert_eq!(buffer.get(0..8).as_ptr(), pointer);
             assert_eq!(buffer.poll_transmit(64).0, 0..8);
             buffer.retransmit(2..6);
@@ -406,9 +393,9 @@ mod tests {
 
     #[test]
     fn fragment_with_length() {
-        let mut buf = SendBuffer::new();
+        let mut buf = SendBuffer::new(&Budget::unlimited());
         const MSG: &[u8] = b"Hello, world!";
-        buf.write(MSG.into());
+        buf.place().unwrap().write(MSG.into());
         // 0 byte offset => 19 bytes left => 13 byte data isn't enough
         // with 8 bytes reserved for length 11 payload bytes will fit
         assert_eq!(buf.poll_transmit(19), (0..11, true));
@@ -424,9 +411,9 @@ mod tests {
 
     #[test]
     fn fragment_without_length() {
-        let mut buf = SendBuffer::new();
+        let mut buf = SendBuffer::new(&Budget::unlimited());
         const MSG: &[u8] = b"Hello, world with some extra data!";
-        buf.write(MSG.into());
+        buf.place().unwrap().write(MSG.into());
         // 0 byte offset => 19 bytes left => can be filled by 34 bytes payload
         assert_eq!(buf.poll_transmit(19), (0..19, false));
         assert_eq!(
@@ -441,12 +428,12 @@ mod tests {
 
     #[test]
     fn reserves_encoded_offset() {
-        let mut buf = SendBuffer::new();
+        let mut buf = SendBuffer::new(&Budget::unlimited());
 
         // Pretend we have more than 1 GB of data in the buffer
         let chunk: Bytes = Bytes::from_static(&[0; 1024 * 1024]);
         for _ in 0..1025 {
-            buf.write(chunk.clone().into());
+            buf.place().unwrap().write(chunk.clone().into());
         }
 
         const SIZE1: u64 = 64;
@@ -509,20 +496,20 @@ mod tests {
 
     #[test]
     fn multiple_segments() {
-        let mut buf = SendBuffer::new();
+        let mut buf = SendBuffer::new(&Budget::unlimited());
         const MSG: &[u8] = b"Hello, world!";
         const MSG_LEN: u64 = MSG.len() as u64;
 
         const SEG1: &[u8] = b"He";
-        buf.write(SEG1.into());
+        buf.place().unwrap().write(SEG1.into());
         const SEG2: &[u8] = b"llo,";
-        buf.write(SEG2.into());
+        buf.place().unwrap().write(SEG2.into());
         const SEG3: &[u8] = b" w";
-        buf.write(SEG3.into());
+        buf.place().unwrap().write(SEG3.into());
         const SEG4: &[u8] = b"o";
-        buf.write(SEG4.into());
+        buf.place().unwrap().write(SEG4.into());
         const SEG5: &[u8] = b"rld!";
-        buf.write(SEG5.into());
+        buf.place().unwrap().write(SEG5.into());
 
         assert_eq!(aggregate_unacked(&buf), MSG);
 
@@ -554,9 +541,9 @@ mod tests {
 
     #[test]
     fn retransmit() {
-        let mut buf = SendBuffer::new();
+        let mut buf = SendBuffer::new(&Budget::unlimited());
         const MSG: &[u8] = b"Hello, world with extra data!";
-        buf.write(MSG.into());
+        buf.place().unwrap().write(MSG.into());
         // Transmit two frames
         assert_eq!(buf.poll_transmit(16), (0..16, false));
         assert_eq!(buf.poll_transmit(16), (16..23, true));
@@ -572,9 +559,9 @@ mod tests {
 
     #[test]
     fn ack() {
-        let mut buf = SendBuffer::new();
+        let mut buf = SendBuffer::new(&Budget::unlimited());
         const MSG: &[u8] = b"Hello, world!";
-        buf.write(MSG.into());
+        buf.place().unwrap().write(MSG.into());
         assert_eq!(buf.poll_transmit(16), (0..8, true));
         buf.ack(0..8);
         assert_eq!(aggregate_unacked(&buf), &MSG[8..]);
@@ -582,9 +569,9 @@ mod tests {
 
     #[test]
     fn reordered_ack() {
-        let mut buf = SendBuffer::new();
+        let mut buf = SendBuffer::new(&Budget::unlimited());
         const MSG: &[u8] = b"Hello, world with extra data!";
-        buf.write(MSG.into());
+        buf.place().unwrap().write(MSG.into());
         assert_eq!(buf.poll_transmit(16), (0..16, false));
         assert_eq!(buf.poll_transmit(16), (16..23, true));
         buf.ack(16..23);

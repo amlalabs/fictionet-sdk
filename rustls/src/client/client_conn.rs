@@ -665,9 +665,9 @@ mod connection {
 
     use pki_types::ServerName;
 
+    use super::Transport;
     use super::{ClientConnectionData, ClientExtensionsInput};
     use crate::client::EchStatus;
-    use crate::common_state::Protocol;
     use crate::conn::{ConnectionCommon, ConnectionCore};
     use crate::error::Error;
     use crate::suites::ExtractedSecrets;
@@ -742,8 +742,7 @@ mod connection {
                     config,
                     name,
                     ClientExtensionsInput::from_alpn(alpn_protocols),
-                    Protocol::Tcp,
-                    None,
+                    Transport::Tcp,
                 )?),
             })
         }
@@ -853,20 +852,25 @@ mod connection {
 #[cfg(feature = "std")]
 pub use connection::{ClientConnection, WriteEarlyData};
 
+/// What a client connection runs over
+pub(crate) enum Transport {
+    Tcp,
+    /// QUIC, with the version of the first flight, which selects the
+    /// session ticket the ClientHello may offer
+    Quic(crate::quic::Version),
+}
+
 impl ConnectionCore<ClientConnectionData> {
-    /// A client connection; a QUIC one gives the version of its first flight,
-    /// which selects the session ticket the ClientHello may offer
     pub(crate) fn for_client(
         config: Arc<ClientConfig>,
         name: ServerName<'static>,
         extra_exts: ClientExtensionsInput<'static>,
-        proto: Protocol,
-        quic_version: Option<crate::quic::Version>,
+        transport: Transport,
     ) -> Result<Self, Error> {
         let mut common_state = CommonState::new(Side::Client);
         common_state.set_max_fragment_size(config.max_fragment_size)?;
-        common_state.protocol = proto;
-        if let Some(version) = quic_version {
+        if let Transport::Quic(version) = transport {
+            common_state.protocol = Protocol::Quic;
             common_state.quic.version = version;
             common_state.quic.early_version = version;
         }
@@ -933,8 +937,7 @@ impl UnbufferedClientConnection {
                 config,
                 name,
                 extensions,
-                Protocol::Tcp,
-                None,
+                Transport::Tcp,
             )?),
         })
     }

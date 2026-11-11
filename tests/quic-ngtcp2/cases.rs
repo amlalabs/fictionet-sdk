@@ -2,11 +2,13 @@
 // SDK and ngtcp2, in both roles.
 //
 // Each case follows the runner's definition in `testcases_quic.py`: the
-// same files, network scenario and checks, with the negotiated version
-// required to be 2 where the runner requires 1. Unless a case says
-// otherwise, the client's first flight is in version 1 and offers 2 and 1,
-// and the server prefers 2, so every connection reaches version 2 by
-// compatible version negotiation (RFC 9368, RFC 9369).
+// same files, network scenario and checks. The runner's `handshake` runs
+// in version 1, as it defines it; its `v2` reaches version 2 from a
+// version 1 first flight. Every other case requires version 2 where the
+// runner requires 1: unless a case says otherwise, the client's first
+// flight is in version 1 and offers 2 and 1, and the server prefers 2, so
+// the connection reaches version 2 by compatible version negotiation
+// (RFC 9368, RFC 9369).
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -42,6 +44,16 @@ struct Case {
 }
 
 impl Case {
+    /// The version the case must end in: the server's most preferred
+    /// version that the client offers
+    fn negotiates(&self) -> u32 {
+        *self
+            .server
+            .iter()
+            .find(|version| self.client.contains(version))
+            .expect("the client and server share a version")
+    }
+
     fn new(sizes: &'static [usize]) -> Self {
         Self {
             sizes,
@@ -261,16 +273,17 @@ fn retry_trace(run: &Run) -> Result<(), String> {
     Ok(())
 }
 
-/// Every check a case makes on one connection, in version 2
+/// Every check a case makes on one connection, in the version it negotiates
 fn check(case: Case, run: &Run) -> Result<(), String> {
-    negotiated(run, QUIC_V2)?;
-    if case.first == QUIC_V1 && case.server[0] == QUIC_V2 {
+    let version = case.negotiates();
+    negotiated(run, version)?;
+    if case.first == QUIC_V1 && version == QUIC_V2 {
         version_2(run)?;
     }
     for side in [Side::Client, Side::Server] {
         let mut handshake = run.net.versions(side, Kind::Handshake);
         handshake.dedup();
-        if handshake != [QUIC_V2] {
+        if handshake != [version] {
             return Err(format!("{side:?} Handshake versions {handshake:x?}"));
         }
     }
@@ -334,7 +347,17 @@ fn v2() {
 
 #[test]
 fn handshake() {
-    for runs in both(Case::new(&[KB]), 1) {
+    // The runner's handshake case: a client offering only version 1, so
+    // the connection stays in version 1 whatever the server prefers.
+    let case = Case {
+        client: &[QUIC_V1],
+        ..Case::new(&[KB])
+    };
+    for runs in both(case, 1) {
+        // Every long header packet is in version 1.
+        for packet in runs[0].net.packets() {
+            assert!(matches!(packet.version, None | Some(QUIC_V1)), "{packet:?}");
+        }
         assert!(runs[0].close.is_some(), "the close arrived");
         closed_cleanly(&runs);
     }
