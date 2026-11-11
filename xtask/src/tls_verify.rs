@@ -38,6 +38,11 @@ const KANI_BUFFERS: &[&str] = &[
     "msgs::deframer::buffers::resource_proofs::joining_eight_records_copies_linearly",
 ];
 
+const KANI_CRYPTO: &[&str] = &[
+    "budget::crypto::proofs::concrete_crypto_admission_and_recycling_keep_storage_paid",
+    "budget::crypto::proofs::empty_crypto_storage_does_not_allocate_or_charge",
+];
+
 // The layer's harnesses (`verification/tls/kani/join.rs`) are not run
 // here: the three-record one did not finish in 25 minutes, CBMC following
 // the budget's atomics and its lock (verification/tls/README.md, "Kani").
@@ -116,7 +121,7 @@ pub fn run(args: &[String]) -> Result {
                 &paths.root,
                 &paths.out,
                 "fictionet-rustls",
-                KANI_STATE,
+                &[KANI_STATE, KANI_CRYPTO].concat(),
                 "10G",
             )?;
             report.absorb(state_models(&paths)?);
@@ -158,7 +163,7 @@ fn resources_report(paths: &Paths) -> Result<Report> {
         &paths.root,
         &paths.out,
         "fictionet-rustls",
-        &[KANI_STATE, KANI_BUFFERS].concat(),
+        &[KANI_STATE, KANI_CRYPTO, KANI_BUFFERS].concat(),
         "10G",
     )?);
     report.absorb(resources::tlc(
