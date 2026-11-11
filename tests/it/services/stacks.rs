@@ -203,8 +203,13 @@ fn a_connection_cap_resets_connections_past_it() {
         Net::new(fictionet_extras::network::cdn_pools())
             .ipv4_only()
             .host("svc", |h| {
-                h.at(addr)
-                    .tcp_stack_with(7, StreamLimits::default(), 2, |_| Echo::stack())
+                h.at(addr).tcp_stack_with(
+                    7,
+                    StreamLimits::default(),
+                    2,
+                    fictionet::stdlib::layer::Discard,
+                    |_| Echo::stack(),
+                )
             })
             .start(&fcx, attachments)?;
         let s = machine(&fcx, attacher.attach("agent")?, ME);
@@ -823,14 +828,18 @@ fn a_datagram_stack_sends_several_datagrams_and_ticks() {
         Net::new(fictionet_extras::network::cdn_pools())
             .ipv4_only()
             .host("mold", |h| {
-                h.at(addr)
-                    .udp_stack(9, Budget::unlimited(), move |info: &ConnInfo| {
+                h.at(addr).udp_stack(
+                    9,
+                    Budget::unlimited(),
+                    fictionet::stdlib::layer::Discard,
+                    move |info: &ConnInfo| {
                         let mold = Mold {
                             subscriber,
                             transport: info.transport.as_str(),
                         };
                         Datagrammed::new(mold, info.local)
-                    })
+                    },
+                )
             })
             .start(&fcx, attachments)?;
         let s = machine(&fcx, attacher.attach("agent")?, ME);
@@ -889,7 +898,12 @@ fn an_error_closes_only_its_connection_and_a_panic_ends_the_run() {
         let (attacher, attachments) = fictionet::attachments();
         Net::new(fictionet_extras::network::cdn_pools())
             .ipv4_only()
-            .host("svc", |h| h.at(addr).tcp_stack(7, |_| Lined::new(Fragile)))
+            .host("svc", |h| {
+                h.at(addr)
+                    .tcp_stack(7, fictionet::stdlib::layer::Discard, |_| {
+                        Lined::new(Fragile)
+                    })
+            })
             .start(&fcx, attachments)?;
         let s = machine(&fcx, attacher.attach("agent")?, ME);
         let mut b = s.tcp.connect(&fcx, to).await?;
@@ -907,7 +921,12 @@ fn an_error_closes_only_its_connection_and_a_panic_ends_the_run() {
             let (attacher, attachments) = fictionet::attachments();
             Net::new(fictionet_extras::network::cdn_pools())
                 .ipv4_only()
-                .host("svc", |h| h.at(addr).tcp_stack(7, |_| Lined::new(Fragile)))
+                .host("svc", |h| {
+                    h.at(addr)
+                        .tcp_stack(7, fictionet::stdlib::layer::Discard, |_| {
+                            Lined::new(Fragile)
+                        })
+                })
                 .start(&fcx, attachments)?;
             let s = machine(&fcx, attacher.attach("agent")?, ME);
             let mut a = s.tcp.connect(&fcx, to).await?;
@@ -988,8 +1007,13 @@ fn a_connection_counts_until_its_socket_is_gone() {
         Net::new(fictionet_extras::network::cdn_pools())
             .ipv4_only()
             .host("svc", |h| {
-                h.at(addr)
-                    .tcp_stack_with(7, StreamLimits::default(), 1, |_| Echo::stack())
+                h.at(addr).tcp_stack_with(
+                    7,
+                    StreamLimits::default(),
+                    1,
+                    fictionet::stdlib::layer::Discard,
+                    |_| Echo::stack(),
+                )
             })
             .start(&fcx, attachments)?;
         let s = machine(&fcx, attacher.attach("agent")?, ME);

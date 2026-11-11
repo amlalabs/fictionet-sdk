@@ -167,6 +167,7 @@ async fn episode(
                 7,
                 limits,
                 DEFAULT_MAX_CONNS,
+                fictionet::stdlib::layer::Discard,
                 |_| Lined::new(Echo),
             )
         })

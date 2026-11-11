@@ -23,7 +23,7 @@ use fictionet::stdlib::web::httpd::{
     self, Body, BodyStream, ClientEnd, Exchange, Handler, Http1, Http1Report, Reply, Reset,
 };
 use fictionet::stdlib::web::{Facts, Fields, Head, Request, Response};
-use fictionet::stdlib::world::net::{Arrival, PortServer};
+use fictionet::stdlib::world::net::{Application, Arrival, Port};
 use fictionet::sync::Mutex;
 use fictionet::time::Instant;
 use fictionet::{Cx, RaceError};
@@ -634,11 +634,15 @@ struct Server<S: TrapService> {
     observer: Arc<Mutex<Observer>>,
 }
 
-impl PortServer for TrapServer {
-    fn alpn(&self) -> Vec<Vec<u8>> {
-        vec![b"http/1.1".to_vec()]
+impl From<TrapServer> for Port {
+    fn from(server: TrapServer) -> Self {
+        let mut port = Port::new(server);
+        port.alpn = vec![b"http/1.1".to_vec()];
+        port
     }
+}
 
+impl Application for TrapServer {
     fn serve_connection(
         &self,
         fcx: Cx,

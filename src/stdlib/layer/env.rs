@@ -23,6 +23,24 @@ pub trait Observe<E> {
     }
 }
 
+impl<E, F: FnMut(E)> Observe<E> for F {
+    fn observe(&mut self, event: E) {
+        self(event);
+    }
+}
+
+/// Explicitly discards reports and tells layers not to build them.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Discard;
+
+impl<E> Observe<E> for Discard {
+    fn observe(&mut self, _: E) {}
+
+    fn interested(&self) -> bool {
+        false
+    }
+}
+
 /// What a layer may use during one call: the time, the entropy source, the
 /// connection's budget, somewhere to report, and a way to be called again.
 ///
@@ -179,6 +197,26 @@ impl<'a, E> Env<'a, E> {
         let result = body(self);
         self.room = room;
         result
+    }
+
+    /// Runs a part one level below this layer with its own typed observer.
+    /// Its observation interest comes from that observer; the clock,
+    /// entropy, budget and waker remain those of this call.
+    pub fn observed<P, R>(
+        &mut self,
+        observer: &mut dyn Observe<P>,
+        body: impl FnOnce(&mut Env<'_, P>) -> R,
+    ) -> R {
+        let mut env = Env {
+            now: self.now,
+            entropy: self.entropy,
+            budget: self.budget,
+            observing: observer.interested(),
+            observer,
+            room: self.room.saturating_sub(1),
+            wakes: self.wakes,
+        };
+        body(&mut env)
     }
 
     /// Runs `body` with an environment for a part of this layer, one level

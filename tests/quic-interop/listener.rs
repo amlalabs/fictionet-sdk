@@ -285,7 +285,7 @@ fn world_udp_host_serves_several_http3_connections_on_one_socket() {
             .ipv4_only()
             .host("http3", move |host| {
                 host.at(local.ip())
-                    .udp_stack(443, Budget::new(64 << 20), move |info| {
+                    .udp_stack(443, Budget::new(64 << 20), fictionet::stdlib::layer::Discard, move |info| {
                         listener_stack(entropy.clone(), info.local.unwrap(), 3, observed.clone())
                     })
             })
@@ -342,7 +342,7 @@ fn world_http3_transfers_recover_from_bidirectional_handshake_and_packet_loss() 
                     .ipv4_only()
                     .host("http3", move |host| {
                         host.at(local.ip())
-                            .udp_stack(443, Budget::new(64 << 20), move |info| {
+                            .udp_stack(443, Budget::new(64 << 20), fictionet::stdlib::layer::Discard, move |info| {
                                 listener_stack_with_controller(
                                     entropy.clone(),
                                     info.local.unwrap(),
