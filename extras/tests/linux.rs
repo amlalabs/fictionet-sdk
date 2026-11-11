@@ -903,7 +903,7 @@ fn ipv4_wrapper_keeps_each_tls_application_and_shared_request_policy() {
                     Boxed::new(httpd::http_for(handler, options, &opening.info, cx.now()))
                 },
             )
-            .observe(Arc::new(move |_| {
+            .observe(httpd::Observe::new(256 * 1024, move |_| {
                 seen.fetch_add(1, Ordering::SeqCst);
             }))
             .tls_layer(tls::Factory::rustls(

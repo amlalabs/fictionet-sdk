@@ -527,6 +527,117 @@ fn an_http11_body_of_unknown_length_ends_only_at_eof() {
 }
 
 #[test]
+fn http1_observation_does_not_spend_the_service_budget() {
+    struct Answer(Arc<AtomicUsize>);
+    impl httpd::Handler for Answer {
+        fn call(
+            &self,
+            _: fictionet::stdlib::web::Request,
+            _: &mut httpd::Exchange<'_>,
+        ) -> httpd::Reply {
+            self.0.fetch_add(1, Ordering::Relaxed);
+            let mut response = fictionet::stdlib::web::Response::new(httpd::Body::empty());
+            response.status = http::StatusCode::ACCEPTED;
+            httpd::Reply::Now(response)
+        }
+    }
+    let request = format!(
+        "GET /many HTTP/1.1\r\nHost: site.test\r\n{}\r\n",
+        "X: a\r\n".repeat(98)
+    );
+    for observed in [false, true] {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let collect = seen.clone();
+        let mut server = Http1::new(Answer(calls.clone()));
+        if observed {
+            server = server.observe(httpd::Observe::new(256 * 1024, move |observation| {
+                collect.lock().unwrap().push(observation)
+            }));
+        }
+        let mut h = Harness::with_budget(
+            fictionet::Seed::from_u64(0),
+            server,
+            fictionet::Budget::new(4096),
+        );
+        h.push(request.as_bytes()).unwrap();
+        assert_eq!(
+            calls.load(Ordering::Relaxed),
+            1,
+            "handler ran with observation: {observed}"
+        );
+        let response =
+            fictionet::stdlib::protocols::http1::Response::parse_for(h.output(), "GET").unwrap();
+        assert_eq!(response.head.status, 202);
+        if observed {
+            let seen = seen.lock().unwrap();
+            let observation = seen.first().expect("request was observed");
+            assert_eq!(observation.request.method(), "GET");
+            assert_eq!(observation.request.path(), "/many");
+        }
+    }
+}
+
+#[test]
+fn http1_serves_every_request_when_observations_have_no_room() {
+    struct Answer(Arc<AtomicUsize>);
+    impl httpd::Handler for Answer {
+        fn call(
+            &self,
+            _: fictionet::stdlib::web::Request,
+            _: &mut httpd::Exchange<'_>,
+        ) -> httpd::Reply {
+            self.0.fetch_add(1, Ordering::Relaxed);
+            let mut response = fictionet::stdlib::web::Response::new(httpd::Body::empty());
+            response.status = http::StatusCode::ACCEPTED;
+            httpd::Reply::Now(response)
+        }
+    }
+    let calls = Arc::new(AtomicUsize::new(0));
+    let observer = httpd::Observe::new(0, |_| panic!("an observation cannot fit"));
+    let mut h = serve(Http1::new(Answer(calls.clone())).observe(observer.clone()));
+    for served in 1..=3 {
+        h.push(b"GET / HTTP/1.1\r\nHost: site.test\r\n\r\n")
+            .unwrap();
+        let output = h.take_output();
+        let response =
+            fictionet::stdlib::protocols::http1::Response::parse_for(&output, "GET").unwrap();
+        assert_eq!(response.head.status, 202);
+        assert_eq!(calls.load(Ordering::Relaxed), served);
+        assert_eq!(observer.dropped(), served as u64);
+        assert_eq!(observer.used(), 0);
+    }
+}
+
+#[test]
+fn virtual_hosts_preserve_urls_in_request_queries() {
+    struct Capture(Arc<Mutex<Option<fictionet::stdlib::web::Head>>>);
+    impl httpd::Handler for Capture {
+        fn call(
+            &self,
+            request: fictionet::stdlib::web::Request,
+            _: &mut httpd::Exchange<'_>,
+        ) -> httpd::Reply {
+            *self.0.lock().unwrap() = Some(request.head);
+            httpd::Reply::Now(fictionet::stdlib::web::Response::new(httpd::Body::empty()))
+        }
+    }
+    let seen = Arc::new(Mutex::new(None));
+    let sites = httpd::VirtualHosts::new();
+    sites.insert("site.test", httpd::VHost::new(Capture(seen.clone())));
+    let mut h = serve(Http1::new(sites));
+    h.push(b"GET /login?next=https://example.com/a HTTP/1.1\r\nHost: site.test\r\n\r\n")
+        .unwrap();
+    let seen = seen.lock().unwrap();
+    let head = seen
+        .as_ref()
+        .expect("the site's handler received the request");
+    assert_eq!(head.host(), Some(b"site.test".as_slice()));
+    assert_eq!(head.path(), "/login");
+    assert_eq!(head.query(), Some("next=https://example.com/a"));
+}
+
+#[test]
 fn an_http11_request_with_no_host_gets_400_from_the_service() {
     let vhosts = httpd::VirtualHosts::new();
 
