@@ -12,37 +12,6 @@ use crate::packet::{Header, InitialHeader, PacketNumber};
 use crate::version::{VersionList, QUIC_V1, QUIC_V2};
 use rustls::client::WebPkiServerVerifier;
 
-/// A pair whose server endpoint accepts `server_versions`, most preferred first
-fn pair_with_server_versions(server_versions: &[u32]) -> Pair {
-    let mut server_endpoint = EndpointConfig::default();
-    server_endpoint.supported_versions(server_versions.to_vec());
-    let client = Endpoint::new(Arc::new(EndpointConfig::default()), None, true, None);
-    let server = Endpoint::new(
-        Arc::new(server_endpoint),
-        Some(Arc::new(server_config())),
-        true,
-        None,
-    );
-    Pair::new_from_endpoint(client, server)
-}
-
-fn client_in(version: u32, preferred: &[u32]) -> ClientConfig {
-    let mut config = client_config();
-    config
-        .version(version)
-        .preferred_versions(VersionList::new(preferred).unwrap());
-    config
-}
-
-/// Versions of the long header datagrams `sender` sent
-fn sent_by(pair: &Pair, sender: Side) -> Vec<u32> {
-    pair.long_versions
-        .iter()
-        .filter(|(side, _)| *side == sender)
-        .map(|&(_, version)| version)
-        .collect()
-}
-
 /// Send a message each way over a fresh bidirectional stream
 fn exchange(pair: &mut Pair, client_ch: ConnectionHandle, server_ch: ConnectionHandle) {
     const REQUEST: &[u8] = b"request over version negotiation";
@@ -95,13 +64,13 @@ fn a_version_2_first_flight_completes_in_version_2() {
 #[test]
 fn a_server_preferring_version_2_upgrades_a_version_1_first_flight() {
     let _guard = subscribe();
-    let mut pair = pair_with_server_versions(&[QUIC_V2, QUIC_V1]);
+    let mut pair = Pair::with_server_versions(&[QUIC_V2, QUIC_V1]);
     let (client_ch, server_ch) = pair.connect_with(client_in(QUIC_V1, &[QUIC_V2, QUIC_V1]));
     assert_versions(&mut pair, client_ch, server_ch, QUIC_V2);
     exchange(&mut pair, client_ch, server_ch);
 
-    let client = sent_by(&pair, Side::Client);
-    let server = sent_by(&pair, Side::Server);
+    let client = pair.long_versions_from(Side::Client);
+    let server = pair.long_versions_from(Side::Server);
     assert_eq!(
         client[0], QUIC_V1,
         "the first flight is in the original version"
@@ -156,7 +125,7 @@ fn a_server_reads_an_offer_spread_over_reordered_initial_packets() {
     pair.finish_connect(client_ch, server_ch);
     assert_versions(&mut pair, client_ch, server_ch, QUIC_V2);
     exchange(&mut pair, client_ch, server_ch);
-    let server = sent_by(&pair, Side::Server);
+    let server = pair.long_versions_from(Side::Server);
     assert!(
         server.iter().all(|&version| version == QUIC_V2),
         "{server:x?}"
@@ -166,7 +135,7 @@ fn a_server_reads_an_offer_spread_over_reordered_initial_packets() {
 #[test]
 fn a_server_keeps_version_1_unless_the_client_offers_version_2() {
     let _guard = subscribe();
-    let mut pair = pair_with_server_versions(&[QUIC_V2, QUIC_V1]);
+    let mut pair = Pair::with_server_versions(&[QUIC_V2, QUIC_V1]);
     let (client_ch, server_ch) = pair.connect_with(client_in(QUIC_V1, &[QUIC_V1]));
     assert_versions(&mut pair, client_ch, server_ch, QUIC_V1);
     exchange(&mut pair, client_ch, server_ch);
@@ -190,7 +159,7 @@ fn a_version_2_retry_is_followed_in_version_2() {
     assert_versions(&mut pair, client_ch, server_ch, QUIC_V2);
     exchange(&mut pair, client_ch, server_ch);
     // The Retry is the server's first datagram.
-    assert_eq!(sent_by(&pair, Side::Server)[0], QUIC_V2);
+    assert_eq!(pair.long_versions_from(Side::Server)[0], QUIC_V2);
     assert!(pair
         .long_versions
         .iter()
@@ -200,13 +169,13 @@ fn a_version_2_retry_is_followed_in_version_2() {
 #[test]
 fn a_retry_stays_in_the_original_version_before_an_upgrade() {
     let _guard = subscribe();
-    let mut pair = pair_with_server_versions(&[QUIC_V2, QUIC_V1]);
+    let mut pair = Pair::with_server_versions(&[QUIC_V2, QUIC_V1]);
     pair.server.handle_incoming = Box::new(validate_incoming);
     let (client_ch, server_ch) = pair.connect_with(client_in(QUIC_V1, &[QUIC_V2, QUIC_V1]));
     assert_versions(&mut pair, client_ch, server_ch, QUIC_V2);
     exchange(&mut pair, client_ch, server_ch);
-    let client = sent_by(&pair, Side::Client);
-    let server = sent_by(&pair, Side::Server);
+    let client = pair.long_versions_from(Side::Client);
+    let server = pair.long_versions_from(Side::Server);
     // Retry and the Initial carrying its token use the original version
     // (RFC 9369 section 4.1); the answer to that Initial upgrades.
     assert_eq!(&client[..2], &[QUIC_V1, QUIC_V1]);
@@ -220,12 +189,12 @@ fn a_retry_stays_in_the_original_version_before_an_upgrade() {
 #[test]
 fn version_negotiation_moves_the_client_to_a_version_the_server_lists() {
     let _guard = subscribe();
-    let mut pair = pair_with_server_versions(&[QUIC_V2]);
+    let mut pair = Pair::with_server_versions(&[QUIC_V2]);
     let (client_ch, server_ch) = pair.connect_with(client_in(QUIC_V1, &[QUIC_V1, QUIC_V2]));
     assert_versions(&mut pair, client_ch, server_ch, QUIC_V2);
     exchange(&mut pair, client_ch, server_ch);
-    let client = sent_by(&pair, Side::Client);
-    let server = sent_by(&pair, Side::Server);
+    let client = pair.long_versions_from(Side::Client);
+    let server = pair.long_versions_from(Side::Server);
     assert_eq!(client[0], QUIC_V1);
     assert_eq!(server[0], 0, "a Version Negotiation packet");
     assert!(
@@ -263,8 +232,8 @@ fn version_negotiation_followed_by_a_compatible_upgrade_completes() {
     let (client_ch, server_ch) = pair.connect_with(client_in(DRAFT, &[QUIC_V2, QUIC_V1, DRAFT]));
     assert_versions(&mut pair, client_ch, server_ch, QUIC_V1);
     exchange(&mut pair, client_ch, server_ch);
-    let client = sent_by(&pair, Side::Client);
-    let server = sent_by(&pair, Side::Server);
+    let client = pair.long_versions_from(Side::Client);
+    let server = pair.long_versions_from(Side::Server);
     assert_eq!(client[0], DRAFT);
     assert_eq!(server[0], 0, "a Version Negotiation packet");
     assert_eq!(client[1], QUIC_V2, "the restart uses the chosen version");
@@ -277,7 +246,7 @@ fn version_negotiation_followed_by_a_compatible_upgrade_completes() {
 #[test]
 fn a_client_without_a_listed_version_gives_up() {
     let _guard = subscribe();
-    let mut pair = pair_with_server_versions(&[QUIC_V2]);
+    let mut pair = Pair::with_server_versions(&[QUIC_V2]);
     let client_ch = pair.begin_connect(client_in(QUIC_V1, &[QUIC_V1]));
     pair.drive();
     assert_matches!(
@@ -344,7 +313,7 @@ fn a_forged_version_negotiation_is_caught_by_the_servers_versions() {
 #[test]
 fn a_restarted_client_follows_the_retry_of_its_new_attempt() {
     let _guard = subscribe();
-    let mut pair = pair_with_server_versions(&[QUIC_V2]);
+    let mut pair = Pair::with_server_versions(&[QUIC_V2]);
     pair.server.handle_incoming = Box::new(validate_incoming);
     let (client_ch, server_ch) = pair.connect_with(client_in(QUIC_V1, &[QUIC_V1, QUIC_V2]));
     assert_versions(&mut pair, client_ch, server_ch, QUIC_V2);
@@ -356,7 +325,7 @@ fn a_restarted_client_follows_the_retry_of_its_new_attempt() {
 #[test]
 fn an_ignored_version_negotiation_leaves_the_real_one_to_be_read() {
     let _guard = subscribe();
-    let mut pair = pair_with_server_versions(&[QUIC_V2]);
+    let mut pair = Pair::with_server_versions(&[QUIC_V2]);
     let client_ch = pair.begin_connect(client_in(QUIC_V1, &[QUIC_V1, QUIC_V2]));
     pair.client.drive(pair.time, pair.server.addr);
     let (_, first_flight) = pair.client.outbound.pop_front().unwrap();
@@ -779,7 +748,7 @@ fn forged_client_initial(
 #[test]
 fn overlapping_crypto_data_cannot_rewrite_the_clients_offer() {
     let _guard = subscribe();
-    let mut pair = pair_with_server_versions(&[QUIC_V2, QUIC_V1]);
+    let mut pair = Pair::with_server_versions(&[QUIC_V2, QUIC_V1]);
     let client_ch = pair.begin_connect(client_in(QUIC_V1, &[QUIC_V2, QUIC_V1]));
     pair.client.drive(pair.time, pair.server.addr);
     let (_, first_flight) = pair.client.outbound.pop_front().unwrap();

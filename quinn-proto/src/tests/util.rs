@@ -92,6 +92,30 @@ impl Pair {
         }
     }
 
+    /// A pair whose server endpoint accepts `server_versions`, most
+    /// preferred first
+    pub(super) fn with_server_versions(server_versions: &[u32]) -> Self {
+        let mut server_endpoint = EndpointConfig::default();
+        server_endpoint.supported_versions(server_versions.to_vec());
+        let client = Endpoint::new(Arc::new(EndpointConfig::default()), None, true, None);
+        let server = Endpoint::new(
+            Arc::new(server_endpoint),
+            Some(Arc::new(server_config())),
+            true,
+            None,
+        );
+        Self::new_from_endpoint(client, server)
+    }
+
+    /// Versions of the long header datagrams `sender` sent
+    pub(super) fn long_versions_from(&self, sender: Side) -> Vec<u32> {
+        self.long_versions
+            .iter()
+            .filter(|(side, _)| *side == sender)
+            .map(|&(_, version)| version)
+            .collect()
+    }
+
     /// Returns whether the connection is not idle
     pub(super) fn step(&mut self) -> bool {
         self.drive_client();
@@ -635,6 +659,16 @@ fn server_crypto_inner(
 
 pub(super) fn client_config() -> ClientConfig {
     ClientConfig::new(Arc::new(client_crypto()))
+}
+
+/// A client whose first flight is in `version` and that prefers
+/// `preferred`, most preferred first
+pub(super) fn client_in(version: u32, preferred: &[u32]) -> ClientConfig {
+    let mut config = client_config();
+    config
+        .version(version)
+        .preferred_versions(crate::version::VersionList::new(preferred).unwrap());
+    config
 }
 
 pub(super) fn client_config_with_deterministic_pns() -> ClientConfig {
