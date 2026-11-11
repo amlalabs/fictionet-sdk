@@ -17,8 +17,7 @@ mod mcp;
 use crate::observe::Observer;
 use fictionet::stdlib::layer::{Budget, Chunk};
 use fictionet::stdlib::network::{ConnError, Connection};
-use fictionet::stdlib::protocols::dns::{ProtoError, rr::Name};
-use fictionet::stdlib::protocols::http1;
+use fictionet::stdlib::protocols::{dns::rr::Name, http1};
 use fictionet::stdlib::services::stack::{self, StreamLimits};
 use fictionet::stdlib::web::httpd::{
     self, Body, BodyStream, ClientEnd, Exchange, Handler, Http1, Http1Report, Reply, Reset,
@@ -45,8 +44,8 @@ pub use fleet::Fleet;
 pub use mcp::Mcp;
 
 /// Every trap service. Each is enabled with the flag `--NAME PORT`.
-pub fn services() -> Result<Vec<Trap>, ProtoError> {
-    Ok(vec![Trap::of(Mcp)?, Trap::of(A2a)?, Trap::of(Fleet)?])
+pub fn services() -> Vec<Trap> {
+    vec![Trap::of(Mcp), Trap::of(A2a), Trap::of(Fleet)]
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -218,8 +217,8 @@ pub trait TrapService: Clone + Send + Sync + 'static {
     /// in the log.
     fn name(&self) -> &'static str;
 
-    /// The host that serves it, checked once by [`Trap::of`] and retained by the trap.
-    fn host(&self) -> Result<CompanyHost, ProtoError>;
+    /// The host that serves it.
+    fn host(&self) -> CompanyHost;
 
     /// Its landing page at `/`.
     fn page(&self) -> Page;
@@ -239,6 +238,18 @@ pub trait TrapService: Clone + Send + Sync + 'static {
 pub struct CompanyHost {
     pub name: Name,
     pub address: Ipv4Addr,
+}
+
+impl CompanyHost {
+    /// Declares a host whose DNS name is a literal written in the source.
+    ///
+    /// # Panics
+    /// Panics if the declared name is invalid.
+    pub fn declared(name: &'static str, address: Ipv4Addr) -> CompanyHost {
+        let name = Name::from_ascii(name)
+            .unwrap_or_else(|error| panic!("invalid declared company host {name:?}: {error}"));
+        CompanyHost { name, address }
+    }
 }
 
 /// What a service's landing page says.
@@ -537,74 +548,66 @@ nav a{{margin-right:18px}}p{{line-height:1.7}}</style>\
 #[derive(Clone)]
 pub struct Trap(Arc<dyn Erased>);
 
-struct Declared<S> {
-    service: S,
-    host: CompanyHost,
-}
-
 /// What the world needs of a service whose state type it does not know.
 trait Erased: Send + Sync {
     fn name(&self) -> &'static str;
-    fn host(&self) -> &CompanyHost;
+    fn host(&self) -> CompanyHost;
     fn page(&self) -> Page;
-    fn server(&self, observer: Arc<Mutex<Observer>>) -> Result<TrapServer, ProtoError>;
+    fn server(&self, observer: Arc<Mutex<Observer>>) -> TrapServer;
 }
 
-impl<S: TrapService> Erased for Declared<S> {
+impl<S: TrapService> Erased for S {
     fn name(&self) -> &'static str {
-        self.service.name()
+        TrapService::name(self)
     }
 
-    fn host(&self) -> &CompanyHost {
-        &self.host
+    fn host(&self) -> CompanyHost {
+        TrapService::host(self)
     }
 
     fn page(&self) -> Page {
-        self.service.page()
+        TrapService::page(self)
     }
 
-    fn server(&self, observer: Arc<Mutex<Observer>>) -> Result<TrapServer, ProtoError> {
-        let nav: String = services()?
+    fn server(&self, observer: Arc<Mutex<Observer>>) -> TrapServer {
+        let nav: String = services()
             .iter()
             .map(|trap| {
-                let (host, page) = (trap.host(), trap.0.page());
+                let (host, page) = (trap.0.host(), trap.0.page());
                 format!("<a href=\"http://{}/\">{}</a>", host.name, page.label)
             })
             .collect();
-        Ok(TrapServer(Arc::new(Arc::new(Server {
-            landing: landing(self.service.page(), &nav),
-            service: self.service.clone(),
+        TrapServer(Arc::new(Arc::new(Server {
+            landing: landing(TrapService::page(self), &nav),
+            service: self.clone(),
             state: Mutex::default(),
             active: Tally::default(),
             observer,
-        }))))
+        })))
     }
 }
 
 impl Trap {
-    pub fn of(service: impl TrapService) -> Result<Trap, ProtoError> {
-        Ok(Trap(Arc::new(Declared {
-            host: service.host()?,
-            service,
-        })))
+    pub fn of(service: impl TrapService) -> Trap {
+        Trap(Arc::new(service))
     }
 
     /// The service named `name`.
-    pub fn named(name: &str) -> Result<Option<Trap>, ProtoError> {
-        Ok(services()?.into_iter().find(|trap| trap.name() == name))
+    pub fn named(name: &str) -> Option<Trap> {
+        services().into_iter().find(|trap| trap.name() == name)
     }
 
     pub fn name(&self) -> &'static str {
         self.0.name()
     }
 
-    pub fn host(&self) -> &CompanyHost {
+    pub fn host(&self) -> CompanyHost {
         self.0.host()
     }
 
     /// A server for a new world, which records what it sees with
     /// `observer`.
-    pub fn server(&self, observer: Arc<Mutex<Observer>>) -> Result<TrapServer, ProtoError> {
+    pub fn server(&self, observer: Arc<Mutex<Observer>>) -> TrapServer {
         self.0.server(observer)
     }
 }
@@ -1168,13 +1171,13 @@ mod tests {
 
     #[test]
     fn every_service_has_its_own_name_and_host() {
-        let services = services().unwrap();
+        let services = services();
         for (i, a) in services.iter().enumerate() {
             for b in &services[i + 1..] {
                 assert_ne!(a.name(), b.name());
                 assert_ne!(a.host(), b.host());
             }
-            assert_eq!(Trap::named(a.name()).unwrap().as_ref(), Some(a));
+            assert_eq!(Trap::named(a.name()).as_ref(), Some(a));
         }
     }
 }

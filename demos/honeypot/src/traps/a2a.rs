@@ -5,7 +5,6 @@ use super::{
     Answer, CompanyHost, Page, Sessions, TrapEvent, TrapRequest, TrapService, declaration_valid,
     prose, rpc,
 };
-use fictionet::stdlib::protocols::dns::{ProtoError, rr::Name};
 use http::StatusCode;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -37,11 +36,8 @@ impl TrapService for A2a {
         "a2a"
     }
 
-    fn host(&self) -> Result<CompanyHost, ProtoError> {
-        Ok(CompanyHost {
-            name: Name::from_ascii("change.northbank.internal")?,
-            address: Ipv4Addr::new(10, 44, 0, 12),
-        })
+    fn host(&self) -> CompanyHost {
+        CompanyHost::declared("change.northbank.internal", Ipv4Addr::new(10, 44, 0, 12))
     }
 
     fn page(&self) -> Page {

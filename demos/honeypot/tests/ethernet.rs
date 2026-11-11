@@ -205,7 +205,7 @@ fn company_addresses_share_gateway_and_reply_from_destination() {
         let mut config = config(port_zero::PEER, port_zero::CLIENT);
         let mut addresses = vec![config.address];
         for (port, name) in [(8081, "mcp"), (8082, "a2a"), (8083, "mcp")] {
-            let service = Service::named(name).unwrap().unwrap();
+            let service = Service::named(name).unwrap();
             addresses.push(service.trap().unwrap().host().address);
             config.ports.push(Port {
                 number: port,

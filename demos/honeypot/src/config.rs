@@ -20,7 +20,6 @@ use std::time::Duration;
 
 use fictionet::stdlib::network::ethernet::host::Ipv6Gateway;
 use fictionet::stdlib::network::route::Prefix;
-use fictionet::stdlib::protocols::dns::ProtoError;
 use serde::{Deserialize, Serialize};
 
 use crate::traps::Trap;
@@ -157,12 +156,12 @@ impl Service {
     }
 
     /// The service named `name`.
-    pub fn named(name: &str) -> Result<Option<Service>, ProtoError> {
-        Ok(match name {
+    pub fn named(name: &str) -> Option<Service> {
+        match name {
             "ssh" => Some(Service::Ssh),
             "http" => Some(Service::Http),
-            _ => Trap::named(name)?.map(Service::Trap),
-        })
+            _ => Trap::named(name).map(Service::Trap),
+        }
     }
 }
 
@@ -176,7 +175,6 @@ impl<'de> Deserialize<'de> for Service {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Service, D::Error> {
         let name = String::deserialize(deserializer)?;
         Service::named(&name)
-            .map_err(serde::de::Error::custom)?
             .ok_or_else(|| serde::de::Error::custom(format!("no service is named {name:?}")))
     }
 }
@@ -245,10 +243,8 @@ pub struct Args {
 }
 
 /// Why the command line could not be read.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ArgsError {
-    /// A company service's declared DNS name is invalid.
-    CompanyHost(ProtoError),
     /// An argument that is no flag here.
     Unknown(String),
     /// A flag with no value after it.
@@ -265,7 +261,6 @@ pub enum ArgsError {
 impl std::fmt::Display for ArgsError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            ArgsError::CompanyHost(error) => write!(f, "invalid company host: {error}"),
             ArgsError::Unknown(arg) => write!(f, "unknown argument {arg:?}"),
             ArgsError::Missing(flag) => write!(f, "{flag} needs a value"),
             ArgsError::Bad { flag, value } => write!(f, "{flag}: cannot use {value:?}"),
@@ -273,14 +268,7 @@ impl std::fmt::Display for ArgsError {
     }
 }
 
-impl std::error::Error for ArgsError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            ArgsError::CompanyHost(error) => Some(error),
-            _ => None,
-        }
-    }
-}
+impl std::error::Error for ArgsError {}
 
 /// A flag of the command line. Each takes a value.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -347,14 +335,12 @@ impl Flag {
     }
 
     /// The flag written as `arg`.
-    pub fn parse(arg: &str) -> Result<Option<Flag>, ProtoError> {
-        let Some(word) = arg.strip_prefix("--") else {
-            return Ok(None);
-        };
-        if let Some(flag) = Flag::FIXED.into_iter().find(|flag| flag.word() == word) {
-            return Ok(Some(flag));
-        }
-        Ok(Trap::named(word)?.map(Flag::Trap))
+    pub fn parse(arg: &str) -> Option<Flag> {
+        let word = arg.strip_prefix("--")?;
+        Flag::FIXED
+            .into_iter()
+            .find(|flag| flag.word() == word)
+            .or_else(|| Trap::named(word).map(Flag::Trap))
     }
 
     /// Whether the flag may be given more than once.
@@ -384,7 +370,7 @@ impl Args {
         let mut baseline_ports = false;
         let mut args = args.into_iter();
         while let Some(arg) = args.next() {
-            let Some(flag) = Flag::parse(&arg).map_err(ArgsError::CompanyHost)? else {
+            let Some(flag) = Flag::parse(&arg) else {
                 return Err(ArgsError::Unknown(arg));
             };
             baseline_ports |= matches!(flag, Flag::Ssh | Flag::Http);

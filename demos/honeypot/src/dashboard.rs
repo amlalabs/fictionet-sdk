@@ -323,7 +323,6 @@ struct State {
     sensor: Sensor,
     counts: Counts,
     listeners: BTreeMap<u16, Service>,
-    company: Vec<crate::traps::Trap>,
     newest_us: u64,
 }
 
@@ -411,9 +410,8 @@ impl State {
             Observation::PortZero { .. } => Some(Touch::PortZero),
             Observation::Ssh { .. } => Some(Touch::Ssh),
             // A trap is reached on its gateway port or on its company host.
-            Observation::Trap { dst, .. } => self
-                .company
-                .iter()
+            Observation::Trap { dst, .. } => crate::traps::services()
+                .into_iter()
                 .find(|trap| dst.ip() == trap.host().address)
                 .map(|trap| Touch::Trap(trap.name()))
                 .or(Some(port(dst))),
@@ -596,12 +594,9 @@ pub struct Dashboard(Arc<Mutex<State>>);
 pub struct View(Arc<Mutex<State>>);
 
 impl Dashboard {
-    pub fn new() -> fictionet::Result<(Dashboard, View)> {
-        let state = Arc::new(Mutex::new(State {
-            company: crate::traps::services()?,
-            ..State::default()
-        }));
-        Ok((Dashboard(state.clone()), View(state)))
+    pub fn new() -> (Dashboard, View) {
+        let state = Arc::new(Mutex::new(State::default()));
+        (Dashboard(state.clone()), View(state))
     }
 }
 
@@ -824,7 +819,7 @@ mod tests {
 
     #[test]
     fn requests_for_another_host_are_refused() {
-        let (_, view) = Dashboard::new().unwrap();
+        let (_, view) = Dashboard::new();
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         serve(listener, view).unwrap();
@@ -842,7 +837,7 @@ mod tests {
 
     #[test]
     fn a_visitor_row_follows_its_events_and_its_latest_verdict() {
-        let (mut dashboard, view) = Dashboard::new().unwrap();
+        let (mut dashboard, view) = Dashboard::new();
         let src: SocketAddr = "192.0.2.7:4000".parse().unwrap();
         let payout = TrapEvent::Payout {
             payout: "ok".into(),

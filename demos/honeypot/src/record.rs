@@ -1057,7 +1057,7 @@ mod tests {
                 },
                 listeners: vec![Listener {
                     port: 8081,
-                    service: Service::Trap(crate::traps::Trap::of(crate::traps::Mcp).unwrap()),
+                    service: Service::Trap(crate::traps::Trap::of(crate::traps::Mcp)),
                 }],
                 company_hosts: vec![CompanyHost {
                     name: "deploy.northbank.internal".parse().unwrap(),

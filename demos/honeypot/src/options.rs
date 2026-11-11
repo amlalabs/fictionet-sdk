@@ -110,7 +110,7 @@ impl Options {
                     .ok_or_else(|| fictionet::Error::msg(format!("{flag} needs a value")))?
             };
             let entries = values.entry(key.to_owned()).or_default();
-            if !entries.is_empty() && !Flag::parse(&flag)?.is_some_and(|flag| flag.repeats()) {
+            if !entries.is_empty() && !Flag::parse(&flag).is_some_and(|flag| flag.repeats()) {
                 return Err(fictionet::Error::msg(format!("duplicate option {flag}")));
             }
             entries.push(value);
@@ -146,7 +146,7 @@ impl Options {
         let mut persona = Vec::new();
         for (key, entries) in values {
             let flag = format!("--{key}");
-            if Flag::parse(&flag)?.is_none() {
+            if Flag::parse(&flag).is_none() {
                 return Err(fictionet::Error::msg(format!("unknown option {flag}")));
             }
             for value in entries {
@@ -215,7 +215,7 @@ impl Options {
                 .iter()
                 .filter_map(|port| Some(port.service.trap()?.host()))
                 .map(|host| CompanyHost {
-                    name: host.name.clone(),
+                    name: host.name,
                     address: host.address,
                     http: 80,
                     https: 443,
@@ -316,7 +316,7 @@ mod tests {
 
     #[test]
     fn every_company_service_records_its_declared_host() {
-        let services = crate::traps::services().unwrap();
+        let services = crate::traps::services();
         let mut arguments = vec!["--interface".into(), "ens6".into()];
         for (index, service) in services.iter().enumerate() {
             arguments.extend([format!("--{}", service.name()), (8081 + index).to_string()]);

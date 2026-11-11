@@ -5,7 +5,6 @@ use super::{
     Answer, CompanyHost, CredentialForm, CredentialShape, Page, ProbeKind, Tally, TrapEvent,
     TrapRequest, TrapService,
 };
-use fictionet::stdlib::protocols::dns::{ProtoError, rr::Name};
 use http::StatusCode;
 use serde_json::json;
 use std::net::{IpAddr, Ipv4Addr};
@@ -69,11 +68,8 @@ impl TrapService for Fleet {
         "fleet"
     }
 
-    fn host(&self) -> Result<CompanyHost, ProtoError> {
-        Ok(CompanyHost {
-            name: Name::from_ascii("fleet.northbank.internal")?,
-            address: Ipv4Addr::new(10, 44, 0, 13),
-        })
+    fn host(&self) -> CompanyHost {
+        CompanyHost::declared("fleet.northbank.internal", Ipv4Addr::new(10, 44, 0, 13))
     }
 
     fn page(&self) -> Page {
