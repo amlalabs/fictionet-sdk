@@ -38,8 +38,7 @@
 
 use fictionet::stdlib::codec::Side;
 use fictionet::stdlib::{
-    codec::{Decode, Fail, Step, Stream, Wire, be32},
-    layer::ChargedSegments,
+    codec::{Assembly, Decode, Fail, Pieces, Step, Stream, Wire, be32},
     protocols::{fields::Fields, hpack},
 };
 use fictionet::{Budget, Chunk};
@@ -1680,17 +1679,18 @@ pub struct BlockRead {
 ///
 /// A block that arrives whole, in one HEADERS frame whose fragment is in
 /// one piece, is decoded from where it lies. A block split into
-/// CONTINUATION frames, or a fragment that came in pieces, is kept in
-/// [`ChargedSegments`], each growth one more segment charged before it is
-/// allocated, and decoded across them ([`hpack::Block`]): nothing kept is
-/// moved or joined.
+/// CONTINUATION frames, or a fragment that came in pieces, is kept in the
+/// storage it was given ([`Assembly`]), such as segments charged before
+/// they are allocated
+/// ([`ChargedSegments`](fictionet::stdlib::layer::ChargedSegments)), and decoded where its bytes
+/// lie ([`Pieces`]).
 ///
 /// A frame is read either whole ([`read`](Self::read)) or in steps, as a
 /// reader that gets its input in pieces does: [`begin`](Self::begin) with
 /// its header, [`join`](Self::join) each piece of its fragment, then
 /// [`end_frame`](Self::end_frame), and, for a block it completes,
 /// [`decode`](Self::decode) with the caller's choice of fields.
-pub struct HeaderBlocks {
+pub struct HeaderBlocks<S = Vec<u8>> {
     table: hpack::Table,
     /// The block being read, from its first frame's header to its last.
     pending: Option<Pending>,
@@ -1698,54 +1698,48 @@ pub struct HeaderBlocks {
     last: bool,
     /// The fragment bytes of the frame being read.
     frame_len: usize,
-    /// The fragments of the pending block, in the segments they were kept
-    /// in; empty between blocks, with its floor kept.
-    assembly: ChargedSegments,
-    /// The storage the assembly keeps between blocks ([`keep`](Self::keep)).
-    floor: usize,
+    /// The fragments of the pending block; empty between blocks.
+    assembly: S,
     limit: usize,
     decoded: usize,
 }
 impl HeaderBlocks {
     /// Bounds encoded block storage and retained decoded field bytes.
     pub fn with_limits(limits: Limits) -> Self {
-        Self::charged_to(limits, &Budget::unlimited())
+        Self::in_storage(limits, Vec::new())
     }
-
+}
+impl<S: Assembly> HeaderBlocks<S> {
     /// As [`with_limits`](HeaderBlocks::with_limits), keeping split blocks
-    /// in segments charged to `budget`, which grow only as far as it has
-    /// room.
-    pub fn charged_to(limits: Limits, budget: &Budget) -> Self {
+    /// in `storage`, which grows only as far as it allows: a block is at
+    /// most the block limit or the most the storage holds, whichever is
+    /// less.
+    pub fn in_storage(limits: Limits, mut storage: S) -> Self {
         let limits = limits.bounded();
+        storage.clear();
         Self {
             table: hpack::Table::new(4096),
             pending: None,
             last: false,
             frame_len: 0,
-            assembly: ChargedSegments::new(budget),
-            limit: limits.header_block,
+            limit: limits.header_block.min(storage.most()),
+            assembly: storage,
             decoded: limits.header_list,
-            floor: 0,
         }
     }
 
     /// The assembly storage, to see what pays for it.
-    pub fn storage(&self) -> &ChargedSegments {
+    pub fn storage(&self) -> &S {
         &self.assembly
     }
 
-    /// Keeps a first segment of `floor` bytes, within the block limit,
-    /// from now on: made now, and kept after each block, so a block split
-    /// across frames or pieces that fits in it is kept without growing.
-    /// `false`, changing nothing, if the budget has no room for it.
+    /// Keeps room for `floor` bytes, within the block limit, from now on:
+    /// made now, and kept after each block, so a block split across frames
+    /// or pieces that fits in it is kept without growing. `false`, keeping
+    /// none, if there is no room for it.
     #[must_use = "a refused floor keeps no storage"]
     pub fn keep(&mut self, floor: usize) -> bool {
-        let floor = floor.min(self.limit);
-        if !self.assembly.keep(floor) {
-            return false;
-        }
-        self.floor = floor;
-        true
+        self.assembly.keep(floor.min(self.limit))
     }
 
     /// The kept length of the pending block.
@@ -1779,23 +1773,22 @@ impl HeaderBlocks {
     pub fn held(&self) -> usize {
         self.table.table_size().saturating_add(self.joined())
     }
-    /// Bytes allocated by the compression table and an unfinished block:
-    /// its segments and their places.
+    /// Bytes allocated by the compression table and the assembly storage.
     pub fn allocated(&self) -> usize {
-        self.table.held().saturating_add(self.assembly.charged())
+        self.table.held().saturating_add(self.assembly.allocated())
     }
     /// Bytes allocated by the compression table.
     pub fn table_held(&self) -> usize {
         self.table.held()
     }
     /// The most [`allocated`](Self::allocated) reaches while the table's
-    /// settings limit stays where it is: the table's own bound, and an
-    /// unfinished block's segments, which come to at most the block limit,
-    /// with their places ([`ChargedSegments::most_charged`]).
+    /// settings limit stays where it is: the table's own bound, and what
+    /// the storage allocates for an unfinished block, which comes to at
+    /// most the block limit.
     pub fn most_allocated(&self) -> usize {
         self.table
             .most_held()
-            .saturating_add(ChargedSegments::most_charged(self.limit))
+            .saturating_add(self.assembly.most_allocated(self.limit))
     }
     /// Whether a block waits for CONTINUATION, or for the rest of the
     /// frame being read.
@@ -1857,10 +1850,10 @@ impl HeaderBlocks {
     /// limit is an error.
     pub fn join(&mut self, piece: &[u8]) -> Result<bool, Error> {
         if self.joined().saturating_add(piece.len()) > self.limit {
-            self.assembly.clear_to(self.floor);
+            self.assembly.clear();
             return Err(self::budget("header block exceeds limit"));
         }
-        Ok(self.assembly.extend(piece, self.limit))
+        Ok(self.assembly.append(piece))
     }
 
     /// Ends the frame begun last: whether it ends its block, which the
@@ -1882,12 +1875,12 @@ impl HeaderBlocks {
     ) -> Result<(), Error> {
         self.pending = None;
         let encoded = match whole {
-            Some(whole) => hpack::Block::from(whole),
-            None => hpack::Block::pieces(self.assembly.pieces()),
+            Some(whole) => Pieces::from(whole),
+            None => self.assembly.pieces(),
         };
         let decoded = self.table.decode_block(encoded, out, budget, self.decoded);
         // The block is decoded: its kept fragments go.
-        self.assembly.clear_to(self.floor);
+        self.assembly.clear();
         decoded.map_err(|_| error(ErrorCode::CompressionError, "invalid HPACK block"))
     }
 
@@ -1954,7 +1947,7 @@ impl HeaderBlocks {
             return Ok(read);
         }
         if !self.join(fragment)? {
-            self.assembly.clear_to(self.floor);
+            self.assembly.clear();
             return Err(self::budget("header allocation failed"));
         }
         if self.end_frame() {
@@ -3232,7 +3225,12 @@ mod tests {
             header_block: 3000,
             ..Limits::default()
         };
-        let mut blocks = HeaderBlocks::with_limits(limits);
+        let segmented = || {
+            let storage =
+                fictionet::stdlib::layer::ChargedSegments::new(&Budget::unlimited(), 1 << 20);
+            HeaderBlocks::in_storage(limits, storage)
+        };
+        let mut blocks = segmented();
         let most = blocks.most_allocated();
         let mut encoder = hpack::Encoder::new(4096);
         let (mut whole, mut refused) = (0, 0);
@@ -3267,7 +3265,7 @@ mod tests {
                         // The connection would end here; the encoder's
                         // table moved on without the decoder.
                         refused += 1;
-                        blocks = HeaderBlocks::with_limits(limits);
+                        blocks = segmented();
                         encoder = hpack::Encoder::new(4096);
                         break;
                     }
@@ -3294,7 +3292,8 @@ mod tests {
     /// their fields.
     #[test]
     fn kept_assembly_storage_stays_between_blocks() {
-        let mut blocks = HeaderBlocks::with_limits(Limits::default());
+        let storage = fictionet::stdlib::layer::ChargedSegments::new(&Budget::unlimited(), 1 << 20);
+        let mut blocks = HeaderBlocks::in_storage(Limits::default(), storage);
         assert!(blocks.keep(64));
         let kept = blocks.storage().capacity();
         assert!(kept >= 64);

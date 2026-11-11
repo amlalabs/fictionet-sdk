@@ -5,64 +5,60 @@
 //! of src/stdlib/web/httpd/http2/respond.rs. Run with
 //! `-Z restrict-vtable`.
 //!
-//! The step. A body of two one-byte pieces, each kept with
-//! `collect_into`, as `Respond::collect` keeps each DATA frame's data. The
-//! pieces are a static byte: the harness allocates nothing.
+//! The step. The first DATA frame of a body, one byte, kept with
+//! `collect_into` as `Respond::collect` keeps it: the body's first segment
+//! and its places are made, charged before they are allocated. The piece
+//! is a static byte: the harness allocates nothing. One step is what fits:
+//! harnesses of two pieces ran CBMC out of 14 GiB.
 //!
-//! The bounds. The body is kept in `ChargedSegments`, which grow by one
-//! more segment and never move what they hold:
+//! The bounds. The body is kept in `ChargedSegments`:
 //!
-//! - **No moves**: collecting a body of unknown length asks the allocator
-//!   for its bytes, the room a new segment has past them (a share of what
-//!   is held, at least `LEAST_SEGMENT`) and the places of its segments;
-//!   a body whose `content-length` is known asks for that length and one
-//!   place, once. Before, the body doubled, and each move asked for the
-//!   new allocation while the old one was live.
-//! - **Within the charge**: on a budget of exactly what that asks for,
-//!   every piece is taken, and the most bytes live at once is at most
+//! - **Within the charge**: on a budget of exactly what the step asks
+//!   for, the piece is taken, and the most bytes live at once is at most
 //!   what was live before the body (the budget's own state) plus the
-//!   budget. A growth that moved would need the old allocation beside the
-//!   new, which such a budget has no room for.
+//!   budget.
+//! - **The first segment**: a body of unknown length asks for the least
+//!   segment and the first places (`UNKNOWN`); one whose `content-length`
+//!   is known asks for that length and the first places, or for the
+//!   exchange's window and the first places when the length is more
+//!   (`WINDOWED`), however large the length.
 
 use super::*;
 use fictionet::stdlib::layer::FIRST_PLACES;
 
-/// The bytes of the body: two pieces of one.
+/// The first places of the list a body's segments are in.
+const PLACES: usize = FIRST_PLACES * ChargedSegments::PLACE;
+
+/// What a body of unknown length asks for with its first byte: the least
+/// segment and the first places.
+const UNKNOWN: usize = ChargedSegments::LEAST_SEGMENT + PLACES;
+
+/// The length of a short body.
 const LENGTH: usize = 2;
 
-/// What a body of unknown length asks for while it is under the least
-/// segment: that segment, and the first places of the list it is in.
-const UNKNOWN: usize = ChargedSegments::LEAST_SEGMENT + FIRST_PLACES * ChargedSegments::PLACE;
+/// What a short body of known length asks for: its length and the first
+/// places.
+const KNOWN: usize = LENGTH + PLACES;
 
-/// What a body of known length asks for: its length, and one place.
-const KNOWN: usize = LENGTH + ChargedSegments::PLACE;
-
-/// A budget with room for every growth many times over.
-const ROOMY: usize = 1 << 12;
+/// What a body whose length passes the window asks for: the window and
+/// the first places.
+const WINDOWED: usize = WINDOW as usize + PLACES;
 
 /// The data of one DATA frame.
 static PIECE: [u8; 1] = *b"a";
 
 use crate::counting::{counted_proof, measure, so_far};
 
-/// The body, kept from two pieces under a budget of `limit`, its
-/// length given or not: what was live before it, the bytes it asked for
-/// and the bytes taken.
-fn collect(limit: usize, length: Option<usize>) -> ((usize, usize, usize), crate::counting::Cost) {
+/// The first byte of a body of `length`, or of unknown length, kept under
+/// a budget of `limit`: what was live before it, the bytes it asked for,
+/// and whether it was taken.
+fn collect(limit: usize, length: Option<usize>) -> ((usize, usize, bool), crate::counting::Cost) {
     measure(|| {
         let budget = Budget::new(limit);
+        let mut body = ChargedSegments::new(&budget, length.unwrap_or(usize::MAX));
         let base = so_far().live;
-        let mut body = None;
-        let mut taken = 0;
         let before = so_far().requested;
-        let mut keep = || {
-            let kept = collect_into(&mut body, &PIECE, length, usize::MAX, &budget);
-            taken += usize::from(kept) * PIECE.len();
-            kept
-        };
-        // Written out rather than looped, so that the unwinding bound stays
-        // the small one the budget's own loops need.
-        let _ = keep() && keep();
+        let taken = collect_into(&mut body, &PIECE, length);
         let asked = so_far().requested - before;
         // Dropping the body and the budget is not the step.
         std::mem::forget((body, budget));
@@ -72,20 +68,11 @@ fn collect(limit: usize, length: Option<usize>) -> ((usize, usize, usize), crate
 
 counted_proof! {
     #[kani::unwind(3)]
-    fn a_collected_body_moves_nothing() {
-        let ((_, asked, taken), _) = collect(ROOMY, None);
-        assert_eq!(taken, LENGTH);
-        assert!(asked <= UNKNOWN, "collecting the body asked for more than its segment");
-    }
-}
-
-counted_proof! {
-    #[kani::unwind(3)]
-    fn a_collected_body_stays_within_its_charge() {
+    fn a_body_of_unknown_length_stays_within_its_charge() {
         let ((base, asked, taken), cost) = collect(UNKNOWN, None);
-        assert_eq!(taken, LENGTH, "a body that fits its charge is refused");
+        assert!(taken, "a body that fits its charge is refused");
         assert!(cost.peak <= base + UNKNOWN, "the body held more than it was charged");
-        assert!(asked <= UNKNOWN, "collecting the body asked for more than its segment");
+        assert!(asked <= UNKNOWN, "the body asked for more than its first segment");
     }
 }
 
@@ -93,8 +80,18 @@ counted_proof! {
     #[kani::unwind(3)]
     fn a_body_of_known_length_is_reserved_once() {
         let ((base, asked, taken), cost) = collect(KNOWN, Some(LENGTH));
-        assert_eq!(taken, LENGTH, "a body that fits its charge is refused");
+        assert!(taken, "a body that fits its charge is refused");
         assert!(cost.peak <= base + KNOWN, "the body held more than it was charged");
-        assert!(asked <= KNOWN, "collecting the body asked for more than its length");
+        assert!(asked <= KNOWN, "the body asked for more than its length");
+    }
+}
+
+counted_proof! {
+    #[kani::unwind(3)]
+    fn a_promised_length_reserves_at_most_the_window() {
+        let ((base, asked, taken), cost) = collect(WINDOWED, Some(1 << 30));
+        assert!(taken, "a body that fits its window is refused");
+        assert!(cost.peak <= base + WINDOWED, "one byte held more than the window");
+        assert!(asked <= WINDOWED, "one byte asked for more than the window");
     }
 }

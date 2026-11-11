@@ -30,6 +30,11 @@ use super::{Ending, ExchangeCommand, ExchangeEvent, Http2, HttpExchange, Opening
 /// [`Respond`] on each stream. [`Responder::http2`] makes one.
 pub type Http2Server = Chain<Http2, Children<Respond, Top, Opening>>;
 
+/// The credit each exchange grants its connection for the request's
+/// body: the most of it on its way to the exchange at once, in HTTP/2 the
+/// stream's receive window.
+const WINDOW: u64 = Http2::WINDOW;
+
 /// How each exchange of a connection is answered: the handler, the limits,
 /// the delivery observer, the world's date and the connection.
 #[derive(Clone)]
@@ -130,7 +135,7 @@ impl Responder {
             connection,
             Children::new(
                 (self.limits.streams as usize).min(4096),
-                Http2::WINDOW,
+                WINDOW,
                 move |_, opening, budget| Respond::new(shared.clone(), opening, budget),
             ),
         )
@@ -182,7 +187,7 @@ impl Responder {
         let limit = (self.limits.streams as usize).min(4096);
         Chain::new(
             connection,
-            Children::new(limit, Http2::WINDOW, move |_, opening, budget| {
+            Children::new(limit, WINDOW, move |_, opening, budget| {
                 Respond::new(shared.clone(), opening, budget)
             }),
         )
@@ -212,11 +217,11 @@ pub struct Respond {
     /// What this exchange holds besides the request's head and body: the
     /// response's head. Response chunks carry their own charge.
     charge: Option<Charge>,
-    /// The request's body as it is collected, in segments that carry
-    /// their charge.
-    body: Option<ChargedSegments>,
+    /// The request's body as it is collected, in segments charged before
+    /// they are allocated, at most its length or the body limit.
+    body: ChargedSegments,
     /// The body's length, when `content-length` gave it.
-    length: Option<u64>,
+    length: Option<usize>,
     deadline: Option<Instant>,
     /// The request ended before it was answered.
     ended: bool,
@@ -259,23 +264,31 @@ impl Respond {
         let reserve = budget.charge(answer_reserve())?;
         let deadline = (!opening.ended).then(|| opening.at + responder.limits.body_timeout);
         let version = opening.head.version();
-        let length = opening.head.content_length();
-        let head = crate::stdlib::web::Head::multiplexed(opening.head.into_fields(), version);
+        let length = opening
+            .head
+            .content_length()
+            .map(|n| usize::try_from(n).unwrap_or(usize::MAX));
+        // A request that ended with its head, though its `content-length`
+        // promised a body, is malformed (RFC 9113 section 8.1.1, RFC 9114
+        // section 4.1.2), as is a head the connection could check but
+        // whose pseudo-fields are not visible ASCII: the client's error on
+        // this stream alone.
+        let promised = opening.ended && length.is_some_and(|n| n != 0);
+        let head = crate::stdlib::web::Head::multiplexed(opening.head.into_fields(), version)
+            .filter(|_| !promised);
         let (stage, next) = match head {
             Some(_) => (Stage::Collecting, None),
-            // A head the connection could check but whose pseudo-fields
-            // are not visible ASCII is the client's error on this stream
-            // alone.
             None => (
                 Stage::Done,
                 Some(ExchangeCommand::Reset(ErrorCode::ProtocolError)),
             ),
         };
+        let most = length.map_or(responder.limits.body, |n| n.min(responder.limits.body));
         Some(Respond {
+            body: ChargedSegments::new(budget, most),
             responder,
             head,
             charge: Some(reserve),
-            body: None,
             length,
             deadline: deadline.filter(|_| next.is_none()),
             ended: opening.ended,
@@ -312,49 +325,61 @@ impl Respond {
         }
     }
 
-    /// The bytes of the request's body collected so far.
-    fn collected(&self) -> usize {
-        self.body.as_ref().map_or(0, |body| body.len())
-    }
-
     /// The request's body grows by `chunk`, into room charged before it is
     /// allocated. A body whose `content-length` passes the limit is too
-    /// large at its first bytes: the connection holds the body to that
-    /// length.
+    /// large at its first bytes, and one that passes its `content-length`
+    /// is malformed.
     fn collect(&mut self, env: &mut Env<'_, Infallible>, chunk: Chunk) {
-        let limits = self.responder.limits;
-        let len = self.collected();
-        let length = self
-            .length
-            .map(|n| usize::try_from(n).unwrap_or(usize::MAX));
-        if len.saturating_add(chunk.len()) > limits.body || length.is_some_and(|n| n > limits.body)
-        {
+        let limit = self.responder.limits.body;
+        let len = self.body.len().saturating_add(chunk.len());
+        if self.length.is_some_and(|n| len > n) {
+            return self.malformed();
+        }
+        if len > limit || self.length.is_some_and(|n| n > limit) {
             return self.dispatch(env, Received::TooLarge);
         }
-        if !collect_into(&mut self.body, &chunk, length, limits.body, env.budget()) {
+        if !collect_into(&mut self.body, &chunk, self.length) {
             self.dispatch(env, Received::Budget);
         }
     }
 
+    /// The request ended: answered if its body is the length its
+    /// `content-length` gave, and malformed if not.
+    fn end(&mut self, env: &mut Env<'_, Infallible>) {
+        if self.length.is_some_and(|n| n != self.body.len()) {
+            return self.malformed();
+        }
+        self.dispatch(env, Received::Complete);
+    }
+
+    /// A request whose body disagrees with its `content-length` is
+    /// malformed (RFC 9113 section 8.1.1, RFC 9114 section 4.1.2): the
+    /// stream is reset, unanswered, and what the request held goes.
+    fn malformed(&mut self) {
+        self.head = None;
+        self.deadline = None;
+        self.body.clear();
+        self.stage = Stage::Done;
+        self.next = Some(ExchangeCommand::Reset(ErrorCode::ProtocolError));
+    }
+
     /// Answers the request: with the handler for a whole one, or with the
     /// status for one that could not be received.
-    fn dispatch(&mut self, env: &mut Env<'_, Infallible>, mut received: Received) {
+    fn dispatch(&mut self, env: &mut Env<'_, Infallible>, received: Received) {
         let Some(head) = self.head.take() else {
             return;
         };
         self.deadline = None;
         let responder = self.responder.clone();
+        let collected = std::mem::replace(&mut self.body, ChargedSegments::new(env.budget(), 0));
         // A body not received whole is never read: its storage goes now,
-        // as the answer may need the room.
-        let segments = self.body.take();
-        let body = match segments {
-            Some(segments) if matches!(received, Received::Complete) => {
-                Body::from_segments(segments, env.budget()).unwrap_or_else(|| {
-                    received = Received::Budget;
-                    Body::empty()
-                })
-            }
-            _ => Body::empty(),
+        // before the answer is made, which may need the room.
+        let whole = (received == Received::Complete).then_some(collected);
+        let (received, body) = match whole.map(|body| Body::from_segments(body, env.budget())) {
+            Some(Some(body)) => (received, body),
+            // No room to hand the body on whole.
+            Some(None) => (Received::Budget, Body::empty()),
+            None => (received, Body::empty()),
         };
         let request = crate::stdlib::web::Request {
             head,
@@ -374,9 +399,8 @@ impl Respond {
                 reply
             }
             refused => {
-                // Nothing reads a body that was not received whole: its
-                // storage goes before the answer is made, which may need
-                // the room.
+                // Nothing reads a request that was not received whole: its
+                // head goes too before the answer is made.
                 drop(request);
                 let (status, why) = match refused {
                     Received::TooLarge => (
@@ -607,20 +631,20 @@ impl Layer for Respond {
             ExchangeEvent::Data(chunk) if collecting => self.collect(env, chunk),
             // A body past its answer is dropped as it comes.
             ExchangeEvent::Data(_) => {}
-            ExchangeEvent::Trailers(_) | ExchangeEvent::End if collecting => {
-                self.dispatch(env, Received::Complete);
-            }
+            ExchangeEvent::Trailers(_) | ExchangeEvent::End if collecting => self.end(env),
             ExchangeEvent::Trailers(_) | ExchangeEvent::End => {}
-            // The body limit comes before the budget, as it does for bytes
-            // the connection could hold.
+            // Bytes past the `content-length` make the request malformed,
+            // and the body limit comes before the budget, as it does for
+            // bytes the connection could hold.
             ExchangeEvent::Overflow(dropped) if collecting => {
-                let past = self.collected() as u64 + dropped > self.responder.limits.body as u64;
-                let received = if past {
-                    Received::TooLarge
+                let len = (self.body.len() as u64).saturating_add(dropped);
+                if self.length.is_some_and(|n| len > n as u64) {
+                    self.malformed();
+                } else if len > self.responder.limits.body as u64 {
+                    self.dispatch(env, Received::TooLarge);
                 } else {
-                    Received::Budget
-                };
-                self.dispatch(env, received);
+                    self.dispatch(env, Received::Budget);
+                }
             }
             ExchangeEvent::Overflow(_) => {}
             ExchangeEvent::Written(n) => {
@@ -791,29 +815,20 @@ impl Job for Work {
 }
 
 /// Keeps `piece` with the request body collected in `body`, in room
-/// charged to `budget` before it is allocated, and moves nothing already
-/// kept. A body whose `length` is known, within the limit, takes one
-/// segment of exactly that length with its first bytes and never grows;
-/// one of unknown length, at most `most` bytes, grows by a segment at a
-/// time ([`ChargedSegments::extend`]). `false`, with the body as it was,
-/// when the budget has no room for the piece.
+/// charged before it is allocated, and moves nothing already kept. A body
+/// whose `length` is known takes, with its first bytes, one segment of
+/// that length or of the exchange's [`WINDOW`] if that is less: the most
+/// the client may send before it is granted more. The rest of it, and a
+/// body of unknown length, grows by a segment at a time
+/// ([`ChargedSegments::append`]). `false`, holding no more bytes, when the
+/// budget has no room for the piece.
 pub(super) fn collect_into(
-    body: &mut Option<ChargedSegments>,
+    body: &mut ChargedSegments,
     piece: &[u8],
     length: Option<usize>,
-    most: usize,
-    budget: &Budget,
 ) -> bool {
-    if body.is_none() {
-        *body = match length {
-            Some(length) => ChargedSegments::with_capacity(budget, length),
-            None => Some(ChargedSegments::new(budget)),
-        };
-    }
-    let Some(body) = body else {
-        return false;
-    };
-    body.extend(piece, length.unwrap_or(most))
+    let first = length.map_or(0, |n| n.min(WINDOW as usize));
+    body.reserve_first(first) && body.append(piece)
 }
 
 pub(super) fn response_held(response: &Response) -> usize {
@@ -859,33 +874,33 @@ mod collect_proofs;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use fictionet::stdlib::layer::FIRST_PLACES;
 
-    /// A body whose `content-length` is known takes one allocation of
-    /// that length with its first bytes, and every later piece goes in it:
-    /// the budget holds the length and one place from the first piece to
-    /// the last, and nothing moves. Before, the body doubled as it came,
-    /// and each growth needed the old allocation beside the new.
+    /// A body whose `content-length` is known, within the window, takes
+    /// one allocation of that length with its first bytes, and every later
+    /// piece goes in it: the budget holds the length and the first places
+    /// from the first piece to the last, and nothing moves. Before, the
+    /// body doubled as it came, and each growth needed the old allocation
+    /// beside the new.
     #[test]
     fn a_body_of_known_length_is_reserved_once() {
         const LENGTH: usize = 8800;
-        let budget = Budget::new(LENGTH + ChargedSegments::PLACE);
-        let mut body = None;
+        let held = LENGTH + FIRST_PLACES * ChargedSegments::PLACE;
+        let budget = Budget::new(held);
+        let mut body = ChargedSegments::new(&budget, LENGTH);
         let mut at = None;
         for piece in [b'e'; LENGTH].chunks(37) {
-            assert!(collect_into(
-                &mut body,
-                piece,
-                Some(LENGTH),
-                LENGTH,
-                &budget
-            ));
-            let kept = body.as_ref().unwrap();
-            assert_eq!(kept.pieces().len(), 1);
-            let first = kept.pieces()[0].as_ptr();
-            assert_eq!(*at.get_or_insert(first), first, "the body moved");
-            assert!(budget.used() <= LENGTH + ChargedSegments::PLACE);
+            assert!(collect_into(&mut body, piece, Some(LENGTH)));
+            let segments: Vec<*const u8> = body.pieces().slices().map(<[u8]>::as_ptr).collect();
+            assert_eq!(segments.len(), 1);
+            assert_eq!(
+                *at.get_or_insert(segments[0]),
+                segments[0],
+                "the body moved"
+            );
+            assert!(budget.used() <= held);
         }
-        let body = Body::from_segments(body.unwrap(), &budget).unwrap();
+        let body = Body::from_segments(body, &budget).unwrap();
         assert_eq!(
             body.bytes().unwrap().as_ptr(),
             at.unwrap(),
@@ -894,5 +909,36 @@ mod tests {
         assert_eq!(body.remaining(), Some(LENGTH as u64));
         drop(body);
         assert_eq!(budget.used(), 0);
+    }
+
+    /// A body is held to what has come of it, not to what its
+    /// `content-length` promises: its first byte reserves at most the
+    /// window, and the rest grows by segments as it comes. Before, one
+    /// byte reserved the whole length, so a client that sent one byte on
+    /// each of a few streams held the budget.
+    #[test]
+    fn a_promised_length_reserves_at_most_the_window() {
+        const LENGTH: usize = 64 << 20;
+        let budget = Budget::unlimited();
+        let mut body = ChargedSegments::new(&budget, LENGTH);
+        assert!(collect_into(&mut body, b"e", Some(LENGTH)));
+        let window = WINDOW as usize;
+        let places = ChargedSegments::most_charged(window) - window;
+        assert!(
+            budget.used() <= window + places,
+            "one byte held {} bytes",
+            budget.used()
+        );
+        let piece = [b'e'; 16 << 10];
+        while body.len() + piece.len() <= 4 * window {
+            assert!(collect_into(&mut body, &piece, Some(LENGTH)));
+        }
+        let share = (body.len() / ChargedSegments::SHARE).max(ChargedSegments::LEAST_SEGMENT);
+        assert!(
+            body.capacity() <= body.len() + share,
+            "{} held for {} bytes",
+            body.capacity(),
+            body.len()
+        );
     }
 }
