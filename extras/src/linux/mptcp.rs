@@ -757,7 +757,7 @@ pub fn listener(
     let joins = Arc::new(Mutex::new(JoinCookies::new(fcx.random_u64())));
     let fcx = fcx.clone();
     let timestamp = Arc::new(timestamp);
-    port.answer = Some(AnswerFor::new(move || {
+    port.answer = Some(AnswerFor::exclusive(move || {
         Box::new(Answers {
             tokens: tokens.clone(),
             port: number,
