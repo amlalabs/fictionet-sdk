@@ -18,10 +18,12 @@
 //!   brought it.
 //!
 //! A bound that fails names its session and step and both sides of the
-//! inequality. Build what a session replays inside its steps (the table,
-//! the connection): the running count of live bytes starts at zero with
-//! the session, and only allocations made inside a step are counted.
-//! When a session ends, [`Costs::print`] prints what its steps came to as
+//! inequality. The running count of live bytes starts at zero with the
+//! session and counts only the session's own blocks: what its steps
+//! allocated, less what they freed of that. Build what a session holds
+//! inside its steps (the table, the connection), or it is not counted.
+//! Input made outside the steps is not counted either, and a step that
+//! frees it lowers nothing. When a session ends, [`Costs::print`] prints what its steps came to as
 //! a [`CostLine`] (line.rs beside this file), which the verify commands
 //! read back.
 //!
@@ -39,7 +41,7 @@
 
 use std::string::String;
 
-use super::alloc::measuring_left;
+use super::alloc::{Owner, measuring_as};
 
 #[path = "line.rs"]
 mod line;
@@ -69,6 +71,9 @@ impl Linear {
 /// The cost of one session's steps, checked as they run.
 pub(crate) struct Costs {
     session: String,
+    /// What the session's steps allocate is this owner's: a step counts
+    /// what earlier steps allocated when it frees it, and nothing else.
+    owner: Owner,
     steps: usize,
     /// Bytes live from the session's allocations, after the last step.
     live: i128,
@@ -126,6 +131,7 @@ impl Costs {
     pub(crate) fn new(session: impl Into<String>) -> Self {
         Self {
             session: session.into(),
+            owner: Owner::new(),
             steps: 0,
             live: 0,
             charge: 0,
@@ -167,7 +173,7 @@ impl Costs {
         linear: Linear,
         f: impl FnOnce() -> Charged<T>,
     ) -> T {
-        let (done, stats, left) = measuring_left(f);
+        let (done, stats, left) = measuring_as(self.owner, f);
         let step = self.steps;
         self.steps += 1;
         let before = usize::try_from(self.live.max(0)).unwrap_or(usize::MAX);

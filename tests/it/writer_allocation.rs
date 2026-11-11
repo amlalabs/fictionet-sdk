@@ -4,6 +4,7 @@ use fictionet::stdlib::codec::{Buffer, Frames, Stream, Wire, pump};
 use fictionet::stdlib::protocols::{dhcpv6, kafka, onc_rpc, opcua, syslog, thrift};
 
 use crate::common::alloc::{AllocationStats, MEASUREMENT, measuring, refusing_large};
+use crate::common::cost::{Charged, Costs, Linear};
 
 #[test]
 fn measurement_excludes_fixture_construction() {
@@ -27,6 +28,41 @@ fn eager_invalid_count_allocation_is_measured() {
                 largest_request: n,
             }
         );
+    }
+}
+
+/// Freeing a fixture made before the measurement lowers nothing it
+/// counts: what the scope allocates after it still shows in its peak.
+#[test]
+fn freeing_a_fixture_hides_nothing_allocated_after_it() {
+    let fixture = vec![7u8; 4096];
+    let (kept, stats) = measuring(|| {
+        drop(fixture);
+        std::hint::black_box(Vec::<u8>::with_capacity(1024))
+    });
+    assert_eq!(stats.peak_live_bytes, 1024);
+    drop(kept);
+}
+
+/// A session's later steps are held to what its steps hold, whatever an
+/// earlier step freed of a fixture made before it: two steps that keep
+/// 1 KiB each hold 2 KiB, more than a charge of 1.5 KiB.
+#[test]
+#[should_panic(expected = "bytes live at once")]
+fn a_freed_fixture_does_not_lower_a_later_steps_peak() {
+    const NOTHING: Linear = Linear {
+        num: 0,
+        den: 1,
+        fixed: 1024,
+    };
+    let fixture = vec![7u8; 4096];
+    let mut costs = Costs::new("a freed fixture");
+    costs.step(0, 0, NOTHING, || Charged::new(drop(fixture), 0));
+    let mut kept = Vec::new();
+    for _ in 0..2 {
+        kept.push(costs.step(0, 1536, NOTHING, || {
+            Charged::new(std::hint::black_box(Vec::<u8>::with_capacity(1024)), 0)
+        }));
     }
 }
 
@@ -60,12 +96,14 @@ fn measurement_tracks_fixture_growth_and_shrinkage() {
         bytes.shrink_to_fit();
         std::hint::black_box(&bytes);
     });
+    // Growing the fixture moves it into 96 bytes the measurement asked
+    // for, all of them its own from then on.
     assert_eq!(
         stats,
         AllocationStats {
             allocations: 2,
             bytes_requested: 96 + 16,
-            peak_live_bytes: 64,
+            peak_live_bytes: 96,
             largest_request: 96,
         }
     );

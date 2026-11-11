@@ -3,7 +3,7 @@
 //! "Resource properties"; the bounds are in verification/world-net/README.md,
 //! "Resource properties").
 
-use crate::common::alloc::left_allocated;
+use crate::common::alloc::{Owner, left_allocated, measuring_as};
 use fictionet::relay::PacketQueue;
 use fictionet::stdlib::layer::Budget;
 use fictionet::{Interface, PACKET_COST, Packet, pair_with_limit};
@@ -57,7 +57,10 @@ fn a_packet_queue_holds_no_more_than_its_budget_counts() {
         for n in COUNTS {
             let budget = Budget::new(usize::MAX);
             let mut queue = PacketQueue::on(&budget);
-            let ((), filled) = left_allocated(|| {
+            // One owner for the three scopes: the packets the first
+            // allocates, the others free.
+            let owner = Owner::new();
+            let ((), _, filled) = measuring_as(owner, || {
                 for _ in 0..n {
                     assert!(queue.try_push(Packet::new(vec![7u8; size])).is_ok());
                 }
@@ -68,7 +71,7 @@ fn a_packet_queue_holds_no_more_than_its_budget_counts() {
                  {} charged",
                 budget.used()
             );
-            let ((), drained) = left_allocated(|| {
+            let ((), _, drained) = measuring_as(owner, || {
                 for _ in 0..n / 2 {
                     drop(queue.pop());
                 }
@@ -79,7 +82,7 @@ fn a_packet_queue_holds_no_more_than_its_budget_counts() {
                 filled + drained,
                 budget.used()
             );
-            let ((), emptied) = left_allocated(|| queue.clear());
+            let ((), _, emptied) = measuring_as(owner, || queue.clear());
             assert!(
                 filled + drained + emptied <= 0,
                 "an emptied queue holds nothing"
