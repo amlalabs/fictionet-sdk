@@ -51,13 +51,28 @@ Scratch reserves the source and copy before decoding. The retained-body
 charge must be acquired before scratch is released. Cancellation frees body
 storage while descriptor capacity remains charged.
 
-`QpackTable` models wire entry overhead separately from allocated slots
-and payloads. The table has five wire units; slot storage grows through
-two, four and eight units. Growth reserves the new allocation while the
-old allocation is still held. Eviction frees payloads while retaining the
-slot charge. Controls omit growth or payload charges, release slot charges
-on eviction, or insert before obtaining wire capacity. The synchronization
-model separately establishes which entries may be evicted.
+`QpackTable` follows one dynamic table against the charge HTTP/3 takes
+for it. The table charges nothing per insert: the connection charges the
+decoder table's `Table::most_held()` once when it starts, and the
+encoder's `Encoder::most_held()` once when the peer's SETTINGS arrive.
+Neither charge changes afterwards. The model's unit is 32 bytes, which is
+both the per-entry overhead and the size of one entry slot. Its advertised
+maximum is six units, inserts carry up to two payload units, and the
+capacity may be set anywhere from zero to one past the maximum. The entry
+slots grow from four and double when an insert finds them full. The old
+and new arrays are both held while they grow, and slots are never freed.
+The base checks that no moment of any step holds more than the charge,
+that `held()` stays within `most_held()`, and that the entries fit the
+capacity and the capacity fits the maximum. Each control removes one
+guard the code has: the connection's charge, the slot term of
+`most_held()`, the eviction before an insert, the refusal of an entry
+larger than the capacity, and the refusal of a capacity above the
+maximum. The synchronization model separately establishes which entries
+may be evicted.
+
+`most_held()` counts three times the most slots the table can need. The
+model also passes with the slots counted once, since each entry's 32-byte
+overhead pays for its own slot, so the factor of three is conservative.
 
 These are exhaustive checks of finite models, not proofs that arbitrary
 Rust executions refine them. They do not model QUIC scheduling, Huffman

@@ -27,10 +27,11 @@ const STORAGE: &[&str] = &[
 ];
 const TABLE: &[&str] = &[
     "QpackTable_base.cfg",
-    "QpackTable_without_growthcharge.cfg",
-    "QpackTable_without_payloadcharge.cfg",
-    "QpackTable_without_retainedcharge.cfg",
+    "QpackTable_without_reservation.cfg",
+    "QpackTable_without_slotterm.cfg",
     "QpackTable_without_evictfirst.cfg",
+    "QpackTable_without_sizecheck.cfg",
+    "QpackTable_without_capacitycheck.cfg",
 ];
 const FEEDBACK: &[&str] = &[
     "QpackFeedback_base.cfg",
