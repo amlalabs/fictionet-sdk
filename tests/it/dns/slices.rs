@@ -659,7 +659,7 @@ fn signed_lazy(zone: &Zone, keys: KeySet) -> Signed<Lazy<impl Provider>> {
         ttl,
         provider(zone.clone()),
     );
-    Signed::new(lazy, keys, TestInternet::window(), Denial::Nsec)
+    Signed::new(lazy, keys, TestInternet::window(), Denial::Nsec, super::signed::signature_store())
 }
 
 /// The questions the provider and signer test asks of `example.com`.

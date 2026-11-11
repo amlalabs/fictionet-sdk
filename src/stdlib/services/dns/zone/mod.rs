@@ -54,7 +54,7 @@ pub(crate) use cover::negative_ttl;
 pub use data::{Denied, Fact, Provider, Revision, Shown, Transparent, View, ZoneData};
 pub use lazy::Lazy;
 pub use master::MasterError;
-pub use signed::{Denial, Signed};
+pub use signed::{Denial, SignatureStore, Signed};
 pub use zone::{
     Node, Zone, ZoneBuilder, ZoneError, additional_targets, dname, dname_target, wildcard,
 };
