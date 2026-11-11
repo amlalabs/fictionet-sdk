@@ -17,6 +17,7 @@ use crate::enums::{
 use crate::error::{Error, PeerIncompatible, PeerMisbehaved};
 use crate::hash_hs::{HandshakeHash, HandshakeHashBuffer};
 use crate::log::{debug, trace};
+use crate::msgs::base::Payload;
 use crate::msgs::enums::{Compression, ExtensionType, NamedGroup};
 #[cfg(feature = "tls12")]
 use crate::msgs::handshake::SessionId;
@@ -30,7 +31,7 @@ use crate::msgs::persist;
 use crate::server::common::ActiveCertifiedKey;
 use crate::server::{tls13, ClientHello, ServerConfig};
 use crate::sync::Arc;
-use crate::{suites, SupportedCipherSuite};
+use crate::{quic, suites, SupportedCipherSuite};
 
 pub(super) type NextState<'a> = Box<dyn State<ServerConnectionData> + 'a>;
 pub(super) type NextStateOrError<'a> = Result<NextState<'a>, Error>;
@@ -465,7 +466,7 @@ impl ExpectClientHello {
     #[allow(clippy::too_many_arguments)]
     #[cfg_attr(not(feature = "tls12"), allow(unused_variables))]
     fn with_paid_flight(
-        self,
+        mut self,
         version: ProtocolVersion,
         tls13_enabled: bool,
         sig_schemes: Vec<SignatureScheme>,
@@ -474,6 +475,27 @@ impl ExpectClientHello {
         m: &Message<'_>,
         cx: &mut ServerContext<'_>,
     ) -> NextStateOrError<'static> {
+        // A QUIC server answers the client's transport parameters, as this
+        // ClientHello carries them, before anything it sends depends on its
+        // own or on the version.
+        if let Some(answer) = cx.common.quic.answer.take() {
+            let client = client_hello
+                .transport_parameters
+                .as_ref()
+                .or(client_hello.transport_parameters_draft.as_ref())
+                .map_or(&[][..], |params| params.bytes());
+            let quic::ServerAnswer {
+                version: quic_version,
+                params,
+            } = answer(client);
+            cx.common.quic.version = quic_version;
+            self.extra_exts.transport_parameters = Some(match quic_version {
+                quic::Version::V1Draft => TransportParameters::QuicDraft(Payload::new(params)),
+                quic::Version::V1 | quic::Version::V2 => {
+                    TransportParameters::Quic(Payload::new(params))
+                }
+            });
+        }
         let (suite, skxg) = self
             .choose_suite_and_kx_group(
                 version,

@@ -4,41 +4,13 @@
 //! of the long headers that crossed the wire, and that 1-RTT data flows,
 //! which needs both sides to derive the same version's keys.
 
+use std::ops::RangeInclusive;
+
 use super::*;
 use crate::crypto::rustls::QuicClientConfig;
+use crate::packet::{Header, InitialHeader, PacketNumber};
 use crate::version::{VersionList, QUIC_V1, QUIC_V2};
 use rustls::client::WebPkiServerVerifier;
-
-/// A pair whose server endpoint accepts `server_versions`, most preferred first
-fn pair_with_server_versions(server_versions: &[u32]) -> Pair {
-    let mut server_endpoint = EndpointConfig::default();
-    server_endpoint.supported_versions(server_versions.to_vec());
-    let client = Endpoint::new(Arc::new(EndpointConfig::default()), None, true, None);
-    let server = Endpoint::new(
-        Arc::new(server_endpoint),
-        Some(Arc::new(server_config())),
-        true,
-        None,
-    );
-    Pair::new_from_endpoint(client, server)
-}
-
-fn client_in(version: u32, preferred: &[u32]) -> ClientConfig {
-    let mut config = client_config();
-    config
-        .version(version)
-        .preferred_versions(VersionList::new(preferred).unwrap());
-    config
-}
-
-/// Versions of the long header datagrams `sender` sent
-fn sent_by(pair: &Pair, sender: Side) -> Vec<u32> {
-    pair.long_versions
-        .iter()
-        .filter(|(side, _)| *side == sender)
-        .map(|&(_, version)| version)
-        .collect()
-}
 
 /// Send a message each way over a fresh bidirectional stream
 fn exchange(pair: &mut Pair, client_ch: ConnectionHandle, server_ch: ConnectionHandle) {
@@ -92,13 +64,13 @@ fn a_version_2_first_flight_completes_in_version_2() {
 #[test]
 fn a_server_preferring_version_2_upgrades_a_version_1_first_flight() {
     let _guard = subscribe();
-    let mut pair = pair_with_server_versions(&[QUIC_V2, QUIC_V1]);
+    let mut pair = Pair::with_server_versions(&[QUIC_V2, QUIC_V1]);
     let (client_ch, server_ch) = pair.connect_with(client_in(QUIC_V1, &[QUIC_V2, QUIC_V1]));
     assert_versions(&mut pair, client_ch, server_ch, QUIC_V2);
     exchange(&mut pair, client_ch, server_ch);
 
-    let client = sent_by(&pair, Side::Client);
-    let server = sent_by(&pair, Side::Server);
+    let client = pair.long_versions_from(Side::Client);
+    let server = pair.long_versions_from(Side::Server);
     assert_eq!(
         client[0], QUIC_V1,
         "the first flight is in the original version"
@@ -153,7 +125,7 @@ fn a_server_reads_an_offer_spread_over_reordered_initial_packets() {
     pair.finish_connect(client_ch, server_ch);
     assert_versions(&mut pair, client_ch, server_ch, QUIC_V2);
     exchange(&mut pair, client_ch, server_ch);
-    let server = sent_by(&pair, Side::Server);
+    let server = pair.long_versions_from(Side::Server);
     assert!(
         server.iter().all(|&version| version == QUIC_V2),
         "{server:x?}"
@@ -163,7 +135,7 @@ fn a_server_reads_an_offer_spread_over_reordered_initial_packets() {
 #[test]
 fn a_server_keeps_version_1_unless_the_client_offers_version_2() {
     let _guard = subscribe();
-    let mut pair = pair_with_server_versions(&[QUIC_V2, QUIC_V1]);
+    let mut pair = Pair::with_server_versions(&[QUIC_V2, QUIC_V1]);
     let (client_ch, server_ch) = pair.connect_with(client_in(QUIC_V1, &[QUIC_V1]));
     assert_versions(&mut pair, client_ch, server_ch, QUIC_V1);
     exchange(&mut pair, client_ch, server_ch);
@@ -187,7 +159,7 @@ fn a_version_2_retry_is_followed_in_version_2() {
     assert_versions(&mut pair, client_ch, server_ch, QUIC_V2);
     exchange(&mut pair, client_ch, server_ch);
     // The Retry is the server's first datagram.
-    assert_eq!(sent_by(&pair, Side::Server)[0], QUIC_V2);
+    assert_eq!(pair.long_versions_from(Side::Server)[0], QUIC_V2);
     assert!(pair
         .long_versions
         .iter()
@@ -197,13 +169,13 @@ fn a_version_2_retry_is_followed_in_version_2() {
 #[test]
 fn a_retry_stays_in_the_original_version_before_an_upgrade() {
     let _guard = subscribe();
-    let mut pair = pair_with_server_versions(&[QUIC_V2, QUIC_V1]);
+    let mut pair = Pair::with_server_versions(&[QUIC_V2, QUIC_V1]);
     pair.server.handle_incoming = Box::new(validate_incoming);
     let (client_ch, server_ch) = pair.connect_with(client_in(QUIC_V1, &[QUIC_V2, QUIC_V1]));
     assert_versions(&mut pair, client_ch, server_ch, QUIC_V2);
     exchange(&mut pair, client_ch, server_ch);
-    let client = sent_by(&pair, Side::Client);
-    let server = sent_by(&pair, Side::Server);
+    let client = pair.long_versions_from(Side::Client);
+    let server = pair.long_versions_from(Side::Server);
     // Retry and the Initial carrying its token use the original version
     // (RFC 9369 section 4.1); the answer to that Initial upgrades.
     assert_eq!(&client[..2], &[QUIC_V1, QUIC_V1]);
@@ -217,12 +189,12 @@ fn a_retry_stays_in_the_original_version_before_an_upgrade() {
 #[test]
 fn version_negotiation_moves_the_client_to_a_version_the_server_lists() {
     let _guard = subscribe();
-    let mut pair = pair_with_server_versions(&[QUIC_V2]);
+    let mut pair = Pair::with_server_versions(&[QUIC_V2]);
     let (client_ch, server_ch) = pair.connect_with(client_in(QUIC_V1, &[QUIC_V1, QUIC_V2]));
     assert_versions(&mut pair, client_ch, server_ch, QUIC_V2);
     exchange(&mut pair, client_ch, server_ch);
-    let client = sent_by(&pair, Side::Client);
-    let server = sent_by(&pair, Side::Server);
+    let client = pair.long_versions_from(Side::Client);
+    let server = pair.long_versions_from(Side::Server);
     assert_eq!(client[0], QUIC_V1);
     assert_eq!(server[0], 0, "a Version Negotiation packet");
     assert!(
@@ -260,8 +232,8 @@ fn version_negotiation_followed_by_a_compatible_upgrade_completes() {
     let (client_ch, server_ch) = pair.connect_with(client_in(DRAFT, &[QUIC_V2, QUIC_V1, DRAFT]));
     assert_versions(&mut pair, client_ch, server_ch, QUIC_V1);
     exchange(&mut pair, client_ch, server_ch);
-    let client = sent_by(&pair, Side::Client);
-    let server = sent_by(&pair, Side::Server);
+    let client = pair.long_versions_from(Side::Client);
+    let server = pair.long_versions_from(Side::Server);
     assert_eq!(client[0], DRAFT);
     assert_eq!(server[0], 0, "a Version Negotiation packet");
     assert_eq!(client[1], QUIC_V2, "the restart uses the chosen version");
@@ -274,7 +246,7 @@ fn version_negotiation_followed_by_a_compatible_upgrade_completes() {
 #[test]
 fn a_client_without_a_listed_version_gives_up() {
     let _guard = subscribe();
-    let mut pair = pair_with_server_versions(&[QUIC_V2]);
+    let mut pair = Pair::with_server_versions(&[QUIC_V2]);
     let client_ch = pair.begin_connect(client_in(QUIC_V1, &[QUIC_V1]));
     pair.drive();
     assert_matches!(
@@ -334,6 +306,46 @@ fn a_forged_version_negotiation_is_caught_by_the_servers_versions() {
             ..
         }))
     );
+}
+
+/// After Version Negotiation the client starts a new attempt, which takes
+/// one Retry of its own (RFC 9000 section 17.2.5.2)
+#[test]
+fn a_restarted_client_follows_the_retry_of_its_new_attempt() {
+    let _guard = subscribe();
+    let mut pair = Pair::with_server_versions(&[QUIC_V2]);
+    pair.server.handle_incoming = Box::new(validate_incoming);
+    let (client_ch, server_ch) = pair.connect_with(client_in(QUIC_V1, &[QUIC_V1, QUIC_V2]));
+    assert_versions(&mut pair, client_ch, server_ch, QUIC_V2);
+    exchange(&mut pair, client_ch, server_ch);
+}
+
+/// A Version Negotiation packet the client ignores was not processed, so
+/// the server's real one still is (RFC 9000 section 6.2)
+#[test]
+fn an_ignored_version_negotiation_leaves_the_real_one_to_be_read() {
+    let _guard = subscribe();
+    let mut pair = Pair::with_server_versions(&[QUIC_V2]);
+    let client_ch = pair.begin_connect(client_in(QUIC_V1, &[QUIC_V1, QUIC_V2]));
+    pair.client.drive(pair.time, pair.server.addr);
+    let (_, first_flight) = pair.client.outbound.pop_front().unwrap();
+    pair.client.outbound.clear();
+    let dcid_len = usize::from(first_flight[5]);
+    let dcid = ConnectionId::new(&first_flight[6..6 + dcid_len]);
+    let scid_len = usize::from(first_flight[6 + dcid_len]);
+    let scid = ConnectionId::new(&first_flight[7 + dcid_len..7 + dcid_len + scid_len]);
+    // An attacker's packet names the client's own version, so it is ignored.
+    let forged = version_negotiation(dcid, scid, &[QUIC_V1]);
+    pair.client.inbound.push_back((pair.time, None, forged));
+    pair.drive_client();
+    // Then the first flight reaches the server, which answers it.
+    pair.server
+        .inbound
+        .push_back((pair.time, None, first_flight[..].into()));
+    pair.drive();
+    let server_ch = pair.server.assert_accept();
+    pair.finish_connect(client_ch, server_ch);
+    assert_versions(&mut pair, client_ch, server_ch, QUIC_V2);
 }
 
 #[test]
@@ -570,4 +582,225 @@ fn a_server_refuses_a_ticket_from_another_version() {
     assert!(!pair.client_conn_mut(client_ch).accepted_0rtt());
     assert_versions(&mut pair, client_ch, server_ch, QUIC_V2);
     exchange(&mut pair, client_ch, server_ch);
+}
+
+/// The Initial packet numbers a server Initial in `datagram` acknowledges
+fn initial_acks(datagram: &[u8], dcid: ConnectionId) -> Vec<RangeInclusive<u64>> {
+    let (decode, _) = PartialDecode::new(
+        datagram.into(),
+        &FixedLengthConnectionIdParser::new(0),
+        &[QUIC_V1],
+        // The server may grease the fixed bit (RFC 9287).
+        true,
+    )
+    .unwrap();
+    if !decode.is_initial() {
+        return Vec::new();
+    }
+    let suite =
+        crate::crypto::rustls::initial_suite_from_provider(&Arc::new(default_provider())).unwrap();
+    let keys =
+        crate::crypto::rustls::initial_keys(rustls::quic::Version::V1, dcid, Side::Client, &suite);
+    let mut packet = decode.finish(Some(&*keys.header.remote)).unwrap();
+    let number = packet.header.number().unwrap().expand(0);
+    packet
+        .payload
+        .decrypt(&*keys.packet.remote, number, &packet.header_data)
+        .unwrap();
+    frame::Iter::new(packet.payload.freeze())
+        .unwrap()
+        .filter_map(|frame| match frame.unwrap() {
+            frame::Frame::Ack(ack) => Some(ack.iter().collect::<Vec<_>>()),
+            _ => None,
+        })
+        .flatten()
+        .collect()
+}
+
+/// A packet dropped for its connection ID was not processed, so it is not
+/// acknowledged, while the same packet from the client's connection ID is
+#[test]
+fn an_initial_dropped_for_its_connection_id_is_not_acknowledged() {
+    let _guard = subscribe();
+    let mut pair = Pair::default();
+    pair.begin_connect(client_in(QUIC_V1, &[QUIC_V1]));
+    pair.client.drive(pair.time, pair.server.addr);
+    let (_, first_flight) = pair.client.outbound.pop_front().unwrap();
+    pair.client.outbound.clear();
+    let dcid_len = usize::from(first_flight[5]);
+    let dcid = ConnectionId::new(&first_flight[6..6 + dcid_len]);
+    let scid_len = usize::from(first_flight[6 + dcid_len]);
+    let scid = ConnectionId::new(&first_flight[7 + dcid_len..7 + dcid_len + scid_len]);
+    pair.server
+        .inbound
+        .push_back((pair.time, None, first_flight[..].into()));
+    pair.server.drive(pair.time, pair.client.addr);
+    pair.server.assert_accept();
+    pair.server.outbound.clear();
+
+    let suite =
+        crate::crypto::rustls::initial_suite_from_provider(&Arc::new(default_provider())).unwrap();
+    let keys =
+        crate::crypto::rustls::initial_keys(rustls::quic::Version::V1, dcid, Side::Client, &suite);
+    // A client Initial with a PING, from `src_cid`
+    let initial = |number: u64, src_cid: ConnectionId| {
+        let mut packet = Vec::new();
+        let encode = Header::Initial(InitialHeader {
+            dst_cid: dcid,
+            src_cid,
+            number: PacketNumber::new(number, 0),
+            token: Bytes::new(),
+            version: QUIC_V1,
+        })
+        .encode(&mut packet);
+        packet.push(0x01);
+        packet.resize(usize::from(MIN_INITIAL_SIZE), 0);
+        encode.finish(
+            &mut packet,
+            &*keys.header.local,
+            Some((number, &*keys.packet.local)),
+        );
+        BytesMut::from(&packet[..])
+    };
+    const OTHER: u64 = 10;
+    const GENUINE: u64 = 11;
+    let mut acknowledged = Vec::new();
+    for (number, src_cid) in [(OTHER, ConnectionId::new(&[0xab; 8])), (GENUINE, scid)] {
+        pair.server
+            .inbound
+            .push_back((pair.time, None, initial(number, src_cid)));
+        pair.server.drive(pair.time, pair.client.addr);
+        for (_, datagram) in pair.server.outbound.drain(..) {
+            acknowledged.extend(initial_acks(&datagram, dcid));
+        }
+    }
+    let acknowledged = |number| acknowledged.iter().any(|range| range.contains(&number));
+    assert!(acknowledged(GENUINE));
+    assert!(!acknowledged(OTHER));
+}
+
+/// The client Initial keys of a first flight to `dcid`
+fn client_initial_keys(dcid: ConnectionId) -> crate::crypto::Keys {
+    let suite =
+        crate::crypto::rustls::initial_suite_from_provider(&Arc::new(default_provider())).unwrap();
+    crate::crypto::rustls::initial_keys(rustls::quic::Version::V1, dcid, Side::Client, &suite)
+}
+
+/// The CRYPTO frames of a client's version 1 Initial packet `datagram`
+fn client_crypto_frames(datagram: &[u8], dcid: ConnectionId) -> Vec<frame::Crypto> {
+    let (decode, _) = PartialDecode::new(
+        datagram.into(),
+        &FixedLengthConnectionIdParser::new(0),
+        &[QUIC_V1],
+        true,
+    )
+    .unwrap();
+    let keys = client_initial_keys(dcid);
+    let mut packet = decode.finish(Some(&*keys.header.local)).unwrap();
+    let number = packet.header.number().unwrap().expand(0);
+    packet
+        .payload
+        .decrypt(&*keys.packet.local, number, &packet.header_data)
+        .unwrap();
+    frame::Iter::new(packet.payload.freeze())
+        .unwrap()
+        .filter_map(|frame| match frame.unwrap() {
+            frame::Frame::Crypto(crypto) => Some(crypto),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A client Initial to `dcid` from `scid`, numbered `number`, carrying one
+/// CRYPTO frame
+fn forged_client_initial(
+    dcid: ConnectionId,
+    scid: ConnectionId,
+    number: u64,
+    crypto: frame::Crypto,
+) -> Vec<u8> {
+    let keys = client_initial_keys(dcid);
+    let mut packet = Vec::new();
+    let encode = Header::Initial(InitialHeader {
+        dst_cid: dcid,
+        src_cid: scid,
+        number: PacketNumber::new(number, 0),
+        token: Bytes::new(),
+        version: QUIC_V1,
+    })
+    .encode(&mut packet);
+    crypto.encode(&mut packet);
+    packet.resize(usize::from(MIN_INITIAL_SIZE), 0);
+    encode.finish(
+        &mut packet,
+        &*keys.header.local,
+        Some((number, &*keys.packet.local)),
+    );
+    packet
+}
+
+/// CRYPTO data that overlaps the client's ClientHello with other bytes
+/// does not choose the server's version: TLS reads the bytes first in
+/// stream order, and the version is chosen from what TLS reads. Here an
+/// attacker on the path resends the client's ClientHello as two CRYPTO
+/// frames, the second starting just before the client's offer, and between
+/// them sends a frame that puts version 1 where the offer has version 2.
+#[test]
+fn overlapping_crypto_data_cannot_rewrite_the_clients_offer() {
+    let _guard = subscribe();
+    let mut pair = Pair::with_server_versions(&[QUIC_V2, QUIC_V1]);
+    let client_ch = pair.begin_connect(client_in(QUIC_V1, &[QUIC_V2, QUIC_V1]));
+    pair.client.drive(pair.time, pair.server.addr);
+    let (_, first_flight) = pair.client.outbound.pop_front().unwrap();
+    pair.client.outbound.clear();
+    let dcid_len = usize::from(first_flight[5]);
+    let dcid = ConnectionId::new(&first_flight[6..6 + dcid_len]);
+    let scid_len = usize::from(first_flight[6 + dcid_len]);
+    let scid = ConnectionId::new(&first_flight[7 + dcid_len..7 + dcid_len + scid_len]);
+    // The client sends its first flight three more times, as packets 1 to
+    // 3, all lost. The attacker's packets take those numbers, so the server
+    // acknowledges only packets the client sent.
+    for _ in 0..3 {
+        pair.time += Duration::from_secs(2);
+        pair.client.drive(pair.time, pair.server.addr);
+        pair.client.outbound.clear();
+    }
+
+    let hello = client_crypto_frames(&first_flight, dcid)
+        .into_iter()
+        .find(|frame| frame.offset == 0)
+        .expect("the first flight holds the ClientHello")
+        .data;
+    // Version Information: Chosen Version 1, then Available Versions 2, 1.
+    let offer = [QUIC_V1, QUIC_V2, QUIC_V1]
+        .iter()
+        .flat_map(|version| version.to_be_bytes())
+        .collect::<Vec<u8>>();
+    let at = hello
+        .windows(offer.len())
+        .position(|w| w == offer)
+        .expect("the ClientHello carries the offer");
+    let crypto = |offset: usize, data: Bytes| frame::Crypto {
+        offset: offset as u64,
+        data,
+    };
+    for (number, frame) in [
+        (1, crypto(0, hello.slice(..at))),
+        (
+            2,
+            crypto(at + 4, Bytes::copy_from_slice(&QUIC_V1.to_be_bytes())),
+        ),
+        (3, crypto(at, hello.slice(at..))),
+    ] {
+        let datagram = forged_client_initial(dcid, scid, number, frame);
+        pair.server
+            .inbound
+            .push_back((pair.time, None, datagram[..].into()));
+        pair.server.drive(pair.time, pair.client.addr);
+    }
+    pair.drive();
+    let server_ch = pair.server.assert_accept();
+    pair.finish_connect(client_ch, server_ch);
+    // Both sides prefer version 2, and the ClientHello TLS read offers it.
+    assert_versions(&mut pair, client_ch, server_ch, QUIC_V2);
 }

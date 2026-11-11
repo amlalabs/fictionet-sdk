@@ -1,10 +1,13 @@
 ------------------------ MODULE ReassemblyStorage ------------------------
 EXTENDS Integers, Resources
 
-(* Descriptor growth retains the geometric allocation history. Compaction *)
-(* reuses those descriptors and creates one backing while input is live.  *)
-(* Application slices share that backing after the assembler is cleared. *)
-CONSTANTS Limit, UnpaidDescriptors, UnpaidCopy, EarlyRelease
+(* Descriptor growth doubles the capacity (connection/places.rs,         *)
+(* make_room): the charge rises to the new capacity and the old one, alive *)
+(* beside it while the descriptors move, stays charged until it is freed,  *)
+(* so only the current capacity stays charged. Compaction reuses those    *)
+(* descriptors and creates one backing while input is live. Application   *)
+(* slices share that backing after the assembler is cleared.              *)
+CONSTANTS Limit, UnpaidDescriptors, UnpaidMove, UnpaidCopy, EarlyRelease
 VARIABLES capacity, count, sourceLive, copied, refs, heap, source, copy
 vars == <<capacity, count, sourceLive, copied, refs, heap, source, copy>>
 Payload == 4
@@ -20,9 +23,12 @@ GrowHeap ==
     /\ count = capacity /\ capacity < 4
     /\ LET next == IF capacity = 0 THEN 2 ELSE 2 * capacity
            paid == IF UnpaidDescriptors THEN Begin(heap)
+                   ELSE IF UnpaidMove THEN Reserve(Begin(heap), next - capacity)
                    ELSE Reserve(Begin(heap), next)
+           moved == Shrink(Grow(paid, next), capacity)
        IN /\ next + heap.reserved + source.reserved + copy.reserved <= Limit
-          /\ heap' = Shrink(Grow(paid, next), capacity)
+          /\ heap' = IF UnpaidDescriptors \/ UnpaidMove THEN moved
+                     ELSE Release(moved, capacity)
           /\ capacity' = next
     /\ UNCHANGED <<count, sourceLive, copied, refs, source, copy>>
 

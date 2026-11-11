@@ -68,8 +68,8 @@ impl StreamRecv {
 #[allow(unreachable_pub)] // fuzzing only
 pub struct StreamsState {
     pub(super) side: Side,
-    pub(crate) reassembly_budget: Option<fictionet_buf::Budget>,
-    pub(crate) send_buffer_budget: Option<fictionet_buf::Budget>,
+    /// Pays for the streams' reassembly and send descriptors and copies
+    pub(super) budget: fictionet_buf::Budget,
     // Set of streams that are currently open, or could be immediately opened by the peer
     pub(super) send: FxHashMap<StreamId, Option<Box<Send>>>,
     pub(super) recv: FxHashMap<StreamId, Option<StreamRecv>>,
@@ -154,11 +154,11 @@ impl StreamsState {
         send_window: u64,
         receive_window: VarInt,
         stream_receive_window: VarInt,
+        budget: &fictionet_buf::Budget,
     ) -> Self {
         let mut this = Self {
             side,
-            reassembly_budget: None,
-            send_buffer_budget: None,
+            budget: budget.clone(),
             send: FxHashMap::default(),
             recv: FxHashMap::default(),
             free_recv: Vec::new(),
@@ -274,7 +274,7 @@ impl StreamsState {
         let rs = match self
             .recv
             .get_mut(&id)
-            .map(get_or_insert_recv(self.stream_receive_window))
+            .map(get_or_insert_recv(self.stream_receive_window, &self.budget))
         {
             Some(rs) => rs,
             None => {
@@ -288,7 +288,6 @@ impl StreamsState {
             return Ok(ShouldTransmit(false));
         }
 
-        rs.assembler.set_budget(self.reassembly_budget.as_ref());
         let (new_bytes, closed) =
             rs.ingest(frame, payload_len, self.data_recvd, self.local_max_data)?;
         self.data_recvd = self.data_recvd.saturating_add(new_bytes);
@@ -328,7 +327,7 @@ impl StreamsState {
         let rs = match self
             .recv
             .get_mut(&id)
-            .map(get_or_insert_recv(self.stream_receive_window))
+            .map(get_or_insert_recv(self.stream_receive_window, &self.budget))
         {
             Some(stream) => stream,
             None => {
@@ -378,7 +377,7 @@ impl StreamsState {
         let stream = match self
             .send
             .get_mut(&id)
-            .map(get_or_insert_send(max_send_data))
+            .map(get_or_insert_send(max_send_data, &self.budget))
         {
             Some(ss) => ss,
             None => return,
@@ -820,7 +819,7 @@ impl StreamsState {
         if let Some(ss) = self
             .send
             .get_mut(&id)
-            .map(get_or_insert_send(max_send_data))
+            .map(get_or_insert_send(max_send_data, &self.budget))
         {
             if ss.increase_max_data(offset) {
                 if write_limit > 0 {
@@ -1039,20 +1038,22 @@ impl StreamsState {
 #[inline]
 pub(super) fn get_or_insert_send(
     max_data: VarInt,
-) -> impl Fn(&mut Option<Box<Send>>) -> &mut Box<Send> {
-    move |opt| opt.get_or_insert_with(|| Send::new(max_data))
+    budget: &fictionet_buf::Budget,
+) -> impl Fn(&mut Option<Box<Send>>) -> &mut Box<Send> + '_ {
+    move |opt| opt.get_or_insert_with(|| Send::new(max_data, budget))
 }
 
 #[inline]
 pub(super) fn get_or_insert_recv(
     initial_max_data: u64,
-) -> impl FnMut(&mut Option<StreamRecv>) -> &mut Recv {
+    budget: &fictionet_buf::Budget,
+) -> impl FnMut(&mut Option<StreamRecv>) -> &mut Recv + '_ {
     move |opt| {
         *opt = opt.take().map(|s| match s {
             StreamRecv::Free(recv) => StreamRecv::Open(recv),
             s => s,
         });
-        opt.get_or_insert_with(|| StreamRecv::Open(Recv::new(initial_max_data)))
+        opt.get_or_insert_with(|| StreamRecv::Open(Recv::new(initial_max_data, budget)))
             .as_open_recv_mut()
             .unwrap()
     }
@@ -1075,6 +1076,7 @@ mod tests {
             1024 * 1024,
             (1024 * 1024u32).into(),
             (1024 * 1024u32).into(),
+            &fictionet_buf::Budget::unlimited(),
         )
     }
 
@@ -1221,6 +1223,7 @@ mod tests {
             1024 * 1024,
             (1024 * 1024u32).into(),
             (1024 * 1024u32).into(),
+            &fictionet_buf::Budget::unlimited(),
         );
         let id = StreamId::new(Side::Server, Dir::Uni, 0);
         let initial_max = client.local_max_data;

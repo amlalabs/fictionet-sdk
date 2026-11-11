@@ -1,6 +1,7 @@
 use std::collections::hash_map::Entry;
 use std::mem;
 
+use fictionet_buf::Budget;
 use thiserror::Error;
 use tracing::debug;
 
@@ -10,7 +11,7 @@ use crate::connection::assembler::{Assembler, Chunk, IllegalOrderedRead};
 use crate::connection::streams::state::StreamRecv;
 use crate::{frame, TransportError, VarInt};
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(super) struct Recv {
     // NB: when adding or removing fields, remember to update `reinit`.
     state: RecvState,
@@ -21,10 +22,10 @@ pub(super) struct Recv {
 }
 
 impl Recv {
-    pub(super) fn new(initial_max_data: u64) -> Box<Self> {
+    pub(super) fn new(initial_max_data: u64, budget: &Budget) -> Box<Self> {
         Box::new(Self {
             state: RecvState::default(),
-            assembler: Assembler::new(),
+            assembler: Assembler::new(budget),
             sent_max_stream_data: initial_max_data,
             end: 0,
             stopped: false,
@@ -277,11 +278,14 @@ impl<'a> Chunks<'a> {
             Entry::Vacant(_) => return Err(ReadableError::ClosedStream),
         };
 
-        let mut recv =
-            match get_or_insert_recv(streams.stream_receive_window)(entry.get_mut()).stopped {
-                true => return Err(ReadableError::ClosedStream),
-                false => entry.remove().unwrap().into_inner(), // this can't fail due to the previous get_or_insert_with
-            };
+        let mut recv = match get_or_insert_recv(streams.stream_receive_window, &streams.budget)(
+            entry.get_mut(),
+        )
+        .stopped
+        {
+            true => return Err(ReadableError::ClosedStream),
+            false => entry.remove().unwrap().into_inner(), // this can't fail due to the previous get_or_insert_with
+        };
 
         recv.assembler.ensure_ordering(ordered)?;
         Ok(Self {
@@ -465,7 +469,7 @@ mod tests {
     #[test]
     fn a_fin_cannot_end_before_previously_received_data() {
         for stopped in [false, true] {
-            let mut recv = Recv::new(1024);
+            let mut recv = Recv::new(1024, &Budget::unlimited());
             let id = StreamId::new(Side::Client, Dir::Uni, 0);
             recv.ingest(
                 frame::Stream {
@@ -521,7 +525,7 @@ mod tests {
         const INITIAL_BYTES: u64 = 3;
         const INITIAL_OFFSET: u64 = 3;
         const RECV_WINDOW: u64 = 8;
-        let mut s = Recv::new(RECV_WINDOW);
+        let mut s = Recv::new(RECV_WINDOW, &Budget::unlimited());
         let mut data_recvd = 0;
         // Receive bytes 3..6
         let (new_bytes, is_closed) = s

@@ -34,14 +34,14 @@ pub(crate) struct Closest {
 
 impl Closest {
     /// No step yet: nothing of one byte.
-    pub(crate) const NONE: Closest = Closest {
+    pub(crate) const NONE: Self = Self {
         used: 0,
         allowed: 1,
     };
 
     /// Whichever of `self` and `other` used the larger share of what it
     /// was allowed.
-    pub(crate) fn nearer(self, other: Closest) -> Closest {
+    pub(crate) fn nearer(self, other: Self) -> Self {
         let ours = self.used as u128 * other.allowed as u128;
         let theirs = other.used as u128 * self.allowed as u128;
         if theirs > ours {
@@ -51,10 +51,10 @@ impl Closest {
     }
 
     /// `"<used> of <allowed>"` at the start of `text`, and what follows.
-    fn read(text: &str) -> Option<(Closest, &str)> {
+    fn read(text: &str) -> Option<(Self, &str)> {
         let (used, rest) = number(text)?;
         let (allowed, rest) = number(rest.strip_prefix(OF)?)?;
-        Some((Closest { used, allowed }, rest))
+        Some((Self { used, allowed }, rest))
     }
 }
 
