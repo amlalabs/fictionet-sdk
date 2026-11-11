@@ -135,6 +135,7 @@ impl MemoryNet {
             sandbox: None,
         };
         let query = ClientQuery {
+            budget: None,
             client,
             bytes: transmit.bytes.clone(),
         };

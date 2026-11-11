@@ -714,7 +714,12 @@ impl<E: Engine + Send + 'static> Driver<E> {
                 Err(error) => return self.kick.push(Kick::Fail(error)),
             }
         }
-        let query = fictionet::stdlib::services::dns::ClientQuery { client, bytes };
+        let budget = self.machine.budget_of(client.peer.ip());
+        let query = fictionet::stdlib::services::dns::ClientQuery {
+            client,
+            bytes,
+            budget,
+        };
         self.handle(&mut state, index, Input::Query(query));
         self.settle(&mut state);
     }

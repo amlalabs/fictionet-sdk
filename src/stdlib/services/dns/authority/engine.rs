@@ -90,7 +90,11 @@ impl<A: Authority> AuthorityEngine<A> {
     }
 
     fn query(&mut self, query: ClientQuery) {
-        let ClientQuery { client, bytes } = query;
+        let ClientQuery {
+            client,
+            bytes,
+            budget: _,
+        } = query;
         let req = match Request::parse(&bytes, client.transport) {
             Parsed::Silent => return,
             Parsed::Reject(reject) => {

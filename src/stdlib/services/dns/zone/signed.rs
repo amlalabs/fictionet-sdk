@@ -1052,6 +1052,31 @@ pub(super) mod tests {
         assert_eq!(param.flags(), 0);
     }
 
+    #[test]
+    fn signature_memos_have_a_population_limit() {
+        let key = Arc::new(Remembered {
+            key: keys(10).keys[1].clone(),
+            signatures: Mutex::new(BTreeMap::new()),
+        });
+        let keys = KeySet {
+            keys: vec![key.clone()],
+        };
+        let signed = Signed::new(parent(), keys.clone(), window(), Denial::Nsec);
+        let validator = Validator::new(&signed, "example.", &keys);
+        for i in 0..20 {
+            let qname = format!("missing{i}.example.");
+            let reply = ask(&signed, &qname, RecordType::A);
+            assert_eq!(
+                validator.denial(&qname, RecordType::A, &reply),
+                Validation::Secure
+            );
+            assert!(
+                key.signatures.lock().len() <= 4,
+                "too many signatures were retained"
+            );
+        }
+    }
+
     /// A key that counts its signatures.
     struct Counting {
         key: Arc<dyn Sign>,

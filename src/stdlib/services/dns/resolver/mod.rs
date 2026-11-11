@@ -355,7 +355,11 @@ impl<V: Verify> Resolver<V> {
     }
 
     fn query(&mut self, query: ClientQuery, entropy: &dyn Entropy) {
-        let ClientQuery { client, bytes } = query;
+        let ClientQuery {
+            client,
+            bytes,
+            budget: _,
+        } = query;
         let request = match Request::parse(&bytes, client.transport) {
             Parsed::Silent => return,
             Parsed::Reject(reject) => {

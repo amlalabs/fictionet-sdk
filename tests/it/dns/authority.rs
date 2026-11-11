@@ -138,6 +138,7 @@ fn run(engine: &mut impl Engine, input: Input, now: Instant) -> Vec<Action> {
 
 fn ask_with(engine: &mut impl Engine, message: &Message, transport: Transport) -> Vec<Action> {
     let input = Input::Query(ClientQuery {
+        budget: None,
         client: client(transport),
         bytes: message.to_vec().unwrap(),
     });
@@ -1828,6 +1829,7 @@ fn the_measured_servers_answer_chaos_txt_as_measured() {
 fn malformed_queries_get_the_parse_outcome() {
     let mut engine = AuthorityEngine::new(zones(vec![example()]), ServerConfig::generic(), local());
     let short = Input::Query(ClientQuery {
+        budget: None,
         client: client(Transport::Udp),
         bytes: vec![0; 5],
     });
@@ -2018,6 +2020,7 @@ fn requests_needing_the_same_fact_share_one_lookup() {
     let second = run(
         &mut engine,
         Input::Query(ClientQuery {
+            budget: None,
             client: other.clone(),
             bytes: message.to_vec().unwrap(),
         }),
@@ -2055,6 +2058,7 @@ fn gone_drops_only_that_clients_waits() {
     run(
         &mut engine,
         Input::Query(ClientQuery {
+            budget: None,
             client: other.clone(),
             bytes: message.to_vec().unwrap(),
         }),
@@ -2684,4 +2688,80 @@ fn an_authority_that_needs_a_lookup_it_made_stays_silent() {
         assert!(lookups(&actions).is_empty(), "{ends}");
         assert_eq!(engine.next_deadline(), None, "{ends}");
     }
+}
+
+#[test]
+fn pending_authority_clients_are_limited() {
+    let mut engine = lookup_engine();
+    let message = query("www.example.test.", RecordType::A, |_| {});
+    let mut lookup = None;
+    for port in 1..=1001 {
+        let mut client = client(Transport::Udp);
+        client.peer.set_port(port);
+        let actions = run(
+            &mut engine,
+            Input::Query(ClientQuery {
+                budget: None,
+                client,
+                bytes: message.to_vec().unwrap(),
+            }),
+            Instant::ZERO,
+        );
+        lookup = lookup.or_else(|| lookups(&actions).into_iter().next());
+    }
+    let (token, lookup) = lookup.unwrap();
+    let response = real_response(&lookup, |m| {
+        m.add_answer(Record::from_rdata(
+            name("www.example.test."),
+            60,
+            a("192.0.2.10"),
+        ));
+    });
+    let actions = run(&mut engine, looked(token, response), Instant::ZERO);
+    assert!(
+        answers(&actions).len() <= 1000,
+        "too many pending clients were retained"
+    );
+}
+
+#[test]
+fn generic_qclass_any_is_refused() {
+    let mut engine = AuthorityEngine::new(zones(vec![example()]), ServerConfig::generic(), local());
+    let message = query("www.example.test.", RecordType::A, |m| {
+        m.queries[0].set_query_class(DNSClass::ANY);
+    });
+    assert_eq!(
+        the_answer(&ask_with(&mut engine, &message, Transport::Udp))
+            .metadata
+            .response_code,
+        ResponseCode::Refused
+    );
+}
+
+#[test]
+fn pending_authority_clients_hold_their_budget_until_gone() {
+    let budget = fictionet::stdlib::layer::Budget::new(1 << 20);
+    let mut engine = lookup_engine();
+    let message = query("www.example.test.", RecordType::A, |_| {});
+    for port in 1..=3 {
+        let mut client = client(Transport::Udp);
+        client.peer.set_port(port);
+        run(
+            &mut engine,
+            Input::Query(ClientQuery {
+                client,
+                bytes: message.to_vec().unwrap(),
+                budget: Some(budget.clone()),
+            }),
+            Instant::ZERO,
+        );
+    }
+    assert!(budget.used() > 0, "pending clients must hold a charge");
+    for port in 1..=3 {
+        let mut client = client(Transport::Udp);
+        client.peer.set_port(port);
+        run(&mut engine, Input::Gone(client), Instant::ZERO);
+    }
+    assert_eq!(budget.used(), 0);
+    assert!(engine.next_deadline().is_none());
 }

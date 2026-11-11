@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use std::net::SocketAddr;
 
 use fictionet::Entropy;
+use fictionet::stdlib::layer::Budget;
 use fictionet::stdlib::network::Transport;
 use fictionet::stdlib::protocols::dns::op::{Message, MessageType, Query};
 use fictionet::stdlib::protocols::dns::read_message;
@@ -116,8 +117,10 @@ pub struct Client {
 }
 
 /// One query from a client, as it arrived.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct ClientQuery {
+    /// The asking sandbox's service budget, or none for a trusted peer.
+    pub budget: Option<Budget>,
     /// Who asked.
     pub client: Client,
     /// The query's octets.
@@ -146,7 +149,7 @@ pub enum ExchangeFailure {
 }
 
 /// What a driver hands an engine.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub enum Input {
     /// A query from a client.
     Query(ClientQuery),

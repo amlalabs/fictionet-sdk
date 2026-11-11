@@ -464,6 +464,7 @@ pub(super) fn query(
     message.set_edns(edns);
     change(&mut message);
     ClientQuery {
+        budget: None,
         client,
         bytes: message.to_vec().unwrap(),
     }
@@ -6779,4 +6780,51 @@ fn cached_aliases_do_not_answer_ds() {
     assert_eq!(got.metadata.response_code, want.metadata.response_code);
     assert_eq!(rows(&got.answers), rows(&want.answers));
     assert_eq!(got.metadata.authentic_data, want.metadata.authentic_data);
+}
+
+#[test]
+fn pending_resolver_clients_are_limited() {
+    let mut resolver = resolver(config(None));
+    for port in 1..=1001 {
+        resolver.handle(
+            Input::Query(query(
+                client(port),
+                "www.example.com.",
+                RecordType::A,
+                |_| {},
+            )),
+            at(0),
+            &entropy(),
+        );
+        while resolver.poll().is_some() {}
+    }
+    let mut answered = 0;
+    while let Some(deadline) = resolver.next_deadline() {
+        resolver.handle(Input::Tick, deadline, &entropy());
+        while let Some(action) = resolver.poll() {
+            if matches!(action, Action::Answer(_)) {
+                answered += 1;
+            }
+        }
+    }
+    assert!(answered <= 1000, "too many pending clients were retained");
+}
+
+#[test]
+fn pending_resolver_clients_hold_their_budget_until_gone() {
+    let budget = fictionet::stdlib::layer::Budget::new(1 << 20);
+    let mut resolver = resolver(config(None));
+    for port in 1..=3 {
+        let mut query = query(client(port), "www.example.com.", RecordType::A, |_| {});
+        query.budget = Some(budget.clone());
+        resolver.handle(Input::Query(query), at(0), &entropy());
+        while resolver.poll().is_some() {}
+    }
+    assert!(budget.used() > 0, "pending clients must hold a charge");
+    for port in 1..=3 {
+        resolver.handle(Input::Gone(client(port)), at(0), &entropy());
+        while resolver.poll().is_some() {}
+    }
+    assert_eq!(budget.used(), 0);
+    assert!(resolver.next_deadline().is_none());
 }

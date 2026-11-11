@@ -2948,6 +2948,7 @@ fn query_for(qname: Name, qtype: RecordType) -> ClientQuery {
     message.metadata.recursion_desired = true;
     message.add_query(Query::query(qname, qtype));
     ClientQuery {
+        budget: None,
         client: client(),
         bytes: message.to_vec().unwrap(),
     }

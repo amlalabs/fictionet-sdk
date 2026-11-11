@@ -308,3 +308,37 @@ impl View for Snapshot {
         Fact::Present(Vec::new())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::signed::tests::{a, ask, builder, name, rrset};
+    use super::*;
+
+    #[test]
+    fn present_names_have_a_population_limit() {
+        let base = builder("example.").build().unwrap();
+        let view = base.view(&Query::query(name("example."), RecordType::SOA));
+        let soa = match &view.soa().records_without_rrsigs().next().unwrap().data {
+            RData::SOA(soa) => soa.clone(),
+            _ => unreachable!(),
+        };
+        let zone = Lazy::new(
+            name("example."),
+            soa,
+            rrset(
+                "example.",
+                vec![super::super::signed::tests::ns("ns.example.")],
+            ),
+            300,
+            |owner: &LowerName| Fact::Present(vec![rrset(&owner.to_string(), vec![a(42)])]),
+        );
+        for i in 0..20 {
+            let reply = ask(&zone, &format!("host{i}.example."), RecordType::A);
+            assert!(reply.answers.iter().any(|record| record.data == a(42)));
+            assert!(
+                zone.held.lock().nodes.len() <= 5,
+                "too many names were retained"
+            );
+        }
+    }
+}
