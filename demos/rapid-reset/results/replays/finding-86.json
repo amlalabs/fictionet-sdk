@@ -1,23 +1,19 @@
 {
-  "lasso": "HEADERS+ES+EH (PRIORITY(Current) PRIORITY(NextIdle))*",
+  "lasso": "HEADERS+EH (SETTINGS PRIORITY(Current))*",
   "spec": {
     "lead": [
       {
         "Headers": {
-          "end_stream": true,
+          "end_stream": false,
           "end_headers": true
         }
       }
     ],
     "body": [
+      "Settings",
       {
         "Priority": {
           "target": "Current"
-        }
-      },
-      {
-        "Priority": {
-          "target": "NextIdle"
         }
       }
     ]

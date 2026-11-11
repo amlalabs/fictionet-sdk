@@ -1,5 +1,5 @@
 {
-  "lasso": "HEADERS+EH (WINDOW_UPDATE(Current))*",
+  "lasso": "HEADERS+EH (PRIORITY(NextIdle) DATA[0])*",
   "spec": {
     "lead": [
       {
@@ -11,8 +11,14 @@
     ],
     "body": [
       {
-        "WindowUpdate": {
-          "target": "Current"
+        "Priority": {
+          "target": "NextIdle"
+        }
+      },
+      {
+        "Data": {
+          "len": 0,
+          "end_stream": false
         }
       }
     ]
@@ -26,8 +32,6 @@
   ],
   "found_on": [
     "go-xnet-v0.16.0",
-    "go-xnet-v0.22.0",
-    "go-xnet-v0.23.0",
-    "go-xnet-v0.62.0"
+    "go-xnet-v0.22.0"
   ]
 }

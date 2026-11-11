@@ -1,25 +1,23 @@
 {
-  "lasso": "HEADERS+ES (CONTINUATION(empty) CONTINUATION(field))*",
+  "lasso": "HEADERS+EH (PRIORITY(NextIdle) PRIORITY(Current))*",
   "spec": {
     "lead": [
       {
         "Headers": {
-          "end_stream": true,
-          "end_headers": false
+          "end_stream": false,
+          "end_headers": true
         }
       }
     ],
     "body": [
       {
-        "Continuation": {
-          "end_headers": false,
-          "field": false
+        "Priority": {
+          "target": "NextIdle"
         }
       },
       {
-        "Continuation": {
-          "end_headers": false,
-          "field": true
+        "Priority": {
+          "target": "Current"
         }
       }
     ]
@@ -33,6 +31,8 @@
   ],
   "found_on": [
     "go-xnet-v0.16.0",
-    "go-xnet-v0.22.0"
+    "go-xnet-v0.22.0",
+    "go-xnet-v0.23.0",
+    "go-xnet-v0.62.0"
   ]
 }

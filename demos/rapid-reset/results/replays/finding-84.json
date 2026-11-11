@@ -1,19 +1,24 @@
 {
-  "lasso": "HEADERS+ES+EH (PING PRIORITY(Current))*",
+  "lasso": "HEADERS+EH (RST_STREAM(8) HEADERS+ES+EH)*",
   "spec": {
     "lead": [
       {
         "Headers": {
-          "end_stream": true,
+          "end_stream": false,
           "end_headers": true
         }
       }
     ],
     "body": [
-      "Ping",
       {
-        "Priority": {
-          "target": "Current"
+        "Reset": {
+          "code": 8
+        }
+      },
+      {
+        "Headers": {
+          "end_stream": true,
+          "end_headers": true
         }
       }
     ]
@@ -26,8 +31,6 @@
     4194304
   ],
   "found_on": [
-    "go-xnet-v0.22.0",
-    "go-xnet-v0.23.0",
-    "go-xnet-v0.62.0"
+    "go-xnet-v0.16.0"
   ]
 }

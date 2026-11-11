@@ -1,5 +1,5 @@
 {
-  "lasso": "HEADERS+EH (RST_STREAM(0) HEADERS+ES+EH)*",
+  "lasso": "HEADERS+EH (DATA[1024] DATA[0])*",
   "spec": {
     "lead": [
       {
@@ -11,14 +11,15 @@
     ],
     "body": [
       {
-        "Reset": {
-          "code": 0
+        "Data": {
+          "len": 1024,
+          "end_stream": false
         }
       },
       {
-        "Headers": {
-          "end_stream": true,
-          "end_headers": true
+        "Data": {
+          "len": 0,
+          "end_stream": false
         }
       }
     ]
@@ -31,6 +32,6 @@
     4194304
   ],
   "found_on": [
-    "go-xnet-v0.16.0"
+    "go-xnet-v0.23.0"
   ]
 }

@@ -1,17 +1,17 @@
 {
-  "lasso": "(HEADERS+ES+EH PRIORITY(NextIdle))*",
+  "lasso": "(HEADERS+EH PRIORITY(Current))*",
   "spec": {
     "lead": [],
     "body": [
       {
         "Headers": {
-          "end_stream": true,
+          "end_stream": false,
           "end_headers": true
         }
       },
       {
         "Priority": {
-          "target": "NextIdle"
+          "target": "Current"
         }
       }
     ]
@@ -24,8 +24,8 @@
     4194304
   ],
   "found_on": [
-    "go-xnet-v0.16.0",
-    "go-xnet-v0.23.0",
-    "go-xnet-v0.62.0"
+    "h2-v0.4.10",
+    "h2-v0.4.11",
+    "h2-v0.4.20"
   ]
 }
