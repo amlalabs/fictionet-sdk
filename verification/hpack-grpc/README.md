@@ -442,7 +442,7 @@ header block past the block limit ends the connection with
 and one without room to keep its CONTINUATION fragments waits for memory
 like the trailers (`HeaderBlocks::join`), the table untouched. Fragments
 are kept in segments that never move and decoded across them where they
-lie (`hpack::Block`), never joined; `tests/hpack_vectors.rs` decodes every
+lie (`codec::Pieces`), never joined; `tests/hpack_vectors.rs` decodes every
 block of the `blocks` sessions both whole and cut into pieces of one to
 seven bytes, and holds the two to the same result.
 

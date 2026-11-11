@@ -17,6 +17,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::ops::{Deref, DerefMut, RangeBounds, RangeInclusive};
 
 use super::{Budget, Charge, Chunk, WriteFailure};
+use fictionet::stdlib::codec::{Assembly, Pieces};
 
 /// Bytes whose allocation is paid for: its capacity is its charge.
 ///
@@ -773,37 +774,39 @@ impl<T> std::fmt::Debug for ChargedVec<T> {
     }
 }
 
-/// Bytes kept in segments that never move: growing charges and allocates
-/// one more segment, and copies nothing already held, so what is held is
-/// at most its bytes and the room left in the last segment, never an old
-/// allocation beside a new one. A unit whose length is known takes one
-/// segment of exactly that length ([`with_capacity`](Self::with_capacity)).
+/// Bytes kept in segments, at most [`most`](Self::most) of them, that
+/// never move: growing charges and allocates one more segment and copies
+/// no byte already held, so what the bytes take is at most themselves and
+/// the room left in the last segment. The segments' places are a
+/// [`ChargedVec`], which reallocates as it grows, paying for its old places
+/// beside the new while they move, as every charged vector does.
 ///
-/// The segments are vectors whose capacity one charge pays for, and their
-/// places in a [`ChargedVec`]. A reader that takes the bytes in pieces
-/// reads them where they lie ([`pieces`](Self::pieces)); the segments
-/// become chunks, each with its share of the charge, when they are handed
-/// on ([`into_chunks`](Self::into_chunks)).
+/// A unit whose length is known takes one first segment of it with its
+/// first bytes ([`first`](Self::first)); a unit read again and again
+/// keeps a first segment between units ([`keep`](Self::keep)). The bytes
+/// are read where they lie ([`pieces`](Self::pieces)), and become chunks,
+/// each segment with its share of the charge, when they are handed on
+/// ([`into_chunks`](Self::into_chunks)).
 pub struct ChargedSegments {
     segments: ChargedVec<Vec<u8>>,
     /// Pays for every segment's capacity.
     charge: Charge,
     len: usize,
+    most: usize,
+    /// The first segment [`clear`](Self::clear) keeps.
+    floor: usize,
+    /// The first segment the first bytes make ([`first`](Self::first)).
+    first: usize,
 }
 
 impl ChargedSegments {
     /// A new segment holds the rest of the piece that needs it, or this
-    /// share of what is held if that is more, within
-    /// [`LEAST_SEGMENT`](Self::LEAST_SEGMENT) and
-    /// [`MOST_SEGMENT`](Self::MOST_SEGMENT): so the room left in the last
+    /// share of what is held if that is more, and at least
+    /// [`LEAST_SEGMENT`](Self::LEAST_SEGMENT): so the room left in the last
     /// segment is under an eighth of what is held, or the least segment,
-    /// and under the most segment, while the segments a unit takes grow
-    /// in number as the logarithm of its bytes, then linearly past the
-    /// most segment.
+    /// and the segments a unit takes grow in number as the logarithm of
+    /// its bytes.
     pub const SHARE: usize = 8;
-    /// The most a segment grows to beyond the piece that needs it: one
-    /// HTTP/2 frame.
-    pub const MOST_SEGMENT: usize = 16 << 10;
     /// The least segment, unless the limit needs less, even when the
     /// budget has no room for the one wanted: so a unit takes at most one
     /// segment for each of these bytes, and one more.
@@ -811,101 +814,125 @@ impl ChargedSegments {
     /// What a segment's place costs.
     pub const PLACE: usize = size_of::<Vec<u8>>();
 
-    /// No segments and no places, which costs nothing, counted against
-    /// `budget` as they are added.
-    pub fn new(budget: &Budget) -> ChargedSegments {
+    /// No segments and no places, which costs nothing, for at most `most`
+    /// bytes, counted against `budget` as they are added.
+    pub fn new(budget: &Budget, most: usize) -> ChargedSegments {
         ChargedSegments {
             segments: ChargedVec::new(budget, usize::MAX),
             charge: Charge::nothing(budget),
             len: 0,
+            most,
+            floor: 0,
+            first: 0,
         }
     }
 
-    /// One segment of exactly `capacity` bytes and its place, charged
-    /// before they are allocated: for a unit whose length is known, which
-    /// then never grows. `None`, with nothing allocated, if the budget has
-    /// no room.
-    pub fn with_capacity(budget: &Budget, capacity: usize) -> Option<ChargedSegments> {
-        let mut segments = ChargedSegments {
-            segments: ChargedVec::with_places(budget, 1, usize::MAX)?,
-            charge: Charge::nothing(budget),
-            len: 0,
-        };
-        segments.add(capacity..=capacity).then_some(segments)
+    /// Makes the first segment, with the first bytes, of exactly
+    /// `capacity` bytes, or of the first bytes if they are more, and never
+    /// past [`most`](Self::most): for a unit whose length is known, so
+    /// that its bytes come in one segment as far as that capacity. The
+    /// budget gives that segment whole or not at all.
+    pub fn first(mut self, capacity: usize) -> ChargedSegments {
+        self.first = capacity;
+        self
     }
 
     /// The most [`charged`](Self::charged) reaches while at most `most`
-    /// bytes are held, with every growth asking for at most `most`: the
-    /// segments' capacity, at most `most`, and the places of as many
-    /// segments as that can take, doubled as the places grow. Every
-    /// segment but the first and the one that reaches `most` is at least
-    /// [`LEAST_SEGMENT`](Self::LEAST_SEGMENT).
+    /// bytes are held: the segments' capacity, at most `most`, and the
+    /// places of as many segments as that can take, doubled as the places
+    /// grow. Every segment but the first and the one that reaches `most`
+    /// is at least [`LEAST_SEGMENT`](Self::LEAST_SEGMENT).
     pub fn most_charged(most: usize) -> usize {
         let segments = most.div_ceil(Self::LEAST_SEGMENT) + 2;
         most.saturating_add(segments.saturating_mul(2 * Self::PLACE))
     }
 
     /// Adds a segment of as much of `capacity` as the budget has room
-    /// for, and its place, each charged before it is allocated. `false`,
-    /// with nothing charged or allocated, if not even its start fits.
+    /// for, and its place, each charged before it is allocated: the
+    /// segment's start, then its place, then the rest of it as far as
+    /// there is room, so a segment that fits with its place is never
+    /// refused for the room the rest of it would have taken. `false`,
+    /// changing nothing, if not even its start and its place fit.
     fn add(&mut self, capacity: RangeInclusive<usize>) -> bool {
+        let (least, most) = (*capacity.start(), *capacity.end());
         let budget = self.charge.budget().clone();
-        let Some(room) = budget.charge_within(capacity) else {
+        let Some(mut room) = budget.charge(least) else {
             return false;
         };
         if !self.segments.reserve(1) {
             return false;
         }
+        let more = budget
+            .charge_within(0..=most - least)
+            .expect("nothing more always fits");
+        room.absorb(more).expect("one budget");
         let pushed = self.segments.push(Vec::with_capacity(room.bytes()));
         debug_assert!(pushed.is_ok(), "the place was reserved");
-        self.charge
-            .absorb(room)
-            .expect("a segment is charged to the segments' budget");
+        self.charge.absorb(room).expect("one budget");
         true
     }
 
-    /// Room for `floor` bytes kept from now on: a first segment of exactly
-    /// that, and its place, made now if there is none, and kept by
-    /// [`clear_to`](Self::clear_to). `false`, changing nothing, if the
-    /// budget has no room for them.
+    /// Room for `floor` bytes, at most [`most`](Self::most), kept from now
+    /// on: a first segment of exactly that, with one place, made now if
+    /// there is none, and kept by [`clear`](Self::clear). `false` if the
+    /// budget has no room for them, with no storage kept, or if a smaller
+    /// first segment is held, changing nothing.
     #[must_use = "a refused floor keeps no storage"]
     pub fn keep(&mut self, floor: usize) -> bool {
-        if floor == 0 || self.segments.first().is_some_and(|s| s.capacity() >= floor) {
-            return true;
+        let floor = floor.min(self.most);
+        match self.segments.first() {
+            Some(first) if first.capacity() < floor => return false,
+            None if floor > 0 => {
+                // A floor needs one place, not the places a growth makes.
+                if self.segments.places() == 0
+                    && let Some(place) =
+                        ChargedVec::with_places(self.charge.budget(), 1, usize::MAX)
+                {
+                    self.segments = place;
+                }
+                if !self.add(floor..=floor) {
+                    self.segments.shrink_to(0);
+                    self.floor = 0;
+                    return false;
+                }
+            }
+            _ => {}
         }
-        if !self.segments.is_empty() {
-            return false;
-        }
-        if self.segments.places() == 0 {
-            let budget = self.charge.budget().clone();
-            let Some(places) = ChargedVec::with_places(&budget, 1, usize::MAX) else {
-                return false;
-            };
-            self.segments = places;
-        }
-        self.add(floor..=floor)
+        self.floor = floor;
+        true
     }
 
-    /// Appends `bytes`, which with what is held come to at most `most`.
-    /// What fits goes in the room left in the last segment, and the rest
-    /// in one new segment, charged before it is allocated: the rest, or a
-    /// [`SHARE`](Self::SHARE) of what is held if that is more, never past
-    /// `most`, and as small as the budget needs down to the rest or the
-    /// least segment. Nothing held moves. `false`, writing nothing and
-    /// changing nothing, if the bytes would pass `most` or the budget has
-    /// no room.
+    /// Appends `bytes`. What fits goes in the room left in the last
+    /// segment, and the rest in one new segment, charged before it is
+    /// allocated: the rest, or a [`SHARE`](Self::SHARE) of what is held if
+    /// that is more, never past [`most`](Self::most), and as small as the
+    /// budget needs down to the rest or the least segment; the first
+    /// segment of a unit given one is that ([`first`](Self::first)). The
+    /// new segment's start and its place are charged before the rest of
+    /// it, so a segment that fits with its place is never refused. Nothing
+    /// held moves. `false`, writing nothing and changing nothing, if the
+    /// bytes would pass `most` or the budget has no room.
     #[must_use = "refused bytes are not held"]
-    pub fn extend(&mut self, bytes: &[u8], most: usize) -> bool {
-        if self.len.checked_add(bytes.len()).is_none_or(|n| n > most) {
+    pub fn append(&mut self, bytes: &[u8]) -> bool {
+        if self
+            .len
+            .checked_add(bytes.len())
+            .is_none_or(|n| n > self.most)
+        {
             return false;
         }
         let room = self.segments.last().map_or(0, |s| s.capacity() - s.len());
         let (here, rest) = bytes.split_at(bytes.len().min(room));
         if !rest.is_empty() {
-            let reach = self.len + room;
-            let share = (self.len / Self::SHARE).clamp(Self::LEAST_SEGMENT, Self::MOST_SEGMENT);
-            let want = rest.len().max(share).min(most - reach);
-            let least = rest.len().max(want.min(Self::LEAST_SEGMENT));
+            let left = self.most - self.len - room;
+            let (least, want) = if self.segments.is_empty() && self.first > 0 {
+                let first = rest.len().max(self.first).min(left);
+                (first, first)
+            } else {
+                let share = (self.len / Self::SHARE).max(Self::LEAST_SEGMENT);
+                let want = rest.len().max(share).min(left);
+                (rest.len().max(want.min(Self::LEAST_SEGMENT)), want)
+            };
             let filled = self.segments.len();
             if !self.add(least..=want) {
                 return false;
@@ -931,6 +958,11 @@ impl ChargedSegments {
         self.len == 0
     }
 
+    /// The most bytes held.
+    pub fn most(&self) -> usize {
+        self.most
+    }
+
     /// The segments' capacity, written or not.
     pub fn capacity(&self) -> usize {
         self.charge.bytes()
@@ -941,16 +973,23 @@ impl ChargedSegments {
         self.charge.bytes() + self.segments.charged()
     }
 
-    /// The segments, in order: the bytes held are theirs, joined.
-    pub fn pieces(&self) -> &[Vec<u8>] {
-        &self.segments
+    /// The bytes held, in order, where they lie.
+    pub fn pieces(&self) -> Pieces<'_> {
+        Pieces::new(&self.segments)
     }
 
-    /// Forgets every byte. A first segment of at most `keep` bytes stays,
-    /// empty, with one place; every other segment goes, with its charge.
-    pub fn clear_to(&mut self, keep: usize) {
+    /// Forgets every byte. The first segment stays, empty, with one place,
+    /// if it is the floor [`keep`](Self::keep) made; every other segment
+    /// goes, with its charge.
+    pub fn clear(&mut self) {
         self.len = 0;
-        let kept = usize::from(self.segments.first().is_some_and(|s| s.capacity() <= keep));
+        let kept = usize::from(
+            self.floor > 0
+                && self
+                    .segments
+                    .first()
+                    .is_some_and(|s| s.capacity() <= self.floor),
+        );
         while self.segments.len() > kept {
             self.segments.pop();
         }
@@ -974,6 +1013,32 @@ impl ChargedSegments {
     }
 }
 
+impl Assembly for ChargedSegments {
+    fn append(&mut self, bytes: &[u8]) -> bool {
+        ChargedSegments::append(self, bytes)
+    }
+    fn pieces(&self) -> Pieces<'_> {
+        ChargedSegments::pieces(self)
+    }
+    fn len(&self) -> usize {
+        self.len
+    }
+    fn clear(&mut self) {
+        ChargedSegments::clear(self);
+    }
+    fn keep(&mut self, floor: usize) -> bool {
+        ChargedSegments::keep(self, floor)
+    }
+    fn most(&self) -> usize {
+        self.most
+    }
+    fn allocated(&self) -> usize {
+        self.charged()
+    }
+    fn most_allocated(&self, held: usize) -> usize {
+        Self::most_charged(held.min(self.most))
+    }
+}
 /// The segments of a [`ChargedSegments`], as chunks, in order. Empty
 /// segments are left out.
 pub struct IntoChunks {
@@ -2496,14 +2561,14 @@ mod tests {
         for limit in [usize::MAX, 600, 5000, 40_000] {
             let budget = Budget::new(limit);
             let most = 64 << 10;
-            let mut segments = ChargedSegments::new(&budget);
+            let mut segments = ChargedSegments::new(&budget, most);
             let mut written = Vec::new();
-            let mut places: Vec<(*const u8, usize)> = Vec::new();
+            let mut at: Vec<*const u8> = Vec::new();
             loop {
                 let n = 1 + rng.random_below(3000) as usize;
                 let piece: Vec<u8> = (0..n).map(|i| (written.len() + i) as u8).collect();
                 let (len, used) = (segments.len(), budget.used());
-                if !segments.extend(&piece, most) {
+                if !segments.append(&piece) {
                     assert_eq!(
                         (segments.len(), budget.used()),
                         (len, used),
@@ -2513,30 +2578,25 @@ mod tests {
                 }
                 written.extend_from_slice(&piece);
                 // What was written before is where it was.
-                for (segment, &(at, capacity)) in segments.pieces().iter().zip(&places) {
-                    assert_eq!((segment.as_ptr(), segment.capacity()), (at, capacity));
-                }
-                places = segments
-                    .pieces()
-                    .iter()
-                    .map(|s| (s.as_ptr(), s.capacity()))
-                    .collect();
-                let joined: Vec<u8> = segments.pieces().concat();
-                assert_eq!(joined, written);
+                let now: Vec<*const u8> = segments.pieces().slices().map(<[u8]>::as_ptr).collect();
+                assert!(now.starts_with(&at), "a segment moved");
+                at = now;
+                assert_eq!(
+                    segments.pieces().bytes().copied().collect::<Vec<u8>>(),
+                    written
+                );
                 assert_eq!(segments.len(), written.len());
                 // The room left is in the last segment alone, under a share
                 // of what is held.
-                let share = (written.len() / ChargedSegments::SHARE).clamp(
-                    ChargedSegments::LEAST_SEGMENT,
-                    ChargedSegments::MOST_SEGMENT,
-                );
+                let share =
+                    (written.len() / ChargedSegments::SHARE).max(ChargedSegments::LEAST_SEGMENT);
                 assert!(
                     segments.capacity() <= written.len() + share,
                     "{} held for {} bytes",
                     segments.capacity(),
                     written.len()
                 );
-                let allocated: usize = segments.pieces().iter().map(Vec::capacity).sum();
+                let allocated: usize = segments.segments.iter().map(Vec::capacity).sum();
                 assert_eq!(segments.capacity(), allocated);
                 assert_eq!(budget.used(), segments.charged());
                 assert!(segments.charged() <= ChargedSegments::most_charged(most));
@@ -2553,32 +2613,79 @@ mod tests {
         }
     }
 
+    /// A segment that fits with its place is taken, however much more of
+    /// it was wanted: its start and its place are charged before the rest
+    /// of it. Before, the segment took all the room it wanted first, and
+    /// its place, needing the room it took, refused the growth.
+    #[test]
+    fn a_segment_that_fits_with_its_place_is_taken() {
+        let budget = Budget::new(1 << 20);
+        let mut segments = ChargedSegments::new(&budget, usize::MAX);
+        while segments.segments.len() < FIRST_PLACES {
+            assert!(segments.append(&[1; 3000]));
+        }
+        assert_eq!(
+            segments.segments.places(),
+            FIRST_PLACES,
+            "every place is filled"
+        );
+        let room = segments.capacity() - segments.len();
+        let wanted = segments.len() / ChargedSegments::SHARE;
+        assert!(wanted > ChargedSegments::LEAST_SEGMENT + 8 * ChargedSegments::PLACE);
+        // Room for the least segment and one more place, the old places
+        // charged too while they move, and not a byte more.
+        let fits = ChargedSegments::LEAST_SEGMENT + (1 + FIRST_PLACES) * ChargedSegments::PLACE;
+        let elsewhere = budget
+            .charge(budget.limit() - budget.used() - fits)
+            .unwrap();
+        assert!(
+            segments.append(&vec![2; room + 1]),
+            "a segment that fits was refused"
+        );
+        // The segment has its start, and what the old places gave back
+        // once they moved.
+        assert!(segments.capacity() - segments.len() >= ChargedSegments::LEAST_SEGMENT - 1);
+        assert_eq!(budget.used(), budget.limit());
+        assert_eq!(budget.used() - elsewhere.bytes(), segments.charged());
+    }
+
     /// A known length takes one segment, and a floor stays between units
-    /// while what grew past it goes.
+    /// while what grew past it goes. A floor the budget has no room for
+    /// keeps nothing, not even its place.
     #[test]
     fn segments_keep_their_floor_and_take_a_known_length_once() {
         let budget = Budget::new(1 << 20);
-        let mut known = ChargedSegments::with_capacity(&budget, 1000).unwrap();
+        let mut known = ChargedSegments::new(&budget, 1000).first(1000);
         for piece in [&[1u8; 300][..], &[2; 700]] {
-            assert!(known.extend(piece, 1000));
+            assert!(known.append(piece));
         }
-        assert_eq!(known.pieces().len(), 1);
-        assert!(!known.extend(&[3], 1000), "past the length it was given");
+        assert_eq!(known.pieces().slices().count(), 1);
+        assert!(!known.append(&[3]), "past the length it was given");
         drop(known);
         assert_eq!(budget.used(), 0);
 
-        let mut kept = ChargedSegments::new(&budget);
+        let mut kept = ChargedSegments::new(&budget, 4096);
         assert!(kept.keep(100));
         let floor = budget.used();
         assert_eq!(kept.charged(), floor);
         for _ in 0..3 {
-            assert!(kept.extend(&[7; 90], 4096));
+            assert!(kept.append(&[7; 90]));
             assert_eq!(budget.used(), floor, "within the floor nothing grows");
-            assert!(kept.extend(&[8; 900], 4096));
-            assert!(kept.pieces().len() > 1);
-            kept.clear_to(100);
+            assert!(kept.append(&[8; 900]));
+            assert!(kept.pieces().slices().count() > 1);
+            kept.clear();
             assert_eq!(budget.used(), floor, "the growth went back");
             assert!(kept.is_empty());
         }
+        drop(kept);
+
+        let tight = Budget::new(ChargedSegments::PLACE + 99);
+        let mut refused = ChargedSegments::new(&tight, 4096);
+        assert!(!refused.keep(100));
+        assert_eq!(
+            (refused.charged(), tight.used()),
+            (0, 0),
+            "a refused floor kept storage"
+        );
     }
 }

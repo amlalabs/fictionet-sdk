@@ -827,11 +827,13 @@ to the connection's budget before it is allocated: a pool slot, a block
 of its own (`Chunk::block`), or the largest block the budget has room for
 (`Budget::charge_within`); the first delivery is taken as it came and
 charged its capacity (`Chunk::repay`). An HTTP/2 header block split
-across frames or pieces is kept in `ChargedSegments`
-(`HeaderBlocks::join`) and decoded across them where they lie
-(`hpack::Block`). `Respond` keeps a body in `ChargedSegments` too
-(`collect_into`): one segment of exactly its `content-length` when that
-is known, taken with its first bytes. A response body goes down in
+across frames or pieces is kept in the storage `HeaderBlocks` is given
+(`codec::Assembly`), on the server `ChargedSegments`
+(`HeaderBlocks::join`), and decoded where its bytes lie
+(`codec::Pieces`). `Respond` keeps a body in `ChargedSegments` too
+(`body_storage`): when its `content-length` is known, one segment of
+that length, or of the exchange's window if that is less, taken with its
+first bytes. A response body goes down in
 chunks its child charged, within the credit the connection gives
 (`SEND_CREDIT`, `more_credit`); received DATA is held within the receive
 window the connection advertised.
@@ -839,16 +841,22 @@ window the connection advertised.
 **The growth rule.** An HTTP/1 head replaces full storage with storage
 twice what it holds, up to the head limit, and when the budget has no
 room for that, with the largest it has room for, if that holds what is
-needed. HTTP/2 storage never moves: a piece fills the room in the last
-segment, and the rest takes one new segment, charged before it is
-allocated, of the rest or an eighth of what is held if that is more,
-between 256 bytes and 16 KiB, never past the limit, and down to the rest
-or 256 bytes when the budget has no room for more. A body of known
-length never grows. A head or header block the budget has no room for
-waits for memory; a body ends with `503`. A handler reads a body in full
-as one chunk, so a body of unknown length kept in more than one segment
-is copied once, when it is handed on, into a chunk of its length charged
-first (`Body::from_segments`), or ends with `503` if there is no room.
+needed. HTTP/2 storage never moves its bytes: a piece fills the room in
+the last segment, and the rest takes one new segment, charged before it
+is allocated, of the rest or an eighth of what is held if that is more,
+at least 256 bytes, never past the limit, and down to the rest or 256
+bytes when the budget has no room for more. The new segment's start is
+charged first, then its place in the list of segments, then the rest of
+it, so a segment that fits with its place is never refused. The list of
+places grows by doubling and moves, its old places charged beside the
+new while they move. A body of known length within the window never
+grows; a longer one grows by segments past the window. A head or header
+block the budget has no room for waits for memory; a body ends with
+`503`. A handler reads a body in full as one chunk, so a body kept in
+more than one segment is copied once, when it is handed on, into a chunk
+of its length charged first (`Body::from_segments`), or ends with `503`
+if there is no room. A body that is not received whole is dropped before
+its answer is made, which may need the room.
 
 ### TLA+
 
@@ -857,24 +865,35 @@ store (`resources/tla/Resources.tla`) in the code's order. Moving
 storage charges the new block, allocates it, copies what is held, frees
 the old block and gives its charge back; segmented storage
 (`Segmented`) charges and allocates one more segment and copies nothing.
+Each segment has a place, of `Place`, in a list of places in a second
+store (`slots`): a full list grows to twice its places, at least
+`FirstPlaces`, or to as many as fit, its old places live and charged
+beside the new while they move, and a cleared unit's list shrinks to the
+floor's one place when the budget has room to move it. A new segment's
+start and its place are charged before the rest of it (`PlaceFirst`).
 A unit of `UnitLimit`, or of a length known from its first piece
-(`Known`), comes in pieces of `PieceSizes`; a body of unknown length in
-more than one segment is copied whole once when it is handed on
-(`JoinWhole`). The rest of the budget (another of the client's
-connections) takes and frees room between units, and within one when
-`BudgetMovesInUnit`. `copied` counts the bytes moves and joins copy into
-fresh storage. Invariants: `AssemblyPaid` (no moment held more than was
-reserved then), `AssemblyWithinLimit`, `AssemblyTracks`, `LinearCopy`
-(`copied <= CopyPer * received`), with `CopyPer` 1 for segments (the one
-join), 2 for doubling the capacity (the capacities moved out of form a
-doubling series under twice the last, which the unit passed) and 3 for
-doubling what is held, as HTTP/1 does (each copy is more than twice the
-one two moves before), and `HeldBound`
-(`Share * peak <= HeldShares * input + Share * HeldFixed`, the most held
-at any moment against the unit's size: its known length, or what
-arrived). For a header block the bound is the block, a share of it and
-the floor; for a body of known length, its length; for a body of
-unknown length, the body twice, for the join, and a share.
+(`Known`), comes in pieces of `PieceSizes`; a body of known length
+reserves with its first piece its length or `Window`, whichever is less,
+and grows by segments past it; a body in more than one segment is copied
+whole once when it is handed on (`JoinWhole`). The rest of the budget
+(another of the client's connections) takes and frees room between
+units, and within one when `BudgetMovesInUnit`. `copied` counts the
+bytes moves and joins copy into fresh storage. A refused segmented
+growth records whether its start and place fitted after all. Invariants:
+`AssemblyPaid` (no moment held more than was reserved then, for the
+bytes or their places), `AssemblyWithinLimit`, `AssemblyTracks`,
+`LinearCopy` (`copied <= CopyPer * received`), with `CopyPer` 1 for
+segments (the one join), 2 for doubling the capacity (the capacities
+moved out of form a doubling series under twice the last, which the
+unit passed) and 3 for doubling what is held, as HTTP/1 does (each copy
+is more than twice the one two moves before), `NoRefusalWithRoom` (no
+growth was refused while its segment's start and its place fitted), and
+`HeldBound` (`Share * peak <= HeldShares * received + Share * HeldFixed`,
+the most bytes held at any moment against what arrived). For a header
+block the bound is the block, a share of it and the floor; for a body,
+the body twice, for the join, and a share, and for a body of known
+length the window as well. The bound is against what arrived, not the
+length a body promised, so it sees a reservation of the whole length.
 
 `tla/SendHold.tla` is two streams' responses and the connection's
 received DATA: the child's chunks queue within its credit, frames go
@@ -892,12 +911,15 @@ what the client may still send at most the window), `QueuesTrack`,
 | --- | --- |
 | `Assembly_head_base` | passes: `RequestStream::push`, `UnitLimit` 12, pieces of 1 to 3, budget 24 |
 | `Assembly_head_long_base` | passes: the same a byte a delivery, `UnitLimit` 24, budget 48 |
-| `Assembly_block_base` | passes: `HeaderBlocks::join` in segments, a floor of 2, `HeldBound` of the block, a share and the floor |
+| `Assembly_block_base` | passes: `HeaderBlocks::join` in segments, a floor of 2, `HeldBound` of the block, a share and the floor, `NoRefusalWithRoom` |
 | `Assembly_block_budgetmoves_base` | passes: the same with the rest of the budget moving before every piece |
-| `Assembly_body_base` | passes: `collect_into` of unknown length, a refusal ending the body, the join when handed on, `HeldBound` of twice the body and a share |
-| `Assembly_body_length_base` | passes: `collect_into` of known length, `HeldBound` of the length |
-| `Assembly_block_moving` | violates `HeldBound`: header blocks in `ChargedBytes`, doubling, each move charged whole (the storage before this round) |
-| `Assembly_body_moving` | violates `HeldBound`: a body of known length doubling in `ChargedBytes`, past its length |
+| `Assembly_body_base` | passes: `Respond::collect` of unknown length, a refusal ending the body, the join when handed on, `HeldBound` of twice the body and a share, `NoRefusalWithRoom` |
+| `Assembly_body_length_base` | passes: `Respond::collect` of known length, a window of 4, `HeldBound` of twice the body, a share and the window, `NoRefusalWithRoom` |
+| `Assembly_body_length_whole` | violates `HeldBound`: a body of known length reserving all of it with its first piece, as `collect_into` did before this round |
+| `Assembly_block_without_placefirst` | violates `NoRefusalWithRoom`: a segment charged as large as it fits before its place, as `ChargedSegments::add` did before |
+| `Assembly_body_without_placefirst` | violates `NoRefusalWithRoom`: the same for a body |
+| `Assembly_block_moving` | violates `HeldBound`: header blocks in `ChargedBytes`, doubling, each move charged whole (the storage before segments) |
+| `Assembly_body_moving` | violates `HeldBound`: a body of known length doubling in `ChargedBytes`, past what arrived |
 | `Assembly_head_without_double` | violates `LinearCopy`: the head assembly before 3271cfe52 |
 | `Assembly_head_without_largestwhenrefused` | violates `LinearCopy`: the head assembly at 3271cfe52, a block of exactly the need when doubling does not fit |
 | `Assembly_head_without_chargefirst` | violates `AssemblyPaid`: a block allocated before it is charged |
@@ -911,7 +933,7 @@ what the client may still send at most the window), `QueuesTrack`,
 | `SendHold_without_returncreditwhenfreed` | violates `ReceiveWithinWindow`: WINDOW_UPDATE for DATA still held |
 
 Each config ran in under 20 seconds on November 11, 2026 (TLC 2.19,
-two workers); the passing ones generated 18,081 to 355,892 states.
+two workers); the passing ones generated 18,637 to 402,428 states.
 
 `Resources.tla`'s `Paid` used to compare a step's peak with the
 reservation it ended with. A move releases the old block's charge at its
@@ -921,54 +943,48 @@ give their stated results with it, with the state counts of before.
 
 ### Kani
 
-`kani/collect.rs`, compiled into `respond.rs`, runs `collect_into` on a
-body of two one-byte pieces, with every allocation counted: of unknown
-length under a roomy budget and under one of exactly what it asks for
-(`UNKNOWN`: the least segment and the first places), and of known length
-under one of its length and a place (`KNOWN`), where a growth that moved
-would need the old allocation beside the new. The pieces are written
-out, not looped, so the unwinding bound stays at 3, which the budget's
-own loops need. `kani/resources.rs`, compiled into
-`http1.rs`, runs the production `RequestStream::push` on a head of ten
-pieces of 64 bytes, with pools of 4- and 8-byte slots and a 1 KiB head
-limit, under a roomy budget and one of 350 or 500 bytes, where doubling
-is refused past 128 or 256 bytes. All run with `-Z restrict-vtable`: a
-block dropped gives its charge back through the budget's wakers.
+`kani/collect.rs`, compiled into `respond.rs`, keeps the first DATA
+byte of a body in the storage `Respond` gives it (`body_storage`,
+`ChargedSegments::append`), with every allocation counted, on a budget
+of exactly what the step asks for: a body of unknown length (`UNKNOWN`:
+the least segment and the first places), one whose `content-length` is
+known and within the window (`KNOWN`: its length and the first places),
+and one whose `content-length` is 1 GiB (`WINDOWED`: the window and the
+first places). A growth that moved would need an old allocation beside
+the new, which such a budget has no room for, and a segment charged
+before its place would leave the place none. `kani/resources.rs`,
+compiled into `http1.rs`, holds the constant the replay's bounds use.
+All run with `-Z restrict-vtable`: a block dropped gives its charge back
+through the budget's wakers. `cargo xtask http-verify resources` runs
+every harness in both files.
 
-| Harness | Bound | Result, November 10, 2026 |
+| Harness | Bound | Result, November 11, 2026 |
 | --- | --- | --- |
-| `a_backing_is_within_its_constant` | a one-byte chunk asks for at most its byte and `Chunk::HEADER` | passes, 0.3 s (November 11) |
-| `the_counter_sees_every_allocation` | the counter's own check | passes, 20.8 s |
-| `a_collected_body_moves_nothing` | every piece is taken; the body asks for at most `UNKNOWN`, on a roomy budget | does not fit: CBMC killed at 14 GiB in the solver after 36 s of symbolic execution (two pieces), 72 s (three) |
-| `a_collected_body_stays_within_its_charge` | on a budget of `UNKNOWN`, every piece is taken, the most live at once is at most what was live before and `UNKNOWN`, and the body asks for at most `UNKNOWN` | does not fit: killed at 14 GiB after 122 s of symbolic execution (three pieces); with eight, 745 s |
-| `a_body_of_known_length_is_reserved_once` | on a budget of `KNOWN`, every piece is taken, the most live at once is at most what was live before and `KNOWN`, and the body asks for at most `KNOWN` | does not fit: killed at 14 GiB after 147 s of symbolic execution (two pieces), 522 s (three) |
-| `a_head_in_pieces_within_a_roomy_budget_copies_linearly` | the most live at once is at most what was live once the stream was made, the budget's limit, three backings and a piece; the pushes ask for at most `JOIN_PER` times the bytes taken, both slots and `HEAD_BLOCKS` (8) backings | not finished: still in CBMC's symbolic execution after an hour, at 9.7 GiB |
-| `a_head_in_pieces_within_a_tight_budget_copies_linearly` | the same | not run: it is the roomy harness with a choice of two budgets |
+| `the_counter_sees_every_allocation` | the counter's own check | passes, 30.1 s |
+| `a_backing_is_within_its_constant` | a one-byte chunk asks for at most its byte and `Chunk::HEADER` | passes, 0.5 s |
+| `a_body_of_unknown_length_stays_within_its_charge` | on a budget of `UNKNOWN`, the byte is taken, the most live at once is at most what was live before and `UNKNOWN`, and the body asks for at most `UNKNOWN` | passes, 120.8 s |
+| `a_body_of_known_length_is_reserved_once` | on a budget of `KNOWN`, the byte is taken, the most live at once is at most what was live before and `KNOWN`, and the body asks for at most `KNOWN` | passes, 74.5 s |
+| `a_promised_length_reserves_at_most_the_window` | on a budget of `WINDOWED`, the byte of a body that promised 1 GiB is taken, the most live at once is at most what was live before and `WINDOWED`, and the body asks for at most `WINDOWED` | passes, 55.7 s |
 
-`cargo xtask http-verify resources` runs the two that pass. The body
-harnesses stay in the file. The one they replace,
-`a_collected_body_copies_linearly`, ran `collect_into` on `ChargedBytes`
-in 258.4 s with eight pieces; each call now also charges and grows the
-segments' places in a `ChargedVec`, and the formula no longer fits at
-two. The bounds they state are held instead by
-`a_body_of_known_length_is_reserved_once` (`respond.rs`), the
-`ChargedSegments` tests in `charged.rs`, `Assembly.tla` and
-`a_body_in_many_data_frames_is_collected_linearly`. The head
-harnesses stay in the file. Their first version, twenty 3-byte pieces
-looped with an unwinding bound of 22, ran out of 14 GiB; ten pieces
-written out did not finish in an hour. Each push charges and releases the
-budget, takes from its pools and drops a block, which the HPACK harnesses
-never do. The head assembly's bounds are held by the replay and the test
-instead.
+One step is what fits. The harnesses of two pieces that were here ran
+CBMC out of 14 GiB in the solver; so did a known length while its first
+segment was reserved in a call of its own before the byte was kept.
+They are gone, not kept unrun. The growth past the first segment is
+checked by the `ChargedSegments` tests in `charged.rs`, `Assembly.tla`
+and `a_body_in_many_data_frames_is_collected_linearly`. The HTTP/1 head
+harnesses are gone too: ten pushes written out did not finish in an
+hour, and twenty looped ran out of 14 GiB. Each push charges and
+releases the budget, takes from its pools and drops a block, which the
+HPACK harnesses never do. The head assembly's bounds are held by the
+replay, `a_head_trickled_into_a_tight_budget_is_copied_linearly` and
+the `Assembly_head_*` configs.
 
-`JOIN_PER` is 4: the blocks a unit moves through form a doubling series
-under twice the last, the last is under twice the unit, and a block the
-budget had no room to double moves at most once more, to the largest
-that fits, also under twice the unit. `HEAD_BLOCKS` is 8: the first
-delivery, both pool slots, the doubling blocks up to the limit, and one
-more.
+`JOIN_PER`, which the replay's bound uses, is 4: the blocks a unit
+moves through form a doubling series under twice the last, the last is
+under twice the unit, and a block the budget had no room to double moves
+at most once more, to the largest that fits, also under twice the unit.
 
-Before this round, a mutation of `collect_into` growing to exactly its
+Before segments, a mutation of `collect_into` growing to exactly its
 length and the piece, as `Respond::collect` did before bf20d67f4, failed
 `a_collected_body_copies_linearly` in 100.5 s. The moving storage's
 controls are now `Assembly_block_moving` and `Assembly_body_moving`.
@@ -1037,6 +1053,37 @@ the counting allocator that fails before its fix:
 `tests/http1_vectors.rs` had not compiled since the buffers round
 replaced `http1::RequestHead` with `web::Head`; it now uses `Head`.
 
+Three more in HTTP/2's segments, each with a test that fails before its
+fix and a model control:
+
+- **A failed body stayed charged while its answer was made.** The match
+  in `Respond::dispatch` that took the segments did not move them in its
+  refusal arm, so they lived until the answer was built: with the rest of
+  the budget taken, a body over its limit got a bare 503 instead of its
+  413 (`http2_server::a_body_over_its_limit_gives_its_room_to_the_413`).
+  The segments are now taken whole, and dropped unless the body is
+  handed on.
+- **One DATA byte reserved the whole declared length.** `collect_into`
+  reserved a body's `content-length` with its first byte: four streams
+  that each promised 60 MB and sent a byte held 240,010,500 bytes
+  (`http2_server::a_promised_length_holds_no_more_than_a_window`,
+  `respond::tests::a_promised_length_reserves_at_most_the_window`, and
+  the Kani harness of that name). A body now reserves its length or the
+  exchange's window, whichever is less (`body_storage`,
+  `ChargedSegments::first`), and grows by segments past it;
+  `collect_into` is gone. `HeldBound` measured against the
+  promised length and so admitted it; it now measures against what
+  arrived (`Assembly_body_length_whole`).
+- **A segment that fitted was refused.** `ChargedSegments::add` charged
+  as much of a new segment as fitted, then had no room for its place
+  (`charged::tests::a_segment_that_fits_with_its_place_is_taken`). It
+  now charges the segment's start, then its place, then the rest. The
+  model had no places; it has them now
+  (`Assembly_block_without_placefirst`, `Assembly_body_without_placefirst`).
+  A refused `keep` left the place it made charged
+  (`charged::tests::segments_keep_their_floor_and_take_a_known_length_once`);
+  it now gives it back.
+
 ### Reported, not fixed
 
 `ChargedBytes` growth, reported here first, held the old and new
@@ -1047,8 +1094,8 @@ new while the bytes move. `Assembly_block_without_chargewhole` and
 that. The memory of the move is real, and three `serve_limits` HTTP/2
 tests sized to the old rule failed on it, so HTTP/2 storage no longer
 moves: header blocks and bodies are kept in `ChargedSegments`, a body of
-known length is reserved once, and the blocks are decoded across the
-segments. `Assembly_block_moving` and `Assembly_body_moving` are the
+known length reserves at most the window at once, and the blocks are
+decoded across the segments. `Assembly_block_moving` and `Assembly_body_moving` are the
 moving storage, held to the bound the segments keep.
 
 - **A budget that moves with the pieces.** With the largest-that-fits
@@ -1057,22 +1104,25 @@ moving storage, held to the bound the segments keep.
   (`Assembly_head_budgetmoves`). With the budget as it stands, a head
   moves at most once more. HTTP/2 storage does not move, so it does not
   copy more (`Assembly_block_budgetmoves_base`).
-- **A body of unknown length is copied once when it is handed on.** A
-  handler reads a body in full as one chunk, so an HTTP/2 body without
-  `content-length` kept in more than one segment is copied into a chunk
-  of its length when it is handed on, and for that moment the budget
-  holds the body twice (`Assembly_body_base`'s `HeldShares`).
+- **A body in more than one segment is copied once when it is handed
+  on.** A handler reads a body in full as one chunk, so an HTTP/2 body
+  without `content-length`, or with one past the window, kept in more
+  than one segment is copied into a chunk of its length when it is
+  handed on, and for that moment the budget holds the body twice
+  (`Assembly_body_base`'s and `Assembly_body_length_base`'s
+  `HeldShares`).
 
 ### What these checks leave out
 
 HTTP/2 has no vectors, so its storage and holds are checked by the
-models, the Kani harnesses on `collect_into` and the tests, not by a
-costed replay. The Kani harnesses do not reach `HeaderBlocks::join`
-(its storage is `ChargedSegments`, which the layer's tests check, and
-`hpack_vectors` decodes every block in pieces) or the send queue, which
-`SendHold.tla` models. The model leaves out the places of segments, a
-fixed size each, which the Kani harnesses and
-`a_body_in_many_data_frames_is_collected_linearly` count. The send deadline is checked in the model and by
+models, the Kani harnesses on a body's first byte and the tests, not by a
+costed replay. The Kani harnesses check a body's first step only, and do
+not reach `HeaderBlocks::join` (its storage is `ChargedSegments`, which
+the layer's tests check, and `hpack_vectors` decodes every block in
+pieces) or the send queue, which `SendHold.tla` models. The model counts
+the places of segments but holds them to no bound of their own; the
+Kani harnesses and `a_body_in_many_data_frames_is_collected_linearly`
+count them. The send deadline is checked in the model and by
 `a_response_held_back_by_the_clients_window_is_reset_after_the_write_timeout`.
 The replay serves with a handler that allocates nothing; handlers' own
 storage is outside the connection's accounting.
