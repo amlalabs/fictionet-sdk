@@ -1,4 +1,8 @@
-use std::{any::Any, io, str, sync::Arc};
+use std::{
+    any::Any,
+    io, str,
+    sync::{Arc, OnceLock},
+};
 
 use bytes::BytesMut;
 #[cfg(feature = "ring")]
@@ -10,13 +14,17 @@ use rustls::{
     self,
     client::danger::ServerCertVerifier,
     pki_types::{CertificateDer, PrivateKeyDer, ServerName},
-    quic::{Connection, HeaderProtectionKey, KeyChange, PacketKey, Secrets, Suite, Version},
+    quic::{
+        Connection, HeaderProtectionKey, KeyChange, PacketKey, Secrets, ServerAnswer, Suite,
+        Version,
+    },
     CipherSuite,
 };
 
 use crate::{
     crypto::{
-        self, CryptoError, ExportKeyingMaterialError, HeaderKey, KeyPair, Keys, UnsupportedVersion,
+        self, CryptoError, ExportKeyingMaterialError, HeaderKey, KeyPair, Keys, ServerParameters,
+        UnsupportedVersion,
     },
     transport_parameters::TransportParameters,
     version::{QUIC_V1, QUIC_V2},
@@ -36,8 +44,10 @@ impl From<Side> for rustls::Side {
 pub struct TlsSession {
     /// The version of the session's first flight
     original_version: u32,
-    /// The negotiated version, used for handshake and 1-RTT keys
-    wire_version: u32,
+    /// The negotiated version, used for handshake and 1-RTT keys, once it
+    /// differs from the original: set by a client's switch, or by a
+    /// server's answer to the ClientHello, which rustls runs
+    negotiated: Arc<OnceLock<u32>>,
     got_handshake_data: bool,
     next_secrets: Option<Secrets>,
     inner: Connection,
@@ -70,13 +80,19 @@ impl crypto::Session for TlsSession {
 
     fn set_negotiated_version(&mut self, version: u32) -> Result<(), UnsupportedVersion> {
         let negotiated = interpret_version(version)?;
-        match &mut self.inner {
-            Connection::Client(conn) => conn.set_negotiated_version(negotiated),
-            Connection::Server(conn) => conn.set_negotiated_version(negotiated),
-        }
-        .map_err(|_| UnsupportedVersion)?;
-        self.wire_version = version;
-        Ok(())
+        let Connection::Client(conn) = &mut self.inner else {
+            return Err(UnsupportedVersion);
+        };
+        conn.set_negotiated_version(negotiated)
+            .map_err(|_| UnsupportedVersion)?;
+        self.negotiated.set(version).map_err(|_| UnsupportedVersion)
+    }
+
+    fn version(&self) -> u32 {
+        self.negotiated
+            .get()
+            .copied()
+            .unwrap_or(self.original_version)
     }
 
     fn handshake_data(&self) -> Option<Box<dyn Any>> {
@@ -162,7 +178,7 @@ impl crypto::Session for TlsSession {
                 self.side(),
                 match self.side() {
                     Side::Server => self.original_version,
-                    Side::Client => self.wire_version,
+                    Side::Client => self.version(),
                 },
                 &mut io::Cursor::new(buf),
             ) {
@@ -375,7 +391,7 @@ impl crypto::ClientConfig for QuicClientConfig {
         let version = interpret_version(version)?;
         Ok(Box::new(TlsSession {
             original_version: wire_version,
-            wire_version,
+            negotiated: Arc::default(),
             got_handshake_data: false,
             next_secrets: None,
             inner: rustls::quic::Connection::Client(
@@ -526,18 +542,39 @@ impl crypto::ServerConfig for QuicServerConfig {
     fn start_session(
         self: Arc<Self>,
         version: u32,
-        params: &TransportParameters,
+        params: ServerParameters,
     ) -> Box<dyn crypto::Session> {
         // Safe: `start_session()` is never called if `initial_keys()` rejected `version`
-        let wire_version = version;
-        let version = interpret_version(version).unwrap();
+        let tls_version = interpret_version(version).unwrap();
+        let negotiated = Arc::<OnceLock<u32>>::default();
+        let chosen = negotiated.clone();
+        // rustls hands over the client's transport parameters as it reads
+        // the ClientHello; the version is chosen from them. Parameters that
+        // do not decode choose nothing, and fail the handshake afterwards.
+        let answer = Box::new(move |client: &[u8]| {
+            let client = TransportParameters::read_for_version(
+                Side::Server,
+                version,
+                &mut io::Cursor::new(client),
+            )
+            .ok();
+            let (wire_version, params) = params.answer(version, client.as_ref());
+            if wire_version != version {
+                let _ = chosen.set(wire_version);
+            }
+            ServerAnswer {
+                version: interpret_version(wire_version)
+                    .expect("a compatible version the engine runs"),
+                params: to_vec(&params),
+            }
+        });
         Box::new(TlsSession {
-            original_version: wire_version,
-            wire_version,
+            original_version: version,
+            negotiated,
             got_handshake_data: false,
             next_secrets: None,
             inner: rustls::quic::Connection::Server(
-                rustls::quic::ServerConnection::new(self.inner.clone(), version, to_vec(params))
+                rustls::quic::ServerConnection::new(self.inner.clone(), tls_version, answer)
                     .unwrap(),
             ),
             suite: self.initial,

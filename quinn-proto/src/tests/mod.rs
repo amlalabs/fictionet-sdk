@@ -64,7 +64,10 @@ fn tls_checks_authenticated_version_information_in_both_roles() {
                         crypto::ServerConfig::start_session(
                             Arc::new(QuicServerConfig::try_from(server.clone()).unwrap()),
                             wire_version,
-                            &params,
+                            crypto::ServerParameters {
+                                params,
+                                preference: crate::version::VersionList::EMPTY,
+                            },
                         ),
                         rustls::quic::Connection::Client(
                             rustls::quic::ClientConnection::new(
@@ -86,8 +89,15 @@ fn tls_checks_authenticated_version_information_in_both_roles() {
                         )
                         .unwrap(),
                         rustls::quic::Connection::Server(
-                            rustls::quic::ServerConnection::new(server, tls_version, encoded)
-                                .unwrap(),
+                            rustls::quic::ServerConnection::new(
+                                server,
+                                tls_version,
+                                Box::new(move |_| rustls::quic::ServerAnswer {
+                                    version: tls_version,
+                                    params: encoded,
+                                }),
+                            )
+                            .unwrap(),
                         ),
                     )
                 };

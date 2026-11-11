@@ -714,15 +714,22 @@ impl Endpoint {
             });
         }
 
-        // The connection starts in the client's version. It may move to a
-        // compatible one once the client's offer arrives, before its TLS
-        // session reads the ClientHello (RFC 9368 section 2.3).
+        // The connection starts in the client's version. Its TLS session
+        // may choose a compatible one as it reads the ClientHello (RFC 9368
+        // section 2.3).
+        let supported = VersionList::known(self.config.supported_versions.iter().copied());
         params.version_information = Some(VersionInformation {
             chosen: version,
-            available: VersionList::known(self.config.supported_versions.iter().copied()),
+            available: supported,
             unknown_available: false,
         });
-        let tls = server_config.crypto.clone().start_session(version, &params);
+        let tls = server_config.crypto.clone().start_session(
+            version,
+            crypto::ServerParameters {
+                params,
+                preference: supported,
+            },
+        );
         let Ok(initial_keys) = server_config.crypto.initial_keys(version, &dst_cid) else {
             unreachable!("the first packet was read with this version");
         };
@@ -744,7 +751,7 @@ impl Endpoint {
                 pref_addr_cid,
                 path_validated: remote_address_validated,
             },
-            Negotiation::server(version, params),
+            Negotiation::server(version),
         );
         self.index.insert_initial(dst_cid, ch);
 

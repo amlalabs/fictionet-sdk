@@ -23,7 +23,7 @@ mod connection {
 
     use pki_types::ServerName;
 
-    use super::{DirectionalKeys, KeyChange, Version};
+    use super::{AnswerClientParameters, DirectionalKeys, KeyChange, Version};
     use crate::client::{ClientConfig, ClientConnectionData};
     use crate::common_state::{CommonState, Protocol, DEFAULT_BUFFER_LIMIT};
     use crate::conn::{ConnectionCore, SideData};
@@ -258,14 +258,18 @@ mod connection {
     }
 
     impl ServerConnection {
-        /// Make a new QUIC ServerConnection.
+        /// Make a new QUIC ServerConnection for a client's first flight in
+        /// `quic_version`.
         ///
-        /// This differs from `ServerConnection::new()` in that it takes an extra `params` argument,
-        /// which contains the TLS-encoded transport parameters to send.
+        /// This differs from `ServerConnection::new()` in that it takes an
+        /// extra `answer` argument, which reads the client's transport
+        /// parameters once the ClientHello has arrived and gives the
+        /// server's, and the version the handshake continues in, before
+        /// anything is sent in reply.
         pub fn new(
             config: Arc<ServerConfig>,
             quic_version: Version,
-            params: Vec<u8>,
+            answer: AnswerClientParameters,
         ) -> Result<Self, Error> {
             if !config.supports_version(ProtocolVersion::TLSv1_3, Protocol::Quic) {
                 return Err(Error::General(
@@ -285,17 +289,11 @@ mod connection {
                 ));
             }
 
-            let exts = ServerExtensionsInput {
-                transport_parameters: Some(match quic_version {
-                    Version::V1Draft => TransportParameters::QuicDraft(Payload::new(params)),
-                    Version::V1 | Version::V2 => TransportParameters::Quic(Payload::new(params)),
-                }),
-            };
-
-            let mut core = ConnectionCore::for_server(config, exts)?;
+            let mut core = ConnectionCore::for_server(config, ServerExtensionsInput::default())?;
             core.common_state.protocol = Protocol::Quic;
             core.common_state.quic.version = quic_version;
             core.common_state.quic.early_version = quic_version;
+            core.common_state.quic.answer = Some(answer);
             Ok(Self { inner: core.into() })
         }
 
@@ -398,10 +396,11 @@ mod connection {
         /// Handshake and 1-RTT keys, key updates and session tickets then use
         /// `version`. 0-RTT keys keep the version the connection was made
         /// with, since 0-RTT packets are only sent in the original version
-        /// (RFC 9369 section 4.1). A server switches before reading the
-        /// client's first flight; a client switches before reading the
-        /// server's first CRYPTO data in the new version. Once handshake
-        /// secrets exist the version is fixed and this returns an error.
+        /// (RFC 9369 section 4.1). A client switches before reading the
+        /// server's first CRYPTO data in the new version; a server's answer
+        /// to the client's transport parameters chooses its version. Once
+        /// handshake secrets exist the version is fixed and this returns an
+        /// error.
         pub fn set_negotiated_version(&mut self, version: Version) -> Result<(), Error> {
             let quic = &mut self.core.common_state.quic;
             if quic.handshake_secrets_derived {
@@ -508,7 +507,25 @@ pub(crate) struct Quic {
     pub(crate) early_version: Version,
     /// Whether handshake secrets were derived, fixing `version`
     pub(crate) handshake_secrets_derived: bool,
+    /// Server: its answer to the client's transport parameters, taken when
+    /// the ClientHello is read
+    pub(crate) answer: Option<AnswerClientParameters>,
 }
+
+/// A QUIC server's transport parameters and the version its handshake
+/// continues in, chosen from the client's transport parameters
+#[derive(Debug)]
+pub struct ServerAnswer {
+    /// The version of handshake and 1-RTT keys (RFC 9368 section 2.3)
+    pub version: Version,
+    /// The server's TLS-encoded transport parameters
+    pub params: Vec<u8>,
+}
+
+/// Reads a client's TLS-encoded transport parameters, as its ClientHello
+/// carries them, and gives the server's answer. The parameters are empty
+/// when the ClientHello has none, which fails the handshake afterwards.
+pub type AnswerClientParameters = Box<dyn FnOnce(&[u8]) -> ServerAnswer + Send + Sync>;
 
 #[cfg(feature = "std")]
 impl Quic {

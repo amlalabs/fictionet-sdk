@@ -87,9 +87,7 @@ pub(crate) struct Negotiation {
     /// of an offered version a server Initial may use.
     pub(super) other: Option<OtherInitial>,
     /// Client: its transport parameters, carrying this first flight's
-    /// Version Information, sent again after Version Negotiation. Server:
-    /// its transport parameters until it has chosen the version, which its
-    /// Version Information then names.
+    /// Version Information, sent again after Version Negotiation
     params: Option<TransportParameters>,
 }
 
@@ -126,10 +124,10 @@ impl Negotiation {
             .expect("only clients send their first flight")
     }
 
-    /// A server answering a first flight in `original` with `params`. It
-    /// chooses the version once the client's offer has arrived (RFC 9368
-    /// section 2.3), before its TLS session reads the ClientHello.
-    pub(crate) fn server(original: u32, params: TransportParameters) -> Self {
+    /// A server answering a first flight in `original`. Its TLS session
+    /// chooses the version as it reads the ClientHello (RFC 9368 section
+    /// 2.3).
+    pub(crate) fn server(original: u32) -> Self {
         Self {
             original,
             preference: VersionList::EMPTY,
@@ -137,20 +135,8 @@ impl Negotiation {
             settled: true,
             reacted: false,
             other: None,
-            params: Some(params),
+            params: None,
         }
-    }
-
-    /// Server: whether it still waits for the client's offer
-    pub(super) fn choosing(&self, side: Side) -> bool {
-        side.is_server() && self.params.is_some()
-    }
-
-    /// Server: stop waiting, taking the transport parameters to send
-    pub(super) fn chose(&mut self) -> TransportParameters {
-        self.params
-            .take()
-            .expect("a server chooses its version once")
     }
 
     /// The versions packet headers may carry right now
@@ -338,7 +324,7 @@ mod tests {
 
     #[test]
     fn a_server_keeps_original_initials_and_zero_rtt_and_negotiated_handshakes() {
-        let server = Negotiation::server(QUIC_V1, TransportParameters::default());
+        let server = Negotiation::server(QUIC_V1);
         let admit = |kind, version| server.admit(Side::Server, QUIC_V2, kind, version);
         assert_eq!(admit(LongKind::Initial, QUIC_V2), Admission::Current);
         // Without retained keys an original Initial cannot be read.

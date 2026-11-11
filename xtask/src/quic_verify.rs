@@ -28,7 +28,7 @@ const KANI_MEMORY: &str = "10G";
 /// client's Retry copy within its charge, and the version rules without
 /// allocation. That a connection's Initial keys stay within the room it is
 /// charged as it opens is the replay `initial_key_derivations_stay_within_their_room`.
-const KANI_RESOURCES: [&str; 11] = [
+const KANI_RESOURCES: [&str; 10] = [
     "counting::proofs::the_counter_sees_every_allocation",
     "connection::negotiation::negotiation_storage_proofs::negotiation_decisions_allocate_nothing",
     "packet::retry::retry_storage_proofs::a_server_tags_a_retry_in_its_send_buffer",
@@ -36,7 +36,6 @@ const KANI_RESOURCES: [&str; 11] = [
     "endpoint::version_negotiation_storage_proofs::version_negotiation_is_written_in_the_send_buffer",
     "token::token_storage_proofs::a_retry_token_is_sealed_in_place",
     "token::token_storage_proofs::a_returned_token_never_allocates",
-    "version::first_flight::first_flight_storage_proofs::the_transport_parameter_offer_is_read_in_place",
     "version::version_storage_proofs::version_choices_allocate_nothing",
     "version::version_storage_proofs::version_information_is_encoded_in_place",
     "transport_parameters::version_information_proofs::version_information_body_checks_the_connection_without_allocating",

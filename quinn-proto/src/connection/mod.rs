@@ -33,7 +33,6 @@ use crate::{
     },
     token::{ResetToken, Token, TokenPayload},
     transport_parameters::TransportParameters,
-    version::{client_offer, select_compatible, Offer},
     Dir, Duration, EndpointConfig, Frame, Instant, Side, StreamId, TokenStore, Transmit,
     TransportError, TransportErrorCode, VarInt, MAX_CID_SIZE, MAX_STREAM_COUNT, MIN_INITIAL_SIZE,
     TIMER_GRANULARITY,
@@ -2192,19 +2191,19 @@ impl Connection {
             .insert(crypto.offset, crypto.data.clone(), payload_len)
             .map_err(|_| TransportError::INTERNAL_ERROR("crypto receive storage exhausted"))?;
 
-        // A server's TLS session reads nothing until the version is chosen.
-        if id == SpaceId::Initial
-            && self.negotiation.choosing(self.side.side())
-            && !self.choose_version()
-        {
-            return Ok(());
-        }
         let space = &mut self.spaces[id];
         while let Some(chunk) = space.crypto_stream.read(usize::MAX, true) {
             trace!("consumed {} CRYPTO bytes", chunk.bytes.len());
             if self.crypto.read_handshake(&chunk.bytes)? {
                 self.events.push_back(Event::HandshakeDataReady);
             }
+        }
+        // A server's session chooses the version as it reads the
+        // ClientHello, from the transport parameters TLS read, before it
+        // answers anything (RFC 9368 section 2.3).
+        let negotiated = self.crypto.version();
+        if self.side.is_server() && negotiated != self.version {
+            self.switch_server_version(negotiated);
         }
 
         Ok(())
@@ -2386,78 +2385,21 @@ impl Connection {
         self.retry_src_cid.unwrap_or(self.initial_dst_cid)
     }
 
-    /// A server's choice of version from the client's offer in the Initial
-    /// crypto stream, made before its TLS session reads the ClientHello
-    /// (RFC 9368 section 2.3). Returns false while the offer is still
-    /// arriving: the stream stays buffered, within the crypto buffer limit,
-    /// until more of it arrives. A client may split its ClientHello over
-    /// several packets and leave gaps on purpose, so the offer is read from
-    /// whatever has arrived, in place.
-    fn choose_version(&mut self) -> bool {
-        let original = self.negotiation.original;
-        let stream = &self.spaces[SpaceId::Initial].crypto_stream;
-        // Reading a byte looks at each buffered piece; past this many, the
-        // server keeps the client's version.
-        let offer = if stream.pieces() > MAX_OFFER_PIECES {
-            Offer::Absent
-        } else {
-            client_offer(stream)
-        };
-        let negotiated = match offer {
-            Offer::Arriving => return false,
-            Offer::Absent => original,
-            // The transport parameter decoder rejects a Chosen Version that
-            // is not the first flight's.
-            Offer::Found(client) if client.chosen != original => original,
-            Offer::Found(client) => select_compatible(
-                original,
-                &self.endpoint_config.supported_versions,
-                &client.available,
-            ),
-        };
-        let params = self.negotiation.chose();
-        if negotiated != original {
-            self.switch_server_version(negotiated, params);
-        }
-        true
-    }
-
-    /// Move a server whose TLS session has read nothing to `negotiated`:
-    /// Initial keys and a TLS session in that version, whose Version
-    /// Information names it, and the original keys kept for the client's
-    /// remaining Initial packets.
-    fn switch_server_version(&mut self, negotiated: u32, mut params: TransportParameters) {
-        let ConnectionSide::Server { ref server_config } = self.side else {
-            unreachable!("only servers choose a version");
-        };
-        let original = self.negotiation.original;
-        if self.spaces[SpaceId::Initial].crypto.is_none() {
-            return;
-        }
-        let Ok(keys) = self
+    /// Move a server's Initial keys to `negotiated`, which its session
+    /// chose: its answer goes out under them, and the original version's
+    /// keys are kept for the client's remaining Initial packets
+    fn switch_server_version(&mut self, negotiated: u32) {
+        let keys = self
             .crypto
             .initial_keys(negotiated, &self.initial_dst_cid, Side::Server)
-        else {
-            return;
-        };
-        if let Some(info) = params.version_information.as_mut() {
-            info.chosen = negotiated;
-        }
-        let mut tls = server_config
-            .crypto
-            .clone()
-            .start_session(original, &params);
-        if tls.set_negotiated_version(negotiated).is_err() {
-            return;
-        }
-        debug!(negotiated, "compatible version negotiation");
-        self.crypto = tls;
+            .expect("the session chose a version it runs");
         let retained = self.spaces[SpaceId::Initial]
             .crypto
             .replace(keys)
-            .expect("the server has Initial keys");
+            .expect("a server reads its client's first flight with Initial keys");
+        debug!(negotiated, "compatible version negotiation");
         self.negotiation.other = Some(OtherInitial {
-            version: original,
+            version: self.version,
             keys: retained,
         });
         self.version = negotiated;
@@ -4466,11 +4408,6 @@ const MAX_HANDSHAKE_OR_0RTT_HEADER_SIZE: usize =
 ///
 /// Chosen arbitrarily, intended to be large enough to prevent spurious connection loss.
 const KEY_UPDATE_MARGIN: u64 = 10_000;
-
-/// The most separately received pieces of a client's Initial crypto stream
-/// a server reads the client's version offer from. ngtcp2 splits its
-/// ClientHello into a dozen CRYPTO frames over two packets.
-const MAX_OFFER_PIECES: usize = 64;
 
 #[derive(Default)]
 struct SentFrames {

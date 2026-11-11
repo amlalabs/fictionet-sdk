@@ -709,3 +709,129 @@ fn an_initial_dropped_for_its_connection_id_is_not_acknowledged() {
     assert!(acknowledged(GENUINE));
     assert!(!acknowledged(OTHER));
 }
+
+/// The client Initial keys of a first flight to `dcid`
+fn client_initial_keys(dcid: ConnectionId) -> crate::crypto::Keys {
+    let suite =
+        crate::crypto::rustls::initial_suite_from_provider(&Arc::new(default_provider())).unwrap();
+    crate::crypto::rustls::initial_keys(rustls::quic::Version::V1, dcid, Side::Client, &suite)
+}
+
+/// The CRYPTO frames of a client's version 1 Initial packet `datagram`
+fn client_crypto_frames(datagram: &[u8], dcid: ConnectionId) -> Vec<frame::Crypto> {
+    let (decode, _) = PartialDecode::new(
+        datagram.into(),
+        &FixedLengthConnectionIdParser::new(0),
+        &[QUIC_V1],
+        true,
+    )
+    .unwrap();
+    let keys = client_initial_keys(dcid);
+    let mut packet = decode.finish(Some(&*keys.header.local)).unwrap();
+    let number = packet.header.number().unwrap().expand(0);
+    packet
+        .payload
+        .decrypt(&*keys.packet.local, number, &packet.header_data)
+        .unwrap();
+    frame::Iter::new(packet.payload.freeze())
+        .unwrap()
+        .filter_map(|frame| match frame.unwrap() {
+            frame::Frame::Crypto(crypto) => Some(crypto),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A client Initial to `dcid` from `scid`, numbered `number`, carrying one
+/// CRYPTO frame
+fn forged_client_initial(
+    dcid: ConnectionId,
+    scid: ConnectionId,
+    number: u64,
+    crypto: frame::Crypto,
+) -> Vec<u8> {
+    let keys = client_initial_keys(dcid);
+    let mut packet = Vec::new();
+    let encode = Header::Initial(InitialHeader {
+        dst_cid: dcid,
+        src_cid: scid,
+        number: PacketNumber::new(number, 0),
+        token: Bytes::new(),
+        version: QUIC_V1,
+    })
+    .encode(&mut packet);
+    crypto.encode(&mut packet);
+    packet.resize(usize::from(MIN_INITIAL_SIZE), 0);
+    encode.finish(
+        &mut packet,
+        &*keys.header.local,
+        Some((number, &*keys.packet.local)),
+    );
+    packet
+}
+
+/// CRYPTO data that overlaps the client's ClientHello with other bytes
+/// does not choose the server's version: TLS reads the bytes first in
+/// stream order, and the version is chosen from what TLS reads. Here an
+/// attacker on the path resends the client's ClientHello as two CRYPTO
+/// frames, the second starting just before the client's offer, and between
+/// them sends a frame that puts version 1 where the offer has version 2.
+#[test]
+fn overlapping_crypto_data_cannot_rewrite_the_clients_offer() {
+    let _guard = subscribe();
+    let mut pair = pair_with_server_versions(&[QUIC_V2, QUIC_V1]);
+    let client_ch = pair.begin_connect(client_in(QUIC_V1, &[QUIC_V2, QUIC_V1]));
+    pair.client.drive(pair.time, pair.server.addr);
+    let (_, first_flight) = pair.client.outbound.pop_front().unwrap();
+    pair.client.outbound.clear();
+    let dcid_len = usize::from(first_flight[5]);
+    let dcid = ConnectionId::new(&first_flight[6..6 + dcid_len]);
+    let scid_len = usize::from(first_flight[6 + dcid_len]);
+    let scid = ConnectionId::new(&first_flight[7 + dcid_len..7 + dcid_len + scid_len]);
+    // The client sends its first flight three more times, as packets 1 to
+    // 3, all lost. The attacker's packets take those numbers, so the server
+    // acknowledges only packets the client sent.
+    for _ in 0..3 {
+        pair.time += Duration::from_secs(2);
+        pair.client.drive(pair.time, pair.server.addr);
+        pair.client.outbound.clear();
+    }
+
+    let hello = client_crypto_frames(&first_flight, dcid)
+        .into_iter()
+        .find(|frame| frame.offset == 0)
+        .expect("the first flight holds the ClientHello")
+        .data;
+    // Version Information: Chosen Version 1, then Available Versions 2, 1.
+    let offer = [QUIC_V1, QUIC_V2, QUIC_V1]
+        .iter()
+        .flat_map(|version| version.to_be_bytes())
+        .collect::<Vec<u8>>();
+    let at = hello
+        .windows(offer.len())
+        .position(|w| w == offer)
+        .expect("the ClientHello carries the offer");
+    let crypto = |offset: usize, data: Bytes| frame::Crypto {
+        offset: offset as u64,
+        data,
+    };
+    for (number, frame) in [
+        (1, crypto(0, hello.slice(..at))),
+        (
+            2,
+            crypto(at + 4, Bytes::copy_from_slice(&QUIC_V1.to_be_bytes())),
+        ),
+        (3, crypto(at, hello.slice(at..))),
+    ] {
+        let datagram = forged_client_initial(dcid, scid, number, frame);
+        pair.server
+            .inbound
+            .push_back((pair.time, None, datagram[..].into()));
+        pair.server.drive(pair.time, pair.client.addr);
+    }
+    pair.drive();
+    let server_ch = pair.server.assert_accept();
+    pair.finish_connect(client_ch, server_ch);
+    // Both sides prefer version 2, and the ClientHello TLS read offers it.
+    assert_versions(&mut pair, client_ch, server_ch, QUIC_V2);
+}
