@@ -70,11 +70,26 @@ struct Frag<'a> {
     data: &'a [u8],
 }
 
+/// A push's linear bound at `now`: a fragment's ([`REASSEMBLY_STEP`]),
+/// and, when a packet is due by then, what expiring the packets due asks
+/// for first, as [`expire`] does: at most a byte for each byte counted.
+fn push_bound(r: &Reassembly, now: Instant) -> Linear {
+    let expiring = match r.next_expiry() {
+        Some(due) if due <= now => r.counted(),
+        _ => 0,
+    };
+    Linear {
+        fixed: REASSEMBLY_STEP.fixed + expiring,
+        ..REASSEMBLY_STEP
+    }
+}
+
 /// Builds `f` and pushes it at `now` as one costed step: within
-/// `Reassembly::MOST_HELD`, and linear in the packet.
+/// `Reassembly::MOST_HELD`, and within [`push_bound`].
 fn push(costs: &mut Costs, r: &mut Reassembly, f: Frag<'_>, now: Instant) -> &'static str {
     let input = 20 + f.data.len();
-    costs.step(input, Reassembly::MOST_HELD, REASSEMBLY_STEP, || {
+    let bound = push_bound(r, now);
+    costs.step(input, Reassembly::MOST_HELD, bound, || {
         let packet = fragment(f.src, f.id, f.offset, f.more, f.data);
         let intake = r.push(packet, now);
         let (value, charged) = match &intake {
@@ -203,6 +218,49 @@ fn first_fragments_kept_for_answers_stay_within_most_held() {
     }
     let taken = expire_and_take(&mut costs, &mut r, at(1000));
     assert!(taken > 0, "no first fragment was kept");
+    costs.print();
+}
+
+/// First fragments that time out while nothing calls `expire`: the next
+/// push expires them all before it takes its fragment, and keeps each for
+/// its answer. That one step asks for the nodes of the map that keeps
+/// them, more than a fragment's own bound allows, and stays within
+/// [`push_bound`].
+#[test]
+fn first_fragments_expired_inside_one_push_stay_within_its_bound() {
+    let mut costs = Costs::new("first fragments expired by a push");
+    let mut r = Reassembly::default();
+    for i in 0..20_000u32 {
+        let f = Frag {
+            src: 0x0a00_0100 + (i >> 16),
+            id: i as u16,
+            offset: 0,
+            more: true,
+            data: &[7; 8],
+        };
+        assert_eq!(push(&mut costs, &mut r, f, at(0)), "waiting");
+    }
+    let mut late = Costs::new("the push that expires them");
+    let f = Frag {
+        src: 0x0a00_0200,
+        id: 1,
+        offset: 0,
+        more: true,
+        data: &[7; 8],
+    };
+    let input = 20 + f.data.len();
+    assert_eq!(push(&mut late, &mut r, f, at(31)), "waiting");
+    let asked = late.line().linear.used;
+    assert!(
+        asked > REASSEMBLY_STEP.at(input),
+        "the push that expired 20,000 packets asked for {asked} bytes, within a fragment's \
+         own bound: it did not reach what expiring adds"
+    );
+    // The fragment just pushed is not due yet: every first fragment taken
+    // was kept by that one push, as many as the cap leaves room for.
+    let taken = expire_and_take(&mut late, &mut r, at(31));
+    assert!(taken > 1, "the push kept {taken} first fragments");
+    costs.absorb(&late);
     costs.print();
 }
 
