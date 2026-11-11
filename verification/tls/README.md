@@ -355,6 +355,11 @@ payment stays outside consuming dispatch and follows the allocation into
 `KernelConnection`, including fallible kernel construction. An `Accepted`
 retains an admitted state reservation while flight admission waits, so
 refunding a partial admission cannot make the runner repeatedly wake.
+Conversion borrows the caller's `Accepted`; budget refusal leaves it in
+place without allocating or carrying it in an error. Other conversion
+failures are terminal. `take_alert` moves the output queue out separately,
+freeing the retained hello before its parsing reservation is refunded.
+The failure replay checks live allocations at every refund.
 
 The adapter factory admits its concrete layout, shared counters and
 alignment before allocating. Every handle releases through the same typed
@@ -364,9 +369,12 @@ The SDK admits the adapter and its initial alert room together.
 
 Counted Kani checks use the production storage operations with a small
 arbitrary inline payload, covering exact admission, one-byte-short refusal,
-last release and a consuming dispatch error. The adapter proof uses its
-actual typed constructor and final-owner release. These proofs do not
-verify TLS dispatch or cryptography. Kani cannot link the adapter's `Any`
+last release and a consuming dispatch error. A three-state instance of
+`protocol_states!` also runs the generated dispatch: its successor borrows
+from the message, converts into an inline owned value and dispatches again.
+Both transitions keep the original allocation and reservation and make no
+allocation requests. The adapter proof uses its actual typed constructor
+and final-owner release. These proofs do not verify cryptography. Kani cannot link the adapter's `Any`
 downcasts, so counted runtime replays cover the erased handle. Attempts to
 prove destruction of the full protocol enum exceeded the process memory
 limit; they are not successful proofs.
@@ -401,13 +409,12 @@ The production controls were run individually and restored:
 | --- | --- |
 | Omit the state reservation | Both counted state harnesses and concrete constructor replays fail. |
 | Refund the state before dropping its box | The state admission harness and the connection/adapter refund-time replay fail. |
-| Box each successor state again | The real ChangeCipherSpec replay holds two state boxes against one payment and fails. |
+| Box each successor state again | The generated-dispatch counted harness, real ChangeCipherSpec replay and full/resumed address-reuse test fail. |
+| Refund hello parsing storage before freeing the hello | The accepted-failure replay fails at the refund instant, including live bytes retained from its earlier step. |
 | Drop the adapter payload inside the shared allocation | The typed adapter harness and the aligned erased-handle replay fail at refund time. |
 | Admit the adapter with zero payment | The adapter harness and the exact/short erased-handle replay fail. |
 
-The ownership controls use `cargo xtask tls-verify resources state kani`;
-the state-payment control also ran the full focused `resources state`
-command. Runtime controls use the corresponding fork tests in
+The ownership controls use `cargo xtask tls-verify resources state`. Runtime controls use the corresponding fork tests in
 `conn::state::tests`, `budget::costs::adapter`, and
 `ccs_transition_reuses_paid_state_without_allocating`. No production
 mutation remains enabled.
