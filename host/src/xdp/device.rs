@@ -12,9 +12,9 @@
 
 use std::time::Duration;
 
+use super::Pump;
 use super::interface::{self, InterfaceName};
 use super::{OpenError, XdpSocket};
-use crate::raw::RawPump;
 
 const VARIABLE: &str = "FICTIONET_XDP_TEST_INTERFACE";
 
@@ -74,7 +74,7 @@ fn a_second_socket_on_the_interface_is_refused() {
 fn the_pump_reads_statistics_and_shuts_down_cleanly() {
     let Some(name) = interface() else { return };
     let socket = XdpSocket::open(&name).expect("taking the interface");
-    let (pump, attachment) = RawPump::attach(socket).expect("starting the pump");
+    let (pump, attachment) = Pump::attach(socket).expect("starting the pump");
     std::thread::sleep(Duration::from_millis(1500));
     let statistics = pump.statistics().expect("statistics after a second");
     eprintln!("statistics: {statistics:?}");

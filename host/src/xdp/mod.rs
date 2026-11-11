@@ -7,8 +7,9 @@
 //! queue 0 to the socket and drops frames with no socket. Nothing is
 //! pinned: the program, map, link and socket are file descriptors of the
 //! process, so when the process exits, crashes included, the program comes
-//! off the interface. [`crate::raw::RawPump`] runs the socket on a thread
-//! and hands frames to a world's [`crate::raw::RawAttachment`].
+//! off the interface. [`Pump`] is the packet backend (see [`crate::raw`])
+//! that runs the socket on a thread for a world's
+//! [`crate::raw::RawAttachment`].
 //!
 //! The eBPF bytecode, ring arithmetic, frame accounting and startup checks
 //! are tested in-process. Loading the program and binding the socket need
@@ -18,7 +19,7 @@ mod bpf;
 mod datapath;
 pub mod interface;
 pub mod program;
-pub(crate) mod pump;
+mod pump;
 mod ring;
 mod socket;
 
@@ -27,6 +28,7 @@ use std::io;
 
 pub use bpf::Rejected;
 pub use interface::{Channels, Driver, InterfaceName, Refusal};
+pub use pump::Pump;
 pub use socket::XdpSocket;
 
 /// What [`XdpSocket::open`] attached. The attach mode is always native

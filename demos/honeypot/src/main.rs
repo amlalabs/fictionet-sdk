@@ -12,8 +12,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use deploy::{Options, State};
-use fictionet_host::raw::{RawAttachment, RawPump};
-use fictionet_host::xdp::{Attached, XdpSocket, XskStatistics};
+use fictionet_host::raw::RawAttachment;
+use fictionet_host::xdp::{Attached, Pump, XdpSocket, XskStatistics};
 use honeypot_world::Clock;
 use honeypot_world::evidence::{EventSink, Writer, WriterConfig};
 use honeypot_world::record::{
@@ -37,7 +37,7 @@ fn main() -> fictionet::Result {
     // The startup checks run here, before the state directory is touched.
     let socket = XdpSocket::open(&options.interface)?;
     let attached = socket.attached().clone();
-    let (pump, raw) = RawPump::attach(socket)?;
+    let (pump, raw) = Pump::attach(socket)?;
     let result = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?
@@ -83,7 +83,7 @@ async fn run(
     mut options: Options,
     raw: RawAttachment,
     attached: &Attached,
-    pump: &RawPump,
+    pump: &Pump,
     notifier: Option<Arc<Notifier>>,
 ) -> fictionet::Result {
     let state = State::open(&options.state_dir)?;
