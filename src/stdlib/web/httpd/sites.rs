@@ -293,7 +293,7 @@ pub struct Sites {
     endpoints: Routes,
 }
 
-type Routes = Arc<RwLock<HashMap<SocketAddr, Arc<RwLock<SiteRoute>>>>>;
+type Routes = Arc<RwLock<HashMap<SocketAddr, Arc<SiteRoute>>>>;
 
 /// Shared routing and request policy at one address and port.
 struct SiteRoute {
@@ -548,9 +548,6 @@ impl Server {
                 .get(&local)
                 .cloned()
         });
-        let route = route
-            .as_ref()
-            .map(|route| route.read().unwrap_or_else(|e| e.into_inner()));
         let opts = HttpOptions {
             observe: route
                 .as_ref()
@@ -619,23 +616,20 @@ impl From<Server> for Port {
                         endpoints
                             .entry(local)
                             .or_insert_with(|| {
-                                Arc::new(RwLock::new(SiteRoute {
+                                Arc::new(SiteRoute {
                                     hosts: VirtualHosts::default(),
                                     observe,
                                     limits,
                                     date,
-                                }))
+                                })
                             })
                             .clone()
                     };
-                    {
-                        let route = shared.read().unwrap_or_else(|e| e.into_inner());
-                        for name in names {
-                            route.hosts.insert(&name, sites.vhost.clone());
-                        }
-                        if sites.default_host {
-                            route.hosts.set_default(sites.vhost);
-                        }
+                    for name in names {
+                        shared.hosts.insert(&name, sites.vhost.clone());
+                    }
+                    if sites.default_host {
+                        shared.hosts.set_default(sites.vhost);
                     }
                     sites
                         .endpoints
