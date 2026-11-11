@@ -40,7 +40,7 @@ pub struct Exchange<'a> {
 /// HTTP/2 and HTTP/3 a client that gives up on a request resets its stream,
 /// which drops the work, and the end is never noted.
 #[derive(Clone, Default)]
-pub struct ClientEnd(Arc<Mutex<Ended>>);
+pub struct ClientEnd(Option<Arc<Mutex<Ended>>>);
 
 #[derive(Default)]
 struct Ended {
@@ -50,15 +50,24 @@ struct Ended {
 }
 
 impl ClientEnd {
+    /// One that a server ends ([`end`](Self::end)). The default never
+    /// ends, and allocates nothing.
+    pub(super) fn watched() -> ClientEnd {
+        ClientEnd(Some(Arc::default()))
+    }
+
     /// Whether the client has ended its side.
     pub fn is_ended(&self) -> bool {
-        self.0.lock().ended
+        self.0.as_ref().is_some_and(|state| state.lock().ended)
     }
 
     /// Ready once the client has ended its side; until then, `cx`'s waker
     /// is woken when it does.
     pub fn poll_ended(&self, cx: &mut Context<'_>) -> Poll<()> {
-        let mut state = self.0.lock();
+        let Some(state) = &self.0 else {
+            return Poll::Pending;
+        };
+        let mut state = state.lock();
         if state.ended {
             return Poll::Ready(());
         }
@@ -75,8 +84,11 @@ impl ClientEnd {
 
     /// Notes that the client ended its side, and wakes what waits for it.
     pub(super) fn end(&self) {
+        let Some(state) = &self.0 else {
+            return;
+        };
         let waiting = {
-            let mut state = self.0.lock();
+            let mut state = state.lock();
             state.ended = true;
             std::mem::take(&mut state.waiting)
         };

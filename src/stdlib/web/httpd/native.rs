@@ -233,7 +233,7 @@ impl Http1 {
             work_owner: WorkOwner::new(),
             generation: 0,
             peer_ended: false,
-            client_end: ClientEnd::default(),
+            client_end: ClientEnd::watched(),
             next: None,
             leftover: Vec::new(),
         }
