@@ -284,20 +284,22 @@ fn session_slots_are_paid_once_and_a_session_costs_at_most_its_copy() {
         let len = next(SLOT_VALUE + SLOT_KEY);
         let value = alloc::unmeasured(|| Vec::from_iter(core::iter::repeat_n(7, len)));
         let operation = next(3);
-        let held = costs.step(0, STORE + paid, SESSION, || {
-            Charged::new(
-                match operation {
-                    0 => {
-                        store.put(key, value);
-                        None
-                    }
-                    1 => store.get(&key),
-                    _ => store.take(&key),
-                },
-                0,
-            )
+        // What a get or take hands back, a slot's value at most, is its
+        // taker's, which the store's budget does not pay for. It is
+        // dropped in its step: the copy counts at its peak, and nothing
+        // of it is left to later steps.
+        costs.step(0, STORE + paid + SLOT_VALUE, SESSION, || {
+            let handed = match operation {
+                0 => {
+                    store.put(key, value);
+                    None
+                }
+                1 => store.get(&key),
+                _ => store.take(&key),
+            };
+            drop(handed);
+            Charged::new((), 0)
         });
-        alloc::unmeasured(|| drop(held));
         assert_eq!(limit.used(), paid, "the store was charged again");
     }
     costs.print();
