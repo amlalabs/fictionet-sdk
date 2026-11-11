@@ -14,6 +14,16 @@ use fictionet::stdlib::protocols::dns::{
 
 use super::super::zone::AnyResponse;
 
+/// How hosted zones answer QCLASS ANY.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClassAny {
+    /// REFUSED with Not Authoritative EDE when enabled, like other
+    /// classes the zones do not hold. This is the generic behavior.
+    Refuse,
+    /// FORMERR without EDE.
+    FormErr,
+}
+
 /// How an authoritative server presents its replies.
 ///
 /// The server has no DNS cookies (RFC 7873): a COOKIE option in a query
@@ -36,6 +46,8 @@ pub struct ServerConfig {
     pub ede: bool,
     /// What the server sends for QTYPE ANY (RFC 8482 §4).
     pub any: AnyResponse,
+    /// The answer to QCLASS ANY. Defaults to [`ClassAny::Refuse`].
+    pub class_any: ClassAny,
     /// How long the server waits for a lookup before it counts the
     /// lookup as unanswered.
     pub ask_timeout: Duration,
@@ -60,6 +72,7 @@ impl ServerConfig {
             payload: 1232,
             ede: true,
             any: AnyResponse::Hinfo { ttl: 3600 },
+            class_any: ClassAny::Refuse,
             ask_timeout: ASK_TIMEOUT,
             recursion_available: false,
         }

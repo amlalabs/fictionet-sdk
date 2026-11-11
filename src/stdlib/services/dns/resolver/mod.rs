@@ -62,9 +62,11 @@ use fictionet::time::Instant;
 
 use super::authority::{ServerConfig, bare_reply};
 use super::clock::WallClock;
-use super::event::{Event, QueryFlags};
-use super::exchange::{Action, Client, ClientQuery, Engine, Generation, Input, Session, Tokens, request_heap};
 use super::event::AdmissionFailure;
+use super::event::{Event, QueryFlags};
+use super::exchange::{
+    Action, Client, ClientQuery, Engine, Generation, Input, Session, Tokens, request_heap,
+};
 use super::zone::{Answered, answer_onward};
 
 mod cache;
@@ -307,6 +309,7 @@ impl<V: Verify> Resolver<V> {
             payload: config.payload,
             ede: config.ede,
             any: config.any,
+            class_any: super::authority::ClassAny::Refuse,
             ask_timeout: config.retransmit,
             recursion_available: true,
         };
@@ -433,16 +436,22 @@ impl<V: Verify> Resolver<V> {
         let admission = if self.askers.len() >= self.config.max_pending_clients {
             Err(AdmissionFailure::ClientLimit)
         } else {
-            budget.as_ref().map(|budget| {
-                budget.charge(Graph::client_storage() + request_heap(&request))
-                    .ok_or(AdmissionFailure::Budget)
-            }).transpose()
+            budget
+                .as_ref()
+                .map(|budget| {
+                    budget
+                        .charge(Graph::client_storage() + request_heap(&request))
+                        .ok_or(AdmissionFailure::Budget)
+                })
+                .transpose()
         };
         let charge = match admission {
             Ok(charge) => charge,
             Err(why) => {
                 self.queue.push_back(Action::Event(Event::TurnedAway {
-                    at: self.now, client: client.clone(), why,
+                    at: self.now,
+                    client: client.clone(),
+                    why,
                 }));
                 let response = bare_reply(&request, ResponseCode::ServFail, None);
                 let bytes = self.render_response(&request, response);

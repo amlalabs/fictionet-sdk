@@ -445,8 +445,12 @@ fn outside_every_zone_is_refused_with_ede_20() {
 /// zones answer it FORMERR without AA, as BIND 9.20 does, for a name
 /// that exists and one that does not.
 #[test]
-fn qclass_any_gets_formerr_without_aa() {
-    let mut engine = AuthorityEngine::new(zones(vec![example()]), ServerConfig::generic(), local());
+fn bind_qclass_any_gets_formerr_without_aa() {
+    let mut engine = AuthorityEngine::new(
+        zones(vec![example()]),
+        bind::server(ServerConfig::generic()),
+        local(),
+    );
     for qname in ["www.example.test.", "nx.example.test."] {
         let any = query(qname, RecordType::A, |m| {
             m.queries[0].set_query_class(DNSClass::ANY);
@@ -649,7 +653,8 @@ fn an_unknown_fact_gives_servfail_never_a_negative() {
         name("lazy.test."),
         soa("lazy.test."),
         rrset("lazy.test.", 3600, vec![ns("lazy.test.")]),
-        3600, 1024,
+        3600,
+        1024,
         |_: &LowerName| Fact::Unknown,
     );
     let mut engine = AuthorityEngine::new(
@@ -686,7 +691,8 @@ fn lazy() -> Arc<dyn ZoneData> {
         name("lazy.test."),
         soa("lazy.test."),
         rrset("lazy.test.", 3600, vec![ns("lazy.test.")]),
-        3600, 1024,
+        3600,
+        1024,
         |asked: &LowerName| {
             if *asked == LowerName::new(&name("a.lazy.test.")) {
                 let target = RData::CNAME(CNAME(name("b.lazy.test.")));
@@ -824,7 +830,8 @@ fn ds_at_an_apex_takes_the_step_of_an_unknown_parent_first() {
         name("test."),
         soa("test."),
         rrset("test.", 3600, vec![ns("ns1.test.")]),
-        3600, 1024,
+        3600,
+        1024,
         |_: &LowerName| Fact::Unknown,
     );
     let hosted = [
@@ -2524,7 +2531,7 @@ www.example. 300 IN A 192.0.2.80
         .unwrap();
     let overlay = Overlay::new(zones(vec![base]), name("example."))
         .below(name("inv.example."), zones(vec![invented]));
-    let mut engine = AuthorityEngine::new(overlay, ServerConfig::generic(), local());
+    let mut engine = AuthorityEngine::new(overlay, bind::server(ServerConfig::generic()), local());
     for qname in ["www.example.", "www.inv.example.", "inv.example."] {
         let message = query(qname, RecordType::A, |m| {
             m.queries[0].set_query_class(DNSClass::ANY);
@@ -2774,23 +2781,35 @@ fn authority_admission_reports_the_bound_and_retains_nothing_on_refusal() {
     for (limit, memory) in [(0, 1 << 20), (2, 1 << 20), (2, 0)] {
         let mut server = ServerConfig::generic();
         server.max_pending_clients = limit;
-        let mut engine = AuthorityEngine::new(LookupAuthority::new("example.test."), server, local());
+        let mut engine =
+            AuthorityEngine::new(LookupAuthority::new("example.test."), server, local());
         let budget = Budget::new(memory);
         let message = query("www.example.test.", RecordType::A, |_| {});
         for port in 1..=3 {
             let before = budget.used();
             let mut client = client(Transport::Udp);
             client.peer.set_port(port);
-            let actions = run(&mut engine, Input::Query(ClientQuery {
-                client, bytes: message.to_vec().unwrap(), budget: Some(budget.clone()),
-            }), Instant::ZERO);
+            let actions = run(
+                &mut engine,
+                Input::Query(ClientQuery {
+                    client,
+                    bytes: message.to_vec().unwrap(),
+                    budget: Some(budget.clone()),
+                }),
+                Instant::ZERO,
+            );
             if limit == 0 || memory == 0 || usize::from(port) > limit {
                 let expected = if limit == 0 || (memory > 0 && usize::from(port) > limit) {
                     AdmissionFailure::ClientLimit
-                } else { AdmissionFailure::Budget };
+                } else {
+                    AdmissionFailure::Budget
+                };
                 assert!(actions.iter().any(|action| matches!(action,
                     Action::Event(Event::TurnedAway { why, .. }) if *why == expected)));
-                assert_eq!(the_answer(&actions).metadata.response_code, ResponseCode::ServFail);
+                assert_eq!(
+                    the_answer(&actions).metadata.response_code,
+                    ResponseCode::ServFail
+                );
                 assert!(lookups(&actions).is_empty());
                 assert_eq!(budget.used(), before);
             } else {
@@ -2814,16 +2833,24 @@ fn completed_authority_clients_release_their_charge() {
         let budget = fictionet::stdlib::layer::Budget::new(1 << 20);
         let mut engine = lookup_engine();
         let message = query("www.example.test.", RecordType::A, |_| {});
-        let actions = run(&mut engine, Input::Query(ClientQuery {
-            client: client(Transport::Udp),
-            bytes: message.to_vec().unwrap(),
-            budget: Some(budget.clone()),
-        }), Instant::ZERO);
+        let actions = run(
+            &mut engine,
+            Input::Query(ClientQuery {
+                client: client(Transport::Udp),
+                bytes: message.to_vec().unwrap(),
+                budget: Some(budget.clone()),
+            }),
+            Instant::ZERO,
+        );
         assert!(budget.used() > 0);
         let (token, lookup) = lookups(&actions)[0].clone();
         if answer {
             let response = real_response(&lookup, |m| {
-                m.add_answer(Record::from_rdata(name("www.example.test."), 60, a("192.0.2.10")));
+                m.add_answer(Record::from_rdata(
+                    name("www.example.test."),
+                    60,
+                    a("192.0.2.10"),
+                ));
             });
             let actions = run(&mut engine, looked(token, response), Instant::ZERO);
             assert_eq!(the_answer(&actions).answers[0].data, a("192.0.2.10"));
