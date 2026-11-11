@@ -1238,6 +1238,7 @@ impl Observer {
             attachment,
             direction,
             packet,
+            now,
             self.clock.micros(now),
         ));
         let source = PacketSource {
