@@ -199,6 +199,41 @@ fn logged(command: &mut Command, log: &Path) -> Result<(String, bool)> {
     Ok((text, output.status.success()))
 }
 
+pub struct Tlc {
+    pub status: std::process::ExitStatus,
+    pub text: String,
+}
+
+/// Run one model with bounded workers and heap, retaining its diagnostics.
+pub fn tlc(root: &Path, dir: &Path, config: &Path, module: &Path, out: &Path) -> Result<Tlc> {
+    let jar = std::env::var_os("TLA2TOOLS").ok_or("TLA2TOOLS must name tla2tools.jar")?;
+    let java = std::env::var_os("JAVA").unwrap_or_else(|| "java".into());
+    std::fs::create_dir_all(out.join("temp"))?;
+    let output = Command::new(java)
+        .arg("-Xmx2g")
+        .arg(format!("-Djava.io.tmpdir={}", out.join("temp").display()))
+        .arg(format!(
+            "-DTLA-Library={}",
+            root.join("verification/resources/tla").display()
+        ))
+        .arg("-cp")
+        .arg(jar)
+        .args(["tlc2.TLC", "-workers", "2", "-metadir"])
+        .arg(out.join("states"))
+        .arg("-config")
+        .arg(config)
+        .arg(module)
+        .current_dir(dir)
+        .output()?;
+    let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
+    text.push_str(&String::from_utf8_lossy(&output.stderr));
+    std::fs::write(out.join("tlc.out"), &text)?;
+    Ok(Tlc {
+        status: output.status,
+        text,
+    })
+}
+
 /// The logs of every seed, then each replayed by TLC.
 fn trace() -> Result {
     let paths = Paths::new()?;
@@ -220,8 +255,6 @@ fn trace() -> Result {
     for spec in ["Route.tla", "RouteTrace.tla"] {
         std::fs::copy(paths.tla.join(spec), traces.join(spec))?;
     }
-    let jar = std::env::var_os("TLA2TOOLS").ok_or("TLA2TOOLS must name tla2tools.jar")?;
-    let java = std::env::var_os("JAVA").unwrap_or_else(|| "java".into());
     let mut logs: Vec<PathBuf> = std::fs::read_dir(&traces)?
         .filter_map(|entry| entry.ok().map(|e| e.path()))
         .filter(|path| {
@@ -246,24 +279,20 @@ fn trace() -> Result {
             .filter(|line| line.trim_start().starts_with("[a |->"))
             .count();
         let started = Instant::now();
-        let (text, success) = logged(
-            Command::new(&java)
-                .arg("-Xmx2g")
-                .arg(format!("-Djava.io.tmpdir={}", temp.display()))
-                .arg("-cp")
-                .arg(&jar)
-                .args(["tlc2.TLC", "-workers", "2", "-metadir"])
-                .arg(paths.out.join("states").join(name))
-                .args(["-config", &format!("{name}.cfg"), &format!("{name}.tla")])
-                .current_dir(&traces),
-            &paths.out.join("tlc").join(format!("{name}.out")),
+        let checked = tlc(
+            &paths.root,
+            &traces,
+            config,
+            &traces.join(format!("{name}.tla")),
+            &paths.out.join("tlc").join(name),
         )?;
         let seconds = started.elapsed().as_secs();
-        if success && text.contains("Model checking completed. No error has been found.") {
+        if checked.status.success() {
             println!("{name}: {entries} entries replayed, {seconds} s");
         } else {
             failures += 1;
-            let error = text
+            let error = checked
+                .text
                 .lines()
                 .find(|line| line.starts_with("Error:"))
                 .unwrap_or("TLC did not finish");

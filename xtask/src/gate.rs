@@ -163,21 +163,38 @@ pub fn kani(args: &[String]) -> Result {
         "-q",
         "--slice=fictionet-work.slice",
         "-p",
-        "MemoryMax=12G",
+        "MemoryMax=8G",
         "-p",
         "MemorySwapMax=0",
     ]);
     command.arg(cargo).args([
-        "kani", "-p", package, "-Z", "stubbing", "-j", "1", "--exact",
+        "kani",
+        "-p",
+        package,
+        "-Z",
+        "stubbing",
+        "-Z",
+        "c-ffi",
+        "-Z",
+        "mem-predicates",
+        "-Z",
+        "restrict-vtable",
+        "-j",
+        "1",
+        "--exact",
+        "-Z",
+        "unstable-options",
+        "--harness-timeout",
+        "5m",
     ]);
     command.arg(format!("--{target}"));
     for harness in harnesses {
         command.arg("--harness").arg(harness);
     }
-    let _slot = crate::kani_slot::take(root, "12G")?;
+    let _slot = crate::kani_slot::take(root, "8G")?;
     let status = command
         .current_dir(root)
-        .env("CARGO_BUILD_JOBS", "8")
+        .env("CARGO_BUILD_JOBS", "4")
         .status()?;
     if status.success() {
         Ok(())
