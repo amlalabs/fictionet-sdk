@@ -4682,7 +4682,31 @@ mod tests {
     /// with `cookie` split across fields, which the request joins.
     #[test]
     fn a_request_made_from_a_head_holds_at_most_its_bound() {
-        use super::super::response::request_held;
+        use http::{HeaderMap, HeaderName, HeaderValue, Request};
+        /// Owned HTTP head storage. `http` hides allocation capacities, so charge
+        /// string lengths and the header map's capacity, including shared values
+        /// in full. Extensions and third-party allocation overhead are excluded.
+        fn request_held<B>(request: &Request<B>) -> usize {
+            let uri = request.uri();
+            std::mem::size_of::<http::request::Parts>()
+                + request.method().as_str().len()
+                + uri.scheme_str().map_or(0, str::len)
+                + uri.authority().map_or(0, |a| a.as_str().len())
+                + uri.path_and_query().map_or(0, |p| p.as_str().len())
+                + headers_held(request.headers())
+        }
+
+        /// What a header map holds beyond its inline value, counted as for
+        /// [`request_held`].
+        fn headers_held(headers: &HeaderMap) -> usize {
+            let slots = headers.capacity() + headers.len() - headers.keys_len();
+            slots * std::mem::size_of::<(HeaderName, HeaderValue)>()
+                + headers
+                    .iter()
+                    .map(|(name, value)| name.as_str().len() + value.as_bytes().len())
+                    .sum::<usize>()
+        }
+
         let mut encoder = hpack::Encoder::new(4096);
         let mut table = hpack::Table::new(4096);
         let limits = Limits {

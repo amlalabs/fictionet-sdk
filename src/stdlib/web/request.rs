@@ -295,6 +295,11 @@ impl Head {
         self.fields.capacity()
     }
 
+    /// Moves the backing reservation before another owner shares the head.
+    pub(crate) fn repay(&mut self, budget: &Budget) -> bool {
+        self.fields.repay(budget)
+    }
+
     /// Allocates an `http` request head. An HTTP/2 head's URI is made from
     /// its pseudo-fields, and a client's split `cookie` fields are joined
     /// with `"; "` (RFC 9113 section 8.2.3).

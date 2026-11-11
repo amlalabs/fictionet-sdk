@@ -2,41 +2,12 @@ use crate::stdlib::web::Response;
 use std::time::SystemTime;
 
 use bytes::BytesMut;
-use http::{HeaderMap, HeaderName, HeaderValue, Request, StatusCode};
+use http::{HeaderValue, StatusCode};
 
 use fictionet::Error;
 use fictionet::time::Instant;
 
 use super::{AltSvc, BadGateway, text};
-
-/// Owned HTTP head storage. `http` hides allocation capacities, so charge
-/// string lengths and the header map's capacity, including shared values
-/// in full. Extensions and third-party allocation overhead are excluded.
-pub(super) fn request_held<B>(request: &Request<B>) -> usize {
-    let uri = request.uri();
-    std::mem::size_of::<http::request::Parts>()
-        + request.method().as_str().len()
-        + uri.scheme_str().map_or(0, str::len)
-        + uri.authority().map_or(0, |a| a.as_str().len())
-        + uri.path_and_query().map_or(0, |p| p.as_str().len())
-        + headers_held(request.headers())
-}
-
-/// What a header map holds beyond its inline value, counted as for
-/// [`request_held`].
-pub(super) fn headers_held(headers: &HeaderMap) -> usize {
-    let slots = headers.capacity() + headers.len() - headers.keys_len();
-    slots * std::mem::size_of::<(HeaderName, HeaderValue)>()
-        + headers
-            .iter()
-            .map(|(name, value)| name.as_str().len() + value.as_bytes().len())
-            .sum::<usize>()
-}
-
-/// Inline observation metadata; field storage remains charged to its backing.
-pub(super) fn response_held(_parts: &Response) -> usize {
-    std::mem::size_of::<crate::stdlib::web::ObservedResponse>()
-}
 
 /// The response for a handler error: `502` for [`BadGateway`], else `500`.
 pub(super) fn error_response(storage: &super::Responses, e: &Error) -> Response {
