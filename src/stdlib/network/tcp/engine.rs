@@ -2158,6 +2158,12 @@ impl TcpLayer {
             .push_back(MuxEvent::Opened(child, opening, self.buffer as u64));
     }
 
+    fn ready_listener(&self) -> Option<u16> {
+        self.listeners.iter().find_map(|(&port, listener)| {
+            (listener.accept > 0 && !listener.ready.is_empty()).then_some(port)
+        })
+    }
+
     /// Opens a child for each connection of `port`'s accept queue that the
     /// layer above accepts, while it has room.
     fn offer(&mut self, port: u16) {
@@ -2304,6 +2310,12 @@ impl TcpLayer {
 
     /// Brings changed children up to date, rotating after the last served child.
     fn refresh_all(&mut self) {
+        while self.up.len() < UP_ROOM {
+            let Some(port) = self.ready_listener() else {
+                break;
+            };
+            self.offer(port);
+        }
         let count = self.sockets.prepare_refresh();
         for _ in 0..count {
             if self.up.len() >= UP_ROOM {
@@ -2943,7 +2955,9 @@ impl Layer for TcpLayer {
     fn take_event(&mut self) -> Option<EventOf<Self::Upper>> {
         let full = self.up.len() >= UP_ROOM;
         let event = self.urgent.pop_front().or_else(|| self.up.pop_front());
-        self.work |= full && self.up.len() < UP_ROOM && self.sockets.pending() != 0;
+        self.work |= full
+            && self.up.len() < UP_ROOM
+            && (self.sockets.pending() != 0 || self.ready_listener().is_some());
         event
     }
 
