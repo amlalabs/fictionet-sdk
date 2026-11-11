@@ -283,9 +283,8 @@ impl Respond {
                 Some(ExchangeCommand::Reset(ErrorCode::ProtocolError)),
             ),
         };
-        let most = length.map_or(responder.limits.body, |n| n.min(responder.limits.body));
         Some(Respond {
-            body: ChargedSegments::new(budget, most),
+            body: body_storage(budget, length, responder.limits.body),
             responder,
             head,
             charge: Some(reserve),
@@ -338,7 +337,7 @@ impl Respond {
         if len > limit || self.length.is_some_and(|n| n > limit) {
             return self.dispatch(env, Received::TooLarge);
         }
-        if !collect_into(&mut self.body, &chunk, self.length) {
+        if !self.body.append(&chunk) {
             self.dispatch(env, Received::Budget);
         }
     }
@@ -814,21 +813,16 @@ impl Job for Work {
     }
 }
 
-/// Keeps `piece` with the request body collected in `body`, in room
-/// charged before it is allocated, and moves nothing already kept. A body
-/// whose `length` is known takes, with its first bytes, one segment of
-/// that length or of the exchange's [`WINDOW`] if that is less: the most
-/// the client may send before it is granted more. The rest of it, and a
-/// body of unknown length, grows by a segment at a time
-/// ([`ChargedSegments::append`]). `false`, holding no more bytes, when the
-/// budget has no room for the piece.
-pub(super) fn collect_into(
-    body: &mut ChargedSegments,
-    piece: &[u8],
-    length: Option<usize>,
-) -> bool {
-    let first = length.map_or(0, |n| n.min(WINDOW as usize));
-    body.reserve_first(first) && body.append(piece)
+/// The storage a request body is collected in, charged to `budget` as it
+/// grows and moving nothing it keeps: at most its `length`, when
+/// `content-length` gave it, and the body `limit`. A body whose length is
+/// known takes, with its first bytes, one segment of that length or of
+/// the exchange's [`WINDOW`] if that is less: the most the client may send
+/// before it is granted more. The rest of it, and a body of unknown
+/// length, grows by a segment at a time ([`ChargedSegments::append`]).
+fn body_storage(budget: &Budget, length: Option<usize>, limit: usize) -> ChargedSegments {
+    let most = length.map_or(limit, |n| n.min(limit));
+    ChargedSegments::new(budget, most).first(length.map_or(0, |n| n.min(WINDOW as usize)))
 }
 
 pub(super) fn response_held(response: &Response) -> usize {
@@ -887,10 +881,10 @@ mod tests {
         const LENGTH: usize = 8800;
         let held = LENGTH + FIRST_PLACES * ChargedSegments::PLACE;
         let budget = Budget::new(held);
-        let mut body = ChargedSegments::new(&budget, LENGTH);
+        let mut body = body_storage(&budget, Some(LENGTH), usize::MAX);
         let mut at = None;
         for piece in [b'e'; LENGTH].chunks(37) {
-            assert!(collect_into(&mut body, piece, Some(LENGTH)));
+            assert!(body.append(piece));
             let segments: Vec<*const u8> = body.pieces().slices().map(<[u8]>::as_ptr).collect();
             assert_eq!(segments.len(), 1);
             assert_eq!(
@@ -920,8 +914,8 @@ mod tests {
     fn a_promised_length_reserves_at_most_the_window() {
         const LENGTH: usize = 64 << 20;
         let budget = Budget::unlimited();
-        let mut body = ChargedSegments::new(&budget, LENGTH);
-        assert!(collect_into(&mut body, b"e", Some(LENGTH)));
+        let mut body = body_storage(&budget, Some(LENGTH), usize::MAX);
+        assert!(body.append(b"e"));
         let window = WINDOW as usize;
         let places = ChargedSegments::most_charged(window) - window;
         assert!(
@@ -931,7 +925,7 @@ mod tests {
         );
         let piece = [b'e'; 16 << 10];
         while body.len() + piece.len() <= 4 * window {
-            assert!(collect_into(&mut body, &piece, Some(LENGTH)));
+            assert!(body.append(&piece));
         }
         let share = (body.len() / ChargedSegments::SHARE).max(ChargedSegments::LEAST_SEGMENT);
         assert!(
