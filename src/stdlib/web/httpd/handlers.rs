@@ -80,6 +80,11 @@ impl<'a> Exchange<'a> {
         &self.responses
     }
 
+    /// Memory allowance shared by this connection's request and response storage.
+    pub fn budget(&self) -> &fictionet::Budget {
+        &self.responses.budget
+    }
+
     /// The run's clock when the request was read.
     pub fn now(&self) -> Instant {
         self.now

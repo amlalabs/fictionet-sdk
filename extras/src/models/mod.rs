@@ -466,6 +466,8 @@ impl Ledger {
 #[derive(Clone)]
 pub struct Model {
     cx: Cx,
+    expanded_request_limit: usize,
+    request_budget: fictionet::Budget,
     connection: fictionet::stdlib::network::ConnInfo,
     provider: Provider,
     credential: Option<Credential>,
@@ -579,6 +581,8 @@ impl Model {
     ) -> Self {
         Self {
             cx: cx.clone(),
+            expanded_request_limit: 32 * 1024 * 1024,
+            request_budget: fictionet::Budget::unlimited(),
             connection: Default::default(),
             provider,
             credential,
@@ -595,6 +599,13 @@ impl Model {
             upstream: None,
             calls: None,
         }
+    }
+    /// Caps decompressed request bodies. The default is 32 MiB to accommodate
+    /// long Claude Code and Codex contexts while bounding compressed expansion.
+    /// Exceeding this limit or the connection's memory allowance returns 413.
+    pub fn expanded_request_limit(mut self, bytes: usize) -> Self {
+        self.expanded_request_limit = bytes;
+        self
     }
     /// Observes requests that actually enter the upstream transport, including splice turns.
     pub fn observe_upstream(mut self, observer: Arc<UpstreamObserver>) -> Self {
@@ -851,16 +862,22 @@ impl Model {
         {
             None | Some("identity") => bytes,
             Some("zstd") => {
-                use std::io::Read;
-                let decoded =
-                    zstd::stream::read::Decoder::new(bytes.as_ref()).and_then(|mut decoder| {
-                        let mut data = Vec::new();
-                        decoder.read_to_end(&mut data)?;
-                        Ok(data)
+                let decoded = zstd::stream::read::Decoder::new(bytes.as_ref())
+                    .map_err(|_| DecodeError::Invalid)
+                    .and_then(|decoder| {
+                        decode_request(decoder, self.expanded_request_limit, &self.request_budget)
                     });
+                drop(bytes);
                 match decoded {
-                    Ok(data) => Bytes::from(data),
-                    Err(_) => {
+                    Ok(data) => Bytes::from_owner(data),
+                    Err(DecodeError::Full) => {
+                        return Ok(self.provider.error(
+                            413,
+                            "invalid_request_error",
+                            "Expanded model request exceeds its allowance",
+                        ));
+                    }
+                    Err(DecodeError::Invalid) => {
                         return Ok(self.provider.error(
                             400,
                             "invalid_request_error",
@@ -890,6 +907,7 @@ impl Model {
                 ));
             }
         };
+        let original = (parts.method != http::Method::POST).then_some(bytes);
         if parts.method == http::Method::POST {
             parts.headers.insert(
                 http::header::CONTENT_TYPE,
@@ -935,7 +953,7 @@ impl Model {
         let bytes = if parts.method == http::Method::POST {
             Bytes::from(serde_json::to_vec(&body)?)
         } else {
-            bytes
+            original.expect("non-POST bodies are forwarded unchanged")
         };
         let free = path.ends_with("/count_tokens") || listing;
         if !free && let Some(stop) = self.admit(&path, true) {
@@ -1024,6 +1042,7 @@ impl httpd::Handler for Model {
         let request = http::Request::from_parts(parts, request.body);
         let mut model = self.clone();
         model.connection = exchange.conn().clone();
+        model.request_budget = exchange.budget().clone();
         if self.catalog.is_none() && websocket::wanted(self.provider, &request) {
             return httpd::Reply::Now(fictionet::stdlib::web::Response::from_http(
                 websocket::accept(model, request),
@@ -1131,4 +1150,46 @@ pub fn openai_via_openrouter(cx: &Cx) -> fictionet::Result<Model> {
     model.upstream_provider = Provider::OpenRouter;
     model.path_prefix = "/api";
     Ok(model)
+}
+
+#[derive(Debug)]
+enum DecodeError {
+    Invalid,
+    Full,
+}
+
+fn decode_request(
+    mut reader: impl std::io::Read,
+    limit: usize,
+    budget: &fictionet::Budget,
+) -> Result<fictionet::Chunk, DecodeError> {
+    let mut data = Vec::new();
+    let mut charge = fictionet::Charge::nothing(budget);
+    let mut piece = [0; 8192];
+    loop {
+        // One extra byte distinguishes a body exactly at the limit from overflow.
+        let read = piece.len().min((limit - data.len()).saturating_add(1));
+        let count = reader
+            .read(&mut piece[..read])
+            .map_err(|_| DecodeError::Invalid)?;
+        if count == 0 {
+            return Ok(fictionet::Chunk::paid(data, charge).expect("decoded storage is charged"));
+        }
+        let needed = data
+            .len()
+            .checked_add(count)
+            .filter(|&n| n <= limit)
+            .ok_or(DecodeError::Full)?;
+        let capacity = data.capacity();
+        if needed > capacity {
+            let wanted = capacity.saturating_mul(2).max(needed).min(limit);
+            // Pay for both allocations while a growth moves the old buffer.
+            let (more, moving) = charge
+                .grow_by_units_moving(needed - capacity..=wanted - capacity, 1, capacity)
+                .ok_or(DecodeError::Full)?;
+            data.reserve_exact(capacity + more - data.len());
+            drop(moving);
+        }
+        data.extend_from_slice(&piece[..count]);
+    }
 }
