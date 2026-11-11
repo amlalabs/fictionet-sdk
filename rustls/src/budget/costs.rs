@@ -16,6 +16,8 @@ mod alloc;
 #[path = "../../../verification/resources/cost.rs"]
 mod cost;
 
+mod sessions;
+
 use ::alloc::vec::Vec;
 
 use super::testing::Limit;
