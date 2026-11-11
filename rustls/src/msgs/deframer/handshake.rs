@@ -141,7 +141,9 @@ impl HandshakeDeframer {
 
         // otherwise, we can expect `msg` to contain a handshake header introducing
         // a new message (and perhaps several of them.)
-        self.spans.extend(dissect_first(msg, containing_buffer));
+        for span in dissect_first(msg, containing_buffer) {
+            self.spans.push(span);
+        }
     }
 
     /// Returns a `BufferProgress` that skips over unprocessed handshake data.
