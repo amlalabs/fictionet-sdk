@@ -73,7 +73,7 @@ fn reserving_routing_storage_stays_within_its_charge() {
         drop(endpoint);
         assert_eq!(budget.used(), 0);
     }
-    eprintln!("cost: QUIC endpoint reservation: {}", costs.summary());
+    costs.print();
 }
 
 #[test]
