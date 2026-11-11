@@ -32,9 +32,10 @@ use crate::common::alloc::measuring;
 /// it does not fit.
 const JOIN_PER: usize = 4;
 
-/// The HTTP/1 head pools' slots: a head may be joined in one of each
-/// before it needs a block of its own.
-const POOL_SLOTS: usize = Http1::SMALL_SLOT + Http1::LARGE_SLOT;
+/// The HTTP/1 head pools' slots (`Http1::open`), a small one of 2 KiB and
+/// a large one of 16 KiB and the 64 bytes of headroom before it: a head
+/// may be joined in one of each before it needs a block of its own.
+const POOL_SLOTS: usize = 2048 + 16384 + 64;
 
 /// The most blocks a head moves through: the delivered chunk, a small
 /// and a large pool slot, the doubling blocks from 32 KiB to the 64 KiB

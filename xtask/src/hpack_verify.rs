@@ -15,7 +15,8 @@
 //! again on every run and never committed.
 
 use crate::Result;
-use crate::lean_vectors::{self, Project, Report};
+use crate::lean_vectors::{self, Project};
+use crate::report::Report;
 use crate::resources;
 
 /// The seeds of the vectors when none is given. Each seed draws other

@@ -439,16 +439,18 @@ same bounds on the same code.
 `listen.rs`'s `a_packet_longer_than_a_block_is_paid_from_the_sandboxs_budget`,
 and the reassembly vectors in `tests/ip_vectors/reassembly.rs` (every
 step of `ip-verify diff`). Each step is costed with
-`verification/resources/cost.rs` and the counting allocator. A step
-builds the input it takes, so that freeing it is the step's.
+`verification/resources/cost.rs` and the counting allocator, which
+counts only what the session's steps allocated. A step builds the input
+it takes, so that what the code keeps of it counts.
 
 | Session | Steps | The linear bound, and why |
 | --- | --- | --- |
-| reassembly: 40,000 one-fragment packets; 80,000 eight-byte pieces ascending, descending and interleaved; first fragments kept with no one taking them; packets completed from 1,000 shuffled pieces | 40,002; 3 × 80,000; 86,933; 20,000 | twice the packet (built, then its data and headers copied once) and a node split at each of 8 levels in three trees, 2 KiB a node; an expiry copies nothing and asks at most what was counted before it |
+| reassembly: 40,000 one-fragment packets; 80,000 eight-byte pieces ascending, descending and interleaved; first fragments kept with no one taking them; first fragments expired by the next push; packets completed from 1,000 shuffled pieces | 40,002; 3 × 80,000; 86,933; 20,000 and the push; 20,000 | twice the packet (built, then its data and headers copied once) and a node split at each of 8 levels in three trees, 2 KiB a node; an expiry copies nothing and asks at most what was counted before it, and so does a push when a packet is due by then, which expires first |
 | UDP: floods of empty, one-byte and mixed datagrams past a socket's queue, drained and refilled; a flood past a 256 KiB budget | 24,002; 5,000 | twice the packet (built, then the datagram copied), two chunk headers, the layers' own queues (4 KiB), and what the step charged; a queue that doubles moves no more than it charged |
 | TCP stores: random segments (both sources, 12 seeds), one-byte segments in and out of order, a slow reader's window joined, contiguous pieces out of order, small writes partly acknowledged (6 seeds) | 182 to 16,386 a session | over each session's steps together: each segment's or write's bytes once, what was charged, and a header for each piece and join |
 | DNS queries of 0 to 4,000 compression-pointer records in each section | 18 | twice a `Record` asked over a section's growth and a 383-octet name for every 12 octets, and the question |
 | the resolver's cache: 3,000 RRsets of 1, 4 and 32 addresses | 3 × 3,001 | over the session: the offer built, three times that for the normalized copy, what was charged, and the maps' room charged when made, once more for their doublings |
+| the resolver's cache: one record each of the types largest in memory for their octets (60,000 empty TXT strings, 255 full ones, 30,000 empty ALPN protocols, every type in an NSEC, long NAPTR strings and names, an unknown type) | 8 × 2 | the copy, which the cache charges by each type's layout in memory (`heap.rs`), its RDATA written out to measure a set of types (4 × its octets), the copy's vector of records, and the index's first nodes |
 
 Every session passes (November 10, 2026, `comp/res-net`). "Closest" is
 the step that came nearest its charge: bytes live at once against bytes

@@ -297,12 +297,18 @@ fn chunks<'a>(input: &'a [u8], ends: &'a [usize]) -> impl Iterator<Item = Chunk>
     })
 }
 
+/// The slots of a connection's two pools (`Http1::open`): a small one of
+/// 2 KiB, and a large one of 16 KiB and the 64 bytes of headroom before
+/// it.
+const SMALL_SLOT: usize = 2048;
+const LARGE_SLOT: usize = 16384 + 64;
+
 /// The budget a request vector of `input` bytes is served with: the
 /// connection's pools' slots (`Http1::open`), an answer's head in a small
 /// slot, and room for the input held twice while it moves, and twice again
 /// for the block it moves to.
 fn served_budget(input: usize) -> usize {
-    2 * Http1::SMALL_SLOT + Http1::LARGE_SLOT + 4 * input
+    2 * SMALL_SLOT + LARGE_SLOT + 4 * input
 }
 
 /// What the server's own state takes, made with it: the layer's queues
@@ -312,18 +318,18 @@ const LAYER: usize = 1024;
 /// What the connection allocates when it opens, besides its layer: the
 /// pools' shared state, the rejected-request record and the dates
 /// (`Http1::open`), within 512 bytes, and the small pool's first slot.
-const OPENING: usize = 512 + Http1::SMALL_SLOT;
+const OPENING: usize = 512 + SMALL_SLOT;
 
 /// The head pools' slots: a head may be joined in a small slot and a
 /// large one however few bytes it has, before it needs a block of its
 /// own.
-const POOL_SLOTS: usize = Http1::SMALL_SLOT + Http1::LARGE_SLOT;
+const POOL_SLOTS: usize = SMALL_SLOT + LARGE_SLOT;
 
 /// What each message asks for besides its bytes, at most: a field block
 /// for its head, a copy of a head refused for its `Host` (`Http1::fail`),
 /// and its answer's head, each a small pool slot when the pool's are out;
 /// and the answer's body, fields and the refusal's record, within 1 KiB.
-const PER_MESSAGE: usize = 3 * Http1::SMALL_SLOT + 1024;
+const PER_MESSAGE: usize = 3 * SMALL_SLOT + 1024;
 
 /// Chunks live at once: a delivery, the block it joins, the block that
 /// block moves to, a head's field block, a body, the answer, and the

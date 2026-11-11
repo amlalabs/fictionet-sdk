@@ -24,6 +24,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::Result;
+use crate::report::{Report, logged, scoped};
 
 /// The axioms a headline theorem may rest on: Lean's own, and no `sorryAx`.
 const STANDARD_AXIOMS: [&str; 3] = ["propext", "Quot.sound", "Classical.choice"];
@@ -54,7 +55,7 @@ pub fn run(args: &[String]) -> Result {
         }
     };
     report.print();
-    report.result()
+    report.result("tcp-rfc-verify")
 }
 
 /// The seed given, or [`SEEDS`].
@@ -104,91 +105,6 @@ impl Paths {
             root,
         })
     }
-}
-
-/// What one step found: a line per check, and whether every check passed.
-struct Report {
-    step: &'static str,
-    lines: Vec<String>,
-    failures: usize,
-}
-
-impl Report {
-    fn new(step: &'static str) -> Report {
-        Report {
-            step,
-            lines: Vec::new(),
-            failures: 0,
-        }
-    }
-
-    fn pass(&mut self, line: String) {
-        self.lines.push(line);
-    }
-
-    fn fail(&mut self, line: String) {
-        self.lines.push(format!("FAILED: {line}"));
-        self.failures += 1;
-    }
-
-    fn print(&self) {
-        for line in &self.lines {
-            println!("{line}");
-        }
-        if self.failures == 0 {
-            println!("{}: passed", self.step);
-        } else {
-            println!("{}: {} failed", self.step, self.failures);
-        }
-    }
-
-    /// Takes in the lines and failures of `other`, another run of the
-    /// same step.
-    fn absorb(&mut self, other: Report) {
-        self.lines.extend(other.lines);
-        self.failures += other.failures;
-    }
-
-    fn result(&self) -> Result {
-        if self.failures == 0 {
-            Ok(())
-        } else {
-            Err(format!("tcp-rfc-verify {}: {} failed", self.step, self.failures).into())
-        }
-    }
-}
-
-/// Runs `command`, writes what it printed to `log`, and gives that text and
-/// whether it exited successfully.
-fn logged(command: &mut Command, log: &Path) -> Result<(String, bool)> {
-    if let Some(dir) = log.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    let file = std::fs::File::create(log)?;
-    let status = command
-        .stdout(file.try_clone()?)
-        .stderr(file)
-        .status()
-        .map_err(|e| format!("{:?}: {e}", command.get_program()))?;
-    Ok((std::fs::read_to_string(log)?, status.success()))
-}
-
-/// `program` in its own memory-capped scope of the work slice.
-fn scoped(program: impl AsRef<std::ffi::OsStr>, memory: &str) -> Command {
-    let mut command = Command::new("systemd-run");
-    command.args([
-        "--user",
-        "--scope",
-        "-q",
-        "--slice=fictionet-work.slice",
-        "-p",
-        &format!("MemoryMax={memory}"),
-        "-p",
-        "MemorySwapMax=0",
-        "--setenv=PATH",
-    ]);
-    command.arg(program);
-    command
 }
 
 fn lake() -> Command {

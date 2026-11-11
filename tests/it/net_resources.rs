@@ -70,11 +70,26 @@ struct Frag<'a> {
     data: &'a [u8],
 }
 
+/// A push's linear bound at `now`: a fragment's ([`REASSEMBLY_STEP`]),
+/// and, when a packet is due by then, what expiring the packets due asks
+/// for first, as [`expire`] does: at most a byte for each byte counted.
+fn push_bound(r: &Reassembly, now: Instant) -> Linear {
+    let expiring = match r.next_expiry() {
+        Some(due) if due <= now => r.counted(),
+        _ => 0,
+    };
+    Linear {
+        fixed: REASSEMBLY_STEP.fixed + expiring,
+        ..REASSEMBLY_STEP
+    }
+}
+
 /// Builds `f` and pushes it at `now` as one costed step: within
-/// `Reassembly::MOST_HELD`, and linear in the packet.
+/// `Reassembly::MOST_HELD`, and within [`push_bound`].
 fn push(costs: &mut Costs, r: &mut Reassembly, f: Frag<'_>, now: Instant) -> &'static str {
     let input = 20 + f.data.len();
-    costs.step(input, Reassembly::MOST_HELD, REASSEMBLY_STEP, || {
+    let bound = push_bound(r, now);
+    costs.step(input, Reassembly::MOST_HELD, bound, || {
         let packet = fragment(f.src, f.id, f.offset, f.more, f.data);
         let intake = r.push(packet, now);
         let (value, charged) = match &intake {
@@ -203,6 +218,49 @@ fn first_fragments_kept_for_answers_stay_within_most_held() {
     }
     let taken = expire_and_take(&mut costs, &mut r, at(1000));
     assert!(taken > 0, "no first fragment was kept");
+    costs.print();
+}
+
+/// First fragments that time out while nothing calls `expire`: the next
+/// push expires them all before it takes its fragment, and keeps each for
+/// its answer. That one step asks for the nodes of the map that keeps
+/// them, more than a fragment's own bound allows, and stays within
+/// [`push_bound`].
+#[test]
+fn first_fragments_expired_inside_one_push_stay_within_its_bound() {
+    let mut costs = Costs::new("first fragments expired by a push");
+    let mut r = Reassembly::default();
+    for i in 0..20_000u32 {
+        let f = Frag {
+            src: 0x0a00_0100 + (i >> 16),
+            id: i as u16,
+            offset: 0,
+            more: true,
+            data: &[7; 8],
+        };
+        assert_eq!(push(&mut costs, &mut r, f, at(0)), "waiting");
+    }
+    let mut late = Costs::new("the push that expires them");
+    let f = Frag {
+        src: 0x0a00_0200,
+        id: 1,
+        offset: 0,
+        more: true,
+        data: &[7; 8],
+    };
+    let input = 20 + f.data.len();
+    assert_eq!(push(&mut late, &mut r, f, at(31)), "waiting");
+    let asked = late.line().linear.used;
+    assert!(
+        asked > REASSEMBLY_STEP.at(input),
+        "the push that expired 20,000 packets asked for {asked} bytes, within a fragment's \
+         own bound: it did not reach what expiring adds"
+    );
+    // The fragment just pushed is not due yet: every first fragment taken
+    // was kept by that one push, as many as the cap leaves room for.
+    let taken = expire_and_take(&mut late, &mut r, at(31));
+    assert!(taken > 1, "the push kept {taken} first fragments");
+    costs.absorb(&late);
     costs.print();
 }
 
@@ -525,6 +583,7 @@ mod cache {
     use fictionet::stdlib::protocols::dns::dnssec::Validation;
     use fictionet::stdlib::protocols::dns::rr::rdata::A;
     use fictionet::stdlib::protocols::dns::rr::{Name, RData, Record, RecordSet, RecordType};
+    use fictionet::stdlib::protocols::dns::serialize::binary::{BinDecoder, Restrict};
     use fictionet::stdlib::services::dns::resolver::{Cache, Limits, Offer, Rank};
     use fictionet::time::{Duration, Instant};
 
@@ -553,15 +612,17 @@ mod cache {
         (2 * per as usize + 2) * size_of::<Record>() + 64
     }
 
+    const LIMITS: Limits = Limits {
+        max_ttl: Duration::from_secs(1000),
+        max_negative_ttl: Duration::from_secs(100),
+        failure_ttl: Duration::from_secs(1),
+        stale: Duration::ZERO,
+        max_entries: 4096,
+    };
+
     #[test]
     fn rrsets_offered_stay_within_what_the_cache_charged() {
-        let limits = Limits {
-            max_ttl: Duration::from_secs(1000),
-            max_negative_ttl: Duration::from_secs(100),
-            failure_ttl: Duration::from_secs(1),
-            stale: Duration::ZERO,
-            max_entries: 4096,
-        };
+        let limits = LIMITS;
         for per in [1u32, 4, 32] {
             let budget = Budget::new(64 << 20);
             let mut costs = Costs::amortized(format!("cache, {per} a set"));
@@ -595,5 +656,144 @@ mod cache {
             }
             costs.print();
         }
+    }
+
+    /// RDATA of `rtype` as it arrives on the wire, decoded.
+    fn decoded(rtype: RecordType, wire: &[u8]) -> RData {
+        let mut decoder = BinDecoder::new(wire);
+        RData::read(&mut decoder, rtype, Restrict::new(wire.len() as u16)).unwrap()
+    }
+
+    /// A name of 255 octets: four labels of 63, 63, 63 and 61.
+    fn long_name() -> Vec<u8> {
+        let mut wire = Vec::new();
+        for label in [63u8, 63, 63, 61] {
+            wire.push(label);
+            wire.extend(std::iter::repeat_n(b'a', label as usize));
+        }
+        wire.push(0);
+        wire
+    }
+
+    /// RDATA that holds the most in memory for its octets, one type each:
+    /// strings and lists whose every octet or two is a vector, a boxed
+    /// slice or a string, sets of types, and names long enough to spill.
+    fn largest_for_their_octets() -> Vec<(&'static str, RecordType, Vec<u8>)> {
+        let name = long_name();
+        // TXT: 60,000 empty strings, each a boxed slice for one octet.
+        let empty_strings = vec![0u8; 60_000];
+        // TXT: 255 strings of 255 octets.
+        let full_strings: Vec<u8> = (0..255)
+            .flat_map(|_| std::iter::once(255u8).chain(std::iter::repeat_n(b'x', 255)))
+            .collect();
+        // HTTPS: an ALPN of 30,000 empty protocols, a string each, and a
+        // long target.
+        let mut https = vec![0, 1];
+        https.extend_from_slice(&name);
+        https.extend_from_slice(&[0, 1]);
+        https.extend_from_slice(&30_000u16.to_be_bytes());
+        https.extend(std::iter::repeat_n(0u8, 30_000));
+        // NSEC: every type in all 256 windows, in a set of types, after a
+        // long next name.
+        let mut nsec = name.clone();
+        for window in 0..=255u8 {
+            nsec.extend_from_slice(&[window, 32]);
+            nsec.extend(std::iter::repeat_n(0xffu8, 32));
+        }
+        // NAPTR: three strings of 255 octets and a long replacement.
+        let mut naptr = vec![0, 1, 0, 1];
+        for _ in 0..3 {
+            naptr.push(255);
+            naptr.extend(std::iter::repeat_n(b'n', 255));
+        }
+        naptr.extend_from_slice(&name);
+        // SOA: two long names.
+        let mut soa = name.clone();
+        soa.extend_from_slice(&name);
+        soa.extend_from_slice(&[0; 20]);
+        // An unknown type: its octets as they are.
+        let unknown = vec![9u8; 60_000];
+        vec![
+            ("TXT, 60,000 empty strings", RecordType::TXT, empty_strings),
+            ("TXT, 255 strings of 255", RecordType::TXT, full_strings),
+            ("HTTPS, 30,000 empty protocols", RecordType::HTTPS, https),
+            ("NSEC, every type", RecordType::NSEC, nsec),
+            ("NAPTR, long strings", RecordType::NAPTR, naptr),
+            ("SOA, long names", RecordType::SOA, soa),
+            ("CNAME, a long name", RecordType::CNAME, name),
+            ("unknown type", RecordType::Unknown(65_280), unknown),
+        ]
+    }
+
+    /// A step's linear bound, for a cache whose index takes `storage`: an
+    /// insert copies the record once, which the cache charges (counted
+    /// with the step's charge), and writes its RDATA out at most twice to
+    /// measure a set of types (`heap.rs`), each in a vector that doubles
+    /// as it grows: at most four bytes for each octet of it. Besides, the
+    /// copy's vector of records ([`SPARE`]) and its cut to length, and the
+    /// first nodes of the index's maps, which grow into the room charged
+    /// when the cache was made.
+    fn insert(storage: usize) -> Linear {
+        Linear {
+            num: 4,
+            den: 1,
+            fixed: SPARE + size_of::<Record>() + storage,
+        }
+    }
+
+    /// Making the cache asks for its own fields and nothing it does not
+    /// charge.
+    const STORAGE: Linear = Linear {
+        num: 0,
+        den: 1,
+        fixed: 256,
+    };
+
+    /// What an insert holds at once besides what the cache charged for
+    /// the record: the vector of the copy's records before it is cut to its
+    /// length (four places), and the octets of its RDATA written out to
+    /// measure it, at most twice those octets in a vector that doubles.
+    const SPARE: usize = 4 * size_of::<Record>();
+
+    /// Each record above, at a name of its own, offered to a cache with
+    /// room for all of them, one costed step each: what the cache keeps
+    /// stays within what it charged, record by record, whatever the type.
+    #[test]
+    fn records_largest_in_memory_for_their_octets_stay_within_what_the_cache_charged() {
+        let mut all = Costs::new("cache, records largest for their octets");
+        // One entry, so that the room charged for the cache's index, which
+        // its first insert grows into, is small beside the records.
+        let limits = Limits {
+            max_entries: 1,
+            ..LIMITS
+        };
+        for (what, rtype, wire) in largest_for_their_octets() {
+            let budget = Budget::new(64 << 20);
+            let mut costs = Costs::new(format!("cache, {what}"));
+            let storage = Cache::storage(limits.max_entries).unwrap();
+            let mut cache = costs.step(storage, 0, STORAGE, || {
+                Charged::new(Cache::new(limits, &budget).expect("room"), budget.used())
+            });
+            let owner = Name::from_ascii("held.example.").unwrap();
+            let mut set = RecordSet::with_ttl(owner.clone(), rtype, 300);
+            set.insert(Record::from_rdata(owner, 300, decoded(rtype, &wire)), 0);
+            let offer = Offer::Positive {
+                set,
+                rank: Rank::AuthAnswer,
+                validation: Validation::NotPerformed,
+                proof: Vec::new(),
+                truncated: false,
+            };
+            let before = budget.used();
+            let charge = before + SPARE + 2 * wire.len();
+            costs.step(wire.len(), charge, insert(storage), || {
+                cache.insert(Instant::ZERO, offer);
+                Charged::new((), budget.used() - before)
+            });
+            assert!(budget.used() > before, "{what}: the cache kept nothing");
+            costs.print();
+            all.absorb(&costs);
+        }
+        all.print();
     }
 }
