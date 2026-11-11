@@ -168,7 +168,18 @@ pub fn kani(args: &[String]) -> Result {
         "MemorySwapMax=0",
     ]);
     command.arg(cargo).args([
-        "kani", "-p", package, "-Z", "stubbing", "-j", "1", "--exact",
+        "kani",
+        "-p",
+        package,
+        "-Z",
+        "stubbing",
+        // Calls through `dyn` go only to the implementations of their
+        // trait, not to every function of matching type.
+        "-Z",
+        "restrict-vtable",
+        "-j",
+        "1",
+        "--exact",
     ]);
     command.arg(format!("--{target}"));
     for harness in harnesses {
