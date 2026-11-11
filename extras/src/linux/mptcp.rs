@@ -695,24 +695,28 @@ impl Segments for Dss {
         self.verdict(acknowledge)
     }
 
-    /// The data level reorders subflow bytes into data sequence order, so
-    /// what the application reads is what it hands back, in a block of its
-    /// own charged to `budget`. Bytes it hands back unchanged stay where
-    /// they are. A subflow with no memory for the block is reset.
-    fn arrived(&mut self, seq: u32, data: &mut Chunk, budget: &Budget) -> SegmentVerdict {
-        let mut out = Vec::new();
+    /// The data level retains and returns chunks charged to the socket's
+    /// budget, delivering no more than the receive store can hold.
+    fn arrived(
+        &mut self,
+        seq: u32,
+        data: &mut Chunk,
+        room: usize,
+        budget: &Budget,
+    ) -> SegmentVerdict {
         if let Some(level) = &mut self.level {
-            level.arrived(seq, data, &mut out);
-        }
-        if out[..] != data[..] {
-            match budget.charge(out.capacity()) {
-                Some(charge) => {
-                    *data = Chunk::paid(out, charge).expect("charged for its capacity");
-                }
-                None => return SegmentVerdict::Reset(self.reset()),
-            }
+            level.arrived(seq, data, room, budget);
+        } else {
+            *data = Chunk::default();
         }
         self.verdict(false)
+    }
+
+    fn drain(&mut self, data: &mut Chunk, room: usize, budget: &Budget) -> SegmentVerdict {
+        if let Some(level) = &mut self.level {
+            *data = level.drain(room, budget);
+        }
+        self.verdict(!data.is_empty())
     }
 
     /// Linux puts MP_TCPRST on every RST of a subflow that has not fallen
@@ -967,6 +971,63 @@ mod tests {
             assert!(self.0.upgrade().unwrap().0.try_lock().is_some());
             self.1.store(true, Ordering::SeqCst);
         }
+    }
+
+    #[test]
+    fn dss_delivers_held_data_within_receive_room() {
+        let mut hook = Dss {
+            level: Some(DataLevel::new(7, 9, 100, 200, false, None)),
+            key: 7,
+            tokens: Arc::new(Tokens::default()),
+        };
+        let budget = Budget::new(16384);
+        let base = mptcp::idsn(9).advance(1);
+        let mapping = |dsn, ssn, length| {
+            option(MptcpOption::Dss(mptcp::Dss {
+                data_ack: None,
+                data_fin: false,
+                mapping: Some(mptcp::Mapping {
+                    data_sequence_number: mptcp::Sequence::Long(dsn),
+                    subflow_sequence_number: ssn,
+                    data_level_length: length,
+                    checksum: None,
+                }),
+            }))
+        };
+        let mut tail = Chunk::unpaid(vec![7; 80]);
+        hook.received(&Received {
+            seq: 201,
+            payload: &tail,
+            fin: false,
+            options: &[mapping(base.advance(1), 1, 80)],
+        });
+        hook.arrived(201, &mut tail, 64, &budget);
+        assert!(tail.is_empty());
+        let mut head = Chunk::unpaid(vec![9]);
+        hook.received(&Received {
+            seq: 281,
+            payload: &head,
+            fin: false,
+            options: &[mapping(base, 81, 1)],
+        });
+        assert!(matches!(
+            hook.arrived(281, &mut head, 64, &budget),
+            SegmentVerdict::Take
+        ));
+        assert!(head.len() <= 64);
+        assert!(head.charged() > 0);
+        let mut rest = Chunk::default();
+        assert!(matches!(
+            hook.drain(&mut rest, 64, &budget),
+            SegmentVerdict::Acknowledge
+        ));
+        assert_eq!(
+            [&head[..], &rest[..]].concat(),
+            [&[9][..], &[7; 80][..]].concat()
+        );
+        assert!(rest.charged() > 0);
+        drop((head, rest, hook));
+        assert_eq!(budget.used(), 0);
     }
 
     #[test]

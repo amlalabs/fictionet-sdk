@@ -5161,6 +5161,65 @@ mod layer {
     }
 
     #[test]
+    fn accepted_connections_resume_after_events_drain() {
+        let entropy = SeededEntropy::new(Seed::from_u64(1));
+        let budget = Budget::unlimited();
+        let local: SocketAddr = "10.0.0.1:80".parse().unwrap();
+        let mut tcp = TcpLayer::new(local.ip(), Options::default(), &entropy, Instant::ZERO);
+        let mut observed = fictionet::stdlib::layer::Observations::new(0);
+        let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observed);
+        assert!(tcp.reserve_storage(&budget));
+        tcp.control(
+            &env,
+            TcpControl::Listen {
+                port: 80,
+                backlog: Some(64),
+                answer: None,
+            },
+        );
+        while tcp.take_event().is_some() {}
+        tcp.control(
+            &env,
+            TcpControl::Accept {
+                port: 80,
+                count: 33,
+            },
+        );
+        let now = smol(Instant::ZERO);
+        let mut acknowledgments = Vec::new();
+        for port in 1000..1033 {
+            let peer = SocketAddr::new("10.0.0.2".parse().unwrap(), port);
+            tcp.ingress(
+                &entropy,
+                &budget,
+                now,
+                Packet::new(segment(peer, local, 100, 0, 0x02).into_vec()),
+            );
+            let iss = syn_ack_to(&egress(&mut tcp, now), peer);
+            acknowledgments.push(Packet::new(
+                segment(peer, local, 101, iss.wrapping_add(1), 0x10).into_vec(),
+            ));
+        }
+        for packet in acknowledgments {
+            tcp.ingress(&entropy, &budget, now, packet);
+        }
+        tcp.step(&env);
+        let mut opened = Vec::new();
+        loop {
+            while let Some(event) = tcp.take_event() {
+                if let MuxEvent::Opened(child, opening, _) = event {
+                    opened.push((child, opening));
+                }
+            }
+            if !tcp.advance(&mut env).unwrap() {
+                break;
+            }
+        }
+        assert_eq!(opened.len(), 33);
+        assert!(tcp.listeners[&80].ready.is_empty());
+    }
+
+    #[test]
     fn a_connection_waits_in_the_backlog_until_it_is_accepted() {
         let mut server = stack(SERVER, 1, Budget::unlimited());
         let mut client = stack(CLIENT, 2, Budget::unlimited());
