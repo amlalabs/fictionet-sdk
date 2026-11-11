@@ -21,7 +21,7 @@ use fictionet::stdlib::services::tls::{self, CertifiedKey};
 use fictionet::stdlib::world::net::{DatagramServer, PreparedShare};
 
 use super::sites::HTTP3_CONNECTIONS;
-use super::{Handler, Http3Profile, Limits, Observe, Responder, VHost, VirtualHosts};
+use super::{CheckedHttp3Profile, Handler, Limits, Observe, Responder, VHost, VirtualHosts};
 
 /// Picks a site's certificate for one handshake, at once.
 pub(super) type PickNow = Arc<dyn Fn(&Cx) -> Arc<CertifiedKey> + Send + Sync>;
@@ -56,7 +56,7 @@ pub(super) struct Http3Sites {
     limits: Limits,
     observe: Option<Observe>,
     date: Option<SystemTime>,
-    profile: Arc<dyn Http3Profile>,
+    profile: CheckedHttp3Profile,
     sites: Arc<RwLock<HashMap<SocketAddr, Sites>>>,
 }
 
@@ -68,7 +68,7 @@ impl Http3Sites {
         limits: Limits,
         observe: Option<Observe>,
         date: Option<SystemTime>,
-        profile: Arc<dyn Http3Profile>,
+        profile: CheckedHttp3Profile,
     ) -> Http3Sites {
         Http3Sites {
             vhost,

@@ -204,21 +204,20 @@ impl Default for Style {
 /// sensitive field, an exact static match or an entry the table already
 /// holds; it never evicts an entry still in use; and field sections only
 /// reference entries the peer has acknowledged. A policy chooses within
-/// those rules. [`Selective`] is the default.
+/// those rules. [`Selective`] is the default, and [`StaticOnly`] never
+/// uses the table.
 ///
 /// ```
-/// use fictionet::stdlib::protocols::qpack::{self, Field, Policy, Style, Table};
+/// use fictionet::stdlib::protocols::qpack::{Field, Policy, Style, Table};
 ///
-/// /// Never uses the dynamic table, and writes Huffman code on ties.
-/// struct StaticOnly;
-/// impl Policy for StaticOnly {
-///     fn capacity(&self, _peer: u64) -> u64 { 0 }
-///     fn insert(&self, _: &Field, _: &Table) -> bool { false }
-///     fn style(&self) -> Style {
-///         Style { huffman: qpack::Huffman::NotLonger, never_index: false }
-///     }
+/// /// Inserts only `:authority`, in a table of at most 1024 bytes.
+/// struct Authority;
+/// impl Policy for Authority {
+///     fn capacity(&self, peer: u64) -> u64 { peer.min(1024) }
+///     fn insert(&self, field: &Field, _: &Table) -> bool { field.name == b":authority" }
+///     fn style(&self) -> Style { Style::DEFAULT }
 /// }
-/// assert_eq!(StaticOnly.capacity(4096), 0);
+/// assert_eq!(Authority.capacity(4096), 1024);
 /// ```
 pub trait Policy: Send + Sync {
     /// The dynamic table capacity the encoder sets when the peer allows
@@ -268,6 +267,32 @@ impl Policy for Selective {
 
     fn style(&self) -> Style {
         Style::DEFAULT
+    }
+}
+
+/// A policy that never uses the dynamic table: every field is written
+/// from the static table or as a literal, with strings Huffman coded as
+/// `huffman` says, and the never-indexed bit never set.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StaticOnly {
+    /// When strings are Huffman coded.
+    pub huffman: Huffman,
+}
+
+impl Policy for StaticOnly {
+    fn capacity(&self, _peer_max: u64) -> u64 {
+        0
+    }
+
+    fn insert(&self, _: &Field, _: &Table) -> bool {
+        false
+    }
+
+    fn style(&self) -> Style {
+        Style {
+            huffman: self.huffman,
+            never_index: false,
+        }
     }
 }
 
