@@ -48,8 +48,8 @@ fn attach_reports_native_copy_mode_and_detaches_on_drop() {
     assert_eq!(attached.queue, 0);
     assert_eq!(attached.channels.combined, 1);
     assert_eq!(
-        Requirements::ec2_ena().driver.as_deref(),
-        Some(attached.driver.name.as_str())
+        Requirements::ec2_ena().driver.as_ref(),
+        Some(&attached.driver.name)
     );
     eprintln!("attached: {attached:?}");
     drop(socket);

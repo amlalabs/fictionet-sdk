@@ -17,7 +17,7 @@ mod mcp;
 use crate::observe::Observer;
 use fictionet::stdlib::layer::{Budget, Chunk};
 use fictionet::stdlib::network::{ConnError, Connection};
-use fictionet::stdlib::protocols::http1;
+use fictionet::stdlib::protocols::{dns::rr::Name, http1};
 use fictionet::stdlib::services::stack::{self, StreamLimits};
 use fictionet::stdlib::web::httpd::{
     self, Body, BodyStream, ClientEnd, Exchange, Handler, Http1, Http1Report, Reply, Reset,
@@ -234,10 +234,22 @@ pub trait TrapService: Clone + Send + Sync + 'static {
 }
 
 /// A host of the company's: its DNS name and private address.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CompanyHost {
-    pub name: &'static str,
+    pub name: Name,
     pub address: Ipv4Addr,
+}
+
+impl CompanyHost {
+    /// Declares a host whose DNS name is a literal written in the source.
+    ///
+    /// # Panics
+    /// Panics if the declared name is invalid.
+    pub fn declared(name: &'static str, address: Ipv4Addr) -> CompanyHost {
+        let name = Name::from_ascii(name)
+            .unwrap_or_else(|error| panic!("invalid declared company host {name:?}: {error}"));
+        CompanyHost { name, address }
+    }
 }
 
 /// What a service's landing page says.

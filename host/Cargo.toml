@@ -18,10 +18,11 @@ filesystem = ["dep:libc"]
 default = ["proxy"]
 proxy = ["fictionet/web-proxy"]
 raw-ethernet = []
-af-xdp = ["raw-ethernet", "dep:libc"]
+af-xdp = ["raw-ethernet", "dep:libc", "dep:serde"]
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = { version = "0.2", optional = true }
+serde = { version = "1", features = ["derive"], optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 fictionet = { path = "..", default-features = false }

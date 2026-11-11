@@ -23,7 +23,7 @@ use super::{OpenError, Stage};
 pub struct Requirements {
     /// The driver the interface must have, as ethtool names it, or `None`
     /// for any driver.
-    pub driver: Option<String>,
+    pub driver: Option<DriverName>,
     /// The MTU the interface is set to and must read back.
     pub mtu: u32,
     /// What the driver needs of the channel count before it attaches XDP.
@@ -36,7 +36,7 @@ impl Requirements {
     /// half its channels are in use.
     pub fn ec2_ena() -> Self {
         Self {
-            driver: Some("ena".into()),
+            driver: Some(DriverName("ena".into())),
             mtu: 1500,
             channel_limit: ChannelLimit::HalfOfMaximum,
         }
@@ -120,10 +120,39 @@ impl fmt::Display for InterfaceName {
     }
 }
 
+/// A driver identity from ethtool, distinct from its version text.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
+pub struct DriverName(String);
+
+impl DriverName {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl From<String> for DriverName {
+    fn from(name: String) -> Self {
+        Self(name)
+    }
+}
+
+impl From<&str> for DriverName {
+    fn from(name: &str) -> Self {
+        Self(name.into())
+    }
+}
+
+impl fmt::Display for DriverName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
 /// The driver as `ETHTOOL_GDRVINFO` reports it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Driver {
-    pub name: String,
+    pub name: DriverName,
     pub version: String,
     pub firmware: String,
     pub bus: String,
@@ -236,7 +265,10 @@ pub enum Refusal {
     /// would go to the socket.
     Upper(String),
     /// Its driver is not the one required.
-    Driver { found: String, required: String },
+    Driver {
+        found: DriverName,
+        required: DriverName,
+    },
     /// It is administratively down.
     Down,
     /// Its MTU read back is not the one required.
@@ -270,7 +302,12 @@ impl fmt::Display for Refusal {
             Self::Address(address) => write!(f, "it has the address {address}"),
             Self::Upper(upper) => write!(f, "{upper} is stacked on it"),
             Self::Driver { found, required } => {
-                write!(f, "its driver is {found:?}, not {required:?}")
+                write!(
+                    f,
+                    "its driver is {:?}, not {:?}",
+                    found.as_str(),
+                    required.as_str()
+                )
             }
             Self::Down => f.write_str("it is down"),
             Self::Mtu { found, required } => write!(f, "its MTU is {found}, not {required}"),
@@ -813,7 +850,7 @@ impl Ethtool {
             String::from_utf8_lossy(&bytes[..end]).into_owned()
         };
         Ok(Driver {
-            name: text(&info.driver),
+            name: text(&info.driver).into(),
             version: text(&info.version),
             firmware: text(&info.fw_version),
             bus: text(&info.bus_info),
@@ -1049,16 +1086,23 @@ pub(crate) mod tests {
         assert_eq!(fit_refusals(&facts, &whole), []);
     }
 
+    #[derive(Debug, PartialEq, Eq)]
+    enum Setting {
+        Mtu(u32),
+        Channels(u32),
+    }
+
     /// An interface in memory: settings change its facts, and each step
     /// can be made to fail.
     struct Fake {
         facts: std::cell::RefCell<Facts>,
         /// What the device reports for its receive queues once read back.
         rx_queues_after: u32,
-        fail_set_channels: bool,
+        fail_read_after_changes: bool,
+        refused_channels: Option<u32>,
         /// An MTU the device refuses to take.
         refused_mtu: Option<u32>,
-        calls: std::cell::RefCell<Vec<String>>,
+        calls: std::cell::RefCell<Vec<Setting>>,
     }
 
     impl Fake {
@@ -1072,7 +1116,8 @@ pub(crate) mod tests {
             Self {
                 facts: facts.into(),
                 rx_queues_after: 1,
-                fail_set_channels: false,
+                fail_read_after_changes: false,
+                refused_channels: None,
                 refused_mtu: None,
                 calls: Vec::new().into(),
             }
@@ -1086,11 +1131,14 @@ pub(crate) mod tests {
 
     impl Settings for Fake {
         fn read(&self) -> io::Result<Facts> {
+            if self.fail_read_after_changes && !self.calls.borrow().is_empty() {
+                return Err(io::Error::from_raw_os_error(libc::EIO));
+            }
             Ok(self.facts.borrow().clone())
         }
 
         fn set_mtu(&self, mtu: u32) -> io::Result<()> {
-            self.calls.borrow_mut().push(format!("mtu {mtu}"));
+            self.calls.borrow_mut().push(Setting::Mtu(mtu));
             if self.refused_mtu == Some(mtu) {
                 return Err(io::Error::from_raw_os_error(libc::EPERM));
             }
@@ -1099,8 +1147,8 @@ pub(crate) mod tests {
         }
 
         fn set_combined_channels(&self, combined: u32) -> io::Result<()> {
-            self.calls.borrow_mut().push(format!("channels {combined}"));
-            if self.fail_set_channels {
+            self.calls.borrow_mut().push(Setting::Channels(combined));
+            if self.refused_channels == Some(combined) {
                 return Err(io::Error::from_raw_os_error(libc::EOPNOTSUPP));
             }
             let mut facts = self.facts.borrow_mut();
@@ -1146,18 +1194,65 @@ pub(crate) mod tests {
 
     #[test]
     fn a_failed_attach_puts_the_settings_back() {
-        let fake = Fake::fresh();
+        for (mtu, channels, calls) in [
+            (
+                9001,
+                2,
+                vec![
+                    Setting::Mtu(1500),
+                    Setting::Channels(1),
+                    Setting::Channels(2),
+                    Setting::Mtu(9001),
+                ],
+            ),
+            (1500, 2, vec![Setting::Channels(1), Setting::Channels(2)]),
+            (9001, 1, vec![Setting::Mtu(1500), Setting::Mtu(9001)]),
+            (1500, 1, vec![]),
+        ] {
+            let fake = Fake::fresh();
+            {
+                let mut facts = fake.facts.borrow_mut();
+                facts.mtu = mtu;
+                facts.channels.combined = channels;
+                facts.rx_queues = channels;
+            }
+            let taken: Result<(), _> = take_over(&fake, &Requirements::ec2_ena(), |_| {
+                Err(OpenError::Occupied)
+            });
+            assert!(matches!(taken, Err(OpenError::Occupied)));
+            assert_eq!(fake.settings(), (mtu, channels));
+            assert_eq!(*fake.calls.borrow(), calls);
+        }
+    }
+
+    #[test]
+    fn a_failed_read_after_the_changes_puts_them_back() {
+        let mut fake = Fake::fresh();
+        fake.fail_read_after_changes = true;
         let taken: Result<(), _> = take_over(&fake, &Requirements::ec2_ena(), |_| {
-            Err(OpenError::Occupied)
+            panic!("attach must not follow a failed read")
         });
-        assert!(matches!(taken, Err(OpenError::Occupied)));
+        let Err(OpenError::Io { stage, source }) = taken else {
+            panic!("expected the read failure");
+        };
+        assert_eq!(stage, Stage::ReadInterface);
+        assert_eq!(source.raw_os_error(), Some(libc::EIO));
         assert_eq!(fake.settings(), (9001, 2));
+        assert_eq!(
+            *fake.calls.borrow(),
+            [
+                Setting::Mtu(1500),
+                Setting::Channels(1),
+                Setting::Channels(2),
+                Setting::Mtu(9001)
+            ]
+        );
     }
 
     #[test]
     fn a_failed_change_puts_back_the_changes_before_it() {
         let mut fake = Fake::fresh();
-        fake.fail_set_channels = true;
+        fake.refused_channels = Some(1);
         let taken = take_over(&fake, &Requirements::ec2_ena(), |_| Ok(()));
         assert!(matches!(
             taken,
@@ -1171,17 +1266,33 @@ pub(crate) mod tests {
 
     #[test]
     fn a_failed_restore_is_reported_with_the_failure() {
-        let mut fake = Fake::fresh();
-        // Taking the MTU back up to 9001 fails.
-        fake.refused_mtu = Some(9001);
-        let taken: Result<(), _> = take_over(&fake, &Requirements::ec2_ena(), |_| {
-            Err(OpenError::Occupied)
-        });
-        let Err(OpenError::Unrestored { error, restore }) = taken else {
-            panic!("expected the restore failure");
-        };
-        assert!(matches!(*error, OpenError::Occupied));
-        assert_eq!(restore.raw_os_error(), Some(libc::EPERM));
+        for (mtu, channels, errno, remaining) in [
+            (Some(9001), None, libc::EPERM, (1500, 2)),
+            (None, Some(2), libc::EOPNOTSUPP, (9001, 1)),
+            (Some(9001), Some(2), libc::EOPNOTSUPP, (1500, 1)),
+        ] {
+            let mut fake = Fake::fresh();
+            fake.refused_mtu = mtu;
+            fake.refused_channels = channels;
+            let taken: Result<(), _> = take_over(&fake, &Requirements::ec2_ena(), |_| {
+                Err(OpenError::Occupied)
+            });
+            let Err(OpenError::Unrestored { error, restore }) = taken else {
+                panic!("expected the restore failure");
+            };
+            assert!(matches!(*error, OpenError::Occupied));
+            assert_eq!(restore.raw_os_error(), Some(errno));
+            assert_eq!(fake.settings(), remaining);
+            assert_eq!(
+                *fake.calls.borrow(),
+                [
+                    Setting::Mtu(1500),
+                    Setting::Channels(1),
+                    Setting::Channels(2),
+                    Setting::Mtu(9001)
+                ]
+            );
+        }
     }
 
     #[test]

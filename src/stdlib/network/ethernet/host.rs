@@ -29,7 +29,7 @@
 //!
 //! # What it does
 //!
-//! It answers ARP requests for its IPv4 address
+//! It answers ARP requests for its IPv4 addresses
 //! ([RFC 826](https://www.rfc-editor.org/rfc/rfc826)), including probes
 //! from hosts that check the address is free
 //! ([RFC 5227](https://www.rfc-editor.org/rfc/rfc5227)), and neighbor
@@ -170,7 +170,7 @@ pub const UNSOLICITED_REPORT_INTERVAL: Duration = Duration::from_secs(1);
 
 /// What a [`Host`] is: its MAC, its IP configuration, and the largest IP
 /// packet it sends.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Config {
     /// The host's MAC.
     pub mac: Mac,
@@ -183,11 +183,12 @@ pub struct Config {
     pub ipv6: Option<Ipv6Config>,
 }
 
-/// A host's IPv4 address and gateway.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// A host's IPv4 addresses and gateway.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ipv4Config {
-    /// The host's address.
-    pub address: Ipv4Addr,
+    /// The host's addresses, with at least one entry and no duplicates.
+    /// The first is the source of the host's own ARP requests.
+    pub addresses: Vec<Ipv4Addr>,
     /// The gateway every packet goes to. It must be on the segment.
     pub gateway: Ipv4Addr,
 }
@@ -219,8 +220,12 @@ pub enum ConfigError {
     /// The MAC is all zeros or a group address.
     Mac(Mac),
     /// An IPv4 address or gateway is unspecified, broadcast, multicast or
-    /// loopback, or the gateway is the host's own address.
+    /// loopback, or the gateway is one of the host's own addresses.
     Ipv4(Ipv4Addr),
+    /// IPv4 is configured without an address to resolve the gateway from.
+    NoIpv4Addresses,
+    /// The same IPv4 address appears more than once.
+    DuplicateIpv4(Ipv4Addr),
     /// An IPv6 address or gateway is unspecified, multicast or loopback,
     /// the address is link-local, or the gateway is one of the host's own
     /// addresses.
@@ -231,6 +236,8 @@ impl std::fmt::Display for ConfigError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             ConfigError::Mac(mac) => write!(f, "{mac:02x?} cannot be a host's MAC"),
+            ConfigError::NoIpv4Addresses => write!(f, "IPv4 needs at least one host address"),
+            ConfigError::DuplicateIpv4(a) => write!(f, "{a} appears more than once"),
             ConfigError::Ipv4(a) => write!(f, "{a} cannot be the host's IPv4 address or gateway"),
             ConfigError::Ipv6(a) => write!(f, "{a} cannot be the host's IPv6 address or gateway"),
         }
@@ -320,7 +327,7 @@ pub struct Host {
 
 #[derive(Debug)]
 struct V4 {
-    address: Ipv4Addr,
+    addresses: Vec<Ipv4Addr>,
     gateway: Ipv4Addr,
     neighbor: Neighbor,
 }
@@ -661,16 +668,24 @@ impl Host {
             let bad = |a: Ipv4Addr| {
                 a.is_unspecified() || a.is_broadcast() || a.is_multicast() || a.is_loopback()
             };
-            for a in [c.address, c.gateway] {
+            if c.addresses.is_empty() {
+                return Err(ConfigError::NoIpv4Addresses);
+            }
+            for (index, address) in c.addresses.iter().enumerate() {
+                if c.addresses[..index].contains(address) {
+                    return Err(ConfigError::DuplicateIpv4(*address));
+                }
+            }
+            for a in c.addresses.iter().copied().chain([c.gateway]) {
                 if bad(a) {
                     return Err(ConfigError::Ipv4(a));
                 }
             }
-            if c.gateway == c.address {
+            if c.addresses.contains(&c.gateway) {
                 return Err(ConfigError::Ipv4(c.gateway));
             }
             Ok(V4 {
-                address: c.address,
+                addresses: c.addresses,
                 gateway: c.gateway,
                 neighbor: Neighbor::new(now),
             })
@@ -807,7 +822,7 @@ impl Host {
             // A reply to the host confirms the gateway, as a solicited
             // advertisement does; anything else only names its MAC.
             if p.operation == arp::Operation::Reply
-                && p.target_ip == v4.address
+                && v4.addresses.contains(&p.target_ip)
                 && p.target_mac == self.mac
             {
                 // A reply carries a MAC and overrides, so it always applies.
@@ -819,7 +834,7 @@ impl Host {
         // An announcement asks nothing. Probes, from 0.0.0.0, are answered
         // so the prober sees the address is taken (RFC 5227 section 2.1.1).
         if p.operation == arp::Operation::Request
-            && p.target_ip == v4.address
+            && v4.addresses.contains(&p.target_ip)
             && !p.is_announcement()
         {
             let reply = p.reply(self.mac);
@@ -840,7 +855,10 @@ impl Host {
         let Some(p) = frame::ip_packet(frame::IPV4, payload) else {
             return Received::Drop(Dropped::Malformed);
         };
-        if Ipv4Addr::new(p[16], p[17], p[18], p[19]) != v4.address {
+        if !v4
+            .addresses
+            .contains(&Ipv4Addr::new(p[16], p[17], p[18], p[19]))
+        {
             return Received::Drop(Dropped::NotOurs);
         }
         Received::World(p)
@@ -1103,7 +1121,7 @@ impl Host {
             let request = arp::Packet {
                 operation: arp::Operation::Request,
                 sender_mac: mac,
-                sender_ip: v4.address,
+                sender_ip: v4.addresses[0],
                 target_mac: [0; 6],
                 target_ip: v4.gateway,
             };
@@ -1164,7 +1182,7 @@ impl Host {
         let neighbor = match header.src {
             IpAddr::V4(src) => {
                 let v4 = self.v4.as_mut().ok_or(Unsent::Off)?;
-                if src != v4.address {
+                if !v4.addresses.contains(&src) {
                     return Err(Unsent::Source);
                 }
                 Some(&mut v4.neighbor)
@@ -1292,7 +1310,7 @@ mod tests {
             mac: MAC,
             mtu: 1500,
             ipv4: Some(Ipv4Config {
-                address: ADDR4,
+                addresses: vec![ADDR4],
                 gateway: GW4,
             }),
             ipv6: Some(Ipv6Config {
@@ -1445,11 +1463,123 @@ mod tests {
         frame::multicast_mac(ndp::solicited_node(addr))
     }
 
+    fn multiple_ipv4() -> Host {
+        Host::new(
+            Config {
+                mac: MAC,
+                mtu: 1500,
+                ipv4: Some(Ipv4Config {
+                    addresses: vec![ADDR4, REMOTE4],
+                    gateway: GW4,
+                }),
+                ipv6: None,
+            },
+            at(0),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn multiple_ipv4_addresses_answer_arp_with_the_requested_address() {
+        let mut h = multiple_ipv4();
+        let startup = drain(&mut h, at(0));
+        assert_eq!(startup.len(), 1);
+        assert!(
+            matches!(read(&startup[0]), Sent::Arp(_, p) if p.sender_ip == ADDR4 && p.target_ip == GW4)
+        );
+        for target in [ADDR4, REMOTE4] {
+            for source in [GW4, Ipv4Addr::UNSPECIFIED] {
+                let request = arp_frame(
+                    frame::BROADCAST,
+                    arp::Operation::Request,
+                    (OTHER_MAC, source),
+                    ([0; 6], target),
+                );
+                assert_eq!(h.receive(at(0), &request), Received::Handled);
+                let replies = drain(&mut h, at(0));
+                assert_eq!(replies.len(), 1);
+                assert!(matches!(read(&replies[0]), Sent::Arp(OTHER_MAC, p)
+                    if p.operation == arp::Operation::Reply && p.sender_ip == target && p.target_ip == source));
+            }
+        }
+    }
+
+    #[test]
+    fn multiple_ipv4_addresses_receive_and_send_through_one_gateway() {
+        let mut h = multiple_ipv4();
+        drain(&mut h, at(0));
+        h.receive(at(0), &arp_reply_from_gateway(GW_MAC));
+        for address in [ADDR4, REMOTE4] {
+            let packet = packet4(GW4, address);
+            let inbound = eth(GW_MAC, MAC, frame::IPV4, &packet);
+            assert_eq!(h.receive(at(0), &inbound), Received::World(&packet));
+            let reply = packet4(address, GW4);
+            assert_eq!(
+                read(&h.send(at(0), &reply).unwrap()),
+                Sent::Ip(GW_MAC, reply)
+            );
+        }
+        let foreign = Ipv4Addr::new(198, 51, 100, 9);
+        let inbound = eth(GW_MAC, MAC, frame::IPV4, &packet4(GW4, foreign));
+        assert_eq!(h.receive(at(0), &inbound), Received::Drop(Dropped::NotOurs));
+        assert_eq!(h.send(at(0), &packet4(foreign, GW4)), Err(Unsent::Source));
+    }
+
+    #[test]
+    fn multiple_ipv4_addresses_confirm_the_gateway_at_any_local_address() {
+        for address in [ADDR4, REMOTE4] {
+            let mut h = multiple_ipv4();
+            drain(&mut h, at(0));
+            let reply = arp_frame(MAC, arp::Operation::Reply, (GW_MAC, GW4), (MAC, address));
+            h.receive(at(0), &reply);
+            assert_eq!(h.ipv4_gateway(), Some(GW_MAC));
+            h.send(at(0), &packet4(ADDR4, GW4)).unwrap();
+            assert!(drain(&mut h, at(6000)).is_empty());
+        }
+    }
+
+    #[test]
+    fn multiple_ipv4_addresses_validate_every_address_and_the_shared_gateway() {
+        for bad in [
+            Ipv4Addr::UNSPECIFIED,
+            Ipv4Addr::BROADCAST,
+            Ipv4Addr::LOCALHOST,
+            Ipv4Addr::new(224, 0, 0, 1),
+            GW4,
+        ] {
+            let mut c = config(Ipv6Gateway::Configured(GW6));
+            c.ipv4.as_mut().unwrap().addresses.push(bad);
+            assert_eq!(Host::new(c, at(0)).err(), Some(ConfigError::Ipv4(bad)));
+        }
+    }
+
+    #[test]
+    fn duplicate_ipv4_addresses_are_rejected() {
+        for (addresses, duplicate) in [
+            (vec![ADDR4, ADDR4], ADDR4),
+            (vec![ADDR4, REMOTE4, REMOTE4], REMOTE4),
+        ] {
+            let mut c = config(Ipv6Gateway::Configured(GW6));
+            c.ipv4.as_mut().unwrap().addresses = addresses;
+            assert_eq!(
+                Host::new(c, at(0)).err(),
+                Some(ConfigError::DuplicateIpv4(duplicate))
+            );
+        }
+    }
+
+    #[test]
+    fn multiple_ipv4_addresses_require_a_gateway_probe_source() {
+        let mut c = config(Ipv6Gateway::Configured(GW6));
+        c.ipv4.as_mut().unwrap().addresses.clear();
+        assert!(Host::new(c, at(0)).is_err());
+    }
+
     #[test]
     fn config_refuses_addresses_a_host_cannot_use() {
         let base = config(Ipv6Gateway::Configured(GW6));
         let try_with = |f: &dyn Fn(&mut Config)| {
-            let mut c = base;
+            let mut c = base.clone();
             f(&mut c);
             Host::new(c, Instant::ZERO).err()
         };
@@ -1470,7 +1600,7 @@ mod tests {
             );
         }
         assert_eq!(
-            try_with(&|c| c.ipv4.as_mut().unwrap().address = Ipv4Addr::UNSPECIFIED),
+            try_with(&|c| c.ipv4.as_mut().unwrap().addresses[0] = Ipv4Addr::UNSPECIFIED),
             Some(ConfigError::Ipv4(Ipv4Addr::UNSPECIFIED))
         );
         for bad in [
@@ -2370,7 +2500,7 @@ mod tests {
         // A family the host does not have.
         let mut c = config(Ipv6Gateway::Configured(GW6));
         c.ipv6 = None;
-        let mut h4 = Host::new(c, Instant::ZERO).unwrap();
+        let mut h4 = Host::new(c.clone(), Instant::ZERO).unwrap();
         assert_eq!(h4.send(at(0), &packet6(ADDR6, REMOTE6)), Err(Unsent::Off));
         let inbound = eth(GW_MAC, MAC, frame::IPV6, &packet6(REMOTE6, ADDR6));
         assert_eq!(h4.receive(at(0), &inbound), Received::Drop(Dropped::Off));
