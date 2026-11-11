@@ -1,10 +1,11 @@
 //! Exhaustive QPACK synchronization and storage models, including controls.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use crate::Result;
-use crate::report::{Report, logged, scoped};
+use crate::report::{Report, logged};
 use crate::resources;
+use crate::work_slice::{Gib, scoped};
 
 const SYNC: &[&str] = &[
     "QpackSync_base.cfg",
@@ -51,16 +52,7 @@ pub fn run(args: &[String]) -> Result {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .ok_or("xtask lives in the repository")?;
-    let target = std::env::var_os("CARGO_TARGET_DIR")
-        .map(PathBuf::from)
-        .map(|path| {
-            if path.is_absolute() {
-                path
-            } else {
-                root.join(path)
-            }
-        })
-        .unwrap_or_else(|| root.join("target"));
+    let target = crate::target_dir(root);
     let out = crate::verification_run(&target.join("qpack-verify"))?;
     let dir = root.join("verification/qpack/tla");
     let mut report = Report::new("qpack");
@@ -73,7 +65,7 @@ pub fn run(args: &[String]) -> Result {
     if matches!(args.as_slice(), ["replay"] | ["all"]) {
         let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
         let (text, passed) = logged(
-            scoped(cargo, "8G")
+            scoped(cargo, Gib(8))
                 .args([
                     "test",
                     "-p",
