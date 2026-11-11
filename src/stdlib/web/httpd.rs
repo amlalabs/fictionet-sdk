@@ -104,8 +104,11 @@
 //!
 //! ```
 //! use fictionet::stdlib::web::httpd::{Http3Standard, Responder};
-//! # fn handler(responder: Responder) -> Result<(), fictionet::stdlib::web::httpd::Http3ProfileError> {
-//! let server = responder.http3_profile(Http3Standard)?.http3();
+//! # fn handler(
+//! #     scopes: &fictionet::stdlib::layer::ScopeSource,
+//! #     responder: Responder,
+//! # ) -> Result<(), fictionet::stdlib::web::httpd::Http3ProfileError> {
+//! let server = responder.http3_profile(Http3Standard)?.http3(scopes);
 //! # let _ = server;
 //! # Ok(())
 //! # }
@@ -484,6 +487,7 @@ pub struct HttpOptions {
 /// the client's first bytes say which version to make. A copy of
 /// `http_for` passes [`Detect::new`] factories of its own instead.
 pub struct Servers {
+    scopes: crate::stdlib::layer::ScopeSource,
     handler: Arc<dyn Handler>,
     limits: Limits,
     observe: Option<Observe>,
@@ -497,8 +501,14 @@ pub struct Servers {
 }
 
 impl Servers {
-    fn new(handler: Arc<dyn Handler>, opts: &HttpOptions, info: &ConnInfo) -> Servers {
+    fn new(
+        scopes: &crate::stdlib::layer::ScopeSource,
+        handler: Arc<dyn Handler>,
+        opts: &HttpOptions,
+        info: &ConnInfo,
+    ) -> Servers {
         Servers {
+            scopes: scopes.clone(),
             handler,
             limits: opts.limits,
             observe: opts.observe.clone(),
@@ -517,7 +527,7 @@ impl MakeVersion for Servers {
         http1.observe = self.observe;
         http1.first_head_deadline = self.first_head_deadline;
         if self.h2c {
-            http1 = http1.h2c();
+            http1 = http1.h2c(&self.scopes);
         }
         http1.upgradable()
     }
@@ -528,7 +538,7 @@ impl MakeVersion for Servers {
             .maybe_observe(self.observe)
             .maybe_date(self.date)
             .conn(self.conn)
-            .http2()
+            .http2(&self.scopes)
     }
 }
 
@@ -538,12 +548,13 @@ impl MakeVersion for Servers {
 /// HTTP/1 within the first-bytes deadline and then makes that version, and
 /// HTTP/1 accepts `Upgrade: h2c`.
 pub fn http_for(
+    scopes: &crate::stdlib::layer::ScopeSource,
     handler: Arc<dyn Handler>,
     opts: &HttpOptions,
     info: &ConnInfo,
     now: fictionet::time::Instant,
 ) -> Http {
-    let mut servers = Servers::new(handler, opts, info);
+    let mut servers = Servers::new(scopes, handler, opts, info);
     if info.tls {
         let h2 = info.alpn.as_deref() == Some(b"h2".as_slice());
         return Side::Lower(servers.version(h2));
@@ -577,7 +588,7 @@ pub async fn serve_connection<C: Connection + Unpin>(
     handler: Arc<dyn Handler>,
     opts: &HttpOptions,
 ) -> Result<(), Cancelled> {
-    let stack = http_for(handler, opts, &info, fcx.now());
+    let stack = http_for(fcx.child_scopes(), handler, opts, &info, fcx.now());
     let budget = opts.budget.clone().unwrap_or_else(Budget::unlimited);
     let limits = StreamLimits {
         idle: None,

@@ -12,7 +12,7 @@
 use crate::observe::{Direction, Hex, Observation};
 use fictionet::stdlib::layer::{
     self, Admit, Chain, Children, CommandOf, Driver, Env, EventOf, Layer, ObservedEvent,
-    ObservedStream, PacketEvent, Side, Termination, Top,
+    ObservedStream, PacketEvent, ScopeSource, Side, Termination, Top,
 };
 use fictionet::stdlib::network::ip::{self, protocol};
 use fictionet::stdlib::network::observer;
@@ -95,14 +95,19 @@ pub(crate) struct Observer {
     attachments: Vec<(Arc<str>, Scope)>,
 }
 
-impl Default for Observer {
-    fn default() -> Observer {
-        let tcp = observer::Observer::new(observer::Limits {
-            buffered: 4 << 20,
-            segments: 256,
-            connections: CONNECTIONS,
-            waiting: 4 << 20,
-        });
+impl Observer {
+    /// An observer whose connection children take their scopes from
+    /// `child_scopes`, the run's.
+    pub(crate) fn new(child_scopes: &ScopeSource) -> Observer {
+        let tcp = observer::Observer::new(
+            child_scopes,
+            observer::Limits {
+                buffered: 4 << 20,
+                segments: 256,
+                connections: CONNECTIONS,
+                waiting: 4 << 20,
+            },
+        );
         // An evicted connection's child closes after its successor opens.
         let children = Children::new(
             2 * CONNECTIONS,
@@ -640,7 +645,7 @@ mod tests {
     #[test]
     fn hello_spans_records_segments_and_retransmitted_prefixes() {
         let (hello, bytes) = hello();
-        let mut observer = Observer::default();
+        let mut observer = Observer::new(&ScopeSource::default());
         assert!(streamed(&mut observer, &packet(99, 2, &[])).is_empty());
         assert!(streamed(&mut observer, &packet(100, 16, &bytes[..1])).is_empty());
         assert!(streamed(&mut observer, &packet(100, 16, &bytes[..9])).is_empty());
@@ -656,7 +661,7 @@ mod tests {
     #[test]
     fn reordered_segments_are_read_in_order() {
         let (hello, bytes) = hello();
-        let mut observer = Observer::default();
+        let mut observer = Observer::new(&ScopeSource::default());
         observe(&mut observer, &packet(99, 2, &[]));
         assert!(streamed(&mut observer, &packet(109, 16, &bytes[9..])).is_empty());
         assert_eq!(
@@ -670,7 +675,7 @@ mod tests {
     #[test]
     fn a_hello_cut_off_by_the_client_says_so() {
         let (_, bytes) = hello();
-        let mut observer = Observer::default();
+        let mut observer = Observer::new(&ScopeSource::default());
         observe(&mut observer, &packet(99, 2, &[]));
         observe(&mut observer, &packet(100, 16, &bytes[..9]));
         assert_eq!(
@@ -683,7 +688,7 @@ mod tests {
 
     #[test]
     fn streams_that_are_not_tls_show_only_their_segments() {
-        let mut observer = Observer::default();
+        let mut observer = Observer::new(&ScopeSource::default());
         observe(&mut observer, &packet(99, 2, &[]));
         assert!(streamed(&mut observer, &packet(100, 16, b"GET / HTTP/1.1\r\n")).is_empty());
         assert!(streamed(&mut observer, &packet(116, 17, &[])).is_empty());
@@ -691,7 +696,7 @@ mod tests {
 
     #[test]
     fn ack_and_peer_close_are_visible_without_application_bytes() {
-        let mut observer = Observer::default();
+        let mut observer = Observer::new(&ScopeSource::default());
         let out = observer.packet(
             &Arc::from("internet"),
             Direction::In,
@@ -722,7 +727,7 @@ mod tests {
         ];
         let mut framed = (query.len() as u16).to_be_bytes().to_vec();
         framed.extend(query);
-        let mut observer = Observer::default();
+        let mut observer = Observer::new(&ScopeSource::default());
         observe(&mut observer, &packet_from(CLIENT, 53, 0, 2, &[]));
         // The message comes in two segments.
         assert!(streamed(&mut observer, &packet_from(CLIENT, 53, 1, 16, &framed[..5])).is_empty());
@@ -734,7 +739,7 @@ mod tests {
 
     #[test]
     fn truncated_or_corrupt_packets_do_not_create_transport_facts() {
-        let mut observer = Observer::default();
+        let mut observer = Observer::new(&ScopeSource::default());
         let mut bytes = packet(1, 16, &[22, 3, 1]);
         for n in 0..bytes.len() {
             assert!(observe(&mut observer, &bytes[..n]).is_empty());
@@ -746,7 +751,7 @@ mod tests {
 
     #[test]
     fn the_connection_seen_longest_ago_is_let_go_past_the_bound() {
-        let mut observer = Observer::default();
+        let mut observer = Observer::new(&ScopeSource::default());
         let address = |n: usize| format!("198.51.{}.{}", n / 250, n % 250 + 1);
         for n in 0..CONNECTIONS {
             observe(&mut observer, &packet_from(&address(n), 443, 0, 2, &[]));

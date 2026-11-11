@@ -32,11 +32,10 @@ rustdoc-args = [
 
 [features]
 default = ["ring", "logging", "std", "tls12"]
-custom-provider = []
 logging = ["log"]
 read_buf = ["rustversion", "std"]
 ring = ["dep:ring", "webpki/ring"]
-std = ["webpki/std", "pki-types/std", "once_cell/std"]
+std = ["webpki/std", "pki-types/std"]
 tls12 = []
 
 [lib]
@@ -61,14 +60,6 @@ default-features = false
 [dependencies.log]
 version = "0.4.8"
 optional = true
-
-[dependencies.once_cell]
-version = "1.16"
-features = [
-    "alloc",
-    "race",
-]
-default-features = false
 
 [dependencies.pki-types]
 version = "1.12"

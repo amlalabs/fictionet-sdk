@@ -31,7 +31,7 @@ use bytes::Bytes;
 use fictionet::stdlib::codec::Wire;
 use fictionet::stdlib::layer::{
     Admit, Budget, Chunk, Driver, Harness, Layer, MessageCommand, MuxCommand, MuxEvent,
-    PacketCommand, PacketEvent, StreamCommand, StreamEvent,
+    PacketCommand, PacketEvent, ScopeSource, StreamCommand, StreamEvent,
 };
 use fictionet::stdlib::network::ip::{Fields, packet_with, transport_checksum};
 use fictionet::stdlib::network::packet::{CheckedIpPacket, Origin};
@@ -371,7 +371,7 @@ fn http2_holds_no_heap_its_budget_does_not_cover() {
     let mut h = oracle.step(|| {
         let mut h = Harness::with_budget(
             Seed::from_u64(1),
-            Responder::new(handler).http2(),
+            Responder::new(handler).http2(&ScopeSource::default()),
             budget.clone(),
         )
         .with_worker(Polling::new());
@@ -572,6 +572,7 @@ fn tcp_holds_no_heap_its_budget_does_not_cover() {
     let mut stack = oracle.step(|| {
         let entropy = Arc::new(SeededEntropy::new(Seed::from_u64(1)));
         let tcp = tcp::TcpLayer::new(
+            &ScopeSource::default(),
             SERVER.parse().unwrap(),
             tcp::Options::default(),
             &*entropy,
@@ -754,8 +755,13 @@ async fn ssh_channels_hold_no_heap_their_budget_does_not_cover() {
                     Arc::new(wire::transport::HostKey::ed25519_from_seed([7; 32]).unwrap()),
                     wire::Identification::new("2.0", "test", None).unwrap(),
                 ));
-                let layer =
-                    ssh::Ssh::new(config, Arc::new(Echo), Arc::new(ConnInfo::default())).sessions();
+                let layer = ssh::Ssh::new(
+                    &ScopeSource::default(),
+                    config,
+                    Arc::new(Echo),
+                    Arc::new(ConnInfo::default()),
+                )
+                .sessions();
                 let mut h = Harness::with_budget(Seed::from_u64(19), layer, budget.clone());
                 h.settle().unwrap();
                 h

@@ -5,7 +5,7 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use bytes::Bytes;
 use fictionet::stdlib::codec::Wire;
-use fictionet::stdlib::layer::{Budget, Harness};
+use fictionet::stdlib::layer::{Budget, Harness, ScopeSource};
 use fictionet::stdlib::protocols::http2::{self, Frame};
 use fictionet::stdlib::services::stack::Polling;
 use fictionet::stdlib::web::httpd::{self, Http2Server, Responder};
@@ -25,11 +25,17 @@ const DATE: u64 = 1_893_456_000;
 type H2 = Harness<Http2Server>;
 
 fn server(responder: Responder) -> H2 {
-    Harness::new(Seed::from_u64(1), responder.http2()).with_worker(Polling::new())
+    Harness::new(Seed::from_u64(1), responder.http2(&ScopeSource::default()))
+        .with_worker(Polling::new())
 }
 
 fn budgeted(responder: Responder, budget: Budget) -> H2 {
-    Harness::with_budget(Seed::from_u64(1), responder.http2(), budget).with_worker(Polling::new())
+    Harness::with_budget(
+        Seed::from_u64(1),
+        responder.http2(&ScopeSource::default()),
+        budget,
+    )
+    .with_worker(Polling::new())
 }
 
 fn with(handler: Arc<dyn httpd::Handler>, limits: httpd::Limits) -> Responder {
@@ -1245,7 +1251,7 @@ fn graceful_goaway_drains_streams_after_the_ping_round_trip() {
             http::Response::new(Bytes::from_static(b"ok"))
         },
     ))
-    .http2();
+    .http2(&ScopeSource::default());
     service.lower_mut().graceful_shutdown();
     let mut harness = Harness::new(Seed::from_u64(1), service).with_worker(Polling::new());
     let mut input = preface();
@@ -2274,7 +2280,7 @@ fn deferred_response_budget_refusal_preserves_other_streams() {
         };
         let mut harness = Harness::with_budget(
             Seed::from_u64(1),
-            Responder::new(router).http2(),
+            Responder::new(router).http2(cx.child_scopes()),
             fictionet::stdlib::layer::Budget::new(128 << 10),
         )
         .with_worker(Polling::in_world(cx.clone()));

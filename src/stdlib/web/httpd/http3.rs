@@ -8,7 +8,7 @@ use std::time::SystemTime;
 use fictionet::stdlib::codec::{self, Wire};
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, Charge, ChargedBytes, Child, ChildId, Chunk, Closing, Env, Layer,
-    Mux, MuxCommand, MuxEvent, MuxOp, Slots, StreamCommand, StreamEvent, Top,
+    Mux, MuxCommand, MuxEvent, MuxOp, ScopeSource, Slots, StreamCommand, StreamEvent, Top,
 };
 use fictionet::stdlib::protocols::{fields::Fields, http2::ErrorCode, http3 as wire, qpack};
 use fictionet::stdlib::services::quic::{
@@ -333,6 +333,7 @@ fn reserved_id(entropy: &dyn fictionet::Entropy) -> u64 {
 /// budget charges. The existing allocating codecs run with a conservative
 /// temporary reservation. This is not a whole-engine allocation proof.
 pub struct Http3 {
+    scopes: ScopeSource,
     limits: Limits,
     channels: Slots<Channel>,
     exchanges: Slots<ChildId>,
@@ -513,13 +514,14 @@ impl Channel {
 impl Http3 {
     /// A server connection with these per-request limits and the
     /// [`Standard`] profile.
-    pub fn new(limits: Limits) -> Self {
+    pub fn new(scopes: &ScopeSource, limits: Limits) -> Self {
         let streams = (limits.streams as usize).min(4096);
         let profile = Checked::default();
         Self {
+            scopes: scopes.clone(),
             limits,
-            channels: Slots::new(streams + profile.unidirectional()),
-            exchanges: Slots::new(streams),
+            channels: Slots::new(scopes, streams + profile.unidirectional()),
+            exchanges: Slots::new(scopes, streams),
             initialized: false,
             connected: false,
             local_opened: 0,
@@ -561,7 +563,7 @@ impl Http3 {
         assert!(!self.initialized, "the profile precedes the connection");
         self.decoder = qpack::Table::new(profile.limits.table_capacity());
         let streams = (self.limits.streams as usize).min(4096);
-        self.channels = Slots::new(streams + profile.unidirectional());
+        self.channels = Slots::new(&self.scopes, streams + profile.unidirectional());
         self.profile = profile;
         self
     }
@@ -589,10 +591,11 @@ impl Http3 {
         }
         let streams = (self.limits.streams as usize).min(4096);
         let unidirectional = self.profile.unidirectional();
-        let Some(channels) = Slots::with_budget(streams + unidirectional, budget) else {
+        let Some(channels) = Slots::with_budget(&self.scopes, streams + unidirectional, budget)
+        else {
             return false;
         };
-        let Some(exchanges) = Slots::with_budget(streams, budget) else {
+        let Some(exchanges) = Slots::with_budget(&self.scopes, streams, budget) else {
             return false;
         };
         let Some(dates) = budget.charge(self.dates.held()) else {

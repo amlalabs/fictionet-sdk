@@ -646,7 +646,13 @@ fn wrapped_site(
         vec![b"http/1.1".to_vec()],
         move |cx, opening, handler, options| {
             calls.fetch_add(1, Ordering::SeqCst);
-            Boxed::new(httpd::http_for(handler, options, &opening.info, cx.now()))
+            Boxed::new(httpd::http_for(
+                cx.child_scopes(),
+                handler,
+                options,
+                &opening.info,
+                cx.now(),
+            ))
         },
     )
 }
@@ -900,7 +906,13 @@ fn ipv4_wrapper_keeps_each_tls_application_and_shared_request_policy() {
                 move |cx, opening, handler, options| {
                     assert_eq!(opening.info.alpn.as_deref(), Some(protocol));
                     calls.fetch_add(1, Ordering::SeqCst);
-                    Boxed::new(httpd::http_for(handler, options, &opening.info, cx.now()))
+                    Boxed::new(httpd::http_for(
+                cx.child_scopes(),
+                handler,
+                options,
+                &opening.info,
+                cx.now(),
+            ))
                 },
             )
             .observe(httpd::Observe::new(256 * 1024, move |_| {

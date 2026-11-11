@@ -1,6 +1,7 @@
 use super::*;
 use crate::stdlib::codec::HeapBound;
 use crate::stdlib::layer::{ChildReport, Observations};
+use fictionet::stdlib::layer::ScopeSource;
 
 // A packet boundary with completed negotiation, for connection-layer tests.
 struct Packets {
@@ -65,6 +66,7 @@ impl PacketTransport for Packets {
 
 fn layer() -> Ssh<tests::Observed, Packets> {
     Ssh::with_transport(
+        &ScopeSource::default(),
         Arc::new(Config::new(
             Arc::new(HostKey::ed25519_from_seed([7; 32]).unwrap()),
             ssh::Identification::new("2.0", "test", None).unwrap(),
@@ -996,6 +998,7 @@ impl Handler for Challenging {
 #[test]
 fn a_challenge_keeps_its_request_charged_until_answered() {
     let mut layer = Ssh::with_transport(
+        &ScopeSource::default(),
         Arc::new(Config::new(
             Arc::new(HostKey::ed25519_from_seed([7; 32]).unwrap()),
             ssh::Identification::new("2.0", "test", None).unwrap(),
@@ -1162,6 +1165,7 @@ impl Handler for Slow {
 #[test]
 fn a_request_sent_before_the_last_failure_waits_for_it() {
     let mut layer = Ssh::with_transport(
+        &ScopeSource::default(),
         Arc::new(Config::new(
             Arc::new(HostKey::ed25519_from_seed([7; 32]).unwrap()),
             ssh::Identification::new("2.0", "test", None).unwrap(),
@@ -1341,6 +1345,7 @@ impl Handler for Verifying {
 #[test]
 fn a_signature_that_does_not_verify_is_answered_with_failure() {
     let mut layer = Ssh::with_transport(
+        &ScopeSource::default(),
         Arc::new(Config::new(
             Arc::new(HostKey::ed25519_from_seed([7; 32]).unwrap()),
             ssh::Identification::new("2.0", "test", None).unwrap(),

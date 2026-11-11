@@ -1,6 +1,7 @@
 use super::super::*;
 use super::*;
 use fictionet::stdlib::layer::Closing;
+use fictionet::stdlib::layer::ScopeSource;
 use fictionet::stdlib::network::ConnectionExt;
 use fictionet::stdlib::network::ip::{set_header_checksum, transport_checksum};
 use fictionet::stdlib::test_support::rounds;
@@ -738,6 +739,7 @@ fn engine_storage_belongs_to_the_first_environment_until_drop() {
     let second = Budget::unlimited();
     let mut observed = Observations::new(0);
     let mut tcp = TcpLayer::new(
+        &ScopeSource::default(),
         "10.0.0.1".parse().unwrap(),
         Options::default(),
         &entropy,
@@ -797,6 +799,7 @@ fn control_notices_stop_admission_until_the_event_queue_drains() {
     let budget = Budget::unlimited();
     let mut observed = Observations::new(0);
     let mut tcp = TcpLayer::new(
+        &ScopeSource::default(),
         "10.0.0.1".parse().unwrap(),
         Options::default(),
         &entropy,
@@ -839,6 +842,7 @@ fn refused_engine_storage_keeps_the_first_budget_and_allocates_nothing() {
     let held = first.charge(1).unwrap();
     let mut observed = Observations::new(0);
     let mut tcp = TcpLayer::new(
+        &ScopeSource::default(),
         "10.0.0.1".parse().unwrap(),
         Options::default(),
         &entropy,
@@ -899,6 +903,7 @@ fn routing_capacity_grows_on_its_original_budget_and_survives_removal() {
     let second = Budget::unlimited();
     let mut observed = Observations::new(0);
     let mut tcp = TcpLayer::new(
+        &ScopeSource::default(),
         "10.0.0.1".parse().unwrap(),
         Options::default(),
         &entropy,
@@ -1088,7 +1093,13 @@ fn a_reserved_ack_leaves_while_the_data_budget_is_full() {
     let mut observed = Observations::new(0);
     let local: SocketAddr = "10.0.0.1:80".parse().unwrap();
     let peer = "10.0.0.2:1234".parse().unwrap();
-    let mut layer = TcpLayer::new(local.ip(), Options::default(), &entropy, Instant::ZERO);
+    let mut layer = TcpLayer::new(
+        &ScopeSource::default(),
+        local.ip(),
+        Options::default(),
+        &entropy,
+        Instant::ZERO,
+    );
     assert!(layer.reserve_storage(&budget));
     let held = budget.charge(budget.limit() - budget.used()).unwrap();
     let packet = segment(local, peer, 13, 29, 0x10);
@@ -1137,6 +1148,7 @@ fn returning_a_control_block_wakes_and_retries_the_engine() {
     let entropy = Arc::new(SeededEntropy::new(Seed::from_u64(1)));
     let budget = Budget::new(1024 * 1024);
     let tcp = TcpLayer::new(
+        &ScopeSource::default(),
         "10.0.0.1".parse().unwrap(),
         Options::default(),
         &*entropy,
@@ -1185,7 +1197,13 @@ fn a_pending_ack_passes_data_waiting_for_packet_memory() {
     let mut observed = Observations::new(0);
     let local: SocketAddr = "10.0.0.1:80".parse().unwrap();
     let peer = "10.0.0.2:1234".parse().unwrap();
-    let mut layer = TcpLayer::new(local.ip(), Options::default(), &entropy, Instant::ZERO);
+    let mut layer = TcpLayer::new(
+        &ScopeSource::default(),
+        local.ip(),
+        Options::default(),
+        &entropy,
+        Instant::ZERO,
+    );
     let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observed);
     assert!(matches!(
         layer.on_command(
@@ -1247,6 +1265,7 @@ fn one_released_control_payment_wakes_the_engine_without_recycling() {
     let entropy = Arc::new(SeededEntropy::new(Seed::from_u64(1)));
     let budget = Budget::new(1024 * 1024);
     let tcp = TcpLayer::new(
+        &ScopeSource::default(),
         "10.0.0.1".parse().unwrap(),
         Options::default(),
         &*entropy,
@@ -4729,7 +4748,13 @@ mod layer {
     fn stack(addr: &str, seed: u64, budget: Budget) -> Stack {
         let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(seed)));
         let options = Options::default().buffer(MIN_BUFFER);
-        let tcp = TcpLayer::new(addr.parse().unwrap(), options, &*entropy, Instant::ZERO);
+        let tcp = TcpLayer::new(
+            &ScopeSource::default(),
+            addr.parse().unwrap(),
+            options,
+            &*entropy,
+            Instant::ZERO,
+        );
         Driver::new(
             Chain::new(IpLayer::host(), tcp),
             entropy,
@@ -4980,6 +5005,7 @@ mod layer {
 
     #[test]
     fn checked_packets_and_owned_inputs_reach_tcp() {
+        let child_scopes = ScopeSource::default();
         let tunnel = Scopes::default().tunnel();
         let client: SocketAddr = format!("{CLIENT}:40000").parse().unwrap();
         let server: SocketAddr = format!("{SERVER}:80").parse().unwrap();
@@ -5000,7 +5026,13 @@ mod layer {
         };
         let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(3)));
         let options = Options::default().buffer(MIN_BUFFER);
-        let tcp = TcpLayer::new(SERVER.parse().unwrap(), options, &*entropy, Instant::ZERO);
+        let tcp = TcpLayer::new(
+            &child_scopes,
+            SERVER.parse().unwrap(),
+            options,
+            &*entropy,
+            Instant::ZERO,
+        );
         let mut alone = Driver::new(tcp, entropy, Budget::unlimited(), Instant::ZERO);
         assert!(matches!(alone.command(listen()), Ok(Admit::Taken)));
         let packet = CheckedIpPacket::checked(Chunk::unpaid(syn.clone()), Origin::Arrived).unwrap();
@@ -5019,7 +5051,13 @@ mod layer {
         assert_eq!(syn_acks(&sent_packets), 1);
 
         let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(4)));
-        let tcp = TcpLayer::new(SERVER.parse().unwrap(), options, &*entropy, Instant::ZERO);
+        let tcp = TcpLayer::new(
+            &child_scopes,
+            SERVER.parse().unwrap(),
+            options,
+            &*entropy,
+            Instant::ZERO,
+        );
         let mut stack = Driver::new(
             Chain::new(IpLayer::host(), tcp),
             entropy,
@@ -5165,7 +5203,13 @@ mod layer {
         let entropy = SeededEntropy::new(Seed::from_u64(1));
         let budget = Budget::unlimited();
         let local: SocketAddr = "10.0.0.1:80".parse().unwrap();
-        let mut tcp = TcpLayer::new(local.ip(), Options::default(), &entropy, Instant::ZERO);
+        let mut tcp = TcpLayer::new(
+            &ScopeSource::default(),
+            local.ip(),
+            Options::default(),
+            &entropy,
+            Instant::ZERO,
+        );
         let mut observed = fictionet::stdlib::layer::Observations::new(0);
         let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observed);
         assert!(tcp.reserve_storage(&budget));

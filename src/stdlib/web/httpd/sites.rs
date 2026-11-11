@@ -356,7 +356,13 @@ impl Server {
             http3_profile: CheckedHttp3Profile::default(),
             tls_layer: tls::Factory::default(),
             application: Arc::new(|cx, opening, handler, opts| {
-                Boxed::new(http_for(handler, opts, &opening.info, cx.now()))
+                Boxed::new(http_for(
+                    cx.child_scopes(),
+                    handler,
+                    opts,
+                    &opening.info,
+                    cx.now(),
+                ))
             }),
             protocols: vec![b"h2".to_vec(), b"http/1.1".to_vec()],
         }

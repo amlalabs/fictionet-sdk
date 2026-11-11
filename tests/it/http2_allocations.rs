@@ -7,7 +7,8 @@
 use std::sync::Arc;
 
 use fictionet::stdlib::layer::{
-    Admit, Budget, Child, Chunk, Driver, MuxCommand, MuxEvent, StreamCommand, StreamEvent, Top,
+    Admit, Budget, Child, Chunk, Driver, MuxCommand, MuxEvent, ScopeSource, StreamCommand,
+    StreamEvent, Top,
 };
 use fictionet::stdlib::protocols::{hpack, http2};
 use fictionet::stdlib::web::httpd::{
@@ -168,7 +169,7 @@ fn exchange(driver: &mut Driver<Http2>, events: &mut Events, exchange: Exchange)
 fn an_http2_request_allocates_nothing_on_the_connection() {
     let budget = Budget::new(1 << 24);
     let mut driver = Driver::new(
-        Http2::new(Limits::default()),
+        Http2::new(&ScopeSource::default(), Limits::default()),
         Arc::new(SeededEntropy::new(Seed::from_u64(4))),
         budget.clone(),
         Instant::ZERO,

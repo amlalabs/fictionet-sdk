@@ -1,4 +1,5 @@
 use super::*;
+use fictionet::stdlib::layer::ScopeSource;
 
 struct Client {
     quic: quiche::Connection,
@@ -177,6 +178,7 @@ fn listener_stack_with_controller(
     seen: Arc<std::sync::Mutex<Vec<stdlib::network::ConnInfo>>>,
     controller: Arc<dyn quinn_proto::congestion::ControllerFactory + Send + Sync>,
 ) -> httpd::Http3Listener {
+    let child_scopes = ScopeSource::default();
     let config = listener_config(
         entropy,
         connections,
@@ -184,8 +186,13 @@ fn listener_stack_with_controller(
         AddressValidation::Accept,
         controller,
     );
-    let listener = Listener::new(config, std::time::Instant::now(), Some(local));
-    httpd::Responder::new(Recording { local, seen }).http3_listener(listener)
+    let listener = Listener::new(
+        &child_scopes,
+        config,
+        std::time::Instant::now(),
+        Some(local),
+    );
+    httpd::Responder::new(Recording { local, seen }).http3_listener(&child_scopes, listener)
 }
 
 #[test]
@@ -443,45 +450,49 @@ fn world_http3_transfers_recover_from_bidirectional_handshake_and_packet_loss() 
 #[test]
 fn refused_listener_admission_allocates_nothing() {
     use crate::cost::{Charged, Costs, Linear};
-    let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(94)));
-    let (_, server, endpoint) = configs_with_protocol(entropy.clone(), false, b"h3");
-    let budget = Budget::new(0);
-    let mut reports = Observations::new(0);
-    let mut env = Env::new(Instant::ZERO, entropy.as_ref(), &budget, &mut reports);
-    let config = ListenerConfig {
-        endpoint,
-        server: Arc::new(server),
-        connections: 3,
-        streams: 16,
-        connection_budget: 1 << 20,
-        validation: AddressValidation::Accept,
-        cancel: |_| 0u32.into(),
-    };
-    let epoch = std::time::Instant::now();
-    // Configuration and caller-owned input precede admission. A refused
-    // listener must not create its endpoint, queues or packet copies.
-    let input = DatagramEvent::Datagram(Datagram::new(
-        Chunk::unpaid(vec![0; 1200]),
-        "127.0.0.1:4444".parse().unwrap(),
-    ));
-    let mut costs = Costs::new("QUIC listener refusal");
-    let (listener, refused) = costs.step(
-        1200,
-        0,
-        Linear {
-            num: 0,
-            den: 1,
-            fixed: 0,
-        },
-        || {
-            let mut listener = Listener::new(config, epoch, None);
-            let result = listener.on_event(&mut env, input).unwrap();
-            assert!(matches!(result, Admit::Blocked(_)));
-            Charged::new((listener, result), budget.used())
-        },
-    );
-    drop((listener, refused));
-    assert_eq!(budget.used(), 0);
+    fictionet::block_on(fictionet::lab(Seed::from_u64(94), |cx| async move {
+        let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(94)));
+        let (_, server, endpoint) = configs_with_protocol(entropy.clone(), false, b"h3");
+        let budget = Budget::new(0);
+        let mut reports = Observations::new(0);
+        let mut env = Env::new(Instant::ZERO, entropy.as_ref(), &budget, &mut reports);
+        let config = ListenerConfig {
+            endpoint,
+            server: Arc::new(server),
+            connections: 3,
+            streams: 16,
+            connection_budget: 1 << 20,
+            validation: AddressValidation::Accept,
+            cancel: |_| 0u32.into(),
+        };
+        let epoch = std::time::Instant::now();
+        // Configuration and caller-owned input precede admission. A refused
+        // listener must not create its endpoint, queues or packet copies.
+        let input = DatagramEvent::Datagram(Datagram::new(
+            Chunk::unpaid(vec![0; 1200]),
+            "127.0.0.1:4444".parse().unwrap(),
+        ));
+        let mut costs = Costs::new("QUIC listener refusal");
+        let (listener, refused) = costs.step(
+            1200,
+            0,
+            Linear {
+                num: 0,
+                den: 1,
+                fixed: 0,
+            },
+            || {
+                let mut listener = Listener::new(cx.child_scopes(), config, epoch, None);
+                let result = listener.on_event(&mut env, input).unwrap();
+                assert!(matches!(result, Admit::Blocked(_)));
+                Charged::new((listener, result), budget.used())
+            },
+        );
+        drop((listener, refused));
+        assert_eq!(budget.used(), 0);
+        Ok(())
+    }))
+    .unwrap();
 }
 
 struct Unread;
@@ -517,12 +528,14 @@ impl Layer for Unread {
 #[test]
 fn an_unread_connection_does_not_block_another_http3_handler() {
     use stdlib::services::stack::Boxed;
+    let child_scopes = ScopeSource::default();
     let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(95)));
     let local = "127.0.0.1:4433".parse().unwrap();
     let blocked = "127.0.0.1:4444".parse().unwrap();
     let active = "127.0.0.1:4445".parse().unwrap();
     let (_, server, endpoint) = configs_with_protocol(entropy.clone(), false, b"h3");
     let listener = Listener::new(
+        &child_scopes,
         ListenerConfig {
             endpoint,
             server: Arc::new(server),
@@ -544,7 +557,7 @@ fn an_unread_connection_does_not_block_another_http3_handler() {
                 Boxed::new(
                     httpd::Responder::new(Echo { streamed: false })
                         .conn(accepted.info)
-                        .http3(),
+                        .http3(&child_scopes),
                 )
             })
         })
@@ -703,6 +716,7 @@ const CONNECTION: usize = 16 << 20;
 
 #[test]
 fn an_exhausted_listener_budget_refuses_new_connections_and_keeps_the_others() {
+    let child_scopes = ScopeSource::default();
     let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(96)));
     let local: SocketAddr = "127.0.0.1:4433".parse().unwrap();
     let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
@@ -715,12 +729,17 @@ fn an_exhausted_listener_budget_refuses_new_connections_and_keeps_the_others() {
         AddressValidation::Accept,
         Arc::new(quinn_proto::congestion::CubicConfig::default()),
     );
-    let listener = Listener::new(config, std::time::Instant::now(), Some(local));
+    let listener = Listener::new(
+        &child_scopes,
+        config,
+        std::time::Instant::now(),
+        Some(local),
+    );
     let stack = httpd::Responder::new(Recording {
         local,
         seen: seen.clone(),
     })
-    .http3_listener(listener);
+    .http3_listener(&child_scopes, listener);
     let budget = Budget::new(2 * CONNECTION + CONNECTION / 4);
     let mut sdk = Driver::new(stack, entropy, budget.clone(), Instant::ZERO);
     let mut worker = stdlib::services::stack::Polling::new();
@@ -758,6 +777,7 @@ fn an_exhausted_listener_budget_refuses_new_connections_and_keeps_the_others() {
 
 #[test]
 fn a_retry_listener_keeps_no_state_until_a_client_proves_its_address() {
+    let child_scopes = ScopeSource::default();
     let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(97)));
     let local: SocketAddr = "127.0.0.1:4433".parse().unwrap();
     let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
@@ -768,12 +788,17 @@ fn a_retry_listener_keeps_no_state_until_a_client_proves_its_address() {
         AddressValidation::Retry,
         Arc::new(quinn_proto::congestion::CubicConfig::default()),
     );
-    let listener = Listener::new(config, std::time::Instant::now(), Some(local));
+    let listener = Listener::new(
+        &child_scopes,
+        config,
+        std::time::Instant::now(),
+        Some(local),
+    );
     let stack = httpd::Responder::new(Recording {
         local,
         seen: seen.clone(),
     })
-    .http3_listener(listener);
+    .http3_listener(&child_scopes, listener);
     let budget = Budget::new(64 << 20);
     let mut sdk = Driver::new(stack, entropy, budget, Instant::ZERO);
     let mut worker = stdlib::services::stack::Polling::new();

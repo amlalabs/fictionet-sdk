@@ -167,7 +167,7 @@ pub struct Http1 {
     conn: ConnInfo,
     site: Site,
     /// Whether `Upgrade: h2c` hands the connection to HTTP/2.
-    h2c: bool,
+    h2c: Option<crate::stdlib::layer::ScopeSource>,
     pub(super) first_head_deadline: Option<Instant>,
     stream: http1::RequestStream,
     /// Bytes past the end of HTTP, kept for what comes next.
@@ -213,7 +213,7 @@ impl Http1 {
             dates: Dates::new(None),
             conn: ConnInfo::default(),
             site: Site::connection(&ConnInfo::default()),
-            h2c: false,
+            h2c: None,
             first_head_deadline: None,
             stream: http1::RequestStream::new(http1::RequestEvents::with_limits(opts.head)),
             after: ChargedBytes::new(&Budget::unlimited()),
@@ -266,8 +266,8 @@ impl Http1 {
     /// the handler, and once that is written the connection is HTTP/2 with
     /// the request as stream 1, answered by the same handler. A request
     /// whose upgrade headers or settings are not valid stays on HTTP/1.
-    pub fn h2c(mut self) -> Http1 {
-        self.h2c = true;
+    pub fn h2c(mut self, scopes: &crate::stdlib::layer::ScopeSource) -> Http1 {
+        self.h2c = Some(scopes.clone());
         self
     }
 
@@ -284,7 +284,7 @@ impl Http1 {
             .maybe_observe(self.observe.clone())
             .maybe_date(self.dates.start())
             .conn(self.conn.clone())
-            .upgraded(settings, request)
+            .upgraded(self.h2c.as_ref()?, settings, request)
     }
 
     /// Takes the first charge and starts waiting for the first head.
@@ -471,7 +471,7 @@ impl Http1 {
         };
         let (request, mut delivery) =
             Delivery::new(&self.observe, request, &self.conn, now, received);
-        let h2c = (self.h2c && keep_alive && !self.too_big && !lacks_host)
+        let h2c = (self.h2c.is_some() && keep_alive && !self.too_big && !lacks_host)
             .then(|| h2c_settings(&request))
             .flatten();
         let responses = super::Responses::pooled(
@@ -1967,7 +1967,7 @@ mod tests {
 
     #[test]
     fn http_two_upgrade_refuses_unrepresentable_request_heads() {
-        let server = Http1::new(Hello);
+        let server = Http1::new(Hello).h2c(&crate::stdlib::layer::ScopeSource::default());
         for (target, representable) in [("/kept", true), ("http://[", false)] {
             let request = Request {
                 head: Head::new(

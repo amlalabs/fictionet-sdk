@@ -14,8 +14,8 @@ use http::{HeaderMap, HeaderValue, Request};
 use fictionet::stdlib::codec::Wire;
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, Charge, ChargedBytes, ChargedDeque, ChargedSegments, ChargedVec,
-    ChildId, Chunk, Closing, Env, Layer, Mux, MuxCommand, MuxEvent, MuxOp, Pool, Slots,
-    StreamCommand, StreamEvent, Top,
+    ChildId, Chunk, Closing, Env, Layer, Mux, MuxCommand, MuxEvent, MuxOp, Pool, ScopeSource,
+    Slots, StreamCommand, StreamEvent, Top,
 };
 use fictionet::stdlib::protocols::fields::Fields;
 use fictionet::stdlib::protocols::hpack;
@@ -151,6 +151,7 @@ const INPUT: usize = wire::HEADER_LEN + wire::DEFAULT_FRAME_SIZE;
 /// own stream alone. Past the budget otherwise, the connection sends
 /// GOAWAY with `ENHANCE_YOUR_CALM` and ends.
 pub struct Http2 {
+    scopes: ScopeSource,
     limits: Limits,
     phase: Phase,
     /// The chunk of input being read, all of one delivery.
@@ -494,11 +495,12 @@ fn find<'a>(
 
 impl Http2 {
     /// The connection, with these limits.
-    pub fn new(limits: Limits) -> Self {
+    pub fn new(scopes: &ScopeSource, limits: Limits) -> Self {
         // Until the connection opens on its own budget, its queues hold
         // nothing and can take nothing.
         let none = Budget::new(0);
         Self {
+            scopes: scopes.clone(),
             limits,
             phase: Phase::Opening,
             input: None,
@@ -511,7 +513,7 @@ impl Http2 {
             small: None,
             spare: None,
             encoder: hpack::Encoder::new(0),
-            streams: Slots::new(0),
+            streams: Slots::new(scopes, 0),
             ids: ChargedVec::new(&none, 0),
             resets: ChargedDeque::new(&none, 0),
             recv_window: WINDOW,
@@ -563,12 +565,13 @@ impl Http2 {
     /// `body`, the whole body that came with it. The client's preface
     /// comes next.
     pub(super) fn upgraded(
+        scopes: &ScopeSource,
         limits: Limits,
         settings: &[wire::Setting],
         request: Request<()>,
         body: Option<Chunk>,
     ) -> Self {
-        let mut h2 = Self::new(limits);
+        let mut h2 = Self::new(scopes, limits);
         for setting in settings {
             // HTTP/1 checked them; none can fail here.
             let _ = h2.peer_setting(*setting);
@@ -607,7 +610,7 @@ impl Http2 {
         self.resets = ChargedDeque::with_places(budget, RESET_MAX, RESET_MAX)?;
         // Each open stream is in each list of streams at most once.
         let streams = self.limits.streams as usize;
-        self.streams = Slots::with_places(budget, KEEP, streams)?;
+        self.streams = Slots::with_places(&self.scopes, budget, KEEP, streams)?;
         self.ids = ChargedVec::with_places(budget, KEEP, streams)?;
         self.credit_due = ChargedVec::with_places(budget, KEEP, streams)?;
         self.touched = ChargedVec::with_places(budget, KEEP, streams)?;
@@ -2892,7 +2895,7 @@ mod tests {
     use super::super::{Body, Exchange, Handler, HttpOptions, Reply, text};
     use super::*;
     use fictionet::Cx;
-    use fictionet::stdlib::layer::{Budget, Harness};
+    use fictionet::stdlib::layer::{Budget, Harness, ScopeSource};
     use fictionet::stdlib::network::ConnInfo;
     use fictionet::stdlib::network::{ConnError, Connection};
     use fictionet::stdlib::protocols::http2::Frame;
@@ -3021,8 +3024,9 @@ mod tests {
     #[test]
     fn closing_http2_returns_the_unaccepted_command() {
         use fictionet::stdlib::layer::{Budget, Driver, Slots};
+        let child_scopes = ScopeSource::default();
         for phase in [Phase::Closing, Phase::Closed] {
-            let mut http = Http2::new(Limits::default());
+            let mut http = Http2::new(&child_scopes, Limits::default());
             http.phase = phase;
             let mut driver = Driver::new(
                 http,
@@ -3030,7 +3034,7 @@ mod tests {
                 Budget::unlimited(),
                 Instant::ZERO,
             );
-            let mut slots = Slots::new(1);
+            let mut slots = Slots::new(&child_scopes, 1);
             let child = slots.insert(()).unwrap();
             let id = child.id();
             let answer = driver
@@ -3055,7 +3059,7 @@ mod tests {
     fn harness() -> Harness<Http2Server> {
         Harness::new(
             fictionet::Seed::from_u64(1),
-            Responder::new(NotFound).http2(),
+            Responder::new(NotFound).http2(&ScopeSource::default()),
         )
         .with_worker(Polling::new())
     }
@@ -3323,7 +3327,7 @@ mod tests {
         let kept = Arc::new(Mutex::new(Vec::new()));
         let keeper = kept.clone();
         let server = Chain::new(
-            Http2::new(Limits::default()),
+            Http2::new(&ScopeSource::default(), Limits::default()),
             Children::new(8, Http2::WINDOW, move |_, _, _| {
                 Some(Keeper(keeper.clone()))
             }),
@@ -3392,7 +3396,7 @@ mod tests {
         for len in [1, 4 << 10, 10 << 10, wire::DEFAULT_FRAME_SIZE] {
             let budget = Budget::new(1 << 22);
             let server = Chain::new(
-                Http2::new(Limits::default()),
+                Http2::new(&ScopeSource::default(), Limits::default()),
                 Children::new(8, Http2::WINDOW, |_, _, _| Some(Sink::reading(true))),
             );
             let mut harness =
@@ -3442,7 +3446,7 @@ mod tests {
         use fictionet::stdlib::layer::{Chain, Children};
         let budget = Budget::new(1 << 22);
         let server = Chain::new(
-            Http2::new(Limits::default()),
+            Http2::new(&ScopeSource::default(), Limits::default()),
             Children::new(8, Http2::WINDOW, |_, _, _| Some(Sink::reading(true))),
         );
         let mut harness =
@@ -3503,7 +3507,13 @@ mod tests {
             .unwrap();
         let body = Chunk::unpaid(vec![b'x'; 200_000]);
         let server = Chain::new(
-            Http2::upgraded(Limits::default(), &[], request, Some(body)),
+            Http2::upgraded(
+                &ScopeSource::default(),
+                Limits::default(),
+                &[],
+                request,
+                Some(body),
+            ),
             Children::new(8, Http2::WINDOW, |_, opening: Opening, _| {
                 Some(Sink::reading(opening.head.path() != Some(b"/stall")))
             }),
@@ -3540,7 +3550,13 @@ mod tests {
         let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
         let noted = seen.clone();
         let server = Chain::new(
-            Http2::upgraded(Limits::default(), &[], request, None),
+            Http2::upgraded(
+                &ScopeSource::default(),
+                Limits::default(),
+                &[],
+                request,
+                None,
+            ),
             Children::new(8, Http2::WINDOW, move |_, opening: Opening, _| {
                 noted.lock().unwrap().push((
                     String::from_utf8_lossy(opening.head.path().unwrap_or_default()).into_owned(),
@@ -3611,7 +3627,7 @@ mod tests {
     fn a_child_that_stops_reading_stops_only_its_own_stream() {
         use fictionet::stdlib::layer::{Chain, Children};
         let server = Chain::new(
-            Http2::new(Limits::default()),
+            Http2::new(&ScopeSource::default(), Limits::default()),
             Children::new(8, Http2::WINDOW, |_, opening: Opening, _| {
                 Some(Sink::reading(opening.head.path() != Some(b"/stall")))
             }),
@@ -3668,7 +3684,7 @@ mod tests {
         let later = std::time::Duration::from_secs(1);
         let mut child = Some(Sink::reading_from(Instant::ZERO + later));
         let server = Chain::new(
-            Http2::new(Limits::default()),
+            Http2::new(&ScopeSource::default(), Limits::default()),
             Children::new(8, Http2::WINDOW, move |_, _, _| {
                 Some(child.take().expect("one stream"))
             }),
@@ -3715,7 +3731,7 @@ mod tests {
         // When the stream ends, those bytes are gone, and the client's
         // connection credit must come back.
         let server = Chain::new(
-            Http2::new(Limits::default()),
+            Http2::new(&ScopeSource::default(), Limits::default()),
             Children::new(8, 16_384, |_, _, _| Some(Sink::reading(false))),
         );
         let mut harness = Harness::new(fictionet::Seed::from_u64(1), server);
@@ -3812,14 +3828,15 @@ mod tests {
     #[test]
     fn a_closed_stream_is_reset_with_the_childrens_cause() {
         use fictionet::stdlib::layer::{Chain, Children};
+        let child_scopes = ScopeSource::default();
         let refused = ErrorCode::RefusedStream as u32;
         let limit = Chain::new(
-            Http2::new(Limits::default()),
+            Http2::new(&child_scopes, Limits::default()),
             Children::new(0, Http2::WINDOW, |_, _, _| Some(Sink::reading(true))),
         );
         assert_eq!(reset_code(limit), refused, "past the limit");
         let failed = Chain::new(
-            Http2::new(Limits::default()),
+            Http2::new(&child_scopes, Limits::default()),
             Children::new(8, Http2::WINDOW, |_, _, _| Some(Fails)),
         );
         assert_eq!(
@@ -4035,7 +4052,7 @@ mod tests {
     #[test]
     fn a_child_that_never_reads_holds_up_neither_its_siblings_nor_the_connection() {
         let server = fictionet::stdlib::layer::Chain::new(
-            Http2::new(Limits::default()),
+            Http2::new(&ScopeSource::default(), Limits::default()),
             fictionet::stdlib::layer::Children::new(16, Http2::WINDOW, |_, opening, _| {
                 Some(Picky::new(opening))
             }),
@@ -4265,7 +4282,7 @@ mod tests {
     ) -> Harness<impl Layer<Lower = ByteStream, Error: std::fmt::Debug>> {
         use fictionet::stdlib::layer::{Chain, Children};
         let server = Chain::new(
-            Http2::new(Limits::default()),
+            Http2::new(&ScopeSource::default(), Limits::default()),
             Children::new(16, Http2::WINDOW, move |_, opening, _| {
                 Some(Picky::answering(opening, body.clone(), piece))
             }),
@@ -4427,7 +4444,7 @@ mod tests {
         // of the body waits in the connection, one queue entry per frame.
         let budget = Budget::unlimited();
         let server = Chain::new(
-            Http2::new(Limits::default()),
+            Http2::new(&ScopeSource::default(), Limits::default()),
             Children::new(8, 1, |_, _, _| Some(Sink::reading(false))),
         );
         let mut harness =
@@ -4771,7 +4788,10 @@ mod tests {
 
     #[test]
     fn drained_queues_keep_a_few_places_between_requests() {
-        let mut harness = Harness::new(fictionet::Seed::from_u64(5), Http2::new(Limits::default()));
+        let mut harness = Harness::new(
+            fictionet::Seed::from_u64(5),
+            Http2::new(&ScopeSource::default(), Limits::default()),
+        );
         harness.push(&client_preface()).unwrap();
         // A burst of PINGs fills the output queues past what they keep.
         let mut input = Vec::new();
@@ -4930,14 +4950,17 @@ mod tests {
 
     #[test]
     fn an_empty_body_chunk_holds_up_nothing_behind_it() {
-        let mut harness = sending(Http2::new(Limits::default()), || {
-            vec![
-                head(false),
-                ExchangeCommand::Data(Chunk::unpaid(Vec::new())),
-                ExchangeCommand::Data(Chunk::unpaid(BODY.to_vec())),
-                ExchangeCommand::End,
-            ]
-        });
+        let mut harness = sending(
+            Http2::new(&ScopeSource::default(), Limits::default()),
+            || {
+                vec![
+                    head(false),
+                    ExchangeCommand::Data(Chunk::unpaid(Vec::new())),
+                    ExchangeCommand::Data(Chunk::unpaid(BODY.to_vec())),
+                    ExchangeCommand::End,
+                ]
+            },
+        );
         harness.push(&client_preface()).unwrap();
         harness.take_output();
         let mut encoder = hpack::Encoder::new(4096);
@@ -4988,9 +5011,13 @@ mod tests {
         fn answer() -> Vec<ExchangeCommand> {
             vec![head(true)]
         }
+        let child_scopes = ScopeSource::default();
         let start = SystemTime::UNIX_EPOCH + Duration::from_secs(1_500_000_000);
-        let mut dated = sending(Http2::new(Limits::default()).date(start), answer);
-        let mut undated = sending(Http2::new(Limits::default()), answer);
+        let mut dated = sending(
+            Http2::new(&child_scopes, Limits::default()).date(start),
+            answer,
+        );
+        let mut undated = sending(Http2::new(&child_scopes, Limits::default()), answer);
         for harness in [&mut dated, &mut undated] {
             harness.push(&client_preface()).unwrap();
             harness.advance(Duration::from_secs(5)).unwrap();
@@ -5037,7 +5064,9 @@ mod tests {
         fictionet::block_on(fictionet::lab(
             fictionet::Seed::from_u64(7),
             move |fcx| async move {
-                let server = Responder::new(Answers).date(start).http2();
+                let server = Responder::new(Answers)
+                    .date(start)
+                    .http2(fcx.child_scopes());
                 let mut harness = Harness::new(fictionet::Seed::from_u64(7), server)
                     .with_worker(Polling::in_world(fcx.clone()));
                 harness.push(&client_preface()).unwrap();
@@ -5072,7 +5101,7 @@ mod tests {
         let budget = Budget::unlimited();
         let mut harness = Harness::with_budget(
             fictionet::Seed::from_u64(6),
-            Http2::new(Limits::default()),
+            Http2::new(&ScopeSource::default(), Limits::default()),
             budget.clone(),
         );
         harness.push(&client_preface()).unwrap();
@@ -5110,7 +5139,7 @@ mod tests {
         use fictionet::stdlib::layer::{Chain, Children};
         let budget = Budget::unlimited();
         let server = Chain::new(
-            Http2::new(Limits::default()),
+            Http2::new(&ScopeSource::default(), Limits::default()),
             Children::new(8, Http2::WINDOW, |_, _, _| Some(Sink::reading(true))),
         );
         let mut harness =
@@ -5138,7 +5167,7 @@ mod tests {
         use fictionet::stdlib::layer::{Chain, Children};
         let budget = Budget::unlimited();
         let server = Chain::new(
-            Http2::new(Limits::default()),
+            Http2::new(&ScopeSource::default(), Limits::default()),
             Children::new(8, 1, |_, _, _| Some(Sink::reading(false))),
         );
         let mut harness =
@@ -5225,7 +5254,7 @@ mod tests {
         use fictionet::stdlib::layer::{Chain, Children};
         let budget = Budget::new(1 << 24);
         let server = Chain::new(
-            Http2::new(Limits::default()),
+            Http2::new(&ScopeSource::default(), Limits::default()),
             Children::new(16, 1, |_, _, _| Some(Sink::reading(false))),
         );
         let mut harness =
@@ -5273,7 +5302,7 @@ mod tests {
         use fictionet::stdlib::layer::{Chain, Children};
         let budget = Budget::new(1 << 24);
         let server = Chain::new(
-            Http2::new(Limits::default()),
+            Http2::new(&ScopeSource::default(), Limits::default()),
             Children::new(16, 1, |_, _, _| Some(Sink::reading(false))),
         );
         let mut harness =
@@ -5334,13 +5363,16 @@ mod tests {
             headers.insert("connection", HeaderValue::from_static("close"));
             headers
         }
-        let mut harness = sending(Http2::new(Limits::default()), || {
-            vec![ExchangeCommand::Head(Box::new(ResponseHead {
-                status: StatusCode::CREATED,
-                headers: big(),
-                end: true,
-            }))]
-        });
+        let mut harness = sending(
+            Http2::new(&ScopeSource::default(), Limits::default()),
+            || {
+                vec![ExchangeCommand::Head(Box::new(ResponseHead {
+                    status: StatusCode::CREATED,
+                    headers: big(),
+                    end: true,
+                }))]
+            },
+        );
         harness.push(&client_preface()).unwrap();
         harness.take_output();
         let mut encoder = hpack::Encoder::new(4096);
