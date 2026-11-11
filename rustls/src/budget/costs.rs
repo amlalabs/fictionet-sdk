@@ -26,6 +26,114 @@ use crate::msgs::message::MAX_WIRE_SIZE;
 use crate::server::Acceptor;
 use cost::{Charged, Costs, Linear};
 
+#[test]
+fn charge_growth_refuses_overflow_without_allocating() {
+    for (first, more, limit, admitted) in [
+        (usize::MAX, 1, usize::MAX, false),
+        (usize::MAX - 1, 2, usize::MAX, false),
+        (usize::MAX - 1, 1, usize::MAX, true),
+        (7, 1, 7, false),
+        (7, 1, 8, true),
+    ] {
+        let budget = Limit::new(limit);
+        let account: super::Account = Some(budget.clone());
+        let mut costs = Costs::new("charge admission");
+        costs.step(
+            0,
+            0,
+            Linear {
+                num: 0,
+                den: 1,
+                fixed: 0,
+            },
+            || {
+                let mut paid = super::Paid::open(&account);
+                assert!(paid.grow_by(first));
+                assert_eq!(paid.grow_by(more), admitted);
+                assert_eq!(paid.bytes(), if admitted { first + more } else { first });
+                assert_eq!(budget.used(), paid.bytes());
+                drop(paid);
+                assert_eq!(budget.used(), 0);
+                Charged::new((), 0)
+            },
+        );
+        costs.print();
+    }
+}
+
+#[test]
+fn refused_handshake_descriptors_leave_the_hello_for_retry() {
+    let mut client = super::tests::client(&crate::version::TLS13);
+    let wire = super::tests::from_client(&mut client);
+    let limit = Limit::new(1 << 20);
+    let mut costs = Costs::new("handshake descriptors refused before processing");
+    let mut acceptor = costs.step(wire.len(), 0, accepting(), || {
+        let mut acceptor = Acceptor::with_budget(limit.clone());
+        let mut input = &wire[..];
+        while !input.is_empty() {
+            assert!(acceptor.read_tls(&mut input).unwrap() > 0);
+        }
+        Charged::new(acceptor, limit.most())
+    });
+    limit.set_limit(limit.used());
+    costs.step(
+        0,
+        limit.used(),
+        Linear {
+            num: 0,
+            den: 1,
+            fixed: 0,
+        },
+        || {
+            assert!(acceptor.accept().unwrap().is_none());
+            assert!(acceptor.wants_budget());
+            Charged::new((), 0)
+        },
+    );
+    limit.set_limit(1 << 20);
+    limit.reset_most();
+    costs.step(wire.len(), 0, accepting(), || {
+        let accepted = acceptor
+            .accept()
+            .unwrap()
+            .expect("the same hello is retained");
+        assert!(!accepted.client_hello().cipher_suites().is_empty());
+        drop((accepted, acceptor));
+        Charged::new((), limit.most())
+    });
+    assert_eq!(limit.used(), 0);
+    costs.print();
+}
+
+#[test]
+fn reserving_possible_handshake_descriptors_allocates_nothing() {
+    use crate::msgs::deframer::handshake::HandshakeDeframer;
+
+    let limit = Limit::new(JOINING_SPANS);
+    let account: super::Account = Some(limit.clone());
+    let mut costs = Costs::new("descriptor reservation before application decryption");
+    costs.step(
+        0,
+        0,
+        Linear {
+            num: 0,
+            den: 1,
+            fixed: 0,
+        },
+        || {
+            let mut deframer = HandshakeDeframer::paid_with(super::Paid::open(&account));
+            assert!(deframer.reserve_input());
+            assert_eq!(limit.used(), JOINING_SPANS);
+            // An application record used no descriptors, so return the
+            // reservation without allocating a table in the first place.
+            deframer.release_if_empty();
+            assert_eq!(limit.used(), 0);
+            Charged::new((), 0)
+        },
+    );
+    costs.print();
+}
+
 /// A ClientHello of `len` bytes of body, junk after its header, sent a
 /// byte a record: each record its 5-byte header and one byte.
 fn hello_a_byte_a_record(len: usize) -> Vec<Vec<u8>> {
@@ -65,7 +173,7 @@ fn a_hello_joined_from_one_byte_records_is_moved_a_few_times() {
     let mut costs = Costs::new("a hello a byte a record");
     // The budget is the caller's, made before the step.
     let limit = Limit::new(1 << 20);
-    costs.step(input, JOINING_SPANS, JOINING, || {
+    costs.step(input, 0, JOINING, || {
         let mut acceptor = Acceptor::with_budget(limit.clone());
         for record in &records {
             let mut rest = &record[..];
@@ -172,7 +280,7 @@ fn a_hello_is_charged_what_parsing_it_holds() {
     for (name, wire) in large_hellos() {
         let mut costs = Costs::new(name);
         let limit = Limit::new(1 << 24);
-        let accepted = costs.step(wire.len(), JOINING_SPANS, accepting(), || {
+        let accepted = costs.step(wire.len(), 0, accepting(), || {
             let mut acceptor = Acceptor::with_budget(limit.clone());
             let mut rest = &wire[..];
             let accepted = loop {
@@ -190,7 +298,7 @@ fn a_hello_is_charged_what_parsing_it_holds() {
         // Held while the world picks: what the hello asked for, read.
         costs.step(
             0,
-            limit.used() + JOINING_SPANS,
+            limit.used(),
             Linear {
                 num: 0,
                 den: 1,
@@ -226,7 +334,7 @@ fn a_record_of_many_messages_is_cut_a_message_at_a_time() {
     framed.extend_from_slice(&record);
     let mut costs = Costs::new("a record of many messages");
     let limit = Limit::new(1 << 24);
-    costs.step(framed.len(), JOINING_SPANS, accepting(), || {
+    costs.step(framed.len(), 0, accepting(), || {
         let mut acceptor = Acceptor::with_budget(limit.clone());
         let mut rest = &framed[..];
         acceptor.read_tls(&mut rest).unwrap();

@@ -894,6 +894,7 @@ impl<Data> ConnectionCommon<Data> {
     pub(crate) fn buffers_accounted(&self) -> bool {
         let common = &self.core.common_state;
         self.deframer_buffer.accounted()
+            && self.core.hs_deframer.accounted()
             && self.sendable_plaintext.accounted()
             && common.received_plaintext.accounted()
             && common.sendable_tls.accounted()
@@ -904,6 +905,7 @@ impl<Data> ConnectionCommon<Data> {
     pub(crate) fn buffers_held(&self) -> usize {
         let common = &self.core.common_state;
         self.deframer_buffer.held()
+            + self.core.hs_deframer.held()
             + self.sendable_plaintext.held()
             + common.received_plaintext.held()
             + common.sendable_tls.held()
@@ -934,6 +936,7 @@ impl<Data> ConnectionCommon<Data> {
         self.deframer_buffer = DeframerVecBuffer::paid_with(Paid::open(&account));
         self.sendable_plaintext =
             ChunkVecBuffer::paid_with(Some(DEFAULT_BUFFER_LIMIT), Paid::open(&account));
+        self.core.hs_deframer = HandshakeDeframer::paid_with(Paid::open(&account));
         self.core.common_state.pay_from(account);
         self
     }
@@ -1213,6 +1216,19 @@ impl<Data> ConnectionCore<Data> {
                     _ => false,
                 };
 
+                // An encrypted record can contain a handshake message.
+                // Reserve its descriptors before decryption changes the
+                // sequence number or edits the input in place.
+                if (message.typ == ContentType::Handshake
+                    || self.common_state.record_layer.is_decrypting())
+                    && !self
+                        .common_state
+                        .reserve_handshake_spans(&mut self.hs_deframer)
+                {
+                    buffer_progress.skip(skipped);
+                    return Ok(None);
+                }
+
                 if allowed_plaintext && !self.hs_deframer.is_active() {
                     // Unprotected, so at most 2^14 bytes (RFC 8446 section
                     // 5.1), as decrypt_incoming checks for records before
@@ -1311,6 +1327,7 @@ impl<Data> ConnectionCore<Data> {
             let unborrowed = InboundUnborrowedMessage::unborrow(&locator, message);
 
             if unborrowed.typ != ContentType::Handshake {
+                self.hs_deframer.release_if_empty();
                 let message = unborrowed.reborrow(&Delocator::new(buffer));
                 buffer_progress.add_discard(processed);
                 return Ok(Some(message));

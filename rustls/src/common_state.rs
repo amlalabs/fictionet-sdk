@@ -162,6 +162,15 @@ impl CommonState {
         self.wants_budget
     }
 
+    pub(crate) fn reserve_handshake_spans(
+        &mut self,
+        deframer: &mut crate::msgs::deframer::handshake::HandshakeDeframer,
+    ) -> bool {
+        let reserved = deframer.reserve_input();
+        self.wants_budget |= !reserved;
+        reserved
+    }
+
     /// Pays for this connection's buffers from `account`. The buffers are
     /// still empty: this is part of making the connection.
     pub(crate) fn pay_from(&mut self, account: Account) {

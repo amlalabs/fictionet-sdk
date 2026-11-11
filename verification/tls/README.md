@@ -81,7 +81,8 @@ below. These checks found three bugs in rustls, now fixed ("The bugs,
 fixed").
 
 ```sh
-cargo xtask tls-verify resources   # the Kani harnesses, Join.tla's configs and the costed replays
+cargo xtask tls-verify resources   # Kani, Join and Spans models, costed replays
+cargo xtask tls-verify resources admission # charge arithmetic and handshake descriptors
 ```
 
 ### What a connection allocates, by who sets its size
@@ -99,7 +100,7 @@ deframer (`msgs/deframer/`), the record layer, the output queue
 | The bytes of a record arriving across chunks, and the parts of a handshake message being joined, in the layer (`take_input`, `join`) | the client: a record, and a message's parts up to `JOINED`, 64 KiB | charged before it grows (`Chunk::block`, `Chunk::repay`); a new buffer has room for twice what is held, so what is held moves a few times; a message whose parts need more than 64 KiB fails the connection (6371855ae) |
 | rustls's read buffer, on the buffered path: every ClientHello, read by the Acceptor (`DeframerVecBuffer`) | the client: a record, and a message's parts up to 64 KiB | charged before it grows, the new allocation in full while the old one is held; grows to at least twice its capacity (3675b51f1) |
 | What parsing a handshake message allocates: its lists of cipher suites, groups, key shares, protocols, PSK identities, CA names, certificate entries | the client: up to 37.5 bytes for each byte of the message | charged before the message is taken (`parse_room`, `reserve_parse`); an `Accepted` keeps its hello's room until it is answered (db6df25cc) |
-| The deframer's spans, one for each handshake message it hands out | the client: a record may hold 4,000 messages | at most three: the rest of a record is cut a message at a time (6c37525d7) |
+| The deframer's spans, one for each handshake message it hands out | the client: a record may hold 4,000 messages | cut a message at a time; budgeted TCP connections reserve capacity before decryption and pay replacement overlap before allocating |
 | A record's plaintext | the client | none made: decrypted where it lies and handed up as a slice of its chunk |
 | The output a client's message makes: the server's flight, a KeyUpdate's reply, an alert | the config (the flight: certificate chain, CA names, tickets) and the protocol (control records) | room charged before the message (`reserve_step`, `handshake_room` from `ServerConfig::most_connection`), and the room for the final alert from the first byte |
 | The session store's slots | the config: `size` slots of 32 + 1,024 bytes | made and paid for once (`ServerSessionSlots::with_budget`); a session put is copied into its slot, one found or taken is copied out, at most 1,024 bytes |
@@ -120,9 +121,69 @@ rustls's QUIC path (`rustls/src/quic.rs`) has no budget: its read buffer
 is `DeframerVecBuffer::default()`, and `Quic::hs_queue` holds the server's
 handshake output, the config's flight, in an ordinary queue that
 `write_hs` drains. The read buffer now grows by doubling like the others.
-Nothing in the SDK makes a rustls QUIC connection: the SDK's QUIC
-(`src/stdlib/protocols/quic.rs`) is a codec with no TLS in it. So it is
-reported here, not fixed.
+The SDK's QUIC engine now uses this path through
+`quinn-proto/src/crypto/rustls.rs`. Its TLS storage is still outside the
+buffer budget; TCP descriptor charging does not change that.
+
+### Handshake descriptor admission
+
+`HandshakeDeframer` owns both its descriptor vector and its payment. A
+TCP connection reserves space for the next record's first message and
+remainder before decrypting. This order matters: decryption edits the
+input and advances the read sequence number. Refusal leaves the record
+available for retry and sets `wants_budget`. A real TLS 1.3 KeyUpdate
+test refuses the reservation, retries, and decrypts subsequent data with
+the updated keys.
+
+Admission itself allocates nothing. Only a decrypted handshake record
+uses the reserved capacity; an application record returns the unused
+reservation. Vector growth pays both old and replacement allocations,
+then refunds the old storage after reallocating. Empty descriptor
+storage is freed before refunding its charge. The initial capacity is
+four descriptors (`JOINING_SPANS`, 160 bytes on this target). This
+closes one buffer allowance, not the whole TLS-session accounting gap.
+
+`kani/charge.rs` checks production charge growth for arbitrary machine
+integers, including overflow, exact admission, refusal without mutation,
+and release. `kani/spans.rs` counts the production descriptor allocation
+at zero, one short of four descriptors, one short of the four-plus-eight
+replacement overlap, and exact overlap capacity. Five one-byte fragments
+reach the replacement branch. Both harnesses use the counting allocator;
+the prebuilt budget fixture is outside their measured ownership.
+
+`Spans.tla` separates admission, decryption, allocation, free and refund.
+Its base configuration passes. Removing payment before allocation,
+payment for the old allocation, or freeing before refund violates
+`StoragePaid`; decrypting before admission violates
+`RefusalPreservesKeys`. All four controls must fail for the command to
+succeed. The model covers descriptor storage, not cryptographic state.
+
+The costed replays now give the rustls ClientHello tests no uncharged
+descriptor allowance. Separate cases check zero-allocation reservation,
+refused ClientHello retry, and charge overflow. The SDK replay's older
+allowance remains until its concurrent recorder changes land.
+
+Production mutations were also run individually and restored:
+
+| Mutation | Observed rejection |
+| --- | --- |
+| Wrapping addition in `Paid::grow_by` | charge admission Kani assertion and the overflow replay fail |
+| No payment in descriptor reservation | descriptor Kani bound and the reservation replay fail |
+| No descriptor admission before decryption | the real KeyUpdate retry test reaches the unpaid-descriptor guard |
+
+These controls supplement the model's four ordering controls. They do
+not establish bounds for the uncharged protocol state, cryptographic
+objects, certificates, transcripts or caches listed below.
+
+`rustls/src/budget/costs/sessions.rs` also measures real full and resumed
+TLS 1.2/1.3 TCP and QUIC v1/v2 TLS, retaining exported QUIC keys. These
+observations exclude prebuilt configuration and wire storage, include
+cache insertions, and carry live bytes between phases and connections.
+They are measurements, not charged whole-session bounds:
+
+```sh
+cargo test -p fictionet-rustls budget::costs::sessions -- --nocapture --test-threads=1
+```
 
 ### TLA+: `tla/Join.tla`
 

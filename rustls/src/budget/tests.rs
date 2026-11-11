@@ -486,6 +486,40 @@ fn a_write_takes_what_the_budget_pays_for() {
 }
 
 #[test]
+fn refusing_descriptors_does_not_decrypt_a_key_update_twice() {
+    let limit = Limit::new(1 << 20);
+    let mut server = ServerConnection::with_budget(server_config(), limit.clone()).unwrap();
+    let mut client = client(&TLS13);
+    handshake(&mut server, &mut client);
+
+    client.refresh_traffic_keys().unwrap();
+    let wire = from_client(&mut client);
+    assert!(!wire.is_empty());
+    let mut input = &wire[..];
+    while !input.is_empty() {
+        assert!(server.read_tls(&mut input).unwrap() > 0);
+    }
+    // Pay for the possible reply, but leave no room for descriptors.
+    // That isolates refusal before decryption from output backpressure.
+    assert!(server.core.common_state.reserve_step());
+    limit.set_limit(limit.used());
+    server.process_new_packets().unwrap();
+    assert!(server.wants_budget());
+
+    limit.set_limit(1 << 20);
+    server.process_new_packets().unwrap();
+    assert!(!server.wants_budget());
+
+    // The retained record authenticated after retry, and the next record
+    // authenticates with the new traffic keys and sequence number.
+    client.writer().write_all(b"after the update").unwrap();
+    to_server(&mut server, &from_client(&mut client), 1000);
+    let mut plaintext = [0; 16];
+    let read = server.reader().read(&mut plaintext).unwrap();
+    assert_eq!(&plaintext[..read], b"after the update");
+}
+
+#[test]
 fn a_flight_without_room_gives_the_hello_back_unchanged() {
     for version in [&TLS12, &TLS13] {
         let limit = Limit::new(1 << 20);
@@ -556,7 +590,11 @@ fn a_fatal_alert_goes_out_with_the_budget_full() {
     limit.set_limit(limit.used());
     assert!(acceptor.accept().unwrap().is_none());
     assert!(acceptor.wants_budget());
-    limit.set_limit(limit.used() + super::parse_room(hello.len() - HEADER_SIZE));
+    // The descriptor table and the parsed message coexist until the
+    // deframer hands the message out. Both now have an actual charge.
+    limit.set_limit(
+        limit.used() + super::JOINING_SPANS + super::parse_room(hello.len() - HEADER_SIZE),
+    );
     let Err((_, mut alert)) = acceptor.accept() else {
         panic!("the hello was accepted");
     };

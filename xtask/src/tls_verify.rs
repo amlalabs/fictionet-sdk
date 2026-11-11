@@ -20,10 +20,12 @@ use crate::Result;
 use crate::lean_vectors::Report;
 use crate::resources::{self, Replay, Target};
 
-/// The counter's own check, then rustls's read buffer as a message is
-/// joined in it (`verification/tls/kani/deframer.rs`).
-const KANI_RUSTLS: [&str; 4] = [
+/// The counter, charge admission, handshake descriptors, and rustls's
+/// read buffer as a message is joined in it (`verification/tls/kani/`).
+const KANI_RUSTLS: [&str; 6] = [
     "counting::proofs::the_counter_sees_every_allocation",
+    "budget::charge_proofs::growth_refuses_overflow_and_preserves_the_charge",
+    "msgs::deframer::handshake::resource_proofs::span_growth_is_paid_and_refusal_keeps_input",
     "msgs::deframer::buffers::resource_proofs::reading_a_record_stays_within_its_charge",
     "msgs::deframer::buffers::resource_proofs::joining_three_records_stays_within_its_charge",
     "msgs::deframer::buffers::resource_proofs::joining_eight_records_copies_linearly",
@@ -74,8 +76,26 @@ pub fn run(args: &[String]) -> Result {
             report.print();
             report.result("tls-verify")
         }
+        ["resources", "admission"] => {
+            let paths = Paths::new()?;
+            let mut report = resources::kani(
+                &paths.root,
+                &paths.out,
+                "fictionet-rustls",
+                &[
+                    "counting::proofs::the_counter_sees_every_allocation",
+                    "budget::charge_proofs::growth_refuses_overflow_and_preserves_the_charge",
+                    "msgs::deframer::handshake::resource_proofs::span_growth_is_paid_and_refusal_keeps_input",
+                ],
+                "10G",
+            )?;
+            report.absorb(span_models(&paths)?);
+            report.absorb(resources::replay(&paths.root, &paths.out, &REPLAYS[0])?);
+            report.print();
+            report.result("tls-verify admission")
+        }
         _ => Err(
-            "expected tls-verify lean, vectors [seed], handshake-trace, record-trace or resources"
+            "expected tls-verify lean, vectors [seed], handshake-trace, record-trace or resources [admission]"
                 .into(),
         ),
     }
@@ -89,7 +109,7 @@ fn resources_report(paths: &Paths) -> Result<Report> {
         &paths.out,
         "fictionet-rustls",
         &KANI_RUSTLS,
-        "14G",
+        "10G",
     )?);
     report.absorb(resources::tlc(
         &paths.root,
@@ -98,10 +118,27 @@ fn resources_report(paths: &Paths) -> Result<Report> {
         "Join",
         &TLC_RESOURCES,
     )?);
+    report.absorb(span_models(paths)?);
     for replay in &REPLAYS {
         report.absorb(resources::replay(&paths.root, &paths.out, replay)?);
     }
     Ok(report)
+}
+
+fn span_models(paths: &Paths) -> Result<Report> {
+    resources::tlc(
+        &paths.root,
+        &paths.out,
+        &paths.root.join("verification/tls/tla"),
+        "Spans",
+        &[
+            "Spans_base.cfg",
+            "Spans_without_payfirst.cfg",
+            "Spans_without_keepold.cfg",
+            "Spans_without_freefirst.cfg",
+            "Spans_without_admitfirst.cfg",
+        ],
+    )
 }
 
 /// Where the sources are and where the results go.

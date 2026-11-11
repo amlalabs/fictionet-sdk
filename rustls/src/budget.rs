@@ -217,7 +217,9 @@ impl Paid {
     pub(crate) fn grow_by(&mut self, more: usize) -> bool {
         match &mut self.0 {
             Some(charge) => {
-                let to = charge.bytes() + more;
+                let Some(to) = charge.bytes().checked_add(more) else {
+                    return false;
+                };
                 charge.grow_to(to)
             }
             None => true,
@@ -332,9 +334,10 @@ pub const fn parse_room(len: usize) -> usize {
 }
 
 /// What the deframer's spans of a handshake message take while it is
-/// joined from records, which no charge counts: the part joined so far
+/// joined from records: the part joined so far
 /// and the record arriving, coalesced at once, in the first capacity a
 /// vector of them takes (four, for elements this small).
+/// TCP connections pay this through the deframer's own charge.
 pub const JOINING_SPANS: usize = 4 * size_of::<crate::msgs::deframer::handshake::FragmentSpan>();
 
 /// The most records one message received after the handshake makes: a
@@ -354,6 +357,10 @@ mod record_trace;
 
 #[cfg(all(test, feature = "std"))]
 mod costs;
+
+#[cfg(kani)]
+#[path = "../../verification/tls/kani/charge.rs"]
+mod charge_proofs;
 
 #[cfg(test)]
 pub(crate) mod testing {
