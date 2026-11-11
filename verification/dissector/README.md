@@ -45,9 +45,13 @@ What is checked:
 - A TLS record opens only under its own direction's key in use and at its
   own sequence number; KeyUpdate moves only its own direction; the
   decrypted stream is told of the bytes of every record it did not get,
-  ends cleanly only after whole, opened records, and gets only what an
-  endpoint takes as application data (`Tls.tla`, unit tests with real
-  keys).
+  ends cleanly only after whole, opened records, and receives only records
+  with the application-data content type opened under an application key
+  (`Tls.tla`, unit tests with real keys). This does not establish full
+  endpoint acceptance: the model omits handshake contents and the
+  endpoint's handshake state machine. The dissector uses the fork's
+  handshake parser; unit tests check rejection of malformed KeyUpdates
+  and hellos, and framing across oversized handshake messages.
 - HTTP/2's passive HPACK tables stay in step with the endpoints' decoders
   in both directions, through blocks the capture could not read, size
   updates and the cap on what it keeps; a gap stops that direction and
@@ -77,26 +81,29 @@ everywhere: a finished run has nothing left to do.
 The Kani harnesses are compiled into the files whose functions they prove,
 under `cfg(kani)`, and call the production code:
 
+Run one harness from the table at a time through the task runner:
+
 ```sh
-systemd-run --user --scope -q -p MemoryMax=10G -p MemorySwapMax=0 env CARGO_BUILD_JOBS=4 \
-  cargo kani -p fictionet --lib \
-  --harness records_take_exactly_what_their_header_names \
-  --harness records_take_something_from_a_full_buffer \
-  --harness frames_take_exactly_what_their_header_names \
-  --harness padding_comes_off_exactly \
-  --harness tcp_messages_take_exactly_what_their_length_names \
-  --harness a_reset_stops_tcp_only \
-  --harness a_resumed_search_finds_the_first_end \
-  --harness whole_messages_are_read_and_the_rest_is_held \
-  --harness an_extension_block_is_read_inside_its_length \
-  --harness extensions_lie_inside_the_hello \
-  --harness an_item_points_only_at_its_own_bytes
+systemd-run --user --scope -q --slice=fictionet-work.slice \
+  -p MemoryMax=8G -p MemorySwapMax=0 \
+  env CARGO_BUILD_JOBS=4 CARGO_INCREMENTAL=0 \
+  CARGO_TARGET_DIR="${CARGO_TARGET_DIR:?set a dedicated target directory}" \
+  cargo xtask kani fictionet lib records_take_exactly_what_their_header_names
 ```
+
+The former handshake-length and extension-reader harnesses were removed
+with the hand-written readers. Handshake payloads now use the rustls fork's
+parser. Unit tests cover malformed messages, bounded reassembly and exact
+skipping; those changes have no Kani proof here.
 
 The regression tests for the bugs below, and the dissector's other tests:
 
 ```sh
-cargo test -p fictionet --lib -- stdlib::dissect
+systemd-run --user --scope -q --slice=fictionet-work.slice \
+  -p MemoryMax=8G -p MemorySwapMax=0 \
+  env CARGO_BUILD_JOBS=4 CARGO_INCREMENTAL=0 \
+  CARGO_TARGET_DIR="${CARGO_TARGET_DIR:?set a dedicated target directory}" \
+  cargo test -p fictionet --lib dissect
 ```
 
 ## Stream.tla: one direction, from the observer to its reader
@@ -262,8 +269,7 @@ unpaired.
 Each harness is a child module of the file whose function it proves
 (`kani/records.rs` in `protocols.rs`, `frames.rs` in
 `http2.rs`, `dns.rs` in `protocols/dns.rs`, `find.rs` in
-`protocols/http1.rs`, `handshake.rs` in `tls.rs`, `place.rs` in
-`present.rs`), with Kani's overflow and bounds checks on every operation.
+`protocols/http1.rs`, `place.rs` in `present.rs`), with Kani's overflow and bounds checks on every operation.
 "Takes something" below is the progress half of the `Decode` contract: a
 step that takes nothing and is not `Need` or `End` would make the driver
 loop.
@@ -277,9 +283,6 @@ loop.
 | `tcp_messages_take_exactly_what_their_length_names` | `Dns::next` on any 6 bytes of a TCP direction, with any skip, after a gap or not: after a gap it stops and takes nothing; otherwise as for records, by the two-byte length | 0.35 s |
 | `a_reset_stops_tcp_only` | after a gap a TCP direction stops; a datagram's decoder reads on | 0.05 s |
 | `a_resumed_search_finds_the_first_end` | `Http1::find`, resuming where an earlier search of the same growing buffer stopped, finds the same end of a head as a search from the first byte, on any 8 bytes | 9.9 s |
-| `whole_messages_are_read_and_the_rest_is_held` | `whole_messages` on any 10 bytes walks whole handshake messages to exactly the count it gives, and the rest does not start with a whole message | 2.6 s |
-| `an_extension_block_is_read_inside_its_length` | `extensions_at` on any 14 bytes from any start: each extension lies inside the block its length names, in order, without overlap, as long as its header says | 80 s |
-| `extensions_lie_inside_the_hello` | `extensions` on any 44-byte hello body of a client or a server: each extension lies inside the body, however the body lies about the lengths before the extensions | 48 s |
 | `an_item_points_only_at_its_own_bytes` | `Place::locate` for any run and any item of up to 3 bytes: it points into the run only at exactly the item's bytes, else gives a new buffer holding exactly them; a run with no offset never points | 2.9 s |
 
 No harness stubs a function, so `-Z stubbing` is not needed; each builds
@@ -297,9 +300,6 @@ one alone), and each failed for that break:
 | `Dns::next` takes a message as oversized only past the whole buffer | `tcp_messages_take_exactly_what_their_length_names` | `length <= MAX_BUFFER - 2 && len < 2 + length` |
 | `Dns::reset` leaves a TCP direction reading (the code before 9ce2440c9) | `a_reset_stops_tcp_only` | `stopped == tcp` |
 | `Http1::find` resumes at the end of the last search, not three bytes before it | `a_resumed_search_finds_the_first_end` | `found == first_end(..)` |
-| `whole_messages` leaves out the four header bytes when checking a message fits | `whole_messages_are_read_and_the_rest_is_held` | `whole <= len` |
-| `extensions_at` steps over an extension's header but not its data | `an_extension_block_is_read_inside_its_length` | `at >= end + 4` |
-| `extensions` reads the compression methods' count without a bounds check | `extensions_lie_inside_the_hello` | index out of bounds in `extensions` |
 | `Place::locate` checks only where an item starts | `an_item_points_only_at_its_own_bytes` | `delta + n <= at.len` |
 
 ## The bugs, fixed

@@ -155,7 +155,18 @@ pub fn kani(args: &[String]) -> Result {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let mut command = scoped(cargo, KANI_MEMORY);
     command.args([
-        "kani", "-p", package, "-Z", "stubbing", "-j", "1", "--exact",
+        "kani",
+        "-p",
+        package,
+        "-Z",
+        "stubbing",
+        // Calls through `dyn` go only to the implementations of their
+        // trait, not to every function of matching type.
+        "-Z",
+        "restrict-vtable",
+        "-j",
+        "1",
+        "--exact",
     ]);
     command.arg(format!("--{target}"));
     for harness in harnesses {

@@ -27,9 +27,9 @@ Four, each fixed with a test that fails without the fix.
 | Bug | Found by | Fix | Test |
 |---|---|---|---|
 | A TCP may refuse any command for now (`Admit::Blocked`). `Host::command` dropped a refused control. A refused `Hold` dropped its `PeerGuard`, so an open connection stopped counting against its peer, and a refused `Abort` never reset the connection past the limit. The standard `TcpLayer` never refuses a control, so only a replacement installed with `tcp::Factory` was exposed. | `Admission_dropblocked`, `Admission_dropblocked_reset` | `Host::controls` in `network/tcp.rs` keeps refused controls in order and `Host::pump` offers them again whenever the host steps the transport. `Listen` and `Connect`, whose answers the caller reads at once, go through `Host::request` and are never queued, so a failed `listen` leaves nothing for the transport to take later. A stopped endpoint drops the queue with what it holds. | `world_layers::a_tcp_that_refuses_commands_for_now_keeps_the_peer_count_and_resets` |
-| The dispatcher sent each packet its IP layer handed up to the transport the packet named. A replacement IP layer could hand up an observed copy (no IPv4 header check, no host policy) or a packet of another network, and the UDP layer delivered both. | review of `drive` | First a check in `destination` and a network label on each raw packet. Now the types: the IP layer's upper port carries only `CheckedIpPacket`, captured copies are `ObservedIpPacket`, and an endpoint owns its interface, so its raw packets carry no network to check. | The check's world test went with the check; the compile_fail example in the `network::packet` module docs shows an observed copy cannot be handed to a transport |
+| The dispatcher sent each packet its IP layer handed up to the transport the packet named. A replacement IP layer could hand up an observed copy (no IPv4 header check, no host policy) or a packet of another network, and the UDP layer delivered both. | inspection of `drive` | First a check in `destination` and a network label on each raw packet. Now the types: the IP layer's upper port carries only `CheckedIpPacket`, captured copies are `ObservedIpPacket`, and an endpoint owns its interface, so its raw packets carry no network to check. | The check's world test went with the check; the compile_fail example in the `network::packet` module docs shows an observed copy cannot be handed to a transport |
 | `Peers::enter` inserted a zero entry for a peer it refused, so under `Limits::connections_per_peer` of zero the map grew by one entry for every address that tried. | the test; no `kani/peers.rs` exists in the tree or its history | `enter` reads the count and inserts only when it admits. | `hosts::tests::a_refused_peer_leaves_nothing_counted` |
-| `packet::Framed` handed up a second `PacketEvent::Ended` when the stream was reset after its end, which a peer may do. | review | A reset after the end ends nothing more. | `packet::framed::tests::a_reset_after_the_end_ends_the_packets_once` |
+| `packet::Framed` handed up a second `PacketEvent::Ended` when the stream was reset after its end, which a peer may do. | source inspection | A reset after the end ends nothing more. | `packet::framed::tests::a_reset_after_the_end_ends_the_packets_once` |
 
 ## What was checked
 
@@ -102,12 +102,10 @@ exactly the transport its own bytes name, and only whole with a checksum
 that verifies. The header's other fields are fixed, since with every
 header byte symbolic the proof ran past 25 minutes. Eight payload bytes
 sort TCP, UDP and a plain ICMP message; an ICMP error that quotes a
-transport needs more and is not reached. The harness was rewritten for
-`CheckedIpPacket`, and after the buffers round takes its packet as a
-`Packet` (2aafab0c8). It has not passed since: on November 10, 2026,
-under a 14 GiB scope with `-Z restrict-vtable`, it did not finish in 25
-minutes. The run recorded for its earlier form also covered a network
-label the endpoint no longer has.
+transport needs more and is not reached. The current harness uses
+`CheckedIpPacket` backed by `Packet`. `cargo xtask verify world-layers kani`
+has never finished in this form; the earlier proof covered a network label the
+endpoint no longer has. No assertion counterexample was produced.
 
 **Application stacks attach directly to transport children, and counts
 outlive them.** `tcp::Listener::attach` and `udp::Socket::attach` hand the
@@ -125,28 +123,27 @@ fed two networks is `verification/packet-udp/tla/Reassembly.tla`.
 
 ## Results
 
-TLC on main e2858ccc4, 2 workers, `-Xmx2g`; each configuration finished
-in under 20 seconds.
+Run the models and their controls with `cargo xtask verify world-layers tla`.
 
-| Configuration | States generated / distinct | Result |
-|---|---|---|
-| `Admission_base` | 16,499 / 3,766 | passed |
-| `Admission_standard` | 1,237 / 383 | passed |
-| `Admission_wide` (four connections) | 292,627 / 57,410 | passed |
-| `Admission_appfirst` | 745 / 307 | `BuiltOnlyAdmitted` violated |
-| `Admission_childlifetime` | 37 / 28 | `CountedUntilGone` violated |
-| `Admission_dropblocked` | 63 / 43 | `CountedUntilGone` violated |
-| `Admission_dropblocked_reset` | 7,389 / 1,634 | `RefusedAreReset` violated: the refused connection stays open |
-| `Admission_keepsgone` | 221 / 112 | `NotHeldWhenGone` violated |
-| `Admission_keepsgone_release` | 22,565 / 5,458 | `GoneReleases` violated: a guard stays held after the connection is gone |
-| `Staging_base` | 336,305 / 48,084 | passed |
-| `Staging_join` | 336,305 / 48,084 | passed |
-| `Staging_attachearly` | 16,575 / 4,949 | `ServedOnlyInstalled` violated |
-| `Staging_attachearly_factories` | 2,844 / 2,118 | `FactoriesOnlyOnServedPorts` violated |
-| `Staging_buildagain` | 38,614 / 9,055 | `OneDispatcher` violated |
-| `Staging_keeponfailure` | 17,067 / 5,017 | `FailureLeavesTheWorld` violated |
-| `Staging_publishearly` | 519 / 519 | `RouteOnlyToMachines` violated |
-| `Staging_startearly` | 519 / 519 | `RunsOnlyInTheWorld` violated |
+| Configuration | Result |
+|---|---|
+| `Admission_base` | passed |
+| `Admission_standard` | passed |
+| `Admission_wide` (four connections) | passed |
+| `Admission_appfirst` | `BuiltOnlyAdmitted` violated |
+| `Admission_childlifetime` | `CountedUntilGone` violated |
+| `Admission_dropblocked` | `CountedUntilGone` violated |
+| `Admission_dropblocked_reset` | `RefusedAreReset` violated: the refused connection stays open |
+| `Admission_keepsgone` | `NotHeldWhenGone` violated |
+| `Admission_keepsgone_release` | `GoneReleases` violated: a guard stays held after the connection is gone |
+| `Staging_base` | passed |
+| `Staging_join` | passed |
+| `Staging_attachearly` | `ServedOnlyInstalled` violated |
+| `Staging_attachearly_factories` | `FactoriesOnlyOnServedPorts` violated |
+| `Staging_buildagain` | `OneDispatcher` violated |
+| `Staging_keeponfailure` | `FailureLeavesTheWorld` violated |
+| `Staging_publishearly` | `RouteOnlyToMachines` violated |
+| `Staging_startearly` | `RunsOnlyInTheWorld` violated |
 
 `Staging_join` has the same state graph as `Staging_base`: with `Joins`
 the last address ends in a "joining" phase, where `Fail` and `Commit`
@@ -164,7 +161,7 @@ failed join is covered either way.
   splitter's and the facade's dispatcher's. World machines do not use it.
 - The bytes, the handshake and the TCP states of a closing connection are
   in `verification/tcp-layer` and `verification/lifecycle`.
-- The correspondence between the specs and the code is reviewed by hand,
+- The correspondence between the specs and the code is checked by hand,
   not a machine-checked refinement.
 - Four things the code does that the specs do not see, each in its
   spec's header: a gateway machine is built and started like a host's
@@ -176,21 +173,10 @@ failed join is covered either way.
 
 ## Running
 
-TLC, one config at a time, from `tla/`:
-
-```sh
-cd verification/world-layers/tla
-systemd-run --user --scope -q --slice=fictionet-work.slice -p MemoryMax=10G -p MemorySwapMax=0 \
-  ~/.cache/adorably-fv/jdk/bin/java -Xmx2g -cp ~/.cache/adorably-fv/tla2tools.jar tlc2.TLC \
-    -workers 2 -metadir "$STATES/Admission_base" -config Admission_base.cfg Admission.tla
-```
-
-Kani, one harness at a time, from the root of the repository:
-
-```sh
-systemd-run --user --scope -q --slice=fictionet-work.slice -p MemoryMax=10G -p MemorySwapMax=0 \
-  env CARGO_BUILD_JOBS=4 cargo kani -p fictionet --lib --harness a_host_packet_goes_only_to_its_transport
-```
+Use `cargo xtask verify world-layers` for the full area, or
+`cargo xtask verify world-layers kani` for the dispatch harness. Set
+`TLA2TOOLS` and `JAVA` for TLC. The command uses two workers and a two GiB
+Java heap. Run Cargo under the scope shown in the verification index.
 
 The tests:
 
