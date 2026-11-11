@@ -116,7 +116,7 @@ fn backend(attached: &Attached) -> Backend {
         driver: attached.driver.name.clone(),
         driver_version: attached.driver.version.clone(),
         firmware_version: attached.driver.firmware.clone(),
-        bus: attached.driver.bus.clone().into(),
+        bus: attached.driver.bus.clone(),
         mtu: attached.mtu,
         queue: attached.queue,
         combined_channels: attached.channels.combined,

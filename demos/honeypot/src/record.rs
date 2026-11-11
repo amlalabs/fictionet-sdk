@@ -13,7 +13,6 @@
 use std::fmt;
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::path::PathBuf;
-use std::str::FromStr;
 
 use fictionet::stdlib::network::ethernet::frame::Mac;
 use fictionet::stdlib::network::ethernet::host::Ipv6Gateway;
@@ -298,7 +297,7 @@ pub struct AfXdp {
     /// The device firmware's version.
     pub firmware_version: String,
     /// The device's bus address or the driver's description of it.
-    pub bus: BusAddress,
+    pub bus: String,
     /// The MTU, read back after setting it.
     pub mtu: u32,
     /// The receive queue the socket is bound to.
@@ -307,71 +306,6 @@ pub struct AfXdp {
     pub combined_channels: u32,
     /// The device's maximum combined channels.
     pub max_combined_channels: u32,
-}
-
-/// A recognized bus address, or ethtool's free-form description of another bus.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged)]
-pub enum BusAddress {
-    Pci(#[serde(with = "text")] PciAddress),
-    Other { description: String },
-}
-
-impl From<String> for BusAddress {
-    fn from(description: String) -> Self {
-        match description.parse() {
-            Ok(address) => Self::Pci(address),
-            Err(_) => Self::Other { description },
-        }
-    }
-}
-
-/// A PCI domain, bus and packed device/function address.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PciAddress {
-    pub domain: u16,
-    pub bus: u8,
-    /// Device in the upper five bits, function in the lower three.
-    pub device_function: u8,
-}
-
-impl FromStr for PciAddress {
-    type Err = &'static str;
-
-    fn from_str(address: &str) -> Result<Self, Self::Err> {
-        let invalid = "expected a PCI address domain:bus:device.function";
-        let (domain, rest) = address.split_once(':').ok_or(invalid)?;
-        let (bus, rest) = rest.split_once(':').ok_or(invalid)?;
-        let (device, function) = rest.split_once('.').ok_or(invalid)?;
-        for (part, width) in [(domain, 4), (bus, 2), (device, 2), (function, 1)] {
-            if part.len() != width || !part.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-                return Err(invalid);
-            }
-        }
-        let device = u8::from_str_radix(device, 16).map_err(|_| invalid)?;
-        let function = u8::from_str_radix(function, 16).map_err(|_| invalid)?;
-        if device > 31 || function > 7 {
-            return Err(invalid);
-        }
-        Ok(Self {
-            domain: u16::from_str_radix(domain, 16).map_err(|_| invalid)?,
-            bus: u8::from_str_radix(bus, 16).map_err(|_| invalid)?,
-            device_function: device << 3 | function,
-        })
-    }
-}
-
-impl fmt::Display for PciAddress {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "{:04x}:{:02x}:{:02x}.{:x}",
-            self.domain,
-            self.bus,
-            self.device_function >> 3,
-            self.device_function & 7
-        )
-    }
 }
 
 /// A shutdown failure, with its machine-readable cause and full context.
@@ -752,26 +686,14 @@ mod tests {
     }
 
     #[test]
-    fn attached_pci_addresses_are_validated_when_reading_evidence() {
-        for address in ["", "not a bus", "0000:00:20.0", "0000:00:06.8"] {
+    fn driver_bus_descriptions_round_trip_as_text() {
+        for bus in ["", "platform device", "usb-0000:00:14.0-1", "0000:00:06.0"] {
             let mut value = attached();
-            value["bus"] = address.into();
-            assert!(serde_json::from_value::<AfXdp>(value).is_err());
+            value["bus"] = bus.into();
+            let record: AfXdp = serde_json::from_value(value).unwrap();
+            let written = serde_json::to_value(&record).unwrap();
+            assert_eq!(serde_json::from_value::<AfXdp>(written).unwrap(), record);
         }
-    }
-
-    #[test]
-    fn pci_bus_descriptions_become_structured_addresses() {
-        let BusAddress::Pci(address) = BusAddress::from("0123:45:1f.7".to_owned()) else {
-            panic!("a PCI bus description must retain its address components");
-        };
-        assert_eq!(address.domain, 0x0123);
-        assert_eq!(address.bus, 0x45);
-        assert_eq!(address.device_function, 0xff);
-        assert!(matches!(
-            BusAddress::from("platform device".to_owned()),
-            BusAddress::Other { .. }
-        ));
     }
 
     #[test]
@@ -1076,7 +998,7 @@ mod tests {
                     driver: "ena".parse().unwrap(),
                     driver_version: "6.12.0".into(),
                     firmware_version: String::new(),
-                    bus: BusAddress::Pci("0000:00:06.0".parse().unwrap()),
+                    bus: "0000:00:06.0".into(),
                     mtu: 1500,
                     queue: 0,
                     combined_channels: 1,
