@@ -3,6 +3,7 @@
 use core::marker::PhantomData;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
+use std::task::Waker;
 
 use super::children::ChildWake;
 use fictionet::stdlib::layer::{Budget, Charge, Chunk, CommandOf, EventOf, Held, Port};
@@ -16,12 +17,18 @@ use fictionet::stdlib::layer::{Budget, Charge, Chunk, CommandOf, EventOf, Held, 
 /// the credit returns when the last piece of the payload is released.
 pub struct CreditLease {
     child: Arc<ChildWake>,
+    /// What the child runs in, woken when credit returns outside a call.
+    around: Waker,
     units: u64,
 }
 
 impl CreditLease {
-    pub(crate) fn new(child: Arc<ChildWake>, units: u64) -> Self {
-        Self { child, units }
+    pub(crate) fn new(child: Arc<ChildWake>, around: Waker, units: u64) -> Self {
+        Self {
+            child,
+            around,
+            units,
+        }
     }
 
     /// Gives up the lease without releasing its credit, for a carrier that
@@ -36,7 +43,7 @@ impl CreditLease {
 impl Drop for CreditLease {
     fn drop(&mut self) {
         if self.units != 0 {
-            self.child.release(self.units);
+            self.child.release(self.units, &self.around);
         }
     }
 }
@@ -620,8 +627,6 @@ pub struct Slots<T> {
     /// ([`Slots::with_budget`]), or those made so far
     /// ([`Slots::with_places`]), which grow charged first.
     storage: Option<Charge>,
-    /// The slots grow only as their charge does.
-    charged_growth: bool,
     /// The generation a new slot starts at: past every generation a slot
     /// given back by [`shrink_to`](Slots::shrink_to) had, so no id of one
     /// finds its successor.
@@ -641,7 +646,6 @@ impl<T> Slots<T> {
             live: 0,
             limit: limit.min(u32::MAX as usize),
             storage: None,
-            charged_growth: false,
             fresh: 0,
         }
     }
@@ -677,7 +681,6 @@ impl<T> Slots<T> {
         slots.entries = Vec::with_capacity(keep);
         slots.free = Vec::with_capacity(keep);
         slots.storage = Some(charge);
-        slots.charged_growth = true;
         Some(slots)
     }
 
@@ -686,7 +689,7 @@ impl<T> Slots<T> {
     /// changing nothing, when the budget refuses.
     fn grow(&mut self) -> bool {
         let made = self.entries.capacity();
-        let Some(storage) = self.storage.as_mut().filter(|_| self.charged_growth) else {
+        let Some(storage) = self.storage.as_mut() else {
             self.entries.reserve_exact(1);
             return true;
         };
@@ -899,6 +902,60 @@ mod slot_tests {
         let _b = slots.insert(2).unwrap();
         assert_eq!(slots.insert(3).map(|child| child.id()), Err(3));
         assert_eq!((slots.len(), tight.used()), (2, tight.limit()));
+    }
+
+    #[test]
+    fn slots_reserved_up_front_pay_for_growth_after_shrinking() {
+        let budget = Budget::new(1 << 16);
+        let mut slots = Slots::with_budget(8, &budget).unwrap();
+        let reserved = budget.used();
+        let first: Vec<_> = (0..8).map(|i| slots.insert(i).unwrap().id()).collect();
+        for id in &first {
+            assert!(slots.remove(*id).is_some());
+        }
+        slots.shrink_to(2);
+        let kept = budget.used();
+        assert!(kept < reserved);
+        slots.insert(8).unwrap();
+        slots.insert(9).unwrap();
+        assert_eq!(budget.used(), kept);
+        slots.insert(10).unwrap();
+        assert!(budget.used() > kept, "regrowth must restore its charge");
+        assert!(first.iter().all(|id| !slots.contains(*id)));
+        drop(slots);
+        assert_eq!(budget.used(), 0);
+    }
+
+    #[test]
+    fn slots_reserved_up_front_refuse_unpaid_growth_after_shrinking() {
+        let budget = Budget::new(1 << 16);
+        let mut slots = Slots::with_budget(8, &budget).unwrap();
+        let first: Vec<_> = (0..8).map(|i| slots.insert(i).unwrap().id()).collect();
+        for id in first {
+            assert!(slots.remove(id).is_some());
+        }
+        slots.shrink_to(2);
+        let kept = budget.used();
+        let other = budget.charge(budget.limit() - kept).unwrap();
+        let a = slots.insert(8).unwrap();
+        let b = slots.insert(9).unwrap();
+        let capacities = (slots.entries.capacity(), slots.free.capacity());
+        let mark = budget.refusals();
+        assert_eq!(slots.insert(10).map(|child| child.id()), Err(10));
+        assert!(budget.refused_since(mark));
+        assert_eq!(budget.starved_since(mark), None);
+        assert_eq!(budget.used(), budget.limit());
+        assert_eq!(
+            (slots.entries.capacity(), slots.free.capacity()),
+            capacities
+        );
+        assert_eq!((slots.get(a.id()), slots.get(b.id())), (Some(&8), Some(&9)));
+        drop(other);
+        assert_eq!(budget.used(), kept);
+        slots.insert(10).unwrap();
+        assert!(budget.used() > kept);
+        drop(slots);
+        assert_eq!(budget.used(), 0);
     }
 
     #[test]

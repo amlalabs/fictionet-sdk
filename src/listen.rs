@@ -632,6 +632,7 @@ fn handshake_step(
         slot,
         pool: Pool::new(&memory, PACKET_SLOT, POOLED),
         memory,
+        memory_waiter: None,
         buf: vec![0u8; relay::MAX_MESSAGE + 1],
         budget: BUDGET,
         closed: false,
@@ -670,6 +671,8 @@ pub(crate) struct SocketLink {
     /// gives it ([`pay_from`](Self::pay_from)), for as long as anything
     /// keeps a block, and nothing limits them before.
     memory: Budget,
+    /// Kept while the receiver waits for memory, so a release can wake it.
+    memory_waiter: Option<Waiter>,
     /// Where a packet longer than a block is read past the block.
     buf: Vec<u8>,
     /// Packets left in this turn.
@@ -685,6 +688,7 @@ impl SocketLink {
     /// view of it, so that a refusal here is not taken for another
     /// holder's. Blocks already taken go back to the pool they came from.
     pub(crate) fn pay_from(&mut self, budget: &Budget) {
+        self.memory_waiter = None;
         self.memory = budget.view();
         self.pool = Pool::new(&self.memory, PACKET_SLOT, POOLED);
     }
@@ -717,14 +721,14 @@ impl SocketLink {
         if self.closed {
             return Poll::Ready(Err(RecvError::Closed));
         }
-        if self.budget == 0 {
-            self.budget = BUDGET;
-            cx.waker().wake_by_ref();
-            return Poll::Pending;
-        }
         let fd = self.slot.fd.as_raw_fd();
         let mut registered = false;
         loop {
+            if self.budget == 0 {
+                self.budget = BUDGET;
+                cx.waker().wake_by_ref();
+                return Poll::Pending;
+            }
             let since = self.memory.refusals();
             let Some(mut block) = self.pool.take(&self.memory, 0) else {
                 if self.memory.starved_since(since).is_some() {
@@ -732,9 +736,20 @@ impl SocketLink {
                     self.close();
                     return Poll::Ready(Err(RecvError::Closed));
                 }
-                // The packets wait in the socket until memory frees.
-                self.memory
-                    .wake_when_freed(&Waiter::new(cx.waker().clone()), since);
+                // A block returned to this pool keeps its charge, so it
+                // wakes the receiver even when no memory frees.
+                if self.pool.wait_for_return(cx.waker()) {
+                    continue;
+                }
+                // The packets wait in the socket until a block returns
+                // or memory frees for a new one.
+                let waiter = self
+                    .memory_waiter
+                    .get_or_insert_with(|| Waiter::new(cx.waker().clone()));
+                if !waiter.waker().will_wake(cx.waker()) {
+                    *waiter = Waiter::new(cx.waker().clone());
+                }
+                self.memory.wake_when_freed(waiter, since);
                 return Poll::Pending;
             };
             let room = block.room();
@@ -902,6 +917,15 @@ mod tests {
     use std::time::Duration;
 
     const TIMEOUT: Duration = Duration::from_secs(5);
+
+    #[derive(Default)]
+    struct Task(AtomicUsize);
+
+    impl std::task::Wake for Task {
+        fn wake(self: Arc<Self>) {
+            self.0.fetch_add(1, Ordering::AcqRel);
+        }
+    }
 
     fn socket(tag: &str) -> WorldSocket {
         WorldSocket::UnixSocket(std::env::temp_dir().join(format!(
@@ -1086,17 +1110,106 @@ mod tests {
             let second = agent.recv(&fcx).await?;
             assert_eq!(second, packets[1][..]);
             let mut third = std::pin::pin!(agent.recv(&fcx));
-            poll_fn(|cx| {
-                assert!(
-                    third.as_mut().poll(cx).is_pending(),
-                    "a packet read with the budget full"
-                );
-                Poll::Ready(())
-            })
-            .await;
+            let old = Arc::new(Task::default());
+            let old_waker = Waker::from(old.clone());
+            assert!(
+                third
+                    .as_mut()
+                    .poll(&mut Context::from_waker(&old_waker))
+                    .is_pending()
+            );
+            let task = Arc::new(Task::default());
+            let waker = Waker::from(task.clone());
+            assert!(
+                third
+                    .as_mut()
+                    .poll(&mut Context::from_waker(&waker))
+                    .is_pending()
+            );
             drop(first);
+            assert!(
+                task.0.load(Ordering::Acquire) > 0,
+                "freed memory must wake the receiver"
+            );
+            assert_eq!(old.0.load(Ordering::Acquire), 0);
             assert_eq!(third.await?, packets[2][..]);
             drop(second);
+            Ok(())
+        }))
+        .unwrap();
+    }
+
+    #[test]
+    fn a_returned_packet_wakes_a_receiver_with_a_full_budget() {
+        let (attacher, mut attachments) = attachments();
+        let listening = listen(socket("return-wake"), attacher).unwrap();
+        let client = Client::hello(&listening.path, "agent");
+        assert!(matches!(relay::decode(&client.recv()), Ok(Message::Accept)));
+        for _ in 0..3 {
+            unix::send_parts(client.0.as_raw_fd(), &[&[relay::PACKET], &[1; 100]], false).unwrap();
+        }
+        block_on(run(Seed::from_u64(0), move |fcx| async move {
+            let mut agent = attachments.get(&fcx, "agent").await?;
+            let budget = Budget::new(4 * PACKET_SLOT);
+            agent.pay_from(&budget);
+            drop(agent.recv(&fcx).await?);
+            let packet = agent.recv(&fcx).await?;
+            let held = budget.charge(budget.limit() - budget.used()).unwrap();
+            let used = budget.used();
+            let task = Arc::new(Task::default());
+            let waker = Waker::from(task.clone());
+            let mut next = std::pin::pin!(agent.recv(&fcx));
+            assert!(
+                next.as_mut()
+                    .poll(&mut Context::from_waker(&waker))
+                    .is_pending()
+            );
+            drop(packet);
+            assert_eq!(budget.used(), used, "the returned block stays paid");
+            assert!(
+                task.0.load(Ordering::Acquire) > 0,
+                "a returned block must wake the receiver"
+            );
+            drop(next.await?);
+            drop(held);
+            Ok(())
+        }))
+        .unwrap();
+    }
+
+    #[test]
+    fn a_refused_long_packet_uses_the_last_receive_allowance() {
+        let (attacher, mut attachments) = attachments();
+        let listening = listen(socket("long-yield"), attacher).unwrap();
+        let client = Client::hello(&listening.path, "agent");
+        assert!(matches!(relay::decode(&client.recv()), Ok(Message::Accept)));
+        let short = vec![1; 100];
+        let long = vec![2; 3 * PACKET_SLOT];
+        for _ in 1..BUDGET {
+            unix::send_parts(client.0.as_raw_fd(), &[&[relay::PACKET], &short], false).unwrap();
+        }
+        for bytes in [&long, &short] {
+            unix::send_parts(client.0.as_raw_fd(), &[&[relay::PACKET], bytes], false).unwrap();
+        }
+        block_on(run(Seed::from_u64(0), move |fcx| async move {
+            let mut agent = attachments.get(&fcx, "agent").await?;
+            agent.pay_from(&Budget::new(2 * PACKET_SLOT));
+            for _ in 1..BUDGET {
+                drop(agent.recv(&fcx).await?);
+            }
+            let task = Arc::new(Task::default());
+            let waker = Waker::from(task.clone());
+            let mut next = std::pin::pin!(agent.recv(&fcx));
+            assert!(
+                next.as_mut()
+                    .poll(&mut Context::from_waker(&waker))
+                    .is_pending()
+            );
+            assert!(
+                task.0.load(Ordering::Acquire) > 0,
+                "exhausting the allowance must yield and wake"
+            );
+            assert_eq!(next.await?.len(), short.len());
             Ok(())
         }))
         .unwrap();

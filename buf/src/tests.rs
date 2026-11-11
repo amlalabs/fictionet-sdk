@@ -601,16 +601,16 @@ fn a_returned_control_block_wakes_its_sender_without_freeing_budget() {
         wakes: AtomicUsize::new(0),
     });
     let task = Waker::from(sender.clone());
-    assert!(!pool.wait_control(&task));
+    assert!(!pool.wait_for_return(&task));
     drop(block);
     assert_eq!(budget.used(), budget.limit());
     assert!(sender.wakes.load(Ordering::SeqCst) > 0);
     assert!(
-        pool.wait_control(&task),
+        pool.wait_for_return(&task),
         "a return before registration is observed"
     );
     let block = pool.take_control(0).unwrap();
-    assert!(!pool.wait_control(&task));
+    assert!(!pool.wait_for_return(&task));
     let before = sender.wakes.load(Ordering::SeqCst);
     drop(block);
     assert!(sender.wakes.load(Ordering::SeqCst) > before);
