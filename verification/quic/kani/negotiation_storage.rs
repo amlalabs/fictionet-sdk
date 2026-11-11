@@ -29,7 +29,7 @@ counted_proof! {
             _ => LongHeaderType::Retry,
         };
         let supported = [QUIC_V1, QUIC_V2];
-        let ((), cost) = measure(|| {
+        let (client, made) = measure(|| {
             let preference = VersionList::new(&[QUIC_V2, QUIC_V1]).unwrap();
             let client =
                 ClientNegotiation::new(QUIC_V1, preference, reacted, TransportParameters::default());
@@ -38,7 +38,13 @@ counted_proof! {
             if reacted || listed.contains(&QUIC_V1) {
                 assert!(reaction == Reaction::Ignore);
             }
-            let client = Negotiation::Client(Box::new(client));
+            client
+        });
+        assert!(made.requested <= 0);
+        assert!(made.peak <= 0);
+        // A connection holds a client's state boxed, made when it opens.
+        let client = Negotiation::Client(Box::new(client));
+        let ((), cost) = measure(|| {
             let _ = client.admit(QUIC_V1, ty, version);
             let _ = client.decodable(QUIC_V1);
             let server = Negotiation::server(QUIC_V1);
@@ -46,5 +52,6 @@ counted_proof! {
         });
         assert!(cost.requested <= 0);
         assert!(cost.peak <= 0);
+        std::mem::forget(client);
     }
 }

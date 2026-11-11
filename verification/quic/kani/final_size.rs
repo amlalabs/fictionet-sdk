@@ -31,7 +31,7 @@ fn a_short_final_frame_leaves_receive_state_unchanged() {
         end: high,
         stopped,
         sent_max_stream_data: VarInt::MAX.into_inner(),
-        ..Recv::default()
+        ..*Recv::new(0, &fictionet_buf::Budget::unlimited())
     };
     let frame = frame::Stream {
         id: StreamId::new(crate::Side::Client, crate::Dir::Uni, 0),
