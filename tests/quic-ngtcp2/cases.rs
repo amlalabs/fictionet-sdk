@@ -679,7 +679,7 @@ fn profile_with_nghttp3<P: Http3Profile + Copy + 'static>(profile: P) {
             Http3Stream::Encoder => {
                 assert_eq!(stream_type, 2);
                 // An encoder that never uses the table sends nothing on it.
-                if profile.capacity(4096) == 0 {
+                if profile.qpack().capacity(4096) == 0 {
                     assert_eq!(bytes.len(), n);
                 }
             }
@@ -709,7 +709,7 @@ fn profile_with_nghttp3<P: Http3Profile + Copy + 'static>(profile: P) {
         assert_eq!(kind, http3::frame_type::HEADERS);
         dynamic_responses += usize::from(section[0] != 0);
     }
-    assert_eq!(dynamic_responses > 0, profile.capacity(4096) > 0);
+    assert_eq!(dynamic_responses > 0, profile.qpack().capacity(4096) > 0);
 
     // nghttp3 uses the server's table only when the profile advertises one.
     let advertised = profile

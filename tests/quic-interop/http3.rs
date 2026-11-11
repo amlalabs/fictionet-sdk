@@ -131,7 +131,8 @@ fn exchange<P: httpd::Http3Profile + Copy + 'static>(streamed: bool, uni: u64, p
     let seen = observations.clone();
     let responder = httpd::Responder::new(Echo { streamed })
         .observe(Arc::new(move |event| seen.lock().unwrap().push(event)))
-        .http3_profile(profile);
+        .http3_profile(profile)
+        .unwrap();
     // The streams the server needs; a reserved stream is optional.
     let needed = profile
         .streams()

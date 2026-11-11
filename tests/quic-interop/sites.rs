@@ -359,13 +359,13 @@ fn each_site_shows_its_http3_profile() {
             .add_host(
                 httpd::Server::new(Page("edge"))
                     .tls_with(move |_| edge_key.clone())
-                    .http3_profile(Cloudflare)
+                    .http3_profile(Cloudflare)?
                     .served_by(Host::new("edge").dns_name("edge.test").at(edge)),
             )
             .add_host(
                 httpd::Server::new(Page("origin"))
                     .tls_with(move |_| origin_key.clone())
-                    .http3_profile(Nginx)
+                    .http3_profile(Nginx)?
                     .served_by(Host::new("origin").dns_name("origin.test").at(origin)),
             )
             .start(&fcx, attachments)?;

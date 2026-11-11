@@ -40,7 +40,7 @@ pub struct Responder {
     date: Option<SystemTime>,
     conn: ConnInfo,
     site: crate::stdlib::web::Site,
-    http3: Arc<dyn super::super::Http3Profile>,
+    http3: super::super::CheckedHttp3Profile,
 }
 
 impl Responder {
@@ -58,7 +58,7 @@ impl Responder {
             date: None,
             conn: ConnInfo::default(),
             site: crate::stdlib::web::Site::connection(&ConnInfo::default()),
-            http3: Arc::new(super::super::Http3Standard),
+            http3: super::super::CheckedHttp3Profile::default(),
         }
     }
 
@@ -105,15 +105,19 @@ impl Responder {
     }
 
     /// What each HTTP/3 connection advertises and how it encodes fields.
-    /// The default is [`Http3Standard`](super::super::Http3Standard).
-    pub fn http3_profile(mut self, profile: impl super::super::Http3Profile + 'static) -> Self {
-        self.http3 = Arc::new(profile);
-        self
+    /// The default is [`Http3Standard`](super::super::Http3Standard). A
+    /// profile that cannot serve a connection is refused here.
+    pub fn http3_profile(
+        mut self,
+        profile: impl super::super::Http3Profile + 'static,
+    ) -> Result<Self, super::super::Http3ProfileError> {
+        self.http3 = super::super::CheckedHttp3Profile::new(profile)?;
+        Ok(self)
     }
 
     pub(in super::super) fn shared_http3_profile(
         mut self,
-        profile: Arc<dyn super::super::Http3Profile>,
+        profile: super::super::CheckedHttp3Profile,
     ) -> Self {
         self.http3 = profile;
         self
