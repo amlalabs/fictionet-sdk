@@ -45,7 +45,7 @@ use fictionet::stdlib::web::httpd::{Http1, Responder};
 use fictionet::time::Instant;
 use fictionet::{Seed, SeededEntropy, block_on, lab};
 
-use crate::common::alloc::{left_allocated, unmeasured};
+use crate::common::alloc::{Owner, measuring_as, unmeasured};
 
 /// What the budget does not count by design, in bytes: see the module
 /// comment.
@@ -102,6 +102,9 @@ fn complete_headers_need_no_assembly_copy() {
 struct Oracle {
     stack: &'static str,
     budget: Budget,
+    /// Whose blocks the steps count: what one step allocates and another
+    /// frees.
+    owner: Owner,
     /// What the stack's steps left allocated.
     held: i128,
     /// What the stack held beyond its charge once it settled.
@@ -122,6 +125,7 @@ impl Oracle {
         Oracle {
             stack,
             budget: budget.clone(),
+            owner: Owner::new(),
             held: 0,
             fixed: 0,
             slack: SLACK,
@@ -148,7 +152,7 @@ impl Oracle {
 
     /// Runs one step of the stack, counting what it leaves allocated.
     fn step<T>(&mut self, f: impl FnOnce() -> T) -> T {
-        let (value, left) = left_allocated(f);
+        let (value, _, left) = measuring_as(self.owner, f);
         self.held += left;
         value
     }

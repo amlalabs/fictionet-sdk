@@ -69,6 +69,7 @@ use super::zone::{Answered, answer_onward};
 mod cache;
 mod config;
 mod front;
+mod heap;
 mod resolution;
 mod servers;
 

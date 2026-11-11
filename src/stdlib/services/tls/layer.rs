@@ -258,10 +258,6 @@ impl Block {
 }
 
 impl TlsLayer {
-    /// The most input one record takes: its header and the most its body
-    /// may be.
-    pub const RECORD: usize = HEADER + BODY;
-
     /// The most input held while a handshake message is joined: the records
     /// joined so far and the one arriving, headers included. rustls's
     /// buffered reader holds no more (`MAX_HANDSHAKE_SIZE`), and a message

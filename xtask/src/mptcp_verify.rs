@@ -28,6 +28,7 @@ use std::process::Command;
 use std::time::Instant;
 
 use crate::Result;
+use crate::report::{Report, logged, scoped};
 
 /// The axioms a headline theorem may rest on: Lean's own, and no `sorryAx`.
 const STANDARD_AXIOMS: [&str; 3] = ["propext", "Quot.sound", "Classical.choice"];
@@ -46,12 +47,12 @@ pub fn run(args: &[String]) -> Result {
         ["tlc", filter @ ..] if filter.len() <= 2 => {
             let report = tlc(&paths, filter.first().copied(), filter.get(1).copied())?;
             report.print();
-            report.result()
+            report.result("mptcp-verify")
         }
         ["lean"] => {
             let report = lean(&paths)?;
             report.print();
-            report.result()
+            report.result("mptcp-verify")
         }
         ["vectors", seed @ ..] if seed.len() <= 1 => {
             let mut report = Report::new("vectors");
@@ -59,12 +60,12 @@ pub fn run(args: &[String]) -> Result {
                 report.absorb(vectors(&paths, seed)?);
             }
             report.print();
-            report.result()
+            report.result("mptcp-verify")
         }
         ["diff", seed @ ..] if seed.len() <= 1 => {
             let report = diff(&paths, &seeds_of(seed)?)?;
             report.print();
-            report.result()
+            report.result("mptcp-verify")
         }
         ["all"] => all(&paths),
         _ => Err(
@@ -123,88 +124,11 @@ impl Paths {
         })
     }
 }
-
-/// What one step found: a line per check, and whether every check passed.
-struct Report {
-    step: &'static str,
-    lines: Vec<String>,
-    failures: usize,
-}
-
-impl Report {
-    fn new(step: &'static str) -> Report {
-        Report {
-            step,
-            lines: Vec::new(),
-            failures: 0,
-        }
-    }
-
-    fn pass(&mut self, line: String) {
-        self.lines.push(line);
-    }
-
-    fn fail(&mut self, line: String) {
-        self.lines.push(format!("FAILED: {line}"));
-        self.failures += 1;
-    }
-
-    fn heading(&self) -> String {
-        if self.failures == 0 {
-            format!("{}: passed", self.step)
-        } else {
-            format!("{}: {} failed", self.step, self.failures)
-        }
-    }
-
-    fn print(&self) {
-        for line in &self.lines {
-            println!("{line}");
-        }
-        println!("{}", self.heading());
-    }
-
-    /// Takes in the lines and failures of `other`, another run of the
-    /// same step.
-    fn absorb(&mut self, other: Report) {
-        self.lines.extend(other.lines);
-        self.failures += other.failures;
-    }
-
-    fn result(&self) -> Result {
-        if self.failures == 0 {
-            Ok(())
-        } else {
-            Err(format!("mptcp-verify {}: {} failed", self.step, self.failures).into())
-        }
-    }
-}
-
-/// Runs `command`, writes what it printed to `log`, and gives that text and
-/// whether it exited successfully.
-fn logged(command: &mut Command, log: &Path) -> Result<(String, bool)> {
-    if let Some(dir) = log.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    let file = std::fs::File::create(log)?;
-    let status = command
-        .stdout(file.try_clone()?)
-        .stderr(file)
-        .status()
-        .map_err(|e| format!("{:?}: {e}", command.get_program()))?;
-    Ok((std::fs::read_to_string(log)?, status.success()))
-}
-
-fn scoped(program: impl AsRef<std::ffi::OsStr>) -> Command {
-    let mut command = Command::new("systemd-run");
-    command.args(["--user", "--scope", "-p", "MemoryMax=12G", "-q"]);
-    command.arg("--setenv=PATH");
-    command.arg(program);
-    command
-}
-
 fn lake() -> Command {
-    scoped(std::env::var_os("LAKE").unwrap_or_else(|| "lake".into()))
+    scoped(
+        std::env::var_os("LAKE").unwrap_or_else(|| "lake".into()),
+        "12G",
+    )
 }
 
 // ---------------------------------------------------------------------
@@ -455,7 +379,7 @@ fn tlc(paths: &Paths, spec: Option<&str>, config: Option<&str>) -> Result<Report
             // One worker for an ablation, so its counterexample is a
             // shortest one.
             let workers = if expect_violation { "1" } else { "2" };
-            let mut command = scoped(&java);
+            let mut command = scoped(&java, "12G");
             command
                 .arg("-XX:+UseParallelGC")
                 .arg("-Xmx6g")
@@ -628,7 +552,7 @@ fn diff(paths: &Paths, seeds: &[u64]) -> Result<Report> {
         let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
         let log = format!("diff-{seed}.out");
         let (text, passed) = logged(
-            scoped(cargo)
+            scoped(cargo, "12G")
                 .args([
                     "test",
                     "-p",

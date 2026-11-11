@@ -12,7 +12,7 @@
 use std::path::Path;
 
 use crate::Result;
-use crate::lean_vectors::{Report, logged, scoped};
+use crate::report::{Report, logged, scoped};
 
 #[path = "../../verification/resources/line.rs"]
 mod line;

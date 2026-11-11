@@ -22,7 +22,7 @@ use std::process::Command;
 use std::time::Instant;
 
 use crate::Result;
-use crate::lean_vectors::Report;
+use crate::report::{Report, logged};
 use crate::resources::{self, Replay, Target};
 
 /// The counted Kani harnesses: the counter itself, the charged containers
@@ -182,21 +182,6 @@ impl Paths {
             root,
         })
     }
-}
-
-/// Runs `command`, writes what it printed to `log`, and gives that text and
-/// whether it exited successfully.
-fn logged(command: &mut Command, log: &Path) -> Result<(String, bool)> {
-    if let Some(dir) = log.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    let output = command
-        .output()
-        .map_err(|e| format!("{:?}: {e}", command.get_program()))?;
-    let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
-    text.push_str(&String::from_utf8_lossy(&output.stderr));
-    std::fs::write(log, &text)?;
-    Ok((text, output.status.success()))
 }
 
 /// The logs of every seed, then each replayed by TLC.

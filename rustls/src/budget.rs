@@ -314,7 +314,7 @@ pub(crate) fn chain_bytes(chain: &[pki_types::CertificateDer<'_>], ocsp: Option<
 ///   is held beside the new: three times in all.
 /// - Fixed: each list's first allocation holds four elements whatever
 ///   its length, and a hello's extensions are boxed.
-pub const fn parse_room(len: usize) -> usize {
+pub(crate) fn parse_room(len: usize) -> usize {
     /// A vector and the byte it holds, for two bytes on the wire.
     const ELEMENT: usize = size_of::<Vec<u8>>() + 1;
     /// The lists a ClientHello parses into, the message with the most:

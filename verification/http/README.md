@@ -1004,8 +1004,9 @@ served case within its bounds. The closest a case came to its charge was
 12,296 of 24,978 bytes; to its linear bound, 12,818 to 25,360 bytes
 against 29,722 to 46,041. The heads came to 99,961 of 102,849 bytes
 charged (the tight budget) and 6,320,262 of 6,420,124 asked. The sizes
-in the bounds come from the code: a backing is `Chunk::HEADER`, the
-pools' slots `Http1::SMALL_SLOT` and `Http1::LARGE_SLOT`.
+in the bounds come from the code: a backing is `Chunk::HEADER`, and the
+replay states the pools' slots that `Http1::open` makes, 2 KiB and
+16 KiB with its 64 bytes of headroom.
 
 | Mutation, in a scratch copy | Failed check |
 | --- | --- |
