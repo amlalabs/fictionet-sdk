@@ -44,7 +44,10 @@ impl Closest {
     pub(crate) fn nearer(self, other: Closest) -> Closest {
         let ours = self.used as u128 * other.allowed as u128;
         let theirs = other.used as u128 * self.allowed as u128;
-        if theirs > ours { other } else { self }
+        if theirs > ours {
+            return other;
+        }
+        self
     }
 
     /// `"<used> of <allowed>"` at the start of `text`, and what follows.

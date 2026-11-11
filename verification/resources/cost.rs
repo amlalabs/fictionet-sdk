@@ -41,7 +41,7 @@
 
 use std::string::String;
 
-use super::alloc::{Owner, measuring_as};
+use super::alloc;
 
 #[path = "line.rs"]
 mod line;
@@ -73,7 +73,7 @@ pub(crate) struct Costs {
     session: String,
     /// What the session's steps allocate is this owner's: a step counts
     /// what earlier steps allocated when it frees it, and nothing else.
-    owner: Owner,
+    owner: alloc::Owner,
     steps: usize,
     /// Bytes live from the session's allocations, after the last step.
     live: i128,
@@ -131,7 +131,7 @@ impl Costs {
     pub(crate) fn new(session: impl Into<String>) -> Self {
         Self {
             session: session.into(),
-            owner: Owner::new(),
+            owner: alloc::Owner::new(),
             steps: 0,
             live: 0,
             charge: 0,
@@ -173,7 +173,7 @@ impl Costs {
         linear: Linear,
         f: impl FnOnce() -> Charged<T>,
     ) -> T {
-        let (done, stats, left) = measuring_as(self.owner, f);
+        let (done, stats, left) = alloc::measuring_as(self.owner, f);
         let step = self.steps;
         self.steps += 1;
         let before = usize::try_from(self.live.max(0)).unwrap_or(usize::MAX);
