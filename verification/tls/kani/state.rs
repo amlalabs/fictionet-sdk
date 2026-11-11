@@ -102,3 +102,122 @@ counted_proof! {
         core::mem::forget((account, room, common, data));
     }
 }
+
+mod transitions {
+    use crate::common_state::{Context, Transition};
+    use crate::msgs::base::Payload;
+    use crate::msgs::message::{Message, MessagePayload};
+    use crate::Error;
+
+    pub(crate) struct Start;
+    pub(crate) struct Borrowing<'a>(&'a [u8]);
+    pub(crate) struct Done(u8);
+
+    crate::conn::state::protocol_states! {
+        u8;
+        Start(Start),
+        Borrowing(Borrowing<'a>),
+        Done(Done),
+    }
+
+    impl Transition<u8> for Start {
+        type Next<'a> = NextState<'a>;
+
+        fn handle<'m>(
+            self,
+            _cx: &mut Context<'_, u8>,
+            message: Message<'m>,
+        ) -> Result<NextState<'m>, Error>
+        where
+            Self: 'm,
+        {
+            match message.payload {
+                MessagePayload::ApplicationData(Payload::Borrowed(bytes)) => {
+                    Ok(Borrowing(bytes).into())
+                }
+                _ => Err(Error::HandshakeNotComplete),
+            }
+        }
+
+        fn into_owned(self) -> NextState<'static> {
+            self.into()
+        }
+    }
+
+    impl Transition<u8> for Borrowing<'_> {
+        type Next<'a> = NextState<'a>;
+
+        fn handle<'m>(
+            self,
+            _cx: &mut Context<'_, u8>,
+            _message: Message<'m>,
+        ) -> Result<NextState<'m>, Error>
+        where
+            Self: 'm,
+        {
+            Ok(self.into())
+        }
+
+        fn into_owned(self) -> NextState<'static> {
+            Done(self.0[0]).into()
+        }
+    }
+
+    impl Transition<u8> for Done {
+        type Next<'a> = NextState<'a>;
+
+        fn handle<'m>(
+            self,
+            cx: &mut Context<'_, u8>,
+            _message: Message<'m>,
+        ) -> Result<NextState<'m>, Error>
+        where
+            Self: 'm,
+        {
+            *cx.data = self.0;
+            Ok(self.into())
+        }
+
+        fn into_owned(self) -> NextState<'static> {
+            self.into()
+        }
+    }
+}
+
+counted_proof! {
+    #[kani::unwind(4)]
+    fn generated_dispatch_reuses_storage_and_keeps_payment() {
+        type States = transitions::NextState<'static>;
+        let bytes = transitions::STATE_BYTES;
+        let room = Arc::new(Room { used: AtomicUsize::new(0), limit: bytes });
+        let account = Some(crate::budget::BudgetHandle::from_shared(room.clone()));
+        let mut common = crate::CommonState::new(crate::Side::Server);
+        let mut data = 0;
+        let input: [u8; 1] = kani::any();
+        let ((), cost) = measure(|| {
+            let paid = StateBox::<u8>::reserve::<States>(&account).unwrap();
+            let state = StateBox::new(States::from(transitions::Start), paid);
+            let address = core::ptr::from_ref(&*state.inner).cast::<()>();
+            let mut cx = Context { common: &mut common, data: &mut data, sendable_plaintext: None };
+            let message = || Message {
+                version: crate::ProtocolVersion::TLSv1_3,
+                payload: crate::msgs::message::MessagePayload::ApplicationData(crate::msgs::base::Payload::Borrowed(&input)),
+            };
+            let before = so_far().requested;
+            let state = state.handle(&mut cx, message()).unwrap();
+            assert_eq!(so_far().requested, before);
+            assert_eq!(core::ptr::from_ref(&*state.inner).cast::<()>(), address);
+            assert_eq!(room.used.load(Ordering::Relaxed), bytes);
+            let state = state.handle(&mut cx, message()).unwrap();
+            assert_eq!(so_far().requested, before);
+            assert_eq!(data, input[0]);
+            assert_eq!(room.used.load(Ordering::Relaxed), bytes);
+            drop(state);
+            assert_eq!(so_far().live, 0);
+            assert_eq!(room.used.load(Ordering::Relaxed), 0);
+        });
+        assert!(cost.peak <= bytes);
+        assert!(cost.requested <= bytes);
+        core::mem::forget((account, room, common));
+    }
+}
