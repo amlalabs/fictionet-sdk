@@ -557,9 +557,24 @@ pub trait Segments: Send {
     /// left in `data` is what the application reads. Edit them with
     /// [`Chunk::make_mut`], charged to `budget`, or put other bytes in
     /// their place, fewer while some wait for a mapping. The default leaves
-    /// them as they are and copies nothing.
-    fn arrived(&mut self, seq: u32, data: &mut Chunk, budget: &Budget) -> SegmentVerdict {
-        let _ = (seq, data, budget);
+    /// them as they are and copies nothing. Output must fit `room`; the
+    /// socket resets on oversized output before committing any of it.
+    fn arrived(
+        &mut self,
+        seq: u32,
+        data: &mut Chunk,
+        room: usize,
+        budget: &Budget,
+    ) -> SegmentVerdict {
+        let _ = (seq, data, room, budget);
+        SegmentVerdict::Take
+    }
+
+    /// Releases retained bytes when an application read opens `room` in
+    /// the receive store. `data` starts empty and may hold at most `room`
+    /// bytes on return. The socket calls this synchronously after reads.
+    fn drain(&mut self, data: &mut Chunk, room: usize, budget: &Budget) -> SegmentVerdict {
+        let _ = (data, room, budget);
         SegmentVerdict::Take
     }
 
@@ -635,8 +650,18 @@ impl stcp::SegmentOptions for SegmentsOnWire {
             .on_wire()
     }
 
-    fn arrived(&mut self, seq: u32, data: &mut Chunk, budget: &Budget) -> stcp::Verdict {
-        self.0.arrived(seq, data, budget).on_wire()
+    fn arrived(
+        &mut self,
+        seq: u32,
+        data: &mut Chunk,
+        room: usize,
+        budget: &Budget,
+    ) -> stcp::Verdict {
+        self.0.arrived(seq, data, room, budget).on_wire()
+    }
+
+    fn drain(&mut self, data: &mut Chunk, room: usize, budget: &Budget) -> stcp::Verdict {
+        self.0.drain(data, room, budget).on_wire()
     }
 
     fn reset(&mut self, out: &mut Vec<u8>) {
