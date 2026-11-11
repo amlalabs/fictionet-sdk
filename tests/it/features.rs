@@ -2,14 +2,15 @@
 
 #[test]
 fn http_alpn_matches_transport_features() {
-    use fictionet::stdlib::{web::httpd, world::net::PortServer};
-    let server = httpd::Server::new(fictionet_test_support::handler(|_, _| {
+    use fictionet::stdlib::{web::httpd, world::net::Port};
+    let server: Port = httpd::Server::new(fictionet_test_support::handler(|_, _| {
         ::http::Response::builder()
             .status(404)
             .body(bytes::Bytes::new())
             .unwrap()
-    }));
-    assert_eq!(server.alpn(), [b"h2".to_vec(), b"http/1.1".to_vec()]);
+    }))
+    .into();
+    assert_eq!(server.alpn, [b"h2".to_vec(), b"http/1.1".to_vec()]);
 }
 
 #[test]

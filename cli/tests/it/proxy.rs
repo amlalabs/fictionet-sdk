@@ -21,7 +21,7 @@ use std::time::{Duration, Instant};
 
 use axum::extract::DefaultBodyLimit;
 use axum::routing::{get, post};
-use fictionet::stdlib::world::net::{Arrival, PortServer};
+use fictionet::stdlib::world::net::{Application, Arrival, Port};
 use fictionet::stdlib::{protocols::http1, services::tls, web};
 use rustls::pki_types::PrivateKeyDer;
 
@@ -37,7 +37,7 @@ const ZERO: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 30);
 /// A service on the literal TCP port 0: reads one request head and answers.
 struct ZeroPort;
 
-impl PortServer for ZeroPort {
+impl Application for ZeroPort {
     fn serve_connection(
         &self,
         fcx: fictionet::Cx,
@@ -162,14 +162,14 @@ impl World {
                     if let Some(raw) = raw {
                         net = net.host("reset", |h| {
                             h.at("203.0.113.20".parse::<Ipv4Addr>().unwrap())
-                                .port_server(80, raw)
+                                .port_server(80, Port::new(raw))
                         });
                     }
                     net = net.host("zero", |h| {
                         h.at(ZERO)
                             .dns_name("zero.test")
-                            .port_server(0, ZeroPort)
-                            .port_server(8080, ZeroPort)
+                            .port_server(0, Port::new(ZeroPort))
+                            .port_server(8080, Port::new(ZeroPort))
                     });
                     net.start(&fcx, attachments)?;
                     assert_eq!(stopped.recv(&fcx).await, Err(fictionet::RecvError::Closed));
@@ -284,7 +284,7 @@ struct ResetSite {
     reset: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
 }
 
-impl PortServer for ResetSite {
+impl Application for ResetSite {
     fn serve_connection(
         &self,
         fcx: fictionet::Cx,

@@ -19,7 +19,7 @@
 //!   the `421 Misdirected Request` of [`web::Sites`](fictionet::stdlib::web::Sites).
 //!
 //! On a [`Net`](fictionet::stdlib::world::net::Net), a [`Server`] is the
-//! [`PortServer`](fictionet::stdlib::world::net::PortServer) that serves HTTP on a host's
+//! [`Port`](fictionet::stdlib::world::net::Port) that serves HTTP on a host's
 //! port: sites of several hosts at one address share the port as virtual
 //! hosts. [`Server::served_by`] puts a site on ports 80 and 443 the way
 //! websites are served, HTTP/3 on UDP 443 included. `Net` knows nothing of HTTP, so a copy of this
@@ -215,7 +215,7 @@ pub use native::{
 };
 use response::Dates;
 pub use response::{date_header, http_date};
-pub use sites::{Answer, HTTP3_CONNECTIONS, Routing, Server, VHost, VirtualHosts};
+pub use sites::{Answer, HTTP3_CONNECTIONS, Routing, Server, Sites, VHost, VirtualHosts};
 
 /// How receipt of a request ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

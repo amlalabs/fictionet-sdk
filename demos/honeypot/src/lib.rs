@@ -69,7 +69,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use fictionet::stdlib::network::ip::{self, Intake, Reassembly};
 use fictionet::stdlib::network::ports::{Event, Ports};
 use fictionet::stdlib::services::stack::Counted;
-use fictionet::stdlib::world::net::{Arrival, Host, Net, NetHandle, Pools, PortServer, Program};
+use fictionet::stdlib::world::net::{
+    Application, Arrival, Host, Net, NetHandle, Opening, Pools, Port as TcpPort, PortStack, Program,
+};
 use fictionet::sync::Mutex;
 use fictionet::time::Instant;
 use fictionet::{Attachment, Attachments, Cx, End, Interface};
@@ -92,7 +94,7 @@ pub use raw::start_raw;
 
 pub use config::{Args, Config, HttpProfile, Port, Service};
 use evidence::EventSink;
-use fictionet_extras::linux::mptcp::{Listener, Tokens};
+use fictionet_extras::linux::mptcp::{Tokens, listener};
 use observe::{Direction, Observer};
 
 /// The wall clock: the time the run's clock reads zero, so that run times
@@ -159,8 +161,8 @@ pub fn network(
             let fcx = fcx.clone();
             move || ((clock.micros(fcx.now()) / 1000) % 86_400_000) as u32
         };
-        let inner: Box<dyn PortServer> = match port.service {
-            Service::Ssh => Box::new(fictionet_extras::linux::with_ipv4_options(
+        let inner = match port.service {
+            Service::Ssh => fictionet_extras::linux::with_ipv4_options(
                 ssh::server(
                     fcx,
                     config.ssh_auth.clone(),
@@ -168,24 +170,24 @@ pub fn network(
                     observer.clone(),
                 ),
                 timestamp,
-            )),
-            Service::Http if config.http_profile == HttpProfile::Caddy => Box::new(Listener::new(
+            ),
+            Service::Http if config.http_profile == HttpProfile::Caddy => listener(
                 fcx,
                 timestamp,
                 tokens.clone(),
                 port.number,
-                services::Http {
+                TcpPort::new(services::Http {
                     clock,
                     profile: config.http_profile,
-                },
-            )),
-            Service::Http => Box::new(fictionet_extras::linux::with_ipv4_options(
-                services::Http {
+                }),
+            ),
+            Service::Http => fictionet_extras::linux::with_ipv4_options(
+                TcpPort::new(services::Http {
                     clock,
                     profile: config.http_profile,
-                },
+                }),
                 timestamp,
-            )),
+            ),
             Service::Mcp | Service::A2a | Service::Fleet => {
                 let trap = company
                     .iter()
@@ -195,16 +197,12 @@ pub fn network(
                 if !company.iter().any(|(service, _)| *service == port.service) {
                     company.push((port.service, trap.clone()));
                 }
-                Box::new(fictionet_extras::linux::with_ipv4_options(trap, timestamp))
+                fictionet_extras::linux::with_ipv4_options(trap, timestamp)
             }
         };
         server = server.port_server(
             port.number,
-            Bounded {
-                inner,
-                connections: connections.clone(),
-                observer: observer.clone(),
-            },
+            bounded(inner, connections.clone(), observer.clone()),
         );
     }
 
@@ -257,11 +255,8 @@ pub fn network(
                 )
                 .expect("company certificate");
             let key = leaf.certified_key();
-            let bounded = |trap| Bounded {
-                inner: Box::new(trap),
-                connections: connections.clone(),
-                observer: observer.clone(),
-            };
+            let bounded =
+                |trap: traps::Trap| bounded(trap.into(), connections.clone(), observer.clone());
             net = net.add_host(
                 Host::new(name)
                     .at(address)
@@ -295,12 +290,37 @@ pub fn company_host(service: Service) -> Option<(&'static str, Ipv4Addr)> {
 pub const CONNECTION_LIMIT: usize = 256;
 
 struct Bounded {
-    inner: Box<dyn PortServer>,
+    inner: Arc<dyn Application>,
     connections: Arc<AtomicUsize>,
     observer: Arc<Mutex<Observer>>,
 }
 
-impl PortServer for Bounded {
+fn bounded(
+    mut port: TcpPort,
+    connections: Arc<AtomicUsize>,
+    observer: Arc<Mutex<Observer>>,
+) -> TcpPort {
+    port.application = Arc::new(Bounded {
+        inner: port.application,
+        connections,
+        observer,
+    });
+    port
+}
+
+impl Application for Bounded {
+    fn stack(&self, fcx: &Cx, opening: &Opening) -> PortStack {
+        let Some(guard) = Counted::enter(&self.connections, CONNECTION_LIMIT) else {
+            self.observer.lock().connection_limit(fcx.now());
+            return PortStack::Refused;
+        };
+        let stack = self.inner.stack(fcx, opening);
+        if matches!(stack, PortStack::Stack(_)) {
+            opening.socket.hold_until_gone(Box::new(guard));
+        }
+        stack
+    }
+
     fn serve_connection(
         &self,
         fcx: Cx,
@@ -313,16 +333,6 @@ impl PortServer for Bounded {
         };
         arrival.socket.hold_until_gone(Box::new(guard));
         self.inner.serve_connection(fcx, arrival)
-    }
-
-    fn backlog(&self) -> Option<usize> {
-        self.inner.backlog()
-    }
-    fn alpn(&self) -> Vec<Vec<u8>> {
-        self.inner.alpn()
-    }
-    fn answer(&self) -> Option<Box<dyn fictionet::stdlib::network::tcp::Answer>> {
-        self.inner.answer()
     }
 }
 

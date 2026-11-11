@@ -6,7 +6,7 @@
 //! Each host has addresses, DNS names, and services on its ports: any
 //! [layer](fictionet::stdlib::layer) stack over TCP or UDP
 //! ([`Host::tcp_stack`], [`Host::udp_stack`]), the same over TLS chosen by
-//! SNI ([`Host::tls_stack`]), and any [`PortServer`] of the world's own, such
+//! SNI ([`Host::tls_stack`]), and any [`Port`] of the world's own, such
 //! as [`httpd::Server`] for HTTP with name-based virtual hosting. Every
 //! sandbox that attaches is put on the sandboxes' subnet, given an address by
 //! DHCP or by its first packet, and kept from reaching the other sandboxes. A
@@ -140,7 +140,7 @@
 //!   each layer charges what it holds, and HTTP/2 charges retained request
 //!   heads and bodies (see [`httpd`]). The packets a sandbox sends through
 //!   `fictionet attach` are paid from its budget while anything keeps them.
-//!   A [`PortServer`] of your own charges what it chooses. A sandbox has one
+//!   A [`Port`] of your own charges what it chooses. A sandbox has one
 //!   budget for both its addresses, from when it attaches until it
 //!   detaches. A route ([`Net::route`]) has none.
 //! - **Every link** inside the network holds at most 4 MiB of packets each
@@ -188,8 +188,9 @@ use attachments::{Destinations, Hooks, filter, udp_packet};
 use dns::Recursive;
 use hosts::{Admission, Installation, Machines, Peers, World, host_prefix};
 pub use hosts::{
-    Arrival, CertificateFor, CertificateFuture, DEFAULT_MAX_CONNS, DatagramServer, Declared,
-    Endpoints, Host, Opening, PortServer, PortStack, PreparedShare, Program, Sni,
+    AnswerFor, Application, Arrival, CertificateFor, CertificateFuture, DEFAULT_MAX_CONNS,
+    DatagramServer, Declared, Endpoints, Host, Opening, Port, PortStack, PreparedShare, Program,
+    ShareFor, Sni,
 };
 pub use names::normalize;
 
@@ -1198,7 +1199,7 @@ mod tests {
         gone: Arc<AtomicUsize>,
     }
 
-    impl PortServer for Spy {
+    impl Application for Spy {
         fn serve_connection(
             &self,
             _: Cx,
@@ -1214,6 +1215,12 @@ mod tests {
                     gone.fetch_add(1, Ordering::SeqCst);
                 }
             })
+        }
+    }
+
+    impl From<Spy> for Port {
+        fn from(spy: Spy) -> Self {
+            Port::new(spy)
         }
     }
 
@@ -1440,7 +1447,7 @@ mod tests {
         from: Arc<Mutex<Vec<ConnInfo>>>,
     }
 
-    impl PortServer for Answers {
+    impl Application for Answers {
         fn serve_connection(
             &self,
             _: Cx,
@@ -1449,8 +1456,10 @@ mod tests {
             self.from.lock().push(arrival.info);
             Box::pin(async {})
         }
+    }
 
-        fn answer(&self) -> Option<Box<dyn tcp::Answer>> {
+    impl Answers {
+        fn answer() -> Option<Box<dyn tcp::Answer>> {
             Some(Box::new(|syn: &tcp::Syn<'_>| {
                 if syn.options.contains(&tcp::TcpOption::Unknown {
                     kind: 253,
@@ -1467,6 +1476,14 @@ mod tests {
                     }])
                 }
             }))
+        }
+    }
+
+    impl From<Answers> for Port {
+        fn from(answers: Answers) -> Self {
+            let mut port = Port::new(answers);
+            port.answer = Some(AnswerFor::new(|| Answers::answer().unwrap()));
+            port
         }
     }
 
