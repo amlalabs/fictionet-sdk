@@ -1,4 +1,6 @@
-use fictionet::stdlib::codec::{be16, be24};
+use std::borrow::Cow;
+
+use fictionet::stdlib::codec::be24;
 use fictionet::stdlib::dissect::{
     Conversation, Decoded, KeyLog, Layer, Match, Observed, Place, Placement, Present, Protocol,
     Registry, Seen, protocols,
@@ -7,8 +9,14 @@ use fictionet::stdlib::layer::Termination;
 use fictionet::stdlib::network::Transport;
 use rustls::crypto::cipher::{InboundOpaqueMessage, MessageDecrypter};
 use rustls::crypto::tls13::OkmBlock;
+use rustls::internal::msgs::codec::Reader;
+use rustls::internal::msgs::enums::KeyUpdateRequest;
+use rustls::internal::msgs::handshake::HandshakeMessagePayload;
 use rustls::internal::{derive_next_traffic_secret, derive_traffic_iv, derive_traffic_key};
-use rustls::{ContentType, ProtocolVersion, SupportedCipherSuite, Tls13CipherSuite};
+use rustls::{
+    ContentType, HandshakeType, InvalidMessage, ProtocolVersion, SupportedCipherSuite,
+    Tls13CipherSuite,
+};
 
 /// One TLS connection: what its hellos said, and its keys.
 struct Tls {
@@ -30,10 +38,10 @@ struct Tls {
     inner_offsets: [u64; 2],
     /// Handshake messages cut across records, plain and decrypted, until
     /// they are whole.
-    hs_plain: [Vec<u8>; 2],
-    hs_sealed: [Vec<u8>; 2],
+    hs_plain: [HandshakeState; 2],
+    hs_sealed: [HandshakeState; 2],
     /// A KeyUpdate came in this direction: its next records use new keys.
-    key_update: [bool; 2],
+    key_update: [Option<KeyUpdateRequest>; 2],
     /// A record of this direction was not opened since the decrypted
     /// stream last got bytes, such as early data under a key the key log
     /// does not have: what it carried is missing from that stream.
@@ -167,8 +175,8 @@ impl Protocol for TlsSession {
         if let Some(inner) = &mut self.tls.inner {
             inner.lost(reverse);
         }
-        self.tls.hs_plain[i] = Vec::new();
-        self.tls.hs_sealed[i] = Vec::new();
+        self.tls.hs_plain[i] = HandshakeState::Idle;
+        self.tls.hs_sealed[i] = HandshakeState::Idle;
         self.tls.unopened[i] = false;
     }
 }
@@ -176,21 +184,77 @@ impl Protocol for TlsSession {
 /// The longest handshake message put together from several records.
 const MAX_HANDSHAKE: usize = 64 << 10;
 
-/// The whole handshake messages at the start of `b`: how many bytes they
-/// take.
-fn whole_messages(b: &[u8]) -> usize {
-    let mut at = 0;
-    while at + 4 <= b.len() {
-        let Some(len) = be24(b, at + 1) else {
-            break;
-        };
-        let len = len as usize;
-        if at + 4 + len > b.len() {
-            break;
+/// Framing for one handshake stream. Oversized messages retain only their
+/// remaining length; their payload can never become a new message header.
+#[derive(Default)]
+enum HandshakeState {
+    #[default]
+    Idle,
+    Holding(Vec<u8>),
+    Skipping(usize),
+}
+
+impl HandshakeState {
+    /// Consumes bytes through one complete, bounded message, borrowing it
+    /// when it lies in this input alone. A partial header is at most four
+    /// bytes; its declared size is checked before holding any payload.
+    fn next<'a>(&mut self, input: &mut &'a [u8]) -> Option<Cow<'a, [u8]>> {
+        while !input.is_empty() {
+            match self {
+                Self::Idle => {
+                    let Some(length) = be24(input, 1).map(|length| length as usize + 4) else {
+                        *self = Self::Holding(input.to_vec());
+                        *input = &[];
+                        return None;
+                    };
+                    if length > MAX_HANDSHAKE {
+                        *self = Self::Skipping(length);
+                    } else if input.len() >= length {
+                        let (message, rest) = input.split_at(length);
+                        *input = rest;
+                        return Some(Cow::Borrowed(message));
+                    } else {
+                        let mut held = Vec::with_capacity(length);
+                        held.extend_from_slice(input);
+                        *self = Self::Holding(held);
+                        *input = &[];
+                        return None;
+                    }
+                }
+                Self::Holding(held) => {
+                    if held.len() < 4 {
+                        let take = (4 - held.len()).min(input.len());
+                        held.extend_from_slice(&input[..take]);
+                        *input = &input[take..];
+                    }
+                    let length = be24(held, 1).map(|length| length as usize + 4)?;
+                    if length > MAX_HANDSHAKE {
+                        *self = Self::Skipping(length - held.len());
+                        continue;
+                    }
+                    let take = (length - held.len()).min(input.len());
+                    held.reserve(length - held.len());
+                    held.extend_from_slice(&input[..take]);
+                    *input = &input[take..];
+                    if held.len() != length {
+                        return None;
+                    }
+                    let message = std::mem::take(held);
+                    *self = Self::Idle;
+                    return Some(Cow::Owned(message));
+                }
+                Self::Skipping(remaining) => {
+                    let take = (*remaining).min(input.len());
+                    *remaining -= take;
+                    *input = &input[take..];
+                    if *remaining == 0 {
+                        *self = Self::Idle;
+                    }
+                }
+            }
         }
-        at += 4 + len;
+        None
     }
-    at
 }
 
 /// The keys of one direction. It holds two keys at most, whatever the
@@ -307,17 +371,18 @@ fn cipher_name(c: u16) -> String {
     }
 }
 
-fn handshake_name(t: u8) -> &'static str {
-    match t {
-        1 => "Client Hello",
-        2 => "Server Hello",
-        4 => "New Session Ticket",
-        8 => "Encrypted Extensions",
-        11 => "Certificate",
-        13 => "Certificate Request",
-        15 => "Certificate Verify",
-        20 => "Finished",
-        24 => "Key Update",
+fn handshake_name(kind: HandshakeType) -> &'static str {
+    match kind {
+        HandshakeType::ClientHello => "Client Hello",
+        HandshakeType::ServerHello => "Server Hello",
+        HandshakeType::HelloRetryRequest => "Hello Retry Request",
+        HandshakeType::NewSessionTicket => "New Session Ticket",
+        HandshakeType::EncryptedExtensions => "Encrypted Extensions",
+        HandshakeType::Certificate => "Certificate",
+        HandshakeType::CertificateRequest => "Certificate Request",
+        HandshakeType::CertificateVerify => "Certificate Verify",
+        HandshakeType::Finished => "Finished",
+        HandshakeType::KeyUpdate => "Key Update",
         _ => "Handshake",
     }
 }
@@ -337,9 +402,9 @@ impl Tls {
             keys: [None, None],
             inner: None,
             inner_offsets: [0; 2],
-            hs_plain: [Vec::new(), Vec::new()],
-            hs_sealed: [Vec::new(), Vec::new()],
-            key_update: [false; 2],
+            hs_plain: [HandshakeState::Idle, HandshakeState::Idle],
+            hs_sealed: [HandshakeState::Idle, HandshakeState::Idle],
+            key_update: [None; 2],
             unopened: [false; 2],
             searched: Seen::default(),
         }
@@ -481,7 +546,7 @@ impl Tls {
                                 let names =
                                     self.handshake_records(i, &plain, pb, 0, d, &mut hl, true);
                                 // A KeyUpdate counts only under the application key.
-                                if std::mem::take(&mut self.key_update[i])
+                                if self.key_update[i].take().is_some()
                                     && app
                                     && let Some(k) = self.keys[i].as_mut()
                                 {
@@ -578,211 +643,210 @@ impl Tls {
         l: &mut Layer,
         decrypted: bool,
     ) -> Vec<String> {
-        let held = if decrypted {
-            &mut self.hs_sealed[i]
-        } else {
-            &mut self.hs_plain[i]
-        };
-        if held.is_empty() {
-            let whole = whole_messages(body);
-            if whole == body.len() {
-                return self.handshake(i, body, base, l, decrypted);
-            }
-            if body.len() - whole <= MAX_HANDSHAKE {
-                held.extend_from_slice(&body[whole..]);
-            }
-            let mut names = self.handshake(i, &body[..whole], base, l, decrypted);
-            names.push("part of a handshake message".into());
-            return names;
-        }
-        // `held` starts with one incomplete message. Checking its length
-        // is constant work until it is complete; append without copying
-        // that prefix on every record.
-        held.extend_from_slice(body);
-        let whole = whole_messages(held);
-        if whole == 0 {
-            if held.len() > MAX_HANDSHAKE {
-                *held = Vec::new();
-            }
-            return vec!["part of a handshake message".into()];
-        }
-        let joined = std::mem::take(held);
-        if joined.len() - whole <= MAX_HANDSHAKE {
-            let held = if decrypted {
+        let mut input = body;
+        let mut names = Vec::new();
+        while !input.is_empty() {
+            let state = if decrypted {
                 &mut self.hs_sealed[i]
             } else {
                 &mut self.hs_plain[i]
             };
-            held.extend_from_slice(&joined[whole..]);
+            let Some(message) = state.next(&mut input) else {
+                break;
+            };
+            let result = match message {
+                Cow::Borrowed(message) => {
+                    let at = body.len() - input.len() - message.len();
+                    self.handshake(i, message, base + at, l, decrypted)
+                }
+                Cow::Owned(message) => {
+                    let rb = d.buffer("Reassembled TLS handshake", message.clone());
+                    let mut rl = Layer::new("TLS handshake (reassembled)", rb, (0, message.len()));
+                    let result = self.handshake(i, &message, 0, &mut rl, decrypted);
+                    rl.summary = result
+                        .as_deref()
+                        .unwrap_or("Malformed handshake")
+                        .to_owned();
+                    d.push(rl);
+                    result
+                }
+            };
+            match result {
+                Ok(name) => names.push(name),
+                Err(error) => {
+                    l.note("Malformed handshake", format!("{error:?}"));
+                    d.tag("malformed");
+                    names.push("Malformed handshake".into());
+                }
+            }
         }
         let _ = buf;
-        let rb = d.buffer("Reassembled TLS handshake", joined[..whole].to_vec());
-        let mut rl = Layer::new("TLS handshake (reassembled)", rb, (0, whole));
-        let names = self.handshake(i, &joined[..whole], 0, &mut rl, decrypted);
-        rl.summary = names.join(", ");
-        d.push(rl);
+        if names.is_empty() {
+            names.push("part of a handshake message".into());
+        }
         names
     }
 
-    /// Decodes handshake messages, returning their names.
+    /// Reads one handshake through the endpoint's parser. All validation
+    /// precedes changes to the session's facts.
     fn handshake(
         &mut self,
         i: usize,
-        b: &[u8],
+        bytes: &[u8],
         base: usize,
-        l: &mut Layer,
+        layer: &mut Layer,
         decrypted: bool,
-    ) -> Vec<String> {
-        let mut names = Vec::new();
-        let mut at = 0;
-        while at + 4 <= b.len() {
-            let t = b[at];
-            let Some(len) = be24(b, at + 1) else {
-                return names;
-            };
-            let len = len as usize;
-            let end = (at + 4 + len).min(b.len());
-            let m = &b[at + 4..end];
-            names.push(handshake_name(t).to_owned());
-            l.field("Handshake", handshake_name(t), (base + at, base + end));
-            match t {
-                24 if decrypted => self.key_update[i] = true,
-                1 if m.len() >= 34 && !decrypted => {
-                    self.client_random = Some(m[2..34].to_vec());
-                    self.client = Some(i);
-                    self.searched = Seen::default();
-                    l.field(
-                        "Random",
-                        fictionet::stdlib::dissect::hex(&m[2..34]),
-                        (base + at + 6, base + at + 38),
-                    );
-                    for (ext, data) in extensions(m, true) {
-                        match ext {
-                            0 if data.len() > 5 => {
-                                let name = String::from_utf8_lossy(&data[5..]).to_string();
-                                l.note("Server name (SNI)", name.clone());
-                                self.sni = Some(name);
-                            }
-                            16 => l.note("ALPN offered", alpn_list(data).join(", ")),
-                            _ => {}
-                        }
-                    }
-                    if let Some(sni) = &self.sni
-                        && let Some(last) = names.last_mut()
-                    {
-                        *last = format!("Client Hello ({sni})");
-                    }
-                }
-                2 if m.len() >= 38 && !decrypted => {
-                    let sid = usize::from(m[34]);
-                    if m.len() >= 35 + sid + 2 {
-                        let Some(c) = be16(m, 35 + sid) else {
-                            return names;
-                        };
-                        self.cipher = Some(c);
-                        self.searched = Seen::default();
-                        l.note("Cipher suite", cipher_name(c));
-                    }
-                    for (ext, data) in extensions(m, false) {
-                        if ext == 43 && data.len() == 2 && be16(data, 0) == Some(0x0304) {
-                            self.tls13 = true;
-                            l.note("Version", "TLS 1.3");
-                        }
-                    }
-                }
-                8 => {
-                    for (ext, data) in extensions_at(m, 0) {
-                        if ext == 16 {
-                            let chosen = alpn_list(data);
-                            if let Some(p) = chosen.first() {
-                                l.note("ALPN chosen", p.clone());
-                                self.alpn = Some(p.clone());
-                            }
-                        }
-                    }
-                }
-                _ => {}
+    ) -> Result<String, InvalidMessage> {
+        let mut reader = Reader::init(bytes);
+        let message = HandshakeMessagePayload::read_version(
+            &mut reader,
+            if self.tls13 {
+                ProtocolVersion::TLSv1_3
+            } else {
+                ProtocolVersion::TLSv1_2
+            },
+        )?;
+        reader.expect_empty("handshake")?;
+        let update = message.key_update_request();
+        if matches!(update, Some(KeyUpdateRequest::Unknown(_))) {
+            return Err(InvalidMessage::InvalidKeyUpdate);
+        }
+        let mut name = handshake_name(message.handshake_type()).to_owned();
+        layer.field("Handshake", name.clone(), (base, base + bytes.len()));
+        if decrypted {
+            if let Some(request) = update {
+                self.key_update[i] = Some(request);
             }
-            at = end;
+        } else {
+            if let Some(random) = message.client_random() {
+                if let Some(previous) = self.client_random.replace(random.to_vec())
+                    && previous != random
+                {
+                    self.key_log.retire(&previous);
+                }
+                self.client = Some(i);
+                self.searched = Seen::default();
+                self.sni = message.server_name().map(str::to_owned);
+                layer.field(
+                    "Random",
+                    fictionet::stdlib::dissect::hex(random),
+                    (base, base + bytes.len()),
+                );
+                let offered: Vec<_> = message
+                    .offered_alpn()
+                    .map(String::from_utf8_lossy)
+                    .collect();
+                if !offered.is_empty() {
+                    layer.note("ALPN offered", offered.join(", "));
+                }
+                if let Some(sni) = &self.sni {
+                    layer.note("Server name (SNI)", sni.clone());
+                    name = format!("Client Hello ({sni})");
+                }
+            }
+            if let Some(cipher) = message.server_cipher_suite() {
+                self.cipher = Some(u16::from(cipher));
+                self.searched = Seen::default();
+                self.tls13 = message.negotiated_version() == Some(ProtocolVersion::TLSv1_3);
+                layer.note("Cipher suite", cipher_name(u16::from(cipher)));
+                if self.tls13 {
+                    layer.note("Version", "TLS 1.3");
+                }
+            }
         }
-        names
+        if let Some(protocol) = message.encrypted_extensions_alpn() {
+            let protocol = String::from_utf8_lossy(protocol).into_owned();
+            layer.note("ALPN chosen", protocol.clone());
+            self.alpn = Some(protocol);
+        }
+        Ok(name)
     }
 }
-
-fn alpn_list(data: &[u8]) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut i = 2;
-    while i < data.len() {
-        let n = usize::from(data[i]);
-        if i + 1 + n > data.len() {
-            break;
-        }
-        out.push(String::from_utf8_lossy(&data[i + 1..i + 1 + n]).to_string());
-        i += 1 + n;
-    }
-    out
-}
-
-/// The extensions of a Client Hello or Server Hello body.
-fn extensions(m: &[u8], client: bool) -> Vec<(u16, &[u8])> {
-    // version (2), random (32), session id.
-    let mut i = 34;
-    let Some(&sid) = m.get(i) else {
-        return Vec::new();
-    };
-    i += 1 + usize::from(sid);
-    if client {
-        if i + 2 > m.len() {
-            return Vec::new();
-        }
-        let Some(length) = be16(m, i) else {
-            return Vec::new();
-        };
-        i += 2 + usize::from(length);
-        let Some(&comp) = m.get(i) else {
-            return Vec::new();
-        };
-        i += 1 + usize::from(comp);
-    } else {
-        i += 3;
-    }
-    extensions_at(m, i)
-}
-
-/// The extension list starting at `i` with its 2-byte length.
-fn extensions_at(m: &[u8], mut i: usize) -> Vec<(u16, &[u8])> {
-    let mut out = Vec::new();
-    if i + 2 > m.len() {
-        return out;
-    }
-    let Some(length) = be16(m, i) else {
-        return out;
-    };
-    let end = (i + 2 + usize::from(length)).min(m.len());
-    i += 2;
-    while i + 4 <= end {
-        let (Some(t), Some(n)) = (be16(m, i), be16(m, i + 2)) else {
-            return out;
-        };
-        let n = usize::from(n);
-        if i + 4 + n > end {
-            break;
-        }
-        out.push((t, &m[i + 4..i + 4 + n]));
-        i += 4 + n;
-    }
-    out
-}
-
-/// Bounded proofs over the handshake readers, run with `cargo kani`.
-#[cfg(kani)]
-#[path = "../../../verification/dissector/kani/handshake.rs"]
-mod proofs;
 
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;
     use fictionet::stdlib::dissect::{KeyLine, Match};
+
+    #[test]
+    fn invalid_key_updates_keep_the_application_key() {
+        for body in [&[][..], &[2][..], &[0, 0][..]] {
+            let keys = KeyLog::default();
+            keys.extend(key_lines(7, 2, 1));
+            let mut records = Records::new(Registry::default(), keys);
+            let [client, server] = hellos(7);
+            records.feed(false, &client);
+            records.feed(true, &server);
+            let invalid = records.feed(false, &seal(&[1; 32], 0, 22, &handshake_message(24, body)));
+            let old = records.feed(false, &seal(&[1; 32], 1, 23, b"hello"));
+            assert!(
+                old.tags.contains(&"decrypted"),
+                "invalid update rotated the key"
+            );
+            let next = records.feed(false, &seal(&next_secret(&[1; 32]), 0, 23, b"hello"));
+            assert!(!next.tags.contains(&"decrypted"));
+            assert!(invalid.tags.contains(&"malformed"));
+        }
+    }
+
+    #[test]
+    fn skipped_handshakes_preserve_the_next_message_boundary() {
+        for decrypted in [false, true] {
+            let mut tls = Tls::new((0, 0), Registry::new(), KeyLog::default());
+            let mut packet = Decoded::default();
+            let mut layer = Layer::new("TLS", 0, (0, 0));
+            let [client, server] = hellos(7);
+            tls.handshake_records(0, &client[5..], 0, 0, &mut packet, &mut layer, false);
+            let random = tls.client_random.clone();
+            let [embedded, _] = hellos(9);
+            let mut oversized = handshake_message(11, &vec![0; MAX_HANDSHAKE + embedded.len()]);
+            let split = MAX_HANDSHAKE + 1;
+            oversized[split..split + embedded.len() - 5].copy_from_slice(&embedded[5..]);
+            for chunk in oversized[..3]
+                .chunks(1)
+                .chain(oversized[3..split].chunks(16_384))
+            {
+                tls.handshake_records(0, chunk, 0, 0, &mut packet, &mut layer, decrypted);
+            }
+            let mut tail = oversized[split..].to_vec();
+            tail.extend_from_slice(if decrypted {
+                &[24, 0, 0, 1, 0]
+            } else {
+                &server[5..]
+            });
+            tls.handshake_records(0, &tail, 0, 0, &mut packet, &mut layer, decrypted);
+            assert!(
+                tls.client_random == random,
+                "a skipped payload replaced the client random"
+            );
+            // A complete message after the skipped bytes must still be read.
+            if decrypted {
+                assert!(tls.key_update[0].is_some());
+            } else {
+                assert!(tls.cipher.is_some());
+                assert!(tls.tls13);
+            }
+        }
+    }
+
+    #[test]
+    fn malformed_hellos_do_not_set_session_facts() {
+        let mut tls = Tls::new((0, 0), Registry::new(), KeyLog::default());
+        let mut packet = Decoded::default();
+        let mut layer = Layer::new("TLS", 0, (0, 0));
+        tls.handshake_records(
+            0,
+            &handshake_message(1, &[0; 34]),
+            0,
+            0,
+            &mut packet,
+            &mut layer,
+            false,
+        );
+        assert!(tls.client_random.is_none());
+        assert!(tls.client.is_none());
+        assert!(packet.tags.contains(&"malformed"));
+    }
 
     #[test]
     fn alpn_matchers_choose_registered_protocols() {
@@ -851,11 +915,11 @@ pub(super) mod tests {
     fn gaps_release_handshake_allocations() {
         let mut session = TlsSession::new((40000, 443), Registry::new(), KeyLog::default());
         for i in 0..2 {
-            session.tls.hs_plain[i] = vec![1; MAX_HANDSHAKE];
-            session.tls.hs_sealed[i] = vec![2; MAX_HANDSHAKE];
+            session.tls.hs_plain[i] = HandshakeState::Holding(vec![1; MAX_HANDSHAKE]);
+            session.tls.hs_sealed[i] = HandshakeState::Holding(vec![2; MAX_HANDSHAKE]);
             session.lost(i != 0);
-            assert_eq!(session.tls.hs_plain[i].capacity(), 0);
-            assert_eq!(session.tls.hs_sealed[i].capacity(), 0);
+            assert!(matches!(session.tls.hs_plain[i], HandshakeState::Idle));
+            assert!(matches!(session.tls.hs_sealed[i], HandshakeState::Idle));
         }
     }
 
@@ -888,7 +952,7 @@ pub(super) mod tests {
             } else {
                 &tls.hs_plain[0]
             };
-            assert_eq!(held.capacity(), 0);
+            assert!(matches!(held, HandshakeState::Skipping(_)));
         }
     }
     /// HKDF-Expand-Label from TLS 1.3 (RFC 8446, 7.1), with an empty
@@ -970,7 +1034,12 @@ pub(super) mod tests {
     }
 
     pub(in super::super) fn handshake_message(kind: u8, body: &[u8]) -> Vec<u8> {
-        let mut message = vec![kind, 0, (body.len() >> 8) as u8, body.len() as u8];
+        let mut message = vec![
+            kind,
+            (body.len() >> 16) as u8,
+            (body.len() >> 8) as u8,
+            body.len() as u8,
+        ];
         message.extend_from_slice(body);
         message
     }
@@ -1257,9 +1326,12 @@ pub(super) mod tests {
             } else {
                 &mut tls.hs_plain[0]
             };
-            *held = Vec::with_capacity(MAX_HANDSHAKE);
-            let allocation = held.as_ptr();
-            let message = handshake_message(11, &[0; 4096]);
+            let buffer = Vec::with_capacity(MAX_HANDSHAKE);
+            let allocation = buffer.as_ptr();
+            *held = HandshakeState::Holding(buffer);
+            let mut certificate = vec![0; 4096];
+            certificate[..6].copy_from_slice(&[0, 15, 253, 0, 15, 250]);
+            let message = handshake_message(11, &certificate);
             for (i, byte) in message.iter().enumerate() {
                 let mut packet = Decoded::default();
                 let mut layer = Layer::new("TLS", 0, (0, 1));
@@ -1271,10 +1343,13 @@ pub(super) mod tests {
                     &tls.hs_plain[0]
                 };
                 if i + 1 < message.len() {
+                    let HandshakeState::Holding(held) = held else {
+                        panic!("incomplete message was not held");
+                    };
                     assert_eq!(held.as_ptr(), allocation);
                     assert_eq!(held.len(), i + 1);
                 } else {
-                    assert!(held.is_empty());
+                    assert!(matches!(held, HandshakeState::Idle));
                     assert_eq!(names, ["Certificate"]);
                     assert_eq!(packet.extra[0].1, message);
                 }
