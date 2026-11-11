@@ -564,7 +564,7 @@ fn a_state_without_room_gives_the_hello_back_unchanged() {
         let mut client = client(version);
         let hello = from_client(&mut client);
         let mut rest = &hello[..];
-        let accepted = loop {
+        let mut accepted = loop {
             acceptor.read_tls(&mut rest).unwrap();
             if let Some(accepted) = acceptor.accept().unwrap() {
                 break accepted;
@@ -574,7 +574,7 @@ fn a_state_without_room_gives_the_hello_back_unchanged() {
         let used = limit.used();
         let config = server_config();
         let mut costs = super::costs::cost::Costs::new("accepted state refusal");
-        let accepted = costs.step(
+        costs.step(
             0,
             0,
             super::costs::cost::Linear {
@@ -583,12 +583,12 @@ fn a_state_without_room_gives_the_hello_back_unchanged() {
                 fixed: 0,
             },
             || {
-                let accepted = match accepted.into_connection(config) {
-                    Err(IntoConnectionError::Unpaid(accepted)) => accepted,
+                match accepted.into_connection(config) {
+                    Err(IntoConnectionError::Unpaid) => {}
                     Ok(_) => panic!("{version:?}: the state was allocated without room"),
-                    Err(IntoConnectionError::Failed(error, _)) => panic!("{version:?}: {error}"),
+                    Err(IntoConnectionError::Failed(error)) => panic!("{version:?}: {error}"),
                 };
-                super::costs::cost::Charged::new(accepted, 0)
+                super::costs::cost::Charged::new((), 0)
             },
         );
         costs.print();
@@ -622,8 +622,8 @@ fn a_flight_without_room_keeps_the_state_admission_and_hello() {
         let before = limit.used();
         limit.set_limit(before + super::SERVER_STATE_BYTES);
         for _ in 0..2 {
-            accepted = match accepted.into_connection(server_config()) {
-                Err(IntoConnectionError::Unpaid(accepted)) => accepted,
+            match accepted.into_connection(server_config()) {
+                Err(IntoConnectionError::Unpaid) => {}
                 _ => panic!("the flight did not refuse"),
             };
             assert_eq!(limit.used(), before + super::SERVER_STATE_BYTES);
@@ -690,9 +690,14 @@ fn a_fatal_alert_goes_out_with_the_budget_full() {
     limit.set_limit(
         limit.used() + super::JOINING_SPANS + super::parse_room(hello.len() - HEADER_SIZE),
     );
-    let Err((_, mut alert)) = acceptor.accept() else {
+    let Err(_) = acceptor.accept() else {
         panic!("the hello was accepted");
     };
+    assert!(matches!(
+        acceptor.accept(),
+        Err(Error::HandshakeNotComplete)
+    ));
+    let mut alert = acceptor.take_alert().unwrap();
     assert!(!alert.is_empty(), "no alert was queued");
 
     let mut sent = Vec::new();

@@ -1481,8 +1481,8 @@ fn a_refused_flight_retried_does_what_the_first_would_have() {
             if refuse {
                 limit.set_limit(limit.used());
                 for _ in 0..2 {
-                    accepted = match accepted.into_connection(config.clone()) {
-                        Err(IntoConnectionError::Unpaid(accepted)) => accepted,
+                    match accepted.into_connection(config.clone()) {
+                        Err(IntoConnectionError::Unpaid) => {}
                         _ => panic!("{name}: the flight went without room"),
                     };
                 }

@@ -296,7 +296,7 @@ fn a_hello_is_charged_what_parsing_it_holds() {
                 match acceptor.accept() {
                     Ok(None) => assert!(!rest.is_empty(), "{name}: the hello stalled"),
                     Ok(Some(accepted)) => break accepted,
-                    Err((error, _)) => panic!("{name}: {error:?}"),
+                    Err(error) => panic!("{name}: {error:?}"),
                 }
             };
             Charged::new(accepted, limit.most())
@@ -423,5 +423,80 @@ fn session_slots_are_paid_once_and_a_session_costs_at_most_its_copy() {
         });
         assert_eq!(limit.used(), paid, "the store was charged again");
     }
+    costs.print();
+}
+
+#[test]
+fn accepted_failure_frees_the_hello_before_refunding() {
+    use crate::budget::{BudgetHandle, BufferBudget};
+    use crate::server::IntoConnectionError;
+    use crate::sync::Arc;
+    use core::sync::atomic::{AtomicUsize, Ordering};
+
+    struct Checked {
+        room: Arc<Limit>,
+        previous_live: AtomicUsize,
+    }
+    impl BufferBudget for Checked {
+        fn take(&self, bytes: usize) -> bool {
+            self.room.take(bytes)
+        }
+        fn give_back(&self, bytes: usize) {
+            self.room.give_back(bytes);
+            let live = self.previous_live.load(Ordering::Relaxed) as i128 + alloc::live_now();
+            assert!(live <= self.room.used() as i128);
+        }
+    }
+
+    let mut client = super::tests::client(&crate::version::TLS13);
+    let wire = super::tests::from_client(&mut client);
+    let limit = Limit::new(1 << 20);
+    let checked = Arc::new(Checked {
+        room: limit.clone(),
+        previous_live: AtomicUsize::new(0),
+    });
+    let budget = BudgetHandle::from_shared(checked.clone());
+    let mut config = (*super::tests::server_config()).clone();
+    config.max_fragment_size = Some(1);
+    let config = Arc::new(config);
+    let mut costs = Costs::new("accepted failure ownership");
+    let mut accepted = costs.step(wire.len(), 0, accepting(), || {
+        let mut acceptor = Acceptor::with_budget(budget);
+        let mut input = &wire[..];
+        while !input.is_empty() {
+            assert!(acceptor.read_tls(&mut input).unwrap() > 0);
+        }
+        let accepted = acceptor.accept().unwrap().unwrap();
+        Charged::new(accepted, limit.most())
+    });
+    checked.previous_live.store(costs.live(), Ordering::Relaxed);
+    costs.step(
+        0,
+        limit.used(),
+        Linear {
+            num: 0,
+            den: 1,
+            fixed: 0,
+        },
+        || {
+            assert!(matches!(
+                accepted.into_connection(config.clone()),
+                Err(IntoConnectionError::Failed(_))
+            ));
+            assert!(matches!(
+                accepted.into_connection(config),
+                Err(IntoConnectionError::Failed(
+                    crate::Error::HandshakeNotComplete
+                ))
+            ));
+            let alert = accepted.take_alert().unwrap();
+            assert!(alert.is_empty());
+            assert!(accepted.take_alert().is_none());
+            drop((alert, accepted));
+            assert_eq!(limit.used(), 0);
+            Charged::new((), 0)
+        },
+    );
+    assert_eq!(costs.live(), 0);
     costs.print();
 }

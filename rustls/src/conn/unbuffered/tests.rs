@@ -29,7 +29,7 @@ fn accept_with(mut acceptor: Acceptor, wire: &[u8]) -> UnbufferedServerConnectio
     let mut rest = wire;
     loop {
         acceptor.read_tls(&mut rest).unwrap();
-        if let Some(accepted) = acceptor.accept().unwrap() {
+        if let Some(mut accepted) = acceptor.accept().unwrap() {
             assert!(rest.is_empty(), "bytes after the hello");
             return accepted.into_unbuffered(server_config()).unwrap();
         }
