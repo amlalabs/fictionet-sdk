@@ -1,0 +1,644 @@
+//! Runs the models and production harnesses belonging to one area.
+
+use crate::Result;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+pub fn run(args: &[String]) -> Result {
+    let (area, kind) = match args {
+        [area] => (area, None),
+        [area, kind] if matches!(kind.as_str(), "kani" | "tla" | "lean") => {
+            (area, Some(kind.as_str()))
+        }
+        _ => return Err("expected verify AREA [kani|tla|lean]".into()),
+    };
+    if Path::new(area).components().count() != 1 || area.starts_with('.') {
+        return Err("an area is a directory name under verification".into());
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .ok_or("xtask has a parent")?;
+    let dir = root.join("verification").join(area);
+    if !dir.is_dir() {
+        return Err(format!("no verification area {}", dir.display()).into());
+    }
+    let target = std::env::var_os("CARGO_TARGET_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| root.join("target"));
+    let out = crate::verification_run(&root.join(target).join("verify").join(area))?;
+    let mut report = crate::lean_vectors::Report::new("verify");
+    let mut attempted = false;
+    if kind.is_none() || kind == Some("tla") {
+        for config in files(&dir.join("tla"), "cfg")? {
+            attempted = true;
+            let name = config.strip_prefix(&dir)?.display().to_string();
+            verdict(
+                &mut report,
+                &name,
+                check_model(root, &config, &out.join(&name)),
+            );
+        }
+    }
+    if kind.is_none() || kind == Some("kani") {
+        let sources = files(&dir.join("kani"), "rs")?;
+        if !sources.is_empty() {
+            attempted = true;
+            match discover(root, &sources) {
+                Ok(proofs) => {
+                    for proof in proofs {
+                        let name = format!(
+                            "{} {} {}",
+                            proof.package,
+                            proof.target.argument(),
+                            proof.name
+                        );
+                        let result = crate::gate::kani(&[
+                            proof.package,
+                            proof.target.argument().into(),
+                            proof.name,
+                        ]);
+                        verdict(&mut report, &name, result);
+                    }
+                }
+                Err(error) => verdict(&mut report, "Kani discovery", Err(error)),
+            }
+        }
+    }
+    if kind.is_none() || kind == Some("lean") {
+        let steps = steps(area);
+        if steps.is_empty() && dir.join("lean").exists() {
+            attempted = true;
+            verdict(
+                &mut report,
+                "Lean",
+                Err("no runner owns this area's Lean sources".into()),
+            );
+        }
+        for (name, runner, arguments) in steps {
+            attempted = true;
+            verdict(
+                &mut report,
+                name,
+                runner(&arguments.iter().map(|s| (*s).into()).collect::<Vec<_>>()),
+            );
+        }
+    }
+    if !attempted {
+        verdict(
+            &mut report,
+            area,
+            Err("no checks discovered for the requested kind".into()),
+        );
+    }
+    report.result("cargo xtask")
+}
+
+fn verdict(report: &mut crate::lean_vectors::Report, name: &str, result: Result) {
+    match result {
+        Ok(()) => {
+            println!("PASS {name}");
+            report.pass(name.into());
+        }
+        Err(error) => {
+            println!("FAIL {name}: {error}");
+            report.fail(format!("{name}: {error}"));
+        }
+    }
+}
+
+type Step = (
+    &'static str,
+    fn(&[String]) -> Result,
+    &'static [&'static str],
+);
+
+fn steps(area: &str) -> Vec<Step> {
+    match area {
+        "packet-udp" => vec![("IP Lean and vectors", crate::ip_verify::run, &["all"])],
+        "http" => vec![("HTTP Lean and vectors", crate::http_verify::run, &["all"])],
+        "dns" => vec![
+            ("DNS Lean", crate::dns_verify::run, &["lean"]),
+            ("DNS vectors", crate::dns_verify::run, &["diff"]),
+        ],
+        "mptcp" => vec![
+            ("MPTCP Lean", crate::mptcp_verify::run, &["lean"]),
+            ("MPTCP vectors", crate::mptcp_verify::run, &["diff"]),
+        ],
+        "hpack-grpc" => vec![
+            ("HPACK Lean", crate::hpack_verify::run, &["lean"]),
+            ("HPACK vectors", crate::hpack_verify::run, &["diff"]),
+        ],
+        "tcp-rfc" => vec![
+            ("TCP Lean", crate::tcp_rfc_verify::run, &["lean"]),
+            ("TCP vectors", crate::tcp_rfc_verify::run, &["diff"]),
+            ("TCP traces", crate::tcp_rfc_verify::run, &["trace"]),
+        ],
+        "tls-rfc" => vec![
+            ("TLS Lean", crate::tls_verify::run, &["lean"]),
+            ("TLS vectors", crate::tls_verify::run, &["vectors"]),
+            (
+                "TLS handshake traces",
+                crate::tls_verify::run,
+                &["handshake-trace"],
+            ),
+            (
+                "TLS record traces",
+                crate::tls_verify::run,
+                &["record-trace"],
+            ),
+        ],
+        "layer" => vec![("Layer traces", crate::layer_verify::run, &["trace"])],
+        "qpack" => vec![("QPACK replay", crate::qpack_verify::run, &["replay"])],
+        "quic" => vec![("QUIC resources", crate::quic_verify::run, &["resources"])],
+        _ => Vec::new(),
+    }
+}
+
+fn files(dir: &Path, extension: &str) -> Result<Vec<PathBuf>> {
+    let mut found = Vec::new();
+    if dir.exists() {
+        for entry in std::fs::read_dir(dir)? {
+            let path = entry?.path();
+            if path.is_dir() {
+                found.extend(files(&path, extension)?);
+            } else if path.extension().is_some_and(|e| e == extension) {
+                found.push(path.canonicalize()?);
+            }
+        }
+    }
+    found.sort();
+    Ok(found)
+}
+
+fn check_model(root: &Path, config: &Path, out: &Path) -> Result {
+    let name = config
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .ok_or("config name is UTF-8")?;
+    let source = std::fs::read_to_string(config)?;
+    let expected = expectation(name, &source)?;
+    let dir = config.parent().ok_or("config has a parent")?;
+    // A config may add several suffixes to its model's name.
+    let mut stem = name;
+    let module = loop {
+        let candidate = dir.join(format!("{stem}.tla"));
+        if candidate.is_file() {
+            break candidate;
+        }
+        stem = stem
+            .rsplit_once('_')
+            .ok_or("config has no corresponding TLA module")?
+            .0;
+    };
+    let result = crate::layer_verify::tlc(root, dir, config, &module, out)?;
+    let accepted = match expected {
+        Expectation::Pass => result.status.success(),
+        Expectation::Violation(property) => match (property.kind, result.status.code()) {
+            (PropertyKind::Invariant, Some(12)) => result.text.lines().any(|line| {
+                line.trim() == format!("Error: Invariant {} is violated.", property.name)
+            }),
+            (PropertyKind::Temporal, Some(13)) => true,
+            _ => false,
+        },
+    };
+    if accepted {
+        Ok(())
+    } else {
+        Err(format!(
+            "unexpected TLC outcome {}; see {}",
+            result.status,
+            out.join("tlc.out").display()
+        )
+        .into())
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PropertyKind {
+    Invariant,
+    Temporal,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Property {
+    name: String,
+    kind: PropertyKind,
+}
+
+fn properties(source: &str) -> Vec<Property> {
+    let mut active = None;
+    let mut names = Vec::new();
+    for line in source.lines() {
+        let line = line.split("\\*").next().unwrap_or_default();
+        for word in line.split_whitespace() {
+            match word {
+                "PROPERTY" | "PROPERTIES" => active = Some(PropertyKind::Temporal),
+                "INVARIANT" | "INVARIANTS" => active = Some(PropertyKind::Invariant),
+                "SPECIFICATION" | "INIT" | "NEXT" | "CONSTANT" | "CONSTANTS" | "CHECK_DEADLOCK"
+                | "CONSTRAINT" | "CONSTRAINTS" | "ACTION_CONSTRAINT" | "SYMMETRY" | "VIEW"
+                | "ALIAS" | "POSTCONDITION" => active = None,
+                _ => {
+                    if let Some(kind) = active {
+                        names.push(Property {
+                            name: word.into(),
+                            kind,
+                        });
+                    }
+                }
+            }
+        }
+    }
+    names
+}
+
+impl Target {
+    fn argument(self) -> &'static str {
+        match self {
+            Self::Lib => "lib",
+            Self::Tests => "tests",
+        }
+    }
+}
+
+struct Proof {
+    package: String,
+    target: Target,
+    name: String,
+}
+
+#[derive(serde::Deserialize)]
+struct Metadata {
+    packages: Vec<Package>,
+}
+#[derive(serde::Deserialize)]
+struct Package {
+    name: String,
+    targets: Vec<CargoTarget>,
+}
+#[derive(serde::Deserialize)]
+struct CargoTarget {
+    kind: Vec<String>,
+    src_path: PathBuf,
+}
+
+fn discover(root: &Path, sources: &[PathBuf]) -> Result<Vec<Proof>> {
+    let output = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
+        .args(["metadata", "--no-deps", "--format-version=1"])
+        .current_dir(root)
+        .output()?;
+    if !output.status.success() {
+        return Err("cargo metadata failed".into());
+    }
+    let metadata: Metadata = serde_json::from_slice(&output.stdout)?;
+    let mut discovery = Discovery {
+        sources,
+        found: BTreeSet::new(),
+        proofs: Vec::new(),
+    };
+    for package in metadata.packages {
+        for target in package.targets {
+            let kind = if target.kind.iter().any(|k| k == "lib") {
+                Target::Lib
+            } else if target.kind.iter().any(|k| k == "test") {
+                Target::Tests
+            } else {
+                continue;
+            };
+            discovery.walk(&target.src_path, &package.name, kind, "")?;
+        }
+    }
+    for source in sources {
+        if !discovery.found.contains(source) {
+            return Err(format!("no compiling target found for {}", source.display()).into());
+        }
+    }
+    if discovery.proofs.is_empty() {
+        return Err("no Kani harnesses discovered".into());
+    }
+    Ok(discovery.proofs)
+}
+
+struct Discovery<'a> {
+    sources: &'a [PathBuf],
+    found: BTreeSet<PathBuf>,
+    proofs: Vec<Proof>,
+}
+
+impl Discovery<'_> {
+    fn walk(&mut self, file: &Path, package: &str, target: Target, prefix: &str) -> Result {
+        let source = std::fs::read_to_string(file)?;
+        let canonical = file.canonicalize()?;
+        if self.sources.contains(&canonical) && self.found.insert(canonical) {
+            let names = harnesses(&source)?;
+            for name in names {
+                self.proofs.push(Proof {
+                    package: package.into(),
+                    target,
+                    name: qualified(prefix, &name),
+                });
+            }
+        }
+        for child in inclusions(&source, package, target)? {
+            let parent = file.parent().ok_or("source has a parent")?;
+            let stem = file
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .ok_or("source name is UTF-8")?;
+            let base = if matches!(stem, "lib" | "main" | "mod") {
+                parent.to_path_buf()
+            } else {
+                parent.join(stem)
+            };
+            let inline = child
+                .module
+                .rsplit_once("::")
+                .map(|(p, _)| p.replace("::", "/"))
+                .unwrap_or_default();
+            let path = if child.explicit {
+                if inline.is_empty() {
+                    parent.join(&child.path)
+                } else {
+                    base.join(inline).join(&child.path)
+                }
+            } else {
+                let module = base.join(child.module.replace("::", "/"));
+                if module.with_extension("rs").is_file() {
+                    module.with_extension("rs")
+                } else {
+                    module.join("mod.rs")
+                }
+            };
+            if path.is_file() {
+                self.walk(
+                    &path,
+                    &child.package,
+                    child.target,
+                    &qualified(prefix, &child.module),
+                )?;
+            }
+        }
+        Ok(())
+    }
+}
+
+fn qualified(prefix: &str, name: &str) -> String {
+    if prefix.is_empty() {
+        name.into()
+    } else {
+        format!("{prefix}::{name}")
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Expectation {
+    Pass,
+    Violation(Property),
+}
+
+fn expectation(name: &str, source: &str) -> Result<Expectation> {
+    let first = source.lines().next().unwrap_or_default();
+    let declared = first
+        .strip_prefix("\\* expect violation: ")
+        .or_else(|| first.strip_prefix("\\* Must violate "));
+    let properties = properties(source);
+    if let Some(rest) = declared {
+        let name = rest.split([':', ' ', '.']).next().unwrap_or_default();
+        let property = properties
+            .iter()
+            .find(|p| p.name == name)
+            .ok_or("a control must check its named property")?;
+        // TLC's liveness exit identifies the checked temporal property only
+        // when the config checks one. Invariants have named diagnostics.
+        if property.kind == PropertyKind::Temporal
+            && properties
+                .iter()
+                .filter(|p| p.kind == PropertyKind::Temporal)
+                .count()
+                != 1
+        {
+            return Err("a temporal control must check only its named temporal property".into());
+        }
+        return Ok(Expectation::Violation(property.clone()));
+    }
+    if name.contains("_without_") {
+        let names = properties
+            .into_iter()
+            .filter(|p| p.name != "TypeOK")
+            .collect::<Vec<_>>();
+        return match names.as_slice() {
+            [property] => Ok(Expectation::Violation(property.clone())),
+            _ => {
+                Err("an ambiguous control needs a first line naming its expected violation".into())
+            }
+        };
+    }
+    Ok(Expectation::Pass)
+}
+
+fn harnesses(source: &str) -> Result<Vec<String>> {
+    fn collect(items: &[syn::Item], prefix: &str, names: &mut Vec<String>) -> Result {
+        for item in items {
+            match item {
+                syn::Item::Fn(function)
+                    if function.attrs.iter().any(|a| {
+                        a.path()
+                            .segments
+                            .iter()
+                            .map(|s| s.ident.to_string())
+                            .eq(["kani", "proof"].map(String::from))
+                    }) =>
+                {
+                    names.push(qualified(prefix, &function.sig.ident.to_string()))
+                }
+                syn::Item::Mod(module) => {
+                    if let Some((_, items)) = &module.content {
+                        collect(items, &qualified(prefix, &module.ident.to_string()), names)?;
+                    }
+                }
+                syn::Item::Macro(mac) if mac.mac.path.is_ident("counted_proof") => {
+                    let function: syn::ItemFn = syn::parse2(mac.mac.tokens.clone())?;
+                    names.push(qualified(prefix, &function.sig.ident.to_string()));
+                }
+                _ => (),
+            }
+        }
+        Ok(())
+    }
+    let mut names = Vec::new();
+    collect(&syn::parse_file(source)?.items, "", &mut names)?;
+    Ok(names)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Target {
+    Lib,
+    Tests,
+}
+
+struct Inclusion {
+    package: String,
+    target: Target,
+    module: String,
+    path: std::path::PathBuf,
+    explicit: bool,
+}
+
+fn inclusions(source: &str, package: &str, target: Target) -> Result<Vec<Inclusion>> {
+    fn requires_test(meta: &syn::Meta) -> bool {
+        match meta {
+            syn::Meta::Path(path) => path.is_ident("test"),
+            syn::Meta::List(list) => {
+                let Ok(parts) = list.parse_args_with(
+                    syn::punctuated::Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated,
+                ) else {
+                    return false;
+                };
+                if list.path.is_ident("any") {
+                    !parts.is_empty() && parts.iter().all(requires_test)
+                } else if list.path.is_ident("all") || list.path.is_ident("cfg") {
+                    parts.iter().any(requires_test)
+                } else {
+                    false
+                }
+            }
+            _ => false,
+        }
+    }
+    fn collect(
+        items: &[syn::Item],
+        package: &str,
+        target: Target,
+        prefix: &str,
+        found: &mut Vec<Inclusion>,
+    ) -> Result {
+        for item in items {
+            let syn::Item::Mod(module) = item else {
+                continue;
+            };
+            let target = if module.attrs.iter().any(|a| requires_test(&a.meta)) {
+                Target::Tests
+            } else {
+                target
+            };
+            let name = qualified(prefix, &module.ident.to_string());
+            if let Some((_, items)) = &module.content {
+                collect(items, package, target, &name, found)?;
+            } else {
+                let path = module
+                    .attrs
+                    .iter()
+                    .find(|a| a.path().is_ident("path"))
+                    .map(|attribute| -> Result<PathBuf> {
+                        if let syn::Meta::NameValue(value) = &attribute.meta
+                            && let syn::Expr::Lit(value) = &value.value
+                            && let syn::Lit::Str(path) = &value.lit
+                        {
+                            return Ok(PathBuf::from(path.value()));
+                        }
+                        Err("a module path must be a string literal".into())
+                    })
+                    .transpose()?;
+                found.push(Inclusion {
+                    package: package.into(),
+                    target,
+                    module: name,
+                    explicit: path.is_some(),
+                    path: path.unwrap_or_default(),
+                });
+            }
+        }
+        Ok(())
+    }
+    let mut found = Vec::new();
+    collect(
+        &syn::parse_file(source)?.items,
+        package,
+        target,
+        "",
+        &mut found,
+    )?;
+    Ok(found)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn controls_require_a_named_property() {
+        assert!(matches!(
+            expectation("Queue_base", "INVARIANT Paid").unwrap(),
+            Expectation::Pass
+        ));
+        assert!(matches!(
+            expectation("Queue_wide", "INVARIANT Paid").unwrap(),
+            Expectation::Pass
+        ));
+        assert!(matches!(
+            expectation(
+                "Queue_without_charge",
+                "\\* expect violation: Paid\nINVARIANT Paid"
+            )
+            .unwrap(),
+            Expectation::Violation(_)
+        ));
+        assert!(matches!(
+            expectation(
+                "Queue_without_charge",
+                "\\* Must violate Paid: allocation before payment\nINVARIANT Paid"
+            )
+            .unwrap(),
+            Expectation::Violation(_)
+        ));
+        assert!(matches!(
+            expectation("Queue_without_wake", "INVARIANT TypeOK\nPROPERTY Progress").unwrap(),
+            Expectation::Violation(_)
+        ));
+        assert!(expectation("Queue_without_order", "INVARIANTS Paid Ordered").is_err());
+    }
+
+    #[test]
+    fn discovers_proofs_without_counting_comments_or_helpers() {
+        let source = r#"
+            // #[kani::proof] fn comment() {}
+            fn helper() {}
+            #[kani::proof]
+            #[kani::unwind(5)]
+            fn ownership() {}
+            mod nested {
+                counted_proof! { fn charge() {} }
+            }
+        "#;
+        let proofs = harnesses(source).unwrap();
+        assert!(proofs.iter().any(|name| name.ends_with("ownership")));
+        assert!(proofs.iter().any(|name| name.starts_with("nested::")));
+        assert!(
+            !proofs
+                .iter()
+                .any(|name| name.ends_with("helper") || name.ends_with("comment"))
+        );
+    }
+
+    #[test]
+    fn inclusions_keep_the_compiling_crate_and_target() {
+        let source = r#"
+            #[cfg(kani)]
+            #[path = "../../verification/bytes/kani/mod.rs"]
+            mod proofs;
+            #[cfg(test)]
+            mod tests {
+                #[path = "../../../verification/bytes/kani/packet.rs"]
+                mod packets;
+            }
+        "#;
+        let bindings = inclusions(source, "buffer", Target::Lib).unwrap();
+        assert!(bindings.iter().any(|b| b.target == Target::Lib
+            && b.package == "buffer"
+            && b.path.ends_with("mod.rs")
+            && b.module == "proofs"));
+        assert!(bindings.iter().any(|b| b.target == Target::Tests
+            && b.module.starts_with("tests::")
+            && b.path.ends_with("packet.rs")));
+    }
+}
