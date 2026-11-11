@@ -66,56 +66,113 @@ impl fmt::Debug for KeyLine {
     }
 }
 
-/// The TLS secrets a capture has, as [`KeyLine`]s. Each [`Dissector`] has
-/// one. Clones of a log share its lines, so every TLS session of a capture
-/// reads the same log, a session inside another session's decrypted stream
-/// included. A session reads it whenever it still needs keys: lines added
-/// after it began reach it at its next encrypted record, and a session
-/// whose log has not grown since it last looked does not look again.
-#[derive(Clone, Default)]
+/// The TLS secrets of a capture, indexed by client random. Clones share the
+/// same bounded store. Sessions can find late secrets on their next record
+/// and retire their lines when they end. The default limit is 4,096 lines.
+#[derive(Clone)]
 pub struct KeyLog {
     shared: Arc<Lines>,
 }
 
-/// The lines of a [`KeyLog`] and how many there are. Lines are only ever
-/// added, so the count says whether a reader has seen them all, without
-/// taking the lock.
-#[derive(Default)]
 struct Lines {
-    lines: Mutex<Vec<KeyLine>>,
-    count: AtomicUsize,
+    held: Mutex<KeyLines>,
+    revision: AtomicUsize,
+    limit: usize,
 }
 
-/// How much of a [`KeyLog`] a reader has seen: the lines it had when the
-/// reader last read it.
+#[derive(Default)]
+struct KeyLines {
+    sessions: BTreeMap<Vec<u8>, Vec<KeyLine>>,
+    count: usize,
+    refused: usize,
+}
+
+/// The last mutation a reader saw. Retirement also advances the revision,
+/// so removing and adding the same number of lines cannot hide new keys.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Seen(usize);
 
+impl Default for KeyLog {
+    fn default() -> Self {
+        Self::new(4096)
+    }
+}
+
 impl KeyLog {
-    /// Adds `lines` to the log.
-    pub fn extend(&self, lines: impl IntoIterator<Item = KeyLine>) {
-        let mut held = self.shared.lines.lock();
-        held.extend(lines);
-        self.shared.count.store(held.len(), Ordering::Release);
+    /// Creates a shared log holding at most `max_lines` lines. Excess lines
+    /// are refused at admission and counted by [`Self::refused`].
+    pub fn new(max_lines: usize) -> Self {
+        Self {
+            shared: Arc::new(Lines {
+                held: Mutex::new(KeyLines::default()),
+                revision: AtomicUsize::new(0),
+                limit: max_lines,
+            }),
+        }
     }
 
-    /// Calls `read` with every line when lines were added since `seen`,
-    /// and moves `seen` up to them. Returns `None`, calling nothing, when
-    /// the log has not grown.
-    fn read_new<T>(&self, seen: &mut Seen, read: impl FnOnce(&[KeyLine]) -> T) -> Option<T> {
-        if self.shared.count.load(Ordering::Acquire) == seen.0 {
+    /// Adds lines that fit within the log's limit.
+    pub fn extend(&self, lines: impl IntoIterator<Item = KeyLine>) {
+        let mut held = self.shared.held.lock();
+        for line in lines {
+            if held.count == self.shared.limit {
+                held.refused = held.refused.saturating_add(1);
+                continue;
+            }
+            held.sessions
+                .entry(line.client_random.clone())
+                .or_default()
+                .push(line);
+            held.count += 1;
+            self.shared.revision.fetch_add(1, Ordering::Release);
+        }
+    }
+
+    /// Removes a session's secrets and returns how many lines were retired.
+    /// The freed capacity is available to subsequent additions.
+    pub fn retire(&self, client_random: &[u8]) -> usize {
+        let mut held = self.shared.held.lock();
+        let removed = held
+            .sessions
+            .remove(client_random)
+            .map_or(0, |lines| lines.len());
+        if removed != 0 {
+            held.count -= removed;
+            self.shared.revision.fetch_add(1, Ordering::Release);
+        }
+        removed
+    }
+
+    /// The cumulative number of lines refused because the log was full.
+    pub fn refused(&self) -> usize {
+        self.shared.held.lock().refused
+    }
+
+    /// Reads only this client's lines when the shared log has changed.
+    fn read_new<T>(
+        &self,
+        client_random: &[u8],
+        seen: &mut Seen,
+        read: impl FnOnce(&[KeyLine]) -> T,
+    ) -> Option<T> {
+        if self.shared.revision.load(Ordering::Acquire) == seen.0 {
             return None;
         }
-        let lines = self.shared.lines.lock();
-        *seen = Seen(lines.len());
-        Some(read(&lines))
+        let held = self.shared.held.lock();
+        *seen = Seen(self.shared.revision.load(Ordering::Acquire));
+        Some(read(
+            held.sessions.get(client_random).map_or(&[], Vec::as_slice),
+        ))
     }
 }
 
 impl fmt::Debug for KeyLog {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let held = self.shared.held.lock();
         f.debug_struct("KeyLog")
-            .field("lines", &self.shared.count.load(Ordering::Acquire))
+            .field("lines", &held.count)
+            .field("limit", &self.shared.limit)
+            .field("refused", &held.refused)
             .finish()
     }
 }
@@ -1157,6 +1214,80 @@ fn push_hex(out: &mut String, b: &[u8]) {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_key_log_refuses_lines_at_its_bound() {
+        let log = KeyLog::default();
+        log.extend((0..4097).map(|_| KeyLine {
+            label: "CLIENT_TRAFFIC_SECRET_0".into(),
+            client_random: vec![1; 32],
+            secret: vec![2; 32],
+        }));
+        assert_eq!(
+            log.read_new(&[1; 32], &mut Seen::default(), |lines| lines.len()),
+            Some(4096)
+        );
+        assert_eq!(log.refused(), 1);
+        assert_eq!(log.retire(&[1; 32]), 4096);
+        assert_eq!(
+            log.read_new(&[1; 32], &mut Seen::default(), |lines| lines.len()),
+            Some(0)
+        );
+        log.extend([KeyLine {
+            label: "SERVER_TRAFFIC_SECRET_0".into(),
+            client_random: vec![2; 32],
+            secret: vec![3; 32],
+        }]);
+        assert_eq!(
+            log.read_new(&[2; 32], &mut Seen::default(), |lines| lines.len()),
+            Some(1)
+        );
+        assert_eq!(
+            log.read_new(&[1; 32], &mut Seen::default(), |lines| lines.len()),
+            Some(0)
+        );
+        assert_eq!(log.refused(), 1);
+    }
+
+    #[test]
+    fn an_ended_tls_session_retires_its_keys() {
+        for ending in [Some(Termination::Fin), Some(Termination::Reset), None] {
+            let log = KeyLog::default();
+            log.extend([KeyLine {
+                label: "CLIENT_TRAFFIC_SECRET_0".into(),
+                client_random: vec![7; 32],
+                secret: vec![1; 32],
+            }]);
+            let mut session = tls::TlsSession::new((40000, 443), Registry::default(), log.clone());
+            let mut hello = vec![22, 3, 3, 0, 47, 1, 0, 0, 43, 3, 3];
+            hello.extend_from_slice(&[7; 32]);
+            hello.extend_from_slice(&[0, 0, 2, 0x13, 1, 1, 0, 0, 0]);
+            session.data(false, &hello, Place::default(), &mut Decoded::default());
+            assert_eq!(
+                log.read_new(&[7; 32], &mut Seen::default(), |lines| lines.len()),
+                Some(1)
+            );
+            if let Some(ending) = ending {
+                session.end(false, ending, &mut Decoded::default());
+                assert_eq!(
+                    log.read_new(&[7; 32], &mut Seen::default(), |lines| lines.len()),
+                    Some(1)
+                );
+                session.end(true, ending, &mut Decoded::default());
+                assert_eq!(
+                    log.read_new(&[7; 32], &mut Seen::default(), |lines| lines.len())
+                        .unwrap_or(0),
+                    0
+                );
+            }
+            drop(session);
+            assert_eq!(
+                log.read_new(&[7; 32], &mut Seen::default(), |lines| lines.len())
+                    .unwrap_or(0),
+                0
+            );
+        }
+    }
+
     /// A reader reads the key log again only once it has grown, and then
     /// gets every line, the ones it saw before included.
     #[test]
@@ -1169,14 +1300,14 @@ mod tests {
         let log = KeyLog::default();
         let mut seen = Seen::default();
         let count = |lines: &[KeyLine]| lines.len();
-        assert_eq!(log.read_new(&mut seen, count), None);
+        assert_eq!(log.read_new(&[1; 32], &mut seen, count), None);
         log.extend([line("CLIENT_TRAFFIC_SECRET_0")]);
-        assert_eq!(log.read_new(&mut seen, count), Some(1));
-        assert_eq!(log.read_new(&mut seen, count), None);
+        assert_eq!(log.read_new(&[1; 32], &mut seen, count), Some(1));
+        assert_eq!(log.read_new(&[1; 32], &mut seen, count), None);
         log.clone().extend([line("SERVER_TRAFFIC_SECRET_0")]);
-        assert_eq!(log.read_new(&mut seen, count), Some(2));
-        assert_eq!(log.read_new(&mut seen, count), None);
-        assert_eq!(log.read_new(&mut Seen::default(), count), Some(2));
+        assert_eq!(log.read_new(&[1; 32], &mut seen, count), Some(2));
+        assert_eq!(log.read_new(&[1; 32], &mut seen, count), None);
+        assert_eq!(log.read_new(&[1; 32], &mut Seen::default(), count), Some(2));
     }
 
     #[test]
