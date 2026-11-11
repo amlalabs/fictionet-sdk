@@ -186,7 +186,7 @@ pub async fn run(
         }
         buf.extend(gate.take_owed());
         while buf.len() - pos < (64 << 10) {
-            let at_boundary = index >= lead && (index - lead) % body == 0;
+            let at_boundary = index >= lead && (index - lead).is_multiple_of(body);
             if at_boundary && lasso_bytes >= size {
                 break;
             }
@@ -207,7 +207,7 @@ pub async fn run(
                 }
             }
         }
-        let at_boundary = index >= lead && (index - lead) % body == 0;
+        let at_boundary = index >= lead && (index - lead).is_multiple_of(body);
         let done = at_boundary && lasso_bytes >= size;
         if pos == buf.len() {
             if done {

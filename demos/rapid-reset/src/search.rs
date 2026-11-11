@@ -142,10 +142,12 @@ impl Flags {
 }
 
 pub fn flags(runs: &[&Record]) -> Flags {
-    let mut f = Flags::default();
-    f.server_died = runs
-        .iter()
-        .any(|r| matches!(r.ending, Ending::ServerDied) || r.oom_killed);
+    let mut f = Flags {
+        server_died: runs
+            .iter()
+            .any(|r| matches!(r.ending, Ending::ServerDied) || r.oom_killed),
+        ..Flags::default()
+    };
     if let [.., a, b] = runs {
         let g = growth(a, b);
         if matches!(b.ending, Ending::Complete)

@@ -159,8 +159,7 @@ fn in_world(o: Options) -> Result<(), String> {
         })
         .await
         .map_err(|e| e.to_string())?;
-        let r = outcome.lock().unwrap().clone();
-        r
+        outcome.lock().unwrap().clone()
     });
     let _ = fs::remove_dir_all(&dir);
     result
