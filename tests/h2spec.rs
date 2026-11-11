@@ -191,7 +191,7 @@ fn serve(
                 .host("site", |host| {
                     host.at(SITE)
                         .tls_accept(443, Sni::Any, move |_| config.clone(), server)
-                        .tcp_stack(80, move |info| {
+                        .tcp_stack(80, fictionet::stdlib::layer::Discard, move |info| {
                             httpd::Responder::shared(handler.clone())
                                 .conn(info.clone())
                                 .http2()

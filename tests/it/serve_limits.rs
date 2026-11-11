@@ -1266,12 +1266,18 @@ fn peer_admission_is_shared_by_machines_and_dns() {
                 ..Default::default()
             })
             .host("one", |h| {
-                h.at(Ipv4Addr::new(104, 18, 0, 2))
-                    .tcp_stack(7, |_| Lined::new(Loud { size: 1 }))
+                h.at(Ipv4Addr::new(104, 18, 0, 2)).tcp_stack(
+                    7,
+                    fictionet::stdlib::layer::Discard,
+                    |_| Lined::new(Loud { size: 1 }),
+                )
             })
             .host("two", |h| {
-                h.at(Ipv4Addr::new(104, 18, 0, 3))
-                    .tcp_stack(7, |_| Lined::new(Loud { size: 1 }))
+                h.at(Ipv4Addr::new(104, 18, 0, 3)).tcp_stack(
+                    7,
+                    fictionet::stdlib::layer::Discard,
+                    |_| Lined::new(Loud { size: 1 }),
+                )
             })
             .start(&fcx, attachments)?;
         let m = fictionet_test_support::sandbox::machine(

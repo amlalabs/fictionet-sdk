@@ -1,7 +1,9 @@
 use super::addresses::{Allocator, Placed, Subnet, Subnet6, may_serve_v4, may_serve_v6};
 use super::dns::HOST_TTL;
 use super::{Hooks, LanSeg, Limits, link, normalize};
-use fictionet::stdlib::layer::{Budget, ByteStream, Datagrams, Layer, Top};
+use fictionet::stdlib::layer::{
+    Admit, Budget, ByteStream, CommandOf, Datagrams, Env, EventOf, Layer, Observe, Top,
+};
 use fictionet::stdlib::network::route::{Prefix, Router};
 use fictionet::stdlib::network::transport::Retirement;
 use fictionet::stdlib::network::{ConnError, Connection, icmp, tcp, udp};
@@ -283,9 +285,93 @@ impl PreparedShare {
 /// to each sandbox.
 pub const DEFAULT_MAX_CONNS: usize = 64;
 
+/// Sends typed application reports to their sink before transport erasure.
+struct Observing<L, O> {
+    layer: L,
+    observer: Arc<Mutex<O>>,
+}
+
+impl<L: Layer, O: Observe<L::Report>> Layer for Observing<L, O> {
+    type Lower = L::Lower;
+    type Upper = L::Upper;
+    type Report = std::convert::Infallible;
+    type Timer = L::Timer;
+    type Work = L::Work;
+    type Done = L::Done;
+    type Error = L::Error;
+
+    fn depth(&self) -> usize {
+        1 + self.layer.depth()
+    }
+    fn is_terminal(&self) -> bool {
+        self.layer.is_terminal()
+    }
+    fn waits_for_memory(&self) -> bool {
+        self.layer.waits_for_memory()
+    }
+
+    fn on_event(
+        &mut self,
+        env: &mut Env<'_, Self::Report>,
+        event: EventOf<Self::Lower>,
+    ) -> Result<Admit<EventOf<Self::Lower>>, Self::Error> {
+        env.observed(&mut *self.observer.lock(), |env| {
+            self.layer.on_event(env, event)
+        })
+    }
+    fn on_command(
+        &mut self,
+        env: &mut Env<'_, Self::Report>,
+        command: CommandOf<Self::Upper>,
+    ) -> Result<Admit<CommandOf<Self::Upper>>, Self::Error> {
+        env.observed(&mut *self.observer.lock(), |env| {
+            self.layer.on_command(env, command)
+        })
+    }
+    fn on_timer(
+        &mut self,
+        env: &mut Env<'_, Self::Report>,
+        timer: Self::Timer,
+    ) -> Result<bool, Self::Error> {
+        env.observed(&mut *self.observer.lock(), |env| {
+            self.layer.on_timer(env, timer)
+        })
+    }
+    fn on_done(
+        &mut self,
+        env: &mut Env<'_, Self::Report>,
+        done: Self::Done,
+    ) -> Result<(), Self::Error> {
+        env.observed(&mut *self.observer.lock(), |env| {
+            self.layer.on_done(env, done)
+        })
+    }
+    fn advance(&mut self, env: &mut Env<'_, Self::Report>) -> Result<bool, Self::Error> {
+        env.observed(&mut *self.observer.lock(), |env| self.layer.advance(env))
+    }
+    fn take_command(&mut self, env: &mut Env<'_, Self::Report>) -> Option<CommandOf<Self::Lower>> {
+        env.observed(&mut *self.observer.lock(), |env| {
+            self.layer.take_command(env)
+        })
+    }
+    fn take_event(&mut self) -> Option<EventOf<Self::Upper>> {
+        self.layer.take_event()
+    }
+    fn take_urgent(&mut self) -> Option<EventOf<Self::Upper>> {
+        self.layer.take_urgent()
+    }
+    fn take_work(&mut self) -> Option<Self::Work> {
+        self.layer.take_work()
+    }
+    fn deadline(&self) -> Option<(Instant, Self::Timer)> {
+        self.layer.deadline()
+    }
+}
+
 /// Serves a layer stack made fresh for each connection.
-struct StackAccept<M> {
+struct StackAccept<M, O> {
     make: M,
+    observer: Arc<Mutex<O>>,
     max_conns: usize,
     limits: StreamLimits,
     open: Shares,
@@ -334,14 +420,14 @@ impl Drop for Share {
     }
 }
 
-impl<L, M> Application for StackAccept<M>
+impl<L, M, O> Application for StackAccept<M, O>
 where
     L: Layer<Lower = ByteStream, Upper = Top> + Send + 'static,
     L::Work: Job<Done = L::Done>,
-    L::Report: std::fmt::Debug + Send,
     L::Done: Send,
     L::Error: Into<stack::BoxError> + Send + Sync,
     M: Fn(&ConnInfo) -> L + Send + Sync + 'static,
+    O: Observe<L::Report> + Send + 'static,
 {
     fn stack(&self, fcx: &Cx, opening: &Opening) -> PortStack {
         let Some(guard) = self.open.enter(&opening.info, self.max_conns) else {
@@ -349,7 +435,10 @@ where
         };
         opening.socket.hold_until_gone(Box::new(guard));
         PortStack::Stack(Boxed::new(stack::Session::new(
-            (self.make)(&opening.info),
+            Observing {
+                layer: (self.make)(&opening.info),
+                observer: self.observer.clone(),
+            },
             self.limits,
             fcx.now(),
         )))
@@ -365,12 +454,24 @@ where
             return Box::pin(async {});
         };
         arrival.socket.hold_until_gone(Box::new(guard));
-        let layer = (self.make)(&arrival.info);
+        let layer = Observing {
+            layer: (self.make)(&arrival.info),
+            observer: self.observer.clone(),
+        };
         let budget = arrival.budget.unwrap_or_else(Budget::unlimited);
         let (conn, info, socket, limits) =
             (arrival.conn, arrival.info, arrival.socket, self.limits);
         Box::pin(async move {
-            let ended = stack::stream(&fcx, conn, &info, layer, budget, limits, |_| {});
+            let ended =
+                stack::stream(
+                    &fcx,
+                    conn,
+                    &info,
+                    layer,
+                    budget,
+                    limits,
+                    |report| match report {},
+                );
             if let Ok(StreamEnd::Reset) = ended.await {
                 socket.reset();
             }
@@ -408,22 +509,29 @@ pub trait DatagramServer: Any + Send + Sync {
 }
 
 /// Serves a UDP port with one layer stack made by `make`.
-struct StackDatagrams<M> {
+struct StackDatagrams<M, O> {
     make: M,
+    observer: Arc<Mutex<O>>,
     budget: Budget,
 }
 
-impl<L, M> DatagramServer for StackDatagrams<M>
+impl<L, M, O> DatagramServer for StackDatagrams<M, O>
 where
     L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top> + Send + 'static,
     L::Work: Job<Done = L::Done>,
-    L::Report: core::fmt::Debug + Send,
     L::Done: Send,
     L::Error: core::error::Error + Send + Sync + 'static,
     M: Fn(&ConnInfo) -> L + Send + Sync + 'static,
+    O: Observe<L::Report> + Send + 'static,
 {
     fn stack(&self, _: &Cx, info: &ConnInfo) -> (Boxed<Datagrams<SocketAddr>>, Budget) {
-        (Boxed::new((self.make)(info)), self.budget.clone())
+        (
+            Boxed::new(Observing {
+                layer: (self.make)(info),
+                observer: self.observer.clone(),
+            }),
+            self.budget.clone(),
+        )
     }
 }
 
@@ -652,40 +760,50 @@ impl Host {
     /// at most 4096 live children, the bound of
     /// [`fictionet::stdlib::layer::Children`]. Closing transport sockets
     /// continue to count against admission after their application leaves.
-    pub fn tcp_stack<L, M>(self, port: u16, make: M) -> Host
+    /// Reports reach `observer` in their original type before boxing. Use
+    /// [`fictionet::stdlib::layer::Discard`] to skip making reports.
+    pub fn tcp_stack<L, M, O>(self, port: u16, observer: O, make: M) -> Host
     where
         L: Layer<Lower = ByteStream, Upper = Top> + Send + 'static,
         L::Work: Job<Done = L::Done>,
-        L::Report: std::fmt::Debug + Send,
         L::Done: Send,
         L::Error: Into<stack::BoxError> + Send + Sync,
         M: Fn(&ConnInfo) -> L + Send + Sync + 'static,
+        O: Observe<L::Report> + Send + 'static,
     {
-        self.tcp_stack_with(port, StreamLimits::default(), DEFAULT_MAX_CONNS, make)
+        self.tcp_stack_with(
+            port,
+            StreamLimits::default(),
+            DEFAULT_MAX_CONNS,
+            observer,
+            make,
+        )
     }
 
     /// The same with these limits and at most `max_conns` connections at
     /// once from each sandbox, subject to the machine's application-router
     /// bound documented on [`Host::tcp_stack`].
-    pub fn tcp_stack_with<L, M>(
+    pub fn tcp_stack_with<L, M, O>(
         self,
         port: u16,
         limits: StreamLimits,
         max_conns: usize,
+        observer: O,
         make: M,
     ) -> Host
     where
         L: Layer<Lower = ByteStream, Upper = Top> + Send + 'static,
         L::Work: Job<Done = L::Done>,
-        L::Report: std::fmt::Debug + Send,
         L::Done: Send,
         L::Error: Into<stack::BoxError> + Send + Sync,
         M: Fn(&ConnInfo) -> L + Send + Sync + 'static,
+        O: Observe<L::Report> + Send + 'static,
     {
         self.port_server(
             port,
             Port::new(StackAccept {
                 make,
+                observer: Arc::new(Mutex::new(observer)),
                 max_conns,
                 limits,
                 open: Shares::default(),
@@ -700,23 +818,25 @@ impl Host {
     /// the name and protocol TLS settled. Several TLS servers on one port
     /// route by SNI; a name with no entry is rejected with
     /// `unrecognized_name`.
-    pub fn tls_stack<L, M>(
+    pub fn tls_stack<L, M, O>(
         self,
         port: u16,
         sni: impl Into<Sni>,
         certificate_for: impl Fn(&Cx) -> Arc<CertifiedKey> + Send + Sync + 'static,
+        observer: O,
         make: M,
     ) -> Host
     where
         L: Layer<Lower = ByteStream, Upper = Top> + Send + 'static,
         L::Work: Job<Done = L::Done>,
-        L::Report: std::fmt::Debug + Send,
         L::Done: Send,
         L::Error: Into<stack::BoxError> + Send + Sync,
         M: Fn(&ConnInfo) -> L + Send + Sync + 'static,
+        O: Observe<L::Report> + Send + 'static,
     {
         let accept = StackAccept {
             make,
+            observer: Arc::new(Mutex::new(observer)),
             max_conns: DEFAULT_MAX_CONNS,
             limits: StreamLimits::default(),
             open: Shares::default(),
@@ -734,16 +854,25 @@ impl Host {
     /// `budget` across every sender and every instance of this host.
     /// A machine's native UDP application router holds at most 4096 socket
     /// children, the bound of [`fictionet::stdlib::layer::Children`].
-    pub fn udp_stack<L, M>(self, port: u16, budget: Budget, make: M) -> Host
+    /// Reports reach `observer` before boxing; [`fictionet::stdlib::layer::Discard`]
+    /// explicitly disables them.
+    pub fn udp_stack<L, M, O>(self, port: u16, budget: Budget, observer: O, make: M) -> Host
     where
         L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top> + Send + 'static,
         L::Work: Job<Done = L::Done>,
-        L::Report: core::fmt::Debug + Send,
         L::Done: Send,
         L::Error: core::error::Error + Send + Sync + 'static,
         M: Fn(&ConnInfo) -> L + Send + Sync + 'static,
+        O: Observe<L::Report> + Send + 'static,
     {
-        self.udp_server(port, StackDatagrams { make, budget })
+        self.udp_server(
+            port,
+            StackDatagrams {
+                make,
+                observer: Arc::new(Mutex::new(observer)),
+                budget,
+            },
+        )
     }
 
     /// Serves UDP `port` with `server`. Hosts at one address that serve the
@@ -2339,6 +2468,398 @@ mod tests {
     use super::*;
     use std::sync::atomic::AtomicUsize;
 
+    struct ApplicationReport {
+        number: usize,
+        delivered: bool,
+        lost: Arc<AtomicUsize>,
+    }
+
+    impl Drop for ApplicationReport {
+        fn drop(&mut self) {
+            if !self.delivered {
+                self.lost.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            }
+        }
+    }
+
+    #[derive(Clone, Default)]
+    struct ReportState {
+        interested: Arc<std::sync::atomic::AtomicBool>,
+        built: Arc<AtomicUsize>,
+        lost: Arc<AtomicUsize>,
+        delivered: Arc<Mutex<Vec<usize>>>,
+    }
+
+    impl Observe<ApplicationReport> for ReportState {
+        fn observe(&mut self, mut event: ApplicationReport) {
+            event.delivered = true;
+            self.delivered.lock().push(event.number);
+        }
+    }
+
+    impl ReportState {
+        fn assert_delivered(&self) {
+            use std::sync::atomic::Ordering;
+            assert!(
+                self.interested.load(Ordering::Relaxed),
+                "host stack disabled the application's reports"
+            );
+            assert_eq!(self.built.load(Ordering::Relaxed), 1);
+            assert_eq!(*self.delivered.lock(), [1]);
+            assert_eq!(
+                self.lost.load(Ordering::Relaxed),
+                0,
+                "connection adapter dropped the application's report without observing it"
+            );
+        }
+
+        fn assert_discarded(&self) {
+            use std::sync::atomic::Ordering;
+            assert!(!self.interested.load(Ordering::Relaxed));
+            assert_eq!(self.built.load(Ordering::Relaxed), 0);
+            assert_eq!(self.lost.load(Ordering::Relaxed), 0);
+            assert!(self.delivered.lock().is_empty());
+        }
+    }
+
+    struct Reporting<P: fictionet::stdlib::layer::Port> {
+        reports: ReportState,
+        done: bool,
+        end: Option<CommandOf<P>>,
+        port: std::marker::PhantomData<fn() -> P>,
+    }
+
+    impl<P: fictionet::stdlib::layer::Port> Reporting<P> {
+        fn new(reports: ReportState, end: CommandOf<P>) -> Self {
+            Self {
+                reports,
+                done: false,
+                end: Some(end),
+                port: std::marker::PhantomData,
+            }
+        }
+    }
+
+    impl<P: fictionet::stdlib::layer::Port> Layer for Reporting<P> {
+        type Lower = P;
+        type Upper = Top;
+        type Report = ApplicationReport;
+        type Timer = ();
+        type Work = std::convert::Infallible;
+        type Done = std::convert::Infallible;
+        type Error = std::convert::Infallible;
+
+        fn is_terminal(&self) -> bool {
+            self.done
+        }
+        fn on_event(
+            &mut self,
+            env: &mut Env<'_, Self::Report>,
+            _: EventOf<P>,
+        ) -> Result<Admit<EventOf<P>>, Self::Error> {
+            use std::sync::atomic::Ordering;
+            self.reports
+                .interested
+                .store(env.observing(), Ordering::Relaxed);
+            if env.observing() {
+                let number = self.reports.built.fetch_add(1, Ordering::Relaxed) + 1;
+                env.report(ApplicationReport {
+                    number,
+                    delivered: false,
+                    lost: self.reports.lost.clone(),
+                });
+            }
+            self.done = true;
+            Ok(Admit::Taken)
+        }
+        fn on_command(
+            &mut self,
+            _: &mut Env<'_, Self::Report>,
+            command: std::convert::Infallible,
+        ) -> Result<Admit<std::convert::Infallible>, Self::Error> {
+            match command {}
+        }
+        fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<CommandOf<P>> {
+            if self.done { self.end.take() } else { None }
+        }
+        fn take_event(&mut self) -> Option<std::convert::Infallible> {
+            None
+        }
+    }
+
+    fn reporting_host(tls: bool, reports: &ReportState) -> Host {
+        let made = reports.clone();
+        let make = move |_: &ConnInfo| {
+            Reporting::<ByteStream>::new(made.clone(), fictionet::stdlib::layer::StreamCommand::End)
+        };
+        let mut sink = reports.clone();
+        let observe = move |report| sink.observe(report);
+        if tls {
+            Host::new("reports").tls_stack(
+                7,
+                "reports.test",
+                |_| panic!("the application is already negotiated"),
+                observe,
+                make,
+            )
+        } else {
+            Host::new("reports").tcp_stack(7, observe, make)
+        }
+    }
+
+    fn report_opening() -> Opening {
+        Opening {
+            info: ConnInfo::default(),
+            socket: Arc::new(Custom::default()),
+            budget: None,
+            limits: Limits::default(),
+        }
+    }
+
+    fn report_port(host: &Host) -> &Port {
+        match &host.ports[0].1 {
+            PortSpec::Tcp(port) | PortSpec::Tls { accept: port, .. } => port,
+            PortSpec::Udp(_) => panic!("stream port"),
+        }
+    }
+
+    #[test]
+    fn host_stack_preserves_application_report_interest() {
+        fictionet::block_on(fictionet::lab(
+            fictionet::Seed::from_u64(17),
+            |cx| async move {
+                for tls in [false, true] {
+                    let reports = ReportState::default();
+                    let host = reporting_host(tls, &reports);
+                    let PortStack::Stack(layer) =
+                        report_port(&host).application.stack(&cx, &report_opening())
+                    else {
+                        panic!("application stack")
+                    };
+                    let mut driver = fictionet::stdlib::layer::Driver::new(
+                        layer,
+                        Arc::new(cx.clone()),
+                        Budget::unlimited(),
+                        cx.now(),
+                    );
+                    driver.keep_observations(0);
+                    let _ = driver
+                        .deliver(fictionet::stdlib::layer::StreamEvent::Ended)
+                        .map_err(fictionet::Error::boxed)?;
+                    reports.assert_delivered();
+                }
+                Ok(())
+            },
+        ))
+        .unwrap();
+    }
+
+    struct EndedConnection;
+
+    impl Connection for EndedConnection {
+        fn poll_read(
+            &mut self,
+            _: &Cx,
+            _: &mut std::task::Context<'_>,
+            _: &mut [u8],
+        ) -> std::task::Poll<Result<usize, ConnError>> {
+            std::task::Poll::Ready(Ok(0))
+        }
+        fn poll_write(
+            &mut self,
+            _: &Cx,
+            _: &mut std::task::Context<'_>,
+            data: &[u8],
+        ) -> std::task::Poll<Result<usize, ConnError>> {
+            std::task::Poll::Ready(Ok(data.len()))
+        }
+        fn poll_shutdown(
+            &mut self,
+            _: &Cx,
+            _: &mut std::task::Context<'_>,
+        ) -> std::task::Poll<Result<(), ConnError>> {
+            std::task::Poll::Ready(Ok(()))
+        }
+    }
+
+    #[test]
+    fn host_connection_preserves_application_reports() {
+        fictionet::block_on(fictionet::lab(
+            fictionet::Seed::from_u64(17),
+            |cx| async move {
+                for tls in [false, true] {
+                    let reports = ReportState::default();
+                    let host = reporting_host(tls, &reports);
+                    report_port(&host)
+                        .application
+                        .serve_connection(
+                            cx.clone(),
+                            report_opening().arrive(Box::new(EndedConnection)),
+                        )
+                        .await;
+                    reports.assert_delivered();
+                }
+                Ok(())
+            },
+        ))
+        .unwrap();
+    }
+
+    #[test]
+    fn host_datagram_stack_delivers_typed_reports() {
+        fictionet::block_on(fictionet::lab(
+            fictionet::Seed::from_u64(17),
+            |cx| async move {
+                let reports = ReportState::default();
+                let made = reports.clone();
+                let host = Host::new("reports").udp_stack(
+                    7,
+                    Budget::unlimited(),
+                    reports.clone(),
+                    move |_| {
+                        Reporting::<Datagrams<SocketAddr>>::new(
+                            made.clone(),
+                            fictionet::stdlib::layer::DatagramCommand::End,
+                        )
+                    },
+                );
+                let PortSpec::Udp(server) = &host.ports[0].1 else {
+                    panic!("datagram port")
+                };
+                let (layer, budget) = server.stack(&cx, &ConnInfo::default());
+                let mut driver = fictionet::stdlib::layer::Driver::new(
+                    layer,
+                    Arc::new(cx.clone()),
+                    budget,
+                    cx.now(),
+                );
+                driver.keep_observations(0);
+                let _ = driver
+                    .deliver(fictionet::stdlib::layer::DatagramEvent::Ended)
+                    .map_err(fictionet::Error::boxed)?;
+                reports.assert_delivered();
+                Ok(())
+            },
+        ))
+        .unwrap();
+    }
+
+    #[test]
+    fn host_discard_sink_does_not_build_reports() {
+        fictionet::block_on(fictionet::lab(
+            fictionet::Seed::from_u64(17),
+            |cx| async move {
+                let reports = ReportState::default();
+                let made = reports.clone();
+                let host = Host::new("reports").tcp_stack(
+                    7,
+                    fictionet::stdlib::layer::Discard,
+                    move |_| {
+                        Reporting::<ByteStream>::new(
+                            made.clone(),
+                            fictionet::stdlib::layer::StreamCommand::End,
+                        )
+                    },
+                );
+                let port = report_port(&host);
+                let PortStack::Stack(layer) = port.application.stack(&cx, &report_opening()) else {
+                    panic!("application stack")
+                };
+                let mut driver = fictionet::stdlib::layer::Driver::new(
+                    layer,
+                    Arc::new(cx.clone()),
+                    Budget::unlimited(),
+                    cx.now(),
+                );
+                let _ = driver
+                    .deliver(fictionet::stdlib::layer::StreamEvent::Ended)
+                    .map_err(fictionet::Error::boxed)?;
+                port.application
+                    .serve_connection(
+                        cx.clone(),
+                        report_opening().arrive(Box::new(EndedConnection)),
+                    )
+                    .await;
+                reports.assert_discarded();
+
+                let made = reports.clone();
+                let host = Host::new("reports").udp_stack(
+                    7,
+                    Budget::unlimited(),
+                    fictionet::stdlib::layer::Discard,
+                    move |_| {
+                        Reporting::<Datagrams<SocketAddr>>::new(
+                            made.clone(),
+                            fictionet::stdlib::layer::DatagramCommand::End,
+                        )
+                    },
+                );
+                let PortSpec::Udp(server) = &host.ports[0].1 else {
+                    panic!("datagram port")
+                };
+                let (layer, budget) = server.stack(&cx, &ConnInfo::default());
+                let mut driver = fictionet::stdlib::layer::Driver::new(
+                    layer,
+                    Arc::new(cx.clone()),
+                    budget,
+                    cx.now(),
+                );
+                let _ = driver
+                    .deliver(fictionet::stdlib::layer::DatagramEvent::Ended)
+                    .map_err(fictionet::Error::boxed)?;
+                reports.assert_discarded();
+                Ok(())
+            },
+        ))
+        .unwrap();
+    }
+
+    #[test]
+    fn observed_applications_keep_their_scoped_depth_and_waker() {
+        use fictionet::stdlib::layer::probe::{Call, Probe, Task};
+        use fictionet::stdlib::layer::{Chunk, Discard, Driver, MAX_DEPTH, StreamEvent};
+        fictionet::block_on(fictionet::lab(
+            fictionet::Seed::from_u64(19),
+            |cx| async move {
+                let (layer, notes) = Probe::<ByteStream, Top>::new();
+                let layer = Observing {
+                    layer,
+                    observer: Arc::new(Mutex::new(Discard)),
+                };
+                let mut driver =
+                    Driver::new(layer, Arc::new(cx.clone()), Budget::unlimited(), cx.now());
+                let (task, waker) = Task::new();
+                driver.set_waker(&waker);
+                let _ = driver
+                    .deliver(StreamEvent::Data(Chunk::unpaid(b"hello".to_vec())))
+                    .unwrap();
+                driver.run().unwrap();
+                assert!(driver.take_command().is_none());
+                driver.take_work().expect("the probe's work");
+                let std::task::Poll::Ready(()) = ().poll(
+                    Some(&cx),
+                    &mut std::task::Context::from_waker(std::task::Waker::noop()),
+                ) else {
+                    panic!("the probe's work is done at once");
+                };
+                driver.complete(()).unwrap();
+                notes.assert_lent(
+                    &[
+                        Call::Event,
+                        Call::Timer,
+                        Call::Advance,
+                        Call::TakeCommand,
+                        Call::Done,
+                    ],
+                    MAX_DEPTH - 1,
+                    &task,
+                );
+                Ok(())
+            },
+        ))
+        .unwrap();
+    }
+
     /// The TLS stack inside the observer runs one level below it, with the
     /// stack's own waker, in every call that reaches it.
     #[test]
@@ -2454,6 +2975,7 @@ mod tests {
                 let builds = Arc::new(AtomicUsize::new(0));
                 let made = builds.clone();
                 let accept = Arc::new(Port::new(StackAccept {
+                    observer: Arc::new(Mutex::new(fictionet::stdlib::layer::Discard)),
                     make: move |_: &ConnInfo| {
                         made.fetch_add(1, Ordering::Relaxed);
                         stack::Tunnel::new(|_, _| async {})
@@ -2494,6 +3016,7 @@ mod tests {
             fictionet::Seed::from_u64(74),
             |cx| async move {
                 let accept = Arc::new(Port::new(StackAccept {
+                    observer: Arc::new(Mutex::new(fictionet::stdlib::layer::Discard)),
                     make: |_: &ConnInfo| stack::Tunnel::new(|_, _| async {}),
                     max_conns: 2,
                     limits: StreamLimits::default(),

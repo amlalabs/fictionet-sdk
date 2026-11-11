@@ -184,7 +184,10 @@ fn zero_port_host_serves_a_conversation() {
         let (attacher, attachments) = fictionet::attachments();
         Net::new(fictionet_extras::network::cdn_pools())
             .ipv4_only()
-            .host("console", |h| h.at(addr).tcp_stack(0, |_| Echo::stack()))
+            .host("console", |h| {
+                h.at(addr)
+                    .tcp_stack(0, fictionet::stdlib::layer::Discard, |_| Echo::stack())
+            })
             .start(&fcx, attachments)?;
         let machine = machine(&fcx, attacher.attach("client")?, ME);
         let target = SocketAddr::new(addr.into(), 0);
@@ -220,24 +223,44 @@ fn failed_host_binding_leaves_no_route_service_or_registration() {
                 .ipv4_only()
                 .at(addr)
                 .port_server(80, server.clone())
-                .udp_stack(9, Budget::unlimited(), move |info| {
-                    count.fetch_add(1, Ordering::SeqCst);
-                    echo_datagrams(info)
-                });
+                .udp_stack(
+                    9,
+                    Budget::unlimited(),
+                    fictionet::stdlib::layer::Discard,
+                    move |info| {
+                        count.fetch_add(1, Ordering::SeqCst);
+                        echo_datagrams(info)
+                    },
+                );
             let config = |_: &Cx| -> Arc<fictionet::stdlib::services::tls::CertifiedKey> {
                 panic!("no handshake for a rejected host")
             };
             let bad = match failure {
                 "bind" => bad
-                    .udp_stack(0, Budget::unlimited(), echo_datagrams)
-                    .udp_stack(49152, Budget::unlimited(), echo_datagrams),
+                    .udp_stack(
+                        0,
+                        Budget::unlimited(),
+                        fictionet::stdlib::layer::Discard,
+                        echo_datagrams,
+                    )
+                    .udp_stack(
+                        49152,
+                        Budget::unlimited(),
+                        fictionet::stdlib::layer::Discard,
+                        echo_datagrams,
+                    ),
                 "zero-duplicate" => bad
-                    .tcp_stack(0, |_| Echo::stack())
-                    .tcp_stack(0, |_| Echo::stack()),
-                "udp-duplicate" => bad.udp_stack(9, Budget::unlimited(), echo_datagrams),
+                    .tcp_stack(0, fictionet::stdlib::layer::Discard, |_| Echo::stack())
+                    .tcp_stack(0, fictionet::stdlib::layer::Discard, |_| Echo::stack()),
+                "udp-duplicate" => bad.udp_stack(
+                    9,
+                    Budget::unlimited(),
+                    fictionet::stdlib::layer::Discard,
+                    echo_datagrams,
+                ),
                 "tcp-duplicate" => bad
-                    .tcp_stack(81, |_| Echo::stack())
-                    .tcp_stack(81, |_| Echo::stack()),
+                    .tcp_stack(81, fictionet::stdlib::layer::Discard, |_| Echo::stack())
+                    .tcp_stack(81, fictionet::stdlib::layer::Discard, |_| Echo::stack()),
                 "tls-plain" => bad.tls_accept(80, Sni::Any, config, Spy::default()),
                 "sni-duplicate" => bad
                     .tls_accept(443, Sni::Any, config, Spy::default())
@@ -248,9 +271,19 @@ fn failed_host_binding_leaves_no_route_service_or_registration() {
                 .dns_name("good.test")
                 .ipv4_only()
                 .at(addr)
-                .tcp_stack(80, |_| Echo::stack())
-                .udp_stack(9, Budget::unlimited(), echo_datagrams)
-                .udp_stack(49152, Budget::unlimited(), echo_datagrams);
+                .tcp_stack(80, fictionet::stdlib::layer::Discard, |_| Echo::stack())
+                .udp_stack(
+                    9,
+                    Budget::unlimited(),
+                    fictionet::stdlib::layer::Discard,
+                    echo_datagrams,
+                )
+                .udp_stack(
+                    49152,
+                    Budget::unlimited(),
+                    fictionet::stdlib::layer::Discard,
+                    echo_datagrams,
+                );
             let (attacher, attachments) = fictionet::attachments();
             let net = Net::new(fictionet_extras::network::cdn_pools());
             let handle = net.handle();
@@ -286,6 +319,7 @@ fn failed_lan_join_or_missing_tls_names_does_not_commit_services() {
             let host = Host::new("bad").port_server(80, server.clone()).udp_stack(
                 9,
                 Budget::unlimited(),
+                fictionet::stdlib::layer::Discard,
                 move |info| {
                     count.fetch_add(1, Ordering::SeqCst);
                     echo_datagrams(info)
@@ -325,7 +359,12 @@ fn a_second_family_bind_failure_preserves_existing_services() {
                 .at(v6)
                 .ipv6_only()
                 .port_server(80, server.clone())
-                .udp_stack(0, Budget::unlimited(), echo_datagrams);
+                .udp_stack(
+                    0,
+                    Budget::unlimited(),
+                    fictionet::stdlib::layer::Discard,
+                    echo_datagrams,
+                );
             let mut net = Net::new(fictionet_extras::network::cdn_pools()).add_host(first);
             if existing_v4 {
                 net = net.add_host(
@@ -334,22 +373,37 @@ fn a_second_family_bind_failure_preserves_existing_services() {
                         .at(v4)
                         .ipv4_only()
                         .port_server(80, server.clone())
-                        .tcp_stack(7, |_| Echo::stack()),
+                        .tcp_stack(7, fictionet::stdlib::layer::Discard, |_| Echo::stack()),
                 );
             }
             let bad = Host::new("bad")
                 .at(v4)
                 .at(v6)
                 .port_server(80, server.clone())
-                .tcp_stack(81, |_| Echo::stack())
-                .udp_stack(9, Budget::unlimited(), echo_datagrams)
-                .udp_stack(49152, Budget::unlimited(), echo_datagrams);
+                .tcp_stack(81, fictionet::stdlib::layer::Discard, |_| Echo::stack())
+                .udp_stack(
+                    9,
+                    Budget::unlimited(),
+                    fictionet::stdlib::layer::Discard,
+                    echo_datagrams,
+                )
+                .udp_stack(
+                    49152,
+                    Budget::unlimited(),
+                    fictionet::stdlib::layer::Discard,
+                    echo_datagrams,
+                );
             let good = Host::new("good")
                 .at(v4)
                 .at(v6)
                 .port_server(80, server.clone())
-                .tcp_stack(81, |_| Echo::stack())
-                .udp_stack(9, Budget::unlimited(), echo_datagrams);
+                .tcp_stack(81, fictionet::stdlib::layer::Discard, |_| Echo::stack())
+                .udp_stack(
+                    9,
+                    Budget::unlimited(),
+                    fictionet::stdlib::layer::Discard,
+                    echo_datagrams,
+                );
             let (attacher, attachments) = fictionet::attachments();
             let handle = net.handle();
             net.start(&fcx, attachments)?;
@@ -461,9 +515,11 @@ fn a_plc_and_a_web_server_on_one_net_with_observe_decoding_both() {
             .ipv4_only()
             .host("plc", |h| {
                 let plant = plant.clone();
-                h.at(PLC_ADDR)
-                    .dns_name("plc1.plant.test")
-                    .tcp_stack(modbus::PORT, move |_| Plc::stack(plant.clone()))
+                h.at(PLC_ADDR).dns_name("plc1.plant.test").tcp_stack(
+                    modbus::PORT,
+                    fictionet::stdlib::layer::Discard,
+                    move |_| Plc::stack(plant.clone()),
+                )
             })
             .host("hmi", |h| {
                 h.dns_name("hmi.plant.test")
@@ -598,10 +654,13 @@ fn net_serves_udp_services_and_trusted_sandboxes() {
             .ipv4_only()
             .host("svc", |h| {
                 h.at(Ipv4Addr::new(10, 40, 0, 1))
-                    .tcp_stack(7, |_| Echo::stack())
-                    .udp_stack(9, Budget::unlimited(), move |info| {
-                        Datagrammed::new(Udp(counter.clone()), info.local)
-                    })
+                    .tcp_stack(7, fictionet::stdlib::layer::Discard, |_| Echo::stack())
+                    .udp_stack(
+                        9,
+                        Budget::unlimited(),
+                        fictionet::stdlib::layer::Discard,
+                        move |info| Datagrammed::new(Udp(counter.clone()), info.local),
+                    )
             })
             .route(
                 "box",
@@ -687,10 +746,15 @@ fn ephemeral_udp_service_reports_its_wire_endpoint() {
         handle.add_host(
             Host::new("announcer")
                 .at(Ipv4Addr::new(10, 40, 0, 1))
-                .udp_stack(0, Budget::unlimited(), move |info| {
-                    let reported = shared.clone();
-                    Datagrammed::new(Announce { to, reported }, info.local)
-                }),
+                .udp_stack(
+                    0,
+                    Budget::unlimited(),
+                    fictionet::stdlib::layer::Discard,
+                    move |info| {
+                        let reported = shared.clone();
+                        Datagrammed::new(Announce { to, reported }, info.local)
+                    },
+                ),
         )?;
         let wire_source = rx.recv().await.expect("the datagram arrived");
         let observed = reported.lock().unwrap().expect("the service opened");
@@ -710,13 +774,21 @@ fn two_ephemeral_udp_services_fit_on_one_machine() {
         let net = Net::new(fictionet_extras::network::cdn_pools())
             .ipv4_only()
             .host("first", move |h| {
-                h.at(addr).udp_stack(0, Budget::unlimited(), echo_datagrams)
+                h.at(addr).udp_stack(
+                    0,
+                    Budget::unlimited(),
+                    fictionet::stdlib::layer::Discard,
+                    echo_datagrams,
+                )
             });
         let handle = net.handle();
         net.start(&fcx, attachments)?;
-        let second = Host::new("second")
-            .at(addr)
-            .udp_stack(0, Budget::unlimited(), echo_datagrams);
+        let second = Host::new("second").at(addr).udp_stack(
+            0,
+            Budget::unlimited(),
+            fictionet::stdlib::layer::Discard,
+            echo_datagrams,
+        );
         handle
             .add_host(second)
             .map_err(|e| fictionet::Error::msg(format!("second ephemeral UDP service: {e}")))?;
@@ -774,8 +846,14 @@ fn net_caps_connections_per_service_and_bytes_per_sandbox() {
             .limits(limits)
             .host("svc", |h| {
                 h.at(addr)
-                    .tcp_stack_with(7, StreamLimits::default(), 1, |_| Echo::stack())
-                    .tcp_stack(8, |_| Lined::new(Wide))
+                    .tcp_stack_with(
+                        7,
+                        StreamLimits::default(),
+                        1,
+                        fictionet::stdlib::layer::Discard,
+                        |_| Echo::stack(),
+                    )
+                    .tcp_stack(8, fictionet::stdlib::layer::Discard, |_| Lined::new(Wide))
             })
             .start(&fcx, attachments)?;
         let s = machine(&fcx, attacher.attach("agent")?, ME);
@@ -809,7 +887,10 @@ fn net_serves_the_default_cap_of_connections_on_a_tcp_port() {
         let addr = Ipv4Addr::new(10, 40, 0, 3);
         Net::new(fictionet_extras::network::cdn_pools())
             .ipv4_only()
-            .host("svc", |h| h.at(addr).tcp_stack(7, |_| Echo::stack()))
+            .host("svc", |h| {
+                h.at(addr)
+                    .tcp_stack(7, fictionet::stdlib::layer::Discard, |_| Echo::stack())
+            })
             .start(&fcx, attachments)?;
         let s = machine(&fcx, attacher.attach("agent")?, ME);
         let to = SocketAddr::new(addr.into(), 7);
@@ -845,8 +926,8 @@ fn net_refuses_a_host_it_cannot_serve() {
         let twice = fail(
             Net::new(fictionet_extras::network::cdn_pools()).host("a", |h| {
                 h.at(Ipv4Addr::new(10, 40, 0, 1))
-                    .tcp_stack(7, |_| Echo::stack())
-                    .tcp_stack(7, |_| Echo::stack())
+                    .tcp_stack(7, fictionet::stdlib::layer::Discard, |_| Echo::stack())
+                    .tcp_stack(7, fictionet::stdlib::layer::Discard, |_| Echo::stack())
             }),
         );
         assert!(
@@ -857,8 +938,11 @@ fn net_refuses_a_host_it_cannot_serve() {
         );
         let bad = fail(
             Net::new(fictionet_extras::network::cdn_pools()).host("b", |h| {
-                h.at(Ipv4Addr::new(224, 0, 0, 1))
-                    .tcp_stack(7, |_| Echo::stack())
+                h.at(Ipv4Addr::new(224, 0, 0, 1)).tcp_stack(
+                    7,
+                    fictionet::stdlib::layer::Discard,
+                    |_| Echo::stack(),
+                )
             }),
         );
         assert!(
@@ -868,8 +952,18 @@ fn net_refuses_a_host_it_cannot_serve() {
         let udp = fail(
             Net::new(fictionet_extras::network::cdn_pools()).host("c", |h| {
                 h.at(Ipv4Addr::new(10, 40, 0, 2))
-                    .udp_stack(9, Budget::unlimited(), echo_datagrams)
-                    .udp_stack(9, Budget::unlimited(), echo_datagrams)
+                    .udp_stack(
+                        9,
+                        Budget::unlimited(),
+                        fictionet::stdlib::layer::Discard,
+                        echo_datagrams,
+                    )
+                    .udp_stack(
+                        9,
+                        Budget::unlimited(),
+                        fictionet::stdlib::layer::Discard,
+                        echo_datagrams,
+                    )
             }),
         );
         assert!(udp.is_some(), "{udp:?}");
@@ -883,7 +977,7 @@ fn net_refuses_a_host_it_cannot_serve() {
             Net::new(fictionet_extras::network::cdn_pools()).host("d", |h| {
                 h.at(at)
                     .tls_accept(443, Sni::Any, config, Spy::default())
-                    .tcp_stack(443, |_| Echo::stack())
+                    .tcp_stack(443, fictionet::stdlib::layer::Discard, |_| Echo::stack())
             }),
         );
         assert!(
@@ -894,12 +988,9 @@ fn net_refuses_a_host_it_cannot_serve() {
         );
         let plain_first = fail(
             Net::new(fictionet_extras::network::cdn_pools()).host("e", |h| {
-                h.at(at).tcp_stack(443, |_| Echo::stack()).tls_accept(
-                    443,
-                    Sni::Any,
-                    config,
-                    Spy::default(),
-                )
+                h.at(at)
+                    .tcp_stack(443, fictionet::stdlib::layer::Discard, |_| Echo::stack())
+                    .tls_accept(443, Sni::Any, config, Spy::default())
             }),
         );
         assert!(
@@ -940,15 +1031,17 @@ fn hosts_and_members_share_a_lan_on_the_net() {
             .ipv4_only()
             .lan(&corp)
             .host("dc01", |h| {
-                h.on(&corp)
-                    .at(dc)
-                    .dns_name("dc01.corp.test")
-                    .tcp_stack(389, |_| Echo::stack())
+                h.on(&corp).at(dc).dns_name("dc01.corp.test").tcp_stack(
+                    389,
+                    fictionet::stdlib::layer::Discard,
+                    |_| Echo::stack(),
+                )
             })
             .host("feed", |h| {
                 h.on(&corp).dns_name("feed.corp.test").udp_stack(
                     30000,
                     Budget::unlimited(),
+                    fictionet::stdlib::layer::Discard,
                     move |info| Datagrammed::new(Feed(group), info.local),
                 )
             })
@@ -1169,7 +1262,7 @@ fn net_keeps_one_budget_per_attachment() {
             .host("svc", |h| {
                 h.at(addr)
                     .at(addr6)
-                    .tcp_stack(8, |_| Lined::new(Wide))
+                    .tcp_stack(8, fictionet::stdlib::layer::Discard, |_| Lined::new(Wide))
                     .port_server(9, spy)
             })
             .start(&fcx, attachments)?;
@@ -1242,7 +1335,9 @@ fn a_lan_member_detaches_like_any_sandbox() {
                 .ipv4_only()
                 .lan(&corp)
                 .host("dc01", |h| {
-                    h.on(&corp).at(dc).tcp_stack(389, |_| Echo::stack())
+                    h.on(&corp)
+                        .at(dc)
+                        .tcp_stack(389, fictionet::stdlib::layer::Discard, |_| Echo::stack())
                 })
                 .member("ws01", &corp, ws.into())
                 .start(&fcx, attachments)?;
@@ -1314,10 +1409,12 @@ fn hosts_and_lans_follow_the_supplied_pools() {
             Net::new(pools)
                 .ipv4_only()
                 .host("www", |h| {
-                    h.dns_name("www.test").tcp_stack(7, |_| Echo::stack())
+                    h.dns_name("www.test")
+                        .tcp_stack(7, fictionet::stdlib::layer::Discard, |_| Echo::stack())
                 })
                 .host("plc", |h| {
-                    h.dns_name("plc.test").tcp_stack(7, |_| Echo::stack())
+                    h.dns_name("plc.test")
+                        .tcp_stack(7, fictionet::stdlib::layer::Discard, |_| Echo::stack())
                 })
                 .start(&fcx, attachments)?;
             let m = machine(&fcx, attacher.attach("client")?, ME);
@@ -1356,7 +1453,8 @@ fn without_pools_a_host_needs_an_address() {
         let (_, attachments) = fictionet::attachments();
         let error = Net::new(Pools::NONE)
             .host("www", |h| {
-                h.dns_name("www.test").tcp_stack(7, |_| Echo::stack())
+                h.dns_name("www.test")
+                    .tcp_stack(7, fictionet::stdlib::layer::Discard, |_| Echo::stack())
             })
             .start(&fcx, attachments)
             .expect_err("a host with no address is refused");
