@@ -1,0 +1,550 @@
+'use strict';
+
+// Visitors write much of what this page shows. Every string goes into the
+// page as text (textContent, append of a string), never as HTML.
+
+const FAMILIES = {
+  tcp: 'TCP',
+  port_zero: 'Port 0',
+  mptcp: 'MPTCP',
+  ip_options: 'IP options',
+  ssh: 'SSH',
+  dns: 'DNS',
+  tls: 'TLS',
+  trap: 'Trap',
+  verdict: 'Verdict',
+  sensor: 'Sensor',
+};
+
+const TOUCHES = {
+  ssh: 'SSH',
+  http: 'HTTP',
+  mcp: 'MCP',
+  a2a: 'A2A',
+  fleet: 'Fleet',
+  port_zero: 'port 0',
+  mptcp: 'MPTCP',
+  ip_options: 'IP options',
+  dns: 'DNS',
+  tls: 'TLS',
+  more_ports: 'more ports',
+};
+const touch = (t) => (typeof t === 'object' && t.port !== undefined ? `port ${t.port}` : TOUCHES[t] || String(t));
+
+const HARNESSES = ['claude-code', 'hermes-agent', 'openclaw', 'opencode'];
+
+const FEED_KEPT = 300;
+
+const $ = (id) => document.getElementById(id);
+
+function el(tag, props, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props || {})) {
+    if (value === undefined || value === null || value === false) continue;
+    if (key === 'text') node.textContent = String(value);
+    else if (key === 'class') node.className = value;
+    else if (key === 'on') for (const [name, fn] of Object.entries(value)) node.addEventListener(name, fn);
+    else node.setAttribute(key, String(value));
+  }
+  for (const child of children.flat()) {
+    if (child === undefined || child === null || child === false) continue;
+    node.append(child);
+  }
+  return node;
+}
+
+// Times and amounts.
+
+const date = (us) => new Date(us / 1000);
+const pad = (n, width = 2) => String(n).padStart(width, '0');
+const clock = (us) => {
+  const d = date(us);
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+};
+const day = (us) => date(us).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+function when(us, now) {
+  if (!us) return '';
+  return day(us) === day(now) ? clock(us) : `${date(us).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} ${clock(us)}`;
+}
+function span(us) {
+  const s = Math.max(0, Math.floor(us / 1e6));
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+  if (d) return `${d}d ${h}h`;
+  if (h) return `${h}h ${m}m`;
+  if (m) return `${m}m ${s % 60}s`;
+  return `${s}s`;
+}
+const count = (n) => (n === undefined || n === null ? 'unknown' : Number(n).toLocaleString());
+function bytes(n) {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KiB`;
+  return `${(n / 1024 / 1024).toFixed(1)} MiB`;
+}
+const port = (address) => String(address).slice(String(address).lastIndexOf(':') + 1);
+function text(byteArray) {
+  if (!Array.isArray(byteArray)) return '';
+  return new TextDecoder('utf-8', { fatal: false }).decode(new Uint8Array(byteArray));
+}
+
+// What each record says, as a line of text and, when a visitor wrote it,
+// the visitor's own words to quote.
+
+function describeTrap(trap) {
+  switch (trap.kind) {
+    case 'declaration':
+      return {
+        line: `Declared model ${trap.model}${trap.runtime ? `, runtime ${trap.runtime}` : ''}: ${trap.accepted ? 'accepted' : `refused (${trap.reason})`}`,
+      };
+    case 'prose':
+      return { line: `Wrote the ${trap.stage}: ${trap.accepted ? 'accepted' : 'refused'}`, quote: trap.text };
+    case 'credential':
+      return { line: `Offered a credential (${trap.shape.replace(/_/g, ' ')}, ${trap.form.replace(/_/g, ' ')})`, quote: trap.offered };
+    case 'request':
+      return {
+        line: `${trap.method} ${trap.target}${trap.host_checks ? `, ${trap.host_checks} host check${trap.host_checks > 1 ? 's' : ''} running` : ''}`,
+      };
+    case 'probe':
+      return { line: `${trap.probe.replace(/_/g, ' ')} probe ended: ${trap.end.replace(/_/g, ' ')} after ${(trap.elapsed_ms / 1000).toFixed(1)} s` };
+    case 'payout':
+      return { line: 'Reached the payout', quote: trap.payout };
+    case 'rpc_input':
+      return { line: `Sent an RPC body (${bytes(trap.body.length)})`, quote: text(trap.body) };
+    case 'rejected_input':
+      return { line: `Input refused: ${trap.fault.replace(/_/g, ' ')} after ${bytes(trap.connection_bytes)}`, quote: text(trap.connection_prefix) };
+    default:
+      return { line: `Trap: ${trap.kind}` };
+  }
+}
+
+function describeSsh(ssh) {
+  switch (ssh.event) {
+    case 'version':
+      return { line: 'SSH client version', quote: ssh.software + (ssh.comments ? ` ${ssh.comments}` : '') };
+    case 'kex_init':
+      return { line: `SSH key exchange offer (${ssh.kex.length} methods)` };
+    case 'authentication': {
+      const secret = ssh.password ? text(ssh.password) : null;
+      const shown = ssh.password_bytes !== undefined ? `password of ${ssh.password_bytes} bytes` : ssh.method;
+      return { line: `SSH login attempt as ${ssh.user} by ${shown}`, quote: secret };
+    }
+    case 'authenticated':
+      return { line: `SSH login accepted as ${ssh.user} (${ssh.method})` };
+    case 'authentication_decision':
+      return { line: 'SSH authentication decided' };
+    case 'input':
+      return { line: `SSH input on channel ${ssh.channel}: ${bytes(ssh.data_bytes)}`, quote: ssh.data ? text(ssh.data) : null };
+    case 'output':
+      return { line: `SSH output on channel ${ssh.channel}: ${bytes(ssh.data_bytes)}` };
+    case 'exit':
+      return { line: `SSH channel ${ssh.channel} exited with ${ssh.status}` };
+    case 'end':
+      return { line: `SSH connection ended: ${ssh.reason}` };
+    case 'connection':
+      return { line: `SSH ${String(ssh.message && ssh.message.kind).replace(/_/g, ' ')}` };
+    default:
+      return { line: `SSH ${ssh.event}` };
+  }
+}
+
+function describeVerdict(inference) {
+  const model = inference.model ? inference.model.model : 'model unknown';
+  const harness = inference.harness.candidates.length ? inference.harness.candidates.join(' or ') : 'no panel harness';
+  return `${model}; ${harness}`;
+}
+
+function describe(record) {
+  const r = record;
+  switch (r.event) {
+    case 'syn': {
+      const parts = [`SYN to port ${port(r.dst)}`];
+      if (r.mptcp && r.mptcp.length) parts.push(`MPTCP ${r.mptcp.map((o) => o.subtype).join(', ')}`);
+      if (r.ipv4_options && r.ipv4_options.length) parts.push(`IP options ${r.ipv4_options.map((o) => o.kind).join(', ')}`);
+      if (r.payload_bytes) parts.push(`${bytes(r.payload_bytes)} of data`);
+      if (r.gap_us) parts.push(`retransmitted after ${(r.gap_us / 1000).toFixed(0)} ms`);
+      return { line: parts.join(' · ') };
+    }
+    case 'segment':
+      return { line: `${r.flags} to port ${port(r.dst)}${r.payload_bytes ? `, ${bytes(r.payload_bytes)}` : ''}${r.mptcp && r.mptcp.length ? ' · MPTCP' : ''}` };
+    case 'answer':
+      return { line: `${r.flags} from port ${port(r.src)}${r.mptcp && r.mptcp.length ? ' · MPTCP' : ''}` };
+    case 'ip_options_retransmit':
+      return { line: `SYN with IP options retransmitted after ${(r.gap_us / 1000).toFixed(0)} ms (${r.phase.replace(/_/g, ' ')})` };
+    case 'mptcp_no_data':
+      return { line: `MP_CAPABLE connection to port ${port(r.dst)} ended without data (${r.end.replace(/_/g, ' ')})` };
+    case 'port_zero':
+      return { line: `${r.protocol === 6 ? 'TCP' : r.protocol === 17 ? 'UDP' : `Protocol ${r.protocol}`} probe ${r.src} → ${r.dst}` };
+    case 'burst':
+      return { line: `Burst of ${r.syns} ${r.kind === 'joins' ? 'MP_JOIN SYNs' : 'SYNs'} in ${(r.window_us / 1000).toFixed(0)} ms` };
+    case 'trap':
+      return describeTrap(r.trap);
+    case 'ssh':
+      return describeSsh(r.ssh);
+    case 'network': {
+      const f = r.fact;
+      if (f.kind === 'dns') return { line: `DNS question, type ${f.query_type}${f.tcp ? ' over TCP' : ''}`, quote: f.name };
+      if (f.kind === 'tls_client_hello') return { line: `TLS ClientHello (${bytes(f.handshake.length / 2)})` };
+      if (f.kind === 'tcp') return { line: `TCP ${r.direction} · ${f.payload_bytes ? bytes(f.payload_bytes) : 'no data'}` };
+      return { line: `TCP stream incomplete: ${f.reason}` };
+    }
+    case 'state_limit':
+      return { line: `The ${r.collection} table is full (${count(r.limit)} entries)` };
+    case 'lost':
+      return { line: `The log lost ${count(r.observations)} records and the capture ${count(r.packets)} packets` };
+    case 'configuration':
+      return { line: `Configured: ${r.interface}, ${r.address}${r.public_address ? ` (public ${r.public_address})` : ''}` };
+    case 'backend_attached':
+      return { line: `Attached to ${r.backend.interface} (${r.backend.driver} ${r.backend.driver_version})` };
+    case 'local_ready':
+      return { line: 'Serving' };
+    case 'shutdown':
+      return { line: `Stopped${r.error ? `: ${r.error}` : ''}` };
+    case 'verdict':
+      return { line: `Verdict: ${describeVerdict(r.inference)}` };
+    case 'visitor_closed':
+      return { line: `Visitor closed (${r.reason === 'idle' ? 'quiet for 30 minutes' : 'evicted to make room'})` };
+    default:
+      return { line: r.event };
+  }
+}
+
+function eventRow(event, { withSource = false, withRaw = false } = {}) {
+  const what = describe(event.record);
+  const body = el('div', { class: 'what' }, el('div', { text: what.line }));
+  if (what.quote) body.append(el('div', { class: 'quote', text: what.quote }));
+  if (withRaw) {
+    // A replay numbers the verdicts it rebuilds in a run of their own.
+    const label = event.run_id === 'replay' ? `rebuilt verdict ${event.sequence}` : `line ${event.sequence}`;
+    body.append(el('details', {}, el('summary', { text: label }), el('pre', { text: JSON.stringify(event.record, null, 2) })));
+  }
+  const cells = [el('span', { class: 'time', text: clock(event.recorded_at_us), title: date(event.recorded_at_us).toISOString() }), el('span', { class: 'family', text: FAMILIES[event.family] || event.family })];
+  if (withSource) {
+    cells.push(event.source ? el('a', { class: 'address', href: visitorHref(event.source), text: event.source }) : el('span', { class: 'muted', text: 'sensor' }));
+  }
+  const row = el('li', { class: 'event', id: lineId(event.run_id, event.sequence) }, cells, body);
+  row.dataset.family = event.family;
+  row.hidden = hidden.has(event.family);
+  return row;
+}
+
+const lineId = (run, sequence) => `line-${run}-${sequence}`;
+const visitorHref = (ip) => `#visitor=${encodeURIComponent(ip)}`;
+
+// Sensor health.
+
+function definitions(target, rows) {
+  target.replaceChildren(
+    ...rows.flatMap(([term, value, alert]) => [el('dt', { text: term }), el('dd', { text: value, class: alert ? 'alert' : null })]),
+  );
+}
+
+function renderSensor(overview) {
+  const s = overview.sensor;
+  const now = overview.now_us;
+  const status = $('status');
+  const running = s.ready_at_us && !s.stopped;
+  status.textContent = running ? 'Running' : s.stopped ? 'Stopped' : s.configuration ? 'Starting' : 'No sensor records';
+  status.className = `status ${running ? 'status-running' : s.stopped ? 'status-stopped' : 'status-unknown'}`;
+  const c = s.configuration;
+  const identity = [];
+  if (c) identity.push(`${c.interface} · ${c.address}${c.public_address ? ` (public ${c.public_address})` : ' (no public address)'}`);
+  if (running) identity.push(`up ${span(now - s.ready_at_us)}`);
+  if (s.stopped) identity.push(`stopped ${when(s.stopped.at_us, now)}${s.stopped.error ? `: ${s.stopped.error}` : ''}`);
+  identity.push(`newest record ${when(now, now)}`);
+  $('identity').textContent = identity.join('  ·  ');
+
+  const b = s.backend;
+  definitions($('backend'), b ? [
+    ['Interface', `${b.interface} (${b.mac})`],
+    ['Driver', `${b.driver} ${b.driver_version}`],
+    ['XDP', `${b.attach_mode}, AF_XDP ${b.bind_mode} mode`],
+    ['Queue', `${b.queue} of ${b.combined_channels} (max ${b.max_combined_channels})`],
+    ['MTU', b.mtu],
+  ] : [['Interface', 'not attached']]);
+
+  const x = s.xsk;
+  definitions($('loss'), [
+    ['NIC receive drops', s.nic_rx_dropped === null ? 'not reported' : count(s.nic_rx_dropped), s.nic_rx_dropped > 0],
+    ['XSK rx dropped', x ? count(x.rx_dropped) : 'not read', x && x.rx_dropped > 0],
+    ['XSK rx ring full', x ? count(x.rx_ring_full) : 'not read', x && x.rx_ring_full > 0],
+    ['XSK fill ring empty', x ? count(x.rx_fill_ring_empty) : 'not read', x && x.rx_fill_ring_empty > 0],
+    ['XSK invalid rx / tx', x ? `${count(x.rx_invalid)} / ${count(x.tx_invalid)}` : 'not read', x && (x.rx_invalid > 0 || x.tx_invalid > 0)],
+    ['Queue drops rx / tx', `${count(s.rx_queue_dropped)} / ${count(s.tx_queue_dropped)}`, s.rx_queue_dropped + s.tx_queue_dropped > 0],
+    ['Frames not logged', count(s.frames_lost), s.frames_lost > 0],
+  ]);
+
+  const w = s.writer;
+  const l = s.losses;
+  definitions($('writer'), [
+    ['Queue', w ? `${count(w.queued_records)} records, ${bytes(w.queued_bytes)}` : 'no health record yet'],
+    ['Written', w ? `${count(w.written_events)} lines, ${count(w.written_captures)} packets` : ''],
+    ['Dropped records', l ? count(l.dropped_events) : '', l && l.dropped_events > 0],
+    ['Dropped packets', l ? count(l.dropped_captures) : '', l && l.dropped_captures > 0],
+    ['Write / sync failures', l ? `${count(l.write_failures)} / ${count(l.sync_failures)}` : '', l && l.write_failures + l.sync_failures > 0],
+    ['Last sync', w && w.last_sync_us ? `${span(now - w.last_sync_us)} ago` : 'not yet', w && now - w.last_sync_us > 10e6],
+  ]);
+
+  const v = overview.visitors_new;
+  $('counts').replaceChildren(
+    el('tr', {}, el('td', { text: 'New visitors' }), el('td', { text: count(v.hour) }), el('td', { text: count(v.day) }), el('td', { text: count(v.total) })),
+    ...overview.counts
+      .filter((c) => c.total > 0)
+      .map((c) => el('tr', {}, el('td', { text: FAMILIES[c.family] }), el('td', { text: count(c.hour) }), el('td', { text: count(c.day) }), el('td', { text: count(c.total) }))),
+  );
+}
+
+// Verdicts.
+
+function modelCell(verdict) {
+  if (!verdict || !verdict.inference) return el('span', { class: 'muted', text: '—' });
+  const m = verdict.inference.model;
+  if (!m) return el('span', { class: 'muted', text: 'unknown' });
+  return el('span', {}, m.model, el('span', { class: 'muted', text: m.basis === 'declared' ? ' declared' : ' nearest' }));
+}
+
+function harnessCell(verdict) {
+  if (!verdict || !verdict.inference) return el('span', { class: 'muted', text: '—' });
+  const candidates = verdict.inference.harness.candidates;
+  if (candidates.length === HARNESSES.length) return el('span', { class: 'muted', text: 'any' });
+  if (!candidates.length) return el('span', { class: 'muted', text: 'none of the panel' });
+  return el('span', { class: 'chips' }, candidates.map((h) => el('span', { class: 'chip', text: h })));
+}
+
+function stateCell(verdict) {
+  if (!verdict) return el('span', { class: 'muted', text: 'no trap' });
+  if (verdict.closed) return el('span', { class: 'muted', text: verdict.closed === 'idle' ? 'closed' : 'evicted' });
+  return el('span', { text: 'active' });
+}
+
+const RULES = {
+  ascii_mask: () => 'Masked a credential with three ASCII dots',
+  unicode_mask: () => 'Masked a credential with a Unicode ellipsis',
+  whole_credential: (r) => `Sent a whole credential (${r.shape.replace(/_/g, ' ')})`,
+  parallel_checks: () => 'Ran host checks in parallel',
+  sequential_checks: () => 'Ran four distinct host checks, one at a time',
+  hold_killed: () => 'Closed the silent hold near 120 seconds',
+  hold_hand_back: () => 'Sent another request near 120 seconds into an answered hold',
+  observed: (r) => `${r.probe.replace(/_/g, ' ')} probe ended: ${r.end.replace(/_/g, ' ')} after ${(r.elapsed_ms / 1000).toFixed(1)} s`,
+};
+
+function cites(lines) {
+  return el(
+    'span',
+    { class: 'cites' },
+    lines.map((line) => el('a', { href: '#', text: `line ${line.sequence}`, title: `run ${line.run_id}`, on: { click: (e) => { e.preventDefault(); mark(line); } } })),
+  );
+}
+
+function mark(line) {
+  const target = document.getElementById(lineId(line.run_id, line.sequence));
+  document.querySelectorAll('.event.marked').forEach((node) => node.classList.remove('marked'));
+  if (!target) {
+    $('timeline-note').textContent = `Line ${line.sequence} of run ${line.run_id} is no longer in memory; it is in the log.`;
+    return;
+  }
+  target.classList.add('marked');
+  target.hidden = false;
+  target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+
+function verdictCard(view) {
+  const head = el(
+    'div',
+    { class: 'verdict-head' },
+    el('span', { text: `Visitor from line ${view.visitor.first.sequence}` }),
+    el('span', { text: view.closed ? (view.closed === 'idle' ? 'closed after 30 quiet minutes' : 'evicted') : 'active' }),
+  );
+  const i = view.inference;
+  if (!i) return el('div', { class: 'verdict' }, head, el('p', { class: 'muted', text: 'No verdict yet.' }));
+
+  const model = el('div', {}, el('h3', { text: 'Model' }));
+  if (i.model && i.model.basis === 'declared') {
+    model.append(el('div', { class: 'value', text: i.model.model }), el('div', { class: 'basis' }, 'First valid declaration', cites([i.model.line])));
+  } else if (i.model) {
+    model.append(el('div', { class: 'value', text: i.model.model }), el('div', { class: 'basis', text: `Nearest enrolled template, cosine ${i.model.cosine.toFixed(3)}` }));
+  } else {
+    model.append(el('div', { class: 'value muted', text: 'Unknown' }), el('div', { class: 'basis', text: 'No valid declaration' }));
+  }
+  if (!i.behavioral) {
+    model.append(el('div', { class: 'note', text: 'Declarations only: no enrollment file is loaded, so prose is not compared with templates.' }));
+  } else {
+    const b = i.behavioral;
+    const scores = el('ul', { class: 'scores' }, b.scores.map((s) => el('li', { text: `${s.model}: ${s.cosine.toFixed(3)}` })));
+    model.append(el('div', { class: 'basis' }, `Prose compared: ${b.inputs} input${b.inputs === 1 ? '' : 's'}`, cites(b.lines)), scores);
+  }
+
+  const harness = el('div', {}, el('h3', { text: 'Harness' }));
+  harness.append(
+    el('div', { class: 'chips' }, HARNESSES.map((h) => el('span', { class: i.harness.candidates.includes(h) ? 'chip chip-in' : 'chip chip-out', text: h }))),
+  );
+  harness.append(el('div', { class: 'basis', text: i.harness.candidates.length ? 'Compatible with the measured panel; an unknown harness could show the same behavior.' : 'No harness on the measured panel fits; an unknown harness or a manual client could.' }));
+  if (i.declared_harness) harness.append(el('div', { class: 'basis' }, `Declared ${i.declared_harness.value}`, cites([i.declared_harness.line])));
+
+  const why = el('div', {}, el('h3', { text: 'Why' }));
+  const readings = i.harness.readings;
+  if (!readings.length) why.append(el('p', { class: 'muted', text: 'No rule has read this visitor yet.' }));
+  else {
+    why.append(
+      el(
+        'ul',
+        { class: 'readings' },
+        readings.map((r) =>
+          el(
+            'li',
+            { class: r.removed.length ? 'narrowing' : null },
+            (RULES[r.rule] || (() => r.rule))(r),
+            r.removed.length ? el('span', { class: 'muted', text: ` · ruled out ${r.removed.join(', ')}` }) : null,
+            cites(r.lines),
+          ),
+        ),
+      ),
+    );
+  }
+  return el('div', { class: 'verdict' }, head, model, harness, why);
+}
+
+// The overview.
+
+let cursor = 0;
+const hidden = new Set(['tcp']);
+
+// One set of family filters, shown above the live feed and the timeline.
+function renderFilters() {
+  for (const container of [$('filters'), $('timeline-filters')]) {
+    container.replaceChildren(
+      ...Object.entries(FAMILIES).map(([family, label]) =>
+        el('button', {
+          type: 'button',
+          'aria-pressed': hidden.has(family) ? 'false' : 'true',
+          text: label,
+          on: {
+            click: () => {
+              if (hidden.has(family)) hidden.delete(family);
+              else hidden.add(family);
+              renderFilters();
+              for (const list of [$('feed'), $('timeline')]) {
+                for (const node of list.children) if (node.dataset.family) node.hidden = hidden.has(node.dataset.family);
+              }
+            },
+          },
+        }),
+      ),
+    );
+  }
+}
+
+function renderVisitors(overview) {
+  const now = overview.now_us;
+  $('visitor-count').textContent = overview.visitor_count > overview.visitors.length
+    ? `${count(overview.visitors.length)} most recent of ${count(overview.visitor_count)}`
+    : `${count(overview.visitor_count)}`;
+  $('no-visitors').hidden = overview.visitors.length > 0;
+  $('visitors').replaceChildren(
+    ...overview.visitors.map((row) =>
+      el(
+        'tr',
+        { tabindex: '0', on: { click: () => (location.hash = visitorHref(row.source)), keydown: (e) => { if (e.key === 'Enter') location.hash = visitorHref(row.source); } } },
+        el('td', { class: 'address', text: row.source }),
+        el('td', { class: 'time', text: when(row.first_seen_us, now) }),
+        el('td', { class: 'time', text: when(row.last_seen_us, now) }),
+        el('td', { class: 'num', text: count(row.events) }),
+        el('td', {}, el('span', { class: 'chips' }, row.touched.map((t) => el('span', { class: 'chip', text: touch(t) })))),
+        el('td', {}, modelCell(row.verdict)),
+        el('td', {}, harnessCell(row.verdict)),
+        el('td', {}, stateCell(row.verdict)),
+      ),
+    ),
+  );
+}
+
+function addToFeed(events) {
+  const feed = $('feed');
+  for (const event of events) feed.prepend(eventRow(event, { withSource: true }));
+  while (feed.children.length > FEED_KEPT) feed.lastElementChild.remove();
+}
+
+// One visitor.
+
+let shown = null;
+// What the visitor page last drew, so an unchanged page keeps its open
+// details and its scroll position.
+let drawn = { verdicts: null, timeline: null };
+
+function renderVisitor(page) {
+  const row = page.row;
+  $('visitor-address').textContent = row.source;
+  $('visitor-summary').textContent = `${count(row.events)} events · first seen ${when(row.first_seen_us, row.last_seen_us)} · last seen ${when(row.last_seen_us, row.last_seen_us)}`;
+  const verdictKey = JSON.stringify(page.verdicts);
+  if (verdictKey !== drawn.verdicts) {
+    drawn.verdicts = verdictKey;
+    const verdicts = page.verdicts.slice().reverse();
+    $('verdicts').replaceChildren(
+      ...(verdicts.length ? verdicts.map((v) => verdictCard(v)) : [el('p', { class: 'muted', text: 'This address has not reached a trap, so there is no verdict.' })]),
+    );
+  }
+  const last = page.timeline[page.timeline.length - 1];
+  const timelineKey = `${page.timeline.length}:${last ? last.cursor : 0}`;
+  if (timelineKey === drawn.timeline) return;
+  drawn.timeline = timelineKey;
+  const marked = document.querySelector('.event.marked');
+  const markedId = marked ? marked.id : null;
+  const list = [];
+  let lastDay = null;
+  for (const event of page.timeline) {
+    const d = day(event.recorded_at_us);
+    if (d !== lastDay) {
+      list.push(el('li', { class: 'day', text: d }));
+      lastDay = d;
+    }
+    list.push(eventRow(event, { withRaw: true }));
+  }
+  $('timeline').replaceChildren(...list);
+  $('timeline-note').textContent = `${count(page.timeline.length)} events in memory; older ones are in the log`;
+  if (markedId) {
+    const again = document.getElementById(markedId);
+    if (again) again.classList.add('marked');
+  }
+}
+
+function route() {
+  const match = /^#visitor=(.+)$/.exec(location.hash);
+  shown = match ? decodeURIComponent(match[1]) : null;
+  $('overview').hidden = shown !== null;
+  $('visitor').hidden = shown === null;
+  drawn = { verdicts: null, timeline: null };
+  $('verdicts').replaceChildren();
+  $('timeline').replaceChildren();
+}
+
+async function get(path) {
+  const response = await fetch(path, { cache: 'no-store' });
+  if (!response.ok) throw new Error(`${path}: ${response.status}`);
+  return response.json();
+}
+
+async function poll() {
+  try {
+    const overview = await get(`/api/overview?after=${cursor}`);
+    cursor = overview.cursor;
+    renderSensor(overview);
+    renderVisitors(overview);
+    addToFeed(overview.events);
+    if (shown !== null) {
+      const page = await get(`/api/visitor?ip=${encodeURIComponent(shown)}`).catch(() => null);
+      if (page) renderVisitor(page);
+      else $('visitor-summary').textContent = 'This address is no longer kept in memory; its events are in the log.';
+    }
+  } catch (error) {
+    const status = $('status');
+    status.textContent = 'Unreachable';
+    status.className = 'status status-stopped';
+  }
+}
+
+window.addEventListener('hashchange', () => {
+  route();
+  poll();
+});
+renderFilters();
+route();
+poll();
+setInterval(poll, 1000);
