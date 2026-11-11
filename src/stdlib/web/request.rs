@@ -1,6 +1,8 @@
 use fictionet::stdlib::protocols::fields::{self, Fields, record_size};
 
-use fictionet::stdlib::protocols::http1::{Error, FieldRef, Target, TargetForm, Version};
+use fictionet::stdlib::protocols::http1::{
+    Authority, Error, FieldRef, Target, TargetForm, Version, valid_authority,
+};
 use fictionet::{Budget, Chunk};
 
 /// A handler's request, retaining its head and body storage.
@@ -126,6 +128,7 @@ impl Head {
     /// it into: `fields` holds the pseudo-fields first, and the connection
     /// checked their HTTP pseudo-field and field rules. `None` for a method,
     /// scheme, authority or path that is not visible ASCII.
+    /// An invalid visible authority is retained with no host for routing.
     pub(crate) fn multiplexed(fields: Fields, version: Version) -> Option<Self> {
         let pseudo = fields
             .iter()
@@ -151,7 +154,16 @@ impl Head {
         } else {
             path
         };
-        let target_form = Target::new(form, target, 0);
+        let require_port = matches!(form, TargetForm::Authority);
+        let authority = match fields.get(b":authority") {
+            Some(value) if valid_authority(value, require_port) => {
+                Authority::Pseudo(0..value.len())
+            }
+            Some(_) => Authority::Invalid,
+            None if require_port => Authority::Invalid,
+            None => Authority::Host,
+        };
+        let target_form = Target::new(form, target, 0, authority);
         Some(Self {
             fields,
             pseudo,
@@ -202,22 +214,17 @@ impl Head {
     /// allocation occurs. An absolute target's authority takes precedence
     /// over HTTP/2's `:authority`, and that over Host.
     pub fn host(&self) -> Option<&[u8]> {
-        let authority = match &self.target_form.form {
-            TargetForm::Absolute { authority } => &self.target().as_bytes()[authority.clone()],
-            TargetForm::Authority => self
-                .pseudo(b":authority")
-                .unwrap_or_else(|| self.target())
-                .as_bytes(),
-            _ => match self.pseudo(b":authority") {
-                Some(authority) => authority.as_bytes(),
-                None => {
-                    let host = self.field(b"host")?;
-                    if !super::super::protocols::http1::valid_authority(host, false) {
-                        return None;
-                    }
-                    host
+        let authority = match &self.target_form.authority {
+            Authority::Target(span) => &self.target().as_bytes()[span.clone()],
+            Authority::Pseudo(span) => &self.pseudo(b":authority")?.as_bytes()[span.clone()],
+            Authority::Host => {
+                let host = self.field(b"host")?;
+                if !valid_authority(host, false) {
+                    return None;
                 }
-            },
+                host
+            }
+            Authority::Invalid => return None,
         };
         let end = if authority.starts_with(b"[") {
             authority.iter().position(|b| *b == b']')? + 1
@@ -238,7 +245,7 @@ impl Head {
     pub fn path_and_query(&self) -> &str {
         let target = self.target();
         let start = self.target_form.path.start;
-        if start == target.len() && matches!(self.target_form.form, TargetForm::Absolute { .. }) {
+        if start == target.len() && matches!(self.target_form.form, TargetForm::Absolute) {
             "/"
         } else {
             &target[start..]
@@ -481,6 +488,42 @@ mod tests {
             assert_eq!(head.host(), Some(b"site.test".as_slice()));
             assert_eq!(head.path(), "/socket");
             assert_eq!(head.query(), Some("next=https://example.com/a"));
+        }
+    }
+
+    #[test]
+    fn multiplexed_authorities_are_validated_before_routing() {
+        for version in [Version::Http2, Version::Http3] {
+            for (method, path) in [
+                ("GET", Some("/")),
+                ("OPTIONS", Some("*")),
+                ("CONNECT", None),
+            ] {
+                for (authority, host) in [
+                    ("user@site.test", None),
+                    ("a/b", None),
+                    ("site.test:bad", None),
+                    ("site.test:65536", None),
+                    ("[::1", None),
+                    ("", None),
+                    ("site.test:443", Some("site.test")),
+                    ("[::1]:443", Some("[::1]")),
+                    ("site.test", (method != "CONNECT").then_some("site.test")),
+                ] {
+                    let mut fields = vec![(":method", method), (":authority", authority)];
+                    if let Some(path) = path {
+                        fields.extend([(":scheme", "https"), (":path", path)]);
+                    }
+                    fields.push(("host", "fallback.test"));
+                    let head = Head::multiplexed(Fields::unpaid(fields), version)
+                        .expect("visible heads remain available to the service");
+                    assert_eq!(
+                        head.host(),
+                        host.map(str::as_bytes),
+                        "{version:?} {method} {authority:?}"
+                    );
+                }
+            }
         }
     }
 
