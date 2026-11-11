@@ -62,6 +62,8 @@ use core::fmt;
 
 use crate::sync::Arc;
 
+pub mod crypto;
+
 /// Where a connection's buffers are paid from: a count of bytes that
 /// refuses to go past its limit.
 ///
