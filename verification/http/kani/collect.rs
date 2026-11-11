@@ -1,15 +1,15 @@
-//! Kani proofs of how `Respond` collects a request body
-//! (`collect_into`), with every allocation counted
+//! Kani proofs of how `Respond` collects a request body (`body_storage`,
+//! `ChargedSegments::append`), with every allocation counted
 //! (verification/resources/kani/counting.rs). Compiled only under
 //! `cargo kani -Z stubbing -Z c-ffi -Z mem-predicates`, as a child module
 //! of src/stdlib/web/httpd/http2/respond.rs. Run with
 //! `-Z restrict-vtable`.
 //!
-//! The step. The first DATA frame of a body, one byte, kept with
-//! `collect_into` as `Respond::collect` keeps it: the body's first segment
-//! and its places are made, charged before they are allocated. The piece
-//! is a static byte: the harness allocates nothing. One step is what fits:
-//! harnesses of two pieces ran CBMC out of 14 GiB.
+//! The step. The first DATA frame of a body, one byte, kept in the
+//! storage `Respond` gives the body, as `Respond::collect` keeps it: the
+//! body's first segment and its places are made, charged before they are
+//! allocated. The piece is a static byte: the harness allocates nothing.
+//! One step is what fits: harnesses of two pieces ran CBMC out of 14 GiB.
 //!
 //! The bounds. The body is kept in `ChargedSegments`:
 //!
@@ -19,9 +19,9 @@
 //!   budget.
 //! - **The first segment**: a body of unknown length asks for the least
 //!   segment and the first places (`UNKNOWN`); one whose `content-length`
-//!   is known asks for that length and the first places, or for the
-//!   exchange's window and the first places when the length is more
-//!   (`WINDOWED`), however large the length.
+//!   is known, within the window, asks for that length and the first
+//!   places (`KNOWN`), and one whose length passes the window asks for the
+//!   window and the first places (`WINDOWED`), however long it is.
 
 use super::*;
 use fictionet::stdlib::layer::FIRST_PLACES;
@@ -40,8 +40,8 @@ const LENGTH: usize = 2;
 /// places.
 const KNOWN: usize = LENGTH + PLACES;
 
-/// What a body whose length passes the window asks for: the window and
-/// the first places.
+/// What a body whose length passes the window asks for with its first
+/// byte, however long it is: the window and the first places.
 const WINDOWED: usize = WINDOW as usize + PLACES;
 
 /// The data of one DATA frame.
@@ -55,10 +55,10 @@ use crate::counting::{counted_proof, measure, so_far};
 fn collect(limit: usize, length: Option<usize>) -> ((usize, usize, bool), crate::counting::Cost) {
     measure(|| {
         let budget = Budget::new(limit);
-        let mut body = ChargedSegments::new(&budget, length.unwrap_or(usize::MAX));
+        let mut body = body_storage(&budget, length, usize::MAX);
         let base = so_far().live;
         let before = so_far().requested;
-        let taken = collect_into(&mut body, &PIECE, length);
+        let taken = body.append(&PIECE);
         let asked = so_far().requested - before;
         // Dropping the body and the budget is not the step.
         std::mem::forget((body, budget));

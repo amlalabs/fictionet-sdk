@@ -781,8 +781,8 @@ impl<T> std::fmt::Debug for ChargedVec<T> {
 /// [`ChargedVec`], which reallocates as it grows, paying for its old places
 /// beside the new while they move, as every charged vector does.
 ///
-/// A unit whose length is known takes one first segment of it
-/// ([`reserve_first`](Self::reserve_first)); a unit read again and again
+/// A unit whose length is known takes one first segment of it with its
+/// first bytes ([`first`](Self::first)); a unit read again and again
 /// keeps a first segment between units ([`keep`](Self::keep)). The bytes
 /// are read where they lie ([`pieces`](Self::pieces)), and become chunks,
 /// each segment with its share of the charge, when they are handed on
@@ -795,6 +795,8 @@ pub struct ChargedSegments {
     most: usize,
     /// The first segment [`clear`](Self::clear) keeps.
     floor: usize,
+    /// The first segment the first bytes make ([`first`](Self::first)).
+    first: usize,
 }
 
 impl ChargedSegments {
@@ -821,7 +823,18 @@ impl ChargedSegments {
             len: 0,
             most,
             floor: 0,
+            first: 0,
         }
+    }
+
+    /// Makes the first segment, with the first bytes, of exactly
+    /// `capacity` bytes, or of the first bytes if they are more, and never
+    /// past [`most`](Self::most): for a unit whose length is known, so
+    /// that its bytes come in one segment as far as that capacity. The
+    /// budget gives that segment whole or not at all.
+    pub fn first(mut self, capacity: usize) -> ChargedSegments {
+        self.first = capacity;
+        self
     }
 
     /// The most [`charged`](Self::charged) reaches while at most `most`
@@ -859,19 +872,6 @@ impl ChargedSegments {
         true
     }
 
-    /// A first segment of exactly `capacity` bytes, and its place, made now
-    /// if there is none yet: for a unit whose length is known, so that the
-    /// bytes it holds come in one segment as far as that capacity. `false`,
-    /// changing nothing, if the budget has no room for them or they would
-    /// pass [`most`](Self::most).
-    #[must_use = "a refused segment holds nothing"]
-    pub fn reserve_first(&mut self, capacity: usize) -> bool {
-        if !self.segments.is_empty() || capacity == 0 {
-            return true;
-        }
-        capacity <= self.most && self.add(capacity..=capacity)
-    }
-
     /// Room for `floor` bytes, at most [`most`](Self::most), kept from now
     /// on: a first segment of exactly that, with one place, made now if
     /// there is none, and kept by [`clear`](Self::clear). `false` if the
@@ -906,11 +906,12 @@ impl ChargedSegments {
     /// segment, and the rest in one new segment, charged before it is
     /// allocated: the rest, or a [`SHARE`](Self::SHARE) of what is held if
     /// that is more, never past [`most`](Self::most), and as small as the
-    /// budget needs down to the rest or the least segment. The new
-    /// segment's start and its place are charged before the rest of it, so
-    /// a segment that fits with its place is never refused. Nothing held
-    /// moves. `false`, writing nothing and changing nothing, if the bytes
-    /// would pass `most` or the budget has no room.
+    /// budget needs down to the rest or the least segment; the first
+    /// segment of a unit given one is that ([`first`](Self::first)). The
+    /// new segment's start and its place are charged before the rest of
+    /// it, so a segment that fits with its place is never refused. Nothing
+    /// held moves. `false`, writing nothing and changing nothing, if the
+    /// bytes would pass `most` or the budget has no room.
     #[must_use = "refused bytes are not held"]
     pub fn append(&mut self, bytes: &[u8]) -> bool {
         if self
@@ -923,9 +924,15 @@ impl ChargedSegments {
         let room = self.segments.last().map_or(0, |s| s.capacity() - s.len());
         let (here, rest) = bytes.split_at(bytes.len().min(room));
         if !rest.is_empty() {
-            let share = (self.len / Self::SHARE).max(Self::LEAST_SEGMENT);
-            let want = rest.len().max(share).min(self.most - self.len - room);
-            let least = rest.len().max(want.min(Self::LEAST_SEGMENT));
+            let left = self.most - self.len - room;
+            let (least, want) = if self.segments.is_empty() && self.first > 0 {
+                let first = rest.len().max(self.first).min(left);
+                (first, first)
+            } else {
+                let share = (self.len / Self::SHARE).max(Self::LEAST_SEGMENT);
+                let want = rest.len().max(share).min(left);
+                (rest.len().max(want.min(Self::LEAST_SEGMENT)), want)
+            };
             let filled = self.segments.len();
             if !self.add(least..=want) {
                 return false;
@@ -2648,8 +2655,7 @@ mod tests {
     #[test]
     fn segments_keep_their_floor_and_take_a_known_length_once() {
         let budget = Budget::new(1 << 20);
-        let mut known = ChargedSegments::new(&budget, 1000);
-        assert!(known.reserve_first(1000));
+        let mut known = ChargedSegments::new(&budget, 1000).first(1000);
         for piece in [&[1u8; 300][..], &[2; 700]] {
             assert!(known.append(piece));
         }
