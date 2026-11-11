@@ -134,6 +134,16 @@ impl Layer for HopLimit {
     }
 
     fn take_command(&mut self, env: &mut Env<'_, Self::Report>) -> Option<CommandOf<Self::Lower>> {
+        // Drain timed-out first fragments before transport output, as the core
+        // IP layer does. Keep an answer here if its hop-limit rewrite must wait.
+        while self.answer.is_none() {
+            let Some(first) = self.reassembly.take_expired() else {
+                break;
+            };
+            if !self.output_closed {
+                self.answer = fictionet::stdlib::network::ip::reassembly_time_exceeded(&first);
+            }
+        }
         let packet = self.answer.as_mut().or(match &mut self.down {
             Some(PacketCommand::Send(packet)) => Some(packet),
             _ => None,
@@ -174,6 +184,71 @@ mod tests {
     use fictionet::stdlib::network::ip;
     use fictionet::{Seed, SeededEntropy};
     use std::sync::Arc;
+
+    #[test]
+    fn expired_first_fragments_leave_room_for_new_datagrams() {
+        fn fragment(id: u16, offset: u16, bytes: usize) -> Packet {
+            let mut packet = ip::packet(
+                "10.0.0.2".parse().unwrap(),
+                "10.0.0.1".parse().unwrap(),
+                ip::protocol::UDP,
+                &vec![0; bytes],
+            )
+            .to_vec();
+            packet[4..6].copy_from_slice(&id.to_be_bytes());
+            packet[6..8].copy_from_slice(&offset.to_be_bytes());
+            ip::set_header_checksum(&mut packet[..20]);
+            Packet::new(packet)
+        }
+        let mut driver = Driver::new(
+            HopLimit::new(std::num::NonZeroU8::new(32).unwrap()),
+            Arc::new(SeededEntropy::new(Seed::from_u64(1))),
+            Budget::unlimited(),
+            Instant::ZERO,
+        );
+        let size = 60 * 1024;
+        let rounds = (Reassembly::MOST_HELD / size + 2) as u16;
+        let mut answers = 0;
+        for id in 0..rounds {
+            assert!(matches!(
+                driver.deliver(PacketEvent::Packet(fragment(id, 0x2000, size))),
+                Ok(Admit::Taken)
+            ));
+            driver.set_now(Instant::from_since_start(std::time::Duration::from_secs(
+                u64::from(id + 1) * 31,
+            )));
+            driver.run().unwrap();
+            while driver.send_below(|command| {
+                let PacketCommand::Send(packet) = command else {
+                    panic!("expected a timeout answer")
+                };
+                let header = Header::parse_whole(&packet).unwrap();
+                assert_eq!(header.protocol, ip::protocol::ICMP);
+                answers += 1;
+                Admit::Taken
+            }) {}
+        }
+        for packet in [
+            fragment(rounds, 0x2000, size),
+            fragment(rounds, (size / 8) as u16, 8),
+        ] {
+            assert!(matches!(
+                driver.deliver(PacketEvent::Packet(packet)),
+                Ok(Admit::Taken)
+            ));
+        }
+        let mut reassembled = false;
+        driver.send_above(|event| {
+            assert!(matches!(event, PacketEvent::Packet(_)));
+            reassembled = true;
+            Admit::Taken
+        });
+        assert!(
+            reassembled,
+            "expired fragments must release the reassembly capacity"
+        );
+        assert_eq!(answers, usize::from(rounds));
+    }
 
     #[test]
     fn malformed_input_is_reported_without_reaching_transports() {
