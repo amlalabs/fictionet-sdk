@@ -93,7 +93,9 @@
 //! [`qpack::Policy`](fictionet::stdlib::protocols::qpack::Policy) for how
 //! it compresses fields. [`Server::http3_profile`] chooses one for a site
 //! served by [`Server::served_by`], and [`Responder::http3_profile`] for
-//! every connection a responder serves. The default, [`Http3Standard`], advertises a 4096-byte QPACK
+//! every connection a responder serves. Each checks the profile once and
+//! returns an [`Http3ProfileError`] for one that cannot serve. The default,
+//! [`Http3Standard`], advertises a 4096-byte QPACK
 //! table with 16 blocked streams and inserts fields that repeat;
 //! `fictionet_extras::http3` has profiles for Cloudflare and nginx. Each
 //! connection enforces what its profile advertises. Responses reference
@@ -102,9 +104,10 @@
 //!
 //! ```
 //! use fictionet::stdlib::web::httpd::{Http3Standard, Responder};
-//! # fn handler(responder: Responder) {
-//! let server = responder.http3_profile(Http3Standard).http3();
+//! # fn handler(responder: Responder) -> Result<(), fictionet::stdlib::web::httpd::Http3ProfileError> {
+//! let server = responder.http3_profile(Http3Standard)?.http3();
 //! # let _ = server;
+//! # Ok(())
 //! # }
 //! ```
 //!
@@ -195,8 +198,8 @@ pub use http2::{
     Respond, RespondWork, Responder, ResponseHead, Timer as Http2Timer,
 };
 pub use http3::{
-    Http3, Local as Http3Stream, Profile as Http3Profile, Setting as Http3Setting,
-    Standard as Http3Standard,
+    Checked as CheckedHttp3Profile, Http3, Local as Http3Stream, Profile as Http3Profile,
+    ProfileError as Http3ProfileError, Setting as Http3Setting, Standard as Http3Standard,
 };
 /// HTTP/3 with the SDK handler on each exchange.
 pub type Http3Server = fictionet::stdlib::layer::Chain<

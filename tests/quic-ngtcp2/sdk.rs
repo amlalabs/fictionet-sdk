@@ -497,6 +497,7 @@ impl SdkH3 {
         );
         let stack = httpd::Responder::new(Files(files.clone()))
             .http3_profile(profile)
+            .unwrap()
             .http3_listener(listener);
         Self {
             sdk: Sdk {

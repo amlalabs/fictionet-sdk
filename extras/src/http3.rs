@@ -1,15 +1,16 @@
 //! HTTP/3 server profiles that look like real servers.
 //!
-//! Each preset implements [`Http3Profile`] and [`Policy`] with what one
+//! Each preset implements [`Http3Profile`] with what one
 //! server sends: its SETTINGS in order, the unidirectional streams it opens,
 //! its reserved frames, and how its QPACK encoder writes fields. A world
 //! gives one to [`Responder::http3_profile`](fictionet::stdlib::web::httpd::Responder::http3_profile).
 //!
 //! ```
 //! use fictionet::stdlib::web::httpd::Responder;
-//! # fn build(responder: Responder) {
-//! let responder = responder.http3_profile(fictionet_extras::http3::Nginx);
+//! # fn build(responder: Responder) -> Result<(), fictionet::stdlib::web::httpd::Http3ProfileError> {
+//! let responder = responder.http3_profile(fictionet_extras::http3::Nginx)?;
 //! let _server = responder.http3();
+//! # Ok(())
 //! # }
 //! ```
 //!
@@ -17,7 +18,7 @@
 //! not yet checked against live captures: UDP port 443 was closed on the
 //! network the presets were written from.
 
-use fictionet::stdlib::protocols::qpack::{Field, Huffman, Policy, Style, Table};
+use fictionet::stdlib::protocols::qpack::{Huffman, Policy, StaticOnly};
 use fictionet::stdlib::web::httpd::{Http3Profile, Http3Setting, Http3Stream};
 
 /// Cloudflare's HTTP/3, as its open-source stack, quiche, sends it with
@@ -48,22 +49,12 @@ pub struct Cloudflare;
 /// What quiche's reserved stream and second reserved frame carry.
 const GREASE: &[u8] = b"GREASE is the word";
 
-impl Policy for Cloudflare {
-    fn capacity(&self, _peer_max: u64) -> u64 {
-        0
-    }
-    fn insert(&self, _: &Field, _: &Table) -> bool {
-        false
-    }
-    fn style(&self) -> Style {
-        Style {
+impl Http3Profile for Cloudflare {
+    fn qpack(&self) -> &dyn Policy {
+        &StaticOnly {
             huffman: Huffman::NotLonger,
-            never_index: false,
         }
     }
-}
-
-impl Http3Profile for Cloudflare {
     fn settings(&self) -> &[Http3Setting] {
         &[
             Http3Setting::FieldSectionSize(32_768),
@@ -105,22 +96,12 @@ impl Http3Profile for Cloudflare {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Nginx;
 
-impl Policy for Nginx {
-    fn capacity(&self, _peer_max: u64) -> u64 {
-        0
-    }
-    fn insert(&self, _: &Field, _: &Table) -> bool {
-        false
-    }
-    fn style(&self) -> Style {
-        Style {
+impl Http3Profile for Nginx {
+    fn qpack(&self) -> &dyn Policy {
+        &StaticOnly {
             huffman: Huffman::Shorter,
-            never_index: false,
         }
     }
-}
-
-impl Http3Profile for Nginx {
     fn settings(&self) -> &[Http3Setting] {
         &[
             Http3Setting::QpackTableCapacity(4096),
