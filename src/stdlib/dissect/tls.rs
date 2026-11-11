@@ -2,8 +2,8 @@ use std::borrow::Cow;
 
 use fictionet::stdlib::codec::be24;
 use fictionet::stdlib::dissect::{
-    Conversation, Decoded, KeyLog, Layer, Match, Observed, Place, Placement, Present, Protocol,
-    Registry, Seen, protocols,
+    Conversation, Decoded, KeyLog, KeyPair, Layer, Match, Observed, Place, Placement, Present,
+    Protocol, Registry, Seen, protocols,
 };
 use fictionet::stdlib::layer::Termination;
 use fictionet::stdlib::network::Transport;
@@ -69,7 +69,6 @@ pub struct TlsSession {
     /// where the next record starts and which sequence number it has are
     /// unknown, so that direction's records are not read again.
     dirs: [Option<Observed<protocols::TlsRecords>>; 2],
-    ended: [bool; 2],
 }
 impl TlsSession {
     /// Registers `tls` for TCP starting with a TLS handshake record prefix.
@@ -93,7 +92,6 @@ impl TlsSession {
     pub fn new(ports: (u16, u16), registry: Registry, key_log: KeyLog) -> Self {
         Self {
             tls: Tls::new(ports, registry, key_log),
-            ended: [false; 2],
             dirs: std::array::from_fn(|_| {
                 Some(Observed::with_buffer(
                     protocols::TlsRecords::default(),
@@ -103,20 +101,6 @@ impl TlsSession {
         }
     }
 }
-impl Drop for TlsSession {
-    fn drop(&mut self) {
-        self.retire_keys();
-    }
-}
-
-impl TlsSession {
-    fn retire_keys(&mut self) {
-        if let Some(random) = self.tls.client_random.take() {
-            self.tls.key_log.retire(&random);
-        }
-    }
-}
-
 impl Protocol for TlsSession {
     fn data(&mut self, reverse: bool, bytes: &[u8], at: Place, d: &mut Decoded) {
         let i = usize::from(reverse);
@@ -146,10 +130,6 @@ impl Protocol for TlsSession {
     /// records did: after a whole record, with every record opened.
     /// Otherwise bytes it carried are missing, and it ends as truncated.
     fn end(&mut self, reverse: bool, how: Termination, d: &mut Decoded) {
-        self.ended[usize::from(reverse)] = true;
-        if self.ended.iter().all(|ended| *ended) {
-            self.retire_keys();
-        }
         if !how.is_clean() {
             return self.lost(reverse);
         }
@@ -266,6 +246,8 @@ impl HandshakeState {
 /// and opens each record, so a record the dissector opens is one an
 /// endpoint with the same secret would accept.
 struct DirKeys {
+    /// Pending source lines, retired only after a record authenticates.
+    source: Option<KeyPair>,
     suite: &'static Tls13CipherSuite,
     /// The handshake key, until a record opens with the application key.
     handshake: Option<Box<dyn MessageDecrypter>>,
@@ -318,6 +300,7 @@ impl DirKeys {
         }
         let secret = OkmBlock::new(app);
         Some(DirKeys {
+            source: None,
             suite,
             handshake: Some(decrypter(suite, &OkmBlock::new(handshake))),
             app: decrypter(suite, &secret),
@@ -428,18 +411,20 @@ impl Tls {
         };
         let keys = &mut self.keys;
         self.key_log.read_new(random, &mut self.searched, |lines| {
-            let secret = |label: &str| {
-                lines
-                    .iter()
-                    .find(|k| k.label == label)
-                    .map(|k| k.secret.as_slice())
-            };
+            let secret = |label: &str| lines.iter().find(|k| k.line.label == label);
             for (dir, [handshake, app]) in [client, 1 - client].into_iter().zip(SECRET_LABELS) {
                 if keys[dir].is_some() {
                     continue;
                 }
                 if let (Some(hs), Some(app)) = (secret(handshake), secret(app)) {
-                    keys[dir] = DirKeys::new(suite, hs, app);
+                    keys[dir] =
+                        DirKeys::new(suite, &hs.line.secret, &app.line.secret).map(|mut keys| {
+                            keys.source = Some(KeyPair {
+                                handshake: hs.clone(),
+                                application: app.clone(),
+                            });
+                            keys
+                        });
                 }
             }
         });
@@ -536,6 +521,11 @@ impl Tls {
                         d.application(1, version, "Application Data");
                     }
                     Some((inner, plain, app)) => {
+                        if let Some(source) =
+                            self.keys[i].as_mut().and_then(|keys| keys.source.take())
+                        {
+                            self.key_log.retire(source);
+                        }
                         d.tag("decrypted");
                         let pb = d.buffer("Decrypted TLS", plain.clone());
                         l.note("Decryption", format!("decrypted {} bytes", plain.len()));
@@ -722,7 +712,7 @@ impl Tls {
                 if let Some(previous) = self.client_random.replace(random.to_vec())
                     && previous != random
                 {
-                    self.key_log.retire(&previous);
+                    self.keys = [None, None];
                 }
                 self.client = Some(i);
                 self.searched = Seen::default();
@@ -1206,9 +1196,127 @@ pub(super) mod tests {
         ]
     }
 
-    /// The key log of the session with client random `random`: every
-    /// handshake secret is `handshake` repeated, every traffic secret
-    /// `traffic`.
+    fn session_record(session: &mut TlsSession, reverse: bool, record: &[u8]) {
+        session.data(
+            reverse,
+            record,
+            Place {
+                len: record.len(),
+                ..Place::default()
+            },
+            &mut Decoded::default(),
+        );
+    }
+
+    fn open_session(keys: KeyLog, random: u8) -> TlsSession {
+        let mut session = TlsSession::new((40000, 443), Registry::default(), keys);
+        session_record(&mut session, false, &hellos(random)[0]);
+        session_record(&mut session, true, &hellos(random)[1]);
+        session
+    }
+
+    #[test]
+    fn a_decoy_hello_cannot_remove_another_sessions_secrets() {
+        for (decoy, server, forged) in [
+            (false, false, false),
+            (true, false, false),
+            (true, true, false),
+            (true, true, true),
+        ] {
+            let keys = KeyLog::default();
+            keys.extend(key_lines(7, 1, 2));
+            if decoy {
+                let mut session = TlsSession::new((40000, 443), Registry::default(), keys.clone());
+                session_record(&mut session, false, &hellos(7)[0]);
+                if server {
+                    session_record(&mut session, true, &hellos(7)[1]);
+                }
+                if forged {
+                    session_record(
+                        &mut session,
+                        false,
+                        &seal(&[8; 32], 0, 23, b"GET / HTTP/1.1\r\n\r\n"),
+                    );
+                    assert!(session.tls.inner.is_none());
+                }
+                session.end(false, Termination::Reset, &mut Decoded::default());
+                session.end(true, Termination::Reset, &mut Decoded::default());
+            }
+            let mut real = open_session(keys, 7);
+            session_record(
+                &mut real,
+                false,
+                &seal(&[2; 32], 0, 23, b"GET / HTTP/1.1\r\n\r\n"),
+            );
+            assert!(
+                real.tls.inner.is_some(),
+                "decoy {decoy}, server {server}, forged {forged}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_tunneled_decoy_cannot_remove_another_sessions_secrets() {
+        let keys = KeyLog::default();
+        keys.extend(key_lines(7, 1, 2).into_iter().chain(key_lines(9, 3, 4)));
+        let mut outer = open_session(keys.clone(), 9);
+        session_record(&mut outer, false, &seal(&[4; 32], 0, 23, &hellos(7)[0]));
+        assert!(outer.tls.inner.is_some());
+        drop(outer);
+        let mut real = open_session(keys, 7);
+        session_record(
+            &mut real,
+            false,
+            &seal(&[2; 32], 0, 23, b"GET / HTTP/1.1\r\n\r\n"),
+        );
+        assert!(real.tls.inner.is_some());
+    }
+
+    #[test]
+    fn unclaimed_secrets_cannot_lock_out_later_sessions() {
+        let keys = KeyLog::default();
+        for n in 0u32..1100 {
+            let mut lines = key_lines(7, 1, 2);
+            for line in &mut lines {
+                line.client_random[..4].copy_from_slice(&n.to_be_bytes());
+            }
+            keys.extend(lines);
+        }
+        keys.extend(key_lines(9, 3, 4));
+        let mut real = open_session(keys, 9);
+        session_record(
+            &mut real,
+            false,
+            &seal(&[4; 32], 0, 23, b"GET / HTTP/1.1\r\n\r\n"),
+        );
+        assert!(real.tls.inner.is_some());
+    }
+
+    #[test]
+    fn authentication_retires_only_the_lines_used_and_keeps_live_keys() {
+        let keys = KeyLog::default();
+        keys.extend(key_lines(7, 1, 2));
+        let mut real = open_session(keys.clone(), 7);
+        let payload = b"GET / HTTP/1.1\r\n\r\n";
+        session_record(&mut real, false, &seal(&[2; 32], 0, 23, payload));
+        assert!(real.tls.inner.is_some());
+        assert_eq!(
+            keys.read_new(&[7; 32], &mut Seen::default(), |lines| lines.len()),
+            Some(2)
+        );
+        // New lines with the same random do not belong to this session.
+        keys.extend(key_lines(7, 3, 4));
+        drop(real);
+        let mut replacement = open_session(keys.clone(), 7);
+        session_record(&mut replacement, false, &seal(&[4; 32], 0, 23, payload));
+        assert!(replacement.tls.inner.is_some());
+        // Eviction of pending lines cannot invalidate derived keys.
+        keys.extend((0..4097).map(|_| key_lines(9, 5, 6).remove(0)));
+        session_record(&mut replacement, false, &seal(&[4; 32], 1, 23, payload));
+        assert_eq!(replacement.tls.inner_offsets[0], (payload.len() * 2) as u64);
+    }
+
+    /// The session's handshake and application secrets in each direction.
     fn key_lines(random: u8, handshake: u8, traffic: u8) -> Vec<KeyLine> {
         [
             "CLIENT_HANDSHAKE_TRAFFIC_SECRET",
