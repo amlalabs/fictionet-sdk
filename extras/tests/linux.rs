@@ -907,12 +907,12 @@ fn ipv4_wrapper_keeps_each_tls_application_and_shared_request_policy() {
                     assert_eq!(opening.info.alpn.as_deref(), Some(protocol));
                     calls.fetch_add(1, Ordering::SeqCst);
                     Boxed::new(httpd::http_for(
-                cx.child_scopes(),
-                handler,
-                options,
-                &opening.info,
-                cx.now(),
-            ))
+                        cx.child_scopes(),
+                        handler,
+                        options,
+                        &opening.info,
+                        cx.now(),
+                    ))
                 },
             )
             .observe(httpd::Observe::new(256 * 1024, move |_| {
