@@ -104,8 +104,7 @@ header byte symbolic the proof ran past 25 minutes. Eight payload bytes
 sort TCP, UDP and a plain ICMP message; an ICMP error that quotes a
 transport needs more and is not reached. The current harness uses
 `CheckedIpPacket` backed by `Packet`. `cargo xtask verify world-layers kani`
-timed out at the command's five minute limit. It has never completed
-successfully in this form; the earlier proof covered a network label the
+has never finished in this form; the earlier proof covered a network label the
 endpoint no longer has. No assertion counterexample was produced.
 
 **Application stacks attach directly to transport children, and counts
