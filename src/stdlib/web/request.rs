@@ -1,6 +1,6 @@
 use fictionet::stdlib::protocols::fields::{self, Fields, record_size};
 
-use fictionet::stdlib::protocols::http1::{Error, FieldRef, Version};
+use fictionet::stdlib::protocols::http1::{Error, FieldRef, Target, TargetForm, Version};
 use fictionet::{Budget, Chunk};
 
 /// A handler's request, retaining its head and body storage.
@@ -57,6 +57,7 @@ pub struct Head {
     fields: Fields,
     /// How many of the records are pseudo-fields.
     pseudo: usize,
+    pub(crate) target_form: Target,
     pub(crate) version: Version,
 }
 
@@ -91,6 +92,7 @@ impl Head {
         Self {
             fields: records,
             pseudo: 2,
+            target_form: Target::classify(method, target),
             version,
         }
     }
@@ -115,6 +117,7 @@ impl Head {
         Ok(Self {
             fields,
             pseudo: 2,
+            target_form: Target::classify(method, target),
             version,
         })
     }
@@ -129,17 +132,32 @@ impl Head {
             .take_while(|(name, _)| name.starts_with(b":"))
             .count();
         let visible = |value: &[u8]| value.iter().all(|b| b.is_ascii_graphic());
-        let head = Self {
+        let pseudo_visible = fields.iter().take(pseudo).all(|(_, value)| visible(value));
+        if !pseudo_visible {
+            return None;
+        }
+        let path = std::str::from_utf8(fields.get(b":path").unwrap_or_default()).ok()?;
+        let form = if fields.get(b":method") == Some(b"CONNECT".as_slice())
+            && fields.get(b":path").is_none()
+        {
+            TargetForm::Authority
+        } else if path == "*" {
+            TargetForm::Asterisk
+        } else {
+            TargetForm::Origin
+        };
+        let target = if matches!(form, TargetForm::Authority) {
+            std::str::from_utf8(fields.get(b":authority").unwrap_or_default()).ok()?
+        } else {
+            path
+        };
+        let target_form = Target::new(form, target, 0);
+        Some(Self {
             fields,
             pseudo,
+            target_form,
             version,
-        };
-        let pseudo_visible = head
-            .fields
-            .iter()
-            .take(head.pseudo)
-            .all(|(_, value)| visible(value));
-        pseudo_visible.then_some(head)
+        })
     }
 
     /// Appends a field in the block's room. A field past it, or a block
@@ -184,21 +202,23 @@ impl Head {
     /// allocation occurs. An absolute target's authority takes precedence
     /// over HTTP/2's `:authority`, and that over Host.
     pub fn host(&self) -> Option<&[u8]> {
-        let authority = match self.target().split_once("://") {
-            Some((scheme, rest)) => {
-                if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
-                    return None;
-                }
-                rest.split(['/', '?', '#']).next()?.as_bytes()
-            }
-            None => match self.pseudo(b":authority") {
+        let authority = match &self.target_form.form {
+            TargetForm::Absolute { authority } => &self.target().as_bytes()[authority.clone()],
+            TargetForm::Authority => self
+                .pseudo(b":authority")
+                .unwrap_or_else(|| self.target())
+                .as_bytes(),
+            _ => match self.pseudo(b":authority") {
                 Some(authority) => authority.as_bytes(),
-                None => self.field(b"host")?,
+                None => {
+                    let host = self.field(b"host")?;
+                    if !super::super::protocols::http1::valid_authority(host, false) {
+                        return None;
+                    }
+                    host
+                }
             },
         };
-        if !super::super::protocols::http1::valid_authority(authority, false) {
-            return None;
-        }
         let end = if authority.starts_with(b"[") {
             authority.iter().position(|b| *b == b']')? + 1
         } else {
@@ -217,23 +237,23 @@ impl Head {
     /// The path and query of an origin or absolute request target.
     pub fn path_and_query(&self) -> &str {
         let target = self.target();
-        match target.split_once("://") {
-            Some((_, rest)) => rest.find(['/', '?']).map_or("/", |i| &rest[i..]),
-            None => target,
+        let start = self.target_form.path.start;
+        if start == target.len() && matches!(self.target_form.form, TargetForm::Absolute { .. }) {
+            "/"
+        } else {
+            &target[start..]
         }
     }
 
     /// The path, without its query.
     pub fn path(&self) -> &str {
-        let path = self.path_and_query().split('?').next().unwrap_or("");
+        let path = &self.target()[self.target_form.path.clone()];
         if path.is_empty() { "/" } else { path }
     }
 
     /// The query, if present.
     pub fn query(&self) -> Option<&str> {
-        self.path_and_query()
-            .split_once('?')
-            .map(|(_, query)| query)
+        self.target_form.query.map(|at| &self.target()[at + 1..])
     }
 
     /// The protocol version.
@@ -328,7 +348,9 @@ impl Head {
 
 impl PartialEq for Head {
     fn eq(&self, other: &Self) -> bool {
-        self.version == other.version && self.fields.iter().eq(other.fields.iter())
+        self.version == other.version
+            && self.target_form == other.target_form
+            && self.fields.iter().eq(other.fields.iter())
     }
 }
 impl Eq for Head {}
@@ -348,6 +370,114 @@ mod tests {
     use super::*;
     use fictionet::stdlib::codec::Wire;
     use fictionet::{Budget, Entropy, Pool, Seed, SeededEntropy};
+
+    #[test]
+    fn target_form_keeps_urls_inside_paths_and_queries() {
+        for (target, host, path, query) in [
+            (
+                "/web/2020/https://example.com/page?x=1",
+                "site.test",
+                "/web/2020/https://example.com/page",
+                "x=1",
+            ),
+            (
+                "/login?next=https://example.com/a",
+                "site.test",
+                "/login",
+                "next=https://example.com/a",
+            ),
+            ("http://site.test/a?b=1", "site.test", "/a", "b=1"),
+        ] {
+            let head = Head::new(
+                "GET",
+                target,
+                Version::Http11,
+                [(
+                    "Host",
+                    if target.starts_with('/') {
+                        "site.test"
+                    } else {
+                        "other.test"
+                    },
+                )],
+            );
+            assert_eq!(head.host(), Some(host.as_bytes()));
+            assert_eq!(head.path(), path);
+            assert_eq!(head.query(), Some(query));
+        }
+    }
+
+    #[test]
+    fn lenient_targets_remain_opaque_when_strict_classification_fails() {
+        for target in ["ftp://elsewhere.test/a?x=1", "http://bad:port/a?x=1"] {
+            let wire = format!("GET {target} HTTP/1.1\r\nHost: site.test\r\n\r\n");
+            assert!(Head::parse(wire.as_bytes()).is_err());
+            let (head, _) = Head::parse_lenient(wire.as_bytes()).unwrap().unwrap();
+            assert_eq!(head.host(), Some(b"site.test".as_slice()));
+            assert_eq!(head.path(), target.split_once('?').unwrap().0);
+            assert_eq!(head.query(), Some("x=1"));
+        }
+    }
+
+    #[test]
+    fn constructors_and_decoders_agree_on_target_rules() {
+        for (method, target, valid) in [
+            ("GET", "/a?next=https://elsewhere.test/", true),
+            ("GET", "https://site.test/a?b=1", true),
+            ("OPTIONS", "*", true),
+            ("CONNECT", "[::1]:443", true),
+            ("GET", "*", false),
+            ("CONNECT", "/", false),
+            ("CONNECT", "site.test", false),
+            ("GET", "ftp://site.test/", false),
+            ("GET", "http://site.test:bad/", false),
+            ("GET", "/#fragment", false),
+        ] {
+            let head = Head::new(method, target, Version::Http11, [("Host", "site.test")]);
+            assert_eq!(head.to_bytes().is_ok(), valid, "{method} {target}");
+            let wire = format!("{method} {target} HTTP/1.1\r\nHost: site.test\r\n\r\n");
+            let decoded = Head::parse(wire.as_bytes());
+            assert_eq!(decoded.is_ok(), valid, "{method} {target}");
+            if let Ok(decoded) = decoded {
+                assert_eq!(head, decoded);
+            }
+        }
+    }
+
+    #[test]
+    fn multiplexed_targets_use_their_pseudo_fields() {
+        for version in [Version::Http2, Version::Http3] {
+            let fields = Fields::unpaid([
+                (":method", "GET"),
+                (":scheme", "https"),
+                (":authority", "site.test"),
+                (":path", "/login?next=https://example.com/a"),
+                ("host", "elsewhere.test"),
+            ]);
+            let head = Head::multiplexed(fields, version).unwrap();
+            assert_eq!(head.host(), Some(b"site.test".as_slice()));
+            assert_eq!(head.path(), "/login");
+            assert_eq!(head.query(), Some("next=https://example.com/a"));
+
+            let fields = Fields::unpaid([(":method", "CONNECT"), (":authority", "site.test:443")]);
+            let head = Head::multiplexed(fields, version).unwrap();
+            assert_eq!(head.target(), "site.test:443");
+            assert_eq!(head.host(), Some(b"site.test".as_slice()));
+            assert_eq!(head.query(), None);
+
+            let fields = Fields::unpaid([
+                (":method", "CONNECT"),
+                (":protocol", "websocket"),
+                (":scheme", "https"),
+                (":authority", "site.test"),
+                (":path", "/socket?next=https://example.com/a"),
+            ]);
+            let head = Head::multiplexed(fields, version).unwrap();
+            assert_eq!(head.host(), Some(b"site.test".as_slice()));
+            assert_eq!(head.path(), "/socket");
+            assert_eq!(head.query(), Some("next=https://example.com/a"));
+        }
+    }
 
     #[test]
     fn host_borrows_the_authority_without_case_or_port() {

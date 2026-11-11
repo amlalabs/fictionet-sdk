@@ -527,6 +527,34 @@ fn an_http11_body_of_unknown_length_ends_only_at_eof() {
 }
 
 #[test]
+fn virtual_hosts_preserve_urls_in_request_queries() {
+    struct Capture(Arc<Mutex<Option<fictionet::stdlib::web::Head>>>);
+    impl httpd::Handler for Capture {
+        fn call(
+            &self,
+            request: fictionet::stdlib::web::Request,
+            _: &mut httpd::Exchange<'_>,
+        ) -> httpd::Reply {
+            *self.0.lock().unwrap() = Some(request.head);
+            httpd::Reply::Now(fictionet::stdlib::web::Response::new(httpd::Body::empty()))
+        }
+    }
+    let seen = Arc::new(Mutex::new(None));
+    let sites = httpd::VirtualHosts::new();
+    sites.insert("site.test", httpd::VHost::new(Capture(seen.clone())));
+    let mut h = serve(Http1::new(sites));
+    h.push(b"GET /login?next=https://example.com/a HTTP/1.1\r\nHost: site.test\r\n\r\n")
+        .unwrap();
+    let seen = seen.lock().unwrap();
+    let head = seen
+        .as_ref()
+        .expect("the site's handler received the request");
+    assert_eq!(head.host(), Some(b"site.test".as_slice()));
+    assert_eq!(head.path(), "/login");
+    assert_eq!(head.query(), Some("next=https://example.com/a"));
+}
+
+#[test]
 fn an_http11_request_with_no_host_gets_400_from_the_service() {
     let vhosts = httpd::VirtualHosts::new();
 
