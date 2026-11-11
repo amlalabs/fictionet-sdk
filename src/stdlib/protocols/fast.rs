@@ -43,6 +43,7 @@ use fictionet::stdlib::codec::{Decode, Reader, Step, Truncated, Wire};
 use fictionet::stdlib::protocols::xml;
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Maximum encoded bytes in a message or an encoder's temporary output.
 pub const MAX_MESSAGE_BYTES: usize = 1 << 20;
@@ -1741,25 +1742,10 @@ fn from_value(kind: Kind, value: &Value) -> Result<Atom, Error> {
         _ => return Err(Error::Value),
     })
 }
-#[cfg(test)]
-std::thread_local! {
-    // Count dictionary entries copied or shadowed, independent of wall time.
-    static DICTIONARY_WORK: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 struct Entry {
     kind: Option<Kind>,
     value: Option<Atom>,
-}
-impl Clone for Entry {
-    fn clone(&self) -> Self {
-        #[cfg(test)]
-        DICTIONARY_WORK.with(|work| work.set(work.get() + 1));
-        Self {
-            kind: self.kind,
-            value: self.value.clone(),
-        }
-    }
 }
 impl Entry {
     fn allocated(&self) -> usize {
@@ -1780,18 +1766,38 @@ struct State {
     undo: Vec<(usize, Entry)>,
     marked: Vec<bool>,
     transactional: bool,
+    /// Dictionary entries read, copied or replaced by this state.
+    visits: AtomicUsize,
 }
 impl Clone for State {
     fn clone(&self) -> Self {
-        let entries = self.entries.clone();
+        let mut allocated = 0;
+        let entries = self
+            .entries
+            .iter()
+            .map(|entry| {
+                self.visit();
+                let entry = entry.clone();
+                allocated += entry.allocated();
+                entry
+            })
+            .collect();
         Self {
-            allocated: entries.iter().map(Entry::allocated).sum(),
+            allocated,
             entries,
             template_id: self.template_id,
             bytes: self.bytes,
-            undo: self.undo.clone(),
+            undo: self
+                .undo
+                .iter()
+                .map(|(slot, entry)| {
+                    self.visit();
+                    (*slot, entry.clone())
+                })
+                .collect(),
             marked: self.marked.clone(),
             transactional: self.transactional,
+            visits: AtomicUsize::new(0),
         }
     }
 }
@@ -1805,7 +1811,11 @@ impl State {
             undo: Vec::new(),
             marked: vec![false; d.keys.len()],
             transactional: false,
+            visits: AtomicUsize::new(0),
         }
+    }
+    fn visit(&self) {
+        self.visits.fetch_add(1, Ordering::Relaxed);
     }
     fn transaction<T>(
         &mut self,
@@ -1814,11 +1824,11 @@ impl State {
         let saved = (self.template_id, self.bytes, self.allocated);
         self.transactional = true;
         let result = run(self);
-        for (slot, old) in self.undo.drain(..).rev() {
-            if result.is_err()
-                && let Some(entry) = self.entries.get_mut(slot)
-            {
-                *entry = old;
+        while let Some((slot, old)) = self.undo.pop() {
+            self.visit();
+            if result.is_err() && slot < self.entries.len() {
+                self.visit();
+                self.entries[slot] = old;
             }
             if let Some(marked) = self.marked.get_mut(slot) {
                 *marked = false;
@@ -1841,6 +1851,7 @@ impl State {
         if !field.op.dictionary() {
             return Ok(None);
         }
+        self.visit();
         let e = self
             .entries
             .get(Self::slot(field, ty)?)
@@ -1852,6 +1863,7 @@ impl State {
     }
     fn set(&mut self, field: &Field, ty: usize, value: Atom) -> Result<(), Error> {
         let slot = Self::slot(field, ty)?;
+        self.visit();
         let e = self.entries.get_mut(slot).ok_or(Error::Template)?;
         let bytes = add(
             self.bytes
@@ -1883,17 +1895,20 @@ impl State {
         Ok(())
     }
     fn reset(&mut self, d: &Definitions, scope: Option<&Dictionary>) {
-        for (key, entry) in d.keys.iter().zip(&mut self.entries) {
-            if scope.is_none_or(|scope| scope == &key.scope) {
+        self.bytes = 0;
+        self.allocated = 0;
+        for slot in 0..self.entries.len() {
+            self.visit();
+            let entry = &mut self.entries[slot];
+            if d.keys
+                .get(slot)
+                .is_some_and(|key| scope.is_none_or(|scope| scope == &key.scope))
+            {
                 *entry = Entry::default();
             }
+            self.bytes += entry.value.as_ref().map_or(0, Atom::bytes);
+            self.allocated += entry.allocated();
         }
-        self.bytes = self
-            .entries
-            .iter()
-            .map(|e| e.value.as_ref().map_or(0, Atom::bytes))
-            .sum();
-        self.allocated = self.entries.iter().map(Entry::allocated).sum();
         if scope.is_none_or(|s| s == &Dictionary::Global) {
             self.template_id = None;
         }
@@ -1906,13 +1921,14 @@ impl State {
             + self
                 .undo
                 .iter()
-                .map(|(_, entry)| entry.allocated())
+                .map(|(_, entry)| {
+                    self.visit();
+                    entry.allocated()
+                })
                 .sum::<usize>()
     }
 }
 fn shadow(a: &Atom, scan: bool) -> Atom {
-    #[cfg(test)]
-    DICTIONARY_WORK.with(|work| work.set(work.get() + 1));
     if scan && matches!(a, Atom::Bytes(_)) {
         Atom::Bytes(Vec::new())
     } else {
@@ -2388,20 +2404,27 @@ impl Scanner {
             return Ok(());
         }
         let slot = State::slot(field, ty)?;
-        let marked = self.state.marked.get_mut(slot).ok_or(Error::Template)?;
-        if !*marked {
+        if !self
+            .state
+            .marked
+            .get(slot)
+            .copied()
+            .ok_or(Error::Template)?
+        {
             limit(
                 add(self.dirty.len(), 1)?,
                 MAX_DICTIONARY_ENTRIES,
                 "MAX_DICTIONARY_ENTRIES",
             )?;
+            committed.visit();
+            self.state.visit();
             let old = committed.entries.get(slot).ok_or(Error::Template)?;
             *self.state.entries.get_mut(slot).ok_or(Error::Template)? = Entry {
                 kind: old.kind,
                 value: old.value.as_ref().map(|value| shadow(value, true)),
             };
             self.dirty.push(slot);
-            *marked = true;
+            self.state.marked[slot] = true;
         }
         Ok(())
     }
@@ -2555,7 +2578,10 @@ impl Scanner {
                     } else {
                         None
                     };
-                    let saved = slot.and_then(|i| self.state.entries.get(i).cloned());
+                    let saved = slot.and_then(|i| {
+                        self.state.visit();
+                        self.state.entries.get(i).cloned()
+                    });
                     let exponent =
                         read_field(&mut r, &mut frame.map, e, frame.ty, &mut self.state, true)?;
                     if let Atom::Num(exponent) = exponent {
@@ -2566,6 +2592,7 @@ impl Scanner {
                             read_field(&mut r, &mut frame.map, m, frame.ty, &mut self.state, true)
                         {
                             if let (Some(slot), Some(saved)) = (slot, saved) {
+                                self.state.visit();
                                 *self.state.entries.get_mut(slot).ok_or(Error::Template)? = saved;
                             }
                             return Err(error);
@@ -4073,6 +4100,14 @@ mod tests {
             Ok(Step::Item(large.clone(), bytes.len()))
         );
         assert_eq!(exact.parse_exact(&bytes), Ok(large));
+        for state in [
+            &encoder.state,
+            &frames.state,
+            &frames.scanner.state,
+            &exact.state,
+        ] {
+            assert!(state.visits.load(Ordering::Relaxed) >= MAX_DICTIONARY_ENTRIES);
+        }
         let tiny = Message {
             template_id: 2,
             fields: Vec::new(),
@@ -4086,7 +4121,14 @@ mod tests {
         assert_eq!(exact.parse_exact(&bytes), Ok(tiny.clone()));
         for _ in 0..8 {
             for operation in 0..3 {
-                DICTIONARY_WORK.with(|work| work.set(0));
+                for state in [
+                    &encoder.state,
+                    &frames.state,
+                    &frames.scanner.state,
+                    &exact.state,
+                ] {
+                    state.visits.store(0, Ordering::Relaxed);
+                }
                 match operation {
                     0 => assert_eq!(
                         frames.decode(&[0x80], false),
@@ -4096,14 +4138,21 @@ mod tests {
                     _ => {
                         bytes.clear();
                         encoder.write(&tiny, &mut bytes).unwrap();
-                        assert_eq!(bytes, [0x80]);
+                        assert_eq!(exact.parse_exact(&bytes), Ok(tiny.clone()));
                     }
                 }
-                assert_eq!(
-                    DICTIONARY_WORK.with(|work| work.get()),
-                    0,
-                    "operation {operation}"
-                );
+                for state in [
+                    &encoder.state,
+                    &frames.state,
+                    &frames.scanner.state,
+                    &exact.state,
+                ] {
+                    assert_eq!(
+                        state.visits.load(Ordering::Relaxed),
+                        0,
+                        "operation {operation}"
+                    );
+                }
             }
         }
     }

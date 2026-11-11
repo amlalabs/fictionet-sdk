@@ -11,6 +11,14 @@ use crate::stdlib::layer::{
 use core::convert::Infallible;
 use std::sync::Arc;
 
+/// The next message in an application's exit sequence.
+#[derive(Clone, Copy)]
+enum Exit {
+    Status(u32),
+    Eof,
+    Close,
+}
+
 /// Adapts the synchronous session policy to one channel. Configuration and
 /// callback-owned memory remain application allocations; retained session bytes
 /// reported by `Session::held` are charged after each callback. Draining and
@@ -30,8 +38,7 @@ pub struct SessionLayer<H: Handler> {
     draining: bool,
     eof: bool,
     closed: bool,
-    exit: Option<u32>,
-    exit_stage: u8,
+    exit: Option<Exit>,
     now: crate::time::Instant,
     state: Option<Charge>,
 }
@@ -59,7 +66,6 @@ impl<H: Handler> SessionLayer<H> {
             eof: false,
             closed: false,
             exit: None,
-            exit_stage: 0,
             now: crate::time::Instant::ZERO,
             state: None,
         }
@@ -357,23 +363,21 @@ impl<H: Handler> Layer for SessionLayer<H> {
         if let Some(command) = self.pending.take() {
             return Some(command);
         }
-        if let Some(status) = self.exit {
-            self.exit_stage += 1;
-            return Some(match self.exit_stage {
-                1 if matches!(self.opening.kind, wire::OpenKind::Session) => {
+        if let Some(exit) = self.exit {
+            return Some(match exit {
+                Exit::Status(status) => {
                     let charge = self.output.budget.charge(0)?;
+                    self.exit = Some(Exit::Eof);
                     ChannelCommand::Request {
                         want_reply: false,
                         request: Owned::new(wire::SessionRequest::ExitStatus(status), charge),
                     }
                 }
-                1 | 2 => {
-                    if self.exit_stage == 1 {
-                        self.exit_stage = 2;
-                    }
+                Exit::Eof => {
+                    self.exit = Some(Exit::Close);
                     ChannelCommand::Stream(StreamCommand::End)
                 }
-                _ => {
+                Exit::Close => {
                     self.exit = None;
                     ChannelCommand::Close
                 }
@@ -389,7 +393,11 @@ impl<H: Handler> Layer for SessionLayer<H> {
                 })
             }
             Some(Chunk::Exit(status)) => {
-                self.exit = Some(status);
+                self.exit = Some(if matches!(self.opening.kind, wire::OpenKind::Session) {
+                    Exit::Status(status)
+                } else {
+                    Exit::Eof
+                });
                 self.take_command(_env)
             }
             None if self.output.hangup => {
