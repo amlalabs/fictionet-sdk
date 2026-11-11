@@ -86,14 +86,8 @@ version = "1.8"
 [dev-dependencies.bencher]
 version = "0.1.5"
 
-[dev-dependencies.env_logger]
-version = "0.11"
-
 [dev-dependencies.hex]
 version = "0.4"
-
-[dev-dependencies.log]
-version = "0.4.8"
 
 [dev-dependencies.macro_rules_attribute]
 version = "0.2"
