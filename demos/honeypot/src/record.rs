@@ -290,7 +290,6 @@ pub struct AfXdp {
     #[serde(with = "mac")]
     pub mac: Mac,
     /// The driver, from ethtool.
-    #[serde(with = "text")]
     pub driver: DriverName,
     /// The driver's version.
     pub driver_version: String,
@@ -697,11 +696,13 @@ mod tests {
     }
 
     #[test]
-    fn attached_driver_names_are_validated_when_reading_evidence() {
+    fn driver_names_round_trip_without_validation() {
         for name in ["", "ena\0other"] {
             let mut value = attached();
             value["driver"] = name.into();
-            assert!(serde_json::from_value::<AfXdp>(value).is_err());
+            let record: AfXdp = serde_json::from_value(value).unwrap();
+            let written = serde_json::to_value(&record).unwrap();
+            assert_eq!(serde_json::from_value::<AfXdp>(written).unwrap(), record);
         }
     }
 
@@ -995,7 +996,7 @@ mod tests {
                     interface: "ens6".parse().unwrap(),
                     ifindex: 3,
                     mac: [0x0a, 0, 0, 0, 0, 2],
-                    driver: "ena".parse().unwrap(),
+                    driver: "ena".into(),
                     driver_version: "6.12.0".into(),
                     firmware_version: String::new(),
                     bus: "0000:00:06.0".into(),

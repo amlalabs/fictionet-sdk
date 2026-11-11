@@ -121,7 +121,8 @@ impl fmt::Display for InterfaceName {
 }
 
 /// A driver identity from ethtool, distinct from its version text.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
 pub struct DriverName(String);
 
 impl DriverName {
@@ -130,14 +131,15 @@ impl DriverName {
     }
 }
 
-impl FromStr for DriverName {
-    type Err = &'static str;
+impl From<String> for DriverName {
+    fn from(name: String) -> Self {
+        Self(name)
+    }
+}
 
-    fn from_str(name: &str) -> Result<Self, Self::Err> {
-        if name.is_empty() || name.contains('\0') {
-            return Err("a driver name must be nonempty and contain no NUL");
-        }
-        Ok(Self(name.into()))
+impl From<&str> for DriverName {
+    fn from(name: &str) -> Self {
+        Self(name.into())
     }
 }
 
@@ -848,9 +850,7 @@ impl Ethtool {
             String::from_utf8_lossy(&bytes[..end]).into_owned()
         };
         Ok(Driver {
-            name: text(&info.driver)
-                .parse()
-                .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?,
+            name: text(&info.driver).into(),
             version: text(&info.version),
             firmware: text(&info.fw_version),
             bus: text(&info.bus_info),
@@ -895,7 +895,7 @@ pub(crate) mod tests {
             mtu: 1500,
             rx_queues: 1,
             driver: Driver {
-                name: "ena".parse().unwrap(),
+                name: "ena".into(),
                 version: "6.12.0".into(),
                 firmware: String::new(),
                 bus: "0000:00:06.0".into(),
@@ -1018,16 +1018,16 @@ pub(crate) mod tests {
     #[test]
     fn the_driver_is_the_callers_requirement() {
         let mut facts = provisioned();
-        facts.driver.name = "virtio_net".parse().unwrap();
+        facts.driver.name = "virtio_net".into();
         assert_eq!(
             driver_refusal(&facts, &Requirements::ec2_ena()),
             Some(Refusal::Driver {
-                found: "virtio_net".parse().unwrap(),
-                required: "ena".parse().unwrap(),
+                found: "virtio_net".into(),
+                required: "ena".into(),
             })
         );
         let virtio = Requirements {
-            driver: Some("virtio_net".parse().unwrap()),
+            driver: Some("virtio_net".into()),
             ..Requirements::ec2_ena()
         };
         assert_eq!(driver_refusal(&facts, &virtio), None);
@@ -1173,7 +1173,7 @@ pub(crate) mod tests {
     #[test]
     fn a_refusal_before_any_change_changes_nothing() {
         let fake = Fake::fresh();
-        fake.facts.borrow_mut().driver.name = "virtio_net".parse().unwrap();
+        fake.facts.borrow_mut().driver.name = "virtio_net".into();
         let taken = take_over(&fake, &Requirements::ec2_ena(), |_| Ok(()));
         assert!(matches!(taken, Err(OpenError::Refused(_))));
         assert!(fake.calls.borrow().is_empty());
