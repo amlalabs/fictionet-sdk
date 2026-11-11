@@ -289,6 +289,27 @@ impl Server {
         }
     }
 
+    /// Bytes the sandbox's kernel has received on the server's established
+    /// connections that the server has not read yet: the `rx_queue` of
+    /// `/proc/<pid>/net/tcp`, which shows the server's network namespace.
+    /// A server that stops reading leaves the client's bytes here, so
+    /// what the client wrote is not what the server took.
+    pub fn unread(&self) -> u64 {
+        let Ok(text) = fs::read_to_string(format!("/proc/{}/net/tcp", self.child.id())) else {
+            return 0;
+        };
+        let port = format!(":{PORT:04X}");
+        text.lines()
+            .skip(1)
+            .filter_map(|l| {
+                let f: Vec<&str> = l.split_whitespace().collect();
+                (f.get(1)?.ends_with(&port) && *f.get(3)? == "01")
+                    .then(|| u64::from_str_radix(f.get(4)?.split(':').nth(1)?, 16).ok())
+                    .flatten()
+            })
+            .sum()
+    }
+
     /// Whether the scope reached its memory cap and the kernel killed in it.
     pub fn oom_killed(&self) -> bool {
         fs::read_to_string(self.cgroup.join("memory.events"))

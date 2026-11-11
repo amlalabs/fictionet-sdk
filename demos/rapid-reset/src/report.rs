@@ -17,13 +17,14 @@ const MIB: f64 = (1 << 20) as f64;
 /// One run on one line.
 pub fn line(r: &Record) -> String {
     format!(
-        "{:<16} {:>8} B  {:<28} user cpu {:>8.1} ms  peak {:>8.2} MiB  held {:>8.2} MiB  responses {:>6}  resets {:>6}  {}",
+        "{:<16} {:>8} B  {:<28} user cpu {:>8.1} ms  peak {:>8.2} MiB  held {:>8.2} MiB  unread {:>8} B  responses {:>6}  resets {:>6}  {}",
         r.target,
         r.lasso_bytes,
         ending(&r.ending),
         r.cpu_us as f64 / 1000.0,
         r.peak_bytes as f64 / MIB,
         r.held_bytes as f64 / MIB,
+        r.unread,
         r.server.responses,
         r.server.resets.values().sum::<u64>(),
         r.lasso

@@ -75,6 +75,13 @@ pub struct Record {
     pub peak_bytes: i64,
     /// What it held above that when the client stopped sending.
     pub held_bytes: i64,
+    /// Bytes the server had not read when the client stopped sending.
+    #[serde(default)]
+    pub unread_at_end: u64,
+    /// Bytes the server still had not read once it went idle: input it
+    /// stopped taking.
+    #[serde(default)]
+    pub unread: u64,
     /// What it held above that after the client closed the connection.
     pub after_close_bytes: i64,
     pub oom_killed: bool,
@@ -240,6 +247,7 @@ pub async fn run(
     }
     let send_ms = sending.elapsed().as_millis() as u64;
     let held = server.memory() as i64 - base as i64;
+    let unread_at_end = server.unread();
 
     // Let the server finish what the input started, reading what it sends.
     let draining = Instant::now();
@@ -266,6 +274,7 @@ pub async fn run(
         }
     }
     let oom_killed = server.oom_killed();
+    let unread = server.unread();
     let cpu_us = server.cpu_us().saturating_sub(base_cpu);
     let system_us = server.system_us().saturating_sub(base_system);
     let peak_bytes = server.peak() as i64 - base as i64;
@@ -292,6 +301,8 @@ pub async fn run(
         system_us,
         peak_bytes,
         held_bytes: held,
+        unread_at_end,
+        unread,
         after_close_bytes: after_close,
         oom_killed,
         send_ms,
