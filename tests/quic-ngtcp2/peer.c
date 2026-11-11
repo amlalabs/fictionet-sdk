@@ -14,6 +14,7 @@
 #include <openssl/x509.h>
 
 #include <netinet/in.h>
+#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -440,14 +441,19 @@ static void addresses(fn_peer *p) {
   p->remote = p->server ? client : server;
 }
 
+/* ngtcp2's OpenSSL backend is set up once per process, whichever test
+ * thread makes the first peer. */
+static pthread_once_t crypto_once = PTHREAD_ONCE_INIT;
+static int crypto_failed;
+
+static void init_crypto(void) {
+  crypto_failed = ngtcp2_crypto_ossl_init() != 0;
+}
+
 static fn_peer *peer_new(int server, int app, const uint32_t *versions,
                          size_t nversions, uint64_t seed) {
-  static int initialized;
-  if (!initialized) {
-    if (ngtcp2_crypto_ossl_init())
-      return NULL;
-    initialized = 1;
-  }
+  if (pthread_once(&crypto_once, init_crypto) || crypto_failed)
+    return NULL;
   if (nversions == 0 || nversions > MAX_VERSIONS)
     return NULL;
   fn_peer *p = calloc(1, sizeof(*p));
@@ -764,9 +770,13 @@ long fn_send(fn_peer *p, uint8_t *out, size_t cap, uint64_t now) {
           break;
       if (s) {
         id = s->id;
-        vec[0].base = s->out.data + s->sent;
-        vec[0].len = s->out.len - s->sent;
-        count = 1;
+        /* A stream with nothing left to send but its FIN sends no data,
+         * and its buffer may never have been allocated. */
+        if (s->sent < s->out.len) {
+          vec[0].base = s->out.data + s->sent;
+          vec[0].len = s->out.len - s->sent;
+          count = 1;
+        }
         if (s->fin)
           flags |= NGTCP2_WRITE_STREAM_FLAG_FIN;
       }
