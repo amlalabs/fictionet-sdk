@@ -29,7 +29,7 @@ pub fn run(args: &[String]) -> Result {
     if !dir.is_dir() {
         return Err(format!("no verification area {}", dir.display()).into());
     }
-    let out = crate::verification_run(&crate::target_dir(&root).join("verify").join(area))?;
+    let out = crate::verification_run(&crate::target_dir(root).join("verify").join(area))?;
     let mut report = crate::report::Report::new("verify");
     let mut attempted = false;
     if kind.is_none() || kind == Some(Kind::Tla) {
