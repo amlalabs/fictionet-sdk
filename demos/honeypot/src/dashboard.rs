@@ -33,7 +33,8 @@ use crate::evidence::{Health as LineHealth, Line, MetricsSnapshot, RecordConsume
 use crate::network_observe::Fact;
 use crate::observe::{Direction, Observation};
 use crate::record::{
-    Attribution, Backend, Configuration, Lifecycle, Observed, Record, Stopped, XskCounters,
+    Attribution, Backend, BackendStatistics, Configuration, Lifecycle, Observed, Record, Stopped,
+    XskCounters,
 };
 
 const PAGE: &str = include_str!("dashboard/index.html");
@@ -451,26 +452,26 @@ impl State {
             }
             Record::Lifecycle(Lifecycle::Health {
                 writer,
-                xsk_statistics,
+                backend_statistics,
             }) => {
                 self.sensor.writer = Some(*writer);
                 self.sensor.health_at_us = Some(at);
-                if xsk_statistics.is_some() {
-                    self.sensor.xsk = *xsk_statistics;
+                if let Some(BackendStatistics::AfXdp { xsk_statistics }) = backend_statistics {
+                    self.sensor.xsk = Some(*xsk_statistics);
                 }
             }
             Record::Lifecycle(Lifecycle::Shutdown {
                 status,
                 error,
-                xsk_statistics,
+                backend_statistics,
             }) => {
                 self.sensor.stopped = Some(Stop {
                     at_us: at,
                     status: *status,
                     error: error.clone(),
                 });
-                if xsk_statistics.is_some() {
-                    self.sensor.xsk = *xsk_statistics;
+                if let Some(BackendStatistics::AfXdp { xsk_statistics }) = backend_statistics {
+                    self.sensor.xsk = Some(*xsk_statistics);
                 }
             }
             Record::Frame(frame) => {

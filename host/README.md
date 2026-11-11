@@ -1,17 +1,25 @@
 # Raw Ethernet attachment
 
 The `raw-ethernet` feature carries whole Ethernet frames between a Rust
-world and the code that drives a network card. `RawAttachment` is the
-world's side. `RawAttachment::in_memory` returns it with a `RawWire`, the
-driver's side: what the world sends comes out of `RawWire::recv`, and what
-`RawWire::send` puts on the wire reaches the world.
+world and the packet backend that drives a network card. `RawAttachment` is
+the world's side. `RawAttachment::driven` returns it with a `Driver`, the
+backend's side: the backend hands received frames to `Driver::try_deliver`,
+takes the world's frames and flushes from `Driver::poll_command`, completes
+each flush once the frames before it have left the device, and on an error
+calls `Driver::fail`, which the world's next receive or send reports. A new
+backend needs nothing more; the `raw` module docs give the full contract.
+
+Two backends ship. `RawAttachment::in_memory` returns the attachment with a
+`RawWire`: what the world sends comes out of `RawWire::recv`, and what
+`RawWire::send` puts on the wire reaches the world. `xdp::Pump` drives a
+Linux interface through AF_XDP (below).
 
 - The world awaits `RawAttachment::recv`. It never polls a device.
 - Each direction holds at most 64 frames. `send` waits for room, and
   `try_send` drops the frame when there is none. A full receive queue
   counts the frames it discards. `receive_stats` and `transmit_stats`
   expose queue loss. `device_stats` exposes losses before the queue when
-  the driver can count them, as the AF_XDP pump does; an in-memory
+  the backend can count them, as the AF_XDP pump does; an in-memory
   attachment has none.
 - Receive, send, and flush end when the world is cancelled.
 - A frame may carry its receipt time from the host clock
@@ -27,18 +35,23 @@ parsing and passes IP packets on to the honeypot world. Its tests drive
 
 ## AF_XDP
 
-The `af-xdp` feature (Linux) adds `xdp::XdpSocket` and `raw::RawPump`.
-`XdpSocket::open` takes over one EC2 Elastic Network Adapter, the instance's
-second one, and `RawPump::attach` runs it on a thread and returns the world's
-`RawAttachment`.
+The `af-xdp` feature (Linux) adds `xdp::XdpSocket` and `xdp::Pump`.
+`XdpSocket::open` takes over one interface, such as an EC2 instance's second
+Elastic Network Adapter, and `Pump::attach` runs it on a thread and returns
+the world's `RawAttachment`. The caller passes `xdp::Requirements`: the
+driver, the MTU, and the channel limit the driver needs to attach XDP.
+`Requirements::ec2_ena()` is an ENA: driver `ena`, MTU 1500, and at most half
+the device's channels in use.
 
 - **Startup checks.** Before changing anything, `open` refuses an interface
   that carries the default route or any other route, has an address, carries
-  an established TCP connection such as the SSH session, is not driven by
-  `ena`, or is down. It then sets the MTU to 1500 and the channels to one
-  combined channel, reads them back, and refuses unless there is one receive
-  queue and the channel count is at most half the device maximum, which ENA
-  needs before it accepts XDP.
+  an established TCP connection such as the SSH session, has another
+  interface stacked on it (a bridge or bond it is a port of, or a VLAN), does
+  not have the required driver, or is down. It then sets the required MTU and
+  one combined channel, reads them back, and refuses unless there is one
+  receive queue and the channel count is within the driver's limit. If
+  anything fails after the MTU or channels changed, `open` puts them back,
+  and reports it if that fails too.
 - **The program.** Six eBPF instructions, built in Rust and loaded with
   `bpf(2)`: `bpf_redirect_map(&xsks, ctx->rx_queue_index, XDP_DROP)`. Every
   frame goes to the socket in its queue's slot, and a frame on a queue with no
@@ -57,9 +70,10 @@ second one, and `RawPump::attach` runs it on a thread and returns the world's
   `DeviceStats`.
 - **Teardown and crashes.** Nothing is pinned. The link, map, program and
   socket are file descriptors of the process, so the program comes off the
-  interface when `RawPump` stops or the process dies. An error in the pump
+  interface when `Pump` stops or the process dies. An error in the pump
   thread is recorded in the attachment's failure slot, and the world's next
-  receive or send returns it.
+  receive or send returns it. An interface that goes down is such an error:
+  frames posted to it would never complete, so a flush would wait forever.
 
 Tests on the development host cover only what needs no device: the
 instruction encoding and the program's verifier-relevant shape, the
