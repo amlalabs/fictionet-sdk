@@ -124,6 +124,10 @@ pub struct HttpHeader {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum TrapEvent {
+    HttpNotObserved {
+        method: String,
+        target: String,
+    },
     RejectedInput {
         fault: InputFault,
         /// First bytes of this connection, including its HTTP head.
@@ -689,22 +693,36 @@ impl<S: TrapService> Serve for Arc<Server<S>> {
             // callback reads it, within 256 KiB.
             let observe = {
                 let (fcx, rejected) = (fcx.clone(), rejected.clone());
-                httpd::Observe::new(256 * 1024, move |observation: httpd::Observation| {
-                    let served = observation
-                        .response
-                        .as_ref()
-                        .and_then(|response| response.facts.as_ref()?.get::<Served>());
-                    if let Some(probe) = served.and_then(|served| served.probe.as_ref()) {
-                        probe.end(if observation.complete {
-                            ProbeEnd::Answered
-                        } else {
-                            ProbeEnd::WriteFailed
-                        });
-                    }
-                    if observation.received == httpd::Received::TooLarge {
-                        rejected(fcx.now(), InputFault::BodyLimit);
-                    }
-                })
+                let lost = recorder.clone();
+                httpd::Observe::new(
+                    256 * 1024,
+                    move |observation: httpd::Observation| {
+                        let served = observation
+                            .response
+                            .as_ref()
+                            .and_then(|response| response.facts.as_ref()?.get::<Served>());
+                        if let Some(probe) = served.and_then(|served| served.probe.as_ref()) {
+                            probe.end(if observation.complete {
+                                ProbeEnd::Answered
+                            } else {
+                                ProbeEnd::WriteFailed
+                            });
+                        }
+                        if observation.received == httpd::Received::TooLarge {
+                            rejected(fcx.now(), InputFault::BodyLimit);
+                        }
+                    },
+                    move |event| {
+                        lost.record(
+                            event.at,
+                            format!("connection-{}", event.conn.id.unwrap_or(0)),
+                            TrapEvent::HttpNotObserved {
+                                method: event.request.method().to_owned(),
+                                target: event.request.target().to_owned(),
+                            },
+                        );
+                    },
+                )
             };
             let limits = httpd::Limits {
                 body: BODY_LIMIT,

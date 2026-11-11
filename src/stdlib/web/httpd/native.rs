@@ -1440,6 +1440,66 @@ mod router_tests {
     use fictionet::sync::Mutex;
 
     #[test]
+    fn observing_keep_alive_preserves_service_capacity() {
+        struct Empty;
+        impl Handler for Empty {
+            fn call(&self, _: fictionet::stdlib::web::Request, _: &mut Exchange<'_>) -> Reply {
+                Reply::Now(Response::new(Body::from("hello")))
+            }
+        }
+        let run = |limit, observed, retain| {
+            let seen = Arc::new(Mutex::new(Vec::new()));
+            let collect = seen.clone();
+            let mut server = Http1::new(Empty);
+            if observed {
+                server = server.observe(super::super::Observe::new(
+                    256 * 1024,
+                    move |event| {
+                        if retain {
+                            collect.lock().push(event);
+                        }
+                    },
+                    |_| panic!("unexpected observation loss"),
+                ));
+            }
+            let budget = Budget::new(limit);
+            let mut h = Harness::with_budget(fictionet::Seed::from_u64(0), server, budget.clone());
+            let request = format!(
+                "GET /many HTTP/1.1\r\nHost: site.test\r\n{}\r\n",
+                "X: a\r\n".repeat(98)
+            );
+            let mut answered = Vec::new();
+            let mut held = Vec::new();
+            for _ in 0..3 {
+                if h.ended() {
+                    break;
+                }
+                h.push(request.as_bytes()).unwrap();
+                let output = h.take_output();
+                answered.push(
+                    http1::Response::parse_for(&output, "GET")
+                        .is_ok_and(|response| (200..300).contains(&response.head.status)),
+                );
+                held.push(budget.used());
+            }
+            (answered, held)
+        };
+        for limit in (4096..=5200).step_by(16) {
+            for retain in [false, true] {
+                let plain = run(limit, false, retain);
+                let observed = run(limit, true, retain);
+                assert_eq!(
+                    observed.0, plain.0,
+                    "service budget {limit}, retain {retain}"
+                );
+                if limit == 5200 {
+                    assert_eq!(observed.1, plain.1, "service reservations, retain {retain}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn observation_budget_does_not_block_the_handler() {
         use std::sync::atomic::{AtomicUsize, Ordering};
         struct Count(Arc<AtomicUsize>);
@@ -1453,8 +1513,11 @@ mod router_tests {
         let budget = Budget::new(1 << 20);
         let mut h = Harness::with_budget(
             fictionet::Seed::from_u64(14),
-            Http1::new(Count(calls.clone()))
-                .observe(super::super::Observe::new(256 * 1024, |_| {})),
+            Http1::new(Count(calls.clone())).observe(super::super::Observe::new(
+                256 * 1024,
+                |_| {},
+                |_| panic!("unexpected observation loss"),
+            )),
             budget.clone(),
         );
         let body = b"x";
@@ -1668,10 +1731,11 @@ mod router_tests {
             let collect = seen.clone();
             let mut harness = Harness::new(
                 fictionet::Seed::from_u64(1),
-                Http1::new(Echo)
-                    .observe(super::super::Observe::new(256 * 1024, move |observation| {
-                        collect.lock().push(observation)
-                    })),
+                Http1::new(Echo).observe(super::super::Observe::new(
+                    256 * 1024,
+                    move |observation| collect.lock().push(observation),
+                    |_| panic!("unexpected observation loss"),
+                )),
             )
             .with_worker(Polling::new());
             let mut request = format!(
@@ -1724,9 +1788,11 @@ mod router_tests {
         }
         let mut harness = Harness::new(
             fictionet::Seed::from_u64(1),
-            Http1::new(Wait).observe(super::super::Observe::new(256 * 1024, move |observation| {
-                collect.lock().push(observation)
-            })),
+            Http1::new(Wait).observe(super::super::Observe::new(
+                256 * 1024,
+                move |observation| collect.lock().push(observation),
+                |_| panic!("unexpected observation loss"),
+            )),
         )
         .with_worker(Polling::new());
         harness
