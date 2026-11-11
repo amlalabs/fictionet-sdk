@@ -102,23 +102,4 @@ to capture all traffic to a specific port instead of a specific host server.
 
 [`tcpdump`]: https://www.redhat.com/en/blog/introduction-using-tcpdump-linux-command-line
 
-### SSLKEYLOGFILE
-
-If the bug you are reporting happens after data is encrypted you may also wish to
-share the secret keys required to decrypt the post-handshake traffic.
-
-If you're using one of the [Rustls examples] you can set the `SSLKEYLOGFILE` environment
-variable to a path where secrets will be written. E.g. `SSLKEYLOGFILE=rustls.pcap.keys`.
-
-If you're using your own application you may need to customize the Rustls `ClientConfig`
-or `ServerConfig`'s `key_log` setting like the example applications do.
-
-With the file from `SSLKEYLOGFILE` it is possible to use [Wireshark] or another tool to
-decrypt the post-handshake messages, following [these instructions][curl-sslkeylogfile].
-
-Remember this allows plaintext decryption and should only be done in testing contexts
-where no sensitive data (API keys, etc) are being shared.
-
-[Wireshark]: https://www.wireshark.org/download.html
-[curl-sslkeylogfile]: https://everything.curl.dev/usingcurl/tls/sslkeylogfile.html
 */
