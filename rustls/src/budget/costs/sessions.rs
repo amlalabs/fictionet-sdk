@@ -32,7 +32,7 @@ impl Phase {
     }
 }
 
-fn client_config() -> Arc<ClientConfig> {
+fn client_config(version: &'static crate::SupportedProtocolVersion) -> Arc<ClientConfig> {
     let mut roots = RootCertStore::empty();
     roots
         .add(CertificateDer::from(
@@ -41,7 +41,7 @@ fn client_config() -> Arc<ClientConfig> {
         .unwrap();
     Arc::new(
         ClientConfig::builder_with_provider(Arc::new(default_provider()))
-            .with_protocol_versions(&[&crate::version::TLS13])
+            .with_protocol_versions(&[version])
             .unwrap()
             .with_root_certificates(roots)
             .with_no_client_auth(),
@@ -50,13 +50,19 @@ fn client_config() -> Arc<ClientConfig> {
 
 #[test]
 fn measure_tcp_full_and_resumed_sessions() {
-    let client_config = client_config();
+    for version in [&crate::version::TLS12, &crate::version::TLS13] {
+        measure_tcp(version);
+    }
+}
+
+fn measure_tcp(version: &'static crate::SupportedProtocolVersion) {
+    let client_config = client_config(version);
     let server_config = server_config();
     let mut client_cost = Phase::default();
     let mut server_cost = Phase::default();
     let mut wire = Vec::with_capacity(1 << 18);
     for kind in [HandshakeKind::Full, HandshakeKind::Resumed] {
-        std::println!("TLS transport=tcp handshake={kind:?}");
+        std::println!("TLS transport=tcp version={version:?} handshake={kind:?}");
         let mut client = client_cost.run("client", "construct", || {
             ClientConnection::new(
                 client_config.clone(),
@@ -100,6 +106,7 @@ fn measure_tcp_full_and_resumed_sessions() {
         }
         assert_eq!(client.handshake_kind(), Some(kind));
         assert_eq!(server.handshake_kind(), Some(kind));
+        assert!(!client.is_handshaking() && !server.is_handshaking());
         client_cost.run("client", "drop/session-cache-remains", || drop(client));
         server_cost.run("server", "drop/session-cache-remains", || drop(server));
     }
@@ -108,7 +115,7 @@ fn measure_tcp_full_and_resumed_sessions() {
 #[test]
 fn measure_quic_full_and_resumed_sessions() {
     for version in [crate::quic::Version::V1, crate::quic::Version::V2] {
-        let client_config = client_config();
+        let client_config = client_config(&crate::version::TLS13);
         let server_config = server_config();
         let mut client_cost = Phase::default();
         let mut server_cost = Phase::default();
