@@ -144,7 +144,7 @@ pub fn network(
     clock: Clock,
     tokens: &Arc<Tokens>,
     observer: Arc<Mutex<Observer>>,
-) -> fictionet::Result<Net> {
+) -> Net {
     let mut server = Host::new("server")
         .at(config.address)
         .tcp_options(fictionet_extras::linux::tcp())
@@ -192,7 +192,7 @@ pub fn network(
                 let server = match company.iter().find(|(served, _)| *served == *trap) {
                     Some((_, server)) => server.clone(),
                     None => {
-                        let server = trap.server(observer.clone())?;
+                        let server = trap.server(observer.clone());
                         company.push((trap.clone(), server.clone()));
                         server
                     }
@@ -217,12 +217,11 @@ pub fn network(
             config.address
         );
         for (trap, _) in &company {
-            let host = trap.host();
-            let mut name = host.name.clone();
-            name.set_fqdn(true);
-            zone.push_str(&format!("{} A {}\n", name, host.address));
+            let mut host = trap.host();
+            host.name.set_fqdn(true);
+            zone.push_str(&format!("{} A {}\n", host.name.to_ascii(), host.address));
         }
-        let zone = Zone::from_master(&zone, None)?;
+        let zone = Zone::from_master(&zone, None).expect("fixed company zone");
         server = server.program(Authoritative::new(
             Zones::new(vec![Arc::new(zone) as Arc<dyn ZoneData>]),
             ServerConfig::generic(),
@@ -237,42 +236,48 @@ pub fn network(
             protocols::x509::{Time, Validity},
             services::ca::Ca,
         };
-        let ca = Ca::new(fcx, "Northbank Internal Issuing CA")?;
+        let ca = Ca::new(fcx, "Northbank Internal Issuing CA").expect("world CA");
         for (trap, server) in company {
-            let traps::CompanyHost { name, address } = trap.host();
+            let traps::CompanyHost { mut name, address } = trap.host();
+            name.set_fqdn(false);
             let name = name.to_ascii();
-            let name = name.trim_end_matches('.');
-            let leaf = ca.issue(
-                fcx,
-                &[name],
-                Validity {
-                    not_before: Time::from_unix(
-                        clock.unix_secs(fcx.now()).saturating_sub(86400) as i64
-                    )?,
-                    not_after: Time::from_unix((clock.unix_secs(fcx.now()) + 31_536_000) as i64)?,
-                },
-            )?;
+            let leaf = ca
+                .issue(
+                    fcx,
+                    &[&name],
+                    Validity {
+                        not_before: Time::from_unix(
+                            clock.unix_secs(fcx.now()).saturating_sub(86400) as i64,
+                        )
+                        .expect("clock"),
+                        not_after: Time::from_unix(
+                            (clock.unix_secs(fcx.now()) + 31_536_000) as i64,
+                        )
+                        .expect("clock"),
+                    },
+                )
+                .expect("company certificate");
             let key = leaf.certified_key();
             let bounded = |server: traps::TrapServer| {
                 bounded(server.into(), connections.clone(), observer.clone())
             };
             net = net.add_host(
-                Host::new(name)
-                    .at(*address)
+                Host::new(&name)
+                    .at(address)
                     .ipv4_only()
-                    .dns_name(name)
+                    .dns_name(&name)
                     .tcp_options(fictionet_extras::linux::tcp())
                     .icmp_options(fictionet_extras::linux::icmp(fcx))
                     .udp_settings(fictionet_extras::linux::udp())
                     .port_server(80, bounded(server.clone()))
-                    .tls_accept(443, name, move |_| key.clone(), bounded(server)),
+                    .tls_accept(443, name.as_str(), move |_| key.clone(), bounded(server)),
             );
         }
     }
-    Ok(match config.address_v6 {
+    match config.address_v6 {
         Some(_) => net.route(INTERNET, config.internet.ipv6),
         None => net,
-    })
+    }
 }
 
 /// Maximum accepted sockets shared by all honeypot services and address families.
@@ -381,7 +386,7 @@ pub fn start(
     );
     observer.restricted_evidence(config.restricted_evidence);
     let observer = Arc::new(Mutex::new(observer));
-    let network = network(fcx, config, clock, &tokens, observer.clone())?;
+    let network = network(fcx, config, clock, &tokens, observer.clone());
     let honeypot = Honeypot {
         network: network.handle(),
         address: config.address,
