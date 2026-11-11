@@ -35,7 +35,7 @@ mod tests {
     use fictionet::stdlib::protocols::dns::op::{Message, Query, ResponseCode};
     use fictionet::stdlib::protocols::dns::rr::{DNSClass, RecordType};
     use fictionet::stdlib::protocols::dns::{Parsed, Request};
-    use fictionet::stdlib::services::dns::authority::{Step, respond_from_zones};
+    use fictionet::stdlib::services::dns::authority::{Identity, Step, respond_from_zones};
 
     #[test]
     fn qclass_any_uses_the_server_policy() {
@@ -50,7 +50,18 @@ mod tests {
         for (config, expected) in [
             (ServerConfig::generic(), ResponseCode::Refused),
             (server(ServerConfig::generic()), ResponseCode::FormErr),
-        ] {
+        ]
+        .into_iter()
+        .chain(super::super::roots::ROOT_LETTERS.iter().map(|letter| {
+            let expected = match letter.server.host {
+                "c.root-servers.net."
+                | "g.root-servers.net."
+                | "i.root-servers.net."
+                | "m.root-servers.net." => ResponseCode::FormErr,
+                _ => ResponseCode::Refused,
+            };
+            (letter.front(Identity::none()), expected)
+        })) {
             let Step::Reply(response) =
                 respond_from_zones(&[], &request, &config, &|_, _, _| Step::Silent)
             else {

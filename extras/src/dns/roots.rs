@@ -13,6 +13,15 @@ use fictionet::stdlib::services::dns::zone::AnyResponse;
 use fictionet::stdlib::world::net::Host;
 use fictionet::stdlib::world::net::dns::internet::server_host;
 
+/// The software a root letter's front imitates.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Software {
+    /// BIND query handling.
+    Bind,
+    /// The generic query handling shared by the other fronts.
+    Other,
+}
+
 /// One of the thirteen root server letters, with what its operator's
 /// software does wherever it answers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,8 +32,8 @@ pub struct Letter {
     pub payload: u16,
     /// What it sends for QTYPE ANY at the root (RFC 8482 §4).
     pub any: AnyResponse,
-    /// Whether the front uses BIND's query-class behavior.
-    pub bind: bool,
+    /// The software this letter's front imitates.
+    pub software: Software,
 }
 
 impl Letter {
@@ -36,22 +45,21 @@ impl Letter {
             any: self.any,
             ..ServerConfig::generic()
         };
-        if self.bind {
-            super::bind::server(config)
-        } else {
-            config
+        match self.software {
+            Software::Bind => super::bind::server(config),
+            Software::Other => config,
         }
     }
 }
 
 /// The root letter `index` of [`ROOT_SERVERS`], with what its operator's
 /// software does.
-const fn letter(index: usize, payload: u16, any: AnyResponse, bind: bool) -> Letter {
+const fn letter(index: usize, payload: u16, any: AnyResponse, software: Software) -> Letter {
     Letter {
         server: ROOT_SERVERS[index],
         payload,
         any,
-        bind,
+        software,
     }
 }
 
@@ -59,21 +67,46 @@ const fn letter(index: usize, payload: u16, any: AnyResponse, bind: bool) -> Let
 /// [`ROOT_SERVERS`]. The payload sizes and ANY answers were seen at each
 /// letter on 2026-11-01: b, j, and k answer `. ANY` with the NS RRset
 /// alone, h and l with the SOA alone, and the others with every RRset.
-/// C, G, I, K, and M use the BIND front.
+/// C, G, I, and M use the BIND front.
 pub const ROOT_LETTERS: [Letter; 13] = [
-    letter(0, 4096, AnyResponse::All, false),
-    letter(1, 1232, AnyResponse::OneRrset(RecordType::NS), false),
-    letter(2, 1232, AnyResponse::All, true),
-    letter(3, 1450, AnyResponse::All, false),
-    letter(4, 1472, AnyResponse::All, false),
-    letter(5, 1472, AnyResponse::All, false),
-    letter(6, 1232, AnyResponse::All, true),
-    letter(7, 1232, AnyResponse::OneRrset(RecordType::SOA), false),
-    letter(8, 1232, AnyResponse::All, true),
-    letter(9, 1472, AnyResponse::OneRrset(RecordType::NS), false),
-    letter(10, 1232, AnyResponse::OneRrset(RecordType::NS), true),
-    letter(11, 4096, AnyResponse::OneRrset(RecordType::SOA), false),
-    letter(12, 1232, AnyResponse::All, true),
+    letter(0, 4096, AnyResponse::All, Software::Other),
+    letter(
+        1,
+        1232,
+        AnyResponse::OneRrset(RecordType::NS),
+        Software::Other,
+    ),
+    letter(2, 1232, AnyResponse::All, Software::Bind),
+    letter(3, 1450, AnyResponse::All, Software::Other),
+    letter(4, 1472, AnyResponse::All, Software::Other),
+    letter(5, 1472, AnyResponse::All, Software::Other),
+    letter(6, 1232, AnyResponse::All, Software::Bind),
+    letter(
+        7,
+        1232,
+        AnyResponse::OneRrset(RecordType::SOA),
+        Software::Other,
+    ),
+    letter(8, 1232, AnyResponse::All, Software::Bind),
+    letter(
+        9,
+        1472,
+        AnyResponse::OneRrset(RecordType::NS),
+        Software::Other,
+    ),
+    letter(
+        10,
+        1232,
+        AnyResponse::OneRrset(RecordType::NS),
+        Software::Other,
+    ),
+    letter(
+        11,
+        4096,
+        AnyResponse::OneRrset(RecordType::SOA),
+        Software::Other,
+    ),
+    letter(12, 1232, AnyResponse::All, Software::Bind),
 ];
 
 /// The letter whose IPv4 address is `v4`, if one is.
