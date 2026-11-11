@@ -1829,7 +1829,6 @@ dependencies = [
  "hex",
  "log",
  "macro_rules_attribute",
- "once_cell",
  "ring",
  "rustls-pki-types",
  "rustls-webpki",
