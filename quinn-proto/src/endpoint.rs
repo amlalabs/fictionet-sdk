@@ -870,13 +870,16 @@ impl Endpoint {
 
         // The token and the tag are written in place: a Retry allocates
         // nothing beyond `buf`.
-        let start = buf.len();
-        let encode = header.encode(buf);
-        token.encode_into(token_key, version, buf);
-        retry::tag_in_place(buf, start, &incoming.packet.header.dst_cid, |pseudo| {
-            server_config.crypto.retry_tag(version, pseudo)
-        });
-        encode.finish(buf, &*incoming.crypto.header.local, None);
+        retry::write_tagged(
+            buf,
+            &incoming.packet.header.dst_cid,
+            |buf| {
+                let encode = header.encode(buf);
+                token.encode_into(token_key, version, buf);
+                encode.finish(buf, &*incoming.crypto.header.local, None);
+            },
+            |pseudo| server_config.crypto.retry_tag(version, pseudo),
+        );
 
         Ok(Transmit {
             destination: incoming.addresses.remote,

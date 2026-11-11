@@ -10,27 +10,26 @@ use fictionet_buf::{Budget, Charge};
 
 use crate::shared::ConnectionId;
 
-/// Appends to `buf` the integrity tag of the Retry packet `buf[start..]`,
-/// which `tag` computes from the Pseudo-Packet for `orig_dst_cid`
+/// Appends to `buf` a Retry packet that `write` writes, then its integrity
+/// tag, which `tag` computes from the Pseudo-Packet for `orig_dst_cid`
 ///
-/// The prefix is written after the packet and rotated in front of it, then
-/// back, so `buf` holds `1 + orig_dst_cid.len()` bytes past the packet, at
-/// most 21, before the 16 bytes of the tag. Given that room, nothing is
-/// allocated.
-pub(crate) fn tag_in_place(
+/// The Pseudo-Packet's prefix is written first and the packet after it, so
+/// the tag covers them contiguously; the prefix is then cut out, moving the
+/// packet once. `buf` holds `1 + orig_dst_cid.len()` bytes before the
+/// packet, at most 21, then the packet and the 16 bytes of the tag. Given
+/// that room, nothing is allocated.
+pub(crate) fn write_tagged(
     buf: &mut Vec<u8>,
-    start: usize,
     orig_dst_cid: &ConnectionId,
+    write: impl FnOnce(&mut Vec<u8>),
     tag: impl FnOnce(&[u8]) -> [u8; 16],
 ) {
-    let end = buf.len();
-    let prefix = 1 + orig_dst_cid.len();
+    let start = buf.len();
     buf.push(orig_dst_cid.len() as u8);
     buf.extend_from_slice(orig_dst_cid);
-    buf[start..].rotate_right(prefix);
+    write(buf);
     let tag = tag(&buf[start..]);
-    buf[start..].rotate_left(prefix);
-    buf.truncate(end);
+    buf.drain(start..start + 1 + orig_dst_cid.len());
     buf.extend_from_slice(&tag);
 }
 
@@ -88,12 +87,16 @@ mod tests {
             let odcid = ConnectionId::new(cid);
             let mut buf = vec![0xee; 3];
             let packet = [0xf0, 1, 2, 3, 4, 5];
-            buf.extend_from_slice(&packet);
             let mut seen = Vec::new();
-            tag_in_place(&mut buf, 3, &odcid, |pseudo| {
-                seen = pseudo.to_vec();
-                [0xaa; 16]
-            });
+            write_tagged(
+                &mut buf,
+                &odcid,
+                |buf| buf.extend_from_slice(&packet),
+                |pseudo| {
+                    seen = pseudo.to_vec();
+                    [0xaa; 16]
+                },
+            );
             let mut expected = vec![cid.len() as u8];
             expected.extend_from_slice(cid);
             expected.extend_from_slice(&packet);

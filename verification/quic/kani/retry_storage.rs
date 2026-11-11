@@ -15,18 +15,22 @@ counted_proof! {
         let packet: [u8; 6] = kani::any();
         let marker: u8 = kani::any();
         let odcid = ConnectionId::new(&cid);
-        // The packet, then room for the larger of the prefix and the tag.
-        let mut buf = Vec::with_capacity(packet.len() + 16);
-        buf.extend_from_slice(&packet);
+        // Room for the prefix and the packet, then for the tag.
+        let mut buf = Vec::with_capacity(1 + cid.len() + packet.len() + 16);
         let mut covered = false;
         let ((), cost) = measure(|| {
-            tag_in_place(&mut buf, 0, &odcid, |pseudo| {
-                covered = pseudo.len() == 1 + cid.len() + packet.len()
-                    && pseudo[0] == cid.len() as u8
-                    && pseudo[1..5] == cid
-                    && pseudo[5..] == packet;
-                [marker; 16]
-            })
+            write_tagged(
+                &mut buf,
+                &odcid,
+                |buf| buf.extend_from_slice(&packet),
+                |pseudo| {
+                    covered = pseudo.len() == 1 + cid.len() + packet.len()
+                        && pseudo[0] == cid.len() as u8
+                        && pseudo[1..5] == cid
+                        && pseudo[5..] == packet;
+                    [marker; 16]
+                },
+            )
         });
         assert!(covered);
         assert!(buf[..packet.len()] == packet);
