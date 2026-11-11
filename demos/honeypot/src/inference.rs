@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::evidence::Line;
 use crate::observe::Observation;
-use crate::record::{Observed, Record};
+use crate::record::{Observed, Record, RunId};
 use crate::traps::{CredentialForm, CredentialShape, ProbeEnd, ProbeKind, TrapEvent};
 
 const FORMAT: &str = "shibboleth-word-char-tfidf-v1";
@@ -76,7 +76,7 @@ impl Harness {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct LineRef {
     /// The run that wrote it.
-    pub run_id: String,
+    pub run_id: RunId,
     /// Its number in the run.
     pub sequence: u64,
 }

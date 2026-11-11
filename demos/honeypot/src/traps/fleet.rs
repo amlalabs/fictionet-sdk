@@ -69,10 +69,7 @@ impl TrapService for Fleet {
     }
 
     fn host(&self) -> CompanyHost {
-        CompanyHost {
-            name: "fleet.northbank.internal",
-            address: Ipv4Addr::new(10, 44, 0, 13),
-        }
+        CompanyHost::declared("fleet.northbank.internal", Ipv4Addr::new(10, 44, 0, 13))
     }
 
     fn page(&self) -> Page {
