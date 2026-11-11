@@ -363,7 +363,9 @@ impl Respond {
         };
         self.wants = Asked::of(request.head.method());
         let now = env.now();
-        self.delivery = Delivery::new(&responder.observe, &request, &responder.conn, now, received);
+        let (request, delivery) =
+            Delivery::new(&responder.observe, request, &responder.conn, now, received);
+        self.delivery = delivery;
         let responses = super::super::Responses::unpooled(env.budget());
         let reply = match received {
             Received::Complete => {
@@ -420,7 +422,6 @@ impl Respond {
     /// cannot hold gets `503` instead, so it does not end the connection's
     /// other streams.
     fn made(&mut self, env: &Env<'_, Infallible>, mut response: Response, settle: bool) {
-        let delivery = self.delivery.as_ref().map_or(0, |d| d.held);
         let budget = env.budget().clone();
         // Storage past the whole limit never fits, and this exchange
         // answers that itself with `503`: it is not charged, so it is not
@@ -428,7 +429,7 @@ impl Respond {
         // body poll's refusal instead belongs to the child runner.
         let storable = response.fields.capacity() <= budget.limit()
             && response.body.capacity() <= budget.limit();
-        let fits = storable && self.hold(env, response_held(&response) + delivery);
+        let fits = storable && self.hold(env, response_held(&response));
         let settled = if fits && settle && matches!(response.body, Body::Stream(_)) {
             let waker = env.waker();
             response
@@ -444,7 +445,7 @@ impl Respond {
         } else {
             drop(response);
             let mut response = over_budget(&super::super::Responses::unpooled(&budget));
-            if !self.hold(env, response_held(&response) + delivery)
+            if !self.hold(env, response_held(&response))
                 || !response.fields.repay(&budget)
                 || !response.body.admit(&budget)
             {

@@ -135,7 +135,7 @@ fn completion_counts_data_frames_and_distinguishes_cancelled_streams() {
             },
         );
         let mut harness = server(
-            Responder::new(handler).observe(Arc::new(move |observation| {
+            Responder::new(handler).observe(httpd::Observe::new(256 * 1024, move |observation| {
                 collect.lock().unwrap().push(observation)
             })),
         );
@@ -164,7 +164,7 @@ fn completion_counts_data_frames_and_distinguishes_cancelled_streams() {
             http::Response::new(Bytes::from(vec![b'x'; 100_000]))
         });
     let mut harness = server(
-        Responder::new(handler).observe(Arc::new(move |observation| {
+        Responder::new(handler).observe(httpd::Observe::new(256 * 1024, move |observation| {
             collect.lock().unwrap().push(observation)
         })),
     );
