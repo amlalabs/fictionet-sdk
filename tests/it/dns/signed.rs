@@ -197,7 +197,7 @@ fn nodata_at_a_dname_owner_validates() {
     // owner, not types at it (RFC 6840 §4.1).
     for denial in denials() {
         let offline = zone().signed(&keys(), window(), denial.clone()).unwrap();
-        let online = Signed::new(zone(), keys(), window(), denial.clone());
+        let online = Signed::new(zone(), keys(), window(), denial.clone(), signature_store());
         for (how, data) in [
             ("signed once", &offline as &dyn ZoneData),
             ("signed as asked", &online),
@@ -252,7 +252,7 @@ fn wildcard_nodata_carries_the_proof_for_the_name_asked() {
                 .unwrap()
         };
         let offline = base().signed(&keys(), window(), denial.clone()).unwrap();
-        let online = Signed::new(base(), keys(), window(), denial.clone());
+        let online = Signed::new(base(), keys(), window(), denial.clone(), signature_store());
         let denials = match denial {
             Denial::Nsec => RecordType::NSEC,
             Denial::Nsec3 { .. } => RecordType::NSEC3,
@@ -323,7 +323,7 @@ fn nodata_at_an_empty_non_terminal_wildcard_validates() {
                 .unwrap()
         };
         let offline = base().signed(&keys(), window(), denial.clone()).unwrap();
-        let online = Signed::new(base(), keys(), window(), denial.clone());
+        let online = Signed::new(base(), keys(), window(), denial.clone(), signature_store());
         for (how, data) in [
             ("signed once", &offline as &dyn ZoneData),
             ("signed as asked", &online),
@@ -454,7 +454,7 @@ fn an_nsec_moved_off_its_wildcard_owner_proves_nothing() {
 #[test]
 fn the_hinfo_answer_to_any_is_signed_where_the_zone_can_sign() {
     // RFC 8482 §4.2: a synthesized HINFO in a signed zone must be signed.
-    let online = Signed::new(zone(), keys(), window(), Denial::Nsec);
+    let online = Signed::new(zone(), keys(), window(), Denial::Nsec, signature_store());
     let reply = ask(
         &online,
         "ns1.example.",
@@ -989,7 +989,13 @@ fn rtypes(records: &[Record]) -> Vec<(String, RecordType)> {
 #[test]
 fn nsec_at_a_cut_of_data_signed_as_asked_is_the_parents_or_a_referral() {
     for dnssec_ok in [false, true] {
-        let online = Signed::new(branching(), keys(), window(), Denial::Nsec);
+        let online = Signed::new(
+            branching(),
+            keys(),
+            window(),
+            Denial::Nsec,
+            signature_store(),
+        );
         let reply = ask_with(
             &online,
             "sub.example.",
@@ -1011,7 +1017,7 @@ fn nsec_at_a_cut_of_data_signed_as_asked_is_the_parents_or_a_referral() {
             opt_out: false,
             salt: Vec::new(),
         };
-        let online = Signed::new(branching(), keys(), window(), denial);
+        let online = Signed::new(branching(), keys(), window(), denial, signature_store());
         let reply = ask_with(
             &online,
             "sub.example.",
@@ -1036,7 +1042,13 @@ fn nsec_at_a_cut_of_data_signed_as_asked_is_the_parents_or_a_referral() {
 /// NSEC, and the NODATA validates.
 #[test]
 fn nsec_at_an_existing_name_of_data_signed_as_asked_validates() {
-    let online = Signed::new(branching(), keys(), window(), Denial::Nsec);
+    let online = Signed::new(
+        branching(),
+        keys(),
+        window(),
+        Denial::Nsec,
+        signature_store(),
+    );
     for qname in ["ns1.example.", "b.example.", "alias.example."] {
         let reply = ask(&online, qname, RecordType::NSEC, AnyResponse::All);
         let answer = sets(&reply.answers);
@@ -1050,7 +1062,7 @@ fn nsec_at_an_existing_name_of_data_signed_as_asked_validates() {
         opt_out: false,
         salt: Vec::new(),
     };
-    let online = Signed::new(branching(), keys(), window(), denial);
+    let online = Signed::new(branching(), keys(), window(), denial, signature_store());
     for qname in ["ns1.example.", "b.example."] {
         let reply = ask(&online, qname, RecordType::NSEC, AnyResponse::All);
         assert!(reply.answers.is_empty(), "{qname}");
@@ -1073,7 +1085,13 @@ fn nsec_at_an_existing_name_of_data_signed_as_asked_validates() {
 /// signed CNAME, never a HINFO beside it (RFC 8482 §4.2).
 #[test]
 fn any_at_a_signed_cname_gets_the_cname() {
-    let online = Signed::new(branching(), keys(), window(), Denial::Nsec);
+    let online = Signed::new(
+        branching(),
+        keys(),
+        window(),
+        Denial::Nsec,
+        signature_store(),
+    );
     let reply = ask(
         &online,
         "alias.example.",
@@ -1174,7 +1192,13 @@ fn a_loop_through_a_wildcard_carries_its_proof() {
     };
     for denial in denials() {
         let offline = looped().signed(&keys(), window(), denial.clone()).unwrap();
-        let online = Signed::new(looped(), keys(), window(), denial.clone());
+        let online = Signed::new(
+            looped(),
+            keys(),
+            window(),
+            denial.clone(),
+            signature_store(),
+        );
         for (how, data) in [("offline", &offline as &dyn ZoneData), ("online", &online)] {
             let reply = ask(data, "x.example.", RecordType::A, AnyResponse::All);
             assert_eq!(
@@ -1199,4 +1223,12 @@ fn a_loop_through_a_wildcard_carries_its_proof() {
             );
         }
     }
+}
+
+pub(super) fn signature_store() -> fictionet::stdlib::services::dns::zone::SignatureStore {
+    fictionet::stdlib::services::dns::zone::SignatureStore::new(
+        1024,
+        fictionet::stdlib::layer::Budget::new(4 << 20),
+    )
+    .unwrap()
 }

@@ -7,9 +7,10 @@ use std::collections::BTreeMap;
 use std::net::SocketAddr;
 
 use fictionet::Entropy;
+use fictionet::stdlib::layer::Budget;
 use fictionet::stdlib::network::Transport;
 use fictionet::stdlib::protocols::dns::op::{Message, MessageType, Query};
-use fictionet::stdlib::protocols::dns::read_message;
+use fictionet::stdlib::protocols::dns::{Request, read_message};
 use fictionet::stdlib::world::net::Sandbox;
 use fictionet::time::Instant;
 
@@ -116,8 +117,10 @@ pub struct Client {
 }
 
 /// One query from a client, as it arrived.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct ClientQuery {
+    /// The asking sandbox's service budget, or none for a trusted peer.
+    pub budget: Option<Budget>,
     /// Who asked.
     pub client: Client,
     /// The query's octets.
@@ -146,7 +149,7 @@ pub enum ExchangeFailure {
 }
 
 /// What a driver hands an engine.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub enum Input {
     /// A query from a client.
     Query(ClientQuery),
@@ -199,9 +202,9 @@ pub enum Action {
     },
     /// Send this reply to a client.
     Answer(Answer),
-    /// The engine no longer wants this exchange: stop carrying it. A
-    /// completion that arrives anyway is ignored.
-    Abandon(Token),
+    /// Stop carrying this exchange: its reply was accepted, or the
+    /// engine no longer needs it. A later completion is ignored.
+    Stop(Token),
     /// Something the world may want to see.
     Event(Event),
 }
@@ -311,7 +314,9 @@ pub struct Session {
 ///    transport, and the reply's ID and question are the query's
 ///    (RFC 5452 §9.1); for a lookup, only if a response's question is the
 ///    lookup's. Anything else changes nothing and emits
-///    [`Event::Ignored`].
+///    [`Event::Ignored`]. An accepted reply emits [`Action::Stop`].
+///    Carriers keep delivering datagrams until stopped; a datagram's
+///    sender does not establish that its reply was accepted.
 /// 5. [`advance`] to a newer generation makes every outstanding exchange
 ///    obsolete: the engine abandons each, drops what the old generation
 ///    learned, and restarts the client queries still waiting.
@@ -319,7 +324,8 @@ pub struct Session {
 ///    [`Input::Gone`] drops only the waits of that client.
 /// 7. Every accepted query gets one answer, provided the driver keeps
 ///    delivering ticks, unless the engine stays silent on purpose, as a
-///    server that never replies does.
+///    server that never replies does. A query refused admission is answered
+///    SERVFAIL and emits [`Event::TurnedAway`]; it holds no pending client.
 /// 8. The actions are a function of the inputs, the `now` values, and the
 ///    entropy bytes.
 ///
@@ -337,4 +343,20 @@ pub trait Engine {
     fn advance(&mut self, session: Session);
     /// The current generation.
     fn generation(&self) -> Generation;
+}
+
+/// The parsed request's question octets, both copies of its name, the
+/// message's query vector, and its EDNS options. Parsing discards records
+/// and rejects signatures, so neither holds heap in a pending request.
+pub(super) fn request_heap(request: &Request) -> usize {
+    let message = &request.message;
+    request.question_bytes.capacity()
+        + super::heap::name(request.question.name())
+        + message.queries.capacity() * size_of::<Query>()
+        + message
+            .queries
+            .iter()
+            .map(|query| super::heap::name(query.name()))
+            .sum::<usize>()
+        + message.edns.as_ref().map_or(0, super::heap::edns)
 }

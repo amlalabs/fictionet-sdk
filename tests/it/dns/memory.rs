@@ -118,13 +118,13 @@ fn an_address_without_a_server_is_unreachable_and_a_lost_transmit_gets_nothing()
     let (mut net, _) = internet(false);
     let (nowhere, token) = transmit("203.0.113.1", "com.", RecordType::NS, 1);
     let inputs = net.exchange(&nowhere, at(0), &entropy());
-    assert_eq!(
-        inputs,
+    assert!(matches!(
+        inputs.as_slice(),
         [Input::Failed {
-            token,
+            token: got,
             failure: ExchangeFailure::Unreachable
-        }]
-    );
+        }] if *got == token
+    ));
     net.lose(|transmit| transmit.to.ip() == ip(EXAMPLE));
     let (lost, _) = transmit(EXAMPLE, "www.example.com.", RecordType::A, 2);
     assert!(net.exchange(&lost, at(0), &entropy()).is_empty());

@@ -2298,6 +2298,7 @@ fn lazy(book: &Book, asked: &Asked) -> Lazy<impl fictionet::stdlib::services::dn
         soa("lazy.", 60),
         rrset("lazy.", 3600, vec![ns("lazy.")]),
         3600,
+        1024,
         move |name: &LowerName| {
             asked.lock().unwrap().push(name.clone());
             book.lock()
@@ -2431,6 +2432,7 @@ fn a_provider_that_changes_while_asked_gives_one_coherent_answer() {
         soa("lazy.", 60),
         rrset("lazy.", 3600, vec![ns("lazy.")]),
         3600,
+        1024,
         move |asked: &LowerName| {
             let mut calls = counter.lock().unwrap();
             *calls += 1;

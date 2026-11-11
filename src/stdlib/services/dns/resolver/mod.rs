@@ -53,7 +53,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use fictionet::Entropy;
-use fictionet::stdlib::layer::Budget;
+use fictionet::stdlib::layer::{Budget, Charge};
 use fictionet::stdlib::protocols::dns::dnssec::{Ring, Validation, Verified, Verify};
 use fictionet::stdlib::protocols::dns::op::ResponseCode;
 use fictionet::stdlib::protocols::dns::rr::{DNSClass, LowerName, Name, RecordType};
@@ -62,8 +62,11 @@ use fictionet::time::Instant;
 
 use super::authority::{ServerConfig, bare_reply};
 use super::clock::WallClock;
+use super::event::AdmissionFailure;
 use super::event::{Event, QueryFlags};
-use super::exchange::{Action, Client, ClientQuery, Engine, Generation, Input, Session, Tokens};
+use super::exchange::{
+    Action, Client, ClientQuery, Engine, Generation, Input, Session, Tokens, request_heap,
+};
 use super::zone::{Answered, answer_onward};
 
 mod cache;
@@ -156,6 +159,7 @@ impl std::error::Error for CacheTooSmall {}
 
 /// One client query being answered.
 struct Asker {
+    _charge: Option<Charge>,
     client: Client,
     request: Request,
     /// Whether answers must be validated: anchors are set and the client
@@ -300,10 +304,12 @@ impl<V: Verify> Resolver<V> {
     /// `max_cache_entries` things ([`Cache::storage`]).
     pub fn new(config: Config, verify: V, clock: WallClock) -> Result<Resolver<V>, CacheTooSmall> {
         let server = ServerConfig {
+            max_pending_clients: config.max_pending_clients,
             identity: config.identity.clone(),
             payload: config.payload,
             ede: config.ede,
             any: config.any,
+            class_any: super::authority::ClassAny::Refuse,
             ask_timeout: config.retransmit,
             recursion_available: true,
         };
@@ -355,7 +361,11 @@ impl<V: Verify> Resolver<V> {
     }
 
     fn query(&mut self, query: ClientQuery, entropy: &dyn Entropy) {
-        let ClientQuery { client, bytes } = query;
+        let ClientQuery {
+            client,
+            bytes,
+            budget,
+        } = query;
         let request = match Request::parse(&bytes, client.transport) {
             Parsed::Silent => return,
             Parsed::Reject(reject) => {
@@ -423,8 +433,34 @@ impl<V: Verify> Resolver<V> {
             return self.send_answer(client, bytes, Validation::NotPerformed, false);
         }
 
+        let admission = if self.askers.len() >= self.config.max_pending_clients {
+            Err(AdmissionFailure::ClientLimit)
+        } else {
+            budget
+                .as_ref()
+                .map(|budget| {
+                    budget
+                        .charge(Graph::client_storage() + request_heap(&request))
+                        .ok_or(AdmissionFailure::Budget)
+                })
+                .transpose()
+        };
+        let charge = match admission {
+            Ok(charge) => charge,
+            Err(why) => {
+                self.queue.push_back(Action::Event(Event::TurnedAway {
+                    at: self.now,
+                    client: client.clone(),
+                    why,
+                }));
+                let response = bare_reply(&request, ResponseCode::ServFail, None);
+                let bytes = self.render_response(&request, response);
+                return self.send_answer(client, bytes, Validation::NotPerformed, false);
+            }
+        };
         let id = self.graph.asker();
         let asker = Asker {
+            _charge: charge,
             validate: self.config.anchors.is_some() && !request.cd,
             cache_only: !request.rd,
             client,
@@ -1091,7 +1127,7 @@ impl<V: Verify> Engine for Resolver<V> {
         }
         self.clock = session.clock;
         for token in self.graph.clear() {
-            self.queue.push_back(Action::Abandon(token));
+            self.queue.push_back(Action::Stop(token));
         }
         self.cache.clear();
         self.servers.clear();
