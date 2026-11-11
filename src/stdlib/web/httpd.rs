@@ -161,15 +161,16 @@
 //!
 //! Configure [`Server::observe`] for an individual HTTP server, or
 //! [`Sites::observe_http`](super::Sites::observe_http) for the servers a website
-//! preset creates. The preset shares its callback with sites discovered later;
-//! an explicit server callback takes precedence. Sites sharing an address and
-//! port use the first server's callback. When building hosts with `Net` directly,
-//! clone the shared callback into each HTTP server's configuration.
+//! preset creates. The preset shares its observer with sites discovered later;
+//! an explicit server observer takes precedence. Sites sharing an address and
+//! port use the first server's observer. When building hosts with `Net` directly,
+//! clone the observer into each HTTP server's configuration to share its budget.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
-use fictionet::stdlib::layer::{Budget, Side, Switch};
+use fictionet::stdlib::layer::{Budget, Charge, Side, Switch};
 use fictionet::stdlib::network::{ConnInfo, Connection};
 use fictionet::stdlib::protocols::http1;
 use fictionet::stdlib::services::stack::{self, StackError, StreamLimits};
@@ -250,7 +251,7 @@ pub struct Observation {
     /// The connection carrying the request.
     pub conn: ConnInfo,
     /// The parsed request head, without its body.
-    pub request: http::request::Parts,
+    pub request: super::Head,
     /// The response selected for transmission, if one was produced.
     pub response: Option<super::ObservedResponse>,
     /// Whether the entire request arrived.
@@ -260,51 +261,96 @@ pub struct Observation {
     pub sent: u64,
     /// The response stream ended normally and all emitted framing was written.
     pub complete: bool,
+    charge: Charge,
 }
 
 /// Receives one observation when a dispatched response finishes or is cancelled.
 /// Callbacks run synchronously and should hand off slow work themselves.
-pub type Observe = Arc<dyn Fn(Observation) + Send + Sync>;
+/// Clones share the byte budget and dropped count across all HTTP versions.
+#[derive(Clone)]
+pub struct Observe {
+    callback: Arc<dyn Fn(Observation) + Send + Sync>,
+    budget: Budget,
+    dropped: Arc<AtomicU64>,
+}
+
+impl Observe {
+    /// Reserves at most `bytes` for delivery records and retained head blocks,
+    /// independently of connection budgets. Reservations follow observations
+    /// retained by the callback. A refusal drops the observation, not the request.
+    /// Request head storage moves to this budget before it is shared.
+    pub fn new(bytes: usize, callback: impl Fn(Observation) + Send + Sync + 'static) -> Self {
+        Self {
+            callback: Arc::new(callback),
+            budget: Budget::new(bytes),
+            dropped: Arc::new(AtomicU64::new(0)),
+        }
+    }
+
+    /// How many observations could not fit, including their response heads.
+    pub fn dropped(&self) -> u64 {
+        self.dropped.load(Ordering::Relaxed)
+    }
+
+    /// Bytes reserved for observation records and their shared head storage.
+    pub fn used(&self) -> usize {
+        self.budget.used()
+    }
+}
 
 struct Delivery {
     observe: Observe,
     observation: Option<Observation>,
     produced: u64,
     pending: Option<(u64, usize)>,
-    held: usize,
 }
 
 impl Delivery {
+    /// Admits the observation before sharing the head. The request comes back
+    /// either way; a refused observation cannot prevent dispatch.
     fn new(
         observe: &Option<Observe>,
-        request: &super::Request,
+        mut request: super::Request,
         conn: &ConnInfo,
         at: fictionet::time::Instant,
         received: Received,
-    ) -> Option<Self> {
-        let observe = observe.as_ref()?.clone();
-        let head = http::Request::from_parts(request.head.to_http().ok()?, ());
-        let held = response::request_held(&head);
-        Some(Self {
-            held,
-            observe,
-            observation: Some(Observation {
-                at,
-                conn: conn.clone(),
-                request: head.into_parts().0,
-                response: None,
-                received,
-                sent: 0,
-                complete: false,
-            }),
-            produced: 0,
-            pending: None,
-        })
+    ) -> (super::Request, Option<Self>) {
+        let delivery = observe.as_ref().and_then(|observe| {
+            let charge = observe.budget.charge(std::mem::size_of::<Self>());
+            let Some(charge) = charge.filter(|_| request.head.repay(&observe.budget)) else {
+                observe.dropped.fetch_add(1, Ordering::Relaxed);
+                return None;
+            };
+            Some(Self {
+                observe: observe.clone(),
+                observation: Some(Observation {
+                    at,
+                    conn: conn.clone(),
+                    request: request.head.clone(),
+                    response: None,
+                    received,
+                    sent: 0,
+                    complete: false,
+                    charge,
+                }),
+                produced: 0,
+                pending: None,
+            })
+        });
+        (request, delivery)
     }
 
     fn response(&mut self, parts: &super::Response) {
         if let Some(observation) = &mut self.observation {
-            self.held += response::response_held(parts);
+            let need = observation
+                .charge
+                .bytes()
+                .saturating_add(parts.fields.capacity());
+            if !observation.charge.grow_to(need) {
+                self.observation = None;
+                self.observe.dropped.fetch_add(1, Ordering::Relaxed);
+                return;
+            }
             observation.response = Some(parts.observed());
         }
     }
@@ -341,9 +387,8 @@ impl Delivery {
     /// Hands the observation over: the response ended, or was cut off.
     fn end(&mut self, complete: bool) {
         if let Some(mut observation) = self.observation.take() {
-            self.held = 0;
             observation.complete = complete;
-            (self.observe)(observation);
+            (self.observe.callback)(observation);
         }
     }
 }
@@ -351,7 +396,7 @@ impl Delivery {
 impl Drop for Delivery {
     fn drop(&mut self) {
         if let Some(observation) = self.observation.take() {
-            (self.observe)(observation);
+            (self.observe.callback)(observation);
         }
     }
 }
@@ -542,5 +587,107 @@ pub async fn serve_connection<C: Connection + Unpin>(
         Err(StackError::Cancelled) => Err(Cancelled),
         // A layer that gives up ends its connection alone.
         Ok(_) | Err(StackError::Layer(_)) => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fictionet::stdlib::codec::Wire;
+    use fictionet::stdlib::web::{Head, Response};
+    use fictionet::sync::Mutex;
+    use fictionet::time::Instant;
+
+    fn request() -> crate::stdlib::web::Request {
+        crate::stdlib::web::Request {
+            head: Head::parse(b"GET /kept HTTP/1.1\r\nHost: site.test\r\n\r\n").unwrap(),
+            body: Body::empty(),
+            site: crate::stdlib::web::Site::connection(&ConnInfo::default()),
+        }
+    }
+
+    #[test]
+    fn retained_observations_keep_their_budget_until_released() {
+        let request = request();
+        let bytes = std::mem::size_of::<Delivery>() + request.head.held();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let collect = seen.clone();
+        let observer = Observe::new(bytes, move |observation| collect.lock().push(observation));
+        let shared = Some(observer.clone());
+        let conn = ConnInfo::default();
+        let (request, delivery) =
+            Delivery::new(&shared, request, &conn, Instant::ZERO, Received::Complete);
+        let mut delivery = delivery.expect("one observation fits");
+        assert_eq!(observer.used(), bytes);
+        delivery.end(true);
+        drop(delivery);
+        {
+            let seen = seen.lock();
+            let observation = &seen[0];
+            assert_eq!(observation.request.method(), "GET");
+            assert_eq!(observation.request.path(), "/kept");
+            assert_eq!(
+                observation.request.field(b"host").unwrap().as_ptr(),
+                request.head.field(b"host").unwrap().as_ptr()
+            );
+            assert!(observation.complete);
+        }
+        assert_eq!(observer.used(), bytes);
+        drop(request);
+        let (request, delivery) = Delivery::new(
+            &shared,
+            self::request(),
+            &conn,
+            Instant::ZERO,
+            Received::Complete,
+        );
+        assert!(delivery.is_none());
+        assert_eq!(request.head.path(), "/kept");
+        drop(request);
+        assert_eq!(observer.dropped(), 1);
+        seen.lock().clear();
+        assert_eq!(observer.used(), 0);
+        let (request, delivery) = Delivery::new(
+            &shared,
+            self::request(),
+            &conn,
+            Instant::ZERO,
+            Received::Complete,
+        );
+        let delivery = delivery.expect("releasing an observation makes room");
+        drop(request);
+        drop(delivery);
+        assert!(!seen.lock()[0].complete);
+        seen.lock().clear();
+        assert_eq!(observer.used(), 0);
+        assert_eq!(observer.dropped(), 1);
+    }
+
+    #[test]
+    fn response_head_refusal_discards_only_the_observation() {
+        let request = request();
+        let bytes = std::mem::size_of::<Delivery>() + request.head.held();
+        let observer = Observe::new(bytes, |_| panic!("the response head cannot fit"));
+        let (request, delivery) = Delivery::new(
+            &Some(observer.clone()),
+            request,
+            &ConnInfo::default(),
+            Instant::ZERO,
+            Received::Complete,
+        );
+        let mut delivery = delivery.unwrap();
+        drop(request);
+        let mut response = Response::new(Body::empty());
+        assert!(
+            response
+                .fields
+                .push(&Budget::unlimited(), b"x-field", b"value")
+        );
+        delivery.response(&response);
+        assert_eq!(observer.dropped(), 1);
+        assert_eq!(observer.used(), 0);
+        delivery.end(true);
+        drop(delivery);
+        assert_eq!(observer.dropped(), 1);
     }
 }

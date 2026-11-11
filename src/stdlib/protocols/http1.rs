@@ -2241,27 +2241,91 @@ pub(crate) fn valid_authority(value: &[u8], require_port: bool) -> bool {
                     || number(&port[1..], 10, Error::Host).is_ok_and(|n| n <= 65535))
         }
 }
-fn validate_target(method: &str, target: &str) -> Result<(), Error> {
+/// The classified target, with locations for its authority, path and query.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Target {
+    pub(crate) form: TargetForm,
+    pub(crate) authority: Authority,
+    pub(crate) path: std::ops::Range<usize>,
+    pub(crate) query: Option<usize>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum TargetForm {
+    Origin,
+    Absolute,
+    Authority,
+    Asterisk,
+    Opaque,
+}
+
+/// Where a validated authority is stored, or whether Host may supply it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Authority {
+    Target(std::ops::Range<usize>),
+    Pseudo(std::ops::Range<usize>),
+    Host,
+    Invalid,
+}
+
+impl Target {
+    pub(crate) fn new(form: TargetForm, target: &str, start: usize, authority: Authority) -> Self {
+        let query = target[start..].find('?').map(|offset| start + offset);
+        Self {
+            form,
+            authority,
+            path: start..query.unwrap_or(target.len()),
+            query,
+        }
+    }
+
+    pub(crate) fn classify(method: &str, target: &str) -> Self {
+        validate_target(method, target)
+            .unwrap_or_else(|_| Self::new(TargetForm::Opaque, target, 0, Authority::Host))
+    }
+}
+
+fn validate_target(method: &str, target: &str) -> Result<Target, Error> {
     if !token(method.as_bytes())
         || target.is_empty()
         || !target.bytes().all(|b| b.is_ascii_graphic() && b != b'#')
     {
         return Err(Error::StartLine);
     }
-    let valid = if method == "CONNECT" {
-        valid_authority(target.as_bytes(), true)
+    let form = if method == "CONNECT" && valid_authority(target.as_bytes(), true) {
+        TargetForm::Authority
+    } else if method == "CONNECT" {
+        return Err(Error::StartLine);
     } else if target == "*" {
-        method == "OPTIONS"
+        if method != "OPTIONS" {
+            return Err(Error::StartLine);
+        }
+        TargetForm::Asterisk
     } else if target.starts_with('/') {
-        true
+        TargetForm::Origin
     } else if let Some((scheme, rest)) = target.split_once("://") {
-        let authority = rest.split(['/', '?']).next().unwrap_or_default();
-        (scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https"))
-            && valid_authority(authority.as_bytes(), false)
+        let start = scheme.len() + 3;
+        let end = start + rest.find(['/', '?']).unwrap_or(rest.len());
+        if (!scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https"))
+            || !valid_authority(&target.as_bytes()[start..end], false)
+        {
+            return Err(Error::StartLine);
+        }
+        return Ok(Target::new(
+            TargetForm::Absolute,
+            target,
+            end,
+            Authority::Target(start..end),
+        ));
     } else {
-        false
+        return Err(Error::StartLine);
     };
-    if valid { Ok(()) } else { Err(Error::StartLine) }
+    let authority = if matches!(form, TargetForm::Authority) {
+        Authority::Target(0..target.len())
+    } else {
+        Authority::Host
+    };
+    Ok(Target::new(form, target, 0, authority))
 }
 fn validate_host(head: &Head) -> Result<(), Error> {
     let mut hosts = named(head.pairs(), "host");
@@ -2414,7 +2478,9 @@ fn head_size<'a>(
     Ok(())
 }
 fn request_info(head: &Head) -> Result<(Fields, Framing), Error> {
-    validate_target(head.method(), head.target())?;
+    if matches!(head.target_form.form, TargetForm::Opaque) {
+        return Err(Error::StartLine);
+    }
     validate_host(head)?;
     let info = fields(head.pairs(), head.version)?;
     Ok((info, request_framing(info)?))

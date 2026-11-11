@@ -685,9 +685,11 @@ impl<S: TrapService> Serve for Arc<Server<S>> {
                     );
                 }
             };
-            let observe: httpd::Observe = {
+            // The connection's observations, each held only while this
+            // callback reads it, within 256 KiB.
+            let observe = {
                 let (fcx, rejected) = (fcx.clone(), rejected.clone());
-                Arc::new(move |observation: httpd::Observation| {
+                httpd::Observe::new(256 * 1024, move |observation: httpd::Observation| {
                     let served = observation
                         .response
                         .as_ref()
