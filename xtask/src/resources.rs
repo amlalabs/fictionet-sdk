@@ -61,7 +61,7 @@ pub fn kani(
     }
     let _slot = crate::kani_slot::take(root, memory)?;
     let (text, ran) = logged(
-        command.env("CARGO_BUILD_JOBS", "8").current_dir(root),
+        command.env("CARGO_BUILD_JOBS", "4").current_dir(root),
         &out.join(format!("kani-{package}.out")),
     )?;
     // Kani prints each harness's name, then its verdict.
@@ -106,7 +106,7 @@ pub fn tlc(root: &Path, out: &Path, dir: &Path, module: &str, configs: &[&str]) 
         let name = config.trim_end_matches(".cfg");
         let states = out.join("states").join(name);
         let (text, _) = logged(
-            scoped(&java, "6G")
+            scoped(&java, "10G")
                 .arg(format!("-Djava.io.tmpdir={}", states.display()))
                 .arg(format!("-DTLA-Library={}", library.display()))
                 .args(["-XX:+UseParallelGC", "-Xmx4g", "-cp"])
@@ -166,7 +166,7 @@ pub struct Replay<'a> {
 pub fn replay(root: &Path, out: &Path, replay: &Replay) -> Result<Report> {
     let mut report = Report::new("replay");
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-    let mut command = scoped(cargo, "14G");
+    let mut command = scoped(cargo, "10G");
     command.args(["test", "-p", replay.package]);
     if !replay.features.is_empty() {
         command.arg("--features").arg(replay.features.join(","));
@@ -180,7 +180,7 @@ pub fn replay(root: &Path, out: &Path, replay: &Replay) -> Result<Report> {
     command.args(["--", "--nocapture"]).args(replay.filters);
     let log = format!("{}.out", replay.name);
     let (text, passed) = logged(
-        command.env("CARGO_BUILD_JOBS", "8").current_dir(root),
+        command.env("CARGO_BUILD_JOBS", "4").current_dir(root),
         &out.join(&log),
     )?;
     let costed = costs(&mut report, replay.name, &text);
