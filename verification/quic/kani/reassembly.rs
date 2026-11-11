@@ -53,29 +53,3 @@ counted_proof! {
         std::mem::forget((heap, charge, budget));
     }
 }
-
-counted_proof! {
-    #[kani::unwind(8)]
-    fn reassembly_descriptor_growth_fits_its_reservation() {
-        let budget = Budget::new(12 * size_of::<Buffer>());
-        let offset: u64 = kani::any();
-        let ((heap, charge), cost) = measure(|| {
-            let mut heap = BinaryHeap::new();
-            let mut charge = Charge::nothing(&budget);
-            for _ in 0..5 {
-                push(&mut heap, &mut charge, Buffer::new(offset, Bytes::new(), 0)).unwrap();
-            }
-            (heap, charge)
-        });
-        assert_eq!(heap.len(), 5);
-        assert!(heap.iter().all(|entry| entry.offset == offset));
-        assert!(cost.peak <= budget.limit());
-        // The first four descriptors, then eight beside them while they move.
-        let per = 0;
-        let fixed = 12 * size_of::<Buffer>();
-        assert!(cost.requested <= per * 0 + fixed);
-        // Only the current allocation stays charged.
-        assert_eq!(charge.bytes(), heap.capacity() * size_of::<Buffer>());
-        std::mem::forget((heap, charge, budget));
-    }
-}

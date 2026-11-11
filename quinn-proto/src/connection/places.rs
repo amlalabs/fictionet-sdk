@@ -75,3 +75,7 @@ pub(super) fn make_room<P: Places>(places: &mut P, charge: &mut Charge) -> bool 
     drop(moving);
     true
 }
+
+#[cfg(kani)]
+#[path = "../../../verification/quic/kani/places.rs"]
+mod proofs;

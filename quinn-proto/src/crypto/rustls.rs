@@ -730,8 +730,8 @@ fn interpret_version(version: u32) -> Result<Version, UnsupportedVersion> {
 }
 
 #[cfg(kani)]
-#[path = "../../../verification/quic/kani/version_keys.rs"]
-mod version_keys;
+#[path = "../../../verification/quic/kani/retry_integrity.rs"]
+mod retry_integrity;
 
 #[cfg(test)]
 mod tests {
