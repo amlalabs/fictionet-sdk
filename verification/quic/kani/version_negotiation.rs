@@ -212,9 +212,6 @@ impl PacketKey for NoKey {
     fn integrity_limit(&self) -> u64 {
         0
     }
-    fn heap_size(&self) -> usize {
-        0
-    }
 }
 
 impl HeaderKey for NoKey {
@@ -222,9 +219,6 @@ impl HeaderKey for NoKey {
     fn encrypt(&self, _: usize, _: &mut [u8]) {}
     fn sample_size(&self) -> usize {
         16
-    }
-    fn heap_size(&self) -> usize {
-        0
     }
 }
 
@@ -264,7 +258,6 @@ fn admitted_only_in_its_version(kind: LongKind) {
     let other = kani::any::<bool>().then(|| OtherInitial {
         version: other_version,
         keys: keys(),
-        charge: KeyCharge { _charge: None },
     });
     let negotiation = Negotiation {
         original,

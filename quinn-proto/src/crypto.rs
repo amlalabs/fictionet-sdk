@@ -34,11 +34,6 @@ pub trait Session: Send + Sync + 'static {
         side: Side,
     ) -> Result<Keys, UnsupportedVersion>;
 
-    /// The most heap bytes live at once while [`initial_keys`](Self::initial_keys)
-    /// derives a set, the keys it returns included: what a budget is charged
-    /// before a derivation
-    fn initial_keys_charge(&self) -> usize;
-
     /// Switch to a compatible version (RFC 9368 section 2.3) before handshake keys exist
     ///
     /// Handshake and 1-RTT keys then use `version`, and so does the check of
@@ -129,22 +124,13 @@ pub struct Keys {
     pub packet: KeyPair<Box<dyn PacketKey>>,
 }
 
-impl Keys {
-    /// Heap bytes of the four keys, including their boxes
-    pub fn heap_size(&self) -> usize {
-        size_of_val(&*self.header.local)
-            + self.header.local.heap_size()
-            + size_of_val(&*self.header.remote)
-            + self.header.remote.heap_size()
-            + size_of_val(&*self.packet.local)
-            + self.packet.local.heap_size()
-            + size_of_val(&*self.packet.remote)
-            + self.packet.remote.heap_size()
-    }
-}
-
 /// Client-side configuration for the crypto protocol
 pub trait ClientConfig: Send + Sync {
+    /// The most heap bytes a connection's Initial keys take at once: a set
+    /// of the current version and one of another, one of them while it is
+    /// derived. A connection is charged this when it opens.
+    fn initial_keys_room(&self) -> usize;
+
     /// Start a client session with this configuration
     fn start_session(
         self: Arc<Self>,
@@ -163,9 +149,10 @@ pub trait ServerConfig: Send + Sync {
         dst_cid: &ConnectionId,
     ) -> Result<Keys, UnsupportedVersion>;
 
-    /// The most heap bytes live at once while [`initial_keys`](Self::initial_keys)
-    /// derives a set, the keys it returns included
-    fn initial_keys_charge(&self) -> usize;
+    /// The most heap bytes a connection's Initial keys take at once: a set
+    /// of the current version and one of another, one of them while it is
+    /// derived. A connection is charged this when it is accepted.
+    fn initial_keys_room(&self) -> usize;
 
     /// The integrity tag of a Retry whose Retry Pseudo-Packet (RFC 9001
     /// section 5.8) is `pseudo_packet`
@@ -201,8 +188,6 @@ pub trait PacketKey: Send + Sync {
     /// Maximum number of incoming packets that may fail decryption before the connection must be
     /// abandoned
     fn integrity_limit(&self) -> u64;
-    /// Heap bytes this key occupies, so storage for another key can be charged first
-    fn heap_size(&self) -> usize;
 }
 
 /// Keys used to protect packet headers
@@ -213,8 +198,6 @@ pub trait HeaderKey: Send + Sync {
     fn encrypt(&self, pn_offset: usize, packet: &mut [u8]);
     /// The sample size used for this key's algorithm
     fn sample_size(&self) -> usize;
-    /// Heap bytes this key occupies, so storage for another key can be charged first
-    fn heap_size(&self) -> usize;
 }
 
 /// A key for signing with HMAC-based algorithms

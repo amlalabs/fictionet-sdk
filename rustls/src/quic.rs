@@ -921,6 +921,35 @@ impl Suite {
             side,
         )
     }
+
+    /// The most heap bytes live at once while [`Suite::keys`] derives a set,
+    /// the keys it returns included.
+    ///
+    /// [`Keys::initial`] holds the expander of the Initial secret while each
+    /// direction's [`KeyBuilder`] holds the expander of that direction's
+    /// secret, so two expanders live beside the keys built so far. The
+    /// sizes depend on the provider's types alone, not on the version, the
+    /// side or the connection ID, so one derivation measures them.
+    pub fn keys_room(&self) -> usize {
+        let keys = self.keys(&[], Side::Client, Version::V1);
+        let hkdf = self.suite.hkdf_provider;
+        let initial = hkdf.extract_from_secret(Some(Version::V1.initial_salt()), &[]);
+        let direction = hkdf.expander_for_okm(&hkdf_expand_label_block(
+            initial.as_ref(),
+            b"client in",
+            &[],
+        ));
+        [
+            size_of_val(&*keys.local.header),
+            size_of_val(&*keys.local.packet),
+            size_of_val(&*keys.remote.header),
+            size_of_val(&*keys.remote.packet),
+            size_of_val(&*initial),
+            size_of_val(&*direction),
+        ]
+        .iter()
+        .sum()
+    }
 }
 
 /// Complete set of keys used to communicate with the peer

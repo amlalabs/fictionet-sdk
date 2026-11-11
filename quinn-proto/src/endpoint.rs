@@ -377,6 +377,11 @@ impl Endpoint {
             return Err(ConnectError::UnsupportedVersion);
         }
 
+        let Some(initial_keys_charge) = self.budget.charge(config.crypto.initial_keys_room())
+        else {
+            return Err(ConnectError::Budget);
+        };
+
         let remote_id = (config.initial_dst_cid_provider)(&mut self.rng);
         trace!(initial_dcid = %remote_id);
 
@@ -426,6 +431,7 @@ impl Endpoint {
             now,
             tls,
             initial_keys,
+            initial_keys_charge,
             config.transport,
             SideArgs::Client {
                 token_store: config.token_store,
@@ -645,6 +651,25 @@ impl Endpoint {
             });
         }
 
+        let Some(initial_keys_charge) =
+            self.budget.charge(server_config.crypto.initial_keys_room())
+        else {
+            debug!("no budget for the connection's Initial keys");
+            self.index.remove_initial(dst_cid);
+            let reason = TransportError::CONNECTION_REFUSED("");
+            return Err(AcceptError {
+                cause: reason.clone().into(),
+                response: Some(self.initial_close(
+                    version,
+                    incoming.addresses,
+                    &incoming.crypto,
+                    &src_cid,
+                    reason,
+                    buf,
+                )),
+            });
+        };
+
         let first_packet_len = incoming.packet.header_data.len() + incoming.packet.payload.len();
         if incoming
             .packet
@@ -712,6 +737,7 @@ impl Endpoint {
             incoming.received_at,
             tls,
             initial_keys,
+            initial_keys_charge,
             transport_config,
             SideArgs::Server {
                 server_config,
@@ -881,6 +907,7 @@ impl Endpoint {
         now: Instant,
         tls: Box<dyn crypto::Session>,
         initial_keys: Keys,
+        initial_keys_charge: fictionet_buf::Charge,
         transport_config: Arc<TransportConfig>,
         side_args: SideArgs,
         negotiation: Negotiation,
@@ -907,6 +934,7 @@ impl Endpoint {
             side_args,
             negotiation,
             &self.budget,
+            initial_keys_charge,
         );
 
         let mut cids_issued = 0;
@@ -1353,6 +1381,9 @@ pub enum ConnectError {
     /// The local endpoint does not support the QUIC version specified in the client configuration
     #[error("unsupported QUIC version")]
     UnsupportedVersion,
+    /// The endpoint's budget has no room for the connection's Initial keys
+    #[error("no budget for the connection's keys")]
+    Budget,
 }
 
 /// Error type for attempting to accept an [`Incoming`]

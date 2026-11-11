@@ -62,7 +62,6 @@ mod packet_crypto;
 use packet_crypto::{PrevCrypto, ZeroRttCrypto};
 
 mod negotiation;
-use negotiation::KeyCharge;
 use negotiation::{Admission, LongKind, Reaction};
 pub(crate) use negotiation::{Negotiation, OtherInitial};
 
@@ -256,6 +255,11 @@ pub struct Connection {
     version: u32,
     /// Version negotiation state (RFC 9368)
     negotiation: Negotiation,
+    /// Pays for the Initial keys: the current set in the Initial space and
+    /// another version's in `negotiation`, one of them while it is derived.
+    /// Charged when the connection opened, so no change of version waits
+    /// for budget; declared after the keys, so released after they are freed.
+    initial_keys_charge: fictionet_buf::Charge,
 }
 
 impl Connection {
@@ -277,6 +281,7 @@ impl Connection {
         side_args: SideArgs,
         negotiation: Negotiation,
         budget: &fictionet_buf::Budget,
+        initial_keys_charge: fictionet_buf::Charge,
     ) -> Self {
         let pref_addr_cid = side_args.pref_addr_cid();
         let path_validated = side_args.path_validated();
@@ -384,6 +389,7 @@ impl Connection {
             stats: ConnectionStats::default(),
             version,
             negotiation,
+            initial_keys_charge,
         };
         if path_validated {
             this.on_path_validated();
@@ -808,7 +814,7 @@ impl Connection {
             {
                 // A client stops both sending and processing Initial packets when it
                 // sends its first Handshake packet.
-                self.discard_space(now, SpaceId::Initial);
+                self.drop_initial_keys(now);
             }
             if let Some(ref mut prev) = self.prev_crypto {
                 prev.update_unacked = false;
@@ -1999,7 +2005,7 @@ impl Connection {
         if self.side.is_server() {
             if self.spaces[SpaceId::Initial].crypto.is_some() && space_id == SpaceId::Handshake {
                 // A server stops sending and processing Initial packets when it receives its first Handshake packet.
-                self.discard_space(now, SpaceId::Initial);
+                self.drop_initial_keys(now);
             }
             if self.zero_rtt_crypto.is_some() && is_1rtt {
                 // Discard 0-RTT keys soon after receiving a 1-RTT packet
@@ -2268,6 +2274,14 @@ impl Connection {
         }
     }
 
+    /// Discard the Initial space for good: its keys, another version's, and
+    /// their charge
+    fn drop_initial_keys(&mut self, now: Instant) {
+        self.discard_space(now, SpaceId::Initial);
+        self.negotiation.other = None;
+        self.initial_keys_charge.shrink_to(0);
+    }
+
     fn discard_space(&mut self, now: Instant, space_id: SpaceId) {
         debug_assert!(space_id != SpaceId::Data);
         trace!("discarding {:?} keys", space_id);
@@ -2411,10 +2425,7 @@ impl Connection {
     /// Move a server whose TLS session has read nothing to `negotiated`:
     /// Initial keys and a TLS session in that version, whose Version
     /// Information names it, and the original keys kept for the client's
-    /// remaining Initial packets. The second key set is charged what a
-    /// derivation holds at most before the new keys are derived, and the
-    /// charge then pays for the retained keys; without budget the server
-    /// stays in its version.
+    /// remaining Initial packets.
     fn switch_server_version(&mut self, negotiated: u32, mut params: TransportParameters) {
         let ConnectionSide::Server { ref server_config } = self.side else {
             unreachable!("only servers choose a version");
@@ -2423,15 +2434,10 @@ impl Connection {
         if self.spaces[SpaceId::Initial].crypto.is_none() {
             return;
         }
-        let cid = self.initial_dst_cid;
-        let crypto = &self.crypto;
-        let Some(new) = OtherInitial::derive(
-            negotiated,
-            &self.budget,
-            crypto.initial_keys_charge(),
-            || crypto.initial_keys(negotiated, &cid, Side::Server),
-        ) else {
-            debug!("no budget to keep the original Initial keys");
+        let Ok(keys) = self
+            .crypto
+            .initial_keys(negotiated, &self.initial_dst_cid, Side::Server)
+        else {
             return;
         };
         if let Some(info) = params.version_information.as_mut() {
@@ -2446,11 +2452,6 @@ impl Connection {
         }
         debug!(negotiated, "compatible version negotiation");
         self.crypto = tls;
-        let OtherInitial {
-            keys,
-            charge,
-            version: _,
-        } = new;
         let retained = self.spaces[SpaceId::Initial]
             .crypto
             .replace(keys)
@@ -2458,14 +2459,13 @@ impl Connection {
         self.negotiation.other = Some(OtherInitial {
             version: original,
             keys: retained,
-            charge,
         });
         self.version = negotiated;
     }
 
     /// Hold a client's Initial keys for `version`, which the server may have
-    /// switched to, charging their derivation first. Returns false, dropping
-    /// the packet, when the budget refuses them.
+    /// switched to. Returns false, dropping the packet, when the Initial
+    /// keys are gone or the version has none.
     fn prepare_other_initial(&mut self, version: u32) -> bool {
         if self
             .negotiation
@@ -2481,14 +2481,11 @@ impl Connection {
         // Release the previous candidate before deriving another.
         self.negotiation.other = None;
         let cid = self.initial_key_cid();
-        let crypto = &self.crypto;
-        self.negotiation.other =
-            OtherInitial::derive(version, &self.budget, crypto.initial_keys_charge(), || {
-                crypto.initial_keys(version, &cid, Side::Client)
-            });
-        if self.negotiation.other.is_none() {
-            debug!("no budget for the Initial keys of another version");
-        }
+        self.negotiation.other = self
+            .crypto
+            .initial_keys(version, &cid, Side::Client)
+            .ok()
+            .map(|keys| OtherInitial { version, keys });
         self.negotiation.other.is_some()
     }
 
@@ -2507,9 +2504,9 @@ impl Connection {
                 "TLS refused the negotiated version",
             ));
         }
-        // The tried keys take the place of the original ones, which are freed
-        // before the tried keys' charge is released.
-        let version = other.install(&mut self.spaces[SpaceId::Initial].crypto);
+        // The tried keys take the place of the original ones.
+        let OtherInitial { version, keys } = other;
+        self.spaces[SpaceId::Initial].crypto = Some(keys);
         debug!(version, "the server negotiated a compatible version");
         self.version = version;
         self.negotiation.settled = true;
@@ -2518,16 +2515,10 @@ impl Connection {
 
     /// Start a new first flight in `version` after a Version Negotiation
     /// packet (RFC 9368 section 2.1). Nothing sent so far belongs to it.
-    /// When the budget refuses the new Initial keys, the packet is ignored
-    /// and the attempt goes on in its version.
     fn restart_in_version(&mut self, now: Instant, version: u32) -> Result<(), ConnectionError> {
-        // Tried keys are of no use to a new first flight; they go first.
+        // Tried keys are of no use to a new first flight; they go first, so
+        // the new keys are derived beside the current ones alone.
         self.negotiation.other = None;
-        // The new keys are derived while the old ones are held.
-        let Some(charge) = KeyCharge::take(&self.budget, self.crypto.initial_keys_charge()) else {
-            debug!("no budget to start again after Version Negotiation");
-            return Ok(());
-        };
         let negotiation = Negotiation::client(
             version,
             self.negotiation.preference,
@@ -2563,7 +2554,6 @@ impl Connection {
             next_packet_number,
             ..PacketSpace::new(now, &self.budget)
         };
-        drop(charge);
         if self.zero_rtt_enabled {
             // 0-RTT of the abandoned attempt was never read.
             self.zero_rtt_enabled = false;
@@ -2842,15 +2832,9 @@ impl Connection {
                 }
                 drop(pseudo);
                 // A Retry answers the original version; keys tried for another
-                // are of no use, and go first.
+                // are of no use, and go first, so the keys for the new
+                // connection ID are derived beside the current ones alone.
                 self.negotiation.other = None;
-                // The Initial keys for the new connection ID are derived while
-                // the old ones are held.
-                let Some(charge) = KeyCharge::take(&self.budget, self.crypto.initial_keys_charge())
-                else {
-                    debug!("no budget for the Initial keys after a Retry");
-                    return Ok(Received::Discarded);
-                };
 
                 trace!("retrying with CID {}", rem_cid);
                 let client_hello = state.client_hello.take().unwrap();
@@ -2876,7 +2860,6 @@ impl Connection {
                     crypto_offset: client_hello.len() as u64,
                     ..PacketSpace::new(now, &self.budget)
                 };
-                drop(charge);
                 self.spaces[SpaceId::Initial]
                     .pending
                     .crypto

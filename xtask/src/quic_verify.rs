@@ -6,7 +6,7 @@
 //!
 //! Output goes under a fresh run directory in `quic-verify/` in Cargo's
 //! target directory. The replays that cost the real key derivation and a
-//! server's Retry run with the engine's tests (`initial_key_derivations_stay_within_their_charge`,
+//! server's Retry run with the engine's tests (`initial_key_derivations_stay_within_their_room`,
 //! `a_server_retry_allocates_nothing_beyond_its_buffer`).
 
 use std::path::{Path, PathBuf};
@@ -24,14 +24,12 @@ const PACKAGE: &str = "fictionet-quinn-proto";
 const KANI_MEMORY: &str = "10G";
 
 /// The counter's own check, then every storage of version negotiation:
-/// key derivations charged first, Retry and Version Negotiation packets
-/// and tokens in the send buffer, a client's Retry copy within its charge,
-/// and the version rules without allocation.
-const KANI_RESOURCES: [&str; 14] = [
+/// Retry and Version Negotiation packets and tokens in the send buffer, a
+/// client's Retry copy within its charge, and the version rules without
+/// allocation. That a connection's Initial keys stay within the room it is
+/// charged as it opens is the replay `initial_key_derivations_stay_within_their_room`.
+const KANI_RESOURCES: [&str; 11] = [
     "counting::proofs::the_counter_sees_every_allocation",
-    "connection::negotiation::negotiation_storage_proofs::other_initial_keys_are_charged_before_they_are_derived",
-    "connection::negotiation::negotiation_storage_proofs::installed_keys_free_the_old_ones_before_the_charge_goes",
-    "connection::negotiation::negotiation_storage_proofs::a_key_charge_is_all_or_nothing",
     "connection::negotiation::negotiation_storage_proofs::negotiation_decisions_allocate_nothing",
     "packet::retry::retry_storage_proofs::a_server_tags_a_retry_in_its_send_buffer",
     "packet::retry::retry_storage_proofs::a_client_copies_a_retry_only_within_its_charge",
@@ -46,17 +44,18 @@ const KANI_RESOURCES: [&str; 14] = [
 
 /// The code, a control for each flag of the model, and the states each
 /// path reaches.
-const TLC_RESOURCES: [&str; 10] = [
+const TLC_RESOURCES: [&str; 11] = [
     "VersionResources_base.cfg",
-    "VersionResources_without_chargefirst.cfg",
+    "VersionResources_without_chargeatopen.cfg",
     "VersionResources_without_coverderivation.cfg",
+    "VersionResources_without_covertwosets.cfg",
+    "VersionResources_without_droptriedfirst.cfg",
     "VersionResources_without_freefirst.cfg",
-    "VersionResources_without_chargerederive.cfg",
     "VersionResources_without_chargeretrycopy.cfg",
     "VersionResources_without_honorrefusal.cfg",
     "VersionResources_reaches_refusal.cfg",
     "VersionResources_reaches_upgrade.cfg",
-    "VersionResources_reaches_restart.cfg",
+    "VersionResources_reaches_restart_retry.cfg",
 ];
 
 /// Runs `quic-verify` with the arguments after it.

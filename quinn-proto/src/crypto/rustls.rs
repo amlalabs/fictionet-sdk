@@ -9,7 +9,6 @@ use rustls::NamedGroup;
 use rustls::{
     self,
     client::danger::ServerCertVerifier,
-    crypto::tls13::OkmBlock,
     pki_types::{CertificateDer, PrivateKeyDer, ServerName},
     quic::{Connection, HeaderProtectionKey, KeyChange, PacketKey, Secrets, Suite, Version},
     CipherSuite,
@@ -42,7 +41,7 @@ pub struct TlsSession {
     got_handshake_data: bool,
     next_secrets: Option<Secrets>,
     inner: Connection,
-    suite: InitialSuite,
+    suite: Suite,
 }
 
 impl TlsSession {
@@ -65,12 +64,8 @@ impl crypto::Session for TlsSession {
             interpret_version(version)?,
             *dst_cid,
             side,
-            &self.suite.suite,
+            &self.suite,
         ))
-    }
-
-    fn initial_keys_charge(&self) -> usize {
-        self.suite.charge
     }
 
     fn set_negotiated_version(&mut self, version: u32) -> Result<(), UnsupportedVersion> {
@@ -285,11 +280,6 @@ impl crypto::HeaderKey for Box<dyn HeaderProtectionKey> {
     fn sample_size(&self) -> usize {
         self.sample_len()
     }
-
-    fn heap_size(&self) -> usize {
-        // The rustls key behind this box; ring keys hold no further heap.
-        size_of_val(&**self)
-    }
 }
 
 /// Authentication data for (rustls) TLS session
@@ -326,7 +316,7 @@ pub struct HandshakeData {
 /// [root_certs]: crate::config::ClientConfig::with_root_certificates()
 pub struct QuicClientConfig {
     pub(crate) inner: Arc<rustls::ClientConfig>,
-    initial: InitialSuite,
+    initial: Suite,
 }
 
 impl QuicClientConfig {
@@ -339,7 +329,6 @@ impl QuicClientConfig {
         Self {
             // We're confident that the *ring* default provider contains TLS13_AES_128_GCM_SHA256
             initial: initial_suite_from_provider(inner.crypto_provider())
-                .map(InitialSuite::new)
                 .expect("no initial cipher suite found"),
             inner: Arc::new(inner),
         }
@@ -353,10 +342,7 @@ impl QuicClientConfig {
         initial: Suite,
     ) -> Result<Self, NoInitialCipherSuite> {
         match initial.suite.common.suite {
-            CipherSuite::TLS13_AES_128_GCM_SHA256 => Ok(Self {
-                inner,
-                initial: InitialSuite::new(initial),
-            }),
+            CipherSuite::TLS13_AES_128_GCM_SHA256 => Ok(Self { inner, initial }),
             _ => Err(NoInitialCipherSuite { specific: true }),
         }
     }
@@ -375,6 +361,10 @@ impl QuicClientConfig {
 }
 
 impl crypto::ClientConfig for QuicClientConfig {
+    fn initial_keys_room(&self) -> usize {
+        initial_keys_room(&self.initial)
+    }
+
     fn start_session(
         self: Arc<Self>,
         version: u32,
@@ -418,7 +408,6 @@ impl TryFrom<Arc<rustls::ClientConfig>> for QuicClientConfig {
     fn try_from(inner: Arc<rustls::ClientConfig>) -> Result<Self, Self::Error> {
         Ok(Self {
             initial: initial_suite_from_provider(inner.crypto_provider())
-                .map(InitialSuite::new)
                 .ok_or(NoInitialCipherSuite { specific: false })?,
             inner,
         })
@@ -463,7 +452,7 @@ impl std::error::Error for NoInitialCipherSuite {}
 /// [single]: crate::config::ServerConfig::with_single_cert()
 pub struct QuicServerConfig {
     inner: Arc<rustls::ServerConfig>,
-    initial: InitialSuite,
+    initial: Suite,
 }
 
 impl QuicServerConfig {
@@ -475,7 +464,6 @@ impl QuicServerConfig {
         Ok(Self {
             // We're confident that the *ring* default provider contains TLS13_AES_128_GCM_SHA256
             initial: initial_suite_from_provider(inner.crypto_provider())
-                .map(InitialSuite::new)
                 .expect("no initial cipher suite found"),
             inner: Arc::new(inner),
         })
@@ -489,10 +477,7 @@ impl QuicServerConfig {
         initial: Suite,
     ) -> Result<Self, NoInitialCipherSuite> {
         match initial.suite.common.suite {
-            CipherSuite::TLS13_AES_128_GCM_SHA256 => Ok(Self {
-                inner,
-                initial: InitialSuite::new(initial),
-            }),
+            CipherSuite::TLS13_AES_128_GCM_SHA256 => Ok(Self { inner, initial }),
             _ => Err(NoInitialCipherSuite { specific: true }),
         }
     }
@@ -531,7 +516,6 @@ impl TryFrom<Arc<rustls::ServerConfig>> for QuicServerConfig {
     fn try_from(inner: Arc<rustls::ServerConfig>) -> Result<Self, Self::Error> {
         Ok(Self {
             initial: initial_suite_from_provider(inner.crypto_provider())
-                .map(InitialSuite::new)
                 .ok_or(NoInitialCipherSuite { specific: false })?,
             inner,
         })
@@ -566,16 +550,11 @@ impl crypto::ServerConfig for QuicServerConfig {
         dst_cid: &ConnectionId,
     ) -> Result<Keys, UnsupportedVersion> {
         let version = interpret_version(version)?;
-        Ok(initial_keys(
-            version,
-            *dst_cid,
-            Side::Server,
-            &self.initial.suite,
-        ))
+        Ok(initial_keys(version, *dst_cid, Side::Server, &self.initial))
     }
 
-    fn initial_keys_charge(&self) -> usize {
-        self.initial.charge
+    fn initial_keys_room(&self) -> usize {
+        initial_keys_room(&self.initial)
     }
 
     fn retry_tag(&self, version: u32, pseudo_packet: &[u8]) -> [u8; 16] {
@@ -615,32 +594,12 @@ pub(crate) fn is_valid_retry(version: u32, pseudo_packet: &mut [u8]) -> bool {
     key.open_in_place(nonce, aead::Aad::from(aad), tag).is_ok()
 }
 
-/// The initial cipher suite with what a derivation of its Initial keys
-/// holds at most
-#[derive(Clone, Copy)]
-struct InitialSuite {
-    suite: Suite,
-    /// The most heap bytes live at once while [`initial_keys`] derives a set
-    charge: usize,
-}
-
-impl InitialSuite {
-    /// Measures `suite` once, when a configuration is made. Sizes do not
-    /// depend on the version or the connection ID.
-    fn new(suite: Suite) -> Self {
-        // rustls' `Keys::initial` holds the expander of the Initial secret
-        // while each direction's `KeyBuilder` holds the expander of that
-        // direction's secret, so at most two expanders live beside the keys.
-        let keys = initial_keys(Version::V1, ConnectionId::new(&[]), Side::Client, &suite);
-        let hkdf = suite.suite.hkdf_provider;
-        let extracted = hkdf.extract_from_secret(None, &[]);
-        let expanded = hkdf.expander_for_okm(&OkmBlock::new(&[0; 32]));
-        let expander = size_of_val(&*extracted).max(size_of_val(&*expanded));
-        Self {
-            suite,
-            charge: keys.heap_size() + 2 * expander,
-        }
-    }
+/// What a connection's Initial keys take at most: two sets, one of them
+/// while it is derived (rustls' bound for a derivation, the keys included),
+/// each key in the box this crate puts it in
+fn initial_keys_room(suite: &Suite) -> usize {
+    let boxes = 2 * size_of::<Box<dyn HeaderProtectionKey>>() + 2 * size_of::<Box<dyn PacketKey>>();
+    2 * (suite.keys_room() + boxes)
 }
 
 pub(crate) fn initial_suite_from_provider(
@@ -722,11 +681,6 @@ impl crypto::PacketKey for Box<dyn PacketKey> {
     fn integrity_limit(&self) -> u64 {
         (**self).integrity_limit()
     }
-
-    fn heap_size(&self) -> usize {
-        // The rustls key behind this box; ring keys hold no further heap.
-        size_of_val(&**self)
-    }
 }
 
 fn interpret_version(version: u32) -> Result<Version, UnsupportedVersion> {
@@ -748,40 +702,32 @@ mod tests {
     use crate::cost::{Charged, Costs, Linear};
 
     /// Each derivation of Initial keys, in every version, for either side
-    /// and any connection ID length, holds at most what it is charged
-    /// before it starts, the keys included
+    /// and any connection ID length, holds at most half of what a connection
+    /// is charged for its Initial keys: the other half pays for the set it
+    /// may keep beside the one being derived
     #[test]
-    fn initial_key_derivations_stay_within_their_charge() {
-        let provider = configured_provider();
-        let suite = InitialSuite::new(initial_suite_from_provider(&provider).unwrap());
-        let expander = size_of_val(
-            &*suite
-                .suite
-                .suite
-                .hkdf_provider
-                .extract_from_secret(None, &[]),
-        );
+    fn initial_key_derivations_stay_within_their_room() {
+        let suite = initial_suite_from_provider(&configured_provider()).unwrap();
+        let derivation = initial_keys_room(&suite) / 2;
         let mut all = Costs::new("QUIC Initial keys");
         for version in [Version::V1Draft, Version::V1, Version::V2] {
             for side in [Side::Client, Side::Server] {
                 for cid in [&[][..], &[7; 8][..], &[9; 20][..]] {
                     // A derivation copies nothing of its input. It asks for
-                    // the keys and three expanders: one for the Initial
-                    // secret and one for each direction's, two of them live
-                    // at once.
+                    // the keys and three expanders, two of them live at once.
+                    let expander = suite.suite.hkdf_provider.extract_from_secret(None, &[]);
                     let linear = Linear {
                         num: 0,
                         den: 1,
-                        fixed: suite.charge + expander,
+                        fixed: derivation + size_of_val(&*expander),
                     };
                     let mut costs = Costs::new("QUIC Initial keys");
-                    let keys = costs.step(cid.len(), suite.charge, linear, || {
+                    costs.step(cid.len(), derivation, linear, || {
                         Charged::new(
-                            initial_keys(version, ConnectionId::new(cid), side, &suite.suite),
+                            initial_keys(version, ConnectionId::new(cid), side, &suite),
                             0,
                         )
                     });
-                    assert!(keys.heap_size() <= suite.charge);
                     all.absorb(&costs);
                 }
             }
