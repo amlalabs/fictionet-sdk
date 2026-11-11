@@ -179,3 +179,25 @@ impl Assembly for Vec<u8> {
         held.saturating_mul(2)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Bytes in pieces split at every point give the bytes the joined
+    /// slice has on each side, empty pieces and all.
+    #[test]
+    fn a_split_reads_across_pieces_as_one_slice() {
+        let pieces = [b"ab".to_vec(), Vec::new(), b"cde".to_vec(), b"f".to_vec()];
+        let joined = pieces.concat();
+        for at in 0..=joined.len() {
+            let mut rest = Pieces::new(&pieces);
+            let taken = rest.split_to(at).unwrap();
+            assert_eq!(taken, Pieces::from(&joined[..at]));
+            assert_eq!(rest, Pieces::from(&joined[at..]));
+            assert_eq!(rest.peek(), joined.get(at).copied());
+            assert!(rest.slices().all(|piece| !piece.is_empty()));
+        }
+        assert!(Pieces::new(&pieces).split_to(joined.len() + 1).is_none());
+    }
+}
