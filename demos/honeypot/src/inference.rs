@@ -788,9 +788,12 @@ pub(crate) mod tests {
             recorded_at_us,
             elapsed_us: recorded_at_us,
             clock_source: ClockSource::HostSystemTimeAndMonotonicAdmission,
-            backend: "raw-ethernet".into(),
-            persona: "persona".into(),
-            capture_boundary: "ethernet_and_derived_ip".into(),
+            backend: crate::record::BackendKind::InMemory,
+            persona: crate::record::Persona {
+                os: crate::record::Os::Ubuntu2404,
+                http: Default::default(),
+            },
+            capture_boundary: crate::record::CaptureBoundary::EthernetAndDerivedIp,
             restricted_evidence: false,
             evidence_health: Health {
                 dropped_events: 0,

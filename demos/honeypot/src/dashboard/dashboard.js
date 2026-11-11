@@ -256,7 +256,7 @@ function renderSensor(overview) {
   definitions($('backend'), b ? [
     ['Interface', `${b.interface} (${b.mac})`],
     ['Driver', `${b.driver} ${b.driver_version}`],
-    ['XDP', `${b.attach_mode}, AF_XDP ${b.bind_mode} mode`],
+    ['Backend', b.kind === 'af_xdp' ? 'native XDP, AF_XDP copy mode' : b.kind],
     ['Queue', `${b.queue} of ${b.combined_channels} (max ${b.max_combined_channels})`],
     ['MTU', b.mtu],
   ] : [['Interface', 'not attached']]);

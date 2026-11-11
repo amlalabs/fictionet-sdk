@@ -12,9 +12,9 @@
 
 use std::time::Duration;
 
-use super::interface::{self, InterfaceName};
+use super::Pump;
+use super::interface::{self, InterfaceName, Requirements};
 use super::{OpenError, XdpSocket};
-use crate::raw::RawPump;
 
 const VARIABLE: &str = "FICTIONET_XDP_TEST_INTERFACE";
 
@@ -41,17 +41,21 @@ fn interface() -> Option<InterfaceName> {
 #[ignore = "needs the EC2 data interface; see the module docs"]
 fn attach_reports_native_copy_mode_and_detaches_on_drop() {
     let Some(name) = interface() else { return };
-    let socket = XdpSocket::open(&name).expect("taking the interface");
+    let socket = XdpSocket::open(&name, &Requirements::ec2_ena()).expect("taking the interface");
     let attached = socket.attached().clone();
     assert_eq!(attached.interface, name);
-    assert_eq!(attached.mtu, interface::MTU);
+    assert_eq!(attached.mtu, Requirements::ec2_ena().mtu);
     assert_eq!(attached.queue, 0);
     assert_eq!(attached.channels.combined, 1);
-    assert_eq!(attached.driver.name, interface::DRIVER);
+    assert_eq!(
+        Requirements::ec2_ena().driver.as_deref(),
+        Some(attached.driver.name.as_str())
+    );
     eprintln!("attached: {attached:?}");
     drop(socket);
     // A link left behind would make this attach fail.
-    let again = XdpSocket::open(&name).expect("attaching again after the drop");
+    let again =
+        XdpSocket::open(&name, &Requirements::ec2_ena()).expect("attaching again after the drop");
     drop(again);
 }
 
@@ -59,8 +63,8 @@ fn attach_reports_native_copy_mode_and_detaches_on_drop() {
 #[ignore = "needs the EC2 data interface; see the module docs"]
 fn a_second_socket_on_the_interface_is_refused() {
     let Some(name) = interface() else { return };
-    let first = XdpSocket::open(&name).expect("taking the interface");
-    let second = XdpSocket::open(&name);
+    let first = XdpSocket::open(&name, &Requirements::ec2_ena()).expect("taking the interface");
+    let second = XdpSocket::open(&name, &Requirements::ec2_ena());
     assert!(
         matches!(second, Err(OpenError::Occupied | OpenError::Io { .. })),
         "{:?}",
@@ -73,8 +77,8 @@ fn a_second_socket_on_the_interface_is_refused() {
 #[ignore = "needs the EC2 data interface; see the module docs"]
 fn the_pump_reads_statistics_and_shuts_down_cleanly() {
     let Some(name) = interface() else { return };
-    let socket = XdpSocket::open(&name).expect("taking the interface");
-    let (pump, attachment) = RawPump::attach(socket).expect("starting the pump");
+    let socket = XdpSocket::open(&name, &Requirements::ec2_ena()).expect("taking the interface");
+    let (pump, attachment) = Pump::attach(socket).expect("starting the pump");
     std::thread::sleep(Duration::from_millis(1500));
     let statistics = pump.statistics().expect("statistics after a second");
     eprintln!("statistics: {statistics:?}");
@@ -82,6 +86,7 @@ fn the_pump_reads_statistics_and_shuts_down_cleanly() {
     assert!(attachment.device_stats().is_some());
     pump.shutdown().expect("a clean shutdown");
     drop(attachment);
-    let again = XdpSocket::open(&name).expect("attaching again after shutdown");
+    let again =
+        XdpSocket::open(&name, &Requirements::ec2_ena()).expect("attaching again after shutdown");
     drop(again);
 }
