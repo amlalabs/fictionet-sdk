@@ -236,8 +236,6 @@ pub struct Connection {
     //
     /// Whether the most recently received packet had an ECN codepoint set
     receiving_ecn: bool,
-    /// Number of packets authenticated
-    total_authed_packets: u64,
     /// Whether the last `poll_transmit` call yielded no data because there was
     /// no outgoing application data.
     app_limited: bool,
@@ -291,6 +289,7 @@ impl Connection {
             rem_cid_set: side.is_server(),
             expected_token: Bytes::new(),
             client_hello: None,
+            server_packet_accepted: false,
         });
         let mut rng = StdRng::from_seed(rng_seed);
         let mut this = Self {
@@ -363,7 +362,6 @@ impl Connection {
 
             app_limited: false,
             receiving_ecn: false,
-            total_authed_packets: 0,
 
             streams: StreamsState::new(
                 side,
@@ -1977,7 +1975,6 @@ impl Connection {
         spin: bool,
         is_1rtt: bool,
     ) {
-        self.total_authed_packets += 1;
         self.reset_keep_alive(now);
         self.reset_idle_timeout(now, space_id);
         self.permit_idle_reset = true;
@@ -2374,14 +2371,6 @@ impl Connection {
         self.retry_src_cid.unwrap_or(self.initial_dst_cid)
     }
 
-    /// Treat the Retry or Version Negotiation packet being handled as lost:
-    /// the budget could not pay to process it. A client discards these
-    /// only after it processed another packet (RFC 9000 sections 6.2 and
-    /// 17.2.5.2), so a later one is still processed.
-    fn unprocess_packet(&mut self) {
-        self.total_authed_packets -= 1;
-    }
-
     /// A server's choice of version from the client's offer in the Initial
     /// crypto stream, made before its TLS session reads the ClientHello
     /// (RFC 9368 section 2.3). Returns false while the offer is still
@@ -2541,7 +2530,6 @@ impl Connection {
             self.crypto.initial_keys_charge(),
         ) else {
             debug!("no budget to start again after Version Negotiation");
-            self.unprocess_packet();
             return Ok(());
         };
         let negotiation = Negotiation::client(
@@ -2595,6 +2583,7 @@ impl Connection {
             rem_cid_set: false,
             expected_token: Bytes::new(),
             client_hello: None,
+            server_packet_accepted: false,
         });
         self.write_crypto();
         self.init_0rtt();
@@ -2832,7 +2821,7 @@ impl Connection {
                 //   packets that it receives.
                 // - A client MUST discard a Retry packet with a zero-length Retry Token
                 //   field.
-                if self.total_authed_packets > 1 || packet.payload.len() <= 16 {
+                if state.server_packet_accepted || packet.payload.len() <= 16 {
                     trace!("discarding invalid Retry");
                     return Ok(());
                 }
@@ -2848,7 +2837,6 @@ impl Connection {
                     &packet.payload,
                 ) else {
                     debug!("no budget to check a Retry");
-                    self.unprocess_packet();
                     return Ok(());
                 };
                 if !self.crypto.is_valid_retry(version, pseudo.bytes_mut()) {
@@ -2866,7 +2854,6 @@ impl Connection {
                     self.crypto.initial_keys_charge(),
                 ) else {
                     debug!("no budget for the Initial keys after a Retry");
-                    self.unprocess_packet();
                     return Ok(());
                 };
 
@@ -2920,6 +2907,8 @@ impl Connection {
                     expected_token: Bytes::new(),
                     rem_cid_set: false,
                     client_hello: None,
+                    // The Retry itself, after which the attempt takes no other.
+                    server_packet_accepted: true,
                 });
                 Ok(())
             }
@@ -2935,6 +2924,7 @@ impl Connection {
                     );
                     return Ok(());
                 }
+                state.server_packet_accepted = true;
                 self.on_path_validated();
 
                 self.process_early_payload(now, packet)?;
@@ -3011,6 +3001,7 @@ impl Connection {
                     self.rem_handshake_cid = rem_cid;
                     self.orig_rem_cid = rem_cid;
                     state.rem_cid_set = true;
+                    state.server_packet_accepted = true;
                     self.state = State::Handshake(state);
                 } else if rem_cid != self.rem_handshake_cid {
                     debug!(
@@ -3018,6 +3009,8 @@ impl Connection {
                         self.rem_handshake_cid, rem_cid
                     );
                     return Ok(());
+                } else {
+                    state.server_packet_accepted = true;
                 }
 
                 let starting_space = self.highest_space;
@@ -3050,7 +3043,7 @@ impl Connection {
             }
             Header::VersionNegotiate { .. } => {
                 // Servers ignore Version Negotiation (RFC 9368 section 2.1).
-                if self.side.is_server() || self.total_authed_packets > 1 {
+                if self.side.is_server() || state.server_packet_accepted {
                     return Ok(());
                 }
                 let listed = |version: u32| {
@@ -4420,6 +4413,11 @@ mod state {
         ///
         /// Only set for clients
         pub(super) client_hello: Option<Bytes>,
+        /// Client: whether it processed an Initial, Handshake or Retry packet
+        /// from the server in this attempt. It then discards Version
+        /// Negotiation and Retry packets (RFC 9000 sections 6.2 and
+        /// 17.2.5.2). A new attempt after Version Negotiation starts afresh.
+        pub(super) server_packet_accepted: bool,
     }
 
     #[allow(unreachable_pub)] // fuzzing only

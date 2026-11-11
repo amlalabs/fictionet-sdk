@@ -336,6 +336,46 @@ fn a_forged_version_negotiation_is_caught_by_the_servers_versions() {
     );
 }
 
+/// After Version Negotiation the client starts a new attempt, which takes
+/// one Retry of its own (RFC 9000 section 17.2.5.2)
+#[test]
+fn a_restarted_client_follows_the_retry_of_its_new_attempt() {
+    let _guard = subscribe();
+    let mut pair = pair_with_server_versions(&[QUIC_V2]);
+    pair.server.handle_incoming = Box::new(validate_incoming);
+    let (client_ch, server_ch) = pair.connect_with(client_in(QUIC_V1, &[QUIC_V1, QUIC_V2]));
+    assert_versions(&mut pair, client_ch, server_ch, QUIC_V2);
+    exchange(&mut pair, client_ch, server_ch);
+}
+
+/// A Version Negotiation packet the client ignores was not processed, so
+/// the server's real one still is (RFC 9000 section 6.2)
+#[test]
+fn an_ignored_version_negotiation_leaves_the_real_one_to_be_read() {
+    let _guard = subscribe();
+    let mut pair = pair_with_server_versions(&[QUIC_V2]);
+    let client_ch = pair.begin_connect(client_in(QUIC_V1, &[QUIC_V1, QUIC_V2]));
+    pair.client.drive(pair.time, pair.server.addr);
+    let (_, first_flight) = pair.client.outbound.pop_front().unwrap();
+    pair.client.outbound.clear();
+    let dcid_len = usize::from(first_flight[5]);
+    let dcid = ConnectionId::new(&first_flight[6..6 + dcid_len]);
+    let scid_len = usize::from(first_flight[6 + dcid_len]);
+    let scid = ConnectionId::new(&first_flight[7 + dcid_len..7 + dcid_len + scid_len]);
+    // An attacker's packet names the client's own version, so it is ignored.
+    let forged = version_negotiation(dcid, scid, &[QUIC_V1]);
+    pair.client.inbound.push_back((pair.time, None, forged));
+    pair.drive_client();
+    // Then the first flight reaches the server, which answers it.
+    pair.server
+        .inbound
+        .push_back((pair.time, None, first_flight[..].into()));
+    pair.drive();
+    let server_ch = pair.server.assert_accept();
+    pair.finish_connect(client_ch, server_ch);
+    assert_versions(&mut pair, client_ch, server_ch, QUIC_V2);
+}
+
 #[test]
 fn version_negotiation_listing_the_original_version_is_ignored() {
     let _guard = subscribe();
