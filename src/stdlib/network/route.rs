@@ -189,13 +189,14 @@ impl Prefix {
 ///
 /// A packet that arrives on any interface goes out on the interface whose
 /// prefix best matches its destination address (the longest prefix wins).
-/// A packet with no matching prefix is dropped.
+/// A packet with no matching prefix goes to the [fallback](Router::fallback)
+/// interface, if set, or is dropped.
 ///
 /// When one route's interface closes, the router drops that route and keeps
-/// running. Packets for its prefix then match the next-best route, or are
-/// dropped. This is what a real router does when a link goes down. The
-/// router's task stops when the caller's [region](fictionet::Cx#regions) is
-/// cancelled, or when the interfaces of all its routes have closed and
+/// running. Packets for its prefix then match the next-best route, use the
+/// fallback, or are dropped. The router's task stops when the caller's
+/// [region](fictionet::Cx#regions) is
+/// cancelled, or when all route interfaces and the fallback have closed and
 /// every [`Router`] handle has been dropped.
 ///
 /// Each route needs an interface whose other end is held by whatever lies
@@ -262,6 +263,7 @@ pub fn router<I: Interface>(fcx: &Cx, routes: Vec<(Prefix, I)>) -> Router<I> {
         let mut ports = Ports::new(Vec::new());
         // Which port each prefix goes out on.
         let mut table = Table::default();
+        let mut fallback = None;
         let mut handles_gone = false;
         let mut addrs = (None, None);
         let mut keep_ttl = false;
@@ -275,6 +277,12 @@ pub fn router<I: Interface>(fcx: &Cx, routes: Vec<(Prefix, I)>) -> Router<I> {
             for edit in edits {
                 let (prefixes, interface) = match edit {
                     Edit::Route(prefixes, interface) => (prefixes, interface),
+                    Edit::Fallback(interface) => {
+                        if let Some(old) = fallback.replace(ports.add(interface)) {
+                            ports.close(old);
+                        }
+                        continue;
+                    }
                     Edit::Address(addr) => {
                         match addr {
                             IpAddr::V4(a) => addrs.0 = Some(a),
@@ -306,7 +314,7 @@ pub fn router<I: Interface>(fcx: &Cx, routes: Vec<(Prefix, I)>) -> Router<I> {
                     table.insert(prefix, i);
                 }
             }
-            if table.is_empty() && handles_gone {
+            if table.is_empty() && fallback.is_none() && handles_gone {
                 return Ok(());
             }
             let event = ports
@@ -322,14 +330,19 @@ pub fn router<I: Interface>(fcx: &Cx, routes: Vec<(Prefix, I)>) -> Router<I> {
                         && !ip::source(&packet).is_some_and(|src| is_own(addrs, src))
                         && packet.header_mut(&budget).map(ip::hop) == Some(ip::Hop::Expired)
                     {
-                        expired(&fcx, addrs, &table, &mut ports, packet);
+                        expired(addrs, &table, fallback, &mut ports, packet);
                         continue;
                     }
-                    if let Some(i) = table.best(dst) {
+                    if let Some(i) = table.best(dst).or(fallback) {
                         ports.send(i, packet);
                     }
                 }
-                ports::Event::Closed(i) => table.remove_port(i),
+                ports::Event::Closed(i) => {
+                    table.remove_port(i);
+                    if fallback == Some(i) {
+                        fallback = None;
+                    }
+                }
                 ports::Event::Extra | ports::Event::Timer => {}
             }
         }
@@ -341,9 +354,9 @@ pub fn router<I: Interface>(fcx: &Cx, routes: Vec<(Prefix, I)>) -> Router<I> {
 /// sends the "time exceeded" answer back toward its source, when the router
 /// has an address of its family.
 fn expired<I: Interface>(
-    _fcx: &Cx,
     addrs: Addrs,
     table: &Table,
+    fallback: Option<usize>,
     ports: &mut Ports<I>,
     packet: Packet,
 ) {
@@ -359,7 +372,7 @@ fn expired<I: Interface>(
         from.and_then(|from| fictionet::stdlib::network::icmp::time_exceeded(&packet, from));
     if let Some(answer) = answer
         && let Some(src) = ip::source(&packet)
-        && let Some(i) = table.best(src)
+        && let Some(i) = table.best(src).or(fallback)
     {
         ports.send(i, answer);
     }
@@ -535,6 +548,7 @@ impl<C> Drop for Receiver<C> {
 
 enum Edit<I> {
     Route(Vec<Prefix>, I),
+    Fallback(I),
     Address(IpAddr),
     KeepTtl,
 }
@@ -543,7 +557,7 @@ enum Edit<I> {
 ///
 /// Clones share the same router. Dropping a handle does not stop the
 /// router. Once every handle is dropped, no more routes can be added, and
-/// the router stops when its last route's interface closes.
+/// the router stops when every route interface and the fallback have closed.
 pub struct Router<I: Interface> {
     handle: Arc<Sender<Edit<I>>>,
 }
@@ -574,6 +588,17 @@ impl<I: Interface> Router<I> {
     /// one. With no prefixes, `interface` is dropped.
     pub fn add_prefixes(&self, prefixes: Vec<Prefix>, interface: I) {
         drop(self.handle.send(Edit::Route(prefixes, interface)));
+    }
+
+    /// Sets the interface for packets with no matching route, in either
+    /// address family. Packets arriving on it are forwarded like any others.
+    ///
+    /// The fallback is separate from the route table: adding or closing a
+    /// default route does not replace or close it. Calling this again
+    /// replaces and closes the old fallback. If the router has stopped,
+    /// `interface` is dropped.
+    pub fn fallback(&self, interface: I) {
+        drop(self.handle.send(Edit::Fallback(interface)));
     }
 
     /// Gives the router an address of `addr`'s family, replacing the one it
@@ -951,6 +976,54 @@ mod tests {
             p[7] = ttl;
         }
         Packet::new(p)
+    }
+
+    #[test]
+    fn fallback_survives_default_routes_closing() {
+        fictionet::block_on(fictionet::lab(
+            fictionet::Seed::from_u64(1),
+            |fcx| async move {
+                let (source_side, mut source) = fictionet::pair();
+                let (fallback_side, mut fallback) = fictionet::pair();
+                let (default_side, mut default) = fictionet::pair();
+                let r = router(&fcx, Vec::new());
+                r.add_prefixes(
+                    vec!["10.0.0.2/32".parse()?, "2001:db8::2/128".parse()?],
+                    source_side,
+                );
+                let defaults = vec!["0.0.0.0/0".parse()?, "::/0".parse()?];
+                r.fallback(fallback_side);
+                let destinations = [
+                    ("10.0.0.2", "203.0.113.9"),
+                    ("2001:db8::2", "2001:db8:99::9"),
+                ];
+                for (from, to) in destinations {
+                    source.send(ip(from, to, 64));
+                    let packet = fallback.recv(&fcx).await?;
+                    assert_eq!(ip::destination(&packet), Some(to.parse()?));
+                }
+                r.add_prefixes(defaults, default_side);
+                for (from, to) in destinations {
+                    source.send(ip(from, to, 64));
+                    let packet = default.recv(&fcx).await?;
+                    assert_eq!(ip::destination(&packet), Some(to.parse()?));
+                }
+                drop(default);
+                for (from, to) in destinations {
+                    source.send(ip(from, to, 64));
+                    let packet = fcx
+                        .race(
+                            Some(fcx.now() + Duration::from_secs(1)),
+                            fallback.recv(&fcx),
+                        )
+                        .await??;
+                    assert_eq!(ip::destination(&packet), Some(to.parse()?));
+                }
+                fcx.cancel();
+                Ok(())
+            },
+        ))
+        .unwrap();
     }
 
     /// Two routers whose default routes point at each other: the packet
