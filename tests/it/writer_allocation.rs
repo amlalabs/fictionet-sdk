@@ -57,7 +57,10 @@ fn a_freed_fixture_does_not_lower_a_later_steps_peak() {
     };
     let fixture = vec![7u8; 4096];
     let mut costs = Costs::new("a freed fixture");
-    costs.step(0, 0, NOTHING, || Charged::new(drop(fixture), 0));
+    costs.step(0, 0, NOTHING, || {
+        drop(fixture);
+        Charged::new((), 0)
+    });
     let mut kept = Vec::new();
     for _ in 0..2 {
         kept.push(costs.step(0, 1536, NOTHING, || {
