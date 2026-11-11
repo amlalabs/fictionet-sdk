@@ -87,8 +87,6 @@ typedef struct fn_peer {
   size_t pending_len;
   int sent; /* the connection has written a datagram */
   ngtcp2_cid first_dcid; /* of the Initial the server connection came from */
-  ngtcp2_cid retry_scid;
-  int received_retry;
   int closed, failed;
   ngtcp2_ccerr peer_close;
   int peer_closed;
@@ -414,28 +412,6 @@ static int more_streams(ngtcp2_conn *conn, uint64_t max, void *user_data) {
   return rv ? NGTCP2_ERR_CALLBACK_FAILURE : 0;
 }
 
-/* Retry selects the CID used to derive Initial keys. A later server
- * Initial may change the routing CID, but not this key input. ngtcp2 can
- * pass the routing CID after an ACK-only Initial precedes the version
- * change, so retain the authenticated Retry CID at its callback. */
-static int recv_retry(ngtcp2_conn *conn, const ngtcp2_pkt_hd *hd,
-                      void *user_data) {
-  fn_peer *p = user_data;
-  int rv = ngtcp2_crypto_recv_retry_cb(conn, hd, user_data);
-  if (rv == 0) {
-    p->retry_scid = hd->scid;
-    p->received_retry = 1;
-  }
-  return rv;
-}
-
-static int version_negotiation(ngtcp2_conn *conn, uint32_t version,
-                               const ngtcp2_cid *client_dcid, void *user_data) {
-  fn_peer *p = user_data;
-  return ngtcp2_crypto_version_negotiation_cb(
-      conn, version, p->received_retry ? &p->retry_scid : client_dcid, user_data);
-}
-
 static ngtcp2_callbacks callbacks(int server) {
   ngtcp2_callbacks cb = {
       .recv_crypto_data = ngtcp2_crypto_recv_crypto_data_cb,
@@ -452,7 +428,7 @@ static ngtcp2_callbacks callbacks(int server) {
       .extend_max_stream_data = extend_stream,
       .delete_crypto_aead_ctx = ngtcp2_crypto_delete_crypto_aead_ctx_cb,
       .delete_crypto_cipher_ctx = ngtcp2_crypto_delete_crypto_cipher_ctx_cb,
-      .version_negotiation = version_negotiation,
+      .version_negotiation = ngtcp2_crypto_version_negotiation_cb,
       .get_new_connection_id2 = new_cid,
       .get_path_challenge_data2 = ngtcp2_crypto_get_path_challenge_data2_cb,
   };
@@ -460,7 +436,7 @@ static ngtcp2_callbacks callbacks(int server) {
     cb.recv_client_initial = ngtcp2_crypto_recv_client_initial_cb;
   else {
     cb.client_initial = ngtcp2_crypto_client_initial_cb;
-    cb.recv_retry = recv_retry;
+    cb.recv_retry = ngtcp2_crypto_recv_retry_cb;
   }
   return cb;
 }
