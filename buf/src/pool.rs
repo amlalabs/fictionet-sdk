@@ -54,8 +54,8 @@ struct State {
     floor: usize,
     /// Pays for the free list's places, charged when it first keeps one.
     places: Charge,
-    /// One logical control sender waits for a returned backing here.
-    control_waiter: Option<Waker>,
+    /// One logical taker waits for a returned backing here.
+    waiter: Option<Waker>,
 }
 
 impl State {
@@ -116,7 +116,7 @@ impl Pool {
                     paid: Charge::nothing(&budget),
                     floor: 0,
                     places: Charge::nothing(&budget),
-                    control_waiter: None,
+                    waiter: None,
                 }),
                 budget,
             }),
@@ -195,25 +195,23 @@ impl Pool {
         Some(Self::taken(backing, charge, headroom))
     }
 
-    /// Parks one logical control sender until a returned backing can pay
-    /// for its next control block. Returns `true` instead of parking when
-    /// one is already available; the caller must retry taking it. The
-    /// availability check and registration are atomic with recycling.
-    /// Clones of a pool share this one sender registration.
-    pub fn wait_control(&self, task: &Waker) -> bool {
+    /// Parks one logical taker until the pool can pay for a block. This
+    /// serves [`take_control`](Self::take_control), or [`take`](Self::take)
+    /// through the pool's own budget when it has no control reserve.
+    /// Returns `true` instead of parking when payment is already
+    /// available; the caller must retry taking the block. The availability
+    /// check and registration are atomic with recycling. Clones of a pool
+    /// share this one taker registration.
+    pub fn wait_for_return(&self, task: &Waker) -> bool {
         let mut state = self.shared.state.lock();
         if state.paid.bytes() >= self.shared.slot {
-            let previous = state.control_waiter.take();
+            let previous = state.waiter.take();
             drop(state);
             drop(previous);
             return true;
         }
-        let previous = if state
-            .control_waiter
-            .as_ref()
-            .is_none_or(|old| !old.will_wake(task))
-        {
-            state.control_waiter.replace(task.clone())
+        let previous = if state.waiter.as_ref().is_none_or(|old| !old.will_wake(task)) {
+            state.waiter.replace(task.clone())
         } else {
             None
         };
@@ -251,7 +249,7 @@ impl Pool {
         }
         let surplus = state.surplus(self.shared.slot);
         let task = (state.paid.bytes() >= self.shared.slot)
-            .then(|| state.control_waiter.take())
+            .then(|| state.waiter.take())
             .flatten();
         drop(state);
         drop(surplus);
@@ -269,7 +267,7 @@ impl Pool {
         let mut state = self.shared.state.lock();
         let filled = Self::top_up(&mut state, budget, self.shared.slot);
         let task = (state.paid.bytes() >= self.shared.slot)
-            .then(|| state.control_waiter.take())
+            .then(|| state.waiter.take())
             .flatten();
         drop(state);
         if let Some(task) = task {
@@ -342,7 +340,7 @@ impl PoolShared {
             .expect("both charges are on the pool's budget");
         state.free.push(backing);
         let surplus = state.surplus(self.slot);
-        let task = state.control_waiter.take();
+        let task = state.waiter.take();
         drop(state);
         drop((stale, surplus));
         if let Some(task) = task {
