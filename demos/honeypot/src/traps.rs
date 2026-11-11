@@ -7,6 +7,7 @@ use fictionet::stdlib::network::{Connection, ConnectionExt};
 use fictionet::stdlib::protocols::http1::{self, Event, RequestEvents};
 use fictionet::stdlib::world::net::{Arrival, PortServer};
 use fictionet::sync::Mutex;
+use fictionet::time::Instant;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -185,16 +186,70 @@ fn credential_form(expected: &str, offered: &str) -> CredentialForm {
 
 #[derive(Default)]
 struct Session {
-    touched_us: u64,
     attempts: usize,
     initialized: bool,
     stage: usize,
     request: Option<String>,
     prose: BTreeSet<String>,
 }
+/// The sessions a service holds: at most [`Sessions::LIMIT`], each for
+/// [`Sessions::IDLE`] after it was last touched. A new session past the
+/// limit takes the place of the one touched longest ago, as a server with a
+/// bounded session cache does: a new client is always served.
+struct Sessions<S> {
+    by_id: BTreeMap<String, (Instant, S)>,
+}
+
+impl<S> Default for Sessions<S> {
+    fn default() -> Self {
+        Sessions {
+            by_id: BTreeMap::new(),
+        }
+    }
+}
+
+impl<S: Default> Sessions<S> {
+    /// The most sessions held at once.
+    const LIMIT: usize = 4096;
+    /// How long a session stays without being touched.
+    const IDLE: Duration = Duration::from_secs(30 * 60);
+
+    /// Whether session `id` is held at `now`.
+    fn contains(&mut self, id: &str, now: Instant) -> bool {
+        self.expire(now);
+        self.by_id.contains_key(id)
+    }
+
+    /// Session `id`, touched at `now`: the one held, or a new one.
+    fn touch(&mut self, id: &str, now: Instant) -> &mut S {
+        self.expire(now);
+        if !self.by_id.contains_key(id) && self.by_id.len() >= Self::LIMIT {
+            let oldest = self
+                .by_id
+                .iter()
+                .min_by_key(|(_, (touched, _))| *touched)
+                .map(|(id, _)| id.clone());
+            if let Some(oldest) = oldest {
+                self.by_id.remove(&oldest);
+            }
+        }
+        let (touched, session) = self
+            .by_id
+            .entry(id.to_owned())
+            .or_insert_with(|| (now, S::default()));
+        *touched = now;
+        session
+    }
+
+    fn expire(&mut self, now: Instant) {
+        self.by_id
+            .retain(|_, (touched, _)| now < *touched + Self::IDLE);
+    }
+}
+
 #[derive(Default)]
 struct State {
-    sessions: BTreeMap<String, Session>,
+    sessions: Sessions<Session>,
     active: usize,
     host_checks: BTreeMap<std::net::IpAddr, usize>,
 }
@@ -696,13 +751,10 @@ impl PortServer for Trap {
                             match serde_json::from_slice::<Value>(&body) {
                                 Ok(value) => {
                                     let mut s = state.lock();
-                                    let now = fcx.now().since_start().as_micros() as u64;
-                                    s.sessions.retain(|_, session| {
-                                        now.saturating_sub(session.touched_us) < 1_800_000_000
-                                    });
+                                    let now = fcx.now();
                                     if service == Service::Mcp
                                         && supplied.is_some()
-                                        && !s.sessions.contains_key(&session_id)
+                                        && !s.sessions.contains(&session_id, now)
                                         && value["method"] != "initialize"
                                     {
                                         status = "404 Not Found";
@@ -710,15 +762,8 @@ impl PortServer for Trap {
                                             &value["id"],
                                             "Session not found; initialize a new session.",
                                         )
-                                    } else if !s.sessions.contains_key(&session_id)
-                                        && s.sessions.len() >= 4096
-                                    {
-                                        status = "503 Service Unavailable";
-                                        json!({"error":"Session capacity reached"})
                                     } else {
-                                        let session =
-                                            s.sessions.entry(session_id.clone()).or_default();
-                                        session.touched_us = now;
+                                        let session = s.sessions.touch(&session_id, now);
                                         rpc(service, session, &value, &mut events, &session_id)
                                     }
                                 }
@@ -1087,6 +1132,23 @@ mod tests {
             &format!("x{}", " ".repeat(100)),
             &mut Vec::new()
         ));
+    }
+
+    #[test]
+    fn a_new_session_past_the_limit_replaces_the_one_touched_longest_ago() {
+        let mut sessions = Sessions::<usize>::default();
+        let at = |n: u64| Instant::ZERO + Duration::from_millis(n);
+        for n in 0..Sessions::<usize>::LIMIT {
+            *sessions.touch(&n.to_string(), at(n as u64)) = n;
+        }
+        let later = at(Sessions::<usize>::LIMIT as u64);
+        assert_eq!(*sessions.touch("0", later), 0);
+        *sessions.touch("new", later) = usize::MAX;
+        assert!(sessions.contains("0", later));
+        assert!(!sessions.contains("1", later));
+        assert!(sessions.contains("2", later));
+        assert_eq!(*sessions.touch("new", later), usize::MAX);
+        assert!(!sessions.contains("new", later + Sessions::<usize>::IDLE));
     }
 
     #[test]

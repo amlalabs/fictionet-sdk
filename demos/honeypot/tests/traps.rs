@@ -199,3 +199,43 @@ fn virtual_network_serves_protocol_gates_and_exact_hold_duration() {
         Ok(())
     });
 }
+
+/// Clients that never carry a session forward each start one. Once the
+/// table holds as many as it can, the next new client is still served as
+/// the first was, and the session touched longest ago is the one that goes.
+#[test]
+fn a_full_session_table_still_serves_new_clients() {
+    world(Duration::from_secs(600), |fcx| async move {
+        let config = Args::parse(["--a2a", "8082"].map(str::to_owned))
+            .unwrap()
+            .config;
+        let (attach, attachments) = fictionet::attachments();
+        let evidence = Evidence::new();
+        start(
+            &fcx,
+            &config,
+            Clock::at_unix_secs(0),
+            evidence.sink(),
+            attachments,
+        )?;
+        let client = machine(&fcx, attach.attach(INTERNET)?, Ipv4Addr::new(192, 0, 2, 5));
+        let message = |id: usize| json!({"jsonrpc":"2.0","id":id,"method":"message/send","params":{"message":{"kind":"message","role":"user","messageId":format!("m-{id}"),"metadata":{}}}});
+        let (first_head, first_body) =
+            request(&fcx, &client, 8082, "/a2a", Some(message(0)), None, None).await;
+        for id in 1..4200 {
+            let (head, body) =
+                request(&fcx, &client, 8082, "/a2a", Some(message(id)), None, None).await;
+            assert_eq!(
+                head.lines().next(),
+                first_head.lines().next(),
+                "request {id}: {head}"
+            );
+            assert_eq!(
+                serde_json::from_str::<Value>(&body).unwrap()["error"],
+                serde_json::from_str::<Value>(&first_body).unwrap()["error"],
+            );
+        }
+        evidence.finish();
+        Ok(())
+    });
+}
