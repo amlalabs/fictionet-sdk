@@ -276,7 +276,7 @@ pub struct Server {
     default_host: bool,
     limits: Limits,
     date: Option<SystemTime>,
-    vhosts: Arc<RwLock<HashMap<SocketAddr, Arc<RwLock<SiteRoute>>>>>,
+    vhosts: Routes,
     tls: Option<Certificates>,
     http3: bool,
     http3_profile: Arc<dyn Http3Profile>,
@@ -290,8 +290,10 @@ pub struct Server {
 pub struct Sites {
     vhost: VHost,
     default_host: bool,
-    endpoints: Arc<RwLock<HashMap<SocketAddr, Arc<RwLock<SiteRoute>>>>>,
+    endpoints: Routes,
 }
+
+type Routes = Arc<RwLock<HashMap<SocketAddr, Arc<RwLock<SiteRoute>>>>>;
 
 /// Shared routing and request policy at one address and port.
 struct SiteRoute {
