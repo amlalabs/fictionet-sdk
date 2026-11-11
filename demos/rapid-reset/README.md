@@ -62,11 +62,13 @@ not: the cost rules missed it, though the runs show the change the fix made.
   MadeYouReset needs frames a correct client never sends, and the search
   sends only frames the gate's RFC model accepts, so it cannot make the
   server reset a stream (`results/madeyoureset.md` says where in the code).
-  What the rules did flag, 39 to 44 lassos per version, is the same on every
-  version: h2 with its default settings announces no concurrent stream
-  limit, and lassos that open streams grew its peak to about 265 MiB at
-  4 MiB of input. The stream-and-reset lassos ended with the connection
-  closed after about 330 KB, on every version.
+  What the rules did flag, 39 to 44 lassos per version, is mostly the same
+  on every version: h2 with its default settings announces no concurrent
+  stream limit, and `(HEADERS+EH)*`, which opens streams and never ends
+  them, grew its peak to about 265 MiB at 4 MiB of input. The one change
+  across versions is that 0.4.20 ends the connection on floods of empty
+  DATA. The server ended the stream-and-reset lassos' connections after
+  the client had written about 265 KB, on every version.
 
 | Target | Lassos run | Went up the ladder | Flagged | Stream-and-reset lassos at 4 MiB |
 |---|---|---|---|---|
@@ -76,12 +78,13 @@ not: the cost rules missed it, though the runs show the change the fix made.
 | `go-xnet-v0.62.0` | 140 | 101 | 66 | GOAWAY(11) at about 430 KiB; 11 to 23 MiB |
 | `nginx-1.25.2` | 140 | 17 | 0 | GOAWAY(0); under 2 MiB |
 | `nginx-1.31.8` | 140 | 33 | 0 | GOAWAY(0); under 1 MiB |
-| `h2-v0.4.10` | 140 | 90 | 44 | closed by the server at about 330 KB; under 2 MiB |
-| `h2-v0.4.11` | 140 | 76 | 44 | closed or GOAWAY(11) at about 330 KB; under 1 MiB |
-| `h2-v0.4.20` | 140 | 68 | 39 | closed or GOAWAY(11) at about 330 KB; under 3 MiB |
+| `h2-v0.4.10` | 140 | 90 | 44 | closed by the server at about 265 KB written; under 2 MiB |
+| `h2-v0.4.11` | 140 | 76 | 44 | closed or GOAWAY(11) at about 265 KB written; under 1 MiB |
+| `h2-v0.4.20` | 140 | 68 | 39 | closed or GOAWAY(11) at about 265 KB written; under 3 MiB |
 
 For h2 the stream-and-reset column is the 1 MiB screen run, since none of
-those lassos went up the ladder there.
+those lassos went up the ladder there. Its sizes are bytes the client wrote
+to the socket.
 
 Every run is in `results/<target>/{screen,ladder,confirm}.jsonl`;
 `results/report.md` has every laddered lasso's curve, and
@@ -184,8 +187,26 @@ systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 \
 ```
 
 The demo takes the three findings whose peak memory grew most per input
-byte in the confirmation runs and replays each on every version of its
-server, at 64 KiB and 4 MiB, one line per run. It takes about 30 seconds:
+byte between the two largest confirmation runs on any version, and replays
+each on every version of its server, at 64 KiB and 4 MiB, one line per run.
+It takes about 30 seconds. With the h2 runs added, it shows:
+
+- `HEADERS+EH (DATA[0] WINDOW_UPDATE(Current))*` on the Go and h2 servers.
+  It ranks first because on h2 0.4.20 its 1 MiB and 4 MiB confirmation runs
+  both stopped near 330 KB of lasso bytes, 88 bytes apart, with peaks of
+  8 KiB and 256 KiB. Dividing by that difference gives a growth of about
+  2,900 bytes per byte. In the demo it is small: 8 to 11 MiB peak at 4 MiB
+  on Go, about 2 MiB on h2 0.4.10 and 0.4.11, and on 0.4.20 the server
+  closes the connection after 330,657 lasso bytes, with a 0.5 MiB peak.
+- `HEADERS+EH (RST_STREAM(0) HEADERS+ES+EH)*` and
+  `(HEADERS+ES+EH RST_STREAM(8))*`, Rapid Reset on Go. On x/net v0.16.0
+  the server takes all 4 MiB with a peak of 261 and 268 MiB; v0.22.0 and
+  later end each with GOAWAY(11) at 439 to 454 KB of lasso bytes, at 21 to
+  24 MiB.
+
+The byte counts the demo prints are lasso bytes: frames the gate let
+through, which can run ahead of what reached the socket when the server
+ends the connection.
 
 ```sh
 systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 \

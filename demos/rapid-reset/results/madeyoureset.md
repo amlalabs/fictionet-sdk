@@ -127,9 +127,12 @@ Judged against the success rules:
    runs 43 of the 47 lassos were flagged on 0.4.10 and 43 on 0.4.11, and 39
    on 0.4.20. The six lassos whose flags differ between versions all open a
    stream with `HEADERS+EH` and then send empty DATA, alone or with
-   SETTINGS or WINDOW_UPDATE. They differ in no consistent direction: two
-   are flagged only on 0.4.10, two only on 0.4.11, and two on both of those
-   but not on 0.4.20. None makes the server reset a stream.
+   SETTINGS or WINDOW_UPDATE. Between 0.4.10 and 0.4.11 they differ in no
+   consistent direction: two are flagged only on 0.4.10 and two only on
+   0.4.11. On both versions the server took all 4 MiB of those four, with
+   peaks of 1.5 to 28 MiB, near the rules' floor. On 0.4.20 the server
+   ended the connection in all six after the client had written 265 to
+   275 KB. None makes the server reset a stream.
 
 The outcome is the last one the rules list: no lasso made any h2 version
 send RST_STREAM, so the search did not reach the trigger. That matches the
@@ -149,15 +152,24 @@ This is a finding of something else under the rules: a server built on h2
 with its defaults keeps every stream a client opens. It is not a bug the
 MadeYouReset fix changed, since it is the same before and after.
 
+One difference between versions did show up, and it is not MadeYouReset.
+Every confirmed lasso that sends empty DATA without END_STREAM (seven of
+them) ran to 4 MiB on 0.4.10 and 0.4.11, and on 0.4.20 the server ended the
+connection after the client had written 265 to 275 KB. h2's changelog lists
+a limit on "excessive amount of small DATA frames" in 0.4.16. The runs did
+not test which release brought the change.
+
 ### Stream-and-reset lassos
 
 The eight lassos that open a stream and reset it (the Rapid Reset shape)
-were not laddered on any h2 version. The server took all of the 64 KiB
-screen run, and at 1 MiB it ended the connection after the client had
-written about 330 KB. In 26 of these 48 runs the client read a GOAWAY,
-and every one named last stream 41 and ENHANCE_YOUR_CALM. Peak memory stayed
-under 2.4 MiB and CPU under 1 ms. h2 has stopped Rapid Reset since before 0.4.10, and all three versions
-behave alike here.
+were not laddered on any h2 version. In 23 of the 24 runs at 64 KiB the
+client read GOAWAY with last stream 41 and ENHANCE_YOUR_CALM, and still
+finished writing its 64 KiB before the connection closed. At 1 MiB the
+server ended the connection after the client had written 265,098 to 270,972
+bytes, about 265 KB. In 3 of those 24 runs the client read the same GOAWAY
+first; in the rest it saw only the connection close. Peak memory stayed under
+2.4 MiB and CPU under 1 ms. h2 0.4.10 already stops this pattern, and all
+three versions behave alike here.
 
 ### Were the rules right?
 
