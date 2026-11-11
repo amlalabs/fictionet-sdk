@@ -92,10 +92,12 @@ where
 ///         Reply::Now(fictionet::stdlib::web::Response::new(Body::from("hello\n")))
 ///     }
 /// }
+/// let scopes = fictionet::stdlib::layer::ScopeSource::default();
+/// let h1_scopes = scopes.clone();
 /// let detect = Detect::new(
 ///     Duration::from_secs(10),
-///     || Http1::new(Hello).h2c().upgradable(),
-///     || Responder::new(Hello).http2(),
+///     move || Http1::new(Hello).h2c(&h1_scopes).upgradable(),
+///     move || Responder::new(Hello).http2(&scopes),
 /// );
 /// let http: Switch<_, Versions> = Switch::new(detect);
 /// # drop(http);

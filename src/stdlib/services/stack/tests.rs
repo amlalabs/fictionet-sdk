@@ -11,7 +11,7 @@ use std::sync::Arc;
 use super::live::READ;
 use super::*;
 use fictionet::stdlib::layer::framed_echo::{frames, read, stack, wire};
-use fictionet::stdlib::layer::{Env, StreamCommand, StreamEvent};
+use fictionet::stdlib::layer::{Env, ScopeSource, StreamCommand, StreamEvent};
 use fictionet::stdlib::network::ConnError;
 use fictionet::stdlib::network::{ConnectionExt, ip, tcp, udp};
 use fictionet::time::Instant;
@@ -61,7 +61,7 @@ async fn read_to_end(fcx: &Cx, conn: &mut tcp::TcpConnection) -> Result<Vec<u8>,
 fn serve_one<L, F, Fut>(
     limits: StreamLimits,
     budget: Budget,
-    make: impl FnOnce() -> L + Send + 'static,
+    make: impl FnOnce(&ScopeSource) -> L + Send + 'static,
     client: F,
 ) -> Result<StreamEnd, String>
 where
@@ -80,7 +80,16 @@ where
         let client = fcx.spawn(move |fcx| client(fcx, client_machine.tcp));
         let conn = listener.accept(&fcx).await?;
         let info = ConnInfo::new(1, conn.local_addr(), conn.peer_addr());
-        let ended = stream(&fcx, conn, &info, make(), budget, limits, |_| {}).await;
+        let ended = stream(
+            &fcx,
+            conn,
+            &info,
+            make(fcx.child_scopes()),
+            budget,
+            limits,
+            |_| {},
+        )
+        .await;
         *slot.lock() = Some(ended.map_err(|e| format!("{e:?}")));
         client.join(&fcx).await?;
         // The machines run until the world stops.
@@ -103,7 +112,12 @@ fn a_framed_stack_answers_over_tcp_and_finishes_when_the_client_ends() {
         assert_eq!(read(&got), sent, "every frame comes back, then the end");
         Ok(())
     };
-    let ended = serve_one(StreamLimits::default(), Budget::unlimited(), stack, client);
+    let ended = serve_one(
+        StreamLimits::default(),
+        Budget::unlimited(),
+        move |_| stack(),
+        client,
+    );
     assert_eq!(ended, Ok(StreamEnd::Finished));
 }
 
@@ -170,7 +184,7 @@ fn an_idle_connection_has_its_input_ended_after_its_answers() {
         assert_eq!(read(&got), sent, "the answer comes before the end");
         Ok(())
     };
-    let ended = serve_one(limits, Budget::unlimited(), stack, client);
+    let ended = serve_one(limits, Budget::unlimited(), move |_| stack(), client);
     assert_eq!(ended, Ok(StreamEnd::Idle));
 }
 
@@ -311,7 +325,7 @@ fn the_idle_clock_restarts_when_the_stack_takes_input_again() {
         read_to_end(&fcx, &mut conn).await?;
         Ok(())
     };
-    let ended = serve_one(limits, Budget::unlimited(), pauses, client);
+    let ended = serve_one(limits, Budget::unlimited(), move |_| pauses(), client);
     assert_eq!(ended, Ok(StreamEnd::Idle));
     let (first, over) = *seen.lock();
     let (first, over) = (first.expect("data came"), over.expect("input ended"));
@@ -428,7 +442,7 @@ fn a_connection_that_only_sends_is_never_idle() {
         assert_eq!(got.len(), 5, "every byte arrives");
         Ok(())
     };
-    let ended = serve_one(limits, Budget::unlimited(), ticks, client);
+    let ended = serve_one(limits, Budget::unlimited(), move |_| ticks(), client);
     let (last, over) = *seen.lock();
     let (last, over) = (last.expect("it wrote"), over.expect("input ended"));
     assert!(
@@ -469,7 +483,7 @@ fn the_idle_clock_restarts_when_the_client_speaks() {
         read_to_end(&fcx, &mut conn).await?;
         Ok(())
     };
-    let ended = serve_one(limits, Budget::unlimited(), quiet, client);
+    let ended = serve_one(limits, Budget::unlimited(), move |_| quiet(), client);
     assert_eq!(ended, Ok(StreamEnd::Idle));
     let (first, over) = *seen.lock();
     let (first, over) = (first.expect("data came"), over.expect("input ended"));
@@ -495,7 +509,7 @@ fn a_client_that_stops_reading_times_out() {
         drop(conn);
         Ok(())
     };
-    let ended = serve_one(limits, Budget::unlimited(), loud, client);
+    let ended = serve_one(limits, Budget::unlimited(), move |_| loud(), client);
     assert_eq!(ended, Ok(StreamEnd::Conn(ConnError::TimedOut)));
 }
 
@@ -570,7 +584,7 @@ fn a_client_that_sends_but_never_reads_times_out() {
         drop(conn);
         Ok(())
     };
-    let ended = serve_one(limits, Budget::unlimited(), floods, client);
+    let ended = serve_one(limits, Budget::unlimited(), move |_| floods(), client);
     assert_eq!(ended, Ok(StreamEnd::Conn(ConnError::TimedOut)));
     let reset_at = reset_at.lock().expect("the stack heard the reset");
     assert!(
@@ -589,7 +603,12 @@ fn a_client_reset_ends_the_run() {
         conn.reset();
         Ok(())
     };
-    let ended = serve_one(StreamLimits::default(), Budget::unlimited(), stack, client);
+    let ended = serve_one(
+        StreamLimits::default(),
+        Budget::unlimited(),
+        move |_| stack(),
+        client,
+    );
     assert!(
         matches!(ended, Ok(StreamEnd::Conn(_))),
         "the run ends with the connection: {ended:?}"
@@ -611,7 +630,7 @@ fn a_budget_smaller_than_the_read_buffer_ends_the_run_starved() {
     };
     let budget = Budget::new(READ - 1);
     let limit = budget.limit();
-    let ended = serve_one(StreamLimits::default(), budget, stack, client);
+    let ended = serve_one(StreamLimits::default(), budget, move |_| stack(), client);
     match ended {
         Ok(StreamEnd::Budget(starved)) => {
             assert_eq!(starved.limit, limit);
@@ -653,7 +672,7 @@ fn bytes_read_without_room_wait_for_memory() {
         assert_eq!(read(&got), rest, "every frame comes back once memory frees");
         Ok(())
     };
-    let ended = serve_one(StreamLimits::default(), budget, stack, client);
+    let ended = serve_one(StreamLimits::default(), budget, move |_| stack(), client);
     assert_eq!(ended, Ok(StreamEnd::Finished));
 }
 
@@ -693,7 +712,7 @@ fn the_first_read_buffer_waits_for_memory() {
         read_to_end(&fcx, &mut conn).await?;
         Ok(())
     };
-    let ended = serve_one(limits, budget, stack, client);
+    let ended = serve_one(limits, budget, move |_| stack(), client);
     assert_eq!(ended, Ok(StreamEnd::Finished));
 }
 
@@ -1055,7 +1074,7 @@ fn input_refused_as_closed_is_over() {
     let ended = serve_one(
         limits,
         Budget::unlimited(),
-        super::session::tests::Closes::default,
+        |_| super::session::tests::Closes::default(),
         client,
     );
     assert_eq!(ended, Ok(StreamEnd::Finished));
@@ -1078,7 +1097,7 @@ fn ending_writes_keeps_reading_the_peers_response() {
     let ended = serve_one(
         StreamLimits::default(),
         Budget::unlimited(),
-        move || HalfClosed {
+        move |_| HalfClosed {
             end: true,
             received: output,
         },
@@ -1284,8 +1303,8 @@ struct StreamChild {
 }
 
 impl StreamChild {
-    fn new() -> Self {
-        let mut slots = fictionet::stdlib::layer::Slots::new(1);
+    fn new(child_scopes: &ScopeSource) -> Self {
+        let mut slots = fictionet::stdlib::layer::Slots::new(child_scopes, 1);
         let handle = slots.insert(()).unwrap();
         Self {
             child: handle.id(),
@@ -1441,9 +1460,9 @@ fn an_async_http_child_runs_over_the_live_stream_with_a_small_window() {
     let result = serve_one(
         StreamLimits::default(),
         Budget::new(1024 * 1024),
-        || {
+        |scopes| {
             Chain::new(
-                StreamChild::new(),
+                StreamChild::new(scopes),
                 Children::new(1, 65536, |_, context, _| {
                     assert_eq!(context, "http");
                     Some(Http1::new(Deferred))
@@ -1529,7 +1548,7 @@ fn serve_lazy_frames(frames: usize) {
     let result = serve_one(
         StreamLimits::default(),
         Budget::new(1024 * 1024),
-        move || Http1::new(Lazy(frames)),
+        move |_| Http1::new(Lazy(frames)),
         client,
     );
     assert_eq!(result, Ok(StreamEnd::Finished));
@@ -1964,7 +1983,7 @@ fn a_stream_stack_woken_from_another_task_runs_and_ends() {
     let ended = serve_one(
         StreamLimits::default(),
         Budget::unlimited(),
-        move || StopsWhenAsked::<ByteStream>::new(stop),
+        move |_| StopsWhenAsked::<ByteStream>::new(stop),
         client,
     );
     assert_eq!(ended, Ok(StreamEnd::Finished));
@@ -2215,8 +2234,8 @@ mod memory {
 
     use fictionet::stdlib::layer::{
         Admit, Budget, ByteStream, Chain, Charge, Children, DatagramCommand, DatagramEvent,
-        Datagrams, Env, Layer, Mux, MuxCommand, MuxEvent, Slots, Starved, StreamCommand,
-        StreamEvent, Top,
+        Datagrams, Env, Layer, Mux, MuxCommand, MuxEvent, ScopeSource, Slots, Starved,
+        StreamCommand, StreamEvent, Top,
     };
     use fictionet::stdlib::network::{ConnError, ConnInfo, Connection, DatagramSocket};
     use fictionet::sync::Mutex;
@@ -2482,8 +2501,8 @@ mod memory {
     }
 
     impl OneChild {
-        fn new(ended: Got) -> OneChild {
-            let child = Slots::new(1).insert(()).unwrap();
+        fn new(child_scopes: &ScopeSource, ended: Got) -> OneChild {
+            let child = Slots::new(child_scopes, 1).insert(()).unwrap();
             OneChild {
                 opened: Some(MuxEvent::Opened(child, (), u64::MAX)),
                 ended,
@@ -2541,7 +2560,7 @@ mod memory {
             let ended = Got::default();
             let child = got.clone();
             let stack = Chain::new(
-                OneChild::new(ended.clone()),
+                OneChild::new(fcx.child_scopes(), ended.clone()),
                 Children::new(1, 8, move |_, (), _| Some(Hungry::new(child.clone()))),
             );
             let _run = fcx.spawn(move |fcx| async move {
@@ -2725,11 +2744,12 @@ mod memory {
 
     /// One [`Listens`] child under `Children`, over a byte stream.
     fn listening(
+        scopes: &ScopeSource,
         got: Got,
         heard: Got,
     ) -> Chain<super::StreamChild, Children<Listens, Top, &'static str>> {
         Chain::new(
-            super::StreamChild::new(),
+            super::StreamChild::new(scopes),
             Children::new(1, 1024, move |_, _, _| {
                 Some(Listens {
                     hungry: Hungry::new(got.clone()),
@@ -2754,7 +2774,7 @@ mod memory {
     /// silent connection, and checks when the child heard its input end.
     /// Generic, as `serve_one` is, so the run's future is checked for
     /// `Send` against the bounds rather than the concrete stack.
-    fn run_waiting_child<L>(make: impl FnOnce(Got, Got) -> L + Send + 'static)
+    fn run_waiting_child<L>(make: impl FnOnce(&ScopeSource, Got, Got) -> L + Send + 'static)
     where
         L: Layer<Lower = ByteStream, Upper = Top> + Send + 'static,
         L::Work: super::super::Job<Done = L::Done>,
@@ -2777,7 +2797,7 @@ mod memory {
                 idle: Some(Duration::from_millis(10)),
                 write_timeout: None,
             };
-            let stack = make(got.clone(), heard.clone());
+            let stack = make(fcx.child_scopes(), got.clone(), heard.clone());
             let info = ConnInfo::default();
             // Once the child is done the run idles out, as nothing more
             // comes from the peer.

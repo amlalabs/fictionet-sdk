@@ -11,7 +11,7 @@ use std::time::SystemTime;
 use http::{HeaderMap, HeaderName, HeaderValue, Request, StatusCode};
 
 use fictionet::stdlib::layer::{
-    Budget, Chain, Charge, ChargedSegments, Children, Chunk, Env, Layer, Top,
+    Budget, Chain, Charge, ChargedSegments, Children, Chunk, Env, Layer, ScopeSource, Top,
 };
 use fictionet::stdlib::network::ConnInfo;
 use fictionet::stdlib::protocols::http2::{ErrorCode, Setting};
@@ -105,8 +105,8 @@ impl Responder {
     }
 
     /// HTTP/2 on one connection, with a [`Respond`] on each stream.
-    pub fn http2(&self) -> Http2Server {
-        self.server(Http2::new(self.limits))
+    pub fn http2(&self, scopes: &ScopeSource) -> Http2Server {
+        self.server(Http2::new(scopes, self.limits))
     }
 
     /// What each HTTP/3 connection advertises and how it encodes fields.
@@ -125,8 +125,9 @@ impl Responder {
     }
 
     /// HTTP/3 over an established QUIC stream carrier, with a handler on each request.
-    pub fn http3(&self) -> super::super::Http3Server {
-        let mut connection = super::super::Http3::new(self.limits).profile(self.http3.clone());
+    pub fn http3(&self, scopes: &ScopeSource) -> super::super::Http3Server {
+        let mut connection =
+            super::super::Http3::new(scopes, self.limits).profile(self.http3.clone());
         if let Some(start) = self.date {
             connection = connection.date(start);
         }
@@ -147,14 +148,18 @@ impl Responder {
     /// ([`Accepted::budget`](fictionet::stdlib::services::quic::Accepted::budget)).
     pub fn http3_listener(
         &self,
+        scopes: &ScopeSource,
         listener: fictionet::stdlib::services::quic::Listener,
     ) -> super::super::Http3Listener {
         use fictionet::stdlib::services::quic::Accepted;
         let responder = self.clone();
+        let scopes = scopes.clone();
         let applications = Children::new(
             listener.connections(),
             0,
-            move |_, accepted: Accepted, _| Some(responder.clone().conn(accepted.info).http3()),
+            move |_, accepted: Accepted, _| {
+                Some(responder.clone().conn(accepted.info).http3(&scopes))
+            },
         )
         .budgets(|_, accepted: &Accepted, _| accepted.budget.clone());
         Chain::new(listener, applications)
@@ -164,6 +169,7 @@ impl Responder {
     /// came over HTTP/1, is stream 1, and the client's `settings` apply.
     pub(in super::super) fn upgraded(
         &self,
+        scopes: &ScopeSource,
         settings: &[Setting],
         request: crate::stdlib::web::Request,
     ) -> Option<Http2Server> {
@@ -174,7 +180,7 @@ impl Responder {
             .bytes()
             .filter(|bytes| !bytes.is_empty())
             .map(|bytes| Chunk::unpaid(bytes.to_vec()));
-        Some(self.server(Http2::upgraded(self.limits, settings, head, body)))
+        Some(self.server(Http2::upgraded(scopes, self.limits, settings, head, body)))
     }
 
     fn server(&self, mut connection: Http2) -> Http2Server {

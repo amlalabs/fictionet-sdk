@@ -16,6 +16,7 @@ use std::time::Duration;
 
 use super::*;
 use fictionet::stdlib::codec::{Ending, Lines, Stream};
+use fictionet::stdlib::layer::ScopeSource;
 use fictionet::stdlib::services::stack::{BoxError, Boxed, Job};
 use fictionet::{Entropy, Seed, SeededEntropy};
 
@@ -28,7 +29,7 @@ fn directional_stream_errors_preserve_the_child_lifetime() {
     let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports);
     let mut children =
         Children::<Probe<ByteStream<u64>, Top>, Top>::new(1, 16, |_, _, _| Some(Probe::new().0));
-    let mut slots = Slots::new(1);
+    let mut slots = Slots::new(&ScopeSource::default(), 1);
     let child = slots.insert(()).unwrap();
     let id = child.id();
     assert!(matches!(
@@ -747,11 +748,11 @@ impl Toy {
     const OUTPUT: usize = 128;
     const UP: usize = 16;
 
-    fn new(limit: usize) -> Toy {
+    fn new(scopes: &ScopeSource, limit: usize) -> Toy {
         Toy {
             input: Vec::new(),
             out: Vec::new(),
-            lanes: Slots::new(limit),
+            lanes: Slots::new(scopes, limit),
             by_peer: BTreeMap::new(),
             up: VecDeque::new(),
             peer_ended: false,
@@ -1119,7 +1120,7 @@ fn masked(room: usize) -> Masked {
 fn muxed() -> Muxed {
     Chain::new(
         Chain::new(
-            Toy::new(8),
+            Toy::new(&ScopeSource::default(), 8),
             Children::new(8, 64, |_, (), _| Some(Answer::default())),
         ),
         Pong::default(),
@@ -1555,7 +1556,7 @@ fn a_mux_transcript_means_the_same_however_it_is_cut() {
 #[test]
 fn a_mux_refuses_commands_for_a_child_that_is_gone() {
     let mut driver = Driver::new(
-        Toy::new(4),
+        Toy::new(&ScopeSource::default(), 4),
         std::sync::Arc::new(SeededEntropy::new(Seed::from_u64(12))),
         Budget::unlimited(),
         Instant::ZERO,
@@ -1579,8 +1580,85 @@ fn a_mux_refuses_commands_for_a_child_that_is_gone() {
 }
 
 #[test]
+fn repeated_runs_assign_the_same_child_ids() {
+    use super::probe::Probe;
+    use fictionet::stdlib::network::ip;
+    use fictionet::stdlib::network::observer::{Limits, Observer};
+    use fictionet::stdlib::network::packet::{Ingress, ObservedIpPacket};
+    use fictionet::stdlib::network::transport::ObservedConnection;
+    use std::sync::Arc;
+
+    fn run(seed: Seed) -> [Vec<ChildId>; 2] {
+        let ids = Arc::new(fictionet::sync::Mutex::new([Vec::new(), Vec::new()]));
+        let captured = ids.clone();
+        fictionet::block_on(fictionet::lab(seed, move |cx| async move {
+            let mut stacks = [0, 1].map(|index| {
+                let captured = captured.clone();
+                let children = Children::<Probe<ObservedStream, Top>, Top, ObservedConnection>::new(
+                    4,
+                    64,
+                    move |id, _, _| {
+                        captured.lock()[index].push(id);
+                        Some(Probe::new().0)
+                    },
+                );
+                Driver::new(
+                    Chain::new(
+                        Observer::new(cx.child_scopes(), Limits::default()),
+                        children,
+                    ),
+                    Arc::new(cx.clone()),
+                    Budget::new(1 << 20),
+                    cx.now(),
+                )
+            });
+            let ports = [40000_u16, 40001];
+            for port in ports {
+                let mut segment = vec![0; 20];
+                segment[..2].copy_from_slice(&port.to_be_bytes());
+                segment[2..4].copy_from_slice(&80_u16.to_be_bytes());
+                segment[12] = 0x50;
+                segment[13] = 0x18;
+                segment.extend_from_slice(b"hello");
+                let packet = ip::packet(
+                    "192.0.2.1".parse().unwrap(),
+                    "192.0.2.2".parse().unwrap(),
+                    ip::protocol::TCP,
+                    &segment,
+                )
+                .into_vec();
+                for driver in &mut stacks {
+                    let packet = ObservedIpPacket::observed(
+                        Chunk::unpaid(packet.clone()),
+                        Ingress::default(),
+                    );
+                    assert!(matches!(
+                        driver.deliver(PacketEvent::Packet(packet)),
+                        Ok(Admit::Taken)
+                    ));
+                    driver.run().unwrap();
+                }
+            }
+            let captured = captured.lock();
+            for opened in captured.iter() {
+                assert_eq!(opened.len(), ports.len());
+                assert_eq!(opened.iter().collect::<BTreeSet<_>>().len(), ports.len());
+            }
+            assert!(captured[0].iter().all(|id| !captured[1].contains(id)));
+            Ok(())
+        }))
+        .unwrap();
+        ids.lock().clone()
+    }
+
+    let seed = Seed::from_u64(41);
+    assert_eq!(run(seed), run(seed));
+}
+
+#[test]
 fn slots_never_answer_to_a_stale_or_foreign_id() {
-    let mut slots = Slots::new(2);
+    let child_scopes = ScopeSource::default();
+    let mut slots = Slots::new(&child_scopes, 2);
     let a = slots.insert('a').unwrap();
     let b = slots.insert('b').unwrap();
     assert!(slots.insert('c').is_err(), "the limit holds");
@@ -1593,7 +1671,7 @@ fn slots_never_answer_to_a_stale_or_foreign_id() {
     assert_eq!(slots.get(c.id()), Some(&'c'));
     assert_eq!(slots.ids().count(), 2);
 
-    let mut other = Slots::new(2);
+    let mut other = Slots::new(&child_scopes, 2);
     let d = other.insert('d').unwrap();
     assert_eq!(
         slots.get(d.id()),
@@ -1691,7 +1769,7 @@ type DeepMuxed = Chain<Chain<Toy, Children<Boxed<Exchange, Top>, Ctl>>, Pong>;
 fn muxed_to(depth: usize) -> DeepMuxed {
     Chain::new(
         Chain::new(
-            Toy::new(8),
+            Toy::new(&ScopeSource::default(), 8),
             Children::new(8, 64, move |_, (), _| {
                 Some(boxed_to(Answer::default(), depth))
             }),

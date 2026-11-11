@@ -140,7 +140,13 @@ fn a_tcp_that_refuses_commands_for_now_keeps_the_peer_count_and_resets() {
     world(Duration::from_secs(10), |fcx| async move {
         let server = Ipv4Addr::new(104, 18, 0, 2);
         let factory = tcp::Factory::new(|opening: tcp::Opening| Hesitant {
-            inner: TcpLayer::new(opening.addr, opening.options, &opening.cx, opening.cx.now()),
+            inner: TcpLayer::new(
+                opening.cx.child_scopes(),
+                opening.addr,
+                opening.options,
+                &opening.cx,
+                opening.cx.now(),
+            ),
             refused: false,
         });
         let (attacher, attachments) = fictionet::attachments();

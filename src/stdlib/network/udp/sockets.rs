@@ -8,7 +8,7 @@ use fictionet::Entropy;
 use fictionet::stdlib::layer::{
     Admit, Budget, Charge, ChargedBytes, ChargedDeque, ChildId, Chunk, CommandOf, Datagram,
     DatagramCommand, DatagramEvent, Datagrams, Env, EventOf, Layer, MessageCommand, MessageEvent,
-    Messages, MuxEvent, MuxOp, PacketCommand, PacketEvent, Packets, Slots,
+    Messages, MuxEvent, MuxOp, PacketCommand, PacketEvent, Packets, ScopeSource, Slots,
 };
 use fictionet::stdlib::network::Transport;
 use fictionet::stdlib::network::icmp;
@@ -207,7 +207,7 @@ impl UdpLayer {
     /// The UDP of a machine with address `addr`, with
     /// the standards' [`Settings`] and default [`icmp::Options`]. Draws the
     /// first IP identification from `entropy`.
-    pub fn new(addr: IpAddr, entropy: &dyn Entropy) -> UdpLayer {
+    pub fn new(scopes: &ScopeSource, addr: IpAddr, entropy: &dyn Entropy) -> UdpLayer {
         UdpLayer {
             addr,
             settings: Settings::default(),
@@ -215,7 +215,7 @@ impl UdpLayer {
             ip_id: entropy.random_u64() as u16,
             next_port: EPHEMERAL,
             groups: Vec::new(),
-            sockets: Slots::new(SOCKETS),
+            sockets: Slots::new(scopes, SOCKETS),
             ports: BTreeMap::new(),
             ready: VecDeque::new(),
             up: VecDeque::new(),

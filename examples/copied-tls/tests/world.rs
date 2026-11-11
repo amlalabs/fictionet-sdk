@@ -389,7 +389,13 @@ fn owned_http1_keeps_standard_tls_and_http2() {
                 ],
                 |cx, opening, handler, options| {
                     if opening.info.alpn.as_deref() == Some(b"h2") {
-                        Boxed::new(httpd::http_for(handler, options, &opening.info, cx.now()))
+                        Boxed::new(httpd::http_for(
+                            cx.child_scopes(),
+                            handler,
+                            options,
+                            &opening.info,
+                            cx.now(),
+                        ))
                     } else if opening.info.alpn.as_deref() == Some(b"echo.example") {
                         Boxed::new(Tunnel::new(|cx, mut conn| async move {
                             let mut buf = [0; 128];

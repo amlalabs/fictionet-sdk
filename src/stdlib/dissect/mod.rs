@@ -35,7 +35,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use fictionet::stdlib::codec::{be16, be32};
 use fictionet::stdlib::layer::{
     Admit, Budget, Child, ChildId, Chunk, Direction, Driver, MuxEvent, ObservedEvent, PacketEvent,
-    Termination,
+    ScopeSource, Termination,
 };
 use fictionet::stdlib::network::ip::Header;
 use fictionet::stdlib::network::observer::{self, Observer, ObserverReport};
@@ -447,6 +447,7 @@ impl Decoded {
 /// across datagrams, for at most 256 conversations at once; past that, the
 /// one seen longest ago is forgotten.
 pub struct Dissector {
+    child_scopes: ScopeSource,
     observer: Driver<Observer>,
     connections: BTreeMap<ChildId, Watched>,
     udp: BTreeMap<(Scope, SocketAddr, SocketAddr), Datagrams>,
@@ -490,9 +491,9 @@ struct Datagrams {
 
 /// A TCP observer within `limits`, driven with no clock or entropy of its
 /// own: an observer reads neither.
-fn tcp_observer(limits: observer::Limits) -> Driver<Observer> {
+fn tcp_observer(child_scopes: &ScopeSource, limits: observer::Limits) -> Driver<Observer> {
     Driver::new(
-        Observer::new(limits),
+        Observer::new(child_scopes, limits),
         Arc::new(SeededEntropy::new(Seed::from_u64(0))),
         Budget::unlimited(),
         Instant::ZERO,
@@ -501,8 +502,10 @@ fn tcp_observer(limits: observer::Limits) -> Driver<Observer> {
 
 impl Default for Dissector {
     fn default() -> Dissector {
+        let child_scopes = ScopeSource::default();
         Dissector {
-            observer: tcp_observer(observer::Limits::default()),
+            observer: tcp_observer(&child_scopes, observer::Limits::default()),
+            child_scopes,
             connections: BTreeMap::new(),
             udp: BTreeMap::new(),
             registry: Registry::default(),
@@ -558,7 +561,7 @@ impl Dissector {
     /// gap. Reassembly limits, the registry and the key log stay as they
     /// are.
     pub fn lost(&mut self) {
-        self.observer = tcp_observer(self.observer.layer().limits());
+        self.observer = tcp_observer(&self.child_scopes, self.observer.layer().limits());
         self.connections.clear();
         self.udp.clear();
     }
@@ -1816,11 +1819,16 @@ mod tests {
     #[test]
     fn reassembly_gap_resets_the_http2_header_table() {
         use fictionet::stdlib::network::observer::Limits;
+        let child_scopes = ScopeSource::default();
         let mut dis = Dissector {
-            observer: tcp_observer(Limits {
-                segments: 1,
-                ..Limits::default()
-            }),
+            child_scopes: child_scopes.clone(),
+            observer: tcp_observer(
+                &child_scopes,
+                Limits {
+                    segments: 1,
+                    ..Limits::default()
+                },
+            ),
             ..Dissector::default()
         };
         dis.decode(&tcp(40000, 80, 100, 0x02, b""));
@@ -1861,11 +1869,16 @@ mod tests {
     #[test]
     fn reassembly_gap_before_the_first_bytes_also_stops_http2() {
         use fictionet::stdlib::network::observer::Limits;
+        let child_scopes = ScopeSource::default();
         let mut dis = Dissector {
-            observer: tcp_observer(Limits {
-                segments: 1,
-                ..Limits::default()
-            }),
+            child_scopes: child_scopes.clone(),
+            observer: tcp_observer(
+                &child_scopes,
+                Limits {
+                    segments: 1,
+                    ..Limits::default()
+                },
+            ),
             ..Dissector::default()
         };
         dis.decode(&tcp(40000, 80, 100, 0x02, b""));
@@ -1881,11 +1894,16 @@ mod tests {
     #[test]
     fn reassembly_gap_without_held_data_keeps_the_packet_tag() {
         use fictionet::stdlib::network::observer::Limits;
+        let child_scopes = ScopeSource::default();
         let mut dis = Dissector {
-            observer: tcp_observer(Limits {
-                buffered: 0,
-                ..Limits::default()
-            }),
+            child_scopes: child_scopes.clone(),
+            observer: tcp_observer(
+                &child_scopes,
+                Limits {
+                    buffered: 0,
+                    ..Limits::default()
+                },
+            ),
             ..Dissector::default()
         };
         dis.decode(&tcp(40000, 80, 100, 0x02, b""));
