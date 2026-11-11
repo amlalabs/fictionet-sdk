@@ -1565,31 +1565,25 @@ first flight offers the preferred versions that the first flight converts
 to and its endpoint accepts. Endpoints accept versions 1 and 2 by default,
 in that order of preference.
 
-A server chooses before its TLS session reads the ClientHello, since its
-own Version Information names the chosen version. It starts in the
-client's version and holds the client's Initial crypto stream back from
-TLS until the offer has arrived, across however many packets carry it.
-`version::first_flight::client_offer` reads the ClientHello, the transport
-parameter extension and Version Information from that stream in place,
-without copying. `select_compatible` takes the first version of the
-server's preference that the first flight converts to and the client
-offered. When the ClientHello arrives without a valid offer, or anything
-is unexpected, the server keeps the client's version, as RFC 9368 allows.
+A server's TLS session chooses the version as it reads the ClientHello,
+since the server's own Version Information, in its answer, names it.
+`crypto::ServerParameters::answer` runs inside the rustls fork, from the
+client's transport parameters as TLS read them: `select_compatible` takes
+the first version of the server's preference that the first flight
+converts to and the client offered. Without a valid offer the server
+keeps the client's version, as RFC 9368 allows.
 [The server's choice across packets](#the-servers-choice-across-packets)
 gives the details.
 
-`Connection::switch_server_version` then charges a second key set to the
-connection's budget, derives the negotiated version's Initial keys, and
-starts a TLS session with `set_negotiated_version`. The server keeps the
-original Initial receive keys, paid for by that charge, until a Handshake
-packet in the negotiated version is processed, then drops them and their
-charge. If the budget refuses, the server keeps the original version.
+`Connection::switch_server_version` then derives the negotiated version's
+Initial keys and keeps the original Initial receive keys until a Handshake
+packet in the negotiated version is processed. Both sets are paid for by
+the charge the connection took as it opened.
 
 The client accepts Initial packets in the versions it offered until its
 version is settled. `connection/negotiation.rs` decides each long header:
 `Negotiation::admit` returns the current keys, the other version's keys, a
-trial of an offered version, or a drop. A trial charges the offered
-version's Initial keys before deriving them. The client adopts the version
+trial of an offered version, or a drop. The client adopts the version
 only after a packet authenticates under those keys, and before its CRYPTO
 data reaches TLS, in `Connection::adopt_tried_version`. CRYPTO data in the
 original version settles the original version. Handshake packets must use
@@ -1601,16 +1595,18 @@ lists the Original Version or when the client already reacted once.
 Otherwise the client starts again in its most preferred listed version that
 its endpoint accepts, through `Connection::restart_in_version`. That
 replaces the TLS session and Initial keys and abandons any 0-RTT.
-`Negotiation::check_server` then requires the server's Version Information
+`ClientNegotiation::check_server` then requires the server's Version Information
 and applies RFC 9368 section 4's downgrade check,
 `version::negotiation_was_genuine`. Servers ignore Version Negotiation.
 
 The rustls fork changed in two separate commits. A QUIC connection can
 switch to a negotiated version until its handshake secrets exist; 0-RTT
-keys keep the original version. Session tickets record the QUIC version of
-the connection that issued or received them. A server resumes only a
-ticket of its connection's version, and a client offers only one of its
-first flight's version. The client constructor now sets the version before
+keys keep the original version. Session tickets record the rustls QUIC
+version of the connection that issued or received them, `quic::Version`:
+`V1Draft` for drafts 29 to 32, `V1` for version 1 and drafts 33 and 34,
+and `V2`. A server resumes only a ticket of its connection's rustls
+version, and a client offers only one of its first flight's. Tickets
+therefore keep versions 1 and 2 apart, but not drafts of one family. The client constructor now sets the version before
 the ClientHello chooses a ticket, which the first commit missed. Address
 tokens were already bound to versions.
 
@@ -1667,9 +1663,7 @@ returned.
 
 ### Limits
 
-A server reading the client's offer looks at each buffered piece of the
-crypto stream for every byte, so past 64 pieces (`MAX_OFFER_PIECES`) it
-keeps the client's version. A ticket from an upgraded connection
+A ticket from an upgraded connection
 belongs to the negotiated version, so a client starting in version 1 does
 not resume it; a client resumes by starting in that version. With the
 default preference for version 1, endpoints that both prefer version 2 must
@@ -1684,19 +1678,20 @@ compatible_with, first_offered}` and `TypeBits::of`.
 Packet types: `LongHeaderType::from_byte` and `to_byte` in `packet.rs`, a
 bijection per version, and `ProtectedHeader::decode` and `Header::encode`.
 
-First-flight reading: `version/first_flight.rs`, `client_offer` over the
-`Received` crypto stream and the `Cursor` reads. Bounds, no allocation,
-and agreement with the transport parameter decoder on the offer.
+The server's answer: `crypto::ServerParameters::answer`, and the rustls
+fork's `quic::ServerConnection::new` and the answer taken in
+`ExpectClientHello::with_paid_flight`.
 
 Negotiation decisions in `connection/negotiation.rs`:
-`Negotiation::{client, server, decodable, admit, react, check_server}`,
+`Negotiation::{server, decodable, admit}` and
+`ClientNegotiation::{new, react, check_server}`,
 for example that Handshake packets are only admitted in the current
 version, 0-RTT only in the original, that a client reacts at most once and
 never to a list with its Original Version, and that `check_server` rejects
 every forged downgrade.
 
 Connection integration in `connection/mod.rs`: `handle_decode`,
-`choose_version`, `switch_server_version`, `prepare_other_initial`,
+`read_crypto` following the session's choice, `switch_server_version`, `prepare_other_initial`,
 `adopt_tried_version`, `restart_in_version`, the
 Retry and Version Negotiation arms of `process_decrypted_packet`, the
 Handshake arm that drops the server's other keys, `read_crypto` settling a
@@ -1713,9 +1708,9 @@ to the returned structure only.
 Retry integrity: `crypto/rustls.rs` `retry_integrity`, `retry_tag`,
 `is_valid_retry` and `interpret_version`.
 
-Resources: the charge-before-derivation in `prepare_other_initial` and
-`switch_server_version`, the charge against measured allocation, and the
-release of the other keys.
+Resources: the charge for a connection's Initial keys in
+`Endpoint::{connect, accept}`, measured against real derivations, and its
+release in `Connection::drop_initial_keys`.
 
 rustls fork: `ConnectionCommon::set_negotiated_version` and the
 `handshake_secrets_derived` flag set in `tls13/key_schedule.rs`,
@@ -1723,7 +1718,8 @@ rustls fork: `ConnectionCommon::set_negotiated_version` and the
 `server/tls13.rs` (`get_server_session_value` and the resumption filter),
 `client/hs.rs` (`ClientSessionValue::retrieve`), `client/tls13.rs` and
 the `ServerSessionValue` codec in `msgs/persist.rs`, and
-`ConnectionCore::for_client` setting the version before the ClientHello.
+`ConnectionCore::for_client` taking `Transport::Quic(version)` before the
+ClientHello.
 
 Layer: `QuicLayer::version`, `with_address_validation` and the Retry
 branch of the layer's datagram handling.
@@ -1769,8 +1765,9 @@ bits are the tables of RFC 9000 section 17.2 and RFC 9369 section 3.2.
 - `version_one_and_two_never_share_a_type_byte`: no type's byte in one
   version reads as that type in the other.
 - `decoding_types_a_long_header_by_its_own_version`: for any first byte
-  and version, `ProtectedHeader::decode` types the header by the table of
-  its own version. Version zero is Version Negotiation, and other versions
+  with the long header form and fixed bits set, and any version, with
+  empty connection IDs, token and payload, `ProtectedHeader::decode`
+  types the header by the table of its own version. Version zero is Version Negotiation, and other versions
   are refused with the version named.
 - `encoded_{initial,zero_rtt,handshake,retry}_headers_decode_in_their_version`:
   `Header::encode` of each type in version 1 or 2 decodes as that type and
@@ -1884,6 +1881,7 @@ Run each config with the scoped TLC command above. The base passes:
 | `_without_try_offered` | the client adopts any Initial's version | violates `ClientRunsOffered` |
 | `_without_drop_other` | the server keeps original keys | violates `ServerSingleVersion` |
 | `_with_negotiated_judged` | the check before c589fee32 | violates `NoFalseRefusal` |
+| `_without_settle_on_crypto` | any Initial in the current version settles a client | violates `SettlesOnChoice` |
 | `_reaches_completion` | | violates `NoCompletion` |
 | `_reaches_upgrade` | | violates `NoUpgrade` |
 | `_reaches_restart_upgrade` | | violates `NoRestartUpgrade` |
@@ -1928,214 +1926,114 @@ denied and the formatting check pass on the engine.
 
 This section covers what version two and version negotiation hold and
 copy, using the method in
-[`verification/README.md`](../README.md#resource-properties). Every key
-derivation they add is charged to the connection's reassembly budget
-before it starts. A charge is given back only after the storage it paid
-for is freed. A server's Retry and Version Negotiation packets are
-written into its send buffer. Version Information and the version rules
-allocate nothing. When a budget refuses a charge, only the packet that
-needed it is lost, and the attempt goes on.
+[`verification/README.md`](../README.md#resource-properties). A
+connection is charged once, as it opens, for every Initial key set it may
+hold, so no change of version waits for budget. A client's copy of a
+Retry is charged before it is made. A server's Retry and Version
+Negotiation packets are written into its send buffer. Version
+Information and the version rules allocate nothing.
 
 ### What is charged
 
 | Path | Storage | Charge |
 | --- | --- | --- |
-| Client tries an offered version (`prepare_other_initial`) | that version's Initial keys | `initial_keys_charge`, held while the keys are kept |
-| Server switches version (`Connection::switch_server_version`) | the new version's Initial keys, derived beside the original ones, which are then kept until a Handshake packet in the new version | `initial_keys_charge`, taken before the derivation and held while the original keys are kept |
-| Client restarts after Version Negotiation (`restart_in_version`) | the new version's Initial keys, beside the old ones | `initial_keys_charge`, until the old keys are freed |
-| Client follows a Retry | the copy the tag is checked over (`packet/retry.rs` `PseudoPacket`), then the new Initial keys | the copy's length, then `initial_keys_charge` |
+| A connection opens (`Endpoint::connect`, `Endpoint::accept`) | its Initial keys, another version's beside them, one set while it is derived | `initial_keys_room`, taken before the first keys are derived and held until the Initial keys are dropped for good (`Connection::drop_initial_keys`) |
+| Client tries an offered version, server switches, client restarts or follows a Retry | one more Initial key set, beside the current one | within the charge at opening: tried keys are freed before a restart or a Retry derives new ones |
+| Client follows a Retry | the copy the tag is checked over (`packet/retry.rs` `PseudoPacket`) | the copy's length; a refusal discards that Retry |
 | Server sends a Retry (`Endpoint::retry`) | the token and the Retry Pseudo-Packet | none: both are built in the send buffer |
 | Server sends Version Negotiation (`write_version_negotiation`) | the packet | none: it is written in the send buffer |
-| Version Information, first-flight reading, version choice | none | none |
+| Version Information, version choice | none | none |
 
-`crypto::Session::initial_keys_charge` and the same method of
-`crypto::ServerConfig` give the most heap a derivation of Initial keys
-holds at once. For rustls this is the four keys and two HKDF expanders:
-rustls' `Keys::initial` holds the expander of the Initial secret while
-each direction's `KeyBuilder` holds one more. `InitialSuite` measures
-both sizes once, when a configuration is made.
+`initial_keys_room` on `crypto::ClientConfig` and `crypto::ServerConfig`
+is two key sets, each as rustls derives it. The rustls fork exports the
+bound for one derivation, `quic::Suite::keys_room`: the four keys and the
+two HKDF expanders live at once, since `Keys::initial` holds the expander
+of the Initial secret while each direction's `KeyBuilder` holds one more.
+The engine adds the boxes it puts each key in.
 
-`OtherInitial::derive` charges first and derives only after the charge
-is granted. `OtherInitial::install` puts tried keys in place of the
-current ones. It frees the old keys first, then releases the charge.
-The fields of `OtherInitial` drop in order, so its keys are always freed
-before its charge is released.
+A budget without that room refuses the connection: `connect` returns
+`ConnectError::Budget`, and `accept` answers `CONNECTION_REFUSED`.
 
-A refused charge loses only the packet that needed it. A client that
-cannot try an offered version drops that server Initial. The server sends
-it again, and the client tries again once the budget has room. A server
-that cannot pay for the original keys keeps the client's version, as RFC
-9368 allows. When a Version Negotiation packet or a Retry cannot be
-processed for lack of budget, it is treated as lost:
-`Connection::unprocess_packet` takes it out of the count of processed
-packets. Otherwise, under RFC 9000 sections 6.2 and 17.2.5.2, the client
-would ignore every later one.
-
-### Found and fixed
-
-- The charge for another version's keys was `Keys::heap_size`, the size
-  of the keys alone: 1728 bytes with ring. A derivation holds 2032 bytes
-  at its peak, because HKDF expanders are live beside the keys while
-  they are built. The client's tried keys and the server's retained keys
-  were allocated past their charge. The charge is now
-  `initial_keys_charge`: the keys and two expanders, 2096 bytes with ring.
-  The replay below fails with the old charge.
-- `adopt_tried_version` dropped the tried keys' charge before it replaced
-  the original keys. For a moment both sets were held while only one was
-  charged. It now calls `OtherInitial::install`.
-- A restart after Version Negotiation and a followed Retry derived new
-  Initial keys while the old ones were still held, with nothing charged.
-  Both now take a `KeyCharge` first and give it back once the old keys
-  are freed. A refusal ignores the packet.
-- A client checking a Retry copied the whole packet into an uncharged
-  `Vec` (`is_valid_retry`). The copy is now a `PseudoPacket` that is
-  charged before it is allocated. `crypto::Session::is_valid_retry` now
-  takes the Pseudo-Packet.
-- A server Retry allocated its token, the token's boxed AEAD key and a
-  copy of the packet for the tag. Each grew with the input, and none was
-  charged. `Token::encode_into` now seals the token in place in the send
-  buffer. `HandshakeTokenKey::{seal, open}` replace the boxed
-  `AeadKey`, and the token key lives on the stack. `retry::tag_in_place`
-  rotates the Original Destination Connection ID in front of the packet
-  inside the buffer to compute the tag, then rotates it back.
-  `crypto::ServerConfig::retry_tag` takes the Pseudo-Packet. A returned
-  token is opened in a stack buffer of `Token::MAX_ENCODED` bytes. A
-  longer token cannot be one this server sealed, so it is refused before
-  any copy.
-- The counted Kani harnesses for Version Information parsing,
-  `version_information_body_checks_the_connection_without_allocating`
-  and `version_information_checks_the_connection_without_allocating`,
-  failed their unwinding assertions. `VersionList::push` scans the eight
-  known versions, which their bounds of 4 and 3 did not cover. Both
-  bounds are now 10. The correctness harness beside them,
-  `version_information_validates_all_versions_and_the_peer_role`, had the
-  same bound of 4 and now has 10 as well.
-- A token whose issue time overflows `SystemTime` panicked in
-  `Token::decode`. The masking stand-in key in Kani reached it. With the
-  real key, only a token this server sealed gets that far. Decode now
-  refuses such a token, and `a_token_issued_past_the_end_of_time_is_refused`
-  seals one under the real key.
-
-### Kani (`kani/negotiation_storage.rs`, `retry_storage.rs`, `version_negotiation_storage.rs`, `token_storage.rs`, `first_flight_storage.rs`, `version_storage.rs`)
+### Kani (`kani/negotiation_storage.rs`, `retry_storage.rs`, `version_negotiation_storage.rs`, `token_storage.rs`, `version_storage.rs`)
 
 These are counted harnesses (`counted_proof!`), run with `-Z stubbing -Z
-c-ffi -Z mem-predicates -Z restrict-vtable`. Kani cannot run ring, so the
-keys in `negotiation_storage.rs` are fixed 32-byte stand-ins. Each one
-asserts, when it is freed, that its charge is still held. The token key
-in `token_storage.rs` is a masking stand-in for the AEAD that checks its
-tag. The real derivation's peak is bounded by the replay below.
+c-ffi -Z mem-predicates -Z restrict-vtable`. The token key in
+`token_storage.rs` is a masking stand-in for the AEAD that checks its
+tag.
 
-| Harness | States | Verdict | Control (scratch edit), result |
-| --- | --- | --- | --- |
-| `other_initial_keys_are_charged_before_they_are_derived` | with a budget one byte short, nothing is derived or allocated; with room, peak and bytes asked ≤ the charge, and every key is freed while its charge is held | passes | derive before charging: fails ("a key outlived its charge"); `OtherInitial`'s charge field before its keys: fails, same check |
-| `installed_keys_free_the_old_ones_before_the_charge_goes` | `install` frees the replaced keys while the charge is held; peak ≤ two key sets | passes | release the charge first: fails, same check |
-| `a_key_charge_is_all_or_nothing` | a `KeyCharge` holds all of its bytes or none, and returns them | passes | ignore a refusal: fails |
-| `negotiation_decisions_allocate_nothing` | reading a Version Negotiation list, `react`, `admit` and `decodable` ask for 0 bytes | passes | `react` copies the supported list: fails |
-| `a_server_tags_a_retry_in_its_send_buffer` | 0 bytes asked; the tag covers the Pseudo-Packet; the packet is left unchanged, then the tag | passes | copy the packet for the tag: fails |
-| `a_client_copies_a_retry_only_within_its_charge` | a refusal asks for 0 bytes; otherwise peak ≤ the charge and bytes ≤ 1 × Retry + 21 | passes | allocate before charging: fails |
-| `version_negotiation_is_written_in_the_send_buffer` | 0 bytes asked; IDs swapped, a greasing version, then the supported ones | passes | copy the version list: fails |
-| `a_retry_token_is_sealed_in_place` | 0 bytes asked, at most `MAX_ENCODED` bytes of the buffer used, and the token opens again | passes | copy the nonce to the heap: fails |
-| `a_returned_token_never_allocates` | any returned token of up to `MAX_ENCODED + 1` bytes asks for 0 bytes; a longer one is refused | passes | open it in heap storage: fails |
-| `the_transport_parameter_offer_is_read_in_place` | the offer is read with 0 bytes asked and found exactly when valid | passes | the reader allocates: fails |
-| `version_choices_allocate_nothing` | `VersionList::known`, `compatible_with`, `select_compatible` and `negotiation_was_genuine` ask for 0 bytes | passes | `select_compatible` copies its preference: fails |
-| `version_information_is_encoded_in_place` | `TransportParameters::write` with Version Information asks for 0 bytes | passes | copy the available list: fails |
-| `version_information_body_checks_the_connection_without_allocating` (existing, bound raised) | `read_version_information` asks for 0 bytes | passes | allocate in the decoder: fails |
-| `version_information_checks_the_connection_without_allocating` (existing, bound raised) | the same, through `TransportParameters::read_for_version` | no verdict: CBMC ran out of 10 GiB at bound 10 | none |
-| `the_counter_sees_every_allocation` | the counter's own check | passes | none |
+| Harness | Property | Control (scratch edit) |
+| --- | --- | --- |
+| `negotiation_decisions_allocate_nothing` | reading a Version Negotiation list, `react`, `admit` and `decodable` ask for 0 bytes | `react` copies the supported list |
+| `a_server_tags_a_retry_in_its_send_buffer` | 0 bytes asked; the tag covers the Pseudo-Packet; the buffer holds the packet, then the tag | copy the packet for the tag |
+| `a_client_copies_a_retry_only_within_its_charge` | a refusal asks for 0 bytes; otherwise peak ≤ the charge and bytes ≤ 1 × Retry + 21 | allocate before charging |
+| `version_negotiation_is_written_in_the_send_buffer` | 0 bytes asked; IDs swapped, a greasing version, then the supported ones | copy the version list |
+| `a_retry_token_is_sealed_in_place` | 0 bytes asked, at most `MAX_ENCODED` bytes of the buffer used, and the token opens again | copy the nonce to the heap |
+| `a_returned_token_never_allocates` | any returned token of up to `MAX_ENCODED + 1` bytes asks for 0 bytes; a longer one is refused | open it in heap storage |
+| `version_choices_allocate_nothing` | `VersionList::known`, `compatible_with`, `select_compatible` and `negotiation_was_genuine` ask for 0 bytes | `select_compatible` copies its preference |
+| `version_information_is_encoded_in_place` | `TransportParameters::write` with Version Information asks for 0 bytes | copy the available list |
+| `version_information_body_checks_the_connection_without_allocating` | `read_version_information` asks for 0 bytes | allocate in the decoder |
+| `the_counter_sees_every_allocation` | the counter's own check | none |
 
-Two earlier forms of these harnesses also ran out of 10 GiB, and the
-harnesses above replace them. One was a token round trip with every field
-symbolic. The other was the whole first-flight reader, then over symbolic
-CRYPTO frames, on a 69-byte ClientHello and on 8 to 24 arbitrary bytes.
-The replay `version::first_flight::tests::the_reader_allocates_nothing_on_any_first_flight`
-costs the whole reader instead, `client_offer` over pieces of the crypto
-stream. It covers 163 streams: a whole offer, shuffled pieces, pieces with
-a gap before the offer, every truncation and every flipped byte. Each asks
-for 0 bytes.
+`version_information_checks_the_connection_without_allocating`, the same
+through `TransportParameters::read_for_version`, runs CBMC out of 10 GiB
+and is left out of `quic-verify`.
 
 ### TLA+ (`tla/VersionResources.tla`)
 
 The model has one client connection and one server connection. Each
-threads a store through `Resources.tla`, in the code's order. The steps
-are: trying an offered version, adopting it, dropping tried keys,
-settling, restarting after Version Negotiation, copying and checking a
-Retry and deriving its keys, a server accepting with or without
-retaining keys, and dropping them. The rest of each connection takes and
-frees budget between steps, so any charge can be refused. `Resources.tla`
-compares a step's peak with what is reserved at the step's end. A charge
-given back after the storage it paid for is freed therefore starts a step
-of its own (`ClientRelease`, `ServerRelease`). A release inside a step
-would hide the storage it paid for. Units are K = 2 (a key set), T = 1
-(the expanders), P = 1 (a Retry copy), with a limit of 5.
+threads a store through `Resources.tla`, in the code's order: opening
+with its charge, trying an offered version, adopting it, dropping tried
+keys, settling, restarting after Version Negotiation, following a Retry
+(copy charged, checked and freed, then new keys), a server accepting with
+or without an upgrade, dropping retained keys, and dropping the Initial
+keys with their charge. A Retry may follow a restart, as each attempt
+takes one. The rest of each connection takes and frees budget between
+steps, so any charge can be refused. Units are K = 2 (a key set), T = 1
+(the expanders), P = 1 (a Retry copy), with a limit of 7.
 
-| Config | Must | Result |
-| --- | --- | --- |
-| `VersionResources_base` | pass `ClientPaid`, `ServerPaid`, `ClientWithinLimit`, `ServerWithinLimit`, `ClientTracks`, `ServerTracks` | passes, 7,584 distinct states |
-| `_without_chargefirst` | violate `ClientPaid`: keys derived, then the budget refuses | violated by `ClientTry` |
-| `_without_coverderivation` | violate `ClientPaid`: the charge is the keys' size alone (the bug fixed above) | violated by `ClientTry` |
-| `_without_freefirst` | violate `ServerPaid`: the charge is released before the keys are freed | violated by `ServerDrop` |
-| `_without_chargerederive` | violate `ClientPaid`: a restart derives beside the old keys uncharged | violated by `ClientRestart` |
-| `_without_chargeretrycopy` | violate `ClientPaid`: the Retry copy is uncharged | violated by `ClientRetryCopy` |
-| `_without_honorrefusal` | violate `ClientWithinLimit`: a charge goes on past a refusal | violated by `ClientTry` |
-| `_reaches_refusal` | violate `NeverRefused` | violated |
-| `_reaches_upgrade` | violate `NeverUpgradedWithRetry`: a client follows a Retry and adopts version 2 while a server retains keys | violated |
-| `_reaches_restart` | violate `NeverRestartedAfterRefusal` | violated |
+| Config | Must |
+| --- | --- |
+| `VersionResources_base` | pass `AllPaid`, `WithinLimits`, `ClientTracks`, `ServerTracks` |
+| `_without_chargeatopen` | violate `AllPaid`: keys derived with nothing charged |
+| `_without_coverderivation` | violate `AllPaid`: the room leaves out the expanders |
+| `_without_covertwosets` | violate `AllPaid`: the room covers one key set |
+| `_without_droptriedfirst` | violate `AllPaid`: a restart derives beside the current and tried keys |
+| `_without_freefirst` | violate `AllPaid`: the room is released before the keys are freed |
+| `_without_chargeretrycopy` | violate `AllPaid`: the Retry copy is uncharged |
+| `_without_honorrefusal` | violate `WithinLimits`: a charge goes on past a refusal |
+| `_reaches_refusal` | violate `NeverRefused` |
+| `_reaches_upgrade` | violate `NeverUpgraded` |
+| `_reaches_restart_retry` | violate `NeverRetriedAfterRestart` |
 
 ### Replays and tests
 
-- `crypto::rustls::tests::initial_key_derivations_stay_within_their_charge`
-  covers 18 real derivations through the counting allocator: drafts,
+- `crypto::rustls::tests::initial_key_derivations_stay_within_their_room`
+  runs 18 real derivations through the counting allocator: drafts,
   version 1 and version 2, both sides, and connection IDs of 0, 8 and 20
-  bytes. Each holds at most its charge. Each asks for at most the charge
-  plus one expander, since three expanders are made but only two live at
-  once. Closest: 2032 of 2096 bytes held, 2280 of 2280 bytes asked for.
+  bytes. Each holds at most half the room, so the other half pays for the
+  set kept beside it.
 - `tests::version_budget::a_server_retry_allocates_nothing_beyond_its_buffer`
-  costs `Endpoint::retry` for versions 1 and 2 with nothing allowed. It
-  passes: 0 bytes asked for.
-- `tests::version_budget` also runs two engines with a budget that has
-  room for everything but one charge: one byte short of
-  `initial_keys_charge`, or no room at all for the Retry copy. A server
-  that cannot pay for retained keys completes in version 1. A client that
-  cannot try version 2 holds nothing more and stays in version 1. Once
-  the budget frees, the server's next Initial completes the handshake in
-  version 2. A client that cannot restart ignores Version Negotiation,
-  then restarts on the next one. A client that cannot check or follow a
-  Retry discards it, then follows the next one. All five pass.
+  costs `Endpoint::retry` for versions 1 and 2 with nothing allowed.
+- `tests::version_budget` runs two engines under a budget: a server
+  without the room refuses the connection, a client without it does not
+  connect, opening a connection charges the room and nothing else while
+  an upgrade and a restart followed by a Retry complete, and a client
+  without room for a Retry's copy discards it, then follows the next one.
 - `packet::retry::tests` checks the Pseudo-Packet layout and its charge.
-  The RFC 9369 Appendix A.4 Retry vector now runs through
-  `tag_in_place` and `PseudoPacket`.
-
-Scratch controls for the replays and tests, each reverted:
-
-- Charging the keys' size alone (`initial_keys_charge` without the
-  expanders) fails `initial_key_derivations_stay_within_their_charge`:
-  2032 bytes held against a charge of 1728.
-- Making `unprocess_packet` do nothing fails the Version Negotiation and
-  Retry budget tests. The client ignores every later packet.
-- Copying the packet for the server's tag fails
-  `a_server_retry_allocates_nothing_beyond_its_buffer`.
-- Ignoring a refused `KeyCharge` fails the four budget tests that need a
-  refusal.
-- The old decode of a token's time fails
-  `a_token_issued_past_the_end_of_time_is_refused`: it panics.
-- In `VersionResources.tla`, each `_without_` config above is a control,
-  and each violates the invariant it names.
+  The RFC 9369 Appendix A.4 Retry vector runs through `write_tagged` and
+  `PseudoPacket`.
 
 ### Not covered
 
-- A restart after Version Negotiation starts a new TLS session. The TLS
-  session is outside the budget on every path, version 1 included.
-  `initial_keys_charge` covers only the Initial keys.
-- `initial_keys_charge` is measured from the rustls provider's types.
-  That two expanders at most are live comes from reading rustls'
-  `Keys::initial` and `KeyBuilder`. The replay confirms it for ring.
-- The Kani harnesses use stand-in keys and a stand-in token AEAD. The
-  real derivation is bounded only by the replay.
-- `version_information_checks_the_connection_without_allocating` has no
-  verdict, and `quic-verify` leaves it out.
+- A restart after Version Negotiation starts a new TLS session beside the
+  old one, which is then dropped. TLS sessions are outside the budget on
+  every path; rustls exports no bound for a QUIC session.
+- `quic::Suite::keys_room` measures the provider's types once. That two
+  expanders at most are live comes from reading rustls' `Keys::initial`
+  and `KeyBuilder`; the replay confirms it for ring.
 
-`cargo xtask quic-verify resources` runs the fourteen harnesses that pass
-above, in a 10 GiB scope, and the ten configs.
+`cargo xtask quic-verify resources` runs the ten harnesses above, in a
+10 GiB scope, and the eleven configs.
 
 ## Standard interoperability over version two
 
@@ -2217,47 +2115,22 @@ ngtcp2. aioquic, msquic, lsquic and picoquic are not installed.
 
 ### The server's choice across packets
 
-The first run of the `v2` case failed with the SDK as server: the
-connection stayed in version 1. ngtcp2 puts eleven CRYPTO frames in its
-first Initial packet and leaves bytes 134 to 140 of the ClientHello for
-its second, on purpose. The server read the client's offer only from its
-first packet, in at most eight CRYPTO frames, so it never upgraded an
-ngtcp2 client. It also missed any offer that fell in a later packet.
+ngtcp2 puts eleven CRYPTO frames in its first Initial packet and leaves
+bytes 134 to 140 of the ClientHello for its second, on purpose. The
+server chooses its version as its TLS session reads the ClientHello: the
+rustls fork's QUIC server takes an answer to the client's transport
+parameters (`quic::AnswerClientParameters`), which runs when rustls reads
+the whole ClientHello, before anything is sent in reply. The engine's
+`crypto::ServerParameters::answer` chooses with `select_compatible` from
+the Version Information TLS read, and the connection moves its Initial
+keys to that version. The offer is therefore the one TLS authenticates;
+overlapping CRYPTO data cannot change it
+(`overlapping_crypto_data_cannot_rewrite_the_clients_offer`).
 
-The server now starts every connection in the client's version and
-chooses in `Connection::choose_version`. The choice is made on each
-Initial CRYPTO frame, before the TLS session reads anything. The client's
-Initial crypto stream stays in its assembler, where it is already bounded
-by `crypto_buffer_size`, 16 KiB by default, and charged to the reassembly
-budget. The `version::first_flight` reader now reads that stream in place, through the
-`Received` trait, which the assembler implements. It returns one of three
-outcomes. `Found` is the offer, read from bytes that have arrived even
-where other parts of the ClientHello have not. `Arriving` means more is
-needed. `Absent` means the stream does not start with a ClientHello, or
-the whole ClientHello arrived without a valid offer. The server waits on
-`Arriving` and keeps the client's version on `Absent`. Reading a byte looks
-at every buffered piece, so past 64 pieces (`MAX_OFFER_PIECES`) the server
-keeps the client's version.
-
-When the server moves to another version, `switch_server_version` takes
-`initial_keys_charge` through `OtherInitial::derive` before deriving the
-new keys; the charge then pays for the original keys it keeps. It then
-starts a TLS session whose Version Information names the new version.
-Without budget it stays in the client's version. The server may already
-have sent an acknowledgment in the original version; the runner's `v2`
-check allows that. `Negotiation::server` holds the server's transport
-parameters until `chose` releases them.
-
-The new two-engine test
-`a_server_reads_an_offer_spread_over_reordered_initial_packets` delivers
-a two-datagram ClientHello with the second datagram first. The server's
-first packet then holds no start of the ClientHello. It passes, and it
-fails on the previous engine. The `v2` case also fails on the previous
-engine and passes with the change. The first-flight unit tests cover an
-offer read across a gap, an offer still arriving, and whole ClientHellos
-without a valid offer. All 389 engine library tests, the 31 SDK QUIC
-tests, and the 39 tests of `tests/quic-interop` pass. Clippy with
-warnings denied passes for the engine and both interoperability crates.
+Until then the server may acknowledge the client's Initial packets in the
+client's version, which RFC 9368 section 2.3 and RFC 9369 section 4.1
+allow. `a_server_reads_an_offer_spread_over_reordered_initial_packets`
+delivers a two-datagram ClientHello with the second datagram first.
 
 ### Controls
 
@@ -2289,28 +2162,25 @@ not among these cases.
 ## QUIC version two: all checks together
 
 The correctness proofs, the resource proofs and the interoperability runs
-were each made on their own branch. This section records them run again on
-the code they now share, where the server chooses its version in
-`Connection::switch_server_version` and charges it through
-`OtherInitial::derive`.
+share one code base, where a server's TLS session chooses its version
+(`crypto::ServerParameters::answer`) and a connection's Initial keys are
+paid for when it opens.
 
-- All 19 correctness harnesses pass: the seven packet type harnesses, the
-  three key and Retry harnesses, the eight negotiation harnesses, and
-  `version_information_validates_all_versions_and_the_peer_role` at bound
-  10.
-- `cargo xtask quic-verify resources` passes: its fourteen counted
-  harnesses in a 10 GiB scope, and the ten `VersionResources` configs, each
-  passing or violating as its first line says.
-- All ten `VersionNegotiation` configs pass or violate as their first lines
-  say. The base generates 109,230,241 states, 3,797,295 distinct.
-- Each scratch mutation in the correctness and resource control tables
-  above was applied again, one at a time, and its harness failed. So did
-  two more: a `client_offer` that allocates fails the first-flight replay,
-  and a `switch_server_version` that charges nothing fails
-  `a_server_without_room_for_the_retained_keys_keeps_the_clients_version`.
-- 400 engine library tests, the 31 SDK QUIC tests, the 13 ngtcp2 cases and
-  the 39 quiche tests pass. Clippy with warnings denied passes for the
-  engine, xtask and both interoperability crates.
-
-`version_information_checks_the_connection_without_allocating` still has
-no verdict within 10 GiB.
+- `cargo xtask quic-verify resources` runs the counted harnesses and the
+  `VersionResources` configs, each passing or violating as its first line
+  says.
+- The `VersionNegotiation` configs pass or violate as their first lines
+  say. `_without_settle_on_crypto` lets any Initial in the current version
+  settle a client, and violates `SettlesOnChoice`: the server may
+  acknowledge in the original version before it chooses.
+- `ReceiveAdmission.tla` models packets discarded unread after
+  authentication, which are never acknowledged.
+- Against ngtcp2, the `retry` case fails with the SDK as server. After a
+  Retry, ngtcp2's client takes the server's acknowledgment in version 1,
+  sent before the whole ClientHello arrived, and then cannot read the
+  server's version 2 Initial ("incorrect reserved bits"). RFC 9368 section
+  2.3 lets the server acknowledge in the original version first, and
+  ngtcp2 reads the same sequence without a Retry. Holding acknowledgments
+  until the server's TLS session answers fixes the case but stalls
+  `handshakeloss` and `handshakecorruption`, where ngtcp2 needs them to
+  recover lost CRYPTO data.
