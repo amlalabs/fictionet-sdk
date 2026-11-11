@@ -1432,7 +1432,7 @@ fn pump(
                     }
                 }
                 Action::Answer(answer) => answers.push(answer),
-                Action::Lookup { .. } | Action::Abandon(_) | Action::Event(_) => {}
+                Action::Lookup { .. } | Action::Stop(_) | Action::Event(_) => {}
             }
         }
     }
@@ -1500,7 +1500,7 @@ fn a_departed_client_leaves_the_others_waiting_on_shared_work() {
     resolver.handle(Input::Gone(first), at(1), &entropy);
     let mut abandoned = false;
     while let Some(action) = resolver.poll() {
-        abandoned |= action == Action::Abandon(token);
+        abandoned |= action == Action::Stop(token);
     }
     assert!(abandoned);
     assert!(resolver.next_deadline().is_none());
@@ -1549,7 +1549,7 @@ fn a_new_session_keeps_old_completions_out_and_checks_signatures_against_its_clo
     assert_eq!(watched.generation(), Generation(1));
     let mut abandoned = false;
     while let Some(action) = watched.poll() {
-        abandoned |= action == Action::Abandon(transmit.token);
+        abandoned |= action == Action::Stop(transmit.token);
     }
     assert!(abandoned);
     // The old exchange's reply changes nothing.
@@ -3814,7 +3814,7 @@ fn a_question_that_joins_another_ones_lookup_pays_from_its_own_bound() {
             match action {
                 Action::Send(transmit) => pending.push(transmit),
                 Action::Answer(answer) => answers.push(answer),
-                Action::Lookup { .. } | Action::Abandon(_) | Action::Event(_) => {}
+                Action::Lookup { .. } | Action::Stop(_) | Action::Event(_) => {}
             }
         }
         if pending.is_empty() {
@@ -3918,7 +3918,7 @@ fn a_joined_question_pays_for_the_lookups_its_lookup_waits_on() {
             match action {
                 Action::Send(transmit) => pending.push(transmit),
                 Action::Answer(answer) => answers.push(answer),
-                Action::Lookup { .. } | Action::Abandon(_) | Action::Event(_) => {}
+                Action::Lookup { .. } | Action::Stop(_) | Action::Event(_) => {}
             }
         }
         if pending.is_empty() {
@@ -4483,7 +4483,7 @@ fn ask_slowly(
                     }
                 }
                 Action::Answer(answer) => return Message::from_vec(&answer.bytes).unwrap(),
-                Action::Lookup { .. } | Action::Abandon(_) | Action::Event(_) => {}
+                Action::Lookup { .. } | Action::Stop(_) | Action::Event(_) => {}
             }
         }
         let next_reply = due.iter().map(|(when, _)| *when).min();
@@ -4565,7 +4565,7 @@ fn a_servers_first_reply_sets_its_wait_as_rfc_6298_says() {
                     }
                 }
                 Action::Answer(answer) => break 'resolve Message::from_vec(&answer.bytes).unwrap(),
-                Action::Lookup { .. } | Action::Abandon(_) | Action::Event(_) => {}
+                Action::Lookup { .. } | Action::Stop(_) | Action::Event(_) => {}
             }
         }
         let (when, input) = due.remove(0);
@@ -5197,7 +5197,7 @@ fn a_check_result_lands_only_on_the_rrset_it_checked() {
                         let message = Message::from_vec(&answer.bytes).unwrap();
                         answers.push((answer.client.peer.port(), message));
                     }
-                    Action::Lookup { .. } | Action::Abandon(_) | Action::Event(_) => {}
+                    Action::Lookup { .. } | Action::Stop(_) | Action::Event(_) => {}
                 }
             }
             if !acted {

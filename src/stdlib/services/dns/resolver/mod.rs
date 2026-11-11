@@ -1118,7 +1118,7 @@ impl<V: Verify> Engine for Resolver<V> {
         }
         self.clock = session.clock;
         for token in self.graph.clear() {
-            self.queue.push_back(Action::Abandon(token));
+            self.queue.push_back(Action::Stop(token));
         }
         self.cache.clear();
         self.servers.clear();

@@ -190,7 +190,7 @@ fn abandoned(actions: &[Action]) -> Vec<Token> {
     actions
         .iter()
         .filter_map(|action| match action {
-            Action::Abandon(token) => Some(*token),
+            Action::Stop(token) => Some(*token),
             _ => None,
         })
         .collect()
@@ -214,7 +214,7 @@ fn kinds(actions: &[Action]) -> Vec<&'static str> {
             Action::Send(_) => "send",
             Action::Lookup { .. } => "lookup",
             Action::Answer(_) => "answer",
-            Action::Abandon(_) => "abandon",
+            Action::Stop(_) => "abandon",
             Action::Event(Event::TurnedAway { .. }) => "turned away",
             Action::Event(Event::Query { .. }) => "query",
             Action::Event(Event::Reply { .. }) => "reply",

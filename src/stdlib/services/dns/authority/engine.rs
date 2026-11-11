@@ -299,7 +299,7 @@ impl<A: Authority> Engine for AuthorityEngine<A> {
                 }
                 for token in emptied {
                     self.lookups.remove(&token);
-                    self.queue.push_back(Action::Abandon(token));
+                    self.queue.push_back(Action::Stop(token));
                 }
             }
             Input::Tick => {
@@ -310,7 +310,7 @@ impl<A: Authority> Engine for AuthorityEngine<A> {
                     .map(|(token, _)| *token)
                     .collect();
                 for token in expired {
-                    self.queue.push_back(Action::Abandon(token));
+                    self.queue.push_back(Action::Stop(token));
                     self.complete(token, Looked::NoReply);
                 }
             }
@@ -339,7 +339,7 @@ impl<A: Authority> Engine for AuthorityEngine<A> {
         self.authority.advance(session.generation);
         let lookups = std::mem::take(&mut self.lookups);
         for token in lookups.keys() {
-            self.queue.push_back(Action::Abandon(*token));
+            self.queue.push_back(Action::Stop(*token));
         }
         for pending in lookups.into_values() {
             for waiter in pending.waiters {

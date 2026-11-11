@@ -203,9 +203,9 @@ pub enum Action {
     },
     /// Send this reply to a client.
     Answer(Answer),
-    /// The engine no longer wants this exchange: stop carrying it. A
-    /// completion that arrives anyway is ignored.
-    Abandon(Token),
+    /// Stop carrying this exchange: its reply was accepted, or the
+    /// engine no longer needs it. A later completion is ignored.
+    Stop(Token),
     /// Something the world may want to see.
     Event(Event),
 }
@@ -315,7 +315,9 @@ pub struct Session {
 ///    transport, and the reply's ID and question are the query's
 ///    (RFC 5452 §9.1); for a lookup, only if a response's question is the
 ///    lookup's. Anything else changes nothing and emits
-///    [`Event::Ignored`].
+///    [`Event::Ignored`]. An accepted reply emits [`Action::Stop`].
+///    Carriers keep delivering datagrams until stopped; a datagram's
+///    sender does not establish that its reply was accepted.
 /// 5. [`advance`] to a newer generation makes every outstanding exchange
 ///    obsolete: the engine abandons each, drops what the old generation
 ///    learned, and restarts the client queries still waiting.

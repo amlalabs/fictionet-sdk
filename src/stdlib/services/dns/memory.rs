@@ -153,7 +153,7 @@ impl MemoryNet {
                             inputs.push(Input::Looked { token, looked });
                         }
                     }
-                    Action::Send(_) | Action::Abandon(_) | Action::Event(_) => {}
+                    Action::Send(_) | Action::Stop(_) | Action::Event(_) => {}
                 }
             }
             if !inputs.is_empty() {
@@ -309,7 +309,7 @@ pub fn drive(
                         inputs.extend(net.exchange(&transmit, now, entropy));
                     }
                     Action::Answer(answer) => answers.push(answer),
-                    Action::Lookup { .. } | Action::Abandon(_) | Action::Event(_) => {}
+                    Action::Lookup { .. } | Action::Stop(_) | Action::Event(_) => {}
                 }
             }
         }
