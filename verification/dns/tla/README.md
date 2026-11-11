@@ -428,7 +428,7 @@ Exchanges:
 | `gen` | `Engine::generation()`, a `Generation` |
 | `Send` | `Action::Send(Transmit)` with a fresh token |
 | `Deliver` | `Engine::handle(Input::Reply { token, from, transport, bytes })`; an ignored reply is `Event::Ignored` |
-| `Timeout` | `Input::Tick` at `next_deadline()`, with `Action::Abandon(token)` |
+| `Timeout` | `Input::Tick` at `next_deadline()`, with `Action::Stop(token)` |
 | `GiveUp` | the SERVFAIL every waiter gets when no server is left |
 | `Gone(c)` | `Input::Gone(Client)` |
 | `Advance` | `Engine::advance(Session)`, driven by `world::net::dns::Namespace` |

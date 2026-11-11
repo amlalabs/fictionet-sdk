@@ -62,6 +62,7 @@ pub mod authority;
 mod clock;
 mod event;
 mod exchange;
+mod heap;
 mod lookup;
 pub mod memory;
 mod records;
@@ -69,7 +70,9 @@ pub mod resolver;
 pub mod zone;
 
 pub use clock::WallClock;
-pub use event::{Event, LookupOutcome, QueryFlags, ReplyFlags, Unmatched, UpstreamOutcome};
+pub use event::{
+    AdmissionFailure, Event, LookupOutcome, QueryFlags, ReplyFlags, Unmatched, UpstreamOutcome,
+};
 pub use exchange::{
     Action, Answer, Client, ClientQuery, Engine, ExchangeFailure, Generation, Input, Session,
     Token, Tokens, Transmit,

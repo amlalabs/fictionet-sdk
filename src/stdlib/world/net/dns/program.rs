@@ -470,9 +470,8 @@ impl Carrier for Packets {
                         return fail(ExchangeFailure::Unreachable);
                     };
                     socket.send_to(&transmit.bytes, transmit.to);
-                    // A datagram from elsewhere goes to the engine too,
-                    // which ignores it; the server's own reply ends the
-                    // exchange.
+                    // Only the engine decides when a reply completes
+                    // the exchange and stops this carrier.
                     while let Ok((bytes, from)) = socket.recv(&fcx).await {
                         deliver(Input::Reply {
                             token,
@@ -480,9 +479,6 @@ impl Carrier for Packets {
                             transport: Transport::Udp,
                             bytes,
                         });
-                        if from == transmit.to {
-                            return;
-                        }
                     }
                 }
                 Transport::Tcp => match exchange_tcp(&fcx, &machine, &transmit).await {
@@ -714,7 +710,12 @@ impl<E: Engine + Send + 'static> Driver<E> {
                 Err(error) => return self.kick.push(Kick::Fail(error)),
             }
         }
-        let query = fictionet::stdlib::services::dns::ClientQuery { client, bytes };
+        let budget = self.machine.budget_of(client.peer.ip());
+        let query = fictionet::stdlib::services::dns::ClientQuery {
+            client,
+            bytes,
+            budget,
+        };
         self.handle(&mut state, index, Input::Query(query));
         self.settle(&mut state);
     }
@@ -791,7 +792,7 @@ impl<E: Engine + Send + 'static> Driver<E> {
                     }
                     None => self.datagrams.push((answer.bytes, answer.client.peer)),
                 },
-                Action::Abandon(token) => {
+                Action::Stop(token) => {
                     if let Some(cancel) = state.exchanges.remove(&(index, token)) {
                         cancel.close();
                     }

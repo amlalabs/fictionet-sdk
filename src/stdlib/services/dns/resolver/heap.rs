@@ -15,13 +15,10 @@ use fictionet::stdlib::protocols::dns::rr::rdata::svcb::{SVCB, SvcParamKey, SvcP
 use fictionet::stdlib::protocols::dns::rr::rdata::{
     A, AAAA, ANAME, CNAME, NS, PTR, tsig::TsigAlgorithm,
 };
-use fictionet::stdlib::protocols::dns::rr::{Name, RData, Record, RecordSet, RecordType};
+use fictionet::stdlib::protocols::dns::rr::{RData, Record, RecordSet, RecordType};
 use fictionet::stdlib::protocols::dns::serialize::binary::BinEncodable;
 
-/// The bytes a name keeps inline before its labels spill onto the heap,
-/// and the label ends it keeps inline before those do (hickory's `Name`).
-const INLINE_LABEL_BYTES: usize = 32;
-const INLINE_LABEL_ENDS: usize = 24;
+use super::super::heap::{name, spilled};
 
 /// The bytes a label keeps inline before it spills (hickory's `Label`).
 const INLINE_LABEL: usize = 24;
@@ -37,20 +34,6 @@ const TYPE_EDGES: usize = 12 * size_of::<usize>();
 /// tree has, but the root's (std's `MIN_LEN`, and one more).
 const MIN_TYPES: usize = 5;
 const MIN_EDGES: usize = 6;
-
-/// The heap `name` holds: its label bytes and its label ends, each when
-/// there are more than it keeps inline.
-pub(super) fn name(name: &Name) -> usize {
-    let (labels, bytes) = name.iter().fold((0, 0), |(labels, bytes), label| {
-        (labels + 1, bytes + label.len())
-    });
-    spilled(bytes, INLINE_LABEL_BYTES) + spilled(labels, INLINE_LABEL_ENDS)
-}
-
-/// `len` bytes, when that is more than fits inline in `inline`.
-fn spilled(len: usize, inline: usize) -> usize {
-    if len > inline { len } else { 0 }
-}
 
 /// A slice of `len` elements of `T`.
 fn slice<T>(len: usize) -> usize {

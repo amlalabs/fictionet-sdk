@@ -464,6 +464,7 @@ pub(super) fn query(
     message.set_edns(edns);
     change(&mut message);
     ClientQuery {
+        budget: None,
         client,
         bytes: message.to_vec().unwrap(),
     }
@@ -985,6 +986,7 @@ fn a_referral_to_in_zone_servers_without_glue_fails_once_and_is_cached() {
         soa("com."),
         rrset("com.", 3600, vec![ns("ns.nic.com.")]),
         3600,
+        1024,
         provider,
     );
     let mut net = MemoryNet::new();
@@ -1431,7 +1433,7 @@ fn pump(
                     }
                 }
                 Action::Answer(answer) => answers.push(answer),
-                Action::Lookup { .. } | Action::Abandon(_) | Action::Event(_) => {}
+                Action::Lookup { .. } | Action::Stop(_) | Action::Event(_) => {}
             }
         }
     }
@@ -1499,7 +1501,7 @@ fn a_departed_client_leaves_the_others_waiting_on_shared_work() {
     resolver.handle(Input::Gone(first), at(1), &entropy);
     let mut abandoned = false;
     while let Some(action) = resolver.poll() {
-        abandoned |= action == Action::Abandon(token);
+        abandoned |= action == Action::Stop(token);
     }
     assert!(abandoned);
     assert!(resolver.next_deadline().is_none());
@@ -1548,7 +1550,7 @@ fn a_new_session_keeps_old_completions_out_and_checks_signatures_against_its_clo
     assert_eq!(watched.generation(), Generation(1));
     let mut abandoned = false;
     while let Some(action) = watched.poll() {
-        abandoned |= action == Action::Abandon(transmit.token);
+        abandoned |= action == Action::Stop(transmit.token);
     }
     assert!(abandoned);
     // The old exchange's reply changes nothing.
@@ -1625,6 +1627,7 @@ fn local_zones_answer_deepest_first_and_the_last_added_first_at_equal_depth() {
         soa("sub.test."),
         rrset("sub.test.", 3600, vec![ns("sub.test.")]),
         3600,
+        1024,
         unknown,
     );
     let config = config(None)
@@ -3813,7 +3816,7 @@ fn a_question_that_joins_another_ones_lookup_pays_from_its_own_bound() {
             match action {
                 Action::Send(transmit) => pending.push(transmit),
                 Action::Answer(answer) => answers.push(answer),
-                Action::Lookup { .. } | Action::Abandon(_) | Action::Event(_) => {}
+                Action::Lookup { .. } | Action::Stop(_) | Action::Event(_) => {}
             }
         }
         if pending.is_empty() {
@@ -3917,7 +3920,7 @@ fn a_joined_question_pays_for_the_lookups_its_lookup_waits_on() {
             match action {
                 Action::Send(transmit) => pending.push(transmit),
                 Action::Answer(answer) => answers.push(answer),
-                Action::Lookup { .. } | Action::Abandon(_) | Action::Event(_) => {}
+                Action::Lookup { .. } | Action::Stop(_) | Action::Event(_) => {}
             }
         }
         if pending.is_empty() {
@@ -4482,7 +4485,7 @@ fn ask_slowly(
                     }
                 }
                 Action::Answer(answer) => return Message::from_vec(&answer.bytes).unwrap(),
-                Action::Lookup { .. } | Action::Abandon(_) | Action::Event(_) => {}
+                Action::Lookup { .. } | Action::Stop(_) | Action::Event(_) => {}
             }
         }
         let next_reply = due.iter().map(|(when, _)| *when).min();
@@ -4564,7 +4567,7 @@ fn a_servers_first_reply_sets_its_wait_as_rfc_6298_says() {
                     }
                 }
                 Action::Answer(answer) => break 'resolve Message::from_vec(&answer.bytes).unwrap(),
-                Action::Lookup { .. } | Action::Abandon(_) | Action::Event(_) => {}
+                Action::Lookup { .. } | Action::Stop(_) | Action::Event(_) => {}
             }
         }
         let (when, input) = due.remove(0);
@@ -5196,7 +5199,7 @@ fn a_check_result_lands_only_on_the_rrset_it_checked() {
                         let message = Message::from_vec(&answer.bytes).unwrap();
                         answers.push((answer.client.peer.port(), message));
                     }
-                    Action::Lookup { .. } | Action::Abandon(_) | Action::Event(_) => {}
+                    Action::Lookup { .. } | Action::Stop(_) | Action::Event(_) => {}
                 }
             }
             if !acted {
@@ -6779,4 +6782,114 @@ fn cached_aliases_do_not_answer_ds() {
     assert_eq!(got.metadata.response_code, want.metadata.response_code);
     assert_eq!(rows(&got.answers), rows(&want.answers));
     assert_eq!(got.metadata.authentic_data, want.metadata.authentic_data);
+}
+
+#[test]
+fn pending_resolver_clients_are_limited() {
+    let mut resolver = resolver(config(None));
+    for port in 1..=1001 {
+        resolver.handle(
+            Input::Query(query(
+                client(port),
+                "www.example.com.",
+                RecordType::A,
+                |_| {},
+            )),
+            at(0),
+            &entropy(),
+        );
+        while resolver.poll().is_some() {}
+    }
+    let mut answered = 0;
+    while let Some(deadline) = resolver.next_deadline() {
+        resolver.handle(Input::Tick, deadline, &entropy());
+        while let Some(action) = resolver.poll() {
+            if matches!(action, Action::Answer(_)) {
+                answered += 1;
+            }
+        }
+    }
+    assert!(answered <= 1000, "too many pending clients were retained");
+}
+
+#[test]
+fn pending_resolver_clients_hold_their_budget_until_gone() {
+    let budget = fictionet::stdlib::layer::Budget::new(1 << 20);
+    let mut resolver = resolver(config(None));
+    for port in 1..=3 {
+        let mut query = query(client(port), "www.example.com.", RecordType::A, |_| {});
+        query.budget = Some(budget.clone());
+        resolver.handle(Input::Query(query), at(0), &entropy());
+        while resolver.poll().is_some() {}
+    }
+    assert!(budget.used() > 0, "pending clients must hold a charge");
+    for port in 1..=3 {
+        resolver.handle(Input::Gone(client(port)), at(0), &entropy());
+        while resolver.poll().is_some() {}
+    }
+    assert_eq!(budget.used(), 0);
+    assert!(resolver.next_deadline().is_none());
+}
+
+#[test]
+fn resolver_admission_reports_the_bound_and_retains_nothing_on_refusal() {
+    use fictionet::stdlib::layer::Budget;
+    use fictionet::stdlib::services::dns::AdmissionFailure;
+    for (limit, memory) in [(0, 1 << 20), (2, 1 << 20), (2, 0)] {
+        let mut config = config(None);
+        config.max_pending_clients = limit;
+        let mut resolver = resolver(config);
+        let budget = Budget::new(memory);
+        for port in 1..=3 {
+            let before = budget.used();
+            let mut query = query(client(port), "www.example.com.", RecordType::A, |_| {});
+            query.budget = Some(budget.clone());
+            resolver.handle(Input::Query(query), at(0), &entropy());
+            let actions: Vec<_> = std::iter::from_fn(|| resolver.poll()).collect();
+            let refused = limit == 0 || memory == 0 || usize::from(port) > limit;
+            if refused {
+                let expected = if limit == 0 || (memory > 0 && usize::from(port) > limit) {
+                    AdmissionFailure::ClientLimit
+                } else {
+                    AdmissionFailure::Budget
+                };
+                assert!(actions.iter().any(|action| matches!(action,
+                    Action::Event(Event::TurnedAway { why, .. }) if *why == expected)));
+                assert!(actions.iter().any(|action| matches!(action, Action::Answer(answer)
+                    if Message::from_vec(&answer.bytes).unwrap().metadata.response_code == ResponseCode::ServFail)));
+                assert!(
+                    !actions
+                        .iter()
+                        .any(|action| matches!(action, Action::Send(_)))
+                );
+                assert_eq!(budget.used(), before);
+            } else {
+                assert!(budget.used() > before);
+                assert!(
+                    !actions
+                        .iter()
+                        .any(|action| matches!(action, Action::Event(Event::TurnedAway { .. })))
+                );
+            }
+        }
+        for port in 1..=3 {
+            resolver.handle(Input::Gone(client(port)), at(0), &entropy());
+            while resolver.poll().is_some() {}
+        }
+        assert_eq!(budget.used(), 0);
+        assert!(resolver.next_deadline().is_none());
+    }
+}
+
+#[test]
+fn answered_resolver_clients_release_their_charge() {
+    let budget = fictionet::stdlib::layer::Budget::new(1 << 20);
+    let (mut net, _) = internet(false);
+    let mut resolver = resolver(config(None));
+    let mut query = query(client(1), "www.example.com.", RecordType::A, |_| {});
+    query.budget = Some(budget.clone());
+    let reply = ask(&mut resolver, &mut net, 0, query);
+    assert_eq!(reply.metadata.response_code, ResponseCode::NoError);
+    assert!(!addresses(&reply).is_empty());
+    assert_eq!(budget.used(), 0);
 }
