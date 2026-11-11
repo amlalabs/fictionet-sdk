@@ -279,7 +279,7 @@ fn admitted_only_in_its_version(ty: LongHeaderType) {
             true => Progress::Settled,
             false => Progress::Unsettled { tried: other },
         };
-        Negotiation::Client(client)
+        Negotiation::Client(Box::new(client))
     };
     let settled = server || settled;
     let version: u32 = kani::any();

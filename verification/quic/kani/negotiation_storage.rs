@@ -38,7 +38,7 @@ counted_proof! {
             if reacted || listed.contains(&QUIC_V1) {
                 assert!(reaction == Reaction::Ignore);
             }
-            let client = Negotiation::Client(client);
+            let client = Negotiation::Client(Box::new(client));
             let _ = client.admit(QUIC_V1, ty, version);
             let _ = client.decodable(QUIC_V1);
             let server = Negotiation::server(QUIC_V1);

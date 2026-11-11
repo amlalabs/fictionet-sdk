@@ -51,9 +51,10 @@ pub(crate) struct OtherInitial {
     pub(super) keys: Keys,
 }
 
-/// Version negotiation state of a connection, by its role
+/// Version negotiation state of a connection, by its role. A client's,
+/// with its transport parameters, is boxed so a server's stays small.
 pub(crate) enum Negotiation {
-    Client(ClientNegotiation),
+    Client(Box<ClientNegotiation>),
     Server(ServerNegotiation),
 }
 
@@ -253,11 +254,10 @@ impl Negotiation {
     fn other(&self) -> Option<&OtherInitial> {
         match self {
             Self::Server(server) => server.retained.as_ref(),
-            Self::Client(ClientNegotiation {
-                progress: Progress::Unsettled { tried },
-                ..
-            }) => tried.as_ref(),
-            Self::Client(_) => None,
+            Self::Client(client) => match &client.progress {
+                Progress::Unsettled { tried } => tried.as_ref(),
+                Progress::Settled => None,
+            },
         }
     }
 
@@ -279,22 +279,20 @@ impl Negotiation {
     pub(super) fn drop_other(&mut self) {
         match self {
             Self::Server(server) => server.retained = None,
-            Self::Client(ClientNegotiation {
-                progress: Progress::Unsettled { tried },
-                ..
-            }) => *tried = None,
-            Self::Client(_) => {}
+            Self::Client(client) => {
+                if let Progress::Unsettled { tried } = &mut client.progress {
+                    *tried = None;
+                }
+            }
         }
     }
 
     /// Client: hold `keys` to try a server Initial with
     pub(super) fn try_keys(&mut self, keys: OtherInitial) {
-        if let Self::Client(ClientNegotiation {
-            progress: Progress::Unsettled { tried },
-            ..
-        }) = self
-        {
-            *tried = Some(keys);
+        if let Self::Client(client) = self {
+            if let Progress::Unsettled { tried } = &mut client.progress {
+                *tried = Some(keys);
+            }
         }
     }
 
@@ -380,7 +378,7 @@ mod tests {
 
     #[test]
     fn a_client_tries_offered_initials_until_it_settles() {
-        let mut negotiation = Negotiation::Client(client(QUIC_V1, both(), false));
+        let mut negotiation = Negotiation::Client(Box::new(client(QUIC_V1, both(), false)));
         let admit = |n: &Negotiation, ty, version| n.admit(QUIC_V1, ty, version);
         assert_eq!(admit(&negotiation, Initial, QUIC_V1), Admission::Current);
         assert_eq!(admit(&negotiation, Initial, QUIC_V2), Admission::Try);
@@ -399,11 +397,11 @@ mod tests {
 
     #[test]
     fn a_client_offering_only_its_version_never_switches() {
-        let negotiation = Negotiation::Client(client(
+        let negotiation = Negotiation::Client(Box::new(client(
             QUIC_V1,
             VersionList::new(&[QUIC_V1]).unwrap(),
             false,
-        ));
+        )));
         assert_eq!(
             negotiation.admit(QUIC_V1, Initial, QUIC_V2),
             Admission::Drop

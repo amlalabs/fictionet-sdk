@@ -22,7 +22,10 @@ use crate::{
     cid_generator::ConnectionIdGenerator,
     coding::BufMutExt,
     config::{ClientConfig, EndpointConfig, ServerConfig},
-    connection::{ClientNegotiation, Connection, ConnectionError, Negotiation, SideArgs},
+    connection::{
+        ClientNegotiation, Connection, ConnectionError, InitialCrypto, Negotiation, Opening,
+        OpeningCids, SideArgs,
+    },
     crypto::{self, Keys, UnsupportedVersion},
     frame,
     packet::{
@@ -420,25 +423,29 @@ impl Endpoint {
 
         let conn = self.add_connection(
             ch,
-            config.version,
-            remote_id,
-            loc_cid,
-            remote_id,
+            OpeningCids {
+                initial: remote_id,
+                local: loc_cid,
+                remote: remote_id,
+            },
             FourTuple {
                 remote,
                 local_ip: None,
             },
             now,
-            tls,
-            initial_keys,
-            initial_keys_charge,
+            InitialCrypto {
+                session: tls,
+                version: config.version,
+                keys: initial_keys,
+                keys_charge: initial_keys_charge,
+                negotiation: Negotiation::Client(Box::new(negotiation)),
+            },
             config.transport,
             SideArgs::Client {
                 token_store: config.token_store,
                 server_name: server_name.into(),
                 crypto: config.crypto,
             },
-            Negotiation::Client(negotiation),
         );
         Ok((ch, conn))
     }
@@ -736,22 +743,26 @@ impl Endpoint {
         let transport_config = server_config.transport.clone();
         let mut conn = self.add_connection(
             ch,
-            version,
-            dst_cid,
-            loc_cid,
-            src_cid,
+            OpeningCids {
+                initial: dst_cid,
+                local: loc_cid,
+                remote: src_cid,
+            },
             incoming.addresses,
             incoming.received_at,
-            tls,
-            initial_keys,
-            initial_keys_charge,
+            InitialCrypto {
+                session: tls,
+                version,
+                keys: initial_keys,
+                keys_charge: initial_keys_charge,
+                negotiation: Negotiation::server(version),
+            },
             transport_config,
             SideArgs::Server {
                 server_config,
                 pref_addr_cid,
                 path_validated: remote_address_validated,
             },
-            Negotiation::server(version),
         );
         self.index.insert_initial(dst_cid, ch);
 
@@ -909,43 +920,32 @@ impl Endpoint {
     fn add_connection(
         &mut self,
         ch: ConnectionHandle,
-        version: u32,
-        init_cid: ConnectionId,
-        loc_cid: ConnectionId,
-        rem_cid: ConnectionId,
+        cids: OpeningCids,
         addresses: FourTuple,
         now: Instant,
-        tls: Box<dyn crypto::Session>,
-        initial_keys: Keys,
-        initial_keys_charge: fictionet_buf::Charge,
+        crypto: InitialCrypto,
         transport_config: Arc<TransportConfig>,
         side_args: SideArgs,
-        negotiation: Negotiation,
     ) -> Connection {
         let mut rng_seed = [0; 32];
         self.rng.fill_bytes(&mut rng_seed);
         let side = side_args.side();
         let pref_addr_cid = side_args.pref_addr_cid();
-        let conn = Connection::new(
-            self.config.clone(),
-            transport_config,
-            init_cid,
-            loc_cid,
-            rem_cid,
-            addresses.remote,
-            addresses.local_ip,
-            tls,
-            initial_keys,
-            self.local_cid_generator.as_ref(),
+        let (init_cid, loc_cid) = (cids.initial, cids.local);
+        let conn = Connection::new(Opening {
+            endpoint_config: self.config.clone(),
+            config: transport_config,
+            cids,
+            remote: addresses.remote,
+            local_ip: addresses.local_ip,
+            crypto,
+            cid_gen: self.local_cid_generator.as_ref(),
             now,
-            version,
-            self.allow_mtud,
+            allow_mtud: self.allow_mtud,
             rng_seed,
             side_args,
-            negotiation,
-            &self.budget,
-            initial_keys_charge,
-        );
+            budget: &self.budget,
+        });
 
         let mut cids_issued = 0;
         let mut loc_cids = FxHashMap::default();

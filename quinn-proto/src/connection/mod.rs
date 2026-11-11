@@ -261,27 +261,76 @@ pub struct Connection {
     initial_keys_charge: fictionet_buf::Charge,
 }
 
+/// A connection's connection IDs as it opens
+pub(crate) struct OpeningCids {
+    /// The destination ID of the client's first Initial, which the Initial
+    /// keys derive from
+    pub(crate) initial: ConnectionId,
+    /// The ID this end chose
+    pub(crate) local: ConnectionId,
+    /// The ID the peer chose
+    pub(crate) remote: ConnectionId,
+}
+
+/// A connection's cryptography as it opens
+pub(crate) struct InitialCrypto {
+    /// The TLS session
+    pub(crate) session: Box<dyn crypto::Session>,
+    /// The version of the first flight
+    pub(crate) version: u32,
+    /// The Initial keys of that version
+    pub(crate) keys: Keys,
+    /// Pays for every Initial key set the connection may hold
+    pub(crate) keys_charge: fictionet_buf::Charge,
+    /// Version negotiation from here
+    pub(crate) negotiation: Negotiation,
+}
+
+/// What a connection starts from
+pub(crate) struct Opening<'a> {
+    pub(crate) endpoint_config: Arc<EndpointConfig>,
+    pub(crate) config: Arc<TransportConfig>,
+    pub(crate) cids: OpeningCids,
+    pub(crate) remote: SocketAddr,
+    pub(crate) local_ip: Option<IpAddr>,
+    pub(crate) crypto: InitialCrypto,
+    pub(crate) cid_gen: &'a dyn ConnectionIdGenerator,
+    pub(crate) now: Instant,
+    pub(crate) allow_mtud: bool,
+    pub(crate) rng_seed: [u8; 32],
+    pub(crate) side_args: SideArgs,
+    /// Pays for what the connection buffers and copies
+    pub(crate) budget: &'a fictionet_buf::Budget,
+}
+
 impl Connection {
-    pub(crate) fn new(
-        endpoint_config: Arc<EndpointConfig>,
-        config: Arc<TransportConfig>,
-        init_cid: ConnectionId,
-        loc_cid: ConnectionId,
-        rem_cid: ConnectionId,
-        remote: SocketAddr,
-        local_ip: Option<IpAddr>,
-        crypto: Box<dyn crypto::Session>,
-        initial_keys: Keys,
-        cid_gen: &dyn ConnectionIdGenerator,
-        now: Instant,
-        version: u32,
-        allow_mtud: bool,
-        rng_seed: [u8; 32],
-        side_args: SideArgs,
-        negotiation: Negotiation,
-        budget: &fictionet_buf::Budget,
-        initial_keys_charge: fictionet_buf::Charge,
-    ) -> Self {
+    pub(crate) fn new(opening: Opening<'_>) -> Self {
+        let Opening {
+            endpoint_config,
+            config,
+            cids:
+                OpeningCids {
+                    initial: init_cid,
+                    local: loc_cid,
+                    remote: rem_cid,
+                },
+            remote,
+            local_ip,
+            crypto:
+                InitialCrypto {
+                    session: crypto,
+                    version,
+                    keys: initial_keys,
+                    keys_charge: initial_keys_charge,
+                    negotiation,
+                },
+            cid_gen,
+            now,
+            allow_mtud,
+            rng_seed,
+            side_args,
+            budget,
+        } = opening;
         let pref_addr_cid = side_args.pref_addr_cid();
         let path_validated = side_args.path_validated();
         let connection_side = ConnectionSide::new(side_args, version);
@@ -2466,7 +2515,7 @@ impl Connection {
         debug!(version, "starting again after Version Negotiation");
         self.crypto = session;
         self.version = version;
-        self.negotiation = Negotiation::Client(negotiation);
+        self.negotiation = Negotiation::Client(Box::new(negotiation));
 
         let next_packet_number = self.spaces[SpaceId::Initial].next_packet_number;
         self.discard_space(now, SpaceId::Initial);
