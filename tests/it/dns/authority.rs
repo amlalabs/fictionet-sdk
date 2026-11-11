@@ -214,7 +214,7 @@ fn kinds(actions: &[Action]) -> Vec<&'static str> {
             Action::Send(_) => "send",
             Action::Lookup { .. } => "lookup",
             Action::Answer(_) => "answer",
-            Action::Stop(_) => "abandon",
+            Action::Stop(_) => "stop",
             Action::Event(Event::TurnedAway { .. }) => "turned away",
             Action::Event(Event::Query { .. }) => "query",
             Action::Event(Event::Reply { .. }) => "reply",
@@ -1981,7 +1981,7 @@ fn advance_abandons_every_lookup_drops_what_was_learned_and_restarts_the_request
     engine.advance(session(1));
     let actions: Vec<Action> = std::iter::from_fn(|| engine.poll()).collect();
     assert_eq!(engine.generation(), Generation(1));
-    assert_eq!(kinds(&actions), ["abandon", "lookup"]);
+    assert_eq!(kinds(&actions), ["stop", "lookup"]);
     assert_eq!(abandoned(&actions), [old[1].0]);
     let new = lookups(&actions);
     assert_eq!(new[0].0.generation(), Generation(1));
@@ -2555,7 +2555,7 @@ fn an_overlay_is_silent_when_the_ds_lookup_gets_no_reply() {
     ask_with(&mut engine, &message, Transport::Udp);
     let deadline = engine.next_deadline().unwrap();
     let actions = run(&mut engine, Input::Tick, deadline);
-    assert_eq!(kinds(&actions), ["abandon", "looked"]);
+    assert_eq!(kinds(&actions), ["stop", "looked"]);
 }
 
 #[test]
