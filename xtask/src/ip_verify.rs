@@ -27,7 +27,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::Result;
-use crate::lean_vectors::Report;
+use crate::report::{Report, logged};
 use crate::resources::{self, Replay, Target};
 
 /// The axioms a headline theorem may rest on: Lean's own, and no `sorryAx`.
@@ -166,21 +166,6 @@ impl Paths {
             root,
         })
     }
-}
-
-/// Runs `command`, writes what it printed to `log`, and gives that text and
-/// whether it exited successfully.
-fn logged(command: &mut Command, log: &Path) -> Result<(String, bool)> {
-    if let Some(dir) = log.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    let file = std::fs::File::create(log)?;
-    let status = command
-        .stdout(file.try_clone()?)
-        .stderr(file)
-        .status()
-        .map_err(|e| format!("{:?}: {e}", command.get_program()))?;
-    Ok((std::fs::read_to_string(log)?, status.success()))
 }
 
 fn lake() -> Command {

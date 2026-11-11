@@ -26,11 +26,11 @@ pub(super) struct Send {
 }
 
 impl Send {
-    pub(super) fn new(max_data: VarInt) -> Box<Self> {
+    pub(super) fn new(max_data: VarInt, budget: &Budget) -> Box<Self> {
         Box::new(Self {
             max_data: max_data.into(),
             state: SendState::Ready,
-            pending: SendBuffer::new(),
+            pending: SendBuffer::new(budget),
             priority: 0,
             fin_pending: false,
             connection_blocked: false,
@@ -77,12 +77,15 @@ impl Send {
 
         let mut result = Written::default();
         loop {
-            if limit != 0 && !source.is_empty() && !self.pending.prepare_write() {
-                if result.bytes != 0 {
-                    break;
-                }
-                return Err(WriteError::Budget);
-            }
+            // A place for the bytes is paid for before they are taken.
+            let place = match limit != 0 && !source.is_empty() {
+                true => match self.pending.place() {
+                    Some(place) => Some(place),
+                    None if result.bytes != 0 => break,
+                    None => return Err(WriteError::Budget),
+                },
+                false => None,
+            };
             let (chunk, chunks_consumed) = match source.pop_chunk(limit) {
                 Ok(chunk) => chunk,
                 Err(_) if result.bytes != 0 => break,
@@ -91,12 +94,14 @@ impl Send {
             result.chunks += chunks_consumed;
             result.bytes += chunk.len();
 
-            if chunk.is_empty() {
-                break;
+            match (place, chunk.is_empty()) {
+                (_, true) => break,
+                (Some(place), false) => {
+                    limit -= chunk.len();
+                    place.write(chunk);
+                }
+                (None, false) => unreachable!("a source with bytes left has a place"),
             }
-
-            limit -= chunk.len();
-            self.pending.write(chunk);
         }
 
         Ok(result)
@@ -430,7 +435,7 @@ mod tests {
         let retained = Budget::new(8);
         let mut chunk = Chunk::copy_of(&original, b"abcdefgh").unwrap();
         let pointer = chunk.as_ptr();
-        let mut stream = Send::new(4u32.into());
+        let mut stream = Send::new(4u32.into(), &Budget::unlimited());
         assert_eq!(
             stream.write(
                 &mut ChunkSource {
@@ -505,8 +510,7 @@ mod tests {
         let descriptor = size_of::<Segment>();
         let budget = Budget::new(12 * descriptor);
         let held = budget.charge(8 * descriptor).unwrap();
-        let mut stream = Send::new(8u32.into());
-        stream.pending.set_budget(Some(&budget));
+        let mut stream = Send::new(8u32.into(), &budget);
         let mut chunks = [
             Bytes::from_static(b"a"),
             Bytes::from_static(b"b"),
@@ -545,8 +549,7 @@ mod tests {
     #[test]
     fn empty_writes_do_not_reserve_descriptors() {
         let budget = Budget::new(0);
-        let mut stream = Send::new(8u32.into());
-        stream.pending.set_budget(Some(&budget));
+        let mut stream = Send::new(8u32.into(), &budget);
         let before = budget.refusals();
         assert_eq!(
             stream.write(&mut ByteSlice::from_slice(&[]), 8),

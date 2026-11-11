@@ -104,7 +104,7 @@ impl PacketBuilder {
                 src_cid: conn.handshake_cid,
                 dst_cid,
                 number,
-                version: conn.negotiation.original,
+                version: conn.negotiation.original(),
             },
             SpaceId::Handshake => Header::Long {
                 ty: LongType::Handshake,

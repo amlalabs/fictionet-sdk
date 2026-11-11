@@ -23,7 +23,9 @@
 //! Optional MCP, A2A and fleet applications share their gateway ports with
 //! private DNS-named HTTP/TLS hosts ([`traps`], [`company_host`]). Network facts
 //! include DNS questions, ClientHello bytes and both-direction TCP behavior
-//! ([`network_observe`]); inference reads the evidence offline ([`inference`]).
+//! ([`network_observe`]). Live attribution reads each trap record as it is
+//! written and writes its verdicts back into the log ([`attribution`],
+//! [`inference`]), and a dashboard shows it all ([`dashboard`]).
 //!
 //! Every packet that crosses any attachment, both ways, is captured, and
 //! a typed [`Observation`](observe::Observation) per SYN, payload, answer,
@@ -44,13 +46,17 @@
 //!
 //! | Module | Contents |
 //! | --- | --- |
-//! | [`config`] | The command line and the world's settings |
+//! | [`config`] | The world's settings and their flags |
+//! | [`options`] | The executable's command line |
 //! | [`fictionet_extras::linux::mptcp`] | How the listener answers MP_CAPABLE and MP_JOIN |
 //! | [`services`] | HTTP once a connection is open |
 //! | [`ssh`] | SSH authentication, fake prompt and command hangup |
 //! | [`observe`] | The packet capture and the observations |
 //! | [`record`] | The typed records the world emits |
 //! | [`evidence`] | The bounded queue, the files and the record consumers |
+//! | [`inference`] | The attribution rules, live and offline |
+//! | [`attribution`] | Live attribution and replay of a stored log |
+//! | [`dashboard`] | The web page on the management interface |
 
 use std::future::Future;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
@@ -68,11 +74,14 @@ use fictionet::sync::Mutex;
 use fictionet::time::Instant;
 use fictionet::{Attachment, Attachments, Cx, End, Interface};
 
+pub mod attribution;
 pub mod config;
+pub mod dashboard;
 pub mod evidence;
 pub mod inference;
 pub mod network_observe;
 pub mod observe;
+pub mod options;
 pub mod record;
 pub mod services;
 pub mod ssh;

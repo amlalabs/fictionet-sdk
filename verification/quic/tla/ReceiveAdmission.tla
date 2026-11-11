@@ -3,7 +3,10 @@ EXTENDS Integers, FiniteSets, Resources
 
 (* Two protected packets, each with two reliable frames. Authentication *)
 (* precedes frame processing, and a storage refusal closes the connection. *)
-(* Close output can include previously queued ACKs just like normal output. *)
+(* An authenticated packet may also be discarded unread, as the handshake *)
+(* discards an Initial or Handshake packet from another connection ID *)
+(* (process_decrypted_packet returns Received::Discarded). Close output can *)
+(* include previously queued ACKs just like normal output. *)
 CONSTANT AckOnAuthentication
 VARIABLES stage, stored, processed, pending, sent, closed, storage
 vars == <<stage, stored, processed, pending, sent, closed, storage>>
@@ -31,6 +34,11 @@ Frame(p, f) ==
     /\ pending' = IF f = 1 THEN pending \cup {p} ELSE pending
     /\ UNCHANGED <<sent, closed>>
 
+Discard(p) ==
+    /\ ~closed /\ stage[p] = "first"
+    /\ stage' = [stage EXCEPT ![p] = "discarded"]
+    /\ UNCHANGED <<stored, processed, pending, sent, closed, storage>>
+
 Refuse(p) ==
     /\ ~closed /\ stage[p] \in {"first", "last"}
     /\ Cardinality(stored) = Limit
@@ -46,10 +54,11 @@ Transmit == /\ pending # {}
             /\ sent' = sent \cup pending /\ pending' = {}
             /\ UNCHANGED <<stage, stored, processed, closed, storage>>
 
-Next == Transmit \/ (\E p \in Packets: Authenticate(p) \/ Refuse(p) \/ Malformed(p))
+Next == Transmit
+        \/ (\E p \in Packets: Authenticate(p) \/ Discard(p) \/ Refuse(p) \/ Malformed(p))
         \/ (\E p \in Packets, f \in 0..1: Frame(p, f))
 Spec == Init /\ [][Next]_vars
-TypeOK == /\ stage \in [Packets -> {"wire", "first", "last", "done", "rejected"}]
+TypeOK == /\ stage \in [Packets -> {"wire", "first", "last", "done", "discarded", "rejected"}]
           /\ stored \subseteq Frames /\ processed \subseteq Packets
           /\ pending \subseteq Packets /\ sent \subseteq Packets /\ closed \in BOOLEAN
 AckAfterProcessing == (pending \cup sent) \subseteq processed

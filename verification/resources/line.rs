@@ -2,14 +2,13 @@
 //! beside this file) writes it, and the verify commands read it back
 //! (`xtask/src/resources.rs`, which includes this file too). Its
 //! [`Display`](fmt::Display) is the one definition of the format;
-//! [`CostLine::find`] reads only what it would print.
+//! [`CostLine::find`] reads it back piece by piece, with the same words.
 
 // Each binary that includes it uses only part of it.
 #![allow(dead_code)]
 
 use core::fmt;
 use std::string::String;
-use std::vec::Vec;
 
 /// What a session's steps came to.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -33,9 +32,55 @@ pub(crate) struct Closest {
     pub allowed: usize,
 }
 
+impl Closest {
+    /// No step yet: nothing of one byte.
+    pub(crate) const NONE: Self = Self {
+        used: 0,
+        allowed: 1,
+    };
+
+    /// Whichever of `self` and `other` used the larger share of what it
+    /// was allowed.
+    pub(crate) fn nearer(self, other: Self) -> Self {
+        let ours = self.used as u128 * other.allowed as u128;
+        let theirs = other.used as u128 * self.allowed as u128;
+        if theirs > ours {
+            return other;
+        }
+        self
+    }
+
+    /// `"<used> of <allowed>"` at the start of `text`, and what follows.
+    fn read(text: &str) -> Option<(Self, &str)> {
+        let (used, rest) = number(text)?;
+        let (allowed, rest) = number(rest.strip_prefix(OF)?)?;
+        Some((Self { used, allowed }, rest))
+    }
+}
+
 /// A line that starts a cost line but is not one [`CostLine`] prints.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Malformed<'a>(pub &'a str);
+
+/// The words between the numbers, as [`CostLine`]'s
+/// [`Display`](fmt::Display) prints them and [`CostLine::find`] reads them.
+const STEPS: &str = " steps within their charge and linear bound, closest ";
+const OF: &str = " of ";
+const CHARGED: &str = " bytes charged and ";
+const ALLOWED: &str = " bytes allowed";
+
+/// The decimal number at the start of `text`, written as `Display` writes
+/// a `usize` (no sign, no leading zero), and what follows it.
+fn number(text: &str) -> Option<(usize, &str)> {
+    let end = text
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(text.len());
+    let (digits, rest) = text.split_at(end);
+    if digits.len() > 1 && digits.starts_with('0') {
+        return None;
+    }
+    Some((digits.parse().ok()?, rest))
+}
 
 impl CostLine {
     /// What every cost line starts with.
@@ -49,33 +94,26 @@ impl CostLine {
         Some(Self::parse(text).ok_or(Malformed(text)))
     }
 
-    /// `text` as a cost line: the session, then the five numbers in the
-    /// order [`Display`](fmt::Display) prints them, and nothing it would
-    /// not print.
+    /// `text` as a cost line: the session, the steps, and how close each
+    /// bound came, with the words [`Display`](fmt::Display) puts between
+    /// them and nothing after.
     fn parse(text: &str) -> Option<Self> {
-        let (session, counts) = text.strip_prefix(Self::PREFIX)?.rsplit_once(": ")?;
-        let numbers: Vec<usize> = counts
-            .split(|c: char| !c.is_ascii_digit())
-            .filter(|run| !run.is_empty())
-            .map(str::parse)
-            .collect::<Result<_, _>>()
-            .ok()?;
-        let [steps, used, charged, asked, allowed] = numbers[..] else {
-            return None;
-        };
-        let line = Self {
+        let (session, rest) = text.strip_prefix(Self::PREFIX)?.rsplit_once(": ")?;
+        let (steps, rest) = number(rest)?;
+        let (charge, rest) = Closest::read(rest.strip_prefix(STEPS)?)?;
+        let (linear, rest) = Closest::read(rest.strip_prefix(CHARGED)?)?;
+        (rest == ALLOWED).then(|| Self {
             session: session.into(),
             steps,
-            charge: Closest {
-                used,
-                allowed: charged,
-            },
-            linear: Closest {
-                used: asked,
-                allowed,
-            },
-        };
-        (std::format!("{line}") == text).then_some(line)
+            charge,
+            linear,
+        })
+    }
+}
+
+impl fmt::Display for Closest {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}{OF}{}", self.used, self.allowed)
     }
 }
 
@@ -83,15 +121,12 @@ impl fmt::Display for CostLine {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "{}{}: {} steps within their charge and linear bound, closest {} of {} bytes \
-             charged and {} of {} bytes allowed",
+            "{}{}: {}{STEPS}{}{CHARGED}{}{ALLOWED}",
             Self::PREFIX,
             self.session,
             self.steps,
-            self.charge.used,
-            self.charge.allowed,
-            self.linear.used,
-            self.linear.allowed,
+            self.charge,
+            self.linear,
         )
     }
 }

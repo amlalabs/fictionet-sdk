@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::Result;
-use crate::lean_vectors::{Report, logged, scoped};
+use crate::report::{Report, logged, scoped};
 use crate::resources;
 
 const SYNC: &[&str] = &[

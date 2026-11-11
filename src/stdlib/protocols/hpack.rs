@@ -23,7 +23,7 @@
 //! ```
 
 use fictionet::Budget;
-use fictionet::stdlib::codec::{Trailing, Truncated};
+use fictionet::stdlib::codec::{Pieces, Trailing, Truncated};
 
 use fictionet::stdlib::{
     codec::Wire,
@@ -164,199 +164,53 @@ pub const STATIC_TABLE: [(&str, &str); 61] = [
     ("www-authenticate", ""),
 ];
 
-/// An encoded block, read in order as if its pieces were joined: one
-/// slice for a block that came whole, or the fragments it was kept in when
-/// it came split, read where they lie. Reading moves past what is read.
-#[derive(Clone, Copy, Debug)]
-pub struct Block<'a> {
-    /// The unread part of the piece being read.
-    first: &'a [u8],
-    /// The pieces after it.
-    rest: &'a [Vec<u8>],
-}
-impl<'a> Block<'a> {
-    /// A block in `pieces`, in order.
-    pub fn pieces(pieces: &'a [Vec<u8>]) -> Self {
-        match pieces.split_first() {
-            Some((first, rest)) => Self { first, rest },
-            None => Self::from(&[][..]),
-        }
-    }
-
-    /// The unread bytes.
-    pub fn len(&self) -> usize {
-        self.rest.iter().fold(self.first.len(), |len, piece| {
-            len.saturating_add(piece.len())
-        })
-    }
-
-    /// Whether every byte was read.
-    pub fn is_empty(&self) -> bool {
-        self.first.is_empty() && self.rest.iter().all(Vec::is_empty)
-    }
-
-    /// Moves to the next piece that has bytes, if the one being read has
-    /// none left.
-    fn settle(&mut self) {
-        while self.first.is_empty() {
-            let Some((next, rest)) = self.rest.split_first() else {
-                return;
-            };
-            self.first = next;
-            self.rest = rest;
-        }
-    }
-
-    fn peek_u8(&mut self) -> Option<u8> {
-        self.settle();
-        self.first.first().copied()
-    }
-
-    fn u8(&mut self) -> Result<u8, Error> {
-        let byte = self.peek_u8().ok_or(Error::Truncated)?;
-        self.first = &self.first[1..];
-        Ok(byte)
-    }
-
-    /// The next `len` bytes, wherever they lie, and moves past them.
-    fn take(&mut self, len: usize) -> Result<Span<'a>, Error> {
-        self.settle();
-        let span = Span {
-            first: self.first,
-            rest: self.rest,
-            len,
-        };
-        let mut left = len;
-        while left > self.first.len() {
-            left -= self.first.len();
-            let (next, rest) = self.rest.split_first().ok_or(Error::Truncated)?;
-            self.first = next;
-            self.rest = rest;
-        }
-        self.first = &self.first[left..];
-        Ok(span)
-    }
-
-    /// An RFC 7541 section 5.1 integer whose first byte has `prefix` bits
-    /// of it, read across pieces: at most [`prefix_int::MAX_BYTES`] bytes,
-    /// copied out to be read.
-    fn integer(&mut self, prefix: u8) -> Result<u64, Error> {
-        let mut head = [0; prefix_int::MAX_BYTES];
-        let mut ahead = *self;
-        let mut n = 0;
-        while n < head.len()
-            && let Some(byte) = ahead.peek_u8()
-        {
-            head[n] = byte;
-            ahead.first = &ahead.first[1..];
-            n += 1;
-        }
-        let (value, used) = prefix_int::read(&head[..n], prefix).map_err(|error| match error {
-            prefix_int::Error::Truncated => Error::Truncated,
-            _ => Error::IntegerOverflow,
-        })?;
-        self.take(used)?;
-        Ok(value)
-    }
-
-    /// A string literal of at most `limit` encoded octets.
-    fn text(&mut self, limit: usize) -> Result<Text<'a>, Error> {
-        let coded = self.peek_u8().ok_or(Error::Truncated)? & 0x80 != 0;
-        let len = usize::try_from(self.integer(7)?).map_err(|_| Error::StringTooLong)?;
-        if len > limit {
-            return Err(Error::StringTooLong);
-        }
-        let octets = self.take(len)?;
-        Ok(if coded {
-            Text::Huffman(octets)
-        } else {
-            Text::Raw(octets)
-        })
-    }
-
-    /// Refuses bytes left after a value that must end its input.
-    fn finish(&mut self) -> Result<(), Error> {
-        if self.is_empty() {
-            Ok(())
-        } else {
-            Err(Error::Trailing)
-        }
-    }
-}
-impl<'a> From<&'a [u8]> for Block<'a> {
-    fn from(bytes: &'a [u8]) -> Self {
-        Self {
-            first: bytes,
-            rest: &[],
-        }
-    }
-}
-impl<'a> From<&'a Vec<u8>> for Block<'a> {
-    fn from(bytes: &'a Vec<u8>) -> Self {
-        Self::from(&bytes[..])
-    }
-}
-impl<'a, const N: usize> From<&'a [u8; N]> for Block<'a> {
-    fn from(bytes: &'a [u8; N]) -> Self {
-        Self::from(&bytes[..])
-    }
+/// The next octet of a block, which is read past.
+fn octet(block: &mut Pieces<'_>) -> Result<u8, Error> {
+    let octet = block.peek().ok_or(Error::Truncated)?;
+    block.split_to(1);
+    Ok(octet)
 }
 
-/// Octets of a block, borrowed where they lie, which may cross from one
-/// of its pieces into the next.
-#[derive(Clone, Copy)]
-pub struct Span<'a> {
-    first: &'a [u8],
-    rest: &'a [Vec<u8>],
-    len: usize,
-}
-impl<'a> Span<'a> {
-    /// How many octets.
-    pub fn len(&self) -> usize {
-        self.len
+/// An RFC 7541 section 5.1 integer whose first octet has `prefix` bits of
+/// it, read across the block's pieces: at most [`prefix_int::MAX_BYTES`]
+/// octets, copied out to be read.
+fn integer(block: &mut Pieces<'_>, prefix: u8) -> Result<u64, Error> {
+    let mut head = [0; prefix_int::MAX_BYTES];
+    let mut n = 0;
+    for (slot, octet) in head.iter_mut().zip(block.bytes()) {
+        *slot = *octet;
+        n += 1;
     }
+    let (value, used) = prefix_int::read(&head[..n], prefix).map_err(|error| match error {
+        prefix_int::Error::Truncated => Error::Truncated,
+        _ => Error::IntegerOverflow,
+    })?;
+    block.split_to(used).ok_or(Error::Truncated)?;
+    Ok(value)
+}
 
-    /// Whether there are none.
-    pub fn is_empty(&self) -> bool {
-        self.len == 0
+/// A string literal of at most `limit` encoded octets, borrowed where its
+/// octets lie in the block.
+fn text<'a>(block: &mut Pieces<'a>, limit: usize) -> Result<Text<'a>, Error> {
+    let coded = block.peek().ok_or(Error::Truncated)? & 0x80 != 0;
+    let len = usize::try_from(integer(block, 7)?).map_err(|_| Error::StringTooLong)?;
+    if len > limit {
+        return Err(Error::StringTooLong);
     }
+    let octets = block.split_to(len).ok_or(Error::Truncated)?;
+    Ok(if coded {
+        Text::Huffman(octets)
+    } else {
+        Text::Raw(octets)
+    })
+}
 
-    /// The octets in the pieces they lie in, in order.
-    pub fn slices(&self) -> impl Iterator<Item = &'a [u8]> + use<'a> {
-        let mut left = self.len;
-        std::iter::once(self.first)
-            .chain(self.rest.iter().map(Vec::as_slice))
-            .map_while(move |piece| {
-                let here = &piece[..piece.len().min(left)];
-                left -= here.len();
-                (!here.is_empty() || left > 0).then_some(here)
-            })
-            .filter(|here| !here.is_empty())
-    }
-
-    /// The octets, one at a time.
-    pub fn bytes(&self) -> impl Iterator<Item = &'a u8> + use<'a> {
-        self.slices().flatten()
-    }
-}
-impl<'a> From<&'a [u8]> for Span<'a> {
-    fn from(bytes: &'a [u8]) -> Self {
-        Self {
-            first: bytes,
-            rest: &[],
-            len: bytes.len(),
-        }
-    }
-}
-impl PartialEq for Span<'_> {
-    fn eq(&self, other: &Self) -> bool {
-        self.len == other.len && self.bytes().eq(other.bytes())
-    }
-}
-impl Eq for Span<'_> {}
-impl core::fmt::Debug for Span<'_> {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_list().entries(self.bytes()).finish()
+/// Refuses octets left after a value that must end its block.
+fn finish(block: &Pieces<'_>) -> Result<(), Error> {
+    if block.is_empty() {
+        Ok(())
+    } else {
+        Err(Error::Trailing)
     }
 }
 
@@ -366,9 +220,9 @@ impl core::fmt::Debug for Span<'_> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Text<'a> {
     /// The octets themselves.
-    Raw(Span<'a>),
+    Raw(Pieces<'a>),
     /// The Huffman code of the octets.
-    Huffman(Span<'a>),
+    Huffman(Pieces<'a>),
 }
 impl Text<'_> {
     /// How many octets the string decodes to, checking its code, with at
@@ -442,9 +296,9 @@ impl Wire for StringLiteral {
 
     /// Reads one string. Refuses truncation, trailing bytes, overflow, bad Huffman, and limits.
     fn parse(bytes: &[u8]) -> Result<Self, Error> {
-        let mut c = Block::from(bytes);
-        let value = c.text(MAX_STRING)?.to_vec(MAX_STRING)?;
-        c.finish()?;
+        let mut c = Pieces::from(bytes);
+        let value = text(&mut c, MAX_STRING)?.to_vec(MAX_STRING)?;
+        finish(&c)?;
         Ok(Self(value))
     }
 
@@ -513,14 +367,14 @@ impl Wire for Field {
     /// table references, nonliterals,
     /// truncation, trailing bytes, bad Huffman, integer overflow, and string limits.
     fn parse(bytes: &[u8]) -> Result<Self, Error> {
-        let mut c = Block::from(bytes);
-        let first = c.u8()?;
+        let mut c = Pieces::from(bytes);
+        let first = octet(&mut c)?;
         if !matches!(first, 0 | 0x10) {
             return Err(Error::ContextRequired);
         }
-        let name = c.text(MAX_STRING)?.to_vec(MAX_STRING)?;
-        let value = c.text(MAX_STRING)?.to_vec(MAX_STRING)?;
-        c.finish()?;
+        let name = text(&mut c, MAX_STRING)?.to_vec(MAX_STRING)?;
+        let value = text(&mut c, MAX_STRING)?.to_vec(MAX_STRING)?;
+        finish(&c)?;
         Ok(Self {
             name,
             value,
@@ -592,7 +446,7 @@ pub enum Representation<'a> {
 /// the consumer.
 #[derive(Debug)]
 pub struct Representations<'a> {
-    reader: Block<'a>,
+    reader: Pieces<'a>,
     string_limit: usize,
     fields_started: bool,
     failed: bool,
@@ -601,7 +455,7 @@ impl<'a> Representations<'a> {
     /// Bounds the encoded block by [`MAX_BLOCK`] and each encoded
     /// string by `string_limit`; a reader bounds decoded strings as it
     /// decodes them ([`Text`]). Updates must precede every field.
-    pub fn new(block: impl Into<Block<'a>>, string_limit: usize) -> Result<Self, Error> {
+    pub fn new(block: impl Into<Pieces<'a>>, string_limit: usize) -> Result<Self, Error> {
         let block = block.into();
         if block.len() > MAX_BLOCK {
             return Err(Error::BlockTooLong);
@@ -615,17 +469,18 @@ impl<'a> Representations<'a> {
     }
 
     fn read(&mut self) -> Result<Representation<'a>, Error> {
-        let first = self.reader.peek_u8().ok_or(Error::Truncated)?;
+        let first = self.reader.peek().ok_or(Error::Truncated)?;
         if first & 0xe0 == 0x20 {
             if self.fields_started {
                 return Err(Error::SizeUpdateOrder);
             }
-            let size = usize::try_from(self.reader.integer(5)?).map_err(|_| Error::TableSize)?;
+            let size =
+                usize::try_from(integer(&mut self.reader, 5)?).map_err(|_| Error::TableSize)?;
             return Ok(Representation::SizeUpdate(size));
         }
         self.fields_started = true;
         if first & 0x80 != 0 {
-            let index = self.reader.integer(7)?;
+            let index = integer(&mut self.reader, 7)?;
             if index == 0 {
                 return Err(Error::Index);
             }
@@ -638,17 +493,18 @@ impl<'a> Representations<'a> {
         } else {
             Indexing::Without
         };
-        let index = self.reader.integer(if indexing == Indexing::Incremental {
+        let prefix = if indexing == Indexing::Incremental {
             6
         } else {
             4
-        })?;
+        };
+        let index = integer(&mut self.reader, prefix)?;
         let name = if index == 0 {
-            Name::Literal(self.reader.text(self.string_limit)?)
+            Name::Literal(text(&mut self.reader, self.string_limit)?)
         } else {
             Name::Index(index)
         };
-        let value = self.reader.text(self.string_limit)?;
+        let value = text(&mut self.reader, self.string_limit)?;
         Ok(Representation::Literal {
             name,
             value,
@@ -958,7 +814,7 @@ impl Table {
     }
 
     /// Reads one complete block into `out`, where it lies: one slice, or
-    /// the pieces it was kept in when it came split ([`Block`]), never
+    /// the pieces it was kept in when it came split ([`Pieces`]), never
     /// joined. It keeps at most `limit.min(MAX_DECODED)` name and value
     /// octets and [`MAX_HEADERS`] headers; `out`'s room is charged to
     /// `budget` as it grows. Each kept
@@ -973,7 +829,7 @@ impl Table {
     /// compression error.
     pub fn decode_block<'a>(
         &mut self,
-        block: impl Into<Block<'a>>,
+        block: impl Into<Pieces<'a>>,
         out: &mut Fields,
         budget: &Budget,
         limit: usize,
@@ -987,7 +843,7 @@ impl Table {
 
     fn read_block(
         &mut self,
-        block: Block<'_>,
+        block: Pieces<'_>,
         out: &mut Fields,
         budget: &Budget,
         limit: usize,
@@ -1797,12 +1653,7 @@ mod tests {
             let (mut from_whole, mut from_pieces) = (Fields::new(), Fields::new());
             let budget = Budget::unlimited();
             let a = whole.decode_block(&block, &mut from_whole, &budget, MAX_DECODED);
-            let b = cut.decode_block(
-                Block::pieces(&pieces),
-                &mut from_pieces,
-                &budget,
-                MAX_DECODED,
-            );
+            let b = cut.decode_block(Pieces::new(&pieces), &mut from_pieces, &budget, MAX_DECODED);
             assert_eq!(a, b, "round {round}: {pieces:?}");
             assert_eq!(from_whole, from_pieces, "round {round}");
             assert_eq!(whole.table_size(), cut.table_size(), "round {round}");

@@ -44,10 +44,10 @@ impl Body {
         Self::Full(Chunk::default())
     }
     /// A body received in `segments`, held in full. A body in one segment,
-    /// as every body whose length was known is, is that segment, copied
-    /// nowhere. One in several is copied once into an allocation of
-    /// exactly its length, charged to `budget` before it is made, each
-    /// segment given back as it is copied: a handler reads a body in full
+    /// as a body whose length was known within its window is, is that
+    /// segment, copied nowhere. One in several is copied once into an
+    /// allocation of exactly its length, charged to `budget` before it is
+    /// made, each segment given back as it is copied: a handler reads a body in full
     /// as one chunk ([`bytes`](Self::bytes)). `None`, with the segments
     /// dropped, if the budget has no room for that allocation.
     pub fn from_segments(segments: ChargedSegments, budget: &Budget) -> Option<Self> {

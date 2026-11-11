@@ -12,35 +12,13 @@
 //! The decisions are plain functions of this state so they can be proved
 //! apart from packet processing.
 
-use fictionet_buf::{Budget, Charge};
-
 use crate::{
-    crypto::{Keys, UnsupportedVersion},
+    crypto::Keys,
     packet::{LongHeaderType, LongType},
     transport_parameters::TransportParameters,
     version::{compatible, negotiation_was_genuine, VersionInformation, VersionList},
-    Side, TransportError,
+    TransportError,
 };
-
-/// Long header packet kinds whose version matters
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum LongKind {
-    Initial,
-    ZeroRtt,
-    Handshake,
-    Retry,
-}
-
-impl LongKind {
-    pub(super) fn of(ty: LongHeaderType) -> Self {
-        match ty {
-            LongHeaderType::Initial => Self::Initial,
-            LongHeaderType::Retry => Self::Retry,
-            LongHeaderType::Standard(LongType::ZeroRtt) => Self::ZeroRtt,
-            LongHeaderType::Standard(LongType::Handshake) => Self::Handshake,
-        }
-    }
-}
 
 /// How to treat a received long header packet of some version
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -67,93 +45,58 @@ pub(super) enum Reaction {
     Fail,
 }
 
-/// A charge for one derivation of Initial keys: the most it holds at once
-/// ([`crate::crypto::Session::initial_keys_charge`]). `None` inside on a
-/// connection without a budget.
-pub(crate) struct KeyCharge {
-    _charge: Option<Charge>,
-}
-
-impl KeyCharge {
-    /// Charges `bytes` to `budget`; `None` when the budget refuses
-    pub(crate) fn take(budget: Option<&Budget>, bytes: usize) -> Option<Self> {
-        match budget {
-            Some(budget) => Some(Self {
-                _charge: Some(budget.charge(bytes)?),
-            }),
-            None => Some(Self { _charge: None }),
-        }
-    }
-}
-
 /// Initial keys of the version other than the connection's current one
 pub(crate) struct OtherInitial {
     pub(super) version: u32,
     pub(super) keys: Keys,
-    /// Pays for the keys' storage while they are retained. Fields drop in
-    /// order, so the keys are freed before the charge is released.
-    pub(super) charge: KeyCharge,
 }
 
-impl OtherInitial {
-    /// Charges `budget` the `bytes` a derivation holds at most, then derives
-    /// the keys of `version`. `None` when the budget refuses, before
-    /// anything is derived, or when the version has no keys.
-    pub(crate) fn derive(
-        version: u32,
-        budget: Option<&Budget>,
-        bytes: usize,
-        derive: impl FnOnce() -> Result<Keys, UnsupportedVersion>,
-    ) -> Option<Self> {
-        let charge = KeyCharge::take(budget, bytes)?;
-        let keys = derive().ok()?;
-        Some(Self {
-            version,
-            keys,
-            charge,
-        })
-    }
-
-    /// Puts the keys in `slot` in place of the keys there, which are freed
-    /// before the charge is released, and returns their version
-    pub(crate) fn install(self, slot: &mut Option<Keys>) -> u32 {
-        let Self {
-            version,
-            keys,
-            charge,
-        } = self;
-        *slot = Some(keys);
-        drop(charge);
-        version
-    }
+/// Version negotiation state of a connection, by its role. A client's,
+/// with its transport parameters, is boxed so a server's stays small.
+pub(crate) enum Negotiation {
+    Client(Box<ClientNegotiation>),
+    Server(ServerNegotiation),
 }
 
-pub(crate) struct Negotiation {
-    /// The version of the client's first flight on this connection
+/// A client's version negotiation
+pub(crate) struct ClientNegotiation {
+    /// The version of this first flight
     pub(super) original: u32,
-    /// Client: every version it accepts, most preferred first
+    /// Every version it accepts, most preferred first
     pub(super) preference: VersionList,
-    /// Client: the Available Versions it sent, which it may be switched to
+    /// The Available Versions it sent, which the server may switch it to
     pub(super) offered: VersionList,
-    /// Client: whether the negotiated version is known
-    pub(super) settled: bool,
-    /// Client: whether this first flight answers a Version Negotiation packet
+    /// Whether this first flight answers a Version Negotiation packet
     pub(super) reacted: bool,
-    /// Server: the original version's Initial receive keys, kept until a
-    /// Handshake packet arrives in the negotiated version. Client: the keys
-    /// of an offered version a server Initial may use.
-    pub(super) other: Option<OtherInitial>,
-    /// Client: its transport parameters, carrying this first flight's
-    /// Version Information, sent again after Version Negotiation. Server:
-    /// its transport parameters until it has chosen the version, which its
-    /// Version Information then names.
-    params: Option<TransportParameters>,
+    /// Its transport parameters, carrying this first flight's Version
+    /// Information
+    params: TransportParameters,
+    pub(super) progress: Progress,
 }
 
-impl Negotiation {
+/// Whether a client knows the negotiated version
+pub(crate) enum Progress {
+    /// Not yet; it may hold the Initial keys of an offered version that a
+    /// server Initial is being tried with
+    Unsettled { tried: Option<OtherInitial> },
+    /// It does: the server's first long header in another offered version,
+    /// or its CRYPTO data in the original one, said which
+    Settled,
+}
+
+/// A server's version negotiation
+pub(crate) struct ServerNegotiation {
+    /// The version of the client's first flight
+    pub(super) original: u32,
+    /// The original version's Initial receive keys, once the session chose
+    /// another, kept until a Handshake packet arrives in that one
+    pub(super) retained: Option<OtherInitial>,
+}
+
+impl ClientNegotiation {
     /// A client sending its first flight in `original` with `params`, to
     /// which this adds the matching Version Information
-    pub(crate) fn client(
+    pub(crate) fn new(
         original: u32,
         preference: VersionList,
         reacted: bool,
@@ -169,100 +112,30 @@ impl Negotiation {
             original,
             preference,
             offered,
-            settled: false,
             reacted,
-            other: None,
-            params: Some(params),
+            params,
+            progress: Progress::Unsettled { tried: None },
         }
     }
 
-    /// A client's transport parameters for its first flight
-    pub(crate) fn client_params(&self) -> &TransportParameters {
-        self.params
-            .as_ref()
-            .expect("only clients send their first flight")
+    /// The first flight's transport parameters
+    pub(crate) fn params(&self) -> &TransportParameters {
+        &self.params
     }
 
-    /// A server answering a first flight in `original` with `params`. It
-    /// chooses the version once the client's offer has arrived (RFC 9368
-    /// section 2.3), before its TLS session reads the ClientHello.
-    pub(crate) fn server(original: u32, params: TransportParameters) -> Self {
-        Self {
-            original,
-            preference: VersionList::EMPTY,
-            offered: VersionList::EMPTY,
-            settled: true,
-            reacted: false,
-            other: None,
-            params: Some(params),
-        }
+    /// A new first flight in `version`, answering Version Negotiation
+    pub(super) fn restart(&self, version: u32) -> Self {
+        Self::new(version, self.preference, true, self.params)
     }
 
-    /// Server: whether it still waits for the client's offer
-    pub(super) fn choosing(&self, side: Side) -> bool {
-        side.is_server() && self.params.is_some()
+    fn settled(&self) -> bool {
+        matches!(self.progress, Progress::Settled)
     }
 
-    /// Server: stop waiting, taking the transport parameters to send
-    pub(super) fn chose(&mut self) -> TransportParameters {
-        self.params
-            .take()
-            .expect("a server chooses its version once")
-    }
-
-    /// The versions packet headers may carry right now
-    pub(super) fn decodable(&self, side: Side, current: u32) -> VersionList {
-        let mut versions = VersionList::EMPTY;
-        versions.push(current);
-        match side {
-            Side::Server => {
-                versions.push(self.original);
-            }
-            Side::Client if !self.settled => {
-                for &version in self.offered.as_slice() {
-                    versions.push(version);
-                }
-            }
-            Side::Client => {}
-        }
-        versions
-    }
-
-    /// How to treat a long header packet of `kind` in `version` while the
-    /// connection runs `current` (RFC 9369 section 4.1)
-    pub(super) fn admit(
-        &self,
-        side: Side,
-        current: u32,
-        kind: LongKind,
-        version: u32,
-    ) -> Admission {
-        let other = self.other.as_ref().map(|other| other.version);
-        match (side, kind) {
-            (_, LongKind::Handshake) if version == current => Admission::Current,
-            (_, LongKind::Handshake) => Admission::Drop,
-            // 0-RTT is only ever sent in the original version.
-            (Side::Server, LongKind::ZeroRtt) if version == self.original => Admission::Current,
-            (_, LongKind::ZeroRtt) => Admission::Drop,
-            (_, LongKind::Initial) if version == current => Admission::Current,
-            (Side::Server, LongKind::Initial) if other == Some(version) => Admission::Other,
-            (Side::Server, LongKind::Initial) => Admission::Drop,
-            (Side::Client, LongKind::Initial)
-                if !self.settled
-                    && self.offered.contains(version)
-                    && compatible(self.original, version) =>
-            {
-                Admission::Try
-            }
-            (Side::Client, LongKind::Initial) => Admission::Drop,
-            // A Retry uses the original version, before anything settled.
-            (Side::Client, LongKind::Retry) if version == self.original && !self.settled => {
-                Admission::Current
-            }
-            (Side::Client, LongKind::Retry) => Admission::Drop,
-            // Clients never send Retry; processing reports the violation.
-            (Side::Server, LongKind::Retry) => Admission::Current,
-        }
+    /// Whether a server Initial in `version` may be tried with that
+    /// version's keys
+    fn may_try(&self, version: u32) -> bool {
+        !self.settled() && self.offered.contains(version) && compatible(self.original, version)
     }
 
     /// A client's answer to a Version Negotiation packet listing versions
@@ -316,9 +189,162 @@ impl Negotiation {
     }
 }
 
+impl Negotiation {
+    /// A server answering a first flight in `original`. Its TLS session
+    /// chooses the version as it reads the ClientHello (RFC 9368 section
+    /// 2.3).
+    pub(crate) fn server(original: u32) -> Self {
+        Self::Server(ServerNegotiation {
+            original,
+            retained: None,
+        })
+    }
+
+    /// The versions packet headers may carry right now
+    pub(super) fn decodable(&self, current: u32) -> VersionList {
+        let mut versions = VersionList::EMPTY;
+        versions.push(current);
+        match self {
+            Self::Server(server) => {
+                versions.push(server.original);
+            }
+            Self::Client(client) if !client.settled() => {
+                for &version in client.offered.as_slice() {
+                    versions.push(version);
+                }
+            }
+            Self::Client(_) => {}
+        }
+        versions
+    }
+
+    /// How to treat a long header packet of type `ty` in `version` while
+    /// the connection runs `current` (RFC 9369 section 4.1)
+    pub(super) fn admit(&self, current: u32, ty: LongHeaderType, version: u32) -> Admission {
+        use LongHeaderType::{Initial, Retry, Standard};
+        use LongType::{Handshake, ZeroRtt};
+        match (self, ty) {
+            (_, Standard(Handshake)) if version == current => Admission::Current,
+            (_, Standard(Handshake)) => Admission::Drop,
+            // 0-RTT is only ever sent in the original version.
+            (Self::Server(server), Standard(ZeroRtt)) if version == server.original => {
+                Admission::Current
+            }
+            (_, Standard(ZeroRtt)) => Admission::Drop,
+            (_, Initial) if version == current => Admission::Current,
+            (Self::Server(server), Initial)
+                if server.retained.as_ref().map(|other| other.version) == Some(version) =>
+            {
+                Admission::Other
+            }
+            (Self::Server(_), Initial) => Admission::Drop,
+            (Self::Client(client), Initial) if client.may_try(version) => Admission::Try,
+            (Self::Client(_), Initial) => Admission::Drop,
+            // A Retry uses the original version, before anything settled.
+            (Self::Client(client), Retry) if version == client.original && !client.settled() => {
+                Admission::Current
+            }
+            (Self::Client(_), Retry) => Admission::Drop,
+            // Clients never send Retry; processing reports the violation.
+            (Self::Server(_), Retry) => Admission::Current,
+        }
+    }
+
+    /// The other version's Initial keys, held while it is being negotiated
+    fn other(&self) -> Option<&OtherInitial> {
+        match self {
+            Self::Server(server) => server.retained.as_ref(),
+            Self::Client(client) => match &client.progress {
+                Progress::Unsettled { tried } => tried.as_ref(),
+                Progress::Settled => None,
+            },
+        }
+    }
+
+    /// The keys a packet admitted as `admission` is read with, when they are
+    /// not the connection's own
+    pub(super) fn keys_for(&self, admission: Admission) -> Option<&Keys> {
+        match admission {
+            Admission::Other | Admission::Try => self.other().map(|other| &other.keys),
+            Admission::Current | Admission::Drop => None,
+        }
+    }
+
+    /// Whether the other version's keys held now are `version`'s
+    pub(super) fn holds(&self, version: u32) -> bool {
+        self.other().is_some_and(|other| other.version == version)
+    }
+
+    /// Free the other version's keys
+    pub(super) fn drop_other(&mut self) {
+        match self {
+            Self::Server(server) => server.retained = None,
+            Self::Client(client) => {
+                if let Progress::Unsettled { tried } = &mut client.progress {
+                    *tried = None;
+                }
+            }
+        }
+    }
+
+    /// Client: hold `keys` to try a server Initial with
+    pub(super) fn try_keys(&mut self, keys: OtherInitial) {
+        if let Self::Client(client) = self {
+            if let Progress::Unsettled { tried } = &mut client.progress {
+                *tried = Some(keys);
+            }
+        }
+    }
+
+    /// Server: keep the original version's keys once its session chose
+    /// another
+    pub(super) fn retain(&mut self, keys: OtherInitial) {
+        if let Self::Server(server) = self {
+            server.retained = Some(keys);
+        }
+    }
+
+    /// Client: a server Initial authenticated under the tried keys, which
+    /// settle the version and are returned
+    pub(super) fn adopt(&mut self) -> Option<OtherInitial> {
+        let Self::Client(client) = self else {
+            return None;
+        };
+        match std::mem::replace(&mut client.progress, Progress::Settled) {
+            Progress::Unsettled { tried } => tried,
+            Progress::Settled => None,
+        }
+    }
+
+    /// Client: CRYPTO data arrived in the current version, which settles it
+    /// (RFC 9369 section 4.1); tried keys go
+    pub(super) fn settle(&mut self) {
+        if let Self::Client(client) = self {
+            client.progress = Progress::Settled;
+        }
+    }
+
+    /// The version of the client's first flight, which 0-RTT packets use
+    pub(super) fn original(&self) -> u32 {
+        match self {
+            Self::Client(client) => client.original,
+            Self::Server(server) => server.original,
+        }
+    }
+
+    /// The client's state; `None` on a server
+    pub(super) fn client(&self) -> Option<&ClientNegotiation> {
+        match self {
+            Self::Client(client) => Some(client),
+            Self::Server(_) => None,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::packet::{LongHeaderType::*, LongType::*};
     use crate::version::{QUIC_V1, QUIC_V2};
 
     const DRAFT: u32 = 0xff00_001d;
@@ -327,101 +353,90 @@ mod tests {
         VersionList::new(&[QUIC_V2, QUIC_V1]).unwrap()
     }
 
+    fn client(original: u32, preference: VersionList, reacted: bool) -> ClientNegotiation {
+        ClientNegotiation::new(
+            original,
+            preference,
+            reacted,
+            TransportParameters::default(),
+        )
+    }
+
     #[test]
     fn a_client_offers_only_versions_its_first_flight_converts_to() {
         let preference = VersionList::new(&[QUIC_V2, DRAFT, QUIC_V1]).unwrap();
-        let client =
-            Negotiation::client(QUIC_V1, preference, false, TransportParameters::default());
+        let offered = |c: ClientNegotiation| c.params().version_information.unwrap().available;
         assert_eq!(
-            client
-                .client_params()
-                .version_information
-                .unwrap()
-                .available
-                .as_slice(),
+            offered(client(QUIC_V1, preference, false)).as_slice(),
             &[QUIC_V2, QUIC_V1]
         );
-        let draft = Negotiation::client(DRAFT, preference, false, TransportParameters::default());
         assert_eq!(
-            draft
-                .client_params()
-                .version_information
-                .unwrap()
-                .available
-                .as_slice(),
+            offered(client(DRAFT, preference, false)).as_slice(),
             &[DRAFT]
         );
     }
 
     #[test]
     fn a_client_tries_offered_initials_until_it_settles() {
-        let mut client =
-            Negotiation::client(QUIC_V1, both(), false, TransportParameters::default());
-        let admit = |n: &Negotiation, kind, version| n.admit(Side::Client, QUIC_V1, kind, version);
+        let mut negotiation = Negotiation::Client(Box::new(client(QUIC_V1, both(), false)));
+        let admit = |n: &Negotiation, ty, version| n.admit(QUIC_V1, ty, version);
+        assert_eq!(admit(&negotiation, Initial, QUIC_V1), Admission::Current);
+        assert_eq!(admit(&negotiation, Initial, QUIC_V2), Admission::Try);
+        assert_eq!(admit(&negotiation, Initial, DRAFT), Admission::Drop);
         assert_eq!(
-            admit(&client, LongKind::Initial, QUIC_V1),
-            Admission::Current
-        );
-        assert_eq!(admit(&client, LongKind::Initial, QUIC_V2), Admission::Try);
-        assert_eq!(admit(&client, LongKind::Initial, DRAFT), Admission::Drop);
-        assert_eq!(
-            admit(&client, LongKind::Handshake, QUIC_V2),
+            admit(&negotiation, Standard(Handshake), QUIC_V2),
             Admission::Drop
         );
-        assert_eq!(admit(&client, LongKind::Retry, QUIC_V1), Admission::Current);
-        assert_eq!(admit(&client, LongKind::Retry, QUIC_V2), Admission::Drop);
-        client.settled = true;
-        assert_eq!(admit(&client, LongKind::Initial, QUIC_V2), Admission::Drop);
-        assert_eq!(admit(&client, LongKind::Retry, QUIC_V1), Admission::Drop);
-        assert_eq!(
-            client.decodable(Side::Client, QUIC_V1).as_slice(),
-            &[QUIC_V1]
-        );
+        assert_eq!(admit(&negotiation, Retry, QUIC_V1), Admission::Current);
+        assert_eq!(admit(&negotiation, Retry, QUIC_V2), Admission::Drop);
+        negotiation.settle();
+        assert_eq!(admit(&negotiation, Initial, QUIC_V2), Admission::Drop);
+        assert_eq!(admit(&negotiation, Retry, QUIC_V1), Admission::Drop);
+        assert_eq!(negotiation.decodable(QUIC_V1).as_slice(), &[QUIC_V1]);
     }
 
     #[test]
     fn a_client_offering_only_its_version_never_switches() {
-        let client = Negotiation::client(
+        let negotiation = Negotiation::Client(Box::new(client(
             QUIC_V1,
             VersionList::new(&[QUIC_V1]).unwrap(),
             false,
-            TransportParameters::default(),
-        );
+        )));
         assert_eq!(
-            client.admit(Side::Client, QUIC_V1, LongKind::Initial, QUIC_V2),
+            negotiation.admit(QUIC_V1, Initial, QUIC_V2),
             Admission::Drop
         );
     }
 
     #[test]
     fn a_server_keeps_original_initials_and_zero_rtt_and_negotiated_handshakes() {
-        let server = Negotiation::server(QUIC_V1, TransportParameters::default());
-        let admit = |kind, version| server.admit(Side::Server, QUIC_V2, kind, version);
-        assert_eq!(admit(LongKind::Initial, QUIC_V2), Admission::Current);
+        let server = Negotiation::server(QUIC_V1);
+        let admit = |ty, version| server.admit(QUIC_V2, ty, version);
+        assert_eq!(admit(Initial, QUIC_V2), Admission::Current);
         // Without retained keys an original Initial cannot be read.
-        assert_eq!(admit(LongKind::Initial, QUIC_V1), Admission::Drop);
-        assert_eq!(admit(LongKind::ZeroRtt, QUIC_V1), Admission::Current);
-        assert_eq!(admit(LongKind::ZeroRtt, QUIC_V2), Admission::Drop);
-        assert_eq!(admit(LongKind::Handshake, QUIC_V2), Admission::Current);
-        assert_eq!(admit(LongKind::Handshake, QUIC_V1), Admission::Drop);
+        assert_eq!(admit(Initial, QUIC_V1), Admission::Drop);
+        assert_eq!(admit(Standard(ZeroRtt), QUIC_V1), Admission::Current);
+        assert_eq!(admit(Standard(ZeroRtt), QUIC_V2), Admission::Drop);
+        assert_eq!(admit(Standard(Handshake), QUIC_V2), Admission::Current);
+        assert_eq!(admit(Standard(Handshake), QUIC_V1), Admission::Drop);
     }
 
     #[test]
     fn version_negotiation_restarts_once_in_the_preferred_listed_version() {
-        let client = Negotiation::client(QUIC_V1, both(), false, TransportParameters::default());
+        let first = client(QUIC_V1, both(), false);
         let supported = [QUIC_V1, QUIC_V2];
         let lists = |versions: &'static [u32]| move |v: u32| versions.contains(&v);
         assert_eq!(
-            client.react(lists(&[QUIC_V2, DRAFT]), &supported),
+            first.react(lists(&[QUIC_V2, DRAFT]), &supported),
             Reaction::Restart(QUIC_V2)
         );
         assert_eq!(
-            client.react(lists(&[QUIC_V1, QUIC_V2]), &supported),
+            first.react(lists(&[QUIC_V1, QUIC_V2]), &supported),
             Reaction::Ignore
         );
-        assert_eq!(client.react(lists(&[DRAFT]), &supported), Reaction::Fail);
-        assert_eq!(client.react(lists(&[QUIC_V2]), &[QUIC_V1]), Reaction::Fail);
-        let again = Negotiation::client(QUIC_V2, both(), true, TransportParameters::default());
+        assert_eq!(first.react(lists(&[DRAFT]), &supported), Reaction::Fail);
+        assert_eq!(first.react(lists(&[QUIC_V2]), &[QUIC_V1]), Reaction::Fail);
+        let again = first.restart(QUIC_V2);
         assert_eq!(again.react(lists(&[QUIC_V1]), &supported), Reaction::Ignore);
     }
 
@@ -437,9 +452,7 @@ mod tests {
             params
         };
         // The client preferred version 2 but a forged packet sent it to 1.
-        let preference = VersionList::new(&[QUIC_V2, QUIC_V1]).unwrap();
-        let reacted =
-            Negotiation::client(QUIC_V1, preference, true, TransportParameters::default());
+        let reacted = client(QUIC_V1, both(), true);
         assert!(reacted
             .check_server(&info(QUIC_V1, &[QUIC_V1, QUIC_V2]), QUIC_V1)
             .is_err());
@@ -449,19 +462,14 @@ mod tests {
         assert!(reacted
             .check_server(&TransportParameters::default(), QUIC_V1)
             .is_err());
-        let plain = Negotiation::client(QUIC_V1, preference, false, TransportParameters::default());
+        let plain = client(QUIC_V1, both(), false);
         assert!(plain
             .check_server(&TransportParameters::default(), QUIC_V1)
             .is_ok());
         assert!(plain
             .check_server(&info(QUIC_V1, &[QUIC_V1, QUIC_V2]), QUIC_V1)
             .is_ok());
-        let only = Negotiation::client(
-            QUIC_V1,
-            VersionList::new(&[QUIC_V1]).unwrap(),
-            false,
-            TransportParameters::default(),
-        );
+        let only = client(QUIC_V1, VersionList::new(&[QUIC_V1]).unwrap(), false);
         assert!(only
             .check_server(&info(QUIC_V2, &[QUIC_V2]), QUIC_V2)
             .is_err());
