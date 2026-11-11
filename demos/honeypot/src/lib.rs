@@ -176,16 +176,16 @@ pub fn network(
                 timestamp,
                 tokens.clone(),
                 port.number,
-                TcpPort::new(services::Http {
+                services::Http {
                     clock,
                     profile: config.http_profile,
-                }),
+                },
             ),
             Service::Http => fictionet_extras::linux::with_ipv4_options(
-                TcpPort::new(services::Http {
+                services::Http {
                     clock,
                     profile: config.http_profile,
-                }),
+                },
                 timestamp,
             ),
             Service::Mcp | Service::A2a | Service::Fleet => {
