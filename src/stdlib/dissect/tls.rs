@@ -61,6 +61,7 @@ pub struct TlsSession {
     /// where the next record starts and which sequence number it has are
     /// unknown, so that direction's records are not read again.
     dirs: [Option<Observed<protocols::TlsRecords>>; 2],
+    ended: [bool; 2],
 }
 impl TlsSession {
     /// Registers `tls` for TCP starting with a TLS handshake record prefix.
@@ -84,6 +85,7 @@ impl TlsSession {
     pub fn new(ports: (u16, u16), registry: Registry, key_log: KeyLog) -> Self {
         Self {
             tls: Tls::new(ports, registry, key_log),
+            ended: [false; 2],
             dirs: std::array::from_fn(|_| {
                 Some(Observed::with_buffer(
                     protocols::TlsRecords::default(),
@@ -93,6 +95,20 @@ impl TlsSession {
         }
     }
 }
+impl Drop for TlsSession {
+    fn drop(&mut self) {
+        self.retire_keys();
+    }
+}
+
+impl TlsSession {
+    fn retire_keys(&mut self) {
+        if let Some(random) = self.tls.client_random.take() {
+            self.tls.key_log.retire(&random);
+        }
+    }
+}
+
 impl Protocol for TlsSession {
     fn data(&mut self, reverse: bool, bytes: &[u8], at: Place, d: &mut Decoded) {
         let i = usize::from(reverse);
@@ -122,6 +138,10 @@ impl Protocol for TlsSession {
     /// records did: after a whole record, with every record opened.
     /// Otherwise bytes it carried are missing, and it ends as truncated.
     fn end(&mut self, reverse: bool, how: Termination, d: &mut Decoded) {
+        self.ended[usize::from(reverse)] = true;
+        if self.ended.iter().all(|ended| *ended) {
+            self.retire_keys();
+        }
         if !how.is_clean() {
             return self.lost(reverse);
         }
@@ -342,11 +362,11 @@ impl Tls {
             return;
         };
         let keys = &mut self.keys;
-        self.key_log.read_new(&mut self.searched, |lines| {
+        self.key_log.read_new(random, &mut self.searched, |lines| {
             let secret = |label: &str| {
                 lines
                     .iter()
-                    .find(|k| k.label == label && &k.client_random == random)
+                    .find(|k| k.label == label)
                     .map(|k| k.secret.as_slice())
             };
             for (dir, [handshake, app]) in [client, 1 - client].into_iter().zip(SECRET_LABELS) {
