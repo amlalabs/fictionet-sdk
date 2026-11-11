@@ -61,7 +61,9 @@ pub fn kani(
     }
     let _slot = crate::kani_slot::take(root, memory)?;
     let (text, ran) = logged(
-        command.env("CARGO_BUILD_JOBS", "8").current_dir(root),
+        command
+            .env("CARGO_BUILD_JOBS", build_jobs())
+            .current_dir(root),
         &out.join(format!("kani-{package}.out")),
     )?;
     // Kani prints each harness's name, then its verdict.
@@ -140,6 +142,11 @@ pub fn tlc(root: &Path, out: &Path, dir: &Path, module: &str, configs: &[&str]) 
     Ok(report)
 }
 
+/// Cargo's build jobs: the caller's `CARGO_BUILD_JOBS`, else 8.
+fn build_jobs() -> std::ffi::OsString {
+    std::env::var_os("CARGO_BUILD_JOBS").unwrap_or_else(|| "8".into())
+}
+
 /// A test target of a package.
 #[derive(Clone, Copy)]
 pub enum Target<'a> {
@@ -180,7 +187,9 @@ pub fn replay(root: &Path, out: &Path, replay: &Replay) -> Result<Report> {
     command.args(["--", "--nocapture"]).args(replay.filters);
     let log = format!("{}.out", replay.name);
     let (text, passed) = logged(
-        command.env("CARGO_BUILD_JOBS", "8").current_dir(root),
+        command
+            .env("CARGO_BUILD_JOBS", build_jobs())
+            .current_dir(root),
         &out.join(&log),
     )?;
     let costed = costs(&mut report, replay.name, &text);
