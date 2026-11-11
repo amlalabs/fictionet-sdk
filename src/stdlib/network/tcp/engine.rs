@@ -282,7 +282,7 @@ impl Output {
                 && self
                     .task
                     .as_ref()
-                    .is_some_and(|task| pool.wait_control(task))
+                    .is_some_and(|task| pool.wait_for_return(task))
             {
                 self.reply = pool.take_control(0);
             }
