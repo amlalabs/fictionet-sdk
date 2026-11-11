@@ -2241,10 +2241,11 @@ pub(crate) fn valid_authority(value: &[u8], require_port: bool) -> bool {
                     || number(&port[1..], 10, Error::Host).is_ok_and(|n| n <= 65535))
         }
 }
-/// The target's classified form and offsets into its original value.
+/// The classified target, with locations for its authority, path and query.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Target {
     pub(crate) form: TargetForm,
+    pub(crate) authority: Authority,
     pub(crate) path: std::ops::Range<usize>,
     pub(crate) query: Option<usize>,
 }
@@ -2252,24 +2253,35 @@ pub(crate) struct Target {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum TargetForm {
     Origin,
-    Absolute { authority: std::ops::Range<usize> },
+    Absolute,
     Authority,
     Asterisk,
     Opaque,
 }
 
+/// Where a validated authority is stored, or whether Host may supply it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Authority {
+    Target(std::ops::Range<usize>),
+    Pseudo(std::ops::Range<usize>),
+    Host,
+    Invalid,
+}
+
 impl Target {
-    pub(crate) fn new(form: TargetForm, target: &str, start: usize) -> Self {
+    pub(crate) fn new(form: TargetForm, target: &str, start: usize, authority: Authority) -> Self {
         let query = target[start..].find('?').map(|offset| start + offset);
         Self {
             form,
+            authority,
             path: start..query.unwrap_or(target.len()),
             query,
         }
     }
 
     pub(crate) fn classify(method: &str, target: &str) -> Self {
-        validate_target(method, target).unwrap_or_else(|_| Self::new(TargetForm::Opaque, target, 0))
+        validate_target(method, target)
+            .unwrap_or_else(|_| Self::new(TargetForm::Opaque, target, 0, Authority::Host))
     }
 }
 
@@ -2300,16 +2312,20 @@ fn validate_target(method: &str, target: &str) -> Result<Target, Error> {
             return Err(Error::StartLine);
         }
         return Ok(Target::new(
-            TargetForm::Absolute {
-                authority: start..end,
-            },
+            TargetForm::Absolute,
             target,
             end,
+            Authority::Target(start..end),
         ));
     } else {
         return Err(Error::StartLine);
     };
-    Ok(Target::new(form, target, 0))
+    let authority = if matches!(form, TargetForm::Authority) {
+        Authority::Target(0..target.len())
+    } else {
+        Authority::Host
+    };
+    Ok(Target::new(form, target, 0, authority))
 }
 fn validate_host(head: &Head) -> Result<(), Error> {
     let mut hosts = named(head.pairs(), "host");
