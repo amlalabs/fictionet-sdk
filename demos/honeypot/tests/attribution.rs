@@ -195,7 +195,7 @@ fn the_dashboard_shows_what_a_visitor_wrote_as_text() {
             ..
         }) if text == HOSTILE
     )));
-    let (mut board, view) = Dashboard::new();
+    let (mut board, view) = Dashboard::new().unwrap();
     let mut engine = Engine::new(None).unwrap();
     let last = lines.last().unwrap().recorded_at_us;
     replay(written.directory(), &mut engine, &mut [&mut board], last).unwrap();

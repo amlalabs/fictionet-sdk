@@ -144,7 +144,7 @@ pub fn network(
     clock: Clock,
     tokens: &Arc<Tokens>,
     observer: Arc<Mutex<Observer>>,
-) -> Net {
+) -> fictionet::Result<Net> {
     let mut server = Host::new("server")
         .at(config.address)
         .tcp_options(fictionet_extras::linux::tcp())
@@ -192,7 +192,7 @@ pub fn network(
                 let server = match company.iter().find(|(served, _)| *served == *trap) {
                     Some((_, server)) => server.clone(),
                     None => {
-                        let server = trap.server(observer.clone());
+                        let server = trap.server(observer.clone())?;
                         company.push((trap.clone(), server.clone()));
                         server
                     }
@@ -218,9 +218,11 @@ pub fn network(
         );
         for (trap, _) in &company {
             let host = trap.host();
-            zone.push_str(&format!("{}. A {}\n", host.name, host.address));
+            let mut name = host.name.clone();
+            name.set_fqdn(true);
+            zone.push_str(&format!("{} A {}\n", name, host.address));
         }
-        let zone = Zone::from_master(&zone, None).expect("fixed company zone");
+        let zone = Zone::from_master(&zone, None)?;
         server = server.program(Authoritative::new(
             Zones::new(vec![Arc::new(zone) as Arc<dyn ZoneData>]),
             ServerConfig::generic(),
@@ -235,32 +237,28 @@ pub fn network(
             protocols::x509::{Time, Validity},
             services::ca::Ca,
         };
-        let ca = Ca::new(fcx, "Northbank Internal Issuing CA").expect("world CA");
+        let ca = Ca::new(fcx, "Northbank Internal Issuing CA")?;
         for (trap, server) in company {
             let traps::CompanyHost { name, address } = trap.host();
-            let leaf = ca
-                .issue(
-                    fcx,
-                    &[name],
-                    Validity {
-                        not_before: Time::from_unix(
-                            clock.unix_secs(fcx.now()).saturating_sub(86400) as i64,
-                        )
-                        .expect("clock"),
-                        not_after: Time::from_unix(
-                            (clock.unix_secs(fcx.now()) + 31_536_000) as i64,
-                        )
-                        .expect("clock"),
-                    },
-                )
-                .expect("company certificate");
+            let name = name.to_ascii();
+            let name = name.trim_end_matches('.');
+            let leaf = ca.issue(
+                fcx,
+                &[name],
+                Validity {
+                    not_before: Time::from_unix(
+                        clock.unix_secs(fcx.now()).saturating_sub(86400) as i64
+                    )?,
+                    not_after: Time::from_unix((clock.unix_secs(fcx.now()) + 31_536_000) as i64)?,
+                },
+            )?;
             let key = leaf.certified_key();
             let bounded = |server: traps::TrapServer| {
                 bounded(server.into(), connections.clone(), observer.clone())
             };
             net = net.add_host(
                 Host::new(name)
-                    .at(address)
+                    .at(*address)
                     .ipv4_only()
                     .dns_name(name)
                     .tcp_options(fictionet_extras::linux::tcp())
@@ -271,10 +269,10 @@ pub fn network(
             );
         }
     }
-    match config.address_v6 {
+    Ok(match config.address_v6 {
         Some(_) => net.route(INTERNET, config.internet.ipv6),
         None => net,
-    }
+    })
 }
 
 /// Maximum accepted sockets shared by all honeypot services and address families.
@@ -383,7 +381,7 @@ pub fn start(
     );
     observer.restricted_evidence(config.restricted_evidence);
     let observer = Arc::new(Mutex::new(observer));
-    let network = network(fcx, config, clock, &tokens, observer.clone());
+    let network = network(fcx, config, clock, &tokens, observer.clone())?;
     let honeypot = Honeypot {
         network: network.handle(),
         address: config.address,

@@ -51,6 +51,7 @@ fn main() -> fictionet::Result {
     }
     let options = Options::parse(arguments)?;
     let notifier = Notifier::from_env()?.map(Arc::new);
+    let dashboard = Dashboard::new()?;
     // The startup checks run here, before the state directory is touched.
     let socket = XdpSocket::open(&options.interface, &Requirements::ec2_ena())?;
     let backend = backend(socket.attached());
@@ -58,7 +59,14 @@ fn main() -> fictionet::Result {
     let result = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?
-        .block_on(run(options, raw, backend, &pump, notifier.clone()));
+        .block_on(run(
+            options,
+            raw,
+            backend,
+            &pump,
+            notifier.clone(),
+            dashboard,
+        ));
     if let Some(notifier) = &notifier {
         let _ = notifier.notify(Notification::Stopping);
     }
@@ -89,7 +97,7 @@ fn replay(options: Replay) -> fictionet::Result {
         .dashboard
         .then(|| TcpListener::bind(DASHBOARD))
         .transpose()?;
-    let (mut board, view) = Dashboard::new();
+    let (mut board, view) = Dashboard::new()?;
     let mut others: Vec<&mut dyn RecordConsumer> = Vec::new();
     if listener.is_some() {
         others.push(&mut board);
@@ -143,13 +151,13 @@ async fn run(
     backend: Backend,
     pump: &Pump,
     notifier: Option<Arc<Notifier>>,
+    (mut board, view): (Dashboard, dashboard::View),
 ) -> fictionet::Result {
     let state = State::open(&options.state_dir)?;
     options.args.config.ssh_host_key = Some(state.host_key);
     options.args.config.restricted_evidence = options.restricted_evidence;
     let mut engine =
         Engine::new(enrollment(options.enrollment.as_deref())?).map_err(fictionet::Error::msg)?;
-    let (mut board, view) = Dashboard::new();
     // What earlier runs left: open visitors carry on, and the dashboard
     // shows the history.
     read_log(&options.state_dir, |line| {
