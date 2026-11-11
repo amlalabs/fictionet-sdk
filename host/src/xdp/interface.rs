@@ -1,9 +1,11 @@
-//! What the host says about the data interface, and the checks that must
-//! pass before the honeypot takes it over.
+//! What the host says about the data interface, the checks that must pass
+//! before it is taken over, and the settings changed to take it.
 //!
 //! The facts come from sysfs, procfs, `getifaddrs(3)` and two ethtool
-//! ioctls. The checks are pure functions of them. The only changes made to
-//! the interface are its MTU and its channel count.
+//! ioctls. The checks are pure functions of them and of the caller's
+//! [`Requirements`]. The only changes made to the interface are its MTU and
+//! its channel count, and [`take_over`] puts both back if taking the
+//! interface fails after it changed them.
 
 use std::fmt;
 use std::fs;
@@ -12,11 +14,64 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::str::FromStr;
 
-/// The MTU the data interface runs at: the most an internet gateway
-/// carries, and what the honeypot's Ethernet host assumes.
-pub const MTU: u32 = 1500;
-/// The driver of an EC2 Elastic Network Adapter.
-pub const DRIVER: &str = "ena";
+use super::{OpenError, Stage};
+
+/// What the device must be for one AF_XDP socket on one queue to see every
+/// frame. The caller chooses them for its hardware;
+/// [`Requirements::ec2_ena`] is an EC2 instance's Elastic Network Adapter.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Requirements {
+    /// The driver the interface must have, as ethtool names it, or `None`
+    /// for any driver.
+    pub driver: Option<String>,
+    /// The MTU the interface is set to and must read back.
+    pub mtu: u32,
+    /// What the driver needs of the channel count before it attaches XDP.
+    pub channel_limit: ChannelLimit,
+}
+
+impl Requirements {
+    /// An EC2 Elastic Network Adapter (driver `ena`) at MTU 1500, the most
+    /// an internet gateway carries. ENA attaches XDP only while at most
+    /// half its channels are in use.
+    pub fn ec2_ena() -> Self {
+        Self {
+            driver: Some("ena".into()),
+            mtu: 1500,
+            channel_limit: ChannelLimit::HalfOfMaximum,
+        }
+    }
+}
+
+/// What a driver needs of its channel count before it attaches XDP.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChannelLimit {
+    /// Any count up to the device maximum.
+    Maximum,
+    /// At most half the device maximum: the driver takes a transmit queue
+    /// per channel in use for XDP, as ENA does.
+    HalfOfMaximum,
+}
+
+impl ChannelLimit {
+    /// Whether `channels` combined channels in use fit under a device
+    /// maximum of `maximum`.
+    fn allows(self, channels: u32, maximum: u32) -> bool {
+        match self {
+            Self::Maximum => channels <= maximum,
+            Self::HalfOfMaximum => channels.saturating_mul(2) <= maximum,
+        }
+    }
+}
+
+impl fmt::Display for ChannelLimit {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Maximum => "at most the maximum",
+            Self::HalfOfMaximum => "at most half the maximum",
+        })
+    }
+}
 
 /// A Linux interface name: 1 to 15 bytes, not `.` or `..`, with no `/`,
 /// `:` or whitespace (`dev_valid_name` in `net/core/dev.c`).
@@ -145,6 +200,9 @@ pub struct Facts {
     pub rx_queues: u32,
     pub driver: Driver,
     pub channels: Channels,
+    /// Interfaces stacked on this one, such as a bridge or bond it is
+    /// enslaved to or a VLAN on it (its `upper_*` links in sysfs).
+    pub uppers: Vec<String>,
     /// Every address on every interface, by interface name.
     pub addresses: Vec<(String, IpAddr)>,
     /// The main routing table, both families.
@@ -173,18 +231,25 @@ pub enum Refusal {
     Route(Route),
     /// It has an address. The data interface has none.
     Address(IpAddr),
-    /// It is not an ENA.
-    Driver(String),
+    /// Another interface is stacked on it: it is a bridge or bond port, or
+    /// carries a VLAN, whose traffic, the management path's included,
+    /// would go to the socket.
+    Upper(String),
+    /// Its driver is not the one required.
+    Driver { found: String, required: String },
     /// It is administratively down.
     Down,
-    /// Its MTU is not 1500.
-    Mtu(u32),
+    /// Its MTU read back is not the one required.
+    Mtu { found: u32, required: u32 },
     /// It has more or fewer than one receive queue, so one socket would not
     /// see every frame.
     ReceiveQueues(u32),
-    /// Its channel setting is not one combined channel within half the
-    /// device maximum, which ENA needs to attach XDP.
-    Channels(Channels),
+    /// Its channel setting is not one combined channel within the limit
+    /// the driver needs to attach XDP.
+    Channels {
+        channels: Channels,
+        limit: ChannelLimit,
+    },
 }
 
 impl fmt::Display for Refusal {
@@ -203,16 +268,113 @@ impl fmt::Display for Refusal {
             ),
             Self::Route(route) => write!(f, "a route uses it ({route})"),
             Self::Address(address) => write!(f, "it has the address {address}"),
-            Self::Driver(driver) => write!(f, "its driver is {driver:?}, not {DRIVER:?}"),
+            Self::Upper(upper) => write!(f, "{upper} is stacked on it"),
+            Self::Driver { found, required } => {
+                write!(f, "its driver is {found:?}, not {required:?}")
+            }
             Self::Down => f.write_str("it is down"),
-            Self::Mtu(mtu) => write!(f, "its MTU is {mtu}, not {MTU}"),
+            Self::Mtu { found, required } => write!(f, "its MTU is {found}, not {required}"),
             Self::ReceiveQueues(queues) => write!(f, "it has {queues} receive queues, not 1"),
-            Self::Channels(channels) => write!(
+            Self::Channels { channels, limit } => write!(
                 f,
-                "it has {} combined channels of at most {}; XDP needs 1, at most half the maximum",
+                "it has {} combined channels of at most {}; XDP needs 1, {limit}",
                 channels.combined, channels.max_combined
             ),
         }
+    }
+}
+
+/// The interface settings [`take_over`] reads and changes.
+pub(crate) trait Settings {
+    /// Every fact the checks need.
+    fn read(&self) -> io::Result<Facts>;
+    /// Sets the MTU.
+    fn set_mtu(&self, mtu: u32) -> io::Result<()>;
+    /// Sets the number of combined channels, keeping the rest.
+    fn set_combined_channels(&self, combined: u32) -> io::Result<()>;
+}
+
+/// The settings of a live interface, through sysfs, procfs and ethtool.
+pub(crate) struct Live<'a>(pub &'a InterfaceName);
+
+impl Settings for Live<'_> {
+    fn read(&self) -> io::Result<Facts> {
+        read(self.0)
+    }
+
+    fn set_mtu(&self, mtu: u32) -> io::Result<()> {
+        set_mtu(self.0, mtu)
+    }
+
+    fn set_combined_channels(&self, combined: u32) -> io::Result<()> {
+        set_combined_channels(self.0, combined)
+    }
+}
+
+fn step<T>(stage: Stage, result: io::Result<T>) -> Result<T, OpenError> {
+    result.map_err(|source| OpenError::Io { stage, source })
+}
+
+/// Checks the interface, sets the MTU and one combined channel, checks
+/// the facts read back, and calls `attach` with them. Refuses before
+/// changing anything if the interface looks like the management path or
+/// has the wrong driver. If anything fails after a setting changed, the
+/// settings changed go back to what they were.
+pub(crate) fn take_over<T>(
+    settings: &impl Settings,
+    requirements: &Requirements,
+    attach: impl FnOnce(Facts) -> Result<T, OpenError>,
+) -> Result<T, OpenError> {
+    let facts = step(Stage::ReadInterface, settings.read())?;
+    let mut refusals = management_refusals(&facts);
+    refusals.extend(driver_refusal(&facts, requirements));
+    if !refusals.is_empty() {
+        return Err(OpenError::Refused(refusals));
+    }
+    let mut changed = Changed::default();
+    let result = (|| {
+        if facts.mtu != requirements.mtu {
+            step(Stage::SetMtu, settings.set_mtu(requirements.mtu))?;
+            changed.mtu = Some(facts.mtu);
+        }
+        if facts.channels.combined != 1 {
+            step(Stage::SetChannels, settings.set_combined_channels(1))?;
+            changed.combined_channels = Some(facts.channels.combined);
+        }
+        let facts = step(Stage::ReadInterface, settings.read())?;
+        let mut refusals = management_refusals(&facts);
+        refusals.extend(driver_refusal(&facts, requirements));
+        refusals.extend(fit_refusals(&facts, requirements));
+        if !refusals.is_empty() {
+            return Err(OpenError::Refused(refusals));
+        }
+        attach(facts)
+    })();
+    result.or_else(|error| match changed.restore(settings) {
+        Ok(()) => Err(error),
+        Err(restore) => Err(OpenError::Unrestored {
+            error: Box::new(error),
+            restore,
+        }),
+    })
+}
+
+/// The settings [`take_over`] changed, with their values before.
+#[derive(Default)]
+struct Changed {
+    mtu: Option<u32>,
+    combined_channels: Option<u32>,
+}
+
+impl Changed {
+    /// Puts back every changed setting, in the reverse order of the
+    /// changes, and reports the first failure.
+    fn restore(&self, settings: &impl Settings) -> io::Result<()> {
+        let channels = self
+            .combined_channels
+            .map_or(Ok(()), |combined| settings.set_combined_channels(combined));
+        let mtu = self.mtu.map_or(Ok(()), |mtu| settings.set_mtu(mtu));
+        channels.and(mtu)
     }
 }
 
@@ -248,32 +410,45 @@ pub fn management_refusals(facts: &Facts) -> Vec<Refusal> {
             .filter(|(interface, _)| interface == name)
             .map(|(_, address)| Refusal::Address(*address)),
     );
-    if facts.driver.name != DRIVER {
-        refusals.push(Refusal::Driver(facts.driver.name.clone()));
-    }
+    refusals.extend(facts.uppers.iter().cloned().map(Refusal::Upper));
     if !facts.up {
         refusals.push(Refusal::Down);
     }
     refusals
 }
 
-/// Reasons the interface does not fit one socket on one queue at MTU 1500.
-/// Checked after setting the MTU and channels, on facts read back.
-pub fn fit_refusals(facts: &Facts) -> Vec<Refusal> {
+/// The interface's driver, if it is not the one required. Checked before
+/// anything on the host changes.
+pub fn driver_refusal(facts: &Facts, requirements: &Requirements) -> Option<Refusal> {
+    let required = requirements.driver.as_ref()?;
+    (facts.driver.name != *required).then(|| Refusal::Driver {
+        found: facts.driver.name.clone(),
+        required: required.clone(),
+    })
+}
+
+/// Reasons the interface does not fit one socket on one queue at the
+/// required MTU. Checked after setting the MTU and channels, on facts read
+/// back.
+pub fn fit_refusals(facts: &Facts, requirements: &Requirements) -> Vec<Refusal> {
     let mut refusals = Vec::new();
-    if facts.mtu != MTU {
-        refusals.push(Refusal::Mtu(facts.mtu));
+    if facts.mtu != requirements.mtu {
+        refusals.push(Refusal::Mtu {
+            found: facts.mtu,
+            required: requirements.mtu,
+        });
     }
     if facts.rx_queues != 1 {
         refusals.push(Refusal::ReceiveQueues(facts.rx_queues));
     }
     let channels = facts.channels;
+    let limit = requirements.channel_limit;
     if channels.combined != 1
         || channels.rx != 0
         || channels.tx != 0
-        || 2 * channels.combined > channels.max_combined
+        || !limit.allows(channels.combined, channels.max_combined)
     {
-        refusals.push(Refusal::Channels(channels));
+        refusals.push(Refusal::Channels { channels, limit });
     }
     refusals
 }
@@ -445,6 +620,13 @@ pub fn read(name: &InterfaceName) -> io::Result<Facts> {
         .filter_map(Result::ok)
         .filter(|entry| entry.file_name().to_string_lossy().starts_with("rx-"))
         .count() as u32;
+    let mut uppers = Vec::new();
+    for entry in fs::read_dir(format!("/sys/class/net/{name}"))? {
+        let file = entry?.file_name();
+        if let Some(upper) = file.to_string_lossy().strip_prefix("upper_") {
+            uppers.push(upper.to_owned());
+        }
+    }
     let ethtool = Ethtool::open(name)?;
     let routes = routes()?;
     let mut connections = parse_tcp(&fs::read_to_string("/proc/net/tcp")?)?;
@@ -458,6 +640,7 @@ pub fn read(name: &InterfaceName) -> io::Result<Facts> {
         rx_queues,
         driver: ethtool.driver()?,
         channels: ethtool.channels()?.into(),
+        uppers,
         addresses: addresses()?,
         routes,
         connections,
@@ -465,12 +648,12 @@ pub fn read(name: &InterfaceName) -> io::Result<Facts> {
 }
 
 /// Sets the interface's MTU through sysfs.
-pub fn set_mtu(name: &InterfaceName, mtu: u32) -> io::Result<()> {
+fn set_mtu(name: &InterfaceName, mtu: u32) -> io::Result<()> {
     fs::write(format!("/sys/class/net/{name}/mtu"), format!("{mtu}\n"))
 }
 
 /// Sets the interface to `combined` combined channels, keeping the rest.
-pub fn set_combined_channels(name: &InterfaceName, combined: u32) -> io::Result<()> {
+fn set_combined_channels(name: &InterfaceName, combined: u32) -> io::Result<()> {
     let ethtool = Ethtool::open(name)?;
     let mut channels = ethtool.channels()?;
     channels.combined_count = combined;
@@ -686,6 +869,7 @@ pub(crate) mod tests {
                 rx: 0,
                 tx: 0,
             },
+            uppers: Vec::new(),
             addresses: vec![
                 ("lo".into(), "127.0.0.1".parse().unwrap()),
                 ("ens5".into(), "10.0.1.10".parse().unwrap()),
@@ -728,7 +912,8 @@ pub(crate) mod tests {
     fn a_provisioned_data_interface_passes() {
         let facts = provisioned();
         assert_eq!(management_refusals(&facts), []);
-        assert_eq!(fit_refusals(&facts), []);
+        assert_eq!(driver_refusal(&facts, &Requirements::ec2_ena()), None);
+        assert_eq!(fit_refusals(&facts, &Requirements::ec2_ena()), []);
     }
 
     #[test]
@@ -778,14 +963,43 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn other_drivers_and_a_down_link_are_refused() {
+    fn a_down_link_is_refused() {
+        let mut facts = provisioned();
+        facts.up = false;
+        assert_eq!(management_refusals(&facts), [Refusal::Down]);
+    }
+
+    #[test]
+    fn a_bridge_or_bond_port_is_refused() {
+        // A port has no address or route of its own: the bridge carries
+        // them, the management path's included.
+        let mut facts = provisioned();
+        facts.uppers.push("br0".into());
+        assert_eq!(management_refusals(&facts), [Refusal::Upper("br0".into())]);
+    }
+
+    #[test]
+    fn the_driver_is_the_callers_requirement() {
         let mut facts = provisioned();
         facts.driver.name = "virtio_net".into();
-        facts.up = false;
         assert_eq!(
-            management_refusals(&facts),
-            [Refusal::Driver("virtio_net".into()), Refusal::Down]
+            driver_refusal(&facts, &Requirements::ec2_ena()),
+            Some(Refusal::Driver {
+                found: "virtio_net".into(),
+                required: "ena".into(),
+            })
         );
+        let virtio = Requirements {
+            driver: Some("virtio_net".into()),
+            ..Requirements::ec2_ena()
+        };
+        assert_eq!(driver_refusal(&facts, &virtio), None);
+        let any = Requirements {
+            driver: None,
+            ..Requirements::ec2_ena()
+        };
+        assert_eq!(driver_refusal(&facts, &any), None);
+        assert_eq!(management_refusals(&facts), []);
     }
 
     #[test]
@@ -794,21 +1008,180 @@ pub(crate) mod tests {
         facts.mtu = 9001;
         facts.rx_queues = 2;
         facts.channels.combined = 2;
+        let ena = Requirements::ec2_ena();
         assert_eq!(
-            fit_refusals(&facts),
+            fit_refusals(&facts, &ena),
             [
-                Refusal::Mtu(9001),
+                Refusal::Mtu {
+                    found: 9001,
+                    required: 1500
+                },
                 Refusal::ReceiveQueues(2),
-                Refusal::Channels(facts.channels)
+                Refusal::Channels {
+                    channels: facts.channels,
+                    limit: ChannelLimit::HalfOfMaximum
+                }
             ]
+        );
+        let jumbo = Requirements { mtu: 9001, ..ena };
+        assert!(
+            !fit_refusals(&facts, &jumbo)
+                .iter()
+                .any(|refusal| matches!(refusal, Refusal::Mtu { .. }))
         );
     }
 
     #[test]
-    fn one_channel_must_be_at_most_half_the_maximum() {
+    fn the_channel_limit_is_the_callers_requirement() {
         let mut facts = provisioned();
         facts.channels.max_combined = 1;
-        assert_eq!(fit_refusals(&facts), [Refusal::Channels(facts.channels)]);
+        assert_eq!(
+            fit_refusals(&facts, &Requirements::ec2_ena()),
+            [Refusal::Channels {
+                channels: facts.channels,
+                limit: ChannelLimit::HalfOfMaximum
+            }]
+        );
+        let whole = Requirements {
+            channel_limit: ChannelLimit::Maximum,
+            ..Requirements::ec2_ena()
+        };
+        assert_eq!(fit_refusals(&facts, &whole), []);
+    }
+
+    /// An interface in memory: settings change its facts, and each step
+    /// can be made to fail.
+    struct Fake {
+        facts: std::cell::RefCell<Facts>,
+        /// What the device reports for its receive queues once read back.
+        rx_queues_after: u32,
+        fail_set_channels: bool,
+        /// An MTU the device refuses to take.
+        refused_mtu: Option<u32>,
+        calls: std::cell::RefCell<Vec<String>>,
+    }
+
+    impl Fake {
+        /// An interface as EC2 attaches it: jumbo MTU and two channels.
+        fn fresh() -> Self {
+            let mut facts = provisioned();
+            facts.mtu = 9001;
+            facts.channels.combined = 2;
+            facts.channels.max_combined = 4;
+            facts.rx_queues = 2;
+            Self {
+                facts: facts.into(),
+                rx_queues_after: 1,
+                fail_set_channels: false,
+                refused_mtu: None,
+                calls: Vec::new().into(),
+            }
+        }
+
+        fn settings(&self) -> (u32, u32) {
+            let facts = self.facts.borrow();
+            (facts.mtu, facts.channels.combined)
+        }
+    }
+
+    impl Settings for Fake {
+        fn read(&self) -> io::Result<Facts> {
+            Ok(self.facts.borrow().clone())
+        }
+
+        fn set_mtu(&self, mtu: u32) -> io::Result<()> {
+            self.calls.borrow_mut().push(format!("mtu {mtu}"));
+            if self.refused_mtu == Some(mtu) {
+                return Err(io::Error::from_raw_os_error(libc::EPERM));
+            }
+            self.facts.borrow_mut().mtu = mtu;
+            Ok(())
+        }
+
+        fn set_combined_channels(&self, combined: u32) -> io::Result<()> {
+            self.calls.borrow_mut().push(format!("channels {combined}"));
+            if self.fail_set_channels {
+                return Err(io::Error::from_raw_os_error(libc::EOPNOTSUPP));
+            }
+            let mut facts = self.facts.borrow_mut();
+            facts.channels.combined = combined;
+            facts.rx_queues = if combined == 1 {
+                self.rx_queues_after
+            } else {
+                combined
+            };
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn taking_over_sets_the_mtu_and_one_channel() {
+        let fake = Fake::fresh();
+        let taken = take_over(&fake, &Requirements::ec2_ena(), |facts| Ok(facts.mtu));
+        assert_eq!(taken.unwrap(), 1500);
+        assert_eq!(fake.settings(), (1500, 1));
+    }
+
+    #[test]
+    fn a_refusal_before_any_change_changes_nothing() {
+        let fake = Fake::fresh();
+        fake.facts.borrow_mut().driver.name = "virtio_net".into();
+        let taken = take_over(&fake, &Requirements::ec2_ena(), |_| Ok(()));
+        assert!(matches!(taken, Err(OpenError::Refused(_))));
+        assert!(fake.calls.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_refusal_after_the_changes_puts_them_back() {
+        let mut fake = Fake::fresh();
+        // One channel still leaves two receive queues.
+        fake.rx_queues_after = 2;
+        let taken = take_over(&fake, &Requirements::ec2_ena(), |_| Ok(()));
+        let Err(OpenError::Refused(refusals)) = taken else {
+            panic!("expected a refusal");
+        };
+        assert_eq!(refusals, [Refusal::ReceiveQueues(2)]);
+        assert_eq!(fake.settings(), (9001, 2));
+    }
+
+    #[test]
+    fn a_failed_attach_puts_the_settings_back() {
+        let fake = Fake::fresh();
+        let taken: Result<(), _> = take_over(&fake, &Requirements::ec2_ena(), |_| {
+            Err(OpenError::Occupied)
+        });
+        assert!(matches!(taken, Err(OpenError::Occupied)));
+        assert_eq!(fake.settings(), (9001, 2));
+    }
+
+    #[test]
+    fn a_failed_change_puts_back_the_changes_before_it() {
+        let mut fake = Fake::fresh();
+        fake.fail_set_channels = true;
+        let taken = take_over(&fake, &Requirements::ec2_ena(), |_| Ok(()));
+        assert!(matches!(
+            taken,
+            Err(OpenError::Io {
+                stage: Stage::SetChannels,
+                ..
+            })
+        ));
+        assert_eq!(fake.settings(), (9001, 2));
+    }
+
+    #[test]
+    fn a_failed_restore_is_reported_with_the_failure() {
+        let mut fake = Fake::fresh();
+        // Taking the MTU back up to 9001 fails.
+        fake.refused_mtu = Some(9001);
+        let taken: Result<(), _> = take_over(&fake, &Requirements::ec2_ena(), |_| {
+            Err(OpenError::Occupied)
+        });
+        let Err(OpenError::Unrestored { error, restore }) = taken else {
+            panic!("expected the restore failure");
+        };
+        assert!(matches!(*error, OpenError::Occupied));
+        assert_eq!(restore.raw_os_error(), Some(libc::EPERM));
     }
 
     #[test]

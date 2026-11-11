@@ -1,8 +1,10 @@
 //! One network interface taken over through native XDP and an AF_XDP
-//! socket in copy mode, built for the second ENA on an EC2 instance.
+//! socket in copy mode, such as the second ENA on an EC2 instance.
 //!
-//! [`XdpSocket::open`] checks the interface is not the management path,
-//! sets it to MTU 1500 and one combined channel, and attaches a six-
+//! [`XdpSocket::open`] checks the interface is not the management path and
+//! has the driver the caller's [`Requirements`] name, sets it to their MTU
+//! and one combined channel, putting both back if a later step fails, and
+//! attaches a six-
 //! instruction XDP program ([`program`]) that redirects every frame on
 //! queue 0 to the socket and drops frames with no socket. Nothing is
 //! pinned: the program, map, link and socket are file descriptors of the
@@ -27,7 +29,7 @@ use std::fmt;
 use std::io;
 
 pub use bpf::Rejected;
-pub use interface::{Channels, Driver, InterfaceName, Refusal};
+pub use interface::{ChannelLimit, Channels, Driver, InterfaceName, Refusal, Requirements};
 pub use pump::Pump;
 pub use socket::XdpSocket;
 
@@ -110,6 +112,12 @@ pub enum OpenError {
     Rejected(Rejected),
     /// A system call failed.
     Io { stage: Stage, source: io::Error },
+    /// Taking the interface failed after its MTU or channels changed, and
+    /// putting them back failed too.
+    Unrestored {
+        error: Box<OpenError>,
+        restore: io::Error,
+    },
 }
 
 impl fmt::Display for OpenError {
@@ -129,6 +137,10 @@ impl fmt::Display for OpenError {
                 rejected.error, rejected.log
             ),
             Self::Io { stage, source } => write!(f, "{stage}: {source}"),
+            Self::Unrestored { error, restore } => write!(
+                f,
+                "{error}; restoring the MTU and channels also failed: {restore}"
+            ),
         }
     }
 }
@@ -138,6 +150,7 @@ impl std::error::Error for OpenError {
         match self {
             Self::Io { source, .. } => Some(source),
             Self::Rejected(rejected) => Some(&rejected.error),
+            Self::Unrestored { error, .. } => Some(error),
             _ => None,
         }
     }
