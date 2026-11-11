@@ -144,7 +144,7 @@ pub fn run(args: &[String]) -> Result {
     })
 }
 
-/// Batch explicitly selected passing harnesses in one compiler invocation.
+/// Run explicitly selected harnesses in one compiler invocation.
 pub fn kani(args: &[String]) -> Result {
     let [package, target, harnesses @ ..] = args else {
         return Err("expected kani PACKAGE lib|tests HARNESS...".into());
