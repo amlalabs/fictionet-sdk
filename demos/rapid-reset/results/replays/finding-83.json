@@ -1,0 +1,32 @@
+{
+  "lasso": "HEADERS+ES (CONTINUATION(field))*",
+  "spec": {
+    "lead": [
+      {
+        "Headers": {
+          "end_stream": true,
+          "end_headers": false
+        }
+      }
+    ],
+    "body": [
+      {
+        "Continuation": {
+          "end_headers": false,
+          "field": true
+        }
+      }
+    ]
+  },
+  "sizes": [
+    16384,
+    65536,
+    262144,
+    1048576,
+    4194304
+  ],
+  "found_on": [
+    "go-xnet-v0.16.0",
+    "go-xnet-v0.22.0"
+  ]
+}
