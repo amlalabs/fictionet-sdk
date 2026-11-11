@@ -79,7 +79,9 @@ after three pipelined requests), `Close_coverage` (data and a request with
 want_reply arrive after the server's CLOSE), `Adjust_coverage` (7 is reached).
 All did.
 
-`Transport_pending` is a known departure, not a control: see below.
+`Transport_pending` models the former fixed holding cap as a failure.
+The implementation now charges queue growth to the connection budget and
+waits when that budget refuses a charge; the model still describes the old cap.
 
 ### Tied to the code
 
@@ -125,16 +127,19 @@ Fixed in cca5c2ae2, each with a test that fails on the code before:
   accepts an unverified signature still ends it.
   `a_signature_that_does_not_verify_is_answered_with_failure`.
 
+Fixed subsequently:
+
+* **Packets during a server-initiated rekey.** The held payloads keep their
+  charges and queue places grow against the connection budget. A refused
+  charge leaves the next packet in the transport until memory frees. After
+  the exchange, every packet is handled in order.
+  `rekey_holds_many_packets_until_their_ordered_replies_can_be_sent`,
+  `rekey_holds_large_payloads_until_their_ordered_replies_can_be_sent` and
+  `rekey_waits_for_queue_memory_without_taking_the_packet` cover both former
+  caps and a refused growth followed by recovery.
+
 Reported, not fixed:
 
-* **Packets during a server-initiated rekey.** Between the server's KEXINIT
-  and the client's, the client may go on sending application messages
-  (RFC 4253 section 7.1). `progress` keeps them in `pending_packets` while
-  rekeying and fails the connection past 128 packets or 256 KiB. A client
-  with several channels' windows in flight, or one sending small packets,
-  can pass that. `Transport_pending` shows it with a cap of one. It is reached
-  only after `needs_rekey` (half a GiB or 2^29 packets on one key). Handling
-  them during the exchange would need replies to wait for the new keys.
 * **Unknown channel types are refused with reason 1.** `SessionLayer`
   answers `Accept(false)` for a type it does not run, which becomes
   ADMINISTRATIVELY_PROHIBITED; RFC 4254 section 5.1 has
