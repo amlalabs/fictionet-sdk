@@ -127,7 +127,7 @@ Fixed in cca5c2ae2, each with a test that fails on the code before:
   accepts an unverified signature still ends it.
   `a_signature_that_does_not_verify_is_answered_with_failure`.
 
-Fixed subsequently:
+Fixed:
 
 * **Packets during a server-initiated rekey.** The held payloads keep their
   charges and queue places grow against the connection budget. A refused

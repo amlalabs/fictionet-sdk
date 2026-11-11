@@ -336,13 +336,18 @@ pub enum Line {
 /// ending in LF alone is accepted, as RFC 4253 suggests for old software.
 /// Errors are found as soon as the bytes that cause them arrive, so the
 /// result does not depend on how the stream was split.
-fn parse_line(b: &[u8], scanned: &mut usize) -> Result<Option<(Line, usize)>, Error> {
+fn parse_line(
+    b: &[u8],
+    scanned: &mut usize,
+    inspected: &mut usize,
+) -> Result<Option<(Line, usize)>, Error> {
     let limit = if b.starts_with(b"SSH-") {
         MAX_VERSION_LINE
     } else {
         MAX_BANNER_LINE
     };
     for (i, &c) in b.iter().enumerate().skip(*scanned) {
+        *inspected = inspected.saturating_add(1);
         let len = i + 1;
         *scanned = len;
         if c == 0 {
@@ -408,7 +413,7 @@ impl Wire for Line {
     /// Reads exactly one line. Accepts LF or CR LF. Refuses NUL, invalid
     /// identification fields, excess length, truncation, and trailing bytes.
     fn parse(bytes: &[u8]) -> Result<Self, Error> {
-        match parse_line(bytes, &mut 0)? {
+        match parse_line(bytes, &mut 0, &mut 0)? {
             Some((line, used)) if used == bytes.len() => Ok(line),
             Some(_) => Err(Error::Trailing),
             None => Err(Error::Truncated),
@@ -444,10 +449,12 @@ impl Wire for Line {
     }
 }
 
-/// Reads lines before the SSH binary transport starts. Retains only a scan offset.
+/// Reads lines before the SSH binary transport starts, retaining its scan progress.
 #[derive(Clone, Debug, Default)]
 pub struct Lines {
     scanned: usize,
+    /// Bytes inspected for line delimiters, including repeated visits.
+    inspected: usize,
 }
 
 impl Lines {
@@ -465,7 +472,7 @@ impl Decode for Lines {
         MAX_BANNER_LINE
     }
     fn decode(&mut self, input: &[u8], _eof: bool) -> Result<Step<Line>, Error> {
-        let result = parse_line(input, &mut self.scanned);
+        let result = parse_line(input, &mut self.scanned, &mut self.inspected);
         if !matches!(result, Ok(None)) {
             self.scanned = 0;
         }
@@ -2466,7 +2473,6 @@ mod tests {
         let mut banners = 0;
 
         for part in chunks(&bytes, &[1]) {
-            let before = stream.offset() as usize + stream.get_ref().lines.scanned;
             pump(&mut stream, part, |event| match event {
                 Event::Banner(text) => {
                     assert_eq!(text, line[..line.len() - 2]);
@@ -2476,14 +2482,16 @@ mod tests {
                 Event::Packet { .. } => panic!(),
             })
             .unwrap();
-            // Completed lines and the retained cursor account for the whole
-            // delimiter scan, including each line's terminator.
-            let after = stream.offset() as usize + stream.get_ref().lines.scanned;
-            assert_eq!(after - before, part.len());
         }
         assert_eq!(banners, MAX_BANNER_LINES);
         assert_eq!(stream.buffered(), 0);
         assert!(stream.get_ref().in_packets());
+        let inspected = stream.get_ref().lines.inspected;
+        assert!(
+            inspected <= bytes.len(),
+            "inspected {inspected} bytes for {} input bytes",
+            bytes.len()
+        );
     }
 
     #[test]
