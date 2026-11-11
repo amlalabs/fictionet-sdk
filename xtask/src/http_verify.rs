@@ -27,6 +27,7 @@ use std::process::Command;
 use crate::Result;
 use crate::lean_vectors::Report;
 use crate::resources;
+use crate::work_slice::{Gib, scoped};
 
 /// The counter's own check and the constant the bounds use. The
 /// head-assembly harnesses in `verification/http/kani/resources.rs` did
@@ -133,16 +134,7 @@ impl Paths {
             .parent()
             .ok_or("xtask lives in the repository")?
             .to_path_buf();
-        let target = std::env::var_os("CARGO_TARGET_DIR")
-            .map(PathBuf::from)
-            .map(|dir| {
-                if dir.is_relative() {
-                    root.join(dir)
-                } else {
-                    dir
-                }
-            })
-            .unwrap_or_else(|| root.join("target"));
+        let target = crate::target_dir(&root);
         Ok(Paths {
             lean: root.join("verification").join("http").join("lean"),
             out: crate::verification_run(&target.join("http-verify"))?,
@@ -170,26 +162,10 @@ fn logged(command: &mut Command, log: &Path) -> Result<(String, bool)> {
     Ok((std::fs::read_to_string(log)?, status.success()))
 }
 
-/// `program` in a user scope with a memory cap.
-fn scoped(memory: &str, program: impl AsRef<std::ffi::OsStr>) -> Command {
-    let mut command = Command::new("systemd-run");
-    command.args([
-        "--user",
-        "--scope",
-        "-q",
-        "--slice=fictionet-work.slice",
-        "-p",
-    ]);
-    command.arg(format!("MemoryMax={memory}"));
-    command.args(["-p", "MemorySwapMax=0", "--setenv=PATH"]);
-    command.arg(program);
-    command
-}
-
 fn lake() -> Command {
     scoped(
-        "6G",
         std::env::var_os("LAKE").unwrap_or_else(|| "lake".into()),
+        Gib(6),
     )
 }
 
@@ -294,7 +270,7 @@ fn diff(paths: &Paths, seeds: &[u64]) -> Result<Report> {
         let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
         let log = format!("diff-{seed}.out");
         let (text, passed) = logged(
-            scoped("8G", cargo)
+            scoped(cargo, Gib(8))
                 .args(["test", "-p", "fictionet", "--test", "http1_vectors"])
                 .args(["--", "--nocapture", "--test-threads=1"])
                 .env("HTTP1_VECTORS", paths.vectors(seed))
@@ -343,7 +319,7 @@ fn resource_properties(paths: &Paths) -> Result {
         &paths.out,
         "fictionet",
         &KANI_RESOURCES,
-        "14G",
+        Gib(14),
     )?);
     let tla = paths.root.join("verification").join("http").join("tla");
     for (module, configs) in TLC_RESOURCES {

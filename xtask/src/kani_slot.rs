@@ -21,6 +21,7 @@ use std::process::Command;
 use std::time::Duration;
 
 use crate::Result;
+use crate::work_slice::Gib;
 
 /// A taken slot and the run's target directory, both held until dropped.
 pub struct Slot {
@@ -29,10 +30,10 @@ pub struct Slot {
 }
 
 /// Waits for the target directory of a run from `root`, then for a slot
-/// for a run capped at `memory` (systemd's form, such as `14G`), and holds
-/// both. The directory comes first so that a run waiting on another run in
-/// the same directory does not keep a slot from runs elsewhere.
-pub fn take(root: &Path, memory: &str) -> Result<Slot> {
+/// for a run capped at `memory`, and holds both. The directory comes first
+/// so that a run waiting on another run in the same directory does not keep
+/// a slot from runs elsewhere.
+pub fn take(root: &Path, memory: Gib) -> Result<Slot> {
     let target = target_lock(root)?;
     let slot = slot(memory)?;
     Ok(Slot {
@@ -41,19 +42,9 @@ pub fn take(root: &Path, memory: &str) -> Result<Slot> {
     })
 }
 
-/// Locks `kani.lock` in the target directory Cargo will use from `root`:
-/// `CARGO_TARGET_DIR`, else `root/target`.
+/// Locks `kani.lock` in the target directory Cargo will use from `root`.
 fn target_lock(root: &Path) -> Result<File> {
-    let dir = std::env::var_os("CARGO_TARGET_DIR")
-        .map(PathBuf::from)
-        .map(|dir| {
-            if dir.is_absolute() {
-                dir
-            } else {
-                root.join(dir)
-            }
-        })
-        .unwrap_or_else(|| root.join("target"));
+    let dir = crate::target_dir(root);
     std::fs::create_dir_all(&dir)?;
     let file = OpenOptions::new()
         .create(true)
@@ -71,13 +62,13 @@ fn target_lock(root: &Path) -> Result<File> {
 }
 
 /// Waits for one of the slice's slots for a run capped at `memory`.
-fn slot(memory: &str) -> Result<File> {
+fn slot(memory: Gib) -> Result<File> {
     let dir = std::env::var_os("XDG_RUNTIME_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir)
         .join("fictionet-kani");
     std::fs::create_dir_all(&dir)?;
-    let slots = (slice_memory()? / bytes(memory)?).max(1);
+    let slots = (slice_memory()? / memory.bytes()).max(1);
     let mut said = false;
     loop {
         for n in 0..slots {
@@ -128,17 +119,4 @@ fn slice_memory() -> Result<u64> {
         })
         .ok_or("no MemTotal in /proc/meminfo")?;
     Ok(kib * 1024)
-}
-
-/// `14G` and the like as bytes.
-fn bytes(memory: &str) -> Result<u64> {
-    let (digits, unit) = memory.split_at(memory.len() - 1);
-    let shift = match unit {
-        "K" => 10,
-        "M" => 20,
-        "G" => 30,
-        "T" => 40,
-        _ => return Err(format!("memory {memory}: expected a K, M, G or T suffix").into()),
-    };
-    Ok(digits.parse::<u64>()? << shift)
 }

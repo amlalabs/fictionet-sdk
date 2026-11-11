@@ -29,6 +29,7 @@ use std::process::Command;
 use crate::Result;
 use crate::lean_vectors::Report;
 use crate::resources::{self, Replay, Target};
+use crate::work_slice::Gib;
 
 /// The axioms a headline theorem may rest on: Lean's own, and no `sorryAx`.
 const STANDARD_AXIOMS: [&str; 3] = ["propext", "Quot.sound", "Classical.choice"];
@@ -150,16 +151,7 @@ impl Paths {
             .parent()
             .ok_or("xtask lives in the repository")?
             .to_path_buf();
-        let target = std::env::var_os("CARGO_TARGET_DIR")
-            .map(PathBuf::from)
-            .map(|dir| {
-                if dir.is_relative() {
-                    root.join(dir)
-                } else {
-                    dir
-                }
-            })
-            .unwrap_or_else(|| root.join("target"));
+        let target = crate::target_dir(&root);
         Ok(Paths {
             lean: root.join("verification").join("packet-udp").join("lean"),
             out: crate::verification_run(&target.join("ip-verify"))?,
@@ -399,14 +391,14 @@ fn resources(paths: &Paths) -> Result<Report> {
         &paths.out.join("fictionet"),
         "fictionet",
         &KANI_FICTIONET,
-        "14G",
+        Gib(14),
     )?);
     report.absorb(resources::kani(
         &paths.root,
         &paths.out.join("smoltcp"),
         "smoltcp",
         &KANI_SMOLTCP,
-        "14G",
+        Gib(14),
     )?);
     report.absorb(resources::tlc(
         &paths.root,

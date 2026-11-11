@@ -24,6 +24,7 @@ use std::time::Instant;
 use crate::Result;
 use crate::lean_vectors::Report;
 use crate::resources::{self, Replay, Target};
+use crate::work_slice::Gib;
 
 /// The counted Kani harnesses: the counter itself, the charged containers
 /// growing through a reallocation, the report store, a WebSocket message
@@ -134,7 +135,7 @@ fn resources() -> Result {
             &paths.out.join("kani").join(name),
             "fictionet",
             &[harness],
-            "14G",
+            Gib(14),
         )?);
     }
     for (dir, module, configs) in TLC_RESOURCES {
@@ -166,16 +167,7 @@ impl Paths {
             .parent()
             .ok_or("xtask lives in the repository")?
             .to_path_buf();
-        let target = std::env::var_os("CARGO_TARGET_DIR")
-            .map(PathBuf::from)
-            .map(|dir| {
-                if dir.is_relative() {
-                    root.join(dir)
-                } else {
-                    dir
-                }
-            })
-            .unwrap_or_else(|| root.join("target"));
+        let target = crate::target_dir(&root);
         Ok(Paths {
             tla: root.join("verification").join("layer").join("tla"),
             out: crate::verification_run(&target.join("layer-verify"))?,

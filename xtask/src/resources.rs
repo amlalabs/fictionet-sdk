@@ -12,7 +12,8 @@
 use std::path::Path;
 
 use crate::Result;
-use crate::lean_vectors::{Report, logged, scoped};
+use crate::lean_vectors::{Report, logged};
+use crate::work_slice::{Gib, scoped};
 
 #[path = "../../verification/resources/line.rs"]
 mod line;
@@ -25,14 +26,13 @@ use line::CostLine;
 /// (`-Z restrict-vtable`), which proves no less: without it, a harness
 /// that charges a `Budget` runs CBMC out of 14 GiB on the wake path of
 /// its release. Each harness must report `VERIFICATION:- SUCCESSFUL`.
-/// Kani runs in a scope of `memory` (a systemd `MemoryMax`, such as
-/// `10G`). What Kani prints goes to `kani-<package>.out`.
+/// Kani runs in a scope of `memory`. What Kani prints goes to `kani-<package>.out`.
 pub fn kani(
     root: &Path,
     out: &Path,
     package: &str,
     harnesses: &[&str],
-    memory: &str,
+    memory: Gib,
 ) -> Result<Report> {
     let mut report = Report::new("kani");
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
@@ -106,7 +106,7 @@ pub fn tlc(root: &Path, out: &Path, dir: &Path, module: &str, configs: &[&str]) 
         let name = config.trim_end_matches(".cfg");
         let states = out.join("states").join(name);
         let (text, _) = logged(
-            scoped(&java, "6G")
+            scoped(&java, Gib(6))
                 .arg(format!("-Djava.io.tmpdir={}", states.display()))
                 .arg(format!("-DTLA-Library={}", library.display()))
                 .args(["-XX:+UseParallelGC", "-Xmx4g", "-cp"])
@@ -166,7 +166,7 @@ pub struct Replay<'a> {
 pub fn replay(root: &Path, out: &Path, replay: &Replay) -> Result<Report> {
     let mut report = Report::new("replay");
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-    let mut command = scoped(cargo, "14G");
+    let mut command = scoped(cargo, Gib(14));
     command.args(["test", "-p", replay.package]);
     if !replay.features.is_empty() {
         command.arg("--features").arg(replay.features.join(","));

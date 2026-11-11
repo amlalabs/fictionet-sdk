@@ -19,6 +19,7 @@ use std::process::Command;
 use crate::Result;
 use crate::lean_vectors::Report;
 use crate::resources::{self, Replay, Target};
+use crate::work_slice::Gib;
 
 /// The counter's own check, then rustls's read buffer as a message is
 /// joined in it (`verification/tls/kani/deframer.rs`).
@@ -89,7 +90,7 @@ fn resources_report(paths: &Paths) -> Result<Report> {
         &paths.out,
         "fictionet-rustls",
         &KANI_RUSTLS,
-        "14G",
+        Gib(14),
     )?);
     report.absorb(resources::tlc(
         &paths.root,
@@ -117,16 +118,7 @@ impl Paths {
             .parent()
             .ok_or("xtask lives in the repository")?
             .to_path_buf();
-        let target = std::env::var_os("CARGO_TARGET_DIR")
-            .map(PathBuf::from)
-            .map(|dir| {
-                if dir.is_relative() {
-                    root.join(dir)
-                } else {
-                    dir
-                }
-            })
-            .unwrap_or_else(|| root.join("target"));
+        let target = crate::target_dir(&root);
         Ok(Paths {
             lean: root.join("verification").join("tls-rfc").join("lean"),
             out: crate::verification_run(&target.join("tls-verify"))?,

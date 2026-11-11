@@ -17,6 +17,7 @@
 use crate::Result;
 use crate::lean_vectors::{self, Project, Report};
 use crate::resources;
+use crate::work_slice::Gib;
 
 /// The seeds of the vectors when none is given. Each seed draws other
 /// strings, blocks, sessions and encoder steps.
@@ -74,7 +75,7 @@ pub fn run(args: &[String]) -> Result {
                 &project.out,
                 "fictionet",
                 &KANI_RESOURCES,
-                "14G",
+                Gib(14),
             )?);
             report.absorb(resources::tlc(
                 &project.root,
