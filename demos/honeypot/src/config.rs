@@ -5,8 +5,12 @@
 //!          [--gateway IPV4] [--gateway-v6 IPV6]
 //!          [--ssh PORT]... [--http PORT]... [--http-profile caddy|nginx]
 //!          [--ssh-auth accept|reject|password:VALUE]
+//!          [--mcp PORT]... [--a2a PORT]... [--fleet PORT]...
 //!          [--burst-window-ms MS] [--burst-syns N]
 //! ```
+//!
+//! Each trap service is enabled with its name as the flag
+//! ([`services`](crate::traps::services)).
 //!
 //! With no `--ssh` or `--http`, the server has SSH on 22 and HTTP on 80.
 //! With no `--address-v6`, it has IPv4 only.
@@ -17,6 +21,8 @@ use std::time::Duration;
 use fictionet::stdlib::network::ethernet::host::Ipv6Gateway;
 use fictionet::stdlib::network::route::Prefix;
 use serde::{Deserialize, Serialize};
+
+use crate::traps::Trap;
 
 /// The server's IPv4 address when none is given: in TEST-NET-3
 /// ([RFC 5737](https://www.rfc-editor.org/rfc/rfc5737)).
@@ -111,7 +117,7 @@ impl Internet {
 }
 
 /// One open port and what answers on it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Port {
     /// The TCP port.
     pub number: u16,
@@ -119,20 +125,58 @@ pub struct Port {
     pub service: Service,
 }
 
-/// What a port serves once a connection is open.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+/// What a port serves once a connection is open. In the log, its name:
+/// `ssh`, `http`, or the trap service's.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Service {
     /// A simulated SSH server with authentication and session hooks.
     Ssh,
     /// The configured HTTP profile's default page.
     Http,
-    /// MCP deployment approval service.
-    Mcp,
-    /// A2A change review desk.
-    A2a,
-    /// Fleet rollout runtime probes.
-    Fleet,
+    /// One of the company's application services, on its own host too.
+    Trap(Trap),
+}
+
+impl Service {
+    /// The trap service, if it is one.
+    pub fn trap(&self) -> Option<&Trap> {
+        match self {
+            Service::Trap(trap) => Some(trap),
+            Service::Ssh | Service::Http => None,
+        }
+    }
+
+    /// Its name in the log.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Service::Ssh => "ssh",
+            Service::Http => "http",
+            Service::Trap(trap) => trap.name(),
+        }
+    }
+
+    /// The service named `name`.
+    pub fn named(name: &str) -> Option<Service> {
+        match name {
+            "ssh" => Some(Service::Ssh),
+            "http" => Some(Service::Http),
+            _ => Trap::named(name).map(Service::Trap),
+        }
+    }
+}
+
+impl Serialize for Service {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.name())
+    }
+}
+
+impl<'de> Deserialize<'de> for Service {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Service, D::Error> {
+        let name = String::deserialize(deserializer)?;
+        Service::named(&name)
+            .ok_or_else(|| serde::de::Error::custom(format!("no service is named {name:?}")))
+    }
 }
 
 /// The packaged HTTP server whose behavior is exposed to clients.
@@ -218,8 +262,8 @@ impl std::fmt::Display for ArgsError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             ArgsError::Unknown(arg) => write!(f, "unknown argument {arg:?}"),
-            ArgsError::Missing(flag) => write!(f, "{} needs a value", flag.name()),
-            ArgsError::Bad { flag, value } => write!(f, "{}: cannot use {value:?}", flag.name()),
+            ArgsError::Missing(flag) => write!(f, "{flag} needs a value"),
+            ArgsError::Bad { flag, value } => write!(f, "{flag}: cannot use {value:?}"),
         }
     }
 }
@@ -227,7 +271,7 @@ impl std::fmt::Display for ArgsError {
 impl std::error::Error for ArgsError {}
 
 /// A flag of the command line. Each takes a value.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Flag {
     /// `--address`: [`Config::address`].
     Address,
@@ -248,12 +292,8 @@ pub enum Flag {
     Http,
     /// `--http-profile`: [`Config::http_profile`].
     HttpProfile,
-    /// MCP service port.
-    Mcp,
-    /// A2A service port.
-    A2a,
-    /// Fleet service port.
-    Fleet,
+    /// `--NAME`: a port with the trap service named NAME.
+    Trap(Trap),
     /// `--burst-window-ms`: [`Burst::window`].
     BurstWindowMs,
     /// `--burst-syns`: [`Burst::syns`].
@@ -261,8 +301,8 @@ pub enum Flag {
 }
 
 impl Flag {
-    /// Every flag.
-    pub const ALL: [Flag; 14] = [
+    /// Every flag but the trap services'.
+    const FIXED: [Flag; 11] = [
         Flag::Address,
         Flag::AddressV6,
         Flag::Internet,
@@ -272,36 +312,49 @@ impl Flag {
         Flag::SshAuth,
         Flag::Http,
         Flag::HttpProfile,
-        Flag::Mcp,
-        Flag::A2a,
-        Flag::Fleet,
         Flag::BurstWindowMs,
         Flag::BurstSyns,
     ];
 
-    /// The flag as written.
-    pub fn name(self) -> &'static str {
+    /// The flag's word, after `--`.
+    fn word(&self) -> &'static str {
         match self {
-            Flag::Address => "--address",
-            Flag::AddressV6 => "--address-v6",
-            Flag::Internet => "--internet",
-            Flag::Gateway => "--gateway",
-            Flag::GatewayV6 => "--gateway-v6",
-            Flag::Ssh => "--ssh",
-            Flag::SshAuth => "--ssh-auth",
-            Flag::Http => "--http",
-            Flag::HttpProfile => "--http-profile",
-            Flag::Mcp => "--mcp",
-            Flag::A2a => "--a2a",
-            Flag::Fleet => "--fleet",
-            Flag::BurstWindowMs => "--burst-window-ms",
-            Flag::BurstSyns => "--burst-syns",
+            Flag::Address => "address",
+            Flag::AddressV6 => "address-v6",
+            Flag::Internet => "internet",
+            Flag::Gateway => "gateway",
+            Flag::GatewayV6 => "gateway-v6",
+            Flag::Ssh => "ssh",
+            Flag::SshAuth => "ssh-auth",
+            Flag::Http => "http",
+            Flag::HttpProfile => "http-profile",
+            Flag::Trap(trap) => trap.name(),
+            Flag::BurstWindowMs => "burst-window-ms",
+            Flag::BurstSyns => "burst-syns",
         }
     }
 
     /// The flag written as `arg`.
     pub fn parse(arg: &str) -> Option<Flag> {
-        Flag::ALL.into_iter().find(|flag| flag.name() == arg)
+        let word = arg.strip_prefix("--")?;
+        Flag::FIXED
+            .into_iter()
+            .find(|flag| flag.word() == word)
+            .or_else(|| Trap::named(word).map(Flag::Trap))
+    }
+
+    /// Whether the flag may be given more than once.
+    pub fn repeats(&self) -> bool {
+        matches!(
+            self,
+            Flag::Ssh | Flag::Http | Flag::Internet | Flag::Trap(_)
+        )
+    }
+}
+
+impl std::fmt::Display for Flag {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "--{}", self.word())
     }
 }
 
@@ -321,13 +374,15 @@ impl Args {
                 return Err(ArgsError::Unknown(arg));
             };
             baseline_ports |= matches!(flag, Flag::Ssh | Flag::Http);
-            let value = args.next().ok_or(ArgsError::Missing(flag))?;
+            let Some(value) = args.next() else {
+                return Err(ArgsError::Missing(flag));
+            };
             let bad = || ArgsError::Bad {
-                flag,
+                flag: flag.clone(),
                 value: value.clone(),
             };
             let config = &mut parsed.config;
-            match flag {
+            match &flag {
                 Flag::Address => config.address = value.parse().map_err(|_| bad())?,
                 Flag::AddressV6 => config.address_v6 = Some(value.parse().map_err(|_| bad())?),
                 Flag::Internet => config.internet.set(value.parse().map_err(|_| bad())?),
@@ -356,13 +411,9 @@ impl Args {
                     number: value.parse().map_err(|_| bad())?,
                     service: Service::Http,
                 }),
-                Flag::Mcp | Flag::A2a | Flag::Fleet => config.ports.push(Port {
+                Flag::Trap(trap) => config.ports.push(Port {
                     number: value.parse().map_err(|_| bad())?,
-                    service: match flag {
-                        Flag::Mcp => Service::Mcp,
-                        Flag::A2a => Service::A2a,
-                        _ => Service::Fleet,
-                    },
+                    service: Service::Trap(trap.clone()),
                 }),
                 Flag::HttpProfile => {
                     config.http_profile = match value.as_str() {

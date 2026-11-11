@@ -58,6 +58,10 @@
 //! the request first. The stdlib's
 //! [`websocket`](fictionet::stdlib::protocols::websocket) codec can serve it
 //! directly.
+//!
+//! A handler that holds its answer, such as one that waits for something to
+//! happen, can watch for the client giving up: [`Exchange::client_end`] says
+//! when the client ended its side of the connection or reset it.
 //! # Dates
 //!
 //! The world owns its dates. A response carries a `Date` header only when
@@ -181,7 +185,8 @@ mod sites;
 pub use body::{Body, BodyStream};
 pub use detect::{Detect, Http, MakeVersion, Versions};
 pub use handlers::{
-    AltSvc, BadGateway, Exchange, Handler, Later, Reply, Reset, Responses, UpgradeHandler, text,
+    AltSvc, BadGateway, ClientEnd, Exchange, Handler, Later, Reply, Reset, Responses,
+    UpgradeHandler, text,
 };
 
 pub use http2::{

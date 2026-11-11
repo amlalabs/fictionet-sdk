@@ -108,9 +108,7 @@ impl Options {
                     .ok_or_else(|| fictionet::Error::msg(format!("{flag} needs a value")))?
             };
             let entries = values.entry(key.to_owned()).or_default();
-            if !entries.is_empty()
-                && !matches!(key, "ssh" | "http" | "mcp" | "a2a" | "fleet" | "internet")
-            {
+            if !entries.is_empty() && !Flag::parse(&flag).is_some_and(|flag| flag.repeats()) {
                 return Err(fictionet::Error::msg(format!("duplicate option {flag}")));
             }
             entries.push(value);
@@ -166,10 +164,13 @@ impl Options {
             .config
             .ports
             .iter()
-            .filter_map(|p| crate::company_host(p.service))
+            .filter_map(|p| Some(p.service.trap()?.host()))
             .collect();
         if !company.is_empty()
-            && (ports.contains(&53) || company.iter().any(|(_, ip)| *ip == args.config.address))
+            && (ports.contains(&53)
+                || company
+                    .iter()
+                    .any(|host| host.address == args.config.address))
         {
             return Err(fictionet::Error::msg(
                 "Company services reserve DNS port 53 and separate private host addresses",
@@ -205,16 +206,16 @@ impl Options {
                 .iter()
                 .map(|port| Listener {
                     port: port.number,
-                    service: port.service,
+                    service: port.service.clone(),
                 })
                 .collect(),
             company_hosts: config
                 .ports
                 .iter()
-                .filter_map(|port| crate::company_host(port.service))
-                .map(|(name, address)| CompanyHost {
-                    name: name.into(),
-                    address,
+                .filter_map(|port| Some(port.service.trap()?.host()))
+                .map(|host| CompanyHost {
+                    name: host.name.into(),
+                    address: host.address,
                     http: 80,
                     https: 443,
                 })
