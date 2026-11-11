@@ -176,10 +176,7 @@ fn a_body_in_many_data_frames_is_collected_linearly() {
     // `ANSWER` is the handler's answer, its head block and its frames,
     // once: well under the 64 KiB the connection queues for output.
     const ANSWER: usize = 64 << 10;
-    let share = (FRAMES / ChargedSegments::SHARE).clamp(
-        ChargedSegments::LEAST_SEGMENT,
-        ChargedSegments::MOST_SEGMENT,
-    );
+    let share = (FRAMES / ChargedSegments::SHARE).max(ChargedSegments::LEAST_SEGMENT);
     let places = 4 * (FRAMES.div_ceil(ChargedSegments::LEAST_SEGMENT) + 2) * ChargedSegments::PLACE;
     let body = FRAMES + share + places + FRAMES;
     let bound = frames.len() + FRAMES * (1 + Chunk::HEADER) + body + ANSWER;

@@ -15,10 +15,10 @@ mod alloc;
 mod cost;
 
 use cost::{Charged, Costs, Linear};
+use fictionet::stdlib::codec::Pieces;
 use fictionet::stdlib::protocols::fields::Fields;
 use fictionet::stdlib::protocols::hpack::{
-    Block, DynamicTable, Encoder, Error, Field, LONGEST_STATIC_NAME, MAX_DECODED, NAME_HEADER,
-    Table,
+    DynamicTable, Encoder, Error, Field, LONGEST_STATIC_NAME, MAX_DECODED, NAME_HEADER, Table,
 };
 use fictionet::stdlib::protocols::{huffman, prefix_int};
 use fictionet::{Budget, Chunk};
@@ -93,7 +93,7 @@ fn decode_in_pieces(table: &mut Table, block: &[u8], cut: usize) -> Result<Decod
     let bound = table.most_block(block.len(), MAX_DECODED).bytes();
     let mut out = Fields::in_block(Chunk::block(&Budget::unlimited(), 0, bound.max(1)).unwrap());
     table.decode_block(
-        Block::pieces(&pieces),
+        Pieces::new(&pieces),
         &mut out,
         &Budget::unlimited(),
         MAX_DECODED,
