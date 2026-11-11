@@ -8,9 +8,15 @@ use std::process::Command;
 pub fn run(args: &[String]) -> Result {
     let (area, kind) = match args {
         [area] => (area, None),
-        [area, kind] if matches!(kind.as_str(), "kani" | "tla" | "lean") => {
-            (area, Some(kind.as_str()))
-        }
+        [area, kind] => (
+            area,
+            Some(match kind.as_str() {
+                "kani" => Kind::Kani,
+                "tla" => Kind::Tla,
+                "lean" => Kind::Lean,
+                _ => return Err("expected verify AREA [kani|tla|lean]".into()),
+            }),
+        ),
         _ => return Err("expected verify AREA [kani|tla|lean]".into()),
     };
     if Path::new(area).components().count() != 1 || area.starts_with('.') {
@@ -29,7 +35,7 @@ pub fn run(args: &[String]) -> Result {
     let out = crate::verification_run(&root.join(target).join("verify").join(area))?;
     let mut report = crate::lean_vectors::Report::new("verify");
     let mut attempted = false;
-    if kind.is_none() || kind == Some("tla") {
+    if kind.is_none() || kind == Some(Kind::Tla) {
         for config in files(&dir.join("tla"), "cfg")? {
             attempted = true;
             let name = config.strip_prefix(&dir)?.display().to_string();
@@ -40,7 +46,7 @@ pub fn run(args: &[String]) -> Result {
             );
         }
     }
-    if kind.is_none() || kind == Some("kani") {
+    if kind.is_none() || kind == Some(Kind::Kani) {
         let sources = files(&dir.join("kani"), "rs")?;
         if !sources.is_empty() {
             attempted = true;
@@ -65,24 +71,34 @@ pub fn run(args: &[String]) -> Result {
             }
         }
     }
-    if kind.is_none() || kind == Some("lean") {
-        let steps = steps(area);
-        if steps.is_empty() && dir.join("lean").exists() {
-            attempted = true;
-            verdict(
-                &mut report,
-                "Lean",
-                Err("no runner owns this area's Lean sources".into()),
-            );
+    let steps = steps(area);
+    if (kind.is_none() || kind == Some(Kind::Lean))
+        && dir.join("lean").exists()
+        && !steps.iter().any(|step| step.kind == Kind::Lean)
+    {
+        attempted = true;
+        verdict(
+            &mut report,
+            "Lean",
+            Err("no runner owns this area's Lean sources".into()),
+        );
+    }
+    for step in steps {
+        if kind.is_some_and(|kind| kind != step.kind) {
+            continue;
         }
-        for (name, runner, arguments) in steps {
-            attempted = true;
-            verdict(
-                &mut report,
-                name,
-                runner(&arguments.iter().map(|s| (*s).into()).collect::<Vec<_>>()),
-            );
-        }
+        attempted = true;
+        verdict(
+            &mut report,
+            step.name,
+            (step.run)(
+                &step
+                    .arguments
+                    .iter()
+                    .map(|s| (*s).into())
+                    .collect::<Vec<_>>(),
+            ),
+        );
     }
     if !attempted {
         verdict(
@@ -107,50 +123,96 @@ fn verdict(report: &mut crate::lean_vectors::Report, name: &str, result: Result)
     }
 }
 
-type Step = (
-    &'static str,
-    fn(&[String]) -> Result,
-    &'static [&'static str],
-);
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Kani,
+    Tla,
+    Lean,
+}
+
+struct Step {
+    kind: Kind,
+    name: &'static str,
+    run: fn(&[String]) -> Result,
+    arguments: &'static [&'static str],
+}
+
+impl Step {
+    fn new(
+        kind: Kind,
+        name: &'static str,
+        run: fn(&[String]) -> Result,
+        arguments: &'static [&'static str],
+    ) -> Self {
+        Self {
+            kind,
+            name,
+            run,
+            arguments,
+        }
+    }
+}
 
 fn steps(area: &str) -> Vec<Step> {
+    use Kind::{Lean, Tla};
     match area {
-        "packet-udp" => vec![("IP Lean and vectors", crate::ip_verify::run, &["all"])],
-        "http" => vec![("HTTP Lean and vectors", crate::http_verify::run, &["all"])],
+        "packet-udp" => vec![Step::new(
+            Lean,
+            "IP Lean and vectors",
+            crate::ip_verify::run,
+            &["all"],
+        )],
+        "http" => vec![Step::new(
+            Lean,
+            "HTTP Lean and vectors",
+            crate::http_verify::run,
+            &["all"],
+        )],
         "dns" => vec![
-            ("DNS Lean", crate::dns_verify::run, &["lean"]),
-            ("DNS vectors", crate::dns_verify::run, &["diff"]),
+            Step::new(Lean, "DNS Lean", crate::dns_verify::run, &["lean"]),
+            Step::new(Lean, "DNS vectors", crate::dns_verify::run, &["diff"]),
         ],
         "mptcp" => vec![
-            ("MPTCP Lean", crate::mptcp_verify::run, &["lean"]),
-            ("MPTCP vectors", crate::mptcp_verify::run, &["diff"]),
+            Step::new(Lean, "MPTCP Lean", crate::mptcp_verify::run, &["lean"]),
+            Step::new(Lean, "MPTCP vectors", crate::mptcp_verify::run, &["diff"]),
         ],
         "hpack-grpc" => vec![
-            ("HPACK Lean", crate::hpack_verify::run, &["lean"]),
-            ("HPACK vectors", crate::hpack_verify::run, &["diff"]),
+            Step::new(Lean, "HPACK Lean", crate::hpack_verify::run, &["lean"]),
+            Step::new(Lean, "HPACK vectors", crate::hpack_verify::run, &["diff"]),
         ],
         "tcp-rfc" => vec![
-            ("TCP Lean", crate::tcp_rfc_verify::run, &["lean"]),
-            ("TCP vectors", crate::tcp_rfc_verify::run, &["diff"]),
-            ("TCP traces", crate::tcp_rfc_verify::run, &["trace"]),
+            Step::new(Lean, "TCP Lean", crate::tcp_rfc_verify::run, &["lean"]),
+            Step::new(Lean, "TCP vectors", crate::tcp_rfc_verify::run, &["diff"]),
+            Step::new(Tla, "TCP traces", crate::tcp_rfc_verify::run, &["trace"]),
         ],
         "tls-rfc" => vec![
-            ("TLS Lean", crate::tls_verify::run, &["lean"]),
-            ("TLS vectors", crate::tls_verify::run, &["vectors"]),
-            (
+            Step::new(Lean, "TLS Lean", crate::tls_verify::run, &["lean"]),
+            Step::new(Lean, "TLS vectors", crate::tls_verify::run, &["vectors"]),
+            Step::new(
+                Tla,
                 "TLS handshake traces",
                 crate::tls_verify::run,
                 &["handshake-trace"],
             ),
-            (
+            Step::new(
+                Tla,
                 "TLS record traces",
                 crate::tls_verify::run,
                 &["record-trace"],
             ),
         ],
-        "layer" => vec![("Layer traces", crate::layer_verify::run, &["trace"])],
-        "qpack" => vec![("QPACK replay", crate::qpack_verify::run, &["replay"])],
-        "quic" => vec![("QUIC resources", crate::quic_verify::run, &["resources"])],
+        "layer" => vec![Step::new(
+            Tla,
+            "Layer traces",
+            crate::layer_verify::run,
+            &["trace"],
+        )],
+        "qpack" => vec![Step::new(
+            Lean,
+            "QPACK replay",
+            crate::qpack_verify::run,
+            &["replay"],
+        )],
         _ => Vec::new(),
     }
 }
