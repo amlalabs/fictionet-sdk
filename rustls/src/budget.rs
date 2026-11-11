@@ -31,7 +31,7 @@
 //!   [`CommonState::wants_budget`] says so until a later call gets past it.
 //! - [`Writer`](crate::Writer) takes fewer bytes, perhaps none.
 //! - [`Accepted::into_connection`] and [`Accepted::into_unbuffered`] give the
-//!   [`Accepted`] back.
+//!   caller-owned [`Accepted`] intact.
 //! - [`ConnectionCommon::refresh_traffic_keys`] fails with
 //!   [`Error::BudgetExhausted`], having queued nothing.
 //!

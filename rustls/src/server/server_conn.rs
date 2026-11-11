@@ -896,7 +896,7 @@ mod connection {
     /// for stream in listener.incoming() {
     ///     let mut stream = stream.unwrap();
     ///     let mut acceptor = Acceptor::default();
-    ///     let accepted = loop {
+    ///     let mut accepted = loop {
     ///         acceptor.read_tls(&mut stream).unwrap();
     ///         if let Some(accepted) = acceptor.accept().unwrap() {
     ///             break accepted;
@@ -916,12 +916,14 @@ mod connection {
     /// ```
     pub struct Acceptor {
         inner: Option<ConnectionCommon<ServerConnectionData>>,
+        failed: bool,
     }
 
     impl Default for Acceptor {
         /// Return an empty Acceptor, ready to receive bytes from a new client connection.
         fn default() -> Self {
             Self {
+                failed: false,
                 inner: Some(
                     ConnectionCore::new(
                         crate::conn::state::StateBox::new(
@@ -945,6 +947,7 @@ mod connection {
             let mut common = CommonState::new(Side::Server);
             common.pay_from(Some(budget));
             Self {
+                failed: false,
                 inner: Some(
                     ConnectionCore::new(
                         crate::conn::state::StateBox::new(
@@ -975,6 +978,12 @@ mod connection {
             }
         }
 
+        /// Takes the queued output after an error, consuming the failed
+        /// connection without allocating.
+        pub fn take_alert(&mut self) -> Option<AcceptedAlert> {
+            self.inner.take().map(AcceptedAlert::from)
+        }
+
         /// Whether the last [`Self::accept`] found the `ClientHello` whole but
         /// the budget had no room for what parsing it allocates: call
         /// [`Self::accept`] again once memory frees, before reading more.
@@ -993,15 +1002,15 @@ mod connection {
         /// Returns `Ok(Some(accepted))` if the connection has been accepted. Call
         /// `accepted.into_connection()` to continue. Do not call this function again.
         ///
-        /// Returns `Err((err, alert))` if an error occurred. If an alert is returned, the
-        /// application should call `alert.write()` to send the alert to the client. It should
-        /// not call `accept()` again.
-        pub fn accept(&mut self) -> Result<Option<Accepted>, (Error, AcceptedAlert)> {
+        /// Returns an error if processing failed. Call [`Self::take_alert`] to
+        /// obtain any queued alert and send it to the client. Do not call
+        /// `accept()` again after an error.
+        pub fn accept(&mut self) -> Result<Option<Accepted>, Error> {
+            if self.failed {
+                return Err(Error::HandshakeNotComplete);
+            }
             let Some(mut connection) = self.inner.take() else {
-                return Err((
-                    Error::General("Acceptor polled after completion".into()),
-                    AcceptedAlert::empty(),
-                ));
+                return Err(Error::General("Acceptor polled after completion".into()));
             };
 
             let message = match connection.first_handshake_message() {
@@ -1010,39 +1019,44 @@ mod connection {
                     self.inner = Some(connection);
                     return Ok(None);
                 }
-                Err(err) => return Err((err, AcceptedAlert::from(connection))),
+                Err(err) => {
+                    self.failed = true;
+                    self.inner = Some(connection);
+                    return Err(err);
+                }
             };
 
             let mut cx = Context::from(&mut connection);
             let sig_schemes = match hs::process_client_hello(&message, false, &mut cx) {
                 Ok((_, sig_schemes)) => sig_schemes,
                 Err(err) => {
-                    return Err((err, AcceptedAlert::from(connection)));
+                    self.failed = true;
+                    self.inner = Some(connection);
+                    return Err(err);
                 }
             };
 
             Ok(Some(Accepted {
-                connection,
-                message,
-                sig_schemes,
-                state_paid: None,
+                failed: false,
+                inner: Some(super::AcceptedInner {
+                    connection,
+                    message,
+                    sig_schemes,
+                    state_paid: None,
+                }),
             }))
         }
     }
 
     /// Represents a TLS alert resulting from handling the client's `ClientHello` message.
     ///
-    /// When [`Acceptor::accept()`] returns an error, it yields an `AcceptedAlert` such that the
-    /// application can communicate failure to the client via [`AcceptedAlert::write()`].
+    /// After [`Acceptor::accept()`] returns an error, [`Acceptor::take_alert`]
+    /// moves the queued output into this value for [`AcceptedAlert::write()`].
     ///
-    /// The queue moves into the error without allocating on failure.
+    /// Taking the queue from its owner allocates nothing.
     pub struct AcceptedAlert(ChunkVecBuffer);
 
     impl AcceptedAlert {
-        pub(super) fn empty() -> Self {
-            Self(ChunkVecBuffer::new(None))
-        }
-
         /// How many bytes are left to send.
         pub fn len(&self) -> usize {
             self.0.len()
@@ -1173,6 +1187,11 @@ impl UnbufferedConnectionCommon<ServerConnectionData> {
 ///
 /// Contains the state required to resume the connection through [`Accepted::into_connection()`].
 pub struct Accepted {
+    inner: Option<AcceptedInner>,
+    failed: bool,
+}
+
+struct AcceptedInner {
     // The hello first: fields drop in order, and the connection holds the
     // room charged for what the hello took to parse.
     message: Message<'static>,
@@ -1184,6 +1203,101 @@ pub struct Accepted {
 impl Accepted {
     /// Get the [`ClientHello`] for this connection.
     pub fn client_hello(&self) -> ClientHello<'_> {
+        self.inner
+            .as_ref()
+            .expect("hello already answered")
+            .client_hello()
+    }
+
+    /// Takes the queued output after a failed conversion. The accepted
+    /// hello and connection are consumed without allocating.
+    #[cfg(feature = "std")]
+    pub fn take_alert(&mut self) -> Option<AcceptedAlert> {
+        self.inner.take().map(|inner| {
+            let AcceptedInner {
+                message,
+                sig_schemes,
+                connection,
+                state_paid,
+            } = inner;
+            drop((message, sig_schemes));
+            let alert = AcceptedAlert::from(connection);
+            drop(state_paid);
+            alert
+        })
+    }
+
+    /// Convert the accepted hello using caller-owned storage. Budget
+    /// refusal leaves it available for another attempt; success consumes it.
+    /// Other failures are terminal: take the alert and drop this value.
+    #[cfg(feature = "std")]
+    pub fn into_connection(
+        &mut self,
+        config: Arc<ServerConfig>,
+    ) -> Result<ServerConnection, IntoConnectionError> {
+        Ok(ServerConnection {
+            inner: self.answer(config)?,
+        })
+    }
+
+    /// Convert the accepted hello to the unbuffered API. Budget refusal
+    /// leaves the hello available for another attempt.
+    #[cfg(feature = "std")]
+    pub fn into_unbuffered(
+        &mut self,
+        config: Arc<ServerConfig>,
+    ) -> Result<UnbufferedServerConnection, IntoConnectionError> {
+        if self.failed {
+            return Err(IntoConnectionError::Failed(Error::HandshakeNotComplete));
+        }
+        let inner = self.inner.as_mut().expect("hello already answered");
+        if inner.connection.holds_input() {
+            let err = inner.connection.send_fatal_alert(
+                AlertDescription::UnexpectedMessage,
+                PeerMisbehaved::DataAfterClientHello,
+            );
+            self.failed = true;
+            return Err(IntoConnectionError::Failed(err));
+        }
+        Ok(UnbufferedServerConnection {
+            inner: self.answer(config)?.into_unbuffered(),
+        })
+    }
+
+    #[cfg(feature = "std")]
+    fn answer(
+        &mut self,
+        config: Arc<ServerConfig>,
+    ) -> Result<ConnectionCommon<ServerConnectionData>, IntoConnectionError> {
+        if self.failed {
+            return Err(IntoConnectionError::Failed(Error::HandshakeNotComplete));
+        }
+        let inner = self.inner.as_mut().expect("hello already answered");
+        let new = match inner.answer(config) {
+            Ok(new) => new,
+            Err(error) => {
+                self.failed = matches!(error, IntoConnectionError::Failed(_));
+                return Err(error);
+            }
+        };
+        let AcceptedInner {
+            message,
+            sig_schemes,
+            mut connection,
+            state_paid,
+        } = self.inner.take().unwrap();
+        drop((message, sig_schemes));
+        connection.core.common_state.release_step();
+        connection.replace_state(StateBox::new(
+            new,
+            state_paid.expect("state admitted before dispatch"),
+        ));
+        Ok(connection)
+    }
+}
+
+impl AcceptedInner {
+    fn client_hello(&self) -> ClientHello<'_> {
         let payload = Self::client_hello_payload(&self.message);
         let ch = ClientHello {
             server_name: &self.connection.core.data.sni,
@@ -1200,68 +1314,20 @@ impl Accepted {
         ch
     }
 
-    /// Convert the [`Accepted`] into a [`ServerConnection`].
-    ///
-    /// Takes the state returned from [`Acceptor::accept()`] as well as the [`ServerConfig`] and
-    /// [`sign::CertifiedKey`] that should be used for the session. Returns an error if
-    /// configuration-dependent validation of the received `ClientHello` message fails.
-    ///
-    /// If the connection's [`BufferBudget`](crate::budget::BufferBudget) has no room for the
-    /// state or handshake flight, this preserves the hello and protocol state
-    /// for conversion once the budget has room. Any admitted state reservation
-    /// stays with the `Accepted` while it waits.
-    #[cfg(feature = "std")]
-    pub fn into_connection(
-        self,
-        config: Arc<ServerConfig>,
-    ) -> Result<ServerConnection, IntoConnectionError> {
-        Ok(ServerConnection {
-            inner: self.answer(config)?,
-        })
-    }
-
-    /// Convert the [`Accepted`] into an [`UnbufferedServerConnection`], as
-    /// [`Self::into_connection`] does into a [`ServerConnection`]: the
-    /// connection goes on through the unbuffered API, whose caller holds
-    /// the bytes it receives. The server's flight is queued for
-    /// [`EncodeTlsData`](crate::unbuffered::EncodeTlsData).
-    ///
-    /// Fails if the client sent bytes after its hello that the [`Acceptor`]
-    /// already read: nothing may follow the hello before the server answers.
-    #[cfg(feature = "std")]
-    pub fn into_unbuffered(
-        mut self,
-        config: Arc<ServerConfig>,
-    ) -> Result<UnbufferedServerConnection, IntoConnectionError> {
-        if self.connection.holds_input() {
-            let err = self.connection.send_fatal_alert(
-                AlertDescription::UnexpectedMessage,
-                PeerMisbehaved::DataAfterClientHello,
-            );
-            return Err(IntoConnectionError::Failed(
-                err,
-                AcceptedAlert::from(self.connection),
-            ));
-        }
-        Ok(UnbufferedServerConnection {
-            inner: self.answer(config)?.into_unbuffered(),
-        })
-    }
-
     /// Answers the hello with `config`: the connection, with the server's
     /// flight queued.
     #[cfg(feature = "std")]
     fn answer(
-        mut self,
+        &mut self,
         config: Arc<ServerConfig>,
-    ) -> Result<ConnectionCommon<ServerConnectionData>, IntoConnectionError> {
+    ) -> Result<hs::NextState<'static>, IntoConnectionError> {
         if let Err(err) = self
             .connection
             .set_max_fragment_size(config.max_fragment_size)
         {
             // We have a connection here, but it won't contain an alert since the error
             // is with the fragment size configured in the `ServerConfig`.
-            return Err(IntoConnectionError::Failed(err, AcceptedAlert::empty()));
+            return Err(IntoConnectionError::Failed(err));
         }
 
         self.connection.enable_secret_extraction = config.enable_secret_extraction;
@@ -1273,7 +1339,7 @@ impl Accepted {
             >(&self.connection.core.common_state.account)
             {
                 Ok(paid) => Some(paid),
-                Err(_) => return Err(IntoConnectionError::Unpaid(self)),
+                Err(_) => return Err(IntoConnectionError::Unpaid),
             };
         }
         let state = hs::ExpectClientHello::new(config, ServerExtensionsInput::default());
@@ -1282,7 +1348,7 @@ impl Accepted {
         let ch = Self::client_hello_payload(&self.message);
         let handled = state.with_certified_key(&self.sig_schemes, ch, &self.message, &mut cx);
         let new = match handled {
-            Err(hs::FlightUnpaid) => return Err(IntoConnectionError::Unpaid(self)),
+            Err(hs::FlightUnpaid) => return Err(IntoConnectionError::Unpaid),
             Ok(handled) => handled.and_then(|new| {
                 self.connection
                     .core
@@ -1291,31 +1357,8 @@ impl Accepted {
                     .map(|()| new)
             }),
         };
-        // The hello is done with, and the room for what parsing it took
-        // goes back with it.
-        let Self {
-            message,
-            sig_schemes,
-            mut connection,
-            state_paid,
-        } = self;
-        drop((message, sig_schemes));
-        connection.core.common_state.release_step();
-        let new = match new {
-            Ok(new) => new,
-            Err(err) => {
-                return Err(IntoConnectionError::Failed(
-                    err,
-                    AcceptedAlert::from(connection),
-                ))
-            }
-        };
-
-        connection.replace_state(StateBox::new(
-            new.into_owned(),
-            state_paid.expect("state admitted before dispatch"),
-        ));
-        Ok(connection)
+        new.map(|new| new.into_owned())
+            .map_err(IntoConnectionError::Failed)
     }
 
     fn client_hello_payload<'a>(message: &'a Message<'_>) -> &'a ClientHelloPayload {
@@ -1340,13 +1383,14 @@ impl Debug for Accepted {
 #[derive(Debug)]
 pub enum IntoConnectionError {
     /// Configuration-dependent validation of the `ClientHello` failed, or the
-    /// handshake did. Send the alert, if any, with [`AcceptedAlert::write`].
-    Failed(Error, AcceptedAlert),
+    /// handshake did. This is terminal. Obtain the queued output with
+    /// [`Accepted::take_alert`] and drop the accepted hello.
+    Failed(Error),
     /// The connection's [`BufferBudget`](crate::budget::BufferBudget) had no room for the
     /// state or handshake flight. The hello and protocol state are preserved,
     /// along with any admitted state reservation. Convert the `Accepted`
-    /// again once the budget has room. Returning it allocates nothing.
-    Unpaid(Accepted),
+    /// again once the budget has room. Refusal allocates nothing.
+    Unpaid,
 }
 
 #[cfg(feature = "std")]
