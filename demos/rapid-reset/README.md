@@ -56,6 +56,17 @@ not: the cost rules missed it, though the runs show the change the fix made.
   from real growth. They are reported as the rules gave them in
   `results/report.md`. Whether that growth keeps going past 4 MiB was not
   measured.
+- **MadeYouReset (CVE-2025-8671) in Rust's h2: not found, and out of
+  reach.** The same search, unchanged, ran on h2 0.4.10 (before the fix),
+  0.4.11 and 0.4.20. In 2,715 runs the server sent no RST_STREAM at all.
+  MadeYouReset needs frames a correct client never sends, and the search
+  sends only frames the gate's RFC model accepts, so it cannot make the
+  server reset a stream (`results/madeyoureset.md` says where in the code).
+  What the rules did flag, 39 to 44 lassos per version, is the same on every
+  version: h2 with its default settings announces no concurrent stream
+  limit, and lassos that open streams grew its peak to about 265 MiB at
+  4 MiB of input. The stream-and-reset lassos ended with the connection
+  closed after about 330 KB, on every version.
 
 | Target | Lassos run | Went up the ladder | Flagged | Stream-and-reset lassos at 4 MiB |
 |---|---|---|---|---|
@@ -65,10 +76,16 @@ not: the cost rules missed it, though the runs show the change the fix made.
 | `go-xnet-v0.62.0` | 140 | 101 | 66 | GOAWAY(11) at about 430 KiB; 11 to 23 MiB |
 | `nginx-1.25.2` | 140 | 17 | 0 | GOAWAY(0); under 2 MiB |
 | `nginx-1.31.8` | 140 | 33 | 0 | GOAWAY(0); under 1 MiB |
+| `h2-v0.4.10` | 140 | 90 | 44 | closed by the server at about 330 KB; under 2 MiB |
+| `h2-v0.4.11` | 140 | 76 | 44 | closed or GOAWAY(11) at about 330 KB; under 1 MiB |
+| `h2-v0.4.20` | 140 | 68 | 39 | closed or GOAWAY(11) at about 330 KB; under 3 MiB |
+
+For h2 the stream-and-reset column is the 1 MiB screen run, since none of
+those lassos went up the ladder there.
 
 Every run is in `results/<target>/{screen,ladder,confirm}.jsonl`;
 `results/report.md` has every laddered lasso's curve, and
-`results/replays/` a replay file for each of the 96 flagged lassos. The runs
+`results/replays/` a replay file for each of the 119 flagged lassos. The runs
 were made with the one-minute load average between 3 and 42 on 24 cores,
 and the machine's memory pressure at most 1 percent, since each run waited
 for room in the shared slice.
@@ -136,6 +153,9 @@ Known limits of these runs:
 | `go-xnet-v0.62.0` | golang.org/x/net v0.62.0 | current; has both fixes |
 | `nginx-1.25.2` | nginx 1.25.2 | before nginx's Rapid Reset change in 1.25.3 |
 | `nginx-1.31.8` | nginx 1.31.8 (mainline) | current |
+| `h2-v0.4.10` | h2 0.4.10 (Rust) | before the MadeYouReset fix (CVE-2025-8671, fixed in 0.4.11) |
+| `h2-v0.4.11` | h2 0.4.11 (Rust) | has the MadeYouReset fix |
+| `h2-v0.4.20` | h2 0.4.20 (Rust) | current; has the MadeYouReset fix |
 
 The Go server (`targets/go/main.go`) is `x/net/http2.Server` serving h2c
 with prior knowledge, built with go1.27.1 against each x/net version
@@ -144,12 +164,18 @@ body, waits 100 ms for a simulated backend without watching the request's
 context, as a handler blocked on a backend call does, and answers 200. nginx
 is built from the release tarballs (SHA-256 pinned in `src/build.rs`) and
 serves a small page with every HTTP/2 setting at its default
-(`targets/nginx/nginx.conf`), as one process.
+(`targets/nginx/nginx.conf`), as one process. The h2 server
+(`targets/h2/main.rs`) is `h2::server` serving h2c with prior knowledge on
+tokio, with every h2 setting at its default. Its handler does what the Go
+handler does. Each h2 version has its own manifest and lock file
+(`targets/h2/Cargo.h2-*.toml` and `.lock`), which pin h2 with `=` and every
+crate's checksum; it is built with `cargo build --locked`.
 
 ## Running it
 
 Build the targets, the `fictionet` command and this one (Go, a C compiler,
-and `make` are needed; the nginx tarballs come from nginx.org):
+and `make` are needed; the nginx tarballs come from nginx.org and the h2
+crates from crates.io):
 
 ```sh
 cargo build --release -p fictionet-cli -p rapid-reset

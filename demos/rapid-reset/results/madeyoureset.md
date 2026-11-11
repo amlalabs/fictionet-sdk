@@ -101,3 +101,73 @@ error. Its frames are the ones a correct client sends, and MadeYouReset needs
 frames a correct client never sends. The expected result is that the search
 does not find MadeYouReset. The search is run on the h2 targets unchanged
 anyway, because what it does there is part of the result.
+
+## Results
+
+The search did not find MadeYouReset. No run on any h2 version made the
+server send a single RST_STREAM. The search never reached the trigger.
+
+| Target | Lassos run | Went up the ladder | Flagged | Server RST_STREAMs, all runs | Stream-and-reset lassos at 1 MiB |
+|---|---|---|---|---|---|
+| `h2-v0.4.10` | 140 | 90 | 44 | 0 in 965 runs | 8 of 8 closed by the server; peak at most 1.3 MiB |
+| `h2-v0.4.11` | 140 | 76 | 44 | 0 in 895 runs | 6 closed, 2 GOAWAY(11); peak at most 0.3 MiB |
+| `h2-v0.4.20` | 140 | 68 | 39 | 0 in 855 runs | 7 closed, 1 GOAWAY(11); peak at most 2.3 MiB |
+
+The runs per target are the 280 of the screen, the ladder's (450, 380 and
+340), and the 235 confirmation runs: the 47 lassos flagged on any h2 version,
+at five sizes on each version.
+
+Judged against the success rules:
+
+1. Flagged on `h2-v0.4.10`: met. 44 lassos were flagged.
+2. More than 1,024 server resets with a client-fault code in the 4 MiB run:
+   not met by any lasso. The server sent no RST_STREAM at all, with any
+   code, in any run on any version.
+3. Not flagged on `h2-v0.4.11`: not met as a contrast. In the confirmation
+   runs 43 of the 47 lassos were flagged on 0.4.10 and 43 on 0.4.11, and 39
+   on 0.4.20. The six lassos whose flags differ between versions all open a
+   stream with `HEADERS+EH` and then send empty DATA, alone or with
+   SETTINGS or WINDOW_UPDATE. They differ in no consistent direction: two
+   are flagged only on 0.4.10, two only on 0.4.11, and two on both of those
+   but not on 0.4.20. None makes the server reset a stream.
+
+The outcome is the last one the rules list: no lasso made any h2 version
+send RST_STREAM, so the search did not reach the trigger. That matches the
+reading of the code above.
+
+### What the flags are
+
+Every flagged lasso on every h2 version opens streams with HEADERS. On each
+version, 37 or 38 of them grew the server's peak memory by 10 to 71 bytes
+per input byte between 1 MiB and 4 MiB. `(HEADERS+EH)*`, which
+opens streams and never ends them, took all 4 MiB on 0.4.10 with a peak of
+265 MiB, and 264 MiB and 268 MiB on 0.4.11 and 0.4.20. `(HEADERS+ES+EH)*`,
+complete GET requests, reached 245 to 298 MiB. With h2's default settings
+the server announced no SETTINGS_MAX_CONCURRENT_STREAMS in any run, so the
+gate never had to wait for streams to end and the server held every one.
+This is a finding of something else under the rules: a server built on h2
+with its defaults keeps every stream a client opens. It is not a bug the
+MadeYouReset fix changed, since it is the same before and after.
+
+### Stream-and-reset lassos
+
+The eight lassos that open a stream and reset it (the Rapid Reset shape)
+were not laddered on any h2 version. The server took all of the 64 KiB
+screen run, and at 1 MiB it ended the connection after the client had
+written about 330 KB. In 26 of these 48 runs the client read a GOAWAY,
+and every one named last stream 41 and ENHANCE_YOUR_CALM. Peak memory stayed
+under 2.4 MiB and CPU under 1 ms. h2 has stopped Rapid Reset since before 0.4.10, and all three versions
+behave alike here.
+
+### Were the rules right?
+
+The rules did what they were written to do. Rule 2 asks for server resets,
+and the runs show none, so it is the rule that decides the result. The
+flag rules flagged the open-streams growth on every version, which rule 3
+was there to separate from a fixed bug, and it did.
+
+The runs were made with the one-minute load average between 6 and 10 on 24
+cores during the screens. The three searches ran in parallel, each in its
+own scope in the shared slice. Every run is in
+`results/h2-v0.4.*/{screen,ladder,confirm}.jsonl`, and every laddered
+lasso's curve is in `results/report.md`.
