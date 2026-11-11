@@ -33,8 +33,8 @@ use crate::evidence::{Health as LineHealth, Line, MetricsSnapshot, RecordConsume
 use crate::network_observe::Fact;
 use crate::observe::{Direction, Observation};
 use crate::record::{
-    Attribution, Backend, BackendStatistics, Configuration, Lifecycle, Observed, Record, Stopped,
-    XskCounters,
+    Attribution, Backend, BackendStatistics, Configuration, Lifecycle, Observed, Record, RunId,
+    ShutdownError, Stopped, XskCounters,
 };
 
 const PAGE: &str = include_str!("dashboard/index.html");
@@ -149,7 +149,7 @@ impl From<&Service> for Touch {
 pub struct Shown {
     /// Its place among the events this dashboard took, from 1.
     pub cursor: u64,
-    pub run_id: String,
+    pub run_id: RunId,
     pub sequence: u64,
     pub recorded_at_us: u64,
     /// The visitor it belongs to, if any.
@@ -175,7 +175,7 @@ pub struct Row {
 /// The sensor, from its own records.
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct Sensor {
-    pub run_id: Option<String>,
+    pub run_id: Option<RunId>,
     pub configuration: Option<Configuration>,
     pub backend: Option<Backend>,
     /// When the world was ready, by the host clock.
@@ -203,7 +203,7 @@ pub struct Sensor {
 pub struct Stop {
     pub at_us: u64,
     pub status: Stopped,
-    pub error: Option<String>,
+    pub error: Option<ShutdownError>,
 }
 
 /// Per-family counts.

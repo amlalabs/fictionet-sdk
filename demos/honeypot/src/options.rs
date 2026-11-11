@@ -197,7 +197,7 @@ impl Options {
         let config = &self.args.config;
         Configuration {
             build: env!("CARGO_PKG_VERSION").into(),
-            interface: self.interface.as_str().into(),
+            interface: self.interface.clone(),
             public_address: self.public_address,
             address: config.address,
             address_v6: config.address_v6,
@@ -215,7 +215,7 @@ impl Options {
                 .iter()
                 .filter_map(|port| Some(port.service.trap()?.host()))
                 .map(|host| CompanyHost {
-                    name: host.name.into(),
+                    name: host.name.parse().expect("company host DNS name"),
                     address: host.address,
                     http: 80,
                     https: 443,
@@ -311,7 +311,7 @@ mod tests {
             configuration.public_address,
             Some(Ipv4Addr::new(203, 0, 113, 9))
         );
-        assert_eq!(configuration.interface, "ens6");
+        assert_eq!(configuration.interface, parsed.interface);
     }
 
     #[test]

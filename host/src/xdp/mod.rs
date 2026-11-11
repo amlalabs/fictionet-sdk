@@ -29,7 +29,9 @@ use std::fmt;
 use std::io;
 
 pub use bpf::Rejected;
-pub use interface::{ChannelLimit, Channels, Driver, InterfaceName, Refusal, Requirements};
+pub use interface::{
+    ChannelLimit, Channels, Driver, DriverName, InterfaceName, Refusal, Requirements,
+};
 pub use pump::Pump;
 pub use socket::XdpSocket;
 
