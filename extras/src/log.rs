@@ -2,19 +2,20 @@
 //!
 //! Only example lines enter the bounded writer queue, so packet events cannot
 //! crowd them out. Real runs write on a thread; labs write synchronously.
-//! The writer's timeout closes fold windows when no new line arrives. It uses
-//! wall time without spawning a run task or recording transport events, so it
-//! cannot keep a lab alive or add lines to observations and golden transcripts.
+//! Real timestamps are wall-clock seconds since the Unix epoch. Lab timestamps
+//! are seconds since the run started, read from the clock captured at attach.
+//! Fold windows use the same selected clock. A lab owns one timer task while a
+//! fold is open; it exits when the fold closes or the run is cancelled.
 //! Finishing the log drains the queue and closes the remaining folds. Finalization
 //! checks output failures and lost lines before acknowledging the harness.
 
 use fictionet::{Cx, sync::Mutex};
 use serde_json::{Map, Value, json};
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::io::Write;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, SyncSender};
+use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const FOLD_WINDOW: Duration = Duration::from_secs(1);
@@ -29,6 +30,25 @@ fn now() -> f64 {
         / 1000.0
 }
 
+enum Clock {
+    Real(Instant),
+    Lab(Cx),
+}
+impl Clock {
+    fn timestamp(&self) -> f64 {
+        match self {
+            Self::Real(_) => now(),
+            Self::Lab(cx) => cx.now().since_start().as_secs_f64(),
+        }
+    }
+    fn elapsed(&self) -> Duration {
+        match self {
+            Self::Real(start) => start.elapsed(),
+            Self::Lab(cx) => cx.now().since_start(),
+        }
+    }
+}
+
 /// A log attached to a run before its first line is written.
 #[derive(Clone)]
 pub struct Log(Arc<Inner>);
@@ -39,7 +59,7 @@ struct Inner {
 }
 enum Backend {
     Pending(Writer),
-    Lab(Writer),
+    Lab { writer: Writer, ticking: bool },
     Real(SyncSender<Value>, std::thread::JoinHandle<()>),
     Closed,
 }
@@ -84,7 +104,7 @@ impl Log {
                     *self.0.failure.lock() = Some("the log writer panicked".into());
                 }
             }
-            Backend::Lab(mut writer) | Backend::Pending(mut writer) => {
+            Backend::Lab { mut writer, .. } | Backend::Pending(mut writer) => {
                 if let Err(error) = writer.close_folds().and_then(|()| writer.flush()) {
                     *self.0.failure.lock() = Some(error.to_string());
                 }
@@ -115,11 +135,15 @@ impl Log {
     /// Starts delivery. Call `finish` after the run to drain output and report errors.
     pub fn attach(&self, fcx: &Cx) {
         let mut backend = self.0.backend.lock();
-        let Backend::Pending(writer) = std::mem::replace(&mut *backend, Backend::Closed) else {
+        let Backend::Pending(mut writer) = std::mem::replace(&mut *backend, Backend::Closed) else {
             panic!("log already attached");
         };
         *backend = if fcx.mode() == fictionet::RunMode::Lab {
-            Backend::Lab(writer)
+            writer.clock = Clock::Lab(fcx.clone());
+            Backend::Lab {
+                writer,
+                ticking: false,
+            }
         } else {
             let (sender, receiver) = mpsc::sync_channel(QUEUE);
             let lost = self.0.lost.clone();
@@ -137,24 +161,63 @@ impl Log {
     }
     /// Delivers a JSON object with its timestamp to the output.
     pub fn write(&self, value: Value) {
-        let fields = match value {
+        let mut fields = match value {
             Value::Object(fields) => fields,
             _ => Map::new(),
         };
-        let value = Value::Object(timestamped(fields, now));
         match &mut *self.0.backend.lock() {
-            Backend::Lab(writer) => {
-                if let Err(error) = writer.line(now(), value).and_then(|()| writer.flush()) {
+            Backend::Lab { writer, ticking } => {
+                let ts = writer.clock.timestamp();
+                fields.shift_insert(0, "ts".into(), json!(ts));
+                if let Err(error) = writer
+                    .line(ts, Value::Object(fields))
+                    .and_then(|()| writer.flush())
+                {
                     *self.0.failure.lock() = Some(error.to_string());
+                }
+                if !*ticking && let Some(start) = writer.window {
+                    let Clock::Lab(cx) = &writer.clock else {
+                        unreachable!()
+                    };
+                    let owner = Arc::downgrade(&self.0);
+                    *ticking = true;
+                    cx.spawn(move |cx| close_lab_folds(owner, cx, start + FOLD_WINDOW));
                 }
             }
             Backend::Real(sender, _) => {
+                let value = Value::Object(timestamped(fields, now));
                 if sender.try_send(value).is_err() {
                     self.0.lost.fetch_add(1, Ordering::Relaxed);
                 }
             }
             Backend::Pending(_) => panic!("log attached to a run"),
             Backend::Closed => {}
+        }
+    }
+}
+
+async fn close_lab_folds(owner: Weak<Inner>, cx: Cx, mut deadline: Duration) -> fictionet::Result {
+    loop {
+        cx.sleep_until(fictionet::time::Instant::from_since_start(deadline))
+            .await?;
+        let Some(owner) = owner.upgrade() else {
+            return Ok(());
+        };
+        let mut backend = owner.backend.lock();
+        let Backend::Lab { writer, ticking } = &mut *backend else {
+            return Ok(());
+        };
+        if let Err(error) = writer.close_due().and_then(|()| writer.flush()) {
+            *owner.failure.lock() = Some(error.to_string());
+            *ticking = false;
+            return Ok(());
+        }
+        match writer.window {
+            Some(start) => deadline = start + FOLD_WINDOW,
+            None => {
+                *ticking = false;
+                return Ok(());
+            }
         }
     }
 }
@@ -201,7 +264,9 @@ fn write_all(
     let mut reported = 0;
     loop {
         let next = match writer.window {
-            Some(start) => receiver.recv_timeout(FOLD_WINDOW.saturating_sub(start.elapsed())),
+            Some(start) => receiver.recv_timeout(
+                FOLD_WINDOW.saturating_sub(writer.clock.elapsed().saturating_sub(start)),
+            ),
             None => receiver.recv().map_err(|_| RecvTimeoutError::Disconnected),
         };
         let done = match next {
@@ -212,12 +277,10 @@ fn write_all(
             Err(RecvTimeoutError::Timeout) => false,
             Err(RecvTimeoutError::Disconnected) => true,
         };
-        if done
-            || writer
-                .window
-                .is_some_and(|start| start.elapsed() >= FOLD_WINDOW)
-        {
+        if done {
             writer.close_folds()?;
+        } else {
+            writer.close_due()?;
         }
         let count = lost.load(Ordering::Relaxed);
         if count != reported {
@@ -303,8 +366,9 @@ impl Fold {
 /// Writes JSON objects and summaries of repeated lines.
 pub struct Writer {
     out: Box<dyn Write + Send>,
-    folds: HashMap<String, Fold>,
-    window: Option<Instant>,
+    folds: BTreeMap<String, Fold>,
+    clock: Clock,
+    window: Option<Duration>,
     folded: &'static [&'static str],
     transform: fn(String) -> String,
 }
@@ -317,7 +381,8 @@ impl Writer {
     ) -> Self {
         Self {
             out,
-            folds: HashMap::new(),
+            folds: BTreeMap::new(),
+            clock: Clock::Real(Instant::now()),
             window: None,
             folded,
             transform,
@@ -331,6 +396,7 @@ impl Writer {
     }
     /// Writes `value`, or counts it in its fold.
     pub fn line(&mut self, ts: f64, value: Value) -> std::io::Result<()> {
+        self.close_due()?;
         let Value::Object(fields) = value else {
             return Ok(());
         };
@@ -345,7 +411,7 @@ impl Writer {
         if self.folds.len() >= MAX_FOLDS {
             self.close_folds()?;
         }
-        self.window.get_or_insert_with(Instant::now);
+        self.window.get_or_insert_with(|| self.clock.elapsed());
         self.folds.insert(
             key,
             Fold {
@@ -358,12 +424,20 @@ impl Writer {
         Ok(())
     }
 
+    fn close_due(&mut self) -> std::io::Result<()> {
+        if self
+            .window
+            .is_some_and(|start| self.clock.elapsed().saturating_sub(start) >= FOLD_WINDOW)
+        {
+            self.close_folds()?;
+        }
+        Ok(())
+    }
+
     /// Writes repeat counts and starts a new fold window.
     pub fn close_folds(&mut self) -> std::io::Result<()> {
-        let mut folds: Vec<Fold> = self
-            .folds
-            .drain()
-            .map(|(_, f)| f)
+        let mut folds: Vec<Fold> = std::mem::take(&mut self.folds)
+            .into_values()
             .filter(|f| f.count > 0)
             .collect();
         folds.sort_by(|a, b| {
@@ -371,7 +445,7 @@ impl Writer {
             t(a).total_cmp(&t(b))
         });
         for fold in folds {
-            self.write_line(now(), fold.summary())?;
+            self.write_line(self.clock.timestamp(), fold.summary())?;
         }
         self.window = None;
         Ok(())
@@ -623,6 +697,69 @@ mod tests {
             .lines()
             .map(|line| serde_json::from_str(line).unwrap())
             .collect()
+    }
+
+    #[test]
+    fn lab_timestamps_repeat_with_the_seed() {
+        fn timestamps() -> Vec<f64> {
+            let output = Output(Arc::new(Mutex::new(Vec::new())));
+            let log = Log::new(Box::new(output.clone()), &["blocked"], |s| s);
+            let drain = log.clone();
+            fictionet::block_on(fictionet::lab(
+                fictionet::Seed::from_u64(7),
+                move |cx| async move {
+                    log.attach(&cx);
+                    for _ in 0..2048 {
+                        log.write(json!({"type": "http"}));
+                    }
+                    log.write(json!({"type": "blocked"}));
+                    log.write(json!({"type": "blocked"}));
+                    cx.sleep(FOLD_WINDOW * 2).await?;
+                    Ok(())
+                },
+            ))
+            .unwrap();
+            drain.finish().unwrap();
+            lines(&output)
+                .iter()
+                .map(|line| line["ts"].as_f64().unwrap())
+                .collect()
+        }
+        assert!(
+            timestamps() == timestamps(),
+            "same-seed lab timestamps must agree"
+        );
+    }
+
+    #[test]
+    fn lab_fold_window_closes_on_run_time() {
+        let output = Output(Arc::new(Mutex::new(Vec::new())));
+        let log = Log::new(Box::new(output.clone()), &["blocked"], |s| s);
+        let drain = log.clone();
+        fictionet::block_on(fictionet::lab(
+            fictionet::Seed::from_u64(7),
+            move |cx| async move {
+                log.attach(&cx);
+                log.write(json!({"type": "blocked"}));
+                log.write(json!({"type": "blocked"}));
+                cx.sleep(FOLD_WINDOW / 2).await?;
+                assert!(
+                    !lines(&output)
+                        .iter()
+                        .any(|line| line.get("count").is_some())
+                );
+                cx.sleep(FOLD_WINDOW).await?;
+                let summary = lines(&output)
+                    .into_iter()
+                    .find(|line| line.get("count").is_some());
+                assert!(summary.is_some(), "the run clock must close an idle fold");
+                log.write(json!({"type": "blocked"}));
+                assert!(lines(&output).last().unwrap().get("count").is_none());
+                Ok(())
+            },
+        ))
+        .unwrap();
+        drain.finish().unwrap();
     }
 
     #[test]
