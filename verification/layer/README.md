@@ -179,9 +179,11 @@ gave places back by making each new table before the old one went.
 `Budget`'s own rule says the limit holds at every moment, not only when
 someone checks. Now a growth takes the old allocation's bytes with the new
 ones, in one step (`Charge::grow_by_units_moving`, `Charge::grow_to_moving`),
-so a refusal names their sum as its need, and gives them back once the
-items have moved. A shrink moves the items too: it charges the smaller
-allocation first with `Budget::try_charge`, which records no refusal, and
+so starvation names the held charge, growth and move together as its
+need. A retry waits only for the additional growth and move charge,
+which gives the moving bytes back once the items have moved. A shrink
+moves the items too: it charges the smaller allocation first with
+`Budget::try_charge`, which records no refusal, and
 does not happen while there is no room. `Places::make_room` charges what
 the places are charged now for the moment its tables move, and
 `Places::release` the new tables. Test:
