@@ -10,7 +10,7 @@ use fictionet::stdlib::codec::{Fail, Stream};
 use fictionet::stdlib::network::ConnectionExt;
 use fictionet::stdlib::protocols::http1::{self, Event, RequestEvents};
 use fictionet::stdlib::web::httpd::http_date;
-use fictionet::stdlib::world::net::{Arrival, PortServer};
+use fictionet::stdlib::world::net::{Application, Arrival};
 
 use crate::{Clock, HttpProfile};
 
@@ -185,7 +185,7 @@ pub struct Http {
     pub profile: HttpProfile,
 }
 
-impl PortServer for Http {
+impl Application for Http {
     fn serve_connection(
         &self,
         fcx: Cx,

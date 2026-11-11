@@ -45,40 +45,42 @@ struct Sharing {
     reject: Option<SocketAddr>,
 }
 
-impl PortServer for Sharing {
+impl Application for Sharing {
     fn serve_connection(&self, _: Cx, _: Arrival) -> Pin<Box<dyn Future<Output = ()> + Send>> {
         Box::pin(async {})
     }
+}
 
-    fn prepare_share(
-        &self,
-        local: SocketAddr,
-        names: &[String],
-        _: &Arc<dyn PortServer>,
-    ) -> Option<PreparedShare> {
-        if self.reject == Some(local) && names.iter().any(|n| n == "bad.test") {
-            return None;
-        }
-        let installed = self.installed.clone();
-        let names = names.to_vec();
-        Some(PreparedShare::new(move || {
-            installed.lock().unwrap().push((local, names));
-        }))
+impl From<Sharing> for Port {
+    fn from(server: Sharing) -> Self {
+        let mut port = Port::new(server.clone());
+        port.sharing = Some(Arc::new(move |local, names, _| {
+            if server.reject == Some(local) && names.iter().any(|n| n == "bad.test") {
+                return None;
+            }
+            let installed = server.installed.clone();
+            let names = names.to_vec();
+            Some(PreparedShare::new(move || {
+                installed.lock().unwrap().push((local, names));
+            }))
+        }));
+        port
     }
 }
 
 #[test]
 fn port_sharing_prepares_without_mutation_and_defaults_to_identity() {
     let local = "203.0.113.8:80".parse().unwrap();
-    let first: Arc<dyn PortServer> = Arc::new(Spy::default());
-    let other: Arc<dyn PortServer> = Arc::new(Spy::default());
+    let first = Port::new(Spy::default());
+    let other = Port::new(Spy::default());
     first.prepare_share(local, &[], &first).unwrap().commit();
     assert!(first.prepare_share(local, &[], &other).is_none());
 
     let server = Sharing::default();
+    let port: Port = server.clone().into();
     let names = vec!["one.test".to_owned()];
-    let cancelled = server.prepare_share(local, &names, &other).unwrap();
-    let committed = server.prepare_share(local, &names, &other).unwrap();
+    let cancelled = port.prepare_share(local, &names, &other).unwrap();
+    let committed = port.prepare_share(local, &names, &other).unwrap();
     assert!(server.installed.lock().unwrap().is_empty());
     drop(cancelled);
     assert!(server.installed.lock().unwrap().is_empty());
@@ -1098,7 +1100,13 @@ fn net_refuses_lans_that_overlap() {
 #[derive(Default)]
 struct Spy(Arc<Mutex<Vec<Option<Budget>>>>);
 
-impl PortServer for Spy {
+impl From<Spy> for Port {
+    fn from(spy: Spy) -> Self {
+        Port::new(spy)
+    }
+}
+
+impl Application for Spy {
     fn serve_connection(
         &self,
         _: Cx,

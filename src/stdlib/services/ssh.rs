@@ -23,7 +23,7 @@ use crate::stdlib::layer::{
 };
 use crate::stdlib::protocols::ssh::transport::{HostKey, TransportError};
 use crate::stdlib::protocols::ssh::{self, auth, connection as wire};
-use crate::stdlib::world::net::{Arrival, PortServer};
+use crate::stdlib::world::net::{Application, Arrival, Port};
 use crate::sync::Mutex;
 use crate::time::Instant;
 use fictionet::stdlib::network::ConnInfo;
@@ -673,10 +673,7 @@ impl<H: Handler> Server<H> {
     }
 }
 
-impl<H: Handler> PortServer for Server<H> {
-    fn backlog(&self) -> Option<usize> {
-        self.backlog
-    }
+impl<H: Handler> Application for Server<H> {
     fn serve_connection(
         &self,
         fcx: Cx,
@@ -687,19 +684,37 @@ impl<H: Handler> PortServer for Server<H> {
         })
     }
 }
-impl<H: Handler, T: PacketTransport, F> PortServer for WithTransport<H, F>
+impl<H: Handler, T: PacketTransport, F> Application for WithTransport<H, F>
 where
     F: Fn(&transport::Opening<'_>) -> T + Send + Sync + 'static,
 {
-    fn backlog(&self) -> Option<usize> {
-        self.server.backlog
-    }
     fn serve_connection(
         &self,
         fcx: Cx,
         arrival: Arrival,
     ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
         self.server.serve_with(fcx, arrival, &self.factory)
+    }
+}
+
+impl<H: Handler> From<Server<H>> for Port {
+    fn from(server: Server<H>) -> Self {
+        let backlog = server.backlog;
+        let mut port = Port::new(server);
+        port.backlog = backlog;
+        port
+    }
+}
+
+impl<H: Handler, T: PacketTransport, F> From<WithTransport<H, F>> for Port
+where
+    F: Fn(&transport::Opening<'_>) -> T + Send + Sync + 'static,
+{
+    fn from(server: WithTransport<H, F>) -> Self {
+        let backlog = server.server.backlog;
+        let mut port = Port::new(server);
+        port.backlog = backlog;
+        port
     }
 }
 

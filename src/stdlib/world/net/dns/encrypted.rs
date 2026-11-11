@@ -90,7 +90,7 @@ use fictionet::stdlib::services::tls::{self, CertifiedKey};
 use fictionet::stdlib::web::httpd::{self, Body, Exchange, Handler, Reply};
 use fictionet::time::Instant;
 
-use super::super::{Arrival, Host, Limits, Opening, PortServer, PortStack, Sni};
+use super::super::{Application, Arrival, Host, Limits, Opening, Port, PortStack, Sni};
 use super::ResolverHandle;
 
 /// The port of DNS over TLS (RFC 7858 §3.1).
@@ -396,11 +396,7 @@ impl Dot {
     }
 }
 
-impl PortServer for Dot {
-    fn tls_factory(&self) -> tls::Factory {
-        self.tls_layer.clone()
-    }
-
+impl Application for Dot {
     /// The same stack over a connection with no TLS in front.
     fn serve_connection(
         &self,
@@ -427,9 +423,15 @@ impl PortServer for Dot {
     fn stack(&self, _fcx: &Cx, opening: &Opening) -> PortStack {
         PortStack::Stack(Boxed::new(self.queries(&opening.info, &opening.limits)))
     }
+}
 
-    fn alpn(&self) -> Vec<Vec<u8>> {
-        vec![b"dot".to_vec()]
+impl From<Dot> for Port {
+    fn from(dot: Dot) -> Self {
+        let tls = dot.tls_layer.clone();
+        let mut port = Port::new(dot);
+        port.tls_factory = tls;
+        port.alpn = vec![b"dot".to_vec()];
+        port
     }
 }
 

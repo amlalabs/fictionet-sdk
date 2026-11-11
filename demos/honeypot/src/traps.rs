@@ -5,7 +5,7 @@ use fictionet::Cx;
 use fictionet::stdlib::codec::Stream;
 use fictionet::stdlib::network::{Connection, ConnectionExt};
 use fictionet::stdlib::protocols::http1::{self, Event, RequestEvents};
-use fictionet::stdlib::world::net::{Arrival, PortServer};
+use fictionet::stdlib::world::net::{Application, Arrival, Port};
 use fictionet::sync::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -491,10 +491,15 @@ fn rpc(
     )
 }
 
-impl PortServer for Trap {
-    fn alpn(&self) -> Vec<Vec<u8>> {
-        vec![b"http/1.1".to_vec()]
+impl From<Trap> for Port {
+    fn from(trap: Trap) -> Self {
+        let mut port = Port::new(trap);
+        port.alpn = vec![b"http/1.1".to_vec()];
+        port
     }
+}
+
+impl Application for Trap {
     fn serve_connection(
         &self,
         fcx: Cx,

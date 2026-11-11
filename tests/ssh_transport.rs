@@ -7,7 +7,7 @@ use fictionet::stdlib::layer::Budget;
 use fictionet::stdlib::network::{ConnInfo, ip, tcp};
 use fictionet::stdlib::protocols::ssh::{self as wire, transport::HostKey};
 use fictionet::stdlib::services::ssh::{self, transport::*};
-use fictionet::stdlib::world::net::{Arrival, PortServer};
+use fictionet::stdlib::world::net::{Application, Arrival};
 use fictionet::tokio::ConnectionTokioExt;
 
 #[derive(Default)]

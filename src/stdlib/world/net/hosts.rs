@@ -51,7 +51,7 @@ pub type CertificateFuture = Pin<Box<dyn Future<Output = Arc<CertifiedKey>> + Se
 /// handshake waits, up to its deadline, while the world goes on.
 pub type CertificateFor = Arc<dyn Fn(&Cx) -> CertificateFuture + Send + Sync>;
 
-/// One connection, accepted on a port of a machine, as a [`PortServer`] gets
+/// One connection, accepted on a port of a machine, as a [`Port`] gets
 /// it.
 pub struct Arrival {
     /// The connection: after the TLS handshake, on a TLS port.
@@ -71,7 +71,7 @@ pub struct Arrival {
 }
 
 /// A plain or negotiated TLS stream before its application is constructed.
-/// [`PortServer::stack`] receives this context without a connection adapter.
+/// [`Application::stack`] receives this context without a connection adapter.
 pub struct Opening {
     /// Who it is from, where it arrived, and the name and protocol TLS
     /// settled ([`ConnInfo::sni`], [`ConnInfo::alpn`]).
@@ -98,81 +98,141 @@ impl Opening {
     }
 }
 
-/// Serves connections on one port of a host. [`Host::tcp_stack`] makes one
-/// for a layer stack; [`httpd::Server`] is HTTP's.
-/// A world writes its own for anything else.
-pub trait PortServer: Any + Send + Sync {
-    /// Serves one connection through the asynchronous connection adapter.
-    /// Used when [`stack`](Self::stack) returns [`PortStack::UseConnection`].
+/// The application served on a plain or negotiated TLS stream.
+/// Transport policy and sharing belong to the containing [`Port`].
+pub trait Application: Send + Sync + 'static {
+    /// Serves a stream through the asynchronous connection adapter.
     fn serve_connection(
         &self,
         fcx: Cx,
         arrival: Arrival,
     ) -> Pin<Box<dyn Future<Output = ()> + Send>>;
 
-    /// Constructs the application on a plain or negotiated TLS stream.
-    /// The opening's connection information identifies the carrier.
+    /// Constructs the application directly on the transport child.
     fn stack(&self, fcx: &Cx, opening: &Opening) -> PortStack {
         let _ = (fcx, opening);
         PortStack::UseConnection
     }
+}
 
-    /// TLS implementation for this listener. The first TLS server installed
-    /// at an address and port chooses it for every name sharing that listener.
-    /// Certificates remain per name; application selection uses each name's
-    /// server (which may be shared through `prepare_share`).
-    fn tls_factory(&self) -> tls::Factory {
-        tls::Factory::default()
+/// Constructs a listener's handshake policy when its socket opens.
+#[derive(Clone)]
+pub struct AnswerFor {
+    make: Arc<dyn Fn() -> Box<dyn tcp::Answer> + Send + Sync>,
+    /// Whether the first listener's policy may serve other hosts too.
+    /// Policies tied to one application's connection state leave this false.
+    pub shareable: bool,
+}
+
+impl AnswerFor {
+    /// A handshake policy exclusive to this port's application.
+    pub fn new(make: impl Fn() -> Box<dyn tcp::Answer> + Send + Sync + 'static) -> Self {
+        Self {
+            make: Arc::new(make),
+            shareable: false,
+        }
     }
 
-    /// Pending connection limit for this port. The first server opening
-    /// a shared port chooses its limit; `None` uses the host's TCP default.
-    fn backlog(&self) -> Option<usize> {
-        None
+    /// Constructs the policy for a newly opened socket.
+    pub fn make(&self) -> Box<dyn tcp::Answer> {
+        (self.make)()
+    }
+}
+
+/// Prepares an endpoint's registrations without changing either port.
+/// The returned token commits without failure; dropping it changes nothing.
+pub type ShareFor =
+    Arc<dyn Fn(SocketAddr, &[String], &Port) -> Option<PreparedShare> + Send + Sync>;
+
+/// All parts of a TCP service. Wrappers replace the parts they own and
+/// carry the rest of this record through unchanged.
+#[derive(Clone)]
+pub struct Port {
+    /// The application, including its native stack or connection adapter.
+    pub application: Arc<dyn Application>,
+    /// Handshake policy; absence uses the endpoint's plain handshake.
+    pub answer: Option<AnswerFor>,
+    /// TLS implementation. The first port on a listener chooses it.
+    pub tls_factory: tls::Factory,
+    /// Protocols advertised for this port's TLS names.
+    pub alpn: Vec<Vec<u8>>,
+    /// Pending connection limit. The first port on a listener chooses it.
+    pub backlog: Option<usize>,
+    /// Endpoint registration policy. Absence permits only application identity.
+    pub sharing: Option<ShareFor>,
+    /// Typed HTTP sites available to the registration policy.
+    pub sites: Option<fictionet::stdlib::web::httpd::Sites>,
+}
+
+impl Port {
+    /// A plain service with the default TLS implementation and TCP policy.
+    pub fn new(application: impl Application) -> Self {
+        Self {
+            application: Arc::new(application),
+            answer: None,
+            tls_factory: tls::Factory::default(),
+            alpn: Vec::new(),
+            backlog: None,
+            sharing: None,
+            sites: None,
+        }
     }
 
-    /// The protocols to offer with ALPN when this serves a TLS port, such
-    /// as `h2` and `http/1.1`. Default none.
-    fn alpn(&self) -> Vec<Vec<u8>> {
-        Vec::new()
-    }
-
-    /// How the port answers each connection attempt's handshake
-    /// ([`tcp::Listener::answer`]), such as an MPTCP server with
-    /// MP_CAPABLE. Asked when the port's listener opens, and again when
-    /// another server would share the port. A SYN comes
-    /// before anything that tells hosts apart, so a server that answers
-    /// cannot share its port with another host: placing one there fails.
-    /// Default `None`: the endpoint's plain handshake.
-    fn answer(&self) -> Option<Box<dyn tcp::Answer>> {
-        None
-    }
-
-    /// Prepares to serve `other`'s DNS `names` at the local endpoint.
-    /// This must not change either server. Return a token that commits
-    /// the registration without failure, scoped to `local`. Dropping
-    /// the token must leave both servers unchanged.
-    ///
-    /// The first host is offered its own accept. `None` declines sharing:
-    /// on an occupied plain port this is an error; on TLS, `other` serves
-    /// its names separately and is offered itself. Declining that offer
-    /// installs it without a commit. The default shares only with itself.
-    /// Subsequent TLS hosts are always offered to the first accept, even
-    /// if it declined an earlier host.
-    ///
-    /// `Net` prepares every port at every address before committing any
-    /// sharing. Tokens commit in address and port declaration order.
-    /// Several tokens may be prepared before any commits, so a token
-    /// must also work after earlier tokens have committed.
-    fn prepare_share(
+    /// Prepares another port's names at this endpoint. Several tokens may
+    /// be prepared before any commit, and commit in declaration order.
+    pub fn prepare_share(
         &self,
         local: SocketAddr,
         names: &[String],
-        other: &Arc<dyn PortServer>,
+        other: &Port,
     ) -> Option<PreparedShare> {
-        let _ = (local, names);
-        std::ptr::addr_eq(self as *const Self, Arc::as_ptr(other))
-            .then(|| PreparedShare::new(|| {}))
+        match &self.sharing {
+            Some(share) => share(local, names, other),
+            None => Arc::ptr_eq(&self.application, &other.application)
+                .then(|| PreparedShare::new(|| {})),
+        }
+    }
+
+    /// Serves an existing connection with this application's selected stack.
+    /// Application wrappers can use this when they must control its future.
+    pub fn serve_connection(
+        &self,
+        fcx: Cx,
+        arrival: Arrival,
+    ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+        let opening = Opening {
+            info: arrival.info.clone(),
+            socket: arrival.socket.clone(),
+            budget: arrival.budget.clone(),
+            limits: arrival.limits,
+        };
+        match self.application.stack(&fcx, &opening) {
+            PortStack::UseConnection => self.application.serve_connection(fcx, arrival),
+            PortStack::Refused => {
+                arrival.socket.reset();
+                Box::pin(async {})
+            }
+            PortStack::Stack(application) => Box::pin(async move {
+                let limits = StreamLimits {
+                    idle: None,
+                    write_timeout: Some(arrival.limits.write_timeout),
+                };
+                let budget = arrival.budget.unwrap_or_else(Budget::unlimited);
+                if let Ok(StreamEnd::Reset) = stack::stream(
+                    &fcx,
+                    arrival.conn,
+                    &arrival.info,
+                    application,
+                    budget,
+                    limits,
+                    drop,
+                )
+                .await
+                {
+                    arrival.socket.reset();
+                }
+            }),
+        }
     }
 }
 
@@ -182,16 +242,16 @@ pub enum PortStack {
     Stack(Boxed),
     /// Refuse the stream and close its transport child.
     Refused,
-    /// Call [`PortServer::serve_connection`] through a connection adapter.
+    /// Call [`Application::serve_connection`] through a connection adapter.
     UseConnection,
 }
 
-/// A side-effect-free sharing decision from [`PortServer::prepare_share`].
+/// A side-effect-free sharing decision from [`Port::prepare_share`].
 /// Dropping it cancels the registration. Only [`commit`](Self::commit)
 /// changes the server.
 pub struct PreparedShare {
     commit: Box<dyn FnOnce() + Send>,
-    tls_server: Option<Arc<dyn PortServer>>,
+    tls_server: Option<Arc<Port>>,
 }
 
 impl PreparedShare {
@@ -208,7 +268,7 @@ impl PreparedShare {
     /// This server can retain shared routing while choosing its own ALPN
     /// protocols and application. Plain connections still use the first
     /// server; the TLS implementation also remains the listener's first.
-    pub fn tls_server(mut self, server: Arc<dyn PortServer>) -> Self {
+    pub fn tls_server(mut self, server: Arc<Port>) -> Self {
         self.tls_server = Some(server);
         self
     }
@@ -274,7 +334,7 @@ impl Drop for Share {
     }
 }
 
-impl<L, M> PortServer for StackAccept<M>
+impl<L, M> Application for StackAccept<M>
 where
     L: Layer<Lower = ByteStream, Upper = Top> + Send + 'static,
     L::Work: Job<Done = L::Done>,
@@ -329,7 +389,7 @@ pub trait DatagramServer: Any + Send + Sync {
     fn stack(&self, fcx: &Cx, info: &ConnInfo) -> (Boxed<Datagrams<SocketAddr>>, Budget);
 
     /// Prepares to serve `other`'s DNS `names` at the local endpoint, as
-    /// [`PortServer::prepare_share`] does for a TCP port: this must not
+    /// [`Port::prepare_share`] does for a TCP port: this must not
     /// change either server, and the token commits the registration
     /// without failure. The first host at an address is offered its own
     /// server; every later host that serves the port is offered to the
@@ -388,11 +448,11 @@ impl From<&str> for Sni {
 /// What a host serves on one port.
 #[derive(Clone)]
 pub(super) enum PortSpec {
-    Tcp(Arc<dyn PortServer>),
+    Tcp(Arc<Port>),
     Tls {
         sni: Sni,
         config: CertificateFor,
-        accept: Arc<dyn PortServer>,
+        accept: Arc<Port>,
     },
     Udp(Arc<dyn DatagramServer>),
 }
@@ -528,8 +588,9 @@ impl Host {
     }
 
     /// Serves TCP `port` with `accept`.
-    pub fn port_server(mut self, port: u16, accept: impl PortServer) -> Host {
-        self.ports.push((port, PortSpec::Tcp(Arc::new(accept))));
+    pub fn port_server(mut self, port: u16, accept: impl Into<Port>) -> Host {
+        self.ports
+            .push((port, PortSpec::Tcp(Arc::new(accept.into()))));
         self
     }
 
@@ -538,13 +599,13 @@ impl Host {
     /// The default composition is `Chain<TlsLayer, Later<Boxed>>` through
     /// `Secure`; `accept.stack` constructs the application in the box.
     /// The first TLS server at an address and port supplies the listener's
-    /// [`PortServer::tls_factory`], including for names installed later.
+    /// [`Port::tls_factory`], including for names installed later.
     pub fn tls_accept(
         self,
         port: u16,
         sni: impl Into<Sni>,
         certificate_for: impl Fn(&Cx) -> Arc<CertifiedKey> + Send + Sync + 'static,
-        accept: impl PortServer,
+        accept: impl Into<Port>,
     ) -> Host {
         self.tls_accept_when(
             port,
@@ -563,7 +624,7 @@ impl Host {
         port: u16,
         sni: impl Into<Sni>,
         certificate_for: impl Fn(&Cx) -> F + Send + Sync + 'static,
-        accept: impl PortServer,
+        accept: impl Into<Port>,
     ) -> Host
     where
         F: Future<Output = Arc<CertifiedKey>> + Send + 'static,
@@ -571,7 +632,7 @@ impl Host {
         let spec = PortSpec::Tls {
             sni: sni.into(),
             config: Arc::new(move |fcx| Box::pin(certificate_for(fcx)) as CertificateFuture),
-            accept: Arc::new(accept),
+            accept: Arc::new(accept.into()),
         };
         self.ports.push((port, spec));
         self
@@ -623,12 +684,12 @@ impl Host {
     {
         self.port_server(
             port,
-            StackAccept {
+            Port::new(StackAccept {
                 make,
                 max_conns,
                 limits,
                 open: Shares::default(),
-            },
+            }),
         )
     }
 
@@ -660,7 +721,7 @@ impl Host {
             limits: StreamLimits::default(),
             open: Shares::default(),
         };
-        self.tls_accept(port, sni, certificate_for, accept)
+        self.tls_accept(port, sni, certificate_for, Port::new(accept))
     }
 
     /// Serves UDP `port` with one layer stack made by `make` from the
@@ -1477,7 +1538,7 @@ impl Drop for PeerGuard {
 /// A TLS name on a port, its certificate selection and application.
 struct TlsName {
     config: CertificateFor,
-    accept: Arc<dyn PortServer>,
+    accept: Arc<Port>,
     alpn: Vec<Vec<u8>>,
 }
 
@@ -1492,9 +1553,9 @@ impl TlsName {
 
 /// What one TCP port of a machine serves.
 #[derive(Default)]
-struct Port {
+struct BoundPort {
     listener: Mutex<Option<tcp::Listener>>,
-    plain: RwLock<Option<Arc<dyn PortServer>>>,
+    plain: RwLock<Option<Arc<Port>>>,
     /// TLS by SNI; the empty name is "any name".
     tls: RwLock<TlsNames>,
 }
@@ -1503,7 +1564,7 @@ struct Port {
 #[derive(Default)]
 struct TlsNames {
     by_name: HashMap<String, Arc<TlsName>>,
-    first: Option<Arc<dyn PortServer>>,
+    first: Option<Arc<Port>>,
     factory: Option<tls::Factory>,
 }
 
@@ -1521,10 +1582,10 @@ fn tls_names(sni: &Sni, names: &[String], port: u16) -> Result<Vec<String>, Stri
 /// One TCP port as this preparation leaves it: the installed or new port,
 /// the listener staged for a new one, and the handlers and names reserved.
 struct PortPlan {
-    port: Arc<Port>,
+    port: Arc<BoundPort>,
     listener: Option<tcp::Listener>,
-    plain: Option<Arc<dyn PortServer>>,
-    first_tls: Option<Arc<dyn PortServer>>,
+    plain: Option<Arc<Port>>,
+    first_tls: Option<Arc<Port>>,
     names: HashSet<String>,
 }
 
@@ -1539,7 +1600,7 @@ enum PreparedPort {
     UdpShare(PreparedShare),
     Tcp {
         number: u16,
-        port: Arc<Port>,
+        port: Arc<BoundPort>,
         listener: Option<tcp::Listener>,
         service: PreparedTcp,
         share: Option<PreparedShare>,
@@ -1547,9 +1608,9 @@ enum PreparedPort {
 }
 
 enum PreparedTcp {
-    Plain(Arc<dyn PortServer>),
+    Plain(Arc<Port>),
     Tls {
-        accept: Arc<dyn PortServer>,
+        accept: Arc<Port>,
         entries: Vec<(String, Arc<TlsName>)>,
     },
 }
@@ -1582,7 +1643,7 @@ pub(super) struct Machine {
     addr: IpAddr,
     tcp: tcp::Endpoint,
     udp: udp::Endpoint,
-    ports: Mutex<HashMap<u16, Arc<Port>>>,
+    ports: Mutex<HashMap<u16, Arc<BoundPort>>>,
     /// The server of each UDP port a host serves here, which later hosts
     /// share the port through.
     udp_ports: Mutex<HashMap<u16, Arc<dyn DatagramServer>>>,
@@ -1736,10 +1797,10 @@ impl Machine {
                             PortSpec::Tcp(accept) | PortSpec::Tls { accept, .. } => accept,
                             PortSpec::Udp(_) => unreachable!(),
                         };
-                        if let Some(backlog) = opener.backlog() {
+                        if let Some(backlog) = opener.backlog {
                             listener.backlog(backlog);
                         }
-                        if let Some(answer) = opener.answer() {
+                        if let Some(answer) = opener.answer.as_ref().map(AnswerFor::make) {
                             listener.answer(answer);
                         }
                         Some(listener)
@@ -1770,7 +1831,14 @@ impl Machine {
             };
             if let Some(front) = port.plain.as_ref().or(port.first_tls.as_ref())
                 && !Arc::ptr_eq(front, accept)
-                && (front.answer().is_some() || accept.answer().is_some())
+                && (front
+                    .answer
+                    .as_ref()
+                    .is_some_and(|answer| !answer.shareable)
+                    || accept
+                        .answer
+                        .as_ref()
+                        .is_some_and(|answer| !answer.shareable))
             {
                 return Err(format!(
                     "TCP port {number} at {addr} answers handshakes for one server, and cannot be shared"
@@ -1845,7 +1913,7 @@ impl Machine {
                             let entry = TlsName {
                                 config: config.clone(),
                                 accept: application.clone(),
-                                alpn: application.alpn(),
+                                alpn: application.alpn.clone(),
                             };
                             (name, Arc::new(entry))
                         })
@@ -1909,7 +1977,8 @@ impl Machine {
                         }
                         PreparedTcp::Tls { accept, entries } => {
                             let mut tls = port.tls.write().unwrap_or_else(|e| e.into_inner());
-                            tls.factory.get_or_insert_with(|| accept.tls_factory());
+                            tls.factory
+                                .get_or_insert_with(|| accept.tls_factory.clone());
                             tls.first.get_or_insert(accept);
                             tls.by_name.extend(entries);
                         }
@@ -2017,21 +2086,23 @@ pub(super) fn host_prefix(addr: IpAddr) -> Prefix {
     }
 }
 
-fn application(fcx: &Cx, opening: Opening, accept: Arc<dyn PortServer>) -> Option<Boxed> {
-    match accept.stack(fcx, &opening) {
+fn application(fcx: &Cx, opening: Opening, accept: Arc<Port>) -> Option<Boxed> {
+    match accept.application.stack(fcx, &opening) {
         PortStack::Stack(stack) => Some(stack),
         PortStack::Refused => {
             opening.socket.reset();
             None
         }
         PortStack::UseConnection => Some(Boxed::new(stack::Tunnel::new(move |fcx, conn| {
-            accept.serve_connection(fcx, opening.arrive(conn))
+            accept
+                .application
+                .serve_connection(fcx, opening.arrive(conn))
         }))),
     }
 }
 
 /// Builds TLS and its selected application directly on the transport child.
-fn secure(fcx: &Cx, opening: Opening, port: Arc<Port>, hooks: Arc<Hooks>) -> Boxed {
+fn secure(fcx: &Cx, opening: Opening, port: Arc<BoundPort>, hooks: Arc<Hooks>) -> Boxed {
     let Opening {
         info,
         socket,
@@ -2382,7 +2453,7 @@ mod tests {
                 use std::sync::atomic::Ordering;
                 let builds = Arc::new(AtomicUsize::new(0));
                 let made = builds.clone();
-                let accept = Arc::new(StackAccept {
+                let accept = Arc::new(Port::new(StackAccept {
                     make: move |_: &ConnInfo| {
                         made.fetch_add(1, Ordering::Relaxed);
                         stack::Tunnel::new(|_, _| async {})
@@ -2390,7 +2461,7 @@ mod tests {
                     max_conns: 1,
                     limits: StreamLimits::default(),
                     open: Shares::default(),
-                });
+                }));
                 let opening = |socket: Arc<Custom>| Opening {
                     info: ConnInfo::default(),
                     socket,
@@ -2422,12 +2493,12 @@ mod tests {
         fictionet::block_on(fictionet::lab(
             fictionet::Seed::from_u64(74),
             |cx| async move {
-                let accept = Arc::new(StackAccept {
+                let accept = Arc::new(Port::new(StackAccept {
                     make: |_: &ConnInfo| stack::Tunnel::new(|_, _| async {}),
                     max_conns: 2,
                     limits: StreamLimits::default(),
                     open: Shares::default(),
-                });
+                }));
                 let from = |id| {
                     ConnInfo::default().from_sandbox(Some(super::super::Sandbox {
                         id,
@@ -2484,7 +2555,7 @@ mod tests {
     #[test]
     fn tls_sharing_uses_the_first_installed_accept() {
         struct Offers(&'static str, Arc<Mutex<Vec<&'static str>>>);
-        impl PortServer for Offers {
+        impl Application for Offers {
             fn serve_connection(
                 &self,
                 _: Cx,
@@ -2492,15 +2563,18 @@ mod tests {
             ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
                 Box::pin(async {})
             }
-            fn prepare_share(
-                &self,
-                local: SocketAddr,
-                _: &[String],
-                _: &Arc<dyn PortServer>,
-            ) -> Option<PreparedShare> {
-                assert_eq!(local, "203.0.113.8:443".parse().unwrap());
-                self.1.lock().push(self.0);
-                None
+        }
+        impl From<Offers> for Port {
+            fn from(offers: Offers) -> Self {
+                let name = offers.0;
+                let log = offers.1.clone();
+                let mut port = Port::new(offers);
+                port.sharing = Some(Arc::new(move |local, _, _| {
+                    assert_eq!(local, "203.0.113.8:443".parse().unwrap());
+                    log.lock().push(name);
+                    None
+                }));
+                port
             }
         }
         fictionet::block_on(fictionet::run(
@@ -2540,7 +2614,7 @@ mod tests {
     #[test]
     fn a_port_that_answers_handshakes_is_not_shared() {
         struct Plain;
-        impl PortServer for Plain {
+        impl Application for Plain {
             fn serve_connection(
                 &self,
                 _: Cx,
@@ -2550,7 +2624,7 @@ mod tests {
             }
         }
         struct Answering;
-        impl PortServer for Answering {
+        impl Application for Answering {
             fn serve_connection(
                 &self,
                 _: Cx,
@@ -2558,10 +2632,19 @@ mod tests {
             ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
                 Box::pin(async {})
             }
-            fn answer(&self) -> Option<Box<dyn tcp::Answer>> {
-                Some(Box::new(|_: &tcp::Syn<'_>| {
-                    tcp::SynAnswer::Accept(Vec::new())
-                }))
+        }
+        impl From<Plain> for Port {
+            fn from(plain: Plain) -> Self {
+                Port::new(plain)
+            }
+        }
+        impl From<Answering> for Port {
+            fn from(answering: Answering) -> Self {
+                let mut port = Port::new(answering);
+                port.answer = Some(AnswerFor::new(|| {
+                    Box::new(|_: &tcp::Syn<'_>| tcp::SynAnswer::Accept(Vec::new()))
+                }));
+                port
             }
         }
         let addr = Ipv4Addr::new(203, 0, 113, 8);

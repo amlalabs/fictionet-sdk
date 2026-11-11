@@ -38,52 +38,27 @@ use std::time::Duration;
 /// Adds Linux's IPv4 SYN reply options to a port's handshake policy.
 /// `timestamp` supplies milliseconds since midnight UTC in the world's clock.
 /// The underlying service still chooses its TCP options and backlog.
-pub fn with_ipv4_options<S, F>(
-    server: S,
+pub fn with_ipv4_options<F>(
+    server: impl Into<fictionet::stdlib::world::net::Port>,
     timestamp: F,
-) -> impl fictionet::stdlib::world::net::PortServer
+) -> fictionet::stdlib::world::net::Port
 where
-    S: fictionet::stdlib::world::net::PortServer,
     F: Fn() -> u32 + Send + Sync + 'static,
 {
-    Ipv4Server {
-        server,
-        timestamp: Arc::new(timestamp),
-    }
-}
-
-struct Ipv4Server<S, F> {
-    server: S,
-    timestamp: Arc<F>,
-}
-
-impl<S, F> fictionet::stdlib::world::net::PortServer for Ipv4Server<S, F>
-where
-    S: fictionet::stdlib::world::net::PortServer,
-    F: Fn() -> u32 + Send + Sync + 'static,
-{
-    fn serve_connection(
-        &self,
-        fcx: fictionet::Cx,
-        arrival: fictionet::stdlib::world::net::Arrival,
-    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
-        self.server.serve_connection(fcx, arrival)
-    }
-
-    fn backlog(&self) -> Option<usize> {
-        self.server.backlog()
-    }
-
-    fn alpn(&self) -> Vec<Vec<u8>> {
-        self.server.alpn()
-    }
-
-    fn answer(&self) -> Option<Box<dyn tcp::Answer>> {
-        Some(Box::new(Ipv4Answers {
-            inner: self.server.answer(),
-            timestamp: self.timestamp.clone(),
-        }))
-    }
+    use fictionet::stdlib::world::net::AnswerFor;
+    let mut port = server.into();
+    let inner = port.answer.take();
+    let shareable = inner.as_ref().is_none_or(|answer| answer.shareable);
+    let timestamp = Arc::new(timestamp);
+    let mut answer = AnswerFor::new(move || {
+        Box::new(Ipv4Answers {
+            inner: inner.as_ref().map(AnswerFor::make),
+            timestamp: timestamp.clone(),
+        })
+    });
+    answer.shareable = shareable;
+    port.answer = Some(answer);
+    port
 }
 
 struct Ipv4Answers<F> {
