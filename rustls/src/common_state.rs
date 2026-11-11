@@ -394,10 +394,10 @@ impl CommonState {
     pub(crate) fn process_main_protocol<Data>(
         &mut self,
         msg: Message<'_>,
-        mut state: Box<dyn State<Data>>,
+        state: crate::conn::state::StateBox<Data>,
         data: &mut Data,
         sendable_plaintext: Option<&mut ChunkVecBuffer>,
-    ) -> Result<Box<dyn State<Data>>, Error> {
+    ) -> Result<crate::conn::state::StateBox<Data>, Error> {
         // For TLS1.2, outside of the handshake, send rejection alerts for
         // renegotiation requests.  These can occur any time.
         if self.may_receive_application_data && !self.is_tls13() {
@@ -418,10 +418,7 @@ impl CommonState {
             sendable_plaintext,
         };
         match state.handle(&mut cx, msg) {
-            Ok(next) => {
-                state = next.into_owned();
-                Ok(state)
-            }
+            Ok(next) => Ok(next),
             Err(e @ Error::InappropriateMessage { .. })
             | Err(e @ Error::InappropriateHandshakeMessage { .. }) => {
                 Err(self.send_fatal_alert(AlertDescription::UnexpectedMessage, e))
@@ -1228,13 +1225,11 @@ impl IoState {
 }
 
 pub(crate) trait State<Data>: Send + Sync {
-    fn handle<'m>(
+    fn handle(
         self: Box<Self>,
         cx: &mut Context<'_, Data>,
-        message: Message<'m>,
-    ) -> Result<Box<dyn State<Data> + 'm>, Error>
-    where
-        Self: 'm;
+        message: Message<'_>,
+    ) -> Result<Box<dyn State<Data>>, Error>;
 
     fn export_keying_material(
         &self,
@@ -1258,8 +1253,43 @@ pub(crate) trait State<Data>: Send + Sync {
     fn into_external_state(self: Box<Self>) -> Result<Box<dyn KernelState + 'static>, Error> {
         Err(Error::HandshakeNotComplete)
     }
+}
 
-    fn into_owned(self: Box<Self>) -> Box<dyn State<Data> + 'static>;
+pub(crate) trait Transition<Data>: Send + Sync + Sized {
+    type Next<'a>;
+
+    fn handle<'m>(
+        self,
+        cx: &mut Context<'_, Data>,
+        message: Message<'m>,
+    ) -> Result<Self::Next<'m>, Error>
+    where
+        Self: 'm;
+
+    fn export_keying_material(
+        &self,
+        _output: &mut [u8],
+        _label: &[u8],
+        _context: Option<&[u8]>,
+    ) -> Result<(), Error> {
+        Err(Error::HandshakeNotComplete)
+    }
+
+    fn extract_secrets(&self) -> Result<PartiallyExtractedSecrets, Error> {
+        Err(Error::HandshakeNotComplete)
+    }
+
+    fn send_key_update_request(&mut self, _common: &mut CommonState) -> Result<(), Error> {
+        Err(Error::HandshakeNotComplete)
+    }
+
+    fn handle_decrypt_error(&self) {}
+
+    fn kernel(&mut self) -> Option<&mut dyn KernelState> {
+        None
+    }
+
+    fn into_owned(self) -> Self::Next<'static>;
 }
 
 pub(crate) struct Context<'a, Data> {
@@ -1484,7 +1514,9 @@ mod dropped_record_tests {
     fn a_record_dropped_after_encryption_fails_the_connection() {
         let budget = Budget::new(1 << 20);
         let mut common = CommonState::new(Side::Server);
-        common.pay_from(Some(budget.clone()));
+        common.pay_from(Some(crate::budget::BudgetHandle::from_shared(
+            budget.clone(),
+        )));
         common
             .record_layer
             .set_message_encrypter(Box::new(Roomy), u64::MAX);
@@ -1537,7 +1569,9 @@ mod dropped_record_tests {
     fn nothing_goes_out_after_an_overallocated_record() {
         let limit = crate::budget::testing::Limit::new(1 << 20);
         let mut state = CommonState::new(Side::Server);
-        state.pay_from(Some(limit.clone()));
+        state.pay_from(Some(crate::budget::BudgetHandle::from_shared(
+            limit.clone(),
+        )));
         state.record_layer.set_message_encrypter(
             Box::new(Overallocating {
                 typ: ContentType::ApplicationData,
@@ -1566,7 +1600,9 @@ mod dropped_record_tests {
     fn a_record_never_goes_without_the_key_update_before_it() {
         let limit = crate::budget::testing::Limit::new(1 << 20);
         let mut state = CommonState::new(Side::Server);
-        state.pay_from(Some(limit.clone()));
+        state.pay_from(Some(crate::budget::BudgetHandle::from_shared(
+            limit.clone(),
+        )));
         state.record_layer.set_message_encrypter(
             Box::new(Overallocating {
                 typ: ContentType::Handshake,

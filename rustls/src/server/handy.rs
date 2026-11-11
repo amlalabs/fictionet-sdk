@@ -147,10 +147,7 @@ mod cache {
         /// and what each holds. `None`, making nothing, if the budget has
         /// no room.
         #[cfg(feature = "std")]
-        pub fn with_budget(
-            size: usize,
-            budget: Arc<dyn crate::budget::BufferBudget>,
-        ) -> Option<Arc<Self>> {
+        pub fn with_budget(size: usize, budget: crate::budget::BudgetHandle) -> Option<Arc<Self>> {
             let slot = SLOT_KEY + SLOT_VALUE + size_of::<Held>();
             let mut paid = crate::budget::Paid::open(&Some(budget));
             if !paid.grow_by(size.checked_mul(slot)?) {
@@ -238,11 +235,19 @@ mod cache {
         fn slots_are_paid_once_and_keep_the_latest_sessions() {
             let size = 4;
             let limit = Limit::new(1 << 10);
-            assert!(ServerSessionSlots::with_budget(size, limit.clone()).is_none());
+            assert!(ServerSessionSlots::with_budget(
+                size,
+                crate::budget::BudgetHandle::from_shared(limit.clone())
+            )
+            .is_none());
             assert_eq!(limit.used(), 0);
 
             let limit = Limit::new(1 << 20);
-            let store = ServerSessionSlots::with_budget(size, limit.clone()).unwrap();
+            let store = ServerSessionSlots::with_budget(
+                size,
+                crate::budget::BudgetHandle::from_shared(limit.clone()),
+            )
+            .unwrap();
             let paid = limit.used();
             assert!(paid >= size * (SLOT_KEY + SLOT_VALUE));
 

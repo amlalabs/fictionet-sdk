@@ -279,7 +279,11 @@ impl Run {
                 "1.2"
             },
             rng: Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1),
-            server: ServerConnection::with_budget(server_config(), limit.clone()).unwrap(),
+            server: ServerConnection::with_budget(
+                server_config(),
+                crate::budget::BudgetHandle::from_shared(limit.clone()),
+            )
+            .unwrap(),
             limit,
             client: client(version),
             to_server: VecDeque::new(),

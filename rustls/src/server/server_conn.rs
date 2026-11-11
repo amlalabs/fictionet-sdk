@@ -15,6 +15,7 @@ use crate::builder::ConfigBuilder;
 #[cfg(feature = "std")]
 use crate::common_state::State;
 use crate::common_state::{CommonState, Protocol, Side};
+use crate::conn::state::StateBox;
 use crate::conn::{ConnectionCommon, ConnectionCore, UnbufferedConnectionCommon};
 #[cfg(doc)]
 use crate::crypto;
@@ -672,7 +673,6 @@ impl ServerConfig {
 
 #[cfg(feature = "std")]
 mod connection {
-    use alloc::boxed::Box;
     use core::fmt;
     use core::fmt::{Debug, Formatter};
     use core::ops::{Deref, DerefMut};
@@ -682,7 +682,6 @@ mod connection {
         Accepted, Accepting, EarlyDataState, ServerConfig, ServerConnectionData,
         ServerExtensionsInput,
     };
-    use crate::budget::BufferBudget;
     use crate::common_state::{CommonState, Context, Side};
     use crate::conn::{ConnectionCommon, ConnectionCore};
     use crate::error::Error;
@@ -722,7 +721,7 @@ mod connection {
     /// Send TLS-protected data to the peer using the `io::Write` trait implementation.
     /// Read data from the peer using the `io::Read` trait implementation.
     pub struct ServerConnection {
-        pub(super) inner: ConnectionCommon<ServerConnectionData>,
+        pub(crate) inner: ConnectionCommon<ServerConnectionData>,
     }
 
     impl ServerConnection {
@@ -733,6 +732,7 @@ mod connection {
                 inner: ConnectionCommon::from(ConnectionCore::for_server(
                     config,
                     ServerExtensionsInput::default(),
+                    None,
                 )?),
             })
         }
@@ -741,14 +741,14 @@ mod connection {
         /// see the [`budget`](crate::budget) module.
         pub fn with_budget(
             config: Arc<ServerConfig>,
-            budget: Arc<dyn BufferBudget>,
+            budget: crate::budget::BudgetHandle,
         ) -> Result<Self, Error> {
             Ok(Self {
                 inner: ConnectionCommon::from(ConnectionCore::for_server(
                     config,
                     ServerExtensionsInput::default(),
-                )?)
-                .pay_from(budget),
+                    Some(budget),
+                )?),
             })
         }
 
@@ -924,7 +924,10 @@ mod connection {
             Self {
                 inner: Some(
                     ConnectionCore::new(
-                        Box::new(Accepting),
+                        crate::conn::state::StateBox::new(
+                            Accepting,
+                            crate::budget::Paid::default(),
+                        ),
                         ServerConnectionData::default(),
                         CommonState::new(Side::Server),
                     )
@@ -938,15 +941,20 @@ mod connection {
         /// An empty Acceptor whose connection's buffers are paid from
         /// `budget`, from the first byte it reads: see the
         /// [`budget`](crate::budget) module.
-        pub fn with_budget(budget: Arc<dyn BufferBudget>) -> Self {
+        pub fn with_budget(budget: crate::budget::BudgetHandle) -> Self {
+            let mut common = CommonState::new(Side::Server);
+            common.pay_from(Some(budget));
             Self {
                 inner: Some(
-                    ConnectionCommon::from(ConnectionCore::new(
-                        Box::new(Accepting),
+                    ConnectionCore::new(
+                        crate::conn::state::StateBox::new(
+                            Accepting,
+                            crate::budget::Paid::default(),
+                        ),
                         ServerConnectionData::default(),
-                        CommonState::new(Side::Server),
-                    ))
-                    .pay_from(budget),
+                        common,
+                    )
+                    .into(),
                 ),
             }
         }
@@ -1017,6 +1025,7 @@ mod connection {
                 connection,
                 message,
                 sig_schemes,
+                state_paid: None,
             }))
         }
     }
@@ -1026,12 +1035,12 @@ mod connection {
     /// When [`Acceptor::accept()`] returns an error, it yields an `AcceptedAlert` such that the
     /// application can communicate failure to the client via [`AcceptedAlert::write()`].
     ///
-    /// The queue is boxed: an error that carries it stays small.
-    pub struct AcceptedAlert(Box<ChunkVecBuffer>);
+    /// The queue moves into the error without allocating on failure.
+    pub struct AcceptedAlert(ChunkVecBuffer);
 
     impl AcceptedAlert {
         pub(super) fn empty() -> Self {
-            Self(Box::new(ChunkVecBuffer::new(None)))
+            Self(ChunkVecBuffer::new(None))
         }
 
         /// How many bytes are left to send.
@@ -1063,7 +1072,7 @@ mod connection {
 
     impl From<ConnectionCommon<ServerConnectionData>> for AcceptedAlert {
         fn from(conn: ConnectionCommon<ServerConnectionData>) -> Self {
-            Self(Box::new(conn.core.common_state.sendable_tls))
+            Self(conn.core.common_state.sendable_tls)
         }
     }
 
@@ -1091,6 +1100,23 @@ impl UnbufferedServerConnection {
             inner: UnbufferedConnectionCommon::from(ConnectionCore::for_server(
                 config,
                 ServerExtensionsInput::default(),
+                None,
+            )?),
+        })
+    }
+
+    /// Creates an unbuffered server whose protocol-state allocation and
+    /// record buffers are paid from `budget`. The initial state is admitted
+    /// before it is constructed.
+    pub fn with_budget(
+        config: Arc<ServerConfig>,
+        budget: crate::budget::BudgetHandle,
+    ) -> Result<Self, Error> {
+        Ok(Self {
+            inner: UnbufferedConnectionCommon::from(ConnectionCore::for_server(
+                config,
+                ServerExtensionsInput::default(),
+                Some(budget),
             )?),
         })
     }
@@ -1152,6 +1178,7 @@ pub struct Accepted {
     message: Message<'static>,
     sig_schemes: Vec<SignatureScheme>,
     connection: ConnectionCommon<ServerConnectionData>,
+    state_paid: Option<Paid>,
 }
 
 impl Accepted {
@@ -1180,8 +1207,9 @@ impl Accepted {
     /// configuration-dependent validation of the received `ClientHello` message fails.
     ///
     /// If the connection's [`BufferBudget`](crate::budget::BufferBudget) has no room for the
-    /// server's handshake flight, this gives the `Accepted` back unchanged, to convert again
-    /// once the budget has room.
+    /// state or handshake flight, this preserves the hello and protocol state
+    /// for conversion once the budget has room. Any admitted state reservation
+    /// stays with the `Accepted` while it waits.
     #[cfg(feature = "std")]
     pub fn into_connection(
         self,
@@ -1239,13 +1267,22 @@ impl Accepted {
         self.connection.enable_secret_extraction = config.enable_secret_extraction;
         self.connection.bound_handshake(config.handshake_room());
 
+        if self.state_paid.is_none() {
+            self.state_paid = match StateBox::<ServerConnectionData>::reserve::<
+                hs::NextState<'static>,
+            >(&self.connection.core.common_state.account)
+            {
+                Ok(paid) => Some(paid),
+                Err(_) => return Err(IntoConnectionError::Unpaid(self)),
+            };
+        }
         let state = hs::ExpectClientHello::new(config, ServerExtensionsInput::default());
         let mut cx = hs::ServerContext::from(&mut self.connection);
 
         let ch = Self::client_hello_payload(&self.message);
         let handled = state.with_certified_key(&self.sig_schemes, ch, &self.message, &mut cx);
         let new = match handled {
-            Err(hs::FlightUnpaid) => return Err(IntoConnectionError::Unpaid(Box::new(self))),
+            Err(hs::FlightUnpaid) => return Err(IntoConnectionError::Unpaid(self)),
             Ok(handled) => handled.and_then(|new| {
                 self.connection
                     .core
@@ -1260,6 +1297,7 @@ impl Accepted {
             message,
             sig_schemes,
             mut connection,
+            state_paid,
         } = self;
         drop((message, sig_schemes));
         connection.core.common_state.release_step();
@@ -1273,7 +1311,10 @@ impl Accepted {
             }
         };
 
-        connection.replace_state(new);
+        connection.replace_state(StateBox::new(
+            new.into_owned(),
+            state_paid.expect("state admitted before dispatch"),
+        ));
         Ok(connection)
     }
 
@@ -1302,9 +1343,10 @@ pub enum IntoConnectionError {
     /// handshake did. Send the alert, if any, with [`AcceptedAlert::write`].
     Failed(Error, AcceptedAlert),
     /// The connection's [`BufferBudget`](crate::budget::BufferBudget) had no room for the
-    /// server's handshake flight. Nothing was sent or changed: convert the `Accepted` again
-    /// once the budget has room. Boxed, as it holds the whole connection.
-    Unpaid(Box<Accepted>),
+    /// state or handshake flight. The hello and protocol state are preserved,
+    /// along with any admitted state reservation. Convert the `Accepted`
+    /// again once the budget has room. Returning it allocates nothing.
+    Unpaid(Accepted),
 }
 
 #[cfg(feature = "std")]
@@ -1312,19 +1354,12 @@ struct Accepting;
 
 #[cfg(feature = "std")]
 impl State<ServerConnectionData> for Accepting {
-    fn handle<'m>(
+    fn handle(
         self: Box<Self>,
         _cx: &mut hs::ServerContext<'_>,
-        _m: Message<'m>,
-    ) -> Result<Box<dyn State<ServerConnectionData> + 'm>, Error>
-    where
-        Self: 'm,
-    {
+        _m: Message<'_>,
+    ) -> Result<Box<dyn State<ServerConnectionData>>, Error> {
         Err(Error::General("unreachable state".into()))
-    }
-
-    fn into_owned(self: Box<Self>) -> hs::NextState<'static> {
-        self
     }
 }
 
@@ -1433,14 +1468,20 @@ impl ConnectionCore<ServerConnectionData> {
     pub(crate) fn for_server(
         config: Arc<ServerConfig>,
         extra_exts: ServerExtensionsInput<'static>,
+        account: Account,
     ) -> Result<Self, Error> {
+        let paid = StateBox::<ServerConnectionData>::reserve::<hs::NextState<'static>>(&account)?;
         let mut common = CommonState::new(Side::Server);
+        common.pay_from(account);
         common.set_max_fragment_size(config.max_fragment_size)?;
         common.enable_secret_extraction = config.enable_secret_extraction;
         common.fips = config.fips();
         common.bound_handshake(config.handshake_room());
         Ok(Self::new(
-            Box::new(hs::ExpectClientHello::new(config, extra_exts)),
+            StateBox::new(
+                hs::NextState::from(hs::ExpectClientHello::new(config, extra_exts)),
+                paid,
+            ),
             ServerConnectionData::default(),
             common,
         ))

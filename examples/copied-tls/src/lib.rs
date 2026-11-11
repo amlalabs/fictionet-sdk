@@ -292,7 +292,7 @@ impl TlsLayer {
                 self.tls = Some(tls);
             }
             Err(IntoConnectionError::Unpaid(accepted)) => {
-                self.accepted = Some(*accepted);
+                self.accepted = Some(accepted);
                 self.unpaid_config = Some(config);
                 return false;
             }
@@ -419,7 +419,10 @@ impl Layer for TlsLayer {
                     return Ok(Admit::Blocked(StreamEvent::Data(chunk)));
                 }
                 if !self.initialized {
-                    self.acceptor = Some(Acceptor::with_budget(TlsBudget::of(env.budget())));
+                    let Ok(budget) = TlsBudget::of(env.budget()) else {
+                        return Ok(Admit::Blocked(StreamEvent::Data(chunk)));
+                    };
+                    self.acceptor = Some(Acceptor::with_budget(budget));
                     self.initialized = true;
                 }
                 let limit = chunk.len().min(CHUNK);

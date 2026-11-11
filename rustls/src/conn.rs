@@ -1,4 +1,3 @@
-use alloc::boxed::Box;
 use core::fmt::Debug;
 use core::mem;
 use core::ops::{Deref, DerefMut, Range};
@@ -7,7 +6,7 @@ use std::io;
 
 use kernel::KernelConnection;
 
-use crate::budget::{Account, BufferBudget, Paid};
+use crate::budget::Paid;
 use crate::common_state::{CommonState, Context, IoState, State, DEFAULT_BUFFER_LIMIT};
 use crate::enums::{AlertDescription, ContentType, ProtocolVersion};
 use crate::error::{Error, PeerMisbehaved};
@@ -20,12 +19,13 @@ use crate::msgs::handshake::Random;
 use crate::msgs::message::{InboundPlainMessage, Message, MessagePayload};
 use crate::record_layer::Decrypted;
 use crate::suites::ExtractedSecrets;
-use crate::sync::Arc;
 use crate::vecbuf::ChunkVecBuffer;
 
 // pub so that it can be re-exported from the crate root
 pub mod kernel;
+pub(crate) mod state;
 pub(crate) mod unbuffered;
+use state::StateBox;
 
 #[cfg(feature = "std")]
 mod connection {
@@ -775,7 +775,7 @@ impl<Data> ConnectionCommon<Data> {
         }
     }
 
-    pub(crate) fn replace_state(&mut self, new: Box<dyn State<Data>>) {
+    pub(crate) fn replace_state(&mut self, new: StateBox<Data>) {
         self.core.state = Ok(new);
     }
 
@@ -879,10 +879,14 @@ impl<T> DerefMut for ConnectionCommon<T> {
 
 impl<Data> From<ConnectionCore<Data>> for ConnectionCommon<Data> {
     fn from(core: ConnectionCore<Data>) -> Self {
+        let account = &core.common_state.account;
         Self {
+            deframer_buffer: DeframerVecBuffer::paid_with(Paid::open(account)),
+            sendable_plaintext: ChunkVecBuffer::paid_with(
+                Some(DEFAULT_BUFFER_LIMIT),
+                Paid::open(account),
+            ),
             core,
-            deframer_buffer: DeframerVecBuffer::default(),
-            sendable_plaintext: ChunkVecBuffer::new(Some(DEFAULT_BUFFER_LIMIT)),
         }
     }
 }
@@ -911,6 +915,11 @@ impl<Data> ConnectionCommon<Data> {
             + common.sendable_tls.held()
     }
 
+    #[cfg(test)]
+    pub(crate) fn state_held(&self) -> usize {
+        self.core.state.as_ref().map_or(0, |state| state.held())
+    }
+
     /// Whether bytes it read are still buffered, unprocessed or in use.
     #[cfg(feature = "std")]
     pub(crate) fn holds_input(&self) -> bool {
@@ -927,18 +936,6 @@ impl<Data> ConnectionCommon<Data> {
         debug_assert!(self.deframer_buffer.filled().is_empty());
         debug_assert!(self.sendable_plaintext.is_empty());
         UnbufferedConnectionCommon::from(self.core)
-    }
-
-    /// Pays for every buffer of this connection from `budget`. The buffers
-    /// are still empty: this is part of making the connection.
-    pub(crate) fn pay_from(mut self, budget: Arc<dyn BufferBudget>) -> Self {
-        let account: Account = Some(budget);
-        self.deframer_buffer = DeframerVecBuffer::paid_with(Paid::open(&account));
-        self.sendable_plaintext =
-            ChunkVecBuffer::paid_with(Some(DEFAULT_BUFFER_LIMIT), Paid::open(&account));
-        self.core.hs_deframer = HandshakeDeframer::paid_with(Paid::open(&account));
-        self.core.common_state.pay_from(account);
-        self
     }
 }
 
@@ -986,7 +983,7 @@ impl<T> Deref for UnbufferedConnectionCommon<T> {
 }
 
 pub(crate) struct ConnectionCore<Data> {
-    pub(crate) state: Result<Box<dyn State<Data>>, Error>,
+    pub(crate) state: Result<StateBox<Data>, Error>,
     pub(crate) data: Data,
     pub(crate) common_state: CommonState,
     pub(crate) hs_deframer: HandshakeDeframer,
@@ -997,12 +994,12 @@ pub(crate) struct ConnectionCore<Data> {
 }
 
 impl<Data> ConnectionCore<Data> {
-    pub(crate) fn new(state: Box<dyn State<Data>>, data: Data, common_state: CommonState) -> Self {
+    pub(crate) fn new(state: StateBox<Data>, data: Data, common_state: CommonState) -> Self {
         Self {
             state: Ok(state),
             data,
+            hs_deframer: HandshakeDeframer::paid_with(Paid::open(&common_state.account)),
             common_state,
-            hs_deframer: HandshakeDeframer::default(),
             seen_consecutive_empty_fragments: 0,
         }
     }
@@ -1384,9 +1381,9 @@ impl<Data> ConnectionCore<Data> {
     fn process_msg(
         &mut self,
         msg: InboundPlainMessage<'_>,
-        state: Box<dyn State<Data>>,
+        state: StateBox<Data>,
         sendable_plaintext: Option<&mut ChunkVecBuffer>,
-    ) -> Result<Box<dyn State<Data>>, Error> {
+    ) -> Result<StateBox<Data>, Error> {
         // Drop CCS messages during handshake in TLS1.3
         if msg.typ == ContentType::ChangeCipherSpec
             && !self.common_state.may_receive_application_data

@@ -448,7 +448,7 @@ impl TlsLayer {
         match accepted.into_unbuffered(config.clone()) {
             Ok(tls) => self.tls = Some(tls),
             Err(IntoConnectionError::Unpaid(accepted)) => {
-                self.accepted = Some(*accepted);
+                self.accepted = Some(accepted);
                 self.unpaid_config = Some(config);
                 return false;
             }
@@ -867,11 +867,11 @@ impl Layer for TlsLayer {
                     // The room for the final alert's buffer is kept from
                     // the first byte, so that the alert goes out whatever
                     // the budget says when it is sent.
-                    let Some(room) = env.budget().charge(ALERT_ROOM) else {
+                    let Ok((budget, room)) = TlsBudget::with_room(env.budget(), ALERT_ROOM) else {
                         return Ok(Admit::Blocked(StreamEvent::Data(chunk)));
                     };
                     self.alert_room = Some(room);
-                    self.acceptor = Some(Acceptor::with_budget(TlsBudget::of(env.budget())));
+                    self.acceptor = Some(Acceptor::with_budget(budget));
                     self.initialized = true;
                 }
                 let before = chunk.len();

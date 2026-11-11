@@ -11,7 +11,9 @@ use super::common::ActiveCertifiedKey;
 use super::hs::{self, ServerContext};
 use super::server_conn::{ProducesTickets, ServerConfig, ServerConnectionData};
 use crate::check::inappropriate_message;
-use crate::common_state::{CommonState, HandshakeFlightTls12, HandshakeKind, Side, State};
+use crate::common_state::{
+    CommonState, HandshakeFlightTls12, HandshakeKind, Side, Transition as State,
+};
 use crate::conn::kernel::{Direction, KernelContext, KernelState};
 use crate::conn::ConnectionRandoms;
 use crate::crypto::ActiveKeyExchange;
@@ -32,6 +34,79 @@ use crate::suites::PartiallyExtractedSecrets;
 use crate::sync::Arc;
 use crate::tls12::{self, ConnectionSecrets, Tls12CipherSuite};
 use crate::{verify, ConnectionTrafficSecrets};
+
+#[cfg(all(test, feature = "std", feature = "ring"))]
+#[test]
+fn ccs_transition_reuses_paid_state_without_allocating() {
+    use crate::budget::costs::cost::{Charged, Costs, Linear};
+    use crate::budget::{testing::Limit, BudgetHandle};
+    use crate::conn::state::StateBox;
+    use crate::hash_hs::HandshakeHashBuffer;
+    use crate::msgs::handshake::Random;
+
+    let suite = crate::crypto::ring::cipher_suite::TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256;
+    let crate::SupportedCipherSuite::Tls12(suite) = suite else {
+        unreachable!()
+    };
+    let secrets = ConnectionSecrets::new_resume(
+        ConnectionRandoms::new(Random([1; 32]), Random([2; 32])),
+        suite,
+        &[3; 48],
+    );
+    let mut common = CommonState::new(Side::Server);
+    let (decrypter, _) = secrets.make_cipher_pair(Side::Server);
+    common.record_layer.prepare_message_decrypter(decrypter);
+    let mut data = ServerConnectionData::default();
+    // Crypto and configuration are fixtures for this state-backing replay.
+    // The actual state box is constructed in its first measured step.
+    let state = hs::NextState::from(ExpectCcs {
+        config: crate::budget::tests::server_config(),
+        secrets,
+        transcript: HandshakeHashBuffer::new().start_hash(suite.common.hash_provider),
+        session_id: SessionId::empty(),
+        using_ems: true,
+        resuming: false,
+        send_ticket: false,
+    });
+    let room = Limit::new(crate::budget::SERVER_STATE_BYTES);
+    let account = Some(BudgetHandle::from_shared(room.clone()));
+    let linear = Linear {
+        num: 0,
+        den: 1,
+        fixed: 0,
+    };
+    let mut costs = Costs::new("real server CCS state transition");
+    let state = costs.step(0, 0, linear, || {
+        let paid =
+            StateBox::<ServerConnectionData>::reserve::<hs::NextState<'static>>(&account).unwrap();
+        Charged::new(StateBox::new(state, paid), room.used())
+    });
+    let state = costs.step(1, room.used(), linear, || {
+        let mut cx = ServerContext {
+            common: &mut common,
+            data: &mut data,
+            sendable_plaintext: None,
+        };
+        let next = state
+            .handle(
+                &mut cx,
+                Message {
+                    version: ProtocolVersion::TLSv1_2,
+                    payload: MessagePayload::ChangeCipherSpec(ChangeCipherSpecPayload),
+                },
+            )
+            .unwrap();
+        assert!(common.record_layer.is_decrypting());
+        Charged::new(next, 0)
+    });
+    costs.step(0, room.used(), linear, || {
+        drop(state);
+        Charged::new((), 0)
+    });
+    assert_eq!(room.used(), 0);
+    assert_eq!(costs.live(), 0);
+    costs.print();
+}
 
 mod client_hello {
     use pki_types::CertificateDer;
@@ -206,7 +281,7 @@ mod client_hello {
             flight.finish(cx.common);
 
             if doing_client_auth {
-                Ok(Box::new(ExpectCertificate {
+                Ok(hs::NextState::from(ExpectCertificate {
                     config: self.config,
                     transcript: self.transcript,
                     randoms: self.randoms,
@@ -217,7 +292,7 @@ mod client_hello {
                     send_ticket: self.send_ticket,
                 }))
             } else {
-                Ok(Box::new(ExpectClientKx {
+                Ok(hs::NextState::from(ExpectClientKx {
                     config: self.config,
                     transcript: self.transcript,
                     randoms: self.randoms,
@@ -294,7 +369,7 @@ mod client_hello {
             cx.common.record_layer.start_encrypting();
             emit_finished(&secrets, &mut self.transcript, cx.common);
 
-            Ok(Box::new(ExpectCcs {
+            Ok(hs::NextState::from(ExpectCcs {
                 config: self.config,
                 secrets,
                 transcript: self.transcript,
@@ -421,7 +496,7 @@ mod client_hello {
 }
 
 // --- Process client's Certificate for client auth ---
-struct ExpectCertificate {
+pub(crate) struct ExpectCertificate {
     config: Arc<ServerConfig>,
     transcript: HandshakeHash,
     randoms: ConnectionRandoms,
@@ -433,11 +508,8 @@ struct ExpectCertificate {
 }
 
 impl State<ServerConnectionData> for ExpectCertificate {
-    fn handle<'m>(
-        mut self: Box<Self>,
-        cx: &mut ServerContext<'_>,
-        m: Message<'m>,
-    ) -> hs::NextStateOrError<'m>
+    type Next<'a> = hs::NextState<'a>;
+    fn handle<'m>(mut self, cx: &mut ServerContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
     where
         Self: 'm,
     {
@@ -477,7 +549,7 @@ impl State<ServerConnectionData> for ExpectCertificate {
             }
         };
 
-        Ok(Box::new(ExpectClientKx {
+        Ok(hs::NextState::from(ExpectClientKx {
             config: self.config,
             transcript: self.transcript,
             randoms: self.randoms,
@@ -490,13 +562,13 @@ impl State<ServerConnectionData> for ExpectCertificate {
         }))
     }
 
-    fn into_owned(self: Box<Self>) -> hs::NextState<'static> {
-        self
+    fn into_owned(self) -> hs::NextState<'static> {
+        self.into()
     }
 }
 
 // --- Process client's KeyExchange ---
-struct ExpectClientKx<'a> {
+pub(crate) struct ExpectClientKx<'a> {
     config: Arc<ServerConfig>,
     transcript: HandshakeHash,
     randoms: ConnectionRandoms,
@@ -509,11 +581,8 @@ struct ExpectClientKx<'a> {
 }
 
 impl State<ServerConnectionData> for ExpectClientKx<'_> {
-    fn handle<'m>(
-        mut self: Box<Self>,
-        cx: &mut ServerContext<'_>,
-        m: Message<'m>,
-    ) -> hs::NextStateOrError<'m>
+    type Next<'a> = hs::NextState<'a>;
+    fn handle<'m>(mut self, cx: &mut ServerContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
     where
         Self: 'm,
     {
@@ -553,7 +622,7 @@ impl State<ServerConnectionData> for ExpectClientKx<'_> {
         cx.common.start_encryption_tls12(&secrets, Side::Server);
 
         match self.client_cert {
-            Some(client_cert) => Ok(Box::new(ExpectCertificateVerify {
+            Some(client_cert) => Ok(hs::NextState::from(ExpectCertificateVerify {
                 config: self.config,
                 secrets,
                 transcript: self.transcript,
@@ -562,7 +631,7 @@ impl State<ServerConnectionData> for ExpectClientKx<'_> {
                 client_cert,
                 send_ticket: self.send_ticket,
             })),
-            _ => Ok(Box::new(ExpectCcs {
+            _ => Ok(hs::NextState::from(ExpectCcs {
                 config: self.config,
                 secrets,
                 transcript: self.transcript,
@@ -574,8 +643,8 @@ impl State<ServerConnectionData> for ExpectClientKx<'_> {
         }
     }
 
-    fn into_owned(self: Box<Self>) -> hs::NextState<'static> {
-        Box::new(ExpectClientKx {
+    fn into_owned(self) -> hs::NextState<'static> {
+        hs::NextState::from(ExpectClientKx {
             config: self.config,
             transcript: self.transcript,
             randoms: self.randoms,
@@ -590,7 +659,7 @@ impl State<ServerConnectionData> for ExpectClientKx<'_> {
 }
 
 // --- Process client's certificate proof ---
-struct ExpectCertificateVerify<'a> {
+pub(crate) struct ExpectCertificateVerify<'a> {
     config: Arc<ServerConfig>,
     secrets: ConnectionSecrets,
     transcript: HandshakeHash,
@@ -601,11 +670,8 @@ struct ExpectCertificateVerify<'a> {
 }
 
 impl State<ServerConnectionData> for ExpectCertificateVerify<'_> {
-    fn handle<'m>(
-        mut self: Box<Self>,
-        cx: &mut ServerContext<'_>,
-        m: Message<'m>,
-    ) -> hs::NextStateOrError<'m>
+    type Next<'a> = hs::NextState<'a>;
+    fn handle<'m>(mut self, cx: &mut ServerContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
     where
         Self: 'm,
     {
@@ -645,7 +711,7 @@ impl State<ServerConnectionData> for ExpectCertificateVerify<'_> {
         cx.common.peer_certificates = Some(self.client_cert.into_owned());
 
         self.transcript.add_message(&m);
-        Ok(Box::new(ExpectCcs {
+        Ok(hs::NextState::from(ExpectCcs {
             config: self.config,
             secrets: self.secrets,
             transcript: self.transcript,
@@ -656,8 +722,8 @@ impl State<ServerConnectionData> for ExpectCertificateVerify<'_> {
         }))
     }
 
-    fn into_owned(self: Box<Self>) -> hs::NextState<'static> {
-        Box::new(ExpectCertificateVerify {
+    fn into_owned(self) -> hs::NextState<'static> {
+        hs::NextState::from(ExpectCertificateVerify {
             config: self.config,
             secrets: self.secrets,
             transcript: self.transcript,
@@ -670,7 +736,7 @@ impl State<ServerConnectionData> for ExpectCertificateVerify<'_> {
 }
 
 // --- Process client's ChangeCipherSpec ---
-struct ExpectCcs {
+pub(crate) struct ExpectCcs {
     config: Arc<ServerConfig>,
     secrets: ConnectionSecrets,
     transcript: HandshakeHash,
@@ -681,11 +747,8 @@ struct ExpectCcs {
 }
 
 impl State<ServerConnectionData> for ExpectCcs {
-    fn handle<'m>(
-        self: Box<Self>,
-        cx: &mut ServerContext<'_>,
-        m: Message<'m>,
-    ) -> hs::NextStateOrError<'m>
+    type Next<'a> = hs::NextState<'a>;
+    fn handle<'m>(self, cx: &mut ServerContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
     where
         Self: 'm,
     {
@@ -704,7 +767,7 @@ impl State<ServerConnectionData> for ExpectCcs {
         cx.common.check_aligned_handshake()?;
 
         cx.common.record_layer.start_decrypting();
-        Ok(Box::new(ExpectFinished {
+        Ok(hs::NextState::from(ExpectFinished {
             config: self.config,
             secrets: self.secrets,
             transcript: self.transcript,
@@ -715,8 +778,8 @@ impl State<ServerConnectionData> for ExpectCcs {
         }))
     }
 
-    fn into_owned(self: Box<Self>) -> hs::NextState<'static> {
-        self
+    fn into_owned(self) -> hs::NextState<'static> {
+        self.into()
     }
 }
 
@@ -807,7 +870,7 @@ fn emit_finished(
     common.send_msg(f, true);
 }
 
-struct ExpectFinished {
+pub(crate) struct ExpectFinished {
     config: Arc<ServerConfig>,
     secrets: ConnectionSecrets,
     transcript: HandshakeHash,
@@ -818,11 +881,8 @@ struct ExpectFinished {
 }
 
 impl State<ServerConnectionData> for ExpectFinished {
-    fn handle<'m>(
-        mut self: Box<Self>,
-        cx: &mut ServerContext<'_>,
-        m: Message<'m>,
-    ) -> hs::NextStateOrError<'m>
+    type Next<'a> = hs::NextState<'a>;
+    fn handle<'m>(mut self, cx: &mut ServerContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
     where
         Self: 'm,
     {
@@ -882,19 +942,19 @@ impl State<ServerConnectionData> for ExpectFinished {
         }
 
         cx.common.start_traffic(&mut cx.sendable_plaintext);
-        Ok(Box::new(ExpectTraffic {
+        Ok(hs::NextState::from(ExpectTraffic {
             secrets: self.secrets,
             _fin_verified,
         }))
     }
 
-    fn into_owned(self: Box<Self>) -> hs::NextState<'static> {
-        self
+    fn into_owned(self) -> hs::NextState<'static> {
+        self.into()
     }
 }
 
 // --- Process traffic ---
-struct ExpectTraffic {
+pub(crate) struct ExpectTraffic {
     secrets: ConnectionSecrets,
     _fin_verified: verify::FinishedMessageVerified,
 }
@@ -902,11 +962,8 @@ struct ExpectTraffic {
 impl ExpectTraffic {}
 
 impl State<ServerConnectionData> for ExpectTraffic {
-    fn handle<'m>(
-        self: Box<Self>,
-        cx: &mut ServerContext<'_>,
-        m: Message<'m>,
-    ) -> hs::NextStateOrError<'m>
+    type Next<'a> = hs::NextState<'a>;
+    fn handle<'m>(self, cx: &mut ServerContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
     where
         Self: 'm,
     {
@@ -919,7 +976,7 @@ impl State<ServerConnectionData> for ExpectTraffic {
                 ));
             }
         }
-        Ok(self)
+        Ok(self.into())
     }
 
     fn export_keying_material(
@@ -936,12 +993,12 @@ impl State<ServerConnectionData> for ExpectTraffic {
         self.secrets.extract_secrets(Side::Server)
     }
 
-    fn into_external_state(self: Box<Self>) -> Result<Box<dyn KernelState + 'static>, Error> {
-        Ok(self)
+    fn kernel(&mut self) -> Option<&mut dyn KernelState> {
+        Some(self)
     }
 
-    fn into_owned(self: Box<Self>) -> hs::NextState<'static> {
-        self
+    fn into_owned(self) -> hs::NextState<'static> {
+        self.into()
     }
 }
 

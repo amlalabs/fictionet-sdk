@@ -83,7 +83,9 @@ impl Sender {
     fn new() -> Self {
         let budget = Budget::new(ROOM);
         let mut state = CommonState::new(Side::Server);
-        state.pay_from(Some(budget.clone()));
+        state.pay_from(Some(crate::budget::BudgetHandle::from_shared(
+            budget.clone(),
+        )));
         state.may_send_application_data = true;
         let mut sender = Self {
             state,

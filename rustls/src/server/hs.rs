@@ -7,7 +7,7 @@ use pki_types::DnsName;
 use super::server_conn::ServerConnectionData;
 #[cfg(feature = "tls12")]
 use super::tls12;
-use crate::common_state::{KxState, Protocol, State};
+use crate::common_state::{KxState, Protocol, Transition as State};
 use crate::conn::ConnectionRandoms;
 use crate::crypto::SupportedKxGroup;
 use crate::enums::{
@@ -33,7 +33,7 @@ use crate::server::{tls13, ClientHello, ServerConfig};
 use crate::sync::Arc;
 use crate::{quic, suites, SupportedCipherSuite};
 
-pub(super) type NextState<'a> = Box<dyn State<ServerConnectionData> + 'a>;
+pub(super) use super::state::NextState;
 pub(super) type NextStateOrError<'a> = Result<NextState<'a>, Error>;
 
 /// The connection's budget had no room for the server's flight in answer to
@@ -299,7 +299,7 @@ impl ExtensionProcessing {
     }
 }
 
-pub(super) struct ExpectClientHello {
+pub(crate) struct ExpectClientHello {
     pub(super) config: Arc<ServerConfig>,
     pub(super) extra_exts: ServerExtensionsInput<'static>,
     pub(super) transcript: HandshakeHashOrBuffer,
@@ -706,11 +706,8 @@ pub(super) struct PreviousClientHello {
 }
 
 impl State<ServerConnectionData> for ExpectClientHello {
-    fn handle<'m>(
-        self: Box<Self>,
-        cx: &mut ServerContext<'_>,
-        m: Message<'m>,
-    ) -> NextStateOrError<'m>
+    type Next<'a> = NextState<'a>;
+    fn handle<'m>(self, cx: &mut ServerContext<'_>, m: Message<'m>) -> NextStateOrError<'m>
     where
         Self: 'm,
     {
@@ -724,8 +721,8 @@ impl State<ServerConnectionData> for ExpectClientHello {
             .unwrap_or(Err(Error::BudgetExhausted))
     }
 
-    fn into_owned(self: Box<Self>) -> NextState<'static> {
-        self
+    fn into_owned(self) -> NextState<'static> {
+        self.into()
     }
 }
 

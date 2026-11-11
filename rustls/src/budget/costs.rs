@@ -11,11 +11,12 @@
     clippy::incompatible_msrv
 )]
 #[path = "../../../verification/resources/alloc.rs"]
-mod alloc;
+pub(crate) mod alloc;
 #[allow(unreachable_pub, clippy::use_self, clippy::incompatible_msrv)]
 #[path = "../../../verification/resources/cost.rs"]
-mod cost;
+pub(crate) mod cost;
 
+mod adapter;
 mod sessions;
 
 use ::alloc::vec::Vec;
@@ -36,7 +37,8 @@ fn charge_growth_refuses_overflow_without_allocating() {
         (7, 1, 8, true),
     ] {
         let budget = Limit::new(limit);
-        let account: super::Account = Some(budget.clone());
+        let account: crate::budget::Account =
+            Some(crate::budget::BudgetHandle::from_shared(budget.clone()));
         let mut costs = Costs::new("charge admission");
         costs.step(
             0,
@@ -68,7 +70,8 @@ fn refused_handshake_descriptors_leave_the_hello_for_retry() {
     let limit = Limit::new(1 << 20);
     let mut costs = Costs::new("handshake descriptors refused before processing");
     let mut acceptor = costs.step(wire.len(), 0, accepting(), || {
-        let mut acceptor = Acceptor::with_budget(limit.clone());
+        let mut acceptor =
+            Acceptor::with_budget(crate::budget::BudgetHandle::from_shared(limit.clone()));
         let mut input = &wire[..];
         while !input.is_empty() {
             assert!(acceptor.read_tls(&mut input).unwrap() > 0);
@@ -110,7 +113,8 @@ fn reserving_possible_handshake_descriptors_allocates_nothing() {
     use crate::msgs::deframer::handshake::HandshakeDeframer;
 
     let limit = Limit::new(JOINING_SPANS);
-    let account: super::Account = Some(limit.clone());
+    let account: crate::budget::Account =
+        Some(crate::budget::BudgetHandle::from_shared(limit.clone()));
     let mut costs = Costs::new("descriptor reservation before application decryption");
     costs.step(
         0,
@@ -174,7 +178,8 @@ fn a_hello_joined_from_one_byte_records_is_moved_a_few_times() {
     // The budget is the caller's, made before the step.
     let limit = Limit::new(1 << 20);
     costs.step(input, 0, JOINING, || {
-        let mut acceptor = Acceptor::with_budget(limit.clone());
+        let mut acceptor =
+            Acceptor::with_budget(crate::budget::BudgetHandle::from_shared(limit.clone()));
         for record in &records {
             let mut rest = &record[..];
             while !rest.is_empty() {
@@ -281,7 +286,8 @@ fn a_hello_is_charged_what_parsing_it_holds() {
         let mut costs = Costs::new(name);
         let limit = Limit::new(1 << 24);
         let accepted = costs.step(wire.len(), 0, accepting(), || {
-            let mut acceptor = Acceptor::with_budget(limit.clone());
+            let mut acceptor =
+                Acceptor::with_budget(crate::budget::BudgetHandle::from_shared(limit.clone()));
             let mut rest = &wire[..];
             let accepted = loop {
                 if !rest.is_empty() {
@@ -335,7 +341,8 @@ fn a_record_of_many_messages_is_cut_a_message_at_a_time() {
     let mut costs = Costs::new("a record of many messages");
     let limit = Limit::new(1 << 24);
     costs.step(framed.len(), 0, accepting(), || {
-        let mut acceptor = Acceptor::with_budget(limit.clone());
+        let mut acceptor =
+            Acceptor::with_budget(crate::budget::BudgetHandle::from_shared(limit.clone()));
         let mut rest = &framed[..];
         acceptor.read_tls(&mut rest).unwrap();
         // The hello is taken, or refused with what follows it.
@@ -377,7 +384,11 @@ fn session_slots_are_paid_once_and_a_session_costs_at_most_its_copy() {
             fixed: STORE,
         },
         || {
-            let store = ServerSessionSlots::with_budget(size, limit.clone()).unwrap();
+            let store = ServerSessionSlots::with_budget(
+                size,
+                crate::budget::BudgetHandle::from_shared(limit.clone()),
+            )
+            .unwrap();
             Charged::new(store, limit.most())
         },
     );
