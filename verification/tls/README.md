@@ -81,7 +81,7 @@ below. These checks found three bugs in rustls, now fixed ("The bugs,
 fixed").
 
 ```sh
-cargo xtask tls-verify resources   # Kani, Join and Spans models, costed replays
+cargo xtask tls-verify resources   # Kani, ownership models and costed replays
 cargo xtask tls-verify resources admission # charge arithmetic and handshake descriptors
 ```
 
@@ -104,7 +104,8 @@ deframer (`msgs/deframer/`), the record layer, the output queue
 | A record's plaintext | the client | none made: decrypted where it lies and handed up as a slice of its chunk |
 | The output a client's message makes: the server's flight, a KeyUpdate's reply, an alert | the config (the flight: certificate chain, CA names, tickets) and the protocol (control records) | room charged before the message (`reserve_step`, `handshake_room` from `ServerConfig::most_connection`), and the room for the final alert from the first byte |
 | The session store's slots | the config: `size` slots of 32 + 1,024 bytes | made and paid for once (`ServerSessionSlots::with_budget`); a session put is copied into its slot, one found or taken is copied out, at most 1,024 bytes |
-| rustls's protocol state: the handshake state, the key schedule, the record protection each way, the transcript hash | constant for a connection | not a buffer and not charged, by design (`TlsLayer`'s docs). `budget_oracle`'s `tls_bulk_holds_no_heap_its_budget_does_not_cover` measures it once the handshake settles and holds the connection to it, within 1 KiB, through a mebibyte echoed; a KeyUpdate replaces the keys |
+| The protocol-state allocation | concrete client or server enum layout | admitted before construction and retained across transitions and kernel export; nested allocations need separate ownership |
+| Key schedule, record protection and transcript hash allocations | crypto implementation | still uncharged; settled-connection measurements are not a bound on handshake or key-update allocation |
 | A chunk's shared backing (`Chunk::HEADER`) | constant for a chunk | not charged, by design; at most two chunks each way in the layer |
 
 Two allocations a client sets are kept from one step to a later one with
@@ -160,8 +161,8 @@ succeed. The model covers descriptor storage, not cryptographic state.
 
 The costed replays now give the rustls ClientHello tests no uncharged
 descriptor allowance. Separate cases check zero-allocation reservation,
-refused ClientHello retry, and charge overflow. The SDK replay's older
-allowance remains until its concurrent recorder changes land.
+refused ClientHello retry, and charge overflow. The SDK replays use the
+merged ownership-aware recorder and no longer receive a descriptor allowance.
 
 Production mutations were also run individually and restored:
 
@@ -283,8 +284,7 @@ before it lowers nothing.
 the layer with rustls under it. Each step makes the chunk it delivers.
 The charge is the room the budget had when the session started,
 `HEADERS`, what the budget does not count (at most five chunk backings,
-`Chunk::HEADER`, and rustls's spans of the message it joins,
-`rustls::budget::JOINING_SPANS`), and the chunk being delivered, which
+`Chunk::HEADER`), and the chunk being delivered, which
 nothing pays for until the layer takes it. A record is its 5-byte header
 and the largest TLS 1.2 body, 2^14 + 2048 bytes; the most joined is
 `TlsLayer::JOINED`; the parse's fixed part is 16 lists of four 40-byte
@@ -344,3 +344,70 @@ elements and 2 KiB of extensions.
 - The Kani harnesses are bounded: one, three and eight records of one
   byte, a few budget limits, and rustls's only: the layer's does not
   finish (see above). The replays have no such bound but are finite.
+
+### Protocol state and budget adapters
+
+`cargo xtask tls-verify resources state` checks the protocol-state owner
+and the budget adapter. The full `resources` command includes these checks.
+The client and server each admit one concrete enum allocation before
+construction. Transitions move values through that same allocation. The
+payment stays outside consuming dispatch and follows the allocation into
+`KernelConnection`, including fallible kernel construction. An `Accepted`
+retains an admitted state reservation while flight admission waits, so
+refunding a partial admission cannot make the runner repeatedly wake.
+
+The adapter factory admits its concrete layout, shared counters and
+alignment before allocating. Every handle releases through the same typed
+operation; the final strong owner extracts the payload after the shared
+allocation is freed, then drops its reservation. No weak reference escapes.
+The SDK admits the adapter and its initial alert room together.
+
+Counted Kani checks use the production storage operations with a small
+arbitrary inline payload, covering exact admission, one-byte-short refusal,
+last release and a consuming dispatch error. The adapter proof uses its
+actual typed constructor and final-owner release. These proofs do not
+verify TLS dispatch or cryptography. Kani cannot link the adapter's `Any`
+downcasts, so counted runtime replays cover the erased handle. Attempts to
+prove destruction of the full protocol enum exceeded the process memory
+limit; they are not successful proofs.
+
+Runtime replays construct both real state layouts under counting, refuse
+buffered and direct unbuffered TCP constructors before initial extension
+and crypto work, and run a real TLS 1.2 ChangeCipherSpec transition with no
+new allocation. Other tests run full and resumed TLS 1.2 and TLS 1.3 on both ends, retain payment after
+kernel export, and release it on failed kernel construction. Adapter replays
+reach its exact layout including over-alignment, refuse one byte short,
+check payment at the refund instant, and keep a handle after connection
+destruction. SDK tests exercise the actual adapter, combined admission,
+overflow and concurrent final handle drops.
+
+`SessionState.tla` separates reservation, allocation, dispatch, export and
+release. Its controls omit payment, refund before freeing, release on
+export, return the Share while an owner lives, and advance on refusal.
+Each must violate its named invariant. The Share rule models ownership;
+these changes do not wire the QUIC listener's Share into rustls.
+
+This is not a whole-session bound. Boxed HKDF expanders, HMAC and hash
+contexts, record ciphers, active key exchange, shared-secret bytes,
+signers, signature outputs, retained hello/extension copies and provider
+scratch remain outside this component's payment. In particular the SDK's
+RSA provider uses heap allocation within unbounded sampling and invertibility retries; a measured
+signing ceiling is not a bound. Retained certificates, transcripts, ticket
+caches, host outbound TLS and QUIC ownership require separate work.
+
+The production controls were run individually and restored:
+
+| Mutation | Detector |
+| --- | --- |
+| Omit the state reservation | Both counted state harnesses and concrete constructor replays fail. |
+| Refund the state before dropping its box | The state admission harness and the connection/adapter refund-time replay fail. |
+| Box each successor state again | The real ChangeCipherSpec replay holds two state boxes against one payment and fails. |
+| Drop the adapter payload inside the shared allocation | The typed adapter harness and the aligned erased-handle replay fail at refund time. |
+| Admit the adapter with zero payment | The adapter harness and the exact/short erased-handle replay fail. |
+
+The ownership controls use `cargo xtask tls-verify resources state kani`;
+the state-payment control also ran the full focused `resources state`
+command. Runtime controls use the corresponding fork tests in
+`conn::state::tests`, `budget::costs::adapter`, and
+`ccs_transition_reuses_paid_state_without_allocating`. No production
+mutation remains enabled.
