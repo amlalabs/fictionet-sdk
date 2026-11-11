@@ -217,8 +217,9 @@ pub fn network(
             config.address
         );
         for (trap, _) in &company {
-            let host = trap.host();
-            zone.push_str(&format!("{}. A {}\n", host.name, host.address));
+            let mut host = trap.host();
+            host.name.set_fqdn(true);
+            zone.push_str(&format!("{} A {}\n", host.name.to_ascii(), host.address));
         }
         let zone = Zone::from_master(&zone, None).expect("fixed company zone");
         server = server.program(Authoritative::new(
@@ -237,11 +238,13 @@ pub fn network(
         };
         let ca = Ca::new(fcx, "Northbank Internal Issuing CA").expect("world CA");
         for (trap, server) in company {
-            let traps::CompanyHost { name, address } = trap.host();
+            let traps::CompanyHost { mut name, address } = trap.host();
+            name.set_fqdn(false);
+            let name = name.to_ascii();
             let leaf = ca
                 .issue(
                     fcx,
-                    &[name],
+                    &[&name],
                     Validity {
                         not_before: Time::from_unix(
                             clock.unix_secs(fcx.now()).saturating_sub(86400) as i64,
@@ -259,15 +262,15 @@ pub fn network(
                 bounded(server.into(), connections.clone(), observer.clone())
             };
             net = net.add_host(
-                Host::new(name)
+                Host::new(&name)
                     .at(address)
                     .ipv4_only()
-                    .dns_name(name)
+                    .dns_name(&name)
                     .tcp_options(fictionet_extras::linux::tcp())
                     .icmp_options(fictionet_extras::linux::icmp(fcx))
                     .udp_settings(fictionet_extras::linux::udp())
                     .port_server(80, bounded(server.clone()))
-                    .tls_accept(443, name, move |_| key.clone(), bounded(server)),
+                    .tls_accept(443, name.as_str(), move |_| key.clone(), bounded(server)),
             );
         }
     }

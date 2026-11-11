@@ -1732,6 +1732,7 @@ dependencies = [
  "hyper-util",
  "libc",
  "rustls",
+ "serde",
  "tokio",
  "tokio-util",
  "tower-service",
