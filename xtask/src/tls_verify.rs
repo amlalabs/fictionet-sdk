@@ -20,11 +20,14 @@ use crate::Result;
 use crate::report::{Report, logged};
 use crate::resources::{self, Replay, Target};
 
-/// The counter, charge admission, handshake descriptors, and rustls's
-/// read buffer as a message is joined in it (`verification/tls/kani/`).
-const KANI_RUSTLS: [&str; 6] = [
+/// The counter, charge admission, protocol state, adapter ownership,
+/// handshake descriptors and record joining (`verification/tls/kani/`).
+const KANI_RUSTLS: [&str; 9] = [
     "counting::proofs::the_counter_sees_every_allocation",
     "budget::charge_proofs::growth_refuses_overflow_and_preserves_the_charge",
+    "conn::state::proofs::state_admission_and_last_release_cover_the_allocation",
+    "conn::state::proofs::a_failed_state_dispatch_frees_before_refunding",
+    "budget::adapter_proofs::adapter_admission_and_final_owner_keep_the_header_paid",
     "msgs::deframer::handshake::resource_proofs::span_growth_is_paid_and_refusal_keeps_input",
     "msgs::deframer::buffers::resource_proofs::reading_a_record_stays_within_its_charge",
     "msgs::deframer::buffers::resource_proofs::joining_three_records_stays_within_its_charge",
@@ -45,13 +48,19 @@ const TLC_RESOURCES: [&str; 5] = [
 ];
 
 /// The costed replays: rustls's, and the layer's.
-const REPLAYS: [Replay; 2] = [
+const REPLAYS: [Replay; 3] = [
     Replay {
         name: "costs-fictionet-rustls",
         package: "fictionet-rustls",
         features: &[],
         targets: &[Target::Lib],
-        filters: &["budget::costs"],
+        filters: &[
+            "budget::costs",
+            "conn::state::tests",
+            "ccs_transition_reuses_paid_state",
+            "a_state_without_room_gives_the_hello_back_unchanged",
+            "a_flight_without_room_keeps_the_state_admission_and_hello",
+        ],
     },
     Replay {
         name: "costs-fictionet",
@@ -59,6 +68,13 @@ const REPLAYS: [Replay; 2] = [
         features: &[],
         targets: &[Target::Test("it")],
         filters: &["tls::costs"],
+    },
+    Replay {
+        name: "costs-tls-adapter",
+        package: "fictionet",
+        features: &[],
+        targets: &[Target::Lib],
+        filters: &["stdlib::services::tls::budget::tests"],
     },
 ];
 
@@ -75,6 +91,24 @@ pub fn run(args: &[String]) -> Result {
             let report = resources_report(&Paths::new()?)?;
             report.print();
             report.result("tls-verify")
+        }
+        ["resources", "state", "kani"] => {
+            let paths = Paths::new()?;
+            let report = resources::kani(&paths.root, &paths.out, "fictionet-rustls", &KANI_RUSTLS[..5], "10G")?;
+            report.print();
+            report.result("tls-verify state")
+        }
+        ["resources", "state"] => {
+            let paths = Paths::new()?;
+            let mut report = resources::kani(&paths.root, &paths.out, "fictionet-rustls", &KANI_RUSTLS[..5], "10G")?;
+            report.absorb(state_models(&paths)?);
+            report.absorb(resources::replay(&paths.root, &paths.out, &Replay {
+                name: "state-costs", package: "fictionet-rustls", features: &[],
+                targets: &[Target::Lib], filters: &["conn::state::tests", "budget::costs::adapter", "ccs_transition_reuses_paid_state", "a_state_without_room_gives_the_hello_back_unchanged", "a_flight_without_room_keeps_the_state_admission_and_hello"],
+            })?);
+            report.absorb(resources::replay(&paths.root, &paths.out, &REPLAYS[2])?);
+            report.print();
+            report.result("tls-verify state")
         }
         ["resources", "admission"] => {
             let paths = Paths::new()?;
@@ -95,7 +129,7 @@ pub fn run(args: &[String]) -> Result {
             report.result("tls-verify admission")
         }
         _ => Err(
-            "expected tls-verify lean, vectors [seed], handshake-trace, record-trace or resources [admission]"
+            "expected tls-verify lean, vectors [seed], handshake-trace, record-trace or resources [admission|state [kani]]"
                 .into(),
         ),
     }
@@ -119,10 +153,28 @@ fn resources_report(paths: &Paths) -> Result<Report> {
         &TLC_RESOURCES,
     )?);
     report.absorb(span_models(paths)?);
+    report.absorb(state_models(paths)?);
     for replay in &REPLAYS {
         report.absorb(resources::replay(&paths.root, &paths.out, replay)?);
     }
     Ok(report)
+}
+
+fn state_models(paths: &Paths) -> Result<Report> {
+    resources::tlc(
+        &paths.root,
+        &paths.out,
+        &paths.root.join("verification/tls/tla"),
+        "SessionState",
+        &[
+            "SessionState_base.cfg",
+            "SessionState_without_payment.cfg",
+            "SessionState_without_freefirst.cfg",
+            "SessionState_without_exportcharge.cfg",
+            "SessionState_without_shareowner.cfg",
+            "SessionState_without_refusal.cfg",
+        ],
+    )
 }
 
 fn span_models(paths: &Paths) -> Result<Report> {
