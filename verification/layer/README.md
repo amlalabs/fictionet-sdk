@@ -195,10 +195,13 @@ grows by much, such as HTTP/2's header blocks and request bodies
 (`verification/http/README.md`), is kept in `ChargedSegments`: a growth
 charges and allocates one more segment, copying nothing, and the room
 left is in the last segment alone, under an eighth of what is held or
-256 bytes, and under 16 KiB. Tests:
-`segments_grow_without_moving_what_they_hold` (no segment written before
-moves, the capacity stays within that bound, the charge is the
-allocation, a refusal changes nothing) and
+256 bytes. A new segment's start and its place are charged before the
+rest of it, so a segment that fits with its place is never refused. The
+places are a `ChargedVec`, which moves as it grows like any other.
+Tests: `segments_grow_without_moving_what_they_hold` (no segment written
+before moves, the capacity stays within that bound, the charge is the
+allocation, a refusal changes nothing),
+`a_segment_that_fits_with_its_place_is_taken` and
 `segments_keep_their_floor_and_take_a_known_length_once` (`charged.rs`).
 The random calls of the containers' model do not include them.
 
