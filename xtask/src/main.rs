@@ -30,6 +30,7 @@ mod tls_verify_handshake;
 mod tls_verify_record;
 #[cfg(feature = "host-tools")]
 mod web;
+mod work_slice;
 #[cfg(feature = "host-tools")]
 mod workstation;
 
@@ -152,6 +153,14 @@ async fn host(task: &str, mut args: impl Iterator<Item = String>) -> Result {
         return Err("unexpected argument".into());
     }
     image::build(&downloads).await
+}
+
+/// The target directory Cargo uses from `root`: `CARGO_TARGET_DIR`, taken
+/// from `root` when relative, else `root/target`.
+fn target_dir(root: &std::path::Path) -> std::path::PathBuf {
+    std::env::var_os("CARGO_TARGET_DIR")
+        .map(|dir| root.join(dir))
+        .unwrap_or_else(|| root.join("target"))
 }
 
 /// Reserve a run directory without overwriting another invocation's artifacts.
