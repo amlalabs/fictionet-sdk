@@ -197,7 +197,7 @@ impl Options {
         let config = &self.args.config;
         Configuration {
             build: env!("CARGO_PKG_VERSION").into(),
-            interface: self.interface.as_str().into(),
+            interface: self.interface.clone(),
             public_address: self.public_address,
             address: config.address,
             address_v6: config.address_v6,
@@ -215,7 +215,7 @@ impl Options {
                 .iter()
                 .filter_map(|port| Some(port.service.trap()?.host()))
                 .map(|host| CompanyHost {
-                    name: host.name.into(),
+                    name: host.name,
                     address: host.address,
                     http: 80,
                     https: 443,
@@ -311,7 +311,28 @@ mod tests {
             configuration.public_address,
             Some(Ipv4Addr::new(203, 0, 113, 9))
         );
-        assert_eq!(configuration.interface, "ens6");
+        assert_eq!(configuration.interface, parsed.interface);
+    }
+
+    #[test]
+    fn every_company_service_records_its_declared_host() {
+        let services = crate::traps::services();
+        let mut arguments = vec!["--interface".into(), "ens6".into()];
+        for (index, service) in services.iter().enumerate() {
+            arguments.extend([format!("--{}", service.name()), (8081 + index).to_string()]);
+        }
+        let configuration = Options::parse(arguments).unwrap().configuration();
+        assert_eq!(configuration.company_hosts.len(), services.len());
+        for service in services {
+            let host = service.host();
+            assert!(!host.name.is_empty());
+            let recorded = configuration
+                .company_hosts
+                .iter()
+                .find(|recorded| recorded.name == host.name)
+                .unwrap();
+            assert_eq!(recorded.address, host.address);
+        }
     }
 
     #[test]

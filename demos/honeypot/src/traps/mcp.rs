@@ -35,10 +35,7 @@ impl TrapService for Mcp {
     }
 
     fn host(&self) -> CompanyHost {
-        CompanyHost {
-            name: "deploy.northbank.internal",
-            address: Ipv4Addr::new(10, 44, 0, 11),
-        }
+        CompanyHost::declared("deploy.northbank.internal", Ipv4Addr::new(10, 44, 0, 11))
     }
 
     fn page(&self) -> Page {

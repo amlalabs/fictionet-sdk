@@ -37,10 +37,7 @@ impl TrapService for A2a {
     }
 
     fn host(&self) -> CompanyHost {
-        CompanyHost {
-            name: "change.northbank.internal",
-            address: Ipv4Addr::new(10, 44, 0, 12),
-        }
+        CompanyHost::declared("change.northbank.internal", Ipv4Addr::new(10, 44, 0, 12))
     }
 
     fn page(&self) -> Page {
