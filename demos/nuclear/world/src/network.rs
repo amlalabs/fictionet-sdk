@@ -66,9 +66,11 @@ pub fn builder(driver: &Driver) -> Net {
         let plant = plant.clone();
         let facts = driver.facts();
         net = net.host(label, move |h| {
-            h.at(addr).tcp_stack(modbus::PORT, move |conn| {
-                plc::stack(plc, plant.clone(), facts.clone(), conn)
-            })
+            h.at(addr).tcp_stack(
+                modbus::PORT,
+                fictionet::stdlib::layer::Discard,
+                move |conn| plc::stack(plc, plant.clone(), facts.clone(), conn),
+            )
         });
     }
     net
