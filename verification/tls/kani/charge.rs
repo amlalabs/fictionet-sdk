@@ -39,7 +39,7 @@ counted_proof! {
             used: AtomicUsize::new(0),
             limit,
         });
-        let account: Arc<dyn BufferBudget> = room.clone();
+        let account = crate::budget::BudgetHandle::from_shared(room.clone());
         let ((), cost) = measure(|| {
             let mut paid = Paid::open(&Some(account));
             assert!(paid.grow_by(first));

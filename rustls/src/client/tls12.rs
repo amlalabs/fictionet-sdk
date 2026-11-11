@@ -1,5 +1,4 @@
 use alloc::borrow::ToOwned;
-use alloc::boxed::Box;
 use alloc::vec;
 use alloc::vec::Vec;
 
@@ -12,7 +11,7 @@ use super::hs::ClientContext;
 use crate::check::{inappropriate_handshake_message, inappropriate_message};
 use crate::client::common::{ClientAuthDetails, ServerCertDetails};
 use crate::client::{hs, ClientConfig};
-use crate::common_state::{CommonState, HandshakeKind, KxState, Side, State};
+use crate::common_state::{CommonState, HandshakeKind, KxState, Side, Transition as State};
 use crate::conn::kernel::{Direction, KernelContext, KernelState};
 use crate::conn::ConnectionRandoms;
 use crate::crypto::KeyExchangeAlgorithm;
@@ -162,7 +161,7 @@ mod server_hello {
                     let sig_verified = verify::HandshakeSignatureValid::assertion();
 
                     return if must_issue_new_ticket {
-                        Ok(Box::new(ExpectNewTicket {
+                        Ok(hs::NextState::from(ExpectNewTicket {
                             config,
                             secrets,
                             resuming_session: Some(resuming),
@@ -175,7 +174,7 @@ mod server_hello {
                             sig_verified,
                         }))
                     } else {
-                        Ok(Box::new(ExpectCcs {
+                        Ok(hs::NextState::from(ExpectCcs {
                             config,
                             secrets,
                             resuming_session: Some(resuming),
@@ -193,7 +192,7 @@ mod server_hello {
             }
 
             cx.common.handshake_kind = Some(HandshakeKind::Full);
-            Ok(Box::new(ExpectCertificate {
+            Ok(hs::NextState::from(ExpectCertificate {
                 config,
                 resuming_session: None,
                 session_id: server_hello.session_id,
@@ -209,7 +208,7 @@ mod server_hello {
     }
 }
 
-struct ExpectCertificate {
+pub(crate) struct ExpectCertificate {
     config: Arc<ClientConfig>,
     resuming_session: Option<persist::Tls12ClientSessionValue>,
     session_id: SessionId,
@@ -223,11 +222,8 @@ struct ExpectCertificate {
 }
 
 impl State<ClientConnectionData> for ExpectCertificate {
-    fn handle<'m>(
-        mut self: Box<Self>,
-        _cx: &mut ClientContext<'_>,
-        m: Message<'m>,
-    ) -> hs::NextStateOrError<'m>
+    type Next<'a> = hs::NextState<'a>;
+    fn handle<'m>(mut self, _cx: &mut ClientContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
     where
         Self: 'm,
     {
@@ -239,7 +235,7 @@ impl State<ClientConnectionData> for ExpectCertificate {
         )?;
 
         if self.may_send_cert_status {
-            Ok(Box::new(ExpectCertificateStatusOrServerKx {
+            Ok(hs::NextState::from(ExpectCertificateStatusOrServerKx {
                 config: self.config,
                 resuming_session: self.resuming_session,
                 session_id: self.session_id,
@@ -254,7 +250,7 @@ impl State<ClientConnectionData> for ExpectCertificate {
         } else {
             let server_cert = ServerCertDetails::new(server_cert_chain, vec![]);
 
-            Ok(Box::new(ExpectServerKx {
+            Ok(hs::NextState::from(ExpectServerKx {
                 config: self.config,
                 resuming_session: self.resuming_session,
                 session_id: self.session_id,
@@ -269,12 +265,12 @@ impl State<ClientConnectionData> for ExpectCertificate {
         }
     }
 
-    fn into_owned(self: Box<Self>) -> hs::NextState<'static> {
-        self
+    fn into_owned(self) -> hs::NextState<'static> {
+        self.into()
     }
 }
 
-struct ExpectCertificateStatusOrServerKx<'m> {
+pub(crate) struct ExpectCertificateStatusOrServerKx<'m> {
     config: Arc<ClientConfig>,
     resuming_session: Option<persist::Tls12ClientSessionValue>,
     session_id: SessionId,
@@ -288,11 +284,8 @@ struct ExpectCertificateStatusOrServerKx<'m> {
 }
 
 impl State<ClientConnectionData> for ExpectCertificateStatusOrServerKx<'_> {
-    fn handle<'m>(
-        self: Box<Self>,
-        cx: &mut ClientContext<'_>,
-        m: Message<'m>,
-    ) -> hs::NextStateOrError<'m>
+    type Next<'a> = hs::NextState<'a>;
+    fn handle<'m>(self, cx: &mut ClientContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
     where
         Self: 'm,
     {
@@ -300,7 +293,7 @@ impl State<ClientConnectionData> for ExpectCertificateStatusOrServerKx<'_> {
             MessagePayload::Handshake {
                 parsed: HandshakeMessagePayload(HandshakePayload::ServerKeyExchange(..)),
                 ..
-            } => Box::new(ExpectServerKx {
+            } => (ExpectServerKx {
                 config: self.config,
                 resuming_session: self.resuming_session,
                 session_id: self.session_id,
@@ -316,7 +309,7 @@ impl State<ClientConnectionData> for ExpectCertificateStatusOrServerKx<'_> {
             MessagePayload::Handshake {
                 parsed: HandshakeMessagePayload(HandshakePayload::CertificateStatus(..)),
                 ..
-            } => Box::new(ExpectCertificateStatus {
+            } => (ExpectCertificateStatus {
                 config: self.config,
                 resuming_session: self.resuming_session,
                 session_id: self.session_id,
@@ -340,8 +333,8 @@ impl State<ClientConnectionData> for ExpectCertificateStatusOrServerKx<'_> {
         }
     }
 
-    fn into_owned(self: Box<Self>) -> hs::NextState<'static> {
-        Box::new(ExpectCertificateStatusOrServerKx {
+    fn into_owned(self) -> hs::NextState<'static> {
+        hs::NextState::from(ExpectCertificateStatusOrServerKx {
             config: self.config,
             resuming_session: self.resuming_session,
             session_id: self.session_id,
@@ -356,7 +349,7 @@ impl State<ClientConnectionData> for ExpectCertificateStatusOrServerKx<'_> {
     }
 }
 
-struct ExpectCertificateStatus<'a> {
+pub(crate) struct ExpectCertificateStatus<'a> {
     config: Arc<ClientConfig>,
     resuming_session: Option<persist::Tls12ClientSessionValue>,
     session_id: SessionId,
@@ -370,11 +363,8 @@ struct ExpectCertificateStatus<'a> {
 }
 
 impl State<ClientConnectionData> for ExpectCertificateStatus<'_> {
-    fn handle<'m>(
-        mut self: Box<Self>,
-        _cx: &mut ClientContext<'_>,
-        m: Message<'m>,
-    ) -> hs::NextStateOrError<'m>
+    type Next<'a> = hs::NextState<'a>;
+    fn handle<'m>(mut self, _cx: &mut ClientContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
     where
         Self: 'm,
     {
@@ -393,7 +383,7 @@ impl State<ClientConnectionData> for ExpectCertificateStatus<'_> {
 
         let server_cert = ServerCertDetails::new(self.server_cert_chain, server_cert_ocsp_response);
 
-        Ok(Box::new(ExpectServerKx {
+        Ok(hs::NextState::from(ExpectServerKx {
             config: self.config,
             resuming_session: self.resuming_session,
             session_id: self.session_id,
@@ -407,8 +397,8 @@ impl State<ClientConnectionData> for ExpectCertificateStatus<'_> {
         }))
     }
 
-    fn into_owned(self: Box<Self>) -> hs::NextState<'static> {
-        Box::new(ExpectCertificateStatus {
+    fn into_owned(self) -> hs::NextState<'static> {
+        hs::NextState::from(ExpectCertificateStatus {
             config: self.config,
             resuming_session: self.resuming_session,
             session_id: self.session_id,
@@ -423,7 +413,7 @@ impl State<ClientConnectionData> for ExpectCertificateStatus<'_> {
     }
 }
 
-struct ExpectServerKx<'a> {
+pub(crate) struct ExpectServerKx<'a> {
     config: Arc<ClientConfig>,
     resuming_session: Option<persist::Tls12ClientSessionValue>,
     session_id: SessionId,
@@ -437,11 +427,8 @@ struct ExpectServerKx<'a> {
 }
 
 impl State<ClientConnectionData> for ExpectServerKx<'_> {
-    fn handle<'m>(
-        mut self: Box<Self>,
-        cx: &mut ClientContext<'_>,
-        m: Message<'m>,
-    ) -> hs::NextStateOrError<'m>
+    type Next<'a> = hs::NextState<'a>;
+    fn handle<'m>(mut self, cx: &mut ClientContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
     where
         Self: 'm,
     {
@@ -476,7 +463,7 @@ impl State<ClientConnectionData> for ExpectServerKx<'_> {
             }
         }
 
-        Ok(Box::new(ExpectServerDoneOrCertReq {
+        Ok(hs::NextState::from(ExpectServerDoneOrCertReq {
             config: self.config,
             resuming_session: self.resuming_session,
             session_id: self.session_id,
@@ -491,8 +478,8 @@ impl State<ClientConnectionData> for ExpectServerKx<'_> {
         }))
     }
 
-    fn into_owned(self: Box<Self>) -> hs::NextState<'static> {
-        Box::new(ExpectServerKx {
+    fn into_owned(self) -> hs::NextState<'static> {
+        hs::NextState::from(ExpectServerKx {
             config: self.config,
             resuming_session: self.resuming_session,
             session_id: self.session_id,
@@ -623,7 +610,7 @@ impl ServerKxDetails {
 // --- Either a CertificateRequest, or a ServerHelloDone. ---
 // Existence of the CertificateRequest tells us the server is asking for
 // client auth.  Otherwise we go straight to ServerHelloDone.
-struct ExpectServerDoneOrCertReq<'a> {
+pub(crate) struct ExpectServerDoneOrCertReq<'a> {
     config: Arc<ClientConfig>,
     resuming_session: Option<persist::Tls12ClientSessionValue>,
     session_id: SessionId,
@@ -638,11 +625,8 @@ struct ExpectServerDoneOrCertReq<'a> {
 }
 
 impl State<ClientConnectionData> for ExpectServerDoneOrCertReq<'_> {
-    fn handle<'m>(
-        mut self: Box<Self>,
-        cx: &mut ClientContext<'_>,
-        m: Message<'m>,
-    ) -> hs::NextStateOrError<'m>
+    type Next<'a> = hs::NextState<'a>;
+    fn handle<'m>(mut self, cx: &mut ClientContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
     where
         Self: 'm,
     {
@@ -653,7 +637,7 @@ impl State<ClientConnectionData> for ExpectServerDoneOrCertReq<'_> {
                 ..
             }
         ) {
-            Box::new(ExpectCertificateRequest {
+            (ExpectCertificateRequest {
                 config: self.config,
                 resuming_session: self.resuming_session,
                 session_id: self.session_id,
@@ -670,7 +654,7 @@ impl State<ClientConnectionData> for ExpectServerDoneOrCertReq<'_> {
         } else {
             self.transcript.abandon_client_auth();
 
-            Box::new(ExpectServerDone {
+            (ExpectServerDone {
                 config: self.config,
                 resuming_session: self.resuming_session,
                 session_id: self.session_id,
@@ -688,8 +672,8 @@ impl State<ClientConnectionData> for ExpectServerDoneOrCertReq<'_> {
         }
     }
 
-    fn into_owned(self: Box<Self>) -> hs::NextState<'static> {
-        Box::new(ExpectServerDoneOrCertReq {
+    fn into_owned(self) -> hs::NextState<'static> {
+        hs::NextState::from(ExpectServerDoneOrCertReq {
             config: self.config,
             resuming_session: self.resuming_session,
             session_id: self.session_id,
@@ -705,7 +689,7 @@ impl State<ClientConnectionData> for ExpectServerDoneOrCertReq<'_> {
     }
 }
 
-struct ExpectCertificateRequest<'a> {
+pub(crate) struct ExpectCertificateRequest<'a> {
     config: Arc<ClientConfig>,
     resuming_session: Option<persist::Tls12ClientSessionValue>,
     session_id: SessionId,
@@ -720,11 +704,8 @@ struct ExpectCertificateRequest<'a> {
 }
 
 impl State<ClientConnectionData> for ExpectCertificateRequest<'_> {
-    fn handle<'m>(
-        mut self: Box<Self>,
-        _cx: &mut ClientContext<'_>,
-        m: Message<'m>,
-    ) -> hs::NextStateOrError<'m>
+    type Next<'a> = hs::NextState<'a>;
+    fn handle<'m>(mut self, _cx: &mut ClientContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
     where
         Self: 'm,
     {
@@ -761,7 +742,7 @@ impl State<ClientConnectionData> for ExpectCertificateRequest<'_> {
             no_compression,
         );
 
-        Ok(Box::new(ExpectServerDone {
+        Ok(hs::NextState::from(ExpectServerDone {
             config: self.config,
             resuming_session: self.resuming_session,
             session_id: self.session_id,
@@ -777,8 +758,8 @@ impl State<ClientConnectionData> for ExpectCertificateRequest<'_> {
         }))
     }
 
-    fn into_owned(self: Box<Self>) -> hs::NextState<'static> {
-        Box::new(ExpectCertificateRequest {
+    fn into_owned(self) -> hs::NextState<'static> {
+        hs::NextState::from(ExpectCertificateRequest {
             config: self.config,
             resuming_session: self.resuming_session,
             session_id: self.session_id,
@@ -794,7 +775,7 @@ impl State<ClientConnectionData> for ExpectCertificateRequest<'_> {
     }
 }
 
-struct ExpectServerDone<'a> {
+pub(crate) struct ExpectServerDone<'a> {
     config: Arc<ClientConfig>,
     resuming_session: Option<persist::Tls12ClientSessionValue>,
     session_id: SessionId,
@@ -810,11 +791,8 @@ struct ExpectServerDone<'a> {
 }
 
 impl State<ClientConnectionData> for ExpectServerDone<'_> {
-    fn handle<'m>(
-        self: Box<Self>,
-        cx: &mut ClientContext<'_>,
-        m: Message<'m>,
-    ) -> hs::NextStateOrError<'m>
+    type Next<'a> = hs::NextState<'a>;
+    fn handle<'m>(self, cx: &mut ClientContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
     where
         Self: 'm,
     {
@@ -832,7 +810,7 @@ impl State<ClientConnectionData> for ExpectServerDone<'_> {
             }
         }
 
-        let mut st = *self;
+        let mut st = self;
         st.transcript.add_message(&m);
 
         cx.common.check_aligned_handshake()?;
@@ -994,7 +972,7 @@ impl State<ClientConnectionData> for ExpectServerDone<'_> {
         emit_finished(&secrets, &mut transcript, cx.common);
 
         if st.must_issue_new_ticket {
-            Ok(Box::new(ExpectNewTicket {
+            Ok(hs::NextState::from(ExpectNewTicket {
                 config: st.config,
                 secrets,
                 resuming_session: st.resuming_session,
@@ -1007,7 +985,7 @@ impl State<ClientConnectionData> for ExpectServerDone<'_> {
                 sig_verified,
             }))
         } else {
-            Ok(Box::new(ExpectCcs {
+            Ok(hs::NextState::from(ExpectCcs {
                 config: st.config,
                 secrets,
                 resuming_session: st.resuming_session,
@@ -1023,8 +1001,8 @@ impl State<ClientConnectionData> for ExpectServerDone<'_> {
         }
     }
 
-    fn into_owned(self: Box<Self>) -> hs::NextState<'static> {
-        Box::new(ExpectServerDone {
+    fn into_owned(self) -> hs::NextState<'static> {
+        hs::NextState::from(ExpectServerDone {
             config: self.config,
             resuming_session: self.resuming_session,
             session_id: self.session_id,
@@ -1041,7 +1019,7 @@ impl State<ClientConnectionData> for ExpectServerDone<'_> {
     }
 }
 
-struct ExpectNewTicket {
+pub(crate) struct ExpectNewTicket {
     config: Arc<ClientConfig>,
     secrets: ConnectionSecrets,
     resuming_session: Option<persist::Tls12ClientSessionValue>,
@@ -1055,11 +1033,8 @@ struct ExpectNewTicket {
 }
 
 impl State<ClientConnectionData> for ExpectNewTicket {
-    fn handle<'m>(
-        mut self: Box<Self>,
-        _cx: &mut ClientContext<'_>,
-        m: Message<'m>,
-    ) -> hs::NextStateOrError<'m>
+    type Next<'a> = hs::NextState<'a>;
+    fn handle<'m>(mut self, _cx: &mut ClientContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
     where
         Self: 'm,
     {
@@ -1071,7 +1046,7 @@ impl State<ClientConnectionData> for ExpectNewTicket {
             HandshakePayload::NewSessionTicket
         )?;
 
-        Ok(Box::new(ExpectCcs {
+        Ok(hs::NextState::from(ExpectCcs {
             config: self.config,
             secrets: self.secrets,
             resuming_session: self.resuming_session,
@@ -1086,13 +1061,13 @@ impl State<ClientConnectionData> for ExpectNewTicket {
         }))
     }
 
-    fn into_owned(self: Box<Self>) -> hs::NextState<'static> {
-        self
+    fn into_owned(self) -> hs::NextState<'static> {
+        self.into()
     }
 }
 
 // -- Waiting for their CCS --
-struct ExpectCcs {
+pub(crate) struct ExpectCcs {
     config: Arc<ClientConfig>,
     secrets: ConnectionSecrets,
     resuming_session: Option<persist::Tls12ClientSessionValue>,
@@ -1107,11 +1082,8 @@ struct ExpectCcs {
 }
 
 impl State<ClientConnectionData> for ExpectCcs {
-    fn handle<'m>(
-        self: Box<Self>,
-        cx: &mut ClientContext<'_>,
-        m: Message<'m>,
-    ) -> hs::NextStateOrError<'m>
+    type Next<'a> = hs::NextState<'a>;
+    fn handle<'m>(self, cx: &mut ClientContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
     where
         Self: 'm,
     {
@@ -1131,7 +1103,7 @@ impl State<ClientConnectionData> for ExpectCcs {
         // Note: msgs layer validates trivial contents of CCS.
         cx.common.record_layer.start_decrypting();
 
-        Ok(Box::new(ExpectFinished {
+        Ok(hs::NextState::from(ExpectFinished {
             config: self.config,
             secrets: self.secrets,
             resuming_session: self.resuming_session,
@@ -1146,12 +1118,12 @@ impl State<ClientConnectionData> for ExpectCcs {
         }))
     }
 
-    fn into_owned(self: Box<Self>) -> hs::NextState<'static> {
-        self
+    fn into_owned(self) -> hs::NextState<'static> {
+        self.into()
     }
 }
 
-struct ExpectFinished {
+pub(crate) struct ExpectFinished {
     config: Arc<ClientConfig>,
     resuming_session: Option<persist::Tls12ClientSessionValue>,
     session_id: SessionId,
@@ -1212,15 +1184,12 @@ impl ExpectFinished {
 }
 
 impl State<ClientConnectionData> for ExpectFinished {
-    fn handle<'m>(
-        self: Box<Self>,
-        cx: &mut ClientContext<'_>,
-        m: Message<'m>,
-    ) -> hs::NextStateOrError<'m>
+    type Next<'a> = hs::NextState<'a>;
+    fn handle<'m>(self, cx: &mut ClientContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
     where
         Self: 'm,
     {
-        let mut st = *self;
+        let mut st = self;
         let finished =
             require_handshake_msg!(m, HandshakeType::Finished, HandshakePayload::Finished)?;
 
@@ -1254,7 +1223,7 @@ impl State<ClientConnectionData> for ExpectFinished {
         }
 
         cx.common.start_traffic(&mut cx.sendable_plaintext);
-        Ok(Box::new(ExpectTraffic {
+        Ok(hs::NextState::from(ExpectTraffic {
             secrets: st.secrets,
             _cert_verified: st.cert_verified,
             _sig_verified: st.sig_verified,
@@ -1274,13 +1243,13 @@ impl State<ClientConnectionData> for ExpectFinished {
         }
     }
 
-    fn into_owned(self: Box<Self>) -> hs::NextState<'static> {
-        self
+    fn into_owned(self) -> hs::NextState<'static> {
+        self.into()
     }
 }
 
 // -- Traffic transit state --
-struct ExpectTraffic {
+pub(crate) struct ExpectTraffic {
     secrets: ConnectionSecrets,
     _cert_verified: verify::ServerCertVerified,
     _sig_verified: verify::HandshakeSignatureValid,
@@ -1288,11 +1257,8 @@ struct ExpectTraffic {
 }
 
 impl State<ClientConnectionData> for ExpectTraffic {
-    fn handle<'m>(
-        self: Box<Self>,
-        cx: &mut ClientContext<'_>,
-        m: Message<'m>,
-    ) -> hs::NextStateOrError<'m>
+    type Next<'a> = hs::NextState<'a>;
+    fn handle<'m>(self, cx: &mut ClientContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
     where
         Self: 'm,
     {
@@ -1305,7 +1271,7 @@ impl State<ClientConnectionData> for ExpectTraffic {
                 ));
             }
         }
-        Ok(self)
+        Ok(self.into())
     }
 
     fn export_keying_material(
@@ -1322,12 +1288,12 @@ impl State<ClientConnectionData> for ExpectTraffic {
         self.secrets.extract_secrets(Side::Client)
     }
 
-    fn into_external_state(self: Box<Self>) -> Result<Box<dyn KernelState + 'static>, Error> {
-        Ok(self)
+    fn kernel(&mut self) -> Option<&mut dyn KernelState> {
+        Some(self)
     }
 
-    fn into_owned(self: Box<Self>) -> hs::NextState<'static> {
-        self
+    fn into_owned(self) -> hs::NextState<'static> {
+        self.into()
     }
 }
 

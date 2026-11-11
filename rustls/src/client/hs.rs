@@ -16,7 +16,7 @@ use crate::client::client_conn::ClientConnectionData;
 use crate::client::common::ClientHelloDetails;
 use crate::client::ech::EchState;
 use crate::client::{tls13, ClientConfig, EchMode, EchStatus};
-use crate::common_state::{CommonState, HandshakeKind, KxState, State};
+use crate::common_state::{CommonState, HandshakeKind, KxState, Transition as State};
 use crate::conn::ConnectionRandoms;
 use crate::crypto::{ActiveKeyExchange, KeyExchangeAlgorithm};
 use crate::enums::{
@@ -41,11 +41,11 @@ use crate::tls13::key_schedule::KeyScheduleEarly;
 use crate::verify::ServerCertVerifier;
 use crate::SupportedCipherSuite;
 
-pub(super) type NextState<'a> = Box<dyn State<ClientConnectionData> + 'a>;
+pub(super) use super::state::NextState;
 pub(super) type NextStateOrError<'a> = Result<NextState<'a>, Error>;
 pub(super) type ClientContext<'a> = crate::common_state::Context<'a, ClientConnectionData>;
 
-struct ExpectServerHello {
+pub(crate) struct ExpectServerHello {
     input: ClientHelloInput,
     transcript_buffer: HandshakeHashBuffer,
     // The key schedule for sending early data.
@@ -61,7 +61,7 @@ struct ExpectServerHello {
     ech_state: Option<EchState>,
 }
 
-struct ExpectServerHelloOrHelloRetryRequest {
+pub(crate) struct ExpectServerHelloOrHelloRetryRequest {
     next: ExpectServerHello,
     extra_exts: ClientExtensionsInput<'static>,
 }
@@ -510,12 +510,12 @@ fn emit_client_hello_for_retry(
     };
 
     Ok(if supported_versions.tls13 && retryreq.is_none() {
-        Box::new(ExpectServerHelloOrHelloRetryRequest {
+        NextState::from(ExpectServerHelloOrHelloRetryRequest {
             next,
             extra_exts: extra_exts.into_owned(),
         })
     } else {
-        Box::new(next)
+        NextState::from(next)
     })
 }
 
@@ -653,11 +653,8 @@ pub(super) fn process_client_cert_type_extension(
 }
 
 impl State<ClientConnectionData> for ExpectServerHello {
-    fn handle<'m>(
-        mut self: Box<Self>,
-        cx: &mut ClientContext<'_>,
-        m: Message<'m>,
-    ) -> NextStateOrError<'m>
+    type Next<'a> = NextState<'a>;
+    fn handle<'m>(mut self, cx: &mut ClientContext<'_>, m: Message<'m>) -> NextStateOrError<'m>
     where
         Self: 'm,
     {
@@ -823,14 +820,14 @@ impl State<ClientConnectionData> for ExpectServerHello {
         }
     }
 
-    fn into_owned(self: Box<Self>) -> NextState<'static> {
-        self
+    fn into_owned(self) -> NextState<'static> {
+        self.into()
     }
 }
 
 impl ExpectServerHelloOrHelloRetryRequest {
     fn into_expect_server_hello(self) -> NextState<'static> {
-        Box::new(self.next)
+        NextState::from(self.next)
     }
 
     fn handle_hello_retry_request(
@@ -1014,11 +1011,8 @@ impl ExpectServerHelloOrHelloRetryRequest {
 }
 
 impl State<ClientConnectionData> for ExpectServerHelloOrHelloRetryRequest {
-    fn handle<'m>(
-        self: Box<Self>,
-        cx: &mut ClientContext<'_>,
-        m: Message<'m>,
-    ) -> NextStateOrError<'m>
+    type Next<'a> = NextState<'a>;
+    fn handle<'m>(self, cx: &mut ClientContext<'_>, m: Message<'m>) -> NextStateOrError<'m>
     where
         Self: 'm,
     {
@@ -1039,8 +1033,8 @@ impl State<ClientConnectionData> for ExpectServerHelloOrHelloRetryRequest {
         }
     }
 
-    fn into_owned(self: Box<Self>) -> NextState<'static> {
-        self
+    fn into_owned(self) -> NextState<'static> {
+        self.into()
     }
 }
 

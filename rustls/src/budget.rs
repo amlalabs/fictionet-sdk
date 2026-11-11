@@ -13,9 +13,12 @@
 //! charge takes it in, and the budget's total does not move. Buffers are
 //! freed once empty, so an idle connection holds none.
 //!
-//! The one charge an idle connection keeps is the room for its final alert,
-//! a fatal alert or a `close_notify`, paid before the first byte it reads:
-//! that alert goes out whatever the budget says when it is sent.
+//! An idle connection keeps its protocol-state allocation and the room for
+//! its final alert, paid before the first byte it reads. That alert goes
+//! out whatever the budget says when it is sent. The state allocation is
+//! paid before construction and retained across transitions and kernel
+//! conversion. Nested certificates, transcripts and cached tickets have
+//! separate lifetimes; paying the state layout does not pay their storage.
 //!
 //! A growth the budget refuses changes nothing, and the call that wanted it
 //! says so in a way that can be retried once memory frees:
@@ -64,12 +67,119 @@ use crate::sync::Arc;
 ///
 /// The connection holds what it takes in charges of its own, which give it
 /// back when dropped.
-pub trait BufferBudget: Send + Sync {
+pub trait BufferBudget: core::any::Any + Send + Sync {
     /// Takes `bytes`, if they fit. Refuses, changing nothing, if not.
     fn take(&self, bytes: usize) -> bool;
 
     /// Gives back `bytes` taken before.
     fn give_back(&self, bytes: usize);
+}
+
+/// A shared budget context. Cloning a handle allocates nothing. An owned
+/// adapter's reservation is dropped only after its allocation is freed;
+/// weak references to that allocation cannot escape this handle.
+#[derive(Clone)]
+pub struct BudgetHandle {
+    value: Option<Arc<dyn BufferBudget>>,
+    release: fn(Arc<dyn BufferBudget>),
+}
+
+struct Adapter<T, R> {
+    budget: T,
+    _reservation: R,
+}
+
+impl<T: BufferBudget + 'static, R: Send + Sync + 'static> Adapter<T, R> {
+    fn new(
+        reserve: impl FnOnce(usize) -> Result<(T, R), crate::Error>,
+    ) -> Result<Arc<Self>, crate::Error> {
+        let (budget, reservation) = reserve(BudgetHandle::allocation_bytes::<T, R>()?)?;
+        Ok(Arc::new(Self {
+            budget,
+            _reservation: reservation,
+        }))
+    }
+
+    fn release(value: Arc<Self>) {
+        // Every strong owner comes through this operation. Unlike
+        // try_unwrap, concurrent final drops recover the value once.
+        // into_inner frees the allocation before returning its value.
+        drop(Arc::into_inner(value));
+    }
+}
+
+impl<T: BufferBudget, R: Send + Sync + 'static> BufferBudget for Adapter<T, R> {
+    fn take(&self, bytes: usize) -> bool {
+        self.budget.take(bytes)
+    }
+
+    fn give_back(&self, bytes: usize) {
+        self.budget.give_back(bytes);
+    }
+}
+
+impl BudgetHandle {
+    /// Uses a shared context whose backing the caller already owns and
+    /// pays for. This operation creates no allocation.
+    pub fn from_shared(budget: Arc<dyn BufferBudget>) -> Self {
+        Self {
+            value: Some(budget),
+            release: drop,
+        }
+    }
+
+    /// Admits an adapter before allocating it. `reserve` receives the
+    /// exact adapter layout including the shared counters and alignment.
+    /// It must return the context and an owned reservation for those bytes,
+    /// or fail without allocating the adapter. The reservation stays with
+    /// the allocation through the last handle's destruction.
+    pub fn new<T: BufferBudget + 'static, R: Send + Sync + 'static>(
+        reserve: impl FnOnce(usize) -> Result<(T, R), crate::Error>,
+    ) -> Result<Self, crate::Error> {
+        let value = Adapter::<T, R>::new(reserve)?;
+        Ok(Self {
+            value: Some(value),
+            release: |value| {
+                let erased: Arc<dyn core::any::Any + Send + Sync> = value;
+                let Ok(value) = Arc::downcast::<Adapter<T, R>>(erased) else {
+                    unreachable!()
+                };
+                Adapter::release(value);
+            },
+        })
+    }
+
+    /// The shared allocation for an adapter and its reservation, including
+    /// alignment and both reference counts. This computes a layout without
+    /// allocating an adapter to measure it.
+    pub fn allocation_bytes<T, R>() -> Result<usize, crate::Error> {
+        let layout = core::alloc::Layout::new::<[core::sync::atomic::AtomicUsize; 2]>()
+            .extend(core::alloc::Layout::new::<Adapter<T, R>>())
+            .map_err(|_| crate::Error::BudgetExhausted)?
+            .0
+            .pad_to_align();
+        Ok(layout.size())
+    }
+
+    fn same(&self, other: &Self) -> bool {
+        Arc::ptr_eq(self.value.as_ref().unwrap(), other.value.as_ref().unwrap())
+    }
+
+    fn take(&self, bytes: usize) -> bool {
+        self.value.as_ref().unwrap().take(bytes)
+    }
+
+    fn give_back(&self, bytes: usize) {
+        self.value.as_ref().unwrap().give_back(bytes);
+    }
+}
+
+impl Drop for BudgetHandle {
+    fn drop(&mut self) {
+        if let Some(value) = self.value.take() {
+            (self.release)(value);
+        }
+    }
 }
 
 /// Bytes charged to a [`BufferBudget`], given back when dropped.
@@ -78,13 +188,13 @@ pub trait BufferBudget: Send + Sync {
 /// budget and a count.
 #[must_use = "a charge that is dropped gives its bytes back"]
 pub(crate) struct BufferCharge {
-    budget: Arc<dyn BufferBudget>,
+    budget: BudgetHandle,
     bytes: usize,
 }
 
 impl BufferCharge {
     /// A charge of nothing on `budget`.
-    pub(crate) fn nothing(budget: &Arc<dyn BufferBudget>) -> Self {
+    pub(crate) fn nothing(budget: &BudgetHandle) -> Self {
         Self {
             budget: budget.clone(),
             bytes: 0,
@@ -136,7 +246,7 @@ impl BufferCharge {
     /// this buffer. The budget's total does not change. Gives `other` back,
     /// still charged, if it is on another budget.
     fn absorb(&mut self, mut other: Self) -> Result<(), Self> {
-        if !Arc::ptr_eq(&self.budget, &other.budget) {
+        if !self.budget.same(&other.budget) {
             return Err(other);
         }
         self.bytes += core::mem::take(&mut other.bytes);
@@ -187,7 +297,7 @@ impl fmt::Debug for PaidBytes {
 }
 
 /// A connection's budget, if it has one.
-pub(crate) type Account = Option<Arc<dyn BufferBudget>>;
+pub(crate) type Account = Option<BudgetHandle>;
 
 /// What one buffer's allocation is charged. Nothing is charged for a
 /// connection without a budget, and every growth fits.
@@ -204,6 +314,12 @@ impl Paid {
     #[cfg(test)]
     pub(crate) fn is_budgeted(&self) -> bool {
         self.0.is_some()
+    }
+
+    pub(crate) fn covers(&self, bytes: usize) -> bool {
+        self.0
+            .as_ref()
+            .map_or(true, |charge| charge.bytes() >= bytes)
     }
 
     /// The bytes charged now.
@@ -340,6 +456,14 @@ pub(crate) fn parse_room(len: usize) -> usize {
 /// TCP connections pay this through the deframer's own charge.
 pub const JOINING_SPANS: usize = 4 * size_of::<crate::msgs::deframer::handshake::FragmentSpan>();
 
+/// The allocation retained by a client's protocol state, independent of
+/// its current handshake phase. Nested data has separate ownership.
+pub const CLIENT_STATE_BYTES: usize = crate::client::state::STATE_BYTES;
+
+/// The allocation retained by a server's protocol state. An acceptor
+/// admits this before answering the ClientHello.
+pub const SERVER_STATE_BYTES: usize = crate::server::state::STATE_BYTES;
+
 /// The most records one message received after the handshake makes: a
 /// close_notify when the peer's records use up the read keys, a key update,
 /// and an alert.
@@ -356,7 +480,11 @@ pub(crate) mod tests;
 mod record_trace;
 
 #[cfg(all(test, feature = "std"))]
-mod costs;
+pub(crate) mod costs;
+
+#[cfg(kani)]
+#[path = "../../verification/tls/kani/adapter.rs"]
+mod adapter_proofs;
 
 #[cfg(kani)]
 #[path = "../../verification/tls/kani/charge.rs"]

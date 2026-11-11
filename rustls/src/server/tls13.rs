@@ -10,7 +10,7 @@ use super::hs::{self, HandshakeHashOrBuffer, ServerContext};
 use super::server_conn::ServerConnectionData;
 use crate::check::{inappropriate_handshake_message, inappropriate_message};
 use crate::common_state::{
-    CommonState, HandshakeFlightTls13, HandshakeKind, Protocol, Side, State,
+    CommonState, HandshakeFlightTls13, HandshakeKind, Protocol, Side, Transition as State,
 };
 use crate::conn::kernel::{Direction, KernelContext, KernelState};
 use crate::conn::ConnectionRandoms;
@@ -235,7 +235,7 @@ mod client_hello {
 
                 let skip_early_data = max_early_data_size(self.config.max_early_data_size);
 
-                let next = Box::new(hs::ExpectClientHello {
+                let next = hs::ExpectClientHello {
                     config: self.config,
                     transcript: HandshakeHashOrBuffer::Hash(self.transcript),
                     #[cfg(feature = "tls12")]
@@ -248,15 +248,15 @@ mod client_hello {
                     }),
                     send_tickets: self.send_tickets,
                     extra_exts: self.extra_exts,
-                });
+                };
 
                 return if early_data_requested {
-                    Ok(Box::new(ExpectAndSkipRejectedEarlyData {
+                    Ok(hs::NextState::from(ExpectAndSkipRejectedEarlyData {
                         skip_data_left: skip_early_data,
                         next,
                     }))
                 } else {
-                    Ok(next)
+                    Ok(next.into())
                 };
             };
 
@@ -460,7 +460,7 @@ mod client_hello {
 
             if doing_client_auth {
                 if self.config.cert_decompressors.is_empty() {
-                    Ok(Box::new(ExpectCertificate {
+                    Ok(hs::NextState::from(ExpectCertificate {
                         config: self.config,
                         transcript: self.transcript,
                         suite: self.suite,
@@ -469,19 +469,21 @@ mod client_hello {
                         message_already_in_transcript: false,
                     }))
                 } else {
-                    Ok(Box::new(ExpectCertificateOrCompressedCertificate {
-                        config: self.config,
-                        transcript: self.transcript,
-                        suite: self.suite,
-                        key_schedule: key_schedule_traffic,
-                        send_tickets: self.send_tickets,
-                    }))
+                    Ok(hs::NextState::from(
+                        ExpectCertificateOrCompressedCertificate {
+                            config: self.config,
+                            transcript: self.transcript,
+                            suite: self.suite,
+                            key_schedule: key_schedule_traffic,
+                            send_tickets: self.send_tickets,
+                        },
+                    ))
                 }
             } else if doing_early_data == EarlyDataDecision::Accepted && !cx.common.is_quic() {
                 // Not used for QUIC: RFC 9001 §8.3: Clients MUST NOT send the EndOfEarlyData
                 // message. A server MUST treat receipt of a CRYPTO frame in a 0-RTT packet as a
                 // connection error of type PROTOCOL_VIOLATION.
-                Ok(Box::new(ExpectEarlyData {
+                Ok(hs::NextState::from(ExpectEarlyData {
                     config: self.config,
                     transcript: self.transcript,
                     suite: self.suite,
@@ -489,7 +491,7 @@ mod client_hello {
                     send_tickets: self.send_tickets,
                 }))
             } else {
-                Ok(Box::new(ExpectFinished {
+                Ok(hs::NextState::from(ExpectFinished {
                     config: self.config,
                     transcript: self.transcript,
                     suite: self.suite,
@@ -846,17 +848,14 @@ mod client_hello {
     }
 }
 
-struct ExpectAndSkipRejectedEarlyData {
+pub(crate) struct ExpectAndSkipRejectedEarlyData {
     skip_data_left: usize,
-    next: Box<hs::ExpectClientHello>,
+    next: hs::ExpectClientHello,
 }
 
 impl State<ServerConnectionData> for ExpectAndSkipRejectedEarlyData {
-    fn handle<'m>(
-        mut self: Box<Self>,
-        cx: &mut ServerContext<'_>,
-        m: Message<'m>,
-    ) -> hs::NextStateOrError<'m>
+    type Next<'a> = hs::NextState<'a>;
+    fn handle<'m>(mut self, cx: &mut ServerContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
     where
         Self: 'm,
     {
@@ -867,19 +866,19 @@ impl State<ServerConnectionData> for ExpectAndSkipRejectedEarlyData {
         if let MessagePayload::ApplicationData(skip_data) = &m.payload {
             if skip_data.bytes().len() <= self.skip_data_left {
                 self.skip_data_left -= skip_data.bytes().len();
-                return Ok(self);
+                return Ok(self.into());
             }
         }
 
         self.next.handle(cx, m)
     }
 
-    fn into_owned(self: Box<Self>) -> hs::NextState<'static> {
-        self
+    fn into_owned(self) -> hs::NextState<'static> {
+        self.into()
     }
 }
 
-struct ExpectCertificateOrCompressedCertificate {
+pub(crate) struct ExpectCertificateOrCompressedCertificate {
     config: Arc<ServerConfig>,
     transcript: HandshakeHash,
     suite: &'static Tls13CipherSuite,
@@ -888,11 +887,8 @@ struct ExpectCertificateOrCompressedCertificate {
 }
 
 impl State<ServerConnectionData> for ExpectCertificateOrCompressedCertificate {
-    fn handle<'m>(
-        self: Box<Self>,
-        cx: &mut ServerContext<'_>,
-        m: Message<'m>,
-    ) -> hs::NextStateOrError<'m>
+    type Next<'a> = hs::NextState<'a>;
+    fn handle<'m>(self, cx: &mut ServerContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
     where
         Self: 'm,
     {
@@ -900,7 +896,7 @@ impl State<ServerConnectionData> for ExpectCertificateOrCompressedCertificate {
             MessagePayload::Handshake {
                 parsed: HandshakeMessagePayload(HandshakePayload::CertificateTls13(..)),
                 ..
-            } => Box::new(ExpectCertificate {
+            } => (ExpectCertificate {
                 config: self.config,
                 transcript: self.transcript,
                 suite: self.suite,
@@ -913,7 +909,7 @@ impl State<ServerConnectionData> for ExpectCertificateOrCompressedCertificate {
             MessagePayload::Handshake {
                 parsed: HandshakeMessagePayload(HandshakePayload::CompressedCertificate(..)),
                 ..
-            } => Box::new(ExpectCompressedCertificate {
+            } => (ExpectCompressedCertificate {
                 config: self.config,
                 transcript: self.transcript,
                 suite: self.suite,
@@ -933,12 +929,12 @@ impl State<ServerConnectionData> for ExpectCertificateOrCompressedCertificate {
         }
     }
 
-    fn into_owned(self: Box<Self>) -> hs::NextState<'static> {
-        self
+    fn into_owned(self) -> hs::NextState<'static> {
+        self.into()
     }
 }
 
-struct ExpectCompressedCertificate {
+pub(crate) struct ExpectCompressedCertificate {
     config: Arc<ServerConfig>,
     transcript: HandshakeHash,
     suite: &'static Tls13CipherSuite,
@@ -947,11 +943,8 @@ struct ExpectCompressedCertificate {
 }
 
 impl State<ServerConnectionData> for ExpectCompressedCertificate {
-    fn handle<'m>(
-        mut self: Box<Self>,
-        cx: &mut ServerContext<'_>,
-        m: Message<'m>,
-    ) -> hs::NextStateOrError<'m>
+    type Next<'a> = hs::NextState<'a>;
+    fn handle<'m>(mut self, cx: &mut ServerContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
     where
         Self: 'm,
     {
@@ -1015,7 +1008,7 @@ impl State<ServerConnectionData> for ExpectCompressedCertificate {
             )),
         };
 
-        Box::new(ExpectCertificate {
+        (ExpectCertificate {
             config: self.config,
             transcript: self.transcript,
             suite: self.suite,
@@ -1026,12 +1019,12 @@ impl State<ServerConnectionData> for ExpectCompressedCertificate {
         .handle(cx, m)
     }
 
-    fn into_owned(self: Box<Self>) -> hs::NextState<'static> {
-        self
+    fn into_owned(self) -> hs::NextState<'static> {
+        self.into()
     }
 }
 
-struct ExpectCertificate {
+pub(crate) struct ExpectCertificate {
     config: Arc<ServerConfig>,
     transcript: HandshakeHash,
     suite: &'static Tls13CipherSuite,
@@ -1041,11 +1034,8 @@ struct ExpectCertificate {
 }
 
 impl State<ServerConnectionData> for ExpectCertificate {
-    fn handle<'m>(
-        mut self: Box<Self>,
-        cx: &mut ServerContext<'_>,
-        m: Message<'m>,
-    ) -> hs::NextStateOrError<'m>
+    type Next<'a> = hs::NextState<'a>;
+    fn handle<'m>(mut self, cx: &mut ServerContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
     where
         Self: 'm,
     {
@@ -1087,7 +1077,7 @@ impl State<ServerConnectionData> for ExpectCertificate {
             if !mandatory {
                 debug!("client auth requested but no certificate supplied");
                 self.transcript.abandon_client_auth();
-                return Ok(Box::new(ExpectFinished {
+                return Ok(hs::NextState::from(ExpectFinished {
                     config: self.config,
                     suite: self.suite,
                     key_schedule: self.key_schedule,
@@ -1109,7 +1099,7 @@ impl State<ServerConnectionData> for ExpectCertificate {
             .verify_client_cert(end_entity, intermediates, now)
             .map_err(|err| cx.common.send_cert_verify_error_alert(err))?;
 
-        Ok(Box::new(ExpectCertificateVerify {
+        Ok(hs::NextState::from(ExpectCertificateVerify {
             config: self.config,
             suite: self.suite,
             transcript: self.transcript,
@@ -1119,12 +1109,12 @@ impl State<ServerConnectionData> for ExpectCertificate {
         }))
     }
 
-    fn into_owned(self: Box<Self>) -> hs::NextState<'static> {
-        self
+    fn into_owned(self) -> hs::NextState<'static> {
+        self.into()
     }
 }
 
-struct ExpectCertificateVerify {
+pub(crate) struct ExpectCertificateVerify {
     config: Arc<ServerConfig>,
     transcript: HandshakeHash,
     suite: &'static Tls13CipherSuite,
@@ -1134,11 +1124,8 @@ struct ExpectCertificateVerify {
 }
 
 impl State<ServerConnectionData> for ExpectCertificateVerify {
-    fn handle<'m>(
-        mut self: Box<Self>,
-        cx: &mut ServerContext<'_>,
-        m: Message<'m>,
-    ) -> hs::NextStateOrError<'m>
+    type Next<'a> = hs::NextState<'a>;
+    fn handle<'m>(mut self, cx: &mut ServerContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
     where
         Self: 'm,
     {
@@ -1166,7 +1153,7 @@ impl State<ServerConnectionData> for ExpectCertificateVerify {
         cx.common.peer_certificates = Some(self.client_cert);
 
         self.transcript.add_message(&m);
-        Ok(Box::new(ExpectFinished {
+        Ok(hs::NextState::from(ExpectFinished {
             config: self.config,
             suite: self.suite,
             key_schedule: self.key_schedule,
@@ -1175,15 +1162,15 @@ impl State<ServerConnectionData> for ExpectCertificateVerify {
         }))
     }
 
-    fn into_owned(self: Box<Self>) -> hs::NextState<'static> {
-        self
+    fn into_owned(self) -> hs::NextState<'static> {
+        self.into()
     }
 }
 
 // --- Process (any number of) early ApplicationData messages,
 //     followed by a terminating handshake EndOfEarlyData message ---
 
-struct ExpectEarlyData {
+pub(crate) struct ExpectEarlyData {
     config: Arc<ServerConfig>,
     transcript: HandshakeHash,
     suite: &'static Tls13CipherSuite,
@@ -1192,18 +1179,15 @@ struct ExpectEarlyData {
 }
 
 impl State<ServerConnectionData> for ExpectEarlyData {
-    fn handle<'m>(
-        mut self: Box<Self>,
-        cx: &mut ServerContext<'_>,
-        m: Message<'m>,
-    ) -> hs::NextStateOrError<'m>
+    type Next<'a> = hs::NextState<'a>;
+    fn handle<'m>(mut self, cx: &mut ServerContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
     where
         Self: 'm,
     {
         match m.payload {
             MessagePayload::ApplicationData(payload) => {
                 match cx.data.early_data.take_received_plaintext(payload)? {
-                    true => Ok(self),
+                    true => Ok(self.into()),
                     false => Err(cx.common.send_fatal_alert(
                         AlertDescription::UnexpectedMessage,
                         PeerMisbehaved::TooMuchEarlyDataReceived,
@@ -1219,7 +1203,7 @@ impl State<ServerConnectionData> for ExpectEarlyData {
                 cx.common.check_aligned_handshake()?;
                 self.key_schedule.update_decrypter(cx.common);
                 self.transcript.add_message(&m);
-                Ok(Box::new(ExpectFinished {
+                Ok(hs::NextState::from(ExpectFinished {
                     config: self.config,
                     suite: self.suite,
                     key_schedule: self.key_schedule,
@@ -1235,8 +1219,8 @@ impl State<ServerConnectionData> for ExpectEarlyData {
         }
     }
 
-    fn into_owned(self: Box<Self>) -> hs::NextState<'static> {
-        self
+    fn into_owned(self) -> hs::NextState<'static> {
+        self.into()
     }
 }
 
@@ -1270,7 +1254,7 @@ fn get_server_session_value(
     value
 }
 
-struct ExpectFinished {
+pub(crate) struct ExpectFinished {
     config: Arc<ServerConfig>,
     transcript: HandshakeHash,
     suite: &'static Tls13CipherSuite,
@@ -1333,11 +1317,8 @@ impl ExpectFinished {
 }
 
 impl State<ServerConnectionData> for ExpectFinished {
-    fn handle<'m>(
-        mut self: Box<Self>,
-        cx: &mut ServerContext<'_>,
-        m: Message<'m>,
-    ) -> hs::NextStateOrError<'m>
+    type Next<'a> = hs::NextState<'a>;
+    fn handle<'m>(mut self, cx: &mut ServerContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
     where
         Self: 'm,
     {
@@ -1378,24 +1359,24 @@ impl State<ServerConnectionData> for ExpectFinished {
         cx.common.start_traffic(&mut cx.sendable_plaintext);
 
         Ok(match cx.common.is_quic() {
-            true => Box::new(ExpectQuicTraffic {
+            true => hs::NextState::from(ExpectQuicTraffic {
                 key_schedule: key_schedule_traffic,
                 _fin_verified: fin,
             }),
-            false => Box::new(ExpectTraffic {
+            false => hs::NextState::from(ExpectTraffic {
                 key_schedule: key_schedule_traffic,
                 _fin_verified: fin,
             }),
         })
     }
 
-    fn into_owned(self: Box<Self>) -> hs::NextState<'static> {
-        self
+    fn into_owned(self) -> hs::NextState<'static> {
+        self.into()
     }
 }
 
 // --- Process traffic ---
-struct ExpectTraffic {
+pub(crate) struct ExpectTraffic {
     key_schedule: KeyScheduleTraffic,
     _fin_verified: verify::FinishedMessageVerified,
 }
@@ -1426,11 +1407,8 @@ impl ExpectTraffic {
 }
 
 impl State<ServerConnectionData> for ExpectTraffic {
-    fn handle<'m>(
-        mut self: Box<Self>,
-        cx: &mut ServerContext<'_>,
-        m: Message<'m>,
-    ) -> hs::NextStateOrError<'m>
+    type Next<'a> = hs::NextState<'a>;
+    fn handle<'m>(mut self, cx: &mut ServerContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
     where
         Self: 'm,
     {
@@ -1449,7 +1427,7 @@ impl State<ServerConnectionData> for ExpectTraffic {
             }
         }
 
-        Ok(self)
+        Ok(self.into())
     }
 
     fn export_keying_material(
@@ -1471,12 +1449,12 @@ impl State<ServerConnectionData> for ExpectTraffic {
             .request_key_update_and_update_encrypter(common)
     }
 
-    fn into_external_state(self: Box<Self>) -> Result<Box<dyn KernelState + 'static>, Error> {
-        Ok(self)
+    fn kernel(&mut self) -> Option<&mut dyn KernelState> {
+        Some(self)
     }
 
-    fn into_owned(self: Box<Self>) -> hs::NextState<'static> {
-        self
+    fn into_owned(self) -> hs::NextState<'static> {
+        self.into()
     }
 }
 
@@ -1499,17 +1477,14 @@ impl KernelState for ExpectTraffic {
     }
 }
 
-struct ExpectQuicTraffic {
+pub(crate) struct ExpectQuicTraffic {
     key_schedule: KeyScheduleTraffic,
     _fin_verified: verify::FinishedMessageVerified,
 }
 
 impl State<ServerConnectionData> for ExpectQuicTraffic {
-    fn handle<'m>(
-        self: Box<Self>,
-        _cx: &mut ServerContext<'_>,
-        m: Message<'m>,
-    ) -> hs::NextStateOrError<'m>
+    type Next<'a> = hs::NextState<'a>;
+    fn handle<'m>(self, _cx: &mut ServerContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
     where
         Self: 'm,
     {
@@ -1527,8 +1502,8 @@ impl State<ServerConnectionData> for ExpectQuicTraffic {
             .export_keying_material(output, label, context)
     }
 
-    fn into_owned(self: Box<Self>) -> hs::NextState<'static> {
-        self
+    fn into_owned(self) -> hs::NextState<'static> {
+        self.into()
     }
 }
 

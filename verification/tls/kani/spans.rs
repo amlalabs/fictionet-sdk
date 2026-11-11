@@ -47,7 +47,7 @@ counted_proof! {
             most: AtomicUsize::new(0),
             limit,
         });
-        let account: Arc<dyn BufferBudget> = room.clone();
+        let account = crate::budget::BudgetHandle::from_shared(room.clone());
         let input: [u8; 5] = kani::any();
         let ((), cost) = measure(|| {
             let mut deframer = HandshakeDeframer::paid_with(Paid::open(&Some(account)));

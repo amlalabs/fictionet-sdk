@@ -618,12 +618,13 @@ mod tests {
 
     use super::{ChunkVecBuffer, PLACE};
     use crate::budget::testing::Limit;
-    use crate::budget::{Account, Paid, PaidBytes};
+    use crate::budget::{Paid, PaidBytes};
 
     #[test]
     fn a_queue_of_one_chunk_at_a_time_allocates_no_places() {
         let limit = Limit::new(1000);
-        let account: Account = Some(limit.clone());
+        let account: crate::budget::Account =
+            Some(crate::budget::BudgetHandle::from_shared(limit.clone()));
         let mut cvb = ChunkVecBuffer::paid_with(None, Paid::open(&account));
         for round in 0..3u8 {
             assert!(cvb.append_copy(&[round; 10]));
@@ -735,7 +736,8 @@ mod tests {
     #[test]
     fn a_paid_queue_holds_exactly_what_it_is_charged() {
         let limit = Limit::new(600);
-        let account: Account = Some(limit.clone());
+        let account: crate::budget::Account =
+            Some(crate::budget::BudgetHandle::from_shared(limit.clone()));
         let mut cvb = ChunkVecBuffer::paid_with(None, Paid::open(&account));
         let mut model = Vec::new();
         let mut seed = 0x2545_f491_4f6c_dd1du64;
@@ -822,7 +824,8 @@ mod tests {
     #[test]
     fn a_reservation_pays_for_what_follows_without_the_budget() {
         let limit = Limit::new(1000);
-        let account: Account = Some(limit.clone());
+        let account: crate::budget::Account =
+            Some(crate::budget::BudgetHandle::from_shared(limit.clone()));
         let mut cvb = ChunkVecBuffer::paid_with(None, Paid::open(&account));
         assert!(cvb.reserve(100, 2));
         let reserved = limit.used();

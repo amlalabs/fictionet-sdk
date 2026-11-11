@@ -1462,7 +1462,8 @@ fn a_refused_flight_retried_does_what_the_first_would_have() {
             let mut run = Run::new(name, &keys, &server);
             let config = server_config(&server, &storage, &keys);
             let limit = Limit::new(1 << 20);
-            let mut acceptor = Acceptor::with_budget(limit.clone());
+            let mut acceptor =
+                Acceptor::with_budget(crate::budget::BudgetHandle::from_shared(limit.clone()));
             let mut c = client(client_config(
                 &ClientSetup::new(version),
                 &Resumption::disabled(),
@@ -1481,7 +1482,7 @@ fn a_refused_flight_retried_does_what_the_first_would_have() {
                 limit.set_limit(limit.used());
                 for _ in 0..2 {
                     accepted = match accepted.into_connection(config.clone()) {
-                        Err(IntoConnectionError::Unpaid(accepted)) => *accepted,
+                        Err(IntoConnectionError::Unpaid(accepted)) => accepted,
                         _ => panic!("{name}: the flight went without room"),
                     };
                 }
@@ -1533,7 +1534,11 @@ fn a_refused_flight_inside_the_connection_fails_it_silently() {
         let limit = Limit::new(1 << 20);
         let mut config = (*server_config(&server, &memory_storage(), &keys)).clone();
         config.cert_resolver = Arc::new(Unbounded(config.cert_resolver.clone()));
-        let mut s = ServerConnection::with_budget(Arc::new(config), limit.clone()).unwrap();
+        let mut s = ServerConnection::with_budget(
+            Arc::new(config),
+            crate::budget::BudgetHandle::from_shared(limit.clone()),
+        )
+        .unwrap();
         let mut c = client(client_config(
             &ClientSetup::new(&TLS13),
             &Resumption::disabled(),

@@ -53,7 +53,6 @@
 //! [`CipherSuiteCommon::confidentiality_limit`]: crate::CipherSuiteCommon::confidentiality_limit
 //! [`KernelConnection`]: crate::kernel::KernelConnection
 
-use alloc::boxed::Box;
 use core::marker::PhantomData;
 
 use crate::client::ClientConnectionData;
@@ -71,7 +70,7 @@ use crate::{CommonState, ConnectionTrafficSecrets, Error, ProtocolVersion, Suppo
 ///
 /// See the [`crate::kernel`] module docs for more details.
 pub struct KernelConnection<Data> {
-    state: Box<dyn KernelState>,
+    state: super::state::KernelBox,
 
     peer_certificates: Option<CertificateChain<'static>>,
     quic: Quic,
@@ -84,7 +83,7 @@ pub struct KernelConnection<Data> {
 }
 
 impl<Data> KernelConnection<Data> {
-    pub(crate) fn new(state: Box<dyn KernelState>, common: CommonState) -> Result<Self, Error> {
+    pub(crate) fn new(state: super::state::KernelBox, common: CommonState) -> Result<Self, Error> {
         Ok(Self {
             state,
 

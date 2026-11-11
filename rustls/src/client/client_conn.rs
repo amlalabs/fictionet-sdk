@@ -714,7 +714,7 @@ mod connection {
 
     /// This represents a single TLS client connection.
     pub struct ClientConnection {
-        inner: ConnectionCommon<ClientConnectionData>,
+        pub(crate) inner: ConnectionCommon<ClientConnectionData>,
     }
 
     impl fmt::Debug for ClientConnection {
@@ -741,11 +741,31 @@ mod connection {
                 inner: ConnectionCommon::from(ConnectionCore::for_client(
                     config,
                     name,
-                    ClientExtensionsInput::from_alpn(alpn_protocols),
+                    || ClientExtensionsInput::from_alpn(alpn_protocols),
                     Transport::Tcp,
+                    None,
                 )?),
             })
         }
+        /// Makes a client whose protocol-state allocation and record buffers
+        /// charge `budget`, admitted before constructing its first state.
+        pub fn with_budget(
+            config: Arc<ClientConfig>,
+            name: ServerName<'static>,
+            budget: crate::budget::BudgetHandle,
+        ) -> Result<Self, Error> {
+            let protocols = config.clone();
+            Ok(Self {
+                inner: ConnectionCommon::from(ConnectionCore::for_client(
+                    config,
+                    name,
+                    || ClientExtensionsInput::from_alpn(protocols.alpn_protocols.clone()),
+                    Transport::Tcp,
+                    Some(budget),
+                )?),
+            })
+        }
+
         /// Returns an `io::Write` implementer you can write bytes to
         /// to send TLS1.3 early data (a.k.a. "0-RTT data") to the server.
         ///
@@ -864,10 +884,16 @@ impl ConnectionCore<ClientConnectionData> {
     pub(crate) fn for_client(
         config: Arc<ClientConfig>,
         name: ServerName<'static>,
-        extra_exts: ClientExtensionsInput<'static>,
+        extra_exts: impl FnOnce() -> ClientExtensionsInput<'static>,
         transport: Transport,
+        account: crate::budget::Account,
     ) -> Result<Self, Error> {
+        let paid = crate::conn::state::StateBox::<ClientConnectionData>::reserve::<
+            hs::NextState<'static>,
+        >(&account)?;
         let mut common_state = CommonState::new(Side::Client);
+        common_state.pay_from(account);
+        let extra_exts = extra_exts();
         common_state.set_max_fragment_size(config.max_fragment_size)?;
         if let Transport::Quic(version) = transport {
             common_state.protocol = Protocol::Quic;
@@ -887,7 +913,12 @@ impl ConnectionCore<ClientConnectionData> {
 
         let input = ClientHelloInput::new(name, &extra_exts, &mut cx, config)?;
         let state = input.start_handshake(extra_exts, &mut cx)?;
-        Ok(Self::new(state, data, common_state))
+        common_state.output_paid()?;
+        Ok(Self::new(
+            crate::conn::state::StateBox::new(state, paid),
+            data,
+            common_state,
+        ))
     }
 
     #[cfg(feature = "std")]
@@ -910,7 +941,24 @@ impl UnbufferedClientConnection {
         Self::new_with_extensions(
             config.clone(),
             name,
-            ClientExtensionsInput::from_alpn(config.alpn_protocols.clone()),
+            || ClientExtensionsInput::from_alpn(config.alpn_protocols.clone()),
+            None,
+        )
+    }
+
+    /// Admits the protocol-state allocation before starting the client and
+    /// charges subsequent record buffers to `budget`. Nested crypto,
+    /// certificate and transcript storage needs separate accounting.
+    pub fn with_budget(
+        config: Arc<ClientConfig>,
+        name: ServerName<'static>,
+        budget: crate::budget::BudgetHandle,
+    ) -> Result<Self, Error> {
+        Self::new_with_extensions(
+            config.clone(),
+            name,
+            || ClientExtensionsInput::from_alpn(config.alpn_protocols.clone()),
+            Some(budget),
         )
     }
 
@@ -923,14 +971,16 @@ impl UnbufferedClientConnection {
         Self::new_with_extensions(
             config,
             name,
-            ClientExtensionsInput::from_alpn(alpn_protocols),
+            || ClientExtensionsInput::from_alpn(alpn_protocols),
+            None,
         )
     }
 
     fn new_with_extensions(
         config: Arc<ClientConfig>,
         name: ServerName<'static>,
-        extensions: ClientExtensionsInput<'static>,
+        extensions: impl FnOnce() -> ClientExtensionsInput<'static>,
+        account: crate::budget::Account,
     ) -> Result<Self, Error> {
         Ok(Self {
             inner: UnbufferedConnectionCommon::from(ConnectionCore::for_client(
@@ -938,6 +988,7 @@ impl UnbufferedClientConnection {
                 name,
                 extensions,
                 Transport::Tcp,
+                account,
             )?),
         })
     }
@@ -1067,7 +1118,7 @@ pub struct ClientConnectionData {
 }
 
 impl ClientConnectionData {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             early_data: EarlyData::new(),
             ech_status: EchStatus::NotOffered,

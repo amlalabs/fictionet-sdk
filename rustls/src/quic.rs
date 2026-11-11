@@ -204,8 +204,13 @@ mod connection {
                 ..ClientExtensionsInput::from_alpn(alpn_protocols)
             };
 
-            let inner =
-                ConnectionCore::for_client(config, name, exts, Transport::Quic(quic_version))?;
+            let inner = ConnectionCore::for_client(
+                config,
+                name,
+                || exts,
+                Transport::Quic(quic_version),
+                None,
+            )?;
             Ok(Self {
                 inner: inner.into(),
             })
@@ -289,7 +294,8 @@ mod connection {
                 ));
             }
 
-            let mut core = ConnectionCore::for_server(config, ServerExtensionsInput::default())?;
+            let mut core =
+                ConnectionCore::for_server(config, ServerExtensionsInput::default(), None)?;
             core.common_state.protocol = Protocol::Quic;
             core.common_state.quic.version = quic_version;
             core.common_state.quic.early_version = quic_version;

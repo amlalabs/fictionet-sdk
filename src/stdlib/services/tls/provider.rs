@@ -76,7 +76,7 @@ pub const SESSIONS: usize = 256;
 /// takes a session leaves nothing allocated once it is gone. Fails with
 /// [`rustls::Error::BudgetExhausted`] if `owner` has no room.
 pub fn session_store(owner: &Budget) -> Result<Arc<ServerSessionSlots>, rustls::Error> {
-    ServerSessionSlots::with_budget(SESSIONS, TlsBudget::of(owner))
+    ServerSessionSlots::with_budget(SESSIONS, TlsBudget::of(owner)?)
         .ok_or(rustls::Error::BudgetExhausted)
 }
 
