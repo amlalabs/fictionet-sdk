@@ -195,9 +195,7 @@ fn check_model(root: &Path, config: &Path, out: &Path) -> Result {
     let accepted = match expected {
         Expectation::Pass => result.status.success(),
         Expectation::Violation(property) => match (property.kind, result.status.code()) {
-            (PropertyKind::Invariant, Some(12)) => result.text.lines().any(|line| {
-                line.trim() == format!("Error: Invariant {} is violated.", property.name)
-            }),
+            (PropertyKind::Invariant, Some(12)) => invariant_violated(&result.text, &property.name),
             (PropertyKind::Temporal, Some(13)) => true,
             _ => false,
         },
@@ -212,6 +210,18 @@ fn check_model(root: &Path, config: &Path, out: &Path) -> Result {
         )
         .into())
     }
+}
+
+fn invariant_violated(text: &str, property: &str) -> bool {
+    text.lines().any(|line| {
+        line.trim()
+            .strip_prefix("Error: Invariant ")
+            .and_then(|line| {
+                line.strip_suffix(" is violated.")
+                    .or_else(|| line.strip_suffix(" is violated by the initial state:"))
+            })
+            == Some(property)
+    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -560,6 +570,14 @@ fn inclusions(source: &str, package: &str, target: Target) -> Result<Vec<Inclusi
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn controls_accept_initial_violations_only_of_the_named_property() {
+        let diagnostic = "Error: Invariant Paid is violated by the initial state:\nheld = 1";
+        assert!(invariant_violated(diagnostic, "Paid"));
+        assert!(!invariant_violated(diagnostic, "Ordered"));
+        assert!(!invariant_violated("Error: Deadlock reached.", "Paid"));
+    }
 
     #[test]
     fn controls_require_a_named_property() {
