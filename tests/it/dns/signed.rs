@@ -1230,4 +1230,5 @@ pub(super) fn signature_store() -> fictionet::stdlib::services::dns::zone::Signa
         1024,
         fictionet::stdlib::layer::Budget::new(4 << 20),
     )
+    .unwrap()
 }

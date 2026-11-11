@@ -18,7 +18,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::convert::Infallible;
 use std::sync::Arc;
 
-use fictionet::stdlib::layer::{Budget, Charge};
+use fictionet::stdlib::layer::{BoundedMap, Budget, Charge};
 use fictionet::stdlib::protocols::dns::ProtoError;
 use fictionet::stdlib::protocols::dns::dnssec::rdata::{DNSKEY, DNSSECRData, NSEC3PARAM};
 use fictionet::stdlib::protocols::dns::dnssec::{
@@ -283,8 +283,7 @@ impl<D: ZoneData> ZoneData for Signed<D> {
 /// signed zones bounds their combined population.
 #[derive(Clone)]
 pub struct SignatureStore {
-    signatures: Arc<Mutex<BTreeMap<SignatureKey, Signature>>>,
-    max_entries: usize,
+    signatures: Arc<Mutex<BoundedMap<SignatureKey, Signature>>>,
     budget: Budget,
 }
 
@@ -299,13 +298,13 @@ struct Signature {
 impl SignatureStore {
     /// An empty store retaining at most `max_entries` signatures and
     /// charging their keys, signed bytes, signatures, and index storage
-    /// to `budget`. Zero disables remembering.
-    pub fn new(max_entries: usize, budget: Budget) -> Self {
-        Self {
-            signatures: Arc::new(Mutex::new(BTreeMap::new())),
-            max_entries,
+    /// to `budget`. The index is charged now; `None` means it did not
+    /// fit. Zero disables remembering and costs nothing.
+    pub fn new(max_entries: usize, budget: Budget) -> Option<Self> {
+        Some(Self {
+            signatures: Arc::new(Mutex::new(BoundedMap::new(&budget, max_entries)?)),
             budget,
-        }
+        })
     }
 
     /// How many signatures are remembered across every clone.
@@ -328,13 +327,11 @@ impl SignatureStore {
             return signature.bytes.to_vec();
         }
         let signature = key.sign(tbs);
-        if signatures.len() < self.max_entries {
-            // Pay for a whole B-tree node per entry, including its edges.
-            // This conservative allowance also covers a sparsely filled root.
-            let index = 11 * size_of::<(SignatureKey, Signature)>() + 14 * size_of::<usize>();
-            let bytes = index + identity.0.len() + identity.1.len() + signature.len();
+        if signatures.len() < signatures.limit() {
+            // The key, signed bytes and signature are boxed byte slices.
+            let bytes = identity.0.len() + identity.1.len() + signature.len();
             if let Some(charge) = self.budget.charge(bytes) {
-                signatures.insert(
+                let _ = signatures.insert(
                     identity,
                     Signature {
                         bytes: signature.clone().into_boxed_slice(),
@@ -1139,14 +1136,19 @@ pub(super) mod tests {
     }
 
     pub(in super::super) fn signature_store() -> SignatureStore {
-        SignatureStore::new(1024, Budget::new(4 << 20))
+        SignatureStore::new(1024, Budget::new(4 << 20)).unwrap()
     }
 
     #[test]
     fn signature_memos_have_a_population_limit() {
-        for (capacity, memory) in [(4, 1 << 20), (100, 4096), (0, 1 << 20), (4, 0)] {
+        for (capacity, heap) in [(4, 1 << 20), (100, 4096), (0, 1 << 20), (4, 0), (0, 0)] {
+            let index = BoundedMap::<SignatureKey, Signature>::storage(capacity).unwrap();
+            let memory = index + heap;
             let budget = Budget::new(memory);
-            let store = SignatureStore::new(capacity, budget.clone());
+            let store = SignatureStore::new(capacity, budget.clone()).unwrap();
+            if capacity > 0 {
+                assert!(budget.used() > 0);
+            }
             let keys = KeySet {
                 keys: vec![keys(10).keys[1].clone()],
             };
@@ -1168,7 +1170,7 @@ pub(super) mod tests {
                 assert!(store.len() <= capacity);
                 assert!(budget.used() <= memory);
             }
-            if capacity > 0 && memory > 0 {
+            if capacity > 0 && heap > 0 {
                 assert!(!store.is_empty());
                 assert!(budget.used() > 0);
             } else {
@@ -1176,6 +1178,15 @@ pub(super) mod tests {
             }
             drop(signed);
             drop(store);
+            assert_eq!(budget.used(), 0);
+        }
+    }
+
+    #[test]
+    fn signature_store_refuses_an_index_without_room() {
+        for (capacity, memory) in [(4, 0), (100, 4096)] {
+            let budget = Budget::new(memory);
+            assert!(SignatureStore::new(capacity, budget.clone()).is_none());
             assert_eq!(budget.used(), 0);
         }
     }
