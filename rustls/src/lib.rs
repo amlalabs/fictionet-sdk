@@ -458,7 +458,7 @@ pub mod internal {
         }
         pub mod enums {
             pub use crate::msgs::enums::{
-                AlertLevel, EchVersion, ExtensionType, HpkeAead, HpkeKdf, HpkeKem,
+                AlertLevel, EchVersion, ExtensionType, HpkeAead, HpkeKdf, HpkeKem, KeyUpdateRequest,
             };
         }
         pub mod fragmenter {
@@ -466,7 +466,8 @@ pub mod internal {
         }
         pub mod handshake {
             pub use crate::msgs::handshake::{
-                EchConfigContents, EchConfigPayload, HpkeKeyConfig, HpkeSymmetricCipherSuite,
+                EchConfigContents, EchConfigPayload, HandshakeMessagePayload, HpkeKeyConfig,
+                HpkeSymmetricCipherSuite,
             };
         }
         pub mod message {

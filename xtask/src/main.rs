@@ -28,6 +28,7 @@ mod tcp_rfc_verify;
 mod tls_verify;
 mod tls_verify_handshake;
 mod tls_verify_record;
+mod verify;
 #[cfg(feature = "host-tools")]
 mod web;
 mod work_slice;
@@ -46,7 +47,7 @@ fn main() -> Result {
     }
     let mut args = std::env::args().skip(1);
     let task = args.next().ok_or(
-        "expected gate, dns-verify, http-verify, mptcp-verify, hpack-verify, qpack-verify, quic-verify, layer-verify or a host command",
+        "expected verify, gate, dns-verify, http-verify, mptcp-verify, hpack-verify, qpack-verify, quic-verify, layer-verify or a host command",
     )?;
     #[cfg(feature = "shibboleth")]
     if task == "shibboleth-infer" {
@@ -54,6 +55,9 @@ fn main() -> Result {
     }
     if task == "kani" {
         return gate::kani(&args.collect::<Vec<_>>());
+    }
+    if task == "verify" {
+        return verify::run(&args.collect::<Vec<_>>());
     }
     if task == "gate" {
         return gate::run(&args.collect::<Vec<_>>());

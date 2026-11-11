@@ -4,17 +4,14 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use serde_json::Value;
 
-/// Calls `check` on every case of `<kind>.json`. A kind whose Lean module
-/// writes no file yet is not yet written: it is skipped with a line saying
-/// so, never counted as a pass. A file with no cases fails.
+/// Calls `check` on every case of `<kind>.json`. Missing files and files
+/// with no cases fail; callers name only kinds the generator implements.
 pub fn cases(kind: &str, mut check: impl FnMut(&Value)) {
     let dir = std::env::var_os("IP_VECTORS").expect("run cargo xtask ip-verify diff");
     let path = std::path::Path::new(&dir).join(format!("{kind}.json"));
-    if !path.exists() {
-        println!("{kind}: no vector file, not yet written");
-        return;
-    }
-    let data: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    let bytes = std::fs::read(&path)
+        .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()));
+    let data: Value = serde_json::from_slice(&bytes).unwrap();
     let cases = data.as_array().unwrap();
     assert!(!cases.is_empty(), "empty {kind} vectors");
     for case in cases {

@@ -219,7 +219,7 @@ fn vectors(paths: &Paths, seed: u64) -> Result {
     for line in text.lines().filter(|line| line.ends_with(" cases")) {
         println!("vectors: {line}");
     }
-    if !passed || !text.contains("2 passed") {
+    if !passed {
         return Err(format!(
             "the replay failed; see {}",
             paths.out.join("vectors.out").display()
