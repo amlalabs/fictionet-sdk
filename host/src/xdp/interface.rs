@@ -350,12 +350,12 @@ pub(crate) fn take_over<T>(
         }
         attach(facts)
     })();
-    result.or_else(|error| match changed.restore(settings) {
-        Ok(()) => Err(error),
-        Err(restore) => Err(OpenError::Unrestored {
+    result.map_err(|error| match changed.restore(settings) {
+        Ok(()) => error,
+        Err(restore) => OpenError::Unrestored {
             error: Box::new(error),
             restore,
-        }),
+        },
     })
 }
 
