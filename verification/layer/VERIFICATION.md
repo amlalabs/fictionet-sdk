@@ -793,11 +793,13 @@ model does not see:
   whole limit, which no release meets: that child alone is closed as
   failed (`a_command_past_its_childs_limit_closes_that_child_alone`,
   `an_event_past_its_childs_limit_closes_that_child_alone`).
-- The release handshake. `ChildWake::release` adds to a counter and wakes
-  the child only outside a call (`:285-290`); `take_released` collects it
-  at the end of a visit (`:813`). The model's `Release` moves the credit
-  to `owed` and wakes the child in one step. The argument that no release
-  is lost is the comment at `:278-283`; the model does not check it.
+- The release handshake. `ChildWake::release` adds to a counter. Outside
+  a call it queues the child, wakes its work task if set, and wakes the
+  enclosing runner through the waker kept by the credit lease. Inside a
+  call it wakes nothing; `take_released` collects the credit at the end
+  of the visit. The model's `Release` moves the credit to `owed` and
+  wakes the child in one step. It does not check the atomic handshake
+  described by the comment on `release`, or the runner's task wake.
 - The layer's own `advance` returning true (`:742`) keeps a child ready
   with nothing else moving; the model's `moved` has no such term.
 

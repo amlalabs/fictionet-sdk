@@ -3,6 +3,7 @@
 use core::marker::PhantomData;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
+use std::task::Waker;
 
 use super::children::ChildWake;
 use fictionet::stdlib::layer::{Budget, Charge, Chunk, CommandOf, EventOf, Held, Port};
@@ -16,12 +17,18 @@ use fictionet::stdlib::layer::{Budget, Charge, Chunk, CommandOf, EventOf, Held, 
 /// the credit returns when the last piece of the payload is released.
 pub struct CreditLease {
     child: Arc<ChildWake>,
+    /// What the child runs in, woken when credit returns outside a call.
+    around: Waker,
     units: u64,
 }
 
 impl CreditLease {
-    pub(crate) fn new(child: Arc<ChildWake>, units: u64) -> Self {
-        Self { child, units }
+    pub(crate) fn new(child: Arc<ChildWake>, around: Waker, units: u64) -> Self {
+        Self {
+            child,
+            around,
+            units,
+        }
     }
 
     /// Gives up the lease without releasing its credit, for a carrier that
@@ -36,7 +43,7 @@ impl CreditLease {
 impl Drop for CreditLease {
     fn drop(&mut self) {
         if self.units != 0 {
-            self.child.release(self.units);
+            self.child.release(self.units, &self.around);
         }
     }
 }
