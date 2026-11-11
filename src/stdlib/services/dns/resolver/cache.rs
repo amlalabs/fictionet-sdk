@@ -11,10 +11,10 @@ use fictionet::stdlib::protocols::dns::dnssec::Validation;
 use fictionet::stdlib::protocols::dns::rr::{
     DNSClass, LowerName, Name, Record, RecordSet, RecordType,
 };
-use fictionet::stdlib::protocols::dns::serialize::binary::BinEncodable;
 use fictionet::time::Instant;
 
 use super::super::zone::negative_ttl;
+use super::heap;
 
 /// What the cache holds an entry under: an owner name, a type, and a
 /// class. Names are lowercase, so the key ignores case.
@@ -162,12 +162,13 @@ impl Entry {
         }
     }
 
-    /// The heap the entry holds past its own struct, by [`rrset_heap`].
-    fn heap(&self) -> usize {
+    /// The heap the entry holds past its own struct ([`heap::rrset`]),
+    /// or `None` when it holds a type whose layout is not known.
+    fn heap(&self) -> Option<usize> {
         match self {
-            Entry::Positive { set, proof, .. } => rrset_heap(set) + rrsets_heap(proof),
-            Entry::Negative { soa, denial, .. } => rrset_heap(soa) + rrsets_heap(denial),
-            Entry::Failure { .. } => 0,
+            Entry::Positive { set, proof, .. } => Some(heap::rrset(set)? + heap::rrsets(proof)?),
+            Entry::Negative { soa, denial, .. } => Some(heap::rrset(soa)? + heap::rrsets(denial)?),
+            Entry::Failure { .. } => Some(0),
         }
     }
 }
@@ -469,14 +470,13 @@ enum Slot {
 }
 
 impl Slot {
-    /// The heap of the names a thing is held under, by estimate: each
-    /// name's octets, once in its store's key and once in its place in
-    /// [`Cache::drops`].
+    /// The heap of the names a thing is held under ([`heap::name`]),
+    /// once in its store's key and once in its place in [`Cache::drops`].
     fn heap(&self) -> usize {
         let names = match self {
-            Slot::Entry(key) => key.name.len(),
-            Slot::Zone(apex) => apex.len(),
-            Slot::Nsec(apex, owner) => apex.len() + owner.len(),
+            Slot::Entry(key) => heap::name(&key.name),
+            Slot::Zone(apex) => heap::name(apex),
+            Slot::Nsec(apex, owner) => heap::name(apex) + heap::name(owner),
         };
         2 * names
     }
@@ -667,20 +667,23 @@ impl Cache {
     /// Stores `entry` at `key`, laid over `under` and `glue`, in place of
     /// what was there, if [`room`](Cache::room) can be made for it. Its
     /// charge covers the box it is stored in, the heap of all three
-    /// entries ([`rrset_heap`]), and the names it is held under.
+    /// entries ([`heap::rrset`]), and the names it is held under. An
+    /// entry holding a type whose layout is not known is not stored.
     fn put(&mut self, key: Key, entry: Entry, under: Option<Entry>, glue: Option<Entry>) {
         self.take(&key);
         let place = (
             useless_at(&entry, [under.as_ref(), glue.as_ref()], self.limits.stale),
             Slot::Entry(key.clone()),
         );
-        let bytes = size_of::<Stored>()
-            + [Some(&entry), under.as_ref(), glue.as_ref()]
-                .into_iter()
-                .flatten()
-                .map(Entry::heap)
-                .sum::<usize>()
-            + place.1.heap();
+        let Some(entries) = [Some(&entry), under.as_ref(), glue.as_ref()]
+            .into_iter()
+            .flatten()
+            .map(Entry::heap)
+            .sum::<Option<usize>>()
+        else {
+            return;
+        };
+        let bytes = size_of::<Stored>() + entries + place.1.heap();
         let Some(charge) = self.room(&place, bytes) else {
             return;
         };
@@ -1070,7 +1073,10 @@ impl Cache {
             let key = (apex.clone(), LowerName::new(set.name()));
             self.take_nsec(&key);
             let place = (expires, Slot::Nsec(key.0.clone(), key.1.clone()));
-            let bytes = size_of::<Nsec>() + rrset_heap(&set) + place.1.heap();
+            let Some(held) = heap::rrset(&set) else {
+                continue;
+            };
+            let bytes = size_of::<Nsec>() + held + place.1.heap();
             let Some(charge) = self.room(&place, bytes) else {
                 continue;
             };
@@ -1085,8 +1091,9 @@ impl Cache {
         // finds no room, or when room for it took them all.
         let held = |cache: &Cache| zone_records(&cache.nsecs, &apex).next().is_some();
         let place = (soa_expires, Slot::Zone(apex.clone()));
-        let bytes = size_of::<Zone>() + rrset_heap(&soa) + place.1.heap();
+        let bytes = heap::rrset(&soa).map(|held| size_of::<Zone>() + held + place.1.heap());
         if held(self)
+            && let Some(bytes) = bytes
             && let Some(charge) = self.room(&place, bytes)
             && held(self)
         {
@@ -1315,35 +1322,6 @@ pub(super) fn seconds(ttl: u32) -> Duration {
     }
 }
 
-/// The heap `set` holds past its own struct, as the cache charges it to
-/// its budget, by estimate: its owner's octets and, for every record and
-/// RRSIG, its place in the set's vectors and its octets as a message
-/// carries it, owner written out without compression, which covers the
-/// owner's and the data's heap. A record that cannot be written counts
-/// its owner and its fixed fields (RFC 1035 §4.1.3). Spare capacity in
-/// the vectors and the allocator's rounding are not counted.
-fn rrset_heap(set: &RecordSet) -> usize {
-    /// TYPE, CLASS, TTL, and RDLENGTH.
-    const FIXED: usize = 10;
-    let records: usize = set
-        .records_without_rrsigs()
-        .chain(set.rrsigs())
-        .map(|record| {
-            size_of::<Record>()
-                + record
-                    .to_bytes()
-                    .map_or(record.name.len() + FIXED, |bytes| bytes.len())
-        })
-        .sum();
-    set.name().len() + records
-}
-
-/// The heap `sets` holds, by estimate: the vector's places, and each
-/// set's heap by [`rrset_heap`].
-fn rrsets_heap(sets: &Vec<RecordSet>) -> usize {
-    sets.capacity() * size_of::<RecordSet>() + sets.iter().map(rrset_heap).sum::<usize>()
-}
-
 /// `set` with its owner and every record's owner in lowercase, every
 /// record at the lowest TTL among them (RFC 2181 §5.2), duplicates
 /// collapsed (RFC 2181 §5), and its RRSIGs kept. The RRSIGs are an RRset
@@ -1371,13 +1349,21 @@ pub(super) fn normalized(set: &RecordSet) -> RecordSet {
             records.push(record);
         }
     }
+    // What the copy keeps is cloned, which leaves no spare room, and its
+    // vectors are cut to their length: what `heap::rrset` counts.
+    records.shrink_to_fit();
     out.set_records(records);
-    for rrsig in set.rrsigs() {
-        let mut rrsig = rrsig.clone();
-        rrsig.name = owner.clone();
-        rrsig.ttl = readable(rrsig.ttl).min(ttl);
-        out.insert_rrsig(rrsig);
-    }
+    let rrsigs: Vec<Record> = set
+        .rrsigs()
+        .iter()
+        .map(|rrsig| {
+            let mut rrsig = rrsig.clone();
+            rrsig.name = owner.clone();
+            rrsig.ttl = readable(rrsig.ttl).min(ttl);
+            rrsig
+        })
+        .collect();
+    out.set_rrsigs(rrsigs);
     out
 }
 
@@ -1473,8 +1459,7 @@ mod tests {
     }
 
     /// What the budget must hold for what `cache` holds now: the room
-    /// for its index, and the heap of each thing by the estimate it is
-    /// charged.
+    /// for its index, and the heap of each thing it holds.
     fn charged_for(cache: &Cache) -> usize {
         let entries = cache.entries.iter().map(|(key, stored)| {
             size_of::<Stored>()
@@ -1485,16 +1470,16 @@ mod tests {
                 ]
                 .into_iter()
                 .flatten()
-                .map(Entry::heap)
+                .map(|entry| entry.heap().unwrap())
                 .sum::<usize>()
                 + Slot::Entry(key.clone()).heap()
         });
         let zones = cache.zones.iter().map(|(apex, zone)| {
-            size_of::<Zone>() + rrset_heap(&zone.soa) + Slot::Zone(apex.clone()).heap()
+            size_of::<Zone>() + heap::rrset(&zone.soa).unwrap() + Slot::Zone(apex.clone()).heap()
         });
         let nsecs = cache.nsecs.iter().map(|((apex, owner), nsec)| {
             size_of::<Nsec>()
-                + rrset_heap(&nsec.set)
+                + heap::rrset(&nsec.set).unwrap()
                 + Slot::Nsec(apex.clone(), owner.clone()).heap()
         });
         Cache::storage(cache.limits.max_entries).unwrap()

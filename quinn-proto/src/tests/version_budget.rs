@@ -1,19 +1,19 @@
-//! Version negotiation under a budget that cannot pay for it
+//! A connection's Initial keys under a budget
 //!
-//! Each new key derivation, a client's trial of an offered version, a
-//! server's retained original keys, a restart after Version Negotiation and
-//! the Retry check is charged before it allocates. A refusal costs the
-//! packet that needed it and nothing else: the attempt goes on, and
-//! completes once the budget has room.
+//! A connection is charged once, when it opens, for every Initial key set
+//! it may hold: its own and another version's, one of them while it is
+//! derived. A budget without that room refuses the connection; with it, no
+//! change of version waits for budget. A client's copy of a Retry is
+//! charged on its own, and a refusal costs only that Retry.
 
 use fictionet_buf::{Budget, Charge};
 
 use super::*;
-use crate::version::{VersionList, QUIC_V1, QUIC_V2};
+use crate::version::{QUIC_V1, QUIC_V2};
 
-/// What one derivation of Initial keys is charged
-fn key_charge() -> usize {
-    server_config().crypto.initial_keys_charge()
+/// What a connection's Initial keys are charged
+fn key_room() -> usize {
+    server_config().crypto.initial_keys_room()
 }
 
 /// A budget of `limit` bytes, with all but `room` of it held by the
@@ -25,27 +25,6 @@ fn budget_with_room(room: usize) -> (Budget, Charge) {
     (budget, hog)
 }
 
-fn pair_with_server_versions(server_versions: &[u32]) -> Pair {
-    let mut server_endpoint = EndpointConfig::default();
-    server_endpoint.supported_versions(server_versions.to_vec());
-    let client = Endpoint::new(Arc::new(EndpointConfig::default()), None, true, None);
-    let server = Endpoint::new(
-        Arc::new(server_endpoint),
-        Some(Arc::new(server_config())),
-        true,
-        None,
-    );
-    Pair::new_from_endpoint(client, server)
-}
-
-fn client_in(version: u32, preferred: &[u32]) -> ClientConfig {
-    let mut config = client_config();
-    config
-        .version(version)
-        .preferred_versions(VersionList::new(preferred).unwrap());
-    config
-}
-
 /// Steps the pair a few times, enough for the server to answer the first flight
 fn exchange_first_flights(pair: &mut Pair) {
     for _ in 0..3 {
@@ -53,105 +32,89 @@ fn exchange_first_flights(pair: &mut Pair) {
     }
 }
 
-fn versions_sent_by(pair: &Pair, sender: Side) -> Vec<u32> {
-    pair.long_versions
-        .iter()
-        .filter(|(side, _)| *side == sender)
-        .map(|&(_, version)| version)
-        .collect()
-}
-
 #[test]
-fn a_server_without_room_for_the_retained_keys_keeps_the_clients_version() {
+fn a_server_without_room_for_a_connections_keys_refuses_it() {
     let _guard = subscribe();
-    let mut pair = pair_with_server_versions(&[QUIC_V2, QUIC_V1]);
-    // One byte short of what deriving the retained keys can hold.
-    let (budget, hog) = budget_with_room(key_charge() - 1);
-    pair.server.endpoint.set_reassembly_budget(&budget);
+    let mut pair = Pair::with_server_versions(&[QUIC_V2, QUIC_V1]);
+    let (budget, _hog) = budget_with_room(key_room() - 1);
+    pair.server.endpoint.set_budget(&budget);
     let client_ch = pair.begin_connect(client_in(QUIC_V1, &[QUIC_V2, QUIC_V1]));
-    exchange_first_flights(&mut pair);
-    drop(hog);
     pair.drive();
-    let server_ch = pair.server.assert_accept();
-    pair.finish_connect(client_ch, server_ch);
-    assert_eq!(pair.client_conn_mut(client_ch).version(), QUIC_V1);
-    assert_eq!(pair.server_conn_mut(server_ch).version(), QUIC_V1);
-    assert!(versions_sent_by(&pair, Side::Server)
-        .iter()
-        .all(|&version| version == QUIC_V1));
-}
-
-#[test]
-fn a_client_without_room_to_try_an_offered_version_waits_for_it() {
-    let _guard = subscribe();
-    let mut pair = pair_with_server_versions(&[QUIC_V2, QUIC_V1]);
-    let (budget, hog) = budget_with_room(key_charge() - 1);
-    pair.client.endpoint.set_reassembly_budget(&budget);
-    let client_ch = pair.begin_connect(client_in(QUIC_V1, &[QUIC_V2, QUIC_V1]));
-    exchange_first_flights(&mut pair);
-    // The server answered in version 2; the client could not try its keys,
-    // so it holds nothing more and has not switched.
-    assert!(versions_sent_by(&pair, Side::Server).contains(&QUIC_V2));
-    assert_eq!(budget.used(), budget.limit() - (key_charge() - 1));
-    assert_eq!(pair.client_conn_mut(client_ch).version(), QUIC_V1);
-    assert!(versions_sent_by(&pair, Side::Client)
-        .iter()
-        .all(|&version| version == QUIC_V1));
-
-    drop(hog);
-    pair.drive();
-    let server_ch = pair.server.assert_accept();
-    pair.finish_connect(client_ch, server_ch);
-    assert_eq!(pair.client_conn_mut(client_ch).version(), QUIC_V2);
-    assert_eq!(pair.server_conn_mut(server_ch).version(), QUIC_V2);
-}
-
-#[test]
-fn a_client_without_room_to_start_again_ignores_version_negotiation_until_it_has() {
-    let _guard = subscribe();
-    let mut pair = pair_with_server_versions(&[QUIC_V2]);
-    let (budget, hog) = budget_with_room(key_charge() - 1);
-    pair.client.endpoint.set_reassembly_budget(&budget);
-    let client_ch = pair.begin_connect(client_in(QUIC_V1, &[QUIC_V1, QUIC_V2]));
-    exchange_first_flights(&mut pair);
-    assert_eq!(
-        versions_sent_by(&pair, Side::Server)[0],
-        0,
-        "a Version Negotiation packet"
+    assert_eq!(pair.server.endpoint.open_connections(), 0);
+    assert_eq!(budget.used(), budget.limit() - (key_room() - 1));
+    assert_matches!(
+        pair.client_conn_mut(client_ch).poll(),
+        Some(Event::ConnectionLost {
+            reason: ConnectionError::ConnectionClosed(frame::ConnectionClose {
+                error_code: TransportErrorCode::CONNECTION_REFUSED,
+                ..
+            })
+        })
     );
-    assert_eq!(pair.client_conn_mut(client_ch).version(), QUIC_V1);
-    assert_eq!(budget.used(), budget.limit() - (key_charge() - 1));
+}
 
-    drop(hog);
-    pair.drive();
-    let server_ch = pair.server.assert_accept();
-    pair.finish_connect(client_ch, server_ch);
-    assert_eq!(pair.client_conn_mut(client_ch).version(), QUIC_V2);
-    assert_eq!(pair.server_conn_mut(server_ch).version(), QUIC_V2);
+#[test]
+fn a_client_without_room_for_its_keys_does_not_connect() {
+    let _guard = subscribe();
+    let mut pair = Pair::default();
+    let (budget, _hog) = budget_with_room(key_room() - 1);
+    pair.client.endpoint.set_budget(&budget);
+    let connected = pair.client.connect(
+        pair.time,
+        client_in(QUIC_V1, &[QUIC_V2, QUIC_V1]),
+        pair.server.addr,
+        "localhost",
+    );
+    assert_matches!(connected, Err(ConnectError::Budget));
+    assert_eq!(budget.used(), budget.limit() - (key_room() - 1));
+}
+
+/// Opening a connection charges its keys' room and nothing else, and a
+/// change of version, here an upgrade and a restart after Version
+/// Negotiation followed by a Retry, needs no other charge for keys
+#[test]
+fn a_connection_pays_for_its_keys_when_it_opens() {
+    let _guard = subscribe();
+    for (server_versions, retry) in [(&[QUIC_V2, QUIC_V1][..], false), (&[QUIC_V2][..], true)] {
+        let mut pair = Pair::with_server_versions(server_versions);
+        if retry {
+            pair.server.handle_incoming = Box::new(validate_incoming);
+        }
+        let budget = Budget::new(1 << 20);
+        pair.client.endpoint.set_budget(&budget);
+        let client_ch = pair.begin_connect(client_in(QUIC_V1, &[QUIC_V1, QUIC_V2]));
+        assert_eq!(budget.used(), key_room());
+        pair.drive();
+        let server_ch = pair.server.assert_accept();
+        pair.finish_connect(client_ch, server_ch);
+        assert_eq!(pair.client_conn_mut(client_ch).version(), QUIC_V2);
+        assert_eq!(pair.server_conn_mut(server_ch).version(), QUIC_V2);
+        drop(pair);
+        assert_eq!(budget.used(), 0);
+    }
 }
 
 #[test]
 fn a_client_without_room_to_check_a_retry_discards_it_until_it_has() {
     let _guard = subscribe();
-    for room in [0, key_charge() - 1] {
-        let mut pair = Pair::default();
-        pair.server.handle_incoming = Box::new(validate_incoming);
-        let (budget, hog) = budget_with_room(room);
-        pair.client.endpoint.set_reassembly_budget(&budget);
-        let client_ch = pair.begin_connect(client_in(QUIC_V2, &[QUIC_V2]));
-        exchange_first_flights(&mut pair);
-        // A Retry arrived; the client could not check or follow it, so the
-        // server never saw its token.
-        assert!(!versions_sent_by(&pair, Side::Server).is_empty());
-        assert_eq!(pair.server.endpoint.open_connections(), 0);
-        assert_eq!(budget.used(), budget.limit() - room);
+    let mut pair = Pair::default();
+    pair.server.handle_incoming = Box::new(validate_incoming);
+    // Room for the connection's keys, none for the copy of a Retry.
+    let (budget, hog) = budget_with_room(key_room());
+    pair.client.endpoint.set_budget(&budget);
+    let client_ch = pair.begin_connect(client_in(QUIC_V2, &[QUIC_V2]));
+    exchange_first_flights(&mut pair);
+    // A Retry arrived; the client could not check or follow it, so the
+    // server never saw its token.
+    assert!(!pair.long_versions_from(Side::Server).is_empty());
+    assert_eq!(pair.server.endpoint.open_connections(), 0);
+    assert_eq!(budget.used(), budget.limit());
 
-        drop(hog);
-        pair.drive();
-        let server_ch = pair.server.assert_accept();
-        pair.finish_connect(client_ch, server_ch);
-        assert_eq!(pair.client_conn_mut(client_ch).version(), QUIC_V2);
-    }
+    drop(hog);
+    pair.drive();
+    let server_ch = pair.server.assert_accept();
+    pair.finish_connect(client_ch, server_ch);
+    assert_eq!(pair.client_conn_mut(client_ch).version(), QUIC_V2);
 }
 
 #[test]

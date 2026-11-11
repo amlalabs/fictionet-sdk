@@ -117,7 +117,7 @@ struct Counters {
 }
 
 /// A point-in-time snapshot, readable even when evidence storage fails.
-#[derive(Clone, Copy, Debug, Default, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MetricsSnapshot {
     /// Admitted data and lifecycle bytes not yet handled by the worker, by estimate.
     pub queued_bytes: usize,
@@ -233,7 +233,7 @@ impl Metrics {
 }
 
 /// One line of the event log: a record, with when and where it was written.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Line {
     /// The line format's version.
     pub schema_version: u32,
@@ -287,7 +287,7 @@ pub struct Health {
 }
 
 /// A record as written, with the capture it refers to.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Event {
     /// The record.
     #[serde(flatten)]
@@ -375,14 +375,60 @@ impl TryFrom<CaptureFields> for Capture {
 ///
 /// Consumers run on the writer thread, in order, after each line. A slow
 /// consumer slows the writer, and admission then drops rather than waits.
+///
+/// A consumer may answer with records of its own by pushing them onto
+/// `emit`. The writer writes them as the next lines, in order, and hands
+/// each to every consumer, this one included. A consumer must not answer
+/// its own records with more.
 pub trait RecordConsumer: Send + 'static {
     /// A record as the writer wrote it. It comes whether or not the line
     /// reached the disk.
-    fn record(&mut self, line: &Line);
+    fn record(&mut self, line: &Line, emit: &mut Vec<Record>);
 
     /// The writer's timer, about once a second, with the host system clock
     /// in microseconds.
-    fn tick(&mut self, _now_us: u64) {}
+    fn tick(&mut self, _now_us: u64, _emit: &mut Vec<Record>) {}
+}
+
+/// Reads a stored log: the `events-*.jsonl` files of a state directory, in
+/// the order they were written, or one such file. Each line goes to `each`
+/// as it is read. A last line cut short by an abrupt exit is skipped; any
+/// other line that does not read is an error.
+pub fn read_log(path: &Path, mut each: impl FnMut(Line)) -> io::Result<()> {
+    let files = if path.is_dir() {
+        let mut names: Vec<_> = fs::read_dir(path)?
+            .map(|entry| entry.map(|entry| entry.file_name()))
+            .collect::<io::Result<_>>()?;
+        names.retain(|name| {
+            name.to_str()
+                .is_some_and(|name| name.starts_with("events-") && name.ends_with(".jsonl"))
+        });
+        names.sort();
+        names.into_iter().map(|name| path.join(name)).collect()
+    } else {
+        vec![path.to_owned()]
+    };
+    for file in files {
+        let mut reader = io::BufReader::new(File::open(&file)?);
+        let mut text = String::new();
+        loop {
+            text.clear();
+            if io::BufRead::read_line(&mut reader, &mut text)? == 0 {
+                break;
+            }
+            match serde_json::from_str(&text) {
+                Ok(line) => each(line),
+                Err(_) if !text.ends_with('\n') => break,
+                Err(error) => {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        format!("{}: {error}", file.display()),
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 #[derive(Clone, Copy)]
@@ -411,7 +457,7 @@ enum Item {
 impl Item {
     fn kind(&self) -> Kind {
         match self {
-            Item::Record(Record::Observation(_)) => Kind::Event,
+            Item::Record(Record::Observation(_) | Record::Attribution(_)) => Kind::Event,
             Item::Record(Record::Frame(_)) => Kind::Ethernet,
             Item::Record(Record::Lifecycle(_)) => Kind::Control,
             Item::Packet(_) => Kind::Ip,
@@ -574,7 +620,8 @@ impl EventSink {
 /// Owns evidence worker lifetime. Drop closes admission; explicit shutdown drains.
 pub struct Writer {
     admission: Admission,
-    finished: Receiver<()>,
+    // In a mutex so the writer can be shared between tasks.
+    finished: std::sync::Mutex<Receiver<()>>,
     run_id: String,
 }
 
@@ -628,7 +675,7 @@ impl Writer {
         Ok((
             Self {
                 admission,
-                finished,
+                finished: finished.into(),
                 run_id,
             },
             sink,
@@ -674,7 +721,8 @@ impl Writer {
             .0
             .stopped
             .store(true, Ordering::Release);
-        if self.finished.recv_timeout(deadline).is_err() {
+        let finished = self.finished.lock().unwrap_or_else(|e| e.into_inner());
+        if finished.recv_timeout(deadline).is_err() {
             self.admission
                 .metrics
                 .0
@@ -901,7 +949,8 @@ impl Worker {
         })
     }
 
-    fn process(&mut self, queued: Queued, metrics: &Metrics) -> io::Result<()> {
+    fn process(&mut self, queued: Queued, admission: &Admission) -> io::Result<()> {
+        let metrics = &admission.metrics;
         let record = match queued.item {
             Item::Packet(packet) => {
                 self.last_capture = None;
@@ -917,6 +966,28 @@ impl Worker {
             }
             Item::Record(record) => record,
         };
+        let mut emitted = Vec::new();
+        let written = self.line(
+            record,
+            queued.wall_us,
+            queued.elapsed_us,
+            metrics,
+            &mut emitted,
+        );
+        self.emitted(emitted, admission);
+        written
+    }
+
+    /// Writes `record` as the next line and hands the line to the
+    /// consumers, collecting what they emit.
+    fn line(
+        &mut self,
+        record: Record,
+        wall_us: u64,
+        elapsed_us: u64,
+        metrics: &Metrics,
+        emitted: &mut Vec<Record>,
+    ) -> io::Result<()> {
         let (capture, capture_id) = match &record {
             Record::Frame(frame) => (
                 Some(Capture::Stored(self.frame(frame, metrics)?)),
@@ -942,8 +1013,8 @@ impl Worker {
             sensor_id: self.config.sensor_id.clone(),
             run_id: self.run_id.clone(),
             sequence: self.sequence,
-            recorded_at_us: queued.wall_us,
-            elapsed_us: queued.elapsed_us,
+            recorded_at_us: wall_us,
+            elapsed_us,
             clock_source: ClockSource::HostSystemTimeAndMonotonicAdmission,
             backend: self.config.backend.clone(),
             persona: self.config.persona.clone(),
@@ -964,7 +1035,7 @@ impl Worker {
         };
         let written = self.write(&line, metrics);
         for consumer in &mut self.consumers {
-            consumer.record(&line);
+            consumer.record(&line, emitted);
         }
         match (written, &line.event.record) {
             // The frame itself is in the capture; only its line was lost.
@@ -974,6 +1045,28 @@ impl Worker {
                 Ok(())
             }
             (written, _) => written,
+        }
+    }
+
+    /// Writes the records consumers emitted, in order, then what they emit
+    /// in answer. They never went through admission, so a failed write is
+    /// counted here.
+    fn emitted(&mut self, records: Vec<Record>, admission: &Admission) {
+        let metrics = &admission.metrics;
+        let mut pending = std::collections::VecDeque::from(records);
+        while let Some(record) = pending.pop_front() {
+            let mut emitted = Vec::new();
+            let elapsed_us = admission.started.elapsed().as_micros() as u64;
+            if self
+                .line(record, wall_us(), elapsed_us, metrics, &mut emitted)
+                .is_err()
+            {
+                metrics.0.write_failures.fetch_add(1, Ordering::Relaxed);
+                metrics.0.dropped_events.fetch_add(1, Ordering::Relaxed);
+            } else {
+                metrics.0.last_write_us.store(wall_us(), Ordering::Relaxed);
+            }
+            pending.extend(emitted);
         }
     }
 
@@ -1059,7 +1152,7 @@ impl Worker {
                     let kind = queued.kind;
                     if metrics.0.abort.load(Ordering::Acquire) {
                         admission.lost(kind);
-                    } else if self.process(queued, metrics).is_err() {
+                    } else if self.process(queued, admission).is_err() {
                         metrics.0.write_failures.fetch_add(1, Ordering::Relaxed);
                         admission.lost(kind);
                     } else {
@@ -1078,9 +1171,11 @@ impl Worker {
             if last_sync.elapsed() >= SYNC_INTERVAL {
                 self.sync(metrics);
                 let now = wall_us();
+                let mut emitted = Vec::new();
                 for consumer in &mut self.consumers {
-                    consumer.tick(now);
+                    consumer.tick(now, &mut emitted);
                 }
+                self.emitted(emitted, admission);
                 last_sync = Instant::now();
             }
         }
@@ -1455,12 +1550,102 @@ mod tests {
     struct Kept(Arc<Mutex<(Vec<Line>, usize)>>);
 
     impl RecordConsumer for Kept {
-        fn record(&mut self, line: &Line) {
+        fn record(&mut self, line: &Line, _: &mut Vec<Record>) {
             self.0.lock().unwrap().0.push(line.clone());
         }
-        fn tick(&mut self, _: u64) {
+        fn tick(&mut self, _: u64, _: &mut Vec<Record>) {
             self.0.lock().unwrap().1 += 1;
         }
+    }
+
+    /// Answers every burst with a state-limit record.
+    struct Answers;
+
+    impl RecordConsumer for Answers {
+        fn record(&mut self, line: &Line, emit: &mut Vec<Record>) {
+            if let Record::Observation(Observed {
+                observation: Observation::Burst { at_us, .. },
+                ..
+            }) = line.event.record
+            {
+                emit.push(Record::Observation(Observed {
+                    observation: Observation::StateLimit {
+                        at_us,
+                        collection: crate::observe::Collection::Probes,
+                        limit: 1,
+                    },
+                    packet: None,
+                }));
+            }
+        }
+    }
+
+    #[test]
+    fn emitted_records_are_written_next_and_every_consumer_sees_them() {
+        let dir = Directory::new();
+        let kept = Kept::default();
+        let (writer, events) = Writer::open(
+            dir.config(),
+            vec![Box::new(Answers), Box::new(kept.clone())],
+        )
+        .unwrap();
+        assert!(events.observation(burst(1)));
+        assert!(events.observation(burst(2)));
+        writer.shutdown(Duration::from_secs(5)).unwrap();
+        let written: Vec<Line> = dir
+            .lines()
+            .iter()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        let kinds: Vec<_> = written
+            .iter()
+            .map(|line| match &line.event.record {
+                Record::Observation(Observed { observation, .. }) => match observation {
+                    Observation::Burst { at_us, .. } => ("burst", *at_us),
+                    Observation::StateLimit { at_us, .. } => ("answer", *at_us),
+                    _ => unreachable!(),
+                },
+                _ => unreachable!(),
+            })
+            .collect();
+        assert_eq!(
+            kinds,
+            [("burst", 1), ("answer", 1), ("burst", 2), ("answer", 2)]
+        );
+        let sequences: Vec<_> = written.iter().map(|line| line.sequence).collect();
+        assert_eq!(sequences, [1, 2, 3, 4]);
+        assert_eq!(kept.0.lock().unwrap().0, written);
+    }
+
+    #[test]
+    fn a_stored_log_reads_back_in_order_and_a_cut_last_line_is_skipped() {
+        let dir = Directory::new();
+        let config = WriterConfig {
+            max_record_bytes: 1024,
+            rotate_bytes: 1024,
+            retain_files: 64,
+            ..dir.config()
+        };
+        let (writer, events) = Writer::open(config, Vec::new()).unwrap();
+        for at in 1..20 {
+            assert!(events.observation(burst(at)));
+        }
+        writer.shutdown(Duration::from_secs(5)).unwrap();
+        assert!(dir.files("events-").len() > 1);
+        let last = dir.files("events-").pop().unwrap();
+        let mut file = OpenOptions::new().append(true).open(&last).unwrap();
+        file.write_all(b"{\"schema_version\":1,").unwrap();
+        let mut read = Vec::new();
+        read_log(&dir.0, |line| read.push(line)).unwrap();
+        let written: Vec<Line> = dir
+            .lines()
+            .iter()
+            .filter_map(|line| serde_json::from_str(line).ok())
+            .collect();
+        assert_eq!(read, written);
+        assert_eq!(read.len(), 19);
+        file.write_all(b"\n").unwrap();
+        assert!(read_log(&dir.0, |_| {}).is_err());
     }
 
     fn admission(queue_bytes: usize, max_record_bytes: usize) -> (Admission, Receiver<Queued>) {
@@ -1856,7 +2041,7 @@ mod tests {
         let (_sender, finished) = mpsc::sync_channel(1);
         let writer = Writer {
             admission: admission.clone(),
-            finished,
+            finished: finished.into(),
             run_id: "stalled".into(),
         };
         assert_eq!(

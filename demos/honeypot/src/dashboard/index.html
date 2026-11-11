@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Honeypot</title>
+<link rel="stylesheet" href="/dashboard.css">
+<script src="/dashboard.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <span id="status" class="status status-unknown">Waiting</span>
+    <h1>Honeypot</h1>
+  </div>
+  <p id="identity" class="identity"></p>
+</header>
+
+<section class="sensor" aria-label="Sensor health">
+  <div class="card">
+    <h2>Backend</h2>
+    <dl id="backend"></dl>
+  </div>
+  <div class="card">
+    <h2>Packet loss</h2>
+    <dl id="loss"></dl>
+  </div>
+  <div class="card">
+    <h2>Event writer</h2>
+    <dl id="writer"></dl>
+  </div>
+  <div class="card">
+    <h2>Activity</h2>
+    <table class="counts">
+      <thead><tr><th></th><th>Hour</th><th>Day</th><th>All</th></tr></thead>
+      <tbody id="counts"></tbody>
+    </table>
+  </div>
+</section>
+
+<main id="overview" class="columns">
+  <section class="panel visitors">
+    <div class="panel-head">
+      <h2>Visitors</h2>
+      <span id="visitor-count" class="muted"></span>
+    </div>
+    <div class="scroll">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Address</th><th>First seen</th><th>Last seen</th><th class="num">Events</th>
+            <th>Touched</th><th>Model</th><th>Harness</th><th>State</th>
+          </tr>
+        </thead>
+        <tbody id="visitors"></tbody>
+      </table>
+      <p id="no-visitors" class="empty">No visitors yet.</p>
+    </div>
+  </section>
+  <section class="panel feed">
+    <div class="panel-head">
+      <h2>Live events</h2>
+      <div id="filters" class="filters" role="group" aria-label="Event families"></div>
+    </div>
+    <ol id="feed" class="events scroll"></ol>
+  </section>
+</main>
+
+<main id="visitor" class="visitor" hidden>
+  <a href="#" class="back">All visitors</a>
+  <div class="visitor-head">
+    <h2 id="visitor-address"></h2>
+    <p id="visitor-summary" class="muted"></p>
+  </div>
+  <div id="verdicts"></div>
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Timeline</h2>
+      <span id="timeline-note" class="muted"></span>
+      <div id="timeline-filters" class="filters" role="group" aria-label="Event families"></div>
+    </div>
+    <ol id="timeline" class="events timeline"></ol>
+  </section>
+</main>
+</body>
+</html>

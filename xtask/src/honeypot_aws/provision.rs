@@ -107,10 +107,48 @@ impl FirstBoot {
     }
 }
 
+/// A Linux network interface's name, as the kernel allows it: one to
+/// fifteen bytes, none of them `/`, whitespace or a control character.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LinkName(String);
+
+impl TryFrom<&str> for LinkName {
+    type Error = String;
+
+    fn try_from(name: &str) -> Result<LinkName, String> {
+        if (1..=15).contains(&name.len())
+            && name != "."
+            && name != ".."
+            && name
+                .chars()
+                .all(|c| c.is_ascii_graphic() && c != '/' && c != ':')
+        {
+            Ok(LinkName(name.to_owned()))
+        } else {
+            Err(format!("{name:?} is not an interface name"))
+        }
+    }
+}
+
+impl std::fmt::Display for LinkName {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// The systemd watchdog interval. The honeypot pings at half of it from a
+/// world task, so a stalled world is restarted.
+pub const WATCHDOG_SECS: u32 = 30;
+
 /// The honeypot service as systemd runs it.
 pub struct Service {
+    /// The data interface, by the name Linux gave it.
+    pub interface: LinkName,
     /// The data interface's private address, which the world answers on.
     pub address: Ipv4Addr,
+    /// The public address AWS maps to `address`, once the data interface
+    /// has one.
+    pub public_address: Option<Ipv4Addr>,
     /// The subnet's VPC router.
     pub gateway: Ipv4Addr,
     pub memory_max_mib: u32,
@@ -119,9 +157,11 @@ pub struct Service {
 impl Service {
     /// The command line, one argument per element.
     pub fn command(&self) -> Vec<String> {
-        [
+        let mut command: Vec<String> = [
             BINARY,
             "run",
+            "--interface",
+            &self.interface.to_string(),
             "--state-dir",
             STATE_DIR,
             "--address",
@@ -130,16 +170,38 @@ impl Service {
             &self.gateway.to_string(),
         ]
         .map(String::from)
+        .to_vec();
+        if let Some(public) = self.public_address {
+            command.extend(["--public-address".into(), public.to_string()]);
+        }
+        command
+    }
+
+    /// Brings the data link up, with no address, before the honeypot
+    /// starts: it refuses a link that is down. Runs as root (`+`), since
+    /// the service user may not change links.
+    pub fn link_up(&self) -> Vec<String> {
+        [
+            "/usr/sbin/ip",
+            "link",
+            "set",
+            "dev",
+            &self.interface.to_string(),
+            "up",
+        ]
+        .map(String::from)
         .to_vec()
     }
 
     pub fn unit(&self) -> String {
         let command = self.command();
-        // Arguments are paths, fixed words and addresses, so none needs
-        // quoting on the ExecStart line.
+        let link_up = self.link_up();
+        // Arguments are paths, fixed words, an interface name and
+        // addresses, so none needs quoting on an Exec line.
         debug_assert!(
             command
                 .iter()
+                .chain(&link_up)
                 .all(|word| !word.contains(char::is_whitespace))
         );
         format!(
@@ -150,13 +212,18 @@ impl Service {
              StartLimitIntervalSec=0\n\
              \n\
              [Service]\n\
+             Type=notify\n\
+             NotifyAccess=main\n\
+             WatchdogSec={WATCHDOG_SECS}\n\
              User={USER}\n\
              Group={USER}\n\
+             ExecStartPre=+{link_up}\n\
              ExecStart={exec}\n\
              Restart=always\n\
              RestartSec=5\n\
              MemoryMax={memory}M\n\
              MemorySwapMax=0\n\
+             LimitMEMLOCK=infinity\n\
              AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW CAP_BPF\n\
              CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_BPF\n\
              NoNewPrivileges=yes\n\
@@ -168,6 +235,7 @@ impl Service {
              [Install]\n\
              WantedBy=multi-user.target\n",
             exec = command.join(" "),
+            link_up = link_up.join(" "),
             memory = self.memory_max_mib,
         )
     }
@@ -281,9 +349,21 @@ mod tests {
 
     fn service() -> Service {
         Service {
+            interface: LinkName::try_from("ens6").unwrap(),
             address: Ipv4Addr::new(172, 31, 20, 7),
+            public_address: Some(Ipv4Addr::new(198, 51, 100, 20)),
             gateway: Ipv4Addr::new(172, 31, 16, 1),
             memory_max_mib: 4096,
+        }
+    }
+
+    #[test]
+    fn link_names_are_what_the_kernel_takes() {
+        for good in ["ens6", "eth0", "enp0s31f6", "a"] {
+            assert!(LinkName::try_from(good).is_ok(), "{good}");
+        }
+        for bad in ["", "a b", "a/b", "sixteen-letters!", "..", "a:1", "ens6\n"] {
+            assert!(LinkName::try_from(bad).is_err(), "{bad:?}");
         }
     }
 
@@ -313,10 +393,37 @@ mod tests {
         };
         let exec: Vec<String> = get("ExecStart").split(' ').map(String::from).collect();
         assert_eq!(exec, service.command());
-        let address = exec.iter().position(|a| a == "--address").unwrap();
-        assert_eq!(exec[address + 1], service.address.to_string());
-        let gateway = exec.iter().position(|a| a == "--gateway").unwrap();
-        assert_eq!(exec[gateway + 1], service.gateway.to_string());
+        // The honeypot's own parser takes the command line, and reads back
+        // the interface and addresses the service was given.
+        assert_eq!(exec[0], BINARY);
+        let parsed = honeypot_world::options::Options::parse(exec[1..].to_vec()).unwrap();
+        assert_eq!(parsed.interface.as_str(), "ens6");
+        assert_eq!(parsed.args.config.address, service.address);
+        assert_eq!(parsed.args.config.gateway, service.gateway);
+        assert_eq!(parsed.public_address, service.public_address);
+        assert_eq!(parsed.state_dir, std::path::Path::new(STATE_DIR));
+        let private = Service {
+            public_address: None,
+            ..self::service()
+        };
+        let parsed =
+            honeypot_world::options::Options::parse(private.command()[1..].to_vec()).unwrap();
+        assert_eq!(parsed.public_address, None);
+        // The data link comes up, as root, before the honeypot starts.
+        let pre = get("ExecStartPre");
+        let pre: Vec<String> = pre
+            .strip_prefix('+')
+            .unwrap()
+            .split(' ')
+            .map(String::from)
+            .collect();
+        assert_eq!(pre, service.link_up());
+        assert!(pre.ends_with(&["dev".into(), "ens6".into(), "up".into()]));
+        // The honeypot reports readiness and pings the watchdog.
+        assert_eq!(get("Type"), "notify");
+        assert_eq!(get("WatchdogSec"), WATCHDOG_SECS.to_string());
+        // AF_XDP charges its UMEM to the locked-memory limit.
+        assert_eq!(get("LimitMEMLOCK"), "infinity");
         assert_eq!(get("Restart"), "always");
         assert_eq!(get("MemoryMax"), format!("{}M", service.memory_max_mib));
         assert_eq!(get("User"), USER);

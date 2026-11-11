@@ -25,17 +25,17 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::Result;
-use crate::lean_vectors::Report;
+use crate::report::{Report, logged, scoped};
 use crate::resources;
 
-/// The counter's own check and the constant the bounds use. The
-/// head-assembly harnesses in `verification/http/kani/resources.rs` did
-/// not finish in an hour each, and the body-collection harnesses in
-/// `verification/http/kani/collect.rs` run CBMC out of 14 GiB
-/// (`verification/http/README.md`).
-const KANI_RESOURCES: [&str; 2] = [
+/// The counter's own check, the constant the bounds use, and the first
+/// step of an HTTP/2 request body (`verification/http/kani/collect.rs`).
+const KANI_RESOURCES: [&str; 5] = [
     "counting::proofs::the_counter_sees_every_allocation",
     "stdlib::protocols::http1::resource_proofs::a_backing_is_within_its_constant",
+    "stdlib::web::httpd::http2::respond::collect_proofs::a_body_of_unknown_length_stays_within_its_charge",
+    "stdlib::web::httpd::http2::respond::collect_proofs::a_body_of_known_length_is_reserved_once",
+    "stdlib::web::httpd::http2::respond::collect_proofs::a_promised_length_reserves_at_most_the_window",
 ];
 
 /// The configs that check the joins and the send holds, each with the
@@ -50,6 +50,9 @@ const TLC_RESOURCES: [(&str, &[&str]); 2] = [
             "Assembly_block_budgetmoves_base.cfg",
             "Assembly_body_base.cfg",
             "Assembly_body_length_base.cfg",
+            "Assembly_body_length_whole.cfg",
+            "Assembly_block_without_placefirst.cfg",
+            "Assembly_body_without_placefirst.cfg",
             "Assembly_block_moving.cfg",
             "Assembly_body_moving.cfg",
             "Assembly_head_without_double.cfg",
@@ -155,41 +158,10 @@ impl Paths {
     }
 }
 
-/// Runs `command`, writes what it printed to `log`, and gives that text and
-/// whether it exited successfully.
-fn logged(command: &mut Command, log: &Path) -> Result<(String, bool)> {
-    if let Some(dir) = log.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    let file = std::fs::File::create(log)?;
-    let status = command
-        .stdout(file.try_clone()?)
-        .stderr(file)
-        .status()
-        .map_err(|e| format!("{:?}: {e}", command.get_program()))?;
-    Ok((std::fs::read_to_string(log)?, status.success()))
-}
-
-/// `program` in a user scope with a memory cap.
-fn scoped(memory: &str, program: impl AsRef<std::ffi::OsStr>) -> Command {
-    let mut command = Command::new("systemd-run");
-    command.args([
-        "--user",
-        "--scope",
-        "-q",
-        "--slice=fictionet-work.slice",
-        "-p",
-    ]);
-    command.arg(format!("MemoryMax={memory}"));
-    command.args(["-p", "MemorySwapMax=0", "--setenv=PATH"]);
-    command.arg(program);
-    command
-}
-
 fn lake() -> Command {
     scoped(
-        "6G",
         std::env::var_os("LAKE").unwrap_or_else(|| "lake".into()),
+        "6G",
     )
 }
 
@@ -294,7 +266,7 @@ fn diff(paths: &Paths, seeds: &[u64]) -> Result<Report> {
         let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
         let log = format!("diff-{seed}.out");
         let (text, passed) = logged(
-            scoped("8G", cargo)
+            scoped(cargo, "8G")
                 .args(["test", "-p", "fictionet", "--test", "http1_vectors"])
                 .args(["--", "--nocapture", "--test-threads=1"])
                 .env("HTTP1_VECTORS", paths.vectors(seed))

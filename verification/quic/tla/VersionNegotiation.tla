@@ -9,12 +9,16 @@
      (connection/negotiation.rs), which offers the preferred versions its
      first flight converts to.
    - ServerRecvInitial: Endpoint::handle_buffer (Version Negotiation for an
-     unsupported version), Endpoint::accept and Connection::choose_version with
-     version::select_compatible.
+     unsupported version), Endpoint::accept, and crypto::ServerParameters::
+     answer with version::select_compatible, which the server's TLS session
+     runs as it reads the ClientHello, so the offer it chooses from is the
+     one TLS authenticates. Before that, the server may acknowledge the
+     client's Initial packets in the original version (RFC 9368 section
+     2.3, RFC 9369 section 4.1).
    - ClientRecvVN: Negotiation::react and Connection::restart_in_version.
    - ClientRecvInitial: Negotiation::admit (Current or Try) and
-     Connection::adopt_tried_version; CRYPTO data in the current version
-     settles it (read_crypto).
+     Connection::adopt_tried_version; only CRYPTO data in the current
+     version settles it (read_crypto), not an acknowledgment.
    - ClientRecvHandshake: Negotiation::admit (Handshake only in the current
      version), the transport parameter decoder's Chosen Version comparison
      and Negotiation::check_server with version::negotiation_was_genuine.
@@ -30,6 +34,10 @@
    so a Handshake completes only when both sides saw the same client offer
    (TLS Finished). Honest messages stay in the network forever, so they
    can be delayed, reordered and replayed; never delivering one is a drop.
+
+   No choice of version waits on budget: a connection's Initial keys are
+   paid for when it opens (VersionResources.tla), so NoDowngrade has no
+   exception for a refused charge.
 
    Abstractions: cryptography is assumed; packet loss and retransmission
    are left to the network set; the ClientHello always fits the first
@@ -48,8 +56,10 @@ CONSTANTS
     ServerFromOffer,    \* select_compatible picks only what the client listed
     Transcript,         \* TLS authenticates the client's offer
     DropOther,          \* the server drops original keys on a Handshake
-    JudgeAttempt        \* the downgrade check judges the attempted version,
+    JudgeAttempt,       \* the downgrade check judges the attempted version,
                         \* not the negotiated one (the fix of c589fee32)
+    SettleOnCrypto      \* only CRYPTO data in the current version settles a
+                        \* client, not any Initial
 
 Versions == {V1, V2, D}
 None == "none"
@@ -139,8 +149,12 @@ ServerRecvInitial(m) ==
                            other |-> IF n = m.ver THEN {} ELSE {m.ver},
                            offer |-> m.offer, chosen |-> m.chosen,
                            handshake |-> FALSE]]
+                    \* An acknowledgment in the original version, sent
+                    \* before the whole ClientHello was read, then the
+                    \* answer in the chosen version.
                     /\ net' = net \cup
-                          {[t |-> "SInit", k |-> m.k, ver |-> n],
+                          {[t |-> "SInit", k |-> m.k, ver |-> m.ver, crypto |-> FALSE],
+                           [t |-> "SInit", k |-> m.k, ver |-> n, crypto |-> TRUE],
                            [t |-> "SHS", k |-> m.k, ver |-> n,
                             chosen |-> n, avail |-> Range(spref),
                             seen |-> [chosen |-> m.chosen, offer |-> m.offer]]}
@@ -171,10 +185,10 @@ ClientRecvVN(list) ==
     /\ UNCHANGED <<cpref, spref, orig0, server, net, otherAfterHandshake>>
 
 (* Negotiation::admit for a server Initial, then adopt_tried_version *)
-ClientRecvInitial(v, k) ==
+ClientRecvInitial(v, k, crypto) ==
     /\ client.state = "wait" /\ k = client.attempt
     /\ IF v = client.ver
-       THEN client' = [client EXCEPT !.settled = TRUE,
+       THEN client' = [client EXCEPT !.settled = @ \/ crypto \/ ~SettleOnCrypto,
                                      !.seen = @ \cup {v}]
        ELSE IF ~client.settled
                /\ (~TryOffered \/ (v \in client.offered /\ Compatible(client.orig, v)))
@@ -220,8 +234,10 @@ Next ==
     \/ \E m \in net: m.t = "VN" /\ m.k = client.attempt /\ ClientRecvVN(m.list)
                      /\ UNCHANGED forged
     \/ \E list \in SUBSET Versions: ClientRecvVN(list) /\ forged' = TRUE
-    \/ \E m \in net: m.t = "SInit" /\ ClientRecvInitial(m.ver, m.k) /\ UNCHANGED forged
-    \/ \E v \in Versions, k \in 0..1: ClientRecvInitial(v, k) /\ forged' = TRUE
+    \/ \E m \in net: m.t = "SInit" /\ ClientRecvInitial(m.ver, m.k, m.crypto)
+                     /\ UNCHANGED forged
+    \/ \E v \in Versions, k \in 0..1, crypto \in BOOLEAN:
+          ClientRecvInitial(v, k, crypto) /\ forged' = TRUE
 
 Spec == Init /\ [][Next]_vars
 
@@ -247,6 +263,12 @@ ServerChoosesOffered ==
 
 \* The client only ever runs a version it offered in this first flight.
 ClientRunsOffered == client.ver \in client.offered \cup {client.orig}
+
+\* Without an attacker, a client settles only on the version its server
+\* chose: an acknowledgment the server sent before choosing does not settle
+\* it.
+SettlesOnChoice ==
+    (client.settled /\ ~forged /\ Peer.state # "idle") => client.ver = Peer.ver
 
 \* No mixing: once settled the client holds and accepts only its version's
 \* Initial keys and packets, and Handshake keys of that version alone.

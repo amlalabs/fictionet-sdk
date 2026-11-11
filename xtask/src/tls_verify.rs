@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::Result;
-use crate::lean_vectors::Report;
+use crate::report::{Report, logged};
 use crate::resources::{self, Replay, Target};
 
 /// The counter, charge admission, handshake descriptors, and rustls's
@@ -174,21 +174,6 @@ impl Paths {
 
 fn lake() -> Command {
     Command::new(std::env::var_os("LAKE").unwrap_or_else(|| "lake".into()))
-}
-
-/// Runs `command`, writes what it printed to `log`, and gives that text and
-/// whether it exited successfully.
-fn logged(command: &mut Command, log: &Path) -> Result<(String, bool)> {
-    if let Some(dir) = log.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    let output = command
-        .output()
-        .map_err(|e| format!("{:?}: {e}", command.get_program()))?;
-    let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
-    text.push_str(&String::from_utf8_lossy(&output.stderr));
-    std::fs::write(log, &text)?;
-    Ok((text, output.status.success()))
 }
 
 /// Lean's standard axioms: what a finished proof may rest on.

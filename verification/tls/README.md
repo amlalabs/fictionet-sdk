@@ -266,8 +266,9 @@ doublings from two records to `N`.
 
 The area's replays are run costed (`verification/resources/cost.rs`),
 each session's steps within their charge and a linear bound, both stated
-before the step runs. Chunks and the budget are made before the steps
-that take them, as the transport and the caller make them.
+before the step runs. A step counts only what the session's steps
+allocated (`verification/resources/alloc.rs`), so freeing input made
+before it lowers nothing.
 
 `rustls/src/budget/costs.rs` (`cargo test -p fictionet-rustls --lib budget::costs`):
 
@@ -279,23 +280,23 @@ that take them, as the transport and the caller make them.
 | The session store made, then 200 seeded puts, gets and takes, some too large to keep | the store's own struct (256 bytes) and its slots | 0 × input + a slot's encoding (1,024) | 4,416 of 4,544; 1,005 of 1,024 |
 
 `tests/it/tls_costs.rs` (`cargo test -p fictionet --test it tls::costs`),
-the layer with rustls under it. The charge is the room the budget had
-when the session started and `HEADERS`, what the budget does not count:
-at most five chunk backings (`Chunk::HEADER`) and rustls's spans of the
-message it joins (`rustls::budget::JOINING_SPANS`). Every size comes
-from the code: a record is `TlsLayer::RECORD`, the most joined
-`TlsLayer::JOINED`, and the parse's fixed part `parse_room(0)`.
+the layer with rustls under it. Each step makes the chunk it delivers.
+The charge is the room the budget had when the session started,
+`HEADERS`, what the budget does not count (at most five chunk backings,
+`Chunk::HEADER`, and rustls's spans of the message it joins,
+`rustls::budget::JOINING_SPANS`), and the chunk being delivered, which
+nothing pays for until the layer takes it. A record is its 5-byte header
+and the largest TLS 1.2 body, 2^14 + 2048 bytes; the most joined is
+`TlsLayer::JOINED`; the parse's fixed part is 16 lists of four 40-byte
+elements and 2 KiB of extensions.
 
-| Session | Linear bound | Closest, November 11, 2026 |
-| --- | --- | --- |
-| Application data of seeded sizes in chunks cut at seeded places, TLS 1.3 (638 steps) and TLS 1.2 (576), a step a chunk | 0 × input + a record (`TlsLayer::RECORD`) + `HEADERS`: at most one record gathered a chunk | 16,502 and 16,509 of 262,557 bytes; 16,502 and 16,509 of 19,077 |
-| The security review's 60,000-byte message a byte a record, a step a record (10,921 steps) | 0 × input + twice `TlsLayer::JOINED` + a record: a step may move what is held | 65,631 of 1,048,989; 65,631 of 150,147 |
-| The same, one step for all | 4 × input + 2 records + `HEADERS` | 165,331 of 299,618 bytes asked for |
-| A 60 KiB hello of one-byte protocol names on a 256 KiB budget, which waits, and on a 4 MiB one, which is taken | 66.5 × input (the read buffer 4, parsing 50, the `Hello`'s copies 12.5) + fixed | 66,391 of 262,784 and 1,567,756 of 4,194,944 live; 115,563 and 2,529,220 of 4,041,999 asked |
-
-A step frees the chunks it is handed, which were made before it, and that
-lowers the live bytes it is counted with. The joined message is therefore
-also run a step a record, where each step frees one chunk of six bytes.
+| Session | Linear bound |
+| --- | --- |
+| Application data of seeded sizes in chunks cut at seeded places, TLS 1.3 and TLS 1.2, a step a chunk | 2 × input + a record + `HEADERS`: the chunk made, at most one record gathered, and the rest of a chunk after a record gathered copied once as it is paid for (`Chunk::repay`) |
+| The start of a record held, then a chunk of four more records | the same; the second step asks for more than the chunk and a record |
+| A 60,000-byte message a byte a record, a step a record | 1 × input + twice `TlsLayer::JOINED` + a record: a step may move what is held |
+| The same, one step for all | for each six-byte record, its chunk and backing and 4 × its bytes, + 2 records + `HEADERS` |
+| A 60 KiB hello of one-byte protocol names on a 256 KiB budget, which waits, and on a 4 MiB one, which is taken | 67.5 × input (the chunk 1, the read buffer 4, parsing 50, the `Hello`'s copies 12.5) + fixed |
 
 | Control, in a scratch copy | Session | Result |
 | --- | --- | --- |

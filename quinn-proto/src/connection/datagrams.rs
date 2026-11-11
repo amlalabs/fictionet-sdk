@@ -173,7 +173,6 @@ impl Datagrams<'_> {
     }
 }
 
-#[derive(Default)]
 pub(super) struct DatagramState {
     incoming: ReceivedDatagrams,
     pub(super) outgoing: DatagramBuffer,
@@ -197,13 +196,12 @@ impl DatagramSlot {
 }
 
 impl DatagramState {
-    pub(super) fn new(budget: Option<&Budget>) -> Self {
+    pub(super) fn new(budget: &Budget) -> Self {
         Self {
-            incoming: ReceivedDatagrams {
-                charge: budget.map(Charge::nothing),
-                ..ReceivedDatagrams::default()
-            },
-            ..Self::default()
+            incoming: ReceivedDatagrams::new(budget),
+            outgoing: DatagramBuffer::default(),
+            send_blocked: false,
+            chunk: DatagramSlot::default(),
         }
     }
 
@@ -340,24 +338,28 @@ mod proofs;
 /// A reusable byte ring owns the payloads instead of retaining arbitrarily
 /// large packet backings. Lengths live in the ring, so empty datagrams also
 /// consume bounded space and no descriptor queue grows on receipt.
-#[derive(Default)]
 struct ReceivedDatagrams {
     bytes: VecDeque<u8>,
     count: usize,
     payload: usize,
-    charge: Option<Charge>,
+    /// Pays for `bytes`' allocation
+    charge: Charge,
 }
 
 impl ReceivedDatagrams {
-    fn set_budget(&mut self, budget: &Budget) -> bool {
-        if let Some(charge) = &mut self.charge {
-            return charge.transfer(budget);
+    fn new(budget: &Budget) -> Self {
+        Self {
+            bytes: VecDeque::new(),
+            count: 0,
+            payload: 0,
+            charge: Charge::nothing(budget),
         }
-        let Some(charge) = budget.charge(self.bytes.capacity()) else {
-            return false;
-        };
-        self.charge = Some(charge);
-        true
+    }
+
+    /// Move the storage's charge to `budget`; false, changing nothing, when
+    /// it refuses
+    fn set_budget(&mut self, budget: &Budget) -> bool {
+        self.charge.transfer(budget)
     }
 
     fn reserve(&mut self, window: usize) -> bool {
@@ -373,15 +375,11 @@ impl ReceivedDatagrams {
         let Some(transient) = capacity.checked_add(window) else {
             return false;
         };
-        if let Some(charge) = &mut self.charge {
-            if !charge.grow_to(transient) {
-                return false;
-            }
+        if !self.charge.grow_to(transient) {
+            return false;
         }
         self.bytes.reserve_exact(window - self.bytes.len());
-        if let Some(charge) = &mut self.charge {
-            charge.shrink_to(self.bytes.capacity());
-        }
+        self.charge.shrink_to(self.bytes.capacity());
         true
     }
 
@@ -506,8 +504,7 @@ mod tests {
         use crate::cost::{Charged, Costs, Linear};
         let window = 2 * size_of::<Datagram>() + 8;
         let budget = Budget::new(window);
-        let mut incoming = ReceivedDatagrams::default();
-        assert!(incoming.set_budget(&budget));
+        let mut incoming = ReceivedDatagrams::new(&budget);
         let mut costs = Costs::new("QUIC receive ring");
         for turn in 0..100u8 {
             let data = [turn; 4];
@@ -545,8 +542,7 @@ mod tests {
         use crate::cost::{Charged, Costs, Linear};
         let window = size_of::<Datagram>() + 4;
         let budget = Budget::new(window);
-        let mut incoming = ReceivedDatagrams::default();
-        assert!(incoming.set_budget(&budget));
+        let mut incoming = ReceivedDatagrams::new(&budget);
         let held = budget.charge(window).unwrap();
         let mut costs = Costs::new("QUIC receive refusal");
         let zero = Linear {
@@ -577,8 +573,7 @@ mod tests {
         let first = size_of::<Datagram>() + 4;
         let second = first * 2;
         let budget = Budget::new(first + second);
-        let mut incoming = ReceivedDatagrams::default();
-        assert!(incoming.set_budget(&budget));
+        let mut incoming = ReceivedDatagrams::new(&budget);
         let mut costs = Costs::new("QUIC receive growth");
         for window in [first, second] {
             let before = budget.used();
@@ -608,8 +603,7 @@ mod tests {
     #[test]
     fn receive_ring_rejects_unrepresentable_capacity_without_charging() {
         let budget = Budget::new(usize::MAX);
-        let mut incoming = ReceivedDatagrams::default();
-        assert!(incoming.set_budget(&budget));
+        let mut incoming = ReceivedDatagrams::new(&budget);
         assert!(!incoming.push(b"data", usize::MAX));
         assert_eq!(incoming.bytes.capacity(), 0);
         assert_eq!(budget.used(), 0);
@@ -632,7 +626,7 @@ mod tests {
         let packet = Bytes::from_owner(Packet(freed.clone(), [42; 4096]));
         let data = packet.slice(100..104);
         drop(packet);
-        let mut state = DatagramState::default();
+        let mut state = DatagramState::new(&Budget::unlimited());
         assert!(state.received(Datagram { data }, 6, &Some(64)).unwrap());
         assert!(freed.load(std::sync::atomic::Ordering::SeqCst));
         assert_eq!(state.recv().unwrap(), &[42; 4][..]);
@@ -652,7 +646,7 @@ mod tests {
             let mut source = Chunk::block(&budget, 0, capacity).unwrap();
             source.extend_within(&b"data"[..size]).unwrap();
             let pointer = source.as_ptr();
-            let mut state = DatagramState::default();
+            let mut state = DatagramState::new(&Budget::unlimited());
             let mut wire = Vec::with_capacity(32);
             let accepted = costs.step(size, 0, linear, || {
                 Charged::new(state.chunk.admit(&mut source, &budget), 0)
@@ -698,7 +692,7 @@ mod tests {
         let mut first = Chunk::copy_of(&budget, b"held").unwrap();
         let mut second = Chunk::copy_of(&budget, b"next").unwrap();
         let pointer = second.as_ptr();
-        let mut state = DatagramState::default();
+        let mut state = DatagramState::new(&Budget::unlimited());
         assert!(state.chunk.admit(&mut first, &budget));
         assert!(!state.chunk.admit(&mut second, &budget));
         assert_eq!(second.as_ptr(), pointer);
@@ -730,13 +724,13 @@ mod tests {
                 panic!("datagram frame")
             };
             for window in [None, Some(0), Some(wire.len() - 1)] {
-                let mut state = DatagramState::default();
+                let mut state = DatagramState::new(&Budget::unlimited());
                 assert!(state
                     .received(datagram.clone(), encoded_size, &window)
                     .is_err());
                 assert!(state.incoming.is_empty());
             }
-            let mut state = DatagramState::default();
+            let mut state = DatagramState::new(&Budget::unlimited());
             assert!(!state
                 .received(datagram.clone(), encoded_size, &Some(wire.len()))
                 .unwrap());
@@ -748,7 +742,7 @@ mod tests {
 
     #[test]
     fn make_space_for_accounts_for_new_datagram() {
-        let mut state = DatagramState::default();
+        let mut state = DatagramState::new(&Budget::unlimited());
         state.outgoing.push_back(Datagram {
             data: Bytes::from_static(&[0; 7]),
         });
@@ -764,7 +758,7 @@ mod tests {
 
     #[test]
     fn make_space_for_handles_overflowing_capacity_check() {
-        let mut state = DatagramState::default();
+        let mut state = DatagramState::new(&Budget::unlimited());
         state.outgoing.queue.push_back(Datagram {
             data: Bytes::from_static(&[0]),
         });
@@ -778,7 +772,7 @@ mod tests {
 
     #[test]
     fn make_space_for_accounts_for_empty_datagram_metadata() {
-        let mut state = DatagramState::default();
+        let mut state = DatagramState::new(&Budget::unlimited());
         for _ in 0..2 {
             state.outgoing.push_back(Datagram { data: Bytes::new() });
         }
@@ -794,12 +788,14 @@ mod tests {
 
     #[test]
     fn send_buffer_space_handles_metadata_overflow() {
-        assert!(!DatagramState::default().has_send_buffer_space(usize::MAX, usize::MAX));
+        assert!(
+            !DatagramState::new(&Budget::unlimited()).has_send_buffer_space(usize::MAX, usize::MAX)
+        );
     }
 
     #[test]
     fn drop_oversized_keeps_datagrams_at_limit() {
-        let mut state = DatagramState::default();
+        let mut state = DatagramState::new(&Budget::unlimited());
         state.outgoing.push_back(Datagram {
             data: Bytes::from_static(&[0; 10]),
         });

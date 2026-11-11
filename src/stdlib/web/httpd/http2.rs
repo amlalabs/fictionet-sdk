@@ -254,7 +254,7 @@ enum Phase {
 /// charged at its bound once. Nothing here holds a frame.
 struct InputState {
     reader: wire::FrameReader,
-    headers: wire::HeaderBlocks,
+    headers: wire::HeaderBlocks<ChargedSegments>,
     /// What the HPACK table can hold: the server never raises its table
     /// setting, so the table holds at most this.
     table: Charge,
@@ -264,13 +264,13 @@ impl InputState {
     /// Input on `budget` that holds nothing: what it is before the
     /// connection opens, on a budget with no room.
     fn new(limits: Limits, budget: &Budget) -> Self {
-        let headers = wire::HeaderBlocks::charged_to(
+        let headers = wire::HeaderBlocks::in_storage(
             wire::Limits {
                 header_list: limits.head.head,
                 header_block: limits.head.head,
                 ..wire::Limits::default()
             },
-            budget,
+            ChargedSegments::new(budget, limits.head.head),
         );
         Self {
             reader: wire::FrameReader::client_side(wire::DEFAULT_FRAME_SIZE),
@@ -335,8 +335,6 @@ struct Stream {
 struct Receive {
     /// The client sent the request's end.
     closed: bool,
-    /// The body bytes `content-length` still promises.
-    content_remaining: Option<u64>,
     /// The bytes the client may still send on the stream.
     window: i32,
     /// The stream is in the connection's `credit_due`.
@@ -1052,7 +1050,6 @@ impl Http2 {
             accepted: false,
             receive: Receive {
                 closed: ended,
-                content_remaining: opening.head.content_length(),
                 window: WINDOW,
                 credit_due: false,
             },
@@ -1429,7 +1426,7 @@ impl Http2 {
             }
         }
         match begin {
-            Begin::Data { header, len } => self.data(env, header, len)?,
+            Begin::Data { header, .. } => self.data(env, header)?,
             Begin::Headers {
                 header,
                 priority,
@@ -1551,15 +1548,10 @@ impl Http2 {
         Ok(())
     }
 
-    /// A DATA frame of `len` data bytes begins: it counts against both
+    /// A DATA frame begins: it counts against both
     /// receive windows whole, padding included, and its data goes to its
     /// stream if the stream takes it.
-    fn data(
-        &mut self,
-        env: &mut Env<'_, Report>,
-        header: FrameHeader,
-        len: usize,
-    ) -> Result<(), wire::Error> {
+    fn data(&mut self, env: &mut Env<'_, Report>, header: FrameHeader) -> Result<(), wire::Error> {
         let id = header.stream;
         let size = header.length;
         self.recv_window -= size as i32;
@@ -1592,15 +1584,6 @@ impl Http2 {
             return self.reset(env, id, ErrorCode::FlowControlError);
         }
         let end = header.flags & 1 != 0;
-        if let Some(remaining) = &mut receive.content_remaining {
-            let Some(n) = remaining.checked_sub(len as u64) else {
-                return self.reset(env, id, ErrorCode::ProtocolError);
-            };
-            *remaining = n;
-            if end && n != 0 {
-                return self.reset(env, id, ErrorCode::ProtocolError);
-            }
-        }
         receive.closed = end;
         self.reading = Reading::Data { id, end };
         Ok(())
@@ -1784,9 +1767,6 @@ impl Http2 {
         let Some(head) = request_head(fields, self.limits) else {
             return self.reset(env, id, ErrorCode::ProtocolError);
         };
-        if block.end && head.content_length().is_some_and(|n| n != 0) {
-            return self.reset(env, id, ErrorCode::ProtocolError);
-        }
         self.batch = true;
         let opening = Opening {
             head,
@@ -1811,9 +1791,6 @@ impl Http2 {
             return self.reset(env, id, ErrorCode::StreamClosed);
         }
         if !block.end || !valid_trailers(&fields) {
-            return self.reset(env, id, ErrorCode::ProtocolError);
-        }
-        if stream.receive.content_remaining.is_some_and(|n| n != 0) {
             return self.reset(env, id, ErrorCode::ProtocolError);
         }
         stream.receive.closed = true;

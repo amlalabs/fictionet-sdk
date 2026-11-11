@@ -7,16 +7,15 @@
 //! first flight in version 2. The draft versions are compatible with none.
 //!
 //! Every list here holds known versions inline, so negotiation never
-//! allocates: a peer's list is reduced to the known versions it names.
+//! allocates: a peer's list is reduced to the known versions it names. A
+//! server reads the client's Version Information as its TLS session reads
+//! the ClientHello ([`crate::crypto::ServerParameters::answer`]).
 //!
 //! [RFC 9000]: https://www.rfc-editor.org/rfc/rfc9000.html
 //! [RFC 9368]: https://www.rfc-editor.org/rfc/rfc9368.html
 //! [RFC 9369]: https://www.rfc-editor.org/rfc/rfc9369.html
 
 use std::fmt;
-
-mod first_flight;
-pub(crate) use first_flight::{client_offer, Offer, Received};
 
 /// QUIC version 1 ([RFC 9000](https://www.rfc-editor.org/rfc/rfc9000.html))
 pub const QUIC_V1: u32 = 0x0000_0001;

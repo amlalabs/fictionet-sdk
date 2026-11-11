@@ -1,280 +1,257 @@
 ------------------------- MODULE VersionResources -------------------------
 (***************************************************************************)
 (* The storage of QUIC version negotiation (RFC 9368, RFC 9369), threaded  *)
-(* through Resources.tla: every key derivation, retained key set and copy  *)
-(* of a Retry is reserved from the connection's budget before it grows,   *)
-(* and given back only after it is freed.                                  *)
+(* through Resources.tla. A connection is charged once, when it opens, for *)
+(* every Initial key set it may hold: its own and another version's, one   *)
+(* of them while it is derived. No change of version charges again, so     *)
+(* none waits for budget. A client's copy of a Retry is charged on its     *)
+(* own, and a refusal discards that Retry.                                 *)
 (*                                                                         *)
 (* One client connection and one server connection, each with a store.   *)
 (* Units: K is one set of Initial keys as held, T the HKDF expanders a     *)
-(* derivation holds beside them, P the copy of a Retry. A derivation is    *)
-(* charged C = K + T (Session::initial_keys_charge). Base is what a        *)
-(* connection holds of its own Initial keys, paid when it opened and       *)
-(* outside the budget: K for the client, and K + T for the server, which   *)
-(* derives its own keys during accept as a connection that keeps its       *)
-(* version also does. Others is what the rest of the connection holds of   *)
-(* the same budget; it changes between steps, so a charge can be refused   *)
-(* at any point.                                                           *)
+(* derivation holds beside them, P the copy of a Retry. The room charged  *)
+(* at opening is 2 * (K + T) (initial_keys_room in crypto/rustls.rs, from *)
+(* rustls' Suite::keys_room). Others is what the rest of the connection    *)
+(* holds of the same budget; it changes between steps, so a charge can be *)
+(* refused at any point.                                                   *)
 (*                                                                         *)
 (* The steps and the code they follow (quinn-proto/src):                   *)
-(*   ClientTry        connection/mod.rs prepare_other_initial,             *)
-(*                    connection/negotiation.rs OtherInitial::derive       *)
-(*   ClientAdopt      connection/mod.rs adopt_tried_version,               *)
-(*                    OtherInitial::install                                *)
-(*   ClientDropTried  negotiation.other = None in read_crypto,             *)
-(*                    restart_in_version and the Retry arm                 *)
+(*   ClientOpen       endpoint.rs Endpoint::connect                        *)
+(*   ClientTry        connection/mod.rs prepare_other_initial              *)
+(*   ClientAdopt      connection/mod.rs adopt_tried_version                *)
+(*   ClientDropTried  negotiation's other keys dropped in read_crypto      *)
 (*   ClientSettle     connection/mod.rs read_crypto                        *)
 (*   ClientRestart    connection/mod.rs restart_in_version                 *)
-(*   ClientRetryCopy  the Retry arm of process_decrypted_packet,           *)
+(*   ClientRetry      the Retry arm of process_decrypted_packet,           *)
 (*                    packet/retry.rs PseudoPacket                         *)
-(*   ClientRetryKeys  the same arm, its KeyCharge and new keys             *)
-(*   ServerAccept     connection/mod.rs switch_server_version,             *)
-(*                    OtherInitial::derive                                 *)
+(*   ClientDone       connection/mod.rs drop_initial_keys                  *)
+(*   ServerAccept     endpoint.rs Endpoint::accept, and the server's       *)
+(*                    switch to the negotiated version                     *)
 (*   ServerDrop       the Handshake arm of process_decrypted_packet        *)
-(*   *Release         a charge given back after what it paid for is freed  *)
-(* A server's Retry and Version Negotiation packet are written in its send *)
-(* buffer and allocate nothing (Kani: retry_storage, token_storage and     *)
-(* version_negotiation_storage); they are not steps here.                  *)
+(*   ServerDone       connection/mod.rs drop_initial_keys                  *)
+(* A Retry may follow a restart: each attempt takes one (RFC 9000 section  *)
+(* 17.2.5.2). A server's Retry and Version Negotiation packet are written *)
+(* in its send buffer and allocate nothing (Kani: retry_storage,           *)
+(* token_storage and version_negotiation_storage); they are not steps.     *)
 (*                                                                         *)
 (* Flags, TRUE in the code, each turned off by one control:                *)
-(*   ChargeFirst        reserve before deriving (else derive, then try)    *)
-(*   CoverDerivation    charge K + T (else K, the keys' size alone)        *)
-(*   FreeFirst          free the keys before releasing their charge        *)
-(*   ChargeRederive     charge a restart's and a Retry's new keys          *)
-(*   ChargeRetryCopy    charge the copy of a Retry                         *)
-(*   HonorRefusal       a refused charge stops the step                    *)
+(*   ChargeAtOpen     a connection is charged its keys' room as it opens   *)
+(*   CoverDerivation  the room covers a derivation's expanders             *)
+(*   CoverTwoSets     the room covers two key sets, not one                *)
+(*   DropTriedFirst   a restart or a Retry frees tried keys before         *)
+(*                    deriving new ones                                    *)
+(*   FreeFirst        keys are freed before their charge is released       *)
+(*   ChargeRetryCopy  the copy of a Retry is charged before it is made     *)
+(*   HonorRefusal     a refused charge stops the step                      *)
 (***************************************************************************)
 EXTENDS Naturals, Resources
 
 CONSTANTS K, T, P, Limit,
-          ChargeFirst, CoverDerivation, FreeFirst, ChargeRederive,
-          ChargeRetryCopy, HonorRefusal
+          ChargeAtOpen, CoverDerivation, CoverTwoSets, DropTriedFirst,
+          FreeFirst, ChargeRetryCopy, HonorRefusal
 
-C == IF CoverDerivation THEN K + T ELSE K
+Set == IF CoverDerivation THEN K + T ELSE K
+Room == IF ~ChargeAtOpen THEN 0 ELSE IF CoverTwoSets THEN 2 * Set ELSE Set
 
-(* Resources.tla compares a step's peak with what is reserved at its end,
-   so a charge given back after the storage it paid for is freed starts a
-   step of its own: crel and srel hold what the next step releases, and
-   only that release runs before it. A release inside a step would hide
-   the storage it paid for. *)
 VARIABLES
-    cstore, cothers,   \* client store, and the rest of its budget's use
-    crel,              \* the charge the client gives back next
+    cstore, cothers,   \* client key store, and the rest of its budget's use
+    pstore,            \* the client's Retry copy
+    copen,             \* "idle", "open", "done" or "refused"
     cother,            \* the client holds an offered version's keys
     csettled,          \* the client knows the negotiated version
-    cupgraded,         \* ... and it is the offered one
     creacted,          \* the client started again after Version Negotiation
-    cretry,            \* "none", "copied" (checked, keys next), "done"
-    sstore, sothers, srel,
-    saccepted,         \* the server connection exists
-    sretained,         \* it holds the original version's keys
-    refused            \* whether a charge was refused
+    cretry,            \* the client followed a Retry in this attempt
+    sstore, sothers,
+    sopen,             \* "idle", "open", "done" or "refused"
+    sretained,         \* the server holds the original version's keys
+    refused,           \* a charge was refused
+    retriedAfterRestart
 
-vars == <<cstore, cothers, crel, cother, csettled, cupgraded, creacted, cretry,
-          sstore, sothers, srel, saccepted, sretained, refused>>
-client == <<cstore, crel, cother, csettled, cupgraded, creacted, cretry>>
-server == <<sstore, srel, saccepted, sretained>>
+vars == <<cstore, cothers, pstore, copen, cother, csettled, creacted, cretry,
+          sstore, sothers, sopen, sretained, refused, retriedAfterRestart>>
+client == <<cstore, pstore, copen, cother, csettled, creacted, cretry>>
+server == <<sstore, sopen, sretained>>
 
-\* Budget left for a store, beside the other users and its own charges.
-Room(s, base, others) == Limit - others - (s.reserved - base)
-
-\* Whether a charge of n is granted.
-Fits(s, base, others, n) == ~HonorRefusal \/ n <= Room(s, base, others)
-
-Init ==
-    /\ cstore = Grow(Store(K), K)
-    /\ cothers \in 0..Limit
-    /\ crel = 0
-    /\ cother = FALSE /\ csettled = FALSE /\ cupgraded = FALSE
-    /\ creacted = FALSE /\ cretry = "none"
-    /\ sstore = Store(0)
-    /\ sothers \in 0..Limit
-    /\ srel = 0
-    /\ saccepted = FALSE /\ sretained = FALSE
-    /\ refused = FALSE
+\* Whether a charge of n is granted, beside the other users.
+Fits(s, others, n) == ~HonorRefusal \/ n <= Limit - others - s.reserved
 
 \* A derivation of one key set: its keys and expanders, then the expanders go.
 Derive(s) == Shrink(Grow(s, K + T), T)
 
-\* Freeing a charged key set: the keys, then (next step) the charge; or the
-\* charge first, in the control.
-FreeKeys(s) == IF FreeFirst THEN Shrink(s, K) ELSE Shrink(Release(s, C), K)
-KeysRelease == IF FreeFirst THEN C ELSE 0
+\* Freeing the last key set and giving back the room, in either order.
+Close(s) == IF FreeFirst THEN Release(Shrink(s, K), Room)
+                         ELSE Shrink(Release(s, Room), K)
 
-\* The client is between packets: no release pending, no Retry half done.
-ClientIdle == crel = 0 /\ cretry # "copied"
+Init ==
+    /\ cstore = Store(0) /\ pstore = Store(0)
+    /\ cothers \in 0..Limit
+    /\ copen = "idle"
+    /\ cother = FALSE /\ csettled = FALSE /\ creacted = FALSE /\ cretry = FALSE
+    /\ sstore = Store(0)
+    /\ sothers \in 0..Limit
+    /\ sopen = "idle" /\ sretained = FALSE
+    /\ refused = FALSE /\ retriedAfterRestart = FALSE
 
-ClientRelease ==
-    /\ crel > 0
-    /\ cstore' = Release(Begin(cstore), crel)
-    /\ crel' = 0
-    /\ UNCHANGED <<cother, csettled, cupgraded, creacted, cretry, cothers, refused>>
-    /\ UNCHANGED server /\ UNCHANGED sothers
+Client(step) == step /\ UNCHANGED server /\ UNCHANGED sothers
+Server(step) == step /\ UNCHANGED client /\ UNCHANGED <<cothers, retriedAfterRestart>>
 
-(* A server Initial in an offered version: the client charges and derives
-   that version's keys to try them. A refusal drops the packet. *)
-ClientTry ==
-    /\ ClientIdle /\ ~csettled /\ ~cother
+(* Endpoint::connect: the room first, then the first flight's keys. A
+   refusal opens nothing. *)
+ClientOpen == Client(
+    /\ copen = "idle"
     /\ LET s == Begin(cstore)
-       IN IF Fits(s, K, cothers, C)
-          THEN /\ cstore' = IF ChargeFirst THEN Derive(Reserve(s, C))
-                                             ELSE Reserve(Derive(s), C)
-               /\ cother' = TRUE
+       IN IF Fits(s, cothers, Room)
+          THEN /\ cstore' = Derive(Reserve(s, Room))
+               /\ copen' = "open"
                /\ UNCHANGED refused
-          ELSE /\ cstore' = IF ChargeFirst THEN s ELSE Shrink(Derive(s), K)
+          ELSE /\ cstore' = s
+               /\ copen' = "refused"
                /\ refused' = TRUE
-               /\ UNCHANGED cother
-    /\ UNCHANGED <<crel, csettled, cupgraded, creacted, cretry, cothers>>
-    /\ UNCHANGED server /\ UNCHANGED sothers
+    /\ UNCHANGED <<pstore, cother, csettled, creacted, cretry, cothers,
+                   retriedAfterRestart>>)
 
-(* The tried packet authenticates: the tried keys replace the current ones,
-   which are freed. *)
-ClientAdopt ==
-    /\ ClientIdle /\ cother /\ ~csettled
-    /\ cstore' = FreeKeys(Begin(cstore))
-    /\ crel' = KeysRelease
-    /\ cother' = FALSE /\ csettled' = TRUE /\ cupgraded' = TRUE
-    /\ UNCHANGED <<creacted, cretry, cothers, refused>>
-    /\ UNCHANGED server /\ UNCHANGED sothers
+ClientUnsettled == copen = "open" /\ ~csettled
 
-(* The tried keys go: CRYPTO data in the original version, or a restart or
-   a Retry about to derive new keys. *)
-ClientDropTried ==
-    /\ crel = 0 /\ cother /\ ~csettled
-    /\ cstore' = FreeKeys(Begin(cstore))
-    /\ crel' = KeysRelease
-    /\ cother' = FALSE
-    /\ UNCHANGED <<csettled, cupgraded, creacted, cretry, cothers, refused>>
-    /\ UNCHANGED server /\ UNCHANGED sothers
+(* A server Initial in an offered version: the client derives that
+   version's keys to try them. *)
+ClientTry == Client(
+    /\ ClientUnsettled /\ ~cother
+    /\ cstore' = Derive(Begin(cstore))
+    /\ cother' = TRUE
+    /\ UNCHANGED <<pstore, copen, csettled, creacted, cretry, cothers, refused,
+                   retriedAfterRestart>>)
 
-ClientSettle ==
-    /\ ClientIdle /\ ~csettled /\ ~cother
+(* The tried packet authenticates: the tried keys replace the current ones. *)
+ClientAdopt == Client(
+    /\ ClientUnsettled /\ cother
+    /\ cstore' = Shrink(Begin(cstore), K)
+    /\ cother' = FALSE /\ csettled' = TRUE
+    /\ UNCHANGED <<pstore, copen, creacted, cretry, cothers, refused,
+                   retriedAfterRestart>>)
+
+(* CRYPTO data in the current version: the tried keys go. *)
+ClientDropTried == Client(
+    /\ ClientUnsettled /\ cother
+    /\ cstore' = Shrink(Begin(cstore), K)
+    /\ cother' = FALSE /\ csettled' = TRUE
+    /\ UNCHANGED <<pstore, copen, creacted, cretry, cothers, refused,
+                   retriedAfterRestart>>)
+
+ClientSettle == Client(
+    /\ ClientUnsettled /\ ~cother
     /\ cstore' = Begin(cstore)
     /\ csettled' = TRUE
-    /\ UNCHANGED <<crel, cother, cupgraded, creacted, cretry, cothers, refused>>
-    /\ UNCHANGED server /\ UNCHANGED sothers
+    /\ UNCHANGED <<pstore, copen, cother, creacted, cretry, cothers, refused,
+                   retriedAfterRestart>>)
 
-(* New Initial keys beside the old ones, which are then freed: a restart or
-   a Retry. The charge is given back in the next step. *)
-Renew(s) == IF ChargeRederive THEN Shrink(Derive(Reserve(s, C)), K)
-                              ELSE Shrink(Derive(s), K)
-RenewRelease == IF ChargeRederive THEN C ELSE 0
+(* New Initial keys beside the current ones, which are then freed: tried
+   keys go first, or, in the control, after. *)
+Renew(s) ==
+    LET first == IF cother /\ DropTriedFirst THEN Shrink(s, K) ELSE s
+        derived == Derive(first)
+        after == IF cother /\ ~DropTriedFirst THEN Shrink(derived, K) ELSE derived
+    IN Shrink(after, K)
 
-(* Version Negotiation, once: a refused charge ignores the packet. *)
-ClientRestart ==
-    /\ ClientIdle /\ ~csettled /\ ~creacted /\ ~cother
-    /\ LET s == Begin(cstore)
-       IN IF ~ChargeRederive \/ Fits(s, K, cothers, C)
-          THEN /\ cstore' = Renew(s)
-               /\ crel' = RenewRelease
-               /\ creacted' = TRUE
-               /\ UNCHANGED refused
-          ELSE /\ cstore' = s
-               /\ refused' = TRUE
-               /\ UNCHANGED <<crel, creacted>>
-    /\ UNCHANGED <<cother, csettled, cupgraded, cretry, cothers>>
-    /\ UNCHANGED server /\ UNCHANGED sothers
+(* Version Negotiation, once: a new attempt, which may take a Retry. *)
+ClientRestart == Client(
+    /\ ClientUnsettled /\ ~creacted
+    /\ cstore' = Renew(Begin(cstore))
+    /\ cother' = FALSE /\ creacted' = TRUE /\ cretry' = FALSE
+    /\ UNCHANGED <<pstore, copen, csettled, cothers, refused,
+                   retriedAfterRestart>>)
 
-(* A Retry, once: its copy is charged, checked and freed. A refusal
-   discards the Retry. *)
-ClientRetryCopy ==
-    /\ ClientIdle /\ ~csettled /\ cretry = "none"
-    /\ LET s == Begin(cstore)
+(* A Retry, once per attempt: its copy is charged, checked and freed, then
+   the keys for the new connection ID replace the current ones. A refused
+   copy discards the Retry. *)
+ClientRetry == Client(
+    /\ ClientUnsettled /\ ~cretry
+    /\ LET p == Begin(pstore)
        IN IF ~ChargeRetryCopy
-          THEN /\ cstore' = Shrink(Grow(s, P), P)
-               /\ crel' = 0 /\ cretry' = "copied"
+          THEN /\ pstore' = Shrink(Grow(p, P), P)
+               /\ cstore' = Renew(Begin(cstore))
+               /\ cother' = FALSE /\ cretry' = TRUE
+               /\ retriedAfterRestart' = (retriedAfterRestart \/ creacted)
                /\ UNCHANGED refused
-          ELSE IF Fits(s, K, cothers, P)
-          THEN /\ cstore' = Shrink(Grow(Reserve(s, P), P), P)
-               /\ crel' = P /\ cretry' = "copied"
+          ELSE IF Fits(Begin(cstore), cothers, P)
+          THEN /\ pstore' = Release(Shrink(Grow(Reserve(p, P), P), P), P)
+               /\ cstore' = Renew(Begin(cstore))
+               /\ cother' = FALSE /\ cretry' = TRUE
+               /\ retriedAfterRestart' = (retriedAfterRestart \/ creacted)
                /\ UNCHANGED refused
-          ELSE /\ cstore' = s
+          ELSE /\ pstore' = p /\ cstore' = Begin(cstore)
                /\ refused' = TRUE
-               /\ UNCHANGED <<crel, cretry>>
-    /\ UNCHANGED <<cother, csettled, cupgraded, creacted, cothers>>
-    /\ UNCHANGED server /\ UNCHANGED sothers
+               /\ UNCHANGED <<cother, cretry, retriedAfterRestart>>
+    /\ UNCHANGED <<copen, csettled, creacted, cothers>>)
 
-(* The checked Retry's new keys; a refusal discards the Retry. *)
-ClientRetryKeys ==
-    /\ crel = 0 /\ cretry = "copied" /\ ~cother
-    /\ LET s == Begin(cstore)
-       IN IF ~ChargeRederive \/ Fits(s, K, cothers, C)
-          THEN /\ cstore' = Renew(s)
-               /\ crel' = RenewRelease
-               /\ cretry' = "done"
-               /\ UNCHANGED refused
-          ELSE /\ cstore' = s
-               /\ refused' = TRUE
-               /\ cretry' = "none"
-               /\ UNCHANGED crel
-    /\ UNCHANGED <<cother, csettled, cupgraded, creacted, cothers>>
-    /\ UNCHANGED server /\ UNCHANGED sothers
+(* The client sends its first Handshake packet: the Initial keys and their
+   room go. *)
+ClientDone == Client(
+    /\ copen = "open" /\ csettled /\ ~cother
+    /\ cstore' = Close(Begin(cstore))
+    /\ copen' = "done"
+    /\ UNCHANGED <<pstore, cother, csettled, creacted, cretry, cothers, refused,
+                   retriedAfterRestart>>)
 
-ServerRelease ==
-    /\ srel > 0
-    /\ sstore' = Release(Begin(sstore), srel)
-    /\ srel' = 0
-    /\ UNCHANGED <<saccepted, sretained, sothers, refused>>
-    /\ UNCHANGED client /\ UNCHANGED cothers
-
-(* The server accepts a first flight, upgrading when the client offered a
-   compatible version and the budget pays for the retained keys. Its own
-   keys' derivation, K + T, is the one a connection that keeps its version
-   makes: the server's base, outside the budget. *)
-ServerAccept ==
-    /\ ~saccepted
-    /\ \E offered \in BOOLEAN:
-        LET s == Begin([sstore EXCEPT !.reserved = K + T])
-        IN IF offered /\ Fits(s, K + T, sothers, C)
-           THEN /\ sstore' = Derive(IF ChargeFirst THEN Derive(Reserve(s, C))
-                                                  ELSE Reserve(Derive(s), C))
-                /\ sretained' = TRUE
-                /\ UNCHANGED refused
-           ELSE /\ sstore' = Derive(IF offered /\ ~ChargeFirst
-                                    THEN Shrink(Derive(s), K)
-                                    ELSE s)
-                /\ refused' = (refused \/ offered)
+(* Endpoint::accept: the room first, then the connection's keys, and the
+   negotiated version's beside them when it upgrades. *)
+ServerAccept == Server(
+    /\ sopen = "idle"
+    /\ \E upgrade \in BOOLEAN:
+        LET s == Begin(sstore)
+        IN IF Fits(s, sothers, Room)
+           THEN LET opened == Derive(Reserve(s, Room))
+                IN /\ sstore' = IF upgrade THEN Derive(opened) ELSE opened
+                   /\ sretained' = upgrade
+                   /\ sopen' = "open"
+                   /\ UNCHANGED refused
+           ELSE /\ sstore' = s
+                /\ sopen' = "refused"
+                /\ refused' = TRUE
                 /\ UNCHANGED sretained
-    /\ UNCHANGED srel
-    /\ saccepted' = TRUE
-    /\ UNCHANGED sothers /\ UNCHANGED client /\ UNCHANGED cothers
+    /\ UNCHANGED sothers)
 
 (* A Handshake packet in the negotiated version: the retained keys go. *)
-ServerDrop ==
-    /\ srel = 0 /\ sretained
-    /\ sstore' = FreeKeys(Begin(sstore))
-    /\ srel' = KeysRelease
+ServerDrop == Server(
+    /\ sopen = "open" /\ sretained
+    /\ sstore' = Shrink(Begin(sstore), K)
     /\ sretained' = FALSE
-    /\ UNCHANGED <<saccepted, sothers, refused>>
-    /\ UNCHANGED client /\ UNCHANGED cothers
+    /\ UNCHANGED <<sopen, sothers, refused>>)
+
+ServerDone == Server(
+    /\ sopen = "open" /\ ~sretained
+    /\ sstore' = Close(Begin(sstore))
+    /\ sopen' = "done"
+    /\ UNCHANGED <<sretained, sothers, refused>>)
 
 (* The rest of each connection takes or frees budget between steps. *)
 ClientOthers ==
-    /\ cothers' \in 0..(Limit - (cstore.reserved - K))
-    /\ UNCHANGED <<client, server, sothers, refused>>
+    /\ cothers' \in 0..(Limit - cstore.reserved - pstore.reserved)
+    /\ UNCHANGED <<client, server, sothers, refused, retriedAfterRestart>>
 ServerOthers ==
-    /\ saccepted
-    /\ sothers' \in 0..(Limit - (sstore.reserved - (K + T)))
-    /\ UNCHANGED <<client, server, cothers, refused>>
+    /\ sothers' \in 0..(Limit - sstore.reserved)
+    /\ UNCHANGED <<client, server, cothers, refused, retriedAfterRestart>>
 
-Next == ClientRelease \/ ClientTry \/ ClientAdopt \/ ClientDropTried
-        \/ ClientSettle \/ ClientRestart \/ ClientRetryCopy \/ ClientRetryKeys
-        \/ ServerRelease \/ ServerAccept \/ ServerDrop
+Next == ClientOpen \/ ClientTry \/ ClientAdopt \/ ClientDropTried
+        \/ ClientSettle \/ ClientRestart \/ ClientRetry \/ ClientDone
+        \/ ServerAccept \/ ServerDrop \/ ServerDone
         \/ ClientOthers \/ ServerOthers
 
 Spec == Init /\ [][Next]_vars
 
-ClientPaid == Paid(cstore)
-ServerPaid == Paid(sstore)
+\* No moment of a step holds more than is reserved, on either side.
+AllPaid == Paid(cstore) /\ Paid(pstore) /\ Paid(sstore)
 \* The charges, beside the budget's other users, stay within its limit.
-ClientWithinLimit == WithinLimit(cstore, K + Limit - cothers)
-ServerWithinLimit == ~saccepted \/ WithinLimit(sstore, K + T + Limit - sothers)
+WithinLimits == /\ WithinLimit(cstore, Limit - cothers - pstore.reserved)
+                /\ WithinLimit(sstore, Limit - sothers)
 \* Each store holds the key sets the state says.
-ClientTracks == Tracks(cstore, K + (IF cother THEN K ELSE 0))
-ServerTracks == Tracks(sstore, IF saccepted THEN K + (IF sretained THEN K ELSE 0) ELSE 0)
+ClientTracks == Tracks(cstore, (IF copen = "open" THEN K ELSE 0)
+                               + (IF cother THEN K ELSE 0))
+                /\ Tracks(pstore, 0)
+ServerTracks == Tracks(sstore, (IF sopen = "open" THEN K ELSE 0)
+                               + (IF sretained THEN K ELSE 0))
 
 \* Reachability: each must be violated, so the model is not vacuous.
 NeverRefused == ~refused
-NeverUpgradedWithRetry == ~(cupgraded /\ cretry = "done" /\ sretained)
-NeverRestartedAfterRefusal == ~(creacted /\ refused)
+NeverUpgraded == ~sretained
+NeverRetriedAfterRestart == ~retriedAfterRestart
 =============================================================================

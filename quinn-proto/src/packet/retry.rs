@@ -10,27 +10,26 @@ use fictionet_buf::{Budget, Charge};
 
 use crate::shared::ConnectionId;
 
-/// Appends to `buf` the integrity tag of the Retry packet `buf[start..]`,
-/// which `tag` computes from the Pseudo-Packet for `orig_dst_cid`
+/// Appends to `buf` a Retry packet that `write` writes, then its integrity
+/// tag, which `tag` computes from the Pseudo-Packet for `orig_dst_cid`
 ///
-/// The prefix is written after the packet and rotated in front of it, then
-/// back, so `buf` holds `1 + orig_dst_cid.len()` bytes past the packet, at
-/// most 21, before the 16 bytes of the tag. Given that room, nothing is
-/// allocated.
-pub(crate) fn tag_in_place(
+/// The Pseudo-Packet's prefix is written first and the packet after it, so
+/// the tag covers them contiguously; the prefix is then cut out, moving the
+/// packet once. `buf` holds `1 + orig_dst_cid.len()` bytes before the
+/// packet, at most 21, then the packet and the 16 bytes of the tag. Given
+/// that room, nothing is allocated.
+pub(crate) fn write_tagged(
     buf: &mut Vec<u8>,
-    start: usize,
     orig_dst_cid: &ConnectionId,
+    write: impl FnOnce(&mut Vec<u8>),
     tag: impl FnOnce(&[u8]) -> [u8; 16],
 ) {
-    let end = buf.len();
-    let prefix = 1 + orig_dst_cid.len();
+    let start = buf.len();
     buf.push(orig_dst_cid.len() as u8);
     buf.extend_from_slice(orig_dst_cid);
-    buf[start..].rotate_right(prefix);
+    write(buf);
     let tag = tag(&buf[start..]);
-    buf[start..].rotate_left(prefix);
-    buf.truncate(end);
+    buf.drain(start..start + 1 + orig_dst_cid.len());
     buf.extend_from_slice(&tag);
 }
 
@@ -39,7 +38,7 @@ pub(crate) fn tag_in_place(
 pub(crate) struct PseudoPacket {
     bytes: Vec<u8>,
     /// Released after `bytes` is freed: fields drop in order
-    _charge: Option<Charge>,
+    _charge: Charge,
 }
 
 impl PseudoPacket {
@@ -53,16 +52,13 @@ impl PseudoPacket {
     /// `orig_dst_cid`, charging `budget` for its storage first. `None`, with
     /// nothing allocated, when the budget refuses.
     pub(crate) fn new(
-        budget: Option<&Budget>,
+        budget: &Budget,
         orig_dst_cid: &ConnectionId,
         header: &[u8],
         payload: &[u8],
     ) -> Option<Self> {
         let len = Self::len(orig_dst_cid, header, payload);
-        let charge = match budget {
-            Some(budget) => Some(budget.charge(len)?),
-            None => None,
-        };
+        let charge = budget.charge(len)?;
         let mut bytes = Vec::with_capacity(len);
         bytes.push(orig_dst_cid.len() as u8);
         bytes.extend_from_slice(orig_dst_cid);
@@ -91,12 +87,16 @@ mod tests {
             let odcid = ConnectionId::new(cid);
             let mut buf = vec![0xee; 3];
             let packet = [0xf0, 1, 2, 3, 4, 5];
-            buf.extend_from_slice(&packet);
             let mut seen = Vec::new();
-            tag_in_place(&mut buf, 3, &odcid, |pseudo| {
-                seen = pseudo.to_vec();
-                [0xaa; 16]
-            });
+            write_tagged(
+                &mut buf,
+                &odcid,
+                |buf| buf.extend_from_slice(&packet),
+                |pseudo| {
+                    seen = pseudo.to_vec();
+                    [0xaa; 16]
+                },
+            );
             let mut expected = vec![cid.len() as u8];
             expected.extend_from_slice(cid);
             expected.extend_from_slice(&packet);
@@ -112,11 +112,9 @@ mod tests {
         let odcid = ConnectionId::new(&[3; 8]);
         let (header, payload) = ([0xf0, 1, 2], [4; 20]);
         let len = PseudoPacket::len(&odcid, &header, &payload);
-        assert!(
-            PseudoPacket::new(Some(&Budget::new(len - 1)), &odcid, &header, &payload).is_none()
-        );
+        assert!(PseudoPacket::new(&Budget::new(len - 1), &odcid, &header, &payload).is_none());
         let budget = Budget::new(len);
-        let mut pseudo = PseudoPacket::new(Some(&budget), &odcid, &header, &payload).unwrap();
+        let mut pseudo = PseudoPacket::new(&budget, &odcid, &header, &payload).unwrap();
         assert_eq!(budget.used(), len);
         assert_eq!(pseudo.bytes_mut()[0], 8);
         assert_eq!(&pseudo.bytes_mut()[9..12], &header);

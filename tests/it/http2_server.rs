@@ -1539,6 +1539,118 @@ fn early_response_ends_with_a_successful_reset() {
     assert!(!harness.ended());
 }
 
+/// A request's opening HEADERS on `stream` with `content-length: length`.
+fn promising(stream: u32, length: usize, end: bool) -> Vec<u8> {
+    let Frame::Headers(mut opening) = Frame::parse(&headers(stream, "/", end)).unwrap() else {
+        unreachable!()
+    };
+    hpack::Field::new("content-length", length.to_string())
+        .write(&mut opening.fragment)
+        .unwrap();
+    opening.to_bytes().unwrap()
+}
+
+/// A body that disagrees with its `content-length` is malformed (RFC 9113
+/// section 8.1.1): its stream alone is reset with `PROTOCOL_ERROR`,
+/// unanswered, whether the body passes the length, falls short of it, or
+/// never comes.
+#[test]
+fn a_body_that_disagrees_with_its_length_resets_its_stream() {
+    let cases: [(&str, usize, &[usize]); 4] = [
+        ("past it in one frame", 4, &[5]),
+        ("past it in the second frame", 4, &[3, 2]),
+        ("short of it", 4, &[3]),
+        ("never sent", 4, &[]),
+    ];
+    for (case, length, sizes) in cases {
+        let mut harness = server(Responder::new(fictionet_test_support::handler(|_, _| {
+            http::Response::new(Bytes::new())
+        })));
+        let mut input = preface();
+        input.extend(promising(1, length, sizes.is_empty()));
+        for (n, &size) in sizes.iter().enumerate() {
+            input.extend(data(1, size, n + 1 == sizes.len()));
+        }
+        let output = frames(&push(&mut harness, &input));
+        assert!(
+            output
+                .iter()
+                .any(|f| matches!(f, Frame::Reset(r) if r.stream == 1 && r.code == 1)),
+            "{case}: {output:?}"
+        );
+        assert_eq!(statuses(&output), [], "{case}: answered");
+        assert!(!harness.ended(), "{case}");
+        let output = frames(&push(&mut harness, &headers(3, "/", true)));
+        assert_eq!(statuses(&output), [(3, b"200".to_vec())], "{case}");
+    }
+}
+
+/// A body is held to what has come of it, not to what its
+/// `content-length` promises: a byte on each of four streams that promise
+/// 60 MB each holds at most a window each. Before, each byte reserved its
+/// whole length, and four of them held 240 MB of the budget.
+#[test]
+fn a_promised_length_holds_no_more_than_a_window() {
+    const STREAMS: u32 = 4;
+    let budget = Budget::new(1 << 30);
+    let mut harness = budgeted(
+        Responder::new(fictionet_test_support::handler(|_, _| {
+            http::Response::new(Bytes::new())
+        })),
+        budget.clone(),
+    );
+    push(&mut harness, &preface());
+    let idle = budget.used();
+    let mut input = Vec::new();
+    for stream in (1..2 * STREAMS).step_by(2) {
+        input.extend(promising(stream, 60_000_000, false));
+        input.extend(data(stream, 1, false));
+    }
+    push(&mut harness, &input);
+    let held = budget.used() - idle;
+    let window = httpd::Http2::WINDOW as usize;
+    assert!(
+        held <= STREAMS as usize * 2 * window,
+        "{STREAMS} bytes held {held} bytes"
+    );
+}
+
+/// A body over its limit is dropped before its answer is made, so the
+/// answer has the room the body held: with the rest of the budget taken
+/// elsewhere while the body comes, the 413 still carries its text. Before,
+/// the body stayed charged while the answer was made, which then had no
+/// room for its text and went out as a bare 503.
+#[test]
+fn a_body_over_its_limit_gives_its_room_to_the_413() {
+    const LIMIT: usize = 6000;
+    let limits = httpd::Limits {
+        body: LIMIT,
+        ..Default::default()
+    };
+    let router = Arc::new(fictionet_test_support::handler(|_, _| {
+        http::Response::new(Bytes::new())
+    }));
+    let budget = Budget::new(1 << 20);
+    let mut harness = budgeted(with(router, limits), budget.clone());
+    let mut input = preface();
+    input.extend(headers(1, "/", false));
+    input.extend(data(1, LIMIT - 1000, false));
+    push(&mut harness, &input);
+    let elsewhere = budget.charge(budget.limit() - budget.used()).unwrap();
+    let output = frames(&push(&mut harness, &data(1, 2000, true)));
+    assert_eq!(statuses(&output), [(1, b"413".to_vec())]);
+    let text: Vec<u8> = output
+        .iter()
+        .filter_map(|f| match f {
+            Frame::Data(d) if d.stream == 1 => Some(d.data.clone()),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    assert_eq!(text, b"The request body is too large.\n");
+    drop(elsewhere);
+}
+
 #[test]
 fn connection_receive_window_rejects_a_data_burst() {
     let mut harness = server(Responder::new(fictionet_test_support::handler(|_, _| {

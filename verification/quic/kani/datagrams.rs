@@ -43,8 +43,7 @@ counted_proof! {
     fn received_datagrams_allocate_only_the_reserved_ring() {
         let payload: [u8; 4] = kani::any();
         let budget = Budget::new(64);
-        let mut incoming = ReceivedDatagrams::default();
-        assert!(incoming.set_budget(&budget));
+        let mut incoming = ReceivedDatagrams::new(&budget);
         let ((), cost) = measure(|| {
             assert!(incoming.push(&payload, 64));
             assert_eq!(incoming.front_len(), Some(4));
@@ -64,8 +63,7 @@ counted_proof! {
     #[kani::unwind(2)]
     fn receive_ring_reservation_covers_its_allocation() {
         let budget = Budget::new(64);
-        let mut incoming = ReceivedDatagrams::default();
-        assert!(incoming.set_budget(&budget));
+        let mut incoming = ReceivedDatagrams::new(&budget);
         let (accepted, cost) = measure(|| incoming.reserve(64));
         assert!(accepted);
         assert!(cost.peak <= budget.used());
@@ -79,8 +77,7 @@ counted_proof! {
     #[kani::unwind(2)]
     fn receive_ring_growth_pays_for_old_and_new_storage() {
         let budget = Budget::new(96);
-        let mut incoming = ReceivedDatagrams::default();
-        assert!(incoming.set_budget(&budget));
+        let mut incoming = ReceivedDatagrams::new(&budget);
         let ((), cost) = measure(|| {
             assert!(incoming.reserve(32));
             let before = crate::counting::so_far();
@@ -102,8 +99,7 @@ counted_proof! {
     #[kani::unwind(2)]
     fn receive_ring_growth_refuses_without_allocating() {
         let budget = Budget::new(64);
-        let mut incoming = ReceivedDatagrams::default();
-        assert!(incoming.set_budget(&budget));
+        let mut incoming = ReceivedDatagrams::new(&budget);
         let ((), cost) = measure(|| {
             assert!(incoming.reserve(32));
             let before = crate::counting::so_far();

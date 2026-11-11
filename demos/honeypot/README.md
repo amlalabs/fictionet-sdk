@@ -102,11 +102,39 @@ does not guess through an out-of-order gap. The original packet captures remain
 available for a fuller offline reconstruction. HTTP/2 and HTTP/3 serving are
 not implemented by these applications; TLS advertises HTTP/1.1 only.
 
-Inference is offline; see [INFERENCE.md](INFERENCE.md) for fitting a character
-n-gram vocabulary, enrolling trace templates and applying declaration and
-harness probe rules. Synthetic scripted-client prose checks plumbing, not
-fingerprinting accuracy. Use separate labeled agent traces for enrollment and
+Attribution runs live: each trap record updates its visitor's model and
+harness verdict, which goes into the log next to the records behind it. `honeypot
+replay` rebuilds the verdicts of a stored log. See [INFERENCE.md](INFERENCE.md)
+for the rules, the visitor grouping, and fitting and enrolling n-gram
+templates (`--enrollment`). Synthetic scripted-client prose checks plumbing, not
+fingerprinting accuracy. Use separate labeled agent runs for enrollment and
 evaluation; no paper accuracy claim carries over automatically.
+
+## Dashboard
+
+`honeypot run` serves a dashboard on `127.0.0.1:8700` only, with no login of
+its own; `cargo xtask-host honeypot-aws dashboard` reaches it over an SSH
+tunnel. It answers only requests addressed to that loopback address. One page
+shows:
+
+- sensor health: backend (interface, driver, XDP and AF_XDP mode, queue,
+  MTU), packet loss (the NIC receive drops from the frame records, and the
+  AF_XDP socket's `XDP_STATISTICS` counters from a health record written
+  every five seconds), the event writer's queue, losses and last sync, and
+  uptime;
+- counts per kind of event over the last hour, the last day and in all;
+- visitors, one row per source address: first and last seen, what it
+  touched, its model and harness verdict, and whether its visitor is open;
+- a live feed of events, filtered by kind;
+- one visitor's page: each verdict with the rules behind it, every rule
+  linked to the log lines it read, and the visitor's timeline.
+
+The page polls once a second. Visitors write much of what it shows, so the
+script sets every string as text, never as HTML, and the content security
+policy allows no inline script. `honeypot replay LOG --dashboard` serves the
+same page over a stored log, with no network device. Memory is bounded: the
+newest events of each kind, the 4096 most recent visitors and one day of
+counts. Older detail is in the log.
 
 ## Build and options
 
@@ -230,7 +258,9 @@ queue occupancy, capture/event loss, write and sync failures, last
 persistence, port-zero observations and SSH authentication completions, MPTCP
 signals, and backend readiness. It counts by record type. The observation
 counters describe records processed by the writer, not lossless ingress
-totals. The executable prints them to standard error when it stops. Software
+totals. Every five seconds the executable writes them, with the AF_XDP
+socket's loss counters, into the log as a `health` record, which the
+dashboard shows; it prints them to standard error when it stops. Software
 queue loss never substitutes for unknown NIC loss.
 
 Observer maps each have a hard limit of 4096 entries and emit capacity loss
@@ -248,7 +278,7 @@ it stops and says to run `aws login`.
 | Command | What it does |
 | --- | --- |
 | `launch` | Creates an m8i.large on Amazon Linux 2023 with two network interfaces. The management interface gets its own Elastic IP and a security group that admits SSH from any address. The instance accepts only the launch's key: password and keyboard-interactive login are turned off. The data interface gets no public address and a security group with no rules. The SSH key pair is made here, kept under `~/.ssh`, and its public half imported. |
-| `deploy` | Builds `honeypot` as a static `x86_64-unknown-linux-musl` executable, copies it over SSH, writes its systemd unit and restarts the service. The unit restarts the honeypot whenever it exits and limits its memory to 4 GiB. The commit it was built from is kept on the instance. |
+| `deploy` | Builds `honeypot` as a static `x86_64-unknown-linux-musl` executable, copies it over SSH, writes its systemd unit and restarts the service. The unit runs `honeypot run` on the data interface, found by its MAC address, with its private address and, once it has one, its public address. It brings that link up, with no address, before the honeypot starts, allows AF_XDP to lock the memory it needs, waits for the honeypot's readiness notice, restarts it when it misses a 30-second watchdog or exits, and limits its memory to 4 GiB. The commit it was built from is kept on the instance. |
 | `status` | The instance's state and addresses, the data interface as Linux sees it, the service state, the deployed commit and the service's last log lines. |
 | `dashboard` | Forwards `127.0.0.1:8700` here to the same port on the instance over SSH, until Ctrl-C. |
 | `stop`, `start` | Stops or starts the instance. Both addresses stay. |
@@ -286,6 +316,7 @@ systemd-run --user --scope -q --slice=fictionet-work.slice -p MemoryMax=8G -p Me
 | `tests/initiated.rs` | TCP and UDP exchanges started through `Honeypot::program` between two honeypots, then inbound HTTP on the same attachment, and the capture of both directions |
 | `tests/ethernet.rs` | The same probes and exchanges through `start_raw`, over two in-memory raw attachments joined by a task that copies frames: ARP and gateway resolution, the Ethernet capture and its log lines, and the queue counters |
 | `tests/traps.rs` | The MCP, A2A and fleet gates, the 150-second retry hold, and the gate records read back from the log as typed values |
+| `tests/attribution.rs` | A scripted agent's visit with live attribution on the writer: the verdicts it wrote equal the rules run offline over the same log, a replay of the log rebuilds every one, and the dashboard (in headless Chromium) shows markup the visitor sent as text |
 
 Each test writes its evidence with the real writer into a temporary state
 directory and checks the files it leaves.

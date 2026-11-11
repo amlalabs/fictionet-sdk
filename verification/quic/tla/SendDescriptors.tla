@@ -2,9 +2,11 @@
 EXTENDS Integers, Resources
 
 (* One unit is a send descriptor. Payload owners and range trees are not  *)
-(* represented. Capacity grows geometrically; old and new storage coexist *)
-(* during replacement. ACKs free entries but retain capacity for reuse.   *)
-CONSTANTS Limit, MaxCapacity, ReserveGrowth, ReleaseOnAck
+(* represented. Capacity doubles (connection/places.rs, make_room): the   *)
+(* charge rises to the new capacity, and the old storage, alive beside the *)
+(* new while it moves, stays charged until it is freed. ACKs free entries *)
+(* but retain capacity, and its charge, for reuse.                         *)
+CONSTANTS Limit, MaxCapacity, ReserveGrowth, ChargeMove, ReleaseOnAck
 VARIABLES capacity, entries, store, closed
 vars == <<capacity, entries, store, closed>>
 
@@ -20,9 +22,13 @@ Write == /\ ~closed
                         admitted == ~ReserveGrowth \/ store.reserved + next <= Limit
                     IN /\ next <= MaxCapacity
                        /\ admitted
-                       /\ store' = Shrink(Grow(
-                            IF ReserveGrowth THEN Reserve(Begin(store), next)
-                                             ELSE Begin(store), next), capacity)
+                       /\ LET charged == IF ChargeMove THEN next ELSE next - capacity
+                              moved == Shrink(Grow(
+                                IF ReserveGrowth THEN Reserve(Begin(store), charged)
+                                                 ELSE Begin(store), next), capacity)
+                          IN store' = IF ReserveGrowth /\ ChargeMove
+                                         THEN Release(moved, capacity)
+                                         ELSE moved
                        /\ capacity' = next
                        /\ entries' = entries + 1
          /\ UNCHANGED closed

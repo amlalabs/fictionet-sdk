@@ -5,21 +5,31 @@
 use alloc::vec::Vec;
 use pki_types::{CertificateDer, ServerName};
 
-use super::alloc::measuring_left;
+use super::alloc::{measuring_as, Owner};
 use crate::budget::tests::server_config;
 use crate::crypto::ring::default_provider;
 use crate::sync::Arc;
 use crate::{ClientConfig, ClientConnection, HandshakeKind, RootCertStore, ServerConnection};
 
-#[derive(Default)]
 struct Phase {
+    owner: Owner,
     live: i128,
     peak: usize,
 }
 
+impl Default for Phase {
+    fn default() -> Self {
+        Self {
+            owner: Owner::new(),
+            live: 0,
+            peak: 0,
+        }
+    }
+}
+
 impl Phase {
     fn run<T>(&mut self, role: &str, phase: &str, f: impl FnOnce() -> T) -> T {
-        let (value, stats, left) = measuring_left(f);
+        let (value, stats, left) = measuring_as(self.owner, f);
         let peak = self.live + stats.peak_live_bytes as i128;
         self.peak = self.peak.max(usize::try_from(peak.max(0)).unwrap());
         self.live += left;
@@ -132,8 +142,15 @@ fn measure_quic_full_and_resumed_sessions() {
                 .unwrap()
             });
             let mut server = server_cost.run("server", "construct", || {
-                crate::quic::ServerConnection::new(server_config.clone(), version, Vec::new())
-                    .unwrap()
+                crate::quic::ServerConnection::new(
+                    server_config.clone(),
+                    version,
+                    alloc::boxed::Box::new(move |_| crate::quic::ServerAnswer {
+                        version,
+                        params: Vec::new(),
+                    }),
+                )
+                .unwrap()
             });
             // Retain handed-out keys as a QUIC connection does. The array
             // itself is inline; key allocations belong to their producer.
