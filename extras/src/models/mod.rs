@@ -307,7 +307,10 @@ impl Credential {
         real: Secret,
         placeholder: String,
     ) -> fictionet::Result<Self> {
-        if !real.value.starts_with(login.prefix()) {
+        // An API key may also be a user key; the placeholder stays `sk-ant-api03-`.
+        if !real.value.starts_with(login.prefix())
+            && !(login == ClaudeLogin::ApiKey && real.value.starts_with("sk-ant-usr-"))
+        {
             return Err(Error::msg(format!("{real} has an invalid prefix")));
         }
         if ClaudeLogin::of(&placeholder) != Some(login)
