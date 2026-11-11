@@ -577,7 +577,7 @@ mod tests {
     use crate::stdlib::protocols::dns::op::ResponseCode;
     use crate::stdlib::protocols::dns::rr::rdata::SOA;
     use crate::stdlib::services::dns::zone::signed::tests::{
-        Validator, a, ask, keys, lower, name, ns, parent, rrset, sets, window,
+        Validator, a, ask, keys, lower, name, ns, parent, rrset, sets, signature_store, window,
     };
     use crate::stdlib::services::dns::zone::{Lazy, Revision, Signed, Zone};
 
@@ -617,13 +617,7 @@ mod tests {
                 1024,
                 provider,
             );
-            let signed = Signed::new(
-                lazy,
-                keys(30),
-                window(),
-                denial.clone(),
-                super::signed::tests::signature_store(),
-            );
+            let signed = Signed::new(lazy, keys(30), window(), denial.clone(), signature_store());
             let validator = Validator::new(&signed, apex, &keys(30));
 
             let reply = ask(&signed, "b.grow.example.", RecordType::A);
