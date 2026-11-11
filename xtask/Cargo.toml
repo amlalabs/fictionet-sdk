@@ -11,7 +11,7 @@ host-tools = [
     "dep:fictionet", "dep:fictionet-demo", "dep:fictionet-extras", "dep:fictionet-host",
     "dep:http", "dep:web-world", "dep:serde", "dep:serde_json", "dep:url",
     "dep:tokio", "dep:fatfs", "dep:reqwest", "dep:zim", "dep:zip", "dep:mime_guess",
-    "dep:tar", "dep:xz2",
+    "dep:tar", "dep:xz2", "dep:honeypot-world",
 ]
 shibboleth = ["dep:honeypot-world", "dep:serde_json"]
 

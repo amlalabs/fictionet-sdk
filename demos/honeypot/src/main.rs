@@ -1,36 +1,53 @@
 #![deny(unsafe_code)]
 
 //! The honeypot executable: the world behind a raw Ethernet attachment,
-//! with its evidence in a protected state directory.
+//! with its evidence in a protected state directory, live attribution and
+//! a dashboard on the loopback interface. `honeypot replay` rebuilds the
+//! verdicts of a stored log, with no network device.
 
-// This module owns the host syscall boundary.
+// The protected state directory; this module makes the syscalls for it.
 #[allow(unsafe_code)]
 mod deploy;
 mod systemd;
 
+use std::net::TcpListener;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use deploy::{Options, State};
+use deploy::State;
 use fictionet_host::raw::{RawAttachment, RawPump};
 use fictionet_host::xdp::{Attached, XdpSocket, XskStatistics};
 use honeypot_world::Clock;
-use honeypot_world::evidence::{EventSink, Writer, WriterConfig};
+use honeypot_world::attribution::{self, Engine, standings};
+use honeypot_world::dashboard::{self, Dashboard};
+use honeypot_world::evidence::{EventSink, RecordConsumer, Writer, WriterConfig, read_log};
+use honeypot_world::inference::Enrollment;
+use honeypot_world::options::{self, Options, Replay};
 use honeypot_world::record::{
     AttachMode, Backend, BindMode, Lifecycle, Reachability, Stopped, XskCounters,
 };
 use serde_json::json;
 use systemd::{Notification, Notifier};
 
+/// Where the dashboard listens: the loopback interface only, reached over
+/// an SSH tunnel.
+const DASHBOARD: &str = "127.0.0.1:8700";
+
+/// How often the sensor's health goes into the log.
+const HEALTH_PERIOD: Duration = Duration::from_secs(5);
+
 fn main() -> fictionet::Result {
     let arguments: Vec<_> = std::env::args().skip(1).collect();
     if arguments.iter().any(|arg| arg == "--help" || arg == "-h") {
-        print!("{}", deploy::HELP);
+        print!("{}", options::HELP);
         return Ok(());
     }
     if matches!(arguments.as_slice(), [arg] if arg == "--version") {
         println!("honeypot {}", env!("CARGO_PKG_VERSION"));
         return Ok(());
+    }
+    if arguments.first().is_some_and(|arg| arg == "replay") {
+        return replay(Replay::parse(arguments.into_iter().skip(1))?);
     }
     let options = Options::parse(arguments)?;
     let notifier = Notifier::from_env()?.map(Arc::new);
@@ -48,6 +65,46 @@ fn main() -> fictionet::Result {
     let stopped = pump.shutdown();
     result?;
     stopped
+}
+
+fn now_us() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_micros() as u64
+}
+
+fn enrollment(path: Option<&std::path::Path>) -> fictionet::Result<Option<Enrollment>> {
+    path.map(Enrollment::open)
+        .transpose()
+        .map_err(fictionet::Error::msg)
+}
+
+/// `honeypot replay`: the verdicts of a stored log, rebuilt, and the
+/// dashboard over it when asked for.
+fn replay(options: Replay) -> fictionet::Result {
+    let mut engine =
+        Engine::new(enrollment(options.enrollment.as_deref())?).map_err(fictionet::Error::msg)?;
+    let listener = options
+        .dashboard
+        .then(|| TcpListener::bind(DASHBOARD))
+        .transpose()?;
+    let (mut board, view) = Dashboard::new();
+    let mut others: Vec<&mut dyn RecordConsumer> = Vec::new();
+    if listener.is_some() {
+        others.push(&mut board);
+    }
+    let rebuilt = attribution::replay(&options.log, &mut engine, &mut others, now_us())?;
+    for standing in standings(&rebuilt) {
+        println!("{}", serde_json::to_string(&standing)?);
+    }
+    if let Some(listener) = listener {
+        eprintln!("Dashboard at http://{DASHBOARD}/ until stopped");
+        dashboard::serve(listener, view)?
+            .join()
+            .map_err(|_| fictionet::Error::msg("the dashboard thread panicked"))?;
+    }
+    Ok(())
 }
 
 /// The attached interface, as the log records it.
@@ -89,7 +146,17 @@ async fn run(
     let state = State::open(&options.state_dir)?;
     options.args.config.ssh_host_key = Some(state.host_key);
     options.args.config.restricted_evidence = options.restricted_evidence;
-    let (mut writer, events) = Writer::open(
+    let mut engine =
+        Engine::new(enrollment(options.enrollment.as_deref())?).map_err(fictionet::Error::msg)?;
+    let (mut board, view) = Dashboard::new();
+    // What earlier runs left: open visitors carry on, and the dashboard
+    // shows the history.
+    read_log(&options.state_dir, |line| {
+        engine.restore(&line);
+        board.record(&line, &mut Vec::new());
+    })?;
+    dashboard::serve(TcpListener::bind(DASHBOARD)?, view)?;
+    let (writer, events) = Writer::open(
         WriterConfig {
             state_dir: options.state_dir.clone(),
             sensor_id: state.sensor_id.clone(),
@@ -105,10 +172,13 @@ async fn run(
             restricted_evidence: options.restricted_evidence,
             ..WriterConfig::default()
         },
-        Vec::new(),
+        vec![Box::new(engine), Box::new(board)],
     )?;
     writer.lifecycle(Lifecycle::Configuration(Box::new(options.configuration())))?;
-    let result = serve(&options, &mut writer, events, raw, attached, notifier).await;
+    let result = tokio::select! {
+        result = serve(&options, &writer, events, raw, attached, notifier) => result,
+        () = health(&writer, pump) => Ok(()),
+    };
     writer.set_ready(false);
     let _ = writer.lifecycle(Lifecycle::Shutdown {
         status: if result.is_ok() {
@@ -136,9 +206,21 @@ async fn run(
     Ok(())
 }
 
+/// Writes the sensor's health into the log every [`HEALTH_PERIOD`]. A full
+/// lifecycle queue drops one sample; the next one follows.
+async fn health(writer: &Writer, pump: &RawPump) {
+    loop {
+        tokio::time::sleep(HEALTH_PERIOD).await;
+        let _ = writer.lifecycle(Lifecycle::Health {
+            writer: writer.metrics(),
+            xsk_statistics: pump.statistics().map(counters),
+        });
+    }
+}
+
 async fn serve(
     options: &Options,
-    writer: &mut Writer,
+    writer: &Writer,
     events: EventSink,
     raw: RawAttachment,
     attached: &Attached,

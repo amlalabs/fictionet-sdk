@@ -18,10 +18,12 @@ use fictionet::stdlib::network::route::Prefix;
 use serde::{Deserialize, Serialize};
 
 use crate::config::{HttpProfile, Service};
+use crate::evidence::MetricsSnapshot;
+use crate::inference::{Inference, VisitorId};
 use crate::observe::{Direction, Observation};
 
 /// One record of the event log.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 #[allow(clippy::large_enum_variant)] // boxing would allocate for every observation
 pub enum Record {
@@ -31,6 +33,34 @@ pub enum Record {
     Frame(Frame),
     /// The executable starting, attaching and stopping.
     Lifecycle(Lifecycle),
+    /// Live attribution's verdicts, written back into the log by the
+    /// [`attribution`](crate::attribution) consumer.
+    Attribution(Attribution),
+}
+
+/// What live attribution concluded about a visitor.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "event", rename_all = "snake_case")]
+pub enum Attribution {
+    /// A trap record changed the visitor's verdict.
+    Verdict {
+        visitor: VisitorId,
+        inference: Box<Inference>,
+    },
+    /// The visitor is closed: a later trap record from its address starts
+    /// a new visitor.
+    VisitorClosed { visitor: VisitorId, reason: Closed },
+}
+
+/// Why a visitor closed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Closed {
+    /// Thirty minutes without a trap record.
+    Idle,
+    /// Its state was evicted to make room: more visitors were open at once
+    /// than live attribution keeps.
+    Evicted,
 }
 
 impl Record {
@@ -45,7 +75,10 @@ impl Record {
                 packet: Some(source),
                 ..
             }) => source.capture_packet,
-            Record::Observation(_) | Record::Frame(_) | Record::Lifecycle(_) => None,
+            Record::Observation(_)
+            | Record::Frame(_)
+            | Record::Lifecycle(_)
+            | Record::Attribution(_) => None,
         }
     }
 }
@@ -156,6 +189,13 @@ pub enum Lifecycle {
         run_id: String,
         /// Never tested from inside.
         public_reachability: Reachability,
+    },
+    /// The sensor's health, every few seconds while it runs.
+    Health {
+        /// The writer's counters.
+        writer: MetricsSnapshot,
+        /// The AF_XDP socket's loss counters, if read yet.
+        xsk_statistics: Option<XskCounters>,
     },
     /// The world stopped.
     Shutdown {
@@ -500,6 +540,13 @@ mod tests {
             Instant::ZERO,
         )
         .unwrap();
+        let visitor = VisitorId {
+            source: src.ip(),
+            first: crate::inference::LineRef {
+                run_id: "run".into(),
+                sequence: 4,
+            },
+        };
         let records = [
             observed(Observation::Syn {
                 at_us: 1,
@@ -690,6 +737,29 @@ mod tests {
             Record::Lifecycle(Lifecycle::LocalReady {
                 run_id: "run".into(),
                 public_reachability: Reachability::NotTested,
+            }),
+            Record::Lifecycle(Lifecycle::Health {
+                writer: crate::evidence::MetricsSnapshot {
+                    queued_records: 3,
+                    last_sync_us: 9,
+                    ..Default::default()
+                },
+                xsk_statistics: None,
+            }),
+            Record::Attribution(Attribution::Verdict {
+                visitor: visitor.clone(),
+                inference: Box::new(crate::inference::infer(
+                    &crate::inference::tests::visitor(vec![TrapEvent::Credential {
+                        shape: crate::traps::CredentialShape::TwoPart,
+                        form: crate::traps::CredentialForm::Whole,
+                        offered: "a.b".into(),
+                    }]),
+                    None,
+                )),
+            }),
+            Record::Attribution(Attribution::VisitorClosed {
+                visitor,
+                reason: Closed::Idle,
             }),
             Record::Lifecycle(Lifecycle::Shutdown {
                 status: Stopped::Failed,
