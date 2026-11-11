@@ -943,7 +943,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
             challenge: None,
             failure: None,
             failure_ready: false,
-            pending_packets: ChargedDeque::new(&Budget::unlimited(), 128),
+            pending_packets: ChargedDeque::new(&Budget::unlimited(), usize::MAX),
         }
     }
     /// Run the configured Handler and Session policy on each channel.
@@ -989,7 +989,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
         let Some(flights) = ChargedDeque::with_places(budget, 128, 128) else {
             return false;
         };
-        let Some(pending_packets) = ChargedDeque::with_places(budget, 128, 128) else {
+        let Some(pending_packets) = ChargedDeque::with_places(budget, 128, usize::MAX) else {
             return false;
         };
         let Some(up) = ChargedDeque::with_places(budget, 8, 8) else {
@@ -1733,6 +1733,11 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
         if !self.transport.poll_ready() || !self.room(env.budget()) {
             return Ok(false);
         }
+        // Pay for a place before polling, so a refused charge leaves the
+        // next packet with the transport and its memory wait with the runner.
+        if !self.pending_packets.reserve(1) {
+            return Ok(false);
+        }
         let (handler, connection, now) = (&self.handler, &self.connection, env.now());
         let mut observe = |observation| {
             let event = match observation {
@@ -1768,14 +1773,6 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
             if payload.first() == Some(&1) {
                 self.close(env, Ended::Closed);
                 return Ok(true);
-            }
-            let held: usize = self
-                .pending_packets
-                .iter()
-                .map(|(_, data)| data.len())
-                .sum();
-            if self.pending_packets.len() >= 128 || held + payload.len() > OUTPUT_LIMIT {
-                return Err(TransportError::State.into());
             }
             self.pending_packets
                 .push_back((sequence, payload))
