@@ -186,8 +186,8 @@ pub struct Config {
 /// A host's IPv4 addresses and gateway.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ipv4Config {
-    /// The host's addresses, with at least one entry. The first is used
-    /// to resolve the gateway.
+    /// The host's addresses, with at least one entry and no duplicates.
+    /// The first is the source of the host's own ARP requests.
     pub addresses: Vec<Ipv4Addr>,
     /// The gateway every packet goes to. It must be on the segment.
     pub gateway: Ipv4Addr,
@@ -224,6 +224,8 @@ pub enum ConfigError {
     Ipv4(Ipv4Addr),
     /// IPv4 is configured without an address to resolve the gateway from.
     NoIpv4Addresses,
+    /// The same IPv4 address appears more than once.
+    DuplicateIpv4(Ipv4Addr),
     /// An IPv6 address or gateway is unspecified, multicast or loopback,
     /// the address is link-local, or the gateway is one of the host's own
     /// addresses.
@@ -235,6 +237,7 @@ impl std::fmt::Display for ConfigError {
         match self {
             ConfigError::Mac(mac) => write!(f, "{mac:02x?} cannot be a host's MAC"),
             ConfigError::NoIpv4Addresses => write!(f, "IPv4 needs at least one host address"),
+            ConfigError::DuplicateIpv4(a) => write!(f, "{a} appears more than once"),
             ConfigError::Ipv4(a) => write!(f, "{a} cannot be the host's IPv4 address or gateway"),
             ConfigError::Ipv6(a) => write!(f, "{a} cannot be the host's IPv6 address or gateway"),
         }
@@ -667,6 +670,11 @@ impl Host {
             };
             if c.addresses.is_empty() {
                 return Err(ConfigError::NoIpv4Addresses);
+            }
+            for (index, address) in c.addresses.iter().enumerate() {
+                if c.addresses[..index].contains(address) {
+                    return Err(ConfigError::DuplicateIpv4(*address));
+                }
             }
             for a in c.addresses.iter().copied().chain([c.gateway]) {
                 if bad(a) {
@@ -1542,6 +1550,21 @@ mod tests {
             let mut c = config(Ipv6Gateway::Configured(GW6));
             c.ipv4.as_mut().unwrap().addresses.push(bad);
             assert_eq!(Host::new(c, at(0)).err(), Some(ConfigError::Ipv4(bad)));
+        }
+    }
+
+    #[test]
+    fn duplicate_ipv4_addresses_are_rejected() {
+        for (addresses, duplicate) in [
+            (vec![ADDR4, ADDR4], ADDR4),
+            (vec![ADDR4, REMOTE4, REMOTE4], REMOTE4),
+        ] {
+            let mut c = config(Ipv6Gateway::Configured(GW6));
+            c.ipv4.as_mut().unwrap().addresses = addresses;
+            assert_eq!(
+                Host::new(c, at(0)).err(),
+                Some(ConfigError::DuplicateIpv4(duplicate))
+            );
         }
     }
 
