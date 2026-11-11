@@ -1710,6 +1710,75 @@ fn stream_extraction_reports_before_shutdown_failure() {
 
 struct WaitingDatagrams;
 
+#[test]
+fn runner_panics_carry_the_stack_connection_and_original_payload() {
+    for datagram in [false, true] {
+        let original = Arc::new(());
+        let payload = original.clone();
+        let info = ConnInfo {
+            local: Some(server_addr()),
+            transport: if datagram {
+                Transport::Udp
+            } else {
+                Transport::Tcp
+            },
+            ..ConnInfo::default()
+        };
+        let connection = info.clone();
+        let panic = std::panic::catch_unwind(|| {
+            block_on(lab(Seed::from_u64(1), move |fcx| async move {
+                let extracted = Arc::new(AtomicUsize::new(0));
+                if datagram {
+                    datagrams(
+                        &fcx,
+                        WaitingDatagrams,
+                        server_addr(),
+                        Extraction::<Datagrams<SocketAddr>> {
+                            command: None,
+                            extracted,
+                        },
+                        Budget::unlimited(),
+                        move |_| std::panic::panic_any(payload.clone()),
+                    )
+                    .await?;
+                } else {
+                    stream(
+                        &fcx,
+                        ExtractionConnection { fail: false },
+                        &connection,
+                        Extraction::<ByteStream> {
+                            command: None,
+                            extracted,
+                        },
+                        Budget::unlimited(),
+                        StreamLimits::default(),
+                        move |_| std::panic::panic_any(payload.clone()),
+                    )
+                    .await?;
+                }
+                Ok(())
+            }))
+        })
+        .expect_err("the panic must still unwind out of the run");
+        let note = panic
+            .downcast::<PanicNote>()
+            .expect("runner context missing");
+        assert_eq!(note.conn, info);
+        assert_eq!(
+            note.service,
+            if datagram {
+                std::any::type_name::<Extraction<Datagrams<SocketAddr>>>()
+            } else {
+                std::any::type_name::<Extraction<ByteStream>>()
+            }
+        );
+        assert!(Arc::ptr_eq(
+            note.payload.downcast_ref::<Arc<()>>().unwrap(),
+            &original
+        ));
+    }
+}
+
 impl DatagramSocket for WaitingDatagrams {
     async fn recv(&mut self, _: &Cx) -> Result<(Vec<u8>, SocketAddr), RecvError> {
         std::future::pending().await
