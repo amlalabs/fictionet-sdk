@@ -10,8 +10,8 @@ use fictionet::Entropy;
 use fictionet::stdlib::layer::Budget;
 use fictionet::stdlib::network::Transport;
 use fictionet::stdlib::protocols::dns::op::{Message, MessageType, Query};
-use fictionet::stdlib::protocols::dns::{Request, read_message};
 use fictionet::stdlib::protocols::dns::rr::rdata::opt::EdnsOption;
+use fictionet::stdlib::protocols::dns::{Request, read_message};
 use fictionet::stdlib::world::net::Sandbox;
 use fictionet::time::Instant;
 
@@ -354,11 +354,18 @@ pub(super) fn request_heap(request: &Request) -> usize {
     let message = &request.message;
     let options = message.edns.as_ref().map_or(0, |edns| {
         let options = &edns.options().options;
-        options.capacity() * size_of::<(fictionet::stdlib::protocols::dns::rr::rdata::opt::EdnsCode, EdnsOption)>()
-            + options.iter().map(|(_, option)| match option {
-                EdnsOption::Unknown(_, data) => data.capacity(),
-                _ => usize::from(option.len()),
-            }).sum::<usize>()
+        options.capacity()
+            * size_of::<(
+                fictionet::stdlib::protocols::dns::rr::rdata::opt::EdnsCode,
+                EdnsOption,
+            )>()
+            + options
+                .iter()
+                .map(|(_, option)| match option {
+                    EdnsOption::Unknown(_, data) => data.capacity(),
+                    _ => usize::from(option.len()),
+                })
+                .sum::<usize>()
     });
     request.question_bytes.capacity()
         + name(&request.question)

@@ -19,7 +19,6 @@ use std::convert::Infallible;
 use std::sync::Arc;
 
 use fictionet::stdlib::layer::{Budget, Charge};
-use fictionet::stdlib::protocols::dns::serialize::binary::BinEncodable;
 use fictionet::stdlib::protocols::dns::ProtoError;
 use fictionet::stdlib::protocols::dns::dnssec::rdata::{DNSKEY, DNSSECRData, NSEC3PARAM};
 use fictionet::stdlib::protocols::dns::dnssec::{
@@ -29,6 +28,7 @@ use fictionet::stdlib::protocols::dns::op::Query;
 use fictionet::stdlib::protocols::dns::rr::{
     LowerName, Name, RData, Record, RecordSet, RecordType,
 };
+use fictionet::stdlib::protocols::dns::serialize::binary::BinEncodable;
 use fictionet::sync::Mutex;
 
 use super::answer::{AnyResponse, resolve};
@@ -194,7 +194,13 @@ pub struct Signed<D: ZoneData> {
 impl<D: ZoneData> Signed<D> {
     /// `data` signed with `keys` for `window`, denying with `denial`,
     /// and remembering signatures in the supplied shared store.
-    pub fn new(data: D, keys: KeySet, window: Window, denial: Denial, signatures: SignatureStore) -> Signed<D> {
+    pub fn new(
+        data: D,
+        keys: KeySet,
+        window: Window,
+        denial: Denial,
+        signatures: SignatureStore,
+    ) -> Signed<D> {
         let remembered = KeySet {
             keys: keys
                 .keys
@@ -325,14 +331,16 @@ impl SignatureStore {
         if signatures.len() < self.max_entries {
             // Pay for a whole B-tree node per entry, including its edges.
             // This conservative allowance also covers a sparsely filled root.
-            let index = 11 * size_of::<(SignatureKey, Signature)>()
-                + 14 * size_of::<usize>();
+            let index = 11 * size_of::<(SignatureKey, Signature)>() + 14 * size_of::<usize>();
             let bytes = index + identity.0.len() + identity.1.len() + signature.len();
             if let Some(charge) = self.budget.charge(bytes) {
-                signatures.insert(identity, Signature {
-                    bytes: signature.clone().into_boxed_slice(),
-                    _charge: charge,
-                });
+                signatures.insert(
+                    identity,
+                    Signature {
+                        bytes: signature.clone().into_boxed_slice(),
+                        _charge: charge,
+                    },
+                );
             }
         }
         signature
@@ -1024,13 +1032,25 @@ pub(super) mod tests {
 
     #[test]
     fn online_signing_with_minimally_covering_nsec_validates() {
-        let signed = Signed::new(parent(), keys(10), window(), Denial::Nsec, signature_store());
+        let signed = Signed::new(
+            parent(),
+            keys(10),
+            window(),
+            Denial::Nsec,
+            signature_store(),
+        );
         every_answer_validates(&signed, PROVEN);
     }
 
     #[test]
     fn online_signing_with_nsec3_white_lies_validates() {
-        let signed = Signed::new(parent(), keys(10), window(), nsec3(false), signature_store());
+        let signed = Signed::new(
+            parent(),
+            keys(10),
+            window(),
+            nsec3(false),
+            signature_store(),
+        );
         every_answer_validates(&signed, PROVEN);
     }
 
@@ -1127,13 +1147,24 @@ pub(super) mod tests {
         for (capacity, memory) in [(4, 1 << 20), (100, 4096), (0, 1 << 20), (4, 0)] {
             let budget = Budget::new(memory);
             let store = SignatureStore::new(capacity, budget.clone());
-            let keys = KeySet { keys: vec![keys(10).keys[1].clone()] };
-            let signed = Signed::new(parent(), keys.clone(), window(), Denial::Nsec, store.clone());
+            let keys = KeySet {
+                keys: vec![keys(10).keys[1].clone()],
+            };
+            let signed = Signed::new(
+                parent(),
+                keys.clone(),
+                window(),
+                Denial::Nsec,
+                store.clone(),
+            );
             let validator = Validator::new(&signed, "example.", &keys);
             for i in 0..20 {
                 let qname = format!("missing{i}.example.");
                 let reply = ask(&signed, &qname, RecordType::A);
-                assert_eq!(validator.denial(&qname, RecordType::A, &reply), Validation::Secure);
+                assert_eq!(
+                    validator.denial(&qname, RecordType::A, &reply),
+                    Validation::Secure
+                );
                 assert!(store.len() <= capacity);
                 assert!(budget.used() <= memory);
             }
@@ -1179,7 +1210,13 @@ pub(super) mod tests {
             keys: keys(10).keys.into_iter().map(counted).collect(),
         };
         let store = signature_store();
-        let signed = Signed::new(parent(), keys.clone(), window(), Denial::Nsec, store.clone());
+        let signed = Signed::new(
+            parent(),
+            keys.clone(),
+            window(),
+            Denial::Nsec,
+            store.clone(),
+        );
         let first = ask(&signed, "www.example.", RecordType::A);
         let after_first = count.load(Ordering::SeqCst);
         assert!(after_first > 0);

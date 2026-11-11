@@ -617,7 +617,13 @@ mod tests {
                 1024,
                 provider,
             );
-            let signed = Signed::new(lazy, keys(30), window(), denial.clone(), super::signed::tests::signature_store());
+            let signed = Signed::new(
+                lazy,
+                keys(30),
+                window(),
+                denial.clone(),
+                super::signed::tests::signature_store(),
+            );
             let validator = Validator::new(&signed, apex, &keys(30));
 
             let reply = ask(&signed, "b.grow.example.", RecordType::A);

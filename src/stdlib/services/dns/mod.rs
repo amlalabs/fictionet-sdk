@@ -69,7 +69,9 @@ pub mod resolver;
 pub mod zone;
 
 pub use clock::WallClock;
-pub use event::{AdmissionFailure, Event, LookupOutcome, QueryFlags, ReplyFlags, Unmatched, UpstreamOutcome};
+pub use event::{
+    AdmissionFailure, Event, LookupOutcome, QueryFlags, ReplyFlags, Unmatched, UpstreamOutcome,
+};
 pub use exchange::{
     Action, Answer, Client, ClientQuery, Engine, ExchangeFailure, Generation, Input, Session,
     Token, Tokens, Transmit,

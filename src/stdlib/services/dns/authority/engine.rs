@@ -14,7 +14,9 @@ use fictionet::stdlib::protocols::dns::rr::DNSClass;
 use fictionet::stdlib::protocols::dns::{Ede, EdeCode, Parsed, Request};
 use fictionet::time::Instant;
 
-use super::super::event::{AdmissionFailure, Event, LookupOutcome, QueryFlags, ReplyFlags, Unmatched};
+use super::super::event::{
+    AdmissionFailure, Event, LookupOutcome, QueryFlags, ReplyFlags, Unmatched,
+};
 use super::super::exchange::{
     Action, Answer, Client, ClientQuery, Engine, Generation, Input, Session, Token, Tokens,
     ignored, outstanding, request_heap,
@@ -134,12 +136,15 @@ impl<A: Authority> AuthorityEngine<A> {
                 let bytes = self.server.render(&req, response);
                 self.answer(client, bytes);
             }
-            None => self.step(Waiter {
-                charge: None,
-                request: req,
-                client,
-                looked: Vec::new(),
-            }, budget.as_ref()),
+            None => self.step(
+                Waiter {
+                    charge: None,
+                    request: req,
+                    client,
+                    looked: Vec::new(),
+                },
+                budget.as_ref(),
+            ),
         }
     }
 
@@ -164,16 +169,25 @@ impl<A: Authority> AuthorityEngine<A> {
     /// Makes `waiter` wait for `lookup`: on the lookup already pending, or
     /// on a new one.
     fn park(&mut self, lookup: Lookup, mut waiter: Waiter, budget: Option<&Budget>) {
-        let pending: usize = self.lookups.values().map(|pending| pending.waiters.len()).sum();
+        let pending: usize = self
+            .lookups
+            .values()
+            .map(|pending| pending.waiters.len())
+            .sum();
         let why = if pending >= self.server.max_pending_clients {
             Some(AdmissionFailure::ClientLimit)
         } else {
-            let bytes = size_of::<Waiter>() + request_heap(&waiter.request)
+            let bytes = size_of::<Waiter>()
+                + request_heap(&waiter.request)
                 + waiter.looked.capacity() * size_of::<Lookup>()
-                + waiter.looked.iter().map(|lookup| {
-                    2 * (lookup.question.name().len().next_power_of_two()
-                        + lookup.zone.len().next_power_of_two())
-                }).sum::<usize>();
+                + waiter
+                    .looked
+                    .iter()
+                    .map(|lookup| {
+                        2 * (lookup.question.name().len().next_power_of_two()
+                            + lookup.zone.len().next_power_of_two())
+                    })
+                    .sum::<usize>();
             let paid = match &mut waiter.charge {
                 Some(charge) => charge.grow_to(bytes),
                 None => match budget {
@@ -188,7 +202,9 @@ impl<A: Authority> AuthorityEngine<A> {
         };
         if let Some(why) = why {
             self.queue.push_back(Action::Event(Event::TurnedAway {
-                at: self.now, client: waiter.client.clone(), why,
+                at: self.now,
+                client: waiter.client.clone(),
+                why,
             }));
             let response = bare_reply(&waiter.request, ResponseCode::ServFail, None);
             let bytes = self.server.render(&waiter.request, response);
@@ -343,10 +359,13 @@ impl<A: Authority> Engine for AuthorityEngine<A> {
         }
         for pending in lookups.into_values() {
             for waiter in pending.waiters {
-                self.step(Waiter {
-                    looked: Vec::new(),
-                    ..waiter
-                }, None);
+                self.step(
+                    Waiter {
+                        looked: Vec::new(),
+                        ..waiter
+                    },
+                    None,
+                );
             }
         }
     }

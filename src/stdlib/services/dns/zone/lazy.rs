@@ -63,7 +63,14 @@ impl<P: Provider> Lazy<P> {
     /// kept. Overflow answers live only in the requesting view. Nothing
     /// is evicted while building a view, so all its facts share one
     /// revision, including aliases and additional records.
-    pub fn new(apex: Name, soa: SOA, ns: RecordSet, ttl: u32, max_names: usize, provider: P) -> Lazy<P> {
+    pub fn new(
+        apex: Name,
+        soa: SOA,
+        ns: RecordSet,
+        ttl: u32,
+        max_names: usize,
+        provider: P,
+    ) -> Lazy<P> {
         let mut soa_set = RecordSet::with_ttl(apex.clone(), RecordType::SOA, ttl);
         soa_set.set_records(vec![Record::from_rdata(apex.clone(), ttl, RData::SOA(soa))]);
         let apex = LowerName::new(&apex);
@@ -241,7 +248,9 @@ impl<P: Provider> Probe<'_, P> {
                     .range(name.clone()..)
                     .next()
                     .is_some_and(|(other, _)| name.zone_of(other))
-                    || self.said.range(name.clone()..)
+                    || self
+                        .said
+                        .range(name.clone()..)
                         .take_while(|(other, _)| name.zone_of(other))
                         .any(|(_, fact)| matches!(fact, Fact::Present(_)));
                 if below {
@@ -338,39 +347,46 @@ mod tests {
             _ => unreachable!(),
         };
         for capacity in [0, 4] {
-        let zone = Lazy::new(
-            name("example."),
-            soa.clone(),
-            rrset(
-                "example.",
-                vec![super::super::signed::tests::ns("ns.example.")],
-            ),
-            300, capacity,
-            |owner: &LowerName| {
-                if *owner == LowerName::new(&name("branch.example.")) {
-                    Fact::Absent
-                } else {
-                    Fact::Present(vec![rrset(&owner.to_string(), vec![a(42)])])
-                }
-            },
-        );
-        let question = Query::query(name("leaf.branch.example."), RecordType::A);
-        let snapshot = zone.view(&question);
-        let revision = snapshot.revision();
-        for i in 0..20 {
-            let reply = ask(&zone, &format!("host{i}.example."), RecordType::A);
-            assert!(reply.answers.iter().any(|record| record.data == a(42)));
-            assert!(
-                zone.held.lock().nodes.len() <= capacity + 1,
-                "too many names were retained"
+            let zone = Lazy::new(
+                name("example."),
+                soa.clone(),
+                rrset(
+                    "example.",
+                    vec![super::super::signed::tests::ns("ns.example.")],
+                ),
+                300,
+                capacity,
+                |owner: &LowerName| {
+                    if *owner == LowerName::new(&name("branch.example.")) {
+                        Fact::Absent
+                    } else {
+                        Fact::Present(vec![rrset(&owner.to_string(), vec![a(42)])])
+                    }
+                },
             );
-        }
-        assert!(zone.held.lock().nodes.contains_key(zone.apex()));
-        assert!(matches!(snapshot.node(&LowerName::new(&name("branch.example."))), Fact::Present(Node::Empty)));
-        assert!(matches!(snapshot.node(&LowerName::new(question.name())), Fact::Present(Node::Data(_))));
-        assert_eq!(snapshot.revision(), revision);
-        let reply = ask(&zone, "leaf.branch.example.", RecordType::A);
-        assert!(reply.answers.iter().any(|record| record.data == a(42)));
+            let question = Query::query(name("leaf.branch.example."), RecordType::A);
+            let snapshot = zone.view(&question);
+            let revision = snapshot.revision();
+            for i in 0..20 {
+                let reply = ask(&zone, &format!("host{i}.example."), RecordType::A);
+                assert!(reply.answers.iter().any(|record| record.data == a(42)));
+                assert!(
+                    zone.held.lock().nodes.len() <= capacity + 1,
+                    "too many names were retained"
+                );
+            }
+            assert!(zone.held.lock().nodes.contains_key(zone.apex()));
+            assert!(matches!(
+                snapshot.node(&LowerName::new(&name("branch.example."))),
+                Fact::Present(Node::Empty)
+            ));
+            assert!(matches!(
+                snapshot.node(&LowerName::new(question.name())),
+                Fact::Present(Node::Data(_))
+            ));
+            assert_eq!(snapshot.revision(), revision);
+            let reply = ask(&zone, "leaf.branch.example.", RecordType::A);
+            assert!(reply.answers.iter().any(|record| record.data == a(42)));
         }
     }
 }

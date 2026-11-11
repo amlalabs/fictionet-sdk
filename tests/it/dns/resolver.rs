@@ -985,7 +985,8 @@ fn a_referral_to_in_zone_servers_without_glue_fails_once_and_is_cached() {
         name("com."),
         soa("com."),
         rrset("com.", 3600, vec![ns("ns.nic.com.")]),
-        3600, 1024,
+        3600,
+        1024,
         provider,
     );
     let mut net = MemoryNet::new();
@@ -1625,7 +1626,8 @@ fn local_zones_answer_deepest_first_and_the_last_added_first_at_equal_depth() {
         name("sub.test."),
         soa("sub.test."),
         rrset("sub.test.", 3600, vec![ns("sub.test.")]),
-        3600, 1024,
+        3600,
+        1024,
         unknown,
     );
     let config = config(None)
@@ -6848,16 +6850,26 @@ fn resolver_admission_reports_the_bound_and_retains_nothing_on_refusal() {
             if refused {
                 let expected = if limit == 0 || (memory > 0 && usize::from(port) > limit) {
                     AdmissionFailure::ClientLimit
-                } else { AdmissionFailure::Budget };
+                } else {
+                    AdmissionFailure::Budget
+                };
                 assert!(actions.iter().any(|action| matches!(action,
                     Action::Event(Event::TurnedAway { why, .. }) if *why == expected)));
                 assert!(actions.iter().any(|action| matches!(action, Action::Answer(answer)
                     if Message::from_vec(&answer.bytes).unwrap().metadata.response_code == ResponseCode::ServFail)));
-                assert!(!actions.iter().any(|action| matches!(action, Action::Send(_))));
+                assert!(
+                    !actions
+                        .iter()
+                        .any(|action| matches!(action, Action::Send(_)))
+                );
                 assert_eq!(budget.used(), before);
             } else {
                 assert!(budget.used() > before);
-                assert!(!actions.iter().any(|action| matches!(action, Action::Event(Event::TurnedAway { .. }))));
+                assert!(
+                    !actions
+                        .iter()
+                        .any(|action| matches!(action, Action::Event(Event::TurnedAway { .. })))
+                );
             }
         }
         for port in 1..=3 {
