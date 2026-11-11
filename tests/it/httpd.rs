@@ -761,6 +761,79 @@ fn http1_handler_connection_keep_alive_is_stripped() {
     assert!(!h.ended());
 }
 
+/// Holds its answer for a minute, or until the client ends its side, and
+/// keeps what it watched.
+struct Holding(Arc<Mutex<Option<httpd::ClientEnd>>>);
+
+impl httpd::Handler for Holding {
+    fn call(
+        &self,
+        _: fictionet::stdlib::web::Request,
+        ex: &mut httpd::Exchange<'_>,
+    ) -> httpd::Reply {
+        let end = ex.client_end();
+        *self.0.lock().unwrap() = Some(end.clone());
+        httpd::Reply::Later(Box::new(move |fcx| {
+            Box::pin(async move {
+                let held = fcx.race(Some(fcx.now() + Duration::from_secs(60)), end.ended());
+                let body = match held.await {
+                    Ok(()) => "ended",
+                    Err(_) => "held",
+                };
+                Ok(fictionet::stdlib::web::Response::new(httpd::Body::from(
+                    body,
+                )))
+            })
+        }))
+    }
+}
+
+#[test]
+fn a_held_answer_learns_when_the_client_ends_its_side() {
+    world(Duration::from_secs(10), |fcx| async move {
+        let request = b"GET / HTTP/1.1\r\nHost: a\r\n\r\n";
+        let watched = Arc::new(Mutex::new(None));
+        let ended = |watched: &Arc<Mutex<Option<httpd::ClientEnd>>>| {
+            watched.lock().unwrap().as_ref().unwrap().is_ended()
+        };
+
+        // A client that waits gets the answer when it is due.
+        let mut h = serve_in(fcx.clone(), Http1::new(Holding(watched.clone())));
+        h.push(request).unwrap();
+        fcx.sleep(Duration::from_secs(30)).await?;
+        h.settle().unwrap();
+        assert!(h.output().is_empty());
+        assert!(!ended(&watched));
+        fcx.sleep(Duration::from_secs(31)).await?;
+        h.settle().unwrap();
+        assert!(http_text(&h).ends_with("held"), "{}", http_text(&h));
+
+        // A client that ends its side is noticed at once.
+        let mut h = serve_in(fcx.clone(), Http1::new(Holding(watched.clone())));
+        h.push(request).unwrap();
+        let start = fcx.now();
+        h.end().unwrap();
+        assert!(ended(&watched));
+        fcx.sleep(Duration::from_millis(1)).await?;
+        h.settle().unwrap();
+        assert!(http_text(&h).ends_with("ended"), "{}", http_text(&h));
+        assert!(fcx.now() < start + Duration::from_secs(1));
+
+        // A reset is noted before the work is dropped.
+        let mut h = serve_in(fcx.clone(), Http1::new(Holding(watched.clone())));
+        h.push(request).unwrap();
+        assert_eq!(h.jobs(), 1);
+        let reset = h
+            .driver()
+            .deliver(fictionet::stdlib::layer::StreamEvent::Reset);
+        assert!(matches!(reset, Ok(fictionet::stdlib::layer::Admit::Taken)));
+        h.settle().unwrap();
+        assert!(ended(&watched));
+        assert_eq!(h.jobs(), 0);
+        Ok(())
+    });
+}
+
 #[test]
 fn http1_handler_connection_close_async() {
     world(Duration::from_secs(10), |fcx| async move {

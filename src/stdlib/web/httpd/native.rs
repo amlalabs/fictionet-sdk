@@ -31,7 +31,8 @@ use super::http2::{Http2Server, Responder};
 use super::response::{Asked, Dates, ResponsePolicy, response_held};
 use super::sites::no_host;
 use super::{
-    Body, Delivery, Exchange, Handler, Later, Limits, PIECE, Received, Reply, Reset, UpgradeHandler,
+    Body, ClientEnd, Delivery, Exchange, Handler, Later, Limits, PIECE, Received, Reply, Reset,
+    UpgradeHandler,
 };
 use crate::stdlib::web::{Request, Site};
 
@@ -181,6 +182,8 @@ pub struct Http1 {
     /// matters is ignored.
     generation: u64,
     peer_ended: bool,
+    /// What handlers watch for the client ending its side or resetting.
+    client_end: ClientEnd,
     next: Option<Next>,
     /// What the successor gets, once HTTP is over.
     leftover: Vec<StreamEvent>,
@@ -230,6 +233,7 @@ impl Http1 {
             work_owner: WorkOwner::new(),
             generation: 0,
             peer_ended: false,
+            client_end: ClientEnd::default(),
             next: None,
             leftover: Vec::new(),
         }
@@ -506,7 +510,8 @@ impl Http1 {
                 Reply::Now(status_only(StatusCode::BAD_REQUEST))
             }
         } else {
-            let mut exchange = Exchange::new(now, env.entropy(), &self.conn, responses);
+            let mut exchange = Exchange::new(now, env.entropy(), &self.conn, responses)
+                .watching(self.client_end.clone());
             let reply = self.handler.call(request, &mut exchange);
             alt_svc = exchange.advertised();
             reply
@@ -949,6 +954,7 @@ impl Layer for Http1 {
             StreamEvent::Ended => {
                 if !self.peer_ended {
                     self.peer_ended = true;
+                    self.client_end.end();
                     if self.phase == Phase::Switching {
                         self.leftover.push(StreamEvent::Ended);
                     } else if !self.stream.is_done() {
@@ -961,6 +967,8 @@ impl Layer for Http1 {
                 if self.phase != Phase::Closed {
                     env.report(Report::Closing(Closing::Reset));
                 }
+                // Before the work is dropped, so what it owns can tell.
+                self.client_end.end();
                 self.out.clear();
                 self.timers = Timers::new();
                 self.responding = None;
