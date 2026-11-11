@@ -66,13 +66,13 @@ impl Response {
         }
     }
 
-    pub(crate) fn observed(&self) -> ObservedResponse {
-        ObservedResponse {
+    pub(crate) fn observed(&self, budget: &Budget) -> Option<ObservedResponse> {
+        Some(ObservedResponse {
             status: self.status,
-            fields: self.fields.clone(),
+            fields: self.fields.copy_in(budget)?,
             answer: self.answer,
             facts: self.facts.clone(),
-        }
+        })
     }
 }
 
