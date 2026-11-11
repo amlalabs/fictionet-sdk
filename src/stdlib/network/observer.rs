@@ -50,7 +50,7 @@
 //!
 //! ```
 //! use std::sync::Arc;
-//! use fictionet::stdlib::layer::{Budget, Chunk, Driver, MuxEvent, ObservedEvent, PacketEvent, Admit};
+//! use fictionet::stdlib::layer::{Budget, Chunk, Driver, MuxEvent, ObservedEvent, PacketEvent, Admit, ScopeSource};
 //! use fictionet::stdlib::network::ip::{self, protocol};
 //! use fictionet::stdlib::network::observer::Observer;
 //! use fictionet::stdlib::network::packet::{Ingress, ObservedIpPacket};
@@ -63,7 +63,8 @@
 //! let packet = ip::packet("10.0.0.2".parse()?, "10.0.0.1".parse()?, protocol::TCP, &segment);
 //!
 //! let entropy = Arc::new(SeededEntropy::new(Seed::from_u64(1)));
-//! let mut tcp = Driver::new(Observer::default(), entropy, Budget::unlimited(), Instant::ZERO);
+//! let scopes = ScopeSource::default();
+//! let mut tcp = Driver::new(Observer::new(&scopes, Default::default()), entropy, Budget::unlimited(), Instant::ZERO);
 //! let packet = ObservedIpPacket::observed(packet.into_chunk(), Ingress::default());
 //! assert!(matches!(tcp.deliver(PacketEvent::Packet(packet)), Ok(Admit::Taken)));
 //! let mut child = None;
@@ -95,8 +96,8 @@ use std::net::SocketAddr;
 use fictionet::stdlib::codec::{be16, be32};
 use fictionet::stdlib::layer::{
     Admit, ChildId, Chunk, Credited, Direction, Env, EventOf, Layer, MuxCommand, MuxEvent, MuxOp,
-    ObservedEvent, ObservedStream, PacketCommand, PacketEvent, Packets, Slots, Source, Termination,
-    Top,
+    ObservedEvent, ObservedStream, PacketCommand, PacketEvent, Packets, ScopeSource, Slots, Source,
+    Termination, Top,
 };
 use fictionet::stdlib::network::ip::protocol;
 use fictionet::stdlib::network::packet::{ObservedIpPacket, Scope};
@@ -287,22 +288,15 @@ pub struct Observer {
     finished: bool,
 }
 
-impl Default for Observer {
-    /// An observer with the default [`Limits`].
-    fn default() -> Observer {
-        Observer::new(Limits::default())
-    }
-}
-
 impl Observer {
     /// An observer within `limits`, with `connections` raised to one.
-    pub fn new(mut limits: Limits) -> Observer {
+    pub fn new(scopes: &ScopeSource, mut limits: Limits) -> Observer {
         limits.connections = limits.connections.max(1);
         Observer {
             store: Store { limits, held: 0 },
             connections: BTreeMap::new(),
             outputs: Outputs {
-                children: Slots::new(limits.connections.saturating_mul(2)),
+                children: Slots::new(scopes, limits.connections.saturating_mul(2)),
                 ready: VecDeque::new(),
                 waiting: 0,
             },

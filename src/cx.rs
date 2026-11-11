@@ -240,6 +240,12 @@ impl Cx {
         self.run.environment.clock.now()
     }
 
+    /// The run's source of mux identities. Every stack and protocol in this
+    /// run takes its child scopes from this source, including later arrivals.
+    pub fn child_scopes(&self) -> &crate::stdlib::layer::ScopeSource {
+        &self.run.environment.child_scopes
+    }
+
     /// Returns the run's clock mode.
     pub fn mode(&self) -> crate::RunMode {
         self.run.environment.clock.mode()

@@ -60,26 +60,6 @@ pub use crate::suites::CipherSuiteCommon;
 /// This structure provides defaults. Everything in it can be overridden at
 /// runtime by replacing field values as needed.
 ///
-/// # Using the per-process default `CryptoProvider`
-///
-/// There is the concept of an implicit default provider, configured at run-time once in
-/// a given process.
-///
-/// It is used for functions like [`ClientConfig::builder()`] and [`ServerConfig::builder()`].
-///
-/// The intention is that an application can specify the [`CryptoProvider`] they wish to use
-/// once, and have that apply to the variety of places where their application does TLS
-/// (which may be wrapped inside other libraries).
-/// They should do this by calling [`CryptoProvider::install_default()`] early on.
-///
-/// To achieve this goal:
-///
-/// - _libraries_ should use [`ClientConfig::builder()`]/[`ServerConfig::builder()`]
-///   or otherwise rely on the [`CryptoProvider::get_default()`] provider.
-/// - _applications_ should call [`CryptoProvider::install_default()`] early
-///   in their `fn main()`. If _applications_ uses a custom provider based on the one built-in,
-///   they can activate the `custom-provider` feature to ensure its usage.
-///
 /// # Using a specific `CryptoProvider`
 ///
 /// Supply the provider when constructing your [`ClientConfig`] or [`ServerConfig`]:
@@ -92,10 +72,6 @@ pub use crate::suites::CipherSuiteCommon;
 ///
 /// - [`client::WebPkiServerVerifier::builder_with_provider()`]
 /// - [`server::WebPkiClientVerifier::builder_with_provider()`]
-///
-/// If you install a custom provider and want to avoid any accidental use of a built-in provider, the feature
-/// `custom-provider` can be activated to ensure your custom provider is used everywhere
-/// and not a built-in one. This will disable any implicit use of a built-in provider.
 ///
 /// # Making a custom `CryptoProvider`
 ///
@@ -201,61 +177,6 @@ pub struct CryptoProvider {
 }
 
 impl CryptoProvider {
-    /// Sets this `CryptoProvider` as the default for this process.
-    ///
-    /// This can be called successfully at most once in any process execution.
-    ///
-    /// Call this early in your process to configure which provider is used for
-    /// the provider.  The configuration should happen before any use of
-    /// [`ClientConfig::builder()`] or [`ServerConfig::builder()`].
-    pub fn install_default(self) -> Result<(), Arc<Self>> {
-        static_default::install_default(self)
-    }
-
-    /// Returns the default `CryptoProvider` for this process.
-    ///
-    /// This will be `None` if no default has been set yet.
-    pub fn get_default() -> Option<&'static Arc<Self>> {
-        static_default::get_default()
-    }
-
-    /// An internal function that:
-    ///
-    /// - gets the pre-installed default, or
-    /// - installs one `from_crate_features()`, or else
-    /// - panics about the need to call [`CryptoProvider::install_default()`]
-    pub(crate) fn get_default_or_install_from_crate_features() -> &'static Arc<Self> {
-        if let Some(provider) = Self::get_default() {
-            return provider;
-        }
-
-        let provider = Self::from_crate_features()
-            .expect(r###"
-Could not automatically determine the process-level CryptoProvider from Rustls crate features.
-Call CryptoProvider::install_default() before this point to select a provider manually, or make sure the 'ring' feature is enabled.
-See the documentation of the CryptoProvider type for more information.
-            "###);
-        // Ignore the error resulting from us losing a race, and accept the outcome.
-        let _ = provider.install_default();
-        Self::get_default().unwrap()
-    }
-
-    /// Returns a provider named unambiguously by rustls crate features.
-    ///
-    /// This function returns `None` if the crate features are ambiguous (ie, specify two
-    /// providers), or specify no providers, or the feature `custom-provider` is activated.
-    /// In all cases the application should explicitly specify the provider to use
-    /// with [`CryptoProvider::install_default`].
-    fn from_crate_features() -> Option<Self> {
-        #[cfg(all(feature = "ring", not(feature = "custom-provider")))]
-        {
-            return Some(ring::default_provider());
-        }
-
-        #[allow(unreachable_code)]
-        None
-    }
-
     /// Returns `true` if this `CryptoProvider` is operating in FIPS mode.
     ///
     /// This covers only the cryptographic parts of FIPS approval.  There are
@@ -626,44 +547,6 @@ impl From<Vec<u8>> for SharedSecret {
     fn from(buf: Vec<u8>) -> Self {
         Self { buf, offset: 0 }
     }
-}
-
-mod static_default {
-    #[cfg(not(feature = "std"))]
-    use alloc::boxed::Box;
-    #[cfg(feature = "std")]
-    use std::sync::OnceLock;
-
-    #[cfg(not(feature = "std"))]
-    use once_cell::race::OnceBox;
-
-    use super::CryptoProvider;
-    use crate::sync::Arc;
-
-    #[cfg(feature = "std")]
-    pub(crate) fn install_default(
-        default_provider: CryptoProvider,
-    ) -> Result<(), Arc<CryptoProvider>> {
-        PROCESS_DEFAULT_PROVIDER.set(Arc::new(default_provider))
-    }
-
-    #[cfg(not(feature = "std"))]
-    pub(crate) fn install_default(
-        default_provider: CryptoProvider,
-    ) -> Result<(), Arc<CryptoProvider>> {
-        PROCESS_DEFAULT_PROVIDER
-            .set(Box::new(Arc::new(default_provider)))
-            .map_err(|e| *e)
-    }
-
-    pub(crate) fn get_default() -> Option<&'static Arc<CryptoProvider>> {
-        PROCESS_DEFAULT_PROVIDER.get()
-    }
-
-    #[cfg(feature = "std")]
-    static PROCESS_DEFAULT_PROVIDER: OnceLock<Arc<CryptoProvider>> = OnceLock::new();
-    #[cfg(not(feature = "std"))]
-    static PROCESS_DEFAULT_PROVIDER: OnceBox<Arc<CryptoProvider>> = OnceBox::new();
 }
 
 #[cfg(test)]

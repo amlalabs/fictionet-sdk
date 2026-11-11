@@ -374,7 +374,13 @@ pub fn start(
     mut attachments: Attachments,
 ) -> fictionet::Result<Honeypot> {
     let tokens = Arc::new(Tokens::default());
-    let mut observer = Observer::new(events, clock, config.burst, tokens.clone());
+    let mut observer = Observer::new(
+        fcx.child_scopes(),
+        events,
+        clock,
+        config.burst,
+        tokens.clone(),
+    );
     observer.restricted_evidence(config.restricted_evidence);
     let observer = Arc::new(Mutex::new(observer));
     let network = network(fcx, config, clock, &tokens, observer.clone());

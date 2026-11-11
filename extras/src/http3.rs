@@ -7,9 +7,12 @@
 //!
 //! ```
 //! use fictionet::stdlib::web::httpd::Responder;
-//! # fn build(responder: Responder) -> Result<(), fictionet::stdlib::web::httpd::Http3ProfileError> {
+//! # fn build(
+//! #     scopes: &fictionet::stdlib::layer::ScopeSource,
+//! #     responder: Responder,
+//! # ) -> Result<(), fictionet::stdlib::web::httpd::Http3ProfileError> {
 //! let responder = responder.http3_profile(fictionet_extras::http3::Nginx)?;
-//! let _server = responder.http3();
+//! let _server = responder.http3(scopes);
 //! # Ok(())
 //! # }
 //! ```

@@ -6,7 +6,7 @@ use core::convert::Infallible;
 use std::sync::Arc;
 
 use fictionet::stdlib::layer::{
-    Budget, Chain, Child, Children, Closing, Driver, MuxCommand, Side, Top,
+    Budget, Chain, Child, Children, Closing, Driver, MuxCommand, ScopeSource, Side, Top,
 };
 use fictionet::stdlib::network::ip::Header;
 use fictionet::stdlib::network::packet::{Ingress, IpLayer, NetworkInput, Scope, Scopes};
@@ -24,7 +24,7 @@ fn addr(s: &str) -> SocketAddr {
 
 fn stack(budget: Budget) -> Driver<Stack> {
     let entropy = Arc::new(SeededEntropy::new(Seed::from_u64(7)));
-    let udp = UdpLayer::new(HOST.parse().unwrap(), &*entropy);
+    let udp = UdpLayer::new(&ScopeSource::default(), HOST.parse().unwrap(), &*entropy);
     Driver::new(
         Chain::new(IpLayer::host(), udp),
         entropy,
@@ -154,7 +154,7 @@ fn send_completions_follow_handoff_and_pass_receive_credit() {
     let budget = Budget::unlimited();
     let mut reports = fictionet::stdlib::layer::Observations::new(0);
     let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports);
-    let mut udp = UdpLayer::new(HOST.parse().unwrap(), &entropy);
+    let mut udp = UdpLayer::new(&ScopeSource::default(), HOST.parse().unwrap(), &entropy);
     assert!(matches!(
         udp.on_command(
             &mut env,
@@ -349,7 +349,7 @@ fn bad_checksums_bad_lengths_and_other_addresses_are_dropped() {
     assert_eq!(down(&mut d), Vec::<Vec<u8>>::new());
 
     let entropy = SeededEntropy::new(Seed::from_u64(1));
-    let udp = UdpLayer::new(dst6.ip(), &entropy);
+    let udp = UdpLayer::new(&ScopeSource::default(), dst6.ip(), &entropy);
     let mut d6 = Driver::new(
         Chain::new(IpLayer::host(), udp),
         Arc::new(entropy),
@@ -719,7 +719,7 @@ impl Layer for Echo {
 #[test]
 fn an_application_on_each_socket_answers_through_ip_and_udp() {
     let entropy = Arc::new(SeededEntropy::new(Seed::from_u64(9)));
-    let udp = UdpLayer::new(HOST.parse().unwrap(), &*entropy);
+    let udp = UdpLayer::new(&ScopeSource::default(), HOST.parse().unwrap(), &*entropy);
     let apps = Children::<Echo, Control, UdpBound>::new(4, 8, |_, bound, _| {
         assert_eq!(bound.local.ip(), HOST.parse::<IpAddr>().unwrap());
         Some(Echo {

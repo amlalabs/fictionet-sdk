@@ -307,7 +307,7 @@ mod udp {
 
     use fictionet::stdlib::layer::{
         Admit, Budget, Chain, Child, Datagrams, Driver, MessageCommand, Messages, MuxCommand,
-        MuxEvent, PacketEvent,
+        MuxEvent, PacketEvent, ScopeSource,
     };
     use fictionet::stdlib::network::ip::{self, protocol};
     use fictionet::stdlib::network::packet::IpLayer;
@@ -352,7 +352,11 @@ mod udp {
     fn host(limit: usize) -> Host {
         let budget = Budget::new(limit);
         let entropy = Arc::new(SeededEntropy::new(Seed::from_u64(7)));
-        let udp = UdpLayer::new("10.0.0.1".parse().unwrap(), &*entropy);
+        let udp = UdpLayer::new(
+            &ScopeSource::default(),
+            "10.0.0.1".parse().unwrap(),
+            &*entropy,
+        );
         let mut d = Driver::new(
             Chain::new(IpLayer::host(), udp),
             entropy,
