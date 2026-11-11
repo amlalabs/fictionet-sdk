@@ -84,7 +84,7 @@ use fictionet::stdlib::network::{Connection, ConnectionExt};
 use fictionet::stdlib::protocols::mptcp::{
     self, Capable, DataLevel, Join, Keys, MptcpOption, algorithm, join_hmac, reason, token,
 };
-use fictionet::stdlib::world::net::{Arrival, PortServer};
+use fictionet::stdlib::world::net::{AnswerFor, Application, Arrival, Port};
 use fictionet::sync::Mutex;
 
 /// How many subflows a connection takes by MP_JOIN beside its first, as
@@ -735,35 +735,42 @@ impl Segments for Dss {
 /// the [module docs](self) say, notes each MPTCP connection's token while
 /// the connection is open, holds joined subflows, and hands every other
 /// connection to `inner`.
-pub struct Listener<S> {
-    inner: S,
+struct Listener {
+    inner: Port,
     tokens: Arc<Tokens>,
     port: u16,
-    joins: Arc<Mutex<JoinCookies>>,
-    fcx: Cx,
-    timestamp: Arc<dyn Fn() -> u32 + Send + Sync>,
 }
 
-impl<S> Listener<S> {
-    /// `inner` on `port` behind an MPTCP listener whose keys come from
-    /// `fcx`. `timestamp` supplies IPv4 option timestamps in milliseconds
-    /// since midnight UTC.
-    pub fn new(
-        fcx: &Cx,
-        timestamp: impl Fn() -> u32 + Send + Sync + 'static,
-        tokens: Arc<Tokens>,
-        port: u16,
-        inner: S,
-    ) -> Listener<S> {
-        Listener {
-            inner,
-            tokens,
-            port,
-            joins: Arc::new(Mutex::new(JoinCookies::new(fcx.random_u64()))),
+/// Installs an MPTCP application and handshake policy, retaining the port's
+/// TLS implementation, protocols, backlog and typed site registrations.
+/// `timestamp` supplies IPv4 option timestamps in milliseconds since midnight UTC.
+pub fn listener(
+    fcx: &Cx,
+    timestamp: impl Fn() -> u32 + Send + Sync + 'static,
+    tokens: Arc<Tokens>,
+    number: u16,
+    inner: impl Into<Port>,
+) -> Port {
+    let mut port = inner.into();
+    let inner = port.clone();
+    port.application = Arc::new(Listener {
+        inner,
+        tokens: tokens.clone(),
+        port: number,
+    });
+    let joins = Arc::new(Mutex::new(JoinCookies::new(fcx.random_u64())));
+    let fcx = fcx.clone();
+    let timestamp = Arc::new(timestamp);
+    port.answer = Some(AnswerFor::exclusive(move || {
+        Box::new(Answers {
+            tokens: tokens.clone(),
+            port: number,
+            joins: joins.clone(),
             fcx: fcx.clone(),
-            timestamp: Arc::new(timestamp),
-        }
-    }
+            timestamp: timestamp.clone(),
+        })
+    }));
+    port
 }
 
 /// The listener's answers, as the endpoint asks for them.
@@ -878,7 +885,7 @@ async fn hold(
     }
 }
 
-impl<S: PortServer> PortServer for Listener<S> {
+impl Application for Listener {
     fn serve_connection(
         &self,
         fcx: Cx,
@@ -931,24 +938,6 @@ impl<S: PortServer> PortServer for Listener<S> {
                 self.inner.serve_connection(fcx, arrival)
             }
         }
-    }
-
-    fn alpn(&self) -> Vec<Vec<u8>> {
-        self.inner.alpn()
-    }
-
-    fn backlog(&self) -> Option<usize> {
-        self.inner.backlog()
-    }
-
-    fn answer(&self) -> Option<Box<dyn Answer>> {
-        Some(Box::new(Answers {
-            tokens: self.tokens.clone(),
-            port: self.port,
-            joins: self.joins.clone(),
-            fcx: self.fcx.clone(),
-            timestamp: self.timestamp.clone(),
-        }))
     }
 }
 

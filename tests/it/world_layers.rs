@@ -151,9 +151,11 @@ fn a_tcp_that_refuses_commands_for_now_keeps_the_peer_count_and_resets() {
                 ..Default::default()
             })
             .host("echo", |host| {
-                host.at(server)
-                    .tcp_factory(factory)
-                    .tcp_stack(7, |_| Echo::stack())
+                host.at(server).tcp_factory(factory).tcp_stack(
+                    7,
+                    fictionet::stdlib::layer::Discard,
+                    |_| Echo::stack(),
+                )
             })
             .start(&fcx, attachments)?;
         let client = fictionet_test_support::sandbox::machine(
