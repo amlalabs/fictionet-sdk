@@ -10,7 +10,9 @@ use std::path::{Path, PathBuf};
 use fictionet_host::xdp::InterfaceName;
 use honeypot_world::Args;
 use honeypot_world::config::{Flag, SshAuth};
-use honeypot_world::record::{CompanyHost, Configuration, Listener, Reachability, SshAuthPolicy};
+use honeypot_world::record::{
+    CompanyHost, Configuration, Listener, ObservationKind, Persona, SshAuthPolicy,
+};
 
 pub const HELP: &str = "honeypot run --interface NAME [OPTIONS]\n\
   --interface NAME        The data ENA the honeypot takes over with native XDP\n\
@@ -147,8 +149,7 @@ impl Options {
             public_address: self.public_address,
             address: config.address,
             address_v6: config.address_v6,
-            persona: "Ubuntu 24.04 / Linux 6.8".into(),
-            http_profile: config.http_profile,
+            persona: Persona::of(config),
             listeners: config
                 .ports
                 .iter()
@@ -181,18 +182,7 @@ impl Options {
             burst_syns: config.burst.syns,
             gateway: config.gateway,
             gateway_v6: config.gateway_v6.into(),
-            observations: [
-                "mptcp",
-                "ipv4_options",
-                "ssh",
-                "port_zero",
-                "trap",
-                "tcp_wire",
-                "dns_wire",
-                "tls_client_hello",
-            ]
-            .map(String::from)
-            .to_vec(),
+            observations: ObservationKind::ALL.to_vec(),
             state_dir: self.state_dir.clone(),
             restricted_evidence: self.restricted_evidence,
             queue_bytes: self.queue_bytes,
@@ -201,7 +191,6 @@ impl Options {
             retain_files_per_stream: self.retain_files,
             observation_state_limit_per_map: honeypot_world::observe::STATE_LIMIT,
             connection_limit: honeypot_world::CONNECTION_LIMIT,
-            public_reachability: Reachability::NotTested,
         }
     }
 }

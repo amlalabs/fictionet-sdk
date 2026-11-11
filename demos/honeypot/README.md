@@ -18,8 +18,10 @@ the default route, any route, an address or a TCP connection such as the SSH
 session, that is a bridge or bond port or carries a VLAN, that is not an ENA,
 or that is down. It passes `Requirements::ec2_ena()`: it sets the interface
 to MTU 1500 and one combined channel and refuses to start if they read back
-differently, putting both back when it does. The `backend_attached` record names the interface, driver and
-driver version, MTU and queue, with native attach and copy mode.
+differently, putting both back when it does. The `backend_attached` record's
+`backend` is an `af_xdp` backend: native attach and copy mode, with the
+interface, driver and driver version, MTU and queue. The `shutdown` record
+carries the socket's loss counters under `backend_statistics`.
 
 `--address` is the data ENA's private IPv4 address, which NAT puts in inbound
 packets. `--public-address` is recorded in the configuration record and goes

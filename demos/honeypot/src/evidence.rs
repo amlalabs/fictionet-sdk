@@ -28,7 +28,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 
 use crate::observe::{Direction, Mptcp, Observation};
-use crate::record::{Frame, Lifecycle, Observed, Packet, Record};
+use crate::record::{
+    BackendKind, CaptureBoundary, Frame, Lifecycle, Observed, Os, Packet, Persona, Record,
+};
 use fictionet_extras::ssh::honeypot::Fact as SshFact;
 
 const QUEUE_RECORDS: usize = 4096;
@@ -44,12 +46,10 @@ pub struct WriterConfig {
     pub state_dir: PathBuf,
     /// Stable deployment identity, supplied by the operator.
     pub sensor_id: String,
-    /// Actual packet backend used in this run.
-    pub backend: String,
-    /// Simulated service profile.
-    pub persona: String,
-    /// Boundary at which the original packets are received.
-    pub capture_boundary: String,
+    /// The packet backend this run uses.
+    pub backend: BackendKind,
+    /// The system the world presents.
+    pub persona: Persona,
     /// Whether the world keeps exact application bytes in its records.
     pub restricted_evidence: bool,
     /// Maximum admitted data bytes, by estimate, including the record
@@ -71,9 +71,11 @@ impl Default for WriterConfig {
         Self {
             state_dir: "honeypot-state".into(),
             sensor_id: "honeypot".into(),
-            backend: "raw-ethernet".into(),
-            persona: "linux-caddy-openssh".into(),
-            capture_boundary: "ethernet_and_derived_ip".into(),
+            backend: BackendKind::InMemory,
+            persona: Persona {
+                os: Os::Ubuntu2404,
+                http: Default::default(),
+            },
             restricted_evidence: false,
             queue_bytes: 16 * 1024 * 1024,
             max_record_bytes: 1024 * 1024,
@@ -250,11 +252,11 @@ pub struct Line {
     /// Where those two times come from.
     pub clock_source: ClockSource,
     /// The packet backend.
-    pub backend: String,
-    /// The simulated service profile.
-    pub persona: String,
-    /// Where the original packets are received.
-    pub capture_boundary: String,
+    pub backend: BackendKind,
+    /// The system the world presents.
+    pub persona: Persona,
+    /// Where the original packets are captured.
+    pub capture_boundary: CaptureBoundary,
     /// Whether exact application bytes are kept.
     pub restricted_evidence: bool,
     /// The writer's losses when the line was written.
@@ -945,9 +947,9 @@ impl Worker {
             recorded_at_us: queued.wall_us,
             elapsed_us: queued.elapsed_us,
             clock_source: ClockSource::HostSystemTimeAndMonotonicAdmission,
-            backend: self.config.backend.clone(),
-            persona: self.config.persona.clone(),
-            capture_boundary: self.config.capture_boundary.clone(),
+            backend: self.config.backend,
+            persona: self.config.persona,
+            capture_boundary: CaptureBoundary::EthernetAndDerivedIp,
             restricted_evidence: self.config.restricted_evidence,
             evidence_health: Health {
                 dropped_events: snapshot.dropped_events,
@@ -1391,7 +1393,7 @@ mod tests {
     use serde_json::Value;
 
     use super::*;
-    use crate::record::{Reachability, Stopped, TimestampSource};
+    use crate::record::{Stopped, TimestampSource};
 
     struct Directory(PathBuf);
     impl Directory {
@@ -1531,7 +1533,7 @@ mod tests {
         Lifecycle::Shutdown {
             status: Stopped::Stopped,
             error: None,
-            xsk_statistics: None,
+            backend_statistics: None,
         }
     }
 
@@ -1553,6 +1555,32 @@ mod tests {
         }
         assert_eq!(offset, bytes.len());
         kinds
+    }
+
+    #[test]
+    fn every_line_names_the_configured_backend_and_persona() {
+        let dir = Directory::new();
+        let persona = Persona {
+            os: Os::Ubuntu2404,
+            http: crate::config::HttpProfile::Nginx,
+        };
+        let config = WriterConfig {
+            backend: BackendKind::AfXdp,
+            persona,
+            ..dir.config()
+        };
+        let (writer, events) = Writer::open(config, Vec::new()).unwrap();
+        assert!(events.observation(burst(1)));
+        writer.lifecycle(shutdown()).unwrap();
+        writer.shutdown(Duration::from_secs(5)).unwrap();
+        let lines = dir.lines();
+        assert_eq!(lines.len(), 2);
+        for line in lines {
+            let line: Line = serde_json::from_str(&line).unwrap();
+            assert_eq!(line.backend, BackendKind::AfXdp);
+            assert_eq!(line.persona, persona);
+            assert_eq!(line.capture_boundary, CaptureBoundary::EthernetAndDerivedIp);
+        }
     }
 
     #[test]
@@ -1839,7 +1867,6 @@ mod tests {
         writer
             .lifecycle(Lifecycle::LocalReady {
                 run_id: "run".into(),
-                public_reachability: Reachability::NotTested,
             })
             .unwrap();
         writer.shutdown(Duration::from_secs(5)).unwrap();
