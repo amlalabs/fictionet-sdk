@@ -488,11 +488,22 @@ impl Live {
         }
     }
 
-    /// Allows the results of a search at depth 0.
+    /// Allows the results of a search at depth 0. A result on `www.` also
+    /// allows the same address without it, as a person types the site's
+    /// name; the site's own redirect then leads back to the result.
     fn allow_results(&self, cx: &Cx, search: &search::Search) {
         let mut state = self.state();
         for result in &search.results {
             state.allow(result.url.clone(), Allowed::Page { depth: 0 });
+            if let Ok(mut bare) = url::Url::parse(&result.url)
+                && let Some(host) = (bare.host_str())
+                    .and_then(|host| host.strip_prefix("www."))
+                    .map(str::to_owned)
+                && host.contains('.')
+                && bare.set_host(Some(&host)).is_ok()
+            {
+                state.allow(bare.into(), Allowed::Page { depth: 0 });
+            }
         }
         let links = state.allowed.len() as u64;
         drop(state);
