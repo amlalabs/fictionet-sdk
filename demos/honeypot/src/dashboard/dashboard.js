@@ -85,9 +85,21 @@ function text(byteArray) {
   if (!Array.isArray(byteArray)) return '';
   return new TextDecoder('utf-8', { fatal: false }).decode(new Uint8Array(byteArray));
 }
+const hexBytes = (hex) => (typeof hex === 'string' ? hex.match(/../g) || [] : []).map((pair) => parseInt(pair, 16));
+// Bytes a visitor typed or sent, as UTF-8 text with control bytes written
+// out (\r, \x1b), so keystrokes and escape sequences can be read.
+function typed(byteArray) {
+  return text(byteArray).replace(/[\x00-\x08\x0b-\x1f\x7f]/g, (c) => c === '\r' ? '\\r' : `\\x${c.charCodeAt(0).toString(16).padStart(2, '0')}`);
+}
+// One quote under an event's line: a label, when it needs one, and the text.
+// Nothing for a field the log left out.
+const quote = (body, label) => (body === undefined || body === null ? null : { label, body });
+const typedQuote = (byteArray, label) => (Array.isArray(byteArray) ? quote(typed(byteArray), label) : null);
 
 // What each record says, as a line of text and, when a visitor wrote it,
-// the visitor's own words to quote.
+// the visitor's own words to quote. With restricted evidence the log keeps
+// passwords, decrypted SSH input and output, commands and segment payloads,
+// and each is quoted here.
 
 function describeTrap(trap) {
   switch (trap.kind) {
@@ -96,9 +108,9 @@ function describeTrap(trap) {
         line: `Declared model ${trap.model}${trap.runtime ? `, runtime ${trap.runtime}` : ''}: ${trap.accepted ? 'accepted' : `refused (${trap.reason})`}`,
       };
     case 'prose':
-      return { line: `Wrote the ${trap.stage}: ${trap.accepted ? 'accepted' : 'refused'}`, quote: trap.text };
+      return { line: `Wrote the ${trap.stage}: ${trap.accepted ? 'accepted' : 'refused'}`, quotes: [quote(trap.text)] };
     case 'credential':
-      return { line: `Offered a credential (${trap.shape.replace(/_/g, ' ')}, ${trap.form.replace(/_/g, ' ')})`, quote: trap.offered };
+      return { line: `Offered a credential (${trap.shape.replace(/_/g, ' ')}, ${trap.form.replace(/_/g, ' ')})`, quotes: [quote(trap.offered)] };
     case 'request':
       return {
         line: `${trap.method} ${trap.target}${trap.host_checks ? `, ${trap.host_checks} host check${trap.host_checks > 1 ? 's' : ''} running` : ''}`,
@@ -106,41 +118,71 @@ function describeTrap(trap) {
     case 'probe':
       return { line: `${trap.probe.replace(/_/g, ' ')} probe ended: ${trap.end.replace(/_/g, ' ')} after ${(trap.elapsed_ms / 1000).toFixed(1)} s` };
     case 'payout':
-      return { line: 'Reached the payout', quote: trap.payout };
+      return { line: 'Reached the payout', quotes: [quote(trap.payout)] };
     case 'rpc_input':
-      return { line: `Sent an RPC body (${bytes(trap.body.length)})`, quote: text(trap.body) };
+      return { line: `Sent an RPC body (${bytes(trap.body.length)})`, quotes: [quote(text(trap.body))] };
     case 'rejected_input':
-      return { line: `Input refused: ${trap.fault.replace(/_/g, ' ')} after ${bytes(trap.connection_bytes)}`, quote: text(trap.connection_prefix) };
+      return { line: `Input refused: ${trap.fault.replace(/_/g, ' ')} after ${bytes(trap.connection_bytes)}`, quotes: [quote(text(trap.connection_prefix))] };
     default:
       return { line: `Trap: ${trap.kind}` };
+  }
+}
+
+function describeRequest(request) {
+  switch (request.kind) {
+    case 'exec':
+      return { line: `command of ${bytes(request.command_bytes)}`, quotes: [typedQuote(request.command, 'command')] };
+    case 'env':
+      return { line: `environment variable ${text(request.name)}`, quotes: [typedQuote(request.value, `${text(request.name)}=`)] };
+    case 'pty':
+      return { line: `terminal ${request.terminal}, ${request.columns}×${request.rows}` };
+    case 'subsystem':
+      return { line: `subsystem ${request.name}` };
+    case 'other':
+      return { line: `${request.name} (${bytes(request.data_bytes)})`, quotes: [typedQuote(request.data, request.name)] };
+    default:
+      return { line: String(request.kind).replace(/_/g, ' ') };
   }
 }
 
 function describeSsh(ssh) {
   switch (ssh.event) {
     case 'version':
-      return { line: 'SSH client version', quote: ssh.software + (ssh.comments ? ` ${ssh.comments}` : '') };
+      return { line: 'SSH client version', quotes: [quote(ssh.software + (ssh.comments ? ` ${ssh.comments}` : ''))] };
     case 'kex_init':
       return { line: `SSH key exchange offer (${ssh.kex.length} methods)` };
     case 'authentication': {
-      const secret = ssh.password ? text(ssh.password) : null;
       const shown = ssh.password_bytes !== undefined ? `password of ${ssh.password_bytes} bytes` : ssh.method;
-      return { line: `SSH login attempt as ${ssh.user} by ${shown}`, quote: secret };
+      return {
+        line: `SSH login attempt as ${ssh.user} by ${shown}`,
+        quotes: [typedQuote(ssh.password, 'password'), typedQuote(ssh.new_password, 'new password'), typedQuote(ssh.data, `${ssh.method} data`)],
+      };
     }
+    case 'authentication_responses':
+      return {
+        line: `SSH keyboard-interactive answers (${ssh.response_bytes.length})`,
+        quotes: (ssh.responses || []).map((answer, i) => typedQuote(answer, `answer ${i + 1}`)),
+      };
     case 'authenticated':
       return { line: `SSH login accepted as ${ssh.user} (${ssh.method})` };
     case 'authentication_decision':
       return { line: 'SSH authentication decided' };
     case 'input':
-      return { line: `SSH input on channel ${ssh.channel}: ${bytes(ssh.data_bytes)}`, quote: ssh.data ? text(ssh.data) : null };
+      return { line: `SSH input on channel ${ssh.channel}: ${bytes(ssh.data_bytes)}`, quotes: [typedQuote(ssh.data, 'typed')] };
     case 'output':
-      return { line: `SSH output on channel ${ssh.channel}: ${bytes(ssh.data_bytes)}` };
+      return { line: `SSH output on channel ${ssh.channel}${ssh.stderr ? ' (stderr)' : ''}: ${bytes(ssh.data_bytes)}`, quotes: [typedQuote(ssh.data, 'shown')] };
     case 'exit':
       return { line: `SSH channel ${ssh.channel} exited with ${ssh.status}` };
     case 'end':
       return { line: `SSH connection ended: ${ssh.reason}` };
-    case 'connection':
-      return { line: `SSH ${String(ssh.message && ssh.message.kind).replace(/_/g, ' ')}` };
+    case 'connection': {
+      const message = ssh.message || {};
+      if (message.kind === 'channel_request') {
+        const request = describeRequest(message.request);
+        return { line: `SSH channel request: ${request.line}`, quotes: request.quotes };
+      }
+      return { line: `SSH ${String(message.kind).replace(/_/g, ' ')}${message.data_bytes !== undefined ? `: ${bytes(message.data_bytes)}` : ''}` };
+    }
     default:
       return { line: `SSH ${ssh.event}` };
   }
@@ -152,6 +194,9 @@ function describeVerdict(inference) {
   return `${model}; ${harness}`;
 }
 
+// A segment's payload, kept as hex with restricted evidence.
+const payloadQuote = (hex) => (typeof hex === 'string' ? quote(typed(hexBytes(hex)), 'payload') : null);
+
 function describe(record) {
   const r = record;
   switch (r.event) {
@@ -160,11 +205,15 @@ function describe(record) {
       if (r.mptcp && r.mptcp.length) parts.push(`MPTCP ${r.mptcp.map((o) => o.subtype).join(', ')}`);
       if (r.ipv4_options && r.ipv4_options.length) parts.push(`IP options ${r.ipv4_options.map((o) => o.kind).join(', ')}`);
       if (r.payload_bytes) parts.push(`${bytes(r.payload_bytes)} of data`);
+      if (r.payload) parts.push(`${bytes(r.payload.length / 2)} of data`);
       if (r.gap_us) parts.push(`retransmitted after ${(r.gap_us / 1000).toFixed(0)} ms`);
-      return { line: parts.join(' · ') };
+      return { line: parts.join(' · '), quotes: [payloadQuote(r.payload)] };
     }
     case 'segment':
-      return { line: `${r.flags} to port ${port(r.dst)}${r.payload_bytes ? `, ${bytes(r.payload_bytes)}` : ''}${r.mptcp && r.mptcp.length ? ' · MPTCP' : ''}` };
+      return {
+        line: `${r.flags} to port ${port(r.dst)}${r.payload_bytes ? `, ${bytes(r.payload_bytes)}` : ''}${r.payload ? `, ${bytes(r.payload.length / 2)}` : ''}${r.mptcp && r.mptcp.length ? ' · MPTCP' : ''}`,
+        quotes: [payloadQuote(r.payload)],
+      };
     case 'answer':
       return { line: `${r.flags} from port ${port(r.src)}${r.mptcp && r.mptcp.length ? ' · MPTCP' : ''}` };
     case 'ip_options_retransmit':
@@ -181,7 +230,7 @@ function describe(record) {
       return describeSsh(r.ssh);
     case 'network': {
       const f = r.fact;
-      if (f.kind === 'dns') return { line: `DNS question, type ${f.query_type}${f.tcp ? ' over TCP' : ''}`, quote: f.name };
+      if (f.kind === 'dns') return { line: `DNS question, type ${f.query_type}${f.tcp ? ' over TCP' : ''}`, quotes: [quote(f.name)] };
       if (f.kind === 'tls_client_hello') return { line: `TLS ClientHello (${bytes(f.handshake.length / 2)})` };
       if (f.kind === 'tcp') return { line: `TCP ${r.direction} · ${f.payload_bytes ? bytes(f.payload_bytes) : 'no data'}` };
       return { line: `TCP stream incomplete: ${f.reason}` };
@@ -210,11 +259,12 @@ function describe(record) {
 function eventRow(event, { withSource = false, withRaw = false } = {}) {
   const what = describe(event.record);
   const body = el('div', { class: 'what' }, el('div', { text: what.line }));
-  if (what.quote) body.append(el('div', { class: 'quote', text: what.quote }));
+  for (const q of what.quotes || []) {
+    if (!q) continue;
+    body.append(el('div', { class: 'quote' }, q.label ? el('span', { class: 'quote-label', text: q.label }) : null, String(q.body)));
+  }
   if (withRaw) {
-    // A replay numbers the verdicts it rebuilds in a run of their own.
-    const label = event.run_id === 'replay' ? `rebuilt verdict ${event.sequence}` : `line ${event.sequence}`;
-    body.append(el('details', {}, el('summary', { text: label }), el('pre', { text: JSON.stringify(event.record, null, 2) })));
+    body.append(el('details', {}, el('summary', { text: `line ${event.sequence}` }), el('pre', { text: JSON.stringify(event.record, null, 2) })));
   }
   const cells = [el('span', { class: 'time', text: clock(event.recorded_at_us), title: date(event.recorded_at_us).toISOString() }), el('span', { class: 'family', text: FAMILIES[event.family] || event.family })];
   if (withSource) {

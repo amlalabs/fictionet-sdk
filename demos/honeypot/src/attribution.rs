@@ -15,20 +15,17 @@
 //! verdict equals [`infer`](crate::inference::infer) over the same
 //! records grouped offline.
 //!
-//! [`replay`] runs a stored log through a fresh engine; `honeypot replay`
-//! and the dashboard's replay mode use it. [`Engine::restore`] rebuilds an
-//! engine from the log a previous run left, without repeating its verdicts.
+//! [`Engine::restore`] rebuilds an engine from the log a previous run
+//! left, without repeating its verdicts.
 //!
 //! The engine is sans-I/O: no clock, no files. Times come from the lines.
 
 use std::collections::BTreeMap;
-use std::io;
 use std::net::IpAddr;
-use std::path::Path;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-use crate::evidence::{Event, Line, RecordConsumer, read_log};
+use crate::evidence::{Line, RecordConsumer};
 use crate::inference::{Enrollment, IDLE_US, Inference, Rules, TrapLine, VisitorId};
 use crate::record::{Attribution, Closed, Record};
 
@@ -172,7 +169,7 @@ impl RecordConsumer for Engine {
 }
 
 /// Where a visitor stands: its latest verdict, and how it closed.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Standing {
     pub visitor: VisitorId,
     pub inference: Option<Inference>,
@@ -218,70 +215,6 @@ pub fn standings<'a>(records: impl IntoIterator<Item = &'a Attribution>) -> Vec<
         found[at].apply(record);
     }
     found
-}
-
-/// A line for a record a replay concluded, in the place of the line that
-/// led to it. Its run is `replay`, numbered from 1.
-fn concluded(from: &Line, sequence: u64, at_us: u64, record: Attribution) -> Line {
-    Line {
-        run_id: "replay".into(),
-        sequence,
-        recorded_at_us: at_us,
-        event: Event {
-            record: Record::Attribution(record),
-            capture: None,
-            capture_id: None,
-        },
-        ..from.clone()
-    }
-}
-
-/// Rebuilds the verdicts of the stored log at `path` with `engine`.
-///
-/// Every stored line but the verdicts already in it goes to `engine` and
-/// then to `others`. The timer runs at each line's recorded time, and once
-/// more at `now_us` after the last line. What the engine concludes goes to
-/// `others` as lines of its own, and is returned.
-pub fn replay(
-    path: &Path,
-    engine: &mut Engine,
-    others: &mut [&mut dyn RecordConsumer],
-    now_us: u64,
-) -> io::Result<Vec<Attribution>> {
-    let mut rebuilt = Vec::new();
-    let mut last: Option<Line> = None;
-    let mut sequence = 0;
-    let mut hand = |from: &Line,
-                    at_us: u64,
-                    records: Vec<Attribution>,
-                    others: &mut [&mut dyn RecordConsumer]| {
-        for record in records {
-            sequence += 1;
-            let line = concluded(from, sequence, at_us, record.clone());
-            for other in others.iter_mut() {
-                other.record(&line, &mut Vec::new());
-            }
-            rebuilt.push(record);
-        }
-    };
-    read_log(path, |line| {
-        if matches!(line.event.record, Record::Attribution(_)) {
-            return;
-        }
-        let closed = engine.tick(line.recorded_at_us);
-        hand(&line, line.recorded_at_us, closed, others);
-        let records = engine.line(&line);
-        for other in others.iter_mut() {
-            other.record(&line, &mut Vec::new());
-        }
-        hand(&line, line.recorded_at_us, records, others);
-        last = Some(line);
-    })?;
-    if let Some(last) = last {
-        let closed = engine.tick(now_us);
-        hand(&last, now_us, closed, others);
-    }
-    Ok(rebuilt)
 }
 
 #[cfg(test)]
@@ -582,8 +515,17 @@ mod tests {
         let mut written: Vec<Line> = Vec::new();
         for line in before {
             written.push(line.clone());
-            for (n, record) in first.line(line).into_iter().enumerate() {
-                written.push(concluded(line, n as u64 + 1, line.recorded_at_us, record));
+            // The writer puts each verdict on a line of its own after the
+            // line that led to it.
+            for record in first.line(line) {
+                written.push(Line {
+                    event: crate::evidence::Event {
+                        record: Record::Attribution(record),
+                        capture: None,
+                        capture_id: None,
+                    },
+                    ..line.clone()
+                });
             }
         }
         let mut restored = Engine::new(None).unwrap();

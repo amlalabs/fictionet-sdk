@@ -1,4 +1,4 @@
-//! The executable's command line: `honeypot run` and `honeypot replay`.
+//! The executable's command line: `honeypot run`.
 //! In the library so the deployment tooling builds its command lines
 //! against the same parser.
 
@@ -29,53 +29,7 @@ pub const HELP: &str = "honeypot run --interface NAME [OPTIONS]\n\
   --version              Build version\n\
 run refuses an interface that has an address or a route, carries a connection,\n\
 is not an ENA, or does not read back MTU 1500 and one queue after it sets them.\n\
-The dashboard is at http://127.0.0.1:8700/ while it runs.\n\
-\n\
-honeypot replay LOG [--enrollment PATH] [--dashboard]\n\
-  Rebuilds the verdicts of a stored log (a state directory or one events file)\n\
-  and prints each visitor's last one. --dashboard then serves the dashboard\n\
-  from it at http://127.0.0.1:8700/ until stopped.\n";
-
-/// `honeypot replay`'s options.
-pub struct Replay {
-    pub log: PathBuf,
-    pub enrollment: Option<PathBuf>,
-    pub dashboard: bool,
-}
-
-impl Replay {
-    /// Parses the arguments after `replay`.
-    pub fn parse(arguments: impl IntoIterator<Item = String>) -> fictionet::Result<Self> {
-        let mut log = None;
-        let mut enrollment = None;
-        let mut dashboard = false;
-        let mut it = arguments.into_iter();
-        while let Some(argument) = it.next() {
-            match argument.as_str() {
-                "--dashboard" if !dashboard => dashboard = true,
-                "--enrollment" if enrollment.is_none() => {
-                    enrollment = Some(
-                        it.next()
-                            .ok_or_else(|| fictionet::Error::msg("--enrollment needs a path"))?
-                            .into(),
-                    );
-                }
-                flag if flag.starts_with("--") => {
-                    return Err(fictionet::Error::msg(format!(
-                        "unknown or repeated option {flag}"
-                    )));
-                }
-                _ if log.is_none() => log = Some(argument.into()),
-                _ => return Err(fictionet::Error::msg("replay reads one log")),
-            }
-        }
-        Ok(Self {
-            log: log.ok_or_else(|| fictionet::Error::msg("replay needs a log"))?,
-            enrollment,
-            dashboard,
-        })
-    }
-}
+The dashboard is at http://127.0.0.1:8700/ while it runs.\n";
 
 pub struct Options {
     pub args: Args,

@@ -11,11 +11,13 @@ host-tools = [
     "dep:fictionet", "dep:fictionet-demo", "dep:fictionet-extras", "dep:fictionet-host",
     "dep:http", "dep:web-world", "dep:url",
     "dep:tokio", "dep:fatfs", "dep:reqwest", "dep:zim", "dep:zip", "dep:mime_guess",
-    "dep:tar", "dep:xz2", "dep:honeypot-world",
+    "dep:tar", "dep:xz2", "dep:honeypot-world", "dep:honeypot-probe",
 ]
 shibboleth = ["dep:honeypot-world"]
 
 [dependencies]
+honeypot-probe = { path = "../demos/honeypot/probe", optional = true }
+shlex = "2"
 honeypot-world = { path = "../demos/honeypot", optional = true }
 fictionet = { path = "..", optional = true }
 fictionet-demo = { path = "../demos/kit", optional = true }

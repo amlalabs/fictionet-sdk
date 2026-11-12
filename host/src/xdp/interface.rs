@@ -44,7 +44,7 @@ impl Requirements {
 }
 
 /// What a driver needs of its channel count before it attaches XDP.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ChannelLimit {
     /// Any count up to the device maximum.
     Maximum,
@@ -160,7 +160,7 @@ pub struct Driver {
 
 /// Queue channels as `ETHTOOL_GCHANNELS` reports them. ENA has only
 /// combined channels.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Channels {
     pub combined: u32,
     pub max_combined: u32,
@@ -169,7 +169,7 @@ pub struct Channels {
 }
 
 /// One route in the main routing table.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Route {
     pub interface: String,
     pub destination: IpAddr,
@@ -211,7 +211,7 @@ impl fmt::Display for Route {
 }
 
 /// An established kernel TCP connection, such as the SSH session.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Connection {
     pub local: SocketAddr,
     pub peer: SocketAddr,
@@ -241,7 +241,7 @@ pub struct Facts {
 }
 
 /// Why a connection runs over the named interface.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Path {
     /// Its local address is on the interface.
     LocalAddress,
@@ -250,7 +250,7 @@ pub enum Path {
 }
 
 /// A reason not to take the interface.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Refusal {
     /// The default route uses it: it is the management path.
     DefaultRoute(Route),
@@ -685,8 +685,11 @@ pub fn read(name: &InterfaceName) -> io::Result<Facts> {
 }
 
 /// Sets the interface's MTU through sysfs.
+/// Sets the MTU with `SIOCSIFMTU`, which needs only `CAP_NET_ADMIN`.
+/// Writing `/sys/class/net/<name>/mtu` would also need write access to a
+/// root-owned file, which the service's user does not have.
 fn set_mtu(name: &InterfaceName, mtu: u32) -> io::Result<()> {
-    fs::write(format!("/sys/class/net/{name}/mtu"), format!("{mtu}\n"))
+    Ethtool::open(name)?.set_mtu(mtu)
 }
 
 /// Sets the interface to `combined` combined channels, keeping the rest.
@@ -789,7 +792,7 @@ impl From<EthtoolChannels> for Channels {
     }
 }
 
-/// Ethtool requests for one interface, over a datagram socket.
+/// Ethtool and MTU requests for one interface, over a datagram socket.
 struct Ethtool {
     socket: OwnedFd,
     name: [libc::c_char; libc::IFNAMSIZ],
@@ -878,6 +881,25 @@ impl Ethtool {
         channels.cmd = ETHTOOL_SCHANNELS;
         // SAFETY: SCHANNELS reads `struct ethtool_channels`.
         unsafe { self.request(&mut channels) }
+    }
+
+    fn set_mtu(&self, mtu: u32) -> io::Result<()> {
+        let mtu =
+            libc::c_int::try_from(mtu).map_err(|_| io::Error::from_raw_os_error(libc::EINVAL))?;
+        // SAFETY: an all-zero ifreq is valid: a name and a union of plain
+        // data and a pointer; only the name and `ifru_mtu` are set.
+        let mut ifreq: libc::ifreq = unsafe { std::mem::zeroed() };
+        ifreq.ifr_name = self.name;
+        ifreq.ifr_ifru.ifru_mtu = mtu;
+        // SAFETY: SIOCSIFMTU reads the name and `ifru_mtu` of `ifreq`,
+        // which stays live and exclusive for the call.
+        let result =
+            unsafe { libc::ioctl(self.socket.as_raw_fd(), libc::SIOCSIFMTU as _, &mut ifreq) };
+        if result < 0 {
+            Err(io::Error::last_os_error())
+        } else {
+            Ok(())
+        }
     }
 }
 

@@ -18,7 +18,8 @@ use super::program::Insn;
 const BPF_MAP_CREATE: libc::c_int = 0;
 const BPF_MAP_UPDATE_ELEM: libc::c_int = 2;
 const BPF_PROG_LOAD: libc::c_int = 5;
-const BPF_LINK_CREATE: libc::c_int = 29;
+/// `BPF_LINK_CREATE` in `enum bpf_cmd`; 29 is `BPF_LINK_UPDATE`.
+const BPF_LINK_CREATE: libc::c_int = 28;
 const BPF_MAP_TYPE_XSKMAP: u32 = 17;
 const BPF_PROG_TYPE_XDP: u32 = 6;
 /// `BPF_XDP` in `enum bpf_attach_type`.
@@ -167,9 +168,10 @@ pub(crate) struct Program {
 }
 
 /// The verifier refused the program.
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub struct Rejected {
     /// The error `BPF_PROG_LOAD` returned.
+    #[serde(with = "super::io_error")]
     pub error: io::Error,
     /// The verifier's log, which says why.
     pub log: String,

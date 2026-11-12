@@ -25,7 +25,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::attribution::Standing;
 use crate::config::Service;
@@ -173,7 +173,7 @@ pub struct Row {
 }
 
 /// The sensor, from its own records.
-#[derive(Clone, Debug, Default, Serialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Sensor {
     pub run_id: Option<RunId>,
     pub configuration: Option<Configuration>,
@@ -199,7 +199,7 @@ pub struct Sensor {
 }
 
 /// How the run stopped.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Stop {
     pub at_us: u64,
     pub status: Stopped,
@@ -736,6 +736,7 @@ fn route(view: &View, path: &str) -> Response {
         "/" => Response::text("text/html; charset=utf-8", PAGE),
         "/dashboard.js" => Response::text("text/javascript; charset=utf-8", SCRIPT),
         "/dashboard.css" => Response::text("text/css; charset=utf-8", STYLE),
+        "/api/health" => Response::json(&view.0.lock().unwrap().sensor),
         "/api/overview" => {
             let after = query(parameters, "after")
                 .and_then(|v| v.parse().ok())
@@ -816,6 +817,19 @@ mod tests {
     use super::*;
     use crate::inference::tests::trap_line;
     use crate::traps::TrapEvent;
+
+    #[test]
+    fn health_endpoint_round_trips_the_sensor_type() {
+        let (dashboard, view) = Dashboard::new();
+        dashboard.0.lock().unwrap().sensor.writer = Some(MetricsSnapshot {
+            dropped_events: 7,
+            ..Default::default()
+        });
+        let response = route(&view, "/api/health");
+        let sensor: Sensor = serde_json::from_slice(&response.body).unwrap();
+        assert_eq!(sensor.writer.unwrap().dropped_events, 7);
+        assert!(sensor.xsk.is_none());
+    }
 
     #[test]
     fn requests_for_another_host_are_refused() {
