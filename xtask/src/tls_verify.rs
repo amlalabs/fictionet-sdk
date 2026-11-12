@@ -20,28 +20,71 @@ use crate::Result;
 use crate::report::{Report, logged};
 use crate::resources::{self, Replay, Target};
 
-/// The counter, charge admission, protocol state, adapter ownership,
-/// handshake descriptors and record joining (`verification/tls/kani/`).
-const KANI_STATE: &[&str] = &[
+/// The counter itself and charge arithmetic, which every group rests on.
+const KANI_COUNTER: &[&str] = &[
     "counting::proofs::the_counter_sees_every_allocation",
     "budget::charge_proofs::growth_refuses_overflow_and_preserves_the_charge",
+];
+
+/// Protocol state and adapter ownership (`verification/tls/kani/`).
+const KANI_STATE: &[&str] = &[
     "conn::state::proofs::state_admission_and_last_release_cover_the_allocation",
     "conn::state::proofs::a_failed_state_dispatch_frees_before_refunding",
     "conn::state::proofs::generated_dispatch_reuses_storage_and_keeps_payment",
     "budget::adapter_proofs::adapter_admission_and_final_owner_keep_the_header_paid",
 ];
 
+/// Handshake descriptor admission.
+const KANI_SPANS: &[&str] =
+    &["msgs::deframer::handshake::resource_proofs::span_growth_is_paid_and_refusal_keeps_input"];
+
+/// The read buffer and record joining.
 const KANI_BUFFERS: &[&str] = &[
-    "msgs::deframer::handshake::resource_proofs::span_growth_is_paid_and_refusal_keeps_input",
     "msgs::deframer::buffers::resource_proofs::reading_a_record_stays_within_its_charge",
     "msgs::deframer::buffers::resource_proofs::joining_three_records_stays_within_its_charge",
     "msgs::deframer::buffers::resource_proofs::joining_eight_records_copies_linearly",
 ];
 
+/// Crypto ownership: key schedule, ciphers, exchanges, signers and the
+/// retained hello copies they need.
 const KANI_CRYPTO: &[&str] = &[
+    "client::hs::declaration_proofs::verifier_declarations_accept_shrinkage_and_reject_each_growth",
+    "client::hs::cookie_proofs::retry_confirmation_borrows_its_cookie_and_extension_order",
+    "msgs::handshake::order_proofs::extension_ordering_is_inline_and_preserves_required_positions",
+    "client::hs::cookie_proofs::retry_cookie_copy_keeps_its_payment_after_operation_release",
+    "crypto::hpke::proofs::hpke_operation_refuses_before_callbacks_and_keeps_its_outputs_paid",
+    "budget::parse_proofs::retained_ech_copy_is_admitted_before_cloning",
     "webpki::server_verifier::resource_proofs::configured_schemes_are_borrowed_without_allocation",
+    "client::common::name_proofs::maximum_client_name_is_retained_without_allocating",
+    "budget::crypto::proofs::shared_parsed_storage_keeps_one_payment_until_last_drop",
+    "budget::crypto::proofs::shared_storage_pays_alignment_and_refuses_a_short_header",
+    "check::resource_proofs::content_error_construction_clone_and_display_do_not_allocate",
+    "check::resource_proofs::handshake_error_construction_clone_and_display_do_not_allocate",
+    "check::resource_proofs::static_general_error_construction_clone_and_display_do_not_allocate",
+    "check::resource_proofs::unsupported_operation_error_conversion_clone_and_display_do_not_allocate",
+    "budget::parse_proofs::ech_config_descriptor_growth_fits_parse_room",
+    "budget::parse_proofs::client_alpn_clone_is_admitted_and_freed_before_refund",
+    "tls12::message_proofs::server_key_exchange_copies_are_admitted_before_allocation",
+    "tls12::message_proofs::client_key_exchange_payload_keeps_its_exact_payment",
+    "client::tls12::retained_proofs::retained_exchange_vectors_outlive_the_parsing_reservation",
+    "server::server_conn::retention_proofs::maximum_retained_names_do_not_allocate",
+    "crypto::signer::proofs::signing_storage_failure_frees_output_before_refunding",
+    "crypto::signer::proofs::signing_storage_refuses_short_and_overflowing_admission",
+    "crypto::tls12::proofs::generic_prf_borrows_fragments_without_heap_storage",
+    "crypto::signer::proofs::signing_storage_retains_scratch_until_output_is_owned",
+    "crypto::signer::proofs::signing_storage_adopts_output_before_scratch_refund",
+    "crypto::signer::proofs::signing_storage_frees_an_oversized_output_before_refunding",
+    "crypto::ring::tls13::resource_proofs::tls13_aes128_refusal_precedes_native_key_construction",
+    "crypto::ring::tls13::resource_proofs::tls13_aes256_refusal_precedes_native_key_construction",
+    "crypto::ring::tls13::resource_proofs::tls13_chacha_refusal_precedes_native_key_construction",
+    "crypto::ring::tls13::resource_proofs::tls12_aes128_refusal_precedes_native_key_construction",
+    "crypto::ring::tls13::resource_proofs::tls12_aes256_refusal_precedes_native_key_construction",
+    "crypto::ring::tls13::resource_proofs::tls12_chacha_refusal_precedes_native_key_construction",
     "budget::crypto::proofs::concrete_crypto_admission_and_recycling_keep_storage_paid",
+    "budget::crypto::proofs::exchange_output_outlives_its_consumed_owner_and_refunds_after_free",
     "budget::crypto::proofs::empty_crypto_storage_does_not_allocate_or_charge",
+    "crypto::ring::hash::proofs::hash_construction_refuses_before_allocating",
+    "crypto::ring::hash::proofs::hash_fork_pays_overlap_and_recycles_after_freeing",
 ];
 
 // The layer's harnesses (`verification/tls/kani/join.rs`) are not run
@@ -77,7 +120,41 @@ const CRYPTO_REPLAY: Replay = Replay {
     package: "fictionet-rustls",
     features: &[],
     targets: &[Target::Lib],
-    filters: &["configured_signature_schemes_are_borrowed_without_allocating"],
+    filters: &[
+        "record_layer::costs",
+        "server::hs_trace::cipher_admission_costs",
+        "msgs::handshake_test::client_extension_order_has_no_heap_storage",
+        "client::hs::cookie_costs",
+        "crypto::hpke::costs",
+        "budget::costs::hello",
+        "client::common::name_costs",
+        "conn::key_update_costs",
+        "check::costs",
+        "configured_signature_schemes_are_borrowed_without_allocating",
+        "client::ech::ownership_costs",
+        "tls12::message_costs",
+        "client::tls12::retained_costs",
+        "server::server_conn::retention_costs",
+        "tls12::costs::key_blocks_finished_and_exporters_use_no_heap_storage",
+        "tls13::key_schedule::costs",
+        "server::test::admission_tests",
+        "crypto::ring::hash::costs",
+        "crypto::ring::kx::costs",
+        "crypto::ring::hmac::costs",
+        "crypto::ring::sign::tests::signatures_costed_at_supported_key_limits",
+    ],
+};
+
+const SDK_CRYPTO_REPLAY: Replay = Replay {
+    name: "costs-sdk-crypto",
+    package: "fictionet",
+    features: &[],
+    targets: &[Target::Lib],
+    filters: &[
+        "stdlib::services::tls::provider::key_exchange_costs",
+        "stdlib::services::tls::provider::tests::signatures_costed_with_zero_entropy_at_key_limits",
+        "stdlib::services::tls::provider::tests::seeded_rsa_signatures_stay_within_the_live_bound",
+    ],
 };
 
 const ADAPTER_REPLAY: Replay = Replay {
@@ -96,10 +173,19 @@ const BUFFER_REPLAY: Replay = Replay {
     filters: &["budget::costs"],
 };
 
+/// Session state: protocol states, crypto ownership and the adapter.
+const STATE_REPLAYS: &[&Replay] = &[
+    &STATE_REPLAY,
+    &CRYPTO_REPLAY,
+    &SDK_CRYPTO_REPLAY,
+    &ADAPTER_REPLAY,
+];
+
 /// The full suite includes each named component's replays.
 const REPLAYS: &[Replay] = &[
     STATE_REPLAY,
     CRYPTO_REPLAY,
+    SDK_CRYPTO_REPLAY,
     ADAPTER_REPLAY,
     BUFFER_REPLAY,
     Replay {
@@ -131,11 +217,11 @@ pub fn run(args: &[String]) -> Result {
                 &paths.root,
                 &paths.out,
                 "fictionet-rustls",
-                &[KANI_STATE, KANI_CRYPTO].concat(),
+                &[KANI_COUNTER, KANI_STATE, KANI_CRYPTO].concat(),
                 "10G",
             )?;
             report.absorb(state_models(&paths)?);
-            for replay in [&STATE_REPLAY, &CRYPTO_REPLAY, &ADAPTER_REPLAY] {
+            for replay in STATE_REPLAYS {
                 report.absorb(resources::replay(&paths.root, &paths.out, replay)?);
             }
             report.print();
@@ -147,11 +233,7 @@ pub fn run(args: &[String]) -> Result {
                 &paths.root,
                 &paths.out,
                 "fictionet-rustls",
-                &[
-                    "counting::proofs::the_counter_sees_every_allocation",
-                    "budget::charge_proofs::growth_refuses_overflow_and_preserves_the_charge",
-                    "msgs::deframer::handshake::resource_proofs::span_growth_is_paid_and_refusal_keeps_input",
-                ],
+                &[KANI_COUNTER, KANI_SPANS].concat(),
                 "10G",
             )?;
             report.absorb(span_models(&paths)?);
@@ -173,7 +255,14 @@ fn resources_report(paths: &Paths) -> Result<Report> {
         &paths.root,
         &paths.out,
         "fictionet-rustls",
-        &[KANI_STATE, KANI_CRYPTO, KANI_BUFFERS].concat(),
+        &[
+            KANI_COUNTER,
+            KANI_STATE,
+            KANI_CRYPTO,
+            KANI_SPANS,
+            KANI_BUFFERS,
+        ]
+        .concat(),
         "10G",
     )?);
     report.absorb(resources::tlc(
