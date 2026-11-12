@@ -21,7 +21,9 @@ use crate::stdlib::layer::{
     Chunk as Bytes, Closing, Env, Layer, Mux, MuxCommand, MuxEvent, MuxOp, Owned, ScopeSource,
     Slots, StreamCommand, StreamEvent, Timers, Top, WriteFailure,
 };
-use crate::stdlib::protocols::ssh::transport::{HostKey, TransportError};
+#[cfg(test)]
+use crate::stdlib::protocols::ssh::transport::HostKey;
+use crate::stdlib::protocols::ssh::transport::{Extensions, HostKeys, Moduli, TransportError};
 use crate::stdlib::protocols::ssh::{self, auth, connection as wire};
 use crate::stdlib::world::net::{Application, Arrival, Port};
 use crate::sync::Mutex;
@@ -510,12 +512,16 @@ impl ConnectionControl {
 /// SSH identity and per-connection resource limits.
 #[derive(Clone)]
 pub struct Config {
-    /// Host signing key, shared by connections.
-    pub host_key: Arc<HostKey>,
+    /// Host signing keys, shared by connections.
+    pub host_keys: Arc<HostKeys>,
     /// Server software identification.
     pub identification: ssh::Identification,
     /// Optional ordered proposal, restricted to implemented algorithms.
     pub proposal: Option<ssh::KexInit>,
+    /// The groups a group exchange picks from; RFC 3526's when absent.
+    pub moduli: Option<Arc<dyn Moduli>>,
+    /// The extensions EXT_INFO names; the transport's own when absent.
+    pub extensions: Option<Extensions>,
     /// Maximum time to authenticate.
     pub login_grace: Duration,
     /// Maximum failed attempts before disconnecting. Independently, a
@@ -529,11 +535,13 @@ pub struct Config {
 }
 impl Config {
     /// A protocol server with bounded channels and authentication attempts.
-    pub fn new(host_key: Arc<HostKey>, identification: ssh::Identification) -> Self {
+    pub fn new(host_keys: Arc<HostKeys>, identification: ssh::Identification) -> Self {
         Self {
-            host_key,
+            host_keys,
             identification,
             proposal: None,
+            moduli: None,
+            extensions: None,
             login_grace: Duration::from_secs(120),
             max_attempts: 6,
             max_channels: 16,
@@ -1106,11 +1114,19 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
             .find(|id| self.channels.get(*id).unwrap().wire == wire)
             .ok_or_else(|| TransportError::State.into())
     }
+    /// The host key the first exchange was signed with.
+    fn host_key(&self) -> Option<&[u8]> {
+        match self.transport.state() {
+            TransportState::Established { host_key, .. }
+            | TransportState::Rekeying { host_key, .. } => Some(host_key),
+            TransportState::Pending => None,
+        }
+    }
     /// The session identifier, once the first exchange settled it.
     fn session_id(&self) -> Option<&[u8]> {
         match self.transport.state() {
             TransportState::Established { session_id, .. }
-            | TransportState::Rekeying { session_id } => Some(session_id),
+            | TransportState::Rekeying { session_id, .. } => Some(session_id),
             TransportState::Pending => None,
         }
     }
@@ -1210,6 +1226,28 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
                     language: String::new(),
                 })?;
             }
+            if self
+                .out
+                .as_ref()
+                .is_none_or(|out| out.room() < ssh::MAX_PACKET)
+            {
+                return Err(TransportError::State.into());
+            }
+            fill(&mut self.out, &mut self.transport, |transport, out| {
+                transport.authentication_requested(out)
+            })?
+            .map_err(Error::Protocol)?;
+        }
+        // A host-bound signature names the host key the first exchange
+        // was signed with; another one ends the connection, as OpenSSH's
+        // `userauth_pubkey` ends it.
+        if let auth::Method::PublicKey {
+            host_key: Some(named),
+            ..
+        } = &request.method
+            && self.host_key() != Some(named.as_slice())
+        {
+            return Err(TransportError::Crypto.into());
         }
         let verified = request
             .verify_public_key(self.session_id().ok_or(TransportError::State)?, payload)
@@ -2209,7 +2247,7 @@ mod tests {
         for method in ["password", "publickey", "invalid"] {
             let observed = Arc::new(Observed(Mutex::new(Vec::new())));
             let config = Config::new(
-                Arc::new(HostKey::ed25519_from_seed([7; 32]).unwrap()),
+                Arc::new(HostKeys::from(HostKey::ed25519_from_seed([7; 32]).unwrap())),
                 ssh::Identification::new("2.0", "test", None).unwrap(),
             );
             let mut harness = crate::stdlib::layer::Harness::new(
@@ -2317,7 +2355,7 @@ mod tests {
     fn a_connection_without_memory_waits_and_starts_once_memory_frees() {
         let budget = Budget::new(1 << 20);
         let config = Arc::new(Config::new(
-            Arc::new(HostKey::ed25519_from_seed([7; 32]).unwrap()),
+            Arc::new(HostKeys::from(HostKey::ed25519_from_seed([7; 32]).unwrap())),
             ssh::Identification::new("2.0", "test", None).unwrap(),
         ));
         let layer = Ssh::new(
@@ -2350,7 +2388,7 @@ mod tests {
         let budget = Budget::new(32 << 20);
         let observed = Arc::new(Observed(Mutex::new(Vec::new())));
         let config = Arc::new(Config::new(
-            Arc::new(HostKey::ed25519_from_seed([7; 32]).unwrap()),
+            Arc::new(HostKeys::from(HostKey::ed25519_from_seed([7; 32]).unwrap())),
             ssh::Identification::new("2.0", "test", None).unwrap(),
         ));
         let layer = Ssh::new(
@@ -2383,7 +2421,7 @@ mod tests {
     fn idle_transport_does_not_reserve_packet_scratch() {
         let budget = Budget::new(1 << 20);
         let config = Arc::new(Config::new(
-            Arc::new(HostKey::ed25519_from_seed([7; 32]).unwrap()),
+            Arc::new(HostKeys::from(HostKey::ed25519_from_seed([7; 32]).unwrap())),
             ssh::Identification::new("2.0", "test", None).unwrap(),
         ));
         let mut harness = crate::stdlib::layer::Harness::with_budget(
@@ -2407,11 +2445,11 @@ mod tests {
     fn rejected_negotiation_preserves_peer_observations() {
         let observed = Arc::new(Observed(Mutex::new(Vec::new())));
         let config = Arc::new(Config::new(
-            Arc::new(HostKey::ed25519_from_seed([7; 32]).unwrap()),
+            Arc::new(HostKeys::from(HostKey::ed25519_from_seed([7; 32]).unwrap())),
             ssh::Identification::new("2.0", "test", None).unwrap(),
         ));
         let mut proposal =
-            ssh::transport::Transport::new(config.host_key.clone(), config.identification.clone())
+            ssh::transport::Transport::new(config.host_keys.clone(), config.identification.clone())
                 .proposal()
                 .clone();
         proposal.kex_algorithms = vec!["unsupported-exchange".into()];
@@ -2486,7 +2524,7 @@ mod tests {
         tokio::time::timeout(Duration::from_secs(30), async {
             let programs = Arc::new(Mutex::new(Vec::new()));
             let config = Arc::new(Config::new(
-                Arc::new(HostKey::ed25519_from_seed([7; 32]).unwrap()),
+                Arc::new(HostKeys::from(HostKey::ed25519_from_seed([7; 32]).unwrap())),
                 ssh::Identification::new("2.0", "test", None).unwrap(),
             ));
             let layer = Ssh::new(
@@ -2634,7 +2672,7 @@ mod tests {
     /// the window adjustments the client received.
     async fn full_windows(seed: u64, channels: usize) -> usize {
         let config = Arc::new(Config::new(
-            Arc::new(HostKey::ed25519_from_seed([7; 32]).unwrap()),
+            Arc::new(HostKeys::from(HostKey::ed25519_from_seed([7; 32]).unwrap())),
             ssh::Identification::new("2.0", "test", None).unwrap(),
         ));
         let programs = Arc::new(Mutex::new(Vec::new()));
@@ -2862,7 +2900,7 @@ mod tests {
     #[test]
     fn a_shutdown_asked_for_between_steps_wakes_the_connection() {
         let config = Arc::new(Config::new(
-            Arc::new(HostKey::ed25519_from_seed([7; 32]).unwrap()),
+            Arc::new(HostKeys::from(HostKey::ed25519_from_seed([7; 32]).unwrap())),
             ssh::Identification::new("2.0", "test", None).unwrap(),
         ));
         let ssh = Ssh::new(
@@ -2907,7 +2945,7 @@ mod tests {
         tokio::time::timeout(Duration::from_secs(30), async {
             for hangup in [false, true] {
                 let config = Arc::new(Config::new(
-                    Arc::new(HostKey::ed25519_from_seed([7; 32]).unwrap()),
+                    Arc::new(HostKeys::from(HostKey::ed25519_from_seed([7; 32]).unwrap())),
                     ssh::Identification::new("2.0", "test", None).unwrap(),
                 ));
                 let layer = Ssh::new(
@@ -3004,7 +3042,7 @@ mod tests {
                     };
                     let server = Server {
                         config: Arc::new(Config::new(
-                            Arc::new(HostKey::ed25519_from_seed([7; 32]).unwrap()),
+                            Arc::new(HostKeys::from(HostKey::ed25519_from_seed([7; 32]).unwrap())),
                             ssh::Identification::new("2.0", "test", None).unwrap(),
                         )),
                         handler: Arc::new(Echo(Arc::new(Mutex::new(Vec::new())))),

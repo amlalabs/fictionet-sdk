@@ -166,7 +166,7 @@ pub fn network(
                 ssh::server(
                     fcx,
                     config.ssh_auth.clone(),
-                    config.ssh_host_key,
+                    config.ssh_host_keys,
                     observer.clone(),
                 ),
                 timestamp,

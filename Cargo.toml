@@ -80,6 +80,13 @@ x25519-dalek = { version = "3.0.0", features = ["static_secrets"] }
 p256 = { version = "0.14", features = ["ecdh", "ecdsa"] }
 p384 = { version = "0.14", features = ["ecdh", "ecdsa"] }
 rsa = { version = "0.9.10", features = ["sha2"] }
+p521 = { version = "0.14", features = ["ecdh", "ecdsa"] }
+# The SSH transport's finite-field Diffie-Hellman, in constant time.
+crypto-bigint = { version = "0.7", default-features = false, features = ["alloc"] }
+aes = "0.9"
+ctr = "0.10"
+sntrup761 = { version = "0.4", default-features = false, features = ["ecap"] }
+miniz_oxide = "0.9"
 rustls-pki-types = "1"
 rustls = { package = "fictionet-rustls", path = "rustls", default-features = false, features = ["std", "ring", "tls12"] }
 smoltcp = { path = "smoltcp", default-features = false }
@@ -125,6 +132,8 @@ libc = "0.2.189"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "io-util", "net"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 divan = "0.1.21"
+# Clients of the SSH transport's hybrid key exchange, in tests.
+sntrup761 = { version = "0.4", default-features = false, features = ["kgen", "ecap"] }
 
 # The web test fixture adds bulk transfers and a real upstream.
 [[example]]

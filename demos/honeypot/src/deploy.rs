@@ -5,6 +5,8 @@ use std::io::{self, Read, Write};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::Path;
 
+use fictionet_extras::ssh::HostKeySeeds;
+
 fn effective_uid() -> libc::uid_t {
     // SAFETY: geteuid takes no pointers and cannot invalidate Rust storage.
     unsafe { libc::geteuid() }
@@ -13,7 +15,9 @@ fn effective_uid() -> libc::uid_t {
 pub struct State {
     _lock: File,
     pub sensor_id: String,
-    pub host_key: [u8; 32],
+    /// The SSH host keys' seeds. The Ed25519 one is the file the sensor
+    /// has always kept; the RSA and ECDSA ones came with them later.
+    pub host_keys: HostKeySeeds,
 }
 
 impl State {
@@ -43,11 +47,18 @@ impl State {
         lock.try_lock().map_err(io::Error::other)?;
         let identity = secret(&path.join("sensor-id"), 16)?;
         let sensor_id = identity.iter().map(|b| format!("{b:02x}")).collect();
-        let host_key = secret(&path.join("ssh-host-key"), 32)?.try_into().unwrap();
+        let seed = |name: &str| -> io::Result<[u8; 32]> {
+            Ok(secret(&path.join(name), 32)?.try_into().unwrap())
+        };
+        let host_keys = HostKeySeeds {
+            ed25519: seed("ssh-host-key")?,
+            ecdsa: seed("ssh-host-ecdsa-key")?,
+            rsa: seed("ssh-host-rsa-key")?,
+        };
         Ok(Self {
             _lock: lock,
             sensor_id,
-            host_key,
+            host_keys,
         })
     }
 }
@@ -106,12 +117,12 @@ mod tests {
                 .as_nanos()
         ));
         let first = State::open(&directory).unwrap();
-        let key = first.host_key;
+        let keys = first.host_keys;
         let identity = first.sensor_id.clone();
         assert!(State::open(&directory).is_err());
         drop(first);
         let second = State::open(&directory).unwrap();
-        assert_eq!(second.host_key, key);
+        assert_eq!(second.host_keys, keys);
         assert_eq!(second.sensor_id, identity);
         drop(second);
         fs::set_permissions(

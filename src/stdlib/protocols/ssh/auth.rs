@@ -7,6 +7,21 @@
 use super::{Error, MAX_NAME, MAX_PAYLOAD, Reader};
 use fictionet::stdlib::codec::{Heap, HeapBound, Wire, most_list_places};
 
+/// The signature algorithms [`Request::verify_public_key`] checks, in the
+/// order a server names them in `server-sig-algs` by default.
+pub const SIGNATURE_ALGORITHMS: &[&str] = &[
+    "ssh-ed25519",
+    "ecdsa-sha2-nistp256",
+    "ecdsa-sha2-nistp384",
+    "ecdsa-sha2-nistp521",
+    "rsa-sha2-512",
+    "rsa-sha2-256",
+];
+
+/// The method name of a public key signature bound to the server's host
+/// key (OpenSSH's PROTOCOL section 2.5).
+pub const HOSTBOUND: &str = "publickey-hostbound-v00@openssh.com";
+
 /// SHA256 fingerprint of an SSH encoded public key, before display encoding.
 pub fn public_key_fingerprint(key: &[u8]) -> [u8; 32] {
     ring::digest::digest(&ring::digest::SHA256, key)
@@ -44,6 +59,9 @@ pub enum Method {
         algorithm: String,
         /// SSH encoded public key.
         key: Vec<u8>,
+        /// For `publickey-hostbound-v00@openssh.com`, the server host key
+        /// the client signs over; absent for plain `publickey`.
+        host_key: Option<Vec<u8>>,
         /// SSH encoded signature; absent for a probe.
         signature: Option<Vec<u8>>,
     },
@@ -79,7 +97,10 @@ impl Method {
         match self {
             Self::None => "none",
             Self::Password { .. } => "password",
-            Self::PublicKey { .. } => "publickey",
+            Self::PublicKey { host_key: None, .. } => "publickey",
+            Self::PublicKey {
+                host_key: Some(_), ..
+            } => HOSTBOUND,
             Self::KeyboardInteractive { .. } => "keyboard-interactive",
             Self::Other { name, .. } => name,
         }
@@ -99,8 +120,9 @@ impl Heap for Method {
             Self::PublicKey {
                 algorithm,
                 key,
+                host_key,
                 signature,
-            } => algorithm.heap() + key.heap() + signature.heap(),
+            } => algorithm.heap() + key.heap() + host_key.heap() + signature.heap(),
             Self::KeyboardInteractive {
                 language,
                 submethods,
@@ -144,11 +166,16 @@ impl Wire for Request {
                     },
                 }
             }
-            "publickey" => {
+            "publickey" | HOSTBOUND => {
                 let signed = r.boolean()?;
                 Method::PublicKey {
                     algorithm: name(&mut r)?,
                     key: r.string()?.to_vec(),
+                    host_key: if method_name == HOSTBOUND {
+                        Some(r.string()?.to_vec())
+                    } else {
+                        None
+                    },
                     signature: if signed {
                         Some(r.string()?.to_vec())
                     } else {
@@ -193,11 +220,15 @@ impl Wire for Request {
             Method::PublicKey {
                 algorithm,
                 key,
+                host_key,
                 signature,
             } => {
                 w.byte(u8::from(signature.is_some()))?;
                 w.name(algorithm)?;
                 w.string(key)?;
+                if let Some(host_key) = host_key {
+                    w.string(host_key)?;
+                }
                 if let Some(signature) = signature {
                     w.string(signature)?;
                 }
@@ -212,7 +243,7 @@ impl Wire for Request {
             Method::Other { name, data } => {
                 if matches!(
                     name.as_str(),
-                    "none" | "password" | "publickey" | "keyboard-interactive"
+                    "none" | "password" | "publickey" | HOSTBOUND | "keyboard-interactive"
                 ) {
                     return Err(Error::Unwritable);
                 }
@@ -236,15 +267,19 @@ impl Request {
         Self::most_heap(raw) + (4 + session_id + raw) + raw
     }
 
-    /// Verify an Ed25519 or RSA SHA256 or SHA512 proof over the session
-    /// identifier and exact received request prefix. A probe, unsupported algorithm, mismatched
-    /// request or invalid signature returns false. Malformed key or signature
-    /// encodings return an error. Authorization remains the caller's decision.
+    /// Verify a proof by one of [`SIGNATURE_ALGORITHMS`] over the session
+    /// identifier and exact received request prefix, which for a
+    /// host-bound request includes the host key. A probe, unsupported
+    /// algorithm, mismatched request or invalid signature returns false.
+    /// Malformed key or signature encodings return an error. Whether a
+    /// host-bound request names the right host key, and authorization,
+    /// remain the caller's decisions.
     pub fn verify_public_key(&self, session_id: &[u8], raw_request: &[u8]) -> Result<bool, Error> {
         let Method::PublicKey {
             algorithm,
             key,
             signature: Some(signature),
+            ..
         } = &self.method
         else {
             return Ok(false);
@@ -252,10 +287,7 @@ impl Request {
         if Self::parse(raw_request)? != *self {
             return Ok(false);
         }
-        if !matches!(
-            algorithm.as_str(),
-            "ssh-ed25519" | "rsa-sha2-256" | "rsa-sha2-512"
-        ) {
+        if !SIGNATURE_ALGORITHMS.contains(&algorithm.as_str()) {
             return Ok(false);
         }
         let mut signature_reader = Reader::new(signature);
@@ -286,6 +318,24 @@ impl Request {
             )
             .verify(&signed, signature_bytes)
             .is_ok());
+        }
+        if let Some(curve) = algorithm.strip_prefix("ecdsa-sha2-") {
+            if key_algorithm != algorithm.as_bytes() || key_reader.string()? != curve.as_bytes() {
+                return Ok(false);
+            }
+            let point = key_reader.string()?;
+            key_reader.finish()?;
+            let mut scalars = Reader::new(signature_bytes);
+            let r = scalars.mpint()?;
+            let s = scalars.mpint()?;
+            scalars.finish()?;
+            return Ok(verify_ecdsa(
+                curve,
+                point,
+                r.as_bytes(),
+                s.as_bytes(),
+                &signed,
+            ));
         }
         if key_algorithm != b"ssh-rsa" {
             return Ok(false);
@@ -324,6 +374,47 @@ impl Request {
         }
         .verify(parameters, &signed, &padded_signature)
         .is_ok())
+    }
+}
+
+/// Whether `r` and `s`, mpints, are an ECDSA signature of `signed` by the
+/// point `point` on the NIST curve named `curve` (RFC 5656 section 3.1.2),
+/// each curve with its own hash: SHA-256, SHA-384 or SHA-512.
+fn verify_ecdsa(curve: &str, point: &[u8], r: &[u8], s: &[u8], signed: &[u8]) -> bool {
+    use p256::ecdsa::signature::Verifier;
+    /// A scalar as `len` big-endian bytes: no sign byte, no more bytes
+    /// than the curve's.
+    fn scalar(bytes: &[u8], len: usize, out: &mut [u8]) -> bool {
+        if bytes.first().is_some_and(|&b| b >= 0x80) {
+            return false;
+        }
+        let bytes = bytes.strip_prefix(&[0]).unwrap_or(bytes);
+        if bytes.len() > len {
+            return false;
+        }
+        out[len - bytes.len()..].copy_from_slice(bytes);
+        true
+    }
+    let mut raw = [0u8; 132];
+    macro_rules! verify {
+        ($curve:ident, $len:expr) => {{
+            if !(scalar(r, $len, &mut raw[..$len]) && scalar(s, $len, &mut raw[$len..2 * $len])) {
+                return false;
+            }
+            let (Ok(key), Ok(signature)) = (
+                $curve::ecdsa::VerifyingKey::from_sec1_bytes(point),
+                $curve::ecdsa::Signature::from_slice(&raw[..2 * $len]),
+            ) else {
+                return false;
+            };
+            key.verify(signed, &signature).is_ok()
+        }};
+    }
+    match curve {
+        "nistp256" => verify!(p256, 32),
+        "nistp384" => verify!(p384, 48),
+        "nistp521" => verify!(p521, 66),
+        _ => false,
     }
 }
 
@@ -720,6 +811,7 @@ mod tests {
                 Method::PublicKey {
                     algorithm: "ssh-ed25519".into(),
                     key: g.bytes(max),
+                    host_key: g.coin().then(|| g.bytes(max)),
                     signature: g.coin().then(|| g.bytes(max)),
                 },
                 Method::KeyboardInteractive {
@@ -813,6 +905,7 @@ mod tests {
                 Method::PublicKey {
                     algorithm: "ssh-ed25519".into(),
                     key: g.bytes(200),
+                    host_key: g.coin().then(|| g.bytes(200)),
                     signature: g.coin().then(|| g.bytes(200)),
                 },
                 Method::KeyboardInteractive {
@@ -896,6 +989,130 @@ mod tests {
         out.split_off(1)
     }
 
+    /// An ECDSA request on each NIST curve, plain or host-bound, signed
+    /// over the session identifier and the request, with the curve's own
+    /// hash; `sign` makes the signature over the signed data.
+    fn ecdsa_request(
+        curve: &str,
+        point: &[u8],
+        host_key: Option<Vec<u8>>,
+        session_id: &[u8],
+        sign: impl FnOnce(&[u8]) -> (Vec<u8>, Vec<u8>),
+    ) -> Vec<u8> {
+        let algorithm = format!("ecdsa-sha2-{curve}");
+        let key = fields(|w| {
+            w.name(&algorithm)?;
+            w.string(curve.as_bytes())?;
+            w.string(point)
+        });
+        let mut request = Request {
+            user: "guest".into(),
+            service: "ssh-connection".into(),
+            method: Method::PublicKey {
+                algorithm: algorithm.clone(),
+                key,
+                host_key,
+                signature: Some(Vec::new()),
+            },
+        };
+        let prefix = request.to_bytes().unwrap();
+        let signed = fields(|w| {
+            w.string(session_id)?;
+            w.raw(&prefix[..prefix.len() - 4])
+        });
+        let (r, s) = sign(&signed);
+        let mpint = |v: &[u8]| super::super::Mpint::from_unsigned_bytes(v).unwrap();
+        let scalars = fields(|w| {
+            w.raw(&mpint(&r).to_bytes().unwrap())?;
+            w.raw(&mpint(&s).to_bytes().unwrap())
+        });
+        let blob = fields(|w| {
+            w.name(&algorithm)?;
+            w.string(&scalars)
+        });
+        if let Method::PublicKey { signature, .. } = &mut request.method {
+            *signature = Some(blob);
+        }
+        request.to_bytes().unwrap()
+    }
+
+    /// ECDSA user keys on P-256, P-384 and P-521 verify, plain and
+    /// host-bound; a changed byte anywhere in the signature fails. A
+    /// deliberately wrong part is caught: a P-384 signature made with
+    /// SHA-256 rather than the curve's SHA-384 does not verify.
+    #[test]
+    fn ecdsa_signatures_verify_with_each_curves_hash() {
+        use p256::ecdsa::signature::{Signer, hazmat::PrehashSigner};
+        let session_id = b"session identifier";
+        let check = |bytes: &[u8]| {
+            Request::parse(bytes)
+                .unwrap()
+                .verify_public_key(session_id, bytes)
+                .unwrap()
+        };
+        for host_key in [None, Some(b"host key".to_vec())] {
+            let p256 = p256::ecdsa::SigningKey::from_slice(&[3; 32]).unwrap();
+            let point = p256.verifying_key().to_sec1_point(false);
+            let good = ecdsa_request(
+                "nistp256",
+                point.as_bytes(),
+                host_key.clone(),
+                session_id,
+                |m| {
+                    let s: p256::ecdsa::Signature = p256.sign(m);
+                    (s.r().to_bytes().to_vec(), s.s().to_bytes().to_vec())
+                },
+            );
+            assert!(check(&good));
+            let p384 = p384::ecdsa::SigningKey::from_slice(&[3; 48]).unwrap();
+            let point = p384.verifying_key().to_sec1_point(false);
+            let good = ecdsa_request(
+                "nistp384",
+                point.as_bytes(),
+                host_key.clone(),
+                session_id,
+                |m| {
+                    let s: p384::ecdsa::Signature = p384.sign(m);
+                    (s.r().to_bytes().to_vec(), s.s().to_bytes().to_vec())
+                },
+            );
+            assert!(check(&good));
+            let sha256 = ecdsa_request(
+                "nistp384",
+                point.as_bytes(),
+                host_key.clone(),
+                session_id,
+                |m| {
+                    let digest = ring::digest::digest(&ring::digest::SHA256, m);
+                    let s: p384::ecdsa::Signature = p384.sign_prehash(digest.as_ref()).unwrap();
+                    (s.r().to_bytes().to_vec(), s.s().to_bytes().to_vec())
+                },
+            );
+            assert!(!check(&sha256));
+            let mut scalar = [3; 66];
+            scalar[0] = 1;
+            let p521 = p521::ecdsa::SigningKey::from_slice(&scalar).unwrap();
+            let point = p521.verifying_key().to_sec1_point(false);
+            let good = ecdsa_request("nistp521", point.as_bytes(), host_key, session_id, |m| {
+                let s: p521::ecdsa::Signature = p521.sign(m);
+                (s.r().to_bytes().to_vec(), s.s().to_bytes().to_vec())
+            });
+            assert!(check(&good));
+            // The signature is the request's last string.
+            let blob = good.len() - 40;
+            for at in blob..good.len() {
+                let mut changed = good.clone();
+                changed[at] ^= 1;
+                assert!(
+                    !Request::parse(&changed)
+                        .and_then(|r| r.verify_public_key(session_id, &changed))
+                        .unwrap_or(false),
+                    "a change at byte {at} verified"
+                );
+            }
+        }
+    }
+
     #[test]
     fn randomized_signed_request_roundtrips() {
         use ring::signature::{Ed25519KeyPair, KeyPair};
@@ -915,6 +1132,7 @@ mod tests {
                 method: Method::PublicKey {
                     algorithm: "ssh-ed25519".into(),
                     key,
+                    host_key: g.coin().then(|| g.bytes(64)),
                     signature: Some(Vec::new()),
                 },
             };

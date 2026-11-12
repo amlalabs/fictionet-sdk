@@ -322,7 +322,7 @@ fn syslog_allocation_refusal_leaves_output_unchanged() {
 /// room for it, as the connection's output always has.
 #[test]
 fn ssh_choice_and_disconnect_allocate_nothing() {
-    use fictionet::stdlib::protocols::ssh::transport::{HostKey, Transport};
+    use fictionet::stdlib::protocols::ssh::transport::{HostKey, HostKeys, Transport};
     use fictionet::stdlib::protocols::ssh::{
         DisconnectReason, Identification, KexInit, MAX_PACKET,
     };
@@ -336,7 +336,7 @@ fn ssh_choice_and_disconnect_allocate_nothing() {
     assert_eq!(chosen, Some(ours[1].len()));
     assert_eq!(stats.allocations, 0, "choosing allocates nothing");
 
-    let key = Arc::new(HostKey::ed25519_from_seed([7; 32]).unwrap());
+    let key = Arc::new(HostKeys::from(HostKey::ed25519_from_seed([7; 32]).unwrap()));
     let mut transport = Transport::new(key, Identification::new("2.0", "server", None).unwrap());
     transport.seed([19; 32]).unwrap();
     let mut out = Vec::with_capacity(2 * MAX_PACKET);
