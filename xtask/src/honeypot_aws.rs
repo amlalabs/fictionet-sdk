@@ -49,10 +49,15 @@ const MUSL: &str = "x86_64-unknown-linux-musl";
 /// for the C compiler.
 pub const MUSL_CC: &str = "FICTIONET_XTASK_MUSL_CC";
 
-const USAGE: &str = "expected honeypot-aws launch, deploy, status, dashboard, stop, start, terminate, check, or probe launch|terminate";
+const USAGE: &str = "expected honeypot-aws launch, deploy, status, dashboard, stop, start, terminate, check DIR, or probe launch|terminate";
 
 pub fn run(args: &[String]) -> Result {
     let files = Files::locate()?;
+    if let [command, directory] = args
+        && command == "check"
+    {
+        return check::run(&files, Path::new(directory));
+    }
     if let [probe, action] = args
         && probe == "probe"
     {
@@ -66,7 +71,6 @@ pub fn run(args: &[String]) -> Result {
         return Err(USAGE.into());
     };
     match command.as_str() {
-        "check" => check::run(&Aws::signed_in()?, &files),
         "launch" => launch(&Aws::signed_in()?, &files),
         "deploy" => deploy(&Aws::signed_in()?, &files),
         "status" => status(&Aws::signed_in()?, &files),
