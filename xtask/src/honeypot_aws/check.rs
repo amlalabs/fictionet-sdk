@@ -35,21 +35,18 @@ struct Run {
     results: fs::File,
 }
 impl Run {
-    fn new(root: &Path) -> Result<Self> {
-        let parent = root
-            .parent()
-            .ok_or("worktree has no parent")?
-            .join("honeypot-aws-check");
-        fs::create_dir_all(&parent)?;
-        let directory = parent.join(format!(
-            "{}-{}",
-            SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos(),
-            std::process::id()
-        ));
-        fs::create_dir(&directory)?;
-        use std::os::unix::fs::PermissionsExt;
+    fn new(directory: &Path) -> Result<Self> {
+        use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+        fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(directory)?;
+        let directory = fs::canonicalize(directory)?;
+        if fs::read_dir(&directory)?.next().transpose()?.is_some() {
+            return Err("use an empty artifact directory to exclude stale evidence".into());
+        }
         fs::set_permissions(&directory, fs::Permissions::from_mode(0o700))?;
-        let results = fs::File::create(directory.join("results.txt"))?;
+        let results = fs::File::create_new(directory.join("results.txt"))?;
         println!("Check artifacts: {}", directory.display());
         Ok(Self {
             directory,
@@ -452,7 +449,9 @@ fn probe_command(
     words
 }
 
-pub(super) fn run(aws: &Aws, files: &Files) -> Result {
+pub(super) fn run(files: &Files, directory: &Path) -> Result {
+    let mut run = Run::new(directory)?;
+    let aws = &Aws::signed_in()?;
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .ok_or("missing repository")?;
@@ -485,7 +484,6 @@ pub(super) fn run(aws: &Aws, files: &Files) -> Result {
     if state.deployed_commit.as_ref() != Some(&head) {
         return Err("deploy current HEAD before running check".into());
     }
-    let mut run = Run::new(root)?;
     let mut ssh = state.ssh(files)?;
     let master_dir = std::env::temp_dir().join(format!(
         "honeypot-ssh-{}-{}",
@@ -962,4 +960,46 @@ pub(super) fn run(aws: &Aws, files: &Files) -> Result {
         .into());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn artifacts_require_a_new_or_empty_private_directory() {
+        let root = std::env::temp_dir().join(format!(
+            "honeypot-check-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let directory = root.join("new");
+        let mut run = Run::new(&directory).unwrap();
+        assert_eq!(run.directory, fs::canonicalize(&directory).unwrap());
+        assert_eq!(
+            fs::metadata(&directory).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+        let previous = b"previous check evidence";
+        run.results.write_all(previous).unwrap();
+        drop(run);
+        assert!(Run::new(&directory).is_err());
+        assert_eq!(fs::read(directory.join("results.txt")).unwrap(), previous);
+        assert!(Run::new(&directory.join("results.txt")).is_err());
+
+        let empty = root.join("empty");
+        fs::create_dir(&empty).unwrap();
+        fs::set_permissions(&empty, fs::Permissions::from_mode(0o755)).unwrap();
+        let run = Run::new(&empty).unwrap();
+        assert_eq!(
+            fs::metadata(&empty).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+        drop(run);
+        fs::remove_dir_all(root).unwrap();
+    }
 }

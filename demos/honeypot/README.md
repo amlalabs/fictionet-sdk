@@ -324,7 +324,7 @@ source/destination checking disabled for the routed private hosts.
 `probe terminate` removes those exact rules and resources and restores the
 check; the whole launch's `terminate` includes this cleanup.
 
-Deploy the current commit, then run `cargo xtask-host honeypot-aws check` with
+Deploy the current commit, then run `cargo xtask-host honeypot-aws check DIR` with
 both instances running. The command requires the deployment to match HEAD;
 it does not redeploy implicitly. It builds and copies the small static
 `honeypot-probe` executable. The deployed service enables all three trap ports.
@@ -332,8 +332,9 @@ The prober routes the private host range through the honeypot and uses its
 unmanaged interface's assigned private address for the sixteen raw probes.
 The open UDP probes ask the real DNS service on port 53.
 
-Each qualification gets a new private directory in the worktree's sibling
-`honeypot-aws-check/`. It saves command output, the typed client report,
+Choose a separate artifact directory `DIR` for each qualification. It must
+not exist yet or must be empty; the command creates it with mode 0700, or
+sets an existing empty directory to that mode. It saves command output, the typed client report,
 OpenSSH output, journals, and only the event and capture files from the
 sensor's state directory. Results print as each check finishes, and failures
 do not skip the remaining checks. Any failed check makes the command fail.
