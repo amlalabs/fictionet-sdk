@@ -210,8 +210,6 @@ impl State {
             gateway: self.cidr.router(),
             memory_max_mib: MEMORY_MAX_MIB,
             traps: provision::TrapPorts::default(),
-            // Qualification compares the decrypted client input byte for byte.
-            restricted_evidence: true,
         })
     }
 }
