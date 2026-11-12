@@ -915,9 +915,13 @@ fn ipv4_wrapper_keeps_each_tls_application_and_shared_request_policy() {
                     ))
                 },
             )
-            .observe(httpd::Observe::new(256 * 1024, move |_| {
-                seen.fetch_add(1, Ordering::SeqCst);
-            }))
+            .observe(httpd::Observe::new(
+                256 * 1024,
+                move |_| {
+                    seen.fetch_add(1, Ordering::SeqCst);
+                },
+                |_| panic!("unexpected observation loss"),
+            ))
             .tls_layer(tls::Factory::rustls(
                 start,
                 Budget::unlimited(),
