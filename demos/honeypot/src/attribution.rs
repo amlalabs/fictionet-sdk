@@ -514,6 +514,75 @@ mod tests {
         assert!(inference.model.is_none() && inference.harness.readings.is_empty());
     }
 
+    /// Two connections the live honeypot logged during the 150-second
+    /// retry hold, with the addresses changed: curl 8.5.0's, which its
+    /// kernel probed a minute into the quiet, and Python 3.12 urllib's,
+    /// which it never probed.
+    const KEEPALIVE: &str = include_str!("../tests/fixtures/keepalive-curl-and-urllib.jsonl");
+
+    /// A bot's raw-socket SYN with no options and a window of 1024, then its
+    /// SSH connection from a Linux stack, as the live honeypot logged them,
+    /// with the address changed.
+    const RAW_SYN_THEN_SSH: &str = include_str!("../tests/fixtures/raw-syn-then-ssh.jsonl");
+
+    /// Each visitor's wire reading in `log`, grouped offline, and the
+    /// verdicts live attribution wrote over it.
+    fn wire_of(log: &str) -> BTreeMap<IpAddr, crate::wire::WireReading> {
+        let lines: Vec<Line> = log
+            .lines()
+            .map(|text| serde_json::from_str(text).unwrap())
+            .collect();
+        let mut engine = Engine::new(None).unwrap();
+        let live = live(&mut engine, &lines);
+        visitors(&lines)
+            .into_iter()
+            .map(|visitor| {
+                let offline = infer(&visitor.events, &visitor.wire, None);
+                assert_eq!(
+                    live.get(&visitor.id),
+                    offline.has_grounds().then_some(&offline)
+                );
+                (visitor.id.source, visitor.wire)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn live_keepalive_probes_name_curl_and_their_absence_urllib() {
+        use crate::wire::{Cadence, Holder};
+        let wire = wire_of(KEEPALIVE);
+        let curl = &wire[&IpAddr::from([198, 51, 100, 21])].keepalive;
+        assert!(
+            matches!(&curl[..], [r] if matches!(r.cadence, Cadence::Probed { probes: 2, .. })
+                && r.holders.contains(&Holder::Curl)
+                && r.claimed == Some(Holder::Curl)
+                && r.agreement == Some(crate::inference::Agreement::Agrees)),
+            "{curl:?}"
+        );
+        let urllib = &wire[&IpAddr::from([198, 51, 100, 22])].keepalive;
+        assert!(
+            matches!(&urllib[..], [r] if matches!(r.cadence, Cadence::Silent { quiet_ms } if quiet_ms > 149_000)
+                && r.holders == [Holder::PythonUrllib, Holder::PythonHttpx].into()
+                && r.claimed == Some(Holder::PythonUrllib)),
+            "{urllib:?}"
+        );
+    }
+
+    #[test]
+    fn a_live_raw_socket_syn_joins_the_visitor_that_logs_in_later() {
+        use crate::wire::{RawShape, Said, Stack};
+        let wire = wire_of(RAW_SYN_THEN_SSH);
+        let bot = &wire[&IpAddr::from([198, 51, 100, 23])];
+        let scan = bot.scan.as_ref().unwrap();
+        assert_eq!(scan.raw_syns, 1);
+        assert_eq!(scan.shapes, [RawShape::NoOptions].into());
+        assert_eq!(scan.windows, [1024].into());
+        assert!(scan.lead_ms.is_some_and(|lead| lead > 0), "{scan:?}");
+        assert!(matches!(&bot.stacks[..], [r] if r.stack == Stack::Linux
+            && r.said == Said::SshVersion("Go".into())));
+        assert!(bot.has_grounds());
+    }
+
     #[test]
     fn a_verdict_is_written_only_when_it_changes() {
         let lines: Vec<_> = (1..=3)

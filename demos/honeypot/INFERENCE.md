@@ -100,7 +100,9 @@ carries them under `wire`, with the log lines behind each one.
   reading says when the first probe came, or how long the connection sat
   quiet without one, and which measured programs fit. Measured on Linux on
   2026-11-12: curl, Node's `fetch`, and Claude Code's MCP client probe after
-  60 seconds; Chromium after 45; Python's `urllib` and httpx never. A probe
+  60 seconds; Chromium after 45; Python's `urllib` and httpx never. Claude
+  Code's was read from its socket's timer; the others from their probes
+  through the honeypot. A probe
   can come up to 5.2 seconds late, as the kernel's timer wheel fires
   timers that far off at its coarse ticks. The reading also says whether the
   program the `User-Agent` names fits. A connection quiet for 150 seconds
