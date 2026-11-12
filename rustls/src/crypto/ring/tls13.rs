@@ -1,4 +1,4 @@
-use alloc::boxed::Box;
+use crate::budget::crypto::{CryptoBox, CryptoRoom, InvalidCryptoBudget};
 
 use super::ring_like::hkdf::KeyType;
 use super::ring_like::{aead, hkdf, hmac};
@@ -7,7 +7,7 @@ use crate::crypto::cipher::{
     make_tls13_aad, AeadKey, InboundOpaqueMessage, Iv, MessageDecrypter, MessageEncrypter, Nonce,
     Tls13AeadAlgorithm, UnsupportedOperationError,
 };
-use crate::crypto::tls13::{Hkdf, HkdfExpander, OkmBlock, OutputLengthError};
+use crate::crypto::tls13::{Hkdf, OkmBlock, OutputLengthError};
 use crate::enums::{CipherSuite, ContentType, ProtocolVersion};
 use crate::error::Error;
 use crate::msgs::message::{
@@ -85,12 +85,29 @@ pub(crate) static TLS13_AES_128_GCM_SHA256_INTERNAL: &Tls13CipherSuite = &Tls13C
 struct Chacha20Poly1305Aead(AeadAlgorithm);
 
 impl Tls13AeadAlgorithm for Chacha20Poly1305Aead {
-    fn encrypter(&self, key: AeadKey, iv: Iv) -> Box<dyn MessageEncrypter> {
-        self.0.encrypter(key, iv)
+    fn encrypter_size(&self) -> usize {
+        size_of::<Tls13MessageEncrypter>()
+    }
+    fn decrypter_size(&self) -> usize {
+        size_of::<Tls13MessageDecrypter>()
     }
 
-    fn decrypter(&self, key: AeadKey, iv: Iv) -> Box<dyn MessageDecrypter> {
-        self.0.decrypter(key, iv)
+    fn encrypter(
+        &self,
+        key: AeadKey,
+        iv: Iv,
+        room: &mut CryptoRoom,
+    ) -> Result<CryptoBox<dyn MessageEncrypter>, InvalidCryptoBudget> {
+        self.0.encrypter(key, iv, room)
+    }
+
+    fn decrypter(
+        &self,
+        key: AeadKey,
+        iv: Iv,
+        room: &mut CryptoRoom,
+    ) -> Result<CryptoBox<dyn MessageDecrypter>, InvalidCryptoBudget> {
+        self.0.decrypter(key, iv, room)
     }
 
     fn key_len(&self) -> usize {
@@ -113,12 +130,29 @@ impl Tls13AeadAlgorithm for Chacha20Poly1305Aead {
 struct Aes256GcmAead(AeadAlgorithm);
 
 impl Tls13AeadAlgorithm for Aes256GcmAead {
-    fn encrypter(&self, key: AeadKey, iv: Iv) -> Box<dyn MessageEncrypter> {
-        self.0.encrypter(key, iv)
+    fn encrypter_size(&self) -> usize {
+        size_of::<Tls13MessageEncrypter>()
+    }
+    fn decrypter_size(&self) -> usize {
+        size_of::<Tls13MessageDecrypter>()
     }
 
-    fn decrypter(&self, key: AeadKey, iv: Iv) -> Box<dyn MessageDecrypter> {
-        self.0.decrypter(key, iv)
+    fn encrypter(
+        &self,
+        key: AeadKey,
+        iv: Iv,
+        room: &mut CryptoRoom,
+    ) -> Result<CryptoBox<dyn MessageEncrypter>, InvalidCryptoBudget> {
+        self.0.encrypter(key, iv, room)
+    }
+
+    fn decrypter(
+        &self,
+        key: AeadKey,
+        iv: Iv,
+        room: &mut CryptoRoom,
+    ) -> Result<CryptoBox<dyn MessageDecrypter>, InvalidCryptoBudget> {
+        self.0.decrypter(key, iv, room)
     }
 
     fn key_len(&self) -> usize {
@@ -141,12 +175,29 @@ impl Tls13AeadAlgorithm for Aes256GcmAead {
 struct Aes128GcmAead(AeadAlgorithm);
 
 impl Tls13AeadAlgorithm for Aes128GcmAead {
-    fn encrypter(&self, key: AeadKey, iv: Iv) -> Box<dyn MessageEncrypter> {
-        self.0.encrypter(key, iv)
+    fn encrypter_size(&self) -> usize {
+        size_of::<Tls13MessageEncrypter>()
+    }
+    fn decrypter_size(&self) -> usize {
+        size_of::<Tls13MessageDecrypter>()
     }
 
-    fn decrypter(&self, key: AeadKey, iv: Iv) -> Box<dyn MessageDecrypter> {
-        self.0.decrypter(key, iv)
+    fn encrypter(
+        &self,
+        key: AeadKey,
+        iv: Iv,
+        room: &mut CryptoRoom,
+    ) -> Result<CryptoBox<dyn MessageEncrypter>, InvalidCryptoBudget> {
+        self.0.encrypter(key, iv, room)
+    }
+
+    fn decrypter(
+        &self,
+        key: AeadKey,
+        iv: Iv,
+        room: &mut CryptoRoom,
+    ) -> Result<CryptoBox<dyn MessageDecrypter>, InvalidCryptoBudget> {
+        self.0.decrypter(key, iv, room)
     }
 
     fn key_len(&self) -> usize {
@@ -170,20 +221,40 @@ impl Tls13AeadAlgorithm for Aes128GcmAead {
 struct AeadAlgorithm(&'static aead::Algorithm);
 
 impl AeadAlgorithm {
-    fn encrypter(&self, key: AeadKey, iv: Iv) -> Box<dyn MessageEncrypter> {
-        // safety: the caller arranges that `key` is `key_len()` in bytes, so this unwrap is safe.
-        Box::new(Tls13MessageEncrypter {
-            enc_key: aead::LessSafeKey::new(aead::UnboundKey::new(self.0, key.as_ref()).unwrap()),
-            iv,
-        })
+    fn encrypter(
+        &self,
+        key: AeadKey,
+        iv: Iv,
+        room: &mut CryptoRoom,
+    ) -> Result<CryptoBox<dyn MessageEncrypter>, InvalidCryptoBudget> {
+        let payment = room.boxed::<Tls13MessageEncrypter>()?;
+        // The caller supplies the algorithm's key length.
+        Ok(payment
+            .build(Tls13MessageEncrypter {
+                enc_key: aead::LessSafeKey::new(
+                    aead::UnboundKey::new(self.0, key.as_ref()).unwrap(),
+                ),
+                iv,
+            })
+            .erase::<dyn MessageEncrypter>())
     }
 
-    fn decrypter(&self, key: AeadKey, iv: Iv) -> Box<dyn MessageDecrypter> {
-        // safety: the caller arranges that `key` is `key_len()` in bytes, so this unwrap is safe.
-        Box::new(Tls13MessageDecrypter {
-            dec_key: aead::LessSafeKey::new(aead::UnboundKey::new(self.0, key.as_ref()).unwrap()),
-            iv,
-        })
+    fn decrypter(
+        &self,
+        key: AeadKey,
+        iv: Iv,
+        room: &mut CryptoRoom,
+    ) -> Result<CryptoBox<dyn MessageDecrypter>, InvalidCryptoBudget> {
+        let payment = room.boxed::<Tls13MessageDecrypter>()?;
+        // The caller supplies the algorithm's key length.
+        Ok(payment
+            .build(Tls13MessageDecrypter {
+                dec_key: aead::LessSafeKey::new(
+                    aead::UnboundKey::new(self.0, key.as_ref()).unwrap(),
+                ),
+                iv,
+            })
+            .erase::<dyn MessageDecrypter>())
     }
 
     fn key_len(&self) -> usize {
@@ -296,35 +367,27 @@ impl MessageDecrypter for Tls13MessageDecrypter {
 struct RingHkdf(hkdf::Algorithm, hmac::Algorithm);
 
 impl Hkdf for RingHkdf {
-    fn extract_from_zero_ikm(&self, salt: Option<&[u8]>) -> Box<dyn HkdfExpander> {
+    fn extract(&self, salt: Option<&[u8]>, secret: &[u8]) -> OkmBlock {
         let zeroes = [0u8; OkmBlock::MAX_LEN];
-        let salt = match salt {
-            Some(salt) => salt,
-            None => &zeroes[..self.0.len()],
-        };
-        Box::new(RingHkdfExpander {
-            alg: self.0,
-            prk: hkdf::Salt::new(self.0, salt).extract(&zeroes[..self.0.len()]),
-        })
+        let salt = salt.unwrap_or(&zeroes[..self.0.len()]);
+        // HKDF-Extract is HMAC keyed by the salt (RFC 5869, section 2.2).
+        OkmBlock::new(hmac::sign(&hmac::Key::new(self.1, salt), secret).as_ref())
     }
 
-    fn extract_from_secret(&self, salt: Option<&[u8]>, secret: &[u8]) -> Box<dyn HkdfExpander> {
-        let zeroes = [0u8; OkmBlock::MAX_LEN];
-        let salt = match salt {
-            Some(salt) => salt,
-            None => &zeroes[..self.0.len()],
-        };
-        Box::new(RingHkdfExpander {
-            alg: self.0,
-            prk: hkdf::Salt::new(self.0, salt).extract(secret),
-        })
+    fn expand_slice(
+        &self,
+        prk: &OkmBlock,
+        info: &[&[u8]],
+        output: &mut [u8],
+    ) -> Result<(), OutputLengthError> {
+        hkdf::Prk::new_less_safe(self.0, prk.as_ref())
+            .expand(info, Len(output.len()))
+            .and_then(|okm| okm.fill(output))
+            .map_err(|_| OutputLengthError)
     }
 
-    fn expander_for_okm(&self, okm: &OkmBlock) -> Box<dyn HkdfExpander> {
-        Box::new(RingHkdfExpander {
-            alg: self.0,
-            prk: hkdf::Prk::new_less_safe(self.0, okm.as_ref()),
-        })
+    fn hash_len(&self) -> usize {
+        self.0.len()
     }
 
     fn hmac_sign(&self, key: &OkmBlock, message: &[u8]) -> crypto::hmac::Tag {
@@ -336,34 +399,6 @@ impl Hkdf for RingHkdf {
     }
 }
 
-struct RingHkdfExpander {
-    alg: hkdf::Algorithm,
-    prk: hkdf::Prk,
-}
-
-impl HkdfExpander for RingHkdfExpander {
-    fn expand_slice(&self, info: &[&[u8]], output: &mut [u8]) -> Result<(), OutputLengthError> {
-        self.prk
-            .expand(info, Len(output.len()))
-            .and_then(|okm| okm.fill(output))
-            .map_err(|_| OutputLengthError)
-    }
-
-    fn expand_block(&self, info: &[&[u8]]) -> OkmBlock {
-        let mut buf = [0u8; OkmBlock::MAX_LEN];
-        let output = &mut buf[..self.hash_len()];
-        self.prk
-            .expand(info, Len(output.len()))
-            .and_then(|okm| okm.fill(output))
-            .unwrap();
-        OkmBlock::new(output)
-    }
-
-    fn hash_len(&self) -> usize {
-        self.alg.len()
-    }
-}
-
 struct Len(usize);
 
 impl KeyType for Len {
@@ -371,3 +406,7 @@ impl KeyType for Len {
         self.0
     }
 }
+
+#[cfg(kani)]
+#[path = "../../../../verification/tls/kani/ciphers.rs"]
+mod resource_proofs;

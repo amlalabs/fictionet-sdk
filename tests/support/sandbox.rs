@@ -317,7 +317,7 @@ pub fn client_config(
             .with_no_client_auth(),
         None => builder
             .dangerous()
-            .with_custom_certificate_verifier(Arc::new(AcceptAll))
+            .with_custom_certificate_verifier(Arc::new(AcceptAll::default()))
             .with_no_client_auth(),
     };
     config.alpn_protocols = alpn.iter().map(|p| p.to_vec()).collect();
@@ -357,7 +357,17 @@ pub async fn request(
 
 /// Accepts any certificate: an agent that runs `curl -k`.
 #[derive(Debug)]
-struct AcceptAll;
+struct AcceptAll(Vec<SignatureScheme>);
+
+impl Default for AcceptAll {
+    fn default() -> Self {
+        Self(
+            rustls::crypto::ring::default_provider()
+                .signature_verification_algorithms
+                .supported_schemes(),
+        )
+    }
+}
 
 impl ServerCertVerifier for AcceptAll {
     fn verify_server_cert(
@@ -389,10 +399,8 @@ impl ServerCertVerifier for AcceptAll {
         Ok(HandshakeSignatureValid::assertion())
     }
 
-    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        rustls::crypto::ring::default_provider()
-            .signature_verification_algorithms
-            .supported_schemes()
+    fn supported_verify_schemes(&self) -> &[SignatureScheme] {
+        &self.0
     }
 }
 

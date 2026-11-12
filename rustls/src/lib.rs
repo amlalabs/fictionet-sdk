@@ -567,6 +567,7 @@ pub mod client {
     mod ech;
     pub(super) mod handy;
     mod hs;
+    pub(crate) mod state;
     #[cfg(test)]
     mod test;
     #[cfg(feature = "tls12")]
@@ -613,6 +614,7 @@ pub mod server {
     #[cfg(all(test, feature = "std", feature = "tls12"))]
     mod hs_trace;
     mod server_conn;
+    pub(crate) mod state;
     #[cfg(test)]
     mod test;
     #[cfg(feature = "tls12")]

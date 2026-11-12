@@ -1,5 +1,7 @@
 use alloc::boxed::Box;
 
+use crate::budget::crypto::{CryptoBox, CryptoRoom, InvalidCryptoBudget};
+
 pub use crate::msgs::enums::HashAlgorithm;
 
 /// Describes a single cryptographic hash function.
@@ -8,10 +10,19 @@ pub use crate::msgs::enums::HashAlgorithm;
 /// [`Hash::hash()`] and [`Hash::start()`] respectively.
 pub trait Hash: Send + Sync {
     /// Start an incremental hash computation.
-    fn start(&self) -> Box<dyn Context>;
+    fn start(&self, room: &mut CryptoRoom) -> Result<CryptoBox<dyn Context>, InvalidCryptoBudget>;
+
+    /// The concrete allocation required by `start`, before type erasure.
+    /// This query is stable and does not allocate.
+    fn start_size(&self) -> usize;
 
     /// Return the output of this hash function with input `data`.
-    fn hash(&self, data: &[u8]) -> Output;
+    fn hash(&self, data: &[u8]) -> Output {
+        self.hash_concat(&[data])
+    }
+
+    /// Hash the slices in order without allocating a temporary context.
+    fn hash_concat(&self, data: &[&[u8]]) -> Output;
 
     /// The length in bytes of this hash function's output.
     fn output_len(&self) -> usize;
@@ -68,7 +79,13 @@ pub trait Context: Send + Sync {
 
     /// Fork the computation, producing another context that has the
     /// same prefix as this one.
-    fn fork(&self) -> Box<dyn Context>;
+    fn fork(&self, room: &mut CryptoRoom) -> Result<CryptoBox<dyn Context>, InvalidCryptoBudget>;
+
+    /// Hash additional bytes on a temporary stack copy of the context.
+    fn fork_finish_given(&self, extra: &[u8]) -> Output;
+
+    /// Reset this context to its algorithm's initial state without allocating.
+    fn reset(&mut self);
 
     /// Terminate and finish the computation, returning the resulting output.
     ///

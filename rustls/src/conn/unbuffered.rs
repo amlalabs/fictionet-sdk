@@ -91,7 +91,31 @@ impl<Data> UnbufferedConnectionCommon<Data> {
             let reading =
                 !self.core.common_state.has_received_close_notify && self.core.state.is_ok();
             let unprocessed = reading && (self.core.hs_deframer.has_message_ready() || next);
-            if unprocessed && !self.core.common_state.reserve_step() {
+            let crypto_room = if unprocessed {
+                match self
+                    .core
+                    .state
+                    .as_ref()
+                    .map_or(Ok(0.into()), |state| state.crypto_room())
+                {
+                    Ok(bytes) => bytes,
+                    Err(error) => {
+                        buffer.queue_discard(buffer_progress.take_discard());
+                        self.core.common_state.release_step();
+                        self.core.state = Err(error.clone());
+                        return UnbufferedStatus {
+                            discard: buffer.pending_discard(),
+                            state: Err(error),
+                        };
+                    }
+                }
+            } else {
+                0.into()
+            };
+            if unprocessed
+                && (!self.core.common_state.reserve_step()
+                    || !self.core.common_state.reserve_crypto(crypto_room))
+            {
                 break (buffer.pending_discard(), ConnectionState::BlockedBudget);
             }
 

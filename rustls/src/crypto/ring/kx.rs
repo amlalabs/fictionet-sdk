@@ -5,7 +5,10 @@ use core::fmt;
 
 use super::ring_like::agreement;
 use super::ring_like::rand::SystemRandom;
-use crate::crypto::{ActiveKeyExchange, FfdheGroup, SharedSecret, SupportedKxGroup};
+use crate::budget::crypto::{BytePayment, CryptoRoom};
+use crate::crypto::{
+    ActiveExchange, ActiveKeyExchange, FfdheGroup, SharedSecret, SupportedKxGroup,
+};
 use crate::error::{Error, PeerMisbehaved};
 use crate::msgs::enums::NamedGroup;
 use crate::rand::GetRandomFailed;
@@ -35,23 +38,39 @@ pub struct KxGroup {
     /// to verify that the point is on the curve (if the curve requires that
     /// for security); ring must do that.
     pub_key_validator: fn(&[u8]) -> bool,
+    public_len: usize,
+    secret_len: usize,
 }
 
 impl SupportedKxGroup for KxGroup {
-    fn start(&self) -> Result<Box<dyn ActiveKeyExchange>, Error> {
+    fn start_room(&self) -> usize {
+        size_of::<KeyExchange>() + self.secret_len
+    }
+
+    fn public_key_len(&self) -> usize {
+        self.public_len
+    }
+
+    fn start(&self, room: &mut CryptoRoom) -> Result<ActiveExchange, Error> {
+        let payment = room.boxed::<KeyExchange>()?;
+        let output = room.bytes(self.secret_len)?;
         let rng = SystemRandom::new();
         let priv_key = agreement::EphemeralPrivateKey::generate(self.agreement_algorithm, &rng)
             .map_err(|_| GetRandomFailed)?;
 
         let pub_key = priv_key.compute_public_key().map_err(|_| GetRandomFailed)?;
 
-        Ok(Box::new(KeyExchange {
+        let exchange = payment.build(KeyExchange {
             name: self.name,
             agreement_algorithm: self.agreement_algorithm,
             priv_key,
             pub_key,
             pub_key_validator: self.pub_key_validator,
-        }))
+        });
+        Ok(ActiveExchange::new(
+            exchange.erase::<dyn ActiveKeyExchange>(),
+            output,
+        ))
     }
 
     fn ffdhe_group(&self) -> Option<FfdheGroup<'static>> {
@@ -86,6 +105,8 @@ pub static X25519: &KxGroup = &KxGroup {
     fips_allowed: false,
 
     pub_key_validator: |point: &[u8]| point.len() == 32,
+    public_len: 32,
+    secret_len: 32,
 };
 
 /// Ephemeral ECDH on secp256r1 (aka NIST-P256)
@@ -94,6 +115,8 @@ pub static SECP256R1: &KxGroup = &KxGroup {
     agreement_algorithm: &agreement::ECDH_P256,
     fips_allowed: true,
     pub_key_validator: uncompressed_point,
+    public_len: 65,
+    secret_len: 32,
 };
 
 /// Ephemeral ECDH on secp384r1 (aka NIST-P384)
@@ -102,6 +125,8 @@ pub static SECP384R1: &KxGroup = &KxGroup {
     agreement_algorithm: &agreement::ECDH_P384,
     fips_allowed: true,
     pub_key_validator: uncompressed_point,
+    public_len: 97,
+    secret_len: 48,
 };
 
 fn uncompressed_point(point: &[u8]) -> bool {
@@ -123,13 +148,12 @@ struct KeyExchange {
 
 impl ActiveKeyExchange for KeyExchange {
     /// Completes the key exchange, given the peer's public key.
-    fn complete(self: Box<Self>, peer: &[u8]) -> Result<SharedSecret, Error> {
+    fn complete(self: Box<Self>, peer: &[u8], output: BytePayment) -> Result<SharedSecret, Error> {
         if !(self.pub_key_validator)(peer) {
             return Err(PeerMisbehaved::InvalidKeyShare.into());
         }
         let peer_key = agreement::UnparsedPublicKey::new(self.agreement_algorithm, peer);
-        super::ring_shim::agree_ephemeral(self.priv_key, &peer_key)
-            .map_err(|_| PeerMisbehaved::InvalidKeyShare.into())
+        super::ring_shim::agree_ephemeral(self.priv_key, &peer_key, output)
     }
 
     fn ffdhe_group(&self) -> Option<FfdheGroup<'static>> {
@@ -176,9 +200,121 @@ mod benchmarks {
 
     fn bench_any(b: &mut test::Bencher, kxg: &dyn super::SupportedKxGroup) {
         b.iter(|| {
-            let akx = kxg.start().unwrap();
+            let mut room = CryptoRoom::new(None);
+            assert!(room.reserve(kxg.start_room()));
+            let akx = kxg.start(&mut room).unwrap();
             let pub_key = akx.pub_key().to_vec();
             test::black_box(akx.complete(&pub_key).unwrap());
         });
+    }
+}
+
+#[cfg(all(test, feature = "std"))]
+mod costs {
+    use super::*;
+    use crate::budget::costs::alloc;
+    use crate::budget::costs::cost::{Charged, Costs, Linear};
+    use crate::budget::testing::Limit;
+    use crate::budget::{BudgetHandle, BufferBudget};
+    use crate::sync::Arc;
+    use core::sync::atomic::{AtomicUsize, Ordering};
+
+    struct Checked {
+        limit: Arc<Limit>,
+        previous_live: AtomicUsize,
+    }
+
+    impl BufferBudget for Checked {
+        fn take(&self, bytes: usize) -> bool {
+            self.limit.take(bytes)
+        }
+        fn give_back(&self, bytes: usize) {
+            self.limit.give_back(bytes);
+            let live = self.previous_live.load(Ordering::Relaxed) as i128 + alloc::live_now();
+            assert!(
+                live <= self.limit.used() as i128,
+                "key exchange refunded live storage"
+            );
+        }
+    }
+
+    #[test]
+    fn all_groups_keep_concrete_exchange_and_shared_output_paid() {
+        let no_requests = Linear {
+            num: 0,
+            den: 1,
+            fixed: 0,
+        };
+        for group in [X25519, SECP256R1, SECP384R1] {
+            let bytes = group.start_room();
+            let mut peer_room = CryptoRoom::new(None);
+            assert!(peer_room.reserve(bytes));
+            let peer = group.start(&mut peer_room).unwrap();
+            for valid in [false, true] {
+                let limit = Limit::new(bytes - 1);
+                let checked = Arc::new(Checked {
+                    limit: limit.clone(),
+                    previous_live: AtomicUsize::new(0),
+                });
+                let mut room = CryptoRoom::new(Some(BudgetHandle::from_shared(checked.clone())));
+                let mut costs = Costs::new("concrete ring key exchange");
+                costs.step(0, 0, no_requests, || {
+                    assert!(!room.reserve(bytes));
+                    assert!(matches!(
+                        group.start(&mut room),
+                        Err(Error::InvalidCryptoBudget)
+                    ));
+                    assert!(room.reserve(bytes - 1));
+                    assert!(matches!(
+                        group.start(&mut room),
+                        Err(Error::InvalidCryptoBudget)
+                    ));
+                    room.release();
+                    assert_eq!(limit.used(), 0);
+                    Charged::new((), 0)
+                });
+                limit.set_limit(bytes);
+                let exchange = costs.step(0, 0, no_requests, || {
+                    assert!(room.reserve(bytes));
+                    let exchange = group.start(&mut room).unwrap();
+                    assert_eq!(exchange.pub_key().len(), group.public_key_len());
+                    assert_eq!(limit.used(), bytes);
+                    Charged::new(exchange, bytes)
+                });
+                assert_eq!(costs.live(), size_of::<KeyExchange>());
+                checked.previous_live.store(costs.live(), Ordering::Relaxed);
+                let secret = costs.step(
+                    peer.pub_key().len(),
+                    limit.used(),
+                    Linear {
+                        num: 0,
+                        den: 1,
+                        fixed: group.secret_len,
+                    },
+                    || {
+                        drop(room);
+                        assert_eq!(limit.used(), bytes);
+                        let result = exchange.complete(if valid { peer.pub_key() } else { &[] });
+                        assert_eq!(result.is_ok(), valid);
+                        if let Ok(secret) = &result {
+                            assert_eq!(secret.secret_bytes().len(), group.secret_len);
+                            assert_eq!(limit.used(), group.secret_len);
+                        } else {
+                            assert_eq!(limit.used(), 0);
+                        }
+                        Charged::new(result.ok(), 0)
+                    },
+                );
+                assert_eq!(costs.live(), if valid { group.secret_len } else { 0 });
+                checked.previous_live.store(costs.live(), Ordering::Relaxed);
+                costs.step(0, limit.used(), no_requests, || {
+                    drop(secret);
+                    assert_eq!(limit.used(), 0);
+                    Charged::new((), 0)
+                });
+                assert_eq!(costs.live(), 0);
+                costs.print();
+            }
+        }
     }
 }

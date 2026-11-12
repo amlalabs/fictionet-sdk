@@ -7,6 +7,7 @@ use fictionet::stdlib::dissect::{
 };
 use fictionet::stdlib::layer::Termination;
 use fictionet::stdlib::network::Transport;
+use rustls::budget::crypto::{CryptoBox, CryptoRoom};
 use rustls::crypto::cipher::{InboundOpaqueMessage, MessageDecrypter};
 use rustls::crypto::tls13::OkmBlock;
 use rustls::internal::msgs::codec::Reader;
@@ -269,7 +270,7 @@ enum TrafficPhase {
 struct DirKeys {
     suite: &'static Tls13CipherSuite,
     phase: TrafficPhase,
-    key: Box<dyn MessageDecrypter>,
+    key: CryptoBox<dyn MessageDecrypter>,
     seq: u64,
     secret: OkmBlock,
 }
@@ -284,12 +285,21 @@ fn suite(cipher: u16) -> Option<&'static Tls13CipherSuite> {
 
 /// Opens records protected with the key and IV of traffic secret
 /// `secret`.
-fn decrypter(suite: &'static Tls13CipherSuite, secret: &OkmBlock) -> Box<dyn MessageDecrypter> {
+fn decrypter(
+    suite: &'static Tls13CipherSuite,
+    secret: &OkmBlock,
+) -> CryptoBox<dyn MessageDecrypter> {
+    let mut room = CryptoRoom::new(None);
+    assert!(room.reserve(suite.aead_alg.decrypter_size()));
     let expander = suite.hkdf_provider.expander_for_okm(secret);
-    suite.aead_alg.decrypter(
-        derive_traffic_key(expander.as_ref(), suite.aead_alg),
-        derive_traffic_iv(expander.as_ref()),
-    )
+    suite
+        .aead_alg
+        .decrypter(
+            derive_traffic_key(&expander, suite.aead_alg),
+            derive_traffic_iv(&expander),
+            &mut room,
+        )
+        .expect("built-in cipher fits its declared storage")
 }
 
 /// Decrypts one TLS 1.3 record body at sequence number `seq`: the inner
@@ -323,13 +333,13 @@ impl DirKeys {
     /// Replaces the application key and starts its sequence at zero.
     fn update(&mut self) {
         let expander = self.suite.hkdf_provider.expander_for_okm(&self.secret);
-        self.secret = derive_next_traffic_secret(expander.as_ref());
+        self.secret = derive_next_traffic_secret(&expander);
         self.key = decrypter(self.suite, &self.secret);
         self.seq = 0;
     }
 
     fn open(&mut self, body: &[u8]) -> Option<(u8, Vec<u8>, bool)> {
-        let (kind, plain) = open_with(self.key.as_mut(), self.seq, body)?;
+        let (kind, plain) = open_with(&mut *self.key, self.seq, body)?;
         self.seq = self.seq.checked_add(1)?;
         Some((kind, plain, self.phase == TrafficPhase::Application))
     }

@@ -69,7 +69,7 @@ The divergences from upstream are:
   having read nothing; `process_new_packets` stops before the record or
   message it cannot pay for and `CommonState::wants_budget` says so;
   writes take fewer bytes; `Accepted::into_connection` gives the
-  `Accepted` back (`IntoConnectionError::Unpaid`); `send_close_notify`
+  `Accepted` intact (`IntoConnectionError::Unpaid`); `send_close_notify`
   returns `false` and `refresh_traffic_keys` fails with
   `Error::BudgetExhausted`. Output rustls makes for a received message is
   paid from room charged before the message is taken: a record for a

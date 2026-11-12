@@ -7,6 +7,8 @@ use core::iter;
 use pki_types::{DnsName, EchConfigListBytes, ServerName};
 use subtle::ConstantTimeEq;
 
+use crate::budget::crypto::{CryptoBox, CryptoBytes, CryptoRoom};
+use crate::client::common::{ClientDnsName, ClientName, ExtensionSet};
 use crate::client::tls13;
 use crate::crypto::hash::Hash;
 use crate::crypto::hpke::{EncapsulatedSecret, Hpke, HpkePublicKey, HpkeSealer, HpkeSuite};
@@ -17,10 +19,10 @@ use crate::msgs::base::{Payload, PayloadU16};
 use crate::msgs::codec::{Codec, Reader};
 use crate::msgs::enums::{ExtensionType, HpkeKem};
 use crate::msgs::handshake::{
-    ClientExtensions, ClientHelloPayload, EchConfigContents, EchConfigPayload, Encoding,
+    ClientExtensions, ClientHelloPayload, EchConfigContents, EchConfigPayload,
     EncryptedClientHello, EncryptedClientHelloOuter, HandshakeMessagePayload, HandshakePayload,
-    HelloRetryRequest, HpkeKeyConfig, HpkeSymmetricCipherSuite, PresharedKeyBinder,
-    PresharedKeyOffer, Random, ServerHelloPayload, ServerNamePayload,
+    HelloRetryRequest, HpkeKeyConfig, HpkeSymmetricCipherSuite, PresharedKeyOffer, Random,
+    ServerHelloPayload, ServerNamePayload,
 };
 use crate::msgs::message::{Message, MessagePayload};
 use crate::msgs::persist;
@@ -49,6 +51,44 @@ pub enum EchMode {
 }
 
 impl EchMode {
+    pub(super) fn initial_size(&self, tree: usize, wire: usize) -> Result<usize, Error> {
+        match self {
+            Self::Enable(config) => checked_sum(&[
+                config.setup_size()?,
+                sealing_size(config.suite, tree, wire, false)?,
+            ]),
+            Self::Grease(config) => {
+                let info = checked_sum(&[33, config.placeholder_key.0.len()])?;
+                let inner = inner_wire_room(wire)?;
+                let ciphertext = checked_sum(&[
+                    inner,
+                    config
+                        .suite
+                        .suite()
+                        .sym
+                        .aead_id
+                        .tag_len()
+                        .ok_or(Error::InvalidCryptoBudget)?,
+                ])?;
+                checked_sum(&[
+                    config.placeholder_key.0.len(),
+                    size_of::<HpkeSymmetricCipherSuite>(),
+                    info,
+                    config
+                        .suite
+                        .setup_size(info, config.placeholder_key.0.len())?,
+                    tree,
+                    253,
+                    inner,
+                    ciphertext,
+                    // The saved extension is a separate retained copy.
+                    ciphertext,
+                    config.suite.encapsulated_secret_len(),
+                ])
+            }
+        }
+    }
+
     /// Returns true if the ECH mode will use a FIPS approved HPKE suite.
     pub fn fips(&self) -> bool {
         match self {
@@ -56,6 +96,60 @@ impl EchMode {
             Self::Grease(grease_config) => grease_config.suite.fips(),
         }
     }
+}
+
+fn checked_sum(parts: &[usize]) -> Result<usize, Error> {
+    parts.iter().try_fold(0usize, |sum, value| {
+        sum.checked_add(*value).ok_or(Error::InvalidCryptoBudget)
+    })
+}
+
+fn inner_wire_room(wire: usize) -> Result<usize, Error> {
+    // The private name is covered by the base hello's maximum SNI. ECH
+    // adds a compressed-extension marker, at most 264 name-padding bytes,
+    // and at most 31 bytes to round to a multiple of 32.
+    checked_sum(&[
+        wire,
+        5 + 2 * ClientExtensions::ALL_EXTENSIONS.len(),
+        264,
+        31,
+    ])
+}
+
+fn sealing_size(hpke: &dyn Hpke, tree: usize, wire: usize, retry: bool) -> Result<usize, Error> {
+    let inner = inner_wire_room(wire)?;
+    let tag = hpke
+        .suite()
+        .sym
+        .aead_id
+        .tag_len()
+        .ok_or(Error::InvalidCryptoBudget)?;
+    let plaintext = inner.min(
+        usize::from(u16::MAX)
+            .checked_sub(tag)
+            .ok_or(Error::InvalidCryptoBudget)?,
+    );
+    let ciphertext = checked_sum(&[plaintext, tag])?;
+    let enc = if retry {
+        0
+    } else {
+        hpke.encapsulated_secret_len()
+    };
+    // Outer ECH contents add type, symmetric suite, config id and two
+    // sixteen-bit byte-vector prefixes. The base bound has its extension header.
+    let aad = checked_sum(&[wire, 10, enc, ciphertext])?;
+    checked_sum(&[
+        tree,
+        253,
+        inner,
+        aad,
+        ciphertext,
+        enc,
+        hpke.seal_size(aad, plaintext)?,
+        // Save a distinct copy of the emitted ECH extension for a retry.
+        enc,
+        ciphertext,
+    ])
 }
 
 impl From<EchConfig> for EchMode {
@@ -158,27 +252,73 @@ impl EchConfig {
 
     pub(super) fn state(
         &self,
-        server_name: ServerName<'static>,
+        server_name: ClientName,
         config: &ClientConfig,
+        room: &mut CryptoRoom,
     ) -> Result<EchState, Error> {
         EchState::new(
             self,
-            server_name.clone(),
+            server_name,
             config.client_auth_cert_resolver.has_certs(),
             config.provider.secure_random.clone(),
             config.enable_sni,
+            room,
         )
     }
 
     /// Compute the HPKE `SetupBaseS` `info` parameter for this ECH configuration.
     ///
     /// See <https://datatracker.ietf.org/doc/html/draft-ietf-tls-esni-17#section-6.1>.
-    pub(crate) fn hpke_info(&self) -> Vec<u8> {
-        let mut info = Vec::with_capacity(128);
+    pub(super) fn setup_size(&self) -> Result<usize, Error> {
+        let EchConfigPayload::V18(contents) = &self.config else {
+            return Err(Error::InvalidCryptoBudget);
+        };
+        let info = self.hpke_info_len()?;
+        info.checked_add(
+            self.suite
+                .setup_size(info, contents.key_config.public_key.0.len())?,
+        )
+        .ok_or(Error::InvalidCryptoBudget)
+    }
+
+    fn hpke_info_len(&self) -> Result<usize, Error> {
+        let EchConfigPayload::V18(contents) = &self.config else {
+            return Err(Error::InvalidCryptoBudget);
+        };
+        // Label and zero, config header, key header, name and extension-list
+        // prefixes. Each symmetric suite has two sixteen-bit identifiers.
+        let mut len = 23usize
+            .checked_add(contents.key_config.public_key.0.len())
+            .and_then(|n| {
+                n.checked_add(
+                    contents
+                        .key_config
+                        .symmetric_cipher_suites
+                        .len()
+                        .checked_mul(4)?,
+                )
+            })
+            .and_then(|n| n.checked_add(contents.public_name.as_ref().len()))
+            .ok_or(Error::InvalidCryptoBudget)?;
+        for extension in &contents.extensions {
+            let crate::msgs::handshake::EchConfigExtension::Unknown(extension) = extension;
+            len = len
+                .checked_add(4)
+                .and_then(|n| n.checked_add(extension.payload.bytes().len()))
+                .ok_or(Error::InvalidCryptoBudget)?;
+        }
+        Ok(len)
+    }
+
+    fn hpke_info(&self, room: &mut CryptoRoom) -> Result<CryptoBytes, Error> {
+        let len = self.hpke_info_len()?;
+        let payment = room.bytes(len)?;
+        let mut info = Vec::with_capacity(len);
         // "tls ech" || 0x00 || ECHConfig
         info.extend_from_slice(b"tls ech\0");
         self.config.encode(&mut info);
-        info
+        assert_eq!(info.len(), len);
+        Ok(payment.adopt(info)?)
     }
 }
 
@@ -210,12 +350,14 @@ impl EchGreaseConfig {
     ///
     /// See <https://datatracker.ietf.org/doc/html/draft-ietf-tls-esni-18#name-grease-ech> for
     /// more information.
-    pub(crate) fn grease_ext(
+    pub(super) fn grease_ext(
         &self,
         secure_random: Arc<dyn SecureRandom>,
-        inner_name: ServerName<'static>,
+        inner_name: ClientName,
         outer_hello: &ClientHelloPayload,
-    ) -> Result<EncryptedClientHello, Error> {
+        room: &mut CryptoRoom,
+        sizes: (usize, usize),
+    ) -> Result<(EncryptedClientHello, [crate::budget::Paid; 2]), Error> {
         trace!("Preparing GREASE ECH extension");
 
         // Pick a random config id.
@@ -226,6 +368,10 @@ impl EchGreaseConfig {
 
         // Construct a dummy ECH state - we don't have a real ECH config from a server since
         // this is for GREASE.
+        let config_payment = room.bytes(checked_sum(&[
+            self.placeholder_key.0.len(),
+            size_of::<HpkeSymmetricCipherSuite>(),
+        ])?)?;
         let mut grease_state = EchState::new(
             &EchConfig {
                 config: EchConfigPayload::V18(EchConfigContents {
@@ -245,11 +391,14 @@ impl EchGreaseConfig {
             false,
             secure_random.clone(),
             false, // Does not matter if we enable/disable SNI here. Inner hello is not used.
+            room,
         )?;
+        drop(config_payment);
 
         // Construct an inner hello using the outer hello - this allows us to know the size of
         // dummy payload we should use for the GREASE extension.
-        let encoded_inner_hello = grease_state.encode_inner_hello(outer_hello, None, &None);
+        let encoded_inner_hello =
+            grease_state.encode_inner_hello(outer_hello, None, &None, room, sizes)?;
 
         // Generate a payload of random data equivalent in length to a real inner hello.
         let payload_len = encoded_inner_hello.len()
@@ -260,16 +409,26 @@ impl EchGreaseConfig {
                 // Safety: we have confirmed the AEAD is supported when building the config. All
                 //  supported AEADs have a tag length.
                 .unwrap();
-        let mut payload = vec![0; payload_len];
+        if payload_len > usize::from(u16::MAX) {
+            return Err(Error::InvalidMessage(
+                crate::InvalidMessage::MessageTooLarge,
+            ));
+        }
+        let mut payload = room.bytes(payload_len)?.zeroed();
         secure_random.fill(&mut payload)?;
+        let (payload, payload_payment) = payload.into_parts();
+        let (enc, enc_payment) = grease_state.enc.0.into_parts();
 
         // Return the GREASE extension.
-        Ok(EncryptedClientHello::Outer(EncryptedClientHelloOuter {
-            cipher_suite: suite.sym,
-            config_id: config_id[0],
-            enc: PayloadU16::new(grease_state.enc.0),
-            payload: PayloadU16::new(payload),
-        }))
+        Ok((
+            EncryptedClientHello::Outer(EncryptedClientHelloOuter {
+                cipher_suite: suite.sym,
+                config_id: config_id[0],
+                enc: PayloadU16::new(enc),
+                payload: PayloadU16::new(payload),
+            }),
+            [enc_payment, payload_payment],
+        ))
     }
 }
 
@@ -292,7 +451,7 @@ pub enum EchStatus {
 pub(crate) struct EchState {
     // The public DNS name from the ECH configuration we've chosen - this is included as the SNI
     // value for the "outer" client hello. It can only be a DnsName, not an IP address.
-    pub(crate) outer_name: DnsName<'static>,
+    pub(super) outer_name: ClientDnsName,
     // If we're resuming in the inner hello, this is the early key schedule to use for encrypting
     // early data if the ECH offer is accepted.
     pub(crate) early_data_key_schedule: Option<KeyScheduleEarly>,
@@ -304,11 +463,12 @@ pub(crate) struct EchState {
     // A source of secure random data.
     secure_random: Arc<dyn SecureRandom>,
     // An HPKE sealer context that can be used for encrypting ECH data.
-    sender: Box<dyn HpkeSealer>,
+    sender: CryptoBox<dyn HpkeSealer>,
+    hpke: &'static dyn Hpke,
     // The ID of the ECH configuration we've chosen - this is included in the outer ECH extension.
     config_id: u8,
     // The private server name we'll use for the inner protected hello.
-    inner_name: ServerName<'static>,
+    inner_name: ClientName,
     // The advertised maximum name length from the ECH configuration we've chosen - this is used
     // for padding calculations.
     maximum_name_length: u8,
@@ -321,19 +481,24 @@ pub(crate) struct EchState {
     // Whether the inner client hello should contain a server name indication (SNI) extension.
     enable_sni: bool,
     // The extensions sent in the inner hello.
-    sent_extensions: Vec<ExtensionType>,
+    sent_extensions: ExtensionSet,
     // Whether a hello retry request accepted our ECH offer, if we received one. RFC 9849
     // section 6.1.4 makes that decision final.
     accepted_by_hello_retry_request: Option<bool>,
 }
 
 impl EchState {
+    pub(super) fn retry_size(&self, tree: usize, wire: usize) -> Result<usize, Error> {
+        sealing_size(self.hpke, tree, wire, true)
+    }
+
     pub(crate) fn new(
         config: &EchConfig,
-        inner_name: ServerName<'static>,
+        inner_name: ClientName,
         client_auth_enabled: bool,
         secure_random: Arc<dyn SecureRandom>,
         enable_sni: bool,
+        room: &mut CryptoRoom,
     ) -> Result<Self, Error> {
         let EchConfigPayload::V18(config_contents) = &config.config else {
             // the public EchConfig::new() constructor ensures we only have supported
@@ -344,10 +509,13 @@ impl EchState {
 
         // Encapsulate a secret for the server's public key, and set up a sender context
         // we can use to seal messages.
-        let (enc, sender) = config.suite.setup_sealer(
-            &config.hpke_info(),
-            &HpkePublicKey(key_config.public_key.0.clone()),
-        )?;
+        let info = config.hpke_info(room)?;
+        let (enc, sender) = config
+            .suite
+            .setup_sealer(&info, &key_config.public_key.0, room)?;
+        if enc.0.len() > config.suite.encapsulated_secret_len() {
+            return Err(Error::InvalidCryptoBudget);
+        }
 
         // Start a new transcript buffer for the inner hello.
         let mut inner_hello_transcript = HandshakeHashBuffer::new();
@@ -358,9 +526,10 @@ impl EchState {
         Ok(Self {
             secure_random: secure_random.clone(),
             sender,
+            hpke: config.suite,
             config_id: key_config.config_id,
             inner_name,
-            outer_name: config_contents.public_name.clone(),
+            outer_name: ClientDnsName::new(&config_contents.public_name),
             maximum_name_length: config_contents.maximum_name_length,
             cipher_suite: config.suite.suite().sym,
             enc,
@@ -368,7 +537,7 @@ impl EchState {
             inner_hello_transcript,
             early_data_key_schedule: None,
             enable_sni,
-            sent_extensions: Vec::new(),
+            sent_extensions: ExtensionSet::empty(),
             accepted_by_hello_retry_request: None,
         })
     }
@@ -386,14 +555,17 @@ impl EchState {
         mut outer_hello: ClientHelloPayload,
         retry_req: Option<&HelloRetryRequest>,
         resuming: &Option<Retrieved<&persist::Tls13ClientSessionValue>>,
-    ) -> Result<ClientHelloPayload, Error> {
+        room: &mut CryptoRoom,
+        sizes: (usize, usize),
+    ) -> Result<(ClientHelloPayload, [crate::budget::Paid; 2]), Error> {
         trace!(
             "Preparing ECH offer {}",
             if retry_req.is_some() { "for retry" } else { "" }
         );
 
         // Construct the encoded inner hello and update the transcript.
-        let encoded_inner_hello = self.encode_inner_hello(&outer_hello, retry_req, resuming);
+        let encoded_inner_hello =
+            self.encode_inner_hello(&outer_hello, retry_req, resuming, room, sizes)?;
 
         // Complete the ClientHelloOuterAAD with an ech extension, the payload should be a placeholder
         // of size L, all zeroes. L == length of encrypting encoded client hello inner w/ the selected
@@ -406,12 +578,22 @@ impl EchState {
                 // Safety: we've already verified this AEAD is supported when loading the config
                 // that was used to create the ECH context. All supported AEADs have a tag length.
                 .unwrap();
+        if payload_len > usize::from(u16::MAX) {
+            return Err(Error::InvalidMessage(
+                crate::InvalidMessage::MessageTooLarge,
+            ));
+        }
 
         // Outer hello's created in response to a hello retry request omit the enc value.
-        let enc = match retry_req.is_some() {
-            true => Vec::default(),
-            false => self.enc.0.clone(),
+        let enc_len = if retry_req.is_some() {
+            0
+        } else {
+            self.enc.0.len()
         };
+        let mut enc = room.bytes(enc_len)?.zeroed();
+        if enc_len != 0 {
+            enc.copy_from_slice(&self.enc.0);
+        }
 
         fn outer_hello_ext(ctx: &EchState, enc: Vec<u8>, payload: Vec<u8>) -> EncryptedClientHello {
             EncryptedClientHello::Outer(EncryptedClientHelloOuter {
@@ -431,18 +613,42 @@ impl EchState {
         }
 
         // To compute the encoded AAD we add a placeholder extension with an empty payload.
-        outer_hello.encrypted_client_hello =
-            Some(outer_hello_ext(self, enc.clone(), vec![0; payload_len]));
+        let placeholder = room.bytes(payload_len)?.zeroed();
+        let (enc, enc_payment) = enc.into_parts();
+        let (placeholder, placeholder_payment) = placeholder.into_parts();
+        outer_hello.encrypted_client_hello = Some(outer_hello_ext(self, enc, placeholder));
+        struct PaidOuter {
+            hello: ClientHelloPayload,
+            payments: [crate::budget::Paid; 2],
+        }
+        let mut outgoing = PaidOuter {
+            hello: outer_hello,
+            payments: [enc_payment, placeholder_payment],
+        };
 
         // Next we compute the proper extension payload.
-        let payload = self
-            .sender
-            .seal(&outer_hello.get_encoding(), &encoded_inner_hello)?;
+        let aad_len = checked_sum(&[sizes.1, 10, enc_len, payload_len])?;
+        let aad_payment = room.bytes(aad_len)?;
+        let mut aad = Vec::with_capacity(aad_len);
+        outgoing.hello.encode(&mut aad);
+        assert!(aad.len() <= aad_len);
+        let aad = aad_payment.adopt(aad)?;
+        let payload = self.sender.seal(&aad, &encoded_inner_hello, room)?;
+
+        let Some(EncryptedClientHello::Outer(placeholder)) =
+            outgoing.hello.encrypted_client_hello.take()
+        else {
+            unreachable!("the placeholder outer extension was just installed");
+        };
+        let enc = placeholder.enc.0;
+        drop(placeholder.payload);
+        let (payload, payload_payment) = payload.into_parts();
 
         // And then we replace the placeholder extension with the real one.
-        outer_hello.encrypted_client_hello = Some(outer_hello_ext(self, enc, payload));
+        outgoing.hello.encrypted_client_hello = Some(outer_hello_ext(self, enc, payload));
+        outgoing.payments[1] = payload_payment;
 
-        Ok(outer_hello)
+        Ok((outgoing.hello, outgoing.payments))
     }
 
     /// Confirm whether an ECH offer was accepted based on examining the server hello.
@@ -452,34 +658,28 @@ impl EchState {
         server_hello: &ServerHelloPayload,
         server_hello_encoded: &Payload<'_>,
         hash: &'static dyn Hash,
-        server_name: &mut ServerName<'static>,
+        server_name: &mut ClientName,
         common: &mut CommonState,
     ) -> Result<Option<EchAccepted>, Error> {
         // After a rejecting hello retry request the handshake continues with the outer hello
         // without consulting the server hello, see RFC 9849 section 6.1.6.
         if self.accepted_by_hello_retry_request == Some(false) {
             trace!("ECH rejected by server in hello retry request");
-            *server_name = ServerName::DnsName(self.outer_name);
+            *server_name = ClientName::dns(self.outer_name);
             return Ok(None);
         }
 
         // Start the inner transcript hash now that we know the hash algorithm to use.
-        let inner_transcript = self.inner_hello_transcript.start_hash(hash);
+        let inner_transcript = self
+            .inner_hello_transcript
+            .start_hash(hash, &mut common.crypto_room)?;
 
-        // Fork the transcript that we've started with the inner hello to use for a confirmation step.
-        // We need to preserve the original inner_transcript to use if this confirmation succeeds.
-        let mut confirmation_transcript = inner_transcript.clone();
-
-        // Add the server hello confirmation - this is computed by altering the received
-        // encoding rather than reencoding it.
-        confirmation_transcript
-            .add_message(&Self::server_hello_conf(server_hello, server_hello_encoded));
+        let confirmation = Self::server_hello_conf(server_hello_encoded);
+        let confirmation_hash = inner_transcript.hash_given(&confirmation);
 
         // Derive a confirmation secret from the inner hello random and the confirmation transcript.
-        let derived = ks.server_ech_confirmation_secret(
-            self.inner_hello_random.0.as_ref(),
-            confirmation_transcript.current_hash(),
-        );
+        let derived = ks
+            .server_ech_confirmation_secret(self.inner_hello_random.0.as_ref(), confirmation_hash);
 
         // Check that first 8 digits of the derived secret match the last 8 digits of the original
         // server random. This match signals that the server accepted the ECH offer.
@@ -507,7 +707,7 @@ impl EchState {
                 // "If the server rejects ECH, the client proceeds with the handshake, authenticating
                 // for ECHConfig.contents.public_name"
                 // -- <https://www.rfc-editor.org/info/rfc9849/#section-6.1.6>
-                *server_name = ServerName::DnsName(self.outer_name);
+                *server_name = ClientName::dns(self.outer_name);
 
                 Ok(None)
             }
@@ -542,16 +742,17 @@ impl EchState {
 
         // Otherwise the client computes hrr_accept_confirmation as described in Section
         // 7.2.1
-        let confirmation_transcript = self.inner_hello_transcript.clone();
-        let mut confirmation_transcript =
-            confirmation_transcript.start_hash(cs.common.hash_provider);
-        confirmation_transcript.rollup_for_hrr();
-        confirmation_transcript.add_message(&Self::hello_retry_request_conf(hrr));
+        let confirmation_transcript = self
+            .inner_hello_transcript
+            .clone()
+            .into_hrr_buffer(cs.common.hash_provider);
+        let mut confirmation = Vec::new();
+        hrr.encode_confirmation(&mut confirmation);
 
         let derived = server_ech_hrr_confirmation_secret(
             cs.hkdf_provider,
             &self.inner_hello_random.0,
-            confirmation_transcript.current_hash(),
+            confirmation_transcript.hash_given(cs.common.hash_provider, &confirmation),
         );
 
         let accepted = match ConstantTimeEq::ct_eq(derived.as_ref(), ech_conf.bytes()).into() {
@@ -575,9 +776,7 @@ impl EchState {
     pub(crate) fn transcript_hrr_update(&mut self, hash: &'static dyn Hash, m: &Message<'_>) {
         trace!("Updating ECH inner transcript for HRR");
 
-        let inner_transcript = self.inner_hello_transcript.clone().start_hash(hash);
-
-        let mut inner_transcript_buffer = inner_transcript.into_hrr_buffer();
+        let mut inner_transcript_buffer = self.inner_hello_transcript.clone().into_hrr_buffer(hash);
         inner_transcript_buffer.add_message(m);
         self.inner_hello_transcript = inner_transcript_buffer;
     }
@@ -588,7 +787,30 @@ impl EchState {
         outer_hello: &ClientHelloPayload,
         retryreq: Option<&HelloRetryRequest>,
         resuming: &Option<Retrieved<&persist::Tls13ClientSessionValue>>,
-    ) -> Vec<u8> {
+        room: &mut CryptoRoom,
+        sizes: (usize, usize),
+    ) -> Result<CryptoBytes, Error> {
+        let clone_room = checked_sum(&[
+            outer_hello.extensions.clone_bytes()?,
+            size_of::<ClientExtensions<'static>>(),
+            outer_hello
+                .cipher_suites
+                .len()
+                .checked_mul(size_of::<crate::CipherSuite>())
+                .ok_or(Error::InvalidCryptoBudget)?,
+            outer_hello
+                .compression_methods
+                .len()
+                .checked_mul(size_of::<crate::msgs::enums::Compression>())
+                .ok_or(Error::InvalidCryptoBudget)?,
+            253,
+        ])?;
+        if clone_room > checked_sum(&[sizes.0, 253])? {
+            return Err(Error::InvalidCryptoBudget);
+        }
+        let tree_payment = room.bytes(clone_room)?;
+        let wire_room = inner_wire_room(sizes.1)?;
+        let encoded_payment = room.bytes(wire_room)?;
         // Start building an inner hello using the outer_hello as a template.
         let mut inner_hello = ClientHelloPayload {
             // Some information is copied over as-is.
@@ -607,12 +829,17 @@ impl EchState {
             // We remove the empty renegotiation info SCSV from the outer hello's ciphersuite.
             // Similar to the TLS 1.2 specific extensions we will filter out, this is seen as a
             // TLS 1.2 only feature by bogo.
-            cipher_suites: outer_hello
-                .cipher_suites
-                .iter()
-                .filter(|cs| **cs != TLS_EMPTY_RENEGOTIATION_INFO_SCSV)
-                .cloned()
-                .collect(),
+            cipher_suites: {
+                let mut suites = Vec::with_capacity(outer_hello.cipher_suites.len());
+                suites.extend(
+                    outer_hello
+                        .cipher_suites
+                        .iter()
+                        .copied()
+                        .filter(|cs| *cs != TLS_EMPTY_RENEGOTIATION_INFO_SCSV),
+                );
+                suites
+            },
         };
 
         inner_hello.order_seed = outer_hello.order_seed;
@@ -621,7 +848,8 @@ impl EchState {
         // See Section 6.1 rule 4.
         inner_hello.encrypted_client_hello = Some(EncryptedClientHello::Inner);
 
-        let inner_sni = match &self.inner_name {
+        let inner_name = self.inner_name.borrow();
+        let inner_sni = match &inner_name {
             // The inner hello only gets a SNI value if enable_sni is true and the inner name
             // is a domain name (not an IP address).
             ServerName::DnsName(dns_name) if self.enable_sni => Some(dns_name),
@@ -634,7 +862,7 @@ impl EchState {
         // 3. Compress the extension, by collecting it into a list of to-be-compressed
         //    extensions we'll handle separately.
         let outer_extensions = outer_hello.used_extensions_in_encoding_order();
-        let mut compressed_exts = Vec::with_capacity(outer_extensions.len());
+        let mut compressed_exts = crate::msgs::handshake::ExtensionOrder::default();
         for ext in outer_extensions {
             // Some outer hello extensions are only useful in the context where a TLS 1.3
             // connection allows TLS 1.2. This isn't the case for ECH so we skip adding them
@@ -668,12 +896,12 @@ impl EchState {
 
         // We've added all the uncompressed extensions. Now we need to add the contiguous
         // block of to-be-compressed extensions.
-        inner_hello.contiguous_extensions = compressed_exts.clone();
+        inner_hello.contiguous_extensions = compressed_exts;
 
         // Note which extensions we're sending in the inner hello. This may differ from
         // the outer hello (e.g. the inner hello may omit SNI while the outer hello will
         // always have the ECH cover name in SNI).
-        self.sent_extensions = inner_hello.collect_used();
+        self.sent_extensions = ExtensionSet::from_extensions(&inner_hello.extensions);
 
         // If we're resuming, we need to update the PSK binder in the inner hello.
         if let Some(resuming) = resuming.as_ref() {
@@ -700,7 +928,7 @@ impl EchState {
         // Encode the inner hello according to the rules required for ECH. This differs
         // from the standard encoding in several ways. Notably this is where we will
         // replace the block of contiguous to-be-compressed extensions with a marker.
-        let mut encoded_hello = inner_hello.ech_inner_encoding(compressed_exts);
+        let mut encoded_hello = inner_hello.ech_inner_encoding(compressed_exts, wire_room);
 
         // Calculate padding
         // max_name_len = L
@@ -745,8 +973,9 @@ impl EchState {
 
         // Update the inner transcript buffer with the inner hello message.
         self.inner_hello_transcript.add_message(&inner_hello_msg);
-
-        encoded_hello
+        drop(inner_hello_msg);
+        drop(tree_payment);
+        Ok(encoded_payment.adopt(encoded_hello)?)
     }
 
     // See https://datatracker.ietf.org/doc/html/draft-ietf-tls-esni-18#name-grease-psk
@@ -764,24 +993,13 @@ impl EchState {
 
         // "Likewise, for each inner PSK binder, the client generates a random string
         // of the same length."
-        psk_offer.binders = psk_offer
-            .binders
-            .iter()
-            .map(|old_binder| {
-                // We can't access the wrapped binder PresharedKeyBinder's PayloadU8 mutably,
-                // so we construct new PresharedKeyBinder's from scratch with the same length.
-                let mut new_binder = vec![0; old_binder.as_ref().len()];
-                self.secure_random.fill(&mut new_binder)?;
-                Ok::<PresharedKeyBinder, Error>(PresharedKeyBinder::from(new_binder))
-            })
-            .collect::<Result<_, _>>()?;
+        for binder in &mut psk_offer.binders {
+            self.secure_random.fill(binder.bytes_mut())?;
+        }
         Ok(())
     }
 
-    fn server_hello_conf(
-        server_hello: &ServerHelloPayload,
-        server_hello_encoded: &Payload<'_>,
-    ) -> Message<'static> {
+    fn server_hello_conf(server_hello_encoded: &Payload<'_>) -> Vec<u8> {
         // The confirmation is computed over the server hello, which has had
         // its `random` field altered to zero the final 8 bytes.
         //
@@ -792,33 +1010,7 @@ impl EchState {
         let mut encoded = server_hello_encoded.clone().into_vec();
         encoded[SERVER_HELLO_ECH_CONFIRMATION_SPAN].fill(0x00);
 
-        Message {
-            version: ProtocolVersion::TLSv1_3,
-            payload: MessagePayload::Handshake {
-                encoded: Payload::Owned(encoded),
-                parsed: HandshakeMessagePayload(HandshakePayload::ServerHello(
-                    server_hello.clone(),
-                )),
-            },
-        }
-    }
-
-    fn hello_retry_request_conf(retry_req: &HelloRetryRequest) -> Message<'_> {
-        Self::ech_conf_message(HandshakeMessagePayload(
-            HandshakePayload::HelloRetryRequest(retry_req.clone()),
-        ))
-    }
-
-    fn ech_conf_message(hmp: HandshakeMessagePayload<'_>) -> Message<'_> {
-        let mut hmp_encoded = Vec::new();
-        hmp.payload_encode(&mut hmp_encoded, Encoding::EchConfirmation);
-        Message {
-            version: ProtocolVersion::TLSv1_3,
-            payload: MessagePayload::Handshake {
-                encoded: Payload::new(hmp_encoded),
-                parsed: hmp,
-            },
-        }
+        encoded
     }
 }
 
@@ -838,11 +1030,70 @@ const SERVER_HELLO_ECH_CONFIRMATION_SPAN: core::ops::Range<usize> =
 pub(crate) struct EchAccepted {
     pub(crate) transcript: HandshakeHash,
     pub(crate) random: Random,
-    pub(crate) sent_extensions: Vec<ExtensionType>,
+    pub(crate) sent_extensions: ExtensionSet,
+}
+
+/// Moves the parsed list instead of copying it. The parse reservation
+/// already covers its backing; only the concrete shared owner is new.
+pub(crate) fn retain_retry_configs(
+    configs: Vec<EchConfigPayload>,
+    common: &mut CommonState,
+) -> Result<crate::budget::crypto::PaidShared<Vec<EchConfigPayload>>, Error> {
+    use crate::budget::crypto::{PaidShared, PaidValue};
+
+    let mut bytes = configs
+        .capacity()
+        .checked_mul(size_of::<EchConfigPayload>())
+        .ok_or(Error::InvalidCryptoBudget)?;
+    for config in &configs {
+        let nested = match config {
+            EchConfigPayload::Unknown { contents, .. } => contents.0.capacity(),
+            EchConfigPayload::V18(contents) => {
+                let key = &contents.key_config;
+                let mut nested =
+                    key.public_key
+                        .0
+                        .capacity()
+                        .checked_add(
+                            key.symmetric_cipher_suites
+                                .capacity()
+                                .checked_mul(size_of::<HpkeSymmetricCipherSuite>())
+                                .ok_or(Error::InvalidCryptoBudget)?,
+                        )
+                        .and_then(|bytes| bytes.checked_add(contents.public_name.as_ref().len()))
+                        .and_then(|bytes| {
+                            bytes.checked_add(contents.extensions.capacity().checked_mul(
+                                size_of::<crate::msgs::handshake::EchConfigExtension>(),
+                            )?)
+                        })
+                        .ok_or(Error::InvalidCryptoBudget)?;
+                // The parser's DNS-name to_owned allocates exactly its length.
+                // All other retained byte payloads expose their Vec capacity.
+                for extension in &contents.extensions {
+                    let crate::msgs::handshake::EchConfigExtension::Unknown(extension) = extension;
+                    nested = nested
+                        .checked_add(match &extension.payload {
+                            Payload::Owned(bytes) => bytes.capacity(),
+                            Payload::Borrowed(_) => 0,
+                        })
+                        .ok_or(Error::InvalidCryptoBudget)?;
+                }
+                nested
+            }
+        };
+        bytes = bytes
+            .checked_add(nested)
+            .ok_or(Error::InvalidCryptoBudget)?;
+    }
+    let allocation = common
+        .crypto_room
+        .bytes(PaidShared::<Vec<EchConfigPayload>>::allocation_bytes()?)?;
+    let paid = common.retain_parse(bytes)?;
+    PaidValue::from_parsed(configs, paid).share(allocation)
 }
 
 pub(crate) fn fatal_alert_required(
-    retry_configs: Option<Vec<EchConfigPayload>>,
+    retry_configs: Option<crate::budget::crypto::PaidShared<Vec<EchConfigPayload>>>,
     common: &mut CommonState,
 ) -> Error {
     common.send_fatal_alert(
@@ -856,6 +1107,15 @@ mod tests {
     use std::string::String;
 
     use super::*;
+
+    fn hello_sizes(hello: &ClientHelloPayload) -> (usize, usize) {
+        let tree = hello.extensions.clone_bytes().unwrap()
+            + size_of::<ClientExtensions<'static>>()
+            + hello.cipher_suites.len() * size_of::<CipherSuite>()
+            + hello.compression_methods.len() * size_of::<Compression>()
+            + 253;
+        (tree, hello.get_encoding().len() + 253)
+    }
     use crate::enums::CipherSuite;
     use crate::msgs::enums::{Compression, HpkeAead, HpkeKdf};
     use crate::msgs::handshake::{Random, ServerExtensions, SessionId};
@@ -888,19 +1148,8 @@ mod tests {
             unreachable!("ServerHello is a handshake message");
         };
 
-        let message = EchState::server_hello_conf(&server_hello, server_hello_encoded_before);
-
-        let Message {
-            payload:
-                MessagePayload::Handshake {
-                    encoded: server_hello_encoded_after,
-                    ..
-                },
-            ..
-        } = &message
-        else {
-            unreachable!("ServerHello is a handshake message");
-        };
+        let server_hello_encoded_after =
+            Payload::Owned(EchState::server_hello_conf(server_hello_encoded_before));
 
         assert_eq!(
             std::format!("{server_hello_encoded_before:x?}"),
@@ -965,6 +1214,24 @@ mod tests {
         use crate::msgs::handshake::{HelloRetryRequestExtensions, SupportedProtocolVersions};
         use crate::tls13::key_schedule::KeySchedulePreHandshake;
 
+        fn send_hello(state: &mut EchState, retry: Option<&HelloRetryRequest>) {
+            let hello = outer_hello();
+            let sizes = hello_sizes(&hello);
+            let mut room = CryptoRoom::new(None);
+            assert!(
+                room.reserve(sealing_size(&MockHpke, sizes.0, sizes.1, retry.is_some()).unwrap())
+            );
+            state
+                .ech_hello(hello, retry, &None, &mut room, sizes)
+                .unwrap();
+        }
+
+        fn common_with_hash_room(hash: &dyn Hash) -> CommonState {
+            let mut common = CommonState::new(Side::Client);
+            assert!(common.crypto_room.reserve(hash.start_size()));
+            common
+        }
+
         #[test]
         fn ech_rejection_in_server_hello_after_acceptance_in_hello_retry_request() {
             let suite = tls13_suite();
@@ -972,13 +1239,13 @@ mod tests {
             let mut state = ech_state();
 
             // the server accepts our offer in its hello retry request...
-            state.ech_hello(outer_hello(), None, &None).unwrap();
+            send_hello(&mut state, None);
             let hrr = accepting_hello_retry_request(&state, suite);
             assert!(state
-                .confirm_hrr_acceptance(&hrr, suite, &mut CommonState::new(Side::Client))
+                .confirm_hrr_acceptance(&hrr, suite, &mut common_with_hash_room(hash))
                 .unwrap());
             state.transcript_hrr_update(hash, &hrr_message(&hrr));
-            state.ech_hello(outer_hello(), Some(&hrr), &None).unwrap();
+            send_hello(&mut state, Some(&hrr));
 
             // ...but its server hello does not confirm that acceptance
             let server_hello = server_hello(suite);
@@ -991,7 +1258,7 @@ mod tests {
                         &encode(&server_hello),
                         hash,
                         &mut server_name,
-                        &mut CommonState::new(Side::Client),
+                        &mut common_with_hash_room(hash),
                     )
                     .err(),
                 Some(PeerMisbehaved::EchAcceptanceVariedAfterRetry.into())
@@ -1006,7 +1273,7 @@ mod tests {
 
             // without a hello retry request, a confirming server hello accepts ECH
             let mut state = ech_state();
-            state.ech_hello(outer_hello(), None, &None).unwrap();
+            send_hello(&mut state, None);
             let server_hello = confirming_server_hello(&state, &mut key_schedule, suite);
             let mut server_name = inner_name();
             assert!(state
@@ -1016,18 +1283,18 @@ mod tests {
                     &encode(&server_hello),
                     hash,
                     &mut server_name,
-                    &mut CommonState::new(Side::Client),
+                    &mut common_with_hash_room(hash),
                 )
                 .unwrap()
                 .is_some());
-            assert_eq!(server_name, inner_name());
+            assert_eq!(server_name.borrow(), inner_name().borrow());
 
             // but after a rejecting hello retry request, a confirming server hello cannot revive it
             let mut state = ech_state();
-            state.ech_hello(outer_hello(), None, &None).unwrap();
+            send_hello(&mut state, None);
             let hrr = hello_retry_request(suite, None);
             assert!(!state
-                .confirm_hrr_acceptance(&hrr, suite, &mut CommonState::new(Side::Client))
+                .confirm_hrr_acceptance(&hrr, suite, &mut common_with_hash_room(hash))
                 .unwrap());
             state.transcript_hrr_update(hash, &hrr_message(&hrr));
             let server_hello = confirming_server_hello(&state, &mut key_schedule, suite);
@@ -1039,11 +1306,11 @@ mod tests {
                     &encode(&server_hello),
                     hash,
                     &mut server_name,
-                    &mut CommonState::new(Side::Client),
+                    &mut common_with_hash_room(hash),
                 )
                 .unwrap()
                 .is_none());
-            assert_eq!(server_name, ServerName::from(public_name()));
+            assert_eq!(server_name.borrow(), ServerName::from(public_name()));
         }
 
         fn tls13_suite() -> &'static Tls13CipherSuite {
@@ -1068,11 +1335,21 @@ mod tests {
                 suite: &MockHpke,
             };
 
-            EchState::new(&config, inner_name(), false, Arc::new(FixedRandom), true).unwrap()
+            let mut room = CryptoRoom::new(None);
+            assert!(room.reserve(config.setup_size().unwrap()));
+            EchState::new(
+                &config,
+                inner_name(),
+                false,
+                Arc::new(FixedRandom),
+                true,
+                &mut room,
+            )
+            .unwrap()
         }
 
-        fn inner_name() -> ServerName<'static> {
-            ServerName::try_from("inner.example.com").unwrap()
+        fn inner_name() -> ClientName {
+            ClientName::new(&ServerName::try_from("inner.example.com").unwrap()).unwrap()
         }
 
         fn public_name() -> DnsName<'static> {
@@ -1114,6 +1391,12 @@ mod tests {
             }
         }
 
+        fn hash_room(suite: &'static Tls13CipherSuite) -> CryptoRoom {
+            let mut room = CryptoRoom::new(None);
+            assert!(room.reserve(suite.common.hash_provider.start_size()));
+            room
+        }
+
         /// A hello retry request accepting the offer in `state`, see RFC 9849 section 7.2.1.
         fn accepting_hello_retry_request(
             state: &EchState,
@@ -1123,9 +1406,12 @@ mod tests {
             let mut transcript = state
                 .inner_hello_transcript
                 .clone()
-                .start_hash(suite.common.hash_provider);
+                .start_hash(suite.common.hash_provider, &mut hash_room(suite))
+                .unwrap();
             transcript.rollup_for_hrr();
-            transcript.add_message(&EchState::hello_retry_request_conf(&hrr));
+            let mut confirmation = Vec::new();
+            hrr.encode_confirmation(&mut confirmation);
+            transcript.add(&confirmation);
             let confirmation = server_ech_hrr_confirmation_secret(
                 suite.hkdf_provider,
                 &state.inner_hello_random.0,
@@ -1165,11 +1451,9 @@ mod tests {
             let mut transcript = state
                 .inner_hello_transcript
                 .clone()
-                .start_hash(suite.common.hash_provider);
-            transcript.add_message(&EchState::server_hello_conf(
-                &server_hello,
-                &encode(&server_hello),
-            ));
+                .start_hash(suite.common.hash_provider, &mut hash_room(suite))
+                .unwrap();
+            transcript.add(&EchState::server_hello_conf(&encode(&server_hello)));
             let confirmation = key_schedule.server_ech_confirmation_secret(
                 &state.inner_hello_random.0,
                 transcript.current_hash(),
@@ -1186,7 +1470,10 @@ mod tests {
         }
 
         fn handshake_key_schedule(suite: &'static Tls13CipherSuite) -> KeyScheduleHandshakeStart {
-            KeySchedulePreHandshake::new(suite).into_handshake(SharedSecret::from(&[0u8; 32][..]))
+            let mut room = CryptoRoom::new(None);
+            assert!(room.reserve(32));
+            KeySchedulePreHandshake::new(suite)
+                .into_handshake(SharedSecret::new(&[0u8; 32], room.bytes(32).unwrap()).unwrap())
         }
     }
 
@@ -1206,29 +1493,36 @@ mod tests {
             suite: &MockHpke,
         };
 
-        EchState::new(
+        let mut room = CryptoRoom::new(None);
+        assert!(room.reserve(config.setup_size().unwrap()));
+        let mut state = EchState::new(
             &config,
-            ServerName::from(name.clone()),
+            ClientName::new(&ServerName::from(name.borrow())).unwrap(),
             false,
             Arc::new(FixedRandom),
             enable_sni,
+            &mut room,
         )
-        .unwrap()
-        .encode_inner_hello(
-            &ClientHelloPayload {
-                client_version: ProtocolVersion::TLSv1_3,
-                random: Random([0u8; 32]),
-                session_id: SessionId::empty(),
-                cipher_suites: vec![],
-                compression_methods: vec![Compression::Null],
-                extensions: Box::new(ClientExtensions {
-                    server_name: Some(ServerNamePayload::from(&name)),
-                    ..Default::default()
-                }),
-            },
-            None,
-            &None,
-        )
+        .unwrap();
+        let hello = ClientHelloPayload {
+            client_version: ProtocolVersion::TLSv1_3,
+            random: Random([0u8; 32]),
+            session_id: SessionId::empty(),
+            cipher_suites: vec![],
+            compression_methods: vec![Compression::Null],
+            extensions: Box::new(ClientExtensions {
+                server_name: Some(ServerNamePayload::from(&name)),
+                ..Default::default()
+            }),
+        };
+        let sizes = hello_sizes(&hello);
+        assert!(
+            room.reserve(checked_sum(&[sizes.0, 253, inner_wire_room(sizes.1).unwrap()]).unwrap())
+        );
+        state
+            .encode_inner_hello(&hello, None, &None, &mut room, sizes)
+            .unwrap()
+            .to_vec()
     }
 
     fn dns_name_of_len(mut len: usize) -> DnsName<'static> {
@@ -1261,23 +1555,31 @@ mod tests {
     }
 
     impl Hpke for MockHpke {
-        #[cfg_attr(coverage_nightly, coverage(off))]
-        fn seal(
-            &self,
-            _info: &[u8],
-            _aad: &[u8],
-            _plaintext: &[u8],
-            _pub_key: &HpkePublicKey,
-        ) -> Result<(EncapsulatedSecret, Vec<u8>), Error> {
-            todo!()
+        fn encapsulated_secret_len(&self) -> usize {
+            0
+        }
+        fn setup_size(&self, _: usize, _: usize) -> Result<usize, Error> {
+            Ok(size_of::<MockHpkeSealer>())
+        }
+
+        fn seal_size(&self, _: usize, plaintext_len: usize) -> Result<usize, Error> {
+            plaintext_len
+                .checked_add(16)
+                .ok_or(Error::InvalidCryptoBudget)
         }
 
         fn setup_sealer(
             &self,
             _info: &[u8],
-            _pub_key: &HpkePublicKey,
-        ) -> Result<(EncapsulatedSecret, Box<dyn HpkeSealer + 'static>), Error> {
-            Ok((EncapsulatedSecret(vec![]), Box::new(MockHpkeSealer)))
+            _pub_key: &[u8],
+            room: &mut CryptoRoom,
+        ) -> Result<(EncapsulatedSecret, CryptoBox<dyn HpkeSealer + 'static>), Error> {
+            let sealer = room.boxed::<MockHpkeSealer>()?;
+            let enc = room.bytes(0)?.zeroed();
+            Ok((
+                EncapsulatedSecret(enc),
+                sealer.build(MockHpkeSealer).erase::<dyn HpkeSealer>(),
+            ))
         }
 
         #[cfg_attr(coverage_nightly, coverage(off))]
@@ -1318,9 +1620,18 @@ mod tests {
     struct MockHpkeSealer;
 
     impl HpkeSealer for MockHpkeSealer {
-        fn seal(&mut self, _aad: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, Error> {
+        fn seal(
+            &mut self,
+            _aad: &[u8],
+            plaintext: &[u8],
+            room: &mut CryptoRoom,
+        ) -> Result<CryptoBytes, Error> {
             // ciphertext length as if sealed with the AEAD named in `MockHpke::SUITE`
-            Ok(vec![0xff; plaintext.len() + 16])
+            let mut output = room
+                .bytes(MockHpke.seal_size(_aad.len(), plaintext.len())?)?
+                .zeroed();
+            output.fill(0xff);
+            Ok(output)
         }
     }
 
@@ -1331,6 +1642,124 @@ mod tests {
         fn fill(&self, buf: &mut [u8]) -> Result<(), crate::rand::GetRandomFailed> {
             buf.fill(0x55);
             Ok(())
+        }
+    }
+}
+
+#[cfg(all(test, feature = "std"))]
+mod ownership_costs {
+    use core::sync::atomic::{AtomicUsize, Ordering};
+
+    use super::*;
+    use crate::budget::costs::{
+        alloc,
+        cost::{Charged, Costs, Linear},
+    };
+    use crate::budget::crypto::PaidShared;
+    use crate::budget::{BudgetHandle, BufferBudget};
+    use crate::msgs::enums::{EchVersion, HpkeAead, HpkeKdf};
+    use crate::msgs::handshake::{EchConfigExtension, UnknownExtension};
+
+    struct Room {
+        used: AtomicUsize,
+        limit: usize,
+    }
+
+    impl BufferBudget for Room {
+        fn take(&self, bytes: usize) -> bool {
+            let used = self.used.load(Ordering::Relaxed);
+            if bytes > self.limit - used {
+                return false;
+            }
+            self.used.store(used + bytes, Ordering::Relaxed);
+            true
+        }
+
+        fn give_back(&self, bytes: usize) {
+            let left = self.used.fetch_sub(bytes, Ordering::Relaxed) - bytes;
+            assert!(alloc::live_now() <= left as i128);
+        }
+    }
+
+    #[test]
+    fn parsed_retry_configurations_outlive_the_connection_and_error_clone() {
+        let configs = vec![
+            EchConfigPayload::Unknown {
+                version: EchVersion::Unknown(7),
+                contents: PayloadU16::new(vec![3; 17]),
+            },
+            EchConfigPayload::V18(EchConfigContents {
+                key_config: HpkeKeyConfig {
+                    config_id: 1,
+                    kem_id: HpkeKem::Unknown(7),
+                    public_key: PayloadU16::new(vec![8; 32]),
+                    symmetric_cipher_suites: vec![HpkeSymmetricCipherSuite {
+                        kdf_id: HpkeKdf::Unknown(7),
+                        aead_id: HpkeAead::Unknown(7),
+                    }],
+                },
+                maximum_name_length: 253,
+                public_name: DnsName::try_from("example.com").unwrap().to_owned(),
+                extensions: vec![EchConfigExtension::Unknown(UnknownExtension {
+                    typ: ExtensionType::Unknown(7),
+                    payload: Payload::new(vec![9; 11]),
+                })],
+            }),
+        ];
+        let wire = configs.get_encoding();
+        let header = PaidShared::<Vec<EchConfigPayload>>::allocation_bytes().unwrap();
+        for reversed in [false, true] {
+            let required =
+                crate::budget::parse_room(crate::common_state::Side::Client, wire.len()) + header;
+            let room = Arc::new(Room {
+                used: AtomicUsize::new(0),
+                limit: required,
+            });
+            let account = Some(BudgetHandle::from_shared(room.clone()));
+            let mut costs = Costs::new("parsed ECH retry error ownership");
+            costs.step(
+                wire.len(),
+                0,
+                Linear {
+                    num: size_of::<EchConfigPayload>(),
+                    den: 4,
+                    fixed: 0,
+                },
+                || {
+                    let mut common = CommonState::new(crate::Side::Client);
+                    common.pay_from(account.clone());
+                    assert!(common.reserve_parse(wire.len()));
+                    assert!(common.crypto_room.reserve(header));
+                    let parsed = Vec::<EchConfigPayload>::read_bytes(&wire).unwrap();
+                    let owned = retain_retry_configs(parsed, &mut common).unwrap();
+                    let first = Error::PeerIncompatible(
+                        PeerIncompatible::ServerRejectedEncryptedClientHello(Some(owned)),
+                    );
+                    let second = first.clone();
+                    common.release_parse();
+                    common.crypto_room.release();
+                    drop(common);
+                    assert_eq!(alloc::live_now(), room.used.load(Ordering::Relaxed) as i128);
+                    let survivor = if reversed {
+                        drop(second);
+                        first
+                    } else {
+                        drop(first);
+                        second
+                    };
+                    let Error::PeerIncompatible(
+                        PeerIncompatible::ServerRejectedEncryptedClientHello(Some(configs)),
+                    ) = &survivor
+                    else {
+                        panic!("expected retained retry configurations");
+                    };
+                    assert_eq!(configs.len(), 2);
+                    drop(survivor);
+                    assert_eq!(room.used.load(Ordering::Relaxed), 0);
+                    Charged::new((), required)
+                },
+            );
+            costs.print();
         }
     }
 }

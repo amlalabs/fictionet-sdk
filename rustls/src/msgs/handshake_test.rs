@@ -306,6 +306,95 @@ fn can_clone_all_client_extensions() {
     println!("{exts:?}, {exts2:?}");
 }
 
+/// Encoding a retry request for its ECH confirmation borrows the cookie
+/// and the extension order: into a buffer of the encoding's size, it asks
+/// the allocator for nothing.
+#[test]
+fn retry_confirmation_encoding_has_no_heap_storage() {
+    use crate::budget::costs::cost::{Charged, Costs, Linear};
+    use crate::msgs::handshake::HelloRetryRequestExtensions;
+    let mut costs = Costs::new("retry confirmation encoding");
+    for cookie_len in [1, 255, u16::MAX as usize - 64] {
+        let retry = HelloRetryRequest {
+            legacy_version: ProtocolVersion::TLSv1_2,
+            session_id: SessionId::empty(),
+            cipher_suite: CipherSuite::TLS13_AES_128_GCM_SHA256,
+            extensions: HelloRetryRequestExtensions {
+                cookie: Some(PayloadU16::new(vec![7; cookie_len])),
+                supported_versions: Some(ProtocolVersion::TLSv1_3),
+                encrypted_client_hello: Some(Payload::new(vec![9; 8])),
+                order: Some(vec![
+                    ExtensionType::Cookie,
+                    ExtensionType::SupportedVersions,
+                    ExtensionType::EncryptedClientHello,
+                ]),
+                ..Default::default()
+            },
+        };
+        let original = HandshakeMessagePayload(HandshakePayload::HelloRetryRequest(retry.clone()))
+            .get_encoding();
+        let mut encoded = Vec::with_capacity(original.len());
+        costs.step(
+            cookie_len,
+            0,
+            Linear {
+                num: 0,
+                den: 1,
+                fixed: 0,
+            },
+            || {
+                retry.encode_confirmation(&mut encoded);
+                Charged::new((), 0)
+            },
+        );
+        assert_eq!(encoded.len(), original.len());
+        assert_eq!(encoded.capacity(), original.len());
+    }
+    assert_eq!(costs.live(), 0);
+    costs.print();
+}
+
+#[test]
+fn client_extension_order_has_no_heap_storage() {
+    use crate::budget::costs::cost::{Charged, Costs, Linear};
+    let mut extensions = sample_client_hello_payload().extensions;
+    let expected = extensions.collect_used();
+    let mut costs = Costs::new("inline client extension ordering");
+    for seed in [0, 1, 32768, u16::MAX] {
+        extensions.order_seed = seed;
+        costs.step(
+            expected.len(),
+            0,
+            Linear {
+                num: 0,
+                den: 1,
+                fixed: 0,
+            },
+            || {
+                let order = extensions.used_extensions_in_encoding_order();
+                assert_eq!(order.len(), expected.len());
+                for extension in &expected {
+                    assert_eq!(
+                        order.iter().filter(|actual| *actual == extension).count(),
+                        1
+                    );
+                }
+                if extensions.preshared_key_offer.is_some() {
+                    assert_eq!(order.last(), Some(&ExtensionType::PreSharedKey));
+                }
+                let mut maximum = super::handshake::ExtensionOrder::default();
+                for extension in ClientExtensions::ALL_EXTENSIONS {
+                    maximum.push(*extension);
+                }
+                assert_eq!(&*maximum, ClientExtensions::ALL_EXTENSIONS);
+                Charged::new((), 0)
+            },
+        );
+    }
+    assert_eq!(costs.live(), 0);
+    costs.print();
+}
+
 #[test]
 fn client_extensions_basics() {
     let src = ClientExtensions {
@@ -385,7 +474,11 @@ fn client_extensions_ordering() {
     };
 
     let psk_and_ech_with_contiguous = ClientExtensions {
-        contiguous_extensions: vec![ExtensionType::ExtendedMasterSecret],
+        contiguous_extensions: {
+            let mut order = super::handshake::ExtensionOrder::default();
+            order.push(ExtensionType::ExtendedMasterSecret);
+            order
+        },
         ..psk_and_ech.clone()
     };
 
