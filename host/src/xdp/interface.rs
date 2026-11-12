@@ -44,7 +44,7 @@ impl Requirements {
 }
 
 /// What a driver needs of its channel count before it attaches XDP.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ChannelLimit {
     /// Any count up to the device maximum.
     Maximum,
@@ -160,7 +160,7 @@ pub struct Driver {
 
 /// Queue channels as `ETHTOOL_GCHANNELS` reports them. ENA has only
 /// combined channels.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Channels {
     pub combined: u32,
     pub max_combined: u32,
@@ -169,7 +169,7 @@ pub struct Channels {
 }
 
 /// One route in the main routing table.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Route {
     pub interface: String,
     pub destination: IpAddr,
@@ -211,7 +211,7 @@ impl fmt::Display for Route {
 }
 
 /// An established kernel TCP connection, such as the SSH session.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Connection {
     pub local: SocketAddr,
     pub peer: SocketAddr,
@@ -241,7 +241,7 @@ pub struct Facts {
 }
 
 /// Why a connection runs over the named interface.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Path {
     /// Its local address is on the interface.
     LocalAddress,
@@ -250,7 +250,7 @@ pub enum Path {
 }
 
 /// A reason not to take the interface.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Refusal {
     /// The default route uses it: it is the management path.
     DefaultRoute(Route),

@@ -20,6 +20,7 @@
 mod bpf;
 mod datapath;
 pub mod interface;
+mod io_error;
 pub mod program;
 mod pump;
 mod ring;
@@ -64,6 +65,8 @@ pub struct XskStatistics {
     pub rx_invalid: u64,
     /// Invalid descriptors the process put on the TX ring.
     pub tx_invalid: u64,
+    /// Times a transmit wake found no descriptor to send.
+    pub tx_ring_empty: u64,
 }
 
 impl XskStatistics {
@@ -74,7 +77,7 @@ impl XskStatistics {
 }
 
 /// The part of [`XdpSocket::open`] that failed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Stage {
     ReadInterface,
     SetMtu,
@@ -104,7 +107,7 @@ impl fmt::Display for Stage {
 }
 
 /// Why the interface was not taken over.
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub enum OpenError {
     /// The startup checks refused the interface.
     Refused(Vec<Refusal>),
@@ -113,11 +116,16 @@ pub enum OpenError {
     /// The verifier refused the program.
     Rejected(Rejected),
     /// A system call failed.
-    Io { stage: Stage, source: io::Error },
+    Io {
+        stage: Stage,
+        #[serde(with = "io_error")]
+        source: io::Error,
+    },
     /// Taking the interface failed after its MTU or channels changed, and
     /// putting them back failed too.
     Unrestored {
         error: Box<OpenError>,
+        #[serde(with = "io_error")]
         restore: io::Error,
     },
 }

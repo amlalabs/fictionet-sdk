@@ -239,6 +239,15 @@ pub enum Lifecycle {
     },
 }
 
+/// The evidence writer's result after the service has drained its queues.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "event", rename = "evidence_shutdown")]
+pub struct Drain {
+    pub run_id: RunId,
+    pub metrics: MetricsSnapshot,
+    pub error: Option<ShutdownError>,
+}
+
 /// The packet backend the world runs behind, with that backend's facts.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -357,6 +366,8 @@ pub struct XskCounters {
     pub rx_invalid: u64,
     /// Invalid TX descriptors.
     pub tx_invalid: u64,
+    /// Times a transmit wake found no descriptor to send.
+    pub tx_ring_empty: u64,
 }
 
 /// The system the world presents to the internet.
@@ -1042,6 +1053,7 @@ mod tests {
                         rx_fill_ring_empty: 3,
                         rx_invalid: 0,
                         tx_invalid: 0,
+                        tx_ring_empty: 0,
                     },
                 }),
             }),
