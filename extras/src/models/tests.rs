@@ -1334,6 +1334,29 @@ async fn long_lived_claude_token_stays_on_the_host() {
 }
 
 #[test]
+fn a_claude_api_key_may_be_a_user_key() {
+    let user_key = || Secret::new("Anthropic API key", "sk-ant-usr-host-private".into()).unwrap();
+    let credential = Credential::claude(
+        ClaudeLogin::ApiKey,
+        user_key(),
+        ClaudeLogin::ApiKey.placeholder().unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        ClaudeLogin::of(credential.placeholder()),
+        Some(ClaudeLogin::ApiKey)
+    );
+    assert!(
+        Credential::claude(
+            ClaudeLogin::Subscription,
+            user_key(),
+            ClaudeLogin::Subscription.placeholder().unwrap()
+        )
+        .is_err()
+    );
+}
+
+#[test]
 fn custom_client_tool_formats_remain_local_inputs() {
     let tool = json!({"type":"custom","name":"local_tool","format":{"type":"text"}});
     assert!(safe_request(
