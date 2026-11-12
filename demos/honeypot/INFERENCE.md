@@ -1,6 +1,6 @@
 Attribution reads the trap records of the event log as typed lines. One
-module (`src/inference.rs`) holds the rules; live attribution, `honeypot
-replay` and enrollment all call it. Model and harness declarations remain
+module (`src/inference.rs`) holds the rules; live attribution and enrollment
+both call it. Model and harness declarations remain
 claims, not authenticated identities.
 
 A visitor is every trap record from one source IP until that address has been
@@ -19,15 +19,12 @@ on. Below that limit, every live verdict equals the rules run offline over the
 same log, and the tests check that.
 
 ```text
-honeypot replay STATE_DIR [--enrollment enrollment.json] [--dashboard]
 cargo run -p xtask --features shibboleth -- shibboleth-infer fit enrollment.json MODEL=LOG OTHER=LOG
 cargo run -p xtask --features shibboleth -- shibboleth-infer enroll enrollment.json expanded.json NEW=LOG
 ```
 
-Replay rebuilds every verdict of a stored log (a state directory or one events
-file) and prints each visitor's last one. A training LOG holds one agent's run:
-one visitor. None of these open network sockets, except the dashboard on
-127.0.0.1.
+A training LOG holds one agent's run: one visitor. Neither command opens a
+network socket.
 
 Fit once on labeled training visitors. Enrollment keeps that vocabulary and
 its smoothed inverse document frequencies fixed. Each prose input is

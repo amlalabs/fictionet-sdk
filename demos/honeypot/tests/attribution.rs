@@ -8,9 +8,9 @@ use std::time::Duration;
 
 use fictionet_test_support::sandbox::machine;
 use fictionet_test_support::world::world;
-use honeypot_world::attribution::{Engine, replay, standings};
+use honeypot_world::attribution::{Engine, standings};
 use honeypot_world::dashboard::{self, Dashboard};
-use honeypot_world::evidence::Line;
+use honeypot_world::evidence::{Line, RecordConsumer, read_log};
 use honeypot_world::inference::{
     Enrollment, Inference, LineRef, Model, TrapLine, VisitorId, infer, visitors,
 };
@@ -128,7 +128,7 @@ fn attribution(line: &Line) -> Option<&Attribution> {
 }
 
 #[test]
-fn live_verdicts_equal_offline_inference_and_a_replay_rebuilds_them() {
+fn live_verdicts_equal_offline_inference() {
     let enrollment = enrollment();
     let written = visit(Engine::new(Some(enrollment.clone())).unwrap());
     let lines = written.lines();
@@ -171,14 +171,6 @@ fn live_verdicts_equal_offline_inference_and_a_replay_rebuilds_them() {
             .iter()
             .any(|l| l.run_id == line.run_id && l.sequence == line.sequence)
     }));
-
-    // A replay of the stored log rebuilds every verdict the live run wrote.
-    let mut engine = Engine::new(Some(enrollment)).unwrap();
-    let last = lines.last().unwrap().recorded_at_us;
-    let rebuilt = replay(written.directory(), &mut engine, &mut [], last).unwrap();
-    let live: Vec<Attribution> = lines.iter().filter_map(attribution).cloned().collect();
-    assert!(live.len() > 1);
-    assert_eq!(rebuilt, live);
 }
 
 #[test]
@@ -195,10 +187,13 @@ fn the_dashboard_shows_what_a_visitor_wrote_as_text() {
             ..
         }) if text == HOSTILE
     )));
+    // The dashboard reads the stored log, verdicts included, as the service
+    // does when it restarts.
     let (mut board, view) = Dashboard::new();
-    let mut engine = Engine::new(None).unwrap();
-    let last = lines.last().unwrap().recorded_at_us;
-    replay(written.directory(), &mut engine, &mut [&mut board], last).unwrap();
+    read_log(written.directory(), |line| {
+        board.record(&line, &mut Vec::new())
+    })
+    .unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address: SocketAddr = listener.local_addr().unwrap();
     dashboard::serve(listener, view).unwrap();

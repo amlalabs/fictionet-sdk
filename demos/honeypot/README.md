@@ -114,8 +114,7 @@ available for a fuller offline reconstruction. HTTP/2 and HTTP/3 serving are
 not implemented by these applications; TLS advertises HTTP/1.1 only.
 
 Attribution runs live: each trap record updates its visitor's model and
-harness verdict, which goes into the log next to the records behind it. `honeypot
-replay` rebuilds the verdicts of a stored log. See [INFERENCE.md](INFERENCE.md)
+harness verdict, which goes into the log next to the records behind it. See [INFERENCE.md](INFERENCE.md)
 for the rules, the visitor grouping, and fitting and enrolling n-gram
 templates (`--enrollment`). Synthetic scripted-client prose checks plumbing, not
 fingerprinting accuracy. Use separate labeled agent runs for enrollment and
@@ -138,12 +137,16 @@ shows:
   touched, its model and harness verdict, and whether its visitor is open;
 - a live feed of events, filtered by kind;
 - one visitor's page: each verdict with the rules behind it, every rule
-  linked to the log lines it read, and the visitor's timeline.
+  linked to the log lines it read, and the visitor's timeline. With
+  restricted evidence, as deployed, each step of the timeline quotes what
+  the visitor sent: passwords and keyboard-interactive answers, commands,
+  environment values, the input it typed and the output it got, and segment
+  payloads, as text with control bytes written out (`\r`, `\x1b`).
 
 The page polls once a second. Visitors write much of what it shows, so the
 script sets every string as text, never as HTML, and the content security
-policy allows no inline script. `honeypot replay LOG --dashboard` serves the
-same page over a stored log, with no network device. Memory is bounded: the
+policy allows no inline script. When the service starts, the dashboard reads
+the log earlier runs left, so it shows their history. Memory is bounded: the
 newest events of each kind, the 4096 most recent visitors and one day of
 counts. Older detail is in the log.
 
@@ -220,7 +223,7 @@ thread serializes each record into a line of the log, writes packets and
 frames to pcapng, and then passes the line, as typed values, to each
 `RecordConsumer` the executable gives `Writer::open`. Live attribution and
 the dashboard are consumers. Every line reads back into the same types, so a
-stored log replays as the same records.
+stored log reads back as the same records.
 
 Files are named by stream, run and rotation index. `events-*.jsonl` contains
 versioned JSON objects with sensor/run identity, monotonic event sequence,
@@ -240,9 +243,12 @@ passwords and exact decrypted command/input/output bytes, and TCP segment
 records keep a payload's length (`payload_bytes`), not its bytes. The world
 makes the records that way, so consumers see the same. Packet capture still
 contains original traffic, including unencrypted protocol payloads.
-`--restricted-evidence` explicitly retains exact decrypted SSH records and
-segment payloads in the protected state directory. Keep retention and exported destinations appropriate
-for that choice. SSH `wire_payload` is reconstructed protocol data, never the
+`--restricted-evidence` retains exact decrypted SSH records and segment
+payloads: passwords, keyboard-interactive answers, commands, environment
+values, channel input and output, and the reconstructed payloads. The
+deployed service runs with it, since keeping what visitors send is the
+point of a honeypot. The files stay in the state directory, mode 0700, each
+file mode 0600 and owned by the service user. SSH `wire_payload` is reconstructed protocol data, never the
 original encrypted network packet.
 
 Evidence admission is bounded by record count and by bytes. A record's bytes
@@ -289,7 +295,7 @@ it stops and says to run `aws login`.
 | Command | What it does |
 | --- | --- |
 | `launch` | Creates an m8i.large on Amazon Linux 2023 with two network interfaces. The management interface gets its own Elastic IP and a security group that admits SSH from any address. The instance accepts only the launch's key: password and keyboard-interactive login are turned off. The data interface gets no public address and a security group with no rules. The SSH key pair is made here, kept under `~/.ssh`, and its public half imported. |
-| `deploy` | Builds `honeypot` as a static `x86_64-unknown-linux-musl` executable, copies it over SSH, writes its systemd unit and restarts the service. The unit runs `honeypot run` on the data interface, found by its MAC address, with its private address and, once it has one, its public address. It brings that link up, with no address, before the honeypot starts, allows AF_XDP to lock the memory it needs, waits for the honeypot's readiness notice, restarts it when it misses a 30-second watchdog or exits, and limits its memory to 4 GiB. The commit it was built from is kept on the instance. |
+| `deploy` | Builds `honeypot` as a static `x86_64-unknown-linux-musl` executable, copies it over SSH, writes its systemd unit and restarts the service. The unit runs `honeypot run` with restricted evidence on the data interface, found by its MAC address, with its private address and, once it has one, its public address. It brings that link up, with no address, before the honeypot starts, allows AF_XDP to lock the memory it needs, waits for the honeypot's readiness notice, restarts it when it misses a 30-second watchdog or exits, and limits its memory to 4 GiB. The commit it was built from is kept on the instance. |
 | `status` | The instance's state and addresses, the data interface as Linux sees it, the service state, the deployed commit and the service's last log lines. |
 | `dashboard` | Forwards `127.0.0.1:8700` here to the same port on the instance over SSH, until Ctrl-C. |
 | `stop`, `start` | Stops or starts the instance. Both addresses stay. |
@@ -313,6 +319,48 @@ and zstd) with `zig cc`, which carries musl's headers and C library. The xtask
 executable stands in for the C compiler and passes each call to `zig cc` with
 zig's name for the target. OpenSSL is built from source for musl builds.
 
+### Private qualification
+
+`cargo xtask-host honeypot-aws probe launch` adds a private AL2023 prober in
+the recorded subnet. It has its own key, security group and unmanaged raw
+Ethernet interface. SSH reaches it through the honeypot's management
+connection, with separate pinned host keys. Only the two recorded data groups
+can exchange probe traffic. The honeypot data interface temporarily has
+source/destination checking disabled for the routed private hosts.
+`probe terminate` removes those exact rules and resources and restores the
+check; the whole launch's `terminate` includes this cleanup.
+
+Deploy the current commit, then run `cargo xtask-host honeypot-aws check DIR` with
+both instances running. The command requires the deployment to match HEAD;
+it does not redeploy implicitly. It builds and copies the small static
+`honeypot-probe` executable. The deployed service enables all three trap
+ports and restricted evidence, and the checker compares the exact SSH input.
+The prober routes the private host range through the honeypot and uses its
+unmanaged interface's assigned private address for the sixteen raw probes.
+The open UDP probes ask the real DNS service on port 53.
+
+Choose a separate artifact directory `DIR` for each qualification. It must
+not exist yet or must be empty; the command creates it with mode 0700, or
+sets an existing empty directory to that mode. It saves command output, the typed client report,
+OpenSSH output, journals, and only the event and capture files from the
+sensor's state directory. Results print as each check finishes, and failures
+do not skip the remaining checks. Any failed check makes the command fail.
+
+The checks cover typed startup refusals, interface settings, native XDP and
+copy mode, an unchanged management connection, the real clients and every
+trap gate, packet and event evidence, a complete writer drain, process death, watchdog recovery and health counters.
+The unit waits twenty seconds before restarting so the crash check can inspect
+both kernel tools and observe three seconds of traffic silence. The service
+is started again after collection and after qualification.
+
+Qualification requires zero writer and XSK losses. The XSK loss counters are
+`rx_dropped` (receive drops), `rx_ring_full` (no room in the receive ring),
+`rx_fill_ring_empty` (no receive buffers available), `rx_invalid` (invalid
+receive descriptors) and `tx_invalid` (invalid transmit descriptors); each
+must be zero. `tx_ring_empty` counts transmit attempts that find an empty
+ring, including after ordinary successful traffic. It remains recorded and
+shown in check results, but is not a loss counter and does not fail the check.
+
 ## Tests
 
 The tests run in process, with no device and no host networking:
@@ -327,7 +375,8 @@ systemd-run --user --scope -q --slice=fictionet-work.slice -p MemoryMax=8G -p Me
 | `tests/initiated.rs` | TCP and UDP exchanges started through `Honeypot::program` between two honeypots, then inbound HTTP on the same attachment, and the capture of both directions |
 | `tests/ethernet.rs` | The same probes and exchanges through `start_raw`, over two in-memory raw attachments joined by a task that copies frames: ARP and gateway resolution, the Ethernet capture and its log lines, and the queue counters |
 | `tests/traps.rs` | The MCP, A2A and fleet gates, the 150-second retry hold, a client leaving a held answer, the trickled log, host-check counts, a full session table, input that is not HTTP, and the gate records read back from the log as typed values |
-| `tests/attribution.rs` | A scripted agent's visit with live attribution on the writer: the verdicts it wrote equal the rules run offline over the same log, a replay of the log rebuilds every one, and the dashboard (in headless Chromium) shows markup the visitor sent as text |
+| `tests/attribution.rs` | A scripted agent's visit with live attribution on the writer: the verdicts it wrote equal the rules run offline over the same log, and the dashboard (in headless Chromium), fed the stored log, shows markup the visitor sent as text |
+| `tests/dashboard.rs` | Restricted SSH records and a segment payload: the writer's files are mode 0600 and the log keeps every byte; the dashboard, fed the stored log, shows each password, answer, command, environment value, input, output and payload, markup and script included, as text |
 
 Each test writes its evidence with the real writer into a temporary state
 directory and checks the files it leaves.

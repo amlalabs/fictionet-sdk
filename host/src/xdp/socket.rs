@@ -263,9 +263,14 @@ impl XdpSocket {
             )
         };
         if bound < 0 {
-            return Err(OpenError::Io {
-                stage: Stage::Bind,
-                source: io::Error::last_os_error(),
+            let source = io::Error::last_os_error();
+            return Err(if source.raw_os_error() == Some(libc::EBUSY) {
+                OpenError::Occupied
+            } else {
+                OpenError::Io {
+                    stage: Stage::Bind,
+                    source,
+                }
             });
         }
         let options = step(
@@ -393,6 +398,7 @@ impl XdpSocket {
             rx_fill_ring_empty: stats.rx_fill_ring_empty_descs,
             rx_invalid: stats.rx_invalid_descs,
             tx_invalid: stats.tx_invalid_descs,
+            tx_ring_empty: stats.tx_ring_empty_descs,
         })
     }
 }

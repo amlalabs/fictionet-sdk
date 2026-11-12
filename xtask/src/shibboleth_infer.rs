@@ -1,6 +1,5 @@
 //! Enrollment for live attribution: fits and extends the model templates
-//! `honeypot run --enrollment` loads. Verdicts over a stored log come from
-//! `honeypot replay`. Never opens network sockets.
+//! `honeypot run --enrollment` loads. Never opens network sockets.
 
 use std::fs::File;
 use std::io::{BufWriter, Write};
