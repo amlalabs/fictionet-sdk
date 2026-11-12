@@ -173,11 +173,10 @@ pub struct QuicLayer {
     down: Option<Datagram<SocketAddr>>,
     wire: Option<ChargedBytes>,
     flight: Flight,
-    deadline: Option<Instant>,
+    lower: Lower,
     connected: bool,
     ending: bool,
     ended: bool,
-    lower_ended: bool,
     cancel: fn(Closing) -> VarInt,
     accept_dir: Dir,
     datagram_send: DatagramSend,
@@ -240,6 +239,26 @@ impl DatagramSend {
     }
 }
 
+/// The lower carrier: open, with the engine's next timer, or ended. An
+/// ended carrier has no timer for the layer to serve, so it holds none.
+enum Lower {
+    Open(Option<Instant>),
+    Ended,
+}
+
+impl Lower {
+    fn ended(&self) -> bool {
+        matches!(self, Self::Ended)
+    }
+
+    fn deadline(&self) -> Option<Instant> {
+        match *self {
+            Self::Open(deadline) => deadline,
+            Self::Ended => None,
+        }
+    }
+}
+
 /// One tracked send can be outside the layer at a time. Preparing a packet
 /// is not its completion; receiving data cannot retire it either.
 #[derive(Default)]
@@ -268,6 +287,10 @@ impl Flight {
 #[cfg(kani)]
 #[path = "../../../../verification/quic/kani/layer.rs"]
 mod proofs;
+
+#[cfg(test)]
+#[path = "layer_tests.rs"]
+mod tests;
 
 impl QuicLayer {
     /// Build a server or an initially unconnected client. Reserve adapter
@@ -310,11 +333,10 @@ impl QuicLayer {
             down: None,
             wire: None,
             flight: Flight::default(),
-            deadline: None,
+            lower: Lower::Open(None),
             connected: false,
             ending: false,
             ended: false,
-            lower_ended: false,
             cancel,
             accept_dir: Dir::Bi,
             datagram_send: DatagramSend::Idle,
@@ -378,7 +400,10 @@ impl QuicLayer {
     }
 
     fn update_deadline(&mut self) {
-        self.deadline = self.connection.as_mut().and_then(|(_, connection)| {
+        let Lower::Open(deadline) = &mut self.lower else {
+            return;
+        };
+        *deadline = self.connection.as_mut().and_then(|(_, connection)| {
             connection
                 .poll_timeout()
                 .map(|at| Instant::from_since_start(at.saturating_duration_since(self.epoch)))
@@ -609,18 +634,17 @@ impl Layer for QuicLayer {
                 }
             }
             DatagramEvent::Ended => {
-                self.lower_ended = true;
+                self.lower = Lower::Ended;
                 self.ending = true;
                 self.down = None;
                 self.flight = Flight::default();
-                self.deadline = None;
                 self.datagram_send = DatagramSend::Idle;
                 if let Some((_, connection)) = self.connection.as_mut() {
                     connection.datagrams().discard_chunk();
                 }
             }
             DatagramEvent::Datagram(datagram) => {
-                if self.lower_ended {
+                if self.lower.ended() {
                     return Ok(Admit::Closed(DatagramEvent::Datagram(datagram)));
                 }
                 if datagram.payload().len() as u64
@@ -960,7 +984,7 @@ impl Layer for QuicLayer {
                 )));
                 moved = true;
             } else if !self.ended
-                && (self.lower_ended
+                && (self.lower.ended()
                     || self.connection.as_ref().is_none_or(|(_, c)| c.is_drained()))
             {
                 self.ended = true;
@@ -1024,18 +1048,16 @@ impl Layer for QuicLayer {
             }
             moved |= self.read_datagram(env.budget());
         }
-        if !self.lower_ended {
-            self.update_deadline();
-        }
+        self.update_deadline();
         Ok(moved)
     }
 
     fn take_command(&mut self, env: &mut Env<'_, ()>) -> Option<DatagramCommand<SocketAddr>> {
-        if self.flight.0 || self.lower_ended {
+        if self.flight.0 || self.lower.ended() {
             return None;
         }
         if self.ended && self.up.is_none() && self.notice.is_none() {
-            self.lower_ended = true;
+            self.lower = Lower::Ended;
             return Some(DatagramCommand::End);
         }
         if self.down.is_none() {
@@ -1107,11 +1129,11 @@ impl Layer for QuicLayer {
     }
 
     fn deadline(&self) -> Option<(Instant, ())> {
-        self.deadline.map(|at| (at, ()))
+        self.lower.deadline().map(|at| (at, ()))
     }
 
     fn on_timer(&mut self, env: &mut Env<'_, ()>, _: ()) -> Result<bool, Error> {
-        if !self.deadline.is_some_and(|at| at <= env.now()) || self.lower_ended {
+        if !self.lower.deadline().is_some_and(|at| at <= env.now()) {
             return Ok(false);
         }
         let now = self.now(env)?;
@@ -1123,7 +1145,11 @@ impl Layer for QuicLayer {
     }
 
     fn is_terminal(&self) -> bool {
-        self.ended && self.lower_ended && self.up.is_none() && self.down.is_none() && !self.flight.0
+        self.ended
+            && self.lower.ended()
+            && self.up.is_none()
+            && self.down.is_none()
+            && !self.flight.0
     }
 }
 

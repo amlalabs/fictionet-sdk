@@ -109,8 +109,8 @@ fn configs_with_controller(
 
 type Event = MuxEvent<ByteStream<VarInt>, Control, Stream>;
 
-struct Peer {
-    driver: Driver<QuicLayer>,
+pub(super) struct Peer {
+    pub(super) driver: Driver<QuicLayer>,
     address: SocketAddr,
     events: Vec<Event>,
     /// The first byte and version of each long header datagram this peer
@@ -143,7 +143,7 @@ impl Peer {
         (child, stream)
     }
 
-    fn command(&mut self, command: MuxCommand<ByteStream<VarInt>, Control>) {
+    pub(super) fn command(&mut self, command: MuxCommand<ByteStream<VarInt>, Control>) {
         assert!(matches!(
             self.driver.command(command).unwrap(),
             Admit::Taken
@@ -151,13 +151,13 @@ impl Peer {
     }
 }
 
-struct Pair {
-    client: Peer,
-    server: Peer,
+pub(super) struct Pair {
+    pub(super) client: Peer,
+    pub(super) server: Peer,
 }
 
 impl Pair {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self::with_datagrams(false)
     }
 
@@ -244,7 +244,7 @@ impl Pair {
         }
     }
 
-    fn transfer(from: &mut Peer, to: &mut Peer, drop: bool) -> bool {
+    pub(super) fn transfer(from: &mut Peer, to: &mut Peer, drop: bool) -> bool {
         let Some(command) = from.driver.take_command() else {
             return false;
         };
@@ -302,7 +302,7 @@ impl Pair {
         self.drive();
     }
 
-    fn handshake(&mut self) {
+    pub(super) fn handshake(&mut self) {
         self.drive();
         for _ in 0..10 {
             if [&self.client, &self.server].into_iter().all(|peer| {
