@@ -34,6 +34,16 @@ impl Evidence {
     /// A writer into a new, empty state directory that hands its lines to
     /// `consumers`.
     pub fn with(consumers: Vec<Box<dyn RecordConsumer>>) -> Evidence {
+        Evidence::open(consumers, false)
+    }
+
+    /// A writer into a new, empty state directory whose lines say the
+    /// world keeps restricted evidence.
+    pub fn restricted() -> Evidence {
+        Evidence::open(Vec::new(), true)
+    }
+
+    fn open(consumers: Vec<Box<dyn RecordConsumer>>, restricted_evidence: bool) -> Evidence {
         let directory = std::env::temp_dir().join(format!(
             "honeypot-test-{}-{}",
             std::process::id(),
@@ -42,6 +52,7 @@ impl Evidence {
         let (writer, sink) = Writer::open(
             WriterConfig {
                 state_dir: directory.clone(),
+                restricted_evidence,
                 ..WriterConfig::default()
             },
             consumers,

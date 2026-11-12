@@ -512,16 +512,28 @@ impl Evidence {
         }) {
             return Err("SSH has no ordinary TCP SYN".into());
         }
-        let input_bytes: usize = ssh
+        let inputs: Vec<_> = ssh
             .iter()
             .filter(|s| s.connection == Some(connection))
             .filter_map(|s| match &s.fact {
-                SshFact::Input { data_bytes, .. } => Some(*data_bytes),
+                SshFact::Input {
+                    data_bytes, data, ..
+                } => Some((*data_bytes, data)),
                 _ => None,
             })
-            .sum();
-        if result.exit_code != 255 || result.input.is_empty() || input_bytes != result.input.len() {
+            .collect();
+        if result.exit_code != 255
+            || result.input.is_empty()
+            || inputs.iter().map(|(len, _)| len).sum::<usize>() != result.input.len()
+        {
             return Err("SSH input length or disconnect differs from the client".into());
+        }
+        let captured = inputs
+            .iter()
+            .map(|(_, data)| data.as_ref().ok_or("SSH input was redacted"))
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        if captured.into_iter().flatten().copied().collect::<Vec<_>>() != result.input {
+            return Err("SSH decrypted input differs".into());
         }
         if !ssh.iter().any(|s| {
             s.connection == Some(connection)
@@ -1157,13 +1169,8 @@ mod tests {
             },
             SshFact::Input {
                 channel: 0,
-                data_bytes: 3,
-                data: None,
-            },
-            SshFact::Input {
-                channel: 0,
-                data_bytes: 4,
-                data: None,
+                data_bytes: 7,
+                data: Some(b"whoami\n".to_vec()),
             },
             SshFact::End {
                 reason: EndReason::Closed,
@@ -1176,7 +1183,7 @@ mod tests {
                     connection: Some(1),
                     local: Some(SocketAddr::new(destination.ip(), 22)),
                     peer: Some(ssh_peer),
-                    redacted: true,
+                    redacted: false,
                     fact,
                 },
             });
@@ -1350,7 +1357,7 @@ mod tests {
     }
 
     #[test]
-    fn checker_rejects_incomplete_drain_and_changed_ssh_input_length() {
+    fn checker_rejects_incomplete_drain_and_changed_ssh_input() {
         let fixture = fixture();
         let mut evidence = Evidence::open(&fixture.directory).unwrap();
         assert!(evidence.drain(&fixture.report, &[]).is_err());
@@ -1368,9 +1375,11 @@ mod tests {
         for line in &mut evidence.lines {
             if let Record::Observation(o) = &mut line.event.record
                 && let Observation::Ssh { ssh, .. } = &mut o.observation
-                && let SshFact::Input { data_bytes, .. } = &mut ssh.fact
+                && let SshFact::Input {
+                    data: Some(data), ..
+                } = &mut ssh.fact
             {
-                *data_bytes += 1;
+                data[0] ^= 1;
             }
         }
         assert!(evidence.ssh(&fixture.report).is_err());
