@@ -387,11 +387,8 @@ mod client_hello {
             )?;
             flight.finish(cx.common);
 
-            let secrets = ConnectionSecrets::new_resume(
-                self.randoms,
-                self.suite,
-                resumedata.master_secret,
-            );
+            let secrets =
+                ConnectionSecrets::new_resume(self.randoms, self.suite, resumedata.master_secret);
             self.config.key_log.log(
                 "CLIENT_RANDOM",
                 &secrets.randoms.client,
@@ -848,8 +845,14 @@ fn get_server_connection_value_tls12<'a>(
         ProtocolVersion::TLSv1_2,
         secrets.suite().common.suite,
         secrets.master_secret(),
-        cx.common.peer_certificates.as_deref().map(|chain| &chain[..]),
-        cx.common.alpn_protocol.as_ref().map(|protocol| protocol.as_ref()),
+        cx.common
+            .peer_certificates
+            .as_deref()
+            .map(|chain| &chain[..]),
+        cx.common
+            .alpn_protocol
+            .as_ref()
+            .map(|protocol| protocol.as_ref()),
         &cx.data.resumption_data,
         time_now,
         0,

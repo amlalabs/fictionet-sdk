@@ -1243,8 +1243,14 @@ fn get_server_session_value<'a>(
         ProtocolVersion::TLSv1_3,
         suite.common.suite,
         secret,
-        cx.common.peer_certificates.as_deref().map(|chain| &chain[..]),
-        cx.common.alpn_protocol.as_ref().map(|protocol| protocol.as_ref()),
+        cx.common
+            .peer_certificates
+            .as_deref()
+            .map(|chain| &chain[..]),
+        cx.common
+            .alpn_protocol
+            .as_ref()
+            .map(|protocol| protocol.as_ref()),
         &cx.data.resumption_data,
         time_now,
         age_obfuscation_offset,

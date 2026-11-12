@@ -633,9 +633,13 @@ server, each with its own budget:
 Counted Kani harnesses: `kani/share.rs` checks storage shared after it
 is paid for (`share_paid`): charged before it is made, a byte short
 refused with nothing made, refunded after the last owner frees it.
-`kani/session_cache.rs` runs the memory cache with room for one server:
-a second server replaces the first within that room, so the first is
-freed and refunded before the second is charged.
+`kani/encoding.rs` checks a flight's encoding grown for an admitted
+message (`Encoding::grow_to`): the replacement paid with the old
+allocation while both live, refunded after the old is freed, and
+refusal changing nothing. A harness on the memory cache itself grew
+past 8 GiB in CBMC (the drop glue of the sessions it holds); its
+eviction order is replayed instead, on a budget of exactly one server's
+room.
 
 The replays (`rustls/src/budget/costs/tickets.rs`) run real connections:
 
@@ -644,12 +648,32 @@ The replays (`rustls/src/budget/costs/tickets.rs`) run real connections:
 | `a_kept_ticket_never_holds_its_connection_charged` | TLS 1.2 and 1.3, a full connection then a resumed one, each on its own budget and the store on a third, checked at every charge and refund. Once each connection is gone its budget is back to nothing, and what the client holds is exactly what the store paid for. |
 | `a_store_keeps_a_session_only_with_room_for_it` | the store's own budget at exactly what one handshake leaves charged keeps the session; a byte less keeps none, and the connection goes on |
 | `a_server_makes_and_opens_tickets_in_paid_storage` | TLS 1.2 and 1.3, sealed tickets carrying a 20 KB client certificate and stored ones, full and resumed, on a budget checked at every charge and refund |
+| `a_cache_replaces_a_server_within_one_servers_room` | a cache with room for one server, on a budget of exactly that room checked at every charge and refund: a second server is kept only if the first is freed, and refunded, before it is charged |
 | `a_ticket_takes_exactly_its_room` | a ticket made a byte short of its room makes nothing; with the room, the room is used to its last byte; opening one a byte short of the ticket's length or the store's largest value opens nothing and leaves a stored session |
 
 The server replay's steps are allowed four copies of the session for each
 ticket they make (its encoding, the sealed ticket, its message and the
 records): a ticket copies state kept from earlier steps, not the step's
 input.
+
+Production mutations, each run alone in a scratch worktree and restored:
+
+| Mutation | Detector |
+| --- | --- |
+| A kept ticket shares the connection's chain instead of copying it | `a_kept_ticket_never_holds_its_connection_charged` |
+| A session's bytes charged one byte short | `a_kept_ticket_never_holds_its_connection_charged` |
+| A server's entry charged without its tickets' array | `a_kept_ticket_never_holds_its_connection_charged` |
+| The cache charges a new server before evicting the oldest | `a_cache_replaces_a_server_within_one_servers_room` |
+| A server's entry returns its payment before it is freed | `a_cache_replaces_a_server_within_one_servers_room` |
+| The TLS 1.2 client's received ticket copied unpaid (`copy_bytes`) | `a_kept_ticket_never_holds_its_connection_charged` |
+| ring's `sealed_len` one byte short | the client replays: no ticket is sent, so nothing resumes |
+| A session's `encoded_len` one byte short | the same |
+| Opening a sealed ticket charges a byte less than its length | `a_ticket_takes_exactly_its_room` |
+| A ticket's message added to the flight without admission | `a_server_makes_and_opens_tickets_in_paid_storage` |
+| `share_paid` builds the value before charging | Kani `shared_storage_is_paid_before_it_is_made_and_until_the_last_owner_frees_it` |
+| The encoding's growth pays only the difference | Kani `admitted_encoding_growth_is_paid_with_the_old_and_refunded_after_free` (the replays miss it: other rooms' slack covers the overlap) |
+| The encoding's old payment returned before it is freed | the same harness |
+| A ticket's payment returned before its message is encoded | not detected by the replays (the step's other rooms cover it); `Tickets_without_paiduntilsent` is the model of it |
 
 What resumption still leaves outside: the server application's own
 resumption data (`set_resumption_data`), which it sets; and the copy of

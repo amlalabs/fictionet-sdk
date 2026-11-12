@@ -160,7 +160,10 @@ pub(crate) fn share_paid<T>(
 /// already paid from the store's `account` (a resumed connection's, from
 /// the store), else a copy charged to it. `None` if that is refused:
 /// the ticket is not kept.
-pub(crate) fn store_chain(chain: Option<&PeerChain>, account: &Account) -> Option<Option<PeerChain>> {
+pub(crate) fn store_chain(
+    chain: Option<&PeerChain>,
+    account: &Account,
+) -> Option<Option<PeerChain>> {
     match chain {
         None => Some(None),
         Some(chain) if chain.same_account(account) => Some(Some(chain.clone())),

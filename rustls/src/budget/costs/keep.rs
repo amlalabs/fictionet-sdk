@@ -61,7 +61,13 @@ impl Checked {
     }
 
     /// Runs a step of `costs`, starting the live count where the session is.
-    pub(super) fn step<T>(&self, costs: &mut Costs, input: usize, linear: Linear, f: impl FnOnce() -> T) -> T {
+    pub(super) fn step<T>(
+        &self,
+        costs: &mut Costs,
+        input: usize,
+        linear: Linear,
+        f: impl FnOnce() -> T,
+    ) -> T {
         self.before.store(costs.live(), Ordering::Relaxed);
         self.room.reset_most();
         costs.step(input, 0, linear, || {

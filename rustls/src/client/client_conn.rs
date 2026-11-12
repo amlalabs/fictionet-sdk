@@ -67,7 +67,11 @@ pub trait ClientSessionStore: fmt::Debug + Send + Sync {
     /// Remember a TLS1.2 session.
     ///
     /// At most one of these can be remembered at a time, per `server_name`.
-    fn set_tls12_session(&self, server_name: &ServerName<'_>, value: persist::Tls12ClientSessionValue);
+    fn set_tls12_session(
+        &self,
+        server_name: &ServerName<'_>,
+        value: persist::Tls12ClientSessionValue,
+    );
 
     /// Get the most recently saved TLS1.2 session for `server_name` provided to `set_tls12_session`.
     fn tls12_session(
