@@ -24,10 +24,13 @@ const BOUNDS: Bounds = Bounds {
 /// The explorations, by name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Exploration {
-    /// Both runners over the whole family of layers. Every one must hold.
+    /// Both runners over the whole family of layers, every one of which
+    /// must hold, and over the layer that never declares its timer, which
+    /// must be a deadlock.
     Runners,
     /// A lab beside a task that spins, which must keep the clock still,
-    /// and beside one that sleeps, which must hold.
+    /// beside one that waits for nothing, which must be a deadlock, and
+    /// beside one that sleeps, which must hold.
     LabClock,
 }
 
@@ -45,34 +48,48 @@ impl Exploration {
     /// Runs it; returns how many of its cases did not find what they should.
     fn run(self) -> usize {
         match self {
-            Exploration::Runners => Kind::ALL
-                .into_iter()
-                .map(|kind| {
-                    case::<DatagramRunner>(kind) as usize + case::<StreamRunner>(kind) as usize
-                })
-                .sum(),
+            Exploration::Runners => {
+                let family: usize = Kind::ALL
+                    .into_iter()
+                    .map(|kind| both(kind, Expect::Holds))
+                    .sum();
+                family + both(Kind::Undeclared, Expect::Deadlock)
+            }
             Exploration::LabClock => {
                 let spins = check(
                     "lab clock beside a task that spins (control)",
                     &LabClock { task: Task::Spins },
                     Expect::ClockStill,
                 );
+                let hangs = check(
+                    "lab clock beside a task that waits for nothing (control)",
+                    &LabClock { task: Task::Hangs },
+                    Expect::Deadlock,
+                );
                 let sleeps = check(
                     "lab clock beside a task that sleeps",
                     &LabClock { task: Task::Sleeps },
                     Expect::Holds,
                 );
-                !spins as usize + !sleeps as usize
+                [spins, hangs, sleeps]
+                    .into_iter()
+                    .filter(|met| !met)
+                    .count()
             }
         }
     }
 }
 
+/// Both runners over one layer; returns how many did not meet `expect`.
+fn both(kind: Kind, expect: Expect) -> usize {
+    !case::<DatagramRunner>(kind, expect) as usize + !case::<StreamRunner>(kind, expect) as usize
+}
+
 /// One runner over one layer, whose peer may send two inputs. Returns
-/// whether it did not hold.
-fn case<C: Carrier>(kind: Kind) -> bool {
+/// whether it met `expect`.
+fn case<C: Carrier>(kind: Kind, expect: Expect) -> bool {
     let name = format!("{} over {kind:?}", C::NAME);
-    !check(&name, &Runner::<C>::new(kind, 2), Expect::Holds)
+    check(&name, &Runner::<C>::new(kind, 2), expect)
 }
 
 /// Explores `model`, prints the report, and says whether it met `expect`.
