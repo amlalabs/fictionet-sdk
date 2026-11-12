@@ -357,7 +357,7 @@ with deliberately wrong parts, and real clients.
 | `dh::proofs::public_values_are_checked_as_integers` | The range check on a peer's Diffie-Hellman value is `1 < v < p - 1` as integers. | Values and odd primes up to 3 bytes. |
 | `dh::proofs::the_closest_size_is_chosen` | `best_size` picks the smallest size at least the one asked for, else the largest. | Three sizes, any `u32`. |
 | `dh::proofs::exponents_are_twice_the_key_material_and_below_the_prime` | The private exponent has at least 512 bits, twice the key material's, and fewer than the prime's. | Every group size the transport takes; up to 64 KiB of material. |
-| `transport_proofs::version_lines_read_back_as_their_text` | A version line the reader takes keeps the line as its `text()`, byte for byte, as the exchange hash needs, and its parts put back together with the minus sign and the space are the line too. | Every text of up to 3 bytes after `SSH-`; 15 s. Six bytes did not finish in 25 minutes before the line was kept as bytes, and were not tried again. |
+| `transport_proofs::version_lines_read_back_as_their_text` | A version line the reader takes is split into parts that, put back together with the minus sign and the space, are the line, byte for byte, as the exchange hash needs. | Every text of up to 3 bytes after `SSH-`; 15 s. Six bytes did not finish in 25 minutes before the line was kept as bytes, and were not tried again. |
 
 Controls, each marked `should_panic` and failing as it must:
 `transport_proofs::control_padding_with_the_wrong_length_rule_is_caught`
@@ -369,6 +369,9 @@ each with Kani 0.68.0 and CBMC 6.11.0. The version line harness and its
 control, `transport_proofs::control_text_without_the_space_is_caught` (the
 text put back without the space before the comments), took 15 s and 9 s
 once the line was kept as bytes (2026-11-12); about 150 s each before.
+Rerun after the harness stopped checking `text()` against the line,
+which held by construction, they took 37 s and 26 s counting the build,
+and passed and failed as before.
 
 Rust tests with a deliberately wrong part, each shown to fail it: UMAC with
 its NH reading message words big-endian misses RFC 4418's vectors
@@ -403,11 +406,13 @@ image, and agreed. With `SSH_DIFF_NOBLE` naming that server, ssh_diff sends
 odd input to it and to ours and compares what comes back (`tests/ssh_diff/probe.rs`):
 34 version lines from scanners, brute-force clients and malformed senders,
 two of them not UTF-8; lines of 300, 8192 and 8193 bytes of text (OpenSSH
-reads up to 8192, RFC 4253 allows 253); six lines that have not ended, to
-see whether the server answers before the LF (8193 bytes of a version line,
-or a CR followed by another byte) or waits (8192 bytes, 2000 bytes of
-something else); packets with broken lengths, padding or blocks, and input
-cut short;
+reads up to 8192, RFC 4253 allows 253); eleven lines that have not ended, to
+see whether the server answers before the LF or waits for it: version
+lines and other lines of 2000 to 8193 bytes, lines ending in one or two
+CRs with or without a byte after them, and a NUL; seven ways a line ends or what comes before it (two CRs, 40000 CRs, more
+than a packet holds, LF alone, an empty line first, two version lines,
+`SSH-` alone, a tab before the software); packets with broken lengths,
+padding or blocks, and input cut short;
 message 0; messages strict key exchange does not allow, and KEXINIT not
 first; group requests out of order and one the fallback answers; and two
 clients silent past the login grace time. Every answer matched: the same
@@ -428,9 +433,14 @@ turn are answered alike too
 (`requests_out_of_turn_are_answered_as_the_noble_server_answers_them`): a
 SERVICE_REQUEST for another service, by a name that is empty, 1100 bytes
 long, not UTF-8 or holding NUL, gets DISCONNECT 2 "bad service request
-<name>" (nothing for the NUL); a USERAUTH_REQUEST before `ssh-userauth`, and
-an INFO_RESPONSE with no challenge out, get UNIMPLEMENTED and the
-connection goes on. After USERAUTH_SUCCESS both send
+<name>" (nothing for the NUL); a USERAUTH_REQUEST before `ssh-userauth`
+gets UNIMPLEMENTED and the connection goes on. An INFO_RESPONSE with no
+challenge out, or message 63 (the end of a GSS-API exchange) with none
+begun, gets UNIMPLEMENTED before the first authentication request and
+after success; between them both servers close without a word, because
+OpenSSH's `input_userauth_request` takes the handlers for 61 and 63 away
+(`OutOfTurn` in the core, which answers UNIMPLEMENTED; `OpenSsh` drops the
+connection). After USERAUTH_SUCCESS both send
 `hostkeys-00@openssh.com` with the RSA, ECDSA and Ed25519 keys in that
 order, and neither sends it to a client whose version line names TeraTerm
 2.72 or Cisco 1.25 (`SSH_BUG_HOSTKEYS` in compat.c)
@@ -439,7 +449,15 @@ order, and neither sends it to a client whose version line names TeraTerm
 to prove the keys it does not know (`hostkeys-prove-00@openssh.com`),
 checks the signatures and writes all three keys down, from either server,
 with SHA-512 or SHA-256 for the RSA key's proof
-(`openssh_learns_every_host_key_as_from_the_noble_server`). Before
+(`openssh_learns_every_host_key_as_from_the_noble_server`). paramiko asks
+both for proofs directly, and both give the same signatures, each checked
+against its key, and the same refusals: for every key, the RSA key alone,
+a key blob with a byte after it, data that is not strings, a key followed
+by a stray byte, no keys, a request wanting no reply, one before login,
+and one from TeraTerm 2.72. A client that names no SHA-2 RSA signature,
+offering only Ed25519 as its host key algorithm, gets an `ssh-rsa` (SHA-1)
+proof for the RSA key from both, as `server_input_hostkeys_prove` makes it
+(`host_key_proofs_are_answered_as_the_noble_server_answers_them`). Before
 2026-11-12 ours closed the connection on every request out of turn, sent
 no announcement, and refused the 300 and 8192 byte lines and the lines
 that are not UTF-8. Each of these fixes was taken out again, one at a time,
@@ -480,9 +498,10 @@ SSH_DIFF_NOBLE_KEY=<Ed25519 key its ubuntu account takes> cargo test
 Not covered: `sk-*` security key signatures, which the persona names in
 `server-sig-algs` as Ubuntu does but the server does not verify; Kani on the
 ciphers and MACs themselves, whose arithmetic is `aes`, `ring` and the UMAC
-code checked by its RFC vectors. A version line ending in CR CR LF, which
-the Noble server takes (`kex_exchange_identification` drops every CR before
-the LF), is refused by ours, so it is not among the probes. The group
+code checked by its RFC vectors. A host key proof whose signatures do not
+fit in one payload (a client naming one key hundreds of times) is refused
+by ours, after the first signature past the limit; OpenSSH sends it in one
+large REQUEST_SUCCESS. This was not compared with the Noble server. The group
 exchange limits compat.c sets for Cisco 1.x clients (`SSH_BUG_DHGEX_LARGE`)
 and for old PuTTY, FuTTY and WinSCP (`SSH_OLD_DHGEX`) are not followed and
 were not compared.

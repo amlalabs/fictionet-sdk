@@ -15,6 +15,34 @@ use super::super::{Mpint, put_string};
 use super::{HostAlgorithm, TransportError};
 use fictionet::stdlib::codec::Wire;
 
+/// A signature a host key makes: one a key exchange can negotiate, or
+/// RSA with SHA-1, which none here negotiates.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Signature {
+    /// A host key algorithm's signature.
+    Host(HostAlgorithm),
+    /// `ssh-rsa`, RSA with SHA-1 (RFC 4253 section 6.6), which OpenSSH
+    /// still makes to prove an RSA host key to a client that named no
+    /// SHA-2 RSA signature (`server_input_hostkeys_prove` in serverloop.c).
+    RsaSha1,
+}
+
+impl Signature {
+    /// The name a signature blob starts with.
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Signature::Host(algorithm) => algorithm.name(),
+            Signature::RsaSha1 => "ssh-rsa",
+        }
+    }
+}
+
+impl From<HostAlgorithm> for Signature {
+    fn from(algorithm: HostAlgorithm) -> Self {
+        Signature::Host(algorithm)
+    }
+}
+
 /// A NIST curve an ECDSA host key lies on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Curve {
@@ -199,10 +227,10 @@ impl HostKey {
         }
     }
 
-    /// The most bytes a signature blob for `algorithm` takes: the
-    /// algorithm's name and the raw signature, each as a string.
-    pub(super) fn signature_len(&self, algorithm: HostAlgorithm) -> usize {
-        4 + algorithm.name().len() + 4 + self.raw_signature_len()
+    /// The most bytes a signature blob for `signature` takes: its name
+    /// and the raw signature, each as a string.
+    pub(super) fn signature_len(&self, signature: impl Into<Signature>) -> usize {
+        4 + signature.into().name().len() + 4 + self.raw_signature_len()
     }
 
     /// Signs `message` as a blob of at most
@@ -212,47 +240,57 @@ impl HostKey {
     /// `rsa` crate's, which [`signer_scratch`](Self::signer_scratch) bounds.
     pub(super) fn sign(
         &self,
-        algorithm: HostAlgorithm,
+        signature: impl Into<Signature>,
         message: &[u8],
         rng: &mut ChaCha20Rng,
     ) -> Result<Vec<u8>, TransportError> {
-        let signature = match (&self.key, algorithm) {
-            (HostSecret::Ed25519(key), HostAlgorithm::Ed25519) => {
+        let kind = signature.into();
+        let pkcs1 = |key: &rsa::RsaPrivateKey, rng: &mut ChaCha20Rng, scheme, hash| {
+            key.sign_with_rng(
+                &mut RsaRandom(rng),
+                scheme,
+                digest::digest(hash, message).as_ref(),
+            )
+            .map_err(|_| TransportError::Crypto)
+        };
+        let signature = match (&self.key, kind) {
+            (HostSecret::Ed25519(key), Signature::Host(HostAlgorithm::Ed25519)) => {
                 key.sign(message).as_ref().to_vec()
             }
-            (HostSecret::Rsa(key), HostAlgorithm::RsaSha256 | HostAlgorithm::RsaSha512) => {
-                let mut rng = RsaRandom(rng);
-                if algorithm == HostAlgorithm::RsaSha256 {
-                    key.sign_with_rng(
-                        &mut rng,
-                        rsa::Pkcs1v15Sign::new::<rsa::sha2::Sha256>(),
-                        digest::digest(&digest::SHA256, message).as_ref(),
-                    )
-                } else {
-                    key.sign_with_rng(
-                        &mut rng,
-                        rsa::Pkcs1v15Sign::new::<rsa::sha2::Sha512>(),
-                        digest::digest(&digest::SHA512, message).as_ref(),
-                    )
-                }
-                .map_err(|_| TransportError::Crypto)?
-            }
-            (HostSecret::P256(key), HostAlgorithm::EcdsaP256) => {
+            (HostSecret::Rsa(key), Signature::Host(HostAlgorithm::RsaSha512)) => pkcs1(
+                key,
+                rng,
+                rsa::Pkcs1v15Sign::new::<rsa::sha2::Sha512>(),
+                &digest::SHA512,
+            )?,
+            (HostSecret::Rsa(key), Signature::Host(HostAlgorithm::RsaSha256)) => pkcs1(
+                key,
+                rng,
+                rsa::Pkcs1v15Sign::new::<rsa::sha2::Sha256>(),
+                &digest::SHA256,
+            )?,
+            (HostSecret::Rsa(key), Signature::RsaSha1) => pkcs1(
+                key,
+                rng,
+                rsa::Pkcs1v15Sign::new::<sha1::Sha1>(),
+                &digest::SHA1_FOR_LEGACY_USE_ONLY,
+            )?,
+            (HostSecret::P256(key), Signature::Host(HostAlgorithm::EcdsaP256)) => {
                 let signature: p256::ecdsa::Signature = signature_of(key, message)?;
                 ecdsa_blob(&signature.r().to_bytes(), &signature.s().to_bytes())?
             }
-            (HostSecret::P384(key), HostAlgorithm::EcdsaP384) => {
+            (HostSecret::P384(key), Signature::Host(HostAlgorithm::EcdsaP384)) => {
                 let signature: p384::ecdsa::Signature = signature_of(key, message)?;
                 ecdsa_blob(&signature.r().to_bytes(), &signature.s().to_bytes())?
             }
-            (HostSecret::P521(key), HostAlgorithm::EcdsaP521) => {
+            (HostSecret::P521(key), Signature::Host(HostAlgorithm::EcdsaP521)) => {
                 let signature: p521::ecdsa::Signature = signature_of(&**key, message)?;
                 ecdsa_blob(&signature.r().to_bytes(), &signature.s().to_bytes())?
             }
             _ => return Err(TransportError::Algorithm),
         };
-        let mut out = Vec::with_capacity(4 + algorithm.name().len() + 4 + signature.len());
-        put_string(&mut out, algorithm.name().as_bytes());
+        let mut out = Vec::with_capacity(4 + kind.name().len() + 4 + signature.len());
+        put_string(&mut out, kind.name().as_bytes());
         put_string(&mut out, &signature);
         Ok(out)
     }

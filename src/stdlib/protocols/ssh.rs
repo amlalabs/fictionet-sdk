@@ -352,9 +352,9 @@ pub enum Refusal {
     TurnedAway,
 }
 
-/// Which version lines a side takes from its peer, and how long a line
-/// it reads. A world playing a particular server supplies that server's
-/// rules; [`Rfc4253`] is the standard's.
+/// Which version lines a side takes from its peer, how long a line it
+/// reads, and how the line may end. A world playing a particular server
+/// supplies that server's rules; [`Rfc4253`] is the standard's.
 pub trait VersionRules: Send + Sync + 'static {
     /// Whether the peer's line is taken, or why not.
     fn check(&self, version: &Identification) -> Result<(), Refusal>;
@@ -364,12 +364,27 @@ pub trait VersionRules: Send + Sync + 'static {
     /// line, with CR LF, would not fit in a packet's room
     /// ([`MAX_PACKET`] and 16 bytes).
     fn longest(&self) -> usize;
+    /// How many CRs may come between the text and the LF. The text ends
+    /// at the first CR, and a line is refused as [`Refusal::Malformed`]
+    /// as soon as a byte arrives after it that these do not allow.
+    fn carriage_returns(&self) -> CarriageReturns;
+}
+
+/// How many CRs may come between a version line's text and its LF.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CarriageReturns {
+    /// One at most: RFC 4253 section 4.2 ends a line with CR LF, and asks
+    /// that a line ending in LF alone be taken from old software.
+    #[default]
+    One,
+    /// Any number, each dropped as it comes.
+    Any,
 }
 
 /// RFC 4253's rules: both versions printable US-ASCII with no spaces or
 /// minus signs (section 4.2), and protocol `2.0`, or `1.99` from an old
 /// side that speaks both 1 and 2 (section 5.1). A line holds at most
-/// [`MAX_VERSION_LINE`] bytes with its CR LF.
+/// [`MAX_VERSION_LINE`] bytes with its CR LF, and ends in CR LF or LF.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Rfc4253;
 
@@ -387,6 +402,10 @@ impl VersionRules for Rfc4253 {
     fn longest(&self) -> usize {
         MAX_VERSION_LINE - 2
     }
+
+    fn carriage_returns(&self) -> CarriageReturns {
+        CarriageReturns::One
+    }
 }
 
 /// One line read before the packets start.
@@ -401,7 +420,7 @@ pub enum Line {
 }
 
 /// Whose lines a [`Lines`] reads, which decides what may come before the
-/// version line and how long a line may be.
+/// version line, how long a line may be and how it may end.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Reading {
     /// A server's: lines of text may come before its version line (RFC
@@ -410,29 +429,45 @@ pub enum Reading {
     /// ending.
     #[default]
     Server,
-    /// A client's: its version line, with nothing before it. A line holds
-    /// at most `longest` bytes before its line ending. A line that is
-    /// not a version line is refused once its LF comes, and a CR that is
-    /// not followed by the LF as soon as the byte after it comes.
+    /// A client's: its version line, with nothing before it, read as its
+    /// peer's [`VersionRules`] say. The text ends at the first CR or LF,
+    /// and holds at most `longest` bytes. A line that is not a version
+    /// line, or a byte after the CR that `returns` does not allow, is
+    /// refused as soon as it comes.
     Client {
         /// The most bytes of text before the line ending.
         longest: usize,
+        /// How many CRs may come before the LF.
+        returns: CarriageReturns,
     },
 }
 
-/// Reads the line at the start of `b` as `reading` says. It returns
-/// `Ok(None)` if `b` holds only part of one, and otherwise the line and
-/// how many bytes of `b` it took. A line ends at LF. A CR before the LF is
-/// dropped, and a line ending in LF alone is accepted, as RFC 4253
-/// suggests for old software. Errors are found as soon as the bytes that
-/// cause them arrive, so the result does not depend on how the stream was
-/// split.
+impl Reading {
+    /// A client's line, read as `rules` say.
+    pub fn client(rules: &dyn VersionRules) -> Self {
+        Reading::Client {
+            longest: rules.longest(),
+            returns: rules.carriage_returns(),
+        }
+    }
+}
+
+/// Reads a server's line at the start of `b`. It returns `Ok(None)` if `b`
+/// holds only part of one, and otherwise the line and how many bytes of
+/// `b` it took. A line ends at LF. A CR before the LF is dropped, and a
+/// line ending in LF alone is accepted, as RFC 4253 suggests for old
+/// software. Errors are found as soon as the bytes that cause them
+/// arrive, so the result does not depend on how the stream was split.
 fn parse_line(
     b: &[u8],
     scanned: &mut usize,
     inspected: &mut usize,
-    reading: Reading,
 ) -> Result<Option<(Line, usize)>, Error> {
+    let limit = if b.starts_with(b"SSH-") {
+        MAX_VERSION_LINE
+    } else {
+        MAX_BANNER_LINE
+    };
     for (i, &c) in b.iter().enumerate().skip(*scanned) {
         *inspected = inspected.saturating_add(1);
         let len = i + 1;
@@ -445,34 +480,49 @@ fn parse_line(
             let text = text.strip_suffix(b"\r").unwrap_or(text);
             let line = if text.starts_with(b"SSH-") {
                 Line::Version(Identification::parse_text(text)?)
-            } else if reading == Reading::Server {
-                Line::Banner(text.to_vec())
             } else {
-                return Err(Error::BadVersion);
+                Line::Banner(text.to_vec())
             };
             return Ok(Some((line, len)));
         }
-        match reading {
-            Reading::Server => {
-                let limit = if b.starts_with(b"SSH-") {
-                    MAX_VERSION_LINE
+        if len >= limit {
+            return Err(Error::LineTooLong);
+        }
+    }
+    Ok(None)
+}
+
+/// A client's version line whose text has ended, or why it is refused
+/// once its line ends.
+type Ended = Result<Identification, Error>;
+
+/// A client's version line, its text read from the start of `b` up to
+/// its first CR or LF: the line, or why it is refused, and how many bytes
+/// of `b` it took with that CR or LF. `Ok(None)` if `b` holds no CR or LF
+/// yet. Text past `longest` bytes, and NUL, are refused as soon as they
+/// arrive.
+fn client_text(
+    b: &[u8],
+    scanned: &mut usize,
+    inspected: &mut usize,
+    longest: usize,
+) -> Result<Option<(Ended, usize)>, Error> {
+    for (i, &c) in b.iter().enumerate().skip(*scanned) {
+        *inspected = inspected.saturating_add(1);
+        *scanned = i + 1;
+        match c {
+            0 => return Err(Error::Nul),
+            b'\r' | b'\n' => {
+                let text = &b[..i];
+                let line = if text.starts_with(b"SSH-") {
+                    Identification::parse_text(text)
                 } else {
-                    MAX_BANNER_LINE
+                    Err(Error::BadVersion)
                 };
-                if len >= limit {
-                    return Err(Error::LineTooLong);
-                }
+                return Ok(Some((line, i + 1)));
             }
-            Reading::Client { longest } => {
-                if i > 0 && b[i - 1] == b'\r' {
-                    return Err(Error::BadVersion);
-                }
-                // A CR is not text if the LF follows it.
-                let text = if c == b'\r' { i } else { len };
-                if text > longest {
-                    return Err(Error::LineTooLong);
-                }
-            }
+            _ if i >= longest => return Err(Error::LineTooLong),
+            _ => {}
         }
     }
     Ok(None)
@@ -517,7 +567,7 @@ impl Wire for Line {
     /// Reads exactly one line. Accepts LF or CR LF. Refuses NUL, invalid
     /// identification fields, excess length, truncation, and trailing bytes.
     fn parse(bytes: &[u8]) -> Result<Self, Error> {
-        match parse_line(bytes, &mut 0, &mut 0, Reading::Server)? {
+        match parse_line(bytes, &mut 0, &mut 0)? {
             Some((line, used)) if used == bytes.len() => Ok(line),
             Some(_) => Err(Error::Trailing),
             None => Err(Error::Truncated),
@@ -560,6 +610,9 @@ pub struct Lines {
     /// Bytes inspected for line delimiters, including repeated visits.
     inspected: usize,
     reading: Reading,
+    /// A client's line whose text ended at a CR, taken from the input,
+    /// or why it is refused, until its LF comes.
+    ended: Option<Ended>,
 }
 
 impl Lines {
@@ -584,18 +637,69 @@ impl Decode for Lines {
     fn capacity(&self) -> usize {
         match self.reading {
             Reading::Server => MAX_BANNER_LINE,
-            Reading::Client { longest } => longest.saturating_add(2),
+            Reading::Client { longest, .. } => longest.saturating_add(2),
+        }
+    }
+    fn held(&self) -> usize {
+        match &self.ended {
+            Some(Ok(version)) => version.heap(),
+            _ => 0,
         }
     }
     fn decode(&mut self, input: &[u8], _eof: bool) -> Result<Step<Line>, Error> {
-        let result = parse_line(input, &mut self.scanned, &mut self.inspected, self.reading);
-        if !matches!(result, Ok(None)) {
-            self.scanned = 0;
+        let (longest, returns) = match self.reading {
+            Reading::Server => {
+                let result = parse_line(input, &mut self.scanned, &mut self.inspected);
+                if !matches!(result, Ok(None)) {
+                    self.scanned = 0;
+                }
+                return Ok(match result? {
+                    Some((line, used)) => Step::Item(line, used),
+                    None => Step::Need,
+                });
+            }
+            Reading::Client { longest, returns } => (longest, returns),
+        };
+        let (line, used) = match self.ended.take() {
+            Some(line) => (line, 0),
+            None => {
+                let result = client_text(input, &mut self.scanned, &mut self.inspected, longest);
+                if !matches!(result, Ok(None)) {
+                    self.scanned = 0;
+                }
+                match result? {
+                    None => return Ok(Step::Need),
+                    Some((line, used)) if input[used - 1] == b'\n' => {
+                        return Ok(Step::Item(Line::Version(line?), used));
+                    }
+                    Some(ended) => ended,
+                }
+            }
+        };
+        // The text has ended at a CR: the CRs `returns` allows are
+        // dropped, then only the LF may come.
+        let rest = &input[used..];
+        let returns = match returns {
+            CarriageReturns::One => 0,
+            CarriageReturns::Any => rest.iter().take_while(|&&c| c == b'\r').count(),
+        };
+        let next = rest.get(returns);
+        self.inspected = self
+            .inspected
+            .saturating_add(returns + usize::from(next.is_some()));
+        match next {
+            Some(b'\n') => Ok(Step::Item(Line::Version(line?), used + returns + 1)),
+            Some(_) => Err(Error::BadVersion),
+            // What has come is taken, and the line kept until its LF, so
+            // CRs, which hold nothing, need no room however many come.
+            None => {
+                self.ended = Some(line);
+                Ok(match used + returns {
+                    0 => Step::Need,
+                    taken => Step::Skip(taken),
+                })
+            }
         }
-        Ok(match result? {
-            Some((line, used)) => Step::Item(line, used),
-            None => Step::Need,
-        })
     }
 }
 
@@ -2346,6 +2450,59 @@ mod tests {
             ),
             decode_all(Lines::new, line)
         );
+    }
+
+    /// A client's line ends at its first CR or LF. RFC 4253's rules take
+    /// one CR at most before the LF; rules that take any number keep the
+    /// line, not the CRs, so a run of CRs far longer than the reader's room
+    /// is read too. A byte the rules do not allow after a CR is refused as
+    /// it comes, and the outcome does not depend on how the bytes are split.
+    #[test]
+    fn client_lines_end_as_their_rules_allow() {
+        struct AnyReturns;
+        impl VersionRules for AnyReturns {
+            fn check(&self, version: &Identification) -> Result<(), Refusal> {
+                Rfc4253.check(version)
+            }
+            fn longest(&self) -> usize {
+                Rfc4253.longest()
+            }
+            fn carriage_returns(&self) -> CarriageReturns {
+                CarriageReturns::Any
+            }
+        }
+        let read = |rules: &dyn VersionRules, input: &[u8]| {
+            let make = || Lines::reading(Reading::client(rules));
+            let whole = decode_all(make, input);
+            let room = rules.longest() + 2;
+            let split = decode_chunks(&mut Stream::new(make()), chunks(input, &[1, 7, 64]), |s| {
+                assert!(s.allocated() <= 2 * room)
+            });
+            assert_eq!(split, whole, "{:?}", String::from_utf8_lossy(input));
+            match whole {
+                (lines, None) => Ok(lines.len()),
+                (lines, Some(failure)) if lines.is_empty() => Err(failure),
+                other => panic!("{other:?}"),
+            }
+        };
+        let refused = Err(Fail::Protocol(Error::BadVersion));
+        let many = [&b"SSH-2.0-x"[..], &[b'\r'; 20 * MAX_VERSION_LINE], b"\n"].concat();
+        let cases: [(&[u8], _, _); 8] = [
+            (b"SSH-2.0-x\r\n", Ok(1), Ok(1)),
+            (b"SSH-2.0-x\n", Ok(1), Ok(1)),
+            (b"SSH-2.0-x\r\r\n", refused.clone(), Ok(1)),
+            (&many, refused.clone(), Ok(1)),
+            (b"SSH-2.0-x\r\rb", refused.clone(), refused.clone()),
+            (b"SSH-2.0-x\rb\r\n", refused.clone(), refused.clone()),
+            (b"hello\r\r\n", refused.clone(), refused.clone()),
+            (b"\r\nSSH-2.0-x\r\n", refused.clone(), refused.clone()),
+        ];
+        for (input, one, any) in cases {
+            assert_eq!(read(&Rfc4253, input), one, "{input:?}");
+            assert_eq!(read(&AnyReturns, input), any, "{input:?}");
+        }
+        // Waiting after CRs is not refusing: the line may still end.
+        assert_eq!(read(&AnyReturns, b"SSH-2.0-x\r\r\r"), Ok(0));
     }
 
     #[test]

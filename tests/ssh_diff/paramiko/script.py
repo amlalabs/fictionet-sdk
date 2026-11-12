@@ -1,27 +1,39 @@
 """Sends SSH messages one at a time after the key exchange, for
 tests/ssh_diff.rs, and prints what the server sent back after each.
 
-script.py HOST:PORT [client:VERSION] STEP...
+script.py HOST:PORT [client:VERSION] [host-keys:ALGORITHMS] STEP...
 
-paramiko runs the key exchange, with VERSION as its version line if the
-first step names one; after it, each STEP is one message:
+paramiko runs the key exchange, with VERSION as its version line and
+offering only the comma-separated host key ALGORITHMS, when the first
+steps name them; after it, each STEP is one message:
 
     service:NAME              SERVICE_REQUEST for NAME
     service-bytes:HEX         SERVICE_REQUEST for the name in HEX
     info-response             USERAUTH_INFO_RESPONSE with no answers
+    bare:NUMBER               a message with nothing but its NUMBER
     ext-info-in-auth          the client's EXT_INFO, naming
                               ext-info-in-auth@openssh.com version 0
     none:USER                 USERAUTH_REQUEST, method "none"
     password:USER:PASSWORD    USERAUTH_REQUEST, method "password"
     publickey:USER:KEYFILE    USERAUTH_REQUEST, method "publickey", signed
                               with the Ed25519 key in KEYFILE
+    prove:REPLY:KEYS          GLOBAL_REQUEST hostkeys-prove-00@openssh.com,
+                              wanting a reply if REPLY is 1, for KEYS of
+                              those the server announced: "all", "none",
+                              "rsa" (its RSA key), "padded" (the RSA key
+                              with a byte after it in its string),
+                              "trailing" (the Ed25519 key, then a byte
+                              that is no string) or "broken" (two bytes
+                              that are no string)
 
 Prints one line for what came after the key exchange and one for each
 step: the message numbers the server sent, with SERVICE_ACCEPT's service
-name, DISCONNECT's reason and text (bytes that are not UTF-8 escaped),
-and a GLOBAL_REQUEST's name, whether it wants a reply, and the type of
-each host key a hostkeys-00@openssh.com request carries. Then whether
-the server closed the connection. A step is answered once the server has been quiet for a
+name, DISCONNECT's reason and text (bytes that are not UTF-8 escaped), a
+GLOBAL_REQUEST's name, whether it wants a reply, and the type of each host
+key a hostkeys-00@openssh.com request carries, and for a REQUEST_SUCCESS
+to a proof, the algorithm of each signature, whether it proves its key,
+and how many bytes are left after them. Then whether the server closed
+the connection. A step is answered once the server has been quiet for a
 second.
 """
 
@@ -31,6 +43,9 @@ import threading
 import time
 
 import paramiko
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import padding
 from paramiko.common import cMSG_USERAUTH_REQUEST
 from paramiko.message import Message
 
@@ -45,6 +60,10 @@ class Recorder:
         self.lock = threading.Condition()
         self.replies = []
         self.last = time.monotonic()
+        # The host key blobs the server announced, in its order.
+        self.announced = []
+        # The host key blobs the last proof was asked for.
+        self.proving = []
 
     def add(self, reply):
         with self.lock:
@@ -72,29 +91,72 @@ def text(m):
     return m.get_string().decode("utf-8", "backslashreplace")
 
 
-def global_request(m):
+def global_request(m, recorder):
     name = text(m)
     reply = m.get_boolean()
     keys = []
     if name == "hostkeys-00@openssh.com":
         while m.get_remainder():
-            keys.append(text(Message(m.get_binary())))
+            blob = m.get_binary()
+            recorder.announced.append(blob)
+            keys.append(text(Message(blob)))
     return [80, name, reply, keys]
 
 
-def connect(address, recorder, version):
+KEYS = {
+    "ssh-rsa": paramiko.RSAKey,
+    "ecdsa-sha2-nistp256": paramiko.ECDSAKey,
+    "ssh-ed25519": paramiko.Ed25519Key,
+}
+
+
+def proves(blob, signature, signed):
+    """Whether `signature` is `blob`'s key's over `signed`. paramiko no
+    longer checks SHA-1 RSA signatures, so those are checked here."""
+    key = KEYS[text(Message(blob))](data=blob)
+    m = Message(signature)
+    if m.get_text() != "ssh-rsa":
+        return key.verify_ssh_sig(signed, Message(signature))
+    try:
+        key.key.verify(m.get_binary(), signed, padding.PKCS1v15(), hashes.SHA1())
+        return True
+    except InvalidSignature:
+        return False
+
+
+def request_success(m, transport, recorder):
+    """The algorithm of each signature, and whether it proves the host
+    key asked for in its place."""
+    signatures = []
+    for blob in recorder.proving:
+        if not m.get_remainder():
+            break
+        signature = m.get_binary()
+        signed = string_message(
+            "hostkeys-prove-00@openssh.com", transport.session_id, blob
+        ).asbytes()
+        proved = proves(blob, signature, signed)
+        signatures.append([text(Message(signature)), proved])
+    return [81, signatures, len(m.get_remainder())]
+
+
+def connect(address, recorder, version, host_keys):
     host, port = address.rsplit(":", 1)
     sock = socket.create_connection((host, int(port)), timeout=60)
     transport = paramiko.Transport(sock)
     if version is not None:
         transport.local_version = version
+    if host_keys is not None:
+        transport.get_security_options().key_types = tuple(host_keys.split(","))
 
     def record(number):
         def handler(m):
             if number == 6:
                 recorder.add([number, text(m)])
             elif number == 80:
-                recorder.add(global_request(m))
+                recorder.add(global_request(m, recorder))
+            elif number == 81:
+                recorder.add(request_success(m, transport, recorder))
             else:
                 recorder.add([number])
 
@@ -124,7 +186,35 @@ def string_message(*parts):
     return m
 
 
-def message(transport, step):
+def announced(recorder, kind):
+    """The announced host key blob of type `kind`."""
+    return next(b for b in recorder.announced if text(Message(b)) == kind)
+
+
+def prove(recorder, reply, keys):
+    m = string_message(80, "hostkeys-prove-00@openssh.com", reply == "1")
+    if keys == "all":
+        recorder.proving = list(recorder.announced)
+    elif keys == "rsa":
+        recorder.proving = [announced(recorder, "ssh-rsa")]
+    elif keys == "padded":
+        recorder.proving = [announced(recorder, "ssh-rsa") + b"\x00"]
+    elif keys == "trailing":
+        recorder.proving = [announced(recorder, "ssh-ed25519")]
+    elif keys in ("broken", "none"):
+        recorder.proving = []
+    else:
+        raise SystemExit(f"no keys {keys}")
+    for blob in recorder.proving:
+        m.add_string(blob)
+    if keys == "trailing":
+        m.add_bytes(b"\x01")
+    elif keys == "broken":
+        m.add_bytes(b"\x00\x00")
+    return m
+
+
+def message(transport, recorder, step):
     kind, _, rest = step.partition(":")
     if kind == "service":
         return string_message(5, rest)
@@ -135,6 +225,11 @@ def message(transport, step):
         m.add_byte(bytes([61]))
         m.add_int(0)
         return m
+    if kind == "bare":
+        return string_message(int(rest))
+    if kind == "prove":
+        reply, keys = rest.split(":", 1)
+        return prove(recorder, reply, keys)
     if kind == "ext-info-in-auth":
         m = Message()
         m.add_byte(bytes([7]))
@@ -174,15 +269,18 @@ def message(transport, step):
 def main():
     recorder = Recorder()
     steps = sys.argv[2:]
-    version = None
-    if steps and steps[0].startswith("client:"):
-        version = steps.pop(0).split(":", 1)[1]
-    transport = connect(sys.argv[1], recorder, version)
+    options = {}
+    while steps and steps[0].split(":", 1)[0] in ("client", "host-keys"):
+        name, value = steps.pop(0).split(":", 1)
+        options[name] = value
+    transport = connect(
+        sys.argv[1], recorder, options.get("client"), options.get("host-keys")
+    )
     recorder.sent()
     print("kex", recorder.settle())
     for step in steps:
         if transport.is_active():
-            transport._send_user_message(message(transport, step))
+            transport._send_user_message(message(transport, recorder, step))
             recorder.sent()
         print(step.split(":", 1)[0], recorder.settle())
     print("closed", not transport.is_active())

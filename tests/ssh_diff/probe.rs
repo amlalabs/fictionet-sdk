@@ -253,8 +253,35 @@ pub fn probes() -> Vec<Probe> {
             b"SSH-2.0-x\rb".to_vec(),
         ),
         ("a version line with CR", b"SSH-2.0-x\r".to_vec()),
+        (
+            "a version line with two CRs, then a byte",
+            b"SSH-2.0-x\r\rb".to_vec(),
+        ),
+        ("a version line with two CRs", b"SSH-2.0-x\r\r".to_vec()),
+        (
+            "8192 bytes of a version line with CR",
+            [&unended(8192, b"SSH-2.0-")[..], b"\r"].concat(),
+        ),
+        (
+            "a line that is not one with CR, then a byte",
+            b"hello\rx".to_vec(),
+        ),
+        ("a line that is not one with NUL", b"hel\0lo".to_vec()),
     ] {
         probes.push(Probe::new(format!("unended: {name}"), input));
+    }
+    // How a line may end, and what may come before the version line.
+    let crs = [&b"SSH-2.0-x"[..], &[b'\r'; 40_000], b"\n"].concat();
+    for (name, input) in [
+        ("two CRs", b"SSH-2.0-x\r\r\n".to_vec()),
+        ("40000 CRs, more than a packet", crs),
+        ("LF alone", b"SSH-2.0-OpenSSH_9.6\n".to_vec()),
+        ("an empty line first", b"\r\nSSH-2.0-x\r\n".to_vec()),
+        ("two version lines", b"SSH-2.0-a\r\nSSH-2.0-b\r\n".to_vec()),
+        ("SSH- alone", b"SSH-\r\n".to_vec()),
+        ("a tab before the software", b"SSH-2.0-\tx\r\n".to_vec()),
+    ] {
+        probes.push(Probe::new(format!("ending: {name}"), input));
     }
     let after_version = |input: &[u8]| [VERSION, input].concat();
     for (name, input) in [
