@@ -546,8 +546,29 @@ holds is already paid:
 | Replay | What it reaches |
 | --- | --- |
 | `authenticated_handshakes_hold_only_what_they_paid_for` | mutually authenticated TLS 1.2 and TLS 1.3 handshakes, both ends checked: chains, transcripts, encodings, crypto and state |
-| `a_chain_of_empty_entries_reaches_its_keep_room` | the largest TLS 1.2 Certificate message of empty entries: the copy's payment equals the keep room; one byte short, the message waits |
-| `a_compressed_chain_at_its_largest_is_paid_before_decompression` | a CompressedCertificate declaring 64 KiB, decompressed, parsed and kept by a checked client |
+| `a_chain_of_empty_entries_reaches_its_keep_room` | the largest TLS 1.2 Certificate message of empty entries: the copy uses the whole keep room; one byte short, the message waits |
+| `a_compressed_chain_of_empty_entries_reaches_its_keep_room` | a CompressedCertificate declaring the largest TLS 1.3 message of empty entries: the decompressed buffer and the copy use the whole keep room; one byte short, the message waits |
+| `a_compressed_chain_at_its_largest_is_paid_before_decompression` | a real TLS 1.3 handshake whose server chain compresses to a message declaring 64 KiB, decompressed, parsed and kept by a checked client |
+| `a_client_with_a_large_chain_never_fails_its_handshake_for_memory` | a client authenticating with a chain larger than a message's room, its budget grown from nothing and cut back to what it holds after each step: it waits, and never fails |
+
+The authenticated replay gives the client a 20 KB certificate beside the
+test chain, so its flight and its TLS 1.2 transcript outgrow a message's
+own room.
+
+Production mutations, each run alone in a scratch worktree and restored:
+
+| Mutation | Detector |
+| --- | --- |
+| The chain room's descriptor term one byte an entry short | `a_chain_of_empty_entries_reaches_its_keep_room` |
+| The chain copy takes no payment from the keep room | `a_chain_of_empty_entries_reaches_its_keep_room` (the room is left over) |
+| A compressed message's keep room without the decompressed buffer | `a_compressed_chain_of_empty_entries_reaches_its_keep_room` |
+| The server admits no transcript growth | `authenticated_handshakes_hold_only_what_they_paid_for` (TLS 1.2 client authentication fails) |
+| TLS 1.2 client states admit the message but not their output | `authenticated_handshakes_hold_only_what_they_paid_for` |
+| A TLS 1.2 client does not raise its flight room for its chain | `a_client_with_a_large_chain_never_fails_its_handshake_for_memory` |
+| No encoding room charged with the output room | `a_bounded_config_never_fails_its_handshake_for_memory` (an encoding charged late is refused) |
+| The old transcript allocation refunded before it is freed | Kani `transcript_growth_is_admitted_paid_and_refunded_after_free` |
+| Transcript growth pays only the difference | the same harness |
+| A TLS 1.3 client does not raise its flight room for its chain | not detected: its oversized encoding and records are charged late, and in these replays the budget has room left from the step's crypto reservation |
 
 What is still outside: sending a compressed certificate (the config's
 compression cache and its probe encoding), ECH's inner-hello transcript
