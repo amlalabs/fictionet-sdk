@@ -25,7 +25,9 @@
 //! never authenticate. With `SSH_DIFF_NOBLE_KEY` naming a key its `ubuntu`
 //! account takes, messages sent one at a time after the key exchange
 //! (paramiko/script.py) must be answered alike too, before and after
-//! authentication.
+//! authentication. When its `root` account takes the key as well, each
+//! client's shell must show the same bytes from login to the first prompt
+//! (login.rs).
 //!
 //! The server is a host of a world network; a port on 127.0.0.1 carries
 //! each connection to a sandbox's connection to it, so every byte
@@ -47,6 +49,8 @@ use fictionet_extras::ssh::moduli::OpenSshModuli;
 use fictionet_extras::ssh::{HostKeySeeds, Profile};
 use fictionet_test_support::sandbox;
 
+#[path = "ssh_diff/login.rs"]
+mod login;
 #[path = "ssh_diff/probe.rs"]
 mod probe;
 
@@ -85,21 +89,19 @@ impl ssh::Handler for Server {
                     return ssh::AuthDecision::Accept;
                 }
             }
+            // A probe is answered PK_OK; a signature must verify.
             auth::Method::PublicKey {
                 algorithm,
                 signature,
                 ..
-            } => {
-                // A probe is answered PK_OK; a signature must verify.
-                if signature.is_none() || attempt.signature_verified {
-                    if signature.is_some() {
-                        self.signed
-                            .lock()
-                            .unwrap()
-                            .push((attempt.request.method.name().to_owned(), algorithm.clone()));
-                    }
-                    return ssh::AuthDecision::Accept;
+            } if signature.is_none() || attempt.signature_verified => {
+                if signature.is_some() {
+                    self.signed
+                        .lock()
+                        .unwrap()
+                        .push((attempt.request.method.name().to_owned(), algorithm.clone()));
                 }
+                return ssh::AuthDecision::Accept;
             }
             _ => {}
         }
@@ -234,8 +236,8 @@ impl Drop for World {
     }
 }
 
-fn serve(
-    server: ssh::Server<Server>,
+fn serve<H: ssh::Handler>(
+    server: ssh::Server<H>,
     listener: std::net::TcpListener,
     mut stopped: fictionet::End,
 ) -> fictionet::Result {

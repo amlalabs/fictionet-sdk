@@ -210,7 +210,11 @@ MPTCP negotiation. Joined subflows are accepted and logged but do not form a
 complete multipath application data path. Bursts remain configurable heuristics.
 
 SSH implements real encrypted negotiation, authentication, channel requests,
-a simulated prompt and first-command disconnect. The default accepts supplied
+a simulated prompt and first-command disconnect. From login to that prompt
+it sends what the Ubuntu 24.04 cloud image sends, byte for byte
+(`fictionet_extras::ssh::login`): the message of the day with the host's
+figures, `/etc/legal` on an account's first session, the previous terminal
+login after that, and bash's prompt with bracketed paste turned on. The default accepts supplied
 passwords and correctly signed public keys; `none` is refused. `--ssh-auth
 reject` rejects credentials, and `password:VALUE` requires that password or a
 correctly signed public key. An actual authenticated transition is distinct
