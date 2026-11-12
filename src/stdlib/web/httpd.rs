@@ -221,6 +221,7 @@ pub type Http3Listener = fictionet::stdlib::layer::Chain<
     >,
 >;
 
+use fictionet_buf::Audit;
 pub use native::{
     Closing, Done as Http1Done, Http1, Next, Report as Http1Report, Timer as Http1Timer, Upgraded,
     Work as Http1Work,
@@ -539,12 +540,18 @@ pub struct HttpOptions {
 /// version TLS negotiated at once; without TLS, [`Detect`] keeps this until
 /// the client's first bytes say which version to make. A copy of
 /// `http_for` passes [`Detect::new`] factories of its own instead.
+#[derive(Audit)]
 pub struct Servers {
     scopes: crate::stdlib::layer::ScopeSource,
+    #[audit(skip)]
     handler: Arc<dyn Handler>,
+    #[audit(skip)]
     limits: Limits,
+    #[audit(skip)]
     observe: Option<Observe>,
+    #[audit(skip)]
     date: Option<SystemTime>,
+    #[audit(skip)]
     conn: ConnInfo,
     /// HTTP/1 accepts `Upgrade: h2c`.
     h2c: bool,

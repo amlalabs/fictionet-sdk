@@ -1359,6 +1359,8 @@ fn retained_request_chunks_keep_their_charge_after_the_connection() {
     let held = Arc::new(Mutex::new(None));
     let budget = Budget::new(1 << 20);
     let mut harness = budgeted(Responder::new(Keep(held.clone())), budget.clone());
+    // The handler keeps the request past the call: its holder is audited too.
+    harness.audit_also(held.clone());
     let mut input = preface();
     input.extend(headers(1, "/", false));
     input.extend(data(1, 4, true));

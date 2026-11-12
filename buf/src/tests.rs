@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use crate::{Budget, Chunk, Held, Pool};
+use crate::{Budget, Chunk, Lease, Pool};
 
 /// `bytes` in an allocation of exactly their size that `budget` pays for.
 fn paid(budget: &Budget, bytes: &[u8]) -> Chunk {
@@ -311,31 +311,31 @@ fn moving_into_a_window_keeps_unique_unpooled_bytes_in_place() {
 }
 
 /// A value that counts how many of its kind are alive.
-struct Lease(Arc<AtomicUsize>);
+struct Alive(Arc<AtomicUsize>);
 
-impl Lease {
-    fn new(alive: &Arc<AtomicUsize>) -> Lease {
+impl Alive {
+    fn new(alive: &Arc<AtomicUsize>) -> Alive {
         alive.fetch_add(1, Ordering::SeqCst);
-        Lease(alive.clone())
+        Alive(alive.clone())
     }
 }
 
-impl Drop for Lease {
+impl Drop for Alive {
     fn drop(&mut self) {
         self.0.fetch_sub(1, Ordering::SeqCst);
     }
 }
 
-impl Held for Lease {}
+impl Lease for Alive {}
 
 #[test]
 fn held_values_stay_until_the_last_piece_and_through_copies() {
     let alive = Arc::new(AtomicUsize::new(0));
     let mut chunk = Chunk::unpaid(vec![1, 2, 3, 4]);
-    assert!(chunk.hold(Lease::new(&alive)).is_ok());
+    assert!(chunk.hold(Alive::new(&alive)).is_ok());
     let mut head = chunk.split_to(2);
     assert!(
-        head.hold(Lease::new(&alive)).is_err(),
+        head.hold(Alive::new(&alive)).is_err(),
         "a shared backing takes nothing more"
     );
     assert_eq!(alive.load(Ordering::SeqCst), 1);
@@ -533,7 +533,7 @@ fn what_a_pooled_backing_held_goes_when_it_comes_back() {
     let budget = Budget::new(1024);
     let pool = Pool::new(&budget, 64, 2);
     let mut chunk = pool.take(&budget, 0).unwrap();
-    assert!(chunk.hold(Lease::new(&alive)).is_ok());
+    assert!(chunk.hold(Alive::new(&alive)).is_ok());
     drop(chunk);
     assert_eq!((alive.load(Ordering::SeqCst), pool.free()), (0, 1));
 }

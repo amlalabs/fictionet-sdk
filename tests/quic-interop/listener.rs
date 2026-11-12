@@ -495,6 +495,7 @@ fn refused_listener_admission_allocates_nothing() {
     .unwrap();
 }
 
+#[derive(fictionet_buf::Audit)]
 struct Unread;
 impl Layer for Unread {
     type Lower = Quic;

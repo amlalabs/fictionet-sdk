@@ -120,6 +120,11 @@ where
 /// deadline ends with an error that says so; a wait with no deadline at all
 /// never moves the clock. Host I/O, including [`listen`](crate::listen) and
 /// web upstreams, is allowed. Its timing and inputs are up to the world author.
+///
+/// When every task has ended, a lab checks that every budget its world made
+/// with [`Cx::budget`] counts nothing, and panics naming where each one
+/// that still counts bytes was made. Bytes charged when nothing in the
+/// world is left to hold them were lost.
 pub async fn lab<F, Fut>(seed: Seed, world: F) -> Result
 where
     F: FnOnce(Cx) -> Fut + Send,
@@ -598,6 +603,9 @@ impl RunState {
         q.polling = false;
         if self.tasks.is_empty() && q.incoming.is_empty() {
             drop(q);
+            if self.shared.environment.clock.mode() == crate::RunMode::Lab {
+                self.shared.environment.check_budgets_at_zero();
+            }
             return Poll::Ready(match self.root.take_error() {
                 Some(e) => Err(e),
                 None => Ok(()),
@@ -749,6 +757,50 @@ mod tests {
             }
             assert!(dropped.load(Ordering::SeqCst));
         }
+    }
+
+    /// The message of the panic `call` makes, if it makes one.
+    fn panic_of(call: impl FnOnce()) -> Option<String> {
+        let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(call)).err()?;
+        panic
+            .downcast_ref::<String>()
+            .cloned()
+            .or_else(|| panic.downcast_ref::<&str>().map(|s| s.to_string()))
+    }
+
+    /// A lab whose world gives back every byte its budgets counted ends as
+    /// usual, whatever its tasks charged on the way.
+    #[test]
+    fn a_lab_whose_budgets_end_at_zero_ends_as_usual() {
+        let out = block_on(lab(Seed::from_u64(0), |fcx| async move {
+            let budget = fcx.budget(1024);
+            let held = budget.charge(100).unwrap();
+            let task = fcx.spawn(move |fcx| async move {
+                fcx.sleep(ms(5)).await?;
+                drop(held);
+                Ok(())
+            });
+            task.join(&fcx).await?;
+            Ok(())
+        }));
+        assert!(out.is_ok(), "{out:?}");
+    }
+
+    /// A charge lost in a lab's world, here forgotten by a task, is still
+    /// counted when the lab ends with nothing left to hold it: the lab
+    /// panics and names where the budget was made and what it counts.
+    #[test]
+    fn a_lab_that_ends_with_bytes_still_charged_names_the_budget() {
+        let message = panic_of(|| {
+            let _ = block_on(lab(Seed::from_u64(0), |fcx| async move {
+                let budget = fcx.budget(1024);
+                std::mem::forget(budget.charge(100).unwrap());
+                Ok(())
+            }));
+        })
+        .expect("the lost bytes fail the lab");
+        assert!(message.contains(file!()), "{message}");
+        assert!(message.contains("still counts 100 bytes"), "{message}");
     }
 
     /// A `Cx::idle` polled outside the run, as by a harness that keeps a

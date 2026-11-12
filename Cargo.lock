@@ -1571,6 +1571,9 @@ dependencies = [
 [[package]]
 name = "fictionet-buf"
 version = "0.1.0"
+dependencies = [
+ "fictionet-derive",
+]
 
 [[package]]
 name = "fictionet-cli"
@@ -1623,6 +1626,7 @@ version = "0.0.0"
 dependencies = [
  "bytes",
  "fictionet",
+ "fictionet-buf",
  "fictionet-extras",
  "fictionet-rustls",
  "fictionet-test-support",
@@ -1637,6 +1641,7 @@ version = "0.0.0"
 dependencies = [
  "bytes",
  "fictionet",
+ "fictionet-buf",
  "fictionet-extras",
  "fictionet-test-support",
  "http",
@@ -1680,6 +1685,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "fictionet-derive"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "fictionet-extras"
 version = "0.1.0"
 dependencies = [
@@ -1688,6 +1702,7 @@ dependencies = [
  "bytes",
  "cssparser 0.38.0",
  "fictionet",
+ "fictionet-buf",
  "fictionet-host",
  "fictionet-test-support",
  "flate2",
@@ -1750,6 +1765,7 @@ name = "fictionet-quic-interop"
 version = "0.0.0"
 dependencies = [
  "fictionet",
+ "fictionet-buf",
  "fictionet-extras",
  "fictionet-quinn-proto",
  "fictionet-rustls",
@@ -3291,6 +3307,7 @@ dependencies = [
  "axum",
  "bytes",
  "fictionet",
+ "fictionet-buf",
  "fictionet-test-support",
  "http",
  "http-body-util",
@@ -6417,6 +6434,7 @@ version = "0.0.0"
 dependencies = [
  "bytes",
  "fictionet",
+ "fictionet-buf",
  "fictionet-extras",
  "fictionet-host",
  "fictionet-test-support",

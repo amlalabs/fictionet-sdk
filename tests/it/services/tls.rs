@@ -79,6 +79,7 @@ fn a_cancel_during_the_tls_handshake_is_a_cancel() {
 #[test]
 fn net_routes_tls_by_name_to_each_service() {
     /// Answers each line in upper case.
+    #[derive(fictionet_buf::Audit)]
     struct Upper;
     impl LineApp for Upper {
         type Timer = ();
@@ -170,12 +171,14 @@ type Starttls = Switch<Mail, Secured>;
 /// is written, so no completion of a plaintext write reaches it. `SUB`
 /// subscribes the session to fills, which its work waits for, on either
 /// side of STARTTLS.
+#[derive(fictionet_buf::Audit)]
 struct Mail {
     /// Who the session is with, and over TLS the name the client asked
     /// for.
     conn: ConnInfo,
     /// The config STARTTLS shakes hands with, and how long the client has
     /// to; `None` over TLS, where STARTTLS is refused.
+    #[audit(skip)]
     starttls: Option<(Arc<rustls::ServerConfig>, Duration)>,
     input: Vec<u8>,
     out: VecDeque<Vec<u8>>,
@@ -201,7 +204,7 @@ struct Mail {
 
 /// How a careless STARTTLS session leaves what the client pipelined after
 /// STARTTLS to the switch.
-#[derive(Clone, Copy)]
+#[derive(fictionet_buf::Audit, Clone, Copy)]
 enum Careless {
     /// It hands it over, as a protocol does whose successor is a tunnel.
     HandsOver,
@@ -211,7 +214,7 @@ enum Careless {
 
 /// Fills waiting for one subscribed session, and the waker of the work
 /// that waits for them.
-#[derive(Default)]
+#[derive(fictionet_buf::Audit, Default)]
 struct Fills {
     queue: VecDeque<String>,
     waker: Option<Waker>,
@@ -234,6 +237,7 @@ fn fill(book: &Book, fill: &str) {
 }
 
 /// Waits for the next fill in one inbox.
+#[derive(fictionet_buf::Audit)]
 struct NextFill(Inbox);
 
 impl Job for NextFill {

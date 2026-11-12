@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::task::Waker;
 
+use crate::audit::{Audit, Held};
 use crate::budget::{Budget, Charge};
 use crate::chunk::{Backing, Chunk, Reservation};
 use crate::sync::Mutex;
@@ -309,7 +310,7 @@ impl PoolShared {
     pub(crate) fn recycle(&self, mut backing: Arc<Backing>) {
         let inner = Arc::get_mut(&mut backing).expect("only the last piece recycles");
         // Dropped once the lock is let go, as is every charge given back.
-        let _held = inner.held.take();
+        let _lease = inner.lease.take();
         let reservation = inner.reservation.take();
         let Some(mut state) = self.state.try_lock() else {
             return;
@@ -345,6 +346,19 @@ impl PoolShared {
         drop((stale, surplus));
         if let Some(task) = task {
             task.wake();
+        }
+    }
+}
+
+/// A pool holds what pays for its free backings, its control reserve and
+/// its free list's places, which its clones share: a visit counts them at
+/// the first clone it reaches. A taken backing is held by its chunks.
+impl Audit for Pool {
+    fn audit(&self, held: &mut Held) {
+        if held.first(Arc::as_ptr(&self.shared)) {
+            let state = self.shared.state.lock();
+            state.paid.audit(held);
+            state.places.audit(held);
         }
     }
 }

@@ -1,6 +1,7 @@
 use super::*;
 use crate::stdlib::layer::{Charge, ChargedVec, Child, CommandOf, Credited, EventOf, Top};
 use crate::stdlib::network::{ConnInfo, Transport};
+use fictionet_buf::Audit;
 
 /// Connections accepted on one datagram carrier. Each child is a complete
 /// QUIC mux, opened with its [`Accepted`] connection, suitable for
@@ -10,9 +11,10 @@ type ListenerEvent = EventOf<Connections>;
 type ListenerCommand = CommandOf<Connections>;
 
 /// One connection a [`Listener`] accepted, as its child opens.
-#[derive(Clone, Debug)]
+#[derive(Audit, Clone, Debug)]
 pub struct Accepted {
     /// Its addresses, and the name and protocol TLS settled.
+    #[audit(skip)]
     pub info: ConnInfo,
     /// What the connection holds is charged to: its stream slots, the
     /// datagrams routed to it after the first, reassembly, sends, and the
@@ -43,6 +45,7 @@ pub struct ListenerConfig {
     pub cancel: fn(Closing) -> VarInt,
 }
 
+#[derive(Audit)]
 struct Session {
     layer: QuicLayer,
     share: Share,
@@ -67,6 +70,7 @@ impl Session {
 /// One connection's share of the listener's budget: the budget everything
 /// the connection holds is charged to, and the listener's charge that
 /// pays for it.
+#[derive(Audit)]
 struct Share {
     budget: Budget,
     _paid: Charge,
@@ -81,7 +85,7 @@ impl Share {
 
 /// One tracked UDP send, either from the endpoint or from a connection.
 /// Keeping the owner until completion also prevents recycling its slot early.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq)]
 enum Transmission<T> {
     Idle,
     Endpoint,
@@ -176,6 +180,22 @@ pub struct Listener {
     send_cursor: Option<ChildId>,
     event_cursor: Option<ChildId>,
     ended: bool,
+}
+
+/// The listener's own queues and sessions are visited. quinn-proto keeps
+/// the endpoint's charges in state of its own, which the audit cannot
+/// visit yet: it names it instead.
+impl Audit for Listener {
+    fn audit(&self, held: &mut fictionet_buf::Held) {
+        if self.endpoint.is_some() {
+            held.unseen::<Endpoint>();
+        }
+        self.sessions.audit(held);
+        self.released.audit(held);
+        self.up.audit(held);
+        self.down.audit(held);
+        self.wire.audit(held);
+    }
 }
 
 impl Listener {

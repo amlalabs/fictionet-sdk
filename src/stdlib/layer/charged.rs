@@ -16,13 +16,14 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::ops::{Deref, DerefMut, RangeBounds, RangeInclusive};
 
-use super::{Budget, Charge, Chunk, WriteFailure};
+use super::{Audit, Budget, Charge, Chunk, WriteFailure};
 use fictionet::stdlib::codec::{Assembly, Pieces};
 
 /// Bytes whose allocation is paid for: its capacity is its charge.
 ///
 /// They are made from a charge, never paired with one afterwards: no
 /// constructor takes a vector someone else allocated.
+#[derive(Audit)]
 pub struct ChargedBytes {
     bytes: Vec<u8>,
     charge: Charge,
@@ -369,6 +370,7 @@ fn moving_out(charge: &Charge, keep: usize) -> Option<Charge> {
 /// A full queue grows to twice its places, at least four, when the budget
 /// has room for that, and by as many places as there is room for when it
 /// has not; only when not one more place fits does a push refuse.
+#[derive(Audit)]
 pub struct ChargedDeque<T> {
     items: VecDeque<T>,
     charge: Charge,
@@ -615,6 +617,7 @@ impl<T> std::fmt::Debug for ChargedDeque<T> {
 }
 
 /// A vector whose places are paid for, as [`ChargedDeque`] is a queue.
+#[derive(Audit)]
 pub struct ChargedVec<T> {
     items: Vec<T>,
     charge: Charge,
@@ -787,6 +790,7 @@ impl<T> std::fmt::Debug for ChargedVec<T> {
 /// are read where they lie ([`pieces`](Self::pieces)), and become chunks,
 /// each segment with its share of the charge, when they are handed on
 /// ([`into_chunks`](Self::into_chunks)).
+#[derive(Audit)]
 pub struct ChargedSegments {
     segments: ChargedVec<Vec<u8>>,
     /// Pays for every segment's capacity.
@@ -1041,6 +1045,7 @@ impl Assembly for ChargedSegments {
 }
 /// The segments of a [`ChargedSegments`], as chunks, in order. Empty
 /// segments are left out.
+#[derive(Audit)]
 pub struct IntoChunks {
     segments: ChargedVec<Vec<u8>>,
     charge: Charge,
@@ -1091,6 +1096,7 @@ impl std::fmt::Debug for ChargedSegments {
 /// charge is what `limit` entries may take at most
 /// ([`BoundedMap::storage`]). Ordered, so iteration is the same in every
 /// run.
+#[derive(Audit)]
 pub struct BoundedMap<K, V> {
     map: BTreeMap<K, V>,
     limit: usize,
@@ -1237,6 +1243,13 @@ impl<K, V> std::fmt::Debug for BoundedMap<K, V> {
 pub struct Owned<T> {
     value: T,
     charge: Charge,
+}
+
+/// What an owned value holds is what its charge pays for.
+impl<T> Audit for Owned<T> {
+    fn audit(&self, held: &mut super::Held) {
+        self.charge.audit(held);
+    }
 }
 
 impl<T> Owned<T> {

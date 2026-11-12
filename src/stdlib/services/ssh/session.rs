@@ -9,10 +9,11 @@ use crate::stdlib::layer::{
     Admit, Budget, Charge, Env, Layer, Owned, StreamCommand, StreamEvent, Top,
 };
 use core::convert::Infallible;
+use fictionet_buf::Audit;
 use std::sync::Arc;
 
 /// The next message in an application's exit sequence.
-#[derive(Clone, Copy)]
+#[derive(Audit, Clone, Copy)]
 enum Exit {
     Status(u32),
     Eof,
@@ -24,11 +25,15 @@ enum Exit {
 /// reported by `Session::held` are charged after each callback. Draining and
 /// disconnection the session asks for go to the connection's control, so they
 /// never wait behind this channel's output.
+#[derive(Audit)]
 pub struct SessionLayer<H: Handler> {
+    #[audit(skip)]
     handler: Arc<H>,
     control: ConnectionControl,
+    #[audit(skip)]
     connection: Arc<ConnInfo>,
     opening: Owned<Opening>,
+    #[audit(skip)]
     session: Option<H::Session>,
     pty: Option<Pty>,
     environment: Vec<(Vec<u8>, Vec<u8>)>,

@@ -3,7 +3,7 @@ use core::marker::PhantomData;
 
 use fictionet::stdlib::codec::{Decode, Fail, Stream, Wire};
 use fictionet::stdlib::layer::{
-    Admit, Budget, ByteStream, Charge, ChargedBytes, Chunk, Env, Layer, MessageCommand,
+    Admit, Audit, Budget, ByteStream, Charge, ChargedBytes, Chunk, Env, Layer, MessageCommand,
     MessageEvent, Messages, Owned, StreamCommand, StreamEvent,
 };
 
@@ -135,6 +135,7 @@ pub type Framing<D, O> = Messages<Decoded<D>, Owned<O>>;
 /// once memory frees. The decoder's state is charged when the first call
 /// names the budget, and each written value carries its own charge until
 /// the transport takes it.
+#[derive(Audit)]
 pub struct Framed<D: Decode, O> {
     stream: Stream<D, ChargedBytes>,
     /// What the decoder holds besides its input, charged to the
@@ -393,7 +394,7 @@ pub(crate) mod tests {
 
     /// Answers every frame with itself, one at a time, and ends its
     /// direction once its input is over.
-    #[derive(Default)]
+    #[derive(fictionet_buf::Audit, Default)]
     pub(crate) struct Echo {
         reply: Option<Owned<Frame>>,
         over: bool,

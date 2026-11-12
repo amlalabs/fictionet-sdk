@@ -664,6 +664,16 @@ pub struct Reassembly {
     limit: usize,
 }
 
+/// Waiting fragments are held to the engine's own limit and not visited by
+/// the audit yet: it names them instead.
+impl fictionet_buf::Audit for Reassembly {
+    fn audit(&self, held: &mut fictionet_buf::Held) {
+        if !self.partial.is_empty() || !self.expired.is_empty() {
+            held.unseen::<Self>();
+        }
+    }
+}
+
 impl Default for Reassembly {
     fn default() -> Reassembly {
         Reassembly {

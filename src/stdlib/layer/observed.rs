@@ -2,7 +2,7 @@
 
 use core::convert::Infallible;
 
-use fictionet::stdlib::layer::{Budget, Chunk, Credited, Port};
+use fictionet::stdlib::layer::{Audit, Budget, Chunk, Credited, Port};
 
 /// One connection as a passive observer put it back together from a
 /// capture: each direction's bytes in order, with explicit gaps and a typed
@@ -49,7 +49,7 @@ impl Port for ObservedStream {
 /// context names its two endpoints: forward from the first to the second.
 /// The order alone says nothing about which side is client or server; the
 /// opening context says which side opened, when the observer saw it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Direction {
     /// From the first endpoint to the second.
     Forward,
@@ -71,7 +71,7 @@ impl Direction {
 /// capture gave it, and where in that packet's captured bytes the first of
 /// them sits. Bytes put together from several packets come as several
 /// events, each with its own source.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Source {
     /// The capture's number for the packet.
     pub packet: u64,
@@ -80,7 +80,7 @@ pub struct Source {
 }
 
 /// How one direction of an observed connection ended.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Termination {
     /// The sender's FIN, reached after every byte before it was delivered:
     /// a clean end of this direction. A FIN seen before the bytes it
@@ -112,7 +112,7 @@ impl Termination {
 }
 
 /// What comes up an observed stream. See [`ObservedStream`] for the rules.
-#[derive(Debug)]
+#[derive(Audit, Debug)]
 pub enum ObservedEvent {
     /// The next bytes in `direction`, never empty.
     Data {

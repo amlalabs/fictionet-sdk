@@ -1477,9 +1477,11 @@ fn an_async_http_child_runs_over_the_live_stream_with_a_small_window() {
 type FrameWait = std::pin::Pin<Box<dyn Future<Output = Result<(), Cancelled>> + Send>>;
 
 /// The handler returns before this body first uses its context.
+#[derive(fictionet_buf::Audit)]
 struct LazyFrames {
     context: Cx,
     left: usize,
+    #[audit(skip)]
     waiting: Option<FrameWait>,
 }
 

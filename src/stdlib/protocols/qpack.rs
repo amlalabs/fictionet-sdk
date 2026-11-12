@@ -2126,6 +2126,12 @@ pub struct BlockedSection {
     field_limit: u64,
 }
 
+/// A blocked section holds bytes its holder pays for with a charge kept
+/// beside it.
+impl fictionet_buf::Audit for BlockedSection {
+    fn audit(&self, _: &mut fictionet_buf::Held) {}
+}
+
 impl BlockedSection {
     /// The stream whose section is waiting.
     pub fn stream_id(&self) -> u64 {

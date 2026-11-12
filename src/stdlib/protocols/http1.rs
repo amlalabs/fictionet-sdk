@@ -23,6 +23,7 @@ use fictionet::stdlib::codec::{
 };
 use fictionet::stdlib::protocols::json;
 use fictionet::stdlib::web::Head;
+use fictionet_buf::Audit;
 use std::collections::VecDeque;
 use std::fmt;
 
@@ -403,24 +404,26 @@ pub enum Event<H, B = Vec<u8>> {
 /// A streaming request failure. Syntax and body failures carry their reason;
 /// a rejected, syntactically complete head also preserves its framing evidence.
 /// Every failure is terminal: callers must close or discard the stream.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Audit, Clone, Debug, PartialEq, Eq)]
 pub enum RequestError {
     /// Parsing could not produce a complete request head, or its body failed.
-    Parse(Error),
+    Parse(#[audit(skip)] Error),
     /// A complete request head failed endpoint validation.
     Rejected(Box<RejectedRequest>),
 }
 
 /// A request head rejected by endpoint validation. It is never a Head event.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Audit, Clone, Debug, PartialEq, Eq)]
 pub struct RejectedRequest {
     /// The validation failure.
+    #[audit(skip)]
     pub error: Error,
     /// The original parsed head, without repaired or invented fields.
     pub head: Head,
     /// Bytes occupied by this head in the decoder's current input.
     pub head_bytes: usize,
     /// Body framing, or the reason its boundary cannot be trusted.
+    #[audit(skip)]
     pub framing: Result<Framing, Error>,
     /// Payload bytes buffered when the head was rejected, including a partial
     /// body block. Counting stops at the message boundary or malformed framing;
@@ -485,7 +488,9 @@ impl From<RequestError> for Error {
 /// assert!(matches!(stream.next(), Some(Ok(Event::Head(_)))));
 /// assert_eq!(stream.next(), Some(Ok(Event::Done)));
 /// ```
+#[derive(Audit)]
 pub struct RequestEvents {
+    #[audit(skip)]
     core: Reader,
     empty_lines: usize,
     storage: Option<(fictionet::Budget, fictionet::Pool, fictionet::Pool)>,
@@ -535,6 +540,7 @@ impl RequestEvents {
 
 /// HTTP request input retained as contiguous chunks. Only an incomplete
 /// protocol unit crossing deliveries is copied into charged storage.
+#[derive(Audit)]
 pub(crate) struct RequestStream {
     dec: RequestEvents,
     input: fictionet::Chunk,

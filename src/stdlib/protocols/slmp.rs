@@ -29,6 +29,7 @@
 //! at hand, so the end codes are those the notes confirm.
 
 use fictionet::stdlib::codec::{Wire, le16};
+use fictionet_buf::Audit;
 
 /// The engineering port of Q and iQ-R CPUs, which MC protocol tools reach.
 pub const PORT: u16 = 5007;
@@ -87,7 +88,7 @@ impl Route {
 }
 
 /// Why bytes are not a 3E frame, or why a writer refused one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
     /// The subheader is not the one expected.
     Subheader([u8; 2]),
@@ -138,12 +139,12 @@ pub struct Response {
 }
 
 /// One frame of either kind, as a stream reads it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Audit, Clone, Debug, PartialEq, Eq)]
 pub enum Frame {
     /// A request, subheader `50 00`.
-    Request(Request),
+    Request(#[audit(skip)] Request),
     /// A response, subheader `D0 00`.
-    Response(Response),
+    Response(#[audit(skip)] Response),
 }
 
 impl Frame {

@@ -7,6 +7,7 @@ publish = false
 
 [dependencies]
 fictionet = { path = "../.." }
+fictionet-buf = { path = "../../buf" }
 rustls = { package = "fictionet-rustls", path = "../../rustls", default-features = false, features = ["std", "ring", "tls12"] }
 
 [dev-dependencies]

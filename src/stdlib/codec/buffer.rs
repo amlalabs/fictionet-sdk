@@ -76,7 +76,7 @@ impl Storage for Vec<u8> {
 /// This makes compaction amortized linear even when a full buffer is
 /// consumed and refilled one byte at a time. Allocation grows on demand,
 /// and only as far as the storage allows.
-#[derive(Clone, Debug)]
+#[derive(fictionet_buf::Audit, Clone, Debug)]
 pub struct Buffer<S = Vec<u8>> {
     buf: S,
     start: usize,

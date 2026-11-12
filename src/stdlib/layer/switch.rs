@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 
 use fictionet::stdlib::layer::{
-    Admit, CommandOf, Env, EventOf, Layer, OwnedWork, Port, Side, WorkOwner,
+    Admit, Audit, CommandOf, Env, EventOf, Layer, OwnedWork, Port, Side, WorkOwner,
 };
 use fictionet::time::Instant;
 
@@ -56,6 +56,7 @@ pub trait Successor<N>: Layer + Sized {
 }
 
 /// What a finished layer hands its successor.
+#[derive(Audit)]
 pub struct Handover<N, L: Port, U: Port> {
     /// What comes next, as the old protocol negotiated it.
     pub next: N,
@@ -67,6 +68,7 @@ pub struct Handover<N, L: Port, U: Port> {
     pub above: Vec<CommandOf<U>>,
 }
 
+#[derive(Audit)]
 enum Phase<A, B> {
     First(A),
     Then(B),
@@ -88,6 +90,7 @@ enum Phase<A, B> {
 /// is ignored. Events from below that came before the switch and that `B`
 /// does not [inherit](Successor::inherits) never reach it, whether `A`
 /// handed them over or refused them.
+#[derive(Audit)]
 pub struct Switch<A, B>
 where
     A: Handoff,

@@ -3,7 +3,7 @@ use std::net::IpAddr;
 use std::sync::Arc;
 
 use fictionet::Cx;
-use fictionet::stdlib::layer::{Budget, Layer, Packets};
+use fictionet::stdlib::layer::{Audit, Budget, Layer, Packets};
 use fictionet::stdlib::services::stack::{BoxError, Boxed, Job};
 
 use super::{CheckedIpPacket, IpLayer};
@@ -35,10 +35,11 @@ impl Factory {
     pub fn new<L>(make: impl Fn(Opening) -> L + Send + Sync + 'static) -> Self
     where
         L: Layer<Lower = Packets<Packet, Packet>, Upper = Packets<CheckedIpPacket, Packet>>
+            + Audit
             + Send
             + 'static,
         L::Report: core::fmt::Debug + Send + 'static,
-        L::Work: Job<Done = L::Done>,
+        L::Work: Job<Done = L::Done> + Audit,
         L::Done: Send + 'static,
         L::Error: Into<BoxError> + Send + Sync + 'static,
     {

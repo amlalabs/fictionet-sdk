@@ -9,9 +9,10 @@ use std::task::{Wake, Waker};
 
 use fictionet::stdlib::layer::{Admit, CommandOf, Env, EventOf, Layer, MAX_DEPTH, Port};
 use fictionet::time::Instant;
+use fictionet_buf::Audit;
 
 /// Which call a [`Probe`] got.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Call {
     Event,
     Command,
@@ -23,6 +24,7 @@ pub(crate) enum Call {
 
 /// What a [`Probe`] saw of one call: the depth left where it sits, and the
 /// waker its environment gives.
+#[derive(Audit)]
 struct Seen {
     call: Call,
     room: usize,
@@ -30,12 +32,13 @@ struct Seen {
 }
 
 /// What a [`Probe`] saw, shared with the test that placed it.
-#[derive(Clone, Default)]
+#[derive(Audit, Clone, Default)]
 pub(crate) struct Notes(Arc<Mutex<Vec<Seen>>>);
 
 /// A layer over `Lo` offering `Up` that takes every event and command,
 /// declines its timer, which is always due, gives no events or commands,
 /// and asks for one piece of work, noting the environment of each call.
+#[derive(Audit)]
 pub(crate) struct Probe<Lo, Up> {
     depth: usize,
     notes: Notes,

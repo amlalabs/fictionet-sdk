@@ -79,6 +79,11 @@ const GEX_INIT: u8 = 32;
 const GEX_REPLY: u8 = 33;
 const GEX_REQUEST: u8 = 34;
 
+/// A failure is a cause, never bytes of a budget.
+impl fictionet_buf::Audit for TransportError {
+    fn audit(&self, _: &mut fictionet_buf::Held) {}
+}
+
 /// A fatal framing, cryptographic, negotiation or state failure.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TransportError {

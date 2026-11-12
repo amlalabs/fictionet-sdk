@@ -25,7 +25,7 @@ use std::collections::{BTreeMap, HashMap, HashSet, hash_map::Entry};
 use std::future::Future;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::pin::Pin;
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, RwLock, Weak};
 use std::time::Duration;
 
 #[cfg(doc)]
@@ -33,6 +33,7 @@ use super::{Net, NetHandle};
 
 #[cfg(doc)]
 use fictionet::stdlib::web::httpd;
+use fictionet_buf::Audit;
 
 // ---------------------------------------------------------------------------
 // Hosts
@@ -234,7 +235,7 @@ impl Port {
                     idle: None,
                     write_timeout: Some(arrival.limits.write_timeout),
                 };
-                let budget = arrival.budget.unwrap_or_else(Budget::unlimited);
+                let budget = arrival.budget.unwrap_or_else(|| fcx.unlimited_budget());
                 if let Ok(StreamEnd::Reset) = stack::stream(
                     &fcx,
                     arrival.conn,
@@ -301,8 +302,10 @@ impl PreparedShare {
 pub const DEFAULT_MAX_CONNS: usize = 64;
 
 /// Sends typed application reports to their sink before transport erasure.
+#[derive(Audit)]
 struct Observing<L, O> {
     layer: L,
+    #[audit(skip)]
     observer: Arc<Mutex<O>>,
 }
 
@@ -438,7 +441,8 @@ impl Drop for Share {
 impl<L, M, O> Application for StackAccept<M, O>
 where
     L: Layer<Lower = ByteStream, Upper = Top> + Send + 'static,
-    L::Work: Job<Done = L::Done>,
+    L: Audit,
+    L::Work: Job<Done = L::Done> + Audit,
     L::Done: Send,
     L::Error: Into<stack::BoxError> + Send + Sync,
     M: Fn(&ConnInfo) -> L + Send + Sync + 'static,
@@ -473,7 +477,7 @@ where
             layer: (self.make)(&arrival.info),
             observer: self.observer.clone(),
         };
-        let budget = arrival.budget.unwrap_or_else(Budget::unlimited);
+        let budget = arrival.budget.unwrap_or_else(|| fcx.unlimited_budget());
         let (conn, info, socket, limits) =
             (arrival.conn, arrival.info, arrival.socket, self.limits);
         Box::pin(async move {
@@ -533,7 +537,8 @@ struct StackDatagrams<M, O> {
 impl<L, M, O> DatagramServer for StackDatagrams<M, O>
 where
     L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top> + Send + 'static,
-    L::Work: Job<Done = L::Done>,
+    L: Audit,
+    L::Work: Job<Done = L::Done> + Audit,
     L::Done: Send,
     L::Error: core::error::Error + Send + Sync + 'static,
     M: Fn(&ConnInfo) -> L + Send + Sync + 'static,
@@ -780,7 +785,8 @@ impl Host {
     pub fn tcp_stack<L, M, O>(self, port: u16, observer: O, make: M) -> Host
     where
         L: Layer<Lower = ByteStream, Upper = Top> + Send + 'static,
-        L::Work: Job<Done = L::Done>,
+        L: Audit,
+        L::Work: Job<Done = L::Done> + Audit,
         L::Done: Send,
         L::Error: Into<stack::BoxError> + Send + Sync,
         M: Fn(&ConnInfo) -> L + Send + Sync + 'static,
@@ -808,7 +814,8 @@ impl Host {
     ) -> Host
     where
         L: Layer<Lower = ByteStream, Upper = Top> + Send + 'static,
-        L::Work: Job<Done = L::Done>,
+        L: Audit,
+        L::Work: Job<Done = L::Done> + Audit,
         L::Done: Send,
         L::Error: Into<stack::BoxError> + Send + Sync,
         M: Fn(&ConnInfo) -> L + Send + Sync + 'static,
@@ -843,7 +850,8 @@ impl Host {
     ) -> Host
     where
         L: Layer<Lower = ByteStream, Upper = Top> + Send + 'static,
-        L::Work: Job<Done = L::Done>,
+        L: Audit,
+        L::Work: Job<Done = L::Done> + Audit,
         L::Done: Send,
         L::Error: Into<stack::BoxError> + Send + Sync,
         M: Fn(&ConnInfo) -> L + Send + Sync + 'static,
@@ -874,7 +882,8 @@ impl Host {
     pub fn udp_stack<L, M, O>(self, port: u16, budget: Budget, observer: O, make: M) -> Host
     where
         L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top> + Send + 'static,
-        L::Work: Job<Done = L::Done>,
+        L: Audit,
+        L::Work: Job<Done = L::Done> + Audit,
         L::Done: Send,
         L::Error: core::error::Error + Send + Sync + 'static,
         M: Fn(&ConnInfo) -> L + Send + Sync + 'static,
@@ -1574,27 +1583,43 @@ impl Installation<'_> {
 // Machines
 
 /// Read-only host routing queries and transport cleanup for attachments.
+///
+/// It reaches the world weakly. The world's machines hold the hooks this
+/// lives in, through their transports' callbacks, so a strong reference
+/// would make a cycle that keeps the whole world, and every byte charged
+/// in it, alive after the run ends. The network's own task keeps the world
+/// while it runs; once it is gone there are no machines to ask about.
 #[derive(Clone)]
 pub(super) struct Machines {
-    world: Arc<Mutex<World>>,
+    world: Weak<Mutex<World>>,
 }
 
 impl Machines {
-    pub(super) fn new(world: Arc<Mutex<World>>) -> Self {
-        Self { world }
+    pub(super) fn new(world: &Arc<Mutex<World>>) -> Self {
+        Self {
+            world: Arc::downgrade(world),
+        }
     }
 
     pub(super) fn contains(&self, addr: IpAddr) -> bool {
-        self.world.lock().machines.contains_key(&addr)
+        self.world
+            .upgrade()
+            .is_some_and(|world| world.lock().machines.contains_key(&addr))
     }
 
     /// The machines' addresses now.
     pub(super) fn addresses(&self) -> HashSet<IpAddr> {
-        self.world.lock().machines.keys().copied().collect()
+        self.world
+            .upgrade()
+            .map(|world| world.lock().machines.keys().copied().collect())
+            .unwrap_or_default()
     }
 
     pub(super) fn abort_peers(&self, which: &dyn Fn(IpAddr) -> bool) {
-        let machines: Vec<_> = self.world.lock().machines.values().cloned().collect();
+        let Some(world) = self.world.upgrade() else {
+            return;
+        };
+        let machines: Vec<_> = world.lock().machines.values().cloned().collect();
         for machine in machines {
             machine.tcp.abort_peers(which);
         }
@@ -2133,6 +2158,7 @@ impl Machine {
                         let admission = self.admission.clone();
                         let peer_admission = admission.clone();
                         let fcx = self.fcx.clone();
+                        let budgets = self.fcx.clone();
                         let limits = self.limits;
                         listener.attach(tcp::Application {
                             budget: Arc::new(move |opening, socket| {
@@ -2140,11 +2166,13 @@ impl Machine {
                                     .peers
                                     .admit_transport(opening.remote.ip(), socket)
                                 {
-                                    return Budget::new(0);
+                                    return budgets.budget(0);
                                 }
                                 let hooks = &peer_admission.hooks;
                                 let sandbox = hooks.sandbox_at(opening.remote.ip());
-                                hooks.budget(sandbox.id).unwrap_or_else(Budget::unlimited)
+                                hooks
+                                    .budget(sandbox.id)
+                                    .unwrap_or_else(|| budgets.unlimited_budget())
                             }),
                             make: Arc::new(move |transport, socket, budget| {
                                 let socket: Arc<dyn Retirement> = Arc::new(socket);
@@ -2323,7 +2351,7 @@ fn secure(fcx: &Cx, opening: Opening, port: Arc<BoundPort>, hooks: Arc<Hooks>) -
         .factory
         .clone()
         .expect("TLS listener has a factory");
-    let budget = budget.unwrap_or_else(Budget::unlimited);
+    let budget = budget.unwrap_or_else(|| fcx.unlimited_budget());
     let secure = factory.build(
         tls::Opening {
             cx: fcx.clone(),
@@ -2347,13 +2375,17 @@ fn secure(fcx: &Cx, opening: Opening, port: Arc<BoundPort>, hooks: Arc<Hooks>) -
 }
 
 /// Keeps failed handshakes observable even when their child is cancelled.
+#[derive(Audit)]
 struct ObservedTls {
     stack: Boxed,
+    #[audit(skip)]
     factory: tls::Factory,
     fcx: Cx,
+    #[audit(skip)]
     info: ConnInfo,
     requested: Arc<Mutex<Option<Arc<str>>>>,
     handshook: Arc<std::sync::atomic::AtomicBool>,
+    #[audit(skip)]
     observe: Option<super::OnTls>,
     reported: bool,
 }
@@ -2497,7 +2529,7 @@ mod tests {
         }
     }
 
-    #[derive(Clone, Default)]
+    #[derive(fictionet_buf::Audit, Clone, Default)]
     struct ReportState {
         interested: Arc<std::sync::atomic::AtomicBool>,
         built: Arc<AtomicUsize>,
@@ -2537,6 +2569,7 @@ mod tests {
         }
     }
 
+    #[derive(fictionet_buf::Audit)]
     struct Reporting<P: fictionet::stdlib::layer::Port> {
         reports: ReportState,
         done: bool,

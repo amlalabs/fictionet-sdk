@@ -35,6 +35,7 @@ use super::{
     UpgradeHandler,
 };
 use crate::stdlib::web::{Request, Site};
+use fictionet_buf::Audit;
 
 // ---------------------------------------------------------------------------
 // HTTP/1 as a layer
@@ -49,7 +50,7 @@ const SMALL_SLOT: usize = 2048;
 const LARGE_SLOT: usize = 16384 + HEADROOM;
 
 /// HTTP/1 request deadlines.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Timer {
     /// Waiting for the request head.
     Head,
@@ -58,20 +59,20 @@ pub enum Timer {
 }
 
 /// What [`Http1`] reports about a connection.
-#[derive(Debug)]
+#[derive(Audit, Debug)]
 pub enum Report {
     /// The request bytes could not be read as HTTP/1. The client was
     /// answered when it could be, and the connection closes.
     Failed(Fail<RequestError>),
     /// A handler's work or a response body failed with this error, or a
     /// handler asked for no answer at all ([`Reset`]). The connection closes.
-    Work(Error),
+    Work(#[audit(skip)] Error),
     /// The connection is closing, and why.
     Closing(Closing),
 }
 
 /// Why an HTTP/1 connection closed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Closing {
     /// An exchange said so: the request's or the handler's
     /// `Connection: close`, HTTP/1.0, a body that ends with the
@@ -93,12 +94,13 @@ pub enum Closing {
 
 /// What runs on an HTTP/1 connection once HTTP/1 is over: the code a
 /// response handed the connection to with an [`UpgradeHandler`], or HTTP/2.
+#[derive(Audit)]
 pub enum Next {
     /// A `101 Switching Protocols` answer to an upgrade, such as to
     /// WebSocket.
-    Upgrade(UpgradeHandler),
+    Upgrade(#[audit(skip)] UpgradeHandler),
     /// A 2xx answer to CONNECT: a tunnel.
-    Connect(UpgradeHandler),
+    Connect(#[audit(skip)] UpgradeHandler),
     /// A `101` answer to `Upgrade: h2c`: HTTP/2, with the request that
     /// asked as its stream 1.
     H2c(Box<Http2Server>),
@@ -120,7 +122,7 @@ impl Successor<Next> for Upgraded {
 }
 
 /// Where a connection is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq)]
 enum Phase {
     /// Nothing has happened yet: the connection is not yet charged.
     Opening,
@@ -158,13 +160,20 @@ enum Phase {
 /// `101`, or a 2xx to CONNECT) ends HTTP: [`upgradable`](Self::upgradable)
 /// runs what comes next, through [`Switch`], with the bytes the client sent
 /// past the request.
+#[derive(Audit)]
 pub struct Http1 {
+    #[audit(skip)]
     pub(super) observe: Option<super::Observe>,
+    #[audit(skip)]
     handler: Arc<dyn Handler>,
+    #[audit(skip)]
     opts: Limits,
     /// `Date` headers, from the world's date at the start of the run.
+    #[audit(skip)]
     pub(super) dates: Dates,
+    #[audit(skip)]
     conn: ConnInfo,
+    #[audit(skip)]
     site: Site,
     /// Whether `Upgrade: h2c` hands the connection to HTTP/2.
     h2c: Option<crate::stdlib::layer::ScopeSource>,
@@ -190,6 +199,7 @@ pub struct Http1 {
     generation: u64,
     peer_ended: bool,
     /// What handlers watch for the client ending its side or resetting.
+    #[audit(skip)]
     client_end: ClientEnd,
     next: Option<Next>,
     /// What the successor gets, once HTTP is over.
@@ -796,12 +806,17 @@ impl Http1 {
 }
 
 /// A response being made or written.
+#[derive(Audit)]
 struct Responding {
     /// The observation being made, with its independent reservation.
+    #[audit(skip)]
     delivery: Option<Delivery>,
+    #[audit(skip)]
     version: Version,
+    #[audit(skip)]
     wants: Asked,
     /// What the response advertises, as the handler's exchange said.
+    #[audit(skip)]
     alt_svc: Option<AltSvc>,
     close: bool,
     /// Why the connection closes after it, if it does.
@@ -815,6 +830,7 @@ struct Responding {
     base: u64,
 }
 
+#[derive(Audit)]
 enum Stage {
     /// A handler's work is making the response.
     Making,
@@ -1088,6 +1104,7 @@ type Making = Pin<Box<dyn Future<Output = Result<Response, Error>> + Send>>;
 
 /// Work [`Http1`] asks the world to do for a response: make a handler's
 /// async answer, or poll a streamed body for its next frame.
+#[derive(Audit)]
 pub struct Work {
     generation: u64,
     lease: OwnedWork<()>,
@@ -1101,6 +1118,24 @@ enum Op {
         making: Option<Making>,
     },
     Frame(Option<Body>),
+}
+
+/// A handler's answer to come, and the future making it, may keep the
+/// request's bytes. The audit cannot see into either, and names them.
+impl Audit for Op {
+    fn audit(&self, held: &mut fictionet_buf::Held) {
+        match self {
+            Op::Make { later, making } => {
+                if later.is_some() {
+                    held.unseen::<Later>();
+                }
+                if making.is_some() {
+                    held.unseen::<Making>();
+                }
+            }
+            Op::Frame(body) => body.audit(held),
+        }
+    }
 }
 
 /// The result of [`Work`].
@@ -1234,6 +1269,7 @@ fn h2c_settings(request: &Request) -> Option<Vec<Setting>> {
 /// A request body that ends early: `bytes`, then an error saying `why`.
 /// A handler that reads it frame by frame sees what came.
 fn partial(bytes: Chunk, why: &'static str) -> Body {
+    #[derive(fictionet_buf::Audit)]
     struct Partial(Option<Chunk>, Option<&'static str>);
     impl super::BodyStream for Partial {
         fn poll_next(
@@ -1560,6 +1596,8 @@ mod router_tests {
             Http1::new(Keep(held.clone())),
             budget.clone(),
         );
+        // The handler keeps the body past the call: its holder is audited too.
+        h.audit_also(held.clone());
         h.push(b"POST / HTTP/1.1\r\nHost: a.test\r\nContent-Length: 4\r\n\r\nbody")
             .unwrap();
         drop(h);
@@ -1571,7 +1609,10 @@ mod router_tests {
     #[test]
     fn pending_request_work_keeps_its_memory_after_the_layer_is_dropped() {
         use std::sync::atomic::{AtomicUsize, Ordering};
-        struct Wait(Arc<AtomicUsize>);
+        // What the handler's future keeps of the request, as the test sees it:
+        // pieces of the same backings, which the audit counts once.
+        type Kept = Arc<Mutex<Option<(fictionet::stdlib::web::Head, Option<Chunk>)>>>;
+        struct Wait(Arc<AtomicUsize>, Kept);
         impl Handler for Wait {
             fn call(
                 &self,
@@ -1580,6 +1621,7 @@ mod router_tests {
             ) -> Reply {
                 let bytes = request.head.held() + request.body.bytes().unwrap().charged();
                 self.0.store(bytes, Ordering::Relaxed);
+                *self.1.lock() = Some((request.head.clone(), request.body.bytes()));
                 Reply::Later(Box::new(move |_| {
                     Box::pin(async move {
                         let _request = request;
@@ -1590,11 +1632,13 @@ mod router_tests {
         }
         let budget = Budget::new(1 << 20);
         let retained = Arc::new(AtomicUsize::new(0));
+        let kept: Kept = Arc::default();
         let mut h = Harness::with_budget(
             fictionet::Seed::from_u64(12),
-            Http1::new(Wait(retained.clone())),
+            Http1::new(Wait(retained.clone(), kept.clone())),
             budget.clone(),
         );
+        h.audit_also(kept.clone());
         h.push(b"POST / HTTP/1.1\r\nHost: a.test\r\nContent-Length: 4\r\n\r\nbody")
             .unwrap();
         let work = h.work().expect("handler work");
@@ -1604,6 +1648,7 @@ mod router_tests {
         assert!(work.cancelled());
         assert_eq!(budget.used(), reserved);
         drop(work);
+        kept.lock().take();
         assert_eq!(budget.used(), 0);
     }
 
@@ -1771,6 +1816,7 @@ mod router_tests {
     fn abandoning_a_stream_reports_incomplete_delivery_once() {
         let seen = Arc::new(Mutex::new(Vec::new()));
         let collect = seen.clone();
+        #[derive(fictionet_buf::Audit)]
         struct Waiting;
         impl super::super::BodyStream for Waiting {
             fn poll_next(
@@ -1980,6 +2026,7 @@ mod tests {
     }
 
     /// A body that waits until `open` is set, then sends `done`.
+    #[derive(fictionet_buf::Audit)]
     struct Gate(Arc<AtomicBool>, bool);
 
     impl super::super::BodyStream for Gate {

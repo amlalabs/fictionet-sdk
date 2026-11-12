@@ -320,6 +320,7 @@ fn a_tower_service_runs_as_a_handler() {
 }
 
 /// Echo on 16-byte lines.
+#[derive(fictionet_buf::Audit)]
 struct Short;
 
 impl LineApp for Short {
@@ -402,7 +403,8 @@ fn the_harness_runs_work_and_switches_protocols() {
 type Book = Arc<Mutex<Vec<tokio::sync::mpsc::UnboundedSender<String>>>>;
 
 /// Waits for the next fill sent to one subscriber.
-struct NextFill(tokio::sync::mpsc::UnboundedReceiver<String>);
+#[derive(fictionet_buf::Audit)]
+struct NextFill(#[audit(skip)] tokio::sync::mpsc::UnboundedReceiver<String>);
 
 impl Job for NextFill {
     type Done = (Option<String>, tokio::sync::mpsc::UnboundedReceiver<String>);
@@ -420,7 +422,8 @@ impl Job for NextFill {
 
 /// `sub` subscribes the connection to fills; `fill X` sends X to every
 /// subscriber, from this connection, and the others' work wakes for it.
-struct Trader(Book);
+#[derive(fictionet_buf::Audit)]
+struct Trader(#[audit(skip)] Book);
 
 impl LineApp for Trader {
     type Timer = ();
@@ -499,6 +502,7 @@ enum SessionTimer {
     Logon,
 }
 
+#[derive(fictionet_buf::Audit)]
 struct Session {
     lines: u64,
     beats: u64,
@@ -637,7 +641,7 @@ fn continuous_input_cannot_starve_a_timer() {
 
 /// Whose turn it is among the streams' frames, and the wakers of those
 /// waiting.
-#[derive(Default)]
+#[derive(fictionet_buf::Audit, Default)]
 struct Baton {
     turn: usize,
     open: bool,
@@ -646,6 +650,7 @@ struct Baton {
 
 /// One stream's next frame, written on its turn, so two streams' frames
 /// interleave frame by frame.
+#[derive(fictionet_buf::Audit)]
 struct NextFrame {
     stream: usize,
     of: usize,
@@ -683,6 +688,7 @@ impl Job for NextFrame {
 /// HTTP/2 in miniature: `get` opens a stream whose response comes a frame
 /// at a time from work; `ping` is answered at once, while responses are
 /// still on their way.
+#[derive(fictionet_buf::Audit)]
 struct Mux {
     streams: usize,
     baton: Arc<Mutex<Baton>>,
@@ -784,6 +790,7 @@ fn work_interleaves_two_responses_while_reads_go_on() {
 
 /// MoldUDP64 in miniature: `req N` is answered with N datagrams, and a
 /// heartbeat goes to the world's subscriber every 20 ms.
+#[derive(fictionet_buf::Audit)]
 struct Mold {
     subscriber: SocketAddr,
     transport: &'static str,
@@ -859,6 +866,7 @@ fn a_datagram_stack_sends_several_datagrams_and_ticks() {
 }
 
 /// Panics on `boom`, gives up on `fail`.
+#[derive(fictionet_buf::Audit)]
 struct Fragile;
 
 impl LineApp for Fragile {
@@ -941,6 +949,7 @@ fn an_error_closes_only_its_connection_and_a_panic_ends_the_run() {
 }
 
 /// Draws one number per connection.
+#[derive(fictionet_buf::Audit)]
 struct Dice;
 
 impl LineApp for Dice {

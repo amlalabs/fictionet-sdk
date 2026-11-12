@@ -33,6 +33,7 @@ use fictionet::stdlib::protocols::fins::{
 };
 
 use super::{Answer, Outcome, Responder};
+use fictionet_buf::Audit;
 
 /// What an Omron controller holds, as the FINS server asks for it. Each
 /// method gets a command the codec has checked; whether the addresses
@@ -92,7 +93,9 @@ pub trait Controller: Send + 'static {
 pub const MOST_HELD: usize = MAX_FRAME + MAX_RESPONSE_TEXT + 2 + MAX_MESSAGE;
 
 /// The FINS half of a server: answers frames from a [`Controller`].
+#[derive(Audit)]
 pub struct Server<C> {
+    #[audit(skip)]
     controller: C,
 }
 
@@ -208,8 +211,10 @@ pub enum Opening {
 
 /// A FINS/TCP connection's server: the node address exchange, then
 /// frames.
+#[derive(Audit)]
 pub struct TcpServer<C> {
     server: Server<C>,
+    #[audit(skip)]
     opening: Opening,
 }
 

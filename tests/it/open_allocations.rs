@@ -19,13 +19,14 @@ use crate::common::alloc::allocations;
 
 /// Counts the test moves: the jobs it wants handed over, and how many of
 /// them may be done.
-#[derive(Default)]
+#[derive(fictionet_buf::Audit, Default)]
 struct Counts {
     wanted: AtomicUsize,
     allowed: AtomicUsize,
 }
 
 /// The `index`th job: done once the test allows that many.
+#[derive(fictionet_buf::Audit)]
 struct Numbered {
     index: usize,
     counts: Arc<Counts>,
@@ -45,6 +46,7 @@ impl Job for Numbered {
 }
 
 /// Hands over jobs as the test wants them, and counts those done.
+#[derive(fictionet_buf::Audit)]
 struct Jobs {
     counts: Arc<Counts>,
     made: usize,

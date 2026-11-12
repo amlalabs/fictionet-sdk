@@ -18,6 +18,7 @@ use crate::stdlib::layer::{
     ScopeSource, Slots, StreamCommand, StreamEvent,
 };
 use crate::time::Instant;
+use fictionet_buf::Audit;
 
 /// One QUIC connection, with one byte carrier per stream and the connection's
 /// `Datagrams<()>` carrier carried by `Control`.
@@ -38,6 +39,7 @@ impl Port for Control {
 }
 
 /// Commands that affect the connection.
+#[derive(Audit)]
 pub enum ControlCommand {
     /// Open a locally initiated stream after handshake completion.
     Open(Dir),
@@ -64,7 +66,7 @@ pub enum ControlCommand {
 }
 
 /// Connection events.
-#[derive(Debug)]
+#[derive(Audit, Debug)]
 pub enum ControlEvent {
     /// The TLS handshake completed. Early application data is not exposed.
     Connected,
@@ -77,13 +79,13 @@ pub enum ControlEvent {
     /// An [`ControlCommand::OpenIfAllowed`] stream was not opened.
     Unopened(Dir),
     /// The connection was lost. Child handles will be retired.
-    Lost(quinn_proto::ConnectionError),
+    Lost(#[audit(skip)] quinn_proto::ConnectionError),
     /// Connection closure and its draining period finished.
     Ended,
 }
 
 /// The wire identity and direction of a newly opened stream.
-#[derive(Clone, Copy, Debug)]
+#[derive(Audit, Clone, Copy, Debug)]
 pub struct Stream {
     /// QUIC stream identifier, including initiator and direction bits.
     pub id: StreamId,
@@ -117,6 +119,7 @@ const WINDOW: usize = 16 * 1024;
 // A single UDP payload, including an MTU probe, fits in this allocation.
 const WIRE: usize = u16::MAX as usize;
 
+#[derive(Audit)]
 struct Channel {
     stream: StreamId,
     receive: u64,
@@ -188,7 +191,7 @@ pub struct QuicLayer {
 }
 
 /// How a server treats a client whose address it has not validated
-#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Audit, Default, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AddressValidation {
     /// Accept the connection; RFC 9000 section 8.1 limits what the server
     /// sends until the address is validated
@@ -202,7 +205,7 @@ pub enum AddressValidation {
 
 /// One application send, followed through packet construction and the
 /// lower carrier's completion. A local drop has no packet to wait for.
-#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Audit, Default, Clone, Copy, Debug, PartialEq, Eq)]
 enum DatagramSend {
     #[default]
     Idle,
@@ -241,6 +244,7 @@ impl DatagramSend {
 
 /// The lower carrier: open, with the engine's next timer, or ended. An
 /// ended carrier has no timer for the layer to serve, so it holds none.
+#[derive(Audit)]
 enum Lower {
     Open(Option<Instant>),
     Ended,
@@ -261,7 +265,7 @@ impl Lower {
 
 /// One tracked send can be outside the layer at a time. Preparing a packet
 /// is not its completion; receiving data cannot retire it either.
-#[derive(Default)]
+#[derive(Audit, Default)]
 struct Flight(bool);
 
 impl Flight {
@@ -291,6 +295,25 @@ mod proofs;
 #[cfg(test)]
 #[path = "layer_tests.rs"]
 mod tests;
+
+/// The adapter's own queues and slots are visited. quinn-proto keeps the
+/// charges of the endpoint and the connection in state of its own, which
+/// the audit cannot visit yet: it names them instead.
+impl Audit for QuicLayer {
+    fn audit(&self, held: &mut fictionet_buf::Held) {
+        if self.endpoint.is_some() {
+            held.unseen::<Endpoint>();
+        }
+        if self.connection.is_some() {
+            held.unseen::<Connection>();
+        }
+        self.channels.audit(held);
+        self.up.audit(held);
+        self.notice.audit(held);
+        self.down.audit(held);
+        self.wire.audit(held);
+    }
+}
 
 impl QuicLayer {
     /// Build a server or an initially unconnected client. Reserve adapter

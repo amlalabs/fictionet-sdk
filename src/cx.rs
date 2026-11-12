@@ -178,6 +178,11 @@ impl Drop for ContextLease {
     }
 }
 
+/// A context holds no charge: what its tasks hold, they hold themselves.
+impl fictionet_buf::Audit for Cx {
+    fn audit(&self, _: &mut fictionet_buf::Held) {}
+}
+
 impl Cx {
     /// A context for one job of the runner whose context this is: a
     /// region of its own inside this one, which the job's tasks run in and
@@ -244,6 +249,25 @@ impl Cx {
     /// run takes its child scopes from this source, including later arrivals.
     pub fn child_scopes(&self) -> &crate::stdlib::layer::ScopeSource {
         &self.run.environment.child_scopes
+    }
+
+    /// A budget of at most `limit` bytes for something in this world: a
+    /// sandbox, a host or a connection. A [`lab`](crate::lab) checks when it
+    /// ends that every budget its world made this way counts nothing, and
+    /// panics naming where a budget that still counts bytes was made: a
+    /// charge that outlived every task in the world was lost.
+    #[track_caller]
+    pub fn budget(&self, limit: usize) -> crate::Budget {
+        self.run
+            .environment
+            .budget(limit, std::panic::Location::caller())
+    }
+
+    /// A budget that never refuses, made as [`budget`](Self::budget)
+    /// makes one, for something in this world that is not limited.
+    #[track_caller]
+    pub fn unlimited_budget(&self) -> crate::Budget {
+        self.budget(usize::MAX)
     }
 
     /// Returns the run's clock mode.

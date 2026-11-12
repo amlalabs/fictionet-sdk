@@ -74,8 +74,8 @@ use fictionet::Cx;
 use fictionet::stdlib::codec::Wire;
 use fictionet::stdlib::codec::base64::{self, Padding};
 use fictionet::stdlib::layer::{
-    Admit, Budget, Chain, Charge, Decoded, Env, Framed, Framing, Layer, MessageCommand,
-    MessageEvent, Owned, OwnedWork, Timers, Top, WorkOwner,
+    Admit, Chain, Charge, Decoded, Env, Framed, Framing, Layer, MessageCommand, MessageEvent,
+    Owned, OwnedWork, Timers, Top, WorkOwner,
 };
 use fictionet::stdlib::network::{ConnInfo, Transport};
 use fictionet::stdlib::protocols::dns::op::Message;
@@ -92,6 +92,7 @@ use fictionet::time::Instant;
 
 use super::super::{Application, Arrival, Host, Limits, Opening, Port, PortStack, Sni};
 use super::ResolverHandle;
+use fictionet_buf::Audit;
 
 /// The port of DNS over TLS (RFC 7858 §3.1).
 const DOT_PORT: u16 = 853;
@@ -404,7 +405,7 @@ impl Application for Dot {
         arrival: Arrival,
     ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
         let stack = self.queries(&arrival.info, &arrival.limits);
-        let budget = arrival.budget.unwrap_or_else(Budget::unlimited);
+        let budget = arrival.budget.unwrap_or_else(|| fcx.unlimited_budget());
         // The stack keeps its own idle time.
         let limits = StreamLimits {
             idle: None,
@@ -439,7 +440,7 @@ impl From<Dot> for Port {
 type QueryPort = Framing<Queries, StreamMessage>;
 
 /// The timer of a DNS over TLS connection with no query waiting.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq)]
 struct Quiet;
 
 /// One DNS over TLS connection's queries: each goes to the resolver as it
@@ -456,11 +457,15 @@ struct Quiet;
 /// time for DNS over TCP with no query waiting (RFC 7766 §6.2.3, RFC 7858
 /// §3.4), or once the client has ended its direction and every answer is
 /// written.
+#[derive(Audit)]
 struct Queried {
+    #[audit(skip)]
     front: Arc<Front>,
     /// Who the queries are from. `None` for a connection with no
     /// addresses, which no network made: its queries go nowhere.
+    #[audit(skip)]
     client: Option<Client>,
+    #[audit(skip)]
     idle: Duration,
     owner: WorkOwner,
     /// The next query's number. The work of a query is known by it, since
@@ -647,13 +652,17 @@ type Asking = QueryFuture;
 
 /// One query of a DNS over TLS connection, with the resolver until it
 /// answers. Run with no world, it is unanswered.
+#[derive(Audit)]
 struct Ask {
     generation: u64,
+    #[audit(skip)]
     resolver: Arc<dyn QueryService>,
+    #[audit(skip)]
     query: Option<(Client, Vec<u8>)>,
     /// What the query holds while the resolver has it, then what its
     /// answer holds.
     charge: Option<Charge>,
+    #[audit(skip)]
     asking: Option<Asking>,
 }
 
@@ -956,6 +965,7 @@ mod tests {
     use super::super::Recursive;
     use super::*;
     use fictionet::stdlib::codec::{Decode, Step};
+    use fictionet::stdlib::layer::Budget;
     use fictionet::stdlib::layer::{Harness, Side};
     use fictionet::stdlib::services::dns::WallClock;
     use fictionet::stdlib::services::dns::resolver::Config;

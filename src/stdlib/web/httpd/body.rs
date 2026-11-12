@@ -1,11 +1,15 @@
 use crate::stdlib::web::Fields;
 use fictionet::stdlib::layer::ChargedSegments;
 use fictionet::{Budget, Chunk, Error};
+use fictionet_buf::Audit;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
 /// A native body stream. Each piece retains its storage and reservation.
-pub trait BodyStream: Send {
+/// What the stream holds of a budget before it hands it out, such as
+/// pieces it has read and not yet given, is part of the audit of whatever
+/// holds the body ([`Audit`]).
+pub trait BodyStream: Send + Audit {
     /// The next piece, an error, or the end. Pending must arrange a wake.
     fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Result<Chunk, Error>>>;
     /// The exact number of bytes remaining, when known.
@@ -32,6 +36,7 @@ impl std::fmt::Display for BodyRefused {
 impl std::error::Error for BodyRefused {}
 
 /// A complete body or a stream of retained chunks.
+#[derive(Audit)]
 pub enum Body {
     /// All bytes, retaining their backing and its reservation.
     Full(Chunk),
@@ -207,6 +212,7 @@ impl From<bytes::Bytes> for Body {
     }
 }
 
+#[derive(Audit)]
 struct Prefixed {
     first: Option<Result<Chunk, Error>>,
     rest: Body,
@@ -262,6 +268,7 @@ mod tests {
     #[test]
     fn settling_a_ready_frame_requires_its_whole_reservation() {
         let payload = Chunk::unpaid(b"one ready frame".to_vec());
+        #[derive(fictionet_buf::Audit)]
         struct Ready(Chunk);
         impl BodyStream for Ready {
             fn poll_next(
@@ -294,6 +301,7 @@ mod tests {
 
     #[test]
     fn settling_a_pending_stream_charges_its_retained_prefix() {
+        #[derive(fictionet_buf::Audit)]
         struct Prefix(Option<Chunk>);
         impl BodyStream for Prefix {
             fn poll_next(
@@ -332,6 +340,7 @@ mod tests {
 
     #[test]
     fn settling_trailers_reserves_them_with_or_without_data() {
+        #[derive(fictionet_buf::Audit)]
         struct End {
             data: Option<Chunk>,
             trailers: Option<Fields>,

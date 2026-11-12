@@ -72,7 +72,7 @@ fn a_half_close_ends_with_the_last_reply() {
 
 /// Answers nothing until framing fails, then answers that with an
 /// exception and keeps the failure.
-#[derive(Default)]
+#[derive(fictionet_buf::Audit, Default)]
 struct Strict {
     failed: Option<Fail<modbus::Error>>,
     answer: Option<Owned<Frame>>,

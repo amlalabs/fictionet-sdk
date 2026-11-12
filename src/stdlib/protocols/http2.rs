@@ -1703,6 +1703,24 @@ pub struct HeaderBlocks<S = Vec<u8>> {
     limit: usize,
     decoded: usize,
 }
+/// Header blocks hold the fragments of the block being read. The table's
+/// memory is paid for by whoever holds the reader, beside it.
+impl<S: fictionet_buf::Audit> fictionet_buf::Audit for HeaderBlocks<S> {
+    fn audit(&self, held: &mut fictionet_buf::Held) {
+        self.assembly.audit(held);
+    }
+}
+
+/// A step holds a piece of the input only as content; the rest are values
+/// read from a frame's header.
+impl fictionet_buf::Audit for Read {
+    fn audit(&self, held: &mut fictionet_buf::Held) {
+        if let Read::Content(chunk) = self {
+            chunk.audit(held);
+        }
+    }
+}
+
 impl HeaderBlocks {
     /// Bounds encoded block storage and retained decoded field bytes.
     pub fn with_limits(limits: Limits) -> Self {

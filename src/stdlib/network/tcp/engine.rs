@@ -914,6 +914,19 @@ pub enum Verdict {
     Failed(ConnError),
 }
 
+/// The reservations a listener keeps for its connections are visited. The
+/// sockets and the engine's output keep their charges in smoltcp's state
+/// and the engine's own, which the audit cannot visit yet: it names them.
+impl fictionet_buf::Audit for TcpLayer {
+    fn audit(&self, held: &mut fictionet_buf::Held) {
+        for charge in self.reserved.values() {
+            held.charge(charge);
+        }
+        held.unseen::<Sockets>();
+        held.unseen::<Output>();
+    }
+}
+
 impl TcpLayer {
     /// TCP for a machine with address `addr` and `options`, made at `now`.
     /// Draws its keys and first ephemeral port from `entropy`.

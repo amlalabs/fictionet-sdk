@@ -5,19 +5,28 @@
 //! A [`Budget`] limits the bytes a connection or a sandbox may hold, a
 //! [`Charge`] holds part of it, and a chunk carries the charge that pays
 //! for its backing. A [`Pool`] keeps backings of one size for reuse, whole,
-//! so a steady exchange allocates nothing.
+//! so a steady exchange allocates nothing. [`Audit`] finds what a value
+//! holds of each budget, so a test can check that a budget counts exactly
+//! what its holders hold.
 //!
-//! The crate depends on nothing but the standard library, so the TCP stack
-//! Fictionet vendors can hold chunks too. Fictionet re-exports it as
-//! `fictionet::buf` and at `fictionet::stdlib::layer`.
+//! The crate depends on nothing but the standard library and its own
+//! derives, so the TCP stack Fictionet vendors can hold chunks too.
+//! Fictionet re-exports it as `fictionet::buf` and at
+//! `fictionet::stdlib::layer`.
 
+// The derives name this crate by its own name, as they do everywhere.
+extern crate self as fictionet_buf;
+
+mod audit;
 mod budget;
 mod chunk;
 mod pool;
 mod sync;
 
+pub use audit::{Audit, Held, Unaccounted};
 pub use budget::{Budget, Charge, Refusals, Starved, Waiter};
-pub use chunk::{Chunk, Held};
+pub use chunk::{Chunk, Lease};
+pub use fictionet_derive::Audit;
 pub use pool::Pool;
 
 #[cfg(test)]
