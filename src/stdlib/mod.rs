@@ -340,6 +340,7 @@
 //! | [`protocols::rtcp`] | RTCP control packets and feedback. |
 //! | [`protocols::rtp`] | RTP media packets and header extensions. |
 //! | [`protocols::rtsp`] | RTSP messages, interleaved data and headers. |
+//! | [`protocols::s7comm`] | S7comm on ISO-on-TCP: jobs, user data and the system status list, with a server and a client. |
 //! | [`protocols::sbe`] | Runtime encoding and decoding from FIX SBE schemas. |
 //! | [`protocols::sdp`] | SDP descriptions, ICE candidates and RTP maps. |
 //! | [`protocols::session`] | Shared mechanics for caller-driven protocol sessions. |
