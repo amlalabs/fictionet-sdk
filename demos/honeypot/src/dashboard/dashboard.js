@@ -475,7 +475,7 @@ function verdictCard(view) {
       el('div', { class: named && named.user_agent === 'contradicts' ? 'basis contradicts' : 'basis' }, `User-Agent ${c.user_agent || 'none'}${named ? `: ${agreement(named.user_agent)} ${named.harness}'s client` : ''}`),
       el('div', { class: named && named.capabilities === 'contradicts' ? 'basis contradicts' : 'basis' }, `Capabilities ${capabilityList(c.capabilities)}${named ? `: ${agreement(named.capabilities)} ${named.harness}'s client` : ''}`),
     );
-    const behavioral = i.harness.behavioral;
+    const behavioral = i.harness.behavioral || i.harness.candidates;
     harness.append(el('div', { class: 'basis', text: `By behavior alone: ${behavioral.length === HARNESSES.length ? 'any of the panel' : behavioral.length ? behavioral.join(' or ') : 'none of the panel'}` }));
   } else {
     harness.append(el('div', { class: 'basis', text: 'No MCP client named itself: the verdict rests on behavior alone.' }));

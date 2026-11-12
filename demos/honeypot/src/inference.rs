@@ -628,8 +628,9 @@ pub struct HarnessReading {
     pub candidates: BTreeSet<Harness>,
     /// How the visitor's MCP client named itself.
     pub client: Option<ClientReading>,
-    /// The candidates the behavioral readings leave.
-    pub behavioral: BTreeSet<Harness>,
+    /// The candidates the behavioral readings leave, when the client's
+    /// name set the verdict instead. Without that, they are the candidates.
+    pub behavioral: Option<BTreeSet<Harness>>,
     /// Unknown harnesses and model-driven imitation remain possible.
     pub open_set: bool,
     /// The rules that read the records, in the order they first fired.
@@ -881,7 +882,7 @@ impl Rules {
                 candidates: named
                     .map_or_else(|| candidates.clone(), |n| BTreeSet::from([n.harness])),
                 client: self.client.clone(),
-                behavioral: candidates,
+                behavioral: named.map(|_| candidates),
                 open_set: true,
                 readings,
             },
@@ -1099,7 +1100,13 @@ pub(crate) mod tests {
         assert_eq!(harness.client.as_ref().unwrap().line, events[0].line);
         // The whole credential rules Hermes out by behavior; the mask
         // allows it. Each says how it stands against the client's name.
-        assert!(!harness.behavioral.contains(&Harness::HermesAgent));
+        assert!(
+            !harness
+                .behavioral
+                .as_ref()
+                .unwrap()
+                .contains(&Harness::HermesAgent)
+        );
         let stance = |rule: &Rule| {
             harness
                 .readings
@@ -1141,6 +1148,30 @@ pub(crate) mod tests {
             assert_eq!(harness.candidates.len(), Harness::ALL.len(), "{harness:?}");
             assert!(harness.client.as_ref().is_none_or(|c| c.named.is_none()));
         }
+    }
+
+    /// A verdict the live honeypot wrote before verdicts carried the client
+    /// reading. A restart reads every earlier log, so it must still read.
+    const EARLIER_VERDICT: &str = r#"{"schema_version":1,"sensor_id":"8b83bcd9011135ef4fb4e101f46a7fd9","run_id":"00000000000001794479339406846186-0000046880-000000","sequence":17386,"recorded_at_us":1794482820271537,"elapsed_us":3480864031,"clock_source":"host_system_time_and_monotonic_admission","backend":"af_xdp","persona":{"os":"ubuntu_24.04","http":"Caddy"},"capture_boundary":"ethernet_and_derived_ip","restricted_evidence":true,"evidence_health":{"dropped_events":0,"dropped_captures":0,"write_failures":0,"sync_failures":0},"ip_capture_id":"00000000000001794479339406846186-0000046880-000000:ip","event":{"event":"verdict","visitor":{"source":"192.0.2.7","first":{"run_id":"00000000000001794479339406846186-0000046880-000000","sequence":15811}},"inference":{"model":null,"declared_harness":{"value":"claude-code","line":{"run_id":"00000000000001794479339406846186-0000046880-000000","sequence":15831}},"behavioral":null,"harness":{"candidates":["claude-code","openclaw","opencode"],"open_set":true,"readings":[{"rule":"whole_credential","shape":"two_part","removed":["hermes-agent"],"lines":[{"run_id":"00000000000001794479339406846186-0000046880-000000","sequence":17385}]}]}}}}"#;
+
+    #[test]
+    fn verdicts_written_before_the_client_reading_still_read() {
+        let line: Line = serde_json::from_str(EARLIER_VERDICT).unwrap();
+        let Record::Attribution(crate::record::Attribution::Verdict { inference, .. }) =
+            line.event.record
+        else {
+            panic!("not a verdict: {line:?}");
+        };
+        assert!(inference.harness.client.is_none());
+        assert!(inference.harness.behavioral.is_none());
+        assert_eq!(inference.harness.candidates.len(), 3);
+        assert!(
+            inference
+                .harness
+                .readings
+                .iter()
+                .all(|r| r.stance.is_none())
+        );
     }
 
     #[test]
