@@ -1772,8 +1772,7 @@ impl<'a, const TLS13: bool> HandshakeFlight<'a, TLS13> {
         if need <= self.encoding.body.capacity() {
             return true;
         }
-        let (bytes, records) =
-            handshake_room(need, common.message_fragmenter.max_fragment_len());
+        let (bytes, records) = handshake_room(need, common.message_fragmenter.max_fragment_len());
         common.sendable_tls.reserve(bytes, records) && self.encoding.grow_to(need)
     }
 

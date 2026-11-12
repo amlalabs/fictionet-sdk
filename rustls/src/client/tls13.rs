@@ -1468,9 +1468,12 @@ impl ExpectTraffic {
                 }
             }
         }
-        let quic = cx
-            .is_quic()
-            .then(|| (cx.quic.version, cx.quic.params.as_deref().unwrap_or_default()));
+        let quic = cx.is_quic().then(|| {
+            (
+                cx.quic.version,
+                cx.quic.params.as_deref().unwrap_or_default(),
+            )
+        });
 
         // The ticket is built in storage paid from the store's own budget,
         // its chain too: a ticket kept never holds this connection

@@ -420,9 +420,7 @@ struct Hex<'a>(&'a [u8]);
 
 impl fmt::Debug for Hex<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.0
-            .iter()
-            .try_for_each(|byte| write!(f, "{byte:02x}"))
+        self.0.iter().try_for_each(|byte| write!(f, "{byte:02x}"))
     }
 }
 
@@ -725,7 +723,16 @@ impl<'a> ServerSessionValue<'a> {
         // Presence, version, suite, secret's length, extended_ms, chain's
         // presence, ALPN's presence, application data's length, time, age
         // offset, QUIC version.
-        1 + 2 + 2 + 1 + 1 + 1 + 1 + 2 + 8 + 4 + 1
+        1 + 2
+            + 2
+            + 1
+            + 1
+            + 1
+            + 1
+            + 2
+            + 8
+            + 4
+            + 1
             + sni
             + self.master_secret.len()
             + chain
@@ -880,10 +887,7 @@ mod tests {
                             .client_cert_chain
                             .map(|chain| chain.certs().collect::<Vec<_>>());
                         let chain = chain.map(|certs| {
-                            certs
-                                .iter()
-                                .map(|cert| cert.as_ref())
-                                .collect::<Vec<_>>()
+                            certs.iter().map(|cert| cert.as_ref()).collect::<Vec<_>>()
                         });
                         assert_eq!(read_chain, chain);
                         assert_eq!(read.alpn, alpn);

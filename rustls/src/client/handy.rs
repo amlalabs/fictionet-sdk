@@ -368,8 +368,8 @@ impl client::ResolvesClientCert for AlwaysResolvesClientRawPublicKeys {
 #[macro_rules_attribute::apply(test_for_each_provider)]
 mod tests {
     use core::time::Duration;
-    use std::prelude::v1::*;
     use std::format;
+    use std::prelude::v1::*;
 
     use pki_types::{ServerName, UnixTime};
 
@@ -408,7 +408,8 @@ mod tests {
                 unreachable!()
             };
 
-            c.set_tls12_session(&name,
+            c.set_tls12_session(
+                &name,
                 Tls12ClientSessionValue::new(
                     &None,
                     tls12_suite,
@@ -432,7 +433,8 @@ mod tests {
         else {
             unreachable!();
         };
-        c.insert_tls13_ticket(&name,
+        c.insert_tls13_ticket(
+            &name,
             Tls13ClientSessionValue::new(
                 &None,
                 tls13_suite,

@@ -196,7 +196,7 @@ mod cache {
             let put = slots.clock;
             // The slot already under this key, a free slot, or the oldest.
             let Some(slot) = slots
-                .find(&key)
+                .find(key)
                 .or_else(|| (0..slots.held.len()).min_by_key(|&slot| slots.held[slot].put))
             else {
                 return false;

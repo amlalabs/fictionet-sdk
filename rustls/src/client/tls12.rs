@@ -23,8 +23,8 @@ use crate::msgs::base::Payload;
 use crate::msgs::ccs::ChangeCipherSpecPayload;
 use crate::msgs::enums::NamedGroup;
 use crate::msgs::handshake::{
-    HandshakeMessagePayload, HandshakePayload,
-    NewSessionTicketPayloadTls13, ServerKeyExchangeParams, SessionId,
+    HandshakeMessagePayload, HandshakePayload, NewSessionTicketPayloadTls13,
+    ServerKeyExchangeParams, SessionId,
 };
 use crate::msgs::message::{Message, MessagePayload};
 use crate::msgs::persist;
@@ -1072,12 +1072,11 @@ impl State<ClientConnectionData> for ExpectNewTicket {
         )?;
         // Kept until the session is saved, in storage charged to the
         // connection; a budget without room for it keeps no ticket.
-        let ticket = ticket::copy_bytes(&cx.common.account, &nst.ticket.0).map(|ticket| {
-            ReceivedTicket {
+        let ticket =
+            ticket::copy_bytes(&cx.common.account, &nst.ticket.0).map(|ticket| ReceivedTicket {
                 ticket,
                 lifetime: nst.lifetime_hint,
-            }
-        });
+            });
 
         Ok(hs::NextState::from(ExpectCcs {
             config: self.config,

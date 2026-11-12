@@ -19,8 +19,8 @@ use crate::budget::{BudgetHandle, BufferBudget};
 use crate::client::{ClientSessionMemoryCache, ClientSessionStore, Resumption};
 use crate::crypto::ring::{default_provider, Ticketer};
 use crate::enums::{CipherSuite, ProtocolVersion};
-use crate::msgs::enums::NamedGroup;
 use crate::msgs::codec::Codec;
+use crate::msgs::enums::NamedGroup;
 use crate::msgs::persist::ServerSessionValue;
 use crate::server::{NoServerSessionStorage, ServerSessionSlots};
 use crate::sync::Arc;
@@ -146,7 +146,11 @@ impl Payers {
     fn check(&self, when: &str) {
         let gone = self.connection_gone.load(Ordering::Relaxed);
         if gone {
-            assert_eq!(self.connection.used(), 0, "the connection is charged {when}");
+            assert_eq!(
+                self.connection.used(),
+                0,
+                "the connection is charged {when}"
+            );
         }
         let paid = self.store.used() + if gone { 0 } else { self.connection.used() };
         let live = self.live();
@@ -275,7 +279,10 @@ fn a_kept_ticket_never_holds_its_connection_charged() {
             alloc::unmeasured(|| drop(server));
             payers.step(owner, || drop(client));
             payers.connection_gone();
-            assert!(payers.store.used() > 0, "{version:?}: the store keeps a session");
+            assert!(
+                payers.store.used() > 0,
+                "{version:?}: the store keeps a session"
+            );
         }
         payers.step(owner, || {
             drop(client_config);
@@ -475,11 +482,15 @@ fn a_ticket_takes_exactly_its_room() {
     let name = DnsName::try_from("testserver.com").unwrap();
     let chain = client_chain();
     let ticketer = Ticketer::new().unwrap();
-    let slots = ServerSessionSlots::with_budget(4, BudgetHandle::from_shared(Limit::new(1 << 20)))
-        .unwrap();
+    let slots =
+        ServerSessionSlots::with_budget(4, BudgetHandle::from_shared(Limit::new(1 << 20))).unwrap();
     let random = default_provider().secure_random;
     let cases: [(Issue<'_>, Lookup<'_>, Option<&[CertificateDer<'_>]>); 2] = [
-        (Issue::Seal(&*ticketer), Lookup::Unseal(&*ticketer), Some(&chain)),
+        (
+            Issue::Seal(&*ticketer),
+            Lookup::Unseal(&*ticketer),
+            Some(&chain),
+        ),
         (Issue::Store(&*slots), Lookup::Take(&*slots), None),
     ];
     for (issue, lookup, chain) in cases {
@@ -501,7 +512,11 @@ fn a_ticket_takes_exactly_its_room() {
                 .unwrap()
                 .unwrap()
         });
-        assert_eq!(budget.room.most(), room, "the room is used to its last byte");
+        assert_eq!(
+            budget.room.most(),
+            room,
+            "the room is used to its last byte"
+        );
         assert_eq!(&made.nonce[..], &nonce[..]);
         let ticket = alloc::unmeasured(|| made.ticket.to_vec());
         budget.step(&mut costs, 0, STEP, || drop(made));

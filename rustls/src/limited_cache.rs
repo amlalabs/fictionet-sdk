@@ -189,5 +189,4 @@ mod tests {
             t.insert("ghi".into(), 3);
         }
     }
-
 }

@@ -752,11 +752,7 @@ mod connection {
         ///
         /// Returns `Some` if and only if a valid resumption ticket has been received from the client.
         pub fn received_resumption_data(&self) -> Option<&[u8]> {
-            self.inner
-                .core
-                .data
-                .received_resumption_data
-                .as_deref()
+            self.inner.core.data.received_resumption_data.as_deref()
         }
 
         /// Set the resumption data to embed in future resumption tickets supplied to the client.
