@@ -1533,6 +1533,45 @@ pub(super) mod tests {
     }
 
     #[test]
+    fn keys_added_after_a_failed_search_reach_each_direction() {
+        for reverse in [false, true] {
+            let keys = KeyLog::default();
+            keys.extend(key_lines(7, 1, 2));
+            let mut records = Records::new(with_tiny(Registry::default()), keys.clone());
+            let [client, server] = hellos(7);
+            records.feed(false, &client);
+            records.feed(true, &server);
+            let record = seal(&[4; 32], 0, 23, b"\x05hello");
+            assert!(!records.feed(reverse, &record).tags.contains(&"decrypted"));
+            keys.extend(key_lines(7, 3, 4));
+            assert!(records.feed(reverse, &record).tags.contains(&"decrypted"));
+        }
+    }
+
+    #[test]
+    fn application_secrets_work_without_the_handshake_secret() {
+        let keys = KeyLog::default();
+        keys.extend([KeyLine {
+            label: SECRET_LABELS[0][1].into(),
+            client_random: vec![7; 32],
+            secret: vec![2; 32],
+        }]);
+        let mut session = open_session(keys, 7);
+        session_record(
+            &mut session,
+            false,
+            &seal(&[1; 32], 0, 22, &handshake_message(20, &[0; 32])),
+        );
+        assert!(session.tls.keys[0].is_none());
+        session_record(
+            &mut session,
+            false,
+            &seal(&[2; 32], 0, 23, b"GET / HTTP/1.1\r\n\r\n"),
+        );
+        assert!(session.tls.inner.is_some());
+    }
+
+    #[test]
     fn partial_handshakes_append_without_reallocating_the_held_prefix() {
         for decrypted in [false, true] {
             let mut tls = Tls::new((0, 0), Registry::new(), KeyLog::default());
