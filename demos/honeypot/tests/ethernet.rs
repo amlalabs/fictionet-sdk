@@ -55,7 +55,10 @@ async fn card(
         Config {
             mac: raw.mac_address(),
             mtu: 1500,
-            ipv4: Some(Ipv4Config { address, gateway }),
+            ipv4: Some(Ipv4Config {
+                addresses: vec![address],
+                gateway,
+            }),
             ipv6: None,
         },
         fcx.now(),
@@ -189,6 +192,113 @@ fn initiated_traffic_through_ethernet() {
         initiated::exchanges(&fcx, &client, &remote).await?;
         initiated::check(&client_evidence.finish());
         remote_evidence.finish();
+        Ok(())
+    });
+}
+
+#[test]
+fn company_addresses_share_gateway_and_reply_from_destination() {
+    use fictionet::stdlib::network::ip;
+    use honeypot_world::{Port, Service};
+
+    world(Duration::from_secs(30), |fcx| async move {
+        let mut config = config(port_zero::PEER, port_zero::CLIENT);
+        let mut addresses = vec![config.address];
+        for (port, name) in [(8081, "mcp"), (8082, "a2a"), (8083, "mcp")] {
+            let service = Service::named(name).unwrap();
+            addresses.push(service.trap().unwrap().host().address);
+            config.ports.push(Port {
+                number: port,
+                service,
+            });
+        }
+        let (raw, mut wire) = RawAttachment::in_memory(SERVER_MAC);
+        let evidence = Evidence::new();
+        let _server = start_raw(&fcx, &config, Clock::starting_now(), evidence.sink(), raw)?;
+        let bytes = wire.recv(&fcx).await?.unwrap();
+        let first = Frame::parse(&bytes.0).unwrap();
+        let request = arp::Packet::receive(first.payload).unwrap();
+        assert_eq!(request.operation, arp::Operation::Request);
+        assert_eq!(
+            (request.sender_ip, request.target_ip),
+            (config.address, config.gateway)
+        );
+        wire.send(
+            &fcx,
+            EthernetFrame(frame::frame(
+                SERVER_MAC,
+                CLIENT_MAC,
+                frame::ARP,
+                &request.reply(CLIENT_MAC).encode(),
+            )),
+        )
+        .await?;
+        let mut gateway_requests = 1;
+        for address in addresses {
+            let request = arp::Packet {
+                operation: arp::Operation::Request,
+                sender_mac: CLIENT_MAC,
+                sender_ip: config.gateway,
+                target_mac: [0; 6],
+                target_ip: address,
+            };
+            wire.send(
+                &fcx,
+                EthernetFrame(frame::frame(
+                    frame::BROADCAST,
+                    CLIENT_MAC,
+                    frame::ARP,
+                    &request.encode(),
+                )),
+            )
+            .await?;
+            loop {
+                let bytes = wire.recv(&fcx).await?.unwrap();
+                let frame = Frame::parse(&bytes.0).unwrap();
+                assert_eq!(frame.src, SERVER_MAC);
+                let arp = arp::Packet::receive(frame.payload).unwrap();
+                if arp.operation == arp::Operation::Request {
+                    assert_eq!(arp.target_ip, config.gateway);
+                    gateway_requests += 1;
+                    let answer = arp.reply(CLIENT_MAC);
+                    wire.send(
+                        &fcx,
+                        EthernetFrame(frame::frame(
+                            SERVER_MAC,
+                            CLIENT_MAC,
+                            frame::ARP,
+                            &answer.encode(),
+                        )),
+                    )
+                    .await?;
+                } else {
+                    assert_eq!((arp.sender_ip, arp.target_ip), (address, config.gateway));
+                    break;
+                }
+            }
+            let mut echo = vec![8, 0, 0, 0, 0, 1, 0, 1];
+            let checksum = ip::checksum(&echo);
+            echo[2..4].copy_from_slice(&checksum.to_be_bytes());
+            let packet = ip::packet(config.gateway.into(), address.into(), 1, &echo);
+            wire.send(
+                &fcx,
+                EthernetFrame(frame::frame(SERVER_MAC, CLIENT_MAC, frame::IPV4, &packet)),
+            )
+            .await?;
+            let bytes = wire.recv(&fcx).await?.unwrap();
+            let frame = Frame::parse(&bytes.0).unwrap();
+            assert_eq!((frame.src, frame.dst), (SERVER_MAC, CLIENT_MAC));
+            let header = ip::Header::parse_whole(frame.payload).unwrap();
+            assert_eq!(
+                (header.src, header.dst),
+                (address.into(), config.gateway.into())
+            );
+            assert_eq!(header.protocol, ip::protocol::ICMP);
+            let reply = header.payload(frame.payload);
+            assert_eq!(ip::checksum(reply), 0);
+        }
+        assert_eq!(gateway_requests, 1);
+        evidence.finish();
         Ok(())
     });
 }

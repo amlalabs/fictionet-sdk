@@ -159,8 +159,8 @@ async fn host(task: &str, mut args: impl Iterator<Item = String>) -> Result {
     image::build(&downloads).await
 }
 
-/// The target directory Cargo uses from `root`: `CARGO_TARGET_DIR`, taken
-/// from `root` when relative, else `root/target`.
+/// The target directory Cargo uses from `root`: `CARGO_TARGET_DIR`, resolved
+/// from `root` when relative and kept when absolute; `root/target` when unset.
 fn target_dir(root: &std::path::Path) -> std::path::PathBuf {
     std::env::var_os("CARGO_TARGET_DIR")
         .map(|dir| root.join(dir))
