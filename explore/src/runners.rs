@@ -78,11 +78,12 @@ impl Kind {
 
 /// How a runner returned.
 ///
-/// The deadline rule adds `StackError::Timer`, and with it a variant here
-/// for that ending: the run's layer kept a due timer and did nothing for
-/// it, so the driver ended the stack. Both matches on this type then need
-/// it, [`Ending::of`] and [`Ending::as_called_for`], and the compiler names
-/// them.
+/// The deadline rule adds `StackError::Timer { layer, fault }`, and with it
+/// two variants here, one for each `TimerFault`: `DueAndIdle`, the ending a
+/// layer that kept a due timer and did nothing for it calls for, and
+/// `TerminalWithDeadline`, which no layer of the family calls for. The
+/// compiler then names the two matches that need them, in [`Ending::of`]
+/// and [`Ending::as_called_for`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Ending {
     /// `DatagramEnd::Finished` or `StreamEnd::Finished`.
@@ -678,6 +679,9 @@ pub enum Violation {
         /// Whether the layer kept a due timer and did nothing for it.
         stuck: bool,
     },
+    /// The layer kept a due timer and did nothing for it, and every task
+    /// waits again, or the lab has stopped, with its run still going.
+    StuckAndRunning,
 }
 
 impl<C: Carrier> Model for Runner<C> {
@@ -781,6 +785,7 @@ impl<C: Carrier> Model for Runner<C> {
                 ending,
                 stuck: shared.layer.stuck,
             }),
+            None if shared.layer.stuck && self.settled(world) => Err(Violation::StuckAndRunning),
             _ => Ok(()),
         }
     }
