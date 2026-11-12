@@ -378,6 +378,7 @@
 //! | [`services::ca`] | Seeded certificate authorities and server certificates. |
 //! | [`services::dns`] | DNS engines with no I/O: zones, authoritative servers, and a validating recursive resolver. |
 //! | [`services::keys`] | Seeded private keys: P-256, P-384, RSA, and Ed25519. |
+//! | [`services::ot`] | Servers for industrial devices over typed device traits: Modbus/TCP, Omron FINS, MELSEC MC protocol. |
 //! | [`services::ssh`] | SSH servers with typed authentication and raw session streams. |
 //! | [`services::stack`] | Runners for layer stacks over live connections and UDP sockets. |
 //! | [`services::tls`] | Simulated TLS servers using rustls. |
