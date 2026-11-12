@@ -56,6 +56,7 @@ resource_ids! {
     SecurityGroupId = "sg-";
     NetworkInterfaceId = "eni-";
     AllocationId = "eipalloc-";
+    AssociationId = "eipassoc-";
     KeyPairId = "key-";
     SubnetId = "subnet-";
     VpcId = "vpc-";
@@ -284,6 +285,12 @@ pub struct AllocatedAddress {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "PascalCase")]
+pub struct AssociatedAddress {
+    pub association_id: AssociationId,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct Addresses {
     pub addresses: Vec<Address>,
 }
@@ -291,6 +298,7 @@ pub struct Addresses {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct Address {
+    pub association_id: Option<AssociationId>,
     #[serde(default)]
     pub tags: Vec<Tag>,
 }

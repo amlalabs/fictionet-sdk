@@ -431,7 +431,7 @@ mod tests {
         assert_eq!(parsed.interface.as_str(), "ens6");
         assert_eq!(parsed.args.config.address, service.address);
         assert_eq!(parsed.args.config.gateway, service.gateway);
-        assert_eq!(parsed.public_address, service.public_address);
+        assert_eq!(parsed.args.config.public_address, service.public_address);
         assert!(parsed.restricted_evidence);
         for (port, trap) in [
             (
@@ -457,7 +457,7 @@ mod tests {
         };
         let parsed =
             honeypot_world::options::Options::parse(private.command()[1..].to_vec()).unwrap();
-        assert_eq!(parsed.public_address, None);
+        assert_eq!(parsed.args.config.public_address, None);
         // The data link comes up, as root, before the honeypot starts.
         let pre = get("ExecStartPre");
         let pre: Vec<String> = pre
