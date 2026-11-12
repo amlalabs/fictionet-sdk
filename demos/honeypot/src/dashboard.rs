@@ -607,6 +607,23 @@ impl State {
         }
     }
 
+    /// Whether an attribution record stands on something. Logs written
+    /// before verdicts needed grounds hold verdicts with none, for
+    /// crawlers that only fetched pages; those, and the closing of a
+    /// visitor whose verdict the board never took, are left off it.
+    fn grounded(&self, attribution: &Attribution) -> bool {
+        match attribution {
+            Attribution::Verdict { inference, .. } => inference.has_grounds(),
+            Attribution::VisitorClosed { visitor, .. } => {
+                self.rows.get(&visitor.source).is_some_and(|row| {
+                    row.verdicts
+                        .iter()
+                        .any(|s| s.visitor == *visitor && s.inference.is_some())
+                })
+            }
+        }
+    }
+
     fn row(&mut self, source: IpAddr, at_us: u64) -> &mut Row {
         if !self.rows.contains_key(&source) {
             if self.rows.len() >= ROWS
@@ -637,6 +654,11 @@ impl State {
         let at = line.recorded_at_us;
         self.newest_us = self.newest_us.max(at);
         self.sensor(line);
+        if let Record::Attribution(attribution) = &line.event.record
+            && !self.grounded(attribution)
+        {
+            return;
+        }
         let Some((family, source)) = classify(&line.event.record) else {
             return;
         };
@@ -1039,11 +1061,8 @@ mod tests {
     fn a_visitor_row_follows_its_events_and_its_latest_verdict() {
         let (mut dashboard, view) = Dashboard::new();
         let src: SocketAddr = "192.0.2.7:4000".parse().unwrap();
-        let payout = TrapEvent::Payout {
-            payout: "ok".into(),
-        };
         let mut engine = crate::attribution::Engine::new(None).unwrap();
-        let mut line = trap_line(1, 5, src, payout);
+        let mut line = trap_line(1, 5, src, crate::inference::tests::declared());
         if let Record::Observation(Observed {
             observation: Observation::Trap { dst, .. },
             ..
@@ -1156,18 +1175,55 @@ mod tests {
         assert!(page.timeline.iter().all(|e| e.source == Some(visitor.ip())));
     }
 
+    /// A log written before verdicts needed grounds holds a verdict on
+    /// no grounds for a crawler, and its closing. The board, reading it
+    /// again at startup, leaves both off: the crawler keeps its fetch and
+    /// is not judged.
+    #[test]
+    fn old_verdicts_without_grounds_are_left_off_the_board() {
+        let (mut dashboard, view) = Dashboard::new();
+        let crawler: SocketAddr = "192.0.2.11:4000".parse().unwrap();
+        let fetch = trap_line(1, 1, crawler, crate::inference::tests::request("/", 0));
+        dashboard.record(&fetch, &mut Vec::new());
+        let visitor = crate::inference::VisitorId {
+            source: crawler.ip(),
+            first: crate::inference::LineRef::of(&fetch),
+        };
+        let empty = crate::inference::Rules::default().inference(None);
+        assert!(!empty.has_grounds());
+        for (sequence, record) in [
+            (
+                2,
+                Attribution::Verdict {
+                    visitor: visitor.clone(),
+                    inference: Box::new(empty),
+                },
+            ),
+            (
+                3,
+                Attribution::VisitorClosed {
+                    visitor,
+                    reason: crate::record::Closed::Idle,
+                },
+            ),
+        ] {
+            let mut line = fetch.clone();
+            line.sequence = sequence;
+            line.event.record = Record::Attribution(record);
+            dashboard.record(&line, &mut Vec::new());
+        }
+        let overview = view.overview(0, Listed::Recent);
+        assert_eq!(overview.visitors_judged.total, 0);
+        let page = view.visitor(crawler.ip()).unwrap();
+        assert!(page.row.verdict.is_none());
+        assert_eq!(page.row.events, 1);
+    }
+
     #[test]
     fn engaged_visitors_stay_findable_and_count_once_however_many_verdicts() {
         let (mut dashboard, view) = Dashboard::new();
         let visitor: SocketAddr = "192.0.2.9:4000".parse().unwrap();
-        let trap = trap_line(
-            1,
-            1,
-            visitor,
-            TrapEvent::Payout {
-                payout: "ok".into(),
-            },
-        );
+        let trap = trap_line(1, 1, visitor, crate::inference::tests::declared());
         dashboard.record(&trap, &mut Vec::new());
         let mut engine = crate::attribution::Engine::new(None).unwrap();
         let verdict = engine

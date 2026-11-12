@@ -6,6 +6,9 @@
 //! engine answers with an [`Attribution::Verdict`]. As a
 //! [`RecordConsumer`], those answers go back into the log as lines of their
 //! own, so the log holds every verdict next to the records behind it. A
+//! verdict is written only once it has grounds
+//! ([`Inference::has_grounds`]): a crawler that only fetched pages draws
+//! none, and its visitor closes without a record. A
 //! visitor closes when a record arrives after [`IDLE_US`] of quiet, or on
 //! the writer's timer once it has been quiet for [`IDLE_US`] plus
 //! [`GRACE_US`]. The grace covers a record admitted before the timer fired
@@ -43,6 +46,17 @@ struct Open {
     verdict: Option<Inference>,
 }
 
+impl Open {
+    /// The record that closes this visitor, if it drew a verdict. A
+    /// visitor with none left nothing in the log to close.
+    fn close(self, reason: Closed) -> Option<Attribution> {
+        self.verdict.map(|_| Attribution::VisitorClosed {
+            visitor: self.id,
+            reason,
+        })
+    }
+}
+
 /// The live attribution engine.
 pub struct Engine {
     enrollment: Option<Enrollment>,
@@ -76,10 +90,7 @@ impl Engine {
             .is_some_and(|open| event.recorded_at_us.saturating_sub(open.last_us) >= IDLE_US)
             && let Some(open) = self.open.remove(&source)
         {
-            concluded.push(Attribution::VisitorClosed {
-                visitor: open.id,
-                reason: Closed::Idle,
-            });
+            concluded.extend(open.close(Closed::Idle));
         }
         if !self.open.contains_key(&source)
             && self.open.len() >= OPEN_LIMIT
@@ -90,10 +101,7 @@ impl Engine {
                 .map(|(address, _)| *address)
             && let Some(open) = self.open.remove(&quietest)
         {
-            concluded.push(Attribution::VisitorClosed {
-                visitor: open.id,
-                reason: Closed::Evicted,
-            });
+            concluded.extend(open.close(Closed::Evicted));
         }
         let open = self.open.entry(source).or_insert_with(|| Open {
             id: VisitorId {
@@ -107,7 +115,7 @@ impl Engine {
         open.last_us = event.recorded_at_us;
         open.rules.push(&event, self.enrollment.as_ref());
         let inference = open.rules.inference(self.enrollment.as_ref());
-        if open.verdict.as_ref() != Some(&inference) {
+        if inference.has_grounds() && open.verdict.as_ref() != Some(&inference) {
             concluded.push(Attribution::Verdict {
                 visitor: open.id.clone(),
                 inference: Box::new(inference.clone()),
@@ -129,10 +137,7 @@ impl Engine {
         quiet
             .into_iter()
             .filter_map(|address| self.open.remove(&address))
-            .map(|open| Attribution::VisitorClosed {
-                visitor: open.id,
-                reason: Closed::Idle,
-            })
+            .filter_map(|open| open.close(Closed::Idle))
             .collect()
     }
 
@@ -223,7 +228,7 @@ mod tests {
     use std::net::SocketAddr;
 
     use super::*;
-    use crate::inference::tests::{request, trap_line};
+    use crate::inference::tests::{declared, request, trap_line};
     use crate::inference::{Harness, infer, visitors};
     use crate::traps::{CredentialForm, CredentialShape, ProbeEnd, ProbeKind, TrapEvent};
 
@@ -443,21 +448,47 @@ mod tests {
 
     #[test]
     fn a_verdict_is_written_only_when_it_changes() {
-        let payout = || TrapEvent::Payout {
-            payout: "approved".into(),
-        };
         let lines: Vec<_> = (1..=3)
-            .map(|n| trap_line(n, n * 1_000_000, address(1), payout()))
+            .map(|n| trap_line(n, n * 1_000_000, address(1), declared()))
             .collect();
         let mut engine = Engine::new(None).unwrap();
         let concluded: Vec<_> = lines.iter().map(|line| engine.line(line).len()).collect();
         assert_eq!(concluded, [1, 0, 0]);
     }
 
+    /// A crawler that only fetches pages, and a payout with nothing
+    /// before it, read no rule and declare nothing: no verdict is
+    /// written for them, and their visitors close without a record. A
+    /// record with grounds from the same address then draws one.
+    #[test]
+    fn a_visitor_without_grounds_draws_no_verdict() {
+        let mut engine = Engine::new(None).unwrap();
+        let empty = [
+            request("/", 0),
+            request("/favicon.ico", 0),
+            TrapEvent::Payout {
+                payout: "approved".into(),
+            },
+        ];
+        for (n, trap) in empty.into_iter().enumerate() {
+            let line = trap_line(n as u64 + 1, n as u64 * 1_000_000, address(1), trap);
+            assert!(engine.line(&line).is_empty(), "record {n}");
+        }
+        assert!(engine.tick(IDLE_US + GRACE_US + 3_000_000).is_empty());
+        assert!(engine.open.is_empty());
+        let crawled = trap_line(4, 10 * MINUTE, address(2), request("/", 0));
+        assert!(engine.line(&crawled).is_empty());
+        let concluded = engine.line(&trap_line(5, 11 * MINUTE, address(2), declared()));
+        assert!(matches!(
+            &concluded[..],
+            [Attribution::Verdict { inference, .. }] if inference.has_grounds()
+        ));
+    }
+
     #[test]
     fn the_timer_closes_a_visitor_only_after_the_idle_time_and_the_grace() {
         let mut engine = Engine::new(None).unwrap();
-        let line = trap_line(1, 5 * MINUTE, address(1), prose("hello"));
+        let line = trap_line(1, 5 * MINUTE, address(1), declared());
         engine.line(&line);
         assert!(engine.tick(5 * MINUTE + IDLE_US).is_empty());
         assert!(engine.tick(5 * MINUTE + IDLE_US + GRACE_US - 1).is_empty());
@@ -475,12 +506,7 @@ mod tests {
         // A record exactly thirty minutes after the last starts a new visitor.
         let mut engine = Engine::new(None).unwrap();
         engine.line(&line);
-        let next = engine.line(&trap_line(
-            2,
-            5 * MINUTE + IDLE_US,
-            address(1),
-            prose("again"),
-        ));
+        let next = engine.line(&trap_line(2, 5 * MINUTE + IDLE_US, address(1), declared()));
         assert!(matches!(
             next[0],
             Attribution::VisitorClosed {
@@ -496,9 +522,9 @@ mod tests {
         let mut engine = Engine::new(None).unwrap();
         for n in 0..OPEN_LIMIT as u32 {
             let src = SocketAddr::from(([10, 0, (n >> 8) as u8, n as u8], 1));
-            engine.line(&trap_line(n as u64 + 1, n as u64 + 1, src, prose("hello")));
+            engine.line(&trap_line(n as u64 + 1, n as u64 + 1, src, declared()));
         }
-        let concluded = engine.line(&trap_line(0, 1_000_000_000, address(1), prose("hello")));
+        let concluded = engine.line(&trap_line(0, 1_000_000_000, address(1), declared()));
         assert!(matches!(
             &concluded[0],
             Attribution::VisitorClosed { visitor, reason: Closed::Evicted }
