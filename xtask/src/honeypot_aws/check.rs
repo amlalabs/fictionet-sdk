@@ -892,7 +892,8 @@ pub(super) fn run(aws: &Aws, files: &Files) -> Result {
         };
         health_run = sensor.run_id.clone();
         evidence::writer_health(sensor.writer.as_ref().ok_or("missing writer health")?)?;
-        evidence::xsk_health(sensor.xsk.as_ref().ok_or("missing XDP statistics")?)?;
+        let xsk = sensor.xsk.as_ref().ok_or("missing XDP statistics")?;
+        evidence::xsk_health(xsk)?;
         if sensor.frames_lost != 0
             || sensor.rx_queue_dropped != 0
             || sensor.tx_queue_dropped != 0
@@ -900,7 +901,9 @@ pub(super) fn run(aws: &Aws, files: &Files) -> Result {
         {
             return Err("dashboard reports frame loss".into());
         }
-        Ok("dashboard has zero writer, frame and XDP counters".into())
+        Ok(format!(
+            "dashboard has zero writer and frame loss; XSK statistics: {xsk:?}"
+        ))
     });
     run.result("last log health", |r| {
         let directory = r.directory.join("final-evidence");
@@ -926,7 +929,9 @@ pub(super) fn run(aws: &Aws, files: &Files) -> Result {
         };
         evidence::writer_health(&writer)?;
         evidence::xsk_health(&xsk_statistics)?;
-        Ok("last health record has zero writer and XDP counters".into())
+        Ok(format!(
+            "last health record has zero writer loss; XSK statistics: {xsk_statistics:?}"
+        ))
     });
     run.result("leave service ready", |r| {
         r.service(&ssh, "start")?;
