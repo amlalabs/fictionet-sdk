@@ -605,7 +605,7 @@ struct Opening {
     lines: Vec<LineRef>,
 }
 
-/// The first record a visitor left on a connection.
+/// What a visitor's records on a connection said.
 #[derive(Clone, Debug)]
 struct Engagement {
     /// Each distinct thing the client said on the connection, the first
@@ -625,8 +625,8 @@ struct Connection {
     established: bool,
     /// The sequence number after the client's last byte.
     next: u32,
-    /// When the client last heard from the world, and on which line.
-    heard: Option<(u64, LineRef)>,
+    /// When the client last heard from the world.
+    heard: Option<u64>,
     /// When the last packet either way crossed, and on which line.
     last: (u64, LineRef),
     /// The first probe's idle time, the probes so far, and their first lines.
@@ -690,12 +690,29 @@ struct Scan {
     ports: BTreeSet<u16>,
     refused: u64,
     refused_ports: BTreeSet<u16>,
-    /// Every refused port, so the count stays exact.
-    refused_seen: BTreeSet<u16>,
+    /// Every refused port, one bit each, so the count stays exact.
+    refused_seen: Ports,
     first_us: u64,
     last_us: u64,
     lines: Vec<LineRef>,
     touched: u64,
+}
+
+/// A set of ports, one bit each, made when the first one goes in.
+#[derive(Clone, Debug, Default)]
+struct Ports(Vec<u64>);
+
+impl Ports {
+    /// Adds `port`, and says whether it was new.
+    fn insert(&mut self, port: u16) -> bool {
+        if self.0.is_empty() {
+            self.0 = vec![0; 1024];
+        }
+        let (word, bit) = (usize::from(port / 64), port % 64);
+        let new = self.0[word] & (1 << bit) == 0;
+        self.0[word] |= 1 << bit;
+        new
+    }
 }
 
 /// What [`Tracker::line`] saw happen.
@@ -993,8 +1010,7 @@ impl Tracker {
         if probe {
             let idle = connection
                 .heard
-                .as_ref()
-                .map_or(0, |(heard, _)| segment.at_us.saturating_sub(*heard));
+                .map_or(0, |heard| segment.at_us.saturating_sub(heard));
             let probes = connection.probes.get_or_insert((idle, 0));
             probes.1 += 1;
             cite(&mut connection.probe_lines, Some(&line));
@@ -1034,7 +1050,7 @@ impl Tracker {
             return self.end(conn, at_us);
         }
         connection.quiet(segment.at_us, &line);
-        connection.heard = Some((segment.at_us, line.clone()));
+        connection.heard = Some(segment.at_us);
         connection.last = (segment.at_us, line);
         self.touch(conn);
         (segment.flags & (FIN | RST) != 0)
