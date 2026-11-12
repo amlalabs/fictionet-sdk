@@ -1574,7 +1574,9 @@ mod upstream {
         fictionet::run(Seed::from_u64(0), |fcx| async move {
             let site = VHost::new(web::proxy(
                 &fcx,
-                std::sync::Arc::new(fictionet_host::Client::new()),
+                std::sync::Arc::new(
+                    fictionet_host::Client::new(&fictionet::Budget::unlimited()).unwrap(),
+                ),
             )?);
             let vhosts = VirtualHosts::new();
             vhosts.insert("allowed.test", site.clone());
@@ -1610,7 +1612,9 @@ mod upstream {
         fictionet::run(Seed::from_u64(0), |fcx| async move {
             let site = VHost::new(web::proxy(
                 &fcx,
-                std::sync::Arc::new(fictionet_host::Client::new()),
+                std::sync::Arc::new(
+                    fictionet_host::Client::new(&fictionet::Budget::unlimited()).unwrap(),
+                ),
             )?);
             let vhosts = VirtualHosts::new();
             vhosts.insert("127.0.0.1", site.clone());
@@ -1635,7 +1639,9 @@ mod upstream {
             let site = VHost::new(web::forward(
                 &fcx,
                 format!("http://{address}").parse()?,
-                std::sync::Arc::new(fictionet_host::Client::new()),
+                std::sync::Arc::new(
+                    fictionet_host::Client::new(&fictionet::Budget::unlimited()).unwrap(),
+                ),
             )?);
             let vhosts = VirtualHosts::new();
             vhosts.insert("allowed.test", site.clone());

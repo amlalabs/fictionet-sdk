@@ -76,8 +76,8 @@ mod secure;
 mod contract_buffers;
 
 pub use provider::{
-    SESSIONS, client_config_builder, config_builder, crypto_provider, maximum_signing_size,
-    session_store,
+    SESSIONS, client_config_builder, client_session_store, config_builder, crypto_provider,
+    maximum_signing_size, session_store,
 };
 
 pub use budget::TlsBudget;

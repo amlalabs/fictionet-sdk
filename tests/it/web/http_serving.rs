@@ -341,7 +341,7 @@ async fn the_proxy_uses_its_target_and_removes_connection_headers() {
             "127.0.0.1",
             VHost::new(web::proxy(
                 &fcx,
-                std::sync::Arc::new(fictionet_host::Client::new()),
+                std::sync::Arc::new(fictionet_host::Client::new(&fictionet::Budget::unlimited())?),
             )?),
         );
         let conn = fictionet::stdlib::network::ConnInfo::new(1, address, "10.0.0.2:5000".parse()?);
@@ -408,7 +408,10 @@ async fn the_proxy_answers_502_when_the_real_site_cannot_be_reached() {
         Duration::from_secs(30),
         run(fictionet::Seed::random(), |fcx| async move {
             let (attacher, attachments) = fictionet::attachments();
-            let upstream = web::proxy(&fcx, std::sync::Arc::new(fictionet_host::Client::new()))?;
+            let upstream = web::proxy(
+                &fcx,
+                std::sync::Arc::new(fictionet_host::Client::new(&fictionet::Budget::unlimited())?),
+            )?;
             web::Sites::new(fictionet_extras::network::cdn_pools(), move |h| {
                 (h == "nowhere.invalid").then(|| web::SiteConfig::handler(upstream.clone()))
             })
@@ -487,7 +490,10 @@ async fn the_proxy_refuses_hosts_routed_by_default_host() {
         Duration::from_secs(30),
         run(fictionet::Seed::random(), move |fcx| async move {
             let (attacher, attachments) = fictionet::attachments();
-            let proxy = web::proxy(&fcx, std::sync::Arc::new(fictionet_host::Client::new()))?;
+            let proxy = web::proxy(
+                &fcx,
+                std::sync::Arc::new(fictionet_host::Client::new(&fictionet::Budget::unlimited())?),
+            )?;
             web::Sites::new(fictionet_extras::network::cdn_pools(), move |h| {
                 (h == "allowed.test").then(|| {
                     web::SiteConfig::handler(ToTestUpstream {
@@ -1091,7 +1097,11 @@ async fn forwarding_bypasses_a_world_host_at_the_upstream_address() {
         Duration::from_secs(30),
         run(fictionet::Seed::random(), move |fcx| async move {
             let (attacher, attachments) = fictionet::attachments();
-            let forward = web::forward(&fcx, upstream, Arc::new(fictionet_host::Client::new()))?;
+            let forward = web::forward(
+                &fcx,
+                upstream,
+                Arc::new(fictionet_host::Client::new(&fictionet::Budget::unlimited())?),
+            )?;
             web::Sites::new(
                 fictionet_extras::network::cdn_pools(),
                 move |name| match name {

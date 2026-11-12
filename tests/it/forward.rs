@@ -22,7 +22,9 @@ async fn fixed_upstream_preserves_request_and_removes_connection_headers() {
         let forward = web::forward(
             &fcx,
             format!("http://{address}/ignored").parse()?,
-            std::sync::Arc::new(fictionet_host::Client::new()),
+            std::sync::Arc::new(
+                fictionet_host::Client::new(&fictionet::Budget::unlimited()).unwrap(),
+            ),
         )?;
         let response = forward
             .send(
@@ -141,7 +143,9 @@ async fn a_chunked_upstream_answer_reaches_the_agent_chunked() {
         let forward = web::forward(
             &fcx,
             upstream,
-            std::sync::Arc::new(fictionet_host::Client::new()),
+            std::sync::Arc::new(
+                fictionet_host::Client::new(&fictionet::Budget::unlimited()).unwrap(),
+            ),
         )?;
         web::Sites::new(fictionet_extras::network::cdn_pools(), move |name: &str| {
             (name == "clone.test").then(|| web::SiteConfig::handler(forward.clone()))
@@ -217,7 +221,9 @@ async fn invalid_upstreams_are_refused_at_construction() {
             let error = web::forward(
                 &fcx,
                 upstream.parse().unwrap(),
-                std::sync::Arc::new(fictionet_host::Client::new()),
+                std::sync::Arc::new(
+                    fictionet_host::Client::new(&fictionet::Budget::unlimited()).unwrap(),
+                ),
             )
             .err()
             .expect("invalid upstream must be refused");
@@ -234,7 +240,9 @@ async fn invalid_upstreams_are_refused_at_construction() {
                 web::forward(
                     &fcx,
                     upstream.parse().unwrap(),
-                    std::sync::Arc::new(fictionet_host::Client::new())
+                    std::sync::Arc::new(
+                        fictionet_host::Client::new(&fictionet::Budget::unlimited()).unwrap()
+                    )
                 )
                 .is_ok()
             );
