@@ -42,6 +42,7 @@
   <section class="panel visitors">
     <div class="panel-head">
       <h2>Visitors</h2>
+      <div id="listed" class="filters" role="group" aria-label="Visitors listed"></div>
       <span id="visitor-count" class="muted"></span>
     </div>
     <div class="scroll">
@@ -62,6 +63,7 @@
       <h2>Live events</h2>
       <div id="filters" class="filters" role="group" aria-label="Event families"></div>
     </div>
+    <p id="feed-note" class="filter-note" role="status"></p>
     <ol id="feed" class="events scroll"></ol>
   </section>
 </main>
@@ -72,6 +74,7 @@
     <h2 id="visitor-address"></h2>
     <p id="visitor-summary" class="muted"></p>
   </div>
+  <div id="visitor-touched" class="touched"></div>
   <div id="verdicts"></div>
   <section class="panel">
     <div class="panel-head">
@@ -79,6 +82,7 @@
       <span id="timeline-note" class="muted"></span>
       <div id="timeline-filters" class="filters" role="group" aria-label="Event families"></div>
     </div>
+    <p id="timeline-hidden" class="filter-note" role="status"></p>
     <ol id="timeline" class="events timeline"></ol>
   </section>
 </main>
