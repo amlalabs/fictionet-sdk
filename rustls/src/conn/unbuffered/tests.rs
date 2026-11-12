@@ -145,7 +145,7 @@ fn client_with(
         .with_protocol_versions(&[version])
         .unwrap()
         .dangerous()
-        .with_custom_certificate_verifier(Arc::new(TrustAnything))
+        .with_custom_certificate_verifier(Arc::new(TrustAnything::default()))
         .with_no_client_auth();
     ClientConnection::new(Arc::new(config), "testserver.com".try_into().unwrap()).unwrap()
 }

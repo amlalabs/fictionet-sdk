@@ -282,7 +282,7 @@ mod tests {
         .with_safe_default_protocol_versions()
         .unwrap()
         .dangerous()
-        .with_custom_certificate_verifier(crate::sync::Arc::new(TrustAnything))
+        .with_custom_certificate_verifier(crate::sync::Arc::new(TrustAnything::default()))
         .with_no_client_auth();
         config.alpn_protocols = alloc::vec![alloc::vec![7; 255]; 255];
         let config = crate::sync::Arc::new(config);
@@ -367,7 +367,7 @@ mod tests {
             .with_protocol_versions(&[version])
             .unwrap()
             .dangerous()
-            .with_custom_certificate_verifier(crate::sync::Arc::new(TrustAnything))
+            .with_custom_certificate_verifier(crate::sync::Arc::new(TrustAnything::default()))
             .with_no_client_auth();
             client_config.enable_secret_extraction = true;
             let client_config = crate::sync::Arc::new(client_config);

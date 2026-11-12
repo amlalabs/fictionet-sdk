@@ -469,7 +469,7 @@ mod client_hello {
             return Ok(false);
         }
 
-        let mut verify_schemes = client_auth.supported_verify_schemes();
+        let mut verify_schemes = client_auth.supported_verify_schemes().to_vec();
         verify_schemes.retain(|scheme| scheme.algorithm().is_some());
 
         let names = config.verifier.root_hint_subjects().to_vec();

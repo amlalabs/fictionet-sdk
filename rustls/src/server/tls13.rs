@@ -736,7 +736,7 @@ mod client_hello {
         let cr = CertificateRequestPayloadTls13 {
             context: PayloadU8::empty(),
             extensions: CertificateRequestExtensions {
-                signature_algorithms: Some(config.verifier.supported_verify_schemes()),
+                signature_algorithms: Some(config.verifier.supported_verify_schemes().to_vec()),
                 certificate_compression_algorithms: match config.cert_decompressors.as_slice() {
                     &[] => None,
                     decomps => Some(decomps.iter().map(|decomp| decomp.algorithm()).collect()),

@@ -218,7 +218,7 @@ fn emit_client_hello_for_retry(
                 .collect(),
         ),
         supported_versions: Some(supported_versions),
-        signature_schemes: Some(config.verifier.supported_verify_schemes()),
+        signature_schemes: Some(config.verifier.supported_verify_schemes().to_vec()),
         extended_master_secret_request: Some(()),
         certificate_status_request: Some(CertificateStatusRequest::build_ocsp()),
         protocols: extra_exts.protocols.clone(),

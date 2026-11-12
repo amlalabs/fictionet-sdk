@@ -39,6 +39,7 @@ const KANI_BUFFERS: &[&str] = &[
 ];
 
 const KANI_CRYPTO: &[&str] = &[
+    "webpki::server_verifier::resource_proofs::configured_schemes_are_borrowed_without_allocation",
     "budget::crypto::proofs::concrete_crypto_admission_and_recycling_keep_storage_paid",
     "budget::crypto::proofs::empty_crypto_storage_does_not_allocate_or_charge",
 ];
@@ -71,6 +72,14 @@ const STATE_REPLAY: Replay = Replay {
     ],
 };
 
+const CRYPTO_REPLAY: Replay = Replay {
+    name: "costs-crypto",
+    package: "fictionet-rustls",
+    features: &[],
+    targets: &[Target::Lib],
+    filters: &["configured_signature_schemes_are_borrowed_without_allocating"],
+};
+
 const ADAPTER_REPLAY: Replay = Replay {
     name: "costs-tls-adapter",
     package: "fictionet",
@@ -90,6 +99,7 @@ const BUFFER_REPLAY: Replay = Replay {
 /// The full suite includes each named component's replays.
 const REPLAYS: &[Replay] = &[
     STATE_REPLAY,
+    CRYPTO_REPLAY,
     ADAPTER_REPLAY,
     BUFFER_REPLAY,
     Replay {
@@ -125,7 +135,7 @@ pub fn run(args: &[String]) -> Result {
                 "10G",
             )?;
             report.absorb(state_models(&paths)?);
-            for replay in [&STATE_REPLAY, &ADAPTER_REPLAY] {
+            for replay in [&STATE_REPLAY, &CRYPTO_REPLAY, &ADAPTER_REPLAY] {
                 report.absorb(resources::replay(&paths.root, &paths.out, replay)?);
             }
             report.print();
