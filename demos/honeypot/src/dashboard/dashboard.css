@@ -150,6 +150,7 @@ dd.alert { color: var(--bad); font-weight: 600; }
 }
 .chip-out { text-decoration: line-through; color: var(--muted); background: transparent; border: 1px dashed var(--line); }
 .chip-in { background: var(--accent); color: var(--surface); }
+.chip-ports { background: transparent; border: 1px solid var(--line); color: var(--muted); }
 
 .filters { display: flex; flex-wrap: wrap; gap: 4px; }
 .filters button {
@@ -206,6 +207,22 @@ details pre {
   max-height: 24em;
   overflow: auto;
 }
+.filter-note { margin: 0; padding: 8px 14px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--soft); }
+.filter-note button {
+  font: inherit;
+  padding: 2px 8px;
+  min-height: 24px;
+  border-radius: 999px;
+  border: 1px solid var(--muted);
+  background: var(--soft);
+  color: var(--ink);
+  cursor: pointer;
+}
+.touched { display: flex; align-items: baseline; gap: 8px 12px; flex-wrap: wrap; }
+.touched .ports { flex-basis: 100%; }
+.touched .ports p { margin: 4px 0 0; font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; max-height: 12em; overflow: auto; }
+.table td.state { white-space: nowrap; }
+.table td.touched-cell { min-width: 150px; }
 .day { padding: 8px 14px 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
 
 .visitor { padding: 8px 24px 24px; display: flex; flex-direction: column; gap: 12px; }
