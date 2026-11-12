@@ -482,7 +482,7 @@ mod tests {
             out: &mut [u8],
         ) -> Result<(), EndCode> {
             let words = self.words(area, address, out.len() / 2)?;
-            for (chunk, word) in out.chunks_exact_mut(2).zip(words.iter()) {
+            for (chunk, word) in out.as_chunks_mut::<2>().0.iter_mut().zip(words.iter()) {
                 chunk.copy_from_slice(&word.to_be_bytes());
             }
             Ok(())
@@ -497,8 +497,8 @@ mod tests {
                 return Err(EndCode::WRONG_MODE_RUNNING);
             }
             let words = self.words(area, address, data.len() / 2)?;
-            for (word, chunk) in words.iter_mut().zip(data.chunks_exact(2)) {
-                *word = u16::from_be_bytes([chunk[0], chunk[1]]);
+            for (word, chunk) in words.iter_mut().zip(data.as_chunks::<2>().0) {
+                *word = u16::from_be_bytes(*chunk);
             }
             Ok(())
         }
@@ -853,5 +853,97 @@ mod tests {
             last = Some(reply);
         }
         costs.print();
+    }
+
+    /// The first way the opening's rules break over every sequence of up
+    /// to three messages a client may send: a node request the server
+    /// takes or refuses, a frame, or another command. The rules: a frame
+    /// is answered only after a node response, a node is given at most
+    /// once, and a refusal is the last thing the connection sends.
+    fn opening_broken<A>(make: impl Fn() -> A) -> Option<String>
+    where
+        A: Answer<Decoder = Frames<Message>, Reply = Message>,
+    {
+        let frame = command(&Command::ClockRead, 1);
+        let inputs = [
+            Body::NodeRequest { client: 0 },
+            Body::NodeRequest { client: 1 },
+            Body::Frame(frame),
+            Body::Confirmation(Vec::new()),
+        ];
+        for length in 1..=3u32 {
+            for choice in 0..inputs.len().pow(length) {
+                let mut server = make();
+                let (mut given, mut over) = (false, false);
+                let mut rest = choice;
+                for _ in 0..length {
+                    let body = inputs[rest % inputs.len()].clone();
+                    rest /= inputs.len();
+                    if over {
+                        break;
+                    }
+                    let outcome = server.answer(Message {
+                        error: ErrorCode::NORMAL,
+                        body,
+                    });
+                    let (reply, last) = match outcome {
+                        Outcome::Reply(m) => (Some(m), false),
+                        Outcome::Last(m) => (Some(m), true),
+                        Outcome::Silent => (None, false),
+                        Outcome::End => (None, true),
+                    };
+                    match reply.map(|m| m.body) {
+                        Some(Body::Frame(_)) if !given => {
+                            return Some(format!("sequence {choice}: a frame before the opening"));
+                        }
+                        Some(Body::NodeResponse { .. }) if given => {
+                            return Some(format!("sequence {choice}: a second node"));
+                        }
+                        Some(Body::NodeResponse { .. }) => given = true,
+                        Some(Body::ErrorNotification) if !last => {
+                            return Some(format!("sequence {choice}: a refusal that is not last"));
+                        }
+                        _ => {}
+                    }
+                    over = last;
+                }
+            }
+        }
+        None
+    }
+
+    /// A server that answers frames whether or not the opening is done:
+    /// the opening's rules must catch it.
+    struct Ungated(TcpServer<Cj2m>);
+
+    impl Answer for Ungated {
+        type Decoder = Frames<Message>;
+        type Reply = Message;
+
+        fn most_held(&self) -> usize {
+            MOST_HELD
+        }
+
+        fn held(reply: &Message) -> usize {
+            TcpServer::<Cj2m>::held(reply)
+        }
+
+        fn answer(&mut self, message: Message) -> Outcome<Message> {
+            if let Body::Frame(bytes) = &message.body
+                && let Some(reply) = self.0.server.respond(bytes)
+            {
+                return Outcome::Reply(Message {
+                    error: ErrorCode::NORMAL,
+                    body: Body::Frame(reply.to_bytes().unwrap()),
+                });
+            }
+            self.0.answer(message)
+        }
+    }
+
+    #[test]
+    fn the_opening_keeps_its_rules_and_the_check_catches_a_server_that_does_not() {
+        assert_eq!(opening_broken(|| TcpServer::new(Cj2m::new())), None);
+        assert!(opening_broken(|| Ungated(TcpServer::new(Cj2m::new()))).is_some());
     }
 }

@@ -2765,7 +2765,7 @@ mod tests {
             for _ in 0..n {
                 // Small values, so the head and lengths often line up.
                 let byte = entropy.random_u64();
-                pdu.push(if byte % 3 == 0 {
+                pdu.push(if byte.is_multiple_of(3) {
                     byte as u8
                 } else {
                     (byte % 5) as u8

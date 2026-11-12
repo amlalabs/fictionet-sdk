@@ -334,119 +334,99 @@ impl EndCode {
     pub const LOCKED: EndCode = EndCode(0xc201);
 }
 
-/// A device: what its code names and whether it holds bits or words.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Device {
-    /// Special relays, SM.
-    SpecialRelay,
-    /// Special registers, SD.
-    SpecialRegister,
-    /// Inputs, X (hexadecimal numbers).
-    Input,
-    /// Outputs, Y (hexadecimal numbers).
-    Output,
-    /// Internal relays, M.
-    InternalRelay,
-    /// Latch relays, L.
-    LatchRelay,
-    /// Annunciators, F.
-    Annunciator,
-    /// Edge relays, V.
-    EdgeRelay,
-    /// Link relays, B (hexadecimal numbers).
-    LinkRelay,
-    /// Data registers, D.
-    DataRegister,
-    /// Link registers, W (hexadecimal numbers).
-    LinkRegister,
-    /// Timer contacts, TS.
-    TimerContact,
-    /// Timer coils, TC.
-    TimerCoil,
-    /// Timer current values, TN.
-    TimerValue,
-    /// Retentive timer contacts, STS.
-    RetentiveContact,
-    /// Retentive timer coils, STC.
-    RetentiveCoil,
-    /// Retentive timer current values, STN.
-    RetentiveValue,
-    /// Counter contacts, CS.
-    CounterContact,
-    /// Counter coils, CC.
-    CounterCoil,
-    /// Counter current values, CN.
-    CounterValue,
-    /// Link special relays, SB (hexadecimal numbers).
-    LinkSpecialRelay,
-    /// Link special registers, SW (hexadecimal numbers).
-    LinkSpecialRegister,
-    /// Direct inputs, DX (hexadecimal numbers).
-    DirectInput,
-    /// Direct outputs, DY (hexadecimal numbers).
-    DirectOutput,
-    /// Index registers, Z.
-    IndexRegister,
-    /// File registers, R.
-    FileRegister,
-    /// File registers by serial number, ZR.
-    FileRegisterSerial,
+/// Declares [`Device`] from one table: each device's name, binary code,
+/// and whether it holds bits or words.
+macro_rules! devices {
+    ($($(#[$doc:meta])* $name:ident = $code:literal, $kind:ident;)*) => {
+        /// A device: what its code names and whether it holds bits or words.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+        pub enum Device {
+            $($(#[$doc])* $name,)*
+        }
+
+        impl Device {
+            /// The device with binary device code `code`, if the table has it.
+            pub fn from_code(code: u8) -> Option<Device> {
+                match code {
+                    $($code => Some(Device::$name),)*
+                    _ => None,
+                }
+            }
+
+            /// The device's binary code.
+            pub fn code(self) -> u8 {
+                match self {
+                    $(Device::$name => $code,)*
+                }
+            }
+
+            /// Whether the device holds bits (a bit device) rather than words.
+            pub fn is_bit(self) -> bool {
+                match self {
+                    $(Device::$name => devices!(@bit $kind),)*
+                }
+            }
+        }
+    };
+    (@bit bit) => { true };
+    (@bit word) => { false };
 }
 
-impl Device {
-    const TABLE: [(Device, u8, bool); 27] = [
-        (Device::SpecialRelay, 0x91, true),
-        (Device::SpecialRegister, 0xa9, false),
-        (Device::Input, 0x9c, true),
-        (Device::Output, 0x9d, true),
-        (Device::InternalRelay, 0x90, true),
-        (Device::LatchRelay, 0x92, true),
-        (Device::Annunciator, 0x93, true),
-        (Device::EdgeRelay, 0x94, true),
-        (Device::LinkRelay, 0xa0, true),
-        (Device::DataRegister, 0xa8, false),
-        (Device::LinkRegister, 0xb4, false),
-        (Device::TimerContact, 0xc1, true),
-        (Device::TimerCoil, 0xc0, true),
-        (Device::TimerValue, 0xc2, false),
-        (Device::RetentiveContact, 0xc7, true),
-        (Device::RetentiveCoil, 0xc6, true),
-        (Device::RetentiveValue, 0xc8, false),
-        (Device::CounterContact, 0xc4, true),
-        (Device::CounterCoil, 0xc3, true),
-        (Device::CounterValue, 0xc5, false),
-        (Device::LinkSpecialRelay, 0xa1, true),
-        (Device::LinkSpecialRegister, 0xb5, false),
-        (Device::DirectInput, 0xa2, true),
-        (Device::DirectOutput, 0xa3, true),
-        (Device::IndexRegister, 0xcc, false),
-        (Device::FileRegister, 0xaf, false),
-        (Device::FileRegisterSerial, 0xb0, false),
-    ];
-
-    /// The device with binary device code `code`, if the table has it.
-    pub fn from_code(code: u8) -> Option<Device> {
-        Device::TABLE
-            .iter()
-            .find(|(_, c, _)| *c == code)
-            .map(|(d, _, _)| *d)
-    }
-
-    /// The device's binary code.
-    pub fn code(self) -> u8 {
-        Device::TABLE
-            .iter()
-            .find(|(d, _, _)| *d == self)
-            .map_or(0, |(_, c, _)| *c)
-    }
-
-    /// Whether the device holds bits (a bit device) rather than words.
-    pub fn is_bit(self) -> bool {
-        Device::TABLE
-            .iter()
-            .find(|(d, _, _)| *d == self)
-            .is_some_and(|(_, _, bit)| *bit)
-    }
+devices! {
+    /// Special relays, SM.
+    SpecialRelay = 0x91, bit;
+    /// Special registers, SD.
+    SpecialRegister = 0xa9, word;
+    /// Inputs, X (hexadecimal numbers).
+    Input = 0x9c, bit;
+    /// Outputs, Y (hexadecimal numbers).
+    Output = 0x9d, bit;
+    /// Internal relays, M.
+    InternalRelay = 0x90, bit;
+    /// Latch relays, L.
+    LatchRelay = 0x92, bit;
+    /// Annunciators, F.
+    Annunciator = 0x93, bit;
+    /// Edge relays, V.
+    EdgeRelay = 0x94, bit;
+    /// Link relays, B (hexadecimal numbers).
+    LinkRelay = 0xa0, bit;
+    /// Data registers, D.
+    DataRegister = 0xa8, word;
+    /// Link registers, W (hexadecimal numbers).
+    LinkRegister = 0xb4, word;
+    /// Timer contacts, TS.
+    TimerContact = 0xc1, bit;
+    /// Timer coils, TC.
+    TimerCoil = 0xc0, bit;
+    /// Timer current values, TN.
+    TimerValue = 0xc2, word;
+    /// Retentive timer contacts, STS.
+    RetentiveContact = 0xc7, bit;
+    /// Retentive timer coils, STC.
+    RetentiveCoil = 0xc6, bit;
+    /// Retentive timer current values, STN.
+    RetentiveValue = 0xc8, word;
+    /// Counter contacts, CS.
+    CounterContact = 0xc4, bit;
+    /// Counter coils, CC.
+    CounterCoil = 0xc3, bit;
+    /// Counter current values, CN.
+    CounterValue = 0xc5, word;
+    /// Link special relays, SB (hexadecimal numbers).
+    LinkSpecialRelay = 0xa1, bit;
+    /// Link special registers, SW (hexadecimal numbers).
+    LinkSpecialRegister = 0xb5, word;
+    /// Direct inputs, DX (hexadecimal numbers).
+    DirectInput = 0xa2, bit;
+    /// Direct outputs, DY (hexadecimal numbers).
+    DirectOutput = 0xa3, bit;
+    /// Index registers, Z.
+    IndexRegister = 0xcc, word;
+    /// File registers, R.
+    FileRegister = 0xaf, word;
+    /// File registers by serial number, ZR.
+    FileRegisterSerial = 0xb0, word;
 }
 
 /// How a batch read or write counts its points.
@@ -576,8 +556,10 @@ impl Command {
                                 return Err(EndCode::LENGTH_MISMATCH);
                             }
                             Values::Words(
-                                rest.chunks_exact(2)
-                                    .map(|c| u16::from_le_bytes([c[0], c[1]]))
+                                rest.as_chunks::<2>()
+                                    .0
+                                    .iter()
+                                    .map(|c| u16::from_le_bytes(*c))
                                     .collect(),
                             )
                         }
