@@ -6740,7 +6740,7 @@ mod tests {
         let (_, read) = s.client.job(&ReadRequest(&[db(1, 0, 150)]));
         // Room for the job and an acknowledgement, not the read's answer.
         let room = s.budget.limit() - s.budget.used();
-        let hold = s.budget.charge(room - 2 * read.len()).unwrap();
+        let hold = s.h.hold(s.budget.charge(room - 2 * read.len()).unwrap());
         let m = s.message(&read);
         assert_eq!(
             Reply::parse(&Message::parse(&m).unwrap()),
@@ -6794,7 +6794,7 @@ mod tests {
     fn a_budget_with_no_room_at_all_reads_nothing_until_memory_frees() {
         let mut s = Session::open(480, 1);
         let room = s.budget.limit() - s.budget.used();
-        let hold = s.budget.charge(room).unwrap();
+        let hold = s.h.hold(s.budget.charge(room).unwrap());
         let (_, write) = s.client.job(&WriteRequest(&[(db(1, 0, 2), b"ab")]));
         assert!(s.send(&write).is_empty());
         let before = Memory::new().dbs[&1][..2].to_vec();

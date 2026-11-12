@@ -311,9 +311,9 @@ impl OAuth {
             forward: web::forward(
                 cx,
                 origin,
-                std::sync::Arc::new(fictionet_host::Client::new(&fictionet::Budget::new(
-                    fictionet_host::Client::TLS_BUDGET,
-                ))?),
+                std::sync::Arc::new(fictionet_host::Client::new(
+                    &cx.budget(fictionet_host::Client::TLS_BUDGET),
+                )?),
             )?,
             authority,
             placeholders: Arc::new(Mutex::new(Placeholders {

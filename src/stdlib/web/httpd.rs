@@ -649,7 +649,10 @@ pub async fn serve_connection<C: Connection + Unpin>(
     opts: &HttpOptions,
 ) -> Result<(), Cancelled> {
     let stack = http_for(fcx.child_scopes(), handler, opts, &info, fcx.now());
-    let budget = opts.budget.clone().unwrap_or_else(Budget::unlimited);
+    let budget = match &opts.budget {
+        Some(budget) => budget.clone(),
+        None => fcx.unlimited_budget(),
+    };
     let limits = StreamLimits {
         idle: None,
         write_timeout: Some(opts.limits.write_timeout),

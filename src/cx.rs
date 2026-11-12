@@ -251,23 +251,27 @@ impl Cx {
         &self.run.environment.child_scopes
     }
 
-    /// A budget of at most `limit` bytes for something in this world: a
-    /// sandbox, a host or a connection. A [`lab`](crate::lab) checks when it
-    /// ends that every budget its world made this way counts nothing, and
-    /// panics naming where a budget that still counts bytes was made: a
-    /// charge that outlived every task in the world was lost.
+    /// What makes this world's budgets. A [`lab`](crate::lab) checks when
+    /// it ends that every budget its world made this way counts nothing,
+    /// and panics naming where a budget that still counts bytes was made:
+    /// a charge that outlived every task in the world was lost. Pass it to
+    /// a layer that makes budgets of its own.
+    pub fn budgets(&self) -> &crate::Budgets {
+        &self.run.environment.budgets
+    }
+
+    /// A budget of at most `limit` bytes for something in this world, such
+    /// as a sandbox, a host or a connection, made by [`budgets`](Self::budgets).
     #[track_caller]
     pub fn budget(&self, limit: usize) -> crate::Budget {
-        self.run
-            .environment
-            .budget(limit, std::panic::Location::caller())
+        self.budgets().budget(limit)
     }
 
     /// A budget that never refuses, made as [`budget`](Self::budget)
     /// makes one, for something in this world that is not limited.
     #[track_caller]
     pub fn unlimited_budget(&self) -> crate::Budget {
-        self.budget(usize::MAX)
+        self.budgets().unlimited()
     }
 
     /// Returns the run's clock mode.

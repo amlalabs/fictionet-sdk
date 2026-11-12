@@ -278,8 +278,9 @@ impl Program for Recursive {
         machine: Endpoints,
     ) -> Pin<Box<dyn Future<Output = fictionet::Result> + Send>> {
         let config = self.config.clone();
+        let budgets = fcx.budgets().clone();
         let make = move |session: Session| {
-            let mut engine = Resolver::new(config.clone(), Ring, session.clock)?;
+            let mut engine = Resolver::new(config.clone(), Ring, session.clock, &budgets)?;
             engine.advance(session);
             Ok(engine)
         };

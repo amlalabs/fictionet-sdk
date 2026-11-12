@@ -1,5 +1,5 @@
 use std::collections::VecDeque;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use fictionet::stdlib::layer::{
@@ -61,16 +61,26 @@ pub trait Worker<L: Layer>: Send + Audit {
 /// [`Worker`] ([`with_worker`](Self::with_worker)): then the worker does it
 /// each time the harness runs the stack.
 ///
-/// Every call that runs the stack is audited ([`Audit`]): what the stack,
-/// its driver, the worker and the peer's unread input hold of the stack's
-/// budget must account for every byte the budget counts. What the test
-/// holds itself, such as a charge that fills the budget, or work it took,
-/// is counted when the call begins and must be the same when it ends: the
-/// test does not run during a call. So a charge that nothing holds any
-/// more, or that sits where the audit cannot reach, fails the call that
-/// left it there, with the stack's type and the bytes. A test that keeps
-/// what the stack hands out, such as chunks a layer shares with it, names
-/// that holder ([`audit_also`](Self::audit_also)).
+/// Every call that runs the stack is audited ([`Audit`]) when it ends:
+/// what the stack, its driver, the worker, the peer's unread input and the
+/// holders the test named hold of the stack's budget must equal what the
+/// budget counts. A charge that nothing holds any more, or that sits where
+/// the audit cannot reach, fails the first call that ends after it was
+/// lost, whether the stack lost it in that call, in its constructor or
+/// through [`driver`](Self::driver). The failure names the stack's type
+/// and the bytes. A test that keeps charges of the stack's budget names
+/// them. What it holds itself, such as a charge that fills the budget or
+/// work it took and has not answered, it hands to the harness to
+/// [`hold`](Self::hold), in a mutex when it cannot be shared between
+/// threads. A holder it shares with the stack, such as chunks a layer
+/// shares with it, it names with [`audit_also`](Self::audit_also).
+///
+/// The audit cannot see into a future a handler returns
+/// ([`Held::unseen`]). A stack whose handler future keeps part of a
+/// request, as a [`Reply::Later`](crate::stdlib::web::httpd::Reply::Later)
+/// handler that holds the request does, fails the audit while that future
+/// runs. Such a test copies what the future keeps into a holder it names
+/// with [`audit_also`](Self::audit_also).
 pub struct Harness<L: Layer<Lower = ByteStream>> {
     driver: Driver<L>,
     /// What the peer sent that the stack has not taken.
@@ -129,10 +139,21 @@ impl<L: Layer<Lower = ByteStream>> Harness<L> {
     }
 
     /// Audits `holder` with the stack from now on: something the test keeps
-    /// that holds charges of the stack's budget and may come to hold more
-    /// during a call, as a layer shares what it receives with the test.
+    /// that holds charges of the stack's budget, such as a shared list of
+    /// the charges and work it holds, or what a layer shares with it.
     pub fn audit_also(&mut self, holder: impl Audit + Send + 'static) {
         self.also.push(Box::new(holder));
+    }
+
+    /// Audits `value` with the stack for as long as the test keeps the
+    /// handle this returns: for what the test holds of the stack's budget
+    /// itself, such as a charge that fills the budget so that the stack
+    /// waits for room. Dropping the last handle drops `value`, and the
+    /// audit stops looking for it.
+    pub fn hold<T: Audit + Send + Sync + 'static>(&mut self, value: T) -> Arc<T> {
+        let value = Arc::new(value);
+        self.also.push(Box::new(WhileHeld(Arc::downgrade(&value))));
+        value
     }
 
     /// How much of the stack's work the worker is doing.
@@ -198,18 +219,13 @@ impl<L: Layer<Lower = ByteStream>> Harness<L> {
     }
 }
 
-/// What the stack's budget counted when a call began, and what the harness
-/// audits held of it then. The difference is what the test holds itself.
-#[derive(Clone, Copy)]
-struct Before {
-    counted: usize,
-    held: usize,
-}
+/// What the test holds through a handle from [`Harness::hold`], audited
+/// while the test keeps the handle.
+struct WhileHeld<T>(Weak<T>);
 
-impl Before {
-    /// The bytes counted that nothing the harness audits holds.
-    fn outside(&self) -> i128 {
-        self.counted as i128 - self.held as i128
+impl<T: Audit> Audit for WhileHeld<T> {
+    fn audit(&self, held: &mut Held) {
+        self.0.upgrade().audit(held);
     }
 }
 
@@ -222,38 +238,34 @@ where
     /// The peer sends `bytes`.
     #[track_caller]
     pub fn push(&mut self, bytes: &[u8]) -> Result<(), L::Error> {
-        let before = self.before();
         if !bytes.is_empty() {
             let chunk = Chunk::unpaid(bytes.to_vec());
             self.input.push_back(StreamEvent::Data(chunk));
         }
-        self.settled(before)
+        self.settle()
     }
 
     /// The peer will send nothing more.
     #[track_caller]
     pub fn end(&mut self) -> Result<(), L::Error> {
-        let before = self.before();
         self.input.push_back(StreamEvent::Ended);
-        self.settled(before)
+        self.settle()
     }
 
     /// Lets the transport take `bytes` more.
     #[track_caller]
     pub fn allow(&mut self, bytes: usize) -> Result<(), L::Error> {
-        let before = self.before();
         if let Some(room) = &mut self.room {
             *room = room.saturating_add(bytes);
         }
-        self.settled(before)
+        self.settle()
     }
 
     /// From now on the transport takes everything.
     #[track_caller]
     pub fn allow_all(&mut self) -> Result<(), L::Error> {
-        let before = self.before();
         self.room = None;
-        self.settled(before)
+        self.settle()
     }
 
     /// Moves the clock by `d`. Timers that come due go off in order, each
@@ -267,47 +279,40 @@ where
                 .is_none(),
             "the world moves the clock of a harness in a world"
         );
-        let before = self.before();
         let until = self.driver.now() + d;
         while let Some(at) = self.driver.deadline().filter(|at| *at <= until) {
             self.driver.set_now(at);
-            self.settled(before)?;
+            self.settle()?;
             if self.driver.deadline() == Some(at) {
                 // The stack keeps that timer due; its steps are bounded.
                 break;
             }
         }
         self.driver.set_now(until);
-        self.settled(before)
+        self.settle()
     }
 
-    /// Gives the stack the result of work it asked for. The audit counts
-    /// from once the stack has the result, which the test held before.
+    /// Gives the stack the result of work it asked for.
     #[track_caller]
     pub fn complete(&mut self, done: L::Done) -> Result<(), L::Error> {
-        self.driver.complete(done)?;
-        self.settle()
+        let result = self.driver.complete(done).and_then(|()| self.run());
+        self.audit();
+        result
     }
 
     /// Runs the stack until nothing more moves, then audits it.
     #[track_caller]
     pub fn settle(&mut self) -> Result<(), L::Error> {
-        let before = self.before();
-        self.settled(before)
-    }
-
-    /// Runs the stack until nothing more moves, then audits it against
-    /// where its budget stood `before` the call.
-    #[track_caller]
-    fn settled(&mut self, before: Before) -> Result<(), L::Error> {
         let result = self.run();
-        self.audit(before);
+        self.audit();
         result
     }
 
-    /// What the stack, its driver, the worker, the peer's unread input and
-    /// what the test named hold, and what the stack's budget counts.
-    fn held(&mut self) -> Before {
+    /// Panics unless what the stack, its driver, the worker, the peer's
+    /// unread input and the holders the test named hold of the stack's
+    /// budget is exactly what the budget counts.
+    #[track_caller]
+    fn audit(&mut self) {
         let Harness {
             driver,
             input,
@@ -321,49 +326,13 @@ where
         input.audit(found);
         worker.audit(found);
         also.audit(found);
-        let budget = driver.budget();
-        Before {
-            counted: budget.used(),
-            held: found.of(budget),
+        if let Err(unaccounted) = found.accounts_for(driver.budget()) {
+            panic!(
+                "{}: {unaccounted}. The audit visited the stack, its driver, the worker, the \
+                 unread input and what the test named with audit_also",
+                std::any::type_name::<L>(),
+            );
         }
-    }
-
-    fn before(&mut self) -> Before {
-        self.held()
-    }
-
-    /// Panics unless every byte the stack's budget counts that the test
-    /// did not hold `before` the call is held by what the harness audits.
-    #[track_caller]
-    fn audit(&mut self, before: Before) {
-        let now = self.held();
-        let lost = now.outside() - before.outside();
-        if lost == 0 {
-            return;
-        }
-        let what = if lost > 0 {
-            format!("{lost} bytes leaked in this call")
-        } else {
-            format!("{} bytes held twice or never charged in this call", -lost)
-        };
-        let mut message = format!(
-            "{}: {what}: its budget counts {} bytes and the stack, its driver, the worker \
-             and the unread input hold {}, and the test held {} of the budget's bytes \
-             itself when the call began",
-            std::any::type_name::<L>(),
-            now.counted,
-            now.held,
-            before.outside(),
-        );
-        if let Err(unaccounted) = self.found.accounts_for(self.driver.budget())
-            && !unaccounted.unseen.is_empty()
-        {
-            message.push_str(&format!(
-                "; the audit cannot see into {}",
-                unaccounted.unseen.join(", ")
-            ));
-        }
-        panic!("{message}");
     }
 
     /// Runs the stack until nothing more moves.

@@ -269,6 +269,12 @@ impl Budget {
         self.inner.limit
     }
 
+    /// Whether anything besides this handle reaches its count: another
+    /// handle or view of it, or a charge made through one.
+    pub fn shared(&self) -> bool {
+        Arc::strong_count(&self.inner) > 1
+    }
+
     /// Whether the two count against one limit: clones of one budget.
     pub fn same(&self, other: &Budget) -> bool {
         Arc::ptr_eq(&self.inner, &other.inner)

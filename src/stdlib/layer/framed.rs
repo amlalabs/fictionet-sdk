@@ -550,7 +550,7 @@ pub(crate) mod tests {
             let value = Owned::new(frame.clone(), budget.charge(frame.pdu.capacity()).unwrap());
             let pointer = value.pdu.as_ptr();
             let charged = value.charged();
-            let held = budget.charge(budget.limit() - budget.used()).unwrap();
+            let held = h.hold(budget.charge(budget.limit() - budget.used()).unwrap());
             let mut command = MessageCommand::Send(value);
             for _ in 0..3 {
                 let Admit::Blocked(MessageCommand::Send(value)) =
@@ -562,8 +562,9 @@ pub(crate) mod tests {
                 assert_eq!(value.pdu.as_ptr(), pointer);
                 assert_eq!(value.charged(), charged);
                 assert_eq!(budget.used(), held.bytes() + charged);
-                command = MessageCommand::Send(value);
+                let waiting = h.hold(MessageCommand::Send(value));
                 h.settle().unwrap();
+                command = std::sync::Arc::into_inner(waiting).expect("only the test holds it");
                 assert!(h.output().is_empty());
             }
             drop(held);
@@ -592,7 +593,7 @@ pub(crate) mod tests {
             pdu: vec![0x03; 9],
         };
         let reply = Owned::new(late.clone(), budget.charge(late.pdu.capacity()).unwrap());
-        let held = budget.charge(budget.limit() - budget.used()).unwrap();
+        let held = h.hold(budget.charge(budget.limit() - budget.used()).unwrap());
         // The stack charges through its driver's view of the budget.
         let mark = h.driver().refusals();
         h.driver().layer_mut().upper_mut().reply = Some(reply);
@@ -888,8 +889,8 @@ pub(crate) mod tests {
     #[test]
     fn a_budget_without_room_for_the_buffer_waits_for_memory() {
         let budget = Budget::new(1 << 16);
-        let held = budget.charge(budget.limit() - 2).unwrap();
         let mut h = Harness::with_budget(Seed::from_u64(5), stack(), budget.clone());
+        let held = h.hold(budget.charge(budget.limit() - 2).unwrap());
         let sent = frames(1);
         let input = wire(&sent);
         // The chain above the peer holds the refused bytes; the decoder's

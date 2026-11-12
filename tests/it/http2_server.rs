@@ -1644,7 +1644,7 @@ fn a_body_over_its_limit_gives_its_room_to_the_413() {
     input.extend(headers(1, "/", false));
     input.extend(data(1, LIMIT - 1000, false));
     push(&mut harness, &input);
-    let elsewhere = budget.charge(budget.limit() - budget.used()).unwrap();
+    let elsewhere = harness.hold(budget.charge(budget.limit() - budget.used()).unwrap());
     let output = frames(&push(&mut harness, &data(1, 2000, true)));
     assert_eq!(statuses(&output), [(1, b"413".to_vec())]);
     let text: Vec<u8> = output
@@ -2092,7 +2092,7 @@ fn connection_budget_exhaustion_sends_goaway() {
         budget.clone(),
     );
     push(&mut harness, &preface());
-    let _other = budget.charge(budget.limit() - budget.used()).unwrap();
+    let _other = harness.hold(budget.charge(budget.limit() - budget.used()).unwrap());
     // A full budget still answers a PING, from what the connection keeps
     // for control frames; PINGs past that, while the transport takes
     // nothing, have no room.
@@ -2200,7 +2200,7 @@ fn protocol_errors_use_reserved_output_when_the_budget_is_full() {
         budget.clone(),
     );
     push(&mut harness, &preface());
-    let _other = budget.charge(budget.limit() - budget.used()).unwrap();
+    let _other = harness.hold(budget.charge(budget.limit() - budget.used()).unwrap());
     let mut invalid = http2::FrameHeader {
         length: 4,
         kind: 8,

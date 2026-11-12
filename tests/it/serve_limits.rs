@@ -823,9 +823,11 @@ fn http1_charges_heads_while_reading_and_metadata_while_waiting() {
         assert_eq!(budget.used(), base);
 
         // Admit the input, but leave too little room to build the head.
-        let other = budget
-            .charge(budget.limit() - base - head.len() - 3000)
-            .unwrap();
+        let other = h.hold(
+            budget
+                .charge(budget.limit() - base - head.len() - 3000)
+                .unwrap(),
+        );
         assert!(send(&mut h, head.as_bytes()).is_empty());
         assert_eq!(closing(&mut h), Some(Closing::Budget));
         h.push(b"x").unwrap();

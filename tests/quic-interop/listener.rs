@@ -188,6 +188,7 @@ fn listener_stack_with_controller(
     );
     let listener = Listener::new(
         &child_scopes,
+        &fictionet::stdlib::layer::Budgets::default(),
         config,
         std::time::Instant::now(),
         Some(local),
@@ -482,7 +483,8 @@ fn refused_listener_admission_allocates_nothing() {
                 fixed: 0,
             },
             || {
-                let mut listener = Listener::new(cx.child_scopes(), config, epoch, None);
+                let mut listener =
+                    Listener::new(cx.child_scopes(), cx.budgets(), config, epoch, None);
                 let result = listener.on_event(&mut env, input).unwrap();
                 assert!(matches!(result, Admit::Blocked(_)));
                 Charged::new((listener, result), budget.used())
@@ -537,6 +539,7 @@ fn an_unread_connection_does_not_block_another_http3_handler() {
     let (_, server, endpoint) = configs_with_protocol(entropy.clone(), false, b"h3");
     let listener = Listener::new(
         &child_scopes,
+        &fictionet::stdlib::layer::Budgets::default(),
         ListenerConfig {
             endpoint,
             server: Arc::new(server),
@@ -732,6 +735,7 @@ fn an_exhausted_listener_budget_refuses_new_connections_and_keeps_the_others() {
     );
     let listener = Listener::new(
         &child_scopes,
+        &fictionet::stdlib::layer::Budgets::default(),
         config,
         std::time::Instant::now(),
         Some(local),
@@ -791,6 +795,7 @@ fn a_retry_listener_keeps_no_state_until_a_client_proves_its_address() {
     );
     let listener = Listener::new(
         &child_scopes,
+        &fictionet::stdlib::layer::Budgets::default(),
         config,
         std::time::Instant::now(),
         Some(local),

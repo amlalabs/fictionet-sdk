@@ -42,6 +42,7 @@ impl Lab {
             .unwrap();
         let listener = Listener::new(
             &child_scopes,
+            &fictionet::stdlib::layer::Budgets::default(),
             ListenerConfig {
                 endpoint,
                 server: Arc::new(server),

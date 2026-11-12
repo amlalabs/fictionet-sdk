@@ -574,7 +574,6 @@ pub(super) mod tests {
     fn the_idle_clock_waits_while_the_application_waits_for_memory() {
         let idle = Duration::from_millis(300);
         let budget = Budget::new(1024);
-        let hog = budget.charge(budget.limit() - 100).unwrap();
         let mut session = Harness::with_budget(
             Seed::from_u64(1),
             Session::new(
@@ -591,6 +590,7 @@ pub(super) mod tests {
             ),
             budget.clone(),
         );
+        let hog = session.hold(budget.charge(budget.limit() - 100).unwrap());
         session.settle().unwrap();
         session.advance(idle * 10).unwrap();
         assert!(session.layer().layer.held.is_none(), "no room yet");
@@ -679,7 +679,6 @@ pub(super) mod tests {
     fn the_idle_clock_waits_while_a_part_waits_on_its_own_view() {
         let idle = Duration::from_millis(300);
         let budget = Budget::new(1024);
-        let hog = budget.charge(budget.limit() - 100).unwrap();
         let mut session = Harness::with_budget(
             Seed::from_u64(2),
             Session::new(
@@ -697,6 +696,7 @@ pub(super) mod tests {
             ),
             budget.clone(),
         );
+        let hog = session.hold(budget.charge(budget.limit() - 100).unwrap());
         session.settle().unwrap();
         session.advance(idle * 10).unwrap();
         assert!(session.layer().layer.held.is_none(), "no room yet");
