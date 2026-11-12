@@ -86,6 +86,8 @@ pub struct Header {
     pub response: bool,
     /// ICF bit 0: the command wants no response.
     pub no_reply: bool,
+    /// RSV, which senders set to 0 and the system may use; kept as read.
+    pub reserved: u8,
     /// The gateway count, which senders set to 2 or 7 and each bridge
     /// counts down. For the system's use only; nothing checks it.
     pub gateways: u8,
@@ -105,6 +107,7 @@ impl Header {
             bridges: true,
             response: false,
             no_reply: false,
+            reserved: 0,
             gateways: 2,
             destination,
             source,
@@ -119,6 +122,7 @@ impl Header {
             bridges: true,
             response: true,
             no_reply: false,
+            reserved: 0,
             gateways: self.gateways,
             destination: self.source,
             source: self.destination,
@@ -139,6 +143,7 @@ impl Header {
             bridges: true,
             response: icf & 0x40 != 0,
             no_reply: icf & 0x01 != 0,
+            reserved: b[1],
             gateways: b[2],
             destination: Address {
                 network: b[3],
@@ -157,7 +162,7 @@ impl Header {
     fn bytes(&self) -> [u8; HEADER_LEN] {
         [
             self.icf(),
-            0,
+            self.reserved,
             self.gateways,
             self.destination.network,
             self.destination.node,
@@ -242,6 +247,10 @@ impl Frame {
         if self.len() > MAX_FRAME {
             return Err(Error::TooLong);
         }
+        // A reader refuses an ICF without bit 7.
+        if !self.header.bridges {
+            return Err(Error::Icf(self.header.icf()));
+        }
         append(&self.header.bytes());
         append(&[self.code.0, self.code.1]);
         append(&self.text);
@@ -274,10 +283,14 @@ impl Wire for Frame {
     }
 
     /// Appends the frame. A frame longer than [`MAX_FRAME`] is
-    /// [`Error::TooLong`], and leaves `out` unchanged.
+    /// [`Error::TooLong`] and one without ICF bit 7 [`Error::Icf`]; either
+    /// leaves `out` unchanged.
     fn write(&self, out: &mut Vec<u8>) -> Result<(), Error> {
         if self.len() > MAX_FRAME {
             return Err(Error::TooLong);
+        }
+        if !self.header.bridges {
+            return Err(Error::Icf(self.header.icf()));
         }
         out.reserve(self.len());
         self.encode(|bytes| out.extend_from_slice(bytes))
@@ -1059,7 +1072,7 @@ impl Clock {
 
     fn write(&self, out: &mut Vec<u8>) {
         for (value, _) in self.fields() {
-            out.push(value / 10 << 4 | value % 10);
+            out.push(((value / 10) << 4) | (value % 10));
         }
         out.push(self.weekday);
     }
