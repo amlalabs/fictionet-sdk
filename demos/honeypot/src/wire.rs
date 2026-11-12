@@ -300,11 +300,14 @@ impl Os {
 /// has been quiet that long, and the server's kernel answers it, so no
 /// application on either side sees the probe.
 ///
-/// Measured on 2026-11-12, from the kernel's timer for each socket and
-/// from the probes on the wire: curl 8.22.0 (and 8.5.0 in the live
-/// honeypot's runs), Node 26.9's `fetch`, Claude Code 2.1.322's MCP
-/// client, Chromium 153, Python 3.14's `urllib` (and 3.12 live) and httpx
-/// 0.28.1.
+/// Measured on 2026-11-12 from the probes on the wire, through the
+/// honeypot (`tests/wire_clients.rs`): curl 8.22.0 (and 8.5.0 in the live
+/// honeypot's runs), Node 26.9's `fetch`, Chromium 153, Python 3.14's
+/// `urllib` (and 3.12 live) and httpx 0.28.1. Claude Code 2.1.322's MCP
+/// client was measured from the kernel's timer on its socket only: the
+/// trap services close a connection that sends no request for 60 seconds,
+/// so a 60-second timer's probe reaches the wire only on a held request,
+/// and none of its connections has held one yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Holder {
