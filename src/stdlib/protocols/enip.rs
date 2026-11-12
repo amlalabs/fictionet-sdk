@@ -287,25 +287,56 @@ impl Wire for Packet {
     /// with a name of its own is [`Error::Unwritable`], since it would
     /// read back as that name.
     fn write(&self, dst: &mut Vec<u8>) -> Result<(), Error> {
+        dst.reserve(self.written_len()?);
+        self.encode(|bytes| dst.extend_from_slice(bytes))
+    }
+}
+
+impl Packet {
+    /// The length of the packet's bytes, or why it cannot be written.
+    fn written_len(&self) -> Result<usize, Error> {
         if self.data.len() > MAX_DATA {
             return Err(Error::TooLong);
         }
         if self.options != 0 {
             return Err(Error::Options);
         }
-        let code = self.command.code();
-        if Command::from_code(code) != self.command {
+        if Command::from_code(self.command.code()) != self.command {
             return Err(Error::Unwritable);
         }
-        dst.reserve(HEADER_LEN + self.data.len());
-        dst.extend_from_slice(&code.to_le_bytes());
-        dst.extend_from_slice(&(self.data.len() as u16).to_le_bytes());
-        dst.extend_from_slice(&self.session_handle.to_le_bytes());
-        dst.extend_from_slice(&self.status.to_le_bytes());
-        dst.extend_from_slice(&self.sender_context);
-        dst.extend_from_slice(&self.options.to_le_bytes());
-        dst.extend_from_slice(&self.data);
+        Ok(HEADER_LEN + self.data.len())
+    }
+
+    fn encode(&self, mut append: impl FnMut(&[u8])) -> Result<(), Error> {
+        self.written_len()?;
+        append(&self.command.code().to_le_bytes());
+        append(&(self.data.len() as u16).to_le_bytes());
+        append(&self.session_handle.to_le_bytes());
+        append(&self.status.to_le_bytes());
+        append(&self.sender_context);
+        append(&self.options.to_le_bytes());
+        append(&self.data);
         Ok(())
+    }
+}
+
+impl fictionet::stdlib::layer::BoundedWire for Packet {
+    fn write_bound(&self) -> Result<usize, Error> {
+        self.written_len()
+    }
+
+    fn write_bounded(
+        &self,
+        out: &mut fictionet::stdlib::layer::BoundedWriter<'_>,
+    ) -> Result<(), Error> {
+        self.encode(|bytes| out.extend_from_slice(bytes))
+    }
+}
+
+impl fictionet::stdlib::layer::BoundedDecode for fictionet::stdlib::codec::Frames<Packet> {
+    /// A packet's data, the most its 16-bit length can name.
+    fn allocation_bound(&self) -> usize {
+        u16::MAX as usize
     }
 }
 
