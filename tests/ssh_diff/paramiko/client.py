@@ -10,6 +10,11 @@ client.py PORT FAMILY NAME
 client.py PORT shell
     logs in the same way, asks for a terminal, starts a shell, types
     "echo hello" into it and prints what came back.
+client.py PORT retry PASSWORD...
+    on one connection, as guest, tries the "none" method, then each
+    PASSWORD in turn until one is taken, then runs "echo hello" and prints
+    what it printed. paramiko asks for the ssh-userauth service again
+    before each try.
 """
 
 import socket
@@ -75,9 +80,33 @@ def shell(port):
     sys.stdout.write(out.decode())
 
 
+def retry(port, passwords):
+    sock = socket.create_connection(("127.0.0.1", port), timeout=60)
+    transport = paramiko.Transport(sock)
+    transport.start_client(timeout=60)
+    try:
+        transport.auth_none("guest")
+    except paramiko.BadAuthenticationType:
+        pass
+    for password in passwords:
+        try:
+            transport.auth_password("guest", password)
+            break
+        except paramiko.AuthenticationException:
+            pass
+    channel = transport.open_session()
+    channel.exec_command("echo hello")
+    out = channel.makefile("rb").read()
+    channel.recv_exit_status()
+    transport.close()
+    sys.stdout.write(out.decode())
+
+
 if sys.argv[1] == "list":
     supported()
 elif sys.argv[2] == "shell":
     shell(int(sys.argv[1]))
+elif sys.argv[2] == "retry":
+    retry(int(sys.argv[1]), sys.argv[3:])
 else:
     run(int(sys.argv[1]), sys.argv[2], sys.argv[3])

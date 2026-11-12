@@ -946,6 +946,8 @@ pub struct Ssh<H: Handler, T: PacketTransport = StandardTransport> {
     /// The account the client authenticates as, until it has, charged
     /// for what it holds.
     auth_user: Option<Owned<String>>,
+    /// Whether `ssh-userauth` has been granted, which lets
+    /// authentication requests through.
     service_requested: bool,
     attempts: u32,
     auth_requests: u32,
@@ -1739,7 +1741,12 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
             return Ok(Handled::Done);
         }
         match payload.first().copied().ok_or(TransportError::State)? {
-            5 if self.user.is_none() && !self.service_requested => {
+            // `ssh-userauth` (RFC 4253 section 10) is granted each time it
+            // is asked for until authentication succeeds, as OpenSSH's
+            // `input_service_request` grants it; clients such as paramiko
+            // ask again before every method they try. Once authenticated,
+            // the request falls through to UNIMPLEMENTED below.
+            5 if self.user.is_none() => {
                 let Some(parsed) = parse_paid(env.budget(), payload, ssh::Message::parse) else {
                     return Ok(Handled::Waiting);
                 };

@@ -22,7 +22,10 @@
 //! odd input (probe.rs) goes to it and to ours, and the two must answer
 //! alike: version lines from scanners and brute-force clients, broken
 //! packets, messages strict key exchange does not allow, and clients that
-//! never authenticate.
+//! never authenticate. With `SSH_DIFF_NOBLE_KEY` naming a key its `ubuntu`
+//! account takes, messages sent one at a time after the key exchange
+//! (paramiko/script.py) must be answered alike too, before and after
+//! authentication.
 //!
 //! The server is a host of a world network; a port on 127.0.0.1 carries
 //! each connection to a sandbox's connection to it, so every byte
@@ -501,13 +504,18 @@ fn openssh() -> OpenSsh {
     OpenSsh { askpass }
 }
 
+/// A Python that has paramiko, as `SSH_DIFF_PYTHON` names it.
+fn python() -> PathBuf {
+    std::env::var_os("SSH_DIFF_PYTHON")
+        .expect("SSH_DIFF_PYTHON names a Python that has paramiko")
+        .into()
+}
+
 fn paramiko() -> Program {
-    let python = std::env::var_os("SSH_DIFF_PYTHON")
-        .expect("SSH_DIFF_PYTHON names a Python that has paramiko");
     Program {
         name: "paramiko",
         command: vec![
-            PathBuf::from(python),
+            python(),
             PathBuf::from("-I"),
             fixtures().join("paramiko/client.py"),
         ],
@@ -654,6 +662,33 @@ fn every_client_reaches_a_shell_through_a_terminal() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// paramiko asks for the `ssh-userauth` service again before every
+/// method it tries. A client that tries "none" and then one password
+/// after another on one connection, as brute-force bots built on it do,
+/// is granted the service each time, and every password reaches the
+/// server.
+#[test]
+fn paramiko_tries_none_then_passwords_on_one_connection() {
+    let world = World::start();
+    let out = paramiko()
+        .command()
+        .args([&world.port.to_string(), "retry", "wrong-1", "wrong-2"])
+        .arg(std::str::from_utf8(PASSWORD).unwrap())
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}: {}",
+        out.status,
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stdout), format!("{COMMAND}\n"));
+    assert_eq!(
+        *world.passwords.lock().unwrap(),
+        [b"wrong-1".to_vec(), b"wrong-2".to_vec(), PASSWORD.to_vec()]
+    );
+}
+
 /// The Noble server, as `SSH_DIFF_NOBLE` names it.
 fn noble() -> String {
     std::env::var("SSH_DIFF_NOBLE").expect("SSH_DIFF_NOBLE names a stock Ubuntu 24.04 server")
@@ -724,4 +759,76 @@ fn a_silent_client_is_dropped_as_the_noble_server_drops_it() {
         );
         assert_eq!(ours, theirs, "{}", probe.name);
     }
+}
+
+/// An Ed25519 private key the Noble server's `ubuntu` account takes, as
+/// `SSH_DIFF_NOBLE_KEY` names it. Ours takes any key whose signature
+/// verifies.
+fn noble_key() -> PathBuf {
+    std::env::var_os("SSH_DIFF_NOBLE_KEY")
+        .expect("SSH_DIFF_NOBLE_KEY names a key the Noble server's ubuntu account takes")
+        .into()
+}
+
+/// Messages sent one at a time after the key exchange
+/// (`paramiko/script.py`) are answered as the Noble server answers them:
+/// `ssh-userauth` asked for again and again before authentication, around
+/// failed attempts and the client's EXT_INFO, and once more after success.
+#[test]
+fn services_asked_for_again_are_answered_as_the_noble_server_answers_them() {
+    let noble = noble();
+    let login = format!("publickey:ubuntu:{}", noble_key().display());
+    let world = World::start();
+    let ours = format!("127.0.0.1:{}", world.port);
+    let service = "service:ssh-userauth";
+    let scripts: [&[&str]; 4] = [
+        &[
+            service,
+            service,
+            "none:ubuntu",
+            service,
+            "password:ubuntu:wrong",
+            service,
+        ],
+        // The second EXT_INFO goes with the first authentication request,
+        // not with each SERVICE_ACCEPT.
+        &[
+            "ext-info-in-auth",
+            service,
+            service,
+            "none:ubuntu",
+            service,
+            "none:ubuntu",
+        ],
+        // A client EXT_INFO after a SERVICE_REQUEST is not taken.
+        &[service, "ext-info-in-auth", "none:ubuntu", service],
+        &[service, &login, service],
+    ];
+    let run = |address: &str, steps: &[&str]| {
+        let out = checked(
+            Command::new(python())
+                .arg("-I")
+                .arg(fixtures().join("paramiko/script.py"))
+                .arg(address)
+                .args(steps),
+        );
+        // The login's own answer is left out: after USERAUTH_SUCCESS the
+        // Noble server also announces its host keys
+        // (`hostkeys-00@openssh.com`), which ours does not. Whether the
+        // login took shows in how the next request is answered.
+        String::from_utf8(out.stdout)
+            .unwrap()
+            .lines()
+            .filter(|line| !line.starts_with("publickey "))
+            .map(|line| format!("{line}\n"))
+            .collect::<String>()
+    };
+    let differences: Vec<_> = scripts
+        .iter()
+        .filter_map(|steps| {
+            let (theirs, ours) = (run(&noble, steps), run(&ours, steps));
+            (theirs != ours).then(|| format!("{steps:?}:\nNoble:\n{theirs}ours:\n{ours}"))
+        })
+        .collect();
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
 }
