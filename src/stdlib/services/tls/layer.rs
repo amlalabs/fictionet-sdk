@@ -814,6 +814,14 @@ impl Layer for TlsLayer {
     type Done = Option<Arc<ServerConfig>>;
     type Error = HandshakeError;
 
+    /// Terminal once its own direction is over below: its `close_notify`
+    /// and the end of the stream went down, or a reset did, and the
+    /// carrier took them. What the peer still sends is for the layer
+    /// above, so a chain with this below it ends when that layer does.
+    fn is_terminal(&self) -> bool {
+        (self.end_sent || self.reset_sent) && self.below.is_none()
+    }
+
     fn on_event(
         &mut self,
         env: &mut Env<'_, ()>,

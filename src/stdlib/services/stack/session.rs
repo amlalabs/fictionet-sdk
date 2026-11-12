@@ -319,7 +319,12 @@ where
             active: Some(self.jobs.clone()),
         })
     }
+    /// None once the session is terminal: a write limit armed again after
+    /// it reset the stream has nothing left to end.
     fn deadline(&self) -> Option<(Instant, Self::Timer)> {
+        if self.is_terminal() {
+            return None;
+        }
         let application = self
             .layer
             .deadline()

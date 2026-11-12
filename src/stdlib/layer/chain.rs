@@ -12,6 +12,11 @@ use fictionet::time::Instant;
 /// [`advance`](Layer::advance) moves those items in a loop, never by one
 /// part calling the other. Dispatch recurses through the composition, whose
 /// depth is bounded by [`MAX_DEPTH`].
+///
+/// The chain reports the earlier of its parts' deadlines. A part that does
+/// nothing for its due timer, or is terminal and reports a deadline, ends
+/// the stack with an error that names the part
+/// ([`DriverError::Timer`](super::DriverError::Timer)).
 pub struct Chain<A: Layer, B: Layer<Lower = A::Upper>> {
     lower: A,
     upper: B,
@@ -129,13 +134,23 @@ impl<A: Layer, B: Layer<Lower = A::Upper>> Layer for Chain<A, B> {
         timer: Self::Timer,
     ) -> Result<bool, Self::Error> {
         self.lower_fired_last = matches!(timer, Side::Lower(_));
+        // A part that breaks the deadline rule is noted with its own name,
+        // and the driver ends the stack for it.
         match timer {
-            Side::Lower(t) => env
-                .scoped(Side::Lower, |env| self.lower.on_timer(env, t))
-                .map_err(Side::Lower),
-            Side::Upper(t) => env
-                .scoped(Side::Upper, |env| self.upper.on_timer(env, t))
-                .map_err(Side::Upper),
+            Side::Lower(t) => {
+                let fired = env
+                    .scoped(Side::Lower, |env| self.lower.on_timer(env, t))
+                    .map_err(Side::Lower)?;
+                env.check_timer(&self.lower, fired);
+                Ok(fired)
+            }
+            Side::Upper(t) => {
+                let fired = env
+                    .scoped(Side::Upper, |env| self.upper.on_timer(env, t))
+                    .map_err(Side::Upper)?;
+                env.check_timer(&self.upper, fired);
+                Ok(fired)
+            }
         }
     }
 
@@ -235,8 +250,10 @@ impl<A: Layer, B: Layer<Lower = A::Upper>> Layer for Chain<A, B> {
         1 + self.lower.depth().max(self.upper.depth())
     }
 
+    /// Terminal once both parts are: a lower part that is still closing,
+    /// as a QUIC connection drains, keeps the chain and its timers alive.
     fn is_terminal(&self) -> bool {
-        self.upper.is_terminal()
+        self.lower.is_terminal() && self.upper.is_terminal()
     }
 
     fn waits_for_memory(&self) -> bool {
@@ -260,7 +277,9 @@ impl<A: Layer, B: Layer<Lower = A::Upper>> Layer for Chain<A, B> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::stdlib::layer::{Budget, ByteStream, Driver, StreamCommand, StreamEvent};
+    use crate::stdlib::layer::{
+        Budget, ByteStream, Driver, DriverError, StreamCommand, StreamEvent, TimerFault,
+    };
     use crate::{Seed, SeededEntropy};
     use std::convert::Infallible;
     use std::sync::Arc;
@@ -301,6 +320,127 @@ mod tests {
             self.0 += 1;
             Ok(true)
         }
+    }
+
+    /// A byte-stream layer with one timer: due at each millisecond from
+    /// `next` on, noting when it fired. One that `stalls` breaks the
+    /// deadline rule: it does nothing for the timer and keeps it due.
+    struct Tick {
+        next: Instant,
+        stalls: bool,
+        fired: Vec<Instant>,
+    }
+    impl Tick {
+        fn new(first_ms: u64, stalls: bool) -> Tick {
+            Tick {
+                next: Instant::ZERO + std::time::Duration::from_millis(first_ms),
+                stalls,
+                fired: Vec::new(),
+            }
+        }
+    }
+    impl Layer for Tick {
+        type Lower = ByteStream;
+        type Upper = ByteStream;
+        type Report = ();
+        type Timer = ();
+        type Work = Infallible;
+        type Done = Infallible;
+        type Error = Infallible;
+        fn on_event(
+            &mut self,
+            _: &mut Env<'_, ()>,
+            event: StreamEvent,
+        ) -> Result<Admit<StreamEvent>, Infallible> {
+            Ok(Admit::Blocked(event))
+        }
+        fn on_command(
+            &mut self,
+            _: &mut Env<'_, ()>,
+            command: StreamCommand,
+        ) -> Result<Admit<StreamCommand>, Infallible> {
+            Ok(Admit::Blocked(command))
+        }
+        fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
+            None
+        }
+        fn take_event(&mut self) -> Option<StreamEvent> {
+            None
+        }
+        fn deadline(&self) -> Option<(Instant, ())> {
+            Some((self.next, ()))
+        }
+        fn on_timer(&mut self, env: &mut Env<'_, ()>, _: ()) -> Result<bool, Infallible> {
+            if self.stalls {
+                return Ok(false);
+            }
+            self.fired.push(env.now());
+            self.next = env.now() + std::time::Duration::from_millis(1);
+            Ok(true)
+        }
+    }
+
+    /// Runs `driver` from deadline to deadline until 100 ms, or until it
+    /// ends the stack.
+    fn run_to_100ms(
+        driver: &mut Driver<Chain<Tick, Tick>>,
+    ) -> Result<(), DriverError<Side<Infallible, Infallible>>> {
+        let until = Instant::ZERO + std::time::Duration::from_millis(100);
+        for _ in 0..1000 {
+            driver.run()?;
+            match driver.deadline() {
+                Some(at) if at <= until => driver.set_now(at),
+                _ => return Ok(()),
+            }
+        }
+        panic!("time did not move");
+    }
+
+    /// A part stuck on its timer ends the stack with an error that names
+    /// the part, at the time it was due, whichever side it is on. Until
+    /// then the other part's timers fire at their times.
+    #[test]
+    fn a_part_stuck_on_its_timer_ends_the_stack_with_its_name() {
+        let ms = |n: u64| Instant::ZERO + std::time::Duration::from_millis(n);
+        for stuck_below in [true, false] {
+            let (stuck, live) = (Tick::new(3, true), Tick::new(1, false));
+            let chain = if stuck_below {
+                Chain::new(stuck, live)
+            } else {
+                Chain::new(live, stuck)
+            };
+            let mut driver = Driver::new(
+                chain,
+                Arc::new(SeededEntropy::new(Seed::from_u64(96))),
+                Budget::new(1000),
+                Instant::ZERO,
+            );
+            let error = run_to_100ms(&mut driver).unwrap_err();
+            let DriverError::Timer { layer, fault } = error;
+            assert!(layer.ends_with("::Tick"), "the part is named: {layer}");
+            assert_eq!(fault, TimerFault::DueAndIdle);
+            assert_eq!(driver.now(), ms(3));
+            let live = if stuck_below {
+                &driver.layer().upper().fired
+            } else {
+                &driver.layer().lower().fired
+            };
+            assert_eq!(*live, [ms(1), ms(2)]);
+        }
+    }
+
+    /// Without a stuck part, both parts' timers fire at their times.
+    #[test]
+    fn both_parts_timers_fire_at_their_times() {
+        let mut driver = Driver::new(
+            Chain::new(Tick::new(1, false), Tick::new(5, false)),
+            Arc::new(SeededEntropy::new(Seed::from_u64(96))),
+            Budget::new(1000),
+            Instant::ZERO,
+        );
+        run_to_100ms(&mut driver).unwrap();
+        assert_eq!(driver.layer().lower().fired.len(), 100);
+        assert_eq!(driver.layer().upper().fired.len(), 96);
     }
 
     #[test]

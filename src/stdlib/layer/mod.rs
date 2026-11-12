@@ -255,7 +255,7 @@ pub use carrier::{
 pub use chain::Chain;
 pub use children::{ChildReport, ChildWork, Children, Overrun};
 pub use choice::Later;
-pub use driver::{Driver, Observations};
+pub use driver::{Driver, DriverError, Observations, TimerFault};
 pub use env::{Discard, Env, Observe};
 pub use framed::{
     BoundedDecode, BoundedWire, BoundedWriter, Decoded, Framed, FramedError, Framing, WriteFailure,
@@ -442,11 +442,13 @@ pub trait Layer: Sized {
     ) -> Result<Admit<CommandOf<Self::Upper>>, Self::Error>;
 
     /// The timer `timer`, which [`deadline`](Self::deadline) named, is due.
-    /// The layer disarms or rearms it. Returns whether the timer did
-    /// anything: a layer may decline a due timer it has nothing to do for
-    /// yet, such as one whose work already ran at this time, by changing
-    /// nothing and returning `false`. The timer stays due, and the driver
-    /// does not count it as progress, so it never spends the driver's steps.
+    /// The layer disarms or rearms it. Returns whether the timer did anything.
+    ///
+    /// A layer may return `false` only when the timer no longer applies, as
+    /// when what it was armed for is gone. Its deadline is then `None` or
+    /// later than `env.now()`. A layer never returns `false` and leaves the
+    /// same timer due: nothing would move time forward. The driver checks
+    /// this in every build ([`DriverError::Timer`]).
     fn on_timer(
         &mut self,
         _env: &mut Env<'_, Self::Report>,
@@ -495,8 +497,19 @@ pub trait Layer: Sized {
         None
     }
 
-    /// The earliest armed timer and when it is due. `Timers` breaks ties by
-    /// arming order; composites rotate ties deterministically among owners.
+    /// The earliest armed timer and when it is due, or `None` when the layer
+    /// is not waiting for time.
+    ///
+    /// A deadline is a promise to act. Once it is due, the layer's next
+    /// [`on_timer`](Self::on_timer) does something, or the deadline moves. A
+    /// layer that waits for anything other than time (memory, room below,
+    /// its peer, work it asked for) reports no deadline for that wait: what
+    /// it waits for wakes it.
+    ///
+    /// A layer that [is terminal](Self::is_terminal) reports no deadline.
+    ///
+    /// `Timers` breaks ties by arming order; composites rotate ties
+    /// deterministically among owners.
     fn deadline(&self) -> Option<(Instant, Self::Timer)> {
         None
     }

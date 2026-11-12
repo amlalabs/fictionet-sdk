@@ -579,7 +579,9 @@ impl Owner {
             });
             rec.inside = true;
         }
-        self.driver.run().unwrap_or_else(|e| match e {});
+        self.driver
+            .run()
+            .expect("the abstract layers keep the deadline rule");
         self.rec.borrow_mut().inside = false;
         assert!(
             !self.driver.exhausted(),

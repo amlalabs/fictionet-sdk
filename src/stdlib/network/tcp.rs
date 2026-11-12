@@ -56,6 +56,7 @@
 use fictionet::stdlib::codec::Side;
 use fictionet::sync::Mutex;
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use std::convert::Infallible;
 use std::future::{Future, poll_fn};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
@@ -67,7 +68,7 @@ use smoltcp::wire::{Ipv4Packet, TcpOption as WireOption, TcpPacket, TcpRepr, Tcp
 
 use fictionet::CancelWait;
 use fictionet::stdlib::layer::{
-    Admit, Budget, ByteStream, Child, ChildId, Chunk, Closing, Driver, MessageCommand,
+    Admit, Budget, ByteStream, Child, ChildId, Chunk, Closing, Driver, DriverError, MessageCommand,
     MessageEvent, Messages, MuxCommand, MuxEvent, MuxOp, PacketCommand, PacketEvent, StreamCommand,
     StreamEvent,
 };
@@ -1175,7 +1176,7 @@ impl PacketDriver {
             // memory frees, which wakes this task.
             host.tcp.set_waker(cx.waker());
             let since = host.tcp.refusals();
-            let busy = host.visit(out, limit, now);
+            let busy = host.visit(out, limit, now)?;
             host.tcp.wake_when_freed(since);
             let refusals = (!host.routes.refusals.is_empty())
                 .then(|| {
@@ -1714,8 +1715,15 @@ impl Host {
         }
     }
 
-    /// Steps the transport and drains its output before yielding.
-    fn visit(&mut self, out: &mut Vec<Packet>, limit: usize, now: Instant) -> bool {
+    /// Steps the transport and drains its output before yielding. A
+    /// transport that breaks the deadline rule ends with an error that
+    /// names it.
+    fn visit(
+        &mut self,
+        out: &mut Vec<Packet>,
+        limit: usize,
+        now: Instant,
+    ) -> Result<bool, DriverError<Infallible>> {
         self.tcp.set_now(now);
         let mut work_exhausted = false;
         for turn in 0..64 {
@@ -1725,7 +1733,7 @@ impl Host {
             self.tcp.complete(()).unwrap();
             work_exhausted = turn == 63;
         }
-        self.tcp.run().unwrap();
+        self.tcp.run()?;
         self.tcp.send_below(|command| {
             if out.len() >= limit {
                 return Admit::Blocked(command);
@@ -1736,7 +1744,9 @@ impl Host {
             Admit::Taken
         });
         self.pump();
-        work_exhausted || self.tcp.exhausted() || (out.len() < limit && self.engine_ref().busy())
+        Ok(work_exhausted
+            || self.tcp.exhausted()
+            || (out.len() < limit && self.engine_ref().busy()))
     }
 
     /// The endpoint stopped: every wait ends with an error. The wakers go

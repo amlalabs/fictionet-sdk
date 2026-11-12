@@ -211,6 +211,14 @@ where
     type Done = Infallible;
     type Error = FramedError<O>;
 
+    /// Terminal once its own direction is over below: the end of the
+    /// stream went down after the last frame, or the carrier was reset.
+    /// What the peer still sends is for the layer above, so a chain with
+    /// this below it ends when that layer does.
+    fn is_terminal(&self) -> bool {
+        self.end_sent || self.reset
+    }
+
     fn on_event(
         &mut self,
         env: &mut Env<'_, Infallible>,

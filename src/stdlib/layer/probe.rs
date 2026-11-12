@@ -34,13 +34,16 @@ struct Seen {
 pub(crate) struct Notes(Arc<Mutex<Vec<Seen>>>);
 
 /// A layer over `Lo` offering `Up` that takes every event and command,
-/// declines its timer, which is always due, gives no events or commands,
-/// and asks for one piece of work, noting the environment of each call.
+/// has one timer, due at once, that fires once, gives no events or
+/// commands, and asks for one piece of work, noting the environment of
+/// each call.
 pub(crate) struct Probe<Lo, Up> {
     depth: usize,
     notes: Notes,
     /// The work not yet asked for.
     work: bool,
+    /// The timer has not fired yet.
+    timer: bool,
     ports: PhantomData<fn() -> (Lo, Up)>,
 }
 
@@ -52,6 +55,7 @@ impl<Lo: Port, Up: Port> Probe<Lo, Up> {
             depth: 1,
             notes: notes.clone(),
             work: true,
+            timer: true,
             ports: PhantomData,
         };
         (probe, notes)
@@ -66,6 +70,7 @@ impl<Lo: Port, Up: Port> Probe<Lo, Up> {
                     depth,
                     notes: Notes::default(),
                     work: false,
+                    timer: false,
                     ports: PhantomData,
                 })
             })
@@ -115,7 +120,7 @@ impl<Lo: Port, Up: Port> Layer for Probe<Lo, Up> {
 
     fn on_timer(&mut self, env: &mut Env<'_, ()>, (): ()) -> Result<bool, Infallible> {
         self.note(env, Call::Timer);
-        Ok(false)
+        Ok(std::mem::take(&mut self.timer))
     }
 
     fn on_done(&mut self, env: &mut Env<'_, ()>, (): ()) -> Result<(), Infallible> {
@@ -142,7 +147,7 @@ impl<Lo: Port, Up: Port> Layer for Probe<Lo, Up> {
     }
 
     fn deadline(&self) -> Option<(Instant, ())> {
-        Some((Instant::ZERO, ()))
+        self.timer.then_some((Instant::ZERO, ()))
     }
 }
 

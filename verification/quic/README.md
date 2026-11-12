@@ -475,7 +475,7 @@ have never finished within the memory cap; their assertions stay in place.
 | Send backings: `SendStream::write_chunk` keeps a paid backing, repays others, and refuses without taking bytes | `send_source.rs`: all five harnesses have no verdict | `SendBacking.tla` |
 | Address tokens bound to the wire version, in Retry and NEW_TOKEN protection and the client's cache | `token_cache.rs`: `token_queue_removes_only_the_first_matching_version`; the other two have no verdict | `TokenVersions.tla` |
 | Version Information decoding | | `VersionInformation.tla` |
-| The layer's completion gate and application datagram completion (`QuicLayer`, package `fictionet`) | `layer.rs` | `LayerFlight.tla` |
+| The layer's completion gate, application datagram completion, and its deadline (`QuicLayer`, package `fictionet`): a due deadline is acted on or moves, and an ended carrier holds none | `layer.rs` | `LayerFlight.tla` |
 | The listener's send ownership, admission and routing (`Listener`) | `listener.rs` | `Listener.tla` |
 | HTTP/3 critical streams and write completion | `http3.rs`: critical-type uniqueness and completion; `http3_refuses_connection_storage_before_allocating` has no verdict | `Http3Critical.tla` |
 
