@@ -2,10 +2,11 @@
 //!
 //! A peer's certificate chain, its OCSP response and a decompressed
 //! certificate message are copied out of the record they arrived in, and
-//! the chain outlives the step. The room for those copies is charged with
-//! the parse room, before the message is taken ([`keep_room`]); the copies
-//! take their payment out of it ([`CommonState::retain_parse`]) and keep it
-//! until they are freed. Refusal leaves the message whole for a retry.
+//! the chain outlives the step. Room for those copies, the keep room, is
+//! charged with the parse room before the message is taken
+//! ([`message_room`]) and kept apart from it: the copies take their
+//! payment out of it ([`CommonState::retain_keep`]) and keep it until they
+//! are freed. Refusal leaves the message whole for a retry.
 
 use alloc::vec::Vec;
 
@@ -14,8 +15,12 @@ use pki_types::CertificateDer;
 use super::crypto::{BytePayment, PaidShared, PaidValue};
 use super::parse_room;
 use crate::common_state::{CommonState, Side};
-use crate::enums::HandshakeType;
-use crate::msgs::handshake::{CertificateChain, CERTIFICATE_MAX_SIZE_LIMIT};
+use crate::compress::CertDecompressor;
+use crate::enums::{AlertDescription, HandshakeType};
+use crate::error::{InvalidMessage, PeerMisbehaved};
+use crate::msgs::handshake::{
+    CertificateChain, CompressedCertificatePayload, CERTIFICATE_MAX_SIZE_LIMIT,
+};
 use crate::Error;
 
 /// A peer's certificate chain: one copy, shared by the handshake state,
@@ -23,50 +28,78 @@ use crate::Error;
 /// payment is returned when the last owner frees it.
 pub(crate) type PeerChain = PaidShared<CertificateChain<'static>>;
 
-/// The least a certificate entry takes on the wire: TLS 1.2's 24-bit
-/// length (TLS 1.3 adds a 16-bit extensions length).
-const LEAST_ENTRY: usize = 3;
-
-/// The room, besides its parse room, for what handling `message` (its
-/// four-byte header included) keeps. `usize::MAX`, which no budget admits,
-/// if a layout cannot be computed.
-pub(crate) fn keep_room(reader: Side, message: &[u8]) -> usize {
+/// The parse room and the keep room for `message` (its four-byte header
+/// included), as a reader on `reader`'s side handles it. `usize::MAX`,
+/// which no budget admits, if a layout cannot be computed.
+pub(crate) fn message_room(reader: Side, message: &[u8]) -> (usize, usize) {
+    let parse = parse_room(reader, message.len());
     let Some((&typ, rest)) = message.split_first() else {
-        return 0;
+        return (parse, 0);
     };
     let body = rest.get(3..).unwrap_or_default();
     match HandshakeType::from(typ) {
-        HandshakeType::Certificate => chain_room(body.len()),
+        // TLS 1.2's entries are the shorter.
+        HandshakeType::Certificate => (parse, chain_room(body.len(), Layout::Tls12)),
         // TLS 1.2: the OCSP response is kept beside the chain.
-        HandshakeType::CertificateStatus => body.len(),
+        HandshakeType::CertificateStatus => (parse, body.len()),
         HandshakeType::CompressedCertificate => {
             // algorithm (2), uncompressed length (3), compressed bytes. A
-            // larger length is refused before anything is allocated.
+            // larger length is refused before anything is allocated. The
+            // decompressed message is parsed too.
             let uncompressed = match body.get(2..5) {
                 Some(&[a, b, c]) => u32::from_be_bytes([0, a, b, c]) as usize,
-                _ => return 0,
+                _ => return (parse, 0),
             };
             let uncompressed = uncompressed.min(CERTIFICATE_MAX_SIZE_LIMIT);
-            uncompressed
-                .saturating_add(parse_room(reader, uncompressed))
-                .saturating_add(chain_room(uncompressed))
+            (
+                parse.saturating_add(parse_room(reader, uncompressed)),
+                uncompressed.saturating_add(chain_room(uncompressed, Layout::Tls13)),
+            )
         }
-        _ => 0,
+        _ => (parse, 0),
+    }
+}
+
+/// How a certificate message lays out its chain: what precedes the
+/// entries, and the least an entry takes.
+#[derive(Clone, Copy)]
+enum Layout {
+    /// The list's 24-bit length; each entry a 24-bit length.
+    Tls12,
+    /// The context's 8-bit length and the list's; each entry a 24-bit
+    /// length and a 16-bit extensions length.
+    Tls13,
+}
+
+impl Layout {
+    fn header(self) -> usize {
+        match self {
+            Self::Tls12 => 3,
+            Self::Tls13 => 1 + 3,
+        }
+    }
+
+    fn least_entry(self) -> usize {
+        match self {
+            Self::Tls12 => 3,
+            Self::Tls13 => 3 + 2,
+        }
     }
 }
 
 /// A copy of the chain in a certificate message of `body` bytes, and the
-/// shared allocation. After the list's 24-bit length, the certificates
-/// and OCSP response are disjoint wire bytes, copied one for one; each
-/// entry takes at least [`LEAST_ENTRY`] of them and has a descriptor in
-/// their place. A TLS 1.2 message of empty entries reaches this exactly.
-fn chain_room(body: usize) -> usize {
+/// shared allocation. After the header, the certificates and OCSP
+/// response are disjoint wire bytes, copied one for one; each entry takes
+/// at least the layout's least of them and has a descriptor in their
+/// place. A message of empty entries reaches this exactly.
+fn chain_room(body: usize, layout: Layout) -> usize {
     let Ok(shared) = PeerChain::allocation_bytes() else {
         return usize::MAX;
     };
-    let entries = body.saturating_sub(3);
-    (entries / LEAST_ENTRY)
-        .saturating_mul(size_of::<CertificateDer<'static>>() - LEAST_ENTRY)
+    let entries = body.saturating_sub(layout.header());
+    let least = layout.least_entry();
+    (entries / least)
+        .saturating_mul(size_of::<CertificateDer<'static>>() - least)
         .saturating_add(entries)
         .saturating_add(shared)
 }
@@ -101,8 +134,8 @@ impl CommonState {
         let certs = certs.into_iter();
         let nested = chain_bytes(certs.clone()).ok_or(Error::InvalidCryptoBudget)?;
         let shared = PeerChain::allocation_bytes()?;
-        let paid = self.retain_parse(nested)?;
-        let allocation = BytePayment::retained(self.retain_parse(shared)?, shared);
+        let paid = self.retain_keep(nested)?;
+        let allocation = BytePayment::retained(self.retain_keep(shared)?, shared);
         let mut owned = Vec::with_capacity(certs.len());
         owned.extend(certs.map(|cert| CertificateDer::from(cert.as_ref().to_vec())));
         PaidValue::from_parsed(CertificateChain(owned), paid).share(allocation)
@@ -133,21 +166,55 @@ impl CommonState {
 
     /// Copies received bytes into storage paid from the message's keep room.
     pub(crate) fn keep_bytes(&mut self, bytes: &[u8]) -> Result<PaidValue<Vec<u8>>, Error> {
-        let paid = self.retain_parse(bytes.len())?;
+        let paid = self.retain_keep(bytes.len())?;
         Ok(PaidValue::from_parsed(bytes.to_vec(), paid))
     }
 
-    /// Zeroed storage of `len` bytes, paid from the message's keep room.
-    pub(crate) fn keep_zeroed(&mut self, len: usize) -> Result<PaidBuffer, Error> {
-        let paid = self.retain_parse(len)?;
-        Ok(PaidBuffer {
+    /// Decompresses a received certificate message into storage of its
+    /// declared length, paid from the message's keep room, with the first
+    /// of `decompressors` for its algorithm. Fails, alerting the peer, if
+    /// none is, if the length is past the certificate limit, or if the
+    /// bytes do not decompress to it.
+    pub(crate) fn decompress_certificate(
+        &mut self,
+        decompressors: &[&dyn CertDecompressor],
+        compressed: &CompressedCertificatePayload<'_>,
+    ) -> Result<PaidBuffer, Error> {
+        let Some(decompressor) = decompressors
+            .iter()
+            .find(|item| item.algorithm() == compressed.alg)
+        else {
+            return Err(self.send_fatal_alert(
+                AlertDescription::BadCertificate,
+                PeerMisbehaved::SelectedUnofferedCertCompression,
+            ));
+        };
+        let len = compressed.uncompressed_len as usize;
+        if len > CERTIFICATE_MAX_SIZE_LIMIT {
+            return Err(self.send_fatal_alert(
+                AlertDescription::BadCertificate,
+                InvalidMessage::MessageTooLarge,
+            ));
+        }
+        let paid = self.retain_keep(len)?;
+        let mut buffer = PaidBuffer {
             bytes: alloc::vec![0; len],
             _paid: super::Paid(paid),
-        })
+        };
+        if decompressor
+            .decompress(compressed.compressed.0.bytes(), &mut buffer.bytes)
+            .is_err()
+        {
+            return Err(self.send_fatal_alert(
+                AlertDescription::BadCertificate,
+                PeerMisbehaved::InvalidCertCompression,
+            ));
+        }
+        Ok(buffer)
     }
 }
 
-/// A writable buffer freed before its payment is returned.
+/// A buffer freed before its payment is returned.
 pub(crate) struct PaidBuffer {
     bytes: Vec<u8>,
     _paid: super::Paid,
@@ -158,11 +225,5 @@ impl core::ops::Deref for PaidBuffer {
 
     fn deref(&self) -> &[u8] {
         &self.bytes
-    }
-}
-
-impl core::ops::DerefMut for PaidBuffer {
-    fn deref_mut(&mut self) -> &mut [u8] {
-        &mut self.bytes
     }
 }

@@ -5,7 +5,7 @@ use alloc::vec::Vec;
 use pki_types::CertificateDer;
 
 use crate::budget::{
-    chain_bytes, handshake_room, parse_room, Account, Paid, CONTROL_PAYLOAD, CONTROL_RECORDS,
+    chain_bytes, handshake_room, Account, Paid, CONTROL_PAYLOAD, CONTROL_RECORDS,
     HANDSHAKE_RECORDS, HANDSHAKE_ROOM,
 };
 use crate::conn::kernel::KernelState;
@@ -111,6 +111,10 @@ pub struct CommonState {
     /// allocates ([`parse_room`]), charged before it is taken: a peer's
     /// message parses into many times its size.
     parse_room: Paid,
+    /// Pays for what handling the handshake message being processed copies
+    /// out of it and keeps ([`keep`](crate::budget::keep)), charged with
+    /// the parse room and kept apart from it.
+    keep_room: Paid,
     /// Pays for encoding the handshake messages a step sends, charged with
     /// the room for its output: the encoding and the records made from it
     /// are both held until the encoding is freed.
@@ -160,6 +164,7 @@ impl CommonState {
             final_alert: false,
             handshake_room: (HANDSHAKE_ROOM, HANDSHAKE_RECORDS),
             parse_room: Paid::default(),
+            keep_room: Paid::default(),
             encoding_room: Paid::default(),
             protocol: Protocol::Tcp,
             quic: quic::Quic::default(),
@@ -216,6 +221,7 @@ impl CommonState {
         self.sendable_tls =
             ChunkVecBuffer::paid_with(Some(DEFAULT_BUFFER_LIMIT), Paid::open(&account));
         self.parse_room = Paid::open(&account);
+        self.keep_room = Paid::open(&account);
         self.encoding_room = Paid::open(&account);
         self.crypto_room = crate::budget::crypto::CryptoRoom::new(account.clone());
         self.account = account;
@@ -228,25 +234,46 @@ impl CommonState {
     /// is kept until [`Self::release_parse`].
     #[cfg(test)]
     pub(crate) fn reserve_parse(&mut self, len: usize) -> bool {
-        self.reserve_message_room(parse_room(self.side, len))
+        self.reserve_message_room((crate::budget::parse_room(self.side, len), 0))
     }
 
     /// Charges room for parsing the handshake message `message` (its
     /// header included) and for what handling it keeps
-    /// ([`keep_room`](crate::budget::keep::keep_room)): a peer's chain, its
-    /// OCSP response, a decompressed certificate message. The same rules as
-    /// [`Self::reserve_parse`].
+    /// ([`message_room`](crate::budget::keep::message_room)): a peer's
+    /// chain, its OCSP response, a decompressed certificate message. The
+    /// same rules as [`Self::reserve_parse`]; a parse room charged before
+    /// the keep room was refused stays for the retry.
     pub(crate) fn reserve_message(&mut self, message: &[u8]) -> bool {
-        let room = parse_room(self.side, message.len())
-            .saturating_add(crate::budget::keep::keep_room(self.side, message));
-        self.reserve_message_room(room)
+        self.reserve_message_room(crate::budget::keep::message_room(self.side, message))
     }
 
-    fn reserve_message_room(&mut self, room: usize) -> bool {
-        let more = room.saturating_sub(self.parse_room.bytes());
-        let reserved = self.parse_room.grow_by(more);
+    fn reserve_message_room(&mut self, (parse, keep): (usize, usize)) -> bool {
+        let reserved = self
+            .parse_room
+            .grow_by(parse.saturating_sub(self.parse_room.bytes()))
+            && self
+                .keep_room
+                .grow_by(keep.saturating_sub(self.keep_room.bytes()));
         self.wants_budget |= !reserved;
         reserved
+    }
+
+    /// Moves the payment for a copy kept out of the message being
+    /// processed from its keep room, before the copy is made.
+    pub(crate) fn retain_keep(
+        &mut self,
+        bytes: usize,
+    ) -> Result<Option<crate::budget::BufferCharge>, Error> {
+        if !self.keep_room.covers(bytes) {
+            return Err(Error::InvalidCryptoBudget);
+        }
+        Ok(self.keep_room.split(bytes))
+    }
+
+    /// What the keep room has left for copies of the message.
+    #[cfg(test)]
+    pub(crate) fn keep_left(&self) -> usize {
+        self.keep_room.bytes()
     }
 
     /// Notes a state's admission ([`State::admit`]): `false` when the
@@ -277,6 +304,7 @@ impl CommonState {
     /// gone.
     pub(crate) fn release_parse(&mut self) {
         self.parse_room.shrink_by(self.parse_room.bytes());
+        self.keep_room.shrink_by(self.keep_room.bytes());
     }
 
     /// The room, in bytes and records, for the output of `records` control

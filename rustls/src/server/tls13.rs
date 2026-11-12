@@ -22,7 +22,7 @@ use crate::msgs::codec::Codec;
 use crate::msgs::enums::KeyUpdateRequest;
 use crate::msgs::handshake::{
     CertificatePayloadTls13, HandshakeMessagePayload, HandshakePayload,
-    NewSessionTicketPayloadTls13, CERTIFICATE_MAX_SIZE_LIMIT,
+    NewSessionTicketPayloadTls13,
 };
 use crate::msgs::message::{Message, MessagePayload};
 use crate::msgs::persist;
@@ -35,7 +35,7 @@ use crate::tls13::key_schedule::{
 use crate::tls13::{
     construct_client_verify_message, construct_server_verify_message, Tls13CipherSuite,
 };
-use crate::{compress, rand, verify, ConnectionTrafficSecrets};
+use crate::{rand, verify, ConnectionTrafficSecrets};
 
 mod client_hello {
     use super::*;
@@ -966,37 +966,9 @@ impl State<ServerConnectionData> for ExpectCompressedCertificate {
             HandshakePayload::CompressedCertificate
         )?;
 
-        let selected_decompressor = self
-            .config
-            .cert_decompressors
-            .iter()
-            .find(|item| item.algorithm() == compressed_cert.alg);
-
-        let Some(decompressor) = selected_decompressor else {
-            return Err(cx.common.send_fatal_alert(
-                AlertDescription::BadCertificate,
-                PeerMisbehaved::SelectedUnofferedCertCompression,
-            ));
-        };
-
-        if compressed_cert.uncompressed_len as usize > CERTIFICATE_MAX_SIZE_LIMIT {
-            return Err(cx.common.send_fatal_alert(
-                AlertDescription::BadCertificate,
-                InvalidMessage::MessageTooLarge,
-            ));
-        }
-
-        let mut decompress_buffer = cx
+        let decompress_buffer = cx
             .common
-            .keep_zeroed(compressed_cert.uncompressed_len as usize)?;
-        if let Err(compress::DecompressionFailed) =
-            decompressor.decompress(compressed_cert.compressed.0.bytes(), &mut decompress_buffer)
-        {
-            return Err(cx.common.send_fatal_alert(
-                AlertDescription::BadCertificate,
-                PeerMisbehaved::InvalidCertCompression,
-            ));
-        }
+            .decompress_certificate(&self.config.cert_decompressors, &compressed_cert)?;
 
         let cert_payload = match CertificatePayloadTls13::read_bytes(&decompress_buffer) {
             Ok(cm) => cm,

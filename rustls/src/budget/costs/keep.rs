@@ -139,11 +139,12 @@ fn key() -> PrivateKeyDer<'static> {
         .unwrap()
 }
 
-/// A client and server that authenticate with `server_chain` and the
-/// test chain, keep no sessions, and trust whatever the other presents.
+/// A client and server that authenticate with `server_chain` and
+/// `client_chain`, keep no sessions, and trust whatever the other presents.
 fn configs(
     version: &'static SupportedProtocolVersion,
     server_chain: Vec<CertificateDer<'static>>,
+    client_chain: Vec<CertificateDer<'static>>,
 ) -> (Arc<ClientConfig>, Arc<ServerConfig>) {
     let schemes = default_provider()
         .signature_verification_algorithms
@@ -161,7 +162,7 @@ fn configs(
         .unwrap()
         .dangerous()
         .with_custom_certificate_verifier(Arc::new(TrustAnything::default()))
-        .with_client_auth_cert(crate::budget::tests::server_chain(), key())
+        .with_client_auth_cert(client_chain, key())
         .unwrap();
     client.resumption = Resumption::disabled();
     (Arc::new(client), Arc::new(server))
@@ -268,7 +269,12 @@ fn alloc_name(session: &str, side: &str) -> ::alloc::string::String {
 #[test]
 fn authenticated_handshakes_hold_only_what_they_paid_for() {
     for version in [&crate::version::TLS12, &crate::version::TLS13] {
-        let (client_config, server_config) = configs(version, crate::budget::tests::server_chain());
+        // The client's chain is larger than a handshake message's own
+        // room: its flight and its transcript grow by it.
+        let mut client_chain = crate::budget::tests::server_chain();
+        client_chain.push(CertificateDer::from(vec![0; 20_000]));
+        let (client_config, server_config) =
+            configs(version, crate::budget::tests::server_chain(), client_chain);
         let (client, server) = handshake(
             &client_config,
             &server_config,
@@ -281,7 +287,7 @@ fn authenticated_handshakes_hold_only_what_they_paid_for() {
         );
         assert_eq!(
             server.peer_certificates().map(<[_]>::len),
-            Some(2),
+            Some(3),
             "the client's chain"
         );
     }
@@ -299,8 +305,8 @@ fn a_chain_of_empty_entries_reaches_its_keep_room() {
     message.extend_from_slice(&u32::try_from(body).unwrap().to_be_bytes()[1..]);
     message.extend_from_slice(&u32::try_from(3 * entries).unwrap().to_be_bytes()[1..]);
     message.resize(4 + body, 0);
-    let keep = crate::budget::keep::keep_room(Side::Client, &message);
-    let room = crate::budget::parse_room(Side::Client, message.len()) + keep;
+    let (parse, keep) = crate::budget::keep::message_room(Side::Client, &message);
+    let room = parse + keep;
 
     let budget = Checked::new(room - 1);
     let mut costs = Costs::new("a certificate message of empty entries");
@@ -326,7 +332,7 @@ fn a_chain_of_empty_entries_reaches_its_keep_room() {
         };
         assert_eq!(chain.len(), entries);
         let kept = common.keep_chain(chain.iter()).unwrap();
-        assert_eq!(crate::budget::keep::paid_for(chain), keep);
+        assert_eq!(common.keep_left(), 0, "the copy used the whole keep room");
         drop(parsed);
         common.release_parse();
         assert_eq!(budget.room.used(), keep);
@@ -400,6 +406,85 @@ fn padded_chain(body: usize) -> Vec<CertificateDer<'static>> {
     chain
 }
 
+/// A CompressedCertificate declaring a TLS 1.3 certificate message of
+/// empty entries, the largest a client decompresses: the decompressed
+/// message and the chain copied out of it use the whole keep room; one
+/// byte short, the message waits.
+#[test]
+fn a_compressed_chain_of_empty_entries_reaches_its_keep_room() {
+    // Context length, list length, then entries of a 24-bit length and an
+    // extensions length, as many as fit the certificate limit.
+    let limit = crate::msgs::handshake::CERTIFICATE_MAX_SIZE_LIMIT;
+    let entries = (limit - 4) / 5;
+    let declared = 4 + 5 * entries;
+    let mut decompressed = vec![0];
+    decompressed.extend_from_slice(&u32::try_from(5 * entries).unwrap().to_be_bytes()[1..]);
+    decompressed.resize(declared, 0);
+    let sent = crate::compress::CertCompressor::compress(
+        &TRUNCATED,
+        decompressed,
+        crate::compress::CompressionLevel::Interactive,
+    )
+    .unwrap();
+    let mut body = Vec::from(1u16.to_be_bytes());
+    body.extend_from_slice(&u32::try_from(declared).unwrap().to_be_bytes()[1..]);
+    body.extend_from_slice(&u32::try_from(sent.len()).unwrap().to_be_bytes()[1..]);
+    body.extend_from_slice(&sent);
+    let mut message = vec![25];
+    message.extend_from_slice(&u32::try_from(body.len()).unwrap().to_be_bytes()[1..]);
+    message.extend_from_slice(&body);
+    let (parse, keep) = crate::budget::keep::message_room(Side::Client, &message);
+
+    let budget = Checked::new(parse + keep - 1);
+    let mut costs = Costs::new("a compressed certificate message of empty entries");
+    let mut common = budget.step(&mut costs, 0, STEP, || {
+        let mut common = CommonState::new(Side::Client);
+        common.pay_from(Some(BudgetHandle::from_shared(budget.clone())));
+        assert!(!common.reserve_message(&message));
+        assert!(common.wants_budget());
+        common.release_parse();
+        assert_eq!(budget.room.used(), 0);
+        common
+    });
+    budget.room.set_limit(parse + keep);
+    let chain = budget.step(&mut costs, message.len(), STEP, || {
+        assert!(common.reserve_message(&message));
+        let parsed = HandshakeMessagePayload::read_version(
+            &mut Reader::init(&message),
+            ProtocolVersion::TLSv1_3,
+        )
+        .unwrap();
+        let HandshakePayload::CompressedCertificate(compressed) = &parsed.0 else {
+            panic!("a CompressedCertificate message");
+        };
+        let decompressed = common
+            .decompress_certificate(&[&TRUNCATED], compressed)
+            .unwrap();
+        let payload =
+            <crate::msgs::handshake::CertificatePayloadTls13<'_> as crate::msgs::codec::Codec<
+                '_,
+            >>::read_bytes(&decompressed)
+            .unwrap();
+        assert_eq!(payload.entries.len(), entries);
+        let kept = common
+            .keep_chain(payload.entries.iter().map(|entry| &entry.cert))
+            .unwrap();
+        assert_eq!(
+            common.keep_left(),
+            0,
+            "the buffer and copy used the whole keep room"
+        );
+        drop(payload);
+        drop(decompressed);
+        drop(parsed);
+        common.release_parse();
+        kept
+    });
+    budget.step(&mut costs, 0, STEP, || drop((chain, common)));
+    assert_eq!(budget.room.used(), 0);
+    costs.print();
+}
+
 /// A TLS 1.3 client receives the server's chain compressed, declaring
 /// the largest certificate message a client decompresses: the
 /// decompressed message, its parse and the chain copied out of it are all
@@ -408,7 +493,11 @@ fn padded_chain(body: usize) -> Vec<CertificateDer<'static>> {
 #[test]
 fn a_compressed_chain_at_its_largest_is_paid_before_decompression() {
     let declared = crate::msgs::handshake::CERTIFICATE_MAX_SIZE_LIMIT;
-    let (client_config, server_config) = configs(&crate::version::TLS13, padded_chain(declared));
+    let (client_config, server_config) = configs(
+        &crate::version::TLS13,
+        padded_chain(declared),
+        crate::budget::tests::server_chain(),
+    );
     let mut client_config = (*client_config).clone();
     client_config.cert_decompressors = vec![&TRUNCATED];
     let mut server_config = (*server_config).clone();
