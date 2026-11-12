@@ -74,9 +74,9 @@ fn any_time() -> fictionet::time::Instant {
 }
 
 /// The deadline rule for the layer's deadline, after any six calls in any
-/// order, with any engine timeouts: a due deadline is acted on, a timer
-/// that did nothing leaves no deadline due, and an ended carrier holds no
-/// deadline.
+/// order, with any engine timeouts: a due deadline is acted on and then
+/// moves to the engine's next timeout, a timer that did nothing leaves no
+/// deadline due, and an ended carrier holds no deadline.
 #[kani::proof]
 #[kani::unwind(8)]
 fn a_deadline_is_one_the_layer_acts_on() {
@@ -92,7 +92,13 @@ fn a_deadline_is_one_the_layer_acts_on() {
                 let engine = any_deadline();
                 let fired = deadline.fire(now, || Ok::<_, ()>(engine)).unwrap();
                 assert_eq!(fired, due, "a due deadline is acted on");
-                if !fired {
+                if fired {
+                    assert_eq!(
+                        deadline.get(),
+                        engine,
+                        "a fired deadline has moved to the engine's next timeout"
+                    );
+                } else {
                     assert!(
                         deadline.get().is_none_or(|at| at > now),
                         "a timer that did nothing leaves no deadline due"

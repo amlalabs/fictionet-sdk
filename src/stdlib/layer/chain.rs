@@ -13,6 +13,12 @@ use fictionet::time::Instant;
 /// part calling the other. Dispatch recurses through the composition, whose
 /// depth is bounded by [`MAX_DEPTH`].
 ///
+/// The chain is [terminal](Layer::is_terminal) only when both parts are. A
+/// lower part is terminal once its own end has gone down below, so the
+/// chain ends when the part above does and the part below has finished
+/// closing. A lower part with no terminal state keeps the chain alive until
+/// the peer ends its side.
+///
 /// The chain reports the earlier of its parts' deadlines. A part that does
 /// nothing for its due timer, or is terminal and reports a deadline, ends
 /// the stack with an error that names the part

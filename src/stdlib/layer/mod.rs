@@ -391,8 +391,24 @@ pub trait Layer: Sized {
         1
     }
 
-    /// Whether both application directions are finished. A write half-close
-    /// alone does not imply this; the runner still drains pending output.
+    /// Whether the layer has nothing left to do on its own. The runner reads
+    /// it for the whole stack: once the stack is terminal and its output has
+    /// drained, the connection is finished without waiting for the peer to
+    /// end its side. A terminal layer reports no
+    /// [deadline](Self::deadline).
+    ///
+    /// The layer at the top of a stack is terminal once both its directions
+    /// are finished: it has sent its end and wants nothing more from the
+    /// peer. Having sent its end while it still reads is not terminal.
+    ///
+    /// A layer that carries another, the lower part of a [`Chain`], is
+    /// terminal once its own end has gone down below. What the peer still
+    /// sends is for the layer above, which decides whether it still wants
+    /// it. A chain is terminal only when both of its parts are. So a lower
+    /// part with a closing phase of its own, as a draining QUIC connection
+    /// has, keeps its chain and its timers alive until that phase ends, and
+    /// a lower part that leaves this `false` keeps its chain alive until
+    /// the peer ends its side.
     fn is_terminal(&self) -> bool {
         false
     }
