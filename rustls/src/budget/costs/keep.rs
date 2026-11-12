@@ -520,3 +520,97 @@ fn a_compressed_chain_at_its_largest_is_paid_before_decompression() {
         "the declared length was reached"
     );
 }
+
+/// A client authenticating with a chain larger than a message's own room
+/// waits for room before each message, however little its budget has
+/// when the handshake starts or after each step, and never fails for
+/// memory: once it has
+/// chosen its chain, the room charged before later messages covers the
+/// flight and transcript that carry it.
+#[test]
+fn a_client_with_a_large_chain_never_fails_its_handshake_for_memory() {
+    const STEP: usize = 1 << 10;
+    let mut client_chain = crate::budget::tests::server_chain();
+    client_chain.push(CertificateDer::from(vec![0; 20_000]));
+    for version in [&crate::version::TLS12, &crate::version::TLS13] {
+        let (client_config, server_config) = configs(
+            version,
+            crate::budget::tests::server_chain(),
+            client_chain.clone(),
+        );
+        // Small records, read one at a time, so the step that takes the
+        // server's Finished, after which the client sends its chain, is
+        // not paid for by room an earlier message in the same call freed.
+        let mut server_config = (*server_config).clone();
+        server_config.max_fragment_size = Some(512);
+        let server_config = Arc::new(server_config);
+        for start in (0..64 << 10).step_by(4 << 10) {
+            let limit = Limit::new(start);
+            let mut room = start;
+            let mut client = loop {
+                match ClientConnection::with_budget(
+                    client_config.clone(),
+                    ServerName::try_from("testserver.com").unwrap(),
+                    BudgetHandle::from_shared(limit.clone()),
+                ) {
+                    Ok(client) => break client,
+                    Err(Error::BudgetExhausted) => {
+                        assert_eq!(limit.used(), 0, "refused construction retained a charge");
+                        room += STEP;
+                        limit.set_limit(room);
+                    }
+                    Err(error) => panic!("{version:?} from {start}: {error}"),
+                }
+            };
+            let mut server = ServerConnection::new(server_config.clone()).unwrap();
+            let mut wire = Vec::new();
+            for _ in 0..10_000 {
+                while server.wants_write() {
+                    server.write_tls(&mut wire).unwrap();
+                }
+                let mut moved = false;
+                if !wire.is_empty() {
+                    let mut rest = &wire[..];
+                    match client.read_tls(&mut rest) {
+                        Ok(read) => {
+                            moved |= read > 0;
+                            wire.drain(..read);
+                        }
+                        // No room to read, or a record waits behind a
+                        // message whose room the budget refused.
+                        Err(error) => assert!(
+                            error.kind() == std::io::ErrorKind::OutOfMemory
+                                || client.wants_budget(),
+                            "{error}"
+                        ),
+                    }
+                }
+                if let Err(error) = client.process_new_packets() {
+                    panic!("{version:?} from {start} bytes: {error}");
+                }
+                let mut sent = Vec::new();
+                while client.wants_write() {
+                    client.write_tls(&mut sent).unwrap();
+                    moved = true;
+                }
+                let mut rest = &sent[..];
+                while !rest.is_empty() {
+                    server.read_tls(&mut rest).unwrap();
+                    server.process_new_packets().unwrap();
+                }
+                if !client.is_handshaking() && !server.is_handshaking() && wire.is_empty() {
+                    break;
+                }
+                // Each step gets no more than it waits for: what other
+                // connections freed, a little at a time.
+                room = match moved {
+                    true => limit.used(),
+                    false => room + STEP,
+                };
+                limit.set_limit(room);
+            }
+            assert!(!client.is_handshaking(), "{version:?} from {start} bytes");
+            assert_eq!(server.peer_certificates().map(<[_]>::len), Some(3));
+        }
+    }
+}
