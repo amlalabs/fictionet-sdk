@@ -610,12 +610,7 @@ impl ServerConfig {
 
     /// [`Self::most_connection`], with the records it is cut into.
     pub(crate) fn handshake_room(&self) -> Option<(usize, usize)> {
-        /// A TLS 1.3 NewSessionTicket around its ticket: the message header,
-        /// lifetime, age_add, a 32-byte nonce and its length, the ticket's
-        /// length, and the extensions with early_data. TLS 1.2's is smaller.
-        const NEW_SESSION_TICKET: usize = 4 + 4 + 4 + 1 + 32 + 2 + 2 + 8;
-        /// A ticket that names a session in `session_storage`.
-        const SESSION_ID: usize = 32;
+        use crate::budget::ticket::{NEW_SESSION_TICKET, SESSION_ID};
         /// The certificate_authorities extension's header and its list's
         /// length; TLS 1.2's list has only the length.
         const CA_LIST: usize = 4 + 2;

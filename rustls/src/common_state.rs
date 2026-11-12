@@ -1734,6 +1734,36 @@ impl<'a, const TLS13: bool> HandshakeFlight<'a, TLS13> {
         self.add_encoded(|bytes| crate::msgs::handshake::encode_certificate(tls13, chain, bytes));
     }
 
+    /// Admits `more` bytes of messages before they are encoded, for output
+    /// whose size the config does not bound (a ticket sealing the
+    /// client's chain): room in the output queue for the flight's records,
+    /// and an encoding grown into a replacement paid together with the old
+    /// allocation while both live, the old payment returned once it is
+    /// freed. The replacement holds at least twice the old capacity, so
+    /// admitting many messages copies the flight a few times. `false` if
+    /// the budget refuses: the messages are not sent.
+    pub(crate) fn admit(&mut self, common: &mut CommonState, more: usize) -> bool {
+        let Encoding { body, paid } = &mut self.encoding;
+        let Some(need) = body.len().checked_add(more) else {
+            return false;
+        };
+        if need <= body.capacity() {
+            return true;
+        }
+        let need = need.max(body.capacity().saturating_mul(2));
+        let (bytes, records) =
+            crate::budget::handshake_room(need, common.message_fragmenter.max_fragment_len());
+        if !common.sendable_tls.reserve(bytes, records) || !paid.grow_by(need) {
+            return false;
+        }
+        let old = body.capacity();
+        let mut grown = Vec::with_capacity(need);
+        grown.extend_from_slice(body);
+        *body = grown;
+        paid.shrink_by(old);
+        true
+    }
+
     fn add_encoded(&mut self, encode: impl FnOnce(&mut Vec<u8>)) {
         let body = &mut self.encoding.body;
         let start_len = body.len();

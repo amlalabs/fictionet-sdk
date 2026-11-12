@@ -20,6 +20,7 @@ mod adapter;
 mod hello;
 mod keep;
 mod sessions;
+mod tickets;
 
 use ::alloc::vec::Vec;
 
