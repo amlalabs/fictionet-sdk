@@ -6,6 +6,7 @@
 pub mod ca;
 pub mod dns;
 pub mod keys;
+pub mod ot;
 pub mod quic;
 pub mod ssh;
 pub mod stack;
