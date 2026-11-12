@@ -20,7 +20,10 @@ use syn::{Data, DeriveInput, Fields, Ident, Type, parse_macro_input};
 /// Writes an `Audit` that visits each field not marked `#[audit(skip)]`.
 /// A field whose type names one of the type's generic parameters adds a
 /// bound that its type is `Audit`, so a field of an associated type, such
-/// as a layer's event, needs nothing more.
+/// as a layer's event, needs nothing more. A field whose type names the
+/// type itself, as a list's next node does, bounds the parameters it names
+/// instead, since a bound on the field's type would ask for the impl being
+/// written.
 #[proc_macro_derive(Audit, attributes(audit))]
 pub fn derive_audit(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
@@ -37,6 +40,7 @@ fn audit(input: &DeriveInput) -> syn::Result<Tokens> {
         .map(|param| param.ident.clone())
         .collect();
     let mut bounds = Bounds {
+        name: &input.ident,
         params: &params,
         types: Vec::new(),
     };
@@ -97,9 +101,11 @@ fn audit(input: &DeriveInput) -> syn::Result<Tokens> {
     })
 }
 
-/// The field types that need an `Audit` bound: those that name a generic
-/// parameter.
+/// The types that need an `Audit` bound: the field types that name a
+/// generic parameter, or, for a field whose type names the type being
+/// derived, the parameters it names.
 struct Bounds<'a> {
+    name: &'a Ident,
     params: &'a [Ident],
     types: Vec<Type>,
 }
@@ -107,28 +113,52 @@ struct Bounds<'a> {
 impl Bounds<'_> {
     fn note(&mut self, ty: &Type) {
         let mut finds = Finds {
+            name: self.name,
             params: self.params,
-            found: false,
+            found: Vec::new(),
+            recursive: false,
         };
         finds.visit_type(ty);
-        if finds.found && !self.types.contains(ty) {
-            self.types.push(ty.clone());
+        if finds.recursive {
+            for param in finds.found {
+                self.bound(syn::parse_quote!(#param));
+            }
+        } else if !finds.found.is_empty() {
+            self.bound(ty.clone());
+        }
+    }
+
+    fn bound(&mut self, ty: Type) {
+        if !self.types.contains(&ty) {
+            self.types.push(ty);
         }
     }
 }
 
-/// Whether a type names one of the generic parameters.
+/// The generic parameters a type names, and whether it names the type
+/// being derived.
 struct Finds<'a> {
+    name: &'a Ident,
     params: &'a [Ident],
-    found: bool,
+    found: Vec<Ident>,
+    recursive: bool,
 }
 
 impl<'ast> Visit<'ast> for Finds<'_> {
     fn visit_path(&mut self, path: &'ast syn::Path) {
         if let Some(first) = path.segments.first()
             && self.params.contains(&first.ident)
+            && !self.found.contains(&first.ident)
         {
-            self.found = true;
+            self.found.push(first.ident.clone());
+        }
+        if path
+            .segments
+            .iter()
+            .any(|segment| segment.ident == *self.name)
+            || path.is_ident("Self")
+        {
+            self.recursive = true;
         }
         syn::visit::visit_path(self, path);
     }
@@ -145,18 +175,35 @@ fn visit_fields(
     for (index, field) in fields.iter().enumerate() {
         let binding = format_ident!("__audit_{}", index);
         let skipped = skipped(field)?;
+        let cfgs: Vec<_> = field
+            .attrs
+            .iter()
+            .filter(|a| a.path().is_ident("cfg"))
+            .collect();
+        match &field.ident {
+            // A named field is bound only when it is visited, and, like
+            // its visit, only in the builds it exists in; the pattern's
+            // `..` covers the rest.
+            Some(name) => {
+                if !skipped {
+                    parts.push(quote!(#(#cfgs)* #name: #binding));
+                }
+            }
+            None if !cfgs.is_empty() => {
+                return Err(syn::Error::new_spanned(
+                    field,
+                    "Audit cannot be derived for a tuple variant with a field under #[cfg]; name its fields",
+                ));
+            }
+            None => parts.push(if skipped { quote!(_) } else { quote!(#binding) }),
+        }
         if !skipped {
             bounds.note(&field.ty);
-            visits.push(quote!(::fictionet_buf::Audit::audit(#binding, held);));
+            visits.push(quote!(#(#cfgs)* ::fictionet_buf::Audit::audit(#binding, held);));
         }
-        let bound = if skipped { quote!(_) } else { quote!(#binding) };
-        parts.push(match &field.ident {
-            Some(name) => quote!(#name: #bound),
-            None => bound,
-        });
     }
     let pattern = match fields {
-        Fields::Named(_) => quote!(#path { #(#parts),* }),
+        Fields::Named(_) => quote!(#path { #(#parts,)* .. }),
         Fields::Unnamed(_) => quote!(#path ( #(#parts),* )),
         Fields::Unit => path,
     };

@@ -231,3 +231,44 @@ fn the_derive_visits_every_field_of_every_variant() {
     assert_eq!(held.accounts_for(&budget), Ok(()));
     assert!(held.of(&budget) > 0);
 }
+
+/// The derive follows a type that holds itself, as a list's nodes do, and
+/// a variant's field that exists only in some builds is visited only in
+/// those.
+#[test]
+fn the_derive_follows_recursive_types_and_fields_under_cfg() {
+    #[derive(Audit)]
+    struct Node<T> {
+        value: T,
+        next: Option<Box<Node<T>>>,
+    }
+    #[derive(Audit)]
+    enum Built {
+        Some {
+            kept: Charge,
+            #[cfg(any())]
+            never: Charge,
+            #[audit(skip)]
+            label: &'static str,
+        },
+    }
+
+    let budget = Budget::new(1 << 16);
+    let list = Node {
+        value: budget.charge(3).unwrap(),
+        next: Some(Box::new(Node {
+            value: budget.charge(5).unwrap(),
+            next: None,
+        })),
+    };
+    let built = Built::Some {
+        kept: budget.charge(7).unwrap(),
+        label: "built",
+    };
+    let mut held = Held::new();
+    list.audit(&mut held);
+    built.audit(&mut held);
+    assert_eq!(held.accounts_for(&budget), Ok(()));
+    let Built::Some { label, .. } = built;
+    assert!(!label.is_empty());
+}
