@@ -26,12 +26,12 @@
 //! `\r\n` arrives as `\r\r\n`. Without a terminal the text keeps its bare
 //! `\n`s and no prompt follows.
 //!
-//! Two images share all of this but their kernel ([`Image`]): Noble's
-//! generic cloud image, whose every byte was compared with it running in
-//! QEMU, logged in to by OpenSSH, paramiko and Go (`tests/ssh_diff.rs`); and
-//! Canonical's EC2 AMI, whose differences are taken from their sources
-//! and wait on the same comparison with a real instance
-//! (`cargo xtask-host honeypot-aws reference`).
+//! Two images share most of this ([`Image`]): Noble's generic cloud image,
+//! running in QEMU, and Canonical's EC2 AMI, running on a t3.nano that
+//! `cargo xtask-host honeypot-aws reference` launches. They differ in the
+//! kernel, the news, a temperature among the system figures, and the note
+//! on old package lists. For each, OpenSSH, paramiko and Go logged in as
+//! root and as `ubuntu` and every byte agreed (`tests/ssh_diff.rs`).
 //!
 //! Nothing here reads the host: the world supplies the account, the host
 //! name, the times, the addresses, the news and the system's figures.
@@ -46,17 +46,25 @@ const RELEASE: &str = "Ubuntu 24.04.5 LTS";
 /// `10-help-text`.
 const HELP: &str = "\n * Documentation:  https://help.ubuntu.com\n * Management:     https://landscape.canonical.com\n * Support:        https://ubuntu.com/pro\n";
 
-/// What follows the news: `90-updates-available` with the image's stamp
-/// and its note on lists more than a week old, `91-release-upgrade`, and
-/// `97-overlayroot`. These are a freshly started image's, before
-/// `apt-daily` refreshes the lists.
-const AFTER_NEWS: &str = concat!(
+/// What follows the news: `90-updates-available` with the image's stamp,
+/// as a freshly started image shows it before `apt-daily` refreshes the
+/// lists.
+const UPDATES: &str = concat!(
     "\nExpanded Security Maintenance for Applications is not enabled.\n",
     "\n0 updates can be applied immediately.\n",
     "\nEnable ESM Apps to receive additional future security updates.\n",
     "See https://ubuntu.com/esm or run: sudo pro status\n\n",
+);
+
+/// `notify-updates-outdated`, which `90-updates-available` runs when its
+/// stamp is more than a week old.
+const OUTDATED: &str = concat!(
     "\nThe list of available updates is more than a week old.\n",
     "To check for new updates run: sudo apt update\n",
+);
+
+/// `91-release-upgrade`, then `97-overlayroot`'s blank line.
+const RELEASE_UPGRADE: &str = concat!(
     "New release '26.04.1 LTS' available.\n",
     "Run 'do-release-upgrade' to upgrade to it.\n\n",
     "\n",
@@ -77,24 +85,19 @@ pub enum Image {
     /// The generic cloud image of 2026-11 (`linux-image-virtual`), as it
     /// runs in QEMU.
     CloudImage,
-    /// Canonical's EC2 AMI, serial 20261023 (`ubuntu-noble-24.04-amd64-
-    /// server-20261023` in Canonical's AWS image stream), as it runs on a
-    /// Nitro instance.
+    /// Canonical's EC2 AMI as it runs on a Nitro instance: the one
+    /// `/aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/
+    /// hvm/ebs-gp3/ami-id` named in eu-west-2 on 2026-11-12,
+    /// `ami-0885905088d594c34`.
     Ec2,
 }
 
 impl Image {
-    /// `uname -r`, as `00-header` prints it.
-    ///
-    /// The cloud image's is read from it in QEMU. The EC2 AMI's is taken
-    /// from the archive, and waits on a real instance: Canonical's cloud
-    /// images run their cloud's rolling kernel (the Azure image of
-    /// 2026-10-17 lists `linux-azure` 7.0.0-1017), and on 2026-10-23
-    /// `linux-aws` in `noble-updates` was 7.0.0-1014.14~24.04.1
-    /// (Launchpad's publishing history of `linux-meta-aws-7.0`; 1017 came
-    /// on 2026-11-09). The `-aws` kernel boots in QEMU, where `uname -a`
-    /// reads `Linux <host> 7.0.0-1017-aws #18~24.04.1-Ubuntu SMP PREEMPT
-    /// <build time> x86_64 x86_64 x86_64 GNU/Linux`.
+    /// `uname -r`, as `00-header` prints it, read from each image running.
+    /// On the EC2 instance `uname -a` read `Linux ip-a-b-c-d 7.0.0-1014-aws
+    /// #14~24.04.1-Ubuntu SMP PREEMPT Fri Sep 18 21:24:59 UTC 2026 x86_64
+    /// x86_64 x86_64 GNU/Linux`: the AMI ships `linux-aws`, the rolling
+    /// kernel, at the version `noble-updates` had when it was built.
     pub fn kernel_release(self) -> &'static str {
         match self {
             Image::CloudImage => "6.8.0-147-generic",
@@ -102,10 +105,16 @@ impl Image {
         }
     }
 
+    /// Whether `90-updates-available` adds that the package lists are more
+    /// than a week old, as the cloud image of 2026-11 does in QEMU. A
+    /// freshly launched EC2 instance's stamp is newer than that.
+    fn lists_outdated(self) -> bool {
+        self == Image::CloudImage
+    }
+
     /// What `50-motd-news` caches once its timer has fetched
     /// `https://motd.ubuntu.com`, which tailors the news to the cloud the
-    /// request names. As served on 2026-11-12: to `cloud_id/aws` for the
-    /// EC2 AMI, and to `cloud_id/nocloud` for the cloud image in QEMU.
+    /// request names: what each image cached on 2026-11-12.
     pub fn news(self) -> &'static str {
         match self {
             Image::CloudImage => concat!(
@@ -133,10 +142,9 @@ pub fn ec2_hostname(address: Ipv4Addr) -> String {
     format!("ip-{}", address.to_string().replace('.', "-"))
 }
 
-/// The name Ubuntu gives a Nitro instance's first network card: systemd's
-/// name for PCI slot 5, where the EC2 user guide shows the ENA
-/// (`bus-info: 0000:00:05.0`, "a name like `ens5`"). It waits on a real
-/// instance.
+/// The name Ubuntu gives a Nitro instance's first network card, as the
+/// t3.nano showed it: systemd's name for PCI slot 5, where the EC2 user
+/// guide shows the ENA.
 pub const EC2_INTERFACE: &str = "ens5";
 
 /// What `50-motd-news` prints from its cache: a blank line, then at most
@@ -219,6 +227,10 @@ pub struct SystemInformation {
     pub memory_percent: u8,
     /// Swap in use, as a whole percentage.
     pub swap_percent: u8,
+    /// The hottest sensor's reading in thousandths of a degree Celsius, as
+    /// `/sys/class/hwmon/*/temp*_input` gives it, or `None` with no sensor.
+    /// A Nitro instance has one that reads -273100, absolute zero.
+    pub temperature_millicelsius: Option<i32>,
     /// Processes running.
     pub processes: u32,
     /// Users logged in on a terminal.
@@ -229,8 +241,8 @@ pub struct SystemInformation {
 
 impl SystemInformation {
     /// The labels and values in the order the plugins add them: load, disk,
-    /// memory, processes, logged-in users, then each interface's IPv4 and
-    /// IPv6 addresses, interfaces in name order.
+    /// memory, temperature, processes, logged-in users, then each
+    /// interface's IPv4 and IPv6 addresses, interfaces in name order.
     fn headers(&self) -> Vec<(String, String)> {
         let hundredths = self.load_hundredths % 100;
         let load = match (self.load_hundredths / 100, hundredths) {
@@ -260,12 +272,18 @@ impl SystemInformation {
                 format!("{}%", self.memory_percent),
             ),
             ("Swap usage".to_owned(), format!("{}%", self.swap_percent)),
+        ];
+        if let Some(millicelsius) = self.temperature_millicelsius {
+            let celsius = f64::from(millicelsius) / 1000.0;
+            headers.push(("Temperature".to_owned(), format!("{celsius:.1} C")));
+        }
+        headers.extend([
             ("Processes".to_owned(), self.processes.to_string()),
             (
                 "Users logged in".to_owned(),
                 self.users_logged_in.to_string(),
             ),
-        ];
+        ]);
         let mut interfaces: Vec<&str> = self
             .addresses
             .iter()
@@ -384,7 +402,11 @@ impl Login<'_> {
             self.system.layout(),
         );
         news(self.news, &mut text);
-        text.push_str(AFTER_NEWS);
+        text.push_str(UPDATES);
+        if self.image.lists_outdated() {
+            text.push_str(OUTDATED);
+        }
+        text.push_str(RELEASE_UPGRADE);
         if self.first_session {
             text.push_str(LEGAL);
         }

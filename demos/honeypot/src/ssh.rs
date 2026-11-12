@@ -37,13 +37,14 @@ use crate::observe::Observer;
 
 /// How long `landscape-sysinfo` keeps its figures before it takes them again.
 const FIGURES_KEPT: Duration = Duration::from_secs(60);
-/// The root file system of the Noble image on an 8 GiB volume, in MiB, and
-/// how much of it the image uses, both as `statvfs` read them from the
-/// generic image in QEMU; the size is the same there with the `-aws`
-/// kernel. What the EC2 AMI uses, with its own packages, waits on a real
-/// instance, as do the load, memory and process figures below.
+/// The root file system of the Noble EC2 AMI on its 8 GiB volume, in MiB,
+/// and how much of it the AMI uses, as `statvfs` read them on a t3.nano
+/// launched from it on 2026-11-12.
 const DISK_TOTAL_MIB: u64 = 6_869;
-const DISK_USED_MIB: u64 = 1_625;
+const DISK_USED_MIB: u64 = 2_048;
+/// The temperature `landscape-sysinfo` showed on that t3.nano, -273.1 C: a
+/// sensor reading absolute zero.
+const TEMPERATURE_MILLICELSIUS: i32 = -273_100;
 
 /// The application's authentication policy and simulated shell factory.
 pub struct Application {
@@ -108,7 +109,11 @@ impl Host {
             disk_free_mib: DISK_TOTAL_MIB - DISK_USED_MIB - draw(24),
             memory_percent: 3 + draw(2) as u8,
             swap_percent: 0,
-            processes: 108 + draw(10) as u32,
+            temperature_millicelsius: Some(TEMPERATURE_MILLICELSIUS),
+            // The t3.nano ran 126 processes just after boot, on two vCPUs
+            // as the honeypot's m8i.large has. Its memory and load depend
+            // on the instance and the moment, and are picked here.
+            processes: 120 + draw(8) as u32,
             users_logged_in: self.terminals.load(Ordering::Relaxed),
             addresses: self.addresses.clone(),
         };

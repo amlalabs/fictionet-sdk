@@ -214,16 +214,16 @@ a simulated prompt and first-command disconnect. From login to that prompt
 it sends what Ubuntu 24.04 sends (`fictionet_extras::ssh::login`): the
 message of the day with the host's figures, `/etc/legal` on an account's
 first session, the previous terminal login after that, and bash's prompt
-with bracketed paste turned on. Every byte of that matches the generic cloud
-image in QEMU. The honeypot shows it as Canonical's EC2 AMI shows it
-(`Image::Ec2`): the host name EC2 gives the `--address` (`ip-172-31-22-221`
-for 172.31.22.221), the addresses on `ens5`, the `-aws` kernel the AMI of
-2026-10-23 shipped (7.0.0-1014-aws) and the news Canonical serves to AWS.
-Those come from cloud-init's source, the EC2 user guide, the Ubuntu archive
-and Launchpad, and `motd.ubuntu.com`; the kernel boots in QEMU. The kernel
-version, the interface name, the news, and the figures (disk use, memory,
-processes) still wait on a real instance: `cargo xtask-host honeypot-aws
-reference` launches one, compares the logins and deletes it. The default accepts supplied
+with bracketed paste turned on. The honeypot shows it as Canonical's EC2 AMI
+shows it (`Image::Ec2`): the host name EC2 gives the `--address`
+(`ip-172-31-22-221` for 172.31.22.221), the address on `ens5`, kernel
+7.0.0-1014-aws, the news Canonical serves to AWS, and among the figures the
+AMI's disk use and the -273.1 C a Nitro instance's sensor reports. Every
+byte of a login matched a t3.nano launched from that AMI on 2026-11-12 by
+`cargo xtask-host honeypot-aws reference`, which compares the logins and
+deletes the instance; the same comparison against the generic cloud image
+in QEMU matches too. Memory use and load depend on the instance and the
+moment, and are the world's picks. The default accepts supplied
 passwords and correctly signed public keys; `none` is refused. `--ssh-auth
 reject` rejects credentials, and `password:VALUE` requires that password or a
 correctly signed public key. An actual authenticated transition is distinct
