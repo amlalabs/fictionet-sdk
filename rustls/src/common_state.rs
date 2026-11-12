@@ -1752,7 +1752,7 @@ impl<'a, const TLS13: bool> HandshakeFlight<'a, TLS13> {
         }
         let need = need.max(body.capacity().saturating_mul(2));
         let (bytes, records) =
-            crate::budget::handshake_room(need, common.message_fragmenter.max_fragment_len());
+            handshake_room(need, common.message_fragmenter.max_fragment_len());
         if !common.sendable_tls.reserve(bytes, records) || !paid.grow_by(need) {
             return false;
         }

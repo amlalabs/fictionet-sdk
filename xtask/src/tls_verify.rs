@@ -39,6 +39,13 @@ const KANI_STATE: &[&str] = &[
 const KANI_KEEP: &[&str] =
     &["hash_hs::resource_proofs::transcript_growth_is_admitted_paid_and_refunded_after_free"];
 
+/// Tickets: storage shared after it is paid for, and the client session
+/// cache's servers.
+const KANI_TICKETS: &[&str] = &[
+    "budget::keep::share_proofs::shared_storage_is_paid_before_it_is_made_and_until_the_last_owner_frees_it",
+    "client::handy::session_cache_proofs::an_evicted_server_is_freed_before_its_payment_returns",
+];
+
 /// Handshake descriptor admission.
 const KANI_SPANS: &[&str] =
     &["msgs::deframer::handshake::resource_proofs::span_growth_is_paid_and_refusal_keeps_input"];
@@ -176,6 +183,15 @@ const KEEP_REPLAY: Replay = Replay {
     filters: &["budget::costs::keep"],
 };
 
+/// Tickets a server makes and opens, and sessions a client's store keeps.
+const TICKETS_REPLAY: Replay = Replay {
+    name: "costs-tickets",
+    package: "fictionet-rustls",
+    features: &[],
+    targets: &[Target::Lib],
+    filters: &["budget::costs::tickets"],
+};
+
 const BUFFER_REPLAY: Replay = Replay {
     name: "costs-fictionet-rustls",
     package: "fictionet-rustls",
@@ -196,6 +212,7 @@ const STATE_REPLAYS: &[&Replay] = &[
 const REPLAYS: &[Replay] = &[
     STATE_REPLAY,
     KEEP_REPLAY,
+    TICKETS_REPLAY,
     CRYPTO_REPLAY,
     SDK_CRYPTO_REPLAY,
     ADAPTER_REPLAY,
@@ -253,6 +270,20 @@ pub fn run(args: &[String]) -> Result {
             report.print();
             report.result("tls-verify keep")
         }
+        ["resources", "tickets"] => {
+            let paths = Paths::new()?;
+            let mut report = resources::kani(
+                &paths.root,
+                &paths.out,
+                "fictionet-rustls",
+                &[KANI_COUNTER, KANI_TICKETS].concat(),
+                Gib(14),
+            )?;
+            report.absorb(ticket_models(&paths)?);
+            report.absorb(resources::replay(&paths.root, &paths.out, &TICKETS_REPLAY)?);
+            report.print();
+            report.result("tls-verify tickets")
+        }
         ["resources", "admission"] => {
             let paths = Paths::new()?;
             let mut report = resources::kani(
@@ -268,7 +299,7 @@ pub fn run(args: &[String]) -> Result {
             report.result("tls-verify admission")
         }
         _ => Err(
-            "expected tls-verify lean, vectors [seed], handshake-trace, record-trace or resources [admission|state|keep]"
+            "expected tls-verify lean, vectors [seed], handshake-trace, record-trace or resources [admission|state|keep|tickets]"
                 .into(),
         ),
     }
@@ -288,6 +319,7 @@ fn resources_report(paths: &Paths) -> Result<Report> {
             KANI_SPANS,
             KANI_BUFFERS,
             KANI_KEEP,
+            KANI_TICKETS,
         ]
         .concat(),
         Gib(14),
@@ -302,6 +334,7 @@ fn resources_report(paths: &Paths) -> Result<Report> {
     report.absorb(span_models(paths)?);
     report.absorb(state_models(paths)?);
     report.absorb(keep_models(paths)?);
+    report.absorb(ticket_models(paths)?);
     for replay in REPLAYS {
         report.absorb(resources::replay(&paths.root, &paths.out, replay)?);
     }
@@ -337,6 +370,24 @@ fn keep_models(paths: &Paths) -> Result<Report> {
             "Keep_without_freefirst.cfg",
             "Keep_without_lastowner.cfg",
             "Keep_without_encodingroom.cfg",
+        ],
+    )
+}
+
+fn ticket_models(paths: &Paths) -> Result<Report> {
+    resources::tlc(
+        &paths.root,
+        &paths.out,
+        &paths.root.join("verification/tls/tla"),
+        "Tickets",
+        &[
+            "Tickets_base.cfg",
+            "Tickets_without_copy.cfg",
+            "Tickets_without_payfirst.cfg",
+            "Tickets_without_freefirst.cfg",
+            "Tickets_without_roomfirst.cfg",
+            "Tickets_without_admit.cfg",
+            "Tickets_without_paiduntilsent.cfg",
         ],
     )
 }
