@@ -17,6 +17,10 @@
 //! Memory is bounded: the newest events of each [`Family`], the newest
 //! [`ROWS`] visitors, and per-minute counts for one day. Older detail is in
 //! the log.
+//!
+//! The overview and a visitor's timeline take their newest events family
+//! by family, so internet-wide port scans, which arrive by the thousand
+//! every hour, never push an SSH login or a trap event out of either.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io::{self, BufRead, BufReader, Read, Write};
@@ -36,6 +40,7 @@ use crate::record::{
     Attribution, Backend, BackendStatistics, Configuration, Lifecycle, Observed, Record, RunId,
     ShutdownError, Stopped, XskCounters,
 };
+use fictionet_extras::ssh::honeypot::Fact as SshFact;
 
 const PAGE: &str = include_str!("dashboard/index.html");
 const SCRIPT: &str = include_str!("dashboard/dashboard.js");
@@ -47,11 +52,11 @@ pub const ROWS: usize = 4096;
 /// Verdicts kept per visitor address.
 const VERDICTS: usize = 16;
 
-/// Events an overview returns, at most.
-const FEED: usize = 300;
+/// Events of each family an overview returns, at most.
+const FEED: usize = 100;
 
-/// Events a visitor's timeline returns, at most.
-const TIMELINE: usize = 2000;
+/// Events of each family a visitor's timeline returns, at most.
+const TIMELINE: usize = 1000;
 
 /// Visitors an overview lists, at most.
 const LISTED: usize = 500;
@@ -111,7 +116,7 @@ impl Family {
     }
 }
 
-/// What a visitor touched.
+/// A service a visitor touched.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Touch {
@@ -122,17 +127,108 @@ pub enum Touch {
     IpOptions,
     Dns,
     Tls,
-    /// A port no listener the configuration names serves.
-    Port(u16),
-    /// More such ports than a row lists.
-    MorePorts,
     /// A trap service, by its name in the log.
     #[serde(untagged)]
     Trap(&'static str),
 }
 
-/// Ports a row lists one by one.
-const PORTS: usize = 16;
+/// What one event touched: a service, or a port no listener the
+/// configuration names serves.
+enum Touched {
+    Service(Touch),
+    Port(u16),
+}
+
+/// The ports a visitor touched that no listener serves, each once.
+///
+/// A short sorted list while there are few, then a bitmap of every port,
+/// so a scan of the whole range costs one fixed 8 KiB.
+#[derive(Clone, Debug)]
+enum Ports {
+    Few(Vec<u16>),
+    Many { bits: Box<[u64; 1024]>, count: u32 },
+}
+
+/// Ports the sorted list holds, at most: 4 KiB, half the bitmap.
+const FEW_PORTS: usize = 2048;
+
+impl Default for Ports {
+    fn default() -> Ports {
+        Ports::Few(Vec::new())
+    }
+}
+
+impl Ports {
+    fn insert(&mut self, port: u16) {
+        match self {
+            Ports::Few(list) => {
+                if let Err(at) = list.binary_search(&port) {
+                    list.insert(at, port);
+                }
+                if list.len() > FEW_PORTS {
+                    let mut bits = Box::new([0u64; 1024]);
+                    for port in list.iter() {
+                        bits[usize::from(*port) / 64] |= 1 << (port % 64);
+                    }
+                    let count = list.len() as u32;
+                    *self = Ports::Many { bits, count };
+                }
+            }
+            Ports::Many { bits, count } => {
+                let word = &mut bits[usize::from(port) / 64];
+                let bit = 1 << (port % 64);
+                if *word & bit == 0 {
+                    *word |= bit;
+                    *count += 1;
+                }
+            }
+        }
+    }
+
+    fn len(&self) -> u32 {
+        match self {
+            Ports::Few(list) => list.len() as u32,
+            Ports::Many { count, .. } => *count,
+        }
+    }
+
+    fn contains(&self, port: u16) -> bool {
+        match self {
+            Ports::Few(list) => list.binary_search(&port).is_ok(),
+            Ports::Many { bits, .. } => bits[usize::from(port) / 64] & (1 << (port % 64)) != 0,
+        }
+    }
+
+    /// The ports as runs of consecutive ports, lowest first.
+    fn ranges(&self) -> Vec<PortRange> {
+        let mut ranges: Vec<PortRange> = Vec::new();
+        let mut add = |port: u16| match ranges.last_mut() {
+            Some(range) if u32::from(range.last) + 1 == u32::from(port) => range.last = port,
+            _ => ranges.push(PortRange {
+                first: port,
+                last: port,
+            }),
+        };
+        match self {
+            Ports::Few(list) => list.iter().copied().for_each(&mut add),
+            Ports::Many { .. } => (0..=u16::MAX)
+                .filter(|port| self.contains(*port))
+                .for_each(&mut add),
+        }
+        ranges
+    }
+}
+
+/// Consecutive ports, `first` to `last` inclusive.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct PortRange {
+    pub first: u16,
+    pub last: u16,
+}
+
+fn port_count<S: serde::Serializer>(ports: &Arc<Ports>, serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.serialize_u32(ports.len())
+}
 
 impl From<&Service> for Touch {
     fn from(service: &Service) -> Touch {
@@ -165,7 +261,17 @@ pub struct Row {
     pub first_seen_us: u64,
     pub last_seen_us: u64,
     pub events: u64,
+    /// The services it touched.
     pub touched: BTreeSet<Touch>,
+    /// The ports it touched that no listener serves, as a count; the
+    /// visitor's page lists them.
+    /// Shared, so the overview's copy of a row costs no bitmap.
+    #[serde(serialize_with = "port_count")]
+    ports: Arc<Ports>,
+    /// Whether it did more than scan: reached a trap, drew a verdict, or
+    /// tried to log in over SSH. The page lists every engaged row on
+    /// request, and engaged rows go last when rows must make room.
+    pub engaged: bool,
     /// The latest visitor from this address, if it reached a trap.
     pub verdict: Option<Standing>,
     #[serde(skip)]
@@ -220,9 +326,53 @@ struct Counts {
     /// (minute, counts by family), oldest first, one day at most.
     minutes: VecDeque<(u64, [u64; Family::ALL.len()])>,
     total: [u64; Family::ALL.len()],
-    visitors_total: u64,
-    /// (minute, new visitor addresses).
-    new_visitors: VecDeque<(u64, u64)>,
+    /// New visitor addresses.
+    visitors: Tally,
+    /// Visitors with a first verdict: each visitor once, however many
+    /// verdict records it has.
+    judged: Tally,
+}
+
+/// Things counted by the minute, for one day, and in all.
+#[derive(Default)]
+struct Tally {
+    total: u64,
+    /// (minute, count), oldest first.
+    minutes: VecDeque<(u64, u64)>,
+}
+
+impl Tally {
+    fn add(&mut self, at_us: u64) {
+        let minute = at_us / MINUTE_US;
+        self.total += 1;
+        match self.minutes.back_mut() {
+            Some((last, count)) if *last >= minute => *count += 1,
+            _ => self.minutes.push_back((minute, 1)),
+        }
+        while self
+            .minutes
+            .front()
+            .is_some_and(|(first, _)| minute.saturating_sub(*first) >= DAY_MINUTES)
+        {
+            self.minutes.pop_front();
+        }
+    }
+
+    /// The hour and the day up to minute `now`, and all.
+    fn read(&self, now: u64) -> Window {
+        let within = |span: u64| {
+            self.minutes
+                .iter()
+                .filter(|(m, _)| now.saturating_sub(*m) < span)
+                .map(|(_, c)| c)
+                .sum()
+        };
+        Window {
+            hour: within(HOUR_MINUTES),
+            day: within(DAY_MINUTES),
+            total: self.total,
+        }
+    }
 }
 
 impl Counts {
@@ -248,27 +398,11 @@ impl Counts {
         }
     }
 
-    fn visitor(&mut self, at_us: u64) {
-        let minute = at_us / MINUTE_US;
-        self.visitors_total += 1;
-        match self.new_visitors.back_mut() {
-            Some((last, count)) if *last >= minute => *count += 1,
-            _ => self.new_visitors.push_back((minute, 1)),
-        }
-        while self
-            .new_visitors
-            .front()
-            .is_some_and(|(first, _)| minute.saturating_sub(*first) >= DAY_MINUTES)
-        {
-            self.new_visitors.pop_front();
-        }
-    }
-
     /// Counts in the hour and day up to `now_us`.
-    fn read(&self, now_us: u64) -> (Vec<Count>, Window) {
+    fn read(&self, now_us: u64) -> Vec<Count> {
         let now = now_us / MINUTE_US;
         let within = |minute: u64, span: u64| now.saturating_sub(minute) < span;
-        let counts = Family::ALL
+        Family::ALL
             .iter()
             .enumerate()
             .map(|(index, family)| Count {
@@ -287,27 +421,11 @@ impl Counts {
                     .sum(),
                 total: self.total[index],
             })
-            .collect();
-        let visitors = Window {
-            hour: self
-                .new_visitors
-                .iter()
-                .filter(|(m, _)| within(*m, HOUR_MINUTES))
-                .map(|(_, c)| c)
-                .sum(),
-            day: self
-                .new_visitors
-                .iter()
-                .filter(|(m, _)| within(*m, DAY_MINUTES))
-                .map(|(_, c)| c)
-                .sum(),
-            total: self.visitors_total,
-        };
-        (counts, visitors)
+            .collect()
     }
 }
 
-/// New visitor addresses in the hour, the day and in all.
+/// A count in the hour, the day and in all.
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct Window {
     pub hour: u64,
@@ -384,45 +502,48 @@ fn classify(record: &Record) -> Option<(Family, Option<IpAddr>)> {
 
 impl State {
     /// What a visitor's event says it touched.
-    fn touched(&self, record: &Record) -> Option<Touch> {
+    fn touched(&self, record: &Record) -> Option<Touched> {
         let Record::Observation(Observed { observation, .. }) = record else {
             return None;
         };
         let port = |address: &SocketAddr| match self.listeners.get(&address.port()) {
-            Some(service) => Touch::from(service),
-            None => Touch::Port(address.port()),
+            Some(service) => Touched::Service(Touch::from(service)),
+            None => Touched::Port(address.port()),
         };
+        let service = |touch| Some(Touched::Service(touch));
         match observation {
             Observation::Syn {
                 dst,
                 mptcp,
                 ipv4_options,
                 ..
-            } => Some(if !ipv4_options.is_empty() {
-                Touch::IpOptions
-            } else if !mptcp.is_empty() {
-                Touch::Mptcp
-            } else {
-                port(dst)
-            }),
-            Observation::MptcpNoData { .. } => Some(Touch::Mptcp),
-            Observation::IpOptionsRetransmit { .. } => Some(Touch::IpOptions),
-            Observation::PortZero { .. } => Some(Touch::PortZero),
-            Observation::Ssh { .. } => Some(Touch::Ssh),
+            } => {
+                if !ipv4_options.is_empty() {
+                    service(Touch::IpOptions)
+                } else if !mptcp.is_empty() {
+                    service(Touch::Mptcp)
+                } else {
+                    Some(port(dst))
+                }
+            }
+            Observation::MptcpNoData { .. } => service(Touch::Mptcp),
+            Observation::IpOptionsRetransmit { .. } => service(Touch::IpOptions),
+            Observation::PortZero { .. } => service(Touch::PortZero),
+            Observation::Ssh { .. } => service(Touch::Ssh),
             // A trap is reached on its gateway port or on its company host.
             Observation::Trap { dst, .. } => crate::traps::services()
                 .into_iter()
                 .find(|trap| dst.ip() == trap.host().address)
-                .map(|trap| Touch::Trap(trap.name()))
+                .map(|trap| Touched::Service(Touch::Trap(trap.name())))
                 .or(Some(port(dst))),
             Observation::Network {
                 fact: Fact::Dns { .. },
                 ..
-            } => Some(Touch::Dns),
+            } => service(Touch::Dns),
             Observation::Network {
                 fact: Fact::TlsClientHello { .. },
                 ..
-            } => Some(Touch::Tls),
+            } => service(Touch::Tls),
             _ => None,
         }
     }
@@ -492,12 +613,12 @@ impl State {
                 && let Some(oldest) = self
                     .rows
                     .values()
-                    .min_by_key(|row| row.last_seen_us)
+                    .min_by_key(|row| (row.engaged, row.last_seen_us))
                     .map(|row| row.source)
             {
                 self.rows.remove(&oldest);
             }
-            self.counts.visitor(at_us);
+            self.counts.visitors.add(at_us);
         }
         self.rows.entry(source).or_insert_with(|| Row {
             source,
@@ -505,6 +626,8 @@ impl State {
             last_seen_us: at_us,
             events: 0,
             touched: BTreeSet::new(),
+            ports: Arc::default(),
+            engaged: false,
             verdict: None,
             verdicts: VecDeque::new(),
         })
@@ -523,20 +646,18 @@ impl State {
             let row = self.row(source, at);
             row.last_seen_us = row.last_seen_us.max(at);
             row.events += 1;
-            if let Some(touch) = touched {
-                let ports = row
-                    .touched
-                    .iter()
-                    .filter(|t| matches!(t, Touch::Port(_)))
-                    .count();
-                let listed = !matches!(touch, Touch::Port(_))
-                    || ports < PORTS
-                    || row.touched.contains(&touch);
-                row.touched
-                    .insert(if listed { touch } else { Touch::MorePorts });
+            match touched {
+                Some(Touched::Service(touch)) => {
+                    row.touched.insert(touch);
+                }
+                Some(Touched::Port(port)) => Arc::make_mut(&mut row.ports).insert(port),
+                None => {}
             }
-            if let Record::Attribution(attribution) = &line.event.record {
-                verdict(row, attribution);
+            row.engaged |= engages(&line.event.record);
+            if let Record::Attribution(attribution) = &line.event.record
+                && verdict(row, attribution)
+            {
+                self.counts.judged.add(at);
             }
         }
         self.cursor += 1;
@@ -556,22 +677,42 @@ impl State {
         kept.push_back(shown);
     }
 
-    /// Events matching `keep`, newest last, at most `limit`.
-    fn events(&self, limit: usize, keep: impl Fn(&Shown) -> bool) -> Vec<Arc<Shown>> {
+    /// Events matching `keep`, newest last: the newest `per_family` of each
+    /// family, so a busy family never crowds out a quiet one.
+    fn events(&self, per_family: usize, keep: impl Fn(&Shown) -> bool) -> Vec<Arc<Shown>> {
         let mut found: Vec<Arc<Shown>> = self
             .events
             .values()
-            .flat_map(|kept| kept.iter().rev().filter(|e| keep(e)).take(limit))
+            .flat_map(|kept| kept.iter().rev().filter(|e| keep(e)).take(per_family))
             .cloned()
             .collect();
         found.sort_by_key(|e| e.cursor);
-        let skip = found.len().saturating_sub(limit);
-        found.split_off(skip)
+        found
     }
 }
 
-/// Applies an attribution record to its address's row.
-fn verdict(row: &mut Row, attribution: &Attribution) {
+/// Whether `record` shows its visitor doing more than scanning: a trap
+/// event, a verdict, or an SSH login attempt.
+fn engages(record: &Record) -> bool {
+    match record {
+        Record::Attribution(_) => true,
+        Record::Observation(Observed { observation, .. }) => match observation {
+            Observation::Trap { .. } => true,
+            Observation::Ssh { ssh, .. } => matches!(
+                ssh.fact,
+                SshFact::Authentication { .. }
+                    | SshFact::AuthenticationResponses { .. }
+                    | SshFact::Authenticated { .. }
+            ),
+            _ => false,
+        },
+        Record::Lifecycle(_) | Record::Frame(_) => false,
+    }
+}
+
+/// Applies an attribution record to its address's row. True when it is
+/// the first verdict of a visitor the row keeps.
+fn verdict(row: &mut Row, attribution: &Attribution) -> bool {
     let (Attribution::Verdict { visitor, .. } | Attribution::VisitorClosed { visitor, .. }) =
         attribution;
     if !row.verdicts.iter().any(|s| s.visitor == *visitor) {
@@ -580,10 +721,14 @@ fn verdict(row: &mut Row, attribution: &Attribution) {
         }
         row.verdicts.push_back(Standing::new(visitor.clone()));
     }
+    let mut first = false;
     for standing in &mut row.verdicts {
+        let judged = standing.inference.is_some();
         standing.apply(attribution);
+        first |= !judged && standing.inference.is_some();
     }
     row.verdict = row.verdicts.back().cloned();
+    first
 }
 
 /// The consumer half: takes the record stream.
@@ -614,21 +759,48 @@ pub struct Overview {
     pub sensor: Sensor,
     pub counts: Vec<Count>,
     pub visitors_new: Window,
+    /// Visitors with a verdict, each once: a visitor's verdict record is
+    /// written each time its verdict forms or changes.
+    pub visitors_judged: Window,
     pub visitor_count: usize,
-    /// The most recently seen visitors, newest first.
+    pub engaged_count: usize,
+    /// The visitors the page asked for, most recently seen first.
     pub visitors: Vec<Row>,
-    /// Events after the cursor the page sent.
+    /// Events after the cursor the page sent, the newest [`FEED`] of each
+    /// family, oldest first.
     pub events: Vec<Arc<Shown>>,
     pub cursor: u64,
+}
+
+/// Which visitors an overview lists.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Listed {
+    /// The [`LISTED`] most recently seen.
+    Recent,
+    /// Every engaged visitor kept, however long ago it was seen.
+    Engaged,
+}
+
+impl Listed {
+    fn parse(value: &str) -> Option<Listed> {
+        match value {
+            "recent" => Some(Listed::Recent),
+            "engaged" => Some(Listed::Engaged),
+            _ => None,
+        }
+    }
 }
 
 /// One visitor address, for its page.
 #[derive(Serialize)]
 pub struct VisitorPage {
     pub row: Row,
+    /// The ports it touched that no listener serves.
+    pub ports: Vec<PortRange>,
     /// Every visitor from this address still kept, oldest first.
     pub verdicts: Vec<Standing>,
-    /// Its events still in memory, oldest first.
+    /// Its events still in memory, the newest [`TIMELINE`] of each family,
+    /// oldest first.
     pub timeline: Vec<Arc<Shown>>,
 }
 
@@ -637,19 +809,29 @@ impl View {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// The overview, with the events after `after`.
-    pub fn overview(&self, after: u64) -> Overview {
+    /// The overview, with the `listed` visitors and the events after
+    /// `after`.
+    pub fn overview(&self, after: u64, listed: Listed) -> Overview {
         let state = self.state();
-        let (counts, visitors_new) = state.counts.read(state.newest_us);
-        let mut visitors: Vec<Row> = state.rows.values().cloned().collect();
+        let now = state.newest_us / MINUTE_US;
+        let mut visitors: Vec<Row> = state
+            .rows
+            .values()
+            .filter(|row| listed == Listed::Recent || row.engaged)
+            .cloned()
+            .collect();
         visitors.sort_by_key(|row| std::cmp::Reverse(row.last_seen_us));
-        visitors.truncate(LISTED);
+        if listed == Listed::Recent {
+            visitors.truncate(LISTED);
+        }
         Overview {
             now_us: state.newest_us,
             sensor: state.sensor.clone(),
-            counts,
-            visitors_new,
+            counts: state.counts.read(state.newest_us),
+            visitors_new: state.counts.visitors.read(now),
+            visitors_judged: state.counts.judged.read(now),
             visitor_count: state.rows.len(),
+            engaged_count: state.rows.values().filter(|row| row.engaged).count(),
             visitors,
             events: state.events(FEED, |e| e.cursor > after),
             cursor: state.cursor,
@@ -661,6 +843,7 @@ impl View {
         let state = self.state();
         let row = state.rows.get(&source)?.clone();
         Some(VisitorPage {
+            ports: row.ports.ranges(),
             verdicts: row.verdicts.iter().cloned().collect(),
             row,
             timeline: state.events(TIMELINE, |e| e.source == Some(source)),
@@ -741,7 +924,10 @@ fn route(view: &View, path: &str) -> Response {
             let after = query(parameters, "after")
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(0);
-            Response::json(&view.overview(after))
+            let listed = query(parameters, "visitors")
+                .and_then(Listed::parse)
+                .unwrap_or(Listed::Recent);
+            Response::json(&view.overview(after, listed))
         }
         "/api/visitor" => {
             let source = query(parameters, "ip")
@@ -885,8 +1071,207 @@ mod tests {
         assert!(page.row.touched.contains(&Touch::Trap("fleet")));
         assert!(page.row.verdict.as_ref().unwrap().inference.is_some());
         assert_eq!(page.timeline.len(), 2);
-        let overview = view.overview(1);
+        let overview = view.overview(1, Listed::Recent);
         assert_eq!(overview.events.len(), 1);
         assert_eq!(overview.visitor_count, 1);
+    }
+
+    /// A plain SYN from `src` to `port`.
+    fn syn_line(sequence: u64, at_us: u64, src: SocketAddr, port: u16) -> Line {
+        use crate::observe::{Flags, Hex};
+        let mut line = trap_line(
+            sequence,
+            at_us,
+            src,
+            TrapEvent::Payout { payout: "".into() },
+        );
+        line.event.record = Record::Observation(Observed {
+            observation: Observation::Syn {
+                at_us,
+                attachment: Arc::from("internet"),
+                src,
+                dst: SocketAddr::from(([203, 0, 113, 10], port)),
+                flags: Flags(0x02),
+                seq: 1,
+                ipv4_options: Vec::new(),
+                ipv4_options_raw: Hex(Vec::new()),
+                options: Vec::new(),
+                options_fault: None,
+                mptcp: Vec::new(),
+                payload: None,
+                gap_us: None,
+            },
+            packet: None,
+        });
+        line
+    }
+
+    #[test]
+    fn port_scans_never_push_quiet_families_out_of_the_feed_or_the_timeline() {
+        let (mut dashboard, view) = Dashboard::new();
+        let visitor: SocketAddr = "192.0.2.7:4000".parse().unwrap();
+        let trap = trap_line(
+            1,
+            1,
+            visitor,
+            TrapEvent::Payout {
+                payout: "ok".into(),
+            },
+        );
+        dashboard.record(&trap, &mut Vec::new());
+        // The visitor scans after its trap visit, and so does the internet,
+        // until either alone would fill a window of one family's size.
+        let scans = TIMELINE as u64 + 10;
+        for n in 0..scans {
+            dashboard.record(&syn_line(2 + n, 2 + n, visitor, 1000), &mut Vec::new());
+            let scanner = SocketAddr::from(([198, 51, 100, (n % 200) as u8], 5000));
+            dashboard.record(
+                &syn_line(10_000 + n, 2 + n, scanner, 2000 + n as u16),
+                &mut Vec::new(),
+            );
+        }
+
+        let overview = view.overview(0, Listed::Recent);
+        let of = |family: Family, events: &[Arc<Shown>]| {
+            events.iter().filter(|e| e.family == family).count()
+        };
+        assert_eq!(of(Family::Trap, &overview.events), 1);
+        assert_eq!(of(Family::Tcp, &overview.events), FEED);
+        assert!(
+            overview
+                .events
+                .windows(2)
+                .all(|w| w[0].cursor < w[1].cursor)
+        );
+        // Polling on from the newest cursor brings nothing old again.
+        assert!(
+            view.overview(overview.cursor, Listed::Recent)
+                .events
+                .is_empty()
+        );
+
+        let page = view.visitor(visitor.ip()).unwrap();
+        assert_eq!(of(Family::Trap, &page.timeline), 1);
+        assert_eq!(of(Family::Tcp, &page.timeline), TIMELINE);
+        assert!(page.timeline.iter().all(|e| e.source == Some(visitor.ip())));
+    }
+
+    #[test]
+    fn engaged_visitors_stay_findable_and_count_once_however_many_verdicts() {
+        let (mut dashboard, view) = Dashboard::new();
+        let visitor: SocketAddr = "192.0.2.9:4000".parse().unwrap();
+        let trap = trap_line(
+            1,
+            1,
+            visitor,
+            TrapEvent::Payout {
+                payout: "ok".into(),
+            },
+        );
+        dashboard.record(&trap, &mut Vec::new());
+        let mut engine = crate::attribution::Engine::new(None).unwrap();
+        let verdict = engine
+            .line(&trap)
+            .into_iter()
+            .find(|record| matches!(record, Attribution::Verdict { .. }))
+            .unwrap();
+        // The same visitor's verdict, written twice, as when it changes.
+        for sequence in [2, 3] {
+            let mut line = trap.clone();
+            line.sequence = sequence;
+            line.event.record = Record::Attribution(verdict.clone());
+            dashboard.record(&line, &mut Vec::new());
+        }
+        // Then more scanners than the table keeps rows for.
+        for n in 0..ROWS as u64 + 10 {
+            let [_, _, high, low] = (n as u32).to_be_bytes();
+            let scanner = SocketAddr::from(([198, 18, high, low], 5000));
+            dashboard.record(&syn_line(10 + n, 10 + n, scanner, 3389), &mut Vec::new());
+        }
+
+        let recent = view.overview(0, Listed::Recent);
+        assert!(recent.visitors.iter().all(|row| row.source != visitor.ip()));
+        let verdicts = recent
+            .counts
+            .iter()
+            .find(|count| count.family == Family::Verdict)
+            .unwrap();
+        assert_eq!(verdicts.total, 2);
+        assert_eq!(recent.visitors_judged.total, 1);
+        assert_eq!(recent.engaged_count, 1);
+
+        let engaged = view.overview(0, Listed::Engaged);
+        let sources: Vec<IpAddr> = engaged.visitors.iter().map(|row| row.source).collect();
+        assert_eq!(sources, [visitor.ip()]);
+        assert!(engaged.visitors[0].verdict.is_some());
+    }
+
+    #[test]
+    fn a_row_lists_services_and_counts_ports_and_its_page_lists_the_ports() {
+        let (mut dashboard, view) = Dashboard::new();
+        dashboard
+            .0
+            .lock()
+            .unwrap()
+            .listeners
+            .insert(22, Service::Ssh);
+        let src: SocketAddr = "192.0.2.8:4000".parse().unwrap();
+        let ports = [22, 5000].into_iter().chain(1000..1047).chain([1003, 5000]);
+        for (n, port) in ports.enumerate() {
+            dashboard.record(&syn_line(n as u64 + 1, 1, src, port), &mut Vec::new());
+        }
+
+        let overview = serde_json::to_value(view.overview(0, Listed::Recent)).unwrap();
+        let row = &overview["visitors"][0];
+        assert_eq!(row["touched"], serde_json::json!(["ssh"]));
+        assert_eq!(row["ports"], 48);
+        let page = view.visitor(src.ip()).unwrap();
+        assert_eq!(
+            page.ports,
+            [
+                PortRange {
+                    first: 1000,
+                    last: 1046
+                },
+                PortRange {
+                    first: 5000,
+                    last: 5000
+                }
+            ]
+        );
+    }
+
+    #[test]
+    fn ports_count_each_port_once_across_the_switch_to_a_bitmap() {
+        let mut ports = Ports::default();
+        let mut expected = BTreeSet::new();
+        // Every seventh port, twice over: past the list's size, with gaps.
+        for _ in 0..2 {
+            for port in (0..=u16::MAX).step_by(7) {
+                ports.insert(port);
+                expected.insert(port);
+            }
+        }
+        assert!(matches!(ports, Ports::Many { .. }));
+        assert_eq!(ports.len() as usize, expected.len());
+        let listed: Vec<u16> = ports
+            .ranges()
+            .iter()
+            .flat_map(|range| range.first..=range.last)
+            .collect();
+        assert_eq!(listed, expected.into_iter().collect::<Vec<_>>());
+
+        let mut all = Ports::default();
+        for port in (0..=u16::MAX).rev() {
+            all.insert(port);
+        }
+        assert_eq!(all.len(), 65_536);
+        assert_eq!(
+            all.ranges(),
+            [PortRange {
+                first: 0,
+                last: u16::MAX
+            }]
+        );
     }
 }
