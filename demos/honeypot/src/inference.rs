@@ -663,7 +663,8 @@ impl Rules {
                     }
                 }
             }
-            TrapEvent::RejectedInput { .. }
+            TrapEvent::HttpNotObserved { .. }
+            | TrapEvent::RejectedInput { .. }
             | TrapEvent::RpcInput { .. }
             | TrapEvent::Payout { .. } => {}
         }

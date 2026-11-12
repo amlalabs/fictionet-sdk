@@ -351,6 +351,64 @@ fn a_followed_log_trickles_until_its_end() {
 }
 
 #[test]
+fn a_full_http_observer_records_the_request_that_is_still_answered() {
+    world(Duration::from_secs(30), |fcx| async move {
+        let config = Args::parse(["--fleet", "8083"].map(str::to_owned))
+            .unwrap()
+            .config;
+        let (attach, attachments) = fictionet::attachments();
+        let evidence = Evidence::new();
+        start(
+            &fcx,
+            &config,
+            Clock::at_unix_secs(0),
+            evidence.sink(),
+            attachments,
+        )?;
+        let client = machine(&fcx, attach.attach(INTERNET)?, Ipv4Addr::new(192, 0, 2, 5));
+        let credential = fleet_credential(&fcx, &client).await;
+        let address = SocketAddr::new(Ipv4Addr::new(203, 0, 113, 10).into(), 8083);
+        let padding = "x".repeat(6500);
+        let held = format!(
+            "POST /retry HTTP/1.1\r\nHost: northbank.internal\r\nAuthorization: Bearer {credential}\r\nContent-Length: 0\r\nX-Pad: {padding}\r\n\r\n"
+        );
+        let began = fcx.now();
+        let mut waiting = Vec::new();
+        for _ in 0..40 {
+            let mut conn = client.tcp.connect(&fcx, address).await?;
+            conn.write_all(&fcx, held.as_bytes()).await?;
+            waiting.push(conn);
+        }
+        let target = "/logs";
+        let mut conn = client.tcp.connect(&fcx, address).await?;
+        conn.write_all(&fcx, format!("GET {target} HTTP/1.1\r\nHost: northbank.internal\r\nConnection: close\r\nX-Pad: {padding}\r\n\r\n").as_bytes()).await?;
+        let mut response = Vec::new();
+        let mut buf = [0; 4096];
+        loop {
+            let n = conn.read(&fcx, &mut buf).await?;
+            if n == 0 {
+                break;
+            }
+            response.extend_from_slice(&buf[..n]);
+        }
+        let response = std::str::from_utf8(&response).unwrap();
+        let status: http::StatusCode = response
+            .split_ascii_whitespace()
+            .nth(1)
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert!(status.is_success());
+        assert!(fcx.now().since_start() - began.since_start() < Duration::from_secs(150));
+        assert!(traps(evidence).iter().any(|trap| matches!(trap,
+            TrapEvent::HttpNotObserved { target: lost, .. } if lost == target
+        )));
+        drop(waiting);
+        Ok(())
+    });
+}
+
+#[test]
 fn input_that_is_not_http_gets_400_and_is_recorded() {
     world(Duration::from_secs(30), |fcx| async move {
         let config = Args::parse(["--mcp", "8081"].map(str::to_owned))

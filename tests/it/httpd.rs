@@ -551,9 +551,11 @@ fn http1_observation_does_not_spend_the_service_budget() {
         let collect = seen.clone();
         let mut server = Http1::new(Answer(calls.clone()));
         if observed {
-            server = server.observe(httpd::Observe::new(256 * 1024, move |observation| {
-                collect.lock().unwrap().push(observation)
-            }));
+            server = server.observe(httpd::Observe::new(
+                256 * 1024,
+                move |observation| collect.lock().unwrap().push(observation),
+                |_| panic!("unexpected observation loss"),
+            ));
         }
         let mut h = Harness::with_budget(
             fictionet::Seed::from_u64(0),
@@ -594,7 +596,16 @@ fn http1_serves_every_request_when_observations_have_no_room() {
         }
     }
     let calls = Arc::new(AtomicUsize::new(0));
-    let observer = httpd::Observe::new(0, |_| panic!("an observation cannot fit"));
+    let losses = Arc::new(AtomicUsize::new(0));
+    let reported = losses.clone();
+    let observer = httpd::Observe::new(
+        0,
+        |_| panic!("an observation cannot fit"),
+        move |loss| {
+            assert!(matches!(loss.cause, httpd::ObservationLoss::Request));
+            reported.fetch_add(1, Ordering::Relaxed);
+        },
+    );
     let mut h = serve(Http1::new(Answer(calls.clone())).observe(observer.clone()));
     for served in 1..=3 {
         h.push(b"GET / HTTP/1.1\r\nHost: site.test\r\n\r\n")
@@ -605,6 +616,7 @@ fn http1_serves_every_request_when_observations_have_no_room() {
         assert_eq!(response.head.status, 202);
         assert_eq!(calls.load(Ordering::Relaxed), served);
         assert_eq!(observer.dropped(), served as u64);
+        assert_eq!(losses.load(Ordering::Relaxed), served);
         assert_eq!(observer.used(), 0);
     }
 }

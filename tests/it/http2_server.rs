@@ -140,11 +140,11 @@ fn completion_counts_data_frames_and_distinguishes_cancelled_streams() {
                 http::Response::new(Bytes::from(vec![b'x'; length]))
             },
         );
-        let mut harness = server(
-            Responder::new(handler).observe(httpd::Observe::new(256 * 1024, move |observation| {
-                collect.lock().unwrap().push(observation)
-            })),
-        );
+        let mut harness = server(Responder::new(handler).observe(httpd::Observe::new(
+            256 * 1024,
+            move |observation| collect.lock().unwrap().push(observation),
+            |_| panic!("unexpected observation loss"),
+        )));
         let mut input = preface();
         input.extend(headers(1, "/", true));
         let output = frames(&push(&mut harness, &input));
@@ -169,11 +169,11 @@ fn completion_counts_data_frames_and_distinguishes_cancelled_streams() {
         fictionet_test_support::handler(|_: &mut httpd::Exchange<'_>, _: http::Request<Bytes>| {
             http::Response::new(Bytes::from(vec![b'x'; 100_000]))
         });
-    let mut harness = server(
-        Responder::new(handler).observe(httpd::Observe::new(256 * 1024, move |observation| {
-            collect.lock().unwrap().push(observation)
-        })),
-    );
+    let mut harness = server(Responder::new(handler).observe(httpd::Observe::new(
+        256 * 1024,
+        move |observation| collect.lock().unwrap().push(observation),
+        |_| panic!("unexpected observation loss"),
+    )));
     let mut input = preface();
     input.extend(headers(1, "/", true));
     let output = frames(&push(&mut harness, &input));

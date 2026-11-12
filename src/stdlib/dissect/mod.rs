@@ -26,9 +26,10 @@ pub use present::{Observed, Place, Placement, Present};
 pub use registry::{Context, Match, Protocol, Registry, Selection};
 use transport::{IcmpMessage, TcpHeader, UdpHeader, endpoint};
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Write};
 use std::net::{IpAddr, SocketAddr};
+use std::num::NonZeroUsize;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -66,9 +67,14 @@ impl fmt::Debug for KeyLine {
     }
 }
 
-/// The TLS secrets of a capture, indexed by client random. Clones share the
-/// same bounded store. Sessions can find late secrets on their next record
-/// and retire their lines when they end. The default limit is 4,096 lines.
+/// Pending TLS secrets indexed by client random. Clones share a bounded
+/// store, with a default limit of 4,096 lines. A session owns its derived
+/// decryption keys; once a record authenticates, it removes only the exact
+/// source lines it authenticated. Admission evicts the oldest unclaimed line
+/// first. A ClientHello registers a live session until both directions end
+/// or the session drops. If every held line belongs to a live session,
+/// eviction reports that loss in the affected sessions' next decoded input
+/// or end, through [`Decoded::tls_key_losses`].
 #[derive(Clone)]
 pub struct KeyLog {
     shared: Arc<Lines>,
@@ -77,31 +83,120 @@ pub struct KeyLog {
 struct Lines {
     held: Mutex<KeyLines>,
     revision: AtomicUsize,
-    limit: usize,
+    limit: NonZeroUsize,
 }
 
 #[derive(Default)]
 struct KeyLines {
-    sessions: BTreeMap<Vec<u8>, Vec<KeyLine>>,
-    count: usize,
-    refused: usize,
+    sessions: BTreeMap<Vec<u8>, Vec<Arc<KeyEntry>>>,
+    ordered: BTreeMap<usize, Arc<KeyEntry>>,
+    unclaimed: BTreeSet<usize>,
+    live: BTreeMap<Vec<u8>, BTreeMap<TlsSessionId, Arc<AtomicUsize>>>,
+    next_session: usize,
 }
 
-/// The last mutation a reader saw. Retirement also advances the revision,
-/// so removing and adding the same number of lines cannot hide new keys.
+struct KeyEntry {
+    line: KeyLine,
+    order: usize,
+}
+
+/// Identity of a TLS session within one shared key log, including tunnels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct TlsSessionId(usize);
+
+/// Pending secrets lost while a session could still authenticate them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TlsKeyLoss {
+    /// The session whose ClientHello registered interest in these secrets.
+    pub session: TlsSessionId,
+    /// The random supplied by that session's ClientHello.
+    pub client_random: Vec<u8>,
+    /// Lines evicted since this session's previous decoded input or end.
+    pub lines: usize,
+}
+
+/// Owned by the parsed session, independently of whether keys arrived yet.
+struct LiveKeys {
+    log: KeyLog,
+    random: Vec<u8>,
+    session: TlsSessionId,
+    lost: Arc<AtomicUsize>,
+}
+
+impl LiveKeys {
+    fn end(self, decoded: &mut Decoded) {
+        self.detach();
+        self.report(decoded);
+    }
+
+    fn detach(&self) {
+        let mut held = self.log.shared.held.lock();
+        let Some(sessions) = held.live.get_mut(&self.random) else {
+            return;
+        };
+        sessions.remove(&self.session);
+        if sessions.is_empty() {
+            held.live.remove(&self.random);
+            let KeyLines {
+                sessions,
+                unclaimed,
+                ..
+            } = &mut *held;
+            if let Some(lines) = sessions.get(&self.random) {
+                unclaimed.extend(lines.iter().map(|line| line.order));
+            }
+        }
+    }
+
+    fn report(&self, decoded: &mut Decoded) {
+        let lines = self.lost.swap(0, Ordering::AcqRel);
+        if lines != 0 {
+            decoded.tls_key_losses.push(TlsKeyLoss {
+                session: self.session,
+                client_random: self.random.clone(),
+                lines,
+            });
+        }
+    }
+}
+
+impl Drop for LiveKeys {
+    fn drop(&mut self) {
+        self.detach();
+    }
+}
+
+impl KeyLines {
+    fn remove(&mut self, order: usize) {
+        let Some(entry) = self.ordered.remove(&order) else {
+            return;
+        };
+        self.unclaimed.remove(&order);
+        let random = &entry.line.client_random;
+        let lines = self.sessions.get_mut(random).unwrap();
+        lines.retain(|line| line.order != order);
+        if lines.is_empty() {
+            self.sessions.remove(random);
+        }
+    }
+}
+
+/// The last mutation a reader saw, including retirement and eviction.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Seen(usize);
 
 impl Default for KeyLog {
     fn default() -> Self {
-        Self::new(4096)
+        Self::new(NonZeroUsize::new(4096).unwrap())
     }
 }
 
 impl KeyLog {
-    /// Creates a shared log holding at most `max_lines` lines. Excess lines
-    /// are refused at admission and counted by [`Self::refused`].
-    pub fn new(max_lines: usize) -> Self {
+    /// Holds at most `max_lines` pending lines. A nonzero capacity always
+    /// admits new lines, preferring the oldest unclaimed ones. If all
+    /// held lines are live, the oldest is evicted and each affected
+    /// session receives a typed loss. Derived keys survive eviction.
+    pub fn new(max_lines: NonZeroUsize) -> Self {
         Self {
             shared: Arc::new(Lines {
                 held: Mutex::new(KeyLines::default()),
@@ -111,49 +206,82 @@ impl KeyLog {
         }
     }
 
-    /// Adds lines that fit within the log's limit.
+    /// Adds every line, evicting the oldest unclaimed line as needed.
+    /// Ordered indexes select the oldest line without scanning randoms.
+    /// Late lines from ended sessions have the same bounded lifetime.
     pub fn extend(&self, lines: impl IntoIterator<Item = KeyLine>) {
         let mut held = self.shared.held.lock();
         for line in lines {
-            if held.count == self.shared.limit {
-                held.refused = held.refused.saturating_add(1);
-                continue;
+            if held.ordered.len() == self.shared.limit.get() {
+                let order = held
+                    .unclaimed
+                    .first()
+                    .copied()
+                    .unwrap_or_else(|| *held.ordered.first_key_value().unwrap().0);
+                let entry = &held.ordered[&order];
+                if let Some(sessions) = held.live.get(&entry.line.client_random) {
+                    for lost in sessions.values() {
+                        lost.fetch_add(1, Ordering::Release);
+                    }
+                }
+                held.remove(order);
             }
+            let order = self.shared.revision.fetch_add(1, Ordering::Release);
+            if !held.live.contains_key(&line.client_random) {
+                held.unclaimed.insert(order);
+            }
+            let entry = Arc::new(KeyEntry { line, order });
             held.sessions
-                .entry(line.client_random.clone())
+                .entry(entry.line.client_random.clone())
                 .or_default()
-                .push(line);
-            held.count += 1;
-            self.shared.revision.fetch_add(1, Ordering::Release);
+                .push(entry.clone());
+            held.ordered.insert(order, entry);
         }
     }
 
-    /// Removes a session's secrets and returns how many lines were retired.
-    /// The freed capacity is available to subsequent additions.
-    pub fn retire(&self, client_random: &[u8]) -> usize {
+    fn register(&self, random: &[u8]) -> LiveKeys {
         let mut held = self.shared.held.lock();
-        let removed = held
-            .sessions
-            .remove(client_random)
-            .map_or(0, |lines| lines.len());
-        if removed != 0 {
-            held.count -= removed;
-            self.shared.revision.fetch_add(1, Ordering::Release);
+        let session = TlsSessionId(held.next_session);
+        held.next_session = held
+            .next_session
+            .checked_add(1)
+            .expect("TLS session identity exhausted");
+        let lost = Arc::new(AtomicUsize::new(0));
+        held.live
+            .entry(random.to_vec())
+            .or_default()
+            .insert(session, lost.clone());
+        let KeyLines {
+            sessions,
+            unclaimed,
+            ..
+        } = &mut *held;
+        if let Some(lines) = sessions.get(random) {
+            for line in lines {
+                unclaimed.remove(&line.order);
+            }
         }
-        removed
+        LiveKeys {
+            log: self.clone(),
+            random: random.to_vec(),
+            session,
+            lost,
+        }
     }
 
-    /// The cumulative number of lines refused because the log was full.
-    pub fn refused(&self) -> usize {
-        self.shared.held.lock().refused
+    /// Authentication, not a peer's claimed random, authorizes retirement.
+    fn retire(&self, entry: &KeyEntry) {
+        let mut held = self.shared.held.lock();
+        held.remove(entry.order);
+        self.shared.revision.fetch_add(1, Ordering::Release);
     }
 
-    /// Reads only this client's lines when the shared log has changed.
+    /// Reads only this client's pending lines when the shared log changed.
     fn read_new<T>(
         &self,
         client_random: &[u8],
         seen: &mut Seen,
-        read: impl FnOnce(&[KeyLine]) -> T,
+        read: impl FnOnce(&[Arc<KeyEntry>]) -> T,
     ) -> Option<T> {
         if self.shared.revision.load(Ordering::Acquire) == seen.0 {
             return None;
@@ -170,9 +298,8 @@ impl fmt::Debug for KeyLog {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let held = self.shared.held.lock();
         f.debug_struct("KeyLog")
-            .field("lines", &held.count)
+            .field("lines", &held.ordered.len())
             .field("limit", &self.shared.limit)
-            .field("refused", &held.refused)
             .finish()
     }
 }
@@ -291,6 +418,10 @@ pub struct Decoded {
     pub proto: String,
     /// Packet list summary.
     pub info: String,
+    /// Pending key lines evicted while their TLS sessions were live.
+    /// Each session drains its losses on its next input or end; nested
+    /// sessions have distinct identities even when their randoms match.
+    pub tls_key_losses: Vec<TlsKeyLoss>,
     /// Packet annotations.
     pub tags: Vec<&'static str>,
     /// How high the protocol in `proto` is: 0 for IP and transport, 1 for
@@ -615,8 +746,9 @@ impl Dissector {
 
     /// Forgets every connection after packets were missed, such as when a
     /// capture sampled or evicted some. No decoder joins bytes across the
-    /// gap. Reassembly limits, the registry and the key log stay as they
-    /// are.
+    /// gap. Reassembly limits, the registry and pending key lines stay as
+    /// they are; session-owned decryption keys are dropped, and pending
+    /// lines from those sessions become unclaimed.
     pub fn lost(&mut self) {
         self.observer = tcp_observer(&self.child_scopes, self.observer.layer().limits());
         self.connections.clear();
@@ -1218,23 +1350,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_key_log_refuses_lines_at_its_bound() {
+    fn a_key_log_evicts_unclaimed_lines_at_its_bound() {
         let log = KeyLog::default();
-        log.extend((0..4097).map(|_| KeyLine {
+        let line = || KeyLine {
             label: "CLIENT_TRAFFIC_SECRET_0".into(),
             client_random: vec![1; 32],
             secret: vec![2; 32],
-        }));
-        assert_eq!(
-            log.read_new(&[1; 32], &mut Seen::default(), |lines| lines.len()),
-            Some(4096)
-        );
-        assert_eq!(log.refused(), 1);
-        assert_eq!(log.retire(&[1; 32]), 4096);
-        assert_eq!(
-            log.read_new(&[1; 32], &mut Seen::default(), |lines| lines.len()),
-            Some(0)
-        );
+        };
+        log.extend([line()]);
+        let oldest = log
+            .read_new(&[1; 32], &mut Seen::default(), |lines| lines[0].clone())
+            .unwrap();
+        log.extend((0..4096).map(|_| line()));
+        log.read_new(&[1; 32], &mut Seen::default(), |lines| {
+            assert_eq!(lines.len(), 4096);
+            assert!(!lines.iter().any(|line| Arc::ptr_eq(line, &oldest)));
+        })
+        .unwrap();
         log.extend([KeyLine {
             label: "SERVER_TRAFFIC_SECRET_0".into(),
             client_random: vec![2; 32],
@@ -1244,15 +1376,11 @@ mod tests {
             log.read_new(&[2; 32], &mut Seen::default(), |lines| lines.len()),
             Some(1)
         );
-        assert_eq!(
-            log.read_new(&[1; 32], &mut Seen::default(), |lines| lines.len()),
-            Some(0)
-        );
-        assert_eq!(log.refused(), 1);
+        assert_eq!(log.shared.held.lock().ordered.len(), 4096);
     }
 
     #[test]
-    fn an_ended_tls_session_retires_its_keys() {
+    fn an_ended_tls_session_keeps_unclaimed_keys() {
         for ending in [Some(Termination::Fin), Some(Termination::Reset), None] {
             let log = KeyLog::default();
             log.extend([KeyLine {
@@ -1279,14 +1407,14 @@ mod tests {
                 assert_eq!(
                     log.read_new(&[7; 32], &mut Seen::default(), |lines| lines.len())
                         .unwrap_or(0),
-                    0
+                    1
                 );
             }
             drop(session);
             assert_eq!(
                 log.read_new(&[7; 32], &mut Seen::default(), |lines| lines.len())
                     .unwrap_or(0),
-                0
+                1
             );
         }
     }
@@ -1302,7 +1430,7 @@ mod tests {
         };
         let log = KeyLog::default();
         let mut seen = Seen::default();
-        let count = |lines: &[KeyLine]| lines.len();
+        let count = |lines: &[Arc<KeyEntry>]| lines.len();
         assert_eq!(log.read_new(&[1; 32], &mut seen, count), None);
         log.extend([line("CLIENT_TRAFFIC_SECRET_0")]);
         assert_eq!(log.read_new(&[1; 32], &mut seen, count), Some(1));

@@ -135,7 +135,7 @@ fn exchange<P: httpd::Http3Profile + Copy + 'static>(streamed: bool, uni: u64, p
     let responder = httpd::Responder::new(Echo { streamed })
         .observe(httpd::Observe::new(256 * 1024, move |event| {
             seen.lock().unwrap().push(event)
-        }))
+        }, |_| panic!("unexpected observation loss")))
         .http3_profile(profile)
         .unwrap();
     // The streams the server needs; a reserved stream is optional.
