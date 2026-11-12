@@ -435,7 +435,7 @@ pub(super) fn clock() -> WallClock {
 }
 
 pub(super) fn resolver(config: Config) -> Resolver {
-    Resolver::new(config, Ring, clock()).unwrap()
+    Resolver::new(config, Ring, clock(), &fictionet::Budgets::default()).unwrap()
 }
 
 pub(super) fn client(port: u16) -> Client {
@@ -666,7 +666,7 @@ fn a_resolver_needs_room_for_the_index_of_its_cache() {
         max_cache_bytes: index - 1,
         ..config.clone()
     };
-    let refused = Resolver::new(short, Ring, clock()).err();
+    let refused = Resolver::new(short, Ring, clock(), &fictionet::Budgets::default()).err();
     assert_eq!(
         refused,
         Some(CacheTooSmall {
@@ -678,7 +678,7 @@ fn a_resolver_needs_room_for_the_index_of_its_cache() {
         max_cache_bytes: index,
         ..config
     };
-    assert!(Resolver::new(exact, Ring, clock()).is_ok());
+    assert!(Resolver::new(exact, Ring, clock(), &fictionet::Budgets::default()).is_ok());
 }
 
 #[test]
@@ -1517,6 +1517,7 @@ fn a_new_session_keeps_old_completions_out_and_checks_signatures_against_its_clo
         WallClock {
             start: date(1_900_000_000),
         },
+        &fictionet::Budgets::default(),
     )
     .unwrap();
     let mut watched = Watched {
@@ -1597,6 +1598,7 @@ fn the_old_clock_finds_expired_signatures() {
         WallClock {
             start: date(1_900_000_000),
         },
+        &fictionet::Budgets::default(),
     )
     .unwrap();
     let reply = ask(
@@ -4833,6 +4835,7 @@ fn a_fresh_secure_answer_lives_no_longer_than_its_signatures() {
         WallClock {
             start: date(1_800_000_000 - 60),
         },
+        &fictionet::Budgets::default(),
     )
     .unwrap();
     for (seconds, port) in [(0, 1), (1, 2)] {
@@ -4875,6 +4878,7 @@ fn a_fresh_secure_alias_from_a_dname_lives_no_longer_than_its_signatures() {
             WallClock {
                 start: date(1_800_000_000 - 60),
             },
+            &fictionet::Budgets::default(),
         )
         .unwrap();
         let reply = ask(
@@ -5004,6 +5008,7 @@ fn priming_offers_room_for_the_roots_ns_rrset_and_glue() {
         },
         Ring,
         clock(),
+        &fictionet::Budgets::default(),
     )
     .unwrap();
     let www = query(client(1), "www.example.com.", RecordType::A, |_| {});
@@ -5538,6 +5543,7 @@ fn a_secure_negative_lives_no_longer_than_its_signatures() {
         WallClock {
             start: date(1_800_000_000 - 60),
         },
+        &fictionet::Budgets::default(),
     )
     .unwrap();
     let reply = ask(

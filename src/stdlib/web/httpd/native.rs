@@ -1560,9 +1560,11 @@ mod router_tests {
         h.push(b"POST / HTTP/1.1\r\nHost: example.test\r\nContent-Length: 1\r\n\r\n")
             .unwrap();
         assert!(h.layer().head.is_some());
-        let other = budget
-            .charge(budget.limit() - budget.used() - 2 * body.len())
-            .unwrap();
+        let other = h.hold(
+            budget
+                .charge(budget.limit() - budget.used() - 2 * body.len())
+                .unwrap(),
+        );
         h.push(body).unwrap();
         assert_eq!(
             calls.load(Ordering::Relaxed),

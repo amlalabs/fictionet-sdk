@@ -239,12 +239,21 @@ pub struct Http2 {
     last_words: Option<Charge>,
     /// The request an HTTP/1 `Upgrade: h2c` brought, for stream 1, with
     /// the whole body that came with it.
-    #[audit(skip)]
-    upgrade: Option<(Request<()>, Option<Chunk>)>,
+    upgrade: Option<Upgrade>,
     /// The `Date` headers of the responses: one made per second of the
     /// world's clock serves every stream framed in that second.
     #[audit(skip)]
     dates: Dates,
+}
+
+/// The request an HTTP/1 `Upgrade: h2c` brought, waiting to open stream 1.
+#[derive(Audit)]
+struct Upgrade {
+    /// Its head, which holds no charge.
+    #[audit(skip)]
+    request: Request<()>,
+    /// The whole body that came with it, charged to the connection.
+    body: Option<Chunk>,
 }
 
 #[derive(Audit, Clone, Copy, Debug, PartialEq, Eq)]
@@ -611,7 +620,7 @@ impl Http2 {
             let _ = h2.peer_setting(*setting);
         }
         h2.last_stream = 1;
-        h2.upgrade = Some((request, body));
+        h2.upgrade = Some(Upgrade { request, body });
         h2
     }
 
@@ -694,7 +703,7 @@ impl Http2 {
             return;
         }
         self.settings_deadline = Some(env.now() + self.limits.header_timeout);
-        if let Some((request, body)) = self.upgrade.take() {
+        if let Some(Upgrade { request, body }) = self.upgrade.take() {
             self.open_upgraded(env, &request, body);
         }
     }
@@ -3422,11 +3431,11 @@ mod tests {
         );
         // Two deliveries, the second frame split between them.
         let cut = bytes.len() - 1000;
-        let deliveries = [
+        let deliveries = harness.hold([
             Chunk::copy_of(&budget, &bytes[..cut]).unwrap(),
             Chunk::copy_of(&budget, &bytes[cut..]).unwrap(),
-        ];
-        for delivery in &deliveries {
+        ]);
+        for delivery in deliveries.iter() {
             let taken = harness
                 .driver()
                 .deliver(StreamEvent::Data(delivery.clone()))
@@ -3467,7 +3476,7 @@ mod tests {
             harness.push(&client_preface()).unwrap();
             harness.push(&headers_without_end(1)).unwrap();
             harness.take_output();
-            let _rest = budget.charge(budget.limit() - budget.used()).unwrap();
+            let _rest = harness.hold(budget.charge(budget.limit() - budget.used()).unwrap());
             let mut input = Vec::new();
             write(
                 &wire::Data {
@@ -3516,7 +3525,7 @@ mod tests {
             Harness::with_budget(fictionet::Seed::from_u64(5), server, budget.clone());
         harness.push(&client_preface()).unwrap();
         harness.take_output();
-        let _rest = budget.charge(budget.limit() - budget.used()).unwrap();
+        let _rest = harness.hold(budget.charge(budget.limit() - budget.used()).unwrap());
         // POST / with one field longer than a pooled head block, not
         // indexed: decoding it needs a block the budget has no room for.
         let mut block = vec![0x83, 0x86, 0x84, 0x00, 5];
@@ -4629,7 +4638,7 @@ mod tests {
         // The budget runs out, and then the control reserve, while PINGs
         // wait for their answers: the answers past the reserve have no
         // room.
-        let _rest = budget.charge(budget.limit() - budget.used()).unwrap();
+        let _rest = harness.hold(budget.charge(budget.limit() - budget.used()).unwrap());
         let mut ping = Vec::new();
         for _ in 0..=CONTROL {
             write(
@@ -4813,7 +4822,7 @@ mod tests {
             &mut input,
         );
         let before = budget.used();
-        let rest = budget.charge(budget.limit() - before).unwrap();
+        let rest = harness.hold(budget.charge(budget.limit() - before).unwrap());
         harness.push(&input).unwrap();
         let resets = |output: &[u8]| {
             frames(output)
@@ -4873,7 +4882,7 @@ mod tests {
                 &mut input,
             );
         }
-        let rest = budget.charge(budget.limit() - budget.used()).unwrap();
+        let rest = harness.hold(budget.charge(budget.limit() - budget.used()).unwrap());
         harness.push(&input).unwrap();
         let output = frames(&harness.take_output());
         assert!(
@@ -5500,7 +5509,7 @@ mod tests {
         assert_eq!(open, 12);
         // The budget runs out, and then the control reserve, while the
         // transport takes nothing and PINGs wait for their answers.
-        let _rest = budget.charge(budget.limit() - budget.used()).unwrap();
+        let _rest = harness.hold(budget.charge(budget.limit() - budget.used()).unwrap());
         let mut ping = Vec::new();
         let overfull = wire::Ping {
             flags: 0,
@@ -5544,7 +5553,7 @@ mod tests {
         }
         harness.push(&input).unwrap();
         harness.take_output();
-        let _rest = budget.charge(budget.limit() - budget.used()).unwrap();
+        let _rest = harness.hold(budget.charge(budget.limit() - budget.used()).unwrap());
         // The control reserve goes to PING answers the transport has not
         // taken, so the shutdown's first GOAWAY finds no room.
         let mut ping = Vec::new();

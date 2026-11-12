@@ -1915,9 +1915,10 @@ enum Keeps {
     OutOfSight,
 }
 
-/// A layer that reads every byte, charges the stack one byte for each, and
-/// does with the charges what `keeps` says: the controls for the audit a
-/// harness makes after each call.
+/// A layer that reads every byte and charges the stack one byte for each,
+/// charges [`DONE`] bytes for each piece of work it is given back, and does
+/// with the charges what `keeps` says: the controls for the audit a harness
+/// makes after each call.
 #[derive(Audit)]
 struct Holding {
     keeps: Keeps,
@@ -1934,7 +1935,18 @@ impl Holding {
             hidden: Vec::new(),
         }
     }
+
+    fn keep(&mut self, charge: Charge) {
+        match self.keeps {
+            Keeps::InSight => self.kept.push(charge),
+            Keeps::Nowhere => std::mem::forget(charge),
+            Keeps::OutOfSight => self.hidden.push(charge),
+        }
+    }
 }
+
+/// What [`Holding`] charges for each piece of work it is given back.
+const DONE: usize = 7;
 
 impl Layer for Holding {
     type Lower = ByteStream;
@@ -1950,14 +1962,13 @@ impl Layer for Holding {
         event: StreamEvent,
     ) -> Result<Admit<StreamEvent>, Infallible> {
         if let StreamEvent::Data(chunk) = &event {
-            let charge = env.budget().charge(chunk.len()).expect("room");
-            match self.keeps {
-                Keeps::InSight => self.kept.push(charge),
-                Keeps::Nowhere => std::mem::forget(charge),
-                Keeps::OutOfSight => self.hidden.push(charge),
-            }
+            self.keep(env.budget().charge(chunk.len()).expect("room"));
         }
         Ok(Admit::Taken)
+    }
+    fn on_done(&mut self, env: &mut Env<'_, ()>, (): ()) -> Result<(), Infallible> {
+        self.keep(env.budget().charge(DONE).expect("room"));
+        Ok(())
     }
     fn on_command(
         &mut self,
@@ -1984,7 +1995,7 @@ fn panic_of(call: impl FnOnce()) -> Option<String> {
 }
 
 /// A charge the stack keeps where the audit finds it passes every call, and
-/// one charge the test holds itself throughout is no leak.
+/// so does a charge the test holds itself where it told the harness to look.
 #[test]
 fn a_stack_that_holds_its_charges_passes_the_audit() {
     let budget = Budget::new(1 << 16);
@@ -1993,10 +2004,68 @@ fn a_stack_that_holds_its_charges_passes_the_audit() {
         Holding::new(Keeps::InSight),
         budget.clone(),
     );
-    let mine = budget.charge(100).unwrap();
+    let mine = std::sync::Arc::new(budget.charge(100).unwrap());
+    h.audit_also(mine.clone());
     h.push(b"hello").unwrap();
     h.push(b" world").unwrap();
-    assert_eq!(budget.used(), mine.bytes() + 11);
+    h.complete(()).unwrap();
+    assert_eq!(budget.used(), mine.bytes() + 11 + DONE);
+}
+
+/// A charge of the stack's budget that the test holds where the harness
+/// does not look is counted by the budget and found by nothing, so the
+/// next call fails: the audit is an equality, not a comparison with how
+/// things stood when the call began.
+#[test]
+fn a_charge_the_test_does_not_name_fails_the_next_call() {
+    let budget = Budget::new(1 << 16);
+    let mut h = Harness::with_budget(
+        Seed::from_u64(1),
+        Holding::new(Keeps::InSight),
+        budget.clone(),
+    );
+    let _mine = budget.charge(100).unwrap();
+    let message = panic_of(|| {
+        let _ = h.push(b"hello");
+    })
+    .expect("the unnamed charge fails the call");
+    assert!(message.contains("100 bytes leaked"), "{message}");
+}
+
+/// A charge lost before any call, as by a constructor or through the
+/// driver between calls, fails the next call, however long it was lost.
+#[test]
+fn a_charge_lost_before_a_call_fails_it() {
+    let budget = Budget::new(1 << 16);
+    let mut h = Harness::with_budget(
+        Seed::from_u64(1),
+        Holding::new(Keeps::InSight),
+        budget.clone(),
+    );
+    h.push(b"hello").unwrap();
+    std::mem::forget(h.driver().budget().charge(3).unwrap());
+    let message = panic_of(|| {
+        let _ = h.push(b"!");
+    })
+    .expect("the earlier loss fails the call");
+    assert!(message.contains("3 bytes leaked"), "{message}");
+}
+
+/// A charge the stack forgets when it is given the result of its work
+/// fails that call, as one forgotten when it reads does.
+#[test]
+fn a_stack_that_forgets_a_charge_when_work_is_done_fails_that_call() {
+    let budget = Budget::new(1 << 16);
+    let mut h = Harness::with_budget(Seed::from_u64(1), Holding::new(Keeps::Nowhere), budget);
+    let message = panic_of(|| {
+        let _ = h.complete(());
+    })
+    .expect("the leak fails the call");
+    assert!(message.contains("Holding"), "{message}");
+    assert!(
+        message.contains(&format!("{DONE} bytes leaked")),
+        "{message}"
+    );
 }
 
 /// A charge the stack forgets fails the call that forgot it, and the

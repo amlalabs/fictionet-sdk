@@ -719,11 +719,10 @@ impl<H: Handler> Server<H> {
     ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
         let info = Arc::new(arrival.info);
         let handler = self.handler.clone();
-        let budget = self
-            .budget
-            .clone()
-            .or(arrival.budget)
-            .unwrap_or_else(Budget::unlimited);
+        let budget = match self.budget.clone().or(arrival.budget) {
+            Some(budget) => budget,
+            None => fcx.unlimited_budget(),
+        };
         let limits = self.limits;
         let now = fcx.now();
         let transport = factory(&transport::Opening {
@@ -2498,7 +2497,7 @@ mod tests {
             layer,
             budget.clone(),
         );
-        let elsewhere = budget.charge(budget.limit()).unwrap();
+        let elsewhere = harness.hold(budget.charge(budget.limit()).unwrap());
         harness.settle().unwrap();
         harness.push(b"SSH-2.0-client\r\n").unwrap();
         assert!(harness.take_output().is_empty());

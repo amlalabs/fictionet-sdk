@@ -603,13 +603,22 @@ impl RunState {
         q.polling = false;
         if self.tasks.is_empty() && q.incoming.is_empty() {
             drop(q);
-            if self.shared.environment.clock.mode() == crate::RunMode::Lab {
-                self.shared.environment.check_budgets_at_zero();
-            }
-            return Poll::Ready(match self.root.take_error() {
+            let result = match self.root.take_error() {
                 Some(e) => Err(e),
                 None => Ok(()),
-            });
+            };
+            if let Err(still) = self.shared.environment.budgets.check_at_zero() {
+                let ended = match &result {
+                    Ok(()) => "The world ended without an error".to_string(),
+                    Err(e) => format!("The world ended with an error: {e}"),
+                };
+                panic!(
+                    "the lab ended with bytes still charged, held by nothing in the world: {still}. A \
+                     charge was forgotten, or what holds it is kept alive by a reference cycle. \
+                     {ended}"
+                );
+            }
+            return Poll::Ready(result);
         }
         let more = !q.ready.is_empty() || !q.incoming.is_empty() || q.wake_all;
         // An idle wait that follows another with no work in between waits for

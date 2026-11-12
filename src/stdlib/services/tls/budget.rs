@@ -27,6 +27,14 @@ pub struct TlsBudget {
 /// What rustls holds of a budget through one adapter: what it took and has
 /// not given back, and the adapter's own allocation. The holder of the
 /// connection keeps it, so an audit of the holder finds those bytes.
+///
+/// The count is rustls's own, reported back through the adapter: it moves
+/// with the budget, so while the holder lives, its audit cannot tell a
+/// buffer rustls still uses from one it lost track of and never gives
+/// back. Such a buffer shows only once the connection is gone, when its
+/// bytes are still counted: in a [`lab`](crate::lab), for a budget made
+/// with [`Cx::budgets`](crate::Cx::budgets), the lab's end-of-run check
+/// names it.
 pub struct Lent {
     budget: Budget,
     bytes: Arc<AtomicUsize>,

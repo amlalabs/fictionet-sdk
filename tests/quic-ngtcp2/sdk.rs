@@ -485,6 +485,7 @@ impl SdkH3 {
         let (_, server, endpoint) = configs(entropy.clone(), b"h3", versions);
         let listener = Listener::new(
             &child_scopes,
+            &fictionet::stdlib::layer::Budgets::default(),
             ListenerConfig {
                 endpoint,
                 server: Arc::new(server),

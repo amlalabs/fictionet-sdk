@@ -19,12 +19,14 @@ extern crate self as fictionet_buf;
 
 mod audit;
 mod budget;
+mod budgets;
 mod chunk;
 mod pool;
 mod sync;
 
 pub use audit::{Audit, Held, Unaccounted};
 pub use budget::{Budget, Charge, Refusals, Starved, Waiter};
+pub use budgets::{Budgets, Counting, StillCharged};
 pub use chunk::{Chunk, Lease};
 pub use fictionet_derive::Audit;
 pub use pool::Pool;
