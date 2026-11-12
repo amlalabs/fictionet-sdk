@@ -12,6 +12,8 @@
 //! back from AWS.
 
 mod aws;
+mod check;
+mod evidence;
 mod prober;
 mod provision;
 
@@ -47,7 +49,7 @@ const MUSL: &str = "x86_64-unknown-linux-musl";
 /// for the C compiler.
 pub const MUSL_CC: &str = "FICTIONET_XTASK_MUSL_CC";
 
-const USAGE: &str = "expected honeypot-aws launch, deploy, status, dashboard, stop, start, terminate, or probe launch|terminate";
+const USAGE: &str = "expected honeypot-aws launch, deploy, status, dashboard, stop, start, terminate, check, or probe launch|terminate";
 
 pub fn run(args: &[String]) -> Result {
     let files = Files::locate()?;
@@ -64,6 +66,7 @@ pub fn run(args: &[String]) -> Result {
         return Err(USAGE.into());
     };
     match command.as_str() {
+        "check" => check::run(&Aws::signed_in()?, &files),
         "launch" => launch(&Aws::signed_in()?, &files),
         "deploy" => deploy(&Aws::signed_in()?, &files),
         "status" => status(&Aws::signed_in()?, &files),
@@ -837,7 +840,7 @@ fn deploy(aws: &Aws, files: &Files) -> Result {
         .parent()
         .ok_or("xtask lives in the repository")?;
     let commit = commit(root)?;
-    let binary = build(root)?;
+    let binary = build(root, Binary::Honeypot, None)?;
     let ssh = state.ssh(files)?;
     let service = state.service(aws, &ssh)?;
 
@@ -887,29 +890,59 @@ fn commit(root: &Path) -> Result<String> {
 /// Builds the honeypot as a static musl executable. zig is the C compiler
 /// for the crates with C in them; this executable passes their calls on to
 /// it (see `musl_cc_arguments`).
-fn build(root: &Path) -> Result<PathBuf> {
+enum Binary {
+    Honeypot,
+    Probe,
+}
+
+impl Binary {
+    fn package(&self) -> &'static str {
+        match self {
+            Self::Honeypot => "honeypot-world",
+            Self::Probe => "honeypot-probe",
+        }
+    }
+    fn name(&self) -> &'static str {
+        match self {
+            Self::Honeypot => "honeypot",
+            Self::Probe => "honeypot-probe",
+        }
+    }
+}
+
+fn build(root: &Path, binary: Binary, log: Option<&Path>) -> Result<PathBuf> {
     let target_dir = crate::target_dir(root);
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let compiler = std::env::current_exe()?;
-    checked(
-        Command::new(cargo)
-            .current_dir(root)
-            .args([
-                "build",
-                "--locked",
-                "--release",
-                "-p",
-                "honeypot-world",
-                "--bin",
-                "honeypot",
-                "--target",
-                MUSL,
-            ])
-            .env("CARGO_TARGET_DIR", &target_dir)
-            .env(format!("CC_{}", MUSL.replace('-', "_")), &compiler)
-            .env(MUSL_CC, "1"),
-    )?;
-    Ok(target_dir.join(MUSL).join("release/honeypot"))
+    let features = match binary {
+        Binary::Probe => "client",
+        Binary::Honeypot => "",
+    };
+    let mut command = Command::new(cargo);
+    command
+        .current_dir(root)
+        .args([
+            "build",
+            "--locked",
+            "--release",
+            "-p",
+            binary.package(),
+            "--bin",
+            binary.name(),
+            "--target",
+            MUSL,
+            "--features",
+            features,
+        ])
+        .env("CARGO_TARGET_DIR", &target_dir)
+        .env(format!("CC_{}", MUSL.replace('-', "_")), &compiler)
+        .env(MUSL_CC, "1");
+    if let Some(log) = log {
+        let file = std::fs::File::create(log)?;
+        command.stdout(file.try_clone()?).stderr(file);
+    }
+    checked(&mut command)?;
+    Ok(target_dir.join(MUSL).join("release").join(binary.name()))
 }
 
 /// Runs `zig cc` for the musl build, in place of this process.

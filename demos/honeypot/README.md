@@ -313,6 +313,46 @@ and zstd) with `zig cc`, which carries musl's headers and C library. The xtask
 executable stands in for the C compiler and passes each call to `zig cc` with
 zig's name for the target. OpenSSL is built from source for musl builds.
 
+### Private qualification
+
+`cargo xtask-host honeypot-aws probe launch` adds a private AL2023 prober in
+the recorded subnet. It has its own key, security group and unmanaged raw
+Ethernet interface. SSH reaches it through the honeypot's management
+connection, with separate pinned host keys. Only the two recorded data groups
+can exchange probe traffic. The honeypot data interface temporarily has
+source/destination checking disabled for the routed private hosts.
+`probe terminate` removes those exact rules and resources and restores the
+check; the whole launch's `terminate` includes this cleanup.
+
+Deploy the current commit, then run `cargo xtask-host honeypot-aws check` with
+both instances running. The command requires the deployment to match HEAD;
+it does not redeploy implicitly. It builds and copies the small static
+`honeypot-probe` executable. The deployed service enables all three trap
+ports and restricted evidence so the checker can compare the exact SSH input.
+The prober routes the private host range through the honeypot and uses its
+unmanaged interface's assigned private address for the sixteen raw probes.
+The open UDP probes ask the real DNS service on port 53.
+
+Each qualification gets a new private directory in the worktree's sibling
+`honeypot-aws-check/`. It saves command output, the typed client report,
+OpenSSH output, journals, and only the event and capture files from the
+sensor's state directory. Results print as each check finishes, and failures
+do not skip the remaining checks. Any failed check makes the command fail.
+
+The checks cover typed startup refusals, interface settings, native XDP and
+copy mode, an unchanged management connection, the real clients and every
+trap gate, packet and event evidence, a complete writer drain, live/replay
+attribution equality, process death, watchdog recovery and health counters.
+The unit waits twenty seconds before restarting so the crash check can inspect
+both kernel tools and observe three seconds of traffic silence. The service
+is started again after collection and after qualification.
+
+Every XDP statistics counter is required to be zero, including
+`tx_ring_empty`. Linux increments that counter when its copy-mode transmit
+loop reaches an empty ring, including after ordinary successful traffic.
+The strict qualification therefore reports this counter as a failure; it
+must not be interpreted as a packet-drop measurement.
+
 ## Tests
 
 The tests run in process, with no device and no host networking:
