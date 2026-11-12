@@ -60,6 +60,7 @@ resource_ids! {
     SubnetId = "subnet-";
     VpcId = "vpc-";
     ImageId = "ami-";
+    SecurityGroupRuleId = "sgr-";
 }
 
 /// An Ethernet address as EC2 reports it: six lowercase hex pairs.
@@ -200,6 +201,8 @@ pub struct SecurityGroups {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct SecurityGroup {
+    pub ip_permissions: Vec<serde::de::IgnoredAny>,
+    pub ip_permissions_egress: Vec<serde::de::IgnoredAny>,
     #[serde(default)]
     pub tags: Vec<Tag>,
 }
@@ -461,4 +464,20 @@ mod tests {
                 .any(|t| t.key == "Name" && t.value == "fictionet-honeypot")
         );
     }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct SecurityGroupRules {
+    pub security_group_rules: Vec<SecurityGroupRule>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct SecurityGroupRule {
+    pub security_group_rule_id: SecurityGroupRuleId,
+    pub group_id: SecurityGroupId,
+    pub is_egress: bool,
+    #[serde(default)]
+    pub tags: Vec<Tag>,
 }

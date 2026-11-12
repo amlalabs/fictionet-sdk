@@ -12,6 +12,7 @@
 //! back from AWS.
 
 mod aws;
+mod prober;
 mod provision;
 
 use std::io::Write;
@@ -46,14 +47,22 @@ const MUSL: &str = "x86_64-unknown-linux-musl";
 /// for the C compiler.
 pub const MUSL_CC: &str = "FICTIONET_XTASK_MUSL_CC";
 
-const USAGE: &str =
-    "expected honeypot-aws launch, deploy, status, dashboard, stop, start or terminate";
+const USAGE: &str = "expected honeypot-aws launch, deploy, status, dashboard, stop, start, terminate, or probe launch|terminate";
 
 pub fn run(args: &[String]) -> Result {
+    let files = Files::locate()?;
+    if let [probe, action] = args
+        && probe == "probe"
+    {
+        return match action.as_str() {
+            "launch" => prober::launch(&Aws::signed_in()?, &files),
+            "terminate" => prober::terminate(&Aws::signed_in()?, &files),
+            _ => Err(USAGE.into()),
+        };
+    }
     let [command] = args else {
         return Err(USAGE.into());
     };
-    let files = Files::locate()?;
     match command.as_str() {
         "launch" => launch(&Aws::signed_in()?, &files),
         "deploy" => deploy(&Aws::signed_in()?, &files),
@@ -124,11 +133,12 @@ struct State {
     management_address: Option<ElasticIp>,
     data_attached: bool,
     deployed_commit: Option<String>,
+    probe: Option<prober::Probe>,
 }
 
 #[derive(Serialize, Deserialize)]
 struct Key {
-    id: KeyPairId,
+    id: Option<KeyPairId>,
     name: String,
     private: PathBuf,
 }
@@ -161,6 +171,8 @@ impl State {
             key: key.private.clone(),
             known_hosts: files.known_hosts.clone(),
             host: address.public_ip,
+            jump: None,
+            control: None,
         })
     }
 
@@ -194,21 +206,27 @@ impl State {
             public_address,
             gateway: self.cidr.router(),
             memory_max_mib: MEMORY_MAX_MIB,
+            traps: provision::TrapPorts::default(),
+            // Qualification compares the decrypted client input byte for byte.
+            restricted_evidence: true,
         })
     }
 }
 
 /// SSH to the instance's management address with this launch's key, pinning
 /// the host key the first connection sees.
+#[derive(Clone)]
 struct Ssh {
     key: PathBuf,
     known_hosts: PathBuf,
     host: Ipv4Addr,
+    jump: Option<Box<Ssh>>,
+    control: Option<PathBuf>,
 }
 
 impl Ssh {
     fn options(&self) -> Vec<String> {
-        vec![
+        let mut options = vec![
             "-i".into(),
             self.key.display().to_string(),
             "-o".into(),
@@ -225,7 +243,28 @@ impl Ssh {
             // the client warns about that on every connection.
             "-o".into(),
             "LogLevel=ERROR".into(),
-        ]
+        ];
+        if let Some(control) = &self.control {
+            options.extend([
+                "-S".into(),
+                control.display().to_string(),
+                "-o".into(),
+                "ControlMaster=no".into(),
+                "-o".into(),
+                "ProxyCommand=false".into(),
+            ]);
+        }
+        if let Some(jump) = &self.jump {
+            let mut command = vec!["ssh".to_owned()];
+            command.extend(jump.options());
+            command.extend(["-W".into(), format!("{}:22", self.host), jump.destination()]);
+            // OpenSSH expands percent tokens after parsing the option.
+            let proxy = shell(&command)
+                .expect("SSH arguments contain no NUL")
+                .replace('%', "%%");
+            options.extend(["-o".into(), format!("ProxyCommand={proxy}")]);
+        }
+        options
     }
 
     fn destination(&self) -> String {
@@ -308,6 +347,176 @@ fn checked(command: &mut Command) -> Result {
     Ok(())
 }
 
+/// The private key stays on the workstation; only its public half is imported.
+fn key_location(files: &Files, state: &State, role: &str) -> Key {
+    let name = state.name(role);
+    Key {
+        id: None,
+        private: files.ssh_dir.join(&name),
+        name,
+    }
+}
+
+fn import_key(aws: &Aws, state: &State, key: &Key) -> Result<KeyPairId> {
+    std::fs::create_dir_all(key.private.parent().ok_or("key has no directory")?)?;
+    checked(
+        Command::new("ssh-keygen")
+            .args(["-q", "-t", "ed25519", "-N", "", "-C", &key.name, "-f"])
+            .arg(&key.private),
+    )?;
+    let imported: aws::ImportedKeyPair = aws.read(&[
+        "ec2",
+        "import-key-pair",
+        "--key-name",
+        &key.name,
+        "--public-key-material",
+        &format!("fileb://{}", key.private.with_extension("pub").display()),
+        "--tag-specifications",
+        &tag_specification("key-pair", &key.name, &state.launch),
+    ])?;
+    Ok(imported.key_pair_id)
+}
+
+fn require_key(aws: &Aws, state: &State, key: &Key) -> Result {
+    let id = key.id.as_ref().ok_or("key was not imported")?;
+    let described: aws::KeyPairs =
+        aws.read(&["ec2", "describe-key-pairs", "--key-pair-ids", id.as_str()])?;
+    require_tag(
+        described.key_pairs.iter().map(|k| k.tags.as_slice()),
+        state,
+        id,
+    )
+}
+
+fn delete_key(aws: &Aws, state: &State, key: &Key) -> Result {
+    if let Some(id) = &key.id {
+        let described: Option<aws::KeyPairs> = gone_if_missing(aws.read(&[
+            "ec2",
+            "describe-key-pairs",
+            "--key-pair-ids",
+            id.as_str(),
+        ]))?;
+        if let Some(described) = described {
+            require_tag(
+                described.key_pairs.iter().map(|k| k.tags.as_slice()),
+                state,
+                id,
+            )?;
+            gone_if_missing(aws.act(&["ec2", "delete-key-pair", "--key-pair-id", id.as_str()]))?;
+        }
+    }
+    for path in [&key.private, &key.private.with_extension("pub")] {
+        if let Err(error) = std::fs::remove_file(path)
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            return Err(error.into());
+        }
+    }
+    Ok(())
+}
+
+fn create_interface(
+    aws: &Aws,
+    state: &State,
+    group: &SecurityGroupId,
+    role: &str,
+) -> Result<DataInterface> {
+    let created: aws::CreatedNetworkInterface = aws.read(&[
+        "ec2",
+        "create-network-interface",
+        "--subnet-id",
+        state.subnet.as_str(),
+        "--groups",
+        group.as_str(),
+        "--description",
+        "Fictionet honeypot data interface",
+        "--tag-specifications",
+        &tag_specification("network-interface", &state.name(role), &state.launch),
+    ])?;
+    let data = created.network_interface;
+    Ok(DataInterface {
+        id: data.network_interface_id,
+        mac: data.mac_address,
+        private_ip: data.private_ip_address,
+    })
+}
+
+fn attach_interface(
+    aws: &Aws,
+    state: &State,
+    data: &NetworkInterfaceId,
+    instance: &InstanceId,
+    ssh: &Ssh,
+) -> Result {
+    require_interface(aws, state, data)?;
+    described_instance(aws, state, instance)?.ok_or("instance disappeared")?;
+    ssh.run("cloud-init status --wait >/dev/null")?;
+    aws.act(&[
+        "ec2",
+        "attach-network-interface",
+        "--network-interface-id",
+        data.as_str(),
+        "--instance-id",
+        instance.as_str(),
+        "--device-index",
+        "1",
+    ])?;
+    loop {
+        let interfaces: aws::NetworkInterfaces = aws.read(&[
+            "ec2",
+            "describe-network-interfaces",
+            "--network-interface-ids",
+            data.as_str(),
+        ])?;
+        let attached = interfaces.network_interfaces.iter().any(|i| {
+            i.attachment
+                .as_ref()
+                .is_some_and(|a| a.device_index == 1 && a.status == "attached")
+        });
+        if attached {
+            break;
+        }
+        std::thread::sleep(Duration::from_secs(2));
+    }
+    ssh.run("sudo udevadm settle")?;
+    Ok(())
+}
+
+fn require_interface(aws: &Aws, state: &State, id: &NetworkInterfaceId) -> Result {
+    let described: aws::NetworkInterfaces = aws.read(&[
+        "ec2",
+        "describe-network-interfaces",
+        "--network-interface-ids",
+        id.as_str(),
+    ])?;
+    require_tag(
+        described
+            .network_interfaces
+            .iter()
+            .map(|i| i.tags.as_slice()),
+        state,
+        id,
+    )
+}
+
+fn require_group(aws: &Aws, state: &State, id: &SecurityGroupId) -> Result {
+    let described: aws::SecurityGroups = aws.read(&[
+        "ec2",
+        "describe-security-groups",
+        "--group-ids",
+        id.as_str(),
+    ])?;
+    require_tag(
+        described.security_groups.iter().map(|g| g.tags.as_slice()),
+        state,
+        id,
+    )
+}
+
+fn shell(words: &[String]) -> Result<String> {
+    shlex::try_join(words.iter().map(String::as_str)).map_err(Into::into)
+}
+
 fn launch(aws: &Aws, files: &Files) -> Result {
     if files.state.exists() {
         return Err(format!(
@@ -346,6 +555,7 @@ fn launch(aws: &Aws, files: &Files) -> Result {
         management_address: None,
         data_attached: false,
         deployed_commit: None,
+        probe: None,
     };
     files.save(&state)?;
     println!(
@@ -354,31 +564,10 @@ fn launch(aws: &Aws, files: &Files) -> Result {
         files.state.display()
     );
 
-    // The private key is made here and never leaves the workstation.
-    let key_name = state.name("key");
-    let private = files.ssh_dir.join(&key_name);
-    std::fs::create_dir_all(&files.ssh_dir)?;
-    checked(
-        Command::new("ssh-keygen")
-            .args(["-q", "-t", "ed25519", "-N", "", "-C", &key_name, "-f"])
-            .arg(&private),
-    )?;
-    let public = private.with_extension("pub");
-    let imported: aws::ImportedKeyPair = aws.read(&[
-        "ec2",
-        "import-key-pair",
-        "--key-name",
-        &key_name,
-        "--public-key-material",
-        &format!("fileb://{}", public.display()),
-        "--tag-specifications",
-        &tag_specification("key-pair", &key_name, &state.launch),
-    ])?;
-    state.key = Some(Key {
-        id: imported.key_pair_id,
-        name: key_name,
-        private,
-    });
+    state.key = Some(key_location(files, &state, "key"));
+    files.save(&state)?;
+    let key_id = import_key(aws, &state, state.key.as_ref().expect("recorded key"))?;
+    state.key.as_mut().unwrap().id = Some(key_id);
     files.save(&state)?;
 
     let management_group = security_group(aws, &state, "management")?;
@@ -417,24 +606,7 @@ fn launch(aws: &Aws, files: &Files) -> Result {
     ])?;
     println!("Data security group {data_group}: no rules");
 
-    let created: aws::CreatedNetworkInterface = aws.read(&[
-        "ec2",
-        "create-network-interface",
-        "--subnet-id",
-        state.subnet.as_str(),
-        "--groups",
-        data_group.as_str(),
-        "--description",
-        "Fictionet honeypot data interface",
-        "--tag-specifications",
-        &tag_specification("network-interface", &state.name("data"), &state.launch),
-    ])?;
-    let data = created.network_interface;
-    state.data_interface = Some(DataInterface {
-        id: data.network_interface_id,
-        mac: data.mac_address,
-        private_ip: data.private_ip_address,
-    });
+    state.data_interface = Some(create_interface(aws, &state, &data_group, "data")?);
     files.save(&state)?;
     let data = state.data_interface.as_ref().expect("just recorded");
     println!(
@@ -447,6 +619,7 @@ fn launch(aws: &Aws, files: &Files) -> Result {
     }
     .user_data();
     let key = state.key.as_ref().expect("recorded above");
+    require_key(aws, &state, key)?;
     let reservation: aws::Reservation = aws.read(&[
         "ec2",
         "run-instances",
@@ -537,33 +710,7 @@ fn launch(aws: &Aws, files: &Files) -> Result {
     println!("First boot finished; attaching the data interface");
 
     let data = state.data_interface.as_ref().expect("recorded above");
-    aws.act(&[
-        "ec2",
-        "attach-network-interface",
-        "--network-interface-id",
-        data.id.as_str(),
-        "--instance-id",
-        instance_id.as_str(),
-        "--device-index",
-        "1",
-    ])?;
-    loop {
-        let interfaces: aws::NetworkInterfaces = aws.read(&[
-            "ec2",
-            "describe-network-interfaces",
-            "--network-interface-ids",
-            data.id.as_str(),
-        ])?;
-        let attached = interfaces.network_interfaces.iter().any(|i| {
-            i.attachment
-                .as_ref()
-                .is_some_and(|a| a.device_index == 1 && a.status == "attached")
-        });
-        if attached {
-            break;
-        }
-        std::thread::sleep(Duration::from_secs(2));
-    }
+    attach_interface(aws, &state, &data.id, &instance_id, &ssh)?;
     state.data_attached = true;
     files.save(&state)?;
     // udev runs its rules for the new interface as it appears.
@@ -596,10 +743,13 @@ fn security_group(aws: &Aws, state: &State, role: &str) -> Result<SecurityGroupI
 /// The recorded instance as AWS describes it now, after checking it carries
 /// this launch's tag. `None` once AWS no longer knows the ID.
 fn described(aws: &Aws, state: &State) -> Result<Option<aws::Instance>> {
-    let id = state
-        .instance
-        .as_ref()
-        .ok_or("launch started no instance")?;
+    let Some(id) = &state.instance else {
+        return Ok(None);
+    };
+    described_instance(aws, state, id)
+}
+
+fn described_instance(aws: &Aws, state: &State, id: &InstanceId) -> Result<Option<aws::Instance>> {
     let reservations: aws::Reservations =
         match aws.read(&["ec2", "describe-instances", "--instance-ids", id.as_str()]) {
             Ok(reservations) => reservations,
@@ -624,14 +774,23 @@ fn described(aws: &Aws, state: &State) -> Result<Option<aws::Instance>> {
 
 /// The name the instance's Linux gave the interface with `mac`, if it has
 /// one.
+#[derive(Deserialize)]
+struct Link {
+    ifname: String,
+    address: MacAddress,
+}
+
+fn link_name(bytes: &[u8], mac: &MacAddress) -> Result<Option<LinkName>> {
+    let links: Vec<Link> = serde_json::from_slice(bytes)?;
+    links
+        .into_iter()
+        .find(|link| &link.address == mac)
+        .map(|link| LinkName::try_from(link.ifname.as_str()).map_err(Into::into))
+        .transpose()
+}
+
 fn data_link(ssh: &Ssh, mac: &MacAddress) -> Result<Option<LinkName>> {
-    let name = ssh.run(&format!(
-        "ip -o link | awk -v mac={mac} '$0 ~ mac {{sub(\":\", \"\", $2); print $2}}'"
-    ))?;
-    match name.trim() {
-        "" => Ok(None),
-        name => Ok(Some(LinkName::try_from(name)?)),
-    }
+    link_name(ssh.run("ip -j link show")?.as_bytes(), mac)
 }
 
 /// The data interface as the instance's Linux sees it: its name, state and
@@ -640,9 +799,18 @@ fn data_interface_report(ssh: &Ssh, mac: &MacAddress) -> Result<String> {
     let Some(name) = data_link(ssh, mac)? else {
         return Ok(format!("Data interface {mac}: not present in Linux"));
     };
-    let addresses = ssh.run(&format!("ip -o addr show dev {name}"))?;
-    let link = ssh.run(&format!("ip -br link show dev {name}"))?;
-    let ipv6 = ssh.run(&format!("cat /proc/sys/net/ipv6/conf/{name}/disable_ipv6"))?;
+    let remote = |words: &[&str]| -> Result<String> {
+        ssh.run(&shell(
+            &words.iter().map(|w| w.to_string()).collect::<Vec<_>>(),
+        )?)
+    };
+    let name_text = name.to_string();
+    let addresses = remote(&["ip", "-o", "addr", "show", "dev", &name_text])?;
+    let link = remote(&["ip", "-br", "link", "show", "dev", &name_text])?;
+    let ipv6 = remote(&[
+        "cat",
+        &format!("/proc/sys/net/ipv6/conf/{name}/disable_ipv6"),
+    ])?;
     Ok(format!(
         "Data interface {name} ({mac}): {}; IPv6 disabled: {}; addresses: {}",
         link.split_whitespace().nth(1).unwrap_or("unknown"),
@@ -862,6 +1030,11 @@ fn start(aws: &Aws, files: &Files) -> Result {
 /// each resource's tag. Each one leaves the state file as it goes, so an
 /// interrupted terminate can be run again.
 fn terminate(aws: &Aws, files: &Files) -> Result {
+    if !files.state.exists() {
+        println!("No launch recorded");
+        return Ok(());
+    }
+    prober::terminate(aws, files)?;
     let mut state = files.load()?;
     if let Some(instance) = described(aws, &state)? {
         let id = instance.instance_id.as_str();
@@ -934,7 +1107,7 @@ fn terminate(aws: &Aws, files: &Files) -> Result {
     state.data_interface = None;
     files.save(&state)?;
 
-    for group in [state.data_group.take(), state.management_group.take()]
+    for group in [state.data_group.clone(), state.management_group.clone()]
         .into_iter()
         .flatten()
     {
@@ -957,39 +1130,18 @@ fn terminate(aws: &Aws, files: &Files) -> Result {
                 group.as_str(),
             ]))?;
         }
+        if state.data_group.as_ref() == Some(&group) {
+            state.data_group = None;
+        }
+        if state.management_group.as_ref() == Some(&group) {
+            state.management_group = None;
+        }
         println!("Security group {group} deleted");
         files.save(&state)?;
     }
 
     if let Some(key) = &state.key {
-        let tagged: Option<aws::KeyPairs> = gone_if_missing(aws.read(&[
-            "ec2",
-            "describe-key-pairs",
-            "--key-pair-ids",
-            key.id.as_str(),
-        ]))?;
-        if let Some(tagged) = tagged {
-            require_tag(
-                tagged.key_pairs.iter().map(|k| &k.tags[..]),
-                &state,
-                &key.id,
-            )?;
-            gone_if_missing(aws.act(&[
-                "ec2",
-                "delete-key-pair",
-                "--key-pair-id",
-                key.id.as_str(),
-            ]))?;
-        }
-        for path in [key.private.clone(), key.private.with_extension("pub")] {
-            match std::fs::remove_file(&path) {
-                Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                    return Err(error.into());
-                }
-                _ => {}
-            }
-        }
-        println!("Key pair {} deleted, here and in AWS", key.name);
+        delete_key(aws, &state, key)?;
     }
     state.key = None;
     files.save(&state)?;
