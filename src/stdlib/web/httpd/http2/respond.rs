@@ -278,14 +278,9 @@ impl Respond {
             .head
             .content_length()
             .map(|n| usize::try_from(n).unwrap_or(usize::MAX));
-        // A request that ended with its head, though its `content-length`
-        // promised a body, is malformed (RFC 9113 section 8.1.1, RFC 9114
-        // section 4.1.2), as is a head the connection could check but
-        // whose pseudo-fields are not visible ASCII: the client's error on
-        // this stream alone.
-        let promised = opening.ended && length.is_some_and(|n| n != 0);
-        let head = crate::stdlib::web::Head::multiplexed(opening.head.into_fields(), version)
-            .filter(|_| !promised);
+        // The connection owns body framing. The handler's head additionally
+        // requires visible ASCII in its pseudo-fields.
+        let head = crate::stdlib::web::Head::multiplexed(opening.head.into_fields(), version);
         let (stage, next) = match head {
             Some(_) => (Stage::Collecting, None),
             None => (
@@ -336,40 +331,16 @@ impl Respond {
 
     /// The request's body grows by `chunk`, into room charged before it is
     /// allocated. A body whose `content-length` passes the limit is too
-    /// large at its first bytes, and one that passes its `content-length`
-    /// is malformed.
+    /// large at its first bytes. The connection validates body framing.
     fn collect(&mut self, env: &mut Env<'_, Infallible>, chunk: Chunk) {
         let limit = self.responder.limits.body;
         let len = self.body.len().saturating_add(chunk.len());
-        if self.length.is_some_and(|n| len > n) {
-            return self.malformed();
-        }
         if len > limit || self.length.is_some_and(|n| n > limit) {
             return self.dispatch(env, Received::TooLarge);
         }
         if !self.body.append(&chunk) {
             self.dispatch(env, Received::Budget);
         }
-    }
-
-    /// The request ended: answered if its body is the length its
-    /// `content-length` gave, and malformed if not.
-    fn end(&mut self, env: &mut Env<'_, Infallible>) {
-        if self.length.is_some_and(|n| n != self.body.len()) {
-            return self.malformed();
-        }
-        self.dispatch(env, Received::Complete);
-    }
-
-    /// A request whose body disagrees with its `content-length` is
-    /// malformed (RFC 9113 section 8.1.1, RFC 9114 section 4.1.2): the
-    /// stream is reset, unanswered, and what the request held goes.
-    fn malformed(&mut self) {
-        self.head = None;
-        self.deadline = None;
-        self.body.clear();
-        self.stage = Stage::Done;
-        self.next = Some(ExchangeCommand::Reset(ErrorCode::ProtocolError));
     }
 
     /// Answers the request: with the handler for a whole one, or with the
@@ -641,16 +612,15 @@ impl Layer for Respond {
             ExchangeEvent::Data(chunk) if collecting => self.collect(env, chunk),
             // A body past its answer is dropped as it comes.
             ExchangeEvent::Data(_) => {}
-            ExchangeEvent::Trailers(_) | ExchangeEvent::End if collecting => self.end(env),
+            ExchangeEvent::Trailers(_) | ExchangeEvent::End if collecting => {
+                self.dispatch(env, Received::Complete);
+            }
             ExchangeEvent::Trailers(_) | ExchangeEvent::End => {}
-            // Bytes past the `content-length` make the request malformed,
-            // and the body limit comes before the budget, as it does for
+            // The body limit comes before the budget, as it does for
             // bytes the connection could hold.
             ExchangeEvent::Overflow(dropped) if collecting => {
                 let len = (self.body.len() as u64).saturating_add(dropped);
-                if self.length.is_some_and(|n| len > n as u64) {
-                    self.malformed();
-                } else if len > self.responder.limits.body as u64 {
+                if len > self.responder.limits.body as u64 {
                     self.dispatch(env, Received::TooLarge);
                 } else {
                     self.dispatch(env, Received::Budget);

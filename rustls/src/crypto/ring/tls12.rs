@@ -1,4 +1,4 @@
-use alloc::boxed::Box;
+use crate::budget::crypto::{CryptoBox, CryptoRoom, InvalidCryptoBudget};
 
 use super::ring_like::aead;
 use crate::crypto::cipher::{
@@ -123,7 +123,20 @@ pub(crate) static AES256_GCM: GcmAlgorithm = GcmAlgorithm(&aead::AES_256_GCM);
 pub(crate) struct GcmAlgorithm(&'static aead::Algorithm);
 
 impl Tls12AeadAlgorithm for GcmAlgorithm {
-    fn decrypter(&self, dec_key: AeadKey, dec_iv: &[u8]) -> Box<dyn MessageDecrypter> {
+    fn encrypter_size(&self) -> usize {
+        size_of::<GcmMessageEncrypter>()
+    }
+    fn decrypter_size(&self) -> usize {
+        size_of::<GcmMessageDecrypter>()
+    }
+
+    fn decrypter(
+        &self,
+        dec_key: AeadKey,
+        dec_iv: &[u8],
+        room: &mut CryptoRoom,
+    ) -> Result<CryptoBox<dyn MessageDecrypter>, InvalidCryptoBudget> {
+        let payment = room.boxed::<GcmMessageDecrypter>()?;
         let dec_key =
             aead::LessSafeKey::new(aead::UnboundKey::new(self.0, dec_key.as_ref()).unwrap());
 
@@ -134,7 +147,7 @@ impl Tls12AeadAlgorithm for GcmAlgorithm {
 
         debug_assert_eq!(dec_iv.len(), 4);
         ret.dec_salt.copy_from_slice(dec_iv);
-        Box::new(ret)
+        Ok(payment.build(ret).erase::<dyn MessageDecrypter>())
     }
 
     fn encrypter(
@@ -142,11 +155,15 @@ impl Tls12AeadAlgorithm for GcmAlgorithm {
         enc_key: AeadKey,
         write_iv: &[u8],
         explicit: &[u8],
-    ) -> Box<dyn MessageEncrypter> {
+        room: &mut CryptoRoom,
+    ) -> Result<CryptoBox<dyn MessageEncrypter>, InvalidCryptoBudget> {
+        let payment = room.boxed::<GcmMessageEncrypter>()?;
         let enc_key =
             aead::LessSafeKey::new(aead::UnboundKey::new(self.0, enc_key.as_ref()).unwrap());
         let iv = gcm_iv(write_iv, explicit);
-        Box::new(GcmMessageEncrypter { enc_key, iv })
+        Ok(payment
+            .build(GcmMessageEncrypter { enc_key, iv })
+            .erase::<dyn MessageEncrypter>())
     }
 
     fn key_block_shape(&self) -> KeyBlockShape {
@@ -179,24 +196,48 @@ impl Tls12AeadAlgorithm for GcmAlgorithm {
 pub(crate) struct ChaCha20Poly1305;
 
 impl Tls12AeadAlgorithm for ChaCha20Poly1305 {
-    fn decrypter(&self, dec_key: AeadKey, iv: &[u8]) -> Box<dyn MessageDecrypter> {
+    fn encrypter_size(&self) -> usize {
+        size_of::<ChaCha20Poly1305MessageEncrypter>()
+    }
+    fn decrypter_size(&self) -> usize {
+        size_of::<ChaCha20Poly1305MessageDecrypter>()
+    }
+
+    fn decrypter(
+        &self,
+        dec_key: AeadKey,
+        iv: &[u8],
+        room: &mut CryptoRoom,
+    ) -> Result<CryptoBox<dyn MessageDecrypter>, InvalidCryptoBudget> {
+        let payment = room.boxed::<ChaCha20Poly1305MessageDecrypter>()?;
         let dec_key = aead::LessSafeKey::new(
             aead::UnboundKey::new(&aead::CHACHA20_POLY1305, dec_key.as_ref()).unwrap(),
         );
-        Box::new(ChaCha20Poly1305MessageDecrypter {
-            dec_key,
-            dec_offset: Iv::copy(iv),
-        })
+        Ok(payment
+            .build(ChaCha20Poly1305MessageDecrypter {
+                dec_key,
+                dec_offset: Iv::copy(iv),
+            })
+            .erase::<dyn MessageDecrypter>())
     }
 
-    fn encrypter(&self, enc_key: AeadKey, enc_iv: &[u8], _: &[u8]) -> Box<dyn MessageEncrypter> {
+    fn encrypter(
+        &self,
+        enc_key: AeadKey,
+        enc_iv: &[u8],
+        _: &[u8],
+        room: &mut CryptoRoom,
+    ) -> Result<CryptoBox<dyn MessageEncrypter>, InvalidCryptoBudget> {
+        let payment = room.boxed::<ChaCha20Poly1305MessageEncrypter>()?;
         let enc_key = aead::LessSafeKey::new(
             aead::UnboundKey::new(&aead::CHACHA20_POLY1305, enc_key.as_ref()).unwrap(),
         );
-        Box::new(ChaCha20Poly1305MessageEncrypter {
-            enc_key,
-            enc_offset: Iv::copy(enc_iv),
-        })
+        Ok(payment
+            .build(ChaCha20Poly1305MessageEncrypter {
+                enc_key,
+                enc_offset: Iv::copy(enc_iv),
+            })
+            .erase::<dyn MessageEncrypter>())
     }
 
     fn key_block_shape(&self) -> KeyBlockShape {

@@ -3,6 +3,7 @@ use core::mem;
 use core::ops::Range;
 
 use super::buffers::{BufferProgress, Coalescer, Delocator, Locator};
+use crate::budget::Paid;
 use crate::error::InvalidMessage;
 use crate::msgs::codec::{u24, Codec};
 use crate::msgs::message::InboundPlainMessage;
@@ -11,9 +12,15 @@ use crate::{ContentType, ProtocolVersion};
 #[derive(Debug, Default)]
 pub(crate) struct HandshakeDeframer {
     /// Spans covering individual handshake payloads, in order of receipt.
-    /// Allocated only while a flight is being handed out: an idle
-    /// connection holds none.
+    /// Capacity is paid until the flight has been handed out.
     spans: Vec<FragmentSpan>,
+
+    /// Drops after the vector it pays for.
+    paid: Paid,
+
+    /// Paid replacement capacity, allocated only when the decrypted record
+    /// contains a handshake. Application records need no descriptor table.
+    reserved: usize,
 
     /// Discard value, tracking the rightmost extent of the last message
     /// in `spans`.
@@ -21,6 +28,61 @@ pub(crate) struct HandshakeDeframer {
 }
 
 impl HandshakeDeframer {
+    pub(crate) fn paid_with(paid: Paid) -> Self {
+        Self {
+            paid,
+            ..Self::default()
+        }
+    }
+
+    /// Room for the first message of an arriving record and its remaining
+    /// bytes. Call before decrypting: decryption advances the read keys.
+    /// Refusal changes neither spans nor their payment.
+    pub(crate) fn reserve_input(&mut self) -> bool {
+        let Some(needed) = self.spans.len().checked_add(2) else {
+            return false;
+        };
+        let old = self.spans.capacity();
+        if needed <= old {
+            return true;
+        }
+        let Some(capacity) = old.checked_mul(2).map(|twice| needed.max(twice).max(4)) else {
+            return false;
+        };
+        if capacity <= self.reserved {
+            return true;
+        }
+        let Some(bytes) = capacity.checked_mul(size_of::<FragmentSpan>()) else {
+            return false;
+        };
+        let previous = self.reserved * size_of::<FragmentSpan>();
+        if bytes > isize::MAX as usize || !self.paid.grow_by(bytes - previous) {
+            return false;
+        }
+        self.reserved = capacity;
+        true
+    }
+
+    pub(crate) fn release_if_empty(&mut self) {
+        if self.spans.is_empty() {
+            let bytes = (self.spans.capacity() + self.reserved) * size_of::<FragmentSpan>();
+            self.spans = Vec::new();
+            self.reserved = 0;
+            self.paid.shrink_by(bytes);
+        }
+    }
+
+    /// Descriptor storage plus capacity paid ahead, as in the output queue.
+    #[cfg(test)]
+    pub(crate) fn held(&self) -> usize {
+        (self.spans.capacity() + self.reserved) * size_of::<FragmentSpan>()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn accounted(&self) -> bool {
+        !self.paid.is_budgeted() || self.paid.bytes() == self.held()
+    }
+
     /// Accepts a message into the deframer.
     ///
     /// `containing_buffer` allows mapping the message payload to its position
@@ -41,6 +103,18 @@ impl HandshakeDeframer {
         containing_buffer: &Locator,
         outer_discard: usize,
     ) {
+        // The connection reserves before decryption. Direct, unbudgeted
+        // deframer users also reserve here before inserting spans.
+        assert!(
+            self.reserve_input(),
+            "handshake spans must be admitted before decryption"
+        );
+        if self.reserved != 0 {
+            let old = self.spans.capacity() * size_of::<FragmentSpan>();
+            self.spans.reserve_exact(self.reserved - self.spans.len());
+            self.reserved = 0;
+            self.paid.shrink_by(old);
+        }
         debug_assert_eq!(msg.typ, ContentType::Handshake);
         debug_assert!(containing_buffer.fully_contains(msg.payload));
         debug_assert!(self.outer_discard <= outer_discard);
@@ -67,7 +141,9 @@ impl HandshakeDeframer {
 
         // otherwise, we can expect `msg` to contain a handshake header introducing
         // a new message (and perhaps several of them.)
-        self.spans.extend(dissect_first(msg, containing_buffer));
+        for span in dissect_first(msg, containing_buffer) {
+            self.spans.push(span);
+        }
     }
 
     /// Returns a `BufferProgress` that skips over unprocessed handshake data.
@@ -86,6 +162,15 @@ impl HandshakeDeframer {
             .first()
             .filter(|span| span.is_complete())
             .map(|span| span.bounds.len())
+    }
+
+    /// The message ready, header included, in `containing_buffer`, without
+    /// taking it: what its room is charged by.
+    pub(crate) fn ready_message<'b>(&self, containing_buffer: &'b [u8]) -> Option<&'b [u8]> {
+        self.spans
+            .first()
+            .filter(|span| span.is_complete())
+            .map(|span| Delocator::new(containing_buffer).slice_from_range(&span.bounds))
     }
 
     /// Do we have any message data, partial or otherwise?
@@ -360,10 +445,7 @@ impl Drop for HandshakeIter<'_, '_> {
             let spans = dissect_first(msg, &Locator::new(slice));
             self.deframer.spans.extend(spans);
         }
-        // Every message handed out: the spans of a finished flight go.
-        if self.deframer.spans.is_empty() {
-            self.deframer.spans = Vec::new();
-        }
+        self.deframer.release_if_empty();
     }
 }
 
@@ -411,7 +493,11 @@ const HANDSHAKE_HEADER_LEN: usize = 1 + 3;
 /// TLS allows for handshake messages of up to 16MB.  We
 /// restrict that to 64KB to limit potential for denial-of-
 /// service.
-const MAX_HANDSHAKE_SIZE: usize = 0xffff;
+pub(crate) const MAX_HANDSHAKE_SIZE: usize = 0xffff;
+
+#[cfg(kani)]
+#[path = "../../../../verification/tls/kani/spans.rs"]
+mod resource_proofs;
 
 #[cfg(test)]
 mod tests {

@@ -13,9 +13,12 @@
 //! charge takes it in, and the budget's total does not move. Buffers are
 //! freed once empty, so an idle connection holds none.
 //!
-//! The one charge an idle connection keeps is the room for its final alert,
-//! a fatal alert or a `close_notify`, paid before the first byte it reads:
-//! that alert goes out whatever the budget says when it is sent.
+//! An idle connection keeps its protocol-state allocation and the room for
+//! its final alert, paid before the first byte it reads. That alert goes
+//! out whatever the budget says when it is sent. The state allocation is
+//! paid before construction and retained across transitions and kernel
+//! conversion. Nested certificates, transcripts and cached tickets have
+//! separate lifetimes; paying the state layout does not pay their storage.
 //!
 //! A growth the budget refuses changes nothing, and the call that wanted it
 //! says so in a way that can be retried once memory frees:
@@ -28,7 +31,7 @@
 //!   [`CommonState::wants_budget`] says so until a later call gets past it.
 //! - [`Writer`](crate::Writer) takes fewer bytes, perhaps none.
 //! - [`Accepted::into_connection`] and [`Accepted::into_unbuffered`] give the
-//!   [`Accepted`] back.
+//!   caller-owned [`Accepted`] intact.
 //! - [`ConnectionCommon::refresh_traffic_keys`] fails with
 //!   [`Error::BudgetExhausted`], having queued nothing.
 //!
@@ -59,17 +62,127 @@ use core::fmt;
 
 use crate::sync::Arc;
 
+pub mod crypto;
+pub(crate) mod keep;
+
 /// Where a connection's buffers are paid from: a count of bytes that
 /// refuses to go past its limit.
 ///
 /// The connection holds what it takes in charges of its own, which give it
 /// back when dropped.
-pub trait BufferBudget: Send + Sync {
+pub trait BufferBudget: core::any::Any + Send + Sync {
     /// Takes `bytes`, if they fit. Refuses, changing nothing, if not.
     fn take(&self, bytes: usize) -> bool;
 
     /// Gives back `bytes` taken before.
     fn give_back(&self, bytes: usize);
+}
+
+/// A shared budget context. Cloning a handle allocates nothing. An owned
+/// adapter's reservation is dropped only after its allocation is freed;
+/// weak references to that allocation cannot escape this handle.
+#[derive(Clone)]
+pub struct BudgetHandle {
+    value: Option<Arc<dyn BufferBudget>>,
+    release: fn(Arc<dyn BufferBudget>),
+}
+
+struct Adapter<T, R> {
+    budget: T,
+    _reservation: R,
+}
+
+impl<T: BufferBudget + 'static, R: Send + Sync + 'static> Adapter<T, R> {
+    fn new(
+        reserve: impl FnOnce(usize) -> Result<(T, R), crate::Error>,
+    ) -> Result<Arc<Self>, crate::Error> {
+        let (budget, reservation) = reserve(BudgetHandle::allocation_bytes::<T, R>()?)?;
+        Ok(Arc::new(Self {
+            budget,
+            _reservation: reservation,
+        }))
+    }
+
+    fn release(value: Arc<Self>) {
+        // Every strong owner comes through this operation. Unlike
+        // try_unwrap, concurrent final drops recover the value once.
+        // into_inner frees the allocation before returning its value.
+        drop(Arc::into_inner(value));
+    }
+}
+
+impl<T: BufferBudget, R: Send + Sync + 'static> BufferBudget for Adapter<T, R> {
+    fn take(&self, bytes: usize) -> bool {
+        self.budget.take(bytes)
+    }
+
+    fn give_back(&self, bytes: usize) {
+        self.budget.give_back(bytes);
+    }
+}
+
+impl BudgetHandle {
+    /// Uses a shared context whose backing the caller already owns and
+    /// pays for. This operation creates no allocation.
+    pub fn from_shared(budget: Arc<dyn BufferBudget>) -> Self {
+        Self {
+            value: Some(budget),
+            release: drop,
+        }
+    }
+
+    /// Admits an adapter before allocating it. `reserve` receives the
+    /// exact adapter layout including the shared counters and alignment.
+    /// It must return the context and an owned reservation for those bytes,
+    /// or fail without allocating the adapter. The reservation stays with
+    /// the allocation through the last handle's destruction.
+    pub fn new<T: BufferBudget + 'static, R: Send + Sync + 'static>(
+        reserve: impl FnOnce(usize) -> Result<(T, R), crate::Error>,
+    ) -> Result<Self, crate::Error> {
+        let value = Adapter::<T, R>::new(reserve)?;
+        Ok(Self {
+            value: Some(value),
+            release: |value| {
+                let erased: Arc<dyn core::any::Any + Send + Sync> = value;
+                let Ok(value) = Arc::downcast::<Adapter<T, R>>(erased) else {
+                    unreachable!()
+                };
+                Adapter::release(value);
+            },
+        })
+    }
+
+    /// The shared allocation for an adapter and its reservation, including
+    /// alignment and both reference counts. This computes a layout without
+    /// allocating an adapter to measure it.
+    pub fn allocation_bytes<T, R>() -> Result<usize, crate::Error> {
+        let layout = core::alloc::Layout::new::<[core::sync::atomic::AtomicUsize; 2]>()
+            .extend(core::alloc::Layout::new::<Adapter<T, R>>())
+            .map_err(|_| crate::Error::BudgetExhausted)?
+            .0
+            .pad_to_align();
+        Ok(layout.size())
+    }
+
+    fn same(&self, other: &Self) -> bool {
+        Arc::ptr_eq(self.value.as_ref().unwrap(), other.value.as_ref().unwrap())
+    }
+
+    fn take(&self, bytes: usize) -> bool {
+        self.value.as_ref().unwrap().take(bytes)
+    }
+
+    fn give_back(&self, bytes: usize) {
+        self.value.as_ref().unwrap().give_back(bytes);
+    }
+}
+
+impl Drop for BudgetHandle {
+    fn drop(&mut self) {
+        if let Some(value) = self.value.take() {
+            (self.release)(value);
+        }
+    }
 }
 
 /// Bytes charged to a [`BufferBudget`], given back when dropped.
@@ -78,13 +191,13 @@ pub trait BufferBudget: Send + Sync {
 /// budget and a count.
 #[must_use = "a charge that is dropped gives its bytes back"]
 pub(crate) struct BufferCharge {
-    budget: Arc<dyn BufferBudget>,
+    budget: BudgetHandle,
     bytes: usize,
 }
 
 impl BufferCharge {
     /// A charge of nothing on `budget`.
-    pub(crate) fn nothing(budget: &Arc<dyn BufferBudget>) -> Self {
+    pub(crate) fn nothing(budget: &BudgetHandle) -> Self {
         Self {
             budget: budget.clone(),
             bytes: 0,
@@ -136,7 +249,7 @@ impl BufferCharge {
     /// this buffer. The budget's total does not change. Gives `other` back,
     /// still charged, if it is on another budget.
     fn absorb(&mut self, mut other: Self) -> Result<(), Self> {
-        if !Arc::ptr_eq(&self.budget, &other.budget) {
+        if !self.budget.same(&other.budget) {
             return Err(other);
         }
         self.bytes += core::mem::take(&mut other.bytes);
@@ -187,7 +300,7 @@ impl fmt::Debug for PaidBytes {
 }
 
 /// A connection's budget, if it has one.
-pub(crate) type Account = Option<Arc<dyn BufferBudget>>;
+pub(crate) type Account = Option<BudgetHandle>;
 
 /// What one buffer's allocation is charged. Nothing is charged for a
 /// connection without a budget, and every growth fits.
@@ -200,10 +313,35 @@ impl Paid {
         Self(account.as_ref().map(BufferCharge::nothing))
     }
 
+    /// A charge of nothing on this one's budget.
+    #[cfg(test)]
+    pub(crate) fn nothing(&self) -> Self {
+        Self(
+            self.0
+                .as_ref()
+                .map(|charge| BufferCharge::nothing(&charge.budget)),
+        )
+    }
+
+    /// Whether this reservation belongs to the connection's exact context.
+    pub(crate) fn same_account(&self, account: &Account) -> bool {
+        match (&self.0, account) {
+            (None, None) => true,
+            (Some(charge), Some(account)) => charge.budget.same(account),
+            _ => false,
+        }
+    }
+
     /// Whether this charges a budget at all.
     #[cfg(test)]
     pub(crate) fn is_budgeted(&self) -> bool {
         self.0.is_some()
+    }
+
+    pub(crate) fn covers(&self, bytes: usize) -> bool {
+        self.0
+            .as_ref()
+            .map_or(true, |charge| charge.bytes() >= bytes)
     }
 
     /// The bytes charged now.
@@ -217,11 +355,29 @@ impl Paid {
     pub(crate) fn grow_by(&mut self, more: usize) -> bool {
         match &mut self.0 {
             Some(charge) => {
-                let to = charge.bytes() + more;
+                let Some(to) = charge.bytes().checked_add(more) else {
+                    return false;
+                };
                 charge.grow_to(to)
             }
             None => true,
         }
+    }
+
+    /// Moves `bytes` of this charge into a charge of their own, as when the
+    /// storage they pay for leaves for another owner. Short of that many
+    /// charged, moves what there is.
+    pub(crate) fn split_off(&mut self, bytes: usize) -> Self {
+        let bytes = bytes.min(self.bytes());
+        Self(self.split(bytes))
+    }
+
+    /// Takes back a charge split off this one, once what it paid for is
+    /// freed. `false` if it is on another budget: it is dropped, giving its
+    /// bytes back.
+    #[must_use = "a charge that is refused is given back"]
+    pub(crate) fn join(&mut self, other: Self) -> bool {
+        self.absorb(other.0)
     }
 
     /// Gives back `less` bytes the buffer freed.
@@ -299,43 +455,62 @@ pub(crate) fn chain_bytes(chain: &[pki_types::CertificateDer<'_>], ocsp: Option<
         + ocsp.map_or(0, |ocsp| ocsp.len() + STATUS)
 }
 
-/// The room charged before a received handshake message of `len` bytes is
-/// parsed, for what parsing it allocates while it is processed: the
-/// message parses into lists of elements, each of which can be larger in
-/// memory than on the wire.
+/// Room for parsing a complete handshake message on `reader`'s side,
+/// including simultaneous old and new list allocations during growth. The
+/// deframer limits the body to 65535 bytes; `len` also includes its
+/// four-byte handshake header.
 ///
-/// - Per byte: an element takes at most a vector and the one byte it
-///   holds for every two bytes on the wire. The smallest such elements
-///   are a protocol name and a PSK binder (a one-byte length and one byte
-///   of name), 25 bytes in memory; every other element of a client's
-///   messages takes less per byte (a key share 33 for 5, a PSK identity
-///   33 for 7, a group or a cipher suite 4 for 2). A list's vector holds
-///   at most twice its elements, and while it grows its old allocation
-///   is held beside the new: three times in all.
-/// - Fixed: each list's first allocation holds four elements whatever
-///   its length, and a hello's extensions are boxed.
-pub(crate) fn parse_room(len: usize) -> usize {
-    /// A vector and the byte it holds, for two bytes on the wire.
-    const ELEMENT: usize = size_of::<Vec<u8>>() + 1;
-    /// The lists a ClientHello parses into, the message with the most:
-    /// cipher suites, compression methods, groups, signature schemes,
-    /// protocols, client and server certificate types, compression
-    /// algorithms, PSK identities and binders, OCSP responder ids, CA
-    /// names, key shares, the extensions kept in order, the outer ECH
-    /// extensions, and the supported versions.
-    const LISTS: usize = 16;
-    /// The largest element of those lists, a key share.
-    const LARGEST: usize = size_of::<crate::msgs::handshake::KeyShareEntry>();
-    const FIXED: usize =
-        LISTS * 4 * LARGEST + size_of::<crate::msgs::handshake::ClientExtensions<'static>>();
-    FIXED + len * 3 * ELEMENT / 2
+/// Client lists need at most three vector-and-byte elements per two wire
+/// bytes. A server parses only the client's messages, so that ratio is
+/// its whole room. A client also parses ECH retry configurations, in the
+/// server's EncryptedExtensions, whose inline descriptor is larger: each
+/// is paid by its own four-byte version/length header. Nested ECH
+/// payloads, cipher suites, extensions and the temporary DNS-name copy use
+/// disjoint wire bytes at smaller ratios. A nested list's first four slots
+/// are covered by its length and first element at this ratio.
+///
+/// Fixed room covers first allocations of the sixteen ClientHello lists,
+/// a client's ECH configuration list and the largest hello extension box.
+pub(crate) fn parse_room(reader: crate::common_state::Side, len: usize) -> usize {
+    use crate::common_state::Side;
+    use crate::msgs::handshake::{
+        ClientExtensions, EchConfigPayload, KeyShareEntry, ServerExtensions,
+    };
+
+    assert!(
+        len <= u16::MAX as usize + 4,
+        "deframer handshake length limit"
+    );
+    let client_ratio = 6 * (size_of::<Vec<u8>>() + 1);
+    let (quarters, ech_list) = match reader {
+        Side::Server => (client_ratio, 0),
+        Side::Client => (
+            client_ratio.max(3 * size_of::<EchConfigPayload>()),
+            4 * size_of::<EchConfigPayload>(),
+        ),
+    };
+    let fixed = 16 * 4 * size_of::<KeyShareEntry>()
+        + ech_list
+        + size_of::<ClientExtensions<'static>>().max(size_of::<ServerExtensions<'static>>());
+    // The length precondition keeps this below usize::MAX on 32-bit
+    // targets too. Divide first so the numerator never multiplies len.
+    fixed + (len / 4) * quarters + ((len % 4) * quarters + 3) / 4
 }
 
 /// What the deframer's spans of a handshake message take while it is
-/// joined from records, which no charge counts: the part joined so far
+/// joined from records: the part joined so far
 /// and the record arriving, coalesced at once, in the first capacity a
 /// vector of them takes (four, for elements this small).
+/// TCP connections pay this through the deframer's own charge.
 pub const JOINING_SPANS: usize = 4 * size_of::<crate::msgs::deframer::handshake::FragmentSpan>();
+
+/// The allocation retained by a client's protocol state, independent of
+/// its current handshake phase. Nested data has separate ownership.
+pub const CLIENT_STATE_BYTES: usize = crate::client::state::STATE_BYTES;
+
+/// The allocation retained by a server's protocol state. An acceptor
+/// admits this before answering the ClientHello.
+pub const SERVER_STATE_BYTES: usize = crate::server::state::STATE_BYTES;
 
 /// The most records one message received after the handshake makes: a
 /// close_notify when the peer's records use up the read keys, a key update,
@@ -353,7 +528,15 @@ pub(crate) mod tests;
 mod record_trace;
 
 #[cfg(all(test, feature = "std"))]
-mod costs;
+pub(crate) mod costs;
+
+#[cfg(kani)]
+#[path = "../../verification/tls/kani/adapter.rs"]
+mod adapter_proofs;
+
+#[cfg(kani)]
+#[path = "../../verification/tls/kani/charge.rs"]
+mod charge_proofs;
 
 #[cfg(test)]
 pub(crate) mod testing {
@@ -423,3 +606,7 @@ pub(crate) mod testing {
         }
     }
 }
+
+#[cfg(kani)]
+#[path = "../../verification/tls/kani/parse.rs"]
+mod parse_proofs;

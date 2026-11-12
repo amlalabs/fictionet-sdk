@@ -1134,10 +1134,22 @@ impl Socket {
                 false
             }
             Verdict::Reset(options) => {
+                self.drop_received();
                 self.abort_with(options);
                 true
             }
         }
+    }
+
+    /// Drops the bytes waiting to be read and those held behind a gap,
+    /// when the segment options reset the connection: they rejected the
+    /// stream those bytes belong to. The next sequence number expected
+    /// stays where it was, past the bytes already acknowledged.
+    fn drop_received(&mut self) {
+        self.remote_seq_no += self.rx.len();
+        self.rx.clear();
+        self.assembler = Assembler::new();
+        self.rx_fin_received = false;
     }
 
     /// Takes up a handshake that a listener answered without keeping any
@@ -1580,12 +1592,9 @@ impl Socket {
     /// endpoint.
     ///
     /// In terms of the TCP state machine, the socket may be in any state and is moved to
-    /// the `CLOSED` state.
+    /// the `CLOSED` state. Bytes already acknowledged and not yet read stay
+    /// readable, as when the connection closes any other way.
     pub fn abort(&mut self) {
-        self.remote_seq_no += self.rx.len();
-        self.rx.clear();
-        self.assembler = Assembler::new();
-        self.rx_fin_received = false;
         self.set_state(State::Closed);
     }
 
@@ -6940,6 +6949,28 @@ pub(crate) mod test {
                 ..RECV_TEMPL
             }]
         );
+    }
+
+    /// An abort keeps the bytes already acknowledged readable, as
+    /// `forget_connection` does for every other close and as RfcTrace's
+    /// Abort has it; only a reset the segment options ask for drops them.
+    #[test]
+    fn test_established_abort_keeps_unread_bytes() {
+        let mut s = socket_established();
+        send!(
+            s,
+            TcpRepr {
+                seq_number: REMOTE_SEQ + 1,
+                ack_number: Some(LOCAL_SEQ + 1),
+                payload: &b"abcdef"[..],
+                ..SEND_TEMPL
+            }
+        );
+        s.abort();
+        assert_eq!(s.state, State::Closed);
+        let mut bytes = [0; 6];
+        assert_eq!(s.recv_slice(&mut bytes), Ok(6));
+        assert_eq!(&bytes, b"abcdef");
     }
 
     #[test]

@@ -83,7 +83,9 @@ impl Sender {
     fn new() -> Self {
         let budget = Budget::new(ROOM);
         let mut state = CommonState::new(Side::Server);
-        state.pay_from(Some(budget.clone()));
+        state.pay_from(Some(crate::budget::BudgetHandle::from_shared(
+            budget.clone(),
+        )));
         state.may_send_application_data = true;
         let mut sender = Self {
             state,
@@ -103,9 +105,16 @@ impl Sender {
             used: self.used.clone(),
             extra: self.extra.clone(),
         };
+        let mut room = crate::budget::crypto::CryptoRoom::new(None);
+        assert!(room.reserve(size_of::<Tagging>()));
+        let encrypter = room
+            .boxed::<Tagging>()
+            .unwrap()
+            .build(encrypter)
+            .erase::<dyn MessageEncrypter>();
         self.state
             .record_layer
-            .set_message_encrypter(Box::new(encrypter), u64::MAX);
+            .set_message_encrypter(encrypter, u64::MAX);
     }
 
     fn next_key(&mut self) {

@@ -613,7 +613,7 @@ impl Sites {
     ///     if exchange.complete {
     ///         count.fetch_add(1, Ordering::Relaxed);
     ///     }
-    /// }));
+    /// }, |loss| eprintln!("HTTP observation lost: {:?}", loss.cause)));
     /// # drop(sites);
     /// ```
     pub fn observe_http(mut self, observe: httpd::Observe) -> Self {

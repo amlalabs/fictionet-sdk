@@ -5,7 +5,7 @@ use alloc::vec::Vec;
 use pki_types::CertificateDer;
 
 use crate::budget::{
-    chain_bytes, handshake_room, parse_room, Account, Paid, CONTROL_PAYLOAD, CONTROL_RECORDS,
+    chain_bytes, handshake_room, Account, Paid, CONTROL_PAYLOAD, CONTROL_RECORDS,
     HANDSHAKE_RECORDS, HANDSHAKE_ROOM,
 };
 use crate::conn::kernel::KernelState;
@@ -19,7 +19,7 @@ use crate::msgs::base::Payload;
 use crate::msgs::codec::Codec;
 use crate::msgs::enums::{AlertLevel, KeyUpdateRequest};
 use crate::msgs::fragmenter::MessageFragmenter;
-use crate::msgs::handshake::{CertificateChain, HandshakeMessagePayload, ProtocolName};
+use crate::msgs::handshake::HandshakeMessagePayload;
 use crate::msgs::message::{
     Message, MessagePayload, OutboundChunks, OutboundPlainMessage, PlainMessage, HEADER_SIZE,
 };
@@ -31,6 +31,31 @@ use crate::unbuffered::{EncryptError, InsufficientSizeError};
 use crate::vecbuf::ChunkVecBuffer;
 use crate::{quic, record_layer};
 
+/// The single negotiated ALPN name, bounded by its one-byte wire length.
+#[derive(Debug)]
+pub(crate) struct SelectedProtocol {
+    bytes: [u8; 255],
+    len: u8,
+}
+
+impl SelectedProtocol {
+    pub(crate) fn new(protocol: &[u8]) -> Result<Self, Error> {
+        let len = u8::try_from(protocol.len()).map_err(|_| InvalidMessage::MessageTooLarge)?;
+        if len == 0 {
+            return Err(InvalidMessage::InvalidEmptyPayload.into());
+        }
+        let mut bytes = [0; 255];
+        bytes[..protocol.len()].copy_from_slice(protocol);
+        Ok(Self { bytes, len })
+    }
+}
+
+impl AsRef<[u8]> for SelectedProtocol {
+    fn as_ref(&self) -> &[u8] {
+        &self.bytes[..usize::from(self.len)]
+    }
+}
+
 /// Connection state common to both client and server connections.
 pub struct CommonState {
     pub(crate) negotiated_version: Option<ProtocolVersion>,
@@ -39,7 +64,7 @@ pub struct CommonState {
     pub(crate) record_layer: record_layer::RecordLayer,
     pub(crate) suite: Option<SupportedCipherSuite>,
     pub(crate) kx_state: KxState,
-    pub(crate) alpn_protocol: Option<ProtocolName>,
+    pub(crate) alpn_protocol: Option<SelectedProtocol>,
     pub(crate) aligned_handshake: bool,
     pub(crate) may_send_application_data: bool,
     pub(crate) may_receive_application_data: bool,
@@ -51,7 +76,7 @@ pub struct CommonState {
     pub(crate) has_received_close_notify: bool,
     #[cfg(feature = "std")]
     pub(crate) has_seen_eof: bool,
-    pub(crate) peer_certificates: Option<CertificateChain<'static>>,
+    pub(crate) peer_certificates: Option<crate::budget::keep::PeerChain>,
     message_fragmenter: MessageFragmenter,
     /// Plaintext received and not yet read: the records it arrived in,
     /// decrypted where they were read.
@@ -66,6 +91,9 @@ pub struct CommonState {
 
     /// The budget the connection's buffers are paid from, if any.
     pub(crate) account: Account,
+    pub(crate) crypto_room: crate::budget::crypto::CryptoRoom,
+    pub(crate) crypto_admitted: bool,
+    pub(crate) crypto_signing_bound: Option<usize>,
     /// The last `process_new_packets` stopped before a record or message
     /// it could not pay for.
     wants_budget: bool,
@@ -83,6 +111,14 @@ pub struct CommonState {
     /// allocates ([`parse_room`]), charged before it is taken: a peer's
     /// message parses into many times its size.
     parse_room: Paid,
+    /// Pays for what handling the handshake message being processed copies
+    /// out of it and keeps ([`keep`](crate::budget::keep)), charged with
+    /// the parse room and kept apart from it.
+    keep_room: Paid,
+    /// Pays for encoding the handshake messages a step sends, charged with
+    /// the room for its output: the encoding and the records made from it
+    /// are both held until the encoding is freed.
+    encoding_room: Paid,
 
     /// Protocol whose key schedule should be used. Unused for TLS < 1.3.
     pub(crate) protocol: Protocol,
@@ -120,11 +156,16 @@ impl CommonState {
             sendable_tls: ChunkVecBuffer::new(Some(DEFAULT_BUFFER_LIMIT)),
             queued_key_update_message: None,
             account: None,
+            crypto_room: crate::budget::crypto::CryptoRoom::new(None),
+            crypto_admitted: false,
+            crypto_signing_bound: None,
             wants_budget: false,
             output_unpaid: false,
             final_alert: false,
             handshake_room: (HANDSHAKE_ROOM, HANDSHAKE_RECORDS),
             parse_room: Paid::default(),
+            keep_room: Paid::default(),
+            encoding_room: Paid::default(),
             protocol: Protocol::Tcp,
             quic: quic::Quic::default(),
             enable_secret_extraction: false,
@@ -162,6 +203,15 @@ impl CommonState {
         self.wants_budget
     }
 
+    pub(crate) fn reserve_handshake_spans(
+        &mut self,
+        deframer: &mut crate::msgs::deframer::handshake::HandshakeDeframer,
+    ) -> bool {
+        let reserved = deframer.reserve_input();
+        self.wants_budget |= !reserved;
+        reserved
+    }
+
     /// Pays for this connection's buffers from `account`. The buffers are
     /// still empty: this is part of making the connection.
     pub(crate) fn pay_from(&mut self, account: Account) {
@@ -171,6 +221,9 @@ impl CommonState {
         self.sendable_tls =
             ChunkVecBuffer::paid_with(Some(DEFAULT_BUFFER_LIMIT), Paid::open(&account));
         self.parse_room = Paid::open(&account);
+        self.keep_room = Paid::open(&account);
+        self.encoding_room = Paid::open(&account);
+        self.crypto_room = crate::budget::crypto::CryptoRoom::new(account.clone());
         self.account = account;
     }
 
@@ -179,17 +232,79 @@ impl CommonState {
     /// more, if the budget has no room; [`Self::wants_budget`] then says so,
     /// and the message waits, whole, until a later call has room. The room
     /// is kept until [`Self::release_parse`].
+    #[cfg(test)]
     pub(crate) fn reserve_parse(&mut self, len: usize) -> bool {
-        let more = parse_room(len).saturating_sub(self.parse_room.bytes());
-        let reserved = self.parse_room.grow_by(more);
+        self.reserve_message_room((crate::budget::parse_room(self.side, len), 0))
+    }
+
+    /// Charges room for parsing the handshake message `message` (its
+    /// header included) and for what handling it keeps
+    /// ([`message_room`](crate::budget::keep::message_room)): a peer's
+    /// chain, its OCSP response, a decompressed certificate message. The
+    /// same rules as [`Self::reserve_parse`]; a parse room charged before
+    /// the keep room was refused stays for the retry.
+    pub(crate) fn reserve_message(&mut self, message: &[u8]) -> bool {
+        self.reserve_message_room(crate::budget::keep::message_room(self.side, message))
+    }
+
+    fn reserve_message_room(&mut self, (parse, keep): (usize, usize)) -> bool {
+        let reserved = self
+            .parse_room
+            .grow_by(parse.saturating_sub(self.parse_room.bytes()))
+            && self
+                .keep_room
+                .grow_by(keep.saturating_sub(self.keep_room.bytes()));
         self.wants_budget |= !reserved;
         reserved
+    }
+
+    /// Moves the payment for a copy kept out of the message being
+    /// processed from its keep room, before the copy is made.
+    pub(crate) fn retain_keep(
+        &mut self,
+        bytes: usize,
+    ) -> Result<Option<crate::budget::BufferCharge>, Error> {
+        if !self.keep_room.covers(bytes) {
+            return Err(Error::InvalidCryptoBudget);
+        }
+        Ok(self.keep_room.split(bytes))
+    }
+
+    /// What the keep room has left for copies of the message.
+    #[cfg(test)]
+    pub(crate) fn keep_left(&self) -> usize {
+        self.keep_room.bytes()
+    }
+
+    /// Notes a state's admission ([`State::admit`]): `false` when the
+    /// budget refused it, which [`Self::wants_budget`] then says.
+    pub(crate) fn admitted(&mut self, admitted: bool) -> bool {
+        self.wants_budget |= !admitted;
+        admitted
+    }
+
+    /// Returns temporary parse scratch after its backing has been freed.
+    pub(crate) fn recycle_parse(&mut self, paid: Option<crate::budget::BufferCharge>) {
+        assert!(self.parse_room.absorb(paid));
+    }
+
+    /// Moves the payment for retained parsed storage to its new owner,
+    /// without asking for room after the message has been consumed.
+    pub(crate) fn retain_parse(
+        &mut self,
+        bytes: usize,
+    ) -> Result<Option<crate::budget::BufferCharge>, Error> {
+        if !self.parse_room.covers(bytes) {
+            return Err(Error::InvalidCryptoBudget);
+        }
+        Ok(self.parse_room.split(bytes))
     }
 
     /// Gives back the room charged for parsing, once what was parsed is
     /// gone.
     pub(crate) fn release_parse(&mut self) {
         self.parse_room.shrink_by(self.parse_room.bytes());
+        self.keep_room.shrink_by(self.keep_room.bytes());
     }
 
     /// The room, in bytes and records, for the output of `records` control
@@ -203,11 +318,39 @@ impl CommonState {
     /// before any of it is taken. `false`, charging nothing, if the budget
     /// has no room; [`Self::wants_budget`] then says so.
     pub(crate) fn reserve_step(&mut self) -> bool {
-        let (bytes, records) = match self.is_handshaking() {
-            true => self.handshake_room,
-            false => self.control_room(CONTROL_RECORDS),
+        let reserved = match self.is_handshaking() {
+            true => self.reserve_output(self.handshake_room),
+            // Control records encode nothing on the heap.
+            false => {
+                let (bytes, records) = self.control_room(CONTROL_RECORDS);
+                self.sendable_tls.reserve(bytes, records)
+            }
         };
-        let reserved = self.sendable_tls.reserve(bytes, records);
+        self.wants_budget |= !reserved;
+        reserved
+    }
+
+    /// Charges room for `bytes` of handshake output in `records` records,
+    /// and as much again for encoding it. `false`, charging nothing more,
+    /// if the budget has no room for both.
+    pub(crate) fn reserve_output(&mut self, (bytes, records): (usize, usize)) -> bool {
+        if !self.sendable_tls.reserve(bytes, records) {
+            return false;
+        }
+        let more = bytes.saturating_sub(self.encoding_room.bytes());
+        if !self.encoding_room.grow_by(more) {
+            self.sendable_tls.release_reserve();
+            return false;
+        }
+        true
+    }
+
+    pub(crate) fn reserve_crypto(&mut self, requirement: CryptoRequirements) -> bool {
+        let reserved = self.crypto_room.reserve(requirement.bytes);
+        if reserved {
+            self.crypto_signing_bound = requirement.signing;
+        }
+        self.crypto_admitted = reserved;
         self.wants_budget |= !reserved;
         reserved
     }
@@ -243,16 +386,23 @@ impl CommonState {
         chain: &[CertificateDer<'_>],
         ocsp: Option<&[u8]>,
     ) -> bool {
+        self.bound_chain(chain, ocsp);
+        self.reserve_output(self.handshake_room)
+    }
+
+    /// Raises the room charged before each later handshake message to
+    /// cover the rest of a flight and this chain and OCSP response: a
+    /// server's once its chain is chosen, a client's once it has chosen the
+    /// chain it authenticates with.
+    pub(crate) fn bound_chain(&mut self, chain: &[CertificateDer<'_>], ocsp: Option<&[u8]>) {
         let (bytes, records) = handshake_room(
             chain_bytes(chain, ocsp),
             self.message_fragmenter.max_fragment_len(),
         );
-        let room = (
+        self.handshake_room = (
             bytes.max(self.handshake_room.0),
             records.max(self.handshake_room.1),
         );
-        self.handshake_room = room;
-        self.sendable_tls.reserve(room.0, room.1)
     }
 
     /// Starts processing received records.
@@ -263,9 +413,80 @@ impl CommonState {
     /// Gives back the room charged for processing received records and not
     /// used.
     pub(crate) fn release_step(&mut self) {
+        self.crypto_room.release();
+        self.crypto_admitted = false;
+        self.crypto_signing_bound = None;
         self.sendable_tls.release_reserve();
         self.received_plaintext.release_reserve();
+        self.encoding_room.shrink_by(self.encoding_room.bytes());
         self.release_parse();
+    }
+
+    /// Encodes `message`, adds it to `transcript` if there is one, and
+    /// sends it.
+    pub(crate) fn send_handshake(
+        &mut self,
+        transcript: Option<&mut HandshakeHash>,
+        version: ProtocolVersion,
+        message: HandshakeMessagePayload<'_>,
+        must_encrypt: bool,
+    ) {
+        self.send_encoded(
+            transcript,
+            version,
+            |bytes| message.encode(bytes),
+            must_encrypt,
+        );
+    }
+
+    /// Sends the handshake message `encode` writes, as [`Self::send_handshake`].
+    pub(crate) fn send_encoded(
+        &mut self,
+        transcript: Option<&mut HandshakeHash>,
+        version: ProtocolVersion,
+        encode: impl FnOnce(&mut Vec<u8>),
+        must_encrypt: bool,
+    ) {
+        let mut encoding = self.encoding();
+        encode(&mut encoding.body);
+        if let Some(transcript) = transcript {
+            transcript.add(&encoding.body);
+        }
+        self.send_encoding(encoding, version, must_encrypt);
+    }
+
+    /// An empty buffer for the handshake messages this step sends, with
+    /// the whole encoding room as its capacity and payment.
+    fn encoding(&mut self) -> Encoding {
+        let room = self.encoding_room.bytes();
+        Encoding {
+            body: Vec::with_capacity(room),
+            paid: self.encoding_room.split_off(room),
+        }
+    }
+
+    /// Sends encoded handshake messages, then returns the encoding's
+    /// payment to the room once the encoding is freed. An encoding that
+    /// outgrew its room (output a config does not bound) is charged the
+    /// rest, as such output is; if that is refused, it is dropped and the
+    /// connection fails.
+    fn send_encoding(&mut self, encoding: Encoding, version: ProtocolVersion, must_encrypt: bool) {
+        let Encoding { body, mut paid } = encoding;
+        let held = body.capacity();
+        if !paid.covers(held) && !paid.grow_by(held - paid.bytes()) {
+            drop(body);
+            self.output_unpaid = true;
+            assert!(self.encoding_room.join(paid));
+            return;
+        }
+        self.send_msg(
+            Message {
+                version,
+                payload: MessagePayload::HandshakeFlight(Payload::new(body)),
+            },
+            must_encrypt,
+        );
+        assert!(self.encoding_room.join(paid));
     }
 
     /// Fails if output went unpaid, which nothing undoes.
@@ -326,7 +547,7 @@ impl CommonState {
     /// even though this should technically be a `SubjectPublicKeyInfoDer<'static>`.
     /// This choice simplifies the API and ensures backwards compatibility.
     pub fn peer_certificates(&self) -> Option<&[CertificateDer<'static>]> {
-        self.peer_certificates.as_deref()
+        self.peer_certificates.as_ref().map(|chain| &***chain)
     }
 
     /// Retrieves the protocol agreed with the peer via ALPN.
@@ -385,10 +606,15 @@ impl CommonState {
     pub(crate) fn process_main_protocol<Data>(
         &mut self,
         msg: Message<'_>,
-        mut state: Box<dyn State<Data>>,
+        state: crate::conn::state::StateBox<Data>,
         data: &mut Data,
         sendable_plaintext: Option<&mut ChunkVecBuffer>,
-    ) -> Result<Box<dyn State<Data>>, Error> {
+    ) -> Result<crate::conn::state::StateBox<Data>, Error> {
+        // TCP admits this before deframing. Unbudgeted callers declare
+        // the operation room here; this consuming call cannot retry.
+        if !self.crypto_admitted && !self.reserve_crypto(state.crypto_room()?) {
+            return Err(Error::BudgetExhausted);
+        }
         // For TLS1.2, outside of the handshake, send rejection alerts for
         // renegotiation requests.  These can occur any time.
         if self.may_receive_application_data && !self.is_tls13() {
@@ -399,6 +625,7 @@ impl CommonState {
             if msg.is_handshake_type(reject_ty) {
                 self.temper_counters.received_renegotiation_request()?;
                 self.send_warning_alert(AlertDescription::NoRenegotiation);
+                self.crypto_admitted = false;
                 return Ok(state);
             }
         }
@@ -408,11 +635,10 @@ impl CommonState {
             data,
             sendable_plaintext,
         };
-        match state.handle(&mut cx, msg) {
-            Ok(next) => {
-                state = next.into_owned();
-                Ok(state)
-            }
+        let result = state.handle(&mut cx, msg);
+        self.crypto_admitted = false;
+        match result {
+            Ok(next) => Ok(next),
             Err(e @ Error::InappropriateMessage { .. })
             | Err(e @ Error::InappropriateHandshakeMessage { .. }) => {
                 Err(self.send_fatal_alert(AlertDescription::UnexpectedMessage, e))
@@ -801,11 +1027,16 @@ impl CommonState {
     }
 
     #[cfg(feature = "tls12")]
-    pub(crate) fn start_encryption_tls12(&mut self, secrets: &ConnectionSecrets, side: Side) {
-        let (dec, enc) = secrets.make_cipher_pair(side);
+    pub(crate) fn start_encryption_tls12(
+        &mut self,
+        secrets: &ConnectionSecrets,
+        side: Side,
+    ) -> Result<(), Error> {
+        let (dec, enc) = secrets.make_cipher_pair(side, &mut self.crypto_room)?;
         self.record_layer
             .prepare_message_encrypter(enc, secrets.suite().common.confidentiality_limit);
         self.record_layer.prepare_message_decrypter(dec);
+        Ok(())
     }
 
     pub(crate) fn missing_extension(&mut self, why: PeerMisbehaved) -> Error {
@@ -1218,14 +1449,38 @@ impl IoState {
     }
 }
 
+pub(crate) struct CryptoRequirements {
+    pub(crate) bytes: usize,
+    pub(crate) signing: Option<usize>,
+}
+
+impl From<usize> for CryptoRequirements {
+    fn from(bytes: usize) -> Self {
+        Self {
+            bytes,
+            signing: None,
+        }
+    }
+}
+
 pub(crate) trait State<Data>: Send + Sync {
-    fn handle<'m>(
+    fn crypto_room(&self) -> Result<CryptoRequirements, Error> {
+        Ok(0.into())
+    }
+
+    /// Admits, before the next handshake message (`len` bytes, header
+    /// included) is taken, what handling it grows in this state's own
+    /// storage: a TLS 1.2 client-authentication transcript. `false` changes
+    /// nothing, and the message waits.
+    fn admit(&mut self, _common: &CommonState, _len: usize) -> bool {
+        true
+    }
+
+    fn handle(
         self: Box<Self>,
         cx: &mut Context<'_, Data>,
-        message: Message<'m>,
-    ) -> Result<Box<dyn State<Data> + 'm>, Error>
-    where
-        Self: 'm;
+        message: Message<'_>,
+    ) -> Result<Box<dyn State<Data>>, Error>;
 
     fn export_keying_material(
         &self,
@@ -1249,8 +1504,55 @@ pub(crate) trait State<Data>: Send + Sync {
     fn into_external_state(self: Box<Self>) -> Result<Box<dyn KernelState + 'static>, Error> {
         Err(Error::HandshakeNotComplete)
     }
+}
 
-    fn into_owned(self: Box<Self>) -> Box<dyn State<Data> + 'static>;
+pub(crate) trait Transition<Data>: Send + Sync + Sized {
+    type Next<'a>;
+
+    fn crypto_room(&self) -> Result<CryptoRequirements, Error> {
+        Ok(0.into())
+    }
+
+    /// Admits, before the next handshake message (`len` bytes, header
+    /// included) is taken, what handling it grows in this state's own
+    /// storage: a TLS 1.2 client-authentication transcript. `false` changes
+    /// nothing, and the message waits.
+    fn admit(&mut self, _common: &CommonState, _len: usize) -> bool {
+        true
+    }
+
+    fn handle<'m>(
+        self,
+        cx: &mut Context<'_, Data>,
+        message: Message<'m>,
+    ) -> Result<Self::Next<'m>, Error>
+    where
+        Self: 'm;
+
+    fn export_keying_material(
+        &self,
+        _output: &mut [u8],
+        _label: &[u8],
+        _context: Option<&[u8]>,
+    ) -> Result<(), Error> {
+        Err(Error::HandshakeNotComplete)
+    }
+
+    fn extract_secrets(&self) -> Result<PartiallyExtractedSecrets, Error> {
+        Err(Error::HandshakeNotComplete)
+    }
+
+    fn send_key_update_request(&mut self, _common: &mut CommonState) -> Result<(), Error> {
+        Err(Error::HandshakeNotComplete)
+    }
+
+    fn handle_decrypt_error(&self) {}
+
+    fn kernel(&mut self) -> Option<&mut dyn KernelState> {
+        None
+    }
+
+    fn into_owned(self) -> Self::Next<'static>;
 }
 
 pub(crate) struct Context<'a, Data> {
@@ -1398,36 +1700,53 @@ impl KxState {
     }
 }
 
+/// Handshake messages being encoded, in storage paid from the step's
+/// encoding room until they are sent and freed.
+struct Encoding {
+    body: Vec<u8>,
+    paid: Paid,
+}
+
 pub(crate) struct HandshakeFlight<'a, const TLS13: bool> {
     pub(crate) transcript: &'a mut HandshakeHash,
-    body: Vec<u8>,
+    encoding: Encoding,
 }
 
 impl<'a, const TLS13: bool> HandshakeFlight<'a, TLS13> {
-    pub(crate) fn new(transcript: &'a mut HandshakeHash) -> Self {
+    pub(crate) fn new(transcript: &'a mut HandshakeHash, common: &mut CommonState) -> Self {
         Self {
             transcript,
-            body: Vec::new(),
+            encoding: common.encoding(),
         }
     }
 
     pub(crate) fn add(&mut self, hs: HandshakeMessagePayload<'_>) {
-        let start_len = self.body.len();
-        hs.encode(&mut self.body);
-        self.transcript.add(&self.body[start_len..]);
+        self.add_encoded(|bytes| hs.encode(bytes));
+    }
+
+    /// Adds a Certificate message for a chain it borrows
+    /// ([`encode_certificate`](crate::msgs::handshake::encode_certificate)).
+    pub(crate) fn add_certificate(
+        &mut self,
+        tls13: Option<(&[u8], Option<&[u8]>)>,
+        chain: &[CertificateDer<'_>],
+    ) {
+        self.add_encoded(|bytes| crate::msgs::handshake::encode_certificate(tls13, chain, bytes));
+    }
+
+    fn add_encoded(&mut self, encode: impl FnOnce(&mut Vec<u8>)) {
+        let body = &mut self.encoding.body;
+        let start_len = body.len();
+        encode(body);
+        self.transcript.add(&body[start_len..]);
     }
 
     pub(crate) fn finish(self, common: &mut CommonState) {
-        common.send_msg(
-            Message {
-                version: match TLS13 {
-                    true => ProtocolVersion::TLSv1_3,
-                    false => ProtocolVersion::TLSv1_2,
-                },
-                payload: MessagePayload::HandshakeFlight(Payload::new(self.body)),
-            },
-            TLS13,
-        );
+        let version = match TLS13 {
+            true => ProtocolVersion::TLSv1_3,
+            false => ProtocolVersion::TLSv1_2,
+        };
+        common.send_encoding(self.encoding, version, TLS13);
     }
 }
 
@@ -1447,6 +1766,17 @@ mod dropped_record_tests {
     use crate::budget::testing::Limit as Budget;
     use crate::crypto::cipher::MessageEncrypter;
     use crate::msgs::message::{OutboundOpaqueMessage, PrefixedPayload};
+
+    fn test_cipher<T: MessageEncrypter + 'static>(
+        value: T,
+    ) -> crate::budget::crypto::CryptoBox<dyn MessageEncrypter> {
+        let mut room = crate::budget::crypto::CryptoRoom::new(None);
+        assert!(room.reserve(size_of::<T>()));
+        room.boxed::<T>()
+            .unwrap()
+            .build(value)
+            .erase::<dyn MessageEncrypter>()
+    }
 
     /// Encrypts nothing, into an allocation larger than the record it
     /// makes, as an encrypter other than ring's may.
@@ -1475,10 +1805,12 @@ mod dropped_record_tests {
     fn a_record_dropped_after_encryption_fails_the_connection() {
         let budget = Budget::new(1 << 20);
         let mut common = CommonState::new(Side::Server);
-        common.pay_from(Some(budget.clone()));
+        common.pay_from(Some(crate::budget::BudgetHandle::from_shared(
+            budget.clone(),
+        )));
         common
             .record_layer
-            .set_message_encrypter(Box::new(Roomy), u64::MAX);
+            .set_message_encrypter(test_cipher(Roomy), u64::MAX);
         common.may_send_application_data = true;
         budget.set_limit(budget.used() + 1000);
 
@@ -1528,9 +1860,11 @@ mod dropped_record_tests {
     fn nothing_goes_out_after_an_overallocated_record() {
         let limit = crate::budget::testing::Limit::new(1 << 20);
         let mut state = CommonState::new(Side::Server);
-        state.pay_from(Some(limit.clone()));
+        state.pay_from(Some(crate::budget::BudgetHandle::from_shared(
+            limit.clone(),
+        )));
         state.record_layer.set_message_encrypter(
-            Box::new(Overallocating {
+            test_cipher(Overallocating {
                 typ: ContentType::ApplicationData,
             }),
             u64::MAX,
@@ -1557,9 +1891,11 @@ mod dropped_record_tests {
     fn a_record_never_goes_without_the_key_update_before_it() {
         let limit = crate::budget::testing::Limit::new(1 << 20);
         let mut state = CommonState::new(Side::Server);
-        state.pay_from(Some(limit.clone()));
+        state.pay_from(Some(crate::budget::BudgetHandle::from_shared(
+            limit.clone(),
+        )));
         state.record_layer.set_message_encrypter(
-            Box::new(Overallocating {
+            test_cipher(Overallocating {
                 typ: ContentType::Handshake,
             }),
             u64::MAX,

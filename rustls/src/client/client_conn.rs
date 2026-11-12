@@ -11,6 +11,8 @@ use crate::builder::ConfigBuilder;
 use crate::client::{EchMode, EchStatus};
 use crate::common_state::{CommonState, Protocol, Side};
 use crate::conn::{ConnectionCore, UnbufferedConnectionCommon};
+#[cfg(doc)]
+use crate::crypto;
 use crate::crypto::{CryptoProvider, SupportedKxGroup};
 use crate::enums::{CipherSuite, ProtocolVersion, SignatureScheme};
 use crate::error::Error;
@@ -25,9 +27,7 @@ use crate::sync::Arc;
 use crate::time_provider::DefaultTimeProvider;
 use crate::time_provider::TimeProvider;
 use crate::unbuffered::{EncryptError, TransmitTlsData};
-use crate::{compress, sign, verify, versions, KeyLog, WantsVersions};
-#[cfg(doc)]
-use crate::{crypto, DistinguishedName};
+use crate::{compress, sign, verify, versions, DistinguishedName, KeyLog, WantsVersions};
 
 /// A trait for the ability to store client session data, so that sessions
 /// can be resumed in future connections.
@@ -67,7 +67,7 @@ pub trait ClientSessionStore: fmt::Debug + Send + Sync {
     ) -> Option<persist::Tls12ClientSessionValue>;
 
     /// Remove and forget any saved TLS1.2 session for `server_name`.
-    fn remove_tls12_session(&self, server_name: &ServerName<'static>);
+    fn remove_tls12_session(&self, server_name: &ServerName<'_>);
 
     /// Remember a TLS1.3 ticket that might be retrieved later from `take_tls13_ticket`, allowing
     /// resumption of this session.
@@ -94,6 +94,13 @@ pub trait ClientSessionStore: fmt::Debug + Send + Sync {
 /// A trait for the ability to choose a certificate chain and
 /// private key for the purposes of client authentication.
 pub trait ResolvesClientCert: fmt::Debug + Send + Sync {
+    /// Maximum concrete signer, signature and scratch storage across keys this
+    /// resolver can select. This maximum must stay constant for the lifetime
+    /// of the resolver, including across interior changes to its selectable keys.
+    /// Called before consuming the certificate request. This query, including
+    /// construction of any error it returns, must not allocate.
+    fn signing_size(&self) -> Result<usize, Error>;
+
     /// Resolve a client certificate chain/private key to use as the client's
     /// identity.
     ///
@@ -115,7 +122,7 @@ pub trait ResolvesClientCert: fmt::Debug + Send + Sync {
     /// [RFC 5280 A.1]: https://www.rfc-editor.org/rfc/rfc5280#appendix-A.1
     fn resolve(
         &self,
-        root_hint_subjects: &[&[u8]],
+        root_hint_subjects: &[DistinguishedName],
         sigschemes: &[SignatureScheme],
     ) -> Option<Arc<sign::CertifiedKey>>;
 
@@ -676,7 +683,7 @@ mod connection {
 
     /// This represents a single TLS client connection.
     pub struct ClientConnection {
-        inner: ConnectionCommon<ClientConnectionData>,
+        pub(crate) inner: ConnectionCommon<ClientConnectionData>,
     }
 
     impl fmt::Debug for ClientConnection {
@@ -703,11 +710,34 @@ mod connection {
                 inner: ConnectionCommon::from(ConnectionCore::for_client(
                     config,
                     name,
-                    ClientExtensionsInput::from_alpn(alpn_protocols),
+                    || ClientExtensionsInput::from_alpn(alpn_protocols),
                     Transport::Tcp,
+                    None,
                 )?),
             })
         }
+        /// Makes a client whose protocol-state allocation and record buffers
+        /// charge `budget`, admitted before constructing its first state.
+        pub fn with_budget(
+            config: Arc<ClientConfig>,
+            name: ServerName<'static>,
+            budget: crate::budget::BudgetHandle,
+        ) -> Result<Self, Error> {
+            let protocols = config.clone();
+            let account = Some(budget);
+            let protocols_paid =
+                ClientExtensionsInput::reserve_alpn(&protocols.alpn_protocols, &account)?;
+            Ok(Self {
+                inner: ConnectionCommon::from(ConnectionCore::for_client(
+                    config,
+                    name,
+                    || ClientExtensionsInput::clone_alpn(&protocols.alpn_protocols, protocols_paid),
+                    Transport::Tcp,
+                    account,
+                )?),
+            })
+        }
+
         /// Returns an `io::Write` implementer you can write bytes to
         /// to send TLS1.3 early data (a.k.a. "0-RTT data") to the server.
         ///
@@ -826,10 +856,23 @@ impl ConnectionCore<ClientConnectionData> {
     pub(crate) fn for_client(
         config: Arc<ClientConfig>,
         name: ServerName<'static>,
-        extra_exts: ClientExtensionsInput<'static>,
+        extra_exts: impl FnOnce() -> ClientExtensionsInput<'static>,
         transport: Transport,
+        account: crate::budget::Account,
     ) -> Result<Self, Error> {
+        let paid = crate::conn::state::StateBox::<ClientConnectionData>::reserve::<
+            hs::NextState<'static>,
+        >(&account)?;
         let mut common_state = CommonState::new(Side::Client);
+        common_state.pay_from(account.clone());
+        let mut extra_exts = extra_exts();
+        if !extra_exts.protocols_paid.same_account(&account)
+            || !extra_exts
+                .protocols_paid
+                .covers(extra_exts.protocols_bytes()?)
+        {
+            return Err(Error::InvalidCryptoBudget);
+        }
         common_state.set_max_fragment_size(config.max_fragment_size)?;
         if let Transport::Quic(version) = transport {
             common_state.protocol = Protocol::Quic;
@@ -847,9 +890,16 @@ impl ConnectionCore<ClientConnectionData> {
             sendable_plaintext: None,
         };
 
-        let input = ClientHelloInput::new(name, &extra_exts, &mut cx, config)?;
+        let input = ClientHelloInput::new(name, &mut extra_exts, &mut cx, config)?;
         let state = input.start_handshake(extra_exts, &mut cx)?;
-        Ok(Self::new(state, data, common_state))
+        common_state.output_paid()?;
+        common_state.crypto_room.release();
+        common_state.crypto_admitted = false;
+        Ok(Self::new(
+            crate::conn::state::StateBox::new(state, paid),
+            data,
+            common_state,
+        ))
     }
 
     #[cfg(feature = "std")]
@@ -872,7 +922,26 @@ impl UnbufferedClientConnection {
         Self::new_with_extensions(
             config.clone(),
             name,
-            ClientExtensionsInput::from_alpn(config.alpn_protocols.clone()),
+            || ClientExtensionsInput::from_alpn(config.alpn_protocols.clone()),
+            None,
+        )
+    }
+
+    /// Admits the protocol-state allocation before starting the client and
+    /// charges subsequent record buffers to `budget`. Nested crypto,
+    /// certificate and transcript storage needs separate accounting.
+    pub fn with_budget(
+        config: Arc<ClientConfig>,
+        name: ServerName<'static>,
+        budget: crate::budget::BudgetHandle,
+    ) -> Result<Self, Error> {
+        let account = Some(budget);
+        let protocols_paid = ClientExtensionsInput::reserve_alpn(&config.alpn_protocols, &account)?;
+        Self::new_with_extensions(
+            config.clone(),
+            name,
+            || ClientExtensionsInput::clone_alpn(&config.alpn_protocols, protocols_paid),
+            account,
         )
     }
 
@@ -885,14 +954,16 @@ impl UnbufferedClientConnection {
         Self::new_with_extensions(
             config,
             name,
-            ClientExtensionsInput::from_alpn(alpn_protocols),
+            || ClientExtensionsInput::from_alpn(alpn_protocols),
+            None,
         )
     }
 
     fn new_with_extensions(
         config: Arc<ClientConfig>,
         name: ServerName<'static>,
-        extensions: ClientExtensionsInput<'static>,
+        extensions: impl FnOnce() -> ClientExtensionsInput<'static>,
+        account: crate::budget::Account,
     ) -> Result<Self, Error> {
         Ok(Self {
             inner: UnbufferedConnectionCommon::from(ConnectionCore::for_client(
@@ -900,6 +971,7 @@ impl UnbufferedClientConnection {
                 name,
                 extensions,
                 Transport::Tcp,
+                account,
             )?),
         })
     }
@@ -1029,7 +1101,7 @@ pub struct ClientConnectionData {
 }
 
 impl ClientConnectionData {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             early_data: EarlyData::new(),
             ech_status: EchStatus::NotOffered,

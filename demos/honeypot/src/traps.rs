@@ -124,6 +124,10 @@ pub struct HttpHeader {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum TrapEvent {
+    HttpNotObserved {
+        method: String,
+        target: String,
+    },
     RejectedInput {
         fault: InputFault,
         /// First bytes of this connection, including its HTTP head.
@@ -583,6 +587,7 @@ impl<S: TrapService> Erased for S {
             state: Mutex::default(),
             active: Tally::default(),
             observer,
+            observations: Budget::new(256 * 1024),
         })))
     }
 }
@@ -644,6 +649,8 @@ struct Server<S: TrapService> {
     active: Tally<()>,
     landing: String,
     observer: Arc<Mutex<Observer>>,
+    /// Storage for HTTP observations across this server's connections.
+    observations: Budget,
 }
 
 impl From<TrapServer> for Port {
@@ -681,9 +688,10 @@ impl<S: TrapService> Serve for Arc<Server<S>> {
                 dst,
             };
             let received = Arc::new(Mutex::new(Received::default()));
+            let connection = format!("connection-{}", arrival.info.id.unwrap_or(0));
             let rejected = {
                 let (recorder, received) = (recorder.clone(), received.clone());
-                let connection = format!("connection-{}", arrival.info.id.unwrap_or(0));
+                let connection = connection.clone();
                 move |now, fault| {
                     let Received { prefix, bytes } = received.lock().clone();
                     recorder.record(
@@ -697,26 +705,39 @@ impl<S: TrapService> Serve for Arc<Server<S>> {
                     );
                 }
             };
-            // The connection's observations, each held only while this
-            // callback reads it, within 256 KiB.
+            // Connections share the server's observation storage bound.
             let observe = {
                 let (fcx, rejected) = (fcx.clone(), rejected.clone());
-                httpd::Observe::new(256 * 1024, move |observation: httpd::Observation| {
-                    let served = observation
-                        .response
-                        .as_ref()
-                        .and_then(|response| response.facts.as_ref()?.get::<Served>());
-                    if let Some(probe) = served.and_then(|served| served.probe.as_ref()) {
-                        probe.end(if observation.complete {
-                            ProbeEnd::Answered
-                        } else {
-                            ProbeEnd::WriteFailed
-                        });
-                    }
-                    if observation.received == httpd::Received::TooLarge {
-                        rejected(fcx.now(), InputFault::BodyLimit);
-                    }
-                })
+                let lost = recorder.clone();
+                httpd::Observe::with_budget(
+                    server.observations.clone(),
+                    move |observation: httpd::Observation| {
+                        let served = observation
+                            .response
+                            .as_ref()
+                            .and_then(|response| response.facts.as_ref()?.get::<Served>());
+                        if let Some(probe) = served.and_then(|served| served.probe.as_ref()) {
+                            probe.end(if observation.complete {
+                                ProbeEnd::Answered
+                            } else {
+                                ProbeEnd::WriteFailed
+                            });
+                        }
+                        if observation.received == httpd::Received::TooLarge {
+                            rejected(fcx.now(), InputFault::BodyLimit);
+                        }
+                    },
+                    move |event| {
+                        lost.record(
+                            event.at,
+                            connection.clone(),
+                            TrapEvent::HttpNotObserved {
+                                method: event.request.method().to_owned(),
+                                target: event.request.target().to_owned(),
+                            },
+                        );
+                    },
+                )
             };
             let limits = httpd::Limits {
                 body: BODY_LIMIT,

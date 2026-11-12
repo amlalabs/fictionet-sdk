@@ -15,6 +15,7 @@ use crate::builder::ConfigBuilder;
 #[cfg(feature = "std")]
 use crate::common_state::State;
 use crate::common_state::{CommonState, Protocol, Side};
+use crate::conn::state::StateBox;
 use crate::conn::{ConnectionCommon, ConnectionCore, UnbufferedConnectionCommon};
 #[cfg(doc)]
 use crate::crypto;
@@ -129,6 +130,13 @@ pub trait ProducesTickets: Debug + Send + Sync {
 /// a certificate (for instance, fetching a certificate from a data store),
 /// the [`Acceptor`] interface is more suitable.
 pub trait ResolvesServerCert: Debug + Send + Sync {
+    /// Maximum concrete signer, signature and scratch storage across keys this
+    /// resolver can select. This maximum must stay constant for the lifetime
+    /// of the resolver, including across interior changes to its selectable keys.
+    /// Called before consuming the client hello. The query and construction
+    /// of its error must not allocate.
+    fn signing_size(&self) -> Result<usize, Error>;
+
     /// Choose a certificate chain and matching key given simplified
     /// ClientHello information.
     ///
@@ -154,7 +162,7 @@ pub trait ResolvesServerCert: Debug + Send + Sync {
 /// A struct representing the received Client Hello
 #[derive(Debug)]
 pub struct ClientHello<'a> {
-    pub(super) server_name: &'a Option<DnsName<'a>>,
+    pub(super) server_name: Option<&'a str>,
     pub(super) signature_schemes: &'a [SignatureScheme],
     pub(super) alpn: Option<&'a Vec<ProtocolName>>,
     pub(super) server_cert_types: Option<&'a [CertificateType]>,
@@ -173,8 +181,6 @@ impl<'a> ClientHello<'a> {
     /// Returns `None` if the client did not supply a SNI.
     pub fn server_name(&self) -> Option<&str> {
         self.server_name
-            .as_ref()
-            .map(<DnsName<'_> as AsRef<str>>::as_ref)
     }
 
     /// Get the compatible signature schemes.
@@ -634,7 +640,6 @@ impl ServerConfig {
 
 #[cfg(feature = "std")]
 mod connection {
-    use alloc::boxed::Box;
     use core::fmt;
     use core::fmt::{Debug, Formatter};
     use core::ops::{Deref, DerefMut};
@@ -644,7 +649,6 @@ mod connection {
         Accepted, Accepting, EarlyDataState, ServerConfig, ServerConnectionData,
         ServerExtensionsInput,
     };
-    use crate::budget::BufferBudget;
     use crate::common_state::{CommonState, Context, Side};
     use crate::conn::{ConnectionCommon, ConnectionCore};
     use crate::error::Error;
@@ -684,7 +688,7 @@ mod connection {
     /// Send TLS-protected data to the peer using the `io::Write` trait implementation.
     /// Read data from the peer using the `io::Read` trait implementation.
     pub struct ServerConnection {
-        pub(super) inner: ConnectionCommon<ServerConnectionData>,
+        pub(crate) inner: ConnectionCommon<ServerConnectionData>,
     }
 
     impl ServerConnection {
@@ -695,6 +699,7 @@ mod connection {
                 inner: ConnectionCommon::from(ConnectionCore::for_server(
                     config,
                     ServerExtensionsInput::default(),
+                    None,
                 )?),
             })
         }
@@ -703,14 +708,14 @@ mod connection {
         /// see the [`budget`](crate::budget) module.
         pub fn with_budget(
             config: Arc<ServerConfig>,
-            budget: Arc<dyn BufferBudget>,
+            budget: crate::budget::BudgetHandle,
         ) -> Result<Self, Error> {
             Ok(Self {
                 inner: ConnectionCommon::from(ConnectionCore::for_server(
                     config,
                     ServerExtensionsInput::default(),
-                )?)
-                .pay_from(budget),
+                    Some(budget),
+                )?),
             })
         }
 
@@ -858,7 +863,7 @@ mod connection {
     /// for stream in listener.incoming() {
     ///     let mut stream = stream.unwrap();
     ///     let mut acceptor = Acceptor::default();
-    ///     let accepted = loop {
+    ///     let mut accepted = loop {
     ///         acceptor.read_tls(&mut stream).unwrap();
     ///         if let Some(accepted) = acceptor.accept().unwrap() {
     ///             break accepted;
@@ -878,15 +883,20 @@ mod connection {
     /// ```
     pub struct Acceptor {
         inner: Option<ConnectionCommon<ServerConnectionData>>,
+        failed: bool,
     }
 
     impl Default for Acceptor {
         /// Return an empty Acceptor, ready to receive bytes from a new client connection.
         fn default() -> Self {
             Self {
+                failed: false,
                 inner: Some(
                     ConnectionCore::new(
-                        Box::new(Accepting),
+                        crate::conn::state::StateBox::new(
+                            Accepting,
+                            crate::budget::Paid::default(),
+                        ),
                         ServerConnectionData::default(),
                         CommonState::new(Side::Server),
                     )
@@ -900,15 +910,21 @@ mod connection {
         /// An empty Acceptor whose connection's buffers are paid from
         /// `budget`, from the first byte it reads: see the
         /// [`budget`](crate::budget) module.
-        pub fn with_budget(budget: Arc<dyn BufferBudget>) -> Self {
+        pub fn with_budget(budget: crate::budget::BudgetHandle) -> Self {
+            let mut common = CommonState::new(Side::Server);
+            common.pay_from(Some(budget));
             Self {
+                failed: false,
                 inner: Some(
-                    ConnectionCommon::from(ConnectionCore::new(
-                        Box::new(Accepting),
+                    ConnectionCore::new(
+                        crate::conn::state::StateBox::new(
+                            Accepting,
+                            crate::budget::Paid::default(),
+                        ),
                         ServerConnectionData::default(),
-                        CommonState::new(Side::Server),
-                    ))
-                    .pay_from(budget),
+                        common,
+                    )
+                    .into(),
                 ),
             }
         }
@@ -920,13 +936,19 @@ mod connection {
         ///
         /// [`Connection::read_tls()`]: crate::Connection::read_tls
         pub fn read_tls(&mut self, rd: &mut dyn io::Read) -> Result<usize, io::Error> {
+            if self.failed {
+                return Err(io::Error::from(io::ErrorKind::Other));
+            }
             match &mut self.inner {
                 Some(conn) => conn.read_tls(rd),
-                None => Err(io::Error::new(
-                    io::ErrorKind::Other,
-                    "acceptor cannot read after successful acceptance",
-                )),
+                None => Err(io::Error::from(io::ErrorKind::Other)),
             }
+        }
+
+        /// Takes the queued output after an error, consuming the failed
+        /// connection without allocating.
+        pub fn take_alert(&mut self) -> Option<AcceptedAlert> {
+            self.inner.take().map(AcceptedAlert::from)
         }
 
         /// Whether the last [`Self::accept`] found the `ClientHello` whole but
@@ -947,15 +969,15 @@ mod connection {
         /// Returns `Ok(Some(accepted))` if the connection has been accepted. Call
         /// `accepted.into_connection()` to continue. Do not call this function again.
         ///
-        /// Returns `Err((err, alert))` if an error occurred. If an alert is returned, the
-        /// application should call `alert.write()` to send the alert to the client. It should
-        /// not call `accept()` again.
-        pub fn accept(&mut self) -> Result<Option<Accepted>, (Error, AcceptedAlert)> {
+        /// Returns an error if processing failed. Call [`Self::take_alert`] to
+        /// obtain any queued alert and send it to the client. Do not call
+        /// `accept()` again after an error.
+        pub fn accept(&mut self) -> Result<Option<Accepted>, Error> {
+            if self.failed {
+                return Err(Error::HandshakeNotComplete);
+            }
             let Some(mut connection) = self.inner.take() else {
-                return Err((
-                    Error::General("Acceptor polled after completion".into()),
-                    AcceptedAlert::empty(),
-                ));
+                return Err(Error::General("Acceptor polled after completion".into()));
             };
 
             let message = match connection.first_handshake_message() {
@@ -964,38 +986,40 @@ mod connection {
                     self.inner = Some(connection);
                     return Ok(None);
                 }
-                Err(err) => return Err((err, AcceptedAlert::from(connection))),
-            };
-
-            let mut cx = Context::from(&mut connection);
-            let sig_schemes = match hs::process_client_hello(&message, false, &mut cx) {
-                Ok((_, sig_schemes)) => sig_schemes,
                 Err(err) => {
-                    return Err((err, AcceptedAlert::from(connection)));
+                    self.failed = true;
+                    self.inner = Some(connection);
+                    return Err(err);
                 }
             };
 
+            let mut cx = Context::from(&mut connection);
+            if let Err(err) = hs::process_client_hello(&message, false, &mut cx) {
+                self.failed = true;
+                self.inner = Some(connection);
+                return Err(err);
+            }
+
             Ok(Some(Accepted {
-                connection,
-                message,
-                sig_schemes,
+                failed: false,
+                inner: Some(super::AcceptedInner {
+                    connection,
+                    message,
+                    state_paid: None,
+                }),
             }))
         }
     }
 
     /// Represents a TLS alert resulting from handling the client's `ClientHello` message.
     ///
-    /// When [`Acceptor::accept()`] returns an error, it yields an `AcceptedAlert` such that the
-    /// application can communicate failure to the client via [`AcceptedAlert::write()`].
+    /// After [`Acceptor::accept()`] returns an error, [`Acceptor::take_alert`]
+    /// moves the queued output into this value for [`AcceptedAlert::write()`].
     ///
-    /// The queue is boxed: an error that carries it stays small.
-    pub struct AcceptedAlert(Box<ChunkVecBuffer>);
+    /// Taking the queue from its owner allocates nothing.
+    pub struct AcceptedAlert(ChunkVecBuffer);
 
     impl AcceptedAlert {
-        pub(super) fn empty() -> Self {
-            Self(Box::new(ChunkVecBuffer::new(None)))
-        }
-
         /// How many bytes are left to send.
         pub fn len(&self) -> usize {
             self.0.len()
@@ -1025,7 +1049,7 @@ mod connection {
 
     impl From<ConnectionCommon<ServerConnectionData>> for AcceptedAlert {
         fn from(conn: ConnectionCommon<ServerConnectionData>) -> Self {
-            Self(Box::new(conn.core.common_state.sendable_tls))
+            Self(conn.core.common_state.sendable_tls)
         }
     }
 
@@ -1053,6 +1077,23 @@ impl UnbufferedServerConnection {
             inner: UnbufferedConnectionCommon::from(ConnectionCore::for_server(
                 config,
                 ServerExtensionsInput::default(),
+                None,
+            )?),
+        })
+    }
+
+    /// Creates an unbuffered server whose protocol-state allocation and
+    /// record buffers are paid from `budget`. The initial state is admitted
+    /// before it is constructed.
+    pub fn with_budget(
+        config: Arc<ServerConfig>,
+        budget: crate::budget::BudgetHandle,
+    ) -> Result<Self, Error> {
+        Ok(Self {
+            inner: UnbufferedConnectionCommon::from(ConnectionCore::for_server(
+                config,
+                ServerExtensionsInput::default(),
+                Some(budget),
             )?),
         })
     }
@@ -1109,20 +1150,121 @@ impl UnbufferedConnectionCommon<ServerConnectionData> {
 ///
 /// Contains the state required to resume the connection through [`Accepted::into_connection()`].
 pub struct Accepted {
+    inner: Option<AcceptedInner>,
+    failed: bool,
+}
+
+struct AcceptedInner {
     // The hello first: fields drop in order, and the connection holds the
     // room charged for what the hello took to parse.
     message: Message<'static>,
-    sig_schemes: Vec<SignatureScheme>,
     connection: ConnectionCommon<ServerConnectionData>,
+    state_paid: Option<Paid>,
 }
 
 impl Accepted {
     /// Get the [`ClientHello`] for this connection.
     pub fn client_hello(&self) -> ClientHello<'_> {
+        self.inner
+            .as_ref()
+            .expect("hello already answered")
+            .client_hello()
+    }
+
+    /// Takes the queued output after a failed conversion. The accepted
+    /// hello and connection are consumed without allocating.
+    #[cfg(feature = "std")]
+    pub fn take_alert(&mut self) -> Option<AcceptedAlert> {
+        self.inner.take().map(|inner| {
+            let AcceptedInner {
+                message,
+                connection,
+                state_paid,
+            } = inner;
+            drop(message);
+            let alert = AcceptedAlert::from(connection);
+            drop(state_paid);
+            alert
+        })
+    }
+
+    /// Convert the accepted hello using caller-owned storage. Budget
+    /// refusal leaves it available for another attempt; success consumes it.
+    /// Other failures are terminal: take the alert and drop this value.
+    #[cfg(feature = "std")]
+    pub fn into_connection(
+        &mut self,
+        config: Arc<ServerConfig>,
+    ) -> Result<ServerConnection, IntoConnectionError> {
+        Ok(ServerConnection {
+            inner: self.answer(config)?,
+        })
+    }
+
+    /// Convert the accepted hello to the unbuffered API. Budget refusal
+    /// leaves the hello available for another attempt.
+    #[cfg(feature = "std")]
+    pub fn into_unbuffered(
+        &mut self,
+        config: Arc<ServerConfig>,
+    ) -> Result<UnbufferedServerConnection, IntoConnectionError> {
+        if self.failed {
+            return Err(IntoConnectionError::Failed(Error::HandshakeNotComplete));
+        }
+        let inner = self.inner.as_mut().expect("hello already answered");
+        if inner.connection.holds_input() {
+            let err = inner.connection.send_fatal_alert(
+                AlertDescription::UnexpectedMessage,
+                PeerMisbehaved::DataAfterClientHello,
+            );
+            self.failed = true;
+            return Err(IntoConnectionError::Failed(err));
+        }
+        Ok(UnbufferedServerConnection {
+            inner: self.answer(config)?.into_unbuffered(),
+        })
+    }
+
+    #[cfg(feature = "std")]
+    fn answer(
+        &mut self,
+        config: Arc<ServerConfig>,
+    ) -> Result<ConnectionCommon<ServerConnectionData>, IntoConnectionError> {
+        if self.failed {
+            return Err(IntoConnectionError::Failed(Error::HandshakeNotComplete));
+        }
+        let inner = self.inner.as_mut().expect("hello already answered");
+        let new = match inner.answer(config) {
+            Ok(new) => new,
+            Err(error) => {
+                self.failed = matches!(error, IntoConnectionError::Failed(_));
+                return Err(error);
+            }
+        };
+        let AcceptedInner {
+            message,
+            mut connection,
+            state_paid,
+        } = self.inner.take().unwrap();
+        drop(message);
+        connection.core.common_state.release_step();
+        connection.replace_state(StateBox::new(
+            new,
+            state_paid.expect("state admitted before dispatch"),
+        ));
+        Ok(connection)
+    }
+}
+
+impl AcceptedInner {
+    fn client_hello(&self) -> ClientHello<'_> {
         let payload = Self::client_hello_payload(&self.message);
         let ch = ClientHello {
-            server_name: &self.connection.core.data.sni,
-            signature_schemes: &self.sig_schemes,
+            server_name: self.connection.core.data.get_sni_str(),
+            signature_schemes: payload
+                .signature_schemes
+                .as_deref()
+                .expect("validated ClientHello"),
             alpn: payload.protocols.as_ref(),
             server_cert_types: payload.server_certificate_types.as_deref(),
             client_cert_types: payload.client_certificate_types.as_deref(),
@@ -1135,79 +1277,52 @@ impl Accepted {
         ch
     }
 
-    /// Convert the [`Accepted`] into a [`ServerConnection`].
-    ///
-    /// Takes the state returned from [`Acceptor::accept()`] as well as the [`ServerConfig`] and
-    /// [`sign::CertifiedKey`] that should be used for the session. Returns an error if
-    /// configuration-dependent validation of the received `ClientHello` message fails.
-    ///
-    /// If the connection's [`BufferBudget`](crate::budget::BufferBudget) has no room for the
-    /// server's handshake flight, this gives the `Accepted` back unchanged, to convert again
-    /// once the budget has room.
-    #[cfg(feature = "std")]
-    pub fn into_connection(
-        self,
-        config: Arc<ServerConfig>,
-    ) -> Result<ServerConnection, IntoConnectionError> {
-        Ok(ServerConnection {
-            inner: self.answer(config)?,
-        })
-    }
-
-    /// Convert the [`Accepted`] into an [`UnbufferedServerConnection`], as
-    /// [`Self::into_connection`] does into a [`ServerConnection`]: the
-    /// connection goes on through the unbuffered API, whose caller holds
-    /// the bytes it receives. The server's flight is queued for
-    /// [`EncodeTlsData`](crate::unbuffered::EncodeTlsData).
-    ///
-    /// Fails if the client sent bytes after its hello that the [`Acceptor`]
-    /// already read: nothing may follow the hello before the server answers.
-    #[cfg(feature = "std")]
-    pub fn into_unbuffered(
-        mut self,
-        config: Arc<ServerConfig>,
-    ) -> Result<UnbufferedServerConnection, IntoConnectionError> {
-        if self.connection.holds_input() {
-            let err = self.connection.send_fatal_alert(
-                AlertDescription::UnexpectedMessage,
-                PeerMisbehaved::DataAfterClientHello,
-            );
-            return Err(IntoConnectionError::Failed(
-                err,
-                AcceptedAlert::from(self.connection),
-            ));
-        }
-        Ok(UnbufferedServerConnection {
-            inner: self.answer(config)?.into_unbuffered(),
-        })
-    }
-
     /// Answers the hello with `config`: the connection, with the server's
     /// flight queued.
     #[cfg(feature = "std")]
     fn answer(
-        mut self,
+        &mut self,
         config: Arc<ServerConfig>,
-    ) -> Result<ConnectionCommon<ServerConnectionData>, IntoConnectionError> {
+    ) -> Result<hs::NextState<'static>, IntoConnectionError> {
         if let Err(err) = self
             .connection
             .set_max_fragment_size(config.max_fragment_size)
         {
             // We have a connection here, but it won't contain an alert since the error
             // is with the fragment size configured in the `ServerConfig`.
-            return Err(IntoConnectionError::Failed(err, AcceptedAlert::empty()));
+            return Err(IntoConnectionError::Failed(err));
         }
 
         self.connection.enable_secret_extraction = config.enable_secret_extraction;
         self.connection.bound_handshake(config.handshake_room());
 
-        let state = hs::ExpectClientHello::new(config, ServerExtensionsInput::default());
+        if self.state_paid.is_none() {
+            self.state_paid = match StateBox::<ServerConnectionData>::reserve::<
+                hs::NextState<'static>,
+            >(&self.connection.core.common_state.account)
+            {
+                Ok(paid) => Some(paid),
+                Err(_) => return Err(IntoConnectionError::Unpaid),
+            };
+        }
+        let state = hs::ExpectClientHello::new(
+            config,
+            ServerExtensionsInput::default(),
+            &self.connection.core.common_state.account,
+        );
         let mut cx = hs::ServerContext::from(&mut self.connection);
 
         let ch = Self::client_hello_payload(&self.message);
-        let handled = state.with_certified_key(&self.sig_schemes, ch, &self.message, &mut cx);
+        let handled = state.with_certified_key(
+            ch.signature_schemes
+                .as_deref()
+                .expect("validated ClientHello"),
+            ch,
+            &self.message,
+            &mut cx,
+        );
         let new = match handled {
-            Err(hs::FlightUnpaid) => return Err(IntoConnectionError::Unpaid(Box::new(self))),
+            Err(hs::FlightUnpaid) => return Err(IntoConnectionError::Unpaid),
             Ok(handled) => handled.and_then(|new| {
                 self.connection
                     .core
@@ -1216,27 +1331,8 @@ impl Accepted {
                     .map(|()| new)
             }),
         };
-        // The hello is done with, and the room for what parsing it took
-        // goes back with it.
-        let Self {
-            message,
-            sig_schemes,
-            mut connection,
-        } = self;
-        drop((message, sig_schemes));
-        connection.core.common_state.release_step();
-        let new = match new {
-            Ok(new) => new,
-            Err(err) => {
-                return Err(IntoConnectionError::Failed(
-                    err,
-                    AcceptedAlert::from(connection),
-                ))
-            }
-        };
-
-        connection.replace_state(new);
-        Ok(connection)
+        new.map(|new| new.into_owned())
+            .map_err(IntoConnectionError::Failed)
     }
 
     fn client_hello_payload<'a>(message: &'a Message<'_>) -> &'a ClientHelloPayload {
@@ -1261,12 +1357,14 @@ impl Debug for Accepted {
 #[derive(Debug)]
 pub enum IntoConnectionError {
     /// Configuration-dependent validation of the `ClientHello` failed, or the
-    /// handshake did. Send the alert, if any, with [`AcceptedAlert::write`].
-    Failed(Error, AcceptedAlert),
+    /// handshake did. This is terminal. Obtain the queued output with
+    /// [`Accepted::take_alert`] and drop the accepted hello.
+    Failed(Error),
     /// The connection's [`BufferBudget`](crate::budget::BufferBudget) had no room for the
-    /// server's handshake flight. Nothing was sent or changed: convert the `Accepted` again
-    /// once the budget has room. Boxed, as it holds the whole connection.
-    Unpaid(Box<Accepted>),
+    /// state or handshake flight. The hello and protocol state are preserved,
+    /// along with any admitted state reservation. Convert the `Accepted`
+    /// again once the budget has room. Refusal allocates nothing.
+    Unpaid,
 }
 
 #[cfg(feature = "std")]
@@ -1274,19 +1372,12 @@ struct Accepting;
 
 #[cfg(feature = "std")]
 impl State<ServerConnectionData> for Accepting {
-    fn handle<'m>(
+    fn handle(
         self: Box<Self>,
         _cx: &mut hs::ServerContext<'_>,
-        _m: Message<'m>,
-    ) -> Result<Box<dyn State<ServerConnectionData> + 'm>, Error>
-    where
-        Self: 'm,
-    {
+        _m: Message<'_>,
+    ) -> Result<Box<dyn State<ServerConnectionData>>, Error> {
         Err(Error::General("unreachable state".into()))
-    }
-
-    fn into_owned(self: Box<Self>) -> hs::NextState<'static> {
-        self
     }
 }
 
@@ -1395,14 +1486,24 @@ impl ConnectionCore<ServerConnectionData> {
     pub(crate) fn for_server(
         config: Arc<ServerConfig>,
         extra_exts: ServerExtensionsInput<'static>,
+        account: Account,
     ) -> Result<Self, Error> {
+        let paid = StateBox::<ServerConnectionData>::reserve::<hs::NextState<'static>>(&account)?;
         let mut common = CommonState::new(Side::Server);
+        common.pay_from(account);
         common.set_max_fragment_size(config.max_fragment_size)?;
         common.enable_secret_extraction = config.enable_secret_extraction;
         common.fips = config.fips();
         common.bound_handshake(config.handshake_room());
         Ok(Self::new(
-            Box::new(hs::ExpectClientHello::new(config, extra_exts)),
+            StateBox::new(
+                hs::NextState::from(hs::ExpectClientHello::new(
+                    config,
+                    extra_exts,
+                    &common.account,
+                )),
+                paid,
+            ),
             ServerConnectionData::default(),
             common,
         ))
@@ -1423,19 +1524,47 @@ impl ConnectionCore<ServerConnectionData> {
     }
 }
 
+/// A validated DNS name retained without a second heap allocation.
+#[derive(Debug)]
+pub(super) struct NormalizedServerName {
+    bytes: [u8; 253],
+    len: u8,
+}
+
+impl NormalizedServerName {
+    pub(super) fn new(name: &DnsName<'_>) -> Self {
+        let name: &str = name.as_ref();
+        let mut bytes = [0; 253];
+        bytes[..name.len()].copy_from_slice(name.as_bytes());
+        bytes[..name.len()].make_ascii_lowercase();
+        Self {
+            bytes,
+            len: name.len() as u8,
+        }
+    }
+
+    fn as_str(&self) -> &str {
+        core::str::from_utf8(&self.bytes[..usize::from(self.len)])
+            .expect("a validated DNS name is ASCII")
+    }
+
+    pub(super) fn as_dns_name(&self) -> DnsName<'_> {
+        DnsName::try_from(self.as_str()).expect("the retained DNS name is valid")
+    }
+}
+
 /// State associated with a server connection.
 #[derive(Default, Debug)]
 pub struct ServerConnectionData {
-    pub(super) sni: Option<DnsName<'static>>,
+    pub(super) sni: Option<NormalizedServerName>,
     pub(super) received_resumption_data: Option<Vec<u8>>,
     pub(super) resumption_data: Vec<u8>,
     pub(super) early_data: EarlyDataState,
 }
 
 impl ServerConnectionData {
-    #[cfg(feature = "std")]
     pub(super) fn get_sni_str(&self) -> Option<&str> {
-        self.sni.as_ref().map(AsRef::as_ref)
+        self.sni.as_ref().map(NormalizedServerName::as_str)
     }
 }
 
@@ -1470,3 +1599,265 @@ mod tests {
         );
     }
 }
+
+#[cfg(all(test, feature = "std", feature = "ring"))]
+mod retention_costs {
+    use super::*;
+    use crate::budget::costs::{
+        alloc,
+        cost::{Charged, Costs, Linear},
+    };
+    use crate::budget::{BudgetHandle, BufferBudget};
+    use crate::common_state::Context;
+    use crate::common_state::SelectedProtocol;
+    use crate::msgs::handshake::{
+        ClientHelloPayload, HandshakeMessagePayload, HandshakePayload, ServerExtensions,
+        ServerExtensionsInput,
+    };
+    use crate::msgs::message::{InboundPlainMessage, MessagePayload};
+    use ::alloc::borrow::ToOwned;
+    use ::alloc::vec;
+    use core::sync::atomic::{AtomicIsize, AtomicUsize, Ordering};
+
+    const NO_REQUESTS: Linear = Linear {
+        num: 0,
+        den: 1,
+        fixed: 0,
+    };
+
+    struct RefundBudget {
+        used: AtomicUsize,
+        previous: AtomicIsize,
+        limit: usize,
+    }
+
+    impl BufferBudget for RefundBudget {
+        fn take(&self, bytes: usize) -> bool {
+            let used = self.used.load(Ordering::Relaxed);
+            if bytes > self.limit - used {
+                return false;
+            }
+            self.used.store(used + bytes, Ordering::Relaxed);
+            true
+        }
+        fn give_back(&self, bytes: usize) {
+            let after = self.used.fetch_sub(bytes, Ordering::Relaxed) - bytes;
+            let live = self.previous.load(Ordering::Relaxed) as i128 + alloc::live_now();
+            assert!(
+                live <= after as i128,
+                "hello storage refunded before it was freed"
+            );
+        }
+    }
+
+    fn name_bytes() -> [u8; 253] {
+        let mut bytes = [b'A'; 253];
+        for dot in [63, 127, 191] {
+            bytes[dot] = b'.';
+        }
+        bytes
+    }
+
+    #[test]
+    fn maximum_names_and_selected_protocols_stay_inline() {
+        let bytes = name_bytes();
+        let dns = DnsName::try_from(core::str::from_utf8(&bytes).unwrap()).unwrap();
+        let mut costs = Costs::new("maximum inline SNI and ALPN");
+        costs.step(253 + 255, 0, NO_REQUESTS, || {
+            let name = NormalizedServerName::new(&dns);
+            assert_eq!(name.as_str().len(), 253);
+            assert!(name
+                .as_str()
+                .bytes()
+                .all(|byte| byte == b'a' || byte == b'.'));
+            assert!(name.as_str().eq_ignore_ascii_case(dns.as_ref()));
+            assert_eq!(name.as_dns_name().as_ref(), name.as_str());
+            for len in [1, 255] {
+                let bytes = [19; 255];
+                let protocol = SelectedProtocol::new(&bytes[..len]).unwrap();
+                assert_eq!(protocol.as_ref(), &bytes[..len]);
+            }
+            assert!(matches!(
+                SelectedProtocol::new(&[19; 256]),
+                Err(Error::InvalidMessage(
+                    crate::InvalidMessage::MessageTooLarge
+                ))
+            ));
+            assert!(matches!(
+                SelectedProtocol::new(&[]),
+                Err(Error::InvalidMessage(
+                    crate::InvalidMessage::InvalidEmptyPayload
+                ))
+            ));
+            Charged::new((), 0)
+        });
+        costs.print();
+    }
+
+    fn hello_wire(name: &str) -> Vec<u8> {
+        let mut config = crate::ClientConfig::builder_with_provider(Arc::new(
+            crate::crypto::ring::default_provider(),
+        ))
+        .with_protocol_versions(&[&crate::version::TLS13])
+        .unwrap()
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(crate::budget::tests::TrustAnything::default()))
+        .with_no_client_auth();
+        config.alpn_protocols = vec![vec![19; 255]];
+        let mut client = crate::ClientConnection::new(
+            Arc::new(config),
+            pki_types::ServerName::try_from(name.to_owned()).unwrap(),
+        )
+        .unwrap();
+        let wire = crate::budget::tests::from_client(&mut client);
+        assert_eq!(
+            wire.len(),
+            5 + usize::from(u16::from_be_bytes([wire[3], wire[4]]))
+        );
+        wire
+    }
+
+    #[test]
+    fn completed_acceptor_errors_and_clones_do_not_allocate() {
+        let wire = hello_wire("testserver.com");
+        let mut input = &wire[..];
+        let mut acceptor = Acceptor::default();
+        while !input.is_empty() {
+            assert!(acceptor.read_tls(&mut input).unwrap() > 0);
+        }
+        drop(acceptor.accept().unwrap().unwrap());
+        let mut costs = Costs::new("completed acceptor errors");
+        costs.step(0, 0, NO_REQUESTS, || {
+            let Err(error @ Error::General(_)) = acceptor.accept() else {
+                panic!("completed acceptor accepted more input");
+            };
+            let copy = error.clone();
+            assert!(acceptor.read_tls(&mut &wire[..]).is_err());
+            drop((error, copy));
+            Charged::new((), 0)
+        });
+        costs.print();
+    }
+
+    fn message(wire: &[u8]) -> Message<'_> {
+        Message::try_from(InboundPlainMessage {
+            typ: crate::ContentType::Handshake,
+            version: ProtocolVersion::TLSv1_2,
+            payload: &wire[5..],
+        })
+        .unwrap()
+    }
+
+    fn hello<'a>(message: &'a Message<'_>) -> &'a ClientHelloPayload {
+        match &message.payload {
+            MessagePayload::Handshake {
+                parsed: HandshakeMessagePayload(HandshakePayload::ClientHello(hello)),
+                ..
+            } => hello,
+            _ => panic!("client did not send a hello"),
+        }
+    }
+
+    #[test]
+    fn maximum_selected_protocol_and_extension_box_are_paid() {
+        let wire = hello_wire("testserver.com");
+        let message = message(&wire);
+        let hello = hello(&message);
+        let mut config = crate::budget::tests::server_config();
+        Arc::make_mut(&mut config).alpn_protocols = vec![vec![19; 255], vec![19; 256]];
+        let layout = size_of::<ServerExtensions<'static>>();
+        for capacity in [layout - 1, layout + 254, layout + 255] {
+            let budget = Arc::new(RefundBudget {
+                used: AtomicUsize::new(0),
+                previous: AtomicIsize::new(0),
+                limit: capacity,
+            });
+            let mut common = CommonState::new(Side::Server);
+            common.crypto_room = crate::budget::crypto::CryptoRoom::new(Some(
+                BudgetHandle::from_shared(budget.clone()),
+            ));
+            let mut data = ServerConnectionData::default();
+            let mut costs = Costs::new("server ALPN and extension ownership");
+            let extension = costs.step(255, 0, NO_REQUESTS, || {
+                assert!(common.crypto_room.reserve(capacity));
+                let extension = hs::ExtensionProcessing::new(
+                    ServerExtensionsInput::default(),
+                    &mut common.crypto_room,
+                );
+                if capacity < layout {
+                    assert!(matches!(extension, Err(Error::InvalidCryptoBudget)));
+                    common.crypto_room.release();
+                    return Charged::new(None, capacity);
+                }
+                let mut extension = extension.unwrap();
+                let mut context = Context {
+                    common: &mut common,
+                    data: &mut data,
+                    sendable_plaintext: None,
+                };
+                let result =
+                    extension.process_common(&config, &mut context, &mut None, hello, None);
+                if capacity < layout + 255 {
+                    assert!(matches!(result, Err(Error::InvalidCryptoBudget)));
+                    drop(extension);
+                    common.crypto_room.release();
+                    Charged::new(None, capacity)
+                } else {
+                    result.unwrap();
+                    assert_eq!(common.get_alpn_protocol(), Some(&[19; 255][..]));
+                    assert_eq!(budget.used.load(Ordering::Relaxed), layout + 255);
+                    Charged::new(Some(extension), capacity)
+                }
+            });
+            budget
+                .previous
+                .store(costs.live() as isize, Ordering::Relaxed);
+            costs.step(0, budget.used.load(Ordering::Relaxed), NO_REQUESTS, || {
+                drop(extension);
+                common.crypto_room.release();
+                assert_eq!(budget.used.load(Ordering::Relaxed), 0);
+                Charged::new((), 0)
+            });
+            assert_eq!(costs.live(), 0);
+            costs.print();
+        }
+    }
+
+    #[test]
+    fn retry_preserves_the_normalized_maximum_server_name() {
+        let name = name_bytes();
+        let wire = hello_wire(core::str::from_utf8(&name).unwrap());
+        let first = message(&wire);
+        let lower = name.map(|byte| byte.to_ascii_lowercase());
+        let wire = hello_wire(core::str::from_utf8(&lower).unwrap());
+        let retry = message(&wire);
+        let mut other = name;
+        other[252] = b'B';
+        let wire = hello_wire(core::str::from_utf8(&other).unwrap());
+        let changed = message(&wire);
+        let mut common = CommonState::new(Side::Server);
+        common.aligned_handshake = true;
+        let mut data = ServerConnectionData::default();
+        let mut context = Context {
+            common: &mut common,
+            data: &mut data,
+            sendable_plaintext: None,
+        };
+        hs::process_client_hello(&first, false, &mut context).unwrap();
+        hs::process_client_hello(&retry, true, &mut context).unwrap();
+        assert_eq!(
+            context.data.get_sni_str(),
+            Some(core::str::from_utf8(&lower).unwrap())
+        );
+        assert!(matches!(
+            hs::process_client_hello(&changed, true, &mut context),
+            Err(Error::PeerMisbehaved(
+                PeerMisbehaved::ServerNameDifferedOnRetry
+            ))
+        ));
+    }
+}
+
+#[cfg(kani)]
+#[path = "../../../verification/tls/kani/hello.rs"]
+mod retention_proofs;

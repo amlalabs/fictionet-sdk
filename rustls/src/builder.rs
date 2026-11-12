@@ -242,7 +242,7 @@ impl<S: ConfigSide> ConfigBuilder<S, WantsVersions> {
             return Err(Error::General(alloc::format!(
                 "Ciphersuite {suite_name:?} requires {cs_kx:?} key exchange, but no {cs_kx:?}-compatible \
                 key exchange groups were present in `CryptoProvider`'s `kx_groups` field",
-            )));
+            ).into()));
         }
 
         Ok(ConfigBuilder {

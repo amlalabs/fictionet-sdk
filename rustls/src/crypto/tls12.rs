@@ -1,6 +1,4 @@
-use alloc::boxed::Box;
-
-use super::{hmac, ActiveKeyExchange};
+use super::{hmac, ActiveExchange};
 use crate::error::Error;
 use crate::version::TLS12;
 
@@ -11,27 +9,18 @@ impl Prf for PrfUsingHmac<'_> {
     fn for_key_exchange(
         &self,
         output: &mut [u8; 48],
-        kx: Box<dyn ActiveKeyExchange>,
+        kx: ActiveExchange,
         peer_pub_key: &[u8],
         label: &[u8],
         seed: &[u8],
     ) -> Result<(), Error> {
-        prf(
-            output,
-            self.0
-                .with_key(
-                    kx.complete_for_tls_version(peer_pub_key, &TLS12)?
-                        .secret_bytes(),
-                )
-                .as_ref(),
-            label,
-            seed,
-        );
+        let secret = kx.complete_for_tls_version(peer_pub_key, &TLS12)?;
+        prf(output, self.0, secret.secret_bytes(), &[label, seed]);
         Ok(())
     }
 
-    fn for_secret(&self, output: &mut [u8], secret: &[u8], label: &[u8], seed: &[u8]) {
-        prf(output, self.0.with_key(secret).as_ref(), label, seed);
+    fn for_secret(&self, output: &mut [u8], secret: &[u8], label_seed: &[&[u8]]) {
+        prf(output, self.0, secret, label_seed);
     }
 }
 
@@ -41,6 +30,9 @@ impl Prf for PrfUsingHmac<'_> {
 ///
 /// See [`PrfUsingHmac`] as a route to implementing this trait with just
 /// an implementation of [`hmac::Hmac`].
+/// Implementations use borrowed inputs and caller-provided output storage;
+/// they must not allocate. Key exchange failures must not retain unpaid error
+/// storage.
 pub trait Prf: Send + Sync {
     /// Computes `PRF(secret, label, seed)` using the secret from a completed key exchange.
     ///
@@ -49,11 +41,11 @@ pub trait Prf: Send + Sync {
     ///
     /// The caller guarantees that `label`, `seed` are non-empty. The caller makes no
     /// guarantees about the contents of `peer_pub_key`. It must be validated by
-    /// [`ActiveKeyExchange::complete`].
+    /// [`ActiveExchange::complete`].
     fn for_key_exchange(
         &self,
         output: &mut [u8; 48],
-        kx: Box<dyn ActiveKeyExchange>,
+        kx: ActiveExchange,
         peer_pub_key: &[u8],
         label: &[u8],
         seed: &[u8],
@@ -61,8 +53,8 @@ pub trait Prf: Send + Sync {
 
     /// Computes `PRF(secret, label, seed)`, writing the result into `output`.
     ///
-    /// The caller guarantees that `secret`, `label`, and `seed` are non-empty.
-    fn for_secret(&self, output: &mut [u8], secret: &[u8], label: &[u8], seed: &[u8]);
+    /// `label_seed` concatenates the label and seed without joining their storage.
+    fn for_secret(&self, output: &mut [u8], secret: &[u8], label_seed: &[&[u8]]);
 
     /// Return `true` if this is backed by a FIPS-approved implementation.
     fn fips(&self) -> bool {
@@ -70,24 +62,23 @@ pub trait Prf: Send + Sync {
     }
 }
 
-pub(crate) fn prf(out: &mut [u8], hmac_key: &dyn hmac::Key, label: &[u8], seed: &[u8]) {
+pub(crate) fn prf(out: &mut [u8], hmac: &dyn hmac::Hmac, key: &[u8], label_seed: &[&[u8]]) {
     // A(1)
-    let mut current_a = hmac_key.sign(&[label, seed]);
+    let mut current_a = hmac.sign(key, label_seed);
 
-    let chunk_size = hmac_key.tag_len();
+    let chunk_size = hmac.hash_output_len();
     for chunk in out.chunks_mut(chunk_size) {
         // P_hash[i] = HMAC_hash(secret, A(i) + seed)
-        let p_term = hmac_key.sign(&[current_a.as_ref(), label, seed]);
+        let p_term = hmac.sign_concat(key, current_a.as_ref(), label_seed, &[]);
         chunk.copy_from_slice(&p_term.as_ref()[..chunk.len()]);
 
         // A(i+1) = HMAC_hash(secret, A(i))
-        current_a = hmac_key.sign(&[current_a.as_ref()]);
+        current_a = hmac.sign(key, &[current_a.as_ref()]);
     }
 }
 
 #[cfg(all(test, feature = "ring"))]
 mod tests {
-    use crate::crypto::hmac::Hmac;
     use crate::crypto::ring::hmac;
 
     // Below known answer tests come from https://mailarchive.ietf.org/arch/msg/tls/fzVCzk-z3FShgGJ6DOXqM1ydxms/
@@ -100,12 +91,7 @@ mod tests {
         let expect = include_bytes!("../testdata/prf-result.1.bin");
         let mut output = [0u8; 100];
 
-        super::prf(
-            &mut output,
-            &*hmac::HMAC_SHA256.with_key(secret),
-            label,
-            seed,
-        );
+        super::prf(&mut output, &hmac::HMAC_SHA256, secret, &[label, seed]);
         assert_eq!(expect.len(), output.len());
         assert_eq!(expect.to_vec(), output.to_vec());
     }
@@ -118,12 +104,7 @@ mod tests {
         let expect = include_bytes!("../testdata/prf-result.2.bin");
         let mut output = [0u8; 196];
 
-        super::prf(
-            &mut output,
-            &*hmac::HMAC_SHA512.with_key(secret),
-            label,
-            seed,
-        );
+        super::prf(&mut output, &hmac::HMAC_SHA512, secret, &[label, seed]);
         assert_eq!(expect.len(), output.len());
         assert_eq!(expect.to_vec(), output.to_vec());
     }
@@ -136,12 +117,7 @@ mod tests {
         let expect = include_bytes!("../testdata/prf-result.3.bin");
         let mut output = [0u8; 148];
 
-        super::prf(
-            &mut output,
-            &*hmac::HMAC_SHA384.with_key(secret),
-            label,
-            seed,
-        );
+        super::prf(&mut output, &hmac::HMAC_SHA384, secret, &[label, seed]);
         assert_eq!(expect.len(), output.len());
         assert_eq!(expect.to_vec(), output.to_vec());
     }
@@ -151,7 +127,6 @@ mod tests {
 mod benchmarks {
     #[bench]
     fn bench_sha256(b: &mut test::Bencher) {
-        use crate::crypto::hmac::Hmac;
         use crate::crypto::ring::hmac;
 
         let label = &b"extended master secret"[..];
@@ -160,8 +135,12 @@ mod benchmarks {
 
         b.iter(|| {
             let mut out = [0u8; 48];
-            super::prf(&mut out, &*hmac::HMAC_SHA256.with_key(key), &label, &seed);
+            super::prf(&mut out, &hmac::HMAC_SHA256, key, &[label, &seed]);
             test::black_box(out);
         });
     }
 }
+
+#[cfg(kani)]
+#[path = "../../../verification/tls/kani/prf.rs"]
+mod proofs;

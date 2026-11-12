@@ -92,7 +92,7 @@ fn joins<const N: usize>() {
         most: AtomicUsize::new(0),
         limit,
     });
-    let budget: Arc<dyn BufferBudget> = room.clone();
+    let budget = crate::budget::BudgetHandle::from_shared(room.clone());
     let (sized, cost) = measure(|| {
         let mut buffer = DeframerVecBuffer::paid_with(Paid::open(&Some(budget)));
         let mut sized = 0;

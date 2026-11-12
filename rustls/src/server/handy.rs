@@ -147,10 +147,7 @@ mod cache {
         /// and what each holds. `None`, making nothing, if the budget has
         /// no room.
         #[cfg(feature = "std")]
-        pub fn with_budget(
-            size: usize,
-            budget: Arc<dyn crate::budget::BufferBudget>,
-        ) -> Option<Arc<Self>> {
+        pub fn with_budget(size: usize, budget: crate::budget::BudgetHandle) -> Option<Arc<Self>> {
             let slot = SLOT_KEY + SLOT_VALUE + size_of::<Held>();
             let mut paid = crate::budget::Paid::open(&Some(budget));
             if !paid.grow_by(size.checked_mul(slot)?) {
@@ -238,11 +235,19 @@ mod cache {
         fn slots_are_paid_once_and_keep_the_latest_sessions() {
             let size = 4;
             let limit = Limit::new(1 << 10);
-            assert!(ServerSessionSlots::with_budget(size, limit.clone()).is_none());
+            assert!(ServerSessionSlots::with_budget(
+                size,
+                crate::budget::BudgetHandle::from_shared(limit.clone())
+            )
+            .is_none());
             assert_eq!(limit.used(), 0);
 
             let limit = Limit::new(1 << 20);
-            let store = ServerSessionSlots::with_budget(size, limit.clone()).unwrap();
+            let store = ServerSessionSlots::with_budget(
+                size,
+                crate::budget::BudgetHandle::from_shared(limit.clone()),
+            )
+            .unwrap();
             let paid = limit.used();
             assert!(paid >= size * (SLOT_KEY + SLOT_VALUE));
 
@@ -388,6 +393,10 @@ impl AlwaysResolvesServerRawPublicKeys {
 }
 
 impl server::ResolvesServerCert for AlwaysResolvesServerRawPublicKeys {
+    fn signing_size(&self) -> Result<usize, crate::Error> {
+        self.0.key.signing_size()
+    }
+
     fn resolve(&self, _client_hello: ClientHello<'_>) -> Option<Arc<sign::CertifiedKey>> {
         Some(self.0.clone())
     }
@@ -468,6 +477,12 @@ mod sni_resolver {
     }
 
     impl server::ResolvesServerCert for ResolvesServerCertUsingSni {
+        fn signing_size(&self) -> Result<usize, Error> {
+            self.by_name
+                .values()
+                .try_fold(0, |largest, key| Ok(largest.max(key.key.signing_size()?)))
+        }
+
         fn resolve(&self, client_hello: ClientHello<'_>) -> Option<Arc<sign::CertifiedKey>> {
             if let Some(name) = client_hello.server_name() {
                 self.by_name.get(name).cloned()
@@ -492,7 +507,7 @@ mod sni_resolver {
             let rscsni = ResolvesServerCertUsingSni::new();
             assert!(rscsni
                 .resolve(ClientHello {
-                    server_name: &None,
+                    server_name: None,
                     signature_schemes: &[],
                     alpn: None,
                     server_cert_types: None,
@@ -510,7 +525,7 @@ mod sni_resolver {
             let name = DnsName::try_from("hello.com").unwrap().to_owned();
             assert!(rscsni
                 .resolve(ClientHello {
-                    server_name: &Some(name),
+                    server_name: Some(name.as_ref()),
                     signature_schemes: &[],
                     alpn: None,
                     server_cert_types: None,

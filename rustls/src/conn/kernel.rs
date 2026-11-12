@@ -53,13 +53,12 @@
 //! [`CipherSuiteCommon::confidentiality_limit`]: crate::CipherSuiteCommon::confidentiality_limit
 //! [`KernelConnection`]: crate::kernel::KernelConnection
 
-use alloc::boxed::Box;
 use core::marker::PhantomData;
 
 use crate::client::ClientConnectionData;
 use crate::common_state::Protocol;
 use crate::msgs::codec::Codec;
-use crate::msgs::handshake::{CertificateChain, NewSessionTicketPayloadTls13};
+use crate::msgs::handshake::NewSessionTicketPayloadTls13;
 use crate::quic::Quic;
 use crate::{CommonState, ConnectionTrafficSecrets, Error, ProtocolVersion, SupportedCipherSuite};
 
@@ -71,9 +70,9 @@ use crate::{CommonState, ConnectionTrafficSecrets, Error, ProtocolVersion, Suppo
 ///
 /// See the [`crate::kernel`] module docs for more details.
 pub struct KernelConnection<Data> {
-    state: Box<dyn KernelState>,
+    state: super::state::KernelBox,
 
-    peer_certificates: Option<CertificateChain<'static>>,
+    peer_certificates: Option<crate::budget::keep::PeerChain>,
     quic: Quic,
 
     negotiated_version: ProtocolVersion,
@@ -84,7 +83,7 @@ pub struct KernelConnection<Data> {
 }
 
 impl<Data> KernelConnection<Data> {
-    pub(crate) fn new(state: Box<dyn KernelState>, common: CommonState) -> Result<Self, Error> {
+    pub(crate) fn new(state: super::state::KernelBox, common: CommonState) -> Result<Self, Error> {
         Ok(Self {
             state,
 
@@ -247,7 +246,7 @@ pub(crate) trait KernelState: Send + Sync {
 }
 
 pub(crate) struct KernelContext<'a> {
-    pub(crate) peer_certificates: Option<&'a CertificateChain<'static>>,
+    pub(crate) peer_certificates: Option<&'a crate::budget::keep::PeerChain>,
     pub(crate) protocol: Protocol,
     pub(crate) quic: &'a Quic,
 }

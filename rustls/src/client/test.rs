@@ -45,6 +45,63 @@ mod tests {
     use crate::verify::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
     use crate::{version, DigitallySignedStruct, DistinguishedName, KeyLog};
 
+    #[test]
+    fn client_rejects_disabled_suite_and_renegotiation_sentinel() {
+        for selected in [
+            CipherSuite::TLS13_AES_256_GCM_SHA384,
+            CipherSuite::TLS_EMPTY_RENEGOTIATION_INFO_SCSV,
+        ] {
+            let mut provider = super::provider::default_provider();
+            provider
+                .cipher_suites
+                .retain(|suite| suite.suite() == CipherSuite::TLS13_AES_128_GCM_SHA256);
+            let config = ClientConfig::builder_with_provider(provider.into())
+                .with_protocol_versions(&[&version::TLS13])
+                .unwrap()
+                .with_root_certificates(roots())
+                .with_no_client_auth();
+            let mut connection =
+                ClientConnection::new(config.into(), ServerName::try_from("localhost").unwrap())
+                    .unwrap();
+            let mut sent = Vec::new();
+            connection.write_tls(&mut sent).unwrap();
+            let message = OutboundOpaqueMessage::read(&mut Reader::init(&sent))
+                .unwrap()
+                .into_plain_message();
+            let MessagePayload::Handshake {
+                parsed: HandshakeMessagePayload(HandshakePayload::ClientHello(hello)),
+                ..
+            } = Message::try_from(message).unwrap().payload
+            else {
+                panic!("expected client hello")
+            };
+            assert!(!hello.cipher_suites.contains(&selected));
+            let reply = Message {
+                version: ProtocolVersion::TLSv1_2,
+                payload: MessagePayload::handshake(HandshakeMessagePayload(
+                    HandshakePayload::ServerHello(ServerHelloPayload {
+                        legacy_version: ProtocolVersion::TLSv1_2,
+                        random: Random([1; 32]),
+                        session_id: hello.session_id,
+                        cipher_suite: selected,
+                        compression_method: Compression::Null,
+                        extensions: Box::new(ServerExtensions {
+                            selected_version: Some(ProtocolVersion::TLSv1_3),
+                            ..Default::default()
+                        }),
+                    }),
+                )),
+            };
+            connection
+                .read_tls(&mut reply.into_wire_bytes().as_slice())
+                .unwrap();
+            assert_eq!(
+                connection.process_new_packets().unwrap_err(),
+                Error::PeerMisbehaved(PeerMisbehaved::SelectedUnofferedCipherSuite)
+            );
+        }
+    }
+
     /// Tests that session_ticket(35) extension
     /// is not sent if the client does not support TLS 1.2.
     #[test]
@@ -329,8 +386,8 @@ mod tests {
             todo!()
         }
 
-        fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-            vec![SignatureScheme::ECDSA_SHA1_Legacy]
+        fn supported_verify_schemes(&self) -> &[SignatureScheme] {
+            &[SignatureScheme::ECDSA_SHA1_Legacy]
         }
     }
 
@@ -572,8 +629,8 @@ mod tests {
             unreachable!()
         }
 
-        fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-            vec![SignatureScheme::RSA_PKCS1_SHA1]
+        fn supported_verify_schemes(&self) -> &[SignatureScheme] {
+            &[SignatureScheme::RSA_PKCS1_SHA1]
         }
     }
 
@@ -613,8 +670,8 @@ mod tests {
             todo!()
         }
 
-        fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-            vec![SignatureScheme::RSA_PKCS1_SHA1]
+        fn supported_verify_schemes(&self) -> &[SignatureScheme] {
+            &[SignatureScheme::RSA_PKCS1_SHA1]
         }
 
         fn requires_raw_public_keys(&self) -> bool {
@@ -634,7 +691,9 @@ mod tests {
             }
         }
 
-        fn server_handshake_encrypter(&self) -> Box<dyn MessageEncrypter> {
+        fn server_handshake_encrypter(
+            &self,
+        ) -> crate::budget::crypto::CryptoBox<dyn MessageEncrypter> {
             let cipher_suite = super::provider::cipher_suite::TLS13_AES_128_GCM_SHA256
                 .tls13()
                 .unwrap();
@@ -646,9 +705,11 @@ mod tests {
                 .expander_for_okm(&OkmBlock::new(secret));
 
             // Derive Encrypter
-            let key = derive_traffic_key(expander.as_ref(), cipher_suite.aead_alg);
-            let iv = derive_traffic_iv(expander.as_ref());
-            cipher_suite.aead_alg.encrypter(key, iv)
+            let key = derive_traffic_key(&expander, cipher_suite.aead_alg);
+            let iv = derive_traffic_iv(&expander);
+            let mut room = crate::budget::crypto::CryptoRoom::new(None);
+            assert!(room.reserve(cipher_suite.aead_alg.encrypter_size()));
+            cipher_suite.aead_alg.encrypter(key, iv, &mut room).unwrap()
         }
     }
 

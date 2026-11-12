@@ -264,7 +264,29 @@ pub struct Observation {
     pub sent: u64,
     /// The response stream ended normally and all emitted framing was written.
     pub complete: bool,
-    charge: Charge,
+    _charge: Charge,
+}
+
+/// Which part of a delivery record exceeded the observer's budget.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ObservationLoss {
+    /// The request head and delivery record could not be retained.
+    Request,
+    /// The response head could not be retained.
+    Response,
+}
+
+/// A served request whose delivery could not be observed. This borrowed
+/// record needs no reservation in the full observer budget.
+pub struct NotObserved<'a> {
+    /// When the request was dispatched.
+    pub at: fictionet::time::Instant,
+    /// The connection carrying the request.
+    pub conn: &'a ConnInfo,
+    /// The request whose observation was lost.
+    pub request: &'a super::Head,
+    /// The reservation that failed.
+    pub cause: ObservationLoss,
 }
 
 /// Receives one observation when a dispatched response finishes or is cancelled.
@@ -273,6 +295,7 @@ pub struct Observation {
 #[derive(Clone)]
 pub struct Observe {
     callback: Arc<dyn Fn(Observation) + Send + Sync>,
+    lost: Arc<dyn Fn(NotObserved<'_>) + Send + Sync>,
     budget: Budget,
     dropped: Arc<AtomicU64>,
 }
@@ -280,12 +303,30 @@ pub struct Observe {
 impl Observe {
     /// Reserves at most `bytes` for delivery records and retained head blocks,
     /// independently of connection budgets. Reservations follow observations
-    /// retained by the callback. A refusal drops the observation, not the request.
-    /// Request head storage moves to this budget before it is shared.
-    pub fn new(bytes: usize, callback: impl Fn(Observation) + Send + Sync + 'static) -> Self {
+    /// retained by the callback. Heads are copied into this budget without
+    /// changing the service's storage. A full observer serves the request
+    /// and synchronously calls `lost` with a borrowed [`NotObserved`] record.
+    /// The required loss callback must record that loss in the application's log.
+    pub fn new(
+        bytes: usize,
+        callback: impl Fn(Observation) + Send + Sync + 'static,
+        lost: impl Fn(NotObserved<'_>) + Send + Sync + 'static,
+    ) -> Self {
+        Self::with_budget(Budget::new(bytes), callback, lost)
+    }
+
+    /// Uses an existing observation budget. Distinct callbacks can share
+    /// one storage bound, for example across a server's connections.
+    /// Exhaustion has the same synchronous loss delivery as [`Self::new`].
+    pub fn with_budget(
+        budget: Budget,
+        callback: impl Fn(Observation) + Send + Sync + 'static,
+        lost: impl Fn(NotObserved<'_>) + Send + Sync + 'static,
+    ) -> Self {
         Self {
             callback: Arc::new(callback),
-            budget: Budget::new(bytes),
+            lost: Arc::new(lost),
+            budget,
             dropped: Arc::new(AtomicU64::new(0)),
         }
     }
@@ -295,7 +336,7 @@ impl Observe {
         self.dropped.load(Ordering::Relaxed)
     }
 
-    /// Bytes reserved for observation records and their shared head storage.
+    /// Bytes reserved for observation records and their copied head storage.
     pub fn used(&self) -> usize {
         self.budget.used()
     }
@@ -309,19 +350,28 @@ struct Delivery {
 }
 
 impl Delivery {
-    /// Admits the observation before sharing the head. The request comes back
-    /// either way; a refused observation cannot prevent dispatch.
+    /// Admits the observation and its independent head copy before dispatch.
+    /// A refusal is reported synchronously without spending service memory.
     fn new(
         observe: &Option<Observe>,
-        mut request: super::Request,
+        request: super::Request,
         conn: &ConnInfo,
         at: fictionet::time::Instant,
         received: Received,
     ) -> (super::Request, Option<Self>) {
         let delivery = observe.as_ref().and_then(|observe| {
-            let charge = observe.budget.charge(std::mem::size_of::<Self>());
-            let Some(charge) = charge.filter(|_| request.head.repay(&observe.budget)) else {
+            let reserve = || {
+                let charge = observe.budget.charge(std::mem::size_of::<Self>())?;
+                Some((charge, request.head.copy_in(&observe.budget)?))
+            };
+            let Some((charge, head)) = reserve() else {
                 observe.dropped.fetch_add(1, Ordering::Relaxed);
+                (observe.lost)(NotObserved {
+                    at,
+                    conn,
+                    request: &request.head,
+                    cause: ObservationLoss::Request,
+                });
                 return None;
             };
             Some(Self {
@@ -329,12 +379,12 @@ impl Delivery {
                 observation: Some(Observation {
                     at,
                     conn: conn.clone(),
-                    request: request.head.clone(),
+                    request: head,
                     response: None,
                     received,
                     sent: 0,
                     complete: false,
-                    charge,
+                    _charge: charge,
                 }),
                 produced: 0,
                 pending: None,
@@ -344,17 +394,20 @@ impl Delivery {
     }
 
     fn response(&mut self, parts: &super::Response) {
-        if let Some(observation) = &mut self.observation {
-            let need = observation
-                .charge
-                .bytes()
-                .saturating_add(parts.fields.capacity());
-            if !observation.charge.grow_to(need) {
-                self.observation = None;
-                self.observe.dropped.fetch_add(1, Ordering::Relaxed);
-                return;
-            }
-            observation.response = Some(parts.observed());
+        let Some(observation) = &mut self.observation else {
+            return;
+        };
+        if let Some(response) = parts.observed(&self.observe.budget) {
+            observation.response = Some(response);
+        } else {
+            self.observe.dropped.fetch_add(1, Ordering::Relaxed);
+            (self.observe.lost)(NotObserved {
+                at: observation.at,
+                conn: &observation.conn,
+                request: &observation.request,
+                cause: ObservationLoss::Response,
+            });
+            self.observation = None;
         }
     }
 
@@ -618,12 +671,56 @@ mod tests {
     }
 
     #[test]
+    fn observation_refusals_notify_the_loss_callback() {
+        for cause in [ObservationLoss::Request, ObservationLoss::Response] {
+            let request = request();
+            let bytes = match cause {
+                ObservationLoss::Request => 0,
+                ObservationLoss::Response => std::mem::size_of::<Delivery>() + request.head.held(),
+            };
+            let losses = Arc::new(Mutex::new(Vec::new()));
+            let collect = losses.clone();
+            let observer = Observe::new(
+                bytes,
+                |_| panic!("observation cannot fit"),
+                move |loss| {
+                    assert!(!loss.request.path().is_empty());
+                    collect.lock().push(loss.cause);
+                },
+            );
+            let (_, delivery) = Delivery::new(
+                &Some(observer.clone()),
+                request,
+                &ConnInfo::default(),
+                Instant::ZERO,
+                Received::Complete,
+            );
+            if let Some(mut delivery) = delivery {
+                let mut response = Response::new(Body::empty());
+                assert!(
+                    response
+                        .fields
+                        .push(&Budget::unlimited(), b"x-field", b"value")
+                );
+                delivery.response(&response);
+                delivery.end(true);
+            }
+            assert!(matches!(losses.lock().as_slice(), [reported] if *reported == cause));
+            assert_eq!(observer.used(), 0);
+        }
+    }
+
+    #[test]
     fn retained_observations_keep_their_budget_until_released() {
         let request = request();
         let bytes = std::mem::size_of::<Delivery>() + request.head.held();
         let seen = Arc::new(Mutex::new(Vec::new()));
         let collect = seen.clone();
-        let observer = Observe::new(bytes, move |observation| collect.lock().push(observation));
+        let observer = Observe::new(
+            bytes,
+            move |observation| collect.lock().push(observation),
+            |_| {},
+        );
         let shared = Some(observer.clone());
         let conn = ConnInfo::default();
         let (request, delivery) =
@@ -637,7 +734,7 @@ mod tests {
             let observation = &seen[0];
             assert_eq!(observation.request.method(), "GET");
             assert_eq!(observation.request.path(), "/kept");
-            assert_eq!(
+            assert_ne!(
                 observation.request.field(b"host").unwrap().as_ptr(),
                 request.head.field(b"host").unwrap().as_ptr()
             );
@@ -678,7 +775,7 @@ mod tests {
     fn response_head_refusal_discards_only_the_observation() {
         let request = request();
         let bytes = std::mem::size_of::<Delivery>() + request.head.held();
-        let observer = Observe::new(bytes, |_| panic!("the response head cannot fit"));
+        let observer = Observe::new(bytes, |_| panic!("the response head cannot fit"), |_| {});
         let (request, delivery) = Delivery::new(
             &Some(observer.clone()),
             request,
