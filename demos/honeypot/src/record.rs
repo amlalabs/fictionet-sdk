@@ -5,7 +5,7 @@
 //! a JSON copy. The evidence writer writes it into the event log and passes
 //! the same value to its [`RecordConsumer`](crate::evidence::RecordConsumer)s. Every
 //! record serializes to one JSON object with an `event` field, and reads
-//! back from it, so a stored log replays as the same values.
+//! back from it, so a stored log reads back as the same values.
 //!
 //! Captured IP packets are not records. They go to the IP pcapng file as
 //! [`Packet`]s, and a record names one by its ordinal.

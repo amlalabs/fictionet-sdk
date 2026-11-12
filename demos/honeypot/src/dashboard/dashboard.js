@@ -264,9 +264,7 @@ function eventRow(event, { withSource = false, withRaw = false } = {}) {
     body.append(el('div', { class: 'quote' }, q.label ? el('span', { class: 'quote-label', text: q.label }) : null, String(q.body)));
   }
   if (withRaw) {
-    // A replay numbers the verdicts it rebuilds in a run of their own.
-    const label = event.run_id === 'replay' ? `rebuilt verdict ${event.sequence}` : `line ${event.sequence}`;
-    body.append(el('details', {}, el('summary', { text: label }), el('pre', { text: JSON.stringify(event.record, null, 2) })));
+    body.append(el('details', {}, el('summary', { text: `line ${event.sequence}` }), el('pre', { text: JSON.stringify(event.record, null, 2) })));
   }
   const cells = [el('span', { class: 'time', text: clock(event.recorded_at_us), title: date(event.recorded_at_us).toISOString() }), el('span', { class: 'family', text: FAMILIES[event.family] || event.family })];
   if (withSource) {

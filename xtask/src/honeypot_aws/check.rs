@@ -5,7 +5,6 @@ use evidence::Evidence;
 use fictionet_host::xdp::{OpenError, Refusal, Stage};
 use honeypot_probe::Report;
 use honeypot_world::{
-    attribution::{Standing, standings},
     dashboard::Sensor,
     record::{Lifecycle, Record},
 };
@@ -743,46 +742,6 @@ pub(super) fn run(files: &Files, directory: &Path) -> Result {
             )
         });
     }
-    run.result("live equals replay", |r| {
-        let evidence = evidence.as_ref().ok_or("evidence unavailable")?;
-        let bytes = r.command(
-            &ssh,
-            &["sudo", provision::BINARY, "replay", provision::STATE_DIR],
-        )?;
-        let replayed: Vec<Standing> = std::str::from_utf8(&bytes)?
-            .lines()
-            .map(serde_json::from_str)
-            .collect::<std::result::Result<_, _>>()?;
-        let live = standings(evidence.lines.iter().filter_map(|l| match &l.event.record {
-            Record::Attribution(a) => Some(a),
-            _ => None,
-        }));
-        if live != replayed {
-            return Err("live standings differ from replay".into());
-        }
-        let source = report
-            .as_ref()
-            .ok_or("client report unavailable")?
-            .mptcp
-            .value()?
-            .source
-            .ip();
-        if !live.iter().any(|s| {
-            s.visitor.source == source
-                && s.inference.as_ref().is_some_and(|i| {
-                    matches!(
-                        i.model,
-                        Some(honeypot_world::inference::Model::Declared { .. })
-                    )
-                })
-        }) {
-            return Err("prober has no declared-model visitor".into());
-        }
-        Ok(format!(
-            "{} visitor standings match, including the prober's declaration",
-            live.len()
-        ))
-    });
     run.result("restart after collection", |r| {
         r.service(&ssh, "start")?;
         Ok("service ready".into())

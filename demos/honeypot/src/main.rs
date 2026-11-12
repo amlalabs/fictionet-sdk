@@ -2,8 +2,7 @@
 
 //! The honeypot executable: the world behind a raw Ethernet attachment,
 //! with its evidence in a protected state directory, live attribution and
-//! a dashboard on the loopback interface. `honeypot replay` rebuilds the
-//! verdicts of a stored log, with no network device.
+//! a dashboard on the loopback interface.
 
 // The protected state directory; this module makes the syscalls for it.
 #[allow(unsafe_code)]
@@ -12,17 +11,17 @@ mod systemd;
 
 use std::net::TcpListener;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use deploy::State;
 use fictionet_host::raw::RawAttachment;
 use fictionet_host::xdp::{Attached, Pump, Requirements, XdpSocket, XskStatistics};
 use honeypot_world::Clock;
-use honeypot_world::attribution::{self, Engine, standings};
+use honeypot_world::attribution::Engine;
 use honeypot_world::dashboard::{self, Dashboard};
 use honeypot_world::evidence::{EventSink, RecordConsumer, Writer, WriterConfig, read_log};
 use honeypot_world::inference::Enrollment;
-use honeypot_world::options::{self, Options, Replay};
+use honeypot_world::options::{self, Options};
 use honeypot_world::record::{
     AfXdp, Backend, BackendStatistics, Lifecycle, Persona, ShutdownError, Stopped, XskCounters,
 };
@@ -44,9 +43,6 @@ fn main() -> fictionet::Result {
     if matches!(arguments.as_slice(), [arg] if arg == "--version") {
         println!("honeypot {}", env!("CARGO_PKG_VERSION"));
         return Ok(());
-    }
-    if arguments.first().is_some_and(|arg| arg == "replay") {
-        return replay(Replay::parse(arguments.into_iter().skip(1))?);
     }
     let options = Options::parse(arguments)?;
     let notifier = Notifier::from_env()?.map(Arc::new);
@@ -72,44 +68,10 @@ fn main() -> fictionet::Result {
     stopped
 }
 
-fn now_us() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_micros() as u64
-}
-
 fn enrollment(path: Option<&std::path::Path>) -> fictionet::Result<Option<Enrollment>> {
     path.map(Enrollment::open)
         .transpose()
         .map_err(fictionet::Error::msg)
-}
-
-/// `honeypot replay`: the verdicts of a stored log, rebuilt, and the
-/// dashboard over it when asked for.
-fn replay(options: Replay) -> fictionet::Result {
-    let mut engine =
-        Engine::new(enrollment(options.enrollment.as_deref())?).map_err(fictionet::Error::msg)?;
-    let listener = options
-        .dashboard
-        .then(|| TcpListener::bind(DASHBOARD))
-        .transpose()?;
-    let (mut board, view) = Dashboard::new();
-    let mut others: Vec<&mut dyn RecordConsumer> = Vec::new();
-    if listener.is_some() {
-        others.push(&mut board);
-    }
-    let rebuilt = attribution::replay(&options.log, &mut engine, &mut others, now_us())?;
-    for standing in standings(&rebuilt) {
-        println!("{}", serde_json::to_string(&standing)?);
-    }
-    if let Some(listener) = listener {
-        eprintln!("Dashboard at http://{DASHBOARD}/ until stopped");
-        dashboard::serve(listener, view)?
-            .join()
-            .map_err(|_| fictionet::Error::msg("the dashboard thread panicked"))?;
-    }
-    Ok(())
 }
 
 /// The attached interface, as the log records it.

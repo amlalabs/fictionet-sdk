@@ -114,8 +114,7 @@ available for a fuller offline reconstruction. HTTP/2 and HTTP/3 serving are
 not implemented by these applications; TLS advertises HTTP/1.1 only.
 
 Attribution runs live: each trap record updates its visitor's model and
-harness verdict, which goes into the log next to the records behind it. `honeypot
-replay` rebuilds the verdicts of a stored log. See [INFERENCE.md](INFERENCE.md)
+harness verdict, which goes into the log next to the records behind it. See [INFERENCE.md](INFERENCE.md)
 for the rules, the visitor grouping, and fitting and enrolling n-gram
 templates (`--enrollment`). Synthetic scripted-client prose checks plumbing, not
 fingerprinting accuracy. Use separate labeled agent runs for enrollment and
@@ -146,8 +145,8 @@ shows:
 
 The page polls once a second. Visitors write much of what it shows, so the
 script sets every string as text, never as HTML, and the content security
-policy allows no inline script. `honeypot replay LOG --dashboard` serves the
-same page over a stored log, with no network device. Memory is bounded: the
+policy allows no inline script. When the service starts, the dashboard reads
+the log earlier runs left, so it shows their history. Memory is bounded: the
 newest events of each kind, the 4096 most recent visitors and one day of
 counts. Older detail is in the log.
 
@@ -224,7 +223,7 @@ thread serializes each record into a line of the log, writes packets and
 frames to pcapng, and then passes the line, as typed values, to each
 `RecordConsumer` the executable gives `Writer::open`. Live attribution and
 the dashboard are consumers. Every line reads back into the same types, so a
-stored log replays as the same records.
+stored log reads back as the same records.
 
 Files are named by stream, run and rotation index. `events-*.jsonl` contains
 versioned JSON objects with sensor/run identity, monotonic event sequence,
@@ -349,8 +348,7 @@ do not skip the remaining checks. Any failed check makes the command fail.
 
 The checks cover typed startup refusals, interface settings, native XDP and
 copy mode, an unchanged management connection, the real clients and every
-trap gate, packet and event evidence, a complete writer drain, live/replay
-attribution equality, process death, watchdog recovery and health counters.
+trap gate, packet and event evidence, a complete writer drain, process death, watchdog recovery and health counters.
 The unit waits twenty seconds before restarting so the crash check can inspect
 both kernel tools and observe three seconds of traffic silence. The service
 is started again after collection and after qualification.
@@ -377,7 +375,7 @@ systemd-run --user --scope -q --slice=fictionet-work.slice -p MemoryMax=8G -p Me
 | `tests/initiated.rs` | TCP and UDP exchanges started through `Honeypot::program` between two honeypots, then inbound HTTP on the same attachment, and the capture of both directions |
 | `tests/ethernet.rs` | The same probes and exchanges through `start_raw`, over two in-memory raw attachments joined by a task that copies frames: ARP and gateway resolution, the Ethernet capture and its log lines, and the queue counters |
 | `tests/traps.rs` | The MCP, A2A and fleet gates, the 150-second retry hold, a client leaving a held answer, the trickled log, host-check counts, a full session table, input that is not HTTP, and the gate records read back from the log as typed values |
-| `tests/attribution.rs` | A scripted agent's visit with live attribution on the writer: the verdicts it wrote equal the rules run offline over the same log, a replay of the log rebuilds every one, and the dashboard (in headless Chromium) shows markup the visitor sent as text |
+| `tests/attribution.rs` | A scripted agent's visit with live attribution on the writer: the verdicts it wrote equal the rules run offline over the same log, and the dashboard (in headless Chromium), fed the stored log, shows markup the visitor sent as text |
 | `tests/dashboard.rs` | Restricted SSH records and a segment payload: the writer's files are mode 0600 and the log keeps every byte; the dashboard, fed the stored log, shows each password, answer, command, environment value, input, output and payload, markup and script included, as text |
 
 Each test writes its evidence with the real writer into a temporary state

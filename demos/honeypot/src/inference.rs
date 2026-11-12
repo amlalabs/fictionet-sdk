@@ -1,7 +1,7 @@
 //! Attribution of trap visitors: the rules from "Say Shibboleth" (arXiv
 //! 2611.12386), read over the trap records of the log. Live attribution
-//! ([`crate::attribution`]), `honeypot replay` and the offline enrollment
-//! tools all use this code.
+//! ([`crate::attribution`]) and the offline enrollment tools both use this
+//! code.
 //!
 //! A visitor is every trap record from one source IP until it has been
 //! quiet for [`IDLE_US`]. [`Rules`] folds a visitor's records one at a time,
