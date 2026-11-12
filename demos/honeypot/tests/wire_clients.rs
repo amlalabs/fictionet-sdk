@@ -254,9 +254,14 @@ fn honeypot(setup: &[&str], clients: impl FnOnce() + Send + 'static) -> Run {
     let mut wire = BTreeMap::new();
     for visitor in visitors(&lines) {
         let offline = infer(&visitor.events, &visitor.wire, None);
-        // Live attribution wrote the same verdict the offline grouping reads.
+        // Live attribution wrote a verdict that reads as the offline
+        // grouping's, with the counts as they stood when it was written.
         if offline.has_grounds() {
-            assert_eq!(verdicts.get(&visitor.id.source), Some(&offline));
+            let live = verdicts.get(&visitor.id.source);
+            assert!(
+                live.is_some_and(|live| live.reads_as(&offline)),
+                "{live:?}\n{offline:?}"
+            );
         } else {
             assert!(!verdicts.contains_key(&visitor.id.source));
         }
@@ -296,6 +301,8 @@ fn dashboard(written: &capture::Written, source: Ipv4Addr) -> String {
         &[
             "--headless",
             "--no-sandbox",
+            "--password-store=basic",
+            "--use-mock-keychain",
             "--disable-gpu",
             "--virtual-time-budget=5000",
             &format!("--user-data-dir={}", profile.display()),
@@ -395,6 +402,8 @@ fn chromium(port: &str, profile: &Profile) -> Child {
         &[
             "--headless",
             "--no-sandbox",
+            "--password-store=basic",
+            "--use-mock-keychain",
             "--disable-gpu",
             &format!("--user-data-dir={}", profile.display()),
             &format!("--remote-debugging-port={port}"),
@@ -434,6 +443,8 @@ fn the_stack_against_the_claim() {
             &[
                 "--headless",
                 "--no-sandbox",
+                "--password-store=basic",
+                "--use-mock-keychain",
                 "--disable-gpu",
                 &format!("--user-data-dir={}", profile.display()),
                 "--dump-dom",
@@ -508,10 +519,12 @@ fn the_stack_against_the_claim() {
     assert!(!openssh.has_grounds(), "{openssh:?}");
     assert!(matches!(&openssh.stacks[..], [r] if r.stack == Stack::Linux
         && r.os.is_none()
-        && matches!(&r.said, Said::SshVersion(v) if v.starts_with("OpenSSH_"))));
+        && matches!(&r.said, Said::SshVersion { software, .. } if software.starts_with("OpenSSH_"))));
     assert!(!run.verdicts.contains_key(&IpAddr::from(HONEST_SSH)));
-    let posing = &run.verdict(POSING).wire;
-    assert!(posing.has_grounds());
+    // The posing visitor drew a verdict. Its last verdict reads as the
+    // offline reading, which has every connection counted.
+    assert!(run.verdict(POSING).wire.has_grounds());
+    let posing = run.wire(POSING);
     let windows: Vec<_> = posing
         .stacks
         .iter()
@@ -537,7 +550,7 @@ fn the_stack_against_the_claim() {
         .find(|r| r.link.and_then(|link| link.network) == Some(Network::Ec2))
         .unwrap();
     assert!(
-        matches!(&ec2.said, Said::SshVersion(v) if v.starts_with("OpenSSH_for_Windows")),
+        matches!(&ec2.said, Said::SshVersion { software, .. } if software.starts_with("OpenSSH_for_Windows")),
         "{ec2:?}"
     );
     assert_eq!(ec2.connections, 2);
