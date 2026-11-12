@@ -350,4 +350,20 @@ mod tests {
             version
         );
     }
+
+    /// The server a profile configures offers every algorithm Ubuntu's
+    /// does, in its order: the transport drops none of them, and the host
+    /// keys give the host key list.
+    #[test]
+    fn the_server_offers_every_algorithm_ubuntus_does() {
+        let profile = Profile::ubuntu_24_04();
+        let seeds = HostKeySeeds {
+            rsa: [1; 32],
+            ecdsa: [2; 32],
+            ed25519: [3; 32],
+        };
+        let keys = Arc::new(profile.host_keys(&seeds).unwrap());
+        let config = profile.server_config(keys, Arc::new(moduli::OpenSshModuli::ubuntu_24_04()));
+        assert_eq!(config.proposal.unwrap(), profile.reference_preferences());
+    }
 }
