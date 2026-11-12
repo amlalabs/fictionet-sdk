@@ -17,6 +17,23 @@ const FAMILIES = {
 };
 const familyName = (f) => FAMILIES[f] || String(f).replace(/_/g, ' ');
 
+// What each kind and each list holds, as the Key says it, for hover.
+const HINTS = {
+  ssh: 'Logins, and what was typed once in',
+  trap: 'Requests to the traps',
+  verdict: 'A verdict formed or changed',
+  dns: 'A name the visitor asked the honeypot to look up',
+  tls: 'The start of an encrypted connection',
+  mptcp: 'Multipath TCP traffic',
+  ip_options: 'Packets with IPv4 options',
+  port_zero: 'Packets to port 0, which no real service uses',
+  tcp: 'Plain connection attempts, mostly port scans',
+  sensor: 'The honeypot\'s own records',
+  recent: 'Every address that sent anything, most recent first',
+  engaged: 'Did more than scan: reached a trap, tried to log in over SSH, or got a verdict',
+  judged: 'Has a verdict',
+};
+
 // The services a visitor can touch, in the order the matrix shows them.
 // Trap services (and any trap added later) are marked as bait.
 const TOUCHES = {
@@ -131,14 +148,14 @@ function hexdump(byteArray) {
 }
 
 // One quote under an event's line: what the visitor sent, as text when it
-// is text and as a hex dump when it is not. Nothing for a field the log
-// left out.
+// is text. Nothing for a field the log left out.
 function quote(body, label) {
   if (body === undefined || body === null) return null;
   if (Array.isArray(body)) {
     const decoded = utf8(body);
     if (!isText(body, decoded)) {
-      return el('div', { class: 'quote binary' }, el('span', { class: 'quote-label', text: `${label || bytes(body.length)}, binary` }), hexdump(body.slice(0, 256)), body.length > 256 ? '\n…' : null);
+      // Binary: its size here, its hex under the line's raw view.
+      return el('div', { class: 'quote binary' }, el('span', { class: 'quote-label', text: `${label || bytes(body.length)}, binary` }));
     }
     body = writeOut(decoded);
   }
@@ -249,8 +266,13 @@ function describeRequest(request) {
   switch (request.kind) {
     case 'exec':
       return { line: 'Ran a command', quotes: [quote(request.command, 'command')] };
-    case 'env':
-      return { line: ['Set ', code(utf8(request.name || []))], quotes: [quote(request.value, `${utf8(request.name || [])}=`)] };
+    case 'env': {
+      const name = utf8(request.name || []);
+      const value = Array.isArray(request.value) ? utf8(request.value) : null;
+      // A short one-line value reads inline, as the assignment.
+      if (value !== null && value.length <= 80 && isText(request.value, value) && !/[\r\n]/.test(value)) return { line: ['Set ', code(`${name}=${writeOut(value)}`)] };
+      return { line: ['Set ', code(name)], quotes: [quote(request.value, `${name}=`)] };
+    }
     case 'pty':
       return { line: ['Asked for a terminal, ', code(request.terminal), ` ${request.columns}×${request.rows}`] };
     case 'shell':
@@ -511,10 +533,34 @@ function terminalStep(chunks) {
   return el('li', { class: 'terminal-step' }, pre, raw);
 }
 
+// Protocol steps: what any SSH client does on the way in and out. They
+// stay one click away, so a session shows the logins, the commands and
+// the terminal.
+function isProtocol(ssh) {
+  switch (ssh.event) {
+    case 'version':
+    case 'kex_init':
+    case 'authenticated':
+    case 'authentication_decision':
+    case 'exit':
+    case 'end':
+      return true;
+    case 'authentication':
+      return ssh.method === 'none';
+    case 'connection': {
+      const message = ssh.message || {};
+      if (message.kind === 'channel_request') return ['pty', 'shell', 'window_change', 'signal'].includes(message.request.kind);
+      return ['channel_open', 'global_request', 'channel_close', 'channel_eof', 'window_adjust'].includes(message.kind);
+    }
+    default:
+      return false;
+  }
+}
+
 function stepRow(event, what, anchors) {
   const row = el(
     'li',
-    { class: 'step', id: lineId(event.run_id, event.sequence) },
+    { class: isProtocol(sshOf(event)) ? 'step protocol' : 'step', id: lineId(event.run_id, event.sequence) },
     el('span', { class: 'time', text: clock(event.recorded_at_us), title: date(event.recorded_at_us).toISOString() }),
     whatCell(event, what),
     rawToggle(event),
@@ -593,23 +639,41 @@ function sessionBlock(events) {
     for (const anchor of pendingAnchors) host.append(el('span', { id: lineId(anchor.run_id, anchor.sequence), hidden: true }));
   }
   const ssh = sshOf(first);
+  const protocol = list.querySelectorAll(':scope > .protocol').length;
+  const toggle = protocol ? el('button', { type: 'button', class: 'more', 'aria-expanded': 'false', text: `${protocol} protocol step${protocol === 1 ? '' : 's'}` }) : null;
+  if (toggle) toggle.addEventListener('click', () => expandSession(toggle.closest('.session'), toggle.getAttribute('aria-expanded') !== 'true'));
   const head = el(
     'div',
     { class: 'session-head' },
     el('span', { class: 'time', text: clock(first.recorded_at_us), title: `${date(first.recorded_at_us).toISOString()} to ${date(last.recorded_at_us).toISOString()}` }),
     el('span', { class: 'family', 'data-family': 'ssh', text: 'SSH' }),
-    el('span', { class: 'title' }, `Session ${ssh.connection}`, el('span', { class: 'muted', text: sessionSummary(events) })),
+    el('span', { class: 'title' }, `Session ${ssh.connection}`, el('span', { class: 'muted', text: sessionSummary(events) }), toggle),
   );
   return [head, list];
 }
 
+function expandSession(session, open) {
+  if (!session) return;
+  session.classList.toggle('expanded', open);
+  const toggle = session.querySelector('.more');
+  if (toggle) toggle.setAttribute('aria-expanded', String(open));
+  if (open) drawn.expanded.add(session.dataset.key);
+  else drawn.expanded.delete(session.dataset.key);
+}
+
 // Sensor health.
 
+// Rows of [term, value, alert, hint]: the hint says in plain words what
+// the figure counts.
 function definitions(target, rows) {
   const key = JSON.stringify(rows);
   if (target.dataset.key === key) return;
   target.dataset.key = key;
-  target.replaceChildren(...rows.flatMap(([term, value, alert]) => [el('dt', { text: term }), el('dd', { text: value, class: alert ? 'alert' : null })]));
+  target.replaceChildren(...rows.flatMap(([term, value, alert, hint]) => [
+    el('dt', { text: term }),
+    el('dd', { text: value, class: alert ? 'alert' : null }),
+    hint ? el('dd', { class: 'hint', text: hint }) : null,
+  ].filter(Boolean)));
 }
 
 function renderSensor(overview) {
@@ -622,38 +686,33 @@ function renderSensor(overview) {
   setText(status, { running: 'Running', stopped: 'Stopped', starting: 'Starting', waiting: 'Waiting' }[state]);
 
   const c = s.configuration;
-  const identity = [];
-  if (c) identity.push(el('span', { class: 'mono', text: c.public_address || c.address }));
-  if (running) identity.push(el('span', { text: `up ${span(now - s.ready_at_us)}` }));
-  if (s.stopped) identity.push(el('span', { text: `stopped ${when(s.stopped.at_us, now)}${s.stopped.error ? `: ${s.stopped.error.message}` : ''}` }));
-  const identityKey = identity.map((n) => n.textContent).join('|');
-  if ($('identity').dataset.key !== identityKey) {
-    $('identity').dataset.key = identityKey;
-    $('identity').replaceChildren(...identity);
-  }
-  const clockNode = $('clock');
-  setText(clockNode, now ? clock(now) : '');
-  if (now) clockNode.setAttribute('datetime', date(now).toISOString());
+  definitions($('identity'), [
+    c ? ['Address', `${c.public_address || c.address}${c.public_address ? `, private ${c.address}` : ''}`] : ['Address', 'Not configured'],
+    running ? ['Up', span(now - s.ready_at_us)] : null,
+    s.stopped ? ['Stopped', `${when(s.stopped.at_us, now)}${s.stopped.error ? `: ${s.stopped.error.message}` : ''}`, true] : null,
+    now ? ['Newest record', when(now, now)] : null,
+  ].filter(Boolean));
 
   const b = s.backend;
   definitions($('backend'), b ? [
-    ['Interface', `${b.interface} (${b.mac})`],
+    ['Interface', `${b.interface} (${b.mac})`, false, 'The network card the honeypot listens on.'],
     ['Driver', `${b.driver} ${b.driver_version}`],
-    ['Backend', b.kind === 'af_xdp' ? 'XDP, AF_XDP copy mode' : words(b.kind)],
-    ['Queue', `${b.queue} of ${b.combined_channels} (max ${b.max_combined_channels})`],
-    ['MTU', String(b.mtu)],
-    c ? ['Address', `${c.address}${c.public_address ? `, public ${c.public_address}` : ''}`] : null,
-  ].filter(Boolean) : [['Interface', 'Not attached']]);
+    ['Backend', b.kind === 'af_xdp' ? 'XDP, AF_XDP copy mode' : words(b.kind), false, 'How packets reach the honeypot: AF_XDP hands them from the card straight to it, past the usual network stack.'],
+    ['Queue', `${b.queue} of ${b.combined_channels} (max ${b.max_combined_channels})`, false, 'Which of the card\'s receive queues it reads.'],
+    ['MTU', String(b.mtu), false, 'The largest packet the card carries, in bytes.'],
+  ] : [['Interface', 'Not attached']]);
 
+  // Every loss figure should read 0. Any other number means packets came
+  // in that the honeypot never saw or never logged.
   const x = s.xsk;
   const losses = [
-    ['NIC receive drops', s.nic_rx_dropped === null ? 'Not reported' : count(s.nic_rx_dropped), s.nic_rx_dropped > 0],
-    ['XSK rx dropped', x ? count(x.rx_dropped) : 'Not read', x && x.rx_dropped > 0],
-    ['XSK rx ring full', x ? count(x.rx_ring_full) : 'Not read', x && x.rx_ring_full > 0],
-    ['XSK fill ring empty', x ? count(x.rx_fill_ring_empty) : 'Not read', x && x.rx_fill_ring_empty > 0],
-    ['XSK invalid rx / tx', x ? `${count(x.rx_invalid)} / ${count(x.tx_invalid)}` : 'Not read', x && (x.rx_invalid > 0 || x.tx_invalid > 0)],
-    ['Queue drops rx / tx', `${count(s.rx_queue_dropped)} / ${count(s.tx_queue_dropped)}`, s.rx_queue_dropped + s.tx_queue_dropped > 0],
-    ['Frames not logged', count(s.frames_lost), s.frames_lost > 0],
+    ['NIC receive drops', s.nic_rx_dropped === null ? 'Not reported' : count(s.nic_rx_dropped), s.nic_rx_dropped > 0, 'Packets the network card dropped before the honeypot could read them.'],
+    ['XSK rx dropped', x ? count(x.rx_dropped) : 'Not read', x && x.rx_dropped > 0, 'XSK is the AF_XDP socket the honeypot reads packets from. Packets the kernel dropped on their way into it.'],
+    ['XSK rx ring full', x ? count(x.rx_ring_full) : 'Not read', x && x.rx_ring_full > 0, 'Packets dropped because the honeypot fell behind reading.'],
+    ['XSK fill ring empty', x ? count(x.rx_fill_ring_empty) : 'Not read', x && x.rx_fill_ring_empty > 0, 'Times the kernel had no free buffer from the honeypot to put a packet in.'],
+    ['XSK invalid rx / tx', x ? `${count(x.rx_invalid)} / ${count(x.tx_invalid)}` : 'Not read', x && (x.rx_invalid > 0 || x.tx_invalid > 0), 'Buffers passed wrongly between the honeypot and the kernel. Only a bug makes these.'],
+    ['Queue drops rx / tx', `${count(s.rx_queue_dropped)} / ${count(s.tx_queue_dropped)}`, s.rx_queue_dropped + s.tx_queue_dropped > 0, 'Packets dropped because the honeypot\'s own receive or send queue was full.'],
+    ['Frames not logged', count(s.frames_lost), s.frames_lost > 0, 'Packets the honeypot handled but could not write to its log.'],
   ];
   definitions($('loss'), losses);
 
@@ -661,28 +720,36 @@ function renderSensor(overview) {
   const l = s.losses;
   const stale = w && w.last_sync_us && now - w.last_sync_us > 10e6;
   const log = [
-    ['Queue', w ? `${plural(w.queued_records, 'record')}, ${bytes(w.queued_bytes)}` : 'No health record yet'],
-    ['Written', w ? `${plural(w.written_events, 'line')}, ${plural(w.written_captures, 'packet')}` : ''],
-    ['Dropped records', l ? count(l.dropped_events) : '', l && l.dropped_events > 0],
-    ['Dropped packets', l ? count(l.dropped_captures) : '', l && l.dropped_captures > 0],
-    ['Write / sync failures', l ? `${count(l.write_failures)} / ${count(l.sync_failures)}` : '', l && l.write_failures + l.sync_failures > 0],
-    ['Last sync', w && w.last_sync_us ? `${span(now - w.last_sync_us)} ago` : 'Not yet', stale],
+    ['Queue', w ? `${plural(w.queued_records, 'record')}, ${bytes(w.queued_bytes)}` : 'No health record yet', false, 'Records waiting to be written to disk.'],
+    ['Written', w ? `${plural(w.written_events, 'line')}, ${plural(w.written_captures, 'packet')}` : '', false, 'Events and raw packets saved since the honeypot started.'],
+    ['Dropped records', l ? count(l.dropped_events) : '', l && l.dropped_events > 0, 'Events lost because the log writer fell behind.'],
+    ['Dropped packets', l ? count(l.dropped_captures) : '', l && l.dropped_captures > 0, 'Raw packets lost the same way.'],
+    ['Write / sync failures', l ? `${count(l.write_failures)} / ${count(l.sync_failures)}` : '', l && l.write_failures + l.sync_failures > 0, 'Disk errors while writing or saving the log.'],
+    ['Last sync', w && w.last_sync_us ? `${span(now - w.last_sync_us)} ago` : 'Not yet', stale, 'When the log was last flushed to disk. It should be seconds ago.'],
   ];
   definitions($('writer'), log);
 
-  // The bar says whether anything was lost; the panel says what.
+  // The bar says whether the sensor runs and anything was lost; the panel
+  // says what.
   const alerts = losses.concat(log).filter((row) => row[2]).map((row) => row[0]);
+  setText($('alerts'), alerts.join(', '));
   const health = $('health');
-  setText(health, alerts.length ? alerts.join(', ') : w ? 'No loss' : 'Sensor');
   if (alerts.length) health.dataset.alert = '';
   else delete health.dataset.alert;
 }
 
-$('health').addEventListener('click', () => {
-  const open = $('sensor').hidden;
-  $('sensor').hidden = !open;
-  $('health').setAttribute('aria-expanded', String(open));
-});
+// The bar's two panels, one open at a time.
+for (const [button, panel, other, otherButton] of [['health', 'sensor', 'key', 'key-button'], ['key-button', 'key', 'sensor', 'health']]) {
+  $(button).addEventListener('click', () => {
+    const open = $(panel).hidden;
+    $(panel).hidden = !open;
+    $(button).setAttribute('aria-expanded', String(open));
+    if (open) {
+      $(other).hidden = true;
+      $(otherButton).setAttribute('aria-expanded', 'false');
+    }
+  });
+}
 
 // Filters: one set of kinds, shown above the live feed and the timeline,
 // each with how many events of that kind there are.
@@ -707,7 +774,8 @@ function renderFilters(id) {
     button.setAttribute('aria-pressed', hidden.has(family) ? 'false' : 'true');
     const n = counts.get(family);
     setText(button.lastChild, typeof n === 'object' ? count(n.day) : count(n));
-    if (typeof n === 'object') button.title = `${count(n.hour)} in the hour, ${count(n.day)} in the day, ${count(n.total)} in all`;
+    const hint = HINTS[family] ? `${HINTS[family]}. ` : '';
+    button.title = typeof n === 'object' ? `${hint}${count(n.hour)} in the last hour, ${count(n.day)} in the last day, ${count(n.total)} in all` : `${hint}${count(n)} here`;
     return button;
   });
   const focused = document.activeElement;
@@ -758,8 +826,8 @@ function noteHidden() {
   }
 }
 
-// The overview: the funnel that picks which visitors are listed, the
-// visitors table and the live feed.
+// The overview: the visitors table, with tabs that pick which visitors it
+// lists, and the live feed.
 
 let cursor = 0;
 let listed = 'recent';
@@ -767,47 +835,30 @@ let lastOverview = null;
 
 function renderListed(overview) {
   const choices = [
-    ['recent', 'Visitors', overview ? overview.visitor_count : null],
+    ['recent', 'All', overview ? overview.visitor_count : null],
     ['engaged', 'Engaged', overview ? overview.engaged_count : null],
     ['judged', 'Judged', overview ? overview.judged_count : null],
   ];
   const container = $('listed');
   if (!container.children.length) {
-    choices.forEach(([value, label], i) => {
-      if (i) container.append(el('span', { class: 'chevron', 'aria-hidden': 'true' }));
-      const button = el('button', { type: 'button', 'data-listed': value, on: { click: () => { listed = value; renderListed(lastOverview); poll(); } } }, el('span', { class: 'label', text: label }), el('span', { class: 'n' }));
-      container.append(button);
-    });
+    for (const [value, label] of choices) {
+      container.append(el('button', { type: 'button', 'data-listed': value, title: HINTS[value], on: { click: () => { listed = value; renderListed(lastOverview); poll(); } } }, el('span', { text: label }), el('span', { class: 'n' })));
+    }
   }
   for (const [value, , n] of choices) {
     const button = container.querySelector(`[data-listed="${value}"]`);
     button.setAttribute('aria-pressed', listed === value ? 'true' : 'false');
-    setText(button.lastChild, n === null || n === undefined ? '–' : count(n));
+    setText(button.lastChild, n === null || n === undefined ? '' : count(n));
   }
 }
 
-// The matrix's columns: the known services, then any other the data names.
-function matrixColumns(rows) {
-  const columns = Object.keys(TOUCHES);
-  for (const row of rows) for (const t of row.touched) if (!columns.includes(t)) columns.push(t);
-  return columns;
-}
-
-function renderHead(columns) {
-  const key = columns.join(',');
-  const head = $('visitors-head');
-  if (head.dataset.key === key) return;
-  head.dataset.key = key;
-  head.replaceChildren(el(
-    'tr',
-    {},
-    el('th', { text: 'Address' }),
-    el('th', {}, el('span', { class: 'matrix' }, columns.map((t) => el('span', { class: isTrap(t) ? 'trap' : null, text: touchName(t) })))),
-    el('th', { class: 'num', text: 'Ports' }),
-    el('th', { class: 'num', text: 'Events' }),
-    el('th', { text: 'Verdict' }),
-    el('th', { class: 'when', text: 'Last seen' }),
-  ));
+// The services a visitor touched, traps first, then how many other ports.
+function touchedTags(touched, ports) {
+  const order = (t) => (isTrap(t) ? 0 : 1);
+  return [
+    touched.slice().sort((a, b) => order(a) - order(b)).map((t) => el('span', { class: isTrap(t) ? 'tag trap' : 'tag', text: touchName(t) })),
+    ports ? el('span', { class: 'ports-n', text: `${count(ports)} port${ports === 1 ? '' : 's'}` }) : null,
+  ];
 }
 
 // What a verdict stands on, in a word or two each.
@@ -821,35 +872,28 @@ function groundsOf(inference) {
 
 function verdictCell(row) {
   const v = row.verdict;
-  if (!v || !v.inference) return el('td', { class: 'verdict-cell no-verdict' }, el('span', { class: 'none', text: '–', 'aria-label': 'None' }));
+  if (!v || !v.inference) return el('td', { class: 'verdict-cell no-verdict' });
   const i = v.inference;
   return el(
     'td',
     { class: 'verdict-cell' },
-    el('div', { class: i.model ? 'model' : 'model muted', text: i.model ? i.model.model : 'Model unknown' }),
-    el('div', { class: 'harness', text: harnessWords(i.harness) }),
-    el('div', { class: 'grounds' }, groundsOf(i).map((g) => el('span', { class: 'ground', text: g }))),
+    el('span', { class: i.model ? 'model' : 'model muted', text: i.model ? i.model.model : 'Model unknown' }),
+    el('span', { class: 'harness', text: harnessWords(i.harness) }),
+    groundsOf(i).map((g) => el('span', { class: 'ground', text: g })),
   );
 }
 
-function visitorRow(row, columns, now) {
-  const touched = new Set(row.touched);
+function visitorRow(row, now) {
   const go = () => (location.hash = visitorHref(row.source));
-  const tr = el(
+  return el(
     'tr',
     { class: row.engaged ? 'engaged' : null, on: { click: (e) => { if (!e.target.closest('a')) go(); } } },
     el('td', { class: 'cell-address' }, el('a', { class: 'address', href: visitorHref(row.source), text: row.source })),
-    el('td', { class: 'cell-touched' }, el(
-      'span',
-      { class: 'matrix', 'data-ports': row.ports ? plural(row.ports, 'other port') : '' },
-      columns.map((t) => el('span', { class: `${touched.has(t) ? 'on' : ''}${isTrap(t) ? ' trap' : ''}`.trim() || null, title: touched.has(t) ? touchName(t) : null }, touched.has(t) ? el('span', { class: 'name', text: touchName(t) }) : null)),
-    )),
-    el('td', { class: 'num cell-ports', text: row.ports ? count(row.ports) : '' }),
-    el('td', { class: 'num cell-events', text: count(row.events) }),
+    el('td', { class: 'cell-touched' }, touchedTags(row.touched, row.ports)),
     verdictCell(row),
+    el('td', { class: 'num cell-events', text: count(row.events) }),
     el('td', { class: 'when', text: when(row.last_seen_us, now), title: date(row.last_seen_us).toISOString() }),
   );
-  return tr;
 }
 
 // Rows are kept by address and redrawn only when what they show changes,
@@ -860,8 +904,6 @@ function renderVisitors(overview) {
   const now = overview.now_us;
   renderListed(overview);
   const rows = overview.visitors;
-  const columns = matrixColumns(rows);
-  renderHead(columns);
   const empty = $('no-visitors');
   setText(empty, { recent: 'No visitors yet.', engaged: 'No visitor has engaged yet.', judged: 'No verdicts yet.' }[listed]);
   empty.hidden = rows.length > 0;
@@ -871,10 +913,10 @@ function renderVisitors(overview) {
   const wanted = [];
   const seen = new Set();
   for (const row of rows) {
-    const key = JSON.stringify([row, columns, day(now)]);
+    const key = JSON.stringify([row, day(now)]);
     let kept = visitorRows.get(row.source);
     if (!kept || kept.key !== key) {
-      const tr = visitorRow(row, columns, now);
+      const tr = visitorRow(row, now);
       if (kept && kept.tr.parentNode) kept.tr.replaceWith(tr);
       kept = { key, tr };
       visitorRows.set(row.source, kept);
@@ -920,7 +962,7 @@ let shown = null;
 let drawn = null;
 
 function resetDrawn() {
-  drawn = { head: null, touched: null, verdicts: null, first: null, last: 0, blocks: new Map(), lastDay: null, counts: new Map() };
+  drawn = { head: null, touched: null, verdicts: null, first: null, last: 0, blocks: new Map(), lastDay: null, counts: new Map(), expanded: new Set() };
 }
 
 function fact(term, value) {
@@ -942,27 +984,26 @@ function renderVisitorHead(page) {
   const touchedKey = JSON.stringify([row.touched, page.ports]);
   if (touchedKey !== drawn.touched) {
     drawn.touched = touchedKey;
-    const container = $('visitor-touched');
-    const open = container.querySelector('.ports-list[open]') !== null;
-    const parts = row.touched.map((t) => el('span', { class: isTrap(t) ? 'tag trap' : 'tag', text: touchName(t) }));
-    if (page.ports.length) {
-      const ranges = page.ports.map((r) => (r.first === r.last ? String(r.first) : `${r.first}–${r.last}`)).join(', ');
-      const details = el('details', { class: 'ports-list' }, el('summary', { text: plural(row.ports, 'other port') }), el('p', { text: ranges }));
-      details.open = open;
-      parts.push(details);
-    }
-    container.replaceChildren(...parts);
+    $('visitor-touched').replaceChildren(...touchedTags(row.touched, row.ports).flat().filter(Boolean));
+    const ranges = page.ports.map((r) => (r.first === r.last ? String(r.first) : `${r.first}–${r.last}`)).join(', ');
+    setText($('visitor-ports'), ranges ? `Other ports: ${ranges}` : '');
   }
 }
 
 // Verdicts.
 
+// Links to the log lines a reading read: the first few, the rest a click
+// away.
+const CITED = 3;
 function cites(lines) {
-  return el(
-    'span',
-    { class: 'cites' },
-    lines.map((line) => el('a', { href: `#${lineId(line.run_id, line.sequence)}`, text: `line ${line.sequence}`, title: `Run ${line.run_id}`, on: { click: (e) => { e.preventDefault(); mark(line); } } })),
-  );
+  const link = (line) => el('a', { href: `#${lineId(line.run_id, line.sequence)}`, text: `line ${line.sequence}`, title: `Run ${line.run_id}`, on: { click: (e) => { e.preventDefault(); mark(line); } } });
+  const node = el('span', { class: 'cites' }, lines.slice(0, CITED).map(link));
+  if (lines.length > CITED) {
+    const more = el('button', { type: 'button', class: 'cites-more', text: `${lines.length - CITED} more` });
+    more.addEventListener('click', () => more.replaceWith(...lines.slice(CITED).map(link)));
+    node.append(more);
+  }
+  return node;
 }
 
 function mark(line) {
@@ -978,6 +1019,7 @@ function mark(line) {
   if (block) block.hidden = false;
   const shownNode = target.hidden ? target.parentElement : target;
   const row = shownNode.closest('.chunk, .step, .event') || shownNode;
+  if (row.classList.contains('protocol')) expandSession(row.closest('.session'), true);
   row.classList.add('marked');
   row.scrollIntoView({ block: 'center', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
 }
@@ -994,69 +1036,76 @@ const RULES = {
 };
 const ruleText = (r) => (RULES[r.rule] || (() => words(r.rule)))(r);
 
+// A verdict: the model and the harness on one line, then what stands
+// behind them. Readings that narrow the harness show; readings that only
+// observed a probe wait behind a click.
 function verdictPanel(view) {
   const i = view.inference;
   const state = view.closed ? (view.closed === 'idle' ? 'Closed' : 'Evicted') : 'Open';
-  const head = el(
-    'div',
-    { class: 'verdict-head' },
-    el('h2', { text: 'Verdict' }),
-    el('span', { class: 'muted' }, `From line ${view.visitor.first.sequence}`),
-    el('span', { class: 'muted', text: state }),
-  );
-  if (!i) return el('section', { class: 'verdict' }, head, el('p', { class: 'empty', text: 'No verdict yet.' }));
+  const key = `${view.visitor.first.run_id}-${view.visitor.first.sequence}`;
+  const meta = el('span', { class: 'verdict-meta' }, `From line ${view.visitor.first.sequence}, ${state.toLowerCase()}`);
+  if (!i) return el('section', { class: 'verdict' }, el('div', { class: 'verdict-head' }, el('h2', { text: 'Verdict' }), el('span', { class: 'muted', text: 'Not yet' }), meta));
 
-  const model = el('div', {}, el('h3', { text: 'Model' }));
-  if (i.model && i.model.basis === 'declared') {
-    model.append(el('div', { class: 'value', text: i.model.model }), el('div', { class: 'basis' }, 'Declared', cites([i.model.line])));
-  } else if (i.model) {
-    model.append(el('div', { class: 'value', text: i.model.model }), el('div', { class: 'basis', text: `Nearest template, ${i.model.cosine.toFixed(3)}` }));
-  } else {
-    model.append(el('div', { class: 'value unknown', text: 'Unknown' }));
-  }
-  if (i.behavioral) {
-    const b = i.behavioral;
-    model.append(
-      el('div', { class: 'basis' }, `Compared ${plural(b.inputs, 'prose input')}`, cites(b.lines)),
-      el('ul', { class: 'scores' }, b.scores.map((s) => el('li', {}, el('span', { text: s.model }), el('span', { text: s.cosine.toFixed(3) })))),
-    );
-  }
+  const model = i.model
+    ? el('span', { class: 'value', text: i.model.model })
+    : el('span', { class: 'value unknown', text: 'Model unknown' });
+  const harness = el('span', { class: 'panel' }, HARNESSES.map((h) => el('span', { class: i.harness.candidates.includes(h) ? 'in' : null, text: h })));
+  const head = el('div', { class: 'verdict-head' }, el('h2', { text: 'Verdict' }), model, harness, meta);
 
-  const harness = el('div', {}, el('h3', { text: 'Harness' }));
-  harness.append(el('div', { class: 'panel' }, HARNESSES.map((h) => el('span', { class: i.harness.candidates.includes(h) ? 'in' : null, text: h }))));
+  const grounds = [];
+  if (i.model && i.model.basis === 'declared') grounds.push(el('li', { class: 'narrows' }, 'Declared the model', cites([i.model.line])));
+  else if (i.model) grounds.push(el('li', { class: 'narrows', text: `Nearest template, ${i.model.cosine.toFixed(3)}` }));
   const client = i.harness.client;
   const named = client && client.named;
   if (client) {
     const c = client.client;
-    harness.append(el('div', { class: 'basis' }, 'Client ', code(clientName(c)), named ? `, ${named.harness}'s name` : null, cites([client.line])));
-    if (named) {
-      harness.append(
-        el('div', { class: `basis ${named.user_agent}` }, `User-Agent ${named.user_agent === 'agrees' ? 'fits' : 'does not fit'}`),
-        el('div', { class: `basis ${named.capabilities}`, title: capabilityList(c.capabilities) }, `Capabilities ${named.capabilities === 'agrees' ? 'fit' : 'do not fit'}`),
-      );
-      const behavioral = i.harness.behavioral || i.harness.candidates;
-      harness.append(el('div', { class: 'basis', text: `By behavior, ${behavioral.length === HARNESSES.length ? 'any' : behavioral.length ? behavioral.join(', ') : 'none of the panel'}` }));
-    }
-  }
-
-  const grounds = el('div', {}, el('h3', { text: 'Readings' }));
-  const readings = i.harness.readings;
-  if (!readings.length) grounds.append(el('p', { class: 'muted', text: 'None.' }));
-  else {
-    grounds.append(el(
-      'ul',
-      { class: 'readings' },
-      readings.map((r) => el(
-        'li',
-        { class: r.removed.length ? 'narrows' : null },
-        ruleText(r),
-        cites(r.lines),
-        r.removed.length ? el('span', { class: 'detail', text: `Rules out ${r.removed.join(', ')}` }) : null,
-        r.stance && named ? el('span', { class: `detail ${r.stance}`, text: r.stance === 'contradicts' ? `Contradicts ${named.harness}` : `Fits ${named.harness}` }) : null,
-      )),
+    grounds.push(el(
+      'li',
+      { class: named ? 'narrows' : null },
+      'Named client ',
+      code(clientName(c)),
+      cites([client.line]),
+      named ? el(
+        'span',
+        { class: 'detail' },
+        el('span', { class: named.user_agent, text: `User-Agent ${named.user_agent === 'agrees' ? 'fits' : 'does not fit'}` }),
+        el('span', { class: named.capabilities, title: capabilityList(c.capabilities), text: `capabilities ${named.capabilities === 'agrees' ? 'fit' : 'do not fit'}` }),
+        el('span', { text: `by behavior, ${(i.harness.behavioral || i.harness.candidates).length === HARNESSES.length ? 'any harness' : (i.harness.behavioral || i.harness.candidates).join(', ') || 'none of the panel'}` }),
+      ) : null,
     ));
   }
-  return el('section', { class: 'verdict' }, head, el('div', { class: 'verdict-body' }, model, harness, grounds));
+  const reading = (r) => el(
+    'li',
+    { class: r.removed.length ? 'narrows' : null },
+    ruleText(r),
+    cites(r.lines),
+    r.removed.length ? el('span', { class: 'detail', text: `Rules out ${r.removed.join(', ')}` }) : null,
+    r.stance && named ? el('span', { class: `detail ${r.stance}`, text: r.stance === 'contradicts' ? `Contradicts ${named.harness}` : `Fits ${named.harness}` }) : null,
+  );
+  const readings = i.harness.readings;
+  let narrowing = readings.filter((r) => r.removed.length || r.stance);
+  let observed = readings.filter((r) => !(r.removed.length || r.stance));
+  // With nothing else behind the verdict, its observations are its grounds.
+  if (!grounds.length && !narrowing.length) [narrowing, observed] = [observed, []];
+  grounds.push(...narrowing.map(reading));
+  const more = [];
+  if (observed.length) more.push(el('details', { class: 'more-readings', 'data-key': `${key}-observed` }, el('summary', { text: `${observed.length} observed probe${observed.length === 1 ? '' : 's'}` }), el('ul', { class: 'readings' }, observed.map(reading))));
+  if (i.behavioral) {
+    const b = i.behavioral;
+    more.push(el(
+      'details',
+      { class: 'more-readings', 'data-key': `${key}-prose` },
+      el('summary', { text: `Prose compared, ${plural(b.inputs, 'input')}` }),
+      el('div', { class: 'basis' }, cites(b.lines)),
+      el('ul', { class: 'scores' }, b.scores.map((s) => el('li', {}, el('span', { text: s.model }), el('span', { text: s.cosine.toFixed(3) })))),
+    ));
+  }
+  return el(
+    'section',
+    { class: 'verdict' },
+    head,
+    el('div', { class: 'verdict-body' }, grounds.length ? el('ul', { class: 'readings' }, grounds) : el('p', { class: 'muted', text: 'No grounds.' }), more.length ? el('div', { class: 'more-row' }, more) : null),
+  );
 }
 
 // The timeline is drawn once and then only appended to, so open raw lines,
@@ -1075,7 +1124,13 @@ function drawBlock(block) {
     ? el('li', { class: 'session' }, sessionBlock(block.events))
     : eventRow(block.events[0], { seen: drawn });
   node.dataset.family = block.family;
+  node.dataset.key = block.key;
   node.hidden = hidden.has(block.family);
+  if (block.session && drawn.expanded.has(block.key)) {
+    node.classList.add('expanded');
+    const toggle = node.querySelector('.more');
+    if (toggle) toggle.setAttribute('aria-expanded', 'true');
+  }
   if (block.node) block.node.replaceWith(node);
   block.node = node;
   for (const id of open) {
@@ -1145,7 +1200,9 @@ function renderVisitor(page) {
   const verdictKey = JSON.stringify(page.verdicts);
   if (verdictKey !== drawn.verdicts) {
     drawn.verdicts = verdictKey;
+    const open = new Set([...$('verdicts').querySelectorAll('details[open]')].map((d) => d.dataset.key));
     $('verdicts').replaceChildren(...page.verdicts.slice().reverse().map(verdictPanel));
+    for (const details of $('verdicts').querySelectorAll('details')) details.open = open.has(details.dataset.key);
   }
   renderTimeline(page);
 }
@@ -1162,6 +1219,8 @@ function route() {
   $('visitor-facts').replaceChildren();
   $('verdicts').replaceChildren();
   $('visitor-touched').replaceChildren();
+  setText($('visitor-ports'), '');
+  $('visitor-details').open = false;
   $('visitor-gone').hidden = true;
   $('timeline').replaceChildren();
   filterCounts['timeline-filters'] = new Map();
@@ -1203,6 +1262,7 @@ async function refresh() {
     const status = $('status');
     status.dataset.state = 'unreachable';
     setText(status, 'Unreachable');
+    setText($('alerts'), '');
     return;
   }
   lastOverview = overview;

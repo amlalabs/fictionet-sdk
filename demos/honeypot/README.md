@@ -139,26 +139,30 @@ its own; `cargo xtask-host honeypot-aws dashboard` reaches it over an SSH
 tunnel. It answers only requests addressed to that loopback address. One page
 shows:
 
-- sensor health: whether anything was lost, in the bar, and on request the
-  backend (interface, driver, XDP and AF_XDP mode, queue, MTU), packet loss
-  (the NIC receive drops from the frame records, and the AF_XDP socket's
-  `XDP_STATISTICS` counters from a health record written every five
-  seconds), and the event writer's queue, losses and last sync; and uptime;
+- sensor health: whether it runs and anything was lost, in the bar, and on
+  request its address and uptime, the backend (interface, driver, XDP and
+  AF_XDP mode, queue, MTU), packet loss (the NIC receive drops from the
+  frame records, and the AF_XDP socket's `XDP_STATISTICS` counters from a
+  health record written every five seconds), and the event writer's queue,
+  losses and last sync, each figure with a line on what it counts;
+- a key, on request, that says what each list, trap, verdict term and
+  kind of event means;
 - visitors, one row per source address, listed as the most recent, every
-  engaged one, or every one with a verdict: last seen, which services it
-  touched (one column per service, traps marked), how many other ports,
-  and its model and harness verdict with what the verdict stands on;
+  engaged one, or every one with a verdict: last seen, the services it
+  touched (traps first and marked), how many other ports, and its model
+  and harness verdict with what the verdict stands on;
 - a live feed of events, filtered by kind, each kind with its count over
   the last day (the hour and all in its tooltip);
 - one visitor's page: each verdict with the rules behind it, every rule
   linked to the log lines it read, and the visitor's timeline, its SSH
-  events grouped by connection. With restricted evidence, as deployed,
-  each step of the timeline quotes what the visitor sent: passwords and
-  keyboard-interactive answers, commands, environment values, and segment
-  payloads, as text with control bytes written out (`\r`, `\x1b`), or as a
-  hex dump when they are not text. What it typed and was shown on a
-  session's channels reads as one terminal, typed bytes marked. Each step
-  opens to its raw record and the hex of its bytes.
+  events grouped by connection, with each session's protocol steps
+  (version, key exchange, channel setup) behind a click. With restricted
+  evidence, as deployed, each step of the timeline quotes what the visitor
+  sent: passwords and keyboard-interactive answers, commands, environment
+  values, and segment payloads, as text with control bytes written out
+  (`\r`, `\x1b`). What it typed and was shown on a session's channels
+  reads as one terminal, typed bytes marked. Each step opens to its raw
+  record and the hex of its bytes.
 
 The page polls once a second. Visitors write much of what it shows, so the
 script sets every string as text, never as HTML, and the content security
