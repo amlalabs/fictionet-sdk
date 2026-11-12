@@ -13,7 +13,7 @@ use alloc::vec::Vec;
 use pki_types::CertificateDer;
 
 use super::crypto::{BytePayment, PaidShared, PaidValue};
-use super::parse_room;
+use super::{parse_room, Account};
 use crate::common_state::{CommonState, Side};
 use crate::compress::CertDecompressor;
 use crate::enums::{AlertDescription, HandshakeType};
@@ -116,6 +116,58 @@ fn chain_bytes<'c>(certs: impl ExactSizeIterator<Item = &'c CertificateDer<'c>>)
     bytes
 }
 
+/// Copies `certs` into storage charged to `account` before it is
+/// allocated: the descriptor array and each certificate at exactly their
+/// lengths, and the shared allocation. `None`, allocating nothing, if the
+/// budget refuses.
+pub(crate) fn copy_chain<'c>(
+    account: &Account,
+    certs: impl ExactSizeIterator<Item = &'c [u8]> + Clone,
+) -> Option<PeerChain> {
+    let mut nested = certs
+        .len()
+        .checked_mul(size_of::<CertificateDer<'static>>());
+    for cert in certs.clone() {
+        nested = nested.and_then(|bytes| bytes.checked_add(cert.len()));
+    }
+    share_paid(account, nested?, || {
+        let mut owned = Vec::with_capacity(certs.len());
+        owned.extend(certs.map(|cert| CertificateDer::from(cert.to_vec())));
+        CertificateChain(owned)
+    })
+}
+
+/// Shares the value `build` makes in storage charged to `account` before
+/// it is made: the `nested` bytes of heap the value holds, and the shared
+/// allocation. `None`, making nothing, if the budget refuses.
+pub(crate) fn share_paid<T>(
+    account: &Account,
+    nested: usize,
+    build: impl FnOnce() -> T,
+) -> Option<PaidShared<T>> {
+    let shared = PaidShared::<T>::allocation_bytes().ok()?;
+    let mut paid = super::Paid::open(account);
+    if !paid.grow_by(nested.checked_add(shared)?) {
+        return None;
+    }
+    let allocation = BytePayment::retained(paid.split(shared), shared);
+    PaidValue::from_parsed(build(), paid.split(nested))
+        .share(allocation)
+        .ok()
+}
+
+/// The chain a session store keeps with a ticket: `chain` itself if it is
+/// already paid from the store's `account` (a resumed connection's, from
+/// the store), else a copy charged to it. `None` if that is refused:
+/// the ticket is not kept.
+pub(crate) fn store_chain(chain: Option<&PeerChain>, account: &Account) -> Option<Option<PeerChain>> {
+    match chain {
+        None => Some(None),
+        Some(chain) if chain.same_account(account) => Some(Some(chain.clone())),
+        Some(chain) => copy_chain(account, chain.iter().map(|cert| cert.as_ref())).map(Some),
+    }
+}
+
 /// What [`CommonState::keep_chain`] charges for a copy of `certs`.
 #[cfg(test)]
 pub(crate) fn paid_for(certs: &[CertificateDer<'_>]) -> usize {
@@ -145,23 +197,11 @@ impl CommonState {
     /// to this connection's budget before it is allocated. `None`,
     /// allocating nothing, if the budget refuses: the caller declines the
     /// resumption that needs it.
-    pub(crate) fn charge_chain(&mut self, chain: &[CertificateDer<'_>]) -> Option<PeerChain> {
-        let bytes = chain_bytes(chain.iter())?;
-        let shared = PeerChain::allocation_bytes().ok()?;
-        let mut paid = super::Paid::open(&self.account);
-        if !paid.grow_by(bytes.checked_add(shared)?) {
-            return None;
-        }
-        let allocation = BytePayment::retained(paid.split(shared), shared);
-        let mut owned = Vec::with_capacity(chain.len());
-        owned.extend(
-            chain
-                .iter()
-                .map(|cert| CertificateDer::from(cert.as_ref().to_vec())),
-        );
-        PaidValue::from_parsed(CertificateChain(owned), paid.split(bytes))
-            .share(allocation)
-            .ok()
+    pub(crate) fn charge_chain<'c>(
+        &mut self,
+        certs: impl ExactSizeIterator<Item = &'c [u8]> + Clone,
+    ) -> Option<PeerChain> {
+        copy_chain(&self.account, certs)
     }
 
     /// Copies received bytes into storage paid from the message's keep room.

@@ -449,7 +449,7 @@ mod tests {
                 };
                 // The client keeps the server's chain, paid by the
                 // connection that received it. A resumed connection shares
-                // the copy its ticket holds, which the first one paid for.
+                // the copy its ticket holds, paid by the session store.
                 let chain = match kind {
                     crate::HandshakeKind::Full => {
                         crate::budget::keep::paid_for(&crate::budget::tests::server_chain())
@@ -471,8 +471,9 @@ mod tests {
                 );
                 drop((server_kernel, client_kernel));
                 assert_eq!(server_room.used(), 0);
-                // The session cache still holds the chain in its tickets.
-                assert_eq!(client_room.used(), chain);
+                // The session cache keeps tickets of its own: nothing
+                // stays charged to the connection that received them.
+                assert_eq!(client_room.used(), 0);
             }
         }
     }

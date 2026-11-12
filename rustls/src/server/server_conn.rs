@@ -64,8 +64,9 @@ use crate::{
 pub trait StoresServerSessions: Debug + Send + Sync {
     /// Store session secrets encoded in `value` against `key`,
     /// overwrites any existing value against `key`.  Returns `true`
-    /// if the value was stored.
-    fn put(&self, key: Vec<u8>, value: Vec<u8>) -> bool;
+    /// if the value was stored. Both are the connection's: the store
+    /// copies what it keeps into storage of its own.
+    fn put(&self, key: &[u8], value: &[u8]) -> bool;
 
     /// Find a value with the given `key`.  Return it, or None
     /// if it doesn't exist.
@@ -74,6 +75,11 @@ pub trait StoresServerSessions: Debug + Send + Sync {
     /// Find a value with the given `key`.  Return it and delete it;
     /// or None if it doesn't exist.
     fn take(&self, key: &[u8]) -> Option<Vec<u8>>;
+
+    /// The most bytes a value [`Self::get`] or [`Self::take`] returns
+    /// takes, its capacity. A connection charges this to its budget before
+    /// asking, and declines a resumption whose value takes more.
+    fn most_value(&self) -> usize;
 
     /// Whether the store can cache another session. This is used to indicate to clients
     /// whether their session can be resumed; the implementation is not required to remember
@@ -106,11 +112,18 @@ pub trait ProducesTickets: Debug + Send + Sync {
     /// will continue.
     fn encrypt(&self, plain: &[u8]) -> Option<Vec<u8>>;
 
+    /// The most bytes the ticket [`Self::encrypt`] returns for `plain`
+    /// bytes takes, its capacity. A connection charges this to its budget
+    /// before encrypting, and sends no ticket that takes more.
+    fn sealed_len(&self, plain: usize) -> usize;
+
     /// Decrypt `cipher`, validating its authenticity protection
     /// and recovering the plaintext.  `cipher` is fully attacker
     /// controlled, so this decryption must be side-channel free,
     /// panic-proof, and otherwise bullet-proof.  If the decryption
-    /// fails, return None.
+    /// fails, return None. The plaintext's capacity is at most
+    /// `cipher`'s length: a connection charges that much before
+    /// decrypting, and declines a resumption whose plaintext takes more.
     fn decrypt(&self, cipher: &[u8]) -> Option<Vec<u8>>;
 
     /// The most bytes a ticket [`Self::encrypt`] returns takes, or `None`
@@ -748,8 +761,7 @@ mod connection {
                 .core
                 .data
                 .received_resumption_data
-                .as_ref()
-                .map(|x| &x[..])
+                .as_deref()
         }
 
         /// Set the resumption data to embed in future resumption tickets supplied to the client.
@@ -1557,7 +1569,8 @@ impl NormalizedServerName {
 #[derive(Default, Debug)]
 pub struct ServerConnectionData {
     pub(super) sni: Option<NormalizedServerName>,
-    pub(super) received_resumption_data: Option<Vec<u8>>,
+    /// A copy charged to the connection's budget.
+    pub(super) received_resumption_data: Option<crate::budget::crypto::CryptoBytes>,
     pub(super) resumption_data: Vec<u8>,
     pub(super) early_data: EarlyDataState,
 }

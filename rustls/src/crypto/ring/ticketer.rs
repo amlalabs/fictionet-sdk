@@ -129,6 +129,11 @@ impl ProducesTickets for AeadTicketer {
         Some(ciphertext)
     }
 
+    /// The key name, the nonce, the message and the tag.
+    fn sealed_len(&self, plain: usize) -> usize {
+        self.key_name.len() + self.alg.nonce_len() + plain + self.alg.tag_len()
+    }
+
     /// Decrypt `ciphertext` and recover the original message.
     fn decrypt(&self, ciphertext: &[u8]) -> Option<Vec<u8>> {
         if ciphertext.len() > self.maximum_ciphertext_len.load(Ordering::SeqCst) {
