@@ -35,11 +35,15 @@
 //!
 //! - [`runners`]: the real datagram and stream runners over a small family
 //!   of layers, some of which do nothing for a due timer. The property is
-//!   that no cycle keeps the clock still, and that a run ends the way its
-//!   layer calls for.
+//!   that no cycle keeps the clock still, that the lab never stalls while a
+//!   layer has a timer armed, and that a run ends the way its layer calls
+//!   for. A layer that never declares its timer is the control, and the
+//!   explorer must report it as a deadlock.
 //! - [`lab_clock`]: a lab with a task that wakes itself on every poll. A lab
 //!   cannot stop a task from spinning, so the explorer must report a cycle
 //!   with the clock still. That one is a control, and it fails for good.
+//!   Beside it, a task that waits for nothing must be reported as a
+//!   deadlock, and a task that sleeps must hold.
 
 pub mod lab;
 pub mod lab_clock;
@@ -104,6 +108,9 @@ pub enum Expect {
     /// A cycle with the clock still: the verdict of a control that must
     /// fail.
     ClockStill,
+    /// A deadlock: the verdict of a control that leaves a task waiting
+    /// with nothing due to wake it.
+    Deadlock,
 }
 
 impl Expect {
@@ -112,6 +119,7 @@ impl Expect {
         match self {
             Expect::Holds => matches!(verdict, Verdict::Holds),
             Expect::ClockStill => matches!(verdict, Verdict::ClockStill { .. }),
+            Expect::Deadlock => matches!(verdict, Verdict::Deadlock { .. }),
         }
     }
 }

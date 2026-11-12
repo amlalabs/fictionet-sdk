@@ -12,7 +12,9 @@
 //! ends the way its layer calls for: a layer that acts on every timer ends
 //! with [`Ending::Finished`] once its peer closes, and a layer that kept a
 //! due timer and did nothing for it is ended by its runner with
-//! `StackError::Timer`, which the deadline rule adds.
+//! `StackError::Timer`, which the deadline rule adds. A lab that stalls
+//! while the layer has a timer armed and its run is still going has lost
+//! that timer's wake, and the explorer reports it as a deadlock.
 //!
 //! Before the deadline rule, the runners spin on such a layer: the timer is
 //! due, so the runner's wait for it ends at once, the layer does nothing,
@@ -55,10 +57,16 @@ pub enum Kind {
     /// Keeps one timer due for ever and works for it once at each instant,
     /// declining it until time moves.
     OncePerTime,
+    /// Arms a timer 1 ms after an input, as [`Kind::Answers`] does, but
+    /// never declares it as its deadline, so the runner never sleeps until
+    /// it. This is a control: the lab stalls with the timer armed, and the
+    /// explorer must report a deadlock.
+    Undeclared,
 }
 
 impl Kind {
-    /// The whole family.
+    /// The family the property is about. [`Kind::Undeclared`], the
+    /// control, is left out.
     pub const ALL: [Kind; 5] = [
         Kind::Answers,
         Kind::Ticks,
@@ -309,7 +317,7 @@ impl LayerState {
         let armed = match kind {
             Kind::Ticks => Some(Instant::ZERO + ms(1)),
             Kind::IdleOnDue | Kind::OncePerTime => Some(Instant::ZERO),
-            Kind::Answers | Kind::IdleAfterInput => None,
+            Kind::Answers | Kind::IdleAfterInput | Kind::Undeclared => None,
         };
         LayerState {
             kind,
@@ -324,7 +332,7 @@ impl LayerState {
 
     fn input(&mut self, now: Instant) {
         match self.kind {
-            Kind::Answers => {
+            Kind::Answers | Kind::Undeclared => {
                 self.armed.get_or_insert(now + ms(1));
             }
             Kind::IdleAfterInput => self.armed = Some(now),
@@ -335,7 +343,7 @@ impl LayerState {
     /// The due timer: whether the layer did anything for it.
     fn timer(&mut self, now: Instant) -> bool {
         match self.kind {
-            Kind::Answers => {
+            Kind::Answers | Kind::Undeclared => {
                 self.armed = None;
                 self.replies += 1;
                 true
@@ -425,7 +433,15 @@ impl<C: Carrier> Layer for Probe<C> {
     }
 
     fn deadline(&self) -> Option<(Instant, ())> {
-        lock(&self.shared).layer.armed.map(|at| (at, ()))
+        let shared = lock(&self.shared);
+        match shared.layer.kind {
+            Kind::Undeclared => None,
+            Kind::Answers
+            | Kind::Ticks
+            | Kind::IdleOnDue
+            | Kind::IdleAfterInput
+            | Kind::OncePerTime => shared.layer.armed.map(|at| (at, ())),
+        }
     }
 }
 
@@ -785,20 +801,41 @@ impl<C: Carrier> Model for Runner<C> {
                 ending,
                 stuck: shared.layer.stuck,
             }),
-            None if shared.layer.stuck && self.settled(world) => Err(Violation::StuckAndRunning),
+            None if shared.layer.stuck && world.waits() => Err(Violation::StuckAndRunning),
             _ => Ok(()),
         }
     }
 
+    /// A world is settled when every task waits for the peer, or the lab
+    /// has stopped, unless the lab stalled with the run still going while
+    /// its layer has a timer armed. The runner should have been sleeping
+    /// until that timer, so the lab would have moved its clock to it instead
+    /// of stalling: the wake was lost, and the explorer reports a deadlock.
     fn settled(&self, world: &World) -> bool {
-        world.run.state() != LabState::Running || world.idle.reached()
+        world.waits() && !world.lost_timer()
+    }
+}
+
+impl World {
+    /// Every task waits for the peer, or the lab has stopped.
+    fn waits(&self) -> bool {
+        self.run.state() != LabState::Running || self.idle.reached()
+    }
+
+    /// The lab stalled, with the run still going, while the layer has a
+    /// timer armed.
+    fn lost_timer(&self) -> bool {
+        let shared = lock(&self.shared);
+        self.run.state() == LabState::Stalled
+            && shared.ending.is_none()
+            && shared.layer.armed.is_some()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Bounds, Verdict, explore};
+    use crate::{Bounds, Verdict, explore, replay};
 
     const BOUNDS: Bounds = Bounds {
         states: 100_000,
@@ -814,6 +851,29 @@ mod tests {
             holds(&Runner::<DatagramRunner>::new(kind, 2));
             holds(&Runner::<StreamRunner>::new(kind, 2));
         }
+    }
+
+    /// The control for a lost wake: a layer that arms a timer and never
+    /// declares it leaves the lab nothing to wake, so the lab stalls with the
+    /// run still going, and the explorer reports a deadlock under both
+    /// runners.
+    #[test]
+    fn a_timer_the_layer_never_declares_is_a_deadlock() {
+        lost_wake::<DatagramRunner>();
+        lost_wake::<StreamRunner>();
+    }
+
+    fn lost_wake<C: Carrier>() {
+        let model = Runner::<C>::new(Kind::Undeclared, 2);
+        let report = explore(&model, BOUNDS);
+        let Verdict::Deadlock { path } = &report.verdict else {
+            panic!("under {}: {report}", C::NAME);
+        };
+        let world = replay(&model, path);
+        let shared = lock(&world.shared);
+        assert_eq!(world.run.state(), LabState::Stalled);
+        assert_eq!(shared.ending, None);
+        assert!(shared.layer.armed.is_some());
     }
 
     fn holds<C: Carrier>(model: &Runner<C>) {

@@ -10,7 +10,9 @@
 //! that stops seeing one, makes it pass, and the check fails.
 //!
 //! [`Task::Sleeps`] is the same world with a task that sleeps instead, and
-//! there the explorer must find that every property holds.
+//! there the explorer must find that every property holds. [`Task::Hangs`]
+//! waits for something that never comes, so the lab stalls, and the
+//! explorer must report a deadlock: the second control.
 
 use std::convert::Infallible;
 use std::future::poll_fn;
@@ -30,6 +32,10 @@ pub enum Task {
     Spins,
     /// Sleeps 1 ms twice, then ends.
     Sleeps,
+    /// Waits for something that never comes, and never ends. Once the
+    /// sleeper has woken, nothing is due, and the lab stalls: a control the
+    /// explorer must report as a deadlock.
+    Hangs,
 }
 
 /// A lab of the world's root task, the [`Task`], and a task that sleeps.
@@ -138,6 +144,13 @@ impl Model for LabClock {
                                 lock(&shared).slept += 1;
                             }
                         }
+                        Task::Hangs => {
+                            poll_fn(|_| {
+                                lock(&shared).ran.task = true;
+                                Poll::<()>::Pending
+                            })
+                            .await
+                        }
                     }
                     Ok(())
                 });
@@ -174,8 +187,11 @@ impl Model for LabClock {
         Ok(())
     }
 
+    /// Every task of this world ends, so only a lab that ended is settled.
+    /// A lab that stalled left a task waiting with nothing due to wake it,
+    /// and the explorer reports that as a deadlock.
     fn settled(&self, state: &Lab) -> bool {
-        state.run.state() != LabState::Running
+        state.run.state() == LabState::Ended
     }
 }
 
@@ -224,5 +240,20 @@ mod tests {
         assert_eq!(lab.run.state(), LabState::Ended);
         assert!(lock(&lab.seen).woke);
         assert_eq!(lab.clock(), Instant::ZERO + ms(2));
+    }
+
+    /// The control for a stall: a task that waits for nothing leaves the
+    /// lab stalled once the sleeper has woken, and the explorer reports a
+    /// deadlock there.
+    #[test]
+    fn a_task_that_waits_for_nothing_stalls_the_lab() {
+        let model = LabClock { task: Task::Hangs };
+        let report = explore(&model, BOUNDS);
+        let Verdict::Deadlock { path } = &report.verdict else {
+            panic!("{report}");
+        };
+        let lab = replay(&model, path);
+        assert_eq!(lab.run.state(), LabState::Stalled);
+        assert!(lock(&lab.seen).woke);
     }
 }
