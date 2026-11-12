@@ -11,7 +11,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::Result;
-use crate::report::{Report, logged, scoped};
+use crate::report::{Report, logged};
+use crate::work_slice::{Gib, scoped};
 
 /// The axioms a headline theorem may rest on: Lean's own, and no `sorryAx`.
 const STANDARD_AXIOMS: [&str; 3] = ["propext", "Quot.sound", "Classical.choice"];
@@ -46,16 +47,7 @@ impl Project {
             .parent()
             .ok_or("xtask lives in the repository")?
             .to_path_buf();
-        let target = std::env::var_os("CARGO_TARGET_DIR")
-            .map(PathBuf::from)
-            .map(|dir| {
-                if dir.is_relative() {
-                    root.join(dir)
-                } else {
-                    dir
-                }
-            })
-            .unwrap_or_else(|| root.join("target"));
+        let target = crate::target_dir(&root);
         Ok(Project {
             lean: root.join("verification").join(dir).join("lean"),
             out: crate::verification_run(&target.join(command))?,
@@ -75,7 +67,7 @@ impl Project {
 fn lake() -> Command {
     scoped(
         std::env::var_os("LAKE").unwrap_or_else(|| "lake".into()),
-        "6G",
+        Gib(6),
     )
 }
 
@@ -203,7 +195,7 @@ pub fn diff(project: &Project, seeds: &[u64]) -> Result<Report> {
         let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
         let log = format!("diff-{seed}.out");
         let (text, passed) = logged(
-            scoped(cargo, "8G")
+            scoped(cargo, Gib(8))
                 .args(["test", "-p", "fictionet", "--test", project.test])
                 .args(["--", "--nocapture", "--test-threads=1"])
                 .env(project.vectors_var, project.vectors_dir(seed))

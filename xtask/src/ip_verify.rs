@@ -17,8 +17,7 @@
 //! made again on every run and never committed. Lake is `$LAKE`, or
 //! `lake`.
 //!
-//! A kind whose Lean module writes no vector file yet is reported as not
-//! yet written, not as a pass. This task runs Lean and Cargo as child
+//! A missing or empty vector file fails the differential test. This task runs Lean and Cargo as child
 //! processes with no memory cap of its own: run it under one, as
 //! `verification/packet-udp/lean/README.md` shows.
 
@@ -29,6 +28,7 @@ use std::process::Command;
 use crate::Result;
 use crate::report::{Report, logged};
 use crate::resources::{self, Replay, Target};
+use crate::work_slice::Gib;
 
 /// The axioms a headline theorem may rest on: Lean's own, and no `sorryAx`.
 const STANDARD_AXIOMS: [&str; 3] = ["propext", "Quot.sound", "Classical.choice"];
@@ -150,16 +150,7 @@ impl Paths {
             .parent()
             .ok_or("xtask lives in the repository")?
             .to_path_buf();
-        let target = std::env::var_os("CARGO_TARGET_DIR")
-            .map(PathBuf::from)
-            .map(|dir| {
-                if dir.is_relative() {
-                    root.join(dir)
-                } else {
-                    dir
-                }
-            })
-            .unwrap_or_else(|| root.join("target"));
+        let target = crate::target_dir(&root);
         Ok(Paths {
             lean: root.join("verification").join("packet-udp").join("lean"),
             out: crate::verification_run(&target.join("ip-verify"))?,
@@ -274,9 +265,7 @@ fn vectors(paths: &Paths, seed: u64) -> Result<Report> {
 }
 
 /// For each of `seeds`, the vectors, then `cargo test --test ip_vectors`
-/// with `IP_VECTORS` naming them. Each kind's line of the test's output
-/// goes in the report, after its seed: its case count, or that its vectors
-/// are not yet written.
+/// with `IP_VECTORS` naming them. The test's exit status owns the verdict.
 fn diff(paths: &Paths, seeds: &[u64]) -> Result<Report> {
     let mut report = Report::new("diff");
     for &seed in seeds {
@@ -305,15 +294,6 @@ fn diff(paths: &Paths, seeds: &[u64]) -> Result<Report> {
                 .current_dir(&paths.root),
             &paths.out.join(&log),
         )?;
-        let mut ran = 0;
-        for line in text.lines() {
-            if line.ends_with(", 0 disagree") {
-                ran += 1;
-                report.pass(format!("seed {seed}: {line}"));
-            } else if line.ends_with(": no vector file, not yet written") {
-                report.pass(format!("seed {seed}: {line}"));
-            }
-        }
         // Reassembly holds its steps to cost bounds (verification/
         // resources/cost.rs) and prints a line for its sessions.
         resources::costs(&mut report, &format!("seed {seed}"), &text);
@@ -321,10 +301,8 @@ fn diff(paths: &Paths, seeds: &[u64]) -> Result<Report> {
             report.fail(format!(
                 "seed {seed}: cargo test --test ip_vectors; see {log}"
             ));
-        } else if ran == 0 {
-            report.fail(format!(
-                "seed {seed}: the differential test checked no kind; see {log}"
-            ));
+        } else {
+            report.pass(format!("seed {seed}: IP vectors agree"));
         }
     }
     Ok(report)
@@ -384,14 +362,14 @@ fn resources(paths: &Paths) -> Result<Report> {
         &paths.out.join("fictionet"),
         "fictionet",
         &KANI_FICTIONET,
-        "14G",
+        Gib(14),
     )?);
     report.absorb(resources::kani(
         &paths.root,
         &paths.out.join("smoltcp"),
         "smoltcp",
         &KANI_SMOLTCP,
-        "14G",
+        Gib(14),
     )?);
     report.absorb(resources::tlc(
         &paths.root,

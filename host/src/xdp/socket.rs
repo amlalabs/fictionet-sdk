@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use super::bpf::{Program, SocketMap, XdpLink};
 use super::datapath::{Datapath, FRAME_SIZE, RING_SIZE, Rings, UMEM_LEN};
-use super::interface::{self, Facts, InterfaceName, MTU};
+use super::interface::{self, Facts, InterfaceName, Requirements};
 use super::program;
 use super::ring::{Consumer, Desc, Layout, Producer, Slot};
 use super::{Attached, OpenError, Stage, XskStatistics};
@@ -148,31 +148,13 @@ fn step<T>(stage: Stage, result: io::Result<T>) -> Result<T, OpenError> {
 }
 
 impl XdpSocket {
-    /// Checks `name`, sets its MTU to 1500 and its channels to one, and
-    /// attaches the program and socket. Refuses before changing anything
-    /// if the interface looks like the management path.
-    pub fn open(name: &InterfaceName) -> Result<Self, OpenError> {
-        let facts = step(Stage::ReadInterface, interface::read(name))?;
-        let refusals = interface::management_refusals(&facts);
-        if !refusals.is_empty() {
-            return Err(OpenError::Refused(refusals));
-        }
-        if facts.mtu != MTU {
-            step(Stage::SetMtu, interface::set_mtu(name, MTU))?;
-        }
-        if facts.channels.combined != 1 {
-            step(
-                Stage::SetChannels,
-                interface::set_combined_channels(name, 1),
-            )?;
-        }
-        let facts = step(Stage::ReadInterface, interface::read(name))?;
-        let mut refusals = interface::management_refusals(&facts);
-        refusals.extend(interface::fit_refusals(&facts));
-        if !refusals.is_empty() {
-            return Err(OpenError::Refused(refusals));
-        }
-        Self::attach(facts)
+    /// Checks `name`, sets its MTU and one combined channel as
+    /// `requirements` say, and attaches the program and socket. Refuses
+    /// before changing anything if the interface looks like the management
+    /// path or has the wrong driver, and puts the MTU and channels back if
+    /// a later step fails.
+    pub fn open(name: &InterfaceName, requirements: &Requirements) -> Result<Self, OpenError> {
+        interface::take_over(&interface::Live(name), requirements, Self::attach)
     }
 
     fn attach(facts: Facts) -> Result<Self, OpenError> {
@@ -339,9 +321,8 @@ impl XdpSocket {
     }
 
     /// Asks the kernel to send the TX ring. In copy mode this runs the
-    /// transmit path in the calling thread. A busy device or a full
-    /// completion ring is not an error: the frames stay posted and the next
-    /// kick sends them.
+    /// transmit path in the calling thread. See [`kick_failed`] for which
+    /// failures are errors.
     pub(crate) fn kick(&self) -> io::Result<()> {
         // SAFETY: a zero-length sendto with no buffer and no address; the
         // kernel reads nothing from user memory.
@@ -358,11 +339,7 @@ impl XdpSocket {
         if result >= 0 {
             return Ok(());
         }
-        let error = io::Error::last_os_error();
-        match error.raw_os_error() {
-            Some(libc::EAGAIN | libc::EBUSY | libc::ENOBUFS | libc::ENETDOWN) => Ok(()),
-            _ => Err(error),
-        }
+        kick_failed(io::Error::last_os_error())
     }
 
     /// Waits until the RX ring has frames, `wake` is readable, or `timeout`
@@ -417,5 +394,31 @@ impl XdpSocket {
             rx_invalid: stats.rx_invalid_descs,
             tx_invalid: stats.tx_invalid_descs,
         })
+    }
+}
+
+/// What a failed kick means. A busy device or a full completion ring is
+/// not an error: the frames stay posted and the next kick sends them. Any
+/// other failure is, `ENETDOWN` included: frames posted to an interface
+/// that went down never complete, so a flush would wait forever.
+fn kick_failed(error: io::Error) -> io::Result<()> {
+    match error.raw_os_error() {
+        Some(libc::EAGAIN | libc::EBUSY | libc::ENOBUFS) => Ok(()),
+        _ => Err(error),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_kick_on_a_downed_interface_stops_the_pump() {
+        let failed = |errno| kick_failed(io::Error::from_raw_os_error(errno));
+        for retried in [libc::EAGAIN, libc::EBUSY, libc::ENOBUFS] {
+            assert!(failed(retried).is_ok(), "errno {retried}");
+        }
+        let down = failed(libc::ENETDOWN).unwrap_err();
+        assert_eq!(down.raw_os_error(), Some(libc::ENETDOWN));
     }
 }

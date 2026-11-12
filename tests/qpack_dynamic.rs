@@ -145,20 +145,6 @@ fn advertised_limits_are_representable_and_bounded() {
     assert!(qpack::Settings::new(4096, 257).is_none());
 }
 
-/// Never uses the dynamic table.
-struct StaticOnly;
-impl Policy for StaticOnly {
-    fn capacity(&self, _: u64) -> u64 {
-        0
-    }
-    fn insert(&self, _: &Field, _: &Table) -> bool {
-        false
-    }
-    fn style(&self) -> Style {
-        Style::DEFAULT
-    }
-}
-
 /// Inserts every field the encoder's shared rules allow.
 struct Every;
 impl Policy for Every {
@@ -308,7 +294,7 @@ fn realistic_field_sets_report_all_qpack_wire_bytes() {
     ] {
         let workload: Vec<_> = (0..20).map(make).collect();
         let policies: [(&str, &dyn Policy); 3] = [
-            ("static", &StaticOnly),
+            ("static", &qpack::StaticOnly::default()),
             ("selective", &Selective),
             ("all", &Every),
         ];
@@ -421,10 +407,10 @@ fn style_changes_only_how_strings_and_sensitivity_are_written() {
             assert!(!back[0].never_index);
             assert_eq!(back[1].value, b"token");
             assert_eq!(back[1].never_index, never_index);
-            // The tie's value is the first field's last string: its length
-            // prefix carries the Huffman bit.
-            let tie_prefix = bytes[2 + 1 + huffman_name_len(&bytes[2..])];
-            assert_eq!(tie_prefix & 0x80 != 0, huffman == Huffman::NotLonger);
+            assert_eq!(
+                first_value_is_huffman(&bytes),
+                huffman == Huffman::NotLonger
+            );
             lengths.push((huffman, bytes.len()));
         }
     }
@@ -436,11 +422,35 @@ fn style_changes_only_how_strings_and_sensitivity_are_written() {
     );
 }
 
-/// The encoded length of a literal field line's name, after its first byte.
-fn huffman_name_len(line: &[u8]) -> usize {
-    // Literal with literal name: 001NHxxx with a 3-bit length prefix.
-    assert_eq!(line[0] & 0xe0, 0x20);
-    let length = (line[0] & 0x07) as usize;
-    assert!(length < 7, "short names only");
-    length
+/// Whether the value of the first field line in `section`, a literal with
+/// a literal name, is Huffman coded (RFC 9204 sections 4.5.1 and 4.5.6).
+fn first_value_is_huffman(section: &[u8]) -> bool {
+    // The prefix: Required Insert Count, then Base after its sign bit.
+    let (_, count) = prefixed(section, 8);
+    let (_, base) = prefixed(&section[count..], 7);
+    let line = &section[count + base..];
+    // 001NH, then the name's length with a 3-bit prefix and the name.
+    assert_eq!(line[0] & 0xe0, 0x20, "a literal with a literal name");
+    let (name, length) = prefixed(line, 3);
+    let value = &line[length + usize::try_from(name).unwrap()..];
+    // H, then the value's length with a 7-bit prefix.
+    value[0] & 0x80 != 0
+}
+
+/// A prefixed integer at the start of `bytes` (RFC 7541 section 5.1) and
+/// how many bytes it takes.
+fn prefixed(bytes: &[u8], prefix: u32) -> (u64, usize) {
+    let max = (1u64 << prefix) - 1;
+    let first = u64::from(bytes[0]) & max;
+    if first < max {
+        return (first, 1);
+    }
+    let mut value = first;
+    for (i, byte) in bytes[1..].iter().enumerate() {
+        value += u64::from(byte & 0x7f) << (7 * i);
+        if byte & 0x80 == 0 {
+            return (value, i + 2);
+        }
+    }
+    panic!("a truncated integer")
 }

@@ -33,7 +33,8 @@ use crate::evidence::{Health as LineHealth, Line, MetricsSnapshot, RecordConsume
 use crate::network_observe::Fact;
 use crate::observe::{Direction, Observation};
 use crate::record::{
-    Attribution, Backend, Configuration, Lifecycle, Observed, Record, Stopped, XskCounters,
+    Attribution, Backend, BackendStatistics, Configuration, Lifecycle, Observed, Record, RunId,
+    ShutdownError, Stopped, XskCounters,
 };
 
 const PAGE: &str = include_str!("dashboard/index.html");
@@ -116,9 +117,6 @@ impl Family {
 pub enum Touch {
     Ssh,
     Http,
-    Mcp,
-    A2a,
-    Fleet,
     PortZero,
     Mptcp,
     IpOptions,
@@ -128,19 +126,20 @@ pub enum Touch {
     Port(u16),
     /// More such ports than a row lists.
     MorePorts,
+    /// A trap service, by its name in the log.
+    #[serde(untagged)]
+    Trap(&'static str),
 }
 
 /// Ports a row lists one by one.
 const PORTS: usize = 16;
 
-impl From<Service> for Touch {
-    fn from(service: Service) -> Touch {
+impl From<&Service> for Touch {
+    fn from(service: &Service) -> Touch {
         match service {
             Service::Ssh => Touch::Ssh,
             Service::Http => Touch::Http,
-            Service::Mcp => Touch::Mcp,
-            Service::A2a => Touch::A2a,
-            Service::Fleet => Touch::Fleet,
+            Service::Trap(trap) => Touch::Trap(trap.name()),
         }
     }
 }
@@ -150,7 +149,7 @@ impl From<Service> for Touch {
 pub struct Shown {
     /// Its place among the events this dashboard took, from 1.
     pub cursor: u64,
-    pub run_id: String,
+    pub run_id: RunId,
     pub sequence: u64,
     pub recorded_at_us: u64,
     /// The visitor it belongs to, if any.
@@ -176,7 +175,7 @@ pub struct Row {
 /// The sensor, from its own records.
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct Sensor {
-    pub run_id: Option<String>,
+    pub run_id: Option<RunId>,
     pub configuration: Option<Configuration>,
     pub backend: Option<Backend>,
     /// When the world was ready, by the host clock.
@@ -204,7 +203,7 @@ pub struct Sensor {
 pub struct Stop {
     pub at_us: u64,
     pub status: Stopped,
-    pub error: Option<String>,
+    pub error: Option<ShutdownError>,
 }
 
 /// Per-family counts.
@@ -390,7 +389,7 @@ impl State {
             return None;
         };
         let port = |address: &SocketAddr| match self.listeners.get(&address.port()) {
-            Some(service) => Touch::from(*service),
+            Some(service) => Touch::from(service),
             None => Touch::Port(address.port()),
         };
         match observation {
@@ -411,12 +410,10 @@ impl State {
             Observation::PortZero { .. } => Some(Touch::PortZero),
             Observation::Ssh { .. } => Some(Touch::Ssh),
             // A trap is reached on its gateway port or on its company host.
-            Observation::Trap { dst, .. } => [Service::Mcp, Service::A2a, Service::Fleet]
+            Observation::Trap { dst, .. } => crate::traps::services()
                 .into_iter()
-                .find(|service| {
-                    crate::company_host(*service).is_some_and(|(_, host)| dst.ip() == host)
-                })
-                .map(Touch::from)
+                .find(|trap| dst.ip() == trap.host().address)
+                .map(|trap| Touch::Trap(trap.name()))
                 .or(Some(port(dst))),
             Observation::Network {
                 fact: Fact::Dns { .. },
@@ -444,7 +441,7 @@ impl State {
                 self.listeners = configuration
                     .listeners
                     .iter()
-                    .map(|listener| (listener.port, listener.service))
+                    .map(|listener| (listener.port, listener.service.clone()))
                     .collect();
             }
             Record::Lifecycle(Lifecycle::BackendAttached { backend, .. }) => {
@@ -455,26 +452,26 @@ impl State {
             }
             Record::Lifecycle(Lifecycle::Health {
                 writer,
-                xsk_statistics,
+                backend_statistics,
             }) => {
                 self.sensor.writer = Some(*writer);
                 self.sensor.health_at_us = Some(at);
-                if xsk_statistics.is_some() {
-                    self.sensor.xsk = *xsk_statistics;
+                if let Some(BackendStatistics::AfXdp { xsk_statistics }) = backend_statistics {
+                    self.sensor.xsk = Some(*xsk_statistics);
                 }
             }
             Record::Lifecycle(Lifecycle::Shutdown {
                 status,
                 error,
-                xsk_statistics,
+                backend_statistics,
             }) => {
                 self.sensor.stopped = Some(Stop {
                     at_us: at,
                     status: *status,
                     error: error.clone(),
                 });
-                if xsk_statistics.is_some() {
-                    self.sensor.xsk = *xsk_statistics;
+                if let Some(BackendStatistics::AfXdp { xsk_statistics }) = backend_statistics {
+                    self.sensor.xsk = Some(*xsk_statistics);
                 }
             }
             Record::Frame(frame) => {
@@ -871,7 +868,7 @@ mod tests {
         assert_eq!(page.row.events, 2);
         assert_eq!(page.row.first_seen_us, 5);
         assert_eq!(page.row.last_seen_us, 6);
-        assert!(page.row.touched.contains(&Touch::Fleet));
+        assert!(page.row.touched.contains(&Touch::Trap("fleet")));
         assert!(page.row.verdict.as_ref().unwrap().inference.is_some());
         assert_eq!(page.timeline.len(), 2);
         let overview = view.overview(1);

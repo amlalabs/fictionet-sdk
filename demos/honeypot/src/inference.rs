@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::evidence::Line;
 use crate::observe::Observation;
-use crate::record::{Observed, Record};
+use crate::record::{Observed, Record, RunId};
 use crate::traps::{CredentialForm, CredentialShape, ProbeEnd, ProbeKind, TrapEvent};
 
 const FORMAT: &str = "shibboleth-word-char-tfidf-v1";
@@ -76,7 +76,7 @@ impl Harness {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct LineRef {
     /// The run that wrote it.
-    pub run_id: String,
+    pub run_id: RunId,
     /// Its number in the run.
     pub sequence: u64,
 }
@@ -663,7 +663,8 @@ impl Rules {
                     }
                 }
             }
-            TrapEvent::RejectedInput { .. }
+            TrapEvent::HttpNotObserved { .. }
+            | TrapEvent::RejectedInput { .. }
             | TrapEvent::RpcInput { .. }
             | TrapEvent::Payout { .. } => {}
         }
@@ -788,9 +789,12 @@ pub(crate) mod tests {
             recorded_at_us,
             elapsed_us: recorded_at_us,
             clock_source: ClockSource::HostSystemTimeAndMonotonicAdmission,
-            backend: "raw-ethernet".into(),
-            persona: "persona".into(),
-            capture_boundary: "ethernet_and_derived_ip".into(),
+            backend: crate::record::BackendKind::InMemory,
+            persona: crate::record::Persona {
+                os: crate::record::Os::Ubuntu2404,
+                http: Default::default(),
+            },
+            capture_boundary: crate::record::CaptureBoundary::EthernetAndDerivedIp,
             restricted_evidence: false,
             evidence_health: Health {
                 dropped_events: 0,

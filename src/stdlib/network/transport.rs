@@ -400,7 +400,8 @@ mod tests {
 
     use fictionet::stdlib::layer::{
         Admit, Budget, Children, Chunk, CommandOf, Credited, Datagram, DatagramEvent, Driver, Env,
-        EventOf, Layer, MuxEvent, ObservedEvent, Port, Slots, StreamEvent, Termination,
+        EventOf, Layer, MuxEvent, ObservedEvent, Port, ScopeSource, Slots, StreamEvent,
+        Termination,
     };
     use fictionet::stdlib::network::packet::Scopes;
     use fictionet::time::Instant;
@@ -486,7 +487,7 @@ mod tests {
             remote: addr("10.0.0.2:50000"),
             origin: TcpOrigin::Connected(Request(9)),
         };
-        let mut slots = Slots::new(1);
+        let mut slots = Slots::new(&ScopeSource::default(), 1);
         let child = slots.insert(()).unwrap();
         let id = child.id();
         assert!(matches!(
@@ -522,7 +523,7 @@ mod tests {
             local: addr("10.0.0.1:53"),
             request: Request(1),
         };
-        let mut slots = Slots::new(1);
+        let mut slots = Slots::new(&ScopeSource::default(), 1);
         let child = slots.insert(()).unwrap();
         let id = child.id();
         let _ = d.deliver(MuxEvent::Opened(child, bound, 1)).unwrap();
@@ -564,7 +565,7 @@ mod tests {
             generation: 0,
             opened: Some(Direction::Forward),
         };
-        let mut slots = Slots::new(1);
+        let mut slots = Slots::new(&ScopeSource::default(), 1);
         let child = slots.insert(()).unwrap();
         let id = child.id();
         let _ = d.deliver(MuxEvent::Opened(child, connection, 0)).unwrap();

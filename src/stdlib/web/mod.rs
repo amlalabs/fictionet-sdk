@@ -609,11 +609,11 @@ impl Sites {
     /// let count = delivered.clone();
     /// let sites = web::Sites::new(fictionet_extras::network::cdn_pools(), |_| {
     ///     Some(web::SiteConfig::handler(fictionet_extras::httpd::tower(axum::Router::new())))
-    /// }).observe_http(Arc::new(move |exchange| {
+    /// }).observe_http(web::httpd::Observe::new(256 * 1024, move |exchange| {
     ///     if exchange.complete {
     ///         count.fetch_add(1, Ordering::Relaxed);
     ///     }
-    /// }));
+    /// }, |loss| eprintln!("HTTP observation lost: {:?}", loss.cause)));
     /// # drop(sites);
     /// ```
     pub fn observe_http(mut self, observe: httpd::Observe) -> Self {

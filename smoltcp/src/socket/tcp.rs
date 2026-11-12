@@ -734,9 +734,18 @@ pub trait SegmentOptions: Send {
     /// shared chunk), or put other bytes in their place, fewer while it
     /// holds some back until a mapping can be validated. What is left in
     /// `data` is what the application reads, and must fit the receive
-    /// window. The default leaves the bytes as they are and copies nothing.
-    fn arrived(&mut self, seq: u32, data: &mut Chunk, budget: &Budget) -> Verdict {
-        let _ = (seq, data, budget);
+    /// room passed to this call. Oversized output resets the connection.
+    /// The default leaves the bytes as they are and copies nothing.
+    fn arrived(&mut self, seq: u32, data: &mut Chunk, room: usize, budget: &Budget) -> Verdict {
+        let _ = (seq, data, room, budget);
+        Verdict::Take
+    }
+
+    /// Releases retained application bytes after a read opens `room` bytes
+    /// in the receive store. `data` starts empty and must not exceed `room`.
+    /// Called synchronously, so delivery needs no further peer segment.
+    fn drain(&mut self, data: &mut Chunk, room: usize, budget: &Budget) -> Verdict {
+        let _ = (data, room, budget);
         Verdict::Take
     }
 
@@ -778,6 +787,30 @@ impl Verdict {
 
 /// A boxed [`SegmentOptions`], so that the socket can print itself.
 struct SegmentOptionsBox(Box<dyn SegmentOptions>);
+
+impl SegmentOptionsBox {
+    fn arrived(&mut self, seq: u32, data: &mut Chunk, room: usize, budget: &Budget) -> Verdict {
+        let verdict = self.0.arrived(seq, data, room, budget);
+        self.checked(data, room, verdict)
+    }
+
+    fn drain(&mut self, data: &mut Chunk, room: usize, budget: &Budget) -> Verdict {
+        let verdict = self.0.drain(data, room, budget);
+        self.checked(data, room, verdict)
+    }
+
+    fn checked(&mut self, data: &mut Chunk, room: usize, mut verdict: Verdict) -> Verdict {
+        if data.len() > room && !matches!(verdict, Verdict::Reset(_)) {
+            let mut options = Vec::new();
+            self.0.reset(&mut options);
+            verdict = Verdict::Reset(options);
+        }
+        if matches!(verdict, Verdict::Reset(_)) {
+            *data = Chunk::default();
+        }
+        verdict
+    }
+}
 
 impl fmt::Debug for SegmentOptionsBox {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -1028,11 +1061,11 @@ impl Socket {
         let read = self.rx.len();
         let mut at = seq;
         let mut verdict = Verdict::Take;
-        self.rx.rewrite(|mut chunk, budget| {
+        self.rx.rewrite(|mut chunk, room, budget| {
             let start = at;
             at = at.wrapping_add(chunk.len() as u32);
             if !matches!(verdict, Verdict::Reset(_)) {
-                let said = hook.0.arrived(start, &mut chunk, budget);
+                let said = hook.arrived(start, &mut chunk, room, budget);
                 verdict = verdict.clone().and(said);
             }
             chunk
@@ -1075,7 +1108,8 @@ impl Socket {
                 continue;
             }
             if let Some(options) = self.segment_options.as_mut() {
-                let said = options.0.arrived(at.0 as u32, &mut chunk, self.rx.budget());
+                let said =
+                    options.arrived(at.0 as u32, &mut chunk, self.rx.window(), self.rx.budget());
                 verdict = verdict.and(said);
             }
             kept += chunk.len();
@@ -1087,14 +1121,6 @@ impl Socket {
         }
         self.remote_seq_no += contiguous;
         self.remote_seq_no = self.remote_seq_no - kept;
-        let after = self.assembler.iter_data().last().map_or(0, |(_, end)| end);
-        if self.rx.len() + after > self.rx.capacity()
-            && let Some(options) = self.segment_options.as_mut()
-        {
-            let mut reset = Vec::new();
-            options.0.reset(&mut reset);
-            return Verdict::Reset(reset);
-        }
         verdict
     }
 
@@ -1556,6 +1582,10 @@ impl Socket {
     /// In terms of the TCP state machine, the socket may be in any state and is moved to
     /// the `CLOSED` state.
     pub fn abort(&mut self) {
+        self.remote_seq_no += self.rx.len();
+        self.rx.clear();
+        self.assembler = Assembler::new();
+        self.rx_fin_received = false;
         self.set_state(State::Closed);
     }
 
@@ -1660,6 +1690,14 @@ impl Socket {
         let chunk = self.rx.pop(most);
         if let Some(chunk) = &chunk {
             self.remote_seq_no += chunk.len();
+            if let Some(options) = self.segment_options.as_mut() {
+                let mut ready = Chunk::default();
+                let verdict = options.drain(&mut ready, self.rx.window(), self.rx.budget());
+                // These bytes were already acknowledged on the subflow.
+                self.remote_seq_no = self.remote_seq_no - ready.len();
+                self.rx.commit(ready);
+                self.heed(verdict);
+            }
         }
         Ok(chunk)
     }
@@ -2749,7 +2787,7 @@ impl Socket {
         // Check if any state needs to be changed because of a timer.
         if self.timed_out(cx.now()) {
             // If a timeout expires, we should abort the connection.
-            self.set_state(State::Closed);
+            self.abort();
         } else if self.timer.should_retransmit(cx.now()) {
             self.start_retransmit(cx.now());
         }
@@ -4458,7 +4496,7 @@ pub(crate) mod test {
             }
         }
 
-        fn arrived(&mut self, _: u32, data: &mut Chunk, _: &Budget) -> Verdict {
+        fn arrived(&mut self, _: u32, data: &mut Chunk, _: usize, _: &Budget) -> Verdict {
             *data = Chunk::unpaid(
                 data.iter()
                     .copied()
@@ -4467,6 +4505,108 @@ pub(crate) mod test {
             );
             Verdict::Take
         }
+    }
+
+    struct HoldGap {
+        held: Vec<u8>,
+        ready: bool,
+        violates: bool,
+    }
+
+    impl SegmentOptions for HoldGap {
+        fn room(&self) -> usize {
+            0
+        }
+        fn sent(&mut self, _: &Outgoing<'_>, _: &mut Vec<u8>) {}
+        fn received(&mut self, _: &Incoming<'_>) -> Verdict {
+            Verdict::Take
+        }
+        fn arrived(&mut self, _: u32, data: &mut Chunk, room: usize, budget: &Budget) -> Verdict {
+            self.ready |= data.len() == 1;
+            self.held.extend_from_slice(data);
+            *data = Chunk::default();
+            self.drain(data, room, budget)
+        }
+
+        fn drain(&mut self, data: &mut Chunk, room: usize, _: &Budget) -> Verdict {
+            if self.ready {
+                let count = if self.violates {
+                    self.held.len()
+                } else {
+                    self.held.len().min(room)
+                };
+                *data = Chunk::unpaid(self.held.drain(..count).collect::<Vec<_>>());
+            }
+            Verdict::Take
+        }
+    }
+
+    fn fill_hook_gap(s: &mut TestSocket) {
+        let mut seq = REMOTE_SEQ + 1;
+        for bytes in [&[7; 40][..], &[7; 40][..], &[9][..]] {
+            send(
+                s,
+                Instant::ZERO,
+                &TcpRepr {
+                    seq_number: seq,
+                    ack_number: Some(LOCAL_SEQ + 1),
+                    payload: bytes,
+                    ..SEND_TEMPL
+                },
+            );
+            seq += bytes.len();
+            if bytes.len() > 1 {
+                recv(s, Instant::ZERO, |_| {});
+            }
+        }
+    }
+
+    #[test]
+    fn segment_options_resume_when_reads_open_room() {
+        let mut s = socket_established();
+        s.set_segment_options(Box::new(HoldGap {
+            held: Vec::new(),
+            ready: false,
+            violates: false,
+        }));
+        fill_hook_gap(&mut s);
+        assert!(s.recv_queue() <= s.recv_capacity());
+        assert_eq!(s.state, State::Established);
+        let mut bytes = Vec::new();
+        while let Some(chunk) = s.pop(64).unwrap() {
+            bytes.extend_from_slice(&chunk);
+            assert!(s.recv_queue() <= s.recv_capacity());
+        }
+        assert_eq!(bytes, [&[7; 80][..], &[9]].concat());
+        recv(&mut s, Instant::ZERO, |_| {});
+    }
+
+    #[test]
+    fn segment_options_rewrite_refuses_overflow() {
+        let mut s = socket_recved();
+        s.set_segment_options(Box::new(HoldGap {
+            held: vec![7; 80],
+            ready: true,
+            violates: true,
+        }));
+        s.process_handshake_data((REMOTE_SEQ + 1).0 as u32, &[]);
+        assert_eq!(s.state, State::Closed);
+        assert_eq!(s.recv_queue(), 0);
+        recv(&mut s, Instant::ZERO, |_| {});
+    }
+
+    #[test]
+    fn segment_options_overflow_resets_and_clears() {
+        let mut s = socket_established();
+        s.set_segment_options(Box::new(HoldGap {
+            held: Vec::new(),
+            ready: false,
+            violates: true,
+        }));
+        fill_hook_gap(&mut s);
+        assert_eq!(s.state, State::Closed);
+        assert_eq!(s.recv_queue(), 0);
+        recv(&mut s, Instant::ZERO, |_| {});
     }
 
     /// Bytes the segment options drop are acknowledged and never read,

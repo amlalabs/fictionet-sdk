@@ -18,12 +18,12 @@ use crate::Cx;
 use crate::stdlib::codec::{Heap, Wire, parse_paid};
 use crate::stdlib::layer::{
     Admit, Budget, ByteStream, Chain, Charge, ChargedBytes, ChargedDeque, ChildId, Children,
-    Chunk as Bytes, Closing, Env, Layer, Mux, MuxCommand, MuxEvent, MuxOp, Owned, Slots,
-    StreamCommand, StreamEvent, Timers, Top, WriteFailure,
+    Chunk as Bytes, Closing, Env, Layer, Mux, MuxCommand, MuxEvent, MuxOp, Owned, ScopeSource,
+    Slots, StreamCommand, StreamEvent, Timers, Top, WriteFailure,
 };
 use crate::stdlib::protocols::ssh::transport::{HostKey, TransportError};
 use crate::stdlib::protocols::ssh::{self, auth, connection as wire};
-use crate::stdlib::world::net::{Arrival, PortServer};
+use crate::stdlib::world::net::{Application, Arrival, Port};
 use crate::sync::Mutex;
 use crate::time::Instant;
 use fictionet::stdlib::network::ConnInfo;
@@ -636,6 +636,7 @@ impl<H: Handler> Server<H> {
             login_deadline: now + self.config.login_grace,
         });
         let layer = Ssh::with_transport(
+            fcx.child_scopes(),
             self.config.clone(),
             handler.clone(),
             info.clone(),
@@ -673,10 +674,7 @@ impl<H: Handler> Server<H> {
     }
 }
 
-impl<H: Handler> PortServer for Server<H> {
-    fn backlog(&self) -> Option<usize> {
-        self.backlog
-    }
+impl<H: Handler> Application for Server<H> {
     fn serve_connection(
         &self,
         fcx: Cx,
@@ -687,19 +685,37 @@ impl<H: Handler> PortServer for Server<H> {
         })
     }
 }
-impl<H: Handler, T: PacketTransport, F> PortServer for WithTransport<H, F>
+impl<H: Handler, T: PacketTransport, F> Application for WithTransport<H, F>
 where
     F: Fn(&transport::Opening<'_>) -> T + Send + Sync + 'static,
 {
-    fn backlog(&self) -> Option<usize> {
-        self.server.backlog
-    }
     fn serve_connection(
         &self,
         fcx: Cx,
         arrival: Arrival,
     ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
         self.server.serve_with(fcx, arrival, &self.factory)
+    }
+}
+
+impl<H: Handler> From<Server<H>> for Port {
+    fn from(server: Server<H>) -> Self {
+        let backlog = server.backlog;
+        let mut port = Port::new(server);
+        port.backlog = backlog;
+        port
+    }
+}
+
+impl<H: Handler, T: PacketTransport, F> From<WithTransport<H, F>> for Port
+where
+    F: Fn(&transport::Opening<'_>) -> T + Send + Sync + 'static,
+{
+    fn from(server: WithTransport<H, F>) -> Self {
+        let backlog = server.server.backlog;
+        let mut port = Port::new(server);
+        port.backlog = backlog;
+        port
     }
 }
 
@@ -809,6 +825,7 @@ struct Flight {
 /// Storage the budget cannot pay for now waits for memory, or refuses the
 /// channel that asked for it; it never fails the connection.
 pub struct Ssh<H: Handler, T: PacketTransport = StandardTransport> {
+    scopes: ScopeSource,
     config: Arc<Config>,
     handler: Arc<H>,
     connection: Arc<ConnInfo>,
@@ -901,15 +918,21 @@ pub type Sessions<H, T = StandardTransport> =
 
 impl<H: Handler> Ssh<H> {
     /// A fresh SSH layer with explicit connection identity.
-    pub fn new(config: Arc<Config>, handler: Arc<H>, connection: Arc<ConnInfo>) -> Self {
+    pub fn new(
+        scopes: &ScopeSource,
+        config: Arc<Config>,
+        handler: Arc<H>,
+        connection: Arc<ConnInfo>,
+    ) -> Self {
         let transport = StandardTransport::new(&config);
-        Self::with_transport(config, handler, connection, transport)
+        Self::with_transport(scopes, config, handler, connection, transport)
     }
 }
 impl<H: Handler, T: PacketTransport> Ssh<H, T> {
     /// Compose a transport with the standard authentication and channel layer.
     /// With sessions the stack is `Chain<Ssh<H, T>, Children<SessionLayer<H>, Top, Owned<channel::Opening>>>`.
     pub fn with_transport(
+        scopes: &ScopeSource,
         config: Arc<Config>,
         handler: Arc<H>,
         connection: Arc<ConnInfo>,
@@ -917,6 +940,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
     ) -> Self {
         let limit = config.max_channels;
         Self {
+            scopes: scopes.clone(),
             config,
             handler,
             connection,
@@ -931,7 +955,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
             out_child: None,
             flights: ChargedDeque::new(&Budget::unlimited(), 128),
             up: ChargedDeque::new(&Budget::unlimited(), 8),
-            channels: Slots::new(limit),
+            channels: Slots::new(scopes, limit),
             next_channel: 0,
             credit_turn: None,
             control: ConnectionControl::new(),
@@ -943,7 +967,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
             challenge: None,
             failure: None,
             failure_ready: false,
-            pending_packets: ChargedDeque::new(&Budget::unlimited(), 128),
+            pending_packets: ChargedDeque::new(&Budget::unlimited(), usize::MAX),
         }
     }
     /// Run the configured Handler and Session policy on each channel.
@@ -983,13 +1007,14 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
         if self.reserved {
             return true;
         }
-        let Some(channels) = Slots::with_budget(self.config.max_channels, budget) else {
+        let Some(channels) = Slots::with_budget(&self.scopes, self.config.max_channels, budget)
+        else {
             return false;
         };
         let Some(flights) = ChargedDeque::with_places(budget, 128, 128) else {
             return false;
         };
-        let Some(pending_packets) = ChargedDeque::with_places(budget, 128, 128) else {
+        let Some(pending_packets) = ChargedDeque::with_places(budget, 128, usize::MAX) else {
             return false;
         };
         let Some(up) = ChargedDeque::with_places(budget, 8, 8) else {
@@ -1733,6 +1758,11 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
         if !self.transport.poll_ready() || !self.room(env.budget()) {
             return Ok(false);
         }
+        // Pay for a place before polling, so a refused charge leaves the
+        // next packet with the transport and its memory wait with the runner.
+        if !self.pending_packets.reserve(1) {
+            return Ok(false);
+        }
         let (handler, connection, now) = (&self.handler, &self.connection, env.now());
         let mut observe = |observation| {
             let event = match observation {
@@ -1768,14 +1798,6 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
             if payload.first() == Some(&1) {
                 self.close(env, Ended::Closed);
                 return Ok(true);
-            }
-            let held: usize = self
-                .pending_packets
-                .iter()
-                .map(|(_, data)| data.len())
-                .sum();
-            if self.pending_packets.len() >= 128 || held + payload.len() > OUTPUT_LIMIT {
-                return Err(TransportError::State.into());
             }
             self.pending_packets
                 .push_back((sequence, payload))
@@ -2098,6 +2120,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use fictionet::stdlib::layer::ScopeSource;
     use std::sync::Mutex;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -2192,6 +2215,7 @@ mod tests {
             let mut harness = crate::stdlib::layer::Harness::new(
                 crate::Seed::from_u64(1),
                 Ssh::new(
+                    &ScopeSource::default(),
                     Arc::new(config),
                     observed.clone(),
                     Arc::new(ConnInfo::new(
@@ -2297,6 +2321,7 @@ mod tests {
             ssh::Identification::new("2.0", "test", None).unwrap(),
         ));
         let layer = Ssh::new(
+            &ScopeSource::default(),
             config,
             Arc::new(Observed(Mutex::new(Vec::new()))),
             Arc::new(ConnInfo::default()),
@@ -2328,7 +2353,12 @@ mod tests {
             Arc::new(HostKey::ed25519_from_seed([7; 32]).unwrap()),
             ssh::Identification::new("2.0", "test", None).unwrap(),
         ));
-        let layer = Ssh::new(config, observed, Arc::new(ConnInfo::default()));
+        let layer = Ssh::new(
+            &ScopeSource::default(),
+            config,
+            observed,
+            Arc::new(ConnInfo::default()),
+        );
         let mut harness = crate::stdlib::layer::Harness::with_budget(
             crate::Seed::from_u64(3),
             layer,
@@ -2359,6 +2389,7 @@ mod tests {
         let mut harness = crate::stdlib::layer::Harness::with_budget(
             crate::Seed::from_u64(3),
             Ssh::new(
+                &ScopeSource::default(),
                 config,
                 Arc::new(Observed(Mutex::new(Vec::new()))),
                 Arc::new(ConnInfo::default()),
@@ -2390,7 +2421,12 @@ mod tests {
             .unwrap();
         let mut harness = crate::stdlib::layer::Harness::new(
             crate::Seed::from_u64(3),
-            Ssh::new(config, observed.clone(), Arc::new(ConnInfo::default())),
+            Ssh::new(
+                &ScopeSource::default(),
+                config,
+                observed.clone(),
+                Arc::new(ConnInfo::default()),
+            ),
         );
         harness.settle().unwrap();
         harness.push(b"SSH-2.0-client\r\n").unwrap();
@@ -2454,6 +2490,7 @@ mod tests {
                 ssh::Identification::new("2.0", "test", None).unwrap(),
             ));
             let layer = Ssh::new(
+                &ScopeSource::default(),
                 config,
                 Arc::new(Echo(programs.clone())),
                 Arc::new(ConnInfo::default()),
@@ -2602,6 +2639,7 @@ mod tests {
         ));
         let programs = Arc::new(Mutex::new(Vec::new()));
         let layer = Ssh::new(
+            &ScopeSource::default(),
             config,
             Arc::new(Echo(programs)),
             Arc::new(ConnInfo::default()),
@@ -2828,6 +2866,7 @@ mod tests {
             ssh::Identification::new("2.0", "test", None).unwrap(),
         ));
         let ssh = Ssh::new(
+            &ScopeSource::default(),
             config,
             Arc::new(Shutdown(false)),
             Arc::new(ConnInfo::default()),
@@ -2872,6 +2911,7 @@ mod tests {
                     ssh::Identification::new("2.0", "test", None).unwrap(),
                 ));
                 let layer = Ssh::new(
+                    &ScopeSource::default(),
                     config,
                     Arc::new(Shutdown(hangup)),
                     Arc::new(ConnInfo::default()),

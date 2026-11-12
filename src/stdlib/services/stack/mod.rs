@@ -150,25 +150,16 @@ impl<E> From<Cancelled> for StackError<E> {
     }
 }
 
-/// A panic in world code is the world's bug. Fictionet does not catch it:
-/// it ends the run. The panic's own message says where in the code it
-/// happened; a `PanicNote` alive while it unwinds adds which stack and
-/// connection, on standard error. [`stream`] and [`datagrams`] keep one
-/// while they run a stack.
+/// Context attached to a panic while a stack runner is polled.
+/// The runner resumes unwinding with this value and the original payload.
+/// An integrator that catches the panic can inspect or log it at the edge.
 pub struct PanicNote {
-    service: &'static str,
-    conn: ConnInfo,
-}
-
-impl PanicNote {
-    /// A note for `service` (such as `std::any::type_name` of it) serving
-    /// `conn`.
-    pub fn new(service: &'static str, conn: &ConnInfo) -> PanicNote {
-        PanicNote {
-            service,
-            conn: conn.clone(),
-        }
-    }
+    /// The type of the stack that was running.
+    pub service: &'static str,
+    /// The connection or datagram socket served by the stack.
+    pub conn: ConnInfo,
+    /// The original panic payload, preserved for the caller.
+    pub payload: Box<dyn std::any::Any + Send>,
 }
 
 impl std::fmt::Display for PanicNote {
@@ -194,14 +185,19 @@ impl std::fmt::Debug for PanicNote {
     }
 }
 
-impl Drop for PanicNote {
-    fn drop(&mut self) {
-        if std::thread::panicking() {
-            use std::io::Write as _;
-            // Never a second panic while unwinding.
-            let _ = writeln!(std::io::stderr(), "fictionet: {self}");
-        }
-    }
+async fn note_panics<F: Future>(service: &'static str, conn: &ConnInfo, future: F) -> F::Output {
+    let mut future = pin!(future);
+    poll_fn(|cx| {
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| future.as_mut().poll(cx)))
+            .unwrap_or_else(|payload| {
+                std::panic::resume_unwind(Box::new(PanicNote {
+                    service,
+                    conn: conn.clone(),
+                    payload,
+                }))
+            })
+    })
+    .await
 }
 
 /// Counts one open connection of a listener until dropped, so a listener
@@ -251,9 +247,9 @@ impl Drop for Counted {
 /// resets it or gives up on it, `limits` give up on it, or a charge needs
 /// more than the budget's whole limit ([`StreamEnd::Budget`]). A cancel of the
 /// run's region wins over any of these but the stack giving up
-/// ([`StackError::Cancelled`]). A panic in the
-/// stack names it and `info` on standard error as it unwinds
-/// ([`PanicNote`]). Dropping the run drops the stack and its work.
+/// ([`StackError::Cancelled`]). A panic while polling the runner resumes
+/// unwinding with the stack type, `info` and its original payload in a
+/// [`PanicNote`]. Dropping the run drops the stack and its work.
 pub async fn stream<L, C>(
     fcx: &Cx,
     conn: C,
@@ -268,8 +264,7 @@ where
     L::Work: Job<Done = L::Done>,
     C: Connection,
 {
-    let _note = PanicNote::new(std::any::type_name::<L>(), info);
-    in_region(fcx, move |fcx| async move {
+    let running = in_region(fcx, move |fcx| async move {
         let mut live = Live::new(&fcx, conn, stack, budget, limits);
         let mut cancelled = pin!(fcx.cancelled());
         poll_fn(|cx| {
@@ -298,8 +293,8 @@ where
             Poll::Ready(live.broken(failed, above, &mut report))
         })
         .await
-    })
-    .await
+    });
+    note_panics(std::any::type_name::<L>(), info, running).await
 }
 
 /// A datagram stack's observation, or an input dropped by its runner.
@@ -345,9 +340,9 @@ pub enum DatagramEnd {
 /// and sends what it still has. The stack's work runs, and a refused
 /// charge is tried again, as in [`stream`]; a charge that needs more than
 /// the whole limit ends the run with [`DatagramEnd::Budget`] within the
-/// round it was refused in. A panic in the stack names it
-/// and the socket on standard error as
-/// it unwinds ([`PanicNote`]).
+/// round it was refused in. A panic while polling the runner resumes
+/// unwinding with the stack type, socket identity and original payload
+/// in a [`PanicNote`].
 pub async fn datagrams<L, D>(
     fcx: &Cx,
     socket: D,
@@ -366,11 +361,10 @@ where
         transport: Transport::Udp,
         ..ConnInfo::default()
     };
-    let _note = PanicNote::new(std::any::type_name::<L>(), &info);
-    in_region(fcx, move |fcx| async move {
+    let running = in_region(fcx, move |fcx| async move {
         run_datagrams(&fcx, socket, stack, budget, &mut report).await
-    })
-    .await
+    });
+    note_panics(std::any::type_name::<L>(), &info, running).await
 }
 
 async fn run_datagrams<L, D>(

@@ -15,8 +15,8 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use deploy::State;
-use fictionet_host::raw::{RawAttachment, RawPump};
-use fictionet_host::xdp::{Attached, XdpSocket, XskStatistics};
+use fictionet_host::raw::RawAttachment;
+use fictionet_host::xdp::{Attached, Pump, Requirements, XdpSocket, XskStatistics};
 use honeypot_world::Clock;
 use honeypot_world::attribution::{self, Engine, standings};
 use honeypot_world::dashboard::{self, Dashboard};
@@ -24,7 +24,7 @@ use honeypot_world::evidence::{EventSink, RecordConsumer, Writer, WriterConfig, 
 use honeypot_world::inference::Enrollment;
 use honeypot_world::options::{self, Options, Replay};
 use honeypot_world::record::{
-    AttachMode, Backend, BindMode, Lifecycle, Reachability, Stopped, XskCounters,
+    AfXdp, Backend, BackendStatistics, Lifecycle, Persona, ShutdownError, Stopped, XskCounters,
 };
 use serde_json::json;
 use systemd::{Notification, Notifier};
@@ -52,13 +52,13 @@ fn main() -> fictionet::Result {
     let options = Options::parse(arguments)?;
     let notifier = Notifier::from_env()?.map(Arc::new);
     // The startup checks run here, before the state directory is touched.
-    let socket = XdpSocket::open(&options.interface)?;
-    let attached = socket.attached().clone();
-    let (pump, raw) = RawPump::attach(socket)?;
+    let socket = XdpSocket::open(&options.interface, &Requirements::ec2_ena())?;
+    let backend = backend(socket.attached());
+    let (pump, raw) = Pump::attach(socket)?;
     let result = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?
-        .block_on(run(options, raw, &attached, &pump, notifier.clone()));
+        .block_on(run(options, raw, backend, &pump, notifier.clone()));
     if let Some(notifier) = &notifier {
         let _ = notifier.notify(Notification::Stopping);
     }
@@ -109,10 +109,10 @@ fn replay(options: Replay) -> fictionet::Result {
 
 /// The attached interface, as the log records it.
 fn backend(attached: &Attached) -> Backend {
-    Backend {
-        interface: attached.interface.as_str().into(),
+    Backend::AfXdp(AfXdp {
+        interface: attached.interface.clone(),
         ifindex: attached.ifindex,
-        mac: attached.mac.map(|byte| format!("{byte:02x}")).join(":"),
+        mac: attached.mac,
         driver: attached.driver.name.clone(),
         driver_version: attached.driver.version.clone(),
         firmware_version: attached.driver.firmware.clone(),
@@ -121,26 +121,27 @@ fn backend(attached: &Attached) -> Backend {
         queue: attached.queue,
         combined_channels: attached.channels.combined,
         max_combined_channels: attached.channels.max_combined,
-        attach_mode: AttachMode::Native,
-        bind_mode: BindMode::Copy,
-    }
+    })
 }
 
-fn counters(stats: XskStatistics) -> XskCounters {
-    XskCounters {
-        rx_dropped: stats.rx_dropped,
-        rx_ring_full: stats.rx_ring_full,
-        rx_fill_ring_empty: stats.rx_fill_ring_empty,
-        rx_invalid: stats.rx_invalid,
-        tx_invalid: stats.tx_invalid,
+/// The socket's loss counters, as the log records them.
+fn statistics(stats: XskStatistics) -> BackendStatistics {
+    BackendStatistics::AfXdp {
+        xsk_statistics: XskCounters {
+            rx_dropped: stats.rx_dropped,
+            rx_ring_full: stats.rx_ring_full,
+            rx_fill_ring_empty: stats.rx_fill_ring_empty,
+            rx_invalid: stats.rx_invalid,
+            tx_invalid: stats.tx_invalid,
+        },
     }
 }
 
 async fn run(
     mut options: Options,
     raw: RawAttachment,
-    attached: &Attached,
-    pump: &RawPump,
+    backend: Backend,
+    pump: &Pump,
     notifier: Option<Arc<Notifier>>,
 ) -> fictionet::Result {
     let state = State::open(&options.state_dir)?;
@@ -160,11 +161,8 @@ async fn run(
         WriterConfig {
             state_dir: options.state_dir.clone(),
             sensor_id: state.sensor_id.clone(),
-            persona: format!(
-                "ubuntu-24.04-linux-6.8-{:?}",
-                options.args.config.http_profile
-            )
-            .to_lowercase(),
+            backend: backend.kind(),
+            persona: Persona::of(&options.args.config),
             queue_bytes: options.queue_bytes,
             max_record_bytes: options.max_record_bytes,
             rotate_bytes: options.rotate_bytes,
@@ -176,7 +174,7 @@ async fn run(
     )?;
     writer.lifecycle(Lifecycle::Configuration(Box::new(options.configuration())))?;
     let result = tokio::select! {
-        result = serve(&options, &writer, events, raw, attached, notifier) => result,
+        result = serve(&options, &writer, events, raw, backend, notifier) => result,
         () = health(&writer, pump) => Ok(()),
     };
     writer.set_ready(false);
@@ -186,8 +184,8 @@ async fn run(
         } else {
             Stopped::Failed
         },
-        error: result.as_ref().err().map(ToString::to_string),
-        xsk_statistics: pump.statistics().map(counters),
+        error: result.as_ref().err().map(ShutdownError::from),
+        backend_statistics: pump.statistics().map(statistics),
     });
     let metrics = writer.metrics_handle();
     let drained = writer.shutdown(Duration::from_secs(5));
@@ -208,12 +206,12 @@ async fn run(
 
 /// Writes the sensor's health into the log every [`HEALTH_PERIOD`]. A full
 /// lifecycle queue drops one sample; the next one follows.
-async fn health(writer: &Writer, pump: &RawPump) {
+async fn health(writer: &Writer, pump: &Pump) {
     loop {
         tokio::time::sleep(HEALTH_PERIOD).await;
         let _ = writer.lifecycle(Lifecycle::Health {
             writer: writer.metrics(),
-            xsk_statistics: pump.statistics().map(counters),
+            backend_statistics: pump.statistics().map(statistics),
         });
     }
 }
@@ -223,17 +221,14 @@ async fn serve(
     writer: &Writer,
     events: EventSink,
     raw: RawAttachment,
-    attached: &Attached,
+    backend: Backend,
     notifier: Option<Arc<Notifier>>,
 ) -> fictionet::Result {
     let mut interrupt = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::interrupt())?;
     let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
     let config = options.args.config.clone();
     let clock = Clock::starting_now();
-    writer.lifecycle(Lifecycle::BackendAttached {
-        backend: backend(attached),
-        public_reachability: Reachability::NotTested,
-    })?;
+    writer.lifecycle(Lifecycle::BackendAttached { backend })?;
     fictionet::run(fictionet::Seed::random(), move |fcx| {
         let started = honeypot_world::start_raw(&fcx, &config, clock, events, raw);
         if started.is_ok() {
@@ -246,8 +241,7 @@ async fn serve(
                 Ok(())
             });
             let ready = Lifecycle::LocalReady {
-                run_id: writer.run_id().to_owned(),
-                public_reachability: Reachability::NotTested,
+                run_id: writer.run_id().clone(),
             };
             let line = serde_json::to_string(&ready);
             if let Err(error) = writer.lifecycle(ready) {

@@ -629,12 +629,15 @@ impl ChildWake {
     // read-modify-write. A release whose add comes after that take reads
     // from it, so it sees `calling` cleared, or set again by a later visit
     // whose own take collects it; an add before the take is collected by it.
+    // Outside those calls the release queues the child and wakes its work
+    // task and what it runs in, so the credit is collected on the next run.
 
     /// Payload holding `units` of receive credit was released.
-    pub(crate) fn release(&self, units: u64) {
+    pub(crate) fn release(self: &Arc<Self>, units: u64, around: &Waker) {
         self.released.fetch_add(units, Ordering::AcqRel);
         if !self.calling.load(Ordering::Acquire) {
-            self.notify();
+            self.wake_by_ref();
+            around.wake_by_ref();
         }
     }
 
@@ -1424,7 +1427,11 @@ where
                         // Credit the payload does not hold goes back when
                         // the child takes the event (`visit`).
                         let retained = cost > 0
-                            && match event.retain_lease(CreditLease::new(kid.wake.clone(), cost)) {
+                            && match event.retain_lease(CreditLease::new(
+                                kid.wake.clone(),
+                                env.waker(),
+                                cost,
+                            )) {
                                 Some(lease) => {
                                     lease.disarm();
                                     false
@@ -1643,6 +1650,7 @@ mod tests {
         StreamEvent,
     };
     use bytes::Bytes;
+    use fictionet::stdlib::layer::ScopeSource;
     use std::convert::Infallible;
 
     #[derive(Default)]
@@ -1784,7 +1792,7 @@ mod tests {
             Budget::new(100_000),
             Instant::ZERO,
         );
-        let child = Slots::new(1).insert(()).unwrap();
+        let child = Slots::new(&ScopeSource::default(), 1).insert(()).unwrap();
         let id = child.id();
         let _ = driver.deliver(MuxEvent::Opened(child, (), 0)).unwrap();
         driver.run().unwrap();
@@ -1822,7 +1830,7 @@ mod tests {
         );
         let task = Arc::new(Task::default());
         driver.set_waker(&Waker::from(task.clone()));
-        let mut slots = Slots::new(2);
+        let mut slots = Slots::new(&ScopeSource::default(), 2);
         let mut ids = Vec::new();
         for _ in 0..2 {
             let child = slots.insert(()).unwrap();
@@ -1919,7 +1927,7 @@ mod tests {
             Budget::new(100_000),
             Instant::ZERO,
         );
-        let mut slots = Slots::new(2);
+        let mut slots = Slots::new(&ScopeSource::default(), 2);
         let ids: Vec<_> = (0..2)
             .map(|_| {
                 let child = slots.insert(()).unwrap();
@@ -1986,7 +1994,7 @@ mod tests {
             Instant::ZERO,
         );
         let mark = driver.refusals();
-        let mut slots = Slots::new(2);
+        let mut slots = Slots::new(&ScopeSource::default(), 2);
         let first = slots.insert(()).unwrap();
         let id = first.id();
         let _ = driver.deliver(MuxEvent::Opened(first, (), 64)).unwrap();
@@ -2040,7 +2048,7 @@ mod tests {
             ..Reader::default()
         });
         driver.layer_mut().close_finished = true;
-        let mut slots = Slots::new(1);
+        let mut slots = Slots::new(&ScopeSource::default(), 1);
         let child = slots.insert(()).unwrap();
         let id = child.id();
         assert!(
@@ -2103,7 +2111,7 @@ mod tests {
             Budget::new(100_000),
             Instant::ZERO,
         );
-        let mut slots = Slots::new(2);
+        let mut slots = Slots::new(&ScopeSource::default(), 2);
         let refused = slots.insert(()).unwrap();
         let accepted = slots.insert(()).unwrap();
         let (refused_id, accepted_id) = (refused.id(), accepted.id());
@@ -2144,7 +2152,7 @@ mod tests {
                 ..Reader::default()
             }
         });
-        let mut slots = Slots::new(1);
+        let mut slots = Slots::new(&ScopeSource::default(), 1);
         let child = slots.insert(()).unwrap();
         let id = child.id();
         assert!(
@@ -2176,7 +2184,7 @@ mod tests {
             waiting: true,
             ..Reader::default()
         });
-        let mut slots = Slots::new(1);
+        let mut slots = Slots::new(&ScopeSource::default(), 1);
         let child = slots.insert(()).unwrap();
         let id = child.id();
         let _ = driver
@@ -2207,7 +2215,9 @@ mod tests {
     #[test]
     fn retained_input_holds_receive_credit_until_its_backing_is_released() {
         let mut driver = driver(|_, _, _| Reader::default());
-        let mut slots = Slots::new(1);
+        let runner = Arc::new(Task::default());
+        driver.set_waker(&Waker::from(runner.clone()));
+        let mut slots = Slots::new(&ScopeSource::default(), 1);
         let child = slots.insert(()).unwrap();
         let id = child.id();
         let _ = driver
@@ -2226,7 +2236,21 @@ mod tests {
         let chunk = driver.layer_mut().places.kids[0].layer.held.take().unwrap();
         driver.run().unwrap();
         assert!(driver.take_command().is_none());
-        drop(chunk);
+        let task = Arc::new(Task::default());
+        let _work_waker = driver.layer().places.kids[0]
+            .wake
+            .waker(&Waker::from(task.clone()));
+        let before = runner.0.load(Ordering::Acquire);
+        std::thread::spawn(move || drop(chunk)).join().unwrap();
+        assert!(
+            runner.0.load(Ordering::Acquire) > before,
+            "returned credit must wake the runner"
+        );
+        assert!(
+            task.0.load(Ordering::Acquire) > 0,
+            "returned credit must wake the work task"
+        );
+        assert!(driver.woken());
         driver.run().unwrap();
         assert!(matches!(
             driver.take_command().unwrap().into_op(),
@@ -2235,10 +2259,51 @@ mod tests {
     }
 
     #[test]
+    fn credit_released_during_a_call_is_collected_without_waking() {
+        let mut driver = Driver::new(
+            Children::<Probe, Top, ()>::new(1, 8, |_, (), _| {
+                Some(Probe {
+                    refuse: false,
+                    taken: 0,
+                })
+            }),
+            Arc::new(SeededEntropy::new(Seed::from_u64(91))),
+            Budget::new(100_000),
+            Instant::ZERO,
+        );
+        let runner = Arc::new(Task::default());
+        driver.set_waker(&Waker::from(runner.clone()));
+        let child = Slots::new(&ScopeSource::default(), 1).insert(()).unwrap();
+        let id = child.id();
+        let _ = driver.deliver(MuxEvent::Opened(child, (), 8)).unwrap();
+        driver.run().unwrap();
+        while driver.take_command().is_some() {}
+        let task = Arc::new(Task::default());
+        let wake = driver.layer().places.kids[0].wake.clone();
+        let _work_waker = wake.waker(&Waker::from(task.clone()));
+        let before = runner.0.load(Ordering::Acquire);
+        let _ = driver
+            .deliver(MuxEvent::Child(
+                id,
+                StreamEvent::Data(Chunk::unpaid(vec![1])),
+            ))
+            .unwrap();
+        driver.run().unwrap();
+        assert_eq!(runner.0.load(Ordering::Acquire), before);
+        assert_eq!(task.0.load(Ordering::Acquire), 0);
+        assert!(!driver.woken());
+        assert!(driver.layer().child(id).unwrap().taken > 0);
+        assert!(matches!(
+            driver.take_command().unwrap().into_op(),
+            super::super::MuxOp::Credit(found, 1) if found == id
+        ));
+    }
+
+    #[test]
     fn editing_retained_input_returns_credit_only_after_the_last_piece() {
         for shared in [false, true] {
             let mut driver = driver(|_, _, _| Reader::default());
-            let mut slots = Slots::new(1);
+            let mut slots = Slots::new(&ScopeSource::default(), 1);
             let child = slots.insert(()).unwrap();
             let id = child.id();
             let _ = driver
@@ -2377,7 +2442,7 @@ mod tests {
         );
         let task = Arc::new(Task::default());
         driver.set_waker(&Waker::from(task.clone()));
-        let child = Slots::new(1).insert(()).unwrap();
+        let child = Slots::new(&ScopeSource::default(), 1).insert(()).unwrap();
         let id = child.id();
         let _ = driver.deliver(MuxEvent::Opened(child, (), 8)).unwrap();
         assert!(driver.deliver(MuxEvent::Credit(id, 8)).unwrap().moved());
@@ -2475,7 +2540,7 @@ mod tests {
         let task = Arc::new(Task::default());
         driver.set_waker(&Waker::from(task.clone()));
         let woken = || task.0.load(Ordering::Acquire);
-        let child = Slots::new(1).insert(()).unwrap();
+        let child = Slots::new(&ScopeSource::default(), 1).insert(()).unwrap();
         let id = child.id();
         let _ = driver.deliver(MuxEvent::Opened(child, (), 8)).unwrap();
         // The sandbox has less room than the child wants.
@@ -2547,7 +2612,7 @@ mod tests {
             Budget::unlimited(),
             Instant::ZERO,
         );
-        let mut slots = Slots::new(3);
+        let mut slots = Slots::new(&ScopeSource::default(), 3);
         let mut open = |driver: &mut Driver<Children<Hungry, Top, ()>>| {
             let child = slots.insert(()).unwrap();
             let id = child.id();
@@ -2619,7 +2684,7 @@ mod tests {
         let task = Arc::new(Task::default());
         driver.set_waker(&Waker::from(task.clone()));
         let woken = || task.0.load(Ordering::Acquire);
-        let child = Slots::new(1).insert(()).unwrap();
+        let child = Slots::new(&ScopeSource::default(), 1).insert(()).unwrap();
         let id = child.id();
         let _ = driver.deliver(MuxEvent::Opened(child, (), 64)).unwrap();
         assert!(driver.deliver(MuxEvent::Credit(id, 64)).unwrap().moved());
@@ -2665,7 +2730,7 @@ mod tests {
     #[test]
     fn children_woken_together_are_visited_in_id_order() {
         let mut driver = driver(|_, _, _| Reader::default());
-        let mut slots = Slots::new(3);
+        let mut slots = Slots::new(&ScopeSource::default(), 3);
         let held: Vec<_> = (0..3).map(|_| holding(&mut driver, &mut slots)).collect();
         let ids: Vec<_> = held.iter().map(|(id, _)| *id).collect();
         // Released last child first, so their wakes come in reverse order.
@@ -2685,7 +2750,7 @@ mod tests {
     #[test]
     fn a_closed_child_leaves_the_wake_queue_and_its_wakes_reach_no_later_child() {
         let mut driver = driver(|_, _, _| Reader::default());
-        let mut slots = Slots::new(3);
+        let mut slots = Slots::new(&ScopeSource::default(), 3);
         // Woken, then closed before it was collected.
         let (queued, chunk) = holding(&mut driver, &mut slots);
         drop(chunk);
@@ -2722,7 +2787,7 @@ mod tests {
             Budget::new(100_000),
             Instant::ZERO,
         );
-        let mut slots = Slots::new(2);
+        let mut slots = Slots::new(&ScopeSource::default(), 2);
         let refused = slots.insert(()).unwrap();
         let id = refused.id();
         let _ = driver.deliver(MuxEvent::Opened(refused, false, 8)).unwrap();
@@ -2758,7 +2823,7 @@ mod tests {
             stack.clone(),
             Instant::ZERO,
         );
-        let mut slots = Slots::new(FLOOR + 1);
+        let mut slots = Slots::new(&ScopeSource::default(), FLOOR + 1);
         for _ in 0..FLOOR {
             let child = slots.insert(()).unwrap();
             let _ = driver.deliver(MuxEvent::Opened(child, true, 8)).unwrap();
@@ -2839,7 +2904,7 @@ mod tests {
             work: true,
             ..Reader::default()
         });
-        let mut slots = Slots::new(2);
+        let mut slots = Slots::new(&ScopeSource::default(), 2);
         let first = slots.insert(()).unwrap();
         let a = first.id();
         let second = slots.insert(()).unwrap();
@@ -2878,7 +2943,7 @@ mod tests {
             work: true,
             ..Reader::default()
         });
-        let mut slots = Slots::new(2);
+        let mut slots = Slots::new(&ScopeSource::default(), 2);
         let first = slots.insert(()).unwrap();
         let a = first.id();
         let second = slots.insert(()).unwrap();
@@ -2973,7 +3038,7 @@ mod tests {
             Budget::new(1 << 20),
             Instant::ZERO,
         );
-        let mut slots = Slots::new(3);
+        let mut slots = Slots::new(&ScopeSource::default(), 3);
         let mut ids = Vec::new();
         for refuse in [true, true, false] {
             let child = slots.insert(()).unwrap();
@@ -3048,7 +3113,7 @@ mod tests {
             Budget::new(16 << 20),
             Instant::ZERO,
         );
-        let mut slots = Slots::new(70);
+        let mut slots = Slots::new(&ScopeSource::default(), 70);
         for _ in 0..70 {
             let child = slots.insert(()).unwrap();
             let id = child.id();
@@ -3148,7 +3213,7 @@ mod tests {
             Budget::new(1 << 20),
             Instant::ZERO,
         );
-        let mut slots = Slots::new(8);
+        let mut slots = Slots::new(&ScopeSource::default(), 8);
         let mut ids = Vec::new();
         for name in 0..plans.len() {
             let child = slots.insert(()).unwrap();
@@ -3190,7 +3255,7 @@ mod tests {
             timer: true,
             ..Reader::default()
         });
-        let mut slots = Slots::new(3);
+        let mut slots = Slots::new(&ScopeSource::default(), 3);
         let mut ids = Vec::new();
         for _ in 0..3 {
             let child = slots.insert(()).unwrap();
@@ -3224,7 +3289,7 @@ mod tests {
         );
         driver.run().unwrap();
         let idle = budget.used();
-        let mut slots = Slots::new(8);
+        let mut slots = Slots::new(&ScopeSource::default(), 8);
         let first = slots.insert(()).unwrap();
         let a = first.id();
         let _ = driver.deliver(MuxEvent::Opened(first, (), 8)).unwrap();
@@ -3297,7 +3362,7 @@ mod tests {
             );
             count
         };
-        let mut slots = Slots::new(8);
+        let mut slots = Slots::new(&ScopeSource::default(), 8);
         let mut open = Vec::new();
         for _ in 0..FLOOR {
             let child = slots.insert(()).unwrap();
@@ -3348,7 +3413,7 @@ mod tests {
             Budget::unlimited(),
             Instant::ZERO,
         );
-        let child = Slots::new(1).insert(()).unwrap();
+        let child = Slots::new(&ScopeSource::default(), 1).insert(()).unwrap();
         let id = child.id();
         let _ = driver.deliver(MuxEvent::Opened(child, (), 8)).unwrap();
         driver.run().unwrap();
@@ -3448,7 +3513,7 @@ mod tests {
             Budget::new(100_000),
             Instant::ZERO,
         );
-        let mut slots = Slots::new(1);
+        let mut slots = Slots::new(&ScopeSource::default(), 1);
         // Every credit the router gives child `id`.
         let credit = |driver: &mut Driver<Children<Keeper, Top, ()>>, id: ChildId| {
             std::iter::from_fn(|| driver.take_command())
@@ -3527,7 +3592,7 @@ mod tests {
             Instant::ZERO,
         );
         let hog = budget.charge(budget.limit()).unwrap();
-        let mut slots = Slots::new(1);
+        let mut slots = Slots::new(&ScopeSource::default(), 1);
         let child = slots.insert(()).unwrap();
         let id = child.id();
         // With no room for the router's queues, the opening waits for
@@ -3588,7 +3653,7 @@ mod tests {
             Budget::new(100_000),
             Instant::ZERO,
         );
-        let mut slots = Slots::new(1);
+        let mut slots = Slots::new(&ScopeSource::default(), 1);
         let child = slots.insert(()).unwrap();
         let id = child.id();
         let _ = driver.deliver(MuxEvent::Opened(child, (), 0)).unwrap();
@@ -3604,7 +3669,8 @@ mod tests {
 mod http_children {
     use super::*;
     use crate::stdlib::layer::{
-        Chunk, Driver, MessageEvent, Messages, MuxOp, Slots, StreamCommand, StreamEvent, Worker,
+        Chunk, Driver, MessageEvent, Messages, MuxOp, ScopeSource, Slots, StreamCommand,
+        StreamEvent, Worker,
     };
     use crate::stdlib::services::stack::Polling;
     use crate::stdlib::web::httpd::{Body, Exchange, Handler, Http1, Reply};
@@ -3656,7 +3722,7 @@ mod http_children {
                 fcx.now(),
             );
             let mut worker = Polling::in_world(fcx.clone());
-            let mut slots = Slots::new(3);
+            let mut slots = Slots::new(&ScopeSource::default(), 3);
             let mut ids = Vec::new();
             for name in ["stalled", "reset", "ready"] {
                 let child = slots.insert(()).unwrap();

@@ -1430,8 +1430,9 @@ mod tests {
         /// The call refused, or found nothing to act on.
         refused: bool,
         /// The budget a refused charge was on, the view it asked through,
-        /// and the bytes it needed.
-        need: Option<(usize, usize, usize)>,
+        /// the bytes it needed, and the bytes the growing charge held
+        /// already, which must fit beside them.
+        need: Option<(usize, usize, usize, usize)>,
         /// The budget a charge was given back to although the call charged
         /// more on it overall: a chunk paid for whole, then trimmed.
         trimmed: Option<usize>,
@@ -1546,11 +1547,16 @@ mod tests {
                 ..Acted::default()
             };
             // A call on budget `payer`, through its view `view`, that
-            // needed `need` bytes of it.
-            let charging = |done: bool, payer: usize, view: usize, need: usize| Acted {
+            // needed `need` bytes of it beside the `held` bytes its charge
+            // keeps.
+            let growing = |done: bool, payer: usize, view: usize, need: usize, held: usize| Acted {
                 refused: !done,
-                need: (!done).then_some((payer, view, need)),
+                need: (!done).then_some((payer, view, need, held)),
                 ..Acted::default()
+            };
+            // A call that charges anew, holding nothing.
+            let charging = |done: bool, payer: usize, view: usize, need: usize| {
+                growing(done, payer, view, need, 0)
             };
             match self.below(24) {
                 0 | 1 => {
@@ -1589,6 +1595,7 @@ mod tests {
                         unreachable!()
                     };
                     let more = to.saturating_sub(bytes.capacity());
+                    let held = bytes.charged();
                     // A growth charges the old allocation too while the
                     // bytes move out of it.
                     let need = if more == 0 {
@@ -1602,7 +1609,7 @@ mod tests {
                     if grew {
                         assert!(bytes.capacity() >= to);
                     }
-                    charging(grew, payer, view, need)
+                    growing(grew, payer, view, need, held)
                 }
                 4 | 5 => {
                     let Some(at) = self.pick(|item| matches!(item, Item::Bytes(_))) else {
@@ -1725,7 +1732,7 @@ mod tests {
                         }
                         Err(back) => assert_eq!(back, item),
                     }
-                    charging(pushed.is_ok(), payer, view, need)
+                    growing(pushed.is_ok(), payer, view, need, moving)
                 }
                 10 => {
                     let Some(at) = self.pick(|item| matches!(item, Item::Deque(_))) else {
@@ -1811,7 +1818,7 @@ mod tests {
                         assert_eq!(list.places(), if full { grown } else { places });
                         assert_eq!(list.last(), Some(&item));
                     }
-                    charging(pushed.is_ok(), payer, view, need)
+                    growing(pushed.is_ok(), payer, view, need, moving)
                 }
                 12 => {
                     let Some(at) = self.pick(|item| matches!(item, Item::Map(_))) else {
@@ -1871,7 +1878,7 @@ mod tests {
                     let grew = charge.grow_to(to);
                     assert_eq!(grew, to <= was || to - was <= room);
                     assert_eq!(charge.bytes(), if grew { was.max(to) } else { was });
-                    charging(grew, payer, view, to.saturating_sub(was))
+                    growing(grew, payer, view, to.saturating_sub(was), was)
                 }
                 15 => {
                     let Some(at) = self.pick(|item| matches!(item, Item::Charge(_))) else {
@@ -1954,7 +1961,7 @@ mod tests {
                         assert_eq!(deque.len(), wanted);
                     }
                     let need = wanted.saturating_sub(places) * size_of::<u64>() + moving;
-                    charging(reserved, payer, view, need)
+                    growing(reserved, payer, view, need, moving)
                 }
                 17 => {
                     let Some(at) = self.pick(|item| matches!(item, Item::Bytes(_))) else {
@@ -2129,15 +2136,15 @@ mod tests {
                 let mut refusing = None;
                 for (v, mark) in marks[b].into_iter().enumerate() {
                     if self.askers[b][v].refused_since(mark.real) {
-                        let Some((on, by, need)) = acted.need else {
+                        let Some((on, by, need, held)) = acted.need else {
                             panic!("a call the model thought fit was refused");
                         };
                         assert_eq!((on, by), (b, v), "refused through the view that charged");
                         let record = &mut self.records[b][v];
                         record.refused += 1;
-                        if need > limit {
+                        if held + need > limit {
                             record.starved = record.refused;
-                            record.need = need;
+                            record.need = held + need;
                             self.reached.starved += 1;
                         } else {
                             let waits = &mut self.waits[b];

@@ -13,6 +13,7 @@
 use std::time::Duration;
 
 use super::*;
+use fictionet::stdlib::layer::ScopeSource;
 use fictionet::time::Instant;
 
 /// Directional cancellation keeps the child alive, costs no byte credit,
@@ -69,7 +70,7 @@ fn slots_refuse_past_the_limit() {
 }
 
 fn refuse_past(limit: usize) {
-    let mut slots: Slots<u8> = Slots::new(limit);
+    let mut slots: Slots<u8> = Slots::new(&ScopeSource::default(), limit);
     assert_eq!(slots.limit(), limit);
     let mut first: Option<ChildId> = None;
     for i in 0..4 {
@@ -104,7 +105,7 @@ fn refuse_past(limit: usize) {
 #[kani::proof]
 #[kani::unwind(5)]
 fn slots_never_answer_a_stale_id() {
-    let mut slots: Slots<u8> = Slots::new(2);
+    let mut slots: Slots<u8> = Slots::new(&ScopeSource::default(), 2);
     let (va, vb, vc): (u8, u8, u8) = (kani::any(), kani::any(), kani::any());
     let a = slots.insert(va).unwrap().id();
     let b = slots.insert(vb).unwrap().id();
@@ -147,8 +148,9 @@ fn slots_never_answer_a_stale_id() {
 #[kani::proof]
 #[kani::unwind(4)]
 fn slots_never_answer_another_connections_id() {
-    let mut here: Slots<u8> = Slots::new(2);
-    let mut there: Slots<u8> = Slots::new(2);
+    let child_scopes = ScopeSource::default();
+    let mut here: Slots<u8> = Slots::new(&child_scopes, 2);
+    let mut there: Slots<u8> = Slots::new(&child_scopes, 2);
     let mine: u8 = kani::any();
     let ours = here.insert(mine).unwrap().id();
     let theirs = there.insert(kani::any()).unwrap().id();

@@ -399,7 +399,7 @@ impl Budget {
         if *want.end() == 0 {
             return (*want.start() == 0).then_some(0);
         }
-        self.take_with(*want.start(), |room| {
+        self.take_with(*want.start(), 0, |room| {
             let take = (*want.end()).min(room);
             (take >= *want.start()).then_some(take)
         })
@@ -407,12 +407,12 @@ impl Budget {
 
     /// Takes as many whole `unit`s of bytes as fit within `units`, or
     /// nothing. Returns how many units it took.
-    fn take_units(&self, units: RangeInclusive<usize>, unit: usize) -> Option<usize> {
+    fn take_units(&self, units: RangeInclusive<usize>, unit: usize, held: usize) -> Option<usize> {
         if unit == 0 || *units.end() == 0 {
             // No bytes at all: always fits.
             return Some(*units.end());
         }
-        let taken = self.take_with(units.start().saturating_mul(unit), |room| {
+        let taken = self.take_with(units.start().saturating_mul(unit), held, |room| {
             let take = (*units.end()).min(room / unit);
             (take >= *units.start()).then_some(take * unit)
         })?;
@@ -421,15 +421,23 @@ impl Budget {
 
     /// Takes what `fits` says of the room left, or nothing when it says
     /// nothing fits, which happens only while less than `need` bytes fit.
-    fn take_with(&self, need: usize, fits: impl Fn(usize) -> Option<usize>) -> Option<usize> {
+    /// The caller keeps `held` bytes throughout the attempt and any retry.
+    fn take_with(
+        &self,
+        need: usize,
+        held: usize,
+        fits: impl Fn(usize) -> Option<usize>,
+    ) -> Option<usize> {
         if let Some(taken) = self.try_take(&fits) {
             return Some(taken);
         }
         let refused = self.view.refused.fetch_add(1, Ordering::SeqCst) + 1;
-        if need > self.inner.limit {
+        if need > self.inner.limit.saturating_sub(held) {
             // No release can ever leave room for it: the view records it,
             // for its runner to end on, and no one is woken for it.
-            self.view.need.store(need, Ordering::SeqCst);
+            self.view
+                .need
+                .store(held.saturating_add(need), Ordering::SeqCst);
             self.view.starved.store(refused, Ordering::SeqCst);
             return None;
         }
@@ -541,7 +549,7 @@ impl Charge {
             return true;
         }
         let more = to - self.now;
-        if self.budget.take(more..=more).is_none() {
+        if self.budget.take_units(more..=more, 1, self.now).is_none() {
             return false;
         }
         self.now = to;
@@ -555,7 +563,7 @@ impl Charge {
     /// start fits.
     #[must_use = "a refused growth must not be followed by the growth"]
     pub fn grow_by_units(&mut self, units: RangeInclusive<usize>, unit: usize) -> Option<usize> {
-        let more = self.budget.take_units(units, unit)?;
+        let more = self.budget.take_units(units, unit, self.now)?;
         self.now += more * unit;
         Some(more)
     }
@@ -563,10 +571,10 @@ impl Charge {
     /// As [`grow_by_units`](Self::grow_by_units), for a container that
     /// grows by reallocating: its old allocation, of `moving` bytes, stays
     /// live beside the new one until what it holds is moved, so those
-    /// bytes are charged too, taken with the growth in one step, and a
-    /// refusal names their sum as its need. Returns the units grown by
-    /// and a charge of the `moving` bytes, which the caller drops once
-    /// the move is done.
+    /// bytes are charged too, taken with the growth in one step, and
+    /// starvation names their sum with the held charge as its need.
+    /// Returns the units grown by and a charge of the `moving` bytes,
+    /// which the caller drops once the move is done.
     #[must_use = "a refused growth must not be followed by the growth"]
     pub fn grow_by_units_moving(
         &mut self,
@@ -576,7 +584,7 @@ impl Charge {
     ) -> Option<(usize, Charge)> {
         let (least, most) = (*units.start(), *units.end());
         let need = least.checked_mul(unit)?.checked_add(moving)?;
-        let taken = self.budget.take_with(need, |room| {
+        let taken = self.budget.take_with(need, self.now, |room| {
             let room = room.checked_sub(moving)?;
             // Units of no bytes always fit, all of them.
             let take = room.checked_div(unit).map_or(most, |fit| most.min(fit));
@@ -792,15 +800,72 @@ mod tests {
         assert_eq!((budget.used(), charge.bytes()), (used, 48));
         assert_eq!(
             budget.starved_since(mark).map(|s| s.need),
-            None,
-            "56 bytes fit the limit once the rest goes"
+            Some(104),
+            "the held allocation must fit beside the growth and move"
         );
         assert!(charge.grow_by_units_moving(3..=3, unit, 48).is_none());
-        assert_eq!(budget.starved_since(mark).map(|s| s.need), Some(72));
+        assert_eq!(budget.starved_since(mark).map(|s| s.need), Some(120));
         let moving = charge.grow_to_moving(56, 0).unwrap();
         assert_eq!((charge.bytes(), moving.bytes()), (56, 0));
         drop((charge, moving));
         assert_eq!(budget.used(), 0);
+    }
+
+    #[test]
+    fn impossible_growth_counts_the_held_bytes_and_never_waits() {
+        let budget = Budget::new(100);
+        let mut charge = budget.charge(60).unwrap();
+        let count = Arc::new(Count::default());
+        let waiter = waiter(&count);
+        let mark = budget.refusals();
+        assert!(charge.grow_to_moving(80, 60).is_none());
+        assert_eq!(
+            budget.starved_since(mark),
+            Some(Starved {
+                need: 140,
+                limit: 100
+            })
+        );
+        assert_eq!(budget.inner.wanted.load(Ordering::SeqCst), 0);
+        budget.wake_when_freed(&waiter, mark);
+        assert!(budget.inner.waiters.lock().is_empty());
+        assert_eq!((charge.bytes(), budget.used()), (60, 60));
+
+        let mark = budget.refusals();
+        assert!(!charge.grow_to(120));
+        assert_eq!(budget.starved_since(mark).map(|s| s.need), Some(120));
+        let mark = budget.refusals();
+        assert_eq!(charge.grow_by_units(7..=8, 10), None);
+        assert_eq!(budget.starved_since(mark).map(|s| s.need), Some(130));
+        drop(charge);
+        assert_eq!(count.woken(), 0);
+        assert_eq!(budget.used(), 0);
+    }
+
+    #[test]
+    fn feasible_growth_waits_for_only_the_additional_bytes() {
+        for moving in [0, 60] {
+            let budget = Budget::new(100 + moving);
+            let mut charge = budget.charge(60).unwrap();
+            let other = budget.charge(30 + moving).unwrap();
+            let count = Arc::new(Count::default());
+            let waiter = waiter(&count);
+            let mark = budget.refusals();
+            assert!(charge.grow_to_moving(80, moving).is_none());
+            assert!(budget.refused_since(mark));
+            assert_eq!(budget.starved_since(mark), None);
+            assert_eq!(budget.inner.wanted.load(Ordering::SeqCst), 20 + moving);
+            budget.wake_when_freed(&waiter, mark);
+            assert_eq!(count.woken(), 0);
+            drop(other);
+            assert_eq!(count.woken(), 1);
+            let temporary = charge.grow_to_moving(80, moving).unwrap();
+            assert_eq!(budget.used(), 80 + moving);
+            drop(temporary);
+            assert_eq!(budget.used(), 80);
+            drop(charge);
+            assert_eq!(budget.used(), 0);
+        }
     }
 
     #[test]
@@ -1064,10 +1129,10 @@ mod tests {
             None,
             "a later mark does not see it"
         );
-        // A growth by whole units needs its start.
+        // A growth by whole units needs its start beside the held bytes.
         assert_eq!(held.grow_by_units(3..=5, 8), None);
         let starved = Starved {
-            need: 24,
+            need: 34,
             ..starved
         };
         assert_eq!(view.starved_since(later), Some(starved));

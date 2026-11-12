@@ -7,6 +7,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use fictionet::stdlib::layer::ScopeSource;
 use fictionet::stdlib::layer::*;
 use fictionet::stdlib::services::quic::*;
 use fictionet::stdlib::services::stack::Polling;
@@ -150,6 +151,7 @@ fn layer(
     validation: AddressValidation,
 ) -> QuicLayer {
     QuicLayer::new(
+        &ScopeSource::default(),
         env,
         endpoint,
         server.map(Arc::new),
@@ -478,9 +480,11 @@ impl SdkH3 {
         seed: u64,
         profile: impl httpd::Http3Profile + 'static,
     ) -> Self {
+        let child_scopes = ScopeSource::default();
         let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(seed)));
         let (_, server, endpoint) = configs(entropy.clone(), b"h3", versions);
         let listener = Listener::new(
+            &child_scopes,
             ListenerConfig {
                 endpoint,
                 server: Arc::new(server),
@@ -497,7 +501,8 @@ impl SdkH3 {
         );
         let stack = httpd::Responder::new(Files(files.clone()))
             .http3_profile(profile)
-            .http3_listener(listener);
+            .unwrap()
+            .http3_listener(&child_scopes, listener);
         Self {
             sdk: Sdk {
                 driver: Driver::new(

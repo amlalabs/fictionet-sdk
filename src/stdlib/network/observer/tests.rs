@@ -3,7 +3,7 @@ use super::*;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use fictionet::stdlib::layer::{Budget, Child, Closing, Driver};
+use fictionet::stdlib::layer::{Budget, Child, Closing, Driver, ScopeSource};
 use fictionet::stdlib::network::ip;
 use fictionet::stdlib::network::packet::{Capture, Ingress, Scopes};
 use fictionet::time::Instant;
@@ -93,7 +93,7 @@ impl Watch {
     fn new(limits: Limits) -> Watch {
         Watch {
             tcp: Driver::new(
-                Observer::new(limits),
+                Observer::new(&ScopeSource::default(), limits),
                 Arc::new(SeededEntropy::new(Seed::from_u64(3))),
                 Budget::unlimited(),
                 Instant::ZERO,

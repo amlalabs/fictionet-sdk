@@ -190,8 +190,7 @@ impl ClientCertVerifierBuilder {
 /// A client certificate verifier that uses the `webpki` crate[^1] to perform client certificate
 /// validation.
 ///
-/// It must be created via the [`WebPkiClientVerifier::builder()`] or
-/// [`WebPkiClientVerifier::builder_with_provider()`] functions.
+/// It must be created via the [`WebPkiClientVerifier::builder_with_provider()`] function.
 ///
 /// Once built, the provided `Arc<dyn ClientCertVerifier>` can be used with a Rustls [`ServerConfig`]
 /// to configure client certificate validation using [`with_client_cert_verifier`][ConfigBuilder<ClientConfig, WantsVerifier>::with_client_cert_verifier].
@@ -204,7 +203,7 @@ impl ClientCertVerifierBuilder {
 /// # use rustls::RootCertStore;
 /// # use rustls::server::WebPkiClientVerifier;
 /// # let roots = RootCertStore::empty();
-/// let client_verifier = WebPkiClientVerifier::builder(roots.into())
+/// let client_verifier = WebPkiClientVerifier::builder_with_provider(roots.into(), rustls::crypto::ring::default_provider().into())
 ///   .build()
 ///   .unwrap();
 /// # }
@@ -217,7 +216,7 @@ impl ClientCertVerifierBuilder {
 /// # use rustls::RootCertStore;
 /// # use rustls::server::WebPkiClientVerifier;
 /// # let roots = RootCertStore::empty();
-/// let client_verifier = WebPkiClientVerifier::builder(roots.into())
+/// let client_verifier = WebPkiClientVerifier::builder_with_provider(roots.into(), rustls::crypto::ring::default_provider().into())
 ///   .allow_unauthenticated()
 ///   .build()
 ///   .unwrap();
@@ -240,7 +239,7 @@ impl ClientCertVerifierBuilder {
 /// # use rustls::server::{WebPkiClientVerifier};
 /// # let roots = RootCertStore::empty();
 /// # let crls = Vec::new();
-/// let client_verifier = WebPkiClientVerifier::builder(roots.into())
+/// let client_verifier = WebPkiClientVerifier::builder_with_provider(roots.into(), rustls::crypto::ring::default_provider().into())
 ///   .with_crls(crls)
 ///   .build()
 ///   .unwrap();
@@ -263,23 +262,6 @@ pub struct WebPkiClientVerifier {
 
 impl WebPkiClientVerifier {
     /// Create a builder for the `webpki` client certificate verifier configuration using
-    /// the [process-default `CryptoProvider`][CryptoProvider#using-the-per-process-default-cryptoprovider].
-    ///
-    /// Client certificate authentication will be offered by the server, and client certificates
-    /// will be verified using the trust anchors found in the provided `roots`. If you
-    /// wish to disable client authentication use [`WebPkiClientVerifier::no_client_auth()`] instead.
-    ///
-    /// Use [`Self::builder_with_provider`] if you wish to specify an explicit provider.
-    ///
-    /// For more information, see the [`ClientCertVerifierBuilder`] documentation.
-    pub fn builder(roots: Arc<RootCertStore>) -> ClientCertVerifierBuilder {
-        Self::builder_with_provider(
-            roots,
-            CryptoProvider::get_default_or_install_from_crate_features().clone(),
-        )
-    }
-
-    /// Create a builder for the `webpki` client certificate verifier configuration using
     /// a specified [`CryptoProvider`].
     ///
     /// Client certificate authentication will be offered by the server, and client certificates
@@ -299,7 +281,7 @@ impl WebPkiClientVerifier {
     /// Create a new `WebPkiClientVerifier` that disables client authentication. The server will
     /// not offer client authentication and anonymous clients will be accepted.
     ///
-    /// This is in contrast to using `WebPkiClientVerifier::builder().allow_unauthenticated().build()`,
+    /// This is in contrast to using `WebPkiClientVerifier::builder_with_provider(roots, provider).allow_unauthenticated().build()`,
     /// which will produce a verifier that will offer client authentication, but not require it.
     pub fn no_client_auth() -> Arc<dyn ClientCertVerifier> {
         Arc::new(NoClientAuth {})

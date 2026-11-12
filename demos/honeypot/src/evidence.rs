@@ -2,8 +2,8 @@
 //! and the consumers of the record stream.
 //!
 //! The world hands typed [`Record`]s and captured [`Packet`]s to an
-//! [`EventSink`]. Admission is bounded by count and by an estimate of each
-//! record's written size, and a refused record is counted, never waited
+//! [`EventSink`]. Admission is bounded by count and by each
+//! record's JSON size, and a refused record is counted, never waited
 //! for. One writer thread serializes each record into a [`Line`] of the
 //! event log, writes packets and frames to pcapng, and then hands the line
 //! to each [`RecordConsumer`] the executable passed in. Consumers get the
@@ -15,7 +15,6 @@
 //! returns at its deadline without waiting for a stuck filesystem operation.
 //! Each run uses new files, preserving incomplete files from abrupt termination.
 
-use std::fmt;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -28,7 +27,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 
 use crate::observe::{Direction, Mptcp, Observation};
-use crate::record::{Frame, Lifecycle, Observed, Packet, Record};
+use crate::record::{
+    BackendKind, CaptureBoundary, Frame, Lifecycle, Observed, Os, Packet, Persona, Record, RunId,
+};
 use fictionet_extras::ssh::honeypot::Fact as SshFact;
 
 const QUEUE_RECORDS: usize = 4096;
@@ -44,19 +45,17 @@ pub struct WriterConfig {
     pub state_dir: PathBuf,
     /// Stable deployment identity, supplied by the operator.
     pub sensor_id: String,
-    /// Actual packet backend used in this run.
-    pub backend: String,
-    /// Simulated service profile.
-    pub persona: String,
-    /// Boundary at which the original packets are received.
-    pub capture_boundary: String,
+    /// The packet backend this run uses.
+    pub backend: BackendKind,
+    /// The system the world presents.
+    pub persona: Persona,
     /// Whether the world keeps exact application bytes in its records.
     pub restricted_evidence: bool,
-    /// Maximum admitted data bytes, by estimate, including the record
-    /// currently writing.
+    /// Maximum admitted record JSON and captured payload bytes, including
+    /// the record currently writing. Line envelopes are added by the worker.
     pub queue_bytes: usize,
-    /// Maximum size of any one record: estimated at admission, and exact
-    /// for the line written.
+    /// Maximum size of any one record at admission, and of the complete
+    /// line, including its envelope and newline, when written.
     pub max_record_bytes: usize,
     /// Rotate before a record would take a nonempty file above this size.
     pub rotate_bytes: u64,
@@ -71,9 +70,11 @@ impl Default for WriterConfig {
         Self {
             state_dir: "honeypot-state".into(),
             sensor_id: "honeypot".into(),
-            backend: "raw-ethernet".into(),
-            persona: "linux-caddy-openssh".into(),
-            capture_boundary: "ethernet_and_derived_ip".into(),
+            backend: BackendKind::InMemory,
+            persona: Persona {
+                os: Os::Ubuntu2404,
+                http: Default::default(),
+            },
             restricted_evidence: false,
             queue_bytes: 16 * 1024 * 1024,
             max_record_bytes: 1024 * 1024,
@@ -119,7 +120,7 @@ struct Counters {
 /// A point-in-time snapshot, readable even when evidence storage fails.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MetricsSnapshot {
-    /// Admitted data and lifecycle bytes not yet handled by the worker, by estimate.
+    /// Admitted record JSON and captured payload bytes not yet handled by the worker.
     pub queued_bytes: usize,
     /// Admitted records not yet handled by the worker.
     pub queued_records: usize,
@@ -240,7 +241,7 @@ pub struct Line {
     /// The deployment's identity.
     pub sensor_id: String,
     /// This run's identity, shared by all its files.
-    pub run_id: String,
+    pub run_id: RunId,
     /// The line's number in this run, from 1.
     pub sequence: u64,
     /// When the record was admitted, by the host system clock.
@@ -250,11 +251,11 @@ pub struct Line {
     /// Where those two times come from.
     pub clock_source: ClockSource,
     /// The packet backend.
-    pub backend: String,
-    /// The simulated service profile.
-    pub persona: String,
-    /// Where the original packets are received.
-    pub capture_boundary: String,
+    pub backend: BackendKind,
+    /// The system the world presents.
+    pub persona: Persona,
+    /// Where the original packets are captured.
+    pub capture_boundary: CaptureBoundary,
     /// Whether exact application bytes are kept.
     pub restricted_evidence: bool,
     /// The writer's losses when the line was written.
@@ -464,12 +465,14 @@ impl Item {
         }
     }
 
-    /// About how many bytes it takes once written.
-    fn size(&self) -> usize {
+    /// Record JSON and captured payload bytes, without the line envelope.
+    fn size(&self) -> io::Result<usize> {
         match self {
-            Item::Record(Record::Frame(frame)) => estimate(frame) + frame.bytes.len(),
-            Item::Record(record) => estimate(record),
-            Item::Packet(packet) => packet.block.len(),
+            Item::Record(Record::Frame(frame)) => json_size(frame)?
+                .checked_add(frame.bytes.len())
+                .ok_or_else(|| io::ErrorKind::FileTooLarge.into()),
+            Item::Record(record) => json_size(record),
+            Item::Packet(packet) => Ok(packet.block.len()),
         }
     }
 }
@@ -501,7 +504,8 @@ fn reserve(counter: &AtomicUsize, size: usize, limit: usize) -> bool {
 
 impl Admission {
     fn put(&self, item: Item) -> io::Result<()> {
-        let (kind, size) = (item.kind(), item.size());
+        let kind = item.kind();
+        let size = item.size().inspect_err(|_| self.lost(kind))?;
         let c = &self.metrics.0;
         let (byte_count, record_count, byte_limit, record_limit) = if kind.control() {
             (
@@ -622,7 +626,7 @@ pub struct Writer {
     admission: Admission,
     // In a mutex so the writer can be shared between tasks.
     finished: std::sync::Mutex<Receiver<()>>,
-    run_id: String,
+    run_id: RunId,
 }
 
 impl Writer {
@@ -645,7 +649,7 @@ impl Writer {
             ));
         }
         fs::create_dir_all(&config.state_dir)?;
-        let run_id = format!(
+        let run_id: RunId = format!(
             "{:032}-{:010}-{:06}",
             SystemTime::now()
                 .duration_since(UNIX_EPOCH)
@@ -653,7 +657,8 @@ impl Writer {
                 .as_nanos(),
             std::process::id(),
             RUN_COUNTER.fetch_add(1, Ordering::Relaxed)
-        );
+        )
+        .into();
         let worker = Worker::open(config.clone(), run_id.clone(), consumers)?;
         let (sender, receiver) = mpsc::sync_channel(QUEUE_RECORDS + CONTROL_RECORDS);
         let admission = Admission {
@@ -683,7 +688,7 @@ impl Writer {
     }
 
     /// Unique identity shared by all files and lines in this process run.
-    pub fn run_id(&self) -> &str {
+    pub fn run_id(&self) -> &RunId {
         &self.run_id
     }
 
@@ -756,7 +761,7 @@ fn wall_us() -> u64 {
 
 struct Files {
     directory: PathBuf,
-    run_id: String,
+    run_id: RunId,
     stream: &'static str,
     extension: &'static str,
     index: u64,
@@ -776,7 +781,7 @@ struct Files {
 impl Files {
     fn open(
         config: &WriterConfig,
-        run_id: &str,
+        run_id: &RunId,
         stream: &'static str,
         extension: &'static str,
         header: Vec<u8>,
@@ -786,7 +791,7 @@ impl Files {
         file.write_all(&header)?;
         let files = Self {
             directory: config.state_dir.clone(),
-            run_id: run_id.into(),
+            run_id: run_id.clone(),
             stream,
             extension,
             index: 0,
@@ -918,7 +923,7 @@ fn create(path: &Path) -> io::Result<File> {
 
 struct Worker {
     config: WriterConfig,
-    run_id: String,
+    run_id: RunId,
     events: Files,
     ip: Files,
     ethernet: Option<Files>,
@@ -930,7 +935,7 @@ struct Worker {
 impl Worker {
     fn open(
         config: WriterConfig,
-        run_id: String,
+        run_id: RunId,
         consumers: Vec<Box<dyn RecordConsumer>>,
     ) -> io::Result<Self> {
         let events = Files::open(&config, &run_id, "events", "jsonl", Vec::new())?;
@@ -1016,9 +1021,9 @@ impl Worker {
             recorded_at_us: wall_us,
             elapsed_us,
             clock_source: ClockSource::HostSystemTimeAndMonotonicAdmission,
-            backend: self.config.backend.clone(),
-            persona: self.config.persona.clone(),
-            capture_boundary: self.config.capture_boundary.clone(),
+            backend: self.config.backend,
+            persona: self.config.persona,
+            capture_boundary: CaptureBoundary::EthernetAndDerivedIp,
             restricted_evidence: self.config.restricted_evidence,
             evidence_health: Health {
                 dropped_events: snapshot.dropped_events,
@@ -1183,296 +1188,26 @@ impl Worker {
     }
 }
 
-/// About how many bytes `value` takes as JSON: string and byte lengths,
-/// and a fixed width per number, field name and element. Nothing is
-/// formatted into memory, so the world thread pays no serialization.
-fn estimate(value: &impl Serialize) -> usize {
-    let mut size = Size(0);
-    // A value that cannot serialize, such as a path that is not UTF-8, is
-    // estimated as far as it got; the writer then fails to write it.
-    let _ = value.serialize(&mut size);
-    size.0
+/// Counts JSON bytes without retaining the serialized value.
+fn json_size(value: &impl Serialize) -> io::Result<usize> {
+    let mut count = Count(0);
+    serde_json::to_writer(&mut count, value)
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+    Ok(count.0)
 }
 
-/// The running total of [`estimate`].
-struct Size(usize);
-
-/// A value refused to serialize.
-#[derive(Debug)]
-struct Refused;
-
-impl fmt::Display for Refused {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("the value cannot be serialized")
-    }
-}
-
-impl std::error::Error for Refused {}
-
-impl serde::ser::Error for Refused {
-    fn custom<T: fmt::Display>(_: T) -> Self {
-        Refused
-    }
-}
-
-/// Counts the bytes a value formats to, without keeping them.
 struct Count(usize);
 
-impl fmt::Write for Count {
-    fn write_str(&mut self, text: &str) -> fmt::Result {
-        self.0 += text.len();
-        Ok(())
+impl io::Write for Count {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0 = self
+            .0
+            .checked_add(bytes.len())
+            .ok_or(io::ErrorKind::FileTooLarge)?;
+        Ok(bytes.len())
     }
-}
 
-impl serde::Serializer for &mut Size {
-    type Ok = ();
-    type Error = Refused;
-    type SerializeSeq = Self;
-    type SerializeTuple = Self;
-    type SerializeTupleStruct = Self;
-    type SerializeTupleVariant = Self;
-    type SerializeMap = Self;
-    type SerializeStruct = Self;
-    type SerializeStructVariant = Self;
-
-    fn serialize_bool(self, _: bool) -> Result<(), Refused> {
-        self.0 += 5;
-        Ok(())
-    }
-    fn serialize_i8(self, _: i8) -> Result<(), Refused> {
-        self.0 += 4;
-        Ok(())
-    }
-    fn serialize_i16(self, _: i16) -> Result<(), Refused> {
-        self.0 += 6;
-        Ok(())
-    }
-    fn serialize_i32(self, _: i32) -> Result<(), Refused> {
-        self.0 += 11;
-        Ok(())
-    }
-    fn serialize_i64(self, _: i64) -> Result<(), Refused> {
-        self.0 += 20;
-        Ok(())
-    }
-    fn serialize_u8(self, _: u8) -> Result<(), Refused> {
-        self.0 += 3;
-        Ok(())
-    }
-    fn serialize_u16(self, _: u16) -> Result<(), Refused> {
-        self.0 += 5;
-        Ok(())
-    }
-    fn serialize_u32(self, _: u32) -> Result<(), Refused> {
-        self.0 += 10;
-        Ok(())
-    }
-    fn serialize_u64(self, _: u64) -> Result<(), Refused> {
-        self.0 += 20;
-        Ok(())
-    }
-    fn serialize_f32(self, _: f32) -> Result<(), Refused> {
-        self.0 += 16;
-        Ok(())
-    }
-    fn serialize_f64(self, _: f64) -> Result<(), Refused> {
-        self.0 += 24;
-        Ok(())
-    }
-    fn serialize_char(self, _: char) -> Result<(), Refused> {
-        self.0 += 6;
-        Ok(())
-    }
-    fn serialize_str(self, text: &str) -> Result<(), Refused> {
-        self.0 += text.len() + 2;
-        Ok(())
-    }
-    fn serialize_bytes(self, bytes: &[u8]) -> Result<(), Refused> {
-        self.0 += bytes.len() * 4 + 2;
-        Ok(())
-    }
-    fn serialize_none(self) -> Result<(), Refused> {
-        self.0 += 4;
-        Ok(())
-    }
-    fn serialize_some<T: Serialize + ?Sized>(self, value: &T) -> Result<(), Refused> {
-        value.serialize(self)
-    }
-    fn serialize_unit(self) -> Result<(), Refused> {
-        self.0 += 4;
-        Ok(())
-    }
-    fn serialize_unit_struct(self, _: &'static str) -> Result<(), Refused> {
-        self.0 += 4;
-        Ok(())
-    }
-    fn serialize_unit_variant(
-        self,
-        _: &'static str,
-        _: u32,
-        name: &'static str,
-    ) -> Result<(), Refused> {
-        self.0 += name.len() + 2;
-        Ok(())
-    }
-    fn serialize_newtype_struct<T: Serialize + ?Sized>(
-        self,
-        _: &'static str,
-        value: &T,
-    ) -> Result<(), Refused> {
-        value.serialize(self)
-    }
-    fn serialize_newtype_variant<T: Serialize + ?Sized>(
-        self,
-        _: &'static str,
-        _: u32,
-        name: &'static str,
-        value: &T,
-    ) -> Result<(), Refused> {
-        self.0 += name.len() + 5;
-        value.serialize(self)
-    }
-    fn serialize_seq(self, _: Option<usize>) -> Result<Self, Refused> {
-        self.0 += 2;
-        Ok(self)
-    }
-    fn serialize_tuple(self, _: usize) -> Result<Self, Refused> {
-        self.0 += 2;
-        Ok(self)
-    }
-    fn serialize_tuple_struct(self, _: &'static str, _: usize) -> Result<Self, Refused> {
-        self.0 += 2;
-        Ok(self)
-    }
-    fn serialize_tuple_variant(
-        self,
-        _: &'static str,
-        _: u32,
-        name: &'static str,
-        _: usize,
-    ) -> Result<Self, Refused> {
-        self.0 += name.len() + 7;
-        Ok(self)
-    }
-    fn serialize_map(self, _: Option<usize>) -> Result<Self, Refused> {
-        self.0 += 2;
-        Ok(self)
-    }
-    fn serialize_struct(self, _: &'static str, _: usize) -> Result<Self, Refused> {
-        self.0 += 2;
-        Ok(self)
-    }
-    fn serialize_struct_variant(
-        self,
-        _: &'static str,
-        _: u32,
-        name: &'static str,
-        _: usize,
-    ) -> Result<Self, Refused> {
-        self.0 += name.len() + 7;
-        Ok(self)
-    }
-    fn collect_str<T: fmt::Display + ?Sized>(self, value: &T) -> Result<(), Refused> {
-        let mut count = Count(0);
-        // Counting cannot fail, and a Display that fails is counted as far as it got.
-        let _ = fmt::write(&mut count, format_args!("{value}"));
-        self.0 += count.0 + 2;
-        Ok(())
-    }
-}
-
-impl serde::ser::SerializeSeq for &mut Size {
-    type Ok = ();
-    type Error = Refused;
-    fn serialize_element<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), Refused> {
-        self.0 += 1;
-        value.serialize(&mut **self)
-    }
-    fn end(self) -> Result<(), Refused> {
-        Ok(())
-    }
-}
-
-impl serde::ser::SerializeTuple for &mut Size {
-    type Ok = ();
-    type Error = Refused;
-    fn serialize_element<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), Refused> {
-        self.0 += 1;
-        value.serialize(&mut **self)
-    }
-    fn end(self) -> Result<(), Refused> {
-        Ok(())
-    }
-}
-
-impl serde::ser::SerializeTupleStruct for &mut Size {
-    type Ok = ();
-    type Error = Refused;
-    fn serialize_field<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), Refused> {
-        self.0 += 1;
-        value.serialize(&mut **self)
-    }
-    fn end(self) -> Result<(), Refused> {
-        Ok(())
-    }
-}
-
-impl serde::ser::SerializeTupleVariant for &mut Size {
-    type Ok = ();
-    type Error = Refused;
-    fn serialize_field<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), Refused> {
-        self.0 += 1;
-        value.serialize(&mut **self)
-    }
-    fn end(self) -> Result<(), Refused> {
-        Ok(())
-    }
-}
-
-impl serde::ser::SerializeMap for &mut Size {
-    type Ok = ();
-    type Error = Refused;
-    fn serialize_key<T: Serialize + ?Sized>(&mut self, key: &T) -> Result<(), Refused> {
-        self.0 += 2;
-        key.serialize(&mut **self)
-    }
-    fn serialize_value<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), Refused> {
-        value.serialize(&mut **self)
-    }
-    fn end(self) -> Result<(), Refused> {
-        Ok(())
-    }
-}
-
-impl serde::ser::SerializeStruct for &mut Size {
-    type Ok = ();
-    type Error = Refused;
-    fn serialize_field<T: Serialize + ?Sized>(
-        &mut self,
-        key: &'static str,
-        value: &T,
-    ) -> Result<(), Refused> {
-        self.0 += key.len() + 4;
-        value.serialize(&mut **self)
-    }
-    fn end(self) -> Result<(), Refused> {
-        Ok(())
-    }
-}
-
-impl serde::ser::SerializeStructVariant for &mut Size {
-    type Ok = ();
-    type Error = Refused;
-    fn serialize_field<T: Serialize + ?Sized>(
-        &mut self,
-        key: &'static str,
-        value: &T,
-    ) -> Result<(), Refused> {
-        self.0 += key.len() + 4;
-        value.serialize(&mut **self)
-    }
-    fn end(self) -> Result<(), Refused> {
+    fn flush(&mut self) -> io::Result<()> {
         Ok(())
     }
 }
@@ -1486,7 +1221,7 @@ mod tests {
     use serde_json::Value;
 
     use super::*;
-    use crate::record::{Reachability, Stopped, TimestampSource};
+    use crate::record::{Stopped, TimestampSource};
 
     struct Directory(PathBuf);
     impl Directory {
@@ -1716,7 +1451,7 @@ mod tests {
         Lifecycle::Shutdown {
             status: Stopped::Stopped,
             error: None,
-            xsk_statistics: None,
+            backend_statistics: None,
         }
     }
 
@@ -1741,6 +1476,32 @@ mod tests {
     }
 
     #[test]
+    fn every_line_names_the_configured_backend_and_persona() {
+        let dir = Directory::new();
+        let persona = Persona {
+            os: Os::Ubuntu2404,
+            http: crate::config::HttpProfile::Nginx,
+        };
+        let config = WriterConfig {
+            backend: BackendKind::AfXdp,
+            persona,
+            ..dir.config()
+        };
+        let (writer, events) = Writer::open(config, Vec::new()).unwrap();
+        assert!(events.observation(burst(1)));
+        writer.lifecycle(shutdown()).unwrap();
+        writer.shutdown(Duration::from_secs(5)).unwrap();
+        let lines = dir.lines();
+        assert_eq!(lines.len(), 2);
+        for line in lines {
+            let line: Line = serde_json::from_str(&line).unwrap();
+            assert_eq!(line.backend, BackendKind::AfXdp);
+            assert_eq!(line.persona, persona);
+            assert_eq!(line.capture_boundary, CaptureBoundary::EthernetAndDerivedIp);
+        }
+    }
+
+    #[test]
     fn a_stalled_worker_cannot_exceed_byte_or_record_limits() {
         let full = block(1).len();
         let (admission, receiver) = admission(full, full);
@@ -1761,7 +1522,7 @@ mod tests {
         let snapshot = admission.metrics.snapshot();
         assert_eq!(
             snapshot.queued_bytes,
-            full + estimate(&Record::Lifecycle(shutdown()))
+            full + json_size(&Record::Lifecycle(shutdown())).unwrap()
         );
         assert_eq!(snapshot.dropped_events, 1);
         assert_eq!(snapshot.dropped_captures, 1);
@@ -1785,19 +1546,71 @@ mod tests {
     }
 
     #[test]
-    fn the_estimate_follows_the_written_size() {
+    fn the_count_matches_the_written_size() {
         for record in [
             Record::Observation(port_zero(1, true)),
             Record::Observation(burst(7)),
             Record::Lifecycle(shutdown()),
+            Record::Lifecycle(Lifecycle::LocalReady {
+                run_id: "quotes \" slash \\ controls \n\t\0 café".into(),
+            }),
         ] {
             let written = serde_json::to_vec(&record).unwrap().len();
-            let estimated = estimate(&record);
-            assert!(
-                estimated >= written && estimated <= 4 * written,
-                "{record:?}: estimated {estimated}, written {written}"
-            );
+            assert_eq!(json_size(&record).unwrap(), written);
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn admission_rejects_records_that_cannot_serialize() {
+        use std::ffi::OsString;
+        use std::os::unix::ffi::OsStringExt;
+
+        let mut options =
+            crate::options::Options::parse(["--interface", "ens6"].map(String::from)).unwrap();
+        options.state_dir = PathBuf::from(OsString::from_vec(vec![0xff]));
+        let record = Record::Lifecycle(Lifecycle::Configuration(Box::new(options.configuration())));
+        assert!(serde_json::to_vec(&record).is_err());
+        let (admission, receiver) = admission(usize::MAX, usize::MAX);
+        assert_eq!(
+            admission.put(Item::Record(record)).unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
+        assert!(receiver.try_recv().is_err());
+        let metrics = admission.metrics.snapshot();
+        assert_eq!(metrics.queued_bytes, 0);
+        assert_eq!(metrics.queued_records, 0);
+        assert_eq!(metrics.dropped_events, 1);
+    }
+
+    #[test]
+    fn admission_includes_json_escaping_in_the_record_limit() {
+        let record = Record::Lifecycle(Lifecycle::LocalReady {
+            run_id: "\0".repeat(200).into(),
+        });
+        let written = serde_json::to_vec(&record).unwrap().len();
+        let (admission, receiver) = admission(usize::MAX, written - 1);
+        assert_eq!(
+            admission.put(Item::Record(record)).unwrap_err().kind(),
+            io::ErrorKind::WouldBlock
+        );
+        assert!(receiver.try_recv().is_err());
+        assert_eq!(admission.metrics.snapshot().queued_bytes, 0);
+    }
+
+    #[test]
+    fn admission_charges_the_written_record_size() {
+        let record = Record::Observation(burst(7));
+        let written = serde_json::to_vec(&record).unwrap().len();
+        let (admission, receiver) = admission(written, written);
+        admission.put(Item::Record(record.clone())).unwrap();
+        assert_eq!(admission.metrics.snapshot().queued_bytes, written);
+        assert_eq!(
+            admission.put(Item::Record(record)).unwrap_err().kind(),
+            io::ErrorKind::WouldBlock
+        );
+        admission.release(&receiver.try_recv().unwrap());
+        assert_eq!(admission.metrics.snapshot().queued_bytes, 0);
     }
 
     #[test]
@@ -1817,7 +1630,8 @@ mod tests {
         assert!(metrics.last_sync_us > 0);
         assert!(!events.observation(burst(2)));
         let events = dir.events();
-        assert_eq!(events[0]["run_id"], run);
+        let first: Line = serde_json::from_str(&dir.lines()[0]).unwrap();
+        assert_eq!(first.run_id, run);
         assert_eq!(events[0]["schema_version"], 1);
         assert_eq!(events[0]["sequence"], 1);
         assert_eq!(events[0]["event"]["event"], "port_zero");
@@ -1877,7 +1691,7 @@ mod tests {
             ..dir.config()
         };
         let (writer, events) = Writer::open(config, Vec::new()).unwrap();
-        // The record fits the estimate; its line, with the envelope, does not.
+        // The record fits the limit; its line, with the envelope, does not.
         assert!(events.observation(burst(1)));
         let metrics = writer.shutdown(Duration::from_secs(5)).unwrap();
         assert_eq!(metrics.written_events, 0);
@@ -2001,11 +1815,11 @@ mod tests {
             "00000000000000000000000000000003-1-0",
             "00000000000000000000000000000002-1-0",
         ] {
-            Files::open(&config, run, "events", "jsonl", Vec::new()).unwrap();
+            Files::open(&config, &run.into(), "events", "jsonl", Vec::new()).unwrap();
         }
         let active = Files::open(
             &config,
-            "00000000000000000000000000000001-1-0",
+            &"00000000000000000000000000000001-1-0".into(),
             "events",
             "jsonl",
             Vec::new(),
@@ -2024,7 +1838,6 @@ mod tests {
         writer
             .lifecycle(Lifecycle::LocalReady {
                 run_id: "run".into(),
-                public_reachability: Reachability::NotTested,
             })
             .unwrap();
         writer.shutdown(Duration::from_secs(5)).unwrap();
@@ -2076,8 +1889,14 @@ mod tests {
             return;
         }
         let dir = Directory::new();
-        let mut files =
-            Files::open(&dir.config(), "partial", "events", "jsonl", Vec::new()).unwrap();
+        let mut files = Files::open(
+            &dir.config(),
+            &"partial".into(),
+            "events",
+            "jsonl",
+            Vec::new(),
+        )
+        .unwrap();
         files.put(b"{\"one\":1}\n").unwrap();
         let before = files.size;
         let mut original = libc::rlimit {

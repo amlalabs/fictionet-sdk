@@ -19,6 +19,15 @@ use super::lookup::Lookup;
 /// Something an engine did or saw.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
+    /// A client query was answered SERVFAIL without being held pending.
+    TurnedAway {
+        /// When it arrived.
+        at: Instant,
+        /// Who asked.
+        client: Client,
+        /// Which admission bound refused it.
+        why: AdmissionFailure,
+    },
     /// A client's query passed [`Request::parse`](fictionet::stdlib::protocols::dns::Request::parse).
     /// An engine queues it before any exchange the query causes.
     Query {
@@ -198,4 +207,13 @@ pub enum Unmatched {
     WrongQuestion,
     /// The bytes are not a DNS response.
     Malformed,
+}
+
+/// Why an engine could not hold a client query.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum AdmissionFailure {
+    /// The configured number of pending clients is already held.
+    ClientLimit,
+    /// The asking sandbox's budget could not pay for the pending client.
+    Budget,
 }

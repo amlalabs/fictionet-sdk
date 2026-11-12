@@ -88,6 +88,9 @@ typedef struct fn_peer {
   int sent; /* the connection has written a datagram */
   ngtcp2_cid first_dcid; /* of the Initial the server connection came from */
   int closed, failed;
+  ngtcp2_cid retry_scid;
+  int received_retry, rejected_retry_switch;
+  uint32_t wrong_initial_dcid_version;
   ngtcp2_ccerr peer_close;
   int peer_closed;
   stream *streams;
@@ -412,6 +415,22 @@ static int more_streams(ngtcp2_conn *conn, uint64_t max, void *user_data) {
   return rv ? NGTCP2_ERR_CALLBACK_FAILURE : 0;
 }
 
+static int recv_retry(ngtcp2_conn *conn, const ngtcp2_pkt_hd *hd,
+                      void *user_data) {
+  fn_peer *p = user_data;
+  p->retry_scid = hd->scid;
+  p->received_retry = 1;
+  return ngtcp2_crypto_recv_retry_cb(conn, hd, user_data);
+}
+
+static int version_negotiation(ngtcp2_conn *conn, uint32_t version,
+                               const ngtcp2_cid *dcid, void *user_data) {
+  fn_peer *p = user_data;
+  if (p->received_retry && !ngtcp2_cid_eq(dcid, &p->retry_scid))
+    p->wrong_initial_dcid_version = version;
+  return ngtcp2_crypto_version_negotiation_cb(conn, version, dcid, user_data);
+}
+
 static ngtcp2_callbacks callbacks(int server) {
   ngtcp2_callbacks cb = {
       .recv_crypto_data = ngtcp2_crypto_recv_crypto_data_cb,
@@ -428,7 +447,7 @@ static ngtcp2_callbacks callbacks(int server) {
       .extend_max_stream_data = extend_stream,
       .delete_crypto_aead_ctx = ngtcp2_crypto_delete_crypto_aead_ctx_cb,
       .delete_crypto_cipher_ctx = ngtcp2_crypto_delete_crypto_cipher_ctx_cb,
-      .version_negotiation = ngtcp2_crypto_version_negotiation_cb,
+      .version_negotiation = version_negotiation,
       .get_new_connection_id2 = new_cid,
       .get_path_challenge_data2 = ngtcp2_crypto_get_path_challenge_data2_cb,
   };
@@ -436,7 +455,7 @@ static ngtcp2_callbacks callbacks(int server) {
     cb.recv_client_initial = ngtcp2_crypto_recv_client_initial_cb;
   else {
     cb.client_initial = ngtcp2_crypto_client_initial_cb;
-    cb.recv_retry = ngtcp2_crypto_recv_retry_cb;
+    cb.recv_retry = recv_retry;
   }
   return cb;
 }
@@ -758,6 +777,10 @@ int fn_recv(fn_peer *p, const uint8_t *pkt, size_t len, uint64_t now) {
   ngtcp2_path path = path_of(p);
   ngtcp2_pkt_info pi = {0};
   int rv = ngtcp2_conn_read_pkt(p->conn, &path, &pi, pkt, len, now);
+  if (p->wrong_initial_dcid_version &&
+      (rv == 0 || rv == NGTCP2_ERR_DISCARD_PKT) &&
+      ngtcp2_conn_get_negotiated_version(p->conn) == 0)
+    p->rejected_retry_switch = 1;
   if (rv == NGTCP2_ERR_DROP_CONN && unanswered(p)) {
     forget(p);
     return 0;
@@ -978,4 +1001,14 @@ void fn_free(fn_peer *p) {
   for (size_t i = 0; i < p->nrequests; i++)
     free(p->requests[i].body.data);
   free(p);
+}
+
+/* Observe a rejected version switch whose keys used a CID other than the
+ * accepted Retry's. The callbacks above delegate without changing the keys. */
+int fn_rejected_retry_switch(fn_peer *p) {
+  return p->rejected_retry_switch;
+}
+
+uint32_t fn_library_version(void) {
+  return ngtcp2_version(0)->version_num;
 }

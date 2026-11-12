@@ -1,9 +1,14 @@
 use super::*;
 use crate::stdlib::codec::HeapBound;
 use crate::stdlib::layer::{ChildReport, Observations};
+use fictionet::stdlib::layer::ScopeSource;
 
 // A packet boundary with completed negotiation, for connection-layer tests.
-struct Packets(transport::Negotiated);
+struct Packets {
+    negotiated: transport::Negotiated,
+    rekeying: bool,
+    events: std::collections::VecDeque<transport::Event>,
+}
 impl PacketTransport for Packets {
     fn start(&mut self, _: [u8; 32], _: &mut Vec<u8>) -> Result<(), TransportError> {
         Ok(())
@@ -13,7 +18,7 @@ impl PacketTransport for Packets {
     }
     fn end(&mut self) {}
     fn poll_ready(&self) -> bool {
-        false
+        !self.events.is_empty()
     }
     fn poll(
         &mut self,
@@ -21,12 +26,21 @@ impl PacketTransport for Packets {
         _: &mut Vec<u8>,
         _: &mut dyn FnMut(transport::Observation),
     ) -> Result<Option<transport::Event>, transport::Failure> {
-        Ok(None)
+        let event = self.events.pop_front();
+        if matches!(event, Some(transport::Event::Established { .. })) {
+            self.rekeying = false;
+        }
+        Ok(event)
     }
     fn state(&self) -> TransportState<'_> {
+        if self.rekeying {
+            return TransportState::Rekeying {
+                session_id: b"session",
+            };
+        }
         TransportState::Established {
             session_id: b"session",
-            negotiated: &self.0,
+            negotiated: &self.negotiated,
         }
     }
     fn needs_rekey(&self) -> bool {
@@ -52,18 +66,23 @@ impl PacketTransport for Packets {
 
 fn layer() -> Ssh<tests::Observed, Packets> {
     Ssh::with_transport(
+        &ScopeSource::default(),
         Arc::new(Config::new(
             Arc::new(HostKey::ed25519_from_seed([7; 32]).unwrap()),
             ssh::Identification::new("2.0", "test", None).unwrap(),
         )),
         Arc::new(tests::Observed(std::sync::Mutex::new(Vec::new()))),
         Arc::new(ConnInfo::default()),
-        Packets(transport::Negotiated {
-            kex: String::new(),
-            host: String::new(),
-            incoming: String::new(),
-            outgoing: String::new(),
-        }),
+        Packets {
+            negotiated: transport::Negotiated {
+                kex: String::new(),
+                host: String::new(),
+                incoming: String::new(),
+                outgoing: String::new(),
+            },
+            rekeying: false,
+            events: Default::default(),
+        },
     )
 }
 
@@ -652,6 +671,98 @@ fn a_packet_without_memory_waits_for_it() {
     assert!(matches!(layer.take_event(), Some(MuxEvent::Opened(..))));
 }
 
+fn rekey_packets(
+    layer: &mut Ssh<tests::Observed, Packets>,
+    budget: &Budget,
+    count: u32,
+    size: usize,
+) {
+    layer.started = true;
+    layer.transport.rekeying = true;
+    for sequence in 0..count {
+        let charge = budget.charge(size).unwrap();
+        layer.transport.events.push_back(transport::Event::Packet {
+            sequence,
+            payload: Owned::new(vec![200; size], charge),
+        });
+    }
+    layer
+        .transport
+        .events
+        .push_back(transport::Event::Established { rekey: true });
+}
+
+fn rekey_replies(layer: &mut Ssh<tests::Observed, Packets>, env: &mut Env<'_, Ended>, count: u32) {
+    assert!(layer.advance(env).unwrap());
+    for sequence in 0..count {
+        assert!(layer.advance(env).unwrap());
+        let Some(StreamCommand::Write(reply)) = layer.take_command(env) else {
+            panic!("request was not answered");
+        };
+        assert!(
+            matches!(ssh::Message::parse(&reply).unwrap(), ssh::Message::Unimplemented(answer) if answer == sequence)
+        );
+        assert!(
+            layer
+                .on_event(env, StreamEvent::Written(reply.len() as u64))
+                .unwrap()
+                .moved()
+        );
+    }
+    assert!(!layer.is_terminal());
+    assert!(!layer.advance(env).unwrap());
+}
+
+#[test]
+fn rekey_holds_many_packets_until_their_ordered_replies_can_be_sent() {
+    rekey_holds_packets(257, 1);
+}
+
+#[test]
+fn rekey_holds_large_payloads_until_their_ordered_replies_can_be_sent() {
+    rekey_holds_packets(65, 8192);
+}
+
+fn rekey_holds_packets(count: u32, size: usize) {
+    let mut layer = layer();
+    let budget = Budget::new(8 << 20);
+    let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
+    let mut observations = Observations::new(8);
+    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observations);
+    rekey_packets(&mut layer, &budget, count, size);
+    for _ in 0..count {
+        assert!(layer.advance(&mut env).unwrap());
+        assert!(layer.take_command(&mut env).is_none());
+        assert!(!layer.is_terminal());
+    }
+    rekey_replies(&mut layer, &mut env, count);
+}
+
+#[test]
+fn rekey_waits_for_queue_memory_without_taking_the_packet() {
+    let mut layer = layer();
+    let budget = Budget::new(8 << 20);
+    let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
+    let mut observations = Observations::new(8);
+    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observations);
+    rekey_packets(&mut layer, &budget, 129, 1);
+    for _ in 0..128 {
+        assert!(layer.advance(&mut env).unwrap());
+    }
+    let elsewhere = budget.charge(budget.limit() - budget.used()).unwrap();
+    let used = budget.used();
+    assert!(!layer.advance(&mut env).unwrap());
+    assert!(!layer.is_terminal());
+    assert_eq!(budget.used(), used);
+    assert!(matches!(
+        layer.transport.events.front(),
+        Some(transport::Event::Packet { sequence: 128, .. })
+    ));
+    drop(elsewhere);
+    assert!(layer.advance(&mut env).unwrap());
+    rekey_replies(&mut layer, &mut env, 129);
+}
+
 fn service_request() -> Vec<u8> {
     ssh::Message::ServiceRequest("ssh-userauth".into())
         .to_bytes()
@@ -887,18 +998,23 @@ impl Handler for Challenging {
 #[test]
 fn a_challenge_keeps_its_request_charged_until_answered() {
     let mut layer = Ssh::with_transport(
+        &ScopeSource::default(),
         Arc::new(Config::new(
             Arc::new(HostKey::ed25519_from_seed([7; 32]).unwrap()),
             ssh::Identification::new("2.0", "test", None).unwrap(),
         )),
         Arc::new(Challenging),
         Arc::new(ConnInfo::default()),
-        Packets(transport::Negotiated {
-            kex: String::new(),
-            host: String::new(),
-            incoming: String::new(),
-            outgoing: String::new(),
-        }),
+        Packets {
+            negotiated: transport::Negotiated {
+                kex: String::new(),
+                host: String::new(),
+                incoming: String::new(),
+                outgoing: String::new(),
+            },
+            rekeying: false,
+            events: Default::default(),
+        },
     );
     let budget = Budget::new(4 << 20);
     let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
@@ -1049,18 +1165,23 @@ impl Handler for Slow {
 #[test]
 fn a_request_sent_before_the_last_failure_waits_for_it() {
     let mut layer = Ssh::with_transport(
+        &ScopeSource::default(),
         Arc::new(Config::new(
             Arc::new(HostKey::ed25519_from_seed([7; 32]).unwrap()),
             ssh::Identification::new("2.0", "test", None).unwrap(),
         )),
         Arc::new(Slow),
         Arc::new(ConnInfo::default()),
-        Packets(transport::Negotiated {
-            kex: String::new(),
-            host: String::new(),
-            incoming: String::new(),
-            outgoing: String::new(),
-        }),
+        Packets {
+            negotiated: transport::Negotiated {
+                kex: String::new(),
+                host: String::new(),
+                incoming: String::new(),
+                outgoing: String::new(),
+            },
+            rekeying: false,
+            events: Default::default(),
+        },
     );
     let budget = Budget::new(4 << 20);
     let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
@@ -1224,18 +1345,23 @@ impl Handler for Verifying {
 #[test]
 fn a_signature_that_does_not_verify_is_answered_with_failure() {
     let mut layer = Ssh::with_transport(
+        &ScopeSource::default(),
         Arc::new(Config::new(
             Arc::new(HostKey::ed25519_from_seed([7; 32]).unwrap()),
             ssh::Identification::new("2.0", "test", None).unwrap(),
         )),
         Arc::new(Verifying),
         Arc::new(ConnInfo::default()),
-        Packets(transport::Negotiated {
-            kex: String::new(),
-            host: String::new(),
-            incoming: String::new(),
-            outgoing: String::new(),
-        }),
+        Packets {
+            negotiated: transport::Negotiated {
+                kex: String::new(),
+                host: String::new(),
+                incoming: String::new(),
+                outgoing: String::new(),
+            },
+            rekeying: false,
+            events: Default::default(),
+        },
     );
     let budget = Budget::new(4 << 20);
     let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));

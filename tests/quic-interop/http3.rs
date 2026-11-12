@@ -1,4 +1,5 @@
 use super::*;
+use fictionet::stdlib::layer::ScopeSource;
 use fictionet::stdlib::web::{self, httpd};
 use quiche::h3::NameValue;
 
@@ -113,12 +114,14 @@ pub(super) fn sees_settings(profile: &dyn httpd::Http3Profile, received: &[(u64,
 /// Forty echo exchanges between quiche's HTTP/3 client and a server with
 /// `profile`, whose peer allows `uni` server unidirectional streams.
 fn exchange<P: httpd::Http3Profile + Copy + 'static>(streamed: bool, uni: u64, profile: P) {
+    let child_scopes = ScopeSource::default();
     let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(71)));
     let (_, server, endpoint) = configs_with_protocol(entropy.clone(), false, b"h3");
     let budget = Budget::new(32 << 20);
     let mut observations = Observations::new(0);
     let mut env = Env::new(Instant::ZERO, entropy.as_ref(), &budget, &mut observations);
     let transport = QuicLayer::new(
+        &child_scopes,
         &mut env,
         endpoint,
         Some(Arc::new(server)),
@@ -130,8 +133,11 @@ fn exchange<P: httpd::Http3Profile + Copy + 'static>(streamed: bool, uni: u64, p
     let observations = Arc::new(std::sync::Mutex::new(Vec::new()));
     let seen = observations.clone();
     let responder = httpd::Responder::new(Echo { streamed })
-        .observe(Arc::new(move |event| seen.lock().unwrap().push(event)))
-        .http3_profile(profile);
+        .observe(httpd::Observe::new(256 * 1024, move |event| {
+            seen.lock().unwrap().push(event)
+        }, |_| panic!("unexpected observation loss")))
+        .http3_profile(profile)
+        .unwrap();
     // The streams the server needs; a reserved stream is optional.
     let needed = profile
         .streams()
@@ -139,7 +145,7 @@ fn exchange<P: httpd::Http3Profile + Copy + 'static>(streamed: bool, uni: u64, p
         .filter(|s| !matches!(s, httpd::Http3Stream::Reserved(_)))
         .count() as u64;
     let mut sdk = Driver::new(
-        Chain::new(transport, responder.http3()),
+        Chain::new(transport, responder.http3(&child_scopes)),
         entropy,
         budget,
         Instant::ZERO,
@@ -264,7 +270,10 @@ fn exchange<P: httpd::Http3Profile + Copy + 'static>(streamed: bool, uni: u64, p
             }
         }
         if finished == 40 {
-            sees_settings(&profile, http3.as_ref().unwrap().peer_settings_raw().unwrap());
+            sees_settings(
+                &profile,
+                http3.as_ref().unwrap().peer_settings_raw().unwrap(),
+            );
             sdk.run().unwrap();
             let seen = observations.lock().unwrap();
             assert_eq!(seen.len(), 40);
@@ -302,37 +311,44 @@ fn exchange<P: httpd::Http3Profile + Copy + 'static>(streamed: bool, uni: u64, p
 #[test]
 fn http3_connection_storage_is_reserved_before_growth() {
     use crate::cost::{Charged, Costs, Linear};
-    for limit in [0, 32 << 20] {
-        let budget = Budget::new(limit);
-        let entropy = SeededEntropy::new(Seed::from_u64(93));
-        let mut reports = Observations::new(0);
-        let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports);
-        let mut costs = Costs::new("HTTP/3 connection admission");
-        // Construction and admission make only the two slot stores. Their
-        // reservations are fixed by the stream limit, independent of input.
-        let h3 = costs.step(
-            0,
-            0,
-            Linear {
-                num: 0,
-                den: 1,
-                fixed: 0,
-            },
-            || {
-                let mut h3 = httpd::Http3::new(httpd::Limits {
-                    streams: 2,
-                    ..httpd::Limits::default()
-                });
-                let result = h3
-                    .on_event(&mut env, MuxEvent::Control(ControlEvent::Connected))
-                    .unwrap();
-                assert_eq!(matches!(result, Admit::Taken), limit != 0);
-                Charged::new(h3, budget.used())
-            },
-        );
-        drop(h3);
-        assert_eq!(budget.used(), 0);
-    }
+    fictionet::block_on(fictionet::lab(Seed::from_u64(93), |cx| async move {
+        for limit in [0, 32 << 20] {
+            let budget = Budget::new(limit);
+            let entropy = SeededEntropy::new(Seed::from_u64(93));
+            let mut reports = Observations::new(0);
+            let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports);
+            let mut costs = Costs::new("HTTP/3 connection admission");
+            // Construction and admission make only the two slot stores. Their
+            // reservations are fixed by the stream limit, independent of input.
+            let h3 = costs.step(
+                0,
+                0,
+                Linear {
+                    num: 0,
+                    den: 1,
+                    fixed: 0,
+                },
+                || {
+                    let mut h3 = httpd::Http3::new(
+                        cx.child_scopes(),
+                        httpd::Limits {
+                            streams: 2,
+                            ..httpd::Limits::default()
+                        },
+                    );
+                    let result = h3
+                        .on_event(&mut env, MuxEvent::Control(ControlEvent::Connected))
+                        .unwrap();
+                    assert_eq!(matches!(result, Admit::Taken), limit != 0);
+                    Charged::new(h3, budget.used())
+                },
+            );
+            drop(h3);
+            assert_eq!(budget.used(), 0);
+        }
+        Ok(())
+    }))
+    .unwrap();
 }
 
 mod listener {
@@ -377,6 +393,7 @@ fn dynamic_request(case: DynamicRequest) {
     use fictionet::stdlib::codec::{Decode, Frames, Step, Wire};
     use fictionet::stdlib::protocols::{http3 as wire, qpack};
 
+    let child_scopes = ScopeSource::default();
     struct Seen(Arc<std::sync::Mutex<Vec<String>>>);
     impl httpd::Handler for Seen {
         fn call(&self, request: web::Request, _: &mut httpd::Exchange<'_>) -> httpd::Reply {
@@ -396,6 +413,7 @@ fn dynamic_request(case: DynamicRequest) {
     let mut observations = Observations::new(0);
     let mut env = Env::new(Instant::ZERO, entropy.as_ref(), &budget, &mut observations);
     let transport = QuicLayer::new(
+        &child_scopes,
         &mut env,
         endpoint,
         Some(Arc::new(server)),
@@ -407,7 +425,7 @@ fn dynamic_request(case: DynamicRequest) {
     let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
     let responder = httpd::Responder::new(Seen(seen.clone()));
     let mut sdk = Driver::new(
-        Chain::new(transport, responder.http3()),
+        Chain::new(transport, responder.http3(&child_scopes)),
         entropy,
         budget,
         Instant::ZERO,

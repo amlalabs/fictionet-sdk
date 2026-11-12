@@ -1,6 +1,142 @@
 use super::*;
 
 #[test]
+fn decoded_bytes_hold_their_budget_until_dropped() {
+    struct Measured<'a, R> {
+        reader: R,
+        budget: &'a fictionet::Budget,
+        peak: &'a std::cell::Cell<usize>,
+    }
+    impl<R: std::io::Read> std::io::Read for Measured<'_, R> {
+        fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+            self.peak.set(self.peak.get().max(self.budget.used()));
+            self.reader.read(out)
+        }
+    }
+    let limit = 1024 * 1024;
+    let budget = fictionet::Budget::new(limit);
+    let input = vec![0; 64 * 1024];
+    let peak = std::cell::Cell::new(0);
+    let decoded = decode_request(
+        Measured {
+            reader: input.as_slice(),
+            budget: &budget,
+            peak: &peak,
+        },
+        limit,
+        &budget,
+    )
+    .unwrap();
+    assert!(peak.get() >= input.len());
+    assert!(peak.get() <= limit);
+    assert!(budget.used() >= decoded.len());
+    drop(decoded);
+    assert_eq!(budget.used(), 0);
+
+    let compressed = zstd::stream::encode_all(
+        std::io::Read::take(std::io::repeat(b' '), 64 * 1024 * 1024),
+        1,
+    )
+    .unwrap();
+    let budget = fictionet::Budget::new(limit + compressed.len());
+    let held = fictionet::Chunk::copy_of(&budget, &compressed).unwrap();
+    peak.set(0);
+    let result = decode_request(
+        Measured {
+            reader: zstd::stream::read::Decoder::new(&held[..]).unwrap(),
+            budget: &budget,
+            peak: &peak,
+        },
+        limit,
+        &budget,
+    );
+    assert!(matches!(result, Err(DecodeError::Full)));
+    assert!(peak.get() > held.len());
+    assert!(peak.get() <= limit + held.len());
+    assert_eq!(budget.used(), held.charged());
+}
+
+async fn compressed_exchange(
+    cx: &Cx,
+    limit: usize,
+    budget: &fictionet::Budget,
+    compressed: &[u8],
+) -> fictionet::Result<web::Response> {
+    struct Accepted;
+    impl web::Upstream for Accepted {
+        fn request(self: Arc<Self>, _: Request<Body>) -> web::UpstreamFuture {
+            Box::pin(async { Ok(Response::new(Body::from("{}"))) })
+        }
+    }
+    let model = Model::with_forward(
+        cx,
+        Provider::Anthropic,
+        None,
+        web::forward(cx, "https://api.anthropic.com".parse()?, Arc::new(Accepted))?,
+        "api.anthropic.com".into(),
+    )
+    .expanded_request_limit(limit);
+    let conn = Default::default();
+    let entropy = fictionet::SeededEntropy::new(fictionet::Seed::from_u64(3));
+    let mut exchange =
+        httpd::Exchange::new(cx.now(), &entropy, &conn, httpd::Responses::new(budget));
+    let request = web::Request {
+        head: web::Head::new(
+            "POST",
+            "/v1/messages",
+            fictionet::stdlib::protocols::http1::Version::Http11,
+            [("x-api-key", "local-token"), ("content-encoding", "zstd")],
+        ),
+        body: Body::from(fictionet::Chunk::copy_of(budget, compressed).unwrap()),
+        site: web::Site::connection(&conn),
+    };
+    match httpd::Handler::call(&model, request, &mut exchange) {
+        httpd::Reply::Later(work) => work(cx.clone()).await,
+        httpd::Reply::Now(response) => Ok(response),
+    }
+}
+
+#[test]
+fn compressed_model_request_stops_at_the_expanded_limit() {
+    fictionet::block_on(fictionet::lab(
+        fictionet::Seed::from_u64(3),
+        |cx| async move {
+            let compressed = zstd::stream::encode_all(&vec![b' '; 64 * 1024 * 1024][..], 1)?;
+            let limit = 1024 * 1024;
+            let budget = fictionet::Budget::new(limit + compressed.len());
+            let response = compressed_exchange(&cx, limit, &budget, &compressed).await?;
+            assert_eq!(response.status, http::StatusCode::PAYLOAD_TOO_LARGE);
+            // The budget enforces this bound at admission, including transient growth.
+            assert!(budget.used() <= limit + compressed.len());
+            let roomy = fictionet::Budget::new(3 * limit + compressed.len());
+            let response = compressed_exchange(&cx, limit, &roomy, &compressed).await?;
+            assert_eq!(response.status, http::StatusCode::PAYLOAD_TOO_LARGE);
+            Ok(())
+        },
+    ))
+    .unwrap();
+}
+
+#[test]
+fn compressed_model_request_needs_room_for_decoded_bytes() {
+    fictionet::block_on(fictionet::lab(fictionet::Seed::from_u64(3), |cx| async move {
+        let body = json!({"model":"small", "max_tokens":1, "messages":[{"role":"user", "content":"a".repeat(64 * 1024)}]}).to_string();
+        let compressed = zstd::stream::encode_all(body.as_bytes(), 1)?;
+        let limit = 1024 * 1024;
+        let roomy = fictionet::Budget::new(limit);
+        let response = compressed_exchange(&cx, limit, &roomy, &compressed).await?;
+        assert!(response.status.is_success());
+        let tight = fictionet::Budget::new(compressed.len() + 8192);
+        let before = tight.refusals();
+        let response = compressed_exchange(&cx, limit, &tight, &compressed).await?;
+        assert_eq!(response.status, http::StatusCode::PAYLOAD_TOO_LARGE);
+        assert!(tight.refused_since(before));
+        assert!(tight.used() < body.len());
+        Ok(())
+    })).unwrap();
+}
+
+#[test]
 fn claude_code_policy_limits_require_credentials() {
     fictionet::block_on(fictionet::run(
         fictionet::Seed::from_u64(1),

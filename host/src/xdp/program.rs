@@ -203,6 +203,8 @@ mod tests {
         Stack,
         Map,
         Scalar(Option<i64>),
+        /// A field of the context, by its byte offset.
+        Field(i16),
     }
 
     /// Walks the straight-line program as the verifier does for these
@@ -223,7 +225,7 @@ mod tests {
                     let off = insn.off as usize;
                     assert!(off.is_multiple_of(4) && off + 4 <= std::mem::size_of::<XdpMd>());
                     assert_ne!(dst, 10, "the frame pointer is read-only");
-                    regs[dst] = Value::Scalar(None);
+                    regs[dst] = Value::Field(insn.off);
                 }
                 0x18 => {
                     assert_eq!(src, PSEUDO_MAP_FD as usize);
@@ -263,8 +265,8 @@ mod tests {
         assert_eq!(*map, Value::Map);
         assert_eq!(
             *key,
-            Value::Scalar(None),
-            "the key is read from the context"
+            Value::Field(std::mem::offset_of!(XdpMd, rx_queue_index) as i16),
+            "the key is the frame's receive queue, read from the context"
         );
         let Value::Scalar(Some(flags)) = *flags else {
             panic!("flags must be a known constant");

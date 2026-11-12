@@ -1,5 +1,6 @@
 //! The same application directly on TCP and behind a stream packet tunnel.
 use crate::common::echo_stack::Echo;
+use fictionet::stdlib::layer::ScopeSource;
 use fictionet::stdlib::layer::*;
 use fictionet::stdlib::network::packet::{self, IpLayer};
 use fictionet::stdlib::network::tcp::{Options, TcpLayer};
@@ -63,7 +64,13 @@ fn endpoint_to(
     make: impl Fn() -> Boxed + Send + 'static,
 ) -> Boxed<Raw> {
     let entropy = SeededEntropy::new(Seed::from_u64(9));
-    let tcp = TcpLayer::new(addr, Options::default(), &entropy, Instant::ZERO);
+    let tcp = TcpLayer::new(
+        &ScopeSource::default(),
+        addr,
+        Options::default(),
+        &entropy,
+        Instant::ZERO,
+    );
     let commands = if server {
         vec![
             TcpControl::Listen {
@@ -458,8 +465,10 @@ fn live_echo(tunnel: bool, inner_server: IpAddr) {
         Net::new(fictionet_extras::network::cdn_pools())
             .ipv4_only()
             .host("echo", |host| {
-                host.at("192.0.2.1".parse::<IpAddr>().unwrap())
-                    .tcp_stack(1234, move |_| {
+                host.at("192.0.2.1".parse::<IpAddr>().unwrap()).tcp_stack(
+                    1234,
+                    fictionet::stdlib::layer::Discard,
+                    move |_| {
                         if tunnel {
                             Boxed::new(Chain::new(
                                 Fragmented {
@@ -472,7 +481,8 @@ fn live_echo(tunnel: bool, inner_server: IpAddr) {
                         } else {
                             echo()
                         }
-                    })
+                    },
+                )
             })
             .start(&fcx, attachments)?;
         let machine = fictionet_test_support::sandbox::machine(
@@ -677,14 +687,19 @@ fn a_custom_ip_stack_can_wait_for_a_timer_with_output_backpressured() {
             .host("echo", |host| {
                 host.at(address)
                     .ip_factory(factory)
-                    .tcp_stack(1234, |_| Echo::stack())
-                    .udp_stack(1234, Budget::new(64 * 1024), {
-                        let fired = fired.clone();
-                        move |_| TimedDatagrams {
-                            at: application_at,
-                            fired: fired.clone(),
-                        }
-                    })
+                    .tcp_stack(1234, fictionet::stdlib::layer::Discard, |_| Echo::stack())
+                    .udp_stack(
+                        1234,
+                        Budget::new(64 * 1024),
+                        fictionet::stdlib::layer::Discard,
+                        {
+                            let fired = fired.clone();
+                            move |_| TimedDatagrams {
+                                at: application_at,
+                                fired: fired.clone(),
+                            }
+                        },
+                    )
             })
             .start(&cx, attachments)?;
         let mut wire = attach.attach("client")?;

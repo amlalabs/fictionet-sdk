@@ -2,8 +2,10 @@ use super::*;
 use crate::stdlib::layer::Observations;
 use crate::stdlib::services::quic::tests::configs;
 use crate::{Entropy, Seed, SeededEntropy};
+use fictionet::stdlib::layer::ScopeSource;
 
 struct Lab {
+    scopes: ScopeSource,
     listener: Listener,
     client: QuicLayer,
     client_config: quinn_proto::ClientConfig,
@@ -13,14 +15,23 @@ struct Lab {
 
 impl Lab {
     fn new(limit: usize) -> Self {
+        let child_scopes = ScopeSource::default();
         let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(85)));
         let (client_config, server, endpoint) = configs(entropy.clone(), true);
         let budget = Budget::new(8 << 20);
         let epoch = EngineInstant::now();
         let mut observe = Observations::new(0);
         let mut env = Env::new(Instant::ZERO, entropy.as_ref(), &budget, &mut observe);
-        let mut client =
-            QuicLayer::new(&mut env, endpoint.clone(), None, epoch, 16, |_| 0u32.into()).unwrap();
+        let mut client = QuicLayer::new(
+            &child_scopes,
+            &mut env,
+            endpoint.clone(),
+            None,
+            epoch,
+            16,
+            |_| 0u32.into(),
+        )
+        .unwrap();
         client
             .connect(
                 &mut env,
@@ -30,6 +41,7 @@ impl Lab {
             )
             .unwrap();
         let listener = Listener::new(
+            &child_scopes,
             ListenerConfig {
                 endpoint,
                 server: Arc::new(server),
@@ -43,6 +55,7 @@ impl Lab {
             None,
         );
         Self {
+            scopes: child_scopes,
             listener,
             client,
             client_config,
@@ -202,7 +215,7 @@ fn recycled_engine_handle_routes_only_to_the_new_generation() {
     let mut layer = QuicLayer::with_channels(
         None,
         lab.listener.epoch,
-        Slots::with_budget(16, &lab.budget).unwrap(),
+        Slots::with_budget(&lab.scopes, 16, &lab.budget).unwrap(),
         |_| 0u32.into(),
     );
     layer.connection = Some(connection);
@@ -266,6 +279,7 @@ fn full_listener_refuses_new_initials_and_keeps_the_existing_connection() {
         &mut observe,
     );
     let mut client = QuicLayer::new(
+        &lab.scopes,
         &mut env,
         lab.listener.config.endpoint.clone(),
         None,
@@ -447,6 +461,7 @@ impl Lab {
             &mut observe,
         );
         let mut client = QuicLayer::new(
+            &self.scopes,
             env,
             self.listener.config.endpoint.clone(),
             None,

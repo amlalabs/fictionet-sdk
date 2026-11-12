@@ -15,7 +15,7 @@ use std::task::{Context, Poll};
 use std::time::SystemTime;
 
 use super::ring::{Consumer, Desc, Producer};
-use crate::raw::{Command, Driver, EthernetFrame, MAX_FRAME, ReceivedFrame};
+use crate::raw::{Command, Driver, EthernetFrame, MAX_FRAME, MIN_FRAME, ReceivedFrame};
 
 /// Bytes per UMEM frame. Amazon's ENA driver supports only 4 KiB AF_XDP
 /// buffers.
@@ -31,8 +31,6 @@ pub(crate) const RING_SIZE: u32 = 512;
 pub(crate) const UMEM_LEN: usize = (RX_FRAMES + TX_FRAMES) as usize * FRAME_SIZE as usize;
 /// Received frames handled per step before the pump turns to transmit.
 const RX_BATCH: usize = 64;
-/// The smallest frame the attachment carries: an Ethernet header.
-const MIN_FRAME: u32 = 14;
 
 const _: () = assert!(RX_FRAMES <= RING_SIZE && TX_FRAMES <= RING_SIZE);
 const _: () = assert!(MAX_FRAME as u32 <= FRAME_SIZE);
@@ -196,17 +194,15 @@ impl Datapath {
             {
                 return Err(Fault::Receive(desc));
             }
-            if (MIN_FRAME..=MAX_FRAME as u32).contains(&desc.len) && !received.closed {
+            if (MIN_FRAME..=MAX_FRAME).contains(&(desc.len as usize)) && !received.closed {
                 let bytes = self.bytes(desc.addr, desc.len).to_vec();
                 let frame = ReceivedFrame {
                     frame: EthernetFrame(bytes),
                     received_at: Some(SystemTime::now()),
                 };
-                // A full queue counts the frame in the receive stats.
-                received.closed = driver
-                    .receive_stats
-                    .enqueue(&driver.incoming, frame)
-                    .is_err();
+                // A full queue counts the frame in the receive stats. The
+                // length is in bounds, so an error means the world is gone.
+                received.closed = driver.try_deliver(frame).is_err();
             } else if !received.closed {
                 self.discarded += 1;
             }
@@ -227,7 +223,7 @@ impl Datapath {
         loop {
             let command = match self.pending.take() {
                 Some(command) => command,
-                None => match driver.outgoing.poll_recv(cx) {
+                None => match driver.poll_command(cx) {
                     Poll::Ready(Some(command)) => command,
                     Poll::Ready(None) => {
                         closed = true;
@@ -256,11 +252,11 @@ impl Datapath {
                     self.in_flight_count += 1;
                     posted = true;
                 }
-                Command::Flush(done) => {
+                Command::Flush(flush) => {
                     if self.in_flight_count == 0 {
-                        let _ = done.send(());
+                        flush.complete();
                     } else {
-                        self.pending = Some(Command::Flush(done));
+                        self.pending = Some(Command::Flush(flush));
                         break;
                     }
                 }
@@ -314,7 +310,7 @@ struct Received {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::raw::QueueStats;
+    use crate::raw::{Flush, QueueStats};
     use crate::xdp::ring::double::RingMemory;
     use std::collections::BTreeSet;
     use std::sync::{Arc, Mutex};
@@ -595,7 +591,7 @@ mod tests {
                 .from_world
                 .as_ref()
                 .unwrap()
-                .try_send(Command::Flush(done))
+                .try_send(Command::Flush(Flush(done)))
                 .is_ok()
         );
         assert!(setup.step().awaiting_completion);

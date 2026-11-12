@@ -419,14 +419,20 @@ fn late_host_failure_keeps_http_defaults_names_and_tls_unchanged() {
             site("first", false).served_by(Host::new("first").dns_name("first.test").at(v4).at(v6));
         // Only IPv6 has an ephemeral socket at 49152. IPv4 preparation
         // succeeds before the rejected declaration reaches that conflict.
-        let occupied =
-            Host::new("occupied")
-                .at(v6)
-                .ipv6_only()
-                .udp_stack(0, Budget::unlimited(), quiet);
+        let occupied = Host::new("occupied").at(v6).ipv6_only().udp_stack(
+            0,
+            Budget::unlimited(),
+            fictionet::stdlib::layer::Discard,
+            quiet,
+        );
         let bad = site("bad", true)
             .served_by(Host::new("bad").at(v4).at(v6))
-            .udp_stack(49152, Budget::unlimited(), quiet);
+            .udp_stack(
+                49152,
+                Budget::unlimited(),
+                fictionet::stdlib::layer::Discard,
+                quiet,
+            );
         let good = site("good", false).served_by(Host::new("good").at(v4).at(v6));
         let (attacher, attachments) = fictionet::attachments();
         let net = Net::new(fictionet_extras::network::cdn_pools())

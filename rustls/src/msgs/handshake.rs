@@ -2966,10 +2966,8 @@ impl<'a> Codec<'a> for HandshakeMessagePayload<'a> {
 }
 
 impl<'a> HandshakeMessagePayload<'a> {
-    pub(crate) fn read_version(
-        r: &mut Reader<'a>,
-        vers: ProtocolVersion,
-    ) -> Result<Self, InvalidMessage> {
+    /// Reads one complete handshake message using the negotiated version's grammar.
+    pub fn read_version(r: &mut Reader<'a>, vers: ProtocolVersion) -> Result<Self, InvalidMessage> {
         let typ = HandshakeType::read(r)?;
         let len = codec::u24::read(r)?.0 as usize;
         let mut sub = r.sub(len)?;
@@ -3061,6 +3059,77 @@ impl<'a> HandshakeMessagePayload<'a> {
 
         sub.expect_empty("HandshakeMessagePayload")
             .map(|_| Self(payload))
+    }
+
+    /// The parsed handshake kind, including a distinguished HelloRetryRequest.
+    pub fn handshake_type(&self) -> HandshakeType {
+        self.0.handshake_type()
+    }
+
+    /// The ClientHello's random, when this is a ClientHello.
+    pub fn client_random(&self) -> Option<&[u8; 32]> {
+        match &self.0 {
+            HandshakePayload::ClientHello(hello) => Some(&hello.random.0),
+            _ => None,
+        }
+    }
+
+    /// The ClientHello's syntactically valid DNS server name, if present.
+    pub fn server_name(&self) -> Option<&str> {
+        match &self.0 {
+            HandshakePayload::ClientHello(hello) => match &hello.server_name {
+                Some(ServerNamePayload::SingleDnsName(name)) => Some(name.as_ref()),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// The ALPN protocols offered by a ClientHello, in order.
+    pub fn offered_alpn(&self) -> impl Iterator<Item = &[u8]> {
+        let protocols = match &self.0 {
+            HandshakePayload::ClientHello(hello) => hello.protocols.as_deref(),
+            _ => None,
+        };
+        protocols.into_iter().flatten().map(AsRef::as_ref)
+    }
+
+    /// The cipher suite chosen by a ServerHello.
+    pub fn server_cipher_suite(&self) -> Option<CipherSuite> {
+        match &self.0 {
+            HandshakePayload::ServerHello(hello) => Some(hello.cipher_suite),
+            _ => None,
+        }
+    }
+
+    /// The ServerHello's selected version, falling back to its legacy version.
+    pub fn negotiated_version(&self) -> Option<ProtocolVersion> {
+        match &self.0 {
+            HandshakePayload::ServerHello(hello) => {
+                Some(hello.selected_version.unwrap_or(hello.legacy_version))
+            }
+            _ => None,
+        }
+    }
+
+    /// The ALPN protocol chosen in EncryptedExtensions, if present.
+    pub fn encrypted_extensions_alpn(&self) -> Option<&[u8]> {
+        match &self.0 {
+            HandshakePayload::EncryptedExtensions(extensions) => extensions
+                .selected_protocol
+                .as_ref()
+                .map(|protocol| protocol.as_ref().as_ref()),
+            _ => None,
+        }
+    }
+
+    /// The parsed KeyUpdate request. Unknown values still require rejection
+    /// by the caller, as in the endpoint's state machine.
+    pub fn key_update_request(&self) -> Option<KeyUpdateRequest> {
+        match &self.0 {
+            HandshakePayload::KeyUpdate(request) => Some(*request),
+            _ => None,
+        }
     }
 
     pub(crate) fn encoding_for_binder_signing(&self) -> Vec<u8> {

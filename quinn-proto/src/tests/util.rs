@@ -1,10 +1,9 @@
 use std::{
     cmp,
     collections::{HashMap, HashSet, VecDeque},
-    env,
     io::{self, Write},
     mem,
-    net::{Ipv6Addr, SocketAddr, UdpSocket},
+    net::{Ipv6Addr, SocketAddr},
     ops::RangeFrom,
     str,
     sync::{Arc, Mutex},
@@ -16,7 +15,6 @@ use lazy_static::lazy_static;
 use rustls::{
     client::WebPkiServerVerifier,
     pki_types::{CertificateDer, PrivateKeyDer},
-    KeyLogFile,
 };
 use tracing::{info_span, trace};
 
@@ -180,9 +178,6 @@ impl Pair {
                 self.spins += (spin == self.last_spin) as u64;
                 self.last_spin = spin;
             }
-            if let Some(ref socket) = self.client.socket {
-                socket.send_to(&buffer, packet.destination).unwrap();
-            }
             if self.server.addr == packet.destination {
                 record_long_version(&mut self.long_versions, Side::Client, &buffer);
                 let ecn = set_congestion_experienced(packet.ecn, self.congestion_experienced);
@@ -204,9 +199,6 @@ impl Pair {
             if packet_size > self.mtu {
                 info!(packet_size, "dropping packet (max size exceeded)");
                 continue;
-            }
-            if let Some(ref socket) = self.server.socket {
-                socket.send_to(&buffer, packet.destination).unwrap();
             }
             if self.client.addr == packet.destination {
                 record_long_version(&mut self.long_versions, Side::Server, &buffer);
@@ -321,7 +313,6 @@ impl Default for Pair {
 pub(super) struct TestEndpoint {
     pub(super) endpoint: Endpoint,
     pub(super) addr: SocketAddr,
-    socket: Option<UdpSocket>,
     timeout: Option<Instant>,
     pub(super) outbound: VecDeque<(Transmit, Bytes)>,
     delayed: VecDeque<(Transmit, Bytes)>,
@@ -360,19 +351,9 @@ pub(super) fn validate_incoming(incoming: &Incoming) -> IncomingConnectionBehavi
 
 impl TestEndpoint {
     fn new(endpoint: Endpoint, addr: SocketAddr) -> Self {
-        let socket = if env::var_os("SSLKEYLOGFILE").is_some() {
-            let socket = UdpSocket::bind(addr).expect("failed to bind UDP socket");
-            socket
-                .set_read_timeout(Some(Duration::from_millis(10)))
-                .unwrap();
-            Some(socket)
-        } else {
-            None
-        };
         Self {
             endpoint,
             addr,
-            socket,
             timeout: None,
             outbound: VecDeque::new(),
             delayed: VecDeque::new(),
@@ -393,14 +374,6 @@ impl TestEndpoint {
     }
 
     pub(super) fn drive_incoming(&mut self, now: Instant, remote: SocketAddr) {
-        if let Some(ref socket) = self.socket {
-            loop {
-                let mut buf = [0; 8192];
-                if socket.recv_from(&mut buf).is_err() {
-                    break;
-                }
-            }
-        }
         let buffer_size = self.endpoint.config().get_max_udp_payload_size() as usize;
         let mut buf = Vec::with_capacity(buffer_size);
 
@@ -708,7 +681,6 @@ fn client_crypto_inner(
             .build()
             .unwrap(),
     );
-    inner.key_log = Arc::new(KeyLogFile::new());
     if let Some(alpn) = alpn {
         inner.alpn_protocols = alpn;
     }

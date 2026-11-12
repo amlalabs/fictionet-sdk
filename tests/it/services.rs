@@ -49,7 +49,7 @@ use fictionet::stdlib::protocols::modbus::{
 };
 use fictionet::stdlib::services::stack::{self, Job, Polling, StreamLimits};
 use fictionet::stdlib::web::httpd::{self, Http1};
-use fictionet::stdlib::world::net::{Arrival, Host, Net, PortServer, PreparedShare, Sni};
+use fictionet::stdlib::world::net::{Application, Arrival, Host, Net, Port, PreparedShare, Sni};
 use fictionet::{Cx, block_on, lab, pair};
 
 // ---------------------------------------------------------------------------

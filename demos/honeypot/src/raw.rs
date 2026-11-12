@@ -77,7 +77,6 @@ impl Capture {
 /// discovery for it, the frame log, and the card's transmit queue.
 struct Link {
     host: Host,
-    company: Vec<(std::net::Ipv4Addr, Host)>,
     capture: Capture,
     sender: RawSender,
     /// The task that waits for the host's timers. It is woken after every
@@ -100,11 +99,6 @@ impl Link {
         while let Some(frame) = self.host.transmit(fcx.now()) {
             self.put(fcx, frame)?;
         }
-        for index in 0..self.company.len() {
-            while let Some(frame) = self.company[index].1.transmit(fcx.now()) {
-                self.put(fcx, frame)?;
-            }
-        }
         self.wake_timer();
         Ok(())
     }
@@ -116,16 +110,25 @@ impl Link {
     }
 }
 
-/// The host the server is on its link: the card's MAC, both of the
-/// server's addresses and both gateways from `config`, and an MTU of
-/// 1500 bytes.
+/// One host for the card's MAC, the server and enabled company addresses,
+/// both gateways from `config`, and an MTU of 1500 bytes.
 fn host(config: &Config, mac: Mac, now: Instant) -> fictionet::Result<Host> {
+    let mut addresses = vec![config.address];
+    for address in config
+        .ports
+        .iter()
+        .filter_map(|p| Some(p.service.trap()?.host().address))
+    {
+        if !addresses.contains(&address) {
+            addresses.push(address);
+        }
+    }
     let host = Host::new(
         host::Config {
             mac,
             mtu: MTU,
             ipv4: Some(Ipv4Config {
-                address: config.address,
+                addresses,
                 gateway: config.gateway,
             }),
             ipv6: config.address_v6.map(|address| Ipv6Config {
@@ -156,7 +159,8 @@ fn host(config: &Config, mac: Mac, now: Instant) -> fictionet::Result<Host> {
 ///
 /// The link-layer work is done by an
 /// [`ethernet::Host`](fictionet::stdlib::network::ethernet::Host), as a
-/// Linux host does it. It answers ARP for [`Config::address`]. With
+/// Linux host does it. It answers ARP for [`Config::address`] and the
+/// enabled company hosts' addresses. With
 /// [`Config::address_v6`], it also has a link-local address made from the
 /// card's MAC, checks both IPv6 addresses with duplicate address
 /// detection before it uses them, joins their solicited-node groups with
@@ -184,29 +188,6 @@ pub fn start_raw(
     raw: RawAttachment,
 ) -> fictionet::Result<Honeypot> {
     let host = host(config, raw.mac_address(), fcx.now())?;
-    let mut company = Vec::new();
-    for address in config
-        .ports
-        .iter()
-        .filter_map(|p| crate::company_host(p.service).map(|(_, ip)| ip))
-    {
-        if company.iter().any(|(ip, _)| *ip == address) {
-            continue;
-        }
-        let endpoint = Host::new(
-            host::Config {
-                mac: raw.mac_address(),
-                mtu: MTU,
-                ipv4: Some(Ipv4Config {
-                    address,
-                    gateway: config.gateway,
-                }),
-                ipv6: None,
-            },
-            fcx.now(),
-        )?;
-        company.push((address, endpoint));
-    }
     let receive_stats = raw.receive_stats();
     let transmit_stats = raw.transmit_stats();
     let device_stats = raw.device_stats();
@@ -216,7 +197,6 @@ pub fn start_raw(
     let honeypot = crate::start(fcx, config, clock, events.clone(), attachments)?;
     let link = Arc::new(Mutex::new(Link {
         host,
-        company,
         capture: Capture {
             events,
             lost: 0,
@@ -248,11 +228,6 @@ pub fn start_raw(
             if let Received::World(packet) = link.host.receive(fcx.now(), &bytes) {
                 incoming_end.lock().send(Packet::new(packet.to_vec()));
             }
-            for (_, host) in &mut link.company {
-                if let Received::World(packet) = host.receive(fcx.now(), &bytes) {
-                    incoming_end.lock().send(Packet::new(packet.to_vec()));
-                }
-            }
             link.transmit(&fcx)?;
         }
     });
@@ -266,9 +241,6 @@ pub fn start_raw(
                 let deadline = link
                     .host
                     .poll_at()
-                    .into_iter()
-                    .chain(link.company.iter().filter_map(|(_, host)| host.poll_at()))
-                    .min()
                     .unwrap_or(Instant::from_since_start(Duration::MAX));
                 timer.poll_until(cx, deadline)
             })
@@ -280,17 +252,7 @@ pub fn start_raw(
         loop {
             let packet = std::future::poll_fn(|cx| end.lock().poll_recv(&fcx, cx)).await?;
             let mut link = link.lock();
-            let source =
-                fictionet::stdlib::network::ip::Header::parse_whole(&packet).map(|h| h.src);
-            let host = match link
-                .company
-                .iter()
-                .position(|(ip, _)| Some((*ip).into()) == source)
-            {
-                Some(index) => &mut link.company[index].1,
-                None => &mut link.host,
-            };
-            if let Ok(frame) = host.send(fcx.now(), &packet) {
+            if let Ok(frame) = link.host.send(fcx.now(), &packet) {
                 link.put(&fcx, frame)?;
             }
             link.wake_timer();

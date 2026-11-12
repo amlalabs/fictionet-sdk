@@ -138,6 +138,7 @@ fn run(engine: &mut impl Engine, input: Input, now: Instant) -> Vec<Action> {
 
 fn ask_with(engine: &mut impl Engine, message: &Message, transport: Transport) -> Vec<Action> {
     let input = Input::Query(ClientQuery {
+        budget: None,
         client: client(transport),
         bytes: message.to_vec().unwrap(),
     });
@@ -189,7 +190,7 @@ fn abandoned(actions: &[Action]) -> Vec<Token> {
     actions
         .iter()
         .filter_map(|action| match action {
-            Action::Abandon(token) => Some(*token),
+            Action::Stop(token) => Some(*token),
             _ => None,
         })
         .collect()
@@ -213,7 +214,8 @@ fn kinds(actions: &[Action]) -> Vec<&'static str> {
             Action::Send(_) => "send",
             Action::Lookup { .. } => "lookup",
             Action::Answer(_) => "answer",
-            Action::Abandon(_) => "abandon",
+            Action::Stop(_) => "stop",
+            Action::Event(Event::TurnedAway { .. }) => "turned away",
             Action::Event(Event::Query { .. }) => "query",
             Action::Event(Event::Reply { .. }) => "reply",
             Action::Event(Event::Looked { .. }) => "looked",
@@ -443,8 +445,12 @@ fn outside_every_zone_is_refused_with_ede_20() {
 /// zones answer it FORMERR without AA, as BIND 9.20 does, for a name
 /// that exists and one that does not.
 #[test]
-fn qclass_any_gets_formerr_without_aa() {
-    let mut engine = AuthorityEngine::new(zones(vec![example()]), ServerConfig::generic(), local());
+fn bind_qclass_any_gets_formerr_without_aa() {
+    let mut engine = AuthorityEngine::new(
+        zones(vec![example()]),
+        bind::server(ServerConfig::generic()),
+        local(),
+    );
     for qname in ["www.example.test.", "nx.example.test."] {
         let any = query(qname, RecordType::A, |m| {
             m.queries[0].set_query_class(DNSClass::ANY);
@@ -648,6 +654,7 @@ fn an_unknown_fact_gives_servfail_never_a_negative() {
         soa("lazy.test."),
         rrset("lazy.test.", 3600, vec![ns("lazy.test.")]),
         3600,
+        1024,
         |_: &LowerName| Fact::Unknown,
     );
     let mut engine = AuthorityEngine::new(
@@ -685,6 +692,7 @@ fn lazy() -> Arc<dyn ZoneData> {
         soa("lazy.test."),
         rrset("lazy.test.", 3600, vec![ns("lazy.test.")]),
         3600,
+        1024,
         |asked: &LowerName| {
             if *asked == LowerName::new(&name("a.lazy.test.")) {
                 let target = RData::CNAME(CNAME(name("b.lazy.test.")));
@@ -823,6 +831,7 @@ fn ds_at_an_apex_takes_the_step_of_an_unknown_parent_first() {
         soa("test."),
         rrset("test.", 3600, vec![ns("ns1.test.")]),
         3600,
+        1024,
         |_: &LowerName| Fact::Unknown,
     );
     let hosted = [
@@ -1828,6 +1837,7 @@ fn the_measured_servers_answer_chaos_txt_as_measured() {
 fn malformed_queries_get_the_parse_outcome() {
     let mut engine = AuthorityEngine::new(zones(vec![example()]), ServerConfig::generic(), local());
     let short = Input::Query(ClientQuery {
+        budget: None,
         client: client(Transport::Udp),
         bytes: vec![0; 5],
     });
@@ -1971,7 +1981,7 @@ fn advance_abandons_every_lookup_drops_what_was_learned_and_restarts_the_request
     engine.advance(session(1));
     let actions: Vec<Action> = std::iter::from_fn(|| engine.poll()).collect();
     assert_eq!(engine.generation(), Generation(1));
-    assert_eq!(kinds(&actions), ["abandon", "lookup"]);
+    assert_eq!(kinds(&actions), ["stop", "lookup"]);
     assert_eq!(abandoned(&actions), [old[1].0]);
     let new = lookups(&actions);
     assert_eq!(new[0].0.generation(), Generation(1));
@@ -2018,6 +2028,7 @@ fn requests_needing_the_same_fact_share_one_lookup() {
     let second = run(
         &mut engine,
         Input::Query(ClientQuery {
+            budget: None,
             client: other.clone(),
             bytes: message.to_vec().unwrap(),
         }),
@@ -2055,6 +2066,7 @@ fn gone_drops_only_that_clients_waits() {
     run(
         &mut engine,
         Input::Query(ClientQuery {
+            budget: None,
             client: other.clone(),
             bytes: message.to_vec().unwrap(),
         }),
@@ -2519,7 +2531,7 @@ www.example. 300 IN A 192.0.2.80
         .unwrap();
     let overlay = Overlay::new(zones(vec![base]), name("example."))
         .below(name("inv.example."), zones(vec![invented]));
-    let mut engine = AuthorityEngine::new(overlay, ServerConfig::generic(), local());
+    let mut engine = AuthorityEngine::new(overlay, bind::server(ServerConfig::generic()), local());
     for qname in ["www.example.", "www.inv.example.", "inv.example."] {
         let message = query(qname, RecordType::A, |m| {
             m.queries[0].set_query_class(DNSClass::ANY);
@@ -2543,7 +2555,7 @@ fn an_overlay_is_silent_when_the_ds_lookup_gets_no_reply() {
     ask_with(&mut engine, &message, Transport::Udp);
     let deadline = engine.next_deadline().unwrap();
     let actions = run(&mut engine, Input::Tick, deadline);
-    assert_eq!(kinds(&actions), ["abandon", "looked"]);
+    assert_eq!(kinds(&actions), ["stop", "looked"]);
 }
 
 #[test]
@@ -2683,5 +2695,170 @@ fn an_authority_that_needs_a_lookup_it_made_stays_silent() {
         assert!(answers(&actions).is_empty(), "{ends}");
         assert!(lookups(&actions).is_empty(), "{ends}");
         assert_eq!(engine.next_deadline(), None, "{ends}");
+    }
+}
+
+#[test]
+fn pending_authority_clients_are_limited() {
+    let mut engine = lookup_engine();
+    let message = query("www.example.test.", RecordType::A, |_| {});
+    let mut lookup = None;
+    for port in 1..=1001 {
+        let mut client = client(Transport::Udp);
+        client.peer.set_port(port);
+        let actions = run(
+            &mut engine,
+            Input::Query(ClientQuery {
+                budget: None,
+                client,
+                bytes: message.to_vec().unwrap(),
+            }),
+            Instant::ZERO,
+        );
+        lookup = lookup.or_else(|| lookups(&actions).into_iter().next());
+    }
+    let (token, lookup) = lookup.unwrap();
+    let response = real_response(&lookup, |m| {
+        m.add_answer(Record::from_rdata(
+            name("www.example.test."),
+            60,
+            a("192.0.2.10"),
+        ));
+    });
+    let actions = run(&mut engine, looked(token, response), Instant::ZERO);
+    assert!(
+        answers(&actions).len() <= 1000,
+        "too many pending clients were retained"
+    );
+}
+
+#[test]
+fn generic_qclass_any_is_refused() {
+    let mut engine = AuthorityEngine::new(zones(vec![example()]), ServerConfig::generic(), local());
+    let message = query("www.example.test.", RecordType::A, |m| {
+        m.queries[0].set_query_class(DNSClass::ANY);
+    });
+    assert_eq!(
+        the_answer(&ask_with(&mut engine, &message, Transport::Udp))
+            .metadata
+            .response_code,
+        ResponseCode::Refused
+    );
+}
+
+#[test]
+fn pending_authority_clients_hold_their_budget_until_gone() {
+    let budget = fictionet::stdlib::layer::Budget::new(1 << 20);
+    let mut engine = lookup_engine();
+    let message = query("www.example.test.", RecordType::A, |_| {});
+    for port in 1..=3 {
+        let mut client = client(Transport::Udp);
+        client.peer.set_port(port);
+        run(
+            &mut engine,
+            Input::Query(ClientQuery {
+                client,
+                bytes: message.to_vec().unwrap(),
+                budget: Some(budget.clone()),
+            }),
+            Instant::ZERO,
+        );
+    }
+    assert!(budget.used() > 0, "pending clients must hold a charge");
+    for port in 1..=3 {
+        let mut client = client(Transport::Udp);
+        client.peer.set_port(port);
+        run(&mut engine, Input::Gone(client), Instant::ZERO);
+    }
+    assert_eq!(budget.used(), 0);
+    assert!(engine.next_deadline().is_none());
+}
+
+#[test]
+fn authority_admission_reports_the_bound_and_retains_nothing_on_refusal() {
+    use fictionet::stdlib::layer::Budget;
+    use fictionet::stdlib::services::dns::AdmissionFailure;
+    for (limit, memory) in [(0, 1 << 20), (2, 1 << 20), (2, 0)] {
+        let mut server = ServerConfig::generic();
+        server.max_pending_clients = limit;
+        let mut engine =
+            AuthorityEngine::new(LookupAuthority::new("example.test."), server, local());
+        let budget = Budget::new(memory);
+        let message = query("www.example.test.", RecordType::A, |_| {});
+        for port in 1..=3 {
+            let before = budget.used();
+            let mut client = client(Transport::Udp);
+            client.peer.set_port(port);
+            let actions = run(
+                &mut engine,
+                Input::Query(ClientQuery {
+                    client,
+                    bytes: message.to_vec().unwrap(),
+                    budget: Some(budget.clone()),
+                }),
+                Instant::ZERO,
+            );
+            if limit == 0 || memory == 0 || usize::from(port) > limit {
+                let expected = if limit == 0 || (memory > 0 && usize::from(port) > limit) {
+                    AdmissionFailure::ClientLimit
+                } else {
+                    AdmissionFailure::Budget
+                };
+                assert!(actions.iter().any(|action| matches!(action,
+                    Action::Event(Event::TurnedAway { why, .. }) if *why == expected)));
+                assert_eq!(
+                    the_answer(&actions).metadata.response_code,
+                    ResponseCode::ServFail
+                );
+                assert!(lookups(&actions).is_empty());
+                assert_eq!(budget.used(), before);
+            } else {
+                assert!(budget.used() > before);
+                assert!(answers(&actions).is_empty());
+            }
+        }
+        for port in 1..=3 {
+            let mut client = client(Transport::Udp);
+            client.peer.set_port(port);
+            run(&mut engine, Input::Gone(client), Instant::ZERO);
+        }
+        assert_eq!(budget.used(), 0);
+        assert!(engine.next_deadline().is_none());
+    }
+}
+
+#[test]
+fn completed_authority_clients_release_their_charge() {
+    for answer in [false, true] {
+        let budget = fictionet::stdlib::layer::Budget::new(1 << 20);
+        let mut engine = lookup_engine();
+        let message = query("www.example.test.", RecordType::A, |_| {});
+        let actions = run(
+            &mut engine,
+            Input::Query(ClientQuery {
+                client: client(Transport::Udp),
+                bytes: message.to_vec().unwrap(),
+                budget: Some(budget.clone()),
+            }),
+            Instant::ZERO,
+        );
+        assert!(budget.used() > 0);
+        let (token, lookup) = lookups(&actions)[0].clone();
+        if answer {
+            let response = real_response(&lookup, |m| {
+                m.add_answer(Record::from_rdata(
+                    name("www.example.test."),
+                    60,
+                    a("192.0.2.10"),
+                ));
+            });
+            let actions = run(&mut engine, looked(token, response), Instant::ZERO);
+            assert_eq!(the_answer(&actions).answers[0].data, a("192.0.2.10"));
+        } else {
+            let deadline = engine.next_deadline().unwrap();
+            run(&mut engine, Input::Tick, deadline);
+        }
+        assert_eq!(budget.used(), 0);
+        assert!(engine.next_deadline().is_none());
     }
 }

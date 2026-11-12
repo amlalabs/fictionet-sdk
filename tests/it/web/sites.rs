@@ -38,11 +38,15 @@ fn website_observers(secure: bool, h2: bool) {
         let shared = Arc::new(AtomicUsize::new(0));
         let overridden = Arc::new(AtomicUsize::new(0));
         let observer = |count: Arc<AtomicUsize>| -> httpd::Observe {
-            Arc::new(move |observation| {
-                assert!(observation.complete);
-                assert_eq!(observation.response.unwrap().status, StatusCode::OK);
-                count.fetch_add(1, Ordering::SeqCst);
-            })
+            httpd::Observe::new(
+                256 * 1024,
+                move |observation| {
+                    assert!(observation.complete);
+                    assert_eq!(observation.response.unwrap().status, StatusCode::OK);
+                    count.fetch_add(1, Ordering::SeqCst);
+                },
+                |_| panic!("unexpected observation loss"),
+            )
         };
         let own = observer(overridden.clone());
         let (attacher, attachments) = fictionet::attachments();

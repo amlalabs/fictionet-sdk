@@ -226,7 +226,7 @@
 //!     // Hosts without a fixed address get one from public CDN space.
 //!     Net::new(fictionet_extras::network::cdn_pools())
 //!         .host("www", |h| h.dns_name("www.example.test").port_server(80, Server::new(site)))
-//!         .host("echo", |h| h.dns_name("echo.example.test").tcp_stack(7, |_| Echo::default()))
+//!         .host("echo", |h| h.dns_name("echo.example.test").tcp_stack(7, fictionet::stdlib::layer::Discard, |_| Echo::default()))
 //!         .start(&fcx, attachments)
 //! }
 //! # }

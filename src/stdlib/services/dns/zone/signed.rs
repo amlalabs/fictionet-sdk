@@ -18,6 +18,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::convert::Infallible;
 use std::sync::Arc;
 
+use fictionet::stdlib::layer::{BoundedMap, Budget, Charge};
 use fictionet::stdlib::protocols::dns::ProtoError;
 use fictionet::stdlib::protocols::dns::dnssec::rdata::{DNSKEY, DNSSECRData, NSEC3PARAM};
 use fictionet::stdlib::protocols::dns::dnssec::{
@@ -27,6 +28,7 @@ use fictionet::stdlib::protocols::dns::op::Query;
 use fictionet::stdlib::protocols::dns::rr::{
     LowerName, Name, RData, Record, RecordSet, RecordType,
 };
+use fictionet::stdlib::protocols::dns::serialize::binary::BinEncodable;
 use fictionet::sync::Mutex;
 
 use super::answer::{AnyResponse, resolve};
@@ -176,8 +178,8 @@ fn nsec3_chain(
 /// Zone data signed as it is asked: every RRset a view serves is signed,
 /// and every denial is made for its question with [`cover`].
 ///
-/// Signatures are kept for each RRset, key, and window, so an RRset asked
-/// again is not signed again. The data is trusted world code; nothing it
+/// The supplied store remembers signatures per RRset, key, and window,
+/// so an RRset it holds is not signed again. The data is trusted world code; nothing it
 /// returns reaches a validator except through the records served.
 ///
 /// A view holds the facts its question reads from the data's view, each
@@ -190,8 +192,15 @@ pub struct Signed<D: ZoneData> {
 }
 
 impl<D: ZoneData> Signed<D> {
-    /// `data` signed with `keys` for `window`, denying with `denial`.
-    pub fn new(data: D, keys: KeySet, window: Window, denial: Denial) -> Signed<D> {
+    /// `data` signed with `keys` for `window`, denying with `denial`,
+    /// and remembering signatures in the supplied shared store.
+    pub fn new(
+        data: D,
+        keys: KeySet,
+        window: Window,
+        denial: Denial,
+        signatures: SignatureStore,
+    ) -> Signed<D> {
         let remembered = KeySet {
             keys: keys
                 .keys
@@ -199,7 +208,7 @@ impl<D: ZoneData> Signed<D> {
                 .map(|key| {
                     Arc::new(Remembered {
                         key,
-                        signatures: Mutex::new(BTreeMap::new()),
+                        signatures: signatures.clone(),
                     }) as Arc<dyn Sign>
                 })
                 .collect(),
@@ -265,12 +274,81 @@ impl<D: ZoneData> ZoneData for Signed<D> {
     }
 }
 
-/// A key whose signatures are kept by the bytes signed. Those bytes hold
-/// the RRset in canonical form and the RRSIG's fields, the window among
-/// them, so each signature is kept per RRset, key, and window.
+/// A shared, bounded store of signatures, charged to its world's budget.
+///
+/// It stops remembering when either bound is reached. Existing entries
+/// stay useful for repeated questions, including signers whose signatures
+/// vary on each call. Signing still works without room to remember it.
+/// Clones share both entries and limits; passing one store to several
+/// signed zones bounds their combined population.
+#[derive(Clone)]
+pub struct SignatureStore {
+    signatures: Arc<Mutex<BoundedMap<SignatureKey, Signature>>>,
+    budget: Budget,
+}
+
+/// The full DNSKEY and signed bytes distinguish keys even when tags collide.
+type SignatureKey = (Box<[u8]>, Box<[u8]>);
+
+struct Signature {
+    bytes: Box<[u8]>,
+    _charge: Charge,
+}
+
+impl SignatureStore {
+    /// An empty store retaining at most `max_entries` signatures and
+    /// charging their keys, signed bytes, signatures, and index storage
+    /// to `budget`. The index is charged now; `None` means it did not
+    /// fit. Zero disables remembering and costs nothing.
+    pub fn new(max_entries: usize, budget: Budget) -> Option<Self> {
+        Some(Self {
+            signatures: Arc::new(Mutex::new(BoundedMap::new(&budget, max_entries)?)),
+            budget,
+        })
+    }
+
+    /// How many signatures are remembered across every clone.
+    pub fn len(&self) -> usize {
+        self.signatures.lock().len()
+    }
+
+    /// Whether no signatures are remembered.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    fn sign(&self, key: &dyn Sign, tbs: &[u8]) -> Vec<u8> {
+        let Ok(dnskey) = key.dnskey().to_bytes() else {
+            return key.sign(tbs);
+        };
+        let identity = (dnskey.into_boxed_slice(), tbs.to_vec().into_boxed_slice());
+        let mut signatures = self.signatures.lock();
+        if let Some(signature) = signatures.get(&identity) {
+            return signature.bytes.to_vec();
+        }
+        let signature = key.sign(tbs);
+        if signatures.len() < signatures.limit() {
+            // The key, signed bytes and signature are boxed byte slices.
+            let bytes = identity.0.len() + identity.1.len() + signature.len();
+            if let Some(charge) = self.budget.charge(bytes) {
+                let _ = signatures.insert(
+                    identity,
+                    Signature {
+                        bytes: signature.clone().into_boxed_slice(),
+                        _charge: charge,
+                    },
+                );
+            }
+        }
+        signature
+    }
+}
+
+/// A key using the supplied store. The signed bytes include the RRset's
+/// canonical form and the RRSIG's window.
 struct Remembered {
     key: Arc<dyn Sign>,
-    signatures: Mutex<BTreeMap<Vec<u8>, Vec<u8>>>,
+    signatures: SignatureStore,
 }
 
 impl Sign for Remembered {
@@ -279,14 +357,7 @@ impl Sign for Remembered {
     }
 
     fn sign(&self, tbs: &[u8]) -> Vec<u8> {
-        if let Some(signature) = self.signatures.lock().get(tbs) {
-            return signature.clone();
-        }
-        let signature = self.key.sign(tbs);
-        self.signatures
-            .lock()
-            .insert(tbs.to_vec(), signature.clone());
-        signature
+        self.signatures.sign(&*self.key, tbs)
     }
 }
 
@@ -958,13 +1029,25 @@ pub(super) mod tests {
 
     #[test]
     fn online_signing_with_minimally_covering_nsec_validates() {
-        let signed = Signed::new(parent(), keys(10), window(), Denial::Nsec);
+        let signed = Signed::new(
+            parent(),
+            keys(10),
+            window(),
+            Denial::Nsec,
+            signature_store(),
+        );
         every_answer_validates(&signed, PROVEN);
     }
 
     #[test]
     fn online_signing_with_nsec3_white_lies_validates() {
-        let signed = Signed::new(parent(), keys(10), window(), nsec3(false));
+        let signed = Signed::new(
+            parent(),
+            keys(10),
+            window(),
+            nsec3(false),
+            signature_store(),
+        );
         every_answer_validates(&signed, PROVEN);
     }
 
@@ -972,7 +1055,7 @@ pub(super) mod tests {
     fn online_white_lies_with_opt_out_still_prove_unsigned_delegations() {
         // Each white lie matches the cut itself, so the opt-out flag
         // weakens only the spans that cover a name.
-        let signed = Signed::new(parent(), keys(10), window(), nsec3(true));
+        let signed = Signed::new(parent(), keys(10), window(), nsec3(true), signature_store());
         every_answer_validates(
             &signed,
             Expected {
@@ -1052,6 +1135,62 @@ pub(super) mod tests {
         assert_eq!(param.flags(), 0);
     }
 
+    pub(in super::super) fn signature_store() -> SignatureStore {
+        SignatureStore::new(1024, Budget::new(4 << 20)).unwrap()
+    }
+
+    #[test]
+    fn signature_memos_have_a_population_limit() {
+        for (capacity, heap) in [(4, 1 << 20), (100, 4096), (0, 1 << 20), (4, 0), (0, 0)] {
+            let index = BoundedMap::<SignatureKey, Signature>::storage(capacity).unwrap();
+            let memory = index + heap;
+            let budget = Budget::new(memory);
+            let store = SignatureStore::new(capacity, budget.clone()).unwrap();
+            if capacity > 0 {
+                assert!(budget.used() > 0);
+            }
+            let keys = KeySet {
+                keys: vec![keys(10).keys[1].clone()],
+            };
+            let signed = Signed::new(
+                parent(),
+                keys.clone(),
+                window(),
+                Denial::Nsec,
+                store.clone(),
+            );
+            let validator = Validator::new(&signed, "example.", &keys);
+            for i in 0..20 {
+                let qname = format!("missing{i}.example.");
+                let reply = ask(&signed, &qname, RecordType::A);
+                assert_eq!(
+                    validator.denial(&qname, RecordType::A, &reply),
+                    Validation::Secure
+                );
+                assert!(store.len() <= capacity);
+                assert!(budget.used() <= memory);
+            }
+            if capacity > 0 && heap > 0 {
+                assert!(!store.is_empty());
+                assert!(budget.used() > 0);
+            } else {
+                assert!(store.is_empty());
+            }
+            drop(signed);
+            drop(store);
+            assert_eq!(budget.used(), 0);
+        }
+    }
+
+    #[test]
+    fn signature_store_refuses_an_index_without_room() {
+        for (capacity, memory) in [(4, 0), (100, 4096)] {
+            let budget = Budget::new(memory);
+            assert!(SignatureStore::new(capacity, budget.clone()).is_none());
+            assert_eq!(budget.used(), 0);
+        }
+    }
+
     /// A key that counts its signatures.
     struct Counting {
         key: Arc<dyn Sign>,
@@ -1081,11 +1220,21 @@ pub(super) mod tests {
         let keys = KeySet {
             keys: keys(10).keys.into_iter().map(counted).collect(),
         };
-        let signed = Signed::new(parent(), keys, window(), Denial::Nsec);
+        let store = signature_store();
+        let signed = Signed::new(
+            parent(),
+            keys.clone(),
+            window(),
+            Denial::Nsec,
+            store.clone(),
+        );
         let first = ask(&signed, "www.example.", RecordType::A);
         let after_first = count.load(Ordering::SeqCst);
         assert!(after_first > 0);
         assert_eq!(ask(&signed, "www.example.", RecordType::A), first);
+        assert_eq!(count.load(Ordering::SeqCst), after_first);
+        let other = Signed::new(parent(), keys, window(), Denial::Nsec, store);
+        ask(&other, "www.example.", RecordType::A);
         assert_eq!(count.load(Ordering::SeqCst), after_first);
 
         // A new question signs only what it adds: the SOA and the apex are

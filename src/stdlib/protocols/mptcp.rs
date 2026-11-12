@@ -84,6 +84,8 @@
 //! assert_eq!(token(key), 0x55c5_3f5d);
 //! ```
 
+use fictionet_buf::{Budget, Chunk};
+
 use core::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use smoltcp::wire::TcpSeqNumber;
 
@@ -1131,11 +1133,11 @@ impl DataRange {
 struct DataStream {
     next: DataSequence,
     fin: Option<DataSequence>,
-    ready: Vec<(DataSequence, Vec<u8>)>,
+    ready: Vec<(DataSequence, Chunk)>,
 }
 
 impl DataStream {
-    fn admit(&mut self, range: DataRange, data: Option<Vec<u8>>) -> Result<(), DataError> {
+    fn admit(&mut self, range: DataRange, data: Option<Chunk>) -> Result<(), DataError> {
         let end = range.end();
         let skip = self
             .next
@@ -1165,32 +1167,60 @@ impl DataStream {
             // Reinjection cannot deliver already acknowledged bytes again.
             if !data.is_empty() && skip < i64::from(range.bytes) {
                 let skip = skip.max(0) as usize;
-                self.ready
-                    .push((range.start.advance(skip as u64), data[skip..].to_vec()));
+                self.ready.push((
+                    range.start.advance(skip as u64),
+                    data.slice(skip..data.len()),
+                ));
             }
         }
         Ok(())
     }
 
-    fn deliver(&mut self, out: &mut Vec<u8>) {
-        while let Some((index, skip)) =
-            self.ready
-                .iter()
-                .enumerate()
-                .find_map(|(index, (start, bytes))| {
-                    let skip = usize::try_from(self.next.offset_from(*start)?).ok()?;
-                    (skip < bytes.len()).then_some((index, skip))
-                })
-        {
-            let (_, bytes) = self.ready.remove(index);
-            out.extend_from_slice(&bytes[skip..]);
-            self.next = self.next.advance((bytes.len() - skip) as u64);
+    fn covering(&self, next: DataSequence) -> Option<(usize, usize)> {
+        self.ready
+            .iter()
+            .enumerate()
+            .find_map(|(index, (start, bytes))| {
+                let skip = usize::try_from(next.offset_from(*start)?).ok()?;
+                (skip < bytes.len()).then_some((index, skip))
+            })
+    }
+
+    fn deliver(&mut self, room: usize, budget: &Budget) -> Result<Chunk, DataError> {
+        let mut next = self.next;
+        let mut length = 0;
+        while length < room {
+            let Some((index, skip)) = self.covering(next) else {
+                break;
+            };
+            let count = (self.ready[index].1.len() - skip).min(room - length);
+            length += count;
+            next = next.advance(count as u64);
+        }
+        if length == 0 {
+            return Ok(Chunk::default());
+        }
+        let mut out = Chunk::block(budget, 0, length).ok_or(DataError::Mapping)?;
+        while out.len() < length {
+            let (index, skip) = self.covering(self.next).expect("counted contiguous bytes");
+            let (start, bytes) = &mut self.ready[index];
+            let count = (bytes.len() - skip).min(length - out.len());
+            out.extend_within(&bytes[skip..skip + count])
+                .expect("reserved output room");
+            self.next = self.next.advance(count as u64);
+            if skip + count < bytes.len() {
+                *start = start.advance((skip + count) as u64);
+                *bytes = bytes.slice(skip + count..bytes.len());
+            } else {
+                self.ready.remove(index);
+            }
         }
         self.ready.retain(|(start, bytes)| {
             self.next
                 .offset_from(*start)
                 .is_none_or(|skip| skip < bytes.len() as i64)
         });
+        Ok(out)
     }
 
     fn ack(&self) -> DataSequence {
@@ -1215,10 +1245,15 @@ struct ReceivedMapping {
     start: TcpSeqNumber,
     range: DataRange,
     mapping: Mapping,
-    data: Vec<u8>,
+    data: Chunk,
 }
 
 impl Receiver {
+    /// Pending and completed mapping records share this count cap; their
+    /// payload backings are separately bounded and charged at admission.
+    const MAPPINGS: usize = 256;
+    const HELD: usize = 65_535;
+
     fn ack(&self, width: AckWidth) -> Sequence {
         let next = self.stream.ack();
         if width == AckWidth::Full || self.long_ack {
@@ -1296,7 +1331,7 @@ impl Receiver {
                 }) {
                     return Err(DataError::Checksum.into());
                 }
-                self.stream.admit(range, Some(Vec::new()))?;
+                self.stream.admit(range, Some(Chunk::default()))?;
             } else {
                 self.stream.admit(range, None)?;
                 let end = start + usize::from(range.bytes);
@@ -1316,7 +1351,7 @@ impl Receiver {
                 } else if self.mappings.iter().any(|m| {
                     start.relative_to(m.start) < u32::from(m.range.bytes)
                         || m.start.relative_to(start) < u32::from(range.bytes)
-                }) || self.mappings.len() >= 256
+                }) || self.mappings.len() + self.stream.ready.len() >= Self::MAPPINGS
                 {
                     return Err(DataError::Mapping.into());
                 } else {
@@ -1325,7 +1360,7 @@ impl Receiver {
                         start,
                         range,
                         mapping,
-                        data: Vec::new(),
+                        data: Chunk::default(),
                     });
                 }
             }
@@ -1341,8 +1376,9 @@ impl Receiver {
         &mut self,
         seq: TcpSeqNumber,
         data: &[u8],
-        out: &mut Vec<u8>,
-    ) -> Result<(), Transition> {
+        room: usize,
+        budget: &Budget,
+    ) -> Result<Chunk, Transition> {
         if data.len() > i32::MAX as usize {
             return Err(DataError::Mapping.into());
         }
@@ -1354,13 +1390,40 @@ impl Receiver {
                 .iter()
                 .position(|m| at.relative_to(m.start) < u32::from(m.range.bytes))
                 .ok_or_else(|| self.fallback(offset))?;
+            let held = self
+                .mappings
+                .iter()
+                .map(|m| m.data.capacity())
+                .sum::<usize>()
+                + self
+                    .stream
+                    .ready
+                    .iter()
+                    .map(|(_, data)| data.capacity())
+                    .sum::<usize>();
             let m = &mut self.mappings[index];
             let inside = at.relative_to(m.start) as usize;
             if inside != m.data.len() {
                 return Err(DataError::Mapping.into());
             }
             let count = (usize::from(m.range.bytes) - inside).min(data.len() - offset);
-            m.data.extend_from_slice(&data[offset..offset + count]);
+            let bytes = &data[offset..offset + count];
+            if m.data.extend_within(bytes).is_err() {
+                // Reserve the entire mapping backing before appending. A
+                // shared partial mapping needs its own charged copy.
+                let capacity = usize::from(m.range.bytes);
+                if held - m.data.capacity() + capacity > Self::HELD {
+                    return Err(DataError::Mapping.into());
+                }
+                let mut block = Chunk::block(budget, 0, capacity).ok_or(DataError::Mapping)?;
+                block
+                    .extend_within(&m.data)
+                    .expect("the mapping prefix fits");
+                block
+                    .extend_within(bytes)
+                    .expect("the mapping contribution fits");
+                m.data = block;
+            }
             offset += count;
             if m.data.len() == usize::from(m.range.bytes) {
                 let m = self.mappings.remove(index);
@@ -1377,18 +1440,7 @@ impl Receiver {
                 self.stream.admit(m.range, Some(m.data))?;
             }
         }
-        self.stream.deliver(out);
-        let buffered = self.mappings.iter().map(|m| m.data.len()).sum::<usize>()
-            + self
-                .stream
-                .ready
-                .iter()
-                .map(|(_, data)| data.len())
-                .sum::<usize>();
-        if buffered > 65_535 {
-            return Err(DataError::Mapping.into());
-        }
-        Ok(())
+        self.stream.deliver(room, budget).map_err(Into::into)
     }
 }
 
@@ -1442,7 +1494,7 @@ impl DataLevel {
                                 data_level_length: length,
                                 checksum: None,
                             },
-                            data: Vec::new(),
+                            data: Chunk::default(),
                         })
                         .collect(),
                     stream: DataStream {
@@ -1513,15 +1565,24 @@ impl DataLevel {
         .unwrap_or(false)
     }
 
-    /// Takes contiguous subflow bytes and appends completed data in data order.
-    /// On failure this call appends nothing. At most one TCP window is buffered.
-    pub fn arrived(&mut self, seq: u32, data: &[u8], out: &mut Vec<u8>) {
-        let before = out.len();
-        match self.update(|receive, _| receive.arrived(TcpSeqNumber::new(seq), data, out)) {
-            Ok(()) => (),
-            Err(Transition::Plain(offset)) => out.extend_from_slice(&data[offset..]),
-            Err(Transition::Failed(_)) => out.truncate(before),
+    /// Replaces contiguous subflow bytes with completed data in data order,
+    /// up to `room` bytes. Retained mapping backings are charged to `budget`
+    /// before allocation and capped at one TCP window. On failure no bytes
+    /// are returned. Plain TCP fallback keeps the original input chunk.
+    pub fn arrived(&mut self, seq: u32, data: &mut Chunk, room: usize, budget: &Budget) {
+        match self.update(|receive, _| receive.arrived(TcpSeqNumber::new(seq), data, room, budget))
+        {
+            Ok(out) => *data = out,
+            Err(Transition::Plain(offset)) => *data = data.slice(offset..data.len()),
+            Err(Transition::Failed(_)) => *data = Chunk::default(),
         }
+    }
+
+    /// Releases up to `room` ordered bytes when the application reads,
+    /// without requiring another subflow segment. Output is already charged.
+    pub fn drain(&mut self, room: usize, budget: &Budget) -> Chunk {
+        self.update(|receive, _| receive.stream.deliver(room, budget).map_err(Into::into))
+            .unwrap_or_default()
     }
 
     /// The outgoing DSS, or none in plain TCP. Failed connections can repeat
@@ -2294,7 +2355,10 @@ mod tests {
         // octets, and covers them.
         let dsn = Sequence::Long(idsn(KEY_A).advance(1));
         level.received(IRS + 1, 5, [mapping(dsn, 1, 5)]);
-        level.arrived(IRS + 1, b"hello", &mut Vec::new());
+        {
+            let mut data = Chunk::unpaid(b"hello".to_vec());
+            level.arrived(IRS + 1, &mut data, usize::MAX, &Budget::unlimited());
+        }
         assert_eq!(
             level.sent(ISS.wrapping_add(8), b"", false, true),
             Some(Dss {
@@ -2400,7 +2464,10 @@ mod tests {
         assert!(!level.fallen_back());
         // A retransmission carries the same immutable mapping.
         level.received(IRS + 1, 5, [first]);
-        level.arrived(IRS + 1, b"hello", &mut Vec::new());
+        {
+            let mut data = Chunk::unpaid(b"hello".to_vec());
+            level.arrived(IRS + 1, &mut data, usize::MAX, &Budget::unlimited());
+        }
         assert!(!level.fallen_back());
         let dss = level.sent(ISS.wrapping_add(1), b"HTTP", false, true);
         assert_eq!(
@@ -2428,7 +2495,10 @@ mod tests {
             };
             let mut level = DataLevel::new(KEY_B, KEY_A, ISS, IRS, false, None);
             assert!(!level.received(IRS + 1, 5, [mapping(at(1), 1, 5)]));
-            level.arrived(IRS + 1, b"hello", &mut Vec::new());
+            {
+                let mut data = Chunk::unpaid(b"hello".to_vec());
+                level.arrived(IRS + 1, &mut data, usize::MAX, &Budget::unlimited());
+            }
             let data_fin = MptcpOption::Dss(Dss {
                 data_ack: None,
                 mapping: Some(Mapping {
@@ -2486,7 +2556,10 @@ mod tests {
         // Bytes 1 and 2 are missing: the subflow ACK stays at 1.
         assert_eq!(data_ack(&mut level), dsn(1));
         level.received(IRS + 1, 2, [mapping(dsn(1), 1, 2)]);
-        level.arrived(IRS + 1, b"hello", &mut Vec::new());
+        {
+            let mut data = Chunk::unpaid(b"hello".to_vec());
+            level.arrived(IRS + 1, &mut data, usize::MAX, &Budget::unlimited());
+        }
         // All 5 bytes and the FIN: the DATA_FIN is covered.
         assert_eq!(data_ack(&mut level), dsn(7));
         assert!(!level.fallen_back());
@@ -2508,9 +2581,17 @@ mod tests {
             });
             level.received(IRS + 1, 2, [option]);
             let mut out = Vec::new();
-            level.arrived(IRS + 1, b"he", &mut out);
+            {
+                let mut data = Chunk::unpaid(b"he".to_vec());
+                level.arrived(IRS + 1, &mut data, usize::MAX, &Budget::unlimited());
+                out.extend_from_slice(&data);
+            }
             assert!(out.is_empty());
-            level.arrived(IRS + 3, b"llo", &mut out);
+            {
+                let mut data = Chunk::unpaid(b"llo".to_vec());
+                level.arrived(IRS + 3, &mut data, usize::MAX, &Budget::unlimited());
+                out.extend_from_slice(&data);
+            }
             if checksum == Some(dss_checksum(dsn, 1, 5, b"hello")) {
                 assert_eq!(out, b"hello");
                 assert_eq!(level.error(), None);
@@ -2543,14 +2624,22 @@ mod tests {
         let mut level = DataLevel::new(KEY_B, KEY_A, ISS, IRS, false, None);
         level.received(IRS + 1, 5, [mapping(Sequence::Long(dsn.advance(5)), 1, 5)]);
         let mut out = Vec::new();
-        level.arrived(IRS + 1, b"world", &mut out);
+        {
+            let mut data = Chunk::unpaid(b"world".to_vec());
+            level.arrived(IRS + 1, &mut data, usize::MAX, &Budget::unlimited());
+            out.extend_from_slice(&data);
+        }
         assert!(out.is_empty());
         assert_eq!(
             level.sent(ISS + 1, b"", false, true).unwrap().data_ack,
             Some(Sequence::Long(dsn))
         );
         level.received(IRS + 6, 5, [mapping(Sequence::Short(dsn.short()), 6, 5)]);
-        level.arrived(IRS + 6, b"hello", &mut out);
+        {
+            let mut data = Chunk::unpaid(b"hello".to_vec());
+            level.arrived(IRS + 6, &mut data, usize::MAX, &Budget::unlimited());
+            out.extend_from_slice(&data);
+        }
         assert_eq!(out, b"helloworld");
         assert_eq!(
             level.sent(ISS + 1, b"", false, true).unwrap().data_ack,
@@ -2558,6 +2647,78 @@ mod tests {
         );
         assert_eq!(level.error(), None);
     }
+    #[test]
+    fn a_filled_gap_delivers_only_the_receive_room() {
+        let dsn = idsn(KEY_A).advance(1);
+        let mut level = DataLevel::new(KEY_B, KEY_A, ISS, IRS, false, None);
+        let payload = vec![7; 4096];
+        level.received(
+            IRS + 1,
+            payload.len(),
+            [mapping(Sequence::Long(dsn.advance(1)), 1, 4096)],
+        );
+        let mut out = Vec::new();
+        {
+            let mut data = Chunk::unpaid(payload.to_vec());
+            level.arrived(IRS + 1, &mut data, 4096, &Budget::unlimited());
+            out.extend_from_slice(&data);
+        }
+        assert!(out.is_empty());
+        level.received(IRS + 4097, 1, [mapping(Sequence::Long(dsn), 4097, 1)]);
+        {
+            let mut data = Chunk::unpaid([9].to_vec());
+            level.arrived(IRS + 4097, &mut data, 4096, &Budget::unlimited());
+            out.extend_from_slice(&data);
+        }
+        assert!(out.len() <= 4096);
+        out.extend_from_slice(&level.drain(4096, &Budget::unlimited()));
+        assert_eq!(out, [&[9][..], &payload].concat());
+    }
+
+    #[test]
+    fn held_mapping_bytes_use_the_supplied_budget() {
+        let budget = Budget::new(32);
+        let dsn = idsn(KEY_A).advance(1);
+        for deliver in [false, true] {
+            let mut level = DataLevel::new(KEY_B, KEY_A, ISS, IRS, false, None);
+            level.received(
+                IRS + 1,
+                16,
+                [mapping(Sequence::Long(dsn.advance(1)), 1, 16)],
+            );
+            let mut data = Chunk::unpaid(vec![7; 16]);
+            level.arrived(IRS + 1, &mut data, 16, &budget);
+            assert!(data.is_empty());
+            assert!(budget.used() >= 16);
+            if deliver {
+                level.received(IRS + 17, 1, [mapping(Sequence::Long(dsn), 17, 1)]);
+                data = Chunk::unpaid(vec![9]);
+                level.arrived(IRS + 17, &mut data, 1, &budget);
+                assert_eq!(&data[..], &[9]);
+                drop(data);
+                let rest = level.drain(16, &budget);
+                assert_eq!(&rest[..], &[7; 16]);
+                assert!(rest.charged() > 0);
+                assert!(level.error().is_none());
+                drop(rest);
+                assert_eq!(budget.used(), 0);
+            }
+            drop(level);
+            assert_eq!(budget.used(), 0);
+        }
+        let mut level = DataLevel::new(KEY_B, KEY_A, ISS, IRS, false, None);
+        level.received(
+            IRS + 1,
+            33,
+            [mapping(Sequence::Long(dsn.advance(1)), 1, 33)],
+        );
+        let mut data = Chunk::unpaid(vec![7; 33]);
+        level.arrived(IRS + 1, &mut data, 4096, &budget);
+        assert!(data.is_empty());
+        assert!(level.error().is_some());
+        assert_eq!(budget.used(), 0);
+    }
+
     fn end_mapping(dsn: DataSequence) -> MptcpOption {
         MptcpOption::Dss(Dss {
             data_ack: None,
@@ -2580,7 +2741,11 @@ mod tests {
             let options = mapped.then(|| mapping(Sequence::Long(first), 1, 1));
             level.received(IRS + 1, 1, options);
             let mut out = Vec::new();
-            level.arrived(IRS + 1, b"x", &mut out);
+            {
+                let mut data = Chunk::unpaid(b"x".to_vec());
+                level.arrived(IRS + 1, &mut data, usize::MAX, &Budget::unlimited());
+                out.extend_from_slice(&data);
+            }
             assert!(out.is_empty());
             assert_eq!(level.error(), Some(DataError::Mapping));
             assert!(!level.fallen_back());
@@ -2598,7 +2763,10 @@ mod tests {
             let mut level = DataLevel::new(KEY_B, KEY_A, ISS, IRS, false, None);
             let dsn = first.advance(u64::from(buffered));
             level.received(IRS + 1, 1, [mapping(Sequence::Long(dsn), 1, 1)]);
-            level.arrived(IRS + 1, b"x", &mut Vec::new());
+            {
+                let mut data = Chunk::unpaid(b"x".to_vec());
+                level.arrived(IRS + 1, &mut data, usize::MAX, &Budget::unlimited());
+            }
             level.received(IRS + 2, 0, [end_mapping(first)]);
             assert_eq!(level.error(), Some(DataError::Mapping));
         }
@@ -2671,10 +2839,18 @@ mod tests {
             let mut level = DataLevel::new(KEY_B, KEY_A, ISS, IRS, false, None);
             level.received(IRS + 1, 2, [mapping(Sequence::Long(first), 1, 2)]);
             let mut out = Vec::new();
-            level.arrived(IRS + 1, b"a", &mut out);
+            {
+                let mut data = Chunk::unpaid(b"a".to_vec());
+                level.arrived(IRS + 1, &mut data, usize::MAX, &Budget::unlimited());
+                out.extend_from_slice(&data);
+            }
             assert!(out.is_empty());
             level.received(IRS + 2, 0, [end_mapping(first.advance(length))]);
-            level.arrived(IRS + 2, b"b", &mut out);
+            {
+                let mut data = Chunk::unpaid(b"b".to_vec());
+                level.arrived(IRS + 2, &mut data, usize::MAX, &Budget::unlimited());
+                out.extend_from_slice(&data);
+            }
             if length == 1 {
                 assert!(out.is_empty());
                 assert_eq!(level.error(), Some(DataError::Mapping));
@@ -2703,7 +2879,11 @@ mod tests {
         let far = idsn(KEY_A).advance(1).advance(i64::MAX as u64);
         level.received(IRS + 1, 2, [mapping(Sequence::Long(far), 1, 2)]);
         let mut out = Vec::new();
-        level.arrived(IRS + 1, b"ab", &mut out);
+        {
+            let mut data = Chunk::unpaid(b"ab".to_vec());
+            level.arrived(IRS + 1, &mut data, usize::MAX, &Budget::unlimited());
+            out.extend_from_slice(&data);
+        }
         assert!(out.is_empty());
         level.received(IRS + 3, 1, []);
         assert_eq!(level.error(), Some(DataError::Mapping));
@@ -2721,7 +2901,11 @@ mod tests {
             }
             level.received(IRS + 1, 2, [mapping(Sequence::Long(far), 1, 2)]);
             let mut out = Vec::new();
-            level.arrived(IRS + 1, b"ab", &mut out);
+            {
+                let mut data = Chunk::unpaid(b"ab".to_vec());
+                level.arrived(IRS + 1, &mut data, usize::MAX, &Budget::unlimited());
+                out.extend_from_slice(&data);
+            }
             if !fin_first {
                 level.received(IRS + 3, 0, [end_mapping(first)]);
             }

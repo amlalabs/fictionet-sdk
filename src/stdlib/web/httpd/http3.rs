@@ -8,7 +8,7 @@ use std::time::SystemTime;
 use fictionet::stdlib::codec::{self, Wire};
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, Charge, ChargedBytes, Child, ChildId, Chunk, Closing, Env, Layer,
-    Mux, MuxCommand, MuxEvent, MuxOp, Slots, StreamCommand, StreamEvent, Top,
+    Mux, MuxCommand, MuxEvent, MuxOp, ScopeSource, Slots, StreamCommand, StreamEvent, Top,
 };
 use fictionet::stdlib::protocols::{fields::Fields, http2::ErrorCode, http3 as wire, qpack};
 use fictionet::stdlib::services::quic::{
@@ -39,26 +39,26 @@ const SCRATCH: usize = 2 * wire::MAX_FRAME
 
 /// What an HTTP/3 server connection shows its peer besides its responses:
 /// the SETTINGS it sends, the unidirectional streams it opens, reserved
-/// frames, and, through [`qpack::Policy`], how it compresses fields.
+/// frames, and the [`qpack::Policy`] it compresses fields with.
 ///
-/// A world picks one per server with [`Http3::profile`] or
-/// [`Responder::http3_profile`](super::Responder::http3_profile), so its
-/// HTTP/3 looks like the server it stands for. [`Standard`] is the default.
-/// The connection enforces what a profile advertises: the QPACK limits
-/// bound its decoder, and the field section size bounds requests.
+/// A world picks one per server with
+/// [`Server::http3_profile`](super::Server::http3_profile) or
+/// [`Responder::http3_profile`](super::Responder::http3_profile), which
+/// check it once, so its HTTP/3 looks like the server it stands for.
+/// [`Standard`] is the default. The connection enforces what a profile
+/// advertises: the QPACK limits bound its decoder, and the field section
+/// size bounds requests.
 ///
 /// ```
-/// use fictionet::stdlib::protocols::qpack::{self, Field, Policy, Style, Table};
+/// use fictionet::stdlib::protocols::qpack::{self, Huffman, Policy};
 /// use fictionet::stdlib::web::httpd::{Http3Profile, Http3Setting, Http3Stream};
 ///
 /// /// A static-only server that sends no field section size.
 /// struct Small;
-/// impl Policy for Small {
-///     fn capacity(&self, _peer: u64) -> u64 { 0 }
-///     fn insert(&self, _: &Field, _: &Table) -> bool { false }
-///     fn style(&self) -> Style { Style::DEFAULT }
-/// }
 /// impl Http3Profile for Small {
+///     fn qpack(&self) -> &dyn Policy {
+///         &qpack::StaticOnly { huffman: Huffman::Shorter }
+///     }
 ///     fn settings(&self) -> &[Http3Setting] {
 ///         &[Http3Setting::QpackTableCapacity(0), Http3Setting::QpackBlockedStreams(0)]
 ///     }
@@ -68,7 +68,11 @@ const SCRATCH: usize = 2 * wire::MAX_FRAME
 ///     fn reserved_frames(&self) -> &[&'static [u8]] { &[] }
 /// }
 /// ```
-pub trait Profile: qpack::Policy {
+pub trait Profile: Send + Sync {
+    /// How the connection's QPACK encoder uses the peer's table and writes
+    /// fields.
+    fn qpack(&self) -> &dyn qpack::Policy;
+
     /// SETTINGS entries, in the order they are sent. A QPACK limit left out
     /// is zero (RFC 9114 section 7.2.4.1).
     fn settings(&self) -> &[Setting];
@@ -124,19 +128,10 @@ pub enum Local {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Standard;
 
-impl qpack::Policy for Standard {
-    fn capacity(&self, peer_max: u64) -> u64 {
-        qpack::Selective.capacity(peer_max)
-    }
-    fn insert(&self, field: &qpack::Field, table: &qpack::Table) -> bool {
-        qpack::Selective.insert(field, table)
-    }
-    fn style(&self) -> qpack::Style {
-        qpack::Selective.style()
-    }
-}
-
 impl Profile for Standard {
+    fn qpack(&self) -> &dyn qpack::Policy {
+        &qpack::Selective
+    }
     fn settings(&self) -> &[Setting] {
         const SETTINGS: [Setting; 3] = [
             Setting::FieldSectionSize(wire::MAX_FIELD_SECTION_SIZE),
@@ -153,64 +148,167 @@ impl Profile for Standard {
     }
 }
 
-/// What a connection takes from its [`Profile`] once, checked.
-struct Advertised {
-    qpack: qpack::Settings,
+/// Why a [`Profile`] cannot serve a connection.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProfileError {
+    /// This SETTINGS entry appears more than once.
+    RepeatedSetting(Setting),
+    /// The table capacity is above [`qpack::MAX_TABLE_CAPACITY`].
+    TableCapacity(u64),
+    /// The blocked streams are above [`qpack::MAX_BLOCKED_STREAMS`].
+    BlockedStreams(u64),
+    /// The profile opens this many control streams, not one.
+    ControlStreams(usize),
+    /// This QPACK stream is opened more than once.
+    RepeatedStream(Local),
+    /// The profile advertises a table capacity but opens no decoder stream.
+    NoDecoderStream,
+    /// The policy may use the peer's table but the profile opens no
+    /// encoder stream.
+    NoEncoderStream,
+    /// The profile opens more unidirectional streams than the 255 a
+    /// connection counts.
+    TooManyStreams(usize),
+}
+
+impl std::fmt::Display for ProfileError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::RepeatedSetting(s) => write!(f, "the HTTP/3 profile repeats {s:?}"),
+            Self::TableCapacity(v) => write!(
+                f,
+                "the HTTP/3 profile's QPACK table capacity {v} is above {}",
+                qpack::MAX_TABLE_CAPACITY
+            ),
+            Self::BlockedStreams(v) => write!(
+                f,
+                "the HTTP/3 profile's {v} QPACK blocked streams are above {}",
+                qpack::MAX_BLOCKED_STREAMS
+            ),
+            Self::ControlStreams(n) => {
+                write!(f, "the HTTP/3 profile opens {n} control streams, not one")
+            }
+            Self::RepeatedStream(s) => write!(f, "the HTTP/3 profile opens {s:?} twice"),
+            Self::NoDecoderStream => f.write_str(
+                "the HTTP/3 profile advertises a QPACK table but opens no decoder stream",
+            ),
+            Self::NoEncoderStream => f.write_str(
+                "the HTTP/3 profile's policy uses a QPACK table but it opens no encoder stream",
+            ),
+            Self::TooManyStreams(n) => {
+                write!(f, "the HTTP/3 profile opens {n} streams, more than 255")
+            }
+        }
+    }
+}
+
+impl std::error::Error for ProfileError {}
+
+/// A [`Profile`] checked once, with the limits every connection takes from
+/// it. The builders that take a profile make one, so a profile that cannot
+/// serve fails there, never when a client connects.
+#[derive(Clone)]
+pub struct Checked {
+    /// None for [`Standard`], with no allocation.
+    profile: Option<Arc<dyn Profile>>,
+    limits: qpack::Settings,
     /// The advertised SETTINGS_MAX_FIELD_SECTION_SIZE, before lowering.
     fields: Option<u64>,
 }
 
-impl Advertised {
-    /// Panics on a profile that repeats an entry, exceeds the codec's
-    /// limits, or leaves out a stream it needs: those are programming
-    /// errors in the profile, found the first time it is used.
-    fn of(profile: &dyn Profile) -> Self {
-        let settings = profile.settings();
-        let mut capacity = None;
-        let mut blocked = None;
-        let mut fields = None;
-        for setting in settings {
-            let (slot, value) = match *setting {
-                Setting::FieldSectionSize(v) => (&mut fields, v),
-                Setting::QpackTableCapacity(v) => (&mut capacity, v),
-                Setting::QpackBlockedStreams(v) => (&mut blocked, v),
-                Setting::Reserved => continue,
-            };
-            assert!(slot.replace(value).is_none(), "{setting:?} appears twice");
-        }
-        let qpack = qpack::Settings::new(
-            capacity.unwrap_or(0),
-            usize::try_from(blocked.unwrap_or(0)).unwrap_or(usize::MAX),
-        )
-        .expect("QPACK limits within the codec's maxima");
-        let streams = profile.streams();
-        let count = |kind: Local| streams.iter().filter(|s| **s == kind).count();
-        assert_eq!(count(Local::Control), 1, "one control stream");
-        assert!(count(Local::Encoder) <= 1 && count(Local::Decoder) <= 1);
-        assert!(
-            qpack.table_capacity() == 0 || count(Local::Decoder) == 1,
-            "a table capacity needs a decoder stream"
-        );
-        assert!(
-            profile.capacity(qpack::MAX_TABLE_CAPACITY) == 0 || count(Local::Encoder) == 1,
-            "a policy that uses the table needs an encoder stream"
-        );
-        assert!(streams.len() <= usize::from(u8::MAX));
-        Self { qpack, fields }
+impl Checked {
+    /// Checks that `profile` names each SETTINGS entry at most once, stays
+    /// within the QPACK codec's maxima, opens one control stream, and opens
+    /// the QPACK streams its limits and policy need, each at most once.
+    pub fn new(profile: impl Profile + 'static) -> Result<Self, ProfileError> {
+        let (limits, fields) = check(&profile)?;
+        Ok(Self {
+            profile: Some(Arc::new(profile)),
+            limits,
+            fields,
+        })
     }
-}
 
-impl dyn Profile + '_ {
+    /// The profile itself.
+    pub fn profile(&self) -> &dyn Profile {
+        self.profile.as_deref().unwrap_or(&Standard)
+    }
+
     /// The unidirectional streams a connection holds besides requests: the
     /// peer's control and QPACK streams, and the profile's own.
     pub fn unidirectional(&self) -> usize {
-        3 + self.streams().len()
+        3 + self.profile().streams().len()
     }
 }
 
-/// The connection's profile.
-fn chosen(profile: &Option<Arc<dyn Profile>>) -> &dyn Profile {
-    profile.as_deref().unwrap_or(&Standard)
+impl Default for Checked {
+    /// [`Standard`].
+    fn default() -> Self {
+        let (limits, fields) = check(&Standard).expect("the standard profile serves");
+        Self {
+            profile: None,
+            limits,
+            fields,
+        }
+    }
+}
+
+impl std::fmt::Debug for Checked {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Checked")
+            .field("limits", &self.limits)
+            .field("fields", &self.fields)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The QPACK limits and field section size `profile` advertises, if it can
+/// serve a connection.
+fn check(profile: &dyn Profile) -> Result<(qpack::Settings, Option<u64>), ProfileError> {
+    let mut capacity = None;
+    let mut blocked = None;
+    let mut fields = None;
+    for setting in profile.settings() {
+        let (slot, value) = match *setting {
+            Setting::FieldSectionSize(v) => (&mut fields, v),
+            Setting::QpackTableCapacity(v) => (&mut capacity, v),
+            Setting::QpackBlockedStreams(v) => (&mut blocked, v),
+            Setting::Reserved => continue,
+        };
+        if slot.replace(value).is_some() {
+            return Err(ProfileError::RepeatedSetting(*setting));
+        }
+    }
+    let capacity = capacity.unwrap_or(0);
+    if capacity > qpack::MAX_TABLE_CAPACITY {
+        return Err(ProfileError::TableCapacity(capacity));
+    }
+    let blocked = blocked.unwrap_or(0);
+    let limits = usize::try_from(blocked)
+        .ok()
+        .and_then(|blocked| qpack::Settings::new(capacity, blocked))
+        .ok_or(ProfileError::BlockedStreams(blocked))?;
+    let streams = profile.streams();
+    if streams.len() > usize::from(u8::MAX) {
+        return Err(ProfileError::TooManyStreams(streams.len()));
+    }
+    let count = |kind: Local| streams.iter().filter(|s| **s == kind).count();
+    match count(Local::Control) {
+        1 => {}
+        n => return Err(ProfileError::ControlStreams(n)),
+    }
+    for kind in [Local::Encoder, Local::Decoder] {
+        if count(kind) > 1 {
+            return Err(ProfileError::RepeatedStream(kind));
+        }
+    }
+    if limits.table_capacity() != 0 && count(Local::Decoder) == 0 {
+        return Err(ProfileError::NoDecoderStream);
+    }
+    if profile.qpack().capacity(qpack::MAX_TABLE_CAPACITY) != 0 && count(Local::Encoder) == 0 {
+        return Err(ProfileError::NoEncoderStream);
+    }
+    Ok((limits, fields))
 }
 
 /// A reserved identifier, 0x1f * N + 0x21 below 2^62 (RFC 9114 sections
@@ -235,6 +333,7 @@ fn reserved_id(entropy: &dyn fictionet::Entropy) -> u64 {
 /// budget charges. The existing allocating codecs run with a conservative
 /// temporary reservation. This is not a whole-engine allocation proof.
 pub struct Http3 {
+    scopes: ScopeSource,
     limits: Limits,
     channels: Slots<Channel>,
     exchanges: Slots<ChildId>,
@@ -245,10 +344,7 @@ pub struct Http3 {
     critical: Critical,
     decoder: qpack::Table,
     encoder: qpack::Encoder,
-    /// None until [`Http3::profile`]: [`Standard`], with no allocation.
-    profile: Option<Arc<dyn Profile>>,
-    qpack: qpack::Settings,
-    advertised_fields: Option<u64>,
+    profile: Checked,
     reserved_sent: bool,
     decoder_charge: Option<Charge>,
     encoder_charge: Option<Charge>,
@@ -418,23 +514,22 @@ impl Channel {
 impl Http3 {
     /// A server connection with these per-request limits and the
     /// [`Standard`] profile.
-    pub fn new(limits: Limits) -> Self {
+    pub fn new(scopes: &ScopeSource, limits: Limits) -> Self {
         let streams = (limits.streams as usize).min(4096);
-        let advertised = Advertised::of(&Standard);
+        let profile = Checked::default();
         Self {
+            scopes: scopes.clone(),
             limits,
-            channels: Slots::new(streams + (&Standard as &dyn Profile).unidirectional()),
-            exchanges: Slots::new(streams),
+            channels: Slots::new(scopes, streams + profile.unidirectional()),
+            exchanges: Slots::new(scopes, streams),
             initialized: false,
             connected: false,
             local_opened: 0,
             opening: false,
             critical: Critical::default(),
-            decoder: qpack::Table::new(advertised.qpack.table_capacity()),
+            decoder: qpack::Table::new(profile.limits.table_capacity()),
             encoder: qpack::Encoder::new(0, wire::MAX_FIELD_SECTION_SIZE),
-            profile: None,
-            qpack: advertised.qpack,
-            advertised_fields: advertised.fields,
+            profile,
             reserved_sent: false,
             decoder_charge: None,
             encoder_charge: None,
@@ -463,18 +558,13 @@ impl Http3 {
     }
 
     /// Chooses what this connection advertises and how it encodes, before
-    /// it opens. Panics on a profile that repeats a SETTINGS entry, exceeds
-    /// [`qpack::MAX_TABLE_CAPACITY`] or [`qpack::MAX_BLOCKED_STREAMS`], or
-    /// leaves out a stream it needs.
-    pub fn profile(mut self, profile: Arc<dyn Profile>) -> Self {
+    /// it opens.
+    pub fn profile(mut self, profile: Checked) -> Self {
         assert!(!self.initialized, "the profile precedes the connection");
-        let advertised = Advertised::of(profile.as_ref());
-        self.decoder = qpack::Table::new(advertised.qpack.table_capacity());
-        self.qpack = advertised.qpack;
-        self.advertised_fields = advertised.fields;
+        self.decoder = qpack::Table::new(profile.limits.table_capacity());
         let streams = (self.limits.streams as usize).min(4096);
-        self.channels = Slots::new(streams + profile.unidirectional());
-        self.profile = Some(profile);
+        self.channels = Slots::new(&self.scopes, streams + profile.unidirectional());
+        self.profile = profile;
         self
     }
 
@@ -492,7 +582,7 @@ impl Http3 {
     fn field_limit(&self) -> u64 {
         (self.limits.head.head as u64)
             .min(wire::MAX_FIELD_SECTION_SIZE)
-            .min(self.advertised_fields.unwrap_or(u64::MAX))
+            .min(self.profile.fields.unwrap_or(u64::MAX))
     }
 
     fn init(&mut self, budget: &Budget) -> bool {
@@ -500,11 +590,12 @@ impl Http3 {
             return true;
         }
         let streams = (self.limits.streams as usize).min(4096);
-        let unidirectional = chosen(&self.profile).unidirectional();
-        let Some(channels) = Slots::with_budget(streams + unidirectional, budget) else {
+        let unidirectional = self.profile.unidirectional();
+        let Some(channels) = Slots::with_budget(&self.scopes, streams + unidirectional, budget)
+        else {
             return false;
         };
-        let Some(exchanges) = Slots::with_budget(streams, budget) else {
+        let Some(exchanges) = Slots::with_budget(&self.scopes, streams, budget) else {
             return false;
         };
         let Some(dates) = budget.charge(self.dates.held()) else {
@@ -623,7 +714,12 @@ impl Http3 {
                             let peer_max = settings
                                 .get(wire::setting::QPACK_MAX_TABLE_CAPACITY)
                                 .unwrap_or(0);
-                            let capacity = chosen(&self.profile).capacity(peer_max).min(peer_max);
+                            let capacity = self
+                                .profile
+                                .profile()
+                                .qpack()
+                                .capacity(peer_max)
+                                .min(peer_max);
                             // Required Insert Counts depend on the peer's
                             // maximum, but an encoder that never uses its
                             // table needs neither them nor table storage.
@@ -640,7 +736,10 @@ impl Http3 {
                                 let instruction = encoder.set_capacity(capacity).unwrap();
                                 self.encoder_output =
                                     styled(env.budget(), qpack::MAX_INTEGER_BYTES, |out| {
-                                        instruction.write_styled(chosen(&self.profile).style(), out)
+                                        instruction.write_styled(
+                                            self.profile.profile().qpack().style(),
+                                            out,
+                                        )
                                     });
                                 if self.encoder_output.is_none() {
                                     self.fail(code::EXCESSIVE_LOAD);
@@ -700,7 +799,7 @@ impl Http3 {
                             bytes + s.held(),
                         )
                     });
-                if count >= self.qpack.blocked_streams() {
+                if count >= self.profile.limits.blocked_streams() {
                     self.fail(code::QPACK_DECOMPRESSION_FAILED);
                     return;
                 }
@@ -928,9 +1027,10 @@ impl Http3 {
                     .fill(|out| {
                         for field in &fields {
                             if let Some(instruction) =
-                                self.encoder.warm(field, chosen(&self.profile))
+                                self.encoder.warm(field, self.profile.profile().qpack())
                             {
-                                instruction.write_styled(chosen(&self.profile).style(), out)?;
+                                instruction
+                                    .write_styled(self.profile.profile().qpack().style(), out)?;
                             }
                         }
                         Ok::<(), qpack::Error>(())
@@ -951,11 +1051,11 @@ impl Http3 {
         let section = headers.section(&mut self.encoder, stream, kind).ok()?;
         let mut payload = Vec::new();
         section
-            .write_styled(chosen(&self.profile).style(), &mut payload)
+            .write_styled(self.profile.profile().qpack().style(), &mut payload)
             .ok()?;
         // Reserved frames go once, before the first response HEADERS.
         let reserved: &[&[u8]] = if status.is_some() && !self.reserved_sent {
-            chosen(&self.profile).reserved_frames()
+            self.profile.profile().reserved_frames()
         } else {
             &[]
         };
@@ -1056,7 +1156,7 @@ impl Layer for Http3 {
                 }
                 let local = stream
                     .local
-                    .then(|| chosen(&self.profile).streams()[usize::from(self.local_opened)]);
+                    .then(|| self.profile.profile().streams()[usize::from(self.local_opened)]);
                 let mut channel =
                     Channel::new(lower, stream, local, env.budget(), self.field_limit());
                 if channel.request.is_some() {
@@ -1280,7 +1380,7 @@ impl Layer for Http3 {
         self.cursor = Some(id);
         let channel = self.channels.get_mut(id).unwrap();
         if !self.closing
-            && self.qpack.table_capacity() != 0
+            && self.profile.limits.table_capacity() != 0
             && channel.request.is_some()
             && !channel.cancelled
             && (channel.reset.is_some()
@@ -1382,13 +1482,13 @@ impl Layer for Http3 {
             return None;
         }
         if self.connected
-            && usize::from(self.local_opened) < chosen(&self.profile).streams().len()
+            && usize::from(self.local_opened) < self.profile.profile().streams().len()
             && !self.opening
         {
             self.opening = true;
             // A reserved stream is optional: a peer that allows too few
             // streams for it still gets the critical ones.
-            let next = chosen(&self.profile).streams()[usize::from(self.local_opened)];
+            let next = self.profile.profile().streams()[usize::from(self.local_opened)];
             return Some(MuxCommand::control(if matches!(next, Local::Reserved(_)) {
                 ControlCommand::OpenIfAllowed(Dir::Uni)
             } else {
@@ -1458,7 +1558,9 @@ impl Layer for Http3 {
             let entropy = env.entropy();
             let bytes = match local {
                 Local::Control => {
-                    let entries = chosen(&self.profile)
+                    let entries = self
+                        .profile
+                        .profile()
                         .settings()
                         .iter()
                         .map(|setting| {
@@ -1468,11 +1570,11 @@ impl Layer for Http3 {
                                 }
                                 Setting::QpackTableCapacity(_) => (
                                     wire::setting::QPACK_MAX_TABLE_CAPACITY,
-                                    self.qpack.table_capacity(),
+                                    self.profile.limits.table_capacity(),
                                 ),
                                 Setting::QpackBlockedStreams(_) => (
                                     wire::setting::QPACK_BLOCKED_STREAMS,
-                                    self.qpack.blocked_streams() as u64,
+                                    self.profile.limits.blocked_streams() as u64,
                                 ),
                                 Setting::Reserved => (reserved_id(entropy), reserved_id(entropy)),
                             };

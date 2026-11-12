@@ -3,6 +3,7 @@
 use core::marker::PhantomData;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
+use std::task::Waker;
 
 use super::children::ChildWake;
 use fictionet::stdlib::layer::{Budget, Charge, Chunk, CommandOf, EventOf, Held, Port};
@@ -16,12 +17,18 @@ use fictionet::stdlib::layer::{Budget, Charge, Chunk, CommandOf, EventOf, Held, 
 /// the credit returns when the last piece of the payload is released.
 pub struct CreditLease {
     child: Arc<ChildWake>,
+    /// What the child runs in, woken when credit returns outside a call.
+    around: Waker,
     units: u64,
 }
 
 impl CreditLease {
-    pub(crate) fn new(child: Arc<ChildWake>, units: u64) -> Self {
-        Self { child, units }
+    pub(crate) fn new(child: Arc<ChildWake>, around: Waker, units: u64) -> Self {
+        Self {
+            child,
+            around,
+            units,
+        }
     }
 
     /// Gives up the lease without releasing its credit, for a carrier that
@@ -36,7 +43,7 @@ impl CreditLease {
 impl Drop for CreditLease {
     fn drop(&mut self) {
         if self.units != 0 {
-            self.child.release(self.units);
+            self.child.release(self.units, &self.around);
         }
     }
 }
@@ -550,7 +557,7 @@ impl<C: Port, K: Port> core::fmt::Debug for MuxCommand<C, K> {
 /// another scope.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ChildId {
-    scope: u64,
+    scope: ChildScope,
     slot: u32,
     generation: u64,
 }
@@ -596,22 +603,41 @@ impl Child {
     }
 }
 
-// Numbers each Slots, so ids of different connections never match.
-static SCOPES: AtomicU64 = AtomicU64::new(1);
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+struct ChildScope(u64);
+
+/// Numbers the muxes in one run, in construction order. Clones share the
+/// count. Every mux in a composition uses the same source, including muxes
+/// created later. A new run starts with a new source, so replaying the same
+/// construction order gives the same child identities without drawing entropy.
+/// World stacks use [`Cx::child_scopes`](crate::Cx::child_scopes); a standalone
+/// composition owns a source and passes it to each protocol constructor.
+#[derive(Clone, Debug, Default)]
+pub struct ScopeSource(Arc<AtomicU64>);
+
+impl ScopeSource {
+    fn next(&self) -> ChildScope {
+        ChildScope(
+            self.0
+                .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
+                .expect("child scopes exhausted"),
+        )
+    }
+}
 
 /// A mux's children, each with the state `T` it keeps for it.
 ///
-/// Handles carry an opaque runtime identity that separates muxes, including
-/// worlds with the same seed. Within one mux every handle has the same scope,
-/// so ordering depends only on slot and generation. The scope is not a replay
-/// identifier.
+/// Each mux takes a distinct scope from its run's [`ScopeSource`]. Handles
+/// from different muxes in that run never match. Repeating the same run
+/// gives the same identities; handles must not be exchanged between runs.
+/// Within one mux, ordering depends only on slot and generation.
 ///
 /// [`insert`](Self::insert) makes the [`Child`] handle that goes up in
 /// [`MuxEvent::Opened`]; it is the only way to make one. Every lookup checks
 /// the id's scope and generation, so a stale id finds nothing. The number of
 /// children is bounded. Iteration is in slot order, the same in every run.
 pub struct Slots<T> {
-    scope: u64,
+    scope: ChildScope,
     entries: Vec<(u64, Option<T>)>,
     free: Vec<u32>,
     live: usize,
@@ -620,8 +646,6 @@ pub struct Slots<T> {
     /// ([`Slots::with_budget`]), or those made so far
     /// ([`Slots::with_places`]), which grow charged first.
     storage: Option<Charge>,
-    /// The slots grow only as their charge does.
-    charged_growth: bool,
     /// The generation a new slot starts at: past every generation a slot
     /// given back by [`shrink_to`](Slots::shrink_to) had, so no id of one
     /// finds its successor.
@@ -631,17 +655,14 @@ pub struct Slots<T> {
 impl<T> Slots<T> {
     /// Room for at most `limit` children at once. This constructor uses
     /// bounded engine storage; connection-owned muxes use [`Self::with_budget`].
-    pub fn new(limit: usize) -> Slots<T> {
+    pub fn new(scopes: &ScopeSource, limit: usize) -> Slots<T> {
         Slots {
-            scope: SCOPES
-                .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
-                .expect("child scopes exhausted"),
+            scope: scopes.next(),
             entries: Vec::new(),
             free: Vec::new(),
             live: 0,
             limit: limit.min(u32::MAX as usize),
             storage: None,
-            charged_growth: false,
             fresh: 0,
         }
     }
@@ -651,11 +672,11 @@ impl<T> Slots<T> {
 
     /// Reserves all slot and free-list storage against a connection budget
     /// before allocating. Values stored in a slot own their payload charges.
-    pub fn with_budget(limit: usize, budget: &Budget) -> Option<Slots<T>> {
+    pub fn with_budget(scopes: &ScopeSource, limit: usize, budget: &Budget) -> Option<Slots<T>> {
         let limit = limit.min(u32::MAX as usize);
         let bytes = limit.checked_mul(Self::PLACE)?;
         let charge = budget.charge(bytes)?;
-        let mut slots = Slots::new(limit);
+        let mut slots = Slots::new(scopes, limit);
         slots.entries = Vec::with_capacity(limit);
         slots.free = Vec::with_capacity(limit);
         slots.storage = Some(charge);
@@ -669,15 +690,19 @@ impl<T> Slots<T> {
     /// children, and those past `keep` go back once every child has gone
     /// ([`shrink_to`](Self::shrink_to)), so a connection that serves one
     /// child at a time allocates nothing for them.
-    pub fn with_places(budget: &Budget, keep: usize, limit: usize) -> Option<Slots<T>> {
+    pub fn with_places(
+        scopes: &ScopeSource,
+        budget: &Budget,
+        keep: usize,
+        limit: usize,
+    ) -> Option<Slots<T>> {
         let limit = limit.min(u32::MAX as usize);
         let keep = keep.min(limit);
         let charge = budget.charge(keep.checked_mul(Self::PLACE)?)?;
-        let mut slots = Slots::new(limit);
+        let mut slots = Slots::new(scopes, limit);
         slots.entries = Vec::with_capacity(keep);
         slots.free = Vec::with_capacity(keep);
         slots.storage = Some(charge);
-        slots.charged_growth = true;
         Some(slots)
     }
 
@@ -686,7 +711,7 @@ impl<T> Slots<T> {
     /// changing nothing, when the budget refuses.
     fn grow(&mut self) -> bool {
         let made = self.entries.capacity();
-        let Some(storage) = self.storage.as_mut().filter(|_| self.charged_growth) else {
+        let Some(storage) = self.storage.as_mut() else {
             self.entries.reserve_exact(1);
             return true;
         };
@@ -828,6 +853,7 @@ impl<T> Slots<T> {
 #[cfg(test)]
 mod slot_tests {
     use super::*;
+    use fictionet::stdlib::layer::ScopeSource;
 
     /// `bytes` in an allocation of exactly their size that `budget` pays for.
     fn paid(budget: &Budget, bytes: &[u8]) -> Chunk {
@@ -857,7 +883,7 @@ mod slot_tests {
 
     #[test]
     fn an_exhausted_generation_retires_its_slot() {
-        let mut slots = Slots::new(1);
+        let mut slots = Slots::new(&ScopeSource::default(), 1);
         let first = slots.insert(()).unwrap();
         slots.entries[0].0 = u64::MAX;
         let last = ChildId {
@@ -875,8 +901,9 @@ mod slot_tests {
     /// a child whose slot went back never finds a later child.
     #[test]
     fn slots_with_places_grow_charged_and_shrink_without_reviving_ids() {
+        let child_scopes = ScopeSource::default();
         let budget = Budget::new(1 << 16);
-        let mut slots = Slots::with_places(&budget, 2, 64).unwrap();
+        let mut slots = Slots::with_places(&child_scopes, &budget, 2, 64).unwrap();
         let kept = budget.used();
         let first: Vec<ChildId> = (0..10).map(|i| slots.insert(i).unwrap().id()).collect();
         assert!(budget.used() > kept, "growth past the places is charged");
@@ -894,7 +921,7 @@ mod slot_tests {
         // A budget with room for the kept places only refuses the third
         // child, and the slots stay as they were.
         let tight = Budget::new(Slots::<u8>::PLACE * 2);
-        let mut slots = Slots::with_places(&tight, 2, 64).unwrap();
+        let mut slots = Slots::with_places(&child_scopes, &tight, 2, 64).unwrap();
         let _a = slots.insert(1u8).unwrap();
         let _b = slots.insert(2).unwrap();
         assert_eq!(slots.insert(3).map(|child| child.id()), Err(3));
@@ -902,10 +929,65 @@ mod slot_tests {
     }
 
     #[test]
+    fn slots_reserved_up_front_pay_for_growth_after_shrinking() {
+        let budget = Budget::new(1 << 16);
+        let mut slots = Slots::with_budget(&ScopeSource::default(), 8, &budget).unwrap();
+        let reserved = budget.used();
+        let first: Vec<_> = (0..8).map(|i| slots.insert(i).unwrap().id()).collect();
+        for id in &first {
+            assert!(slots.remove(*id).is_some());
+        }
+        slots.shrink_to(2);
+        let kept = budget.used();
+        assert!(kept < reserved);
+        slots.insert(8).unwrap();
+        slots.insert(9).unwrap();
+        assert_eq!(budget.used(), kept);
+        slots.insert(10).unwrap();
+        assert!(budget.used() > kept, "regrowth must restore its charge");
+        assert!(first.iter().all(|id| !slots.contains(*id)));
+        drop(slots);
+        assert_eq!(budget.used(), 0);
+    }
+
+    #[test]
+    fn slots_reserved_up_front_refuse_unpaid_growth_after_shrinking() {
+        let budget = Budget::new(1 << 16);
+        let mut slots = Slots::with_budget(&ScopeSource::default(), 8, &budget).unwrap();
+        let first: Vec<_> = (0..8).map(|i| slots.insert(i).unwrap().id()).collect();
+        for id in first {
+            assert!(slots.remove(id).is_some());
+        }
+        slots.shrink_to(2);
+        let kept = budget.used();
+        let other = budget.charge(budget.limit() - kept).unwrap();
+        let a = slots.insert(8).unwrap();
+        let b = slots.insert(9).unwrap();
+        let capacities = (slots.entries.capacity(), slots.free.capacity());
+        let mark = budget.refusals();
+        assert_eq!(slots.insert(10).map(|child| child.id()), Err(10));
+        assert!(budget.refused_since(mark));
+        assert_eq!(budget.starved_since(mark), None);
+        assert_eq!(budget.used(), budget.limit());
+        assert_eq!(
+            (slots.entries.capacity(), slots.free.capacity()),
+            capacities
+        );
+        assert_eq!((slots.get(a.id()), slots.get(b.id())), (Some(&8), Some(&9)));
+        drop(other);
+        assert_eq!(budget.used(), kept);
+        slots.insert(10).unwrap();
+        assert!(budget.used() > kept);
+        drop(slots);
+        assert_eq!(budget.used(), 0);
+    }
+
+    #[test]
     fn slot_storage_is_reserved_before_it_grows() {
-        assert!(Slots::<u8>::with_budget(1, &Budget::new(0)).is_none());
+        let child_scopes = ScopeSource::default();
+        assert!(Slots::<u8>::with_budget(&child_scopes, 1, &Budget::new(0)).is_none());
         let budget = Budget::new(1000);
-        let mut slots = Slots::with_budget(2, &budget).unwrap();
+        let mut slots = Slots::with_budget(&child_scopes, 2, &budget).unwrap();
         let charged = budget.used();
         let a = slots.insert(1u8).unwrap();
         let _b = slots.insert(2).unwrap();

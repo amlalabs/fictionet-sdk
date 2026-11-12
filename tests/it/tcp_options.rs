@@ -16,6 +16,7 @@ use std::time::Duration;
 use crate::common::line_stack::{LineApp, LineOut, Lined};
 use fictionet::stdlib::codec::{LineError, Wire};
 use fictionet::stdlib::layer::Budget;
+use fictionet::stdlib::layer::ScopeSource;
 use fictionet::stdlib::network::ConnInfo;
 use fictionet::stdlib::network::ConnectionExt;
 use fictionet::stdlib::network::ip::{Fields, packet_with, transport_checksum};
@@ -50,6 +51,7 @@ fn acknowledging_idle_connections_reuses_refresh_storage() {
 
     let entropy = Arc::new(SeededEntropy::new(Seed::from_u64(1)));
     let tcp = tcp::TcpLayer::new(
+        &ScopeSource::default(),
         ip(SERVER),
         tcp::Options::default(),
         &*entropy,

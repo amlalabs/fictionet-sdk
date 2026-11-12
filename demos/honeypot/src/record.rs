@@ -1,23 +1,27 @@
 //! The typed records the honeypot emits.
 //!
 //! The world hands each [`Record`] to an [`EventSink`](crate::evidence::EventSink)
-//! as an owned value. Nothing on the world thread turns it into JSON. The
-//! evidence writer serializes it into the event log and passes the same
-//! value to its [`RecordConsumer`](crate::evidence::RecordConsumer)s. Every
+//! as an owned value. Admission counts serialized bytes without retaining
+//! a JSON copy. The evidence writer writes it into the event log and passes
+//! the same value to its [`RecordConsumer`](crate::evidence::RecordConsumer)s. Every
 //! record serializes to one JSON object with an `event` field, and reads
 //! back from it, so a stored log replays as the same values.
 //!
 //! Captured IP packets are not records. They go to the IP pcapng file as
 //! [`Packet`]s, and a record names one by its ordinal.
 
+use std::fmt;
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::path::PathBuf;
 
+use fictionet::stdlib::network::ethernet::frame::Mac;
 use fictionet::stdlib::network::ethernet::host::Ipv6Gateway;
 use fictionet::stdlib::network::route::Prefix;
+use fictionet::stdlib::protocols::dns::rr::Name;
+use fictionet_host::xdp::{DriverName, InterfaceName};
 use serde::{Deserialize, Serialize};
 
-use crate::config::{HttpProfile, Service};
+use crate::config::{Config, HttpProfile, Service};
 use crate::evidence::MetricsSnapshot;
 use crate::inference::{Inference, VisitorId};
 use crate::observe::{Direction, Observation};
@@ -170,6 +174,35 @@ pub enum TimestampSource {
     WorldClock,
 }
 
+/// An opaque run identity shared by records, captures and attribution.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct RunId(String);
+
+impl RunId {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl From<String> for RunId {
+    fn from(value: String) -> Self {
+        Self(value)
+    }
+}
+
+impl From<&str> for RunId {
+    fn from(value: &str) -> Self {
+        Self(value.into())
+    }
+}
+
+impl fmt::Display for RunId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
 /// The executable's lifecycle.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
@@ -178,52 +211,91 @@ pub enum Lifecycle {
     Configuration(Box<Configuration>),
     /// The packet backend is attached.
     BackendAttached {
-        /// The interface and how it is attached.
+        /// The backend and its facts.
         backend: Backend,
-        /// Never tested from inside.
-        public_reachability: Reachability,
     },
-    /// The world is serving.
+    /// The world is serving. Whether the internet reaches it is never
+    /// tested from inside.
     LocalReady {
         /// The writer's run identity.
-        run_id: String,
-        /// Never tested from inside.
-        public_reachability: Reachability,
+        run_id: RunId,
     },
     /// The sensor's health, every few seconds while it runs.
     Health {
         /// The writer's counters.
         writer: MetricsSnapshot,
-        /// The AF_XDP socket's loss counters, if read yet.
-        xsk_statistics: Option<XskCounters>,
+        /// The backend's loss counters, if read yet.
+        backend_statistics: Option<BackendStatistics>,
     },
     /// The world stopped.
     Shutdown {
         /// Whether it stopped cleanly.
         status: Stopped,
         /// Why it failed.
-        error: Option<String>,
-        /// The AF_XDP socket's loss counters as last read, if read.
-        xsk_statistics: Option<XskCounters>,
+        error: Option<ShutdownError>,
+        /// The backend's loss counters as last read, if it has them and
+        /// they were read.
+        backend_statistics: Option<BackendStatistics>,
     },
 }
 
-/// The data interface, taken over through native XDP and an AF_XDP socket.
+/// The packet backend the world runs behind, with that backend's facts.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Backend {
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Backend {
+    /// An interface taken over through native XDP and an AF_XDP socket in
+    /// copy mode. There is no fallback to generic XDP or to zero-copy.
+    AfXdp(AfXdp),
+}
+
+impl Backend {
+    /// Which backend it is.
+    pub fn kind(&self) -> BackendKind {
+        match self {
+            Backend::AfXdp(_) => BackendKind::AfXdp,
+        }
+    }
+}
+
+/// Which packet backend a run used, as every line of the log names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BackendKind {
+    /// [`Backend::AfXdp`].
+    AfXdp,
+    /// An in-memory wire a program drives, with no device.
+    InMemory,
+}
+
+/// A backend's loss counters, one variant per backend that has them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum BackendStatistics {
+    /// The AF_XDP socket's counters.
+    AfXdp {
+        /// From `XDP_STATISTICS`, since the socket was bound.
+        xsk_statistics: XskCounters,
+    },
+}
+
+/// The data interface the AF_XDP backend took over.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AfXdp {
     /// The interface's name.
-    pub interface: String,
+    #[serde(with = "text")]
+    pub interface: InterfaceName,
     /// The interface's index.
     pub ifindex: u32,
     /// The interface's MAC address, colon-separated hex.
-    pub mac: String,
+    #[serde(with = "mac")]
+    pub mac: Mac,
     /// The driver, from ethtool.
-    pub driver: String,
+    pub driver: DriverName,
     /// The driver's version.
     pub driver_version: String,
     /// The device firmware's version.
     pub firmware_version: String,
-    /// The device's bus address.
+    /// The device's bus address or the driver's description of it.
     pub bus: String,
     /// The MTU, read back after setting it.
     pub mtu: u32,
@@ -233,26 +305,43 @@ pub struct Backend {
     pub combined_channels: u32,
     /// The device's maximum combined channels.
     pub max_combined_channels: u32,
-    /// How the XDP program is attached.
-    pub attach_mode: AttachMode,
-    /// How the AF_XDP socket is bound.
-    pub bind_mode: BindMode,
 }
 
-/// How the XDP program is attached.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum AttachMode {
-    /// In the driver. There is no fallback to generic XDP.
-    Native,
+/// A shutdown failure, with its machine-readable cause and full context.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShutdownError {
+    pub kind: ErrorKind,
+    pub message: String,
 }
 
-/// How the AF_XDP socket is bound.
+/// The failure's recognized cause, found through its error sources.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum BindMode {
-    /// The kernel copies frames between the driver and the UMEM.
-    Copy,
+pub enum ErrorKind {
+    Io,
+    Cancelled,
+    Other,
+}
+
+impl From<&fictionet::Error> for ShutdownError {
+    fn from(error: &fictionet::Error) -> Self {
+        let cause: &(dyn std::error::Error + 'static) = error.as_ref();
+        let kind = std::iter::successors(Some(cause), |error| error.source())
+            .find_map(|error| {
+                if error.is::<std::io::Error>() {
+                    Some(ErrorKind::Io)
+                } else if error.is::<fictionet::Cancelled>() {
+                    Some(ErrorKind::Cancelled)
+                } else {
+                    None
+                }
+            })
+            .unwrap_or(ErrorKind::Other);
+        Self {
+            kind,
+            message: fictionet::ErrorChain(error.as_ref()).to_string(),
+        }
+    }
 }
 
 /// The AF_XDP socket's loss counters, from `XDP_STATISTICS`.
@@ -270,13 +359,76 @@ pub struct XskCounters {
     pub tx_invalid: u64,
 }
 
-/// Whether the sensor is reachable from the internet. The executable never
-/// tests it.
+/// The system the world presents to the internet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Persona {
+    /// The operating system its SSH server, pages and TCP behavior name.
+    pub os: Os,
+    /// The HTTP server.
+    pub http: HttpProfile,
+}
+
+impl Persona {
+    /// The persona a configuration presents.
+    pub fn of(config: &Config) -> Persona {
+        Persona {
+            os: Os::Ubuntu2404,
+            http: config.http_profile,
+        }
+    }
+}
+
+/// An operating system the world presents.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Os {
+    /// Ubuntu 24.04 LTS on Linux 6.8.
+    #[serde(rename = "ubuntu_24.04")]
+    Ubuntu2404,
+}
+
+/// Where the log's packets are captured: whole Ethernet frames as they
+/// crossed the attachment, and the IP packets read from them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Reachability {
-    /// Not tested.
-    NotTested,
+pub enum CaptureBoundary {
+    /// The Ethernet capture, and the IP capture derived from it.
+    EthernetAndDerivedIp,
+}
+
+/// A kind of observation the log holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ObservationKind {
+    /// MPTCP options on SYNs and segments.
+    Mptcp,
+    /// IPv4 options and their retransmissions.
+    Ipv4Options,
+    /// SSH sessions.
+    Ssh,
+    /// Literal TCP and UDP port zero.
+    PortZero,
+    /// The trap services' events.
+    Trap,
+    /// Every valid TCP segment, as the wire carried it.
+    TcpWire,
+    /// Decoded DNS questions.
+    DnsWire,
+    /// Exact TLS ClientHello bytes.
+    TlsClientHello,
+}
+
+impl ObservationKind {
+    /// Every kind, which every run collects.
+    pub const ALL: [ObservationKind; 8] = [
+        ObservationKind::Mptcp,
+        ObservationKind::Ipv4Options,
+        ObservationKind::Ssh,
+        ObservationKind::PortZero,
+        ObservationKind::Trap,
+        ObservationKind::TcpWire,
+        ObservationKind::DnsWire,
+        ObservationKind::TlsClientHello,
+    ];
 }
 
 /// How the world stopped.
@@ -295,7 +447,8 @@ pub struct Configuration {
     /// The executable's version.
     pub build: String,
     /// The data interface the honeypot takes over.
-    pub interface: String,
+    #[serde(with = "text")]
+    pub interface: InterfaceName,
     /// The public address mapped to `address`. Recorded only: the world
     /// uses `address`, which NAT puts in inbound packets.
     pub public_address: Option<Ipv4Addr>,
@@ -303,10 +456,8 @@ pub struct Configuration {
     pub address: Ipv4Addr,
     /// The server's IPv6 address.
     pub address_v6: Option<Ipv6Addr>,
-    /// The operating system the server presents.
-    pub persona: String,
-    /// The HTTP server persona.
-    pub http_profile: HttpProfile,
+    /// The system the server presents.
+    pub persona: Persona,
     /// The open ports.
     pub listeners: Vec<Listener>,
     /// The company's application hosts.
@@ -328,7 +479,7 @@ pub struct Configuration {
     /// Where the IPv6 gateway comes from.
     pub gateway_v6: GatewayV6,
     /// The kinds of observation the log holds.
-    pub observations: Vec<String>,
+    pub observations: Vec<ObservationKind>,
     /// The state directory.
     pub state_dir: PathBuf,
     /// Whether exact application bytes are kept.
@@ -345,12 +496,10 @@ pub struct Configuration {
     pub observation_state_limit_per_map: usize,
     /// Connections open at once.
     pub connection_limit: usize,
-    /// Never tested from inside.
-    pub public_reachability: Reachability,
 }
 
 /// One open port.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Listener {
     /// The TCP port.
     pub port: u16,
@@ -362,7 +511,8 @@ pub struct Listener {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CompanyHost {
     /// Its DNS name.
-    pub name: String,
+    #[serde(with = "text")]
+    pub name: Name,
     /// Its private address.
     pub address: Ipv4Addr,
     /// Its HTTP port.
@@ -399,6 +549,44 @@ impl From<Ipv6Gateway> for GatewayV6 {
             Ipv6Gateway::Configured(address) => GatewayV6::Configured(address),
             Ipv6Gateway::FromRouterAdvertisements => GatewayV6::FromRouterAdvertisements,
         }
+    }
+}
+
+/// MAC addresses remain colon-separated hexadecimal in the log.
+mod mac {
+    use super::{Mac, fmt};
+    use serde::{Deserialize, Deserializer, Serializer, de::Error};
+
+    struct Text<'a>(&'a Mac);
+
+    impl fmt::Display for Text<'_> {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            let [a, b, c, d, e, g] = self.0;
+            write!(f, "{a:02x}:{b:02x}:{c:02x}:{d:02x}:{e:02x}:{g:02x}")
+        }
+    }
+
+    pub fn serialize<S: Serializer>(value: &Mac, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_str(&Text(value))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Mac, D::Error> {
+        let text = String::deserialize(d)?;
+        let mut parts = text.split(':');
+        let mut mac = [0; 6];
+        for byte in &mut mac {
+            let part = parts
+                .next()
+                .ok_or_else(|| D::Error::custom("short MAC address"))?;
+            if part.len() != 2 || !part.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                return Err(D::Error::custom("invalid MAC octet"));
+            }
+            *byte = u8::from_str_radix(part, 16).map_err(D::Error::custom)?;
+        }
+        if parts.next().is_some() {
+            return Err(D::Error::custom("long MAC address"));
+        }
+        Ok(mac)
     }
 }
 
@@ -465,6 +653,93 @@ mod tests {
             observation,
             packet: None,
         })
+    }
+
+    fn attached() -> serde_json::Value {
+        serde_json::json!({
+            "interface": "ens6", "ifindex": 3,
+            "mac": "0a:00:00:00:00:02", "driver": "ena",
+            "driver_version": "6.12.0", "firmware_version": "",
+            "bus": "0000:00:06.0", "mtu": 1500, "queue": 0,
+            "combined_channels": 1, "max_combined_channels": 2
+        })
+    }
+
+    #[test]
+    fn attached_interface_names_are_validated_when_reading_evidence() {
+        assert!(serde_json::from_value::<AfXdp>(attached()).is_ok());
+        for name in ["", "..", "../ens6", "an interface", "abcdefghijklmnop"] {
+            let mut value = attached();
+            value["interface"] = name.into();
+            assert!(serde_json::from_value::<AfXdp>(value).is_err());
+        }
+    }
+
+    #[test]
+    fn attached_mac_addresses_are_validated_when_reading_evidence() {
+        for address in ["", "not a mac", "00:01:02:03:04", "00:01:02:03:04:ff:06"] {
+            let mut value = attached();
+            value["mac"] = address.into();
+            assert!(serde_json::from_value::<AfXdp>(value).is_err());
+        }
+    }
+
+    #[test]
+    fn driver_bus_descriptions_round_trip_as_text() {
+        for bus in ["", "platform device", "usb-0000:00:14.0-1", "0000:00:06.0"] {
+            let mut value = attached();
+            value["bus"] = bus.into();
+            let record: AfXdp = serde_json::from_value(value).unwrap();
+            let written = serde_json::to_value(&record).unwrap();
+            assert_eq!(serde_json::from_value::<AfXdp>(written).unwrap(), record);
+        }
+    }
+
+    #[test]
+    fn driver_names_round_trip_without_validation() {
+        for name in ["", "ena\0other"] {
+            let mut value = attached();
+            value["driver"] = name.into();
+            let record: AfXdp = serde_json::from_value(value).unwrap();
+            let written = serde_json::to_value(&record).unwrap();
+            assert_eq!(serde_json::from_value::<AfXdp>(written).unwrap(), record);
+        }
+    }
+
+    #[test]
+    fn company_host_names_are_validated_when_reading_evidence() {
+        let value = serde_json::json!({
+            "name": "a".repeat(64), "address": "10.44.0.11", "http": 80, "https": 443
+        });
+        assert!(serde_json::from_value::<CompanyHost>(value).is_err());
+    }
+
+    #[test]
+    fn shutdown_errors_classify_their_source_chain() {
+        let errors: [(fictionet::Error, ErrorKind); 5] = [
+            (
+                std::io::Error::from_raw_os_error(libc::EIO).into(),
+                ErrorKind::Io,
+            ),
+            (
+                fictionet::JoinError::Failed(std::io::Error::from_raw_os_error(libc::EIO).into())
+                    .into(),
+                ErrorKind::Io,
+            ),
+            (fictionet::Cancelled.into(), ErrorKind::Cancelled),
+            (fictionet::JoinError::Cancelled.into(), ErrorKind::Cancelled),
+            (fictionet::Error::msg("the world failed"), ErrorKind::Other),
+        ];
+        for (error, kind) in errors {
+            let recorded = ShutdownError::from(&error);
+            assert_eq!(recorded.kind, kind);
+            assert!(!recorded.message.is_empty());
+            round_trip(Record::Lifecycle(Lifecycle::Shutdown {
+                status: Stopped::Failed,
+                error: Some(recorded),
+                backend_statistics: None,
+            }));
+        }
     }
 
     #[test]
@@ -717,10 +992,10 @@ mod tests {
                 bytes: Vec::new(),
             }),
             Record::Lifecycle(Lifecycle::BackendAttached {
-                backend: Backend {
-                    interface: "ens6".into(),
+                backend: Backend::AfXdp(AfXdp {
+                    interface: "ens6".parse().unwrap(),
                     ifindex: 3,
-                    mac: "0a:00:00:00:00:02".into(),
+                    mac: [0x0a, 0, 0, 0, 0, 2],
                     driver: "ena".into(),
                     driver_version: "6.12.0".into(),
                     firmware_version: String::new(),
@@ -729,14 +1004,10 @@ mod tests {
                     queue: 0,
                     combined_channels: 1,
                     max_combined_channels: 2,
-                    attach_mode: AttachMode::Native,
-                    bind_mode: BindMode::Copy,
-                },
-                public_reachability: Reachability::NotTested,
+                }),
             }),
             Record::Lifecycle(Lifecycle::LocalReady {
                 run_id: "run".into(),
-                public_reachability: Reachability::NotTested,
             }),
             Record::Lifecycle(Lifecycle::Health {
                 writer: crate::evidence::MetricsSnapshot {
@@ -744,7 +1015,7 @@ mod tests {
                     last_sync_us: 9,
                     ..Default::default()
                 },
-                xsk_statistics: None,
+                backend_statistics: None,
             }),
             Record::Attribution(Attribution::Verdict {
                 visitor: visitor.clone(),
@@ -763,29 +1034,33 @@ mod tests {
             }),
             Record::Lifecycle(Lifecycle::Shutdown {
                 status: Stopped::Failed,
-                error: Some("stopped".into()),
-                xsk_statistics: Some(XskCounters {
-                    rx_dropped: 1,
-                    rx_ring_full: 2,
-                    rx_fill_ring_empty: 3,
-                    rx_invalid: 0,
-                    tx_invalid: 0,
+                error: Some(ShutdownError::from(&fictionet::Error::msg("stopped"))),
+                backend_statistics: Some(BackendStatistics::AfXdp {
+                    xsk_statistics: XskCounters {
+                        rx_dropped: 1,
+                        rx_ring_full: 2,
+                        rx_fill_ring_empty: 3,
+                        rx_invalid: 0,
+                        tx_invalid: 0,
+                    },
                 }),
             }),
             Record::Lifecycle(Lifecycle::Configuration(Box::new(Configuration {
                 build: "0.0.0".into(),
-                interface: "ens6".into(),
+                interface: "ens6".parse().unwrap(),
                 public_address: Some("198.51.100.20".parse().unwrap()),
                 address: "203.0.113.10".parse().unwrap(),
                 address_v6: Some("2001:db8::10".parse().unwrap()),
-                persona: "Ubuntu 24.04 / Linux 6.8".into(),
-                http_profile: HttpProfile::Caddy,
+                persona: Persona {
+                    os: Os::Ubuntu2404,
+                    http: HttpProfile::Caddy,
+                },
                 listeners: vec![Listener {
                     port: 8081,
-                    service: Service::Mcp,
+                    service: Service::Trap(crate::traps::Trap::of(crate::traps::Mcp)),
                 }],
                 company_hosts: vec![CompanyHost {
-                    name: "deploy.northbank.internal".into(),
+                    name: "deploy.northbank.internal".parse().unwrap(),
                     address: "10.44.0.11".parse().unwrap(),
                     http: 80,
                     https: 443,
@@ -797,7 +1072,7 @@ mod tests {
                 burst_syns: 8,
                 gateway: "203.0.113.1".parse().unwrap(),
                 gateway_v6: GatewayV6::Configured("fe80::1".parse().unwrap()),
-                observations: vec!["mptcp".into()],
+                observations: ObservationKind::ALL.to_vec(),
                 state_dir: "honeypot-state".into(),
                 restricted_evidence: false,
                 queue_bytes: 1,
@@ -806,7 +1081,6 @@ mod tests {
                 retain_files_per_stream: 3,
                 observation_state_limit_per_map: 4096,
                 connection_limit: 256,
-                public_reachability: Reachability::NotTested,
             }))),
         ];
         for record in records {

@@ -1,7 +1,9 @@
 use super::addresses::{Allocator, Placed, Subnet, Subnet6, may_serve_v4, may_serve_v6};
 use super::dns::HOST_TTL;
 use super::{Hooks, LanSeg, Limits, link, normalize};
-use fictionet::stdlib::layer::{Budget, ByteStream, Datagrams, Layer, Top};
+use fictionet::stdlib::layer::{
+    Admit, Budget, ByteStream, CommandOf, Datagrams, Env, EventOf, Layer, Observe, Top,
+};
 use fictionet::stdlib::network::route::{Prefix, Router};
 use fictionet::stdlib::network::transport::Retirement;
 use fictionet::stdlib::network::{ConnError, Connection, icmp, tcp, udp};
@@ -51,7 +53,7 @@ pub type CertificateFuture = Pin<Box<dyn Future<Output = Arc<CertifiedKey>> + Se
 /// handshake waits, up to its deadline, while the world goes on.
 pub type CertificateFor = Arc<dyn Fn(&Cx) -> CertificateFuture + Send + Sync>;
 
-/// One connection, accepted on a port of a machine, as a [`PortServer`] gets
+/// One connection, accepted on a port of a machine, as a [`Port`] gets
 /// it.
 pub struct Arrival {
     /// The connection: after the TLS handshake, on a TLS port.
@@ -71,7 +73,7 @@ pub struct Arrival {
 }
 
 /// A plain or negotiated TLS stream before its application is constructed.
-/// [`PortServer::stack`] receives this context without a connection adapter.
+/// [`Application::stack`] receives this context without a connection adapter.
 pub struct Opening {
     /// Who it is from, where it arrived, and the name and protocol TLS
     /// settled ([`ConnInfo::sni`], [`ConnInfo::alpn`]).
@@ -98,81 +100,156 @@ impl Opening {
     }
 }
 
-/// Serves connections on one port of a host. [`Host::tcp_stack`] makes one
-/// for a layer stack; [`httpd::Server`] is HTTP's.
-/// A world writes its own for anything else.
-pub trait PortServer: Any + Send + Sync {
-    /// Serves one connection through the asynchronous connection adapter.
-    /// Used when [`stack`](Self::stack) returns [`PortStack::UseConnection`].
+/// The application served on a plain or negotiated TLS stream.
+/// Transport policy and sharing belong to the containing [`Port`].
+pub trait Application: Send + Sync + 'static {
+    /// Serves a stream through the asynchronous connection adapter.
     fn serve_connection(
         &self,
         fcx: Cx,
         arrival: Arrival,
     ) -> Pin<Box<dyn Future<Output = ()> + Send>>;
 
-    /// Constructs the application on a plain or negotiated TLS stream.
-    /// The opening's connection information identifies the carrier.
+    /// Constructs the application directly on the transport child.
     fn stack(&self, fcx: &Cx, opening: &Opening) -> PortStack {
         let _ = (fcx, opening);
         PortStack::UseConnection
     }
+}
 
-    /// TLS implementation for this listener. The first TLS server installed
-    /// at an address and port chooses it for every name sharing that listener.
-    /// Certificates remain per name; application selection uses each name's
-    /// server (which may be shared through `prepare_share`).
-    fn tls_factory(&self) -> tls::Factory {
-        tls::Factory::default()
+/// Constructs a listener's handshake policy when its socket opens.
+#[derive(Clone)]
+pub struct AnswerFor {
+    make: Arc<dyn Fn() -> Box<dyn tcp::Answer> + Send + Sync>,
+    shareable: bool,
+}
+
+impl AnswerFor {
+    /// A handshake policy tied to this port's application, such as one
+    /// that keeps per-connection state. A port with one is never shared
+    /// with another host.
+    pub fn exclusive(make: impl Fn() -> Box<dyn tcp::Answer> + Send + Sync + 'static) -> Self {
+        Self {
+            make: Arc::new(make),
+            shareable: false,
+        }
     }
 
-    /// Pending connection limit for this port. The first server opening
-    /// a shared port chooses its limit; `None` uses the host's TCP default.
-    fn backlog(&self) -> Option<usize> {
-        None
+    /// A handshake policy of the machine rather than of one application,
+    /// such as an operating system's SYN options. When it is the first
+    /// on a port, it answers for every host that shares the port.
+    pub fn shared(make: impl Fn() -> Box<dyn tcp::Answer> + Send + Sync + 'static) -> Self {
+        Self {
+            make: Arc::new(make),
+            shareable: true,
+        }
     }
 
-    /// The protocols to offer with ALPN when this serves a TLS port, such
-    /// as `h2` and `http/1.1`. Default none.
-    fn alpn(&self) -> Vec<Vec<u8>> {
-        Vec::new()
+    /// Whether the policy may answer for other hosts on its port.
+    pub fn shareable(&self) -> bool {
+        self.shareable
     }
 
-    /// How the port answers each connection attempt's handshake
-    /// ([`tcp::Listener::answer`]), such as an MPTCP server with
-    /// MP_CAPABLE. Asked when the port's listener opens, and again when
-    /// another server would share the port. A SYN comes
-    /// before anything that tells hosts apart, so a server that answers
-    /// cannot share its port with another host: placing one there fails.
-    /// Default `None`: the endpoint's plain handshake.
-    fn answer(&self) -> Option<Box<dyn tcp::Answer>> {
-        None
+    /// Constructs the policy for a newly opened socket.
+    pub fn make(&self) -> Box<dyn tcp::Answer> {
+        (self.make)()
+    }
+}
+
+/// Prepares an endpoint's registrations without changing either port.
+/// The returned token commits without failure; dropping it changes nothing.
+pub type ShareFor =
+    Arc<dyn Fn(SocketAddr, &[String], &Port) -> Option<PreparedShare> + Send + Sync>;
+
+/// All parts of a TCP service. Wrappers replace the parts they own and
+/// carry the rest of this record through unchanged.
+#[derive(Clone)]
+pub struct Port {
+    /// The application, including its native stack or connection adapter.
+    pub application: Arc<dyn Application>,
+    /// Handshake policy; absence uses the endpoint's plain handshake.
+    pub answer: Option<AnswerFor>,
+    /// TLS implementation. The first port on a listener chooses it.
+    pub tls_factory: tls::Factory,
+    /// Protocols advertised for this port's TLS names.
+    pub alpn: Vec<Vec<u8>>,
+    /// Pending connection limit. The first port on a listener chooses it.
+    pub backlog: Option<usize>,
+    /// Endpoint registration policy. Absence permits only application identity.
+    pub sharing: Option<ShareFor>,
+    /// Typed HTTP sites available to the registration policy.
+    pub sites: Option<fictionet::stdlib::web::httpd::Sites>,
+}
+
+impl Port {
+    /// A plain service with the default TLS implementation and TCP policy.
+    pub fn new(application: impl Application) -> Self {
+        Self {
+            application: Arc::new(application),
+            answer: None,
+            tls_factory: tls::Factory::default(),
+            alpn: Vec::new(),
+            backlog: None,
+            sharing: None,
+            sites: None,
+        }
     }
 
-    /// Prepares to serve `other`'s DNS `names` at the local endpoint.
-    /// This must not change either server. Return a token that commits
-    /// the registration without failure, scoped to `local`. Dropping
-    /// the token must leave both servers unchanged.
-    ///
-    /// The first host is offered its own accept. `None` declines sharing:
-    /// on an occupied plain port this is an error; on TLS, `other` serves
-    /// its names separately and is offered itself. Declining that offer
-    /// installs it without a commit. The default shares only with itself.
-    /// Subsequent TLS hosts are always offered to the first accept, even
-    /// if it declined an earlier host.
-    ///
-    /// `Net` prepares every port at every address before committing any
-    /// sharing. Tokens commit in address and port declaration order.
-    /// Several tokens may be prepared before any commits, so a token
-    /// must also work after earlier tokens have committed.
-    fn prepare_share(
+    /// Prepares another port's names at this endpoint. Several tokens may
+    /// be prepared before any commit, and commit in declaration order.
+    pub fn prepare_share(
         &self,
         local: SocketAddr,
         names: &[String],
-        other: &Arc<dyn PortServer>,
+        other: &Port,
     ) -> Option<PreparedShare> {
-        let _ = (local, names);
-        std::ptr::addr_eq(self as *const Self, Arc::as_ptr(other))
-            .then(|| PreparedShare::new(|| {}))
+        match &self.sharing {
+            Some(share) => share(local, names, other),
+            None => Arc::ptr_eq(&self.application, &other.application)
+                .then(|| PreparedShare::new(|| {})),
+        }
+    }
+
+    /// Serves an existing connection with this application's selected stack.
+    /// Application wrappers can use this when they must control its future.
+    pub fn serve_connection(
+        &self,
+        fcx: Cx,
+        arrival: Arrival,
+    ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+        let opening = Opening {
+            info: arrival.info.clone(),
+            socket: arrival.socket.clone(),
+            budget: arrival.budget.clone(),
+            limits: arrival.limits,
+        };
+        match self.application.stack(&fcx, &opening) {
+            PortStack::UseConnection => self.application.serve_connection(fcx, arrival),
+            PortStack::Refused => {
+                arrival.socket.reset();
+                Box::pin(async {})
+            }
+            PortStack::Stack(application) => Box::pin(async move {
+                let limits = StreamLimits {
+                    idle: None,
+                    write_timeout: Some(arrival.limits.write_timeout),
+                };
+                let budget = arrival.budget.unwrap_or_else(Budget::unlimited);
+                if let Ok(StreamEnd::Reset) = stack::stream(
+                    &fcx,
+                    arrival.conn,
+                    &arrival.info,
+                    application,
+                    budget,
+                    limits,
+                    drop,
+                )
+                .await
+                {
+                    arrival.socket.reset();
+                }
+            }),
+        }
     }
 }
 
@@ -182,16 +259,16 @@ pub enum PortStack {
     Stack(Boxed),
     /// Refuse the stream and close its transport child.
     Refused,
-    /// Call [`PortServer::serve_connection`] through a connection adapter.
+    /// Call [`Application::serve_connection`] through a connection adapter.
     UseConnection,
 }
 
-/// A side-effect-free sharing decision from [`PortServer::prepare_share`].
+/// A side-effect-free sharing decision from [`Port::prepare_share`].
 /// Dropping it cancels the registration. Only [`commit`](Self::commit)
 /// changes the server.
 pub struct PreparedShare {
     commit: Box<dyn FnOnce() + Send>,
-    tls_server: Option<Arc<dyn PortServer>>,
+    tls_server: Option<Arc<Port>>,
 }
 
 impl PreparedShare {
@@ -208,7 +285,7 @@ impl PreparedShare {
     /// This server can retain shared routing while choosing its own ALPN
     /// protocols and application. Plain connections still use the first
     /// server; the TLS implementation also remains the listener's first.
-    pub fn tls_server(mut self, server: Arc<dyn PortServer>) -> Self {
+    pub fn tls_server(mut self, server: Arc<Port>) -> Self {
         self.tls_server = Some(server);
         self
     }
@@ -223,9 +300,93 @@ impl PreparedShare {
 /// to each sandbox.
 pub const DEFAULT_MAX_CONNS: usize = 64;
 
+/// Sends typed application reports to their sink before transport erasure.
+struct Observing<L, O> {
+    layer: L,
+    observer: Arc<Mutex<O>>,
+}
+
+impl<L: Layer, O: Observe<L::Report>> Layer for Observing<L, O> {
+    type Lower = L::Lower;
+    type Upper = L::Upper;
+    type Report = std::convert::Infallible;
+    type Timer = L::Timer;
+    type Work = L::Work;
+    type Done = L::Done;
+    type Error = L::Error;
+
+    fn depth(&self) -> usize {
+        1 + self.layer.depth()
+    }
+    fn is_terminal(&self) -> bool {
+        self.layer.is_terminal()
+    }
+    fn waits_for_memory(&self) -> bool {
+        self.layer.waits_for_memory()
+    }
+
+    fn on_event(
+        &mut self,
+        env: &mut Env<'_, Self::Report>,
+        event: EventOf<Self::Lower>,
+    ) -> Result<Admit<EventOf<Self::Lower>>, Self::Error> {
+        env.observed(&mut *self.observer.lock(), |env| {
+            self.layer.on_event(env, event)
+        })
+    }
+    fn on_command(
+        &mut self,
+        env: &mut Env<'_, Self::Report>,
+        command: CommandOf<Self::Upper>,
+    ) -> Result<Admit<CommandOf<Self::Upper>>, Self::Error> {
+        env.observed(&mut *self.observer.lock(), |env| {
+            self.layer.on_command(env, command)
+        })
+    }
+    fn on_timer(
+        &mut self,
+        env: &mut Env<'_, Self::Report>,
+        timer: Self::Timer,
+    ) -> Result<bool, Self::Error> {
+        env.observed(&mut *self.observer.lock(), |env| {
+            self.layer.on_timer(env, timer)
+        })
+    }
+    fn on_done(
+        &mut self,
+        env: &mut Env<'_, Self::Report>,
+        done: Self::Done,
+    ) -> Result<(), Self::Error> {
+        env.observed(&mut *self.observer.lock(), |env| {
+            self.layer.on_done(env, done)
+        })
+    }
+    fn advance(&mut self, env: &mut Env<'_, Self::Report>) -> Result<bool, Self::Error> {
+        env.observed(&mut *self.observer.lock(), |env| self.layer.advance(env))
+    }
+    fn take_command(&mut self, env: &mut Env<'_, Self::Report>) -> Option<CommandOf<Self::Lower>> {
+        env.observed(&mut *self.observer.lock(), |env| {
+            self.layer.take_command(env)
+        })
+    }
+    fn take_event(&mut self) -> Option<EventOf<Self::Upper>> {
+        self.layer.take_event()
+    }
+    fn take_urgent(&mut self) -> Option<EventOf<Self::Upper>> {
+        self.layer.take_urgent()
+    }
+    fn take_work(&mut self) -> Option<Self::Work> {
+        self.layer.take_work()
+    }
+    fn deadline(&self) -> Option<(Instant, Self::Timer)> {
+        self.layer.deadline()
+    }
+}
+
 /// Serves a layer stack made fresh for each connection.
-struct StackAccept<M> {
+struct StackAccept<M, O> {
     make: M,
+    observer: Arc<Mutex<O>>,
     max_conns: usize,
     limits: StreamLimits,
     open: Shares,
@@ -274,14 +435,14 @@ impl Drop for Share {
     }
 }
 
-impl<L, M> PortServer for StackAccept<M>
+impl<L, M, O> Application for StackAccept<M, O>
 where
     L: Layer<Lower = ByteStream, Upper = Top> + Send + 'static,
     L::Work: Job<Done = L::Done>,
-    L::Report: std::fmt::Debug + Send,
     L::Done: Send,
     L::Error: Into<stack::BoxError> + Send + Sync,
     M: Fn(&ConnInfo) -> L + Send + Sync + 'static,
+    O: Observe<L::Report> + Send + 'static,
 {
     fn stack(&self, fcx: &Cx, opening: &Opening) -> PortStack {
         let Some(guard) = self.open.enter(&opening.info, self.max_conns) else {
@@ -289,7 +450,10 @@ where
         };
         opening.socket.hold_until_gone(Box::new(guard));
         PortStack::Stack(Boxed::new(stack::Session::new(
-            (self.make)(&opening.info),
+            Observing {
+                layer: (self.make)(&opening.info),
+                observer: self.observer.clone(),
+            },
             self.limits,
             fcx.now(),
         )))
@@ -305,12 +469,24 @@ where
             return Box::pin(async {});
         };
         arrival.socket.hold_until_gone(Box::new(guard));
-        let layer = (self.make)(&arrival.info);
+        let layer = Observing {
+            layer: (self.make)(&arrival.info),
+            observer: self.observer.clone(),
+        };
         let budget = arrival.budget.unwrap_or_else(Budget::unlimited);
         let (conn, info, socket, limits) =
             (arrival.conn, arrival.info, arrival.socket, self.limits);
         Box::pin(async move {
-            let ended = stack::stream(&fcx, conn, &info, layer, budget, limits, |_| {});
+            let ended =
+                stack::stream(
+                    &fcx,
+                    conn,
+                    &info,
+                    layer,
+                    budget,
+                    limits,
+                    |report| match report {},
+                );
             if let Ok(StreamEnd::Reset) = ended.await {
                 socket.reset();
             }
@@ -329,7 +505,7 @@ pub trait DatagramServer: Any + Send + Sync {
     fn stack(&self, fcx: &Cx, info: &ConnInfo) -> (Boxed<Datagrams<SocketAddr>>, Budget);
 
     /// Prepares to serve `other`'s DNS `names` at the local endpoint, as
-    /// [`PortServer::prepare_share`] does for a TCP port: this must not
+    /// [`Port::prepare_share`] does for a TCP port: this must not
     /// change either server, and the token commits the registration
     /// without failure. The first host at an address is offered its own
     /// server; every later host that serves the port is offered to the
@@ -348,22 +524,29 @@ pub trait DatagramServer: Any + Send + Sync {
 }
 
 /// Serves a UDP port with one layer stack made by `make`.
-struct StackDatagrams<M> {
+struct StackDatagrams<M, O> {
     make: M,
+    observer: Arc<Mutex<O>>,
     budget: Budget,
 }
 
-impl<L, M> DatagramServer for StackDatagrams<M>
+impl<L, M, O> DatagramServer for StackDatagrams<M, O>
 where
     L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top> + Send + 'static,
     L::Work: Job<Done = L::Done>,
-    L::Report: core::fmt::Debug + Send,
     L::Done: Send,
     L::Error: core::error::Error + Send + Sync + 'static,
     M: Fn(&ConnInfo) -> L + Send + Sync + 'static,
+    O: Observe<L::Report> + Send + 'static,
 {
     fn stack(&self, _: &Cx, info: &ConnInfo) -> (Boxed<Datagrams<SocketAddr>>, Budget) {
-        (Boxed::new((self.make)(info)), self.budget.clone())
+        (
+            Boxed::new(Observing {
+                layer: (self.make)(info),
+                observer: self.observer.clone(),
+            }),
+            self.budget.clone(),
+        )
     }
 }
 
@@ -388,11 +571,11 @@ impl From<&str> for Sni {
 /// What a host serves on one port.
 #[derive(Clone)]
 pub(super) enum PortSpec {
-    Tcp(Arc<dyn PortServer>),
+    Tcp(Arc<Port>),
     Tls {
         sni: Sni,
         config: CertificateFor,
-        accept: Arc<dyn PortServer>,
+        accept: Arc<Port>,
     },
     Udp(Arc<dyn DatagramServer>),
 }
@@ -528,8 +711,9 @@ impl Host {
     }
 
     /// Serves TCP `port` with `accept`.
-    pub fn port_server(mut self, port: u16, accept: impl PortServer) -> Host {
-        self.ports.push((port, PortSpec::Tcp(Arc::new(accept))));
+    pub fn port_server(mut self, port: u16, accept: impl Into<Port>) -> Host {
+        self.ports
+            .push((port, PortSpec::Tcp(Arc::new(accept.into()))));
         self
     }
 
@@ -538,13 +722,13 @@ impl Host {
     /// The default composition is `Chain<TlsLayer, Later<Boxed>>` through
     /// `Secure`; `accept.stack` constructs the application in the box.
     /// The first TLS server at an address and port supplies the listener's
-    /// [`PortServer::tls_factory`], including for names installed later.
+    /// [`Port::tls_factory`], including for names installed later.
     pub fn tls_accept(
         self,
         port: u16,
         sni: impl Into<Sni>,
         certificate_for: impl Fn(&Cx) -> Arc<CertifiedKey> + Send + Sync + 'static,
-        accept: impl PortServer,
+        accept: impl Into<Port>,
     ) -> Host {
         self.tls_accept_when(
             port,
@@ -563,7 +747,7 @@ impl Host {
         port: u16,
         sni: impl Into<Sni>,
         certificate_for: impl Fn(&Cx) -> F + Send + Sync + 'static,
-        accept: impl PortServer,
+        accept: impl Into<Port>,
     ) -> Host
     where
         F: Future<Output = Arc<CertifiedKey>> + Send + 'static,
@@ -571,7 +755,7 @@ impl Host {
         let spec = PortSpec::Tls {
             sni: sni.into(),
             config: Arc::new(move |fcx| Box::pin(certificate_for(fcx)) as CertificateFuture),
-            accept: Arc::new(accept),
+            accept: Arc::new(accept.into()),
         };
         self.ports.push((port, spec));
         self
@@ -591,44 +775,54 @@ impl Host {
     /// at most 4096 live children, the bound of
     /// [`fictionet::stdlib::layer::Children`]. Closing transport sockets
     /// continue to count against admission after their application leaves.
-    pub fn tcp_stack<L, M>(self, port: u16, make: M) -> Host
+    /// Reports reach `observer` in their original type before boxing. Use
+    /// [`fictionet::stdlib::layer::Discard`] to skip making reports.
+    pub fn tcp_stack<L, M, O>(self, port: u16, observer: O, make: M) -> Host
     where
         L: Layer<Lower = ByteStream, Upper = Top> + Send + 'static,
         L::Work: Job<Done = L::Done>,
-        L::Report: std::fmt::Debug + Send,
         L::Done: Send,
         L::Error: Into<stack::BoxError> + Send + Sync,
         M: Fn(&ConnInfo) -> L + Send + Sync + 'static,
+        O: Observe<L::Report> + Send + 'static,
     {
-        self.tcp_stack_with(port, StreamLimits::default(), DEFAULT_MAX_CONNS, make)
+        self.tcp_stack_with(
+            port,
+            StreamLimits::default(),
+            DEFAULT_MAX_CONNS,
+            observer,
+            make,
+        )
     }
 
     /// The same with these limits and at most `max_conns` connections at
     /// once from each sandbox, subject to the machine's application-router
     /// bound documented on [`Host::tcp_stack`].
-    pub fn tcp_stack_with<L, M>(
+    pub fn tcp_stack_with<L, M, O>(
         self,
         port: u16,
         limits: StreamLimits,
         max_conns: usize,
+        observer: O,
         make: M,
     ) -> Host
     where
         L: Layer<Lower = ByteStream, Upper = Top> + Send + 'static,
         L::Work: Job<Done = L::Done>,
-        L::Report: std::fmt::Debug + Send,
         L::Done: Send,
         L::Error: Into<stack::BoxError> + Send + Sync,
         M: Fn(&ConnInfo) -> L + Send + Sync + 'static,
+        O: Observe<L::Report> + Send + 'static,
     {
         self.port_server(
             port,
-            StackAccept {
+            Port::new(StackAccept {
                 make,
+                observer: Arc::new(Mutex::new(observer)),
                 max_conns,
                 limits,
                 open: Shares::default(),
-            },
+            }),
         )
     }
 
@@ -639,28 +833,30 @@ impl Host {
     /// the name and protocol TLS settled. Several TLS servers on one port
     /// route by SNI; a name with no entry is rejected with
     /// `unrecognized_name`.
-    pub fn tls_stack<L, M>(
+    pub fn tls_stack<L, M, O>(
         self,
         port: u16,
         sni: impl Into<Sni>,
         certificate_for: impl Fn(&Cx) -> Arc<CertifiedKey> + Send + Sync + 'static,
+        observer: O,
         make: M,
     ) -> Host
     where
         L: Layer<Lower = ByteStream, Upper = Top> + Send + 'static,
         L::Work: Job<Done = L::Done>,
-        L::Report: std::fmt::Debug + Send,
         L::Done: Send,
         L::Error: Into<stack::BoxError> + Send + Sync,
         M: Fn(&ConnInfo) -> L + Send + Sync + 'static,
+        O: Observe<L::Report> + Send + 'static,
     {
         let accept = StackAccept {
             make,
+            observer: Arc::new(Mutex::new(observer)),
             max_conns: DEFAULT_MAX_CONNS,
             limits: StreamLimits::default(),
             open: Shares::default(),
         };
-        self.tls_accept(port, sni, certificate_for, accept)
+        self.tls_accept(port, sni, certificate_for, Port::new(accept))
     }
 
     /// Serves UDP `port` with one layer stack made by `make` from the
@@ -673,16 +869,25 @@ impl Host {
     /// `budget` across every sender and every instance of this host.
     /// A machine's native UDP application router holds at most 4096 socket
     /// children, the bound of [`fictionet::stdlib::layer::Children`].
-    pub fn udp_stack<L, M>(self, port: u16, budget: Budget, make: M) -> Host
+    /// Reports reach `observer` before boxing; [`fictionet::stdlib::layer::Discard`]
+    /// explicitly disables them.
+    pub fn udp_stack<L, M, O>(self, port: u16, budget: Budget, observer: O, make: M) -> Host
     where
         L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top> + Send + 'static,
         L::Work: Job<Done = L::Done>,
-        L::Report: core::fmt::Debug + Send,
         L::Done: Send,
         L::Error: core::error::Error + Send + Sync + 'static,
         M: Fn(&ConnInfo) -> L + Send + Sync + 'static,
+        O: Observe<L::Report> + Send + 'static,
     {
-        self.udp_server(port, StackDatagrams { make, budget })
+        self.udp_server(
+            port,
+            StackDatagrams {
+                make,
+                observer: Arc::new(Mutex::new(observer)),
+                budget,
+            },
+        )
     }
 
     /// Serves UDP `port` with `server`. Hosts at one address that serve the
@@ -1477,7 +1682,7 @@ impl Drop for PeerGuard {
 /// A TLS name on a port, its certificate selection and application.
 struct TlsName {
     config: CertificateFor,
-    accept: Arc<dyn PortServer>,
+    accept: Arc<Port>,
     alpn: Vec<Vec<u8>>,
 }
 
@@ -1492,9 +1697,9 @@ impl TlsName {
 
 /// What one TCP port of a machine serves.
 #[derive(Default)]
-struct Port {
+struct BoundPort {
     listener: Mutex<Option<tcp::Listener>>,
-    plain: RwLock<Option<Arc<dyn PortServer>>>,
+    plain: RwLock<Option<Arc<Port>>>,
     /// TLS by SNI; the empty name is "any name".
     tls: RwLock<TlsNames>,
 }
@@ -1503,7 +1708,7 @@ struct Port {
 #[derive(Default)]
 struct TlsNames {
     by_name: HashMap<String, Arc<TlsName>>,
-    first: Option<Arc<dyn PortServer>>,
+    first: Option<Arc<Port>>,
     factory: Option<tls::Factory>,
 }
 
@@ -1521,10 +1726,10 @@ fn tls_names(sni: &Sni, names: &[String], port: u16) -> Result<Vec<String>, Stri
 /// One TCP port as this preparation leaves it: the installed or new port,
 /// the listener staged for a new one, and the handlers and names reserved.
 struct PortPlan {
-    port: Arc<Port>,
+    port: Arc<BoundPort>,
     listener: Option<tcp::Listener>,
-    plain: Option<Arc<dyn PortServer>>,
-    first_tls: Option<Arc<dyn PortServer>>,
+    plain: Option<Arc<Port>>,
+    first_tls: Option<Arc<Port>>,
     names: HashSet<String>,
 }
 
@@ -1539,7 +1744,7 @@ enum PreparedPort {
     UdpShare(PreparedShare),
     Tcp {
         number: u16,
-        port: Arc<Port>,
+        port: Arc<BoundPort>,
         listener: Option<tcp::Listener>,
         service: PreparedTcp,
         share: Option<PreparedShare>,
@@ -1547,9 +1752,9 @@ enum PreparedPort {
 }
 
 enum PreparedTcp {
-    Plain(Arc<dyn PortServer>),
+    Plain(Arc<Port>),
     Tls {
-        accept: Arc<dyn PortServer>,
+        accept: Arc<Port>,
         entries: Vec<(String, Arc<TlsName>)>,
     },
 }
@@ -1582,7 +1787,7 @@ pub(super) struct Machine {
     addr: IpAddr,
     tcp: tcp::Endpoint,
     udp: udp::Endpoint,
-    ports: Mutex<HashMap<u16, Arc<Port>>>,
+    ports: Mutex<HashMap<u16, Arc<BoundPort>>>,
     /// The server of each UDP port a host serves here, which later hosts
     /// share the port through.
     udp_ports: Mutex<HashMap<u16, Arc<dyn DatagramServer>>>,
@@ -1736,10 +1941,10 @@ impl Machine {
                             PortSpec::Tcp(accept) | PortSpec::Tls { accept, .. } => accept,
                             PortSpec::Udp(_) => unreachable!(),
                         };
-                        if let Some(backlog) = opener.backlog() {
+                        if let Some(backlog) = opener.backlog {
                             listener.backlog(backlog);
                         }
-                        if let Some(answer) = opener.answer() {
+                        if let Some(answer) = opener.answer.as_ref().map(AnswerFor::make) {
                             listener.answer(answer);
                         }
                         Some(listener)
@@ -1770,7 +1975,14 @@ impl Machine {
             };
             if let Some(front) = port.plain.as_ref().or(port.first_tls.as_ref())
                 && !Arc::ptr_eq(front, accept)
-                && (front.answer().is_some() || accept.answer().is_some())
+                && (front
+                    .answer
+                    .as_ref()
+                    .is_some_and(|answer| !answer.shareable())
+                    || accept
+                        .answer
+                        .as_ref()
+                        .is_some_and(|answer| !answer.shareable()))
             {
                 return Err(format!(
                     "TCP port {number} at {addr} answers handshakes for one server, and cannot be shared"
@@ -1845,7 +2057,7 @@ impl Machine {
                             let entry = TlsName {
                                 config: config.clone(),
                                 accept: application.clone(),
-                                alpn: application.alpn(),
+                                alpn: application.alpn.clone(),
                             };
                             (name, Arc::new(entry))
                         })
@@ -1909,7 +2121,8 @@ impl Machine {
                         }
                         PreparedTcp::Tls { accept, entries } => {
                             let mut tls = port.tls.write().unwrap_or_else(|e| e.into_inner());
-                            tls.factory.get_or_insert_with(|| accept.tls_factory());
+                            tls.factory
+                                .get_or_insert_with(|| accept.tls_factory.clone());
                             tls.first.get_or_insert(accept);
                             tls.by_name.extend(entries);
                         }
@@ -2017,21 +2230,23 @@ pub(super) fn host_prefix(addr: IpAddr) -> Prefix {
     }
 }
 
-fn application(fcx: &Cx, opening: Opening, accept: Arc<dyn PortServer>) -> Option<Boxed> {
-    match accept.stack(fcx, &opening) {
+fn application(fcx: &Cx, opening: Opening, accept: Arc<Port>) -> Option<Boxed> {
+    match accept.application.stack(fcx, &opening) {
         PortStack::Stack(stack) => Some(stack),
         PortStack::Refused => {
             opening.socket.reset();
             None
         }
         PortStack::UseConnection => Some(Boxed::new(stack::Tunnel::new(move |fcx, conn| {
-            accept.serve_connection(fcx, opening.arrive(conn))
+            accept
+                .application
+                .serve_connection(fcx, opening.arrive(conn))
         }))),
     }
 }
 
 /// Builds TLS and its selected application directly on the transport child.
-fn secure(fcx: &Cx, opening: Opening, port: Arc<Port>, hooks: Arc<Hooks>) -> Boxed {
+fn secure(fcx: &Cx, opening: Opening, port: Arc<BoundPort>, hooks: Arc<Hooks>) -> Boxed {
     let Opening {
         info,
         socket,
@@ -2268,6 +2483,398 @@ mod tests {
     use super::*;
     use std::sync::atomic::AtomicUsize;
 
+    struct ApplicationReport {
+        number: usize,
+        delivered: bool,
+        lost: Arc<AtomicUsize>,
+    }
+
+    impl Drop for ApplicationReport {
+        fn drop(&mut self) {
+            if !self.delivered {
+                self.lost.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            }
+        }
+    }
+
+    #[derive(Clone, Default)]
+    struct ReportState {
+        interested: Arc<std::sync::atomic::AtomicBool>,
+        built: Arc<AtomicUsize>,
+        lost: Arc<AtomicUsize>,
+        delivered: Arc<Mutex<Vec<usize>>>,
+    }
+
+    impl Observe<ApplicationReport> for ReportState {
+        fn observe(&mut self, mut event: ApplicationReport) {
+            event.delivered = true;
+            self.delivered.lock().push(event.number);
+        }
+    }
+
+    impl ReportState {
+        fn assert_delivered(&self) {
+            use std::sync::atomic::Ordering;
+            assert!(
+                self.interested.load(Ordering::Relaxed),
+                "host stack disabled the application's reports"
+            );
+            assert_eq!(self.built.load(Ordering::Relaxed), 1);
+            assert_eq!(*self.delivered.lock(), [1]);
+            assert_eq!(
+                self.lost.load(Ordering::Relaxed),
+                0,
+                "connection adapter dropped the application's report without observing it"
+            );
+        }
+
+        fn assert_discarded(&self) {
+            use std::sync::atomic::Ordering;
+            assert!(!self.interested.load(Ordering::Relaxed));
+            assert_eq!(self.built.load(Ordering::Relaxed), 0);
+            assert_eq!(self.lost.load(Ordering::Relaxed), 0);
+            assert!(self.delivered.lock().is_empty());
+        }
+    }
+
+    struct Reporting<P: fictionet::stdlib::layer::Port> {
+        reports: ReportState,
+        done: bool,
+        end: Option<CommandOf<P>>,
+        port: std::marker::PhantomData<fn() -> P>,
+    }
+
+    impl<P: fictionet::stdlib::layer::Port> Reporting<P> {
+        fn new(reports: ReportState, end: CommandOf<P>) -> Self {
+            Self {
+                reports,
+                done: false,
+                end: Some(end),
+                port: std::marker::PhantomData,
+            }
+        }
+    }
+
+    impl<P: fictionet::stdlib::layer::Port> Layer for Reporting<P> {
+        type Lower = P;
+        type Upper = Top;
+        type Report = ApplicationReport;
+        type Timer = ();
+        type Work = std::convert::Infallible;
+        type Done = std::convert::Infallible;
+        type Error = std::convert::Infallible;
+
+        fn is_terminal(&self) -> bool {
+            self.done
+        }
+        fn on_event(
+            &mut self,
+            env: &mut Env<'_, Self::Report>,
+            _: EventOf<P>,
+        ) -> Result<Admit<EventOf<P>>, Self::Error> {
+            use std::sync::atomic::Ordering;
+            self.reports
+                .interested
+                .store(env.observing(), Ordering::Relaxed);
+            if env.observing() {
+                let number = self.reports.built.fetch_add(1, Ordering::Relaxed) + 1;
+                env.report(ApplicationReport {
+                    number,
+                    delivered: false,
+                    lost: self.reports.lost.clone(),
+                });
+            }
+            self.done = true;
+            Ok(Admit::Taken)
+        }
+        fn on_command(
+            &mut self,
+            _: &mut Env<'_, Self::Report>,
+            command: std::convert::Infallible,
+        ) -> Result<Admit<std::convert::Infallible>, Self::Error> {
+            match command {}
+        }
+        fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<CommandOf<P>> {
+            if self.done { self.end.take() } else { None }
+        }
+        fn take_event(&mut self) -> Option<std::convert::Infallible> {
+            None
+        }
+    }
+
+    fn reporting_host(tls: bool, reports: &ReportState) -> Host {
+        let made = reports.clone();
+        let make = move |_: &ConnInfo| {
+            Reporting::<ByteStream>::new(made.clone(), fictionet::stdlib::layer::StreamCommand::End)
+        };
+        let mut sink = reports.clone();
+        let observe = move |report| sink.observe(report);
+        if tls {
+            Host::new("reports").tls_stack(
+                7,
+                "reports.test",
+                |_| panic!("the application is already negotiated"),
+                observe,
+                make,
+            )
+        } else {
+            Host::new("reports").tcp_stack(7, observe, make)
+        }
+    }
+
+    fn report_opening() -> Opening {
+        Opening {
+            info: ConnInfo::default(),
+            socket: Arc::new(Custom::default()),
+            budget: None,
+            limits: Limits::default(),
+        }
+    }
+
+    fn report_port(host: &Host) -> &Port {
+        match &host.ports[0].1 {
+            PortSpec::Tcp(port) | PortSpec::Tls { accept: port, .. } => port,
+            PortSpec::Udp(_) => panic!("stream port"),
+        }
+    }
+
+    #[test]
+    fn host_stack_preserves_application_report_interest() {
+        fictionet::block_on(fictionet::lab(
+            fictionet::Seed::from_u64(17),
+            |cx| async move {
+                for tls in [false, true] {
+                    let reports = ReportState::default();
+                    let host = reporting_host(tls, &reports);
+                    let PortStack::Stack(layer) =
+                        report_port(&host).application.stack(&cx, &report_opening())
+                    else {
+                        panic!("application stack")
+                    };
+                    let mut driver = fictionet::stdlib::layer::Driver::new(
+                        layer,
+                        Arc::new(cx.clone()),
+                        Budget::unlimited(),
+                        cx.now(),
+                    );
+                    driver.keep_observations(0);
+                    let _ = driver
+                        .deliver(fictionet::stdlib::layer::StreamEvent::Ended)
+                        .map_err(fictionet::Error::boxed)?;
+                    reports.assert_delivered();
+                }
+                Ok(())
+            },
+        ))
+        .unwrap();
+    }
+
+    struct EndedConnection;
+
+    impl Connection for EndedConnection {
+        fn poll_read(
+            &mut self,
+            _: &Cx,
+            _: &mut std::task::Context<'_>,
+            _: &mut [u8],
+        ) -> std::task::Poll<Result<usize, ConnError>> {
+            std::task::Poll::Ready(Ok(0))
+        }
+        fn poll_write(
+            &mut self,
+            _: &Cx,
+            _: &mut std::task::Context<'_>,
+            data: &[u8],
+        ) -> std::task::Poll<Result<usize, ConnError>> {
+            std::task::Poll::Ready(Ok(data.len()))
+        }
+        fn poll_shutdown(
+            &mut self,
+            _: &Cx,
+            _: &mut std::task::Context<'_>,
+        ) -> std::task::Poll<Result<(), ConnError>> {
+            std::task::Poll::Ready(Ok(()))
+        }
+    }
+
+    #[test]
+    fn host_connection_preserves_application_reports() {
+        fictionet::block_on(fictionet::lab(
+            fictionet::Seed::from_u64(17),
+            |cx| async move {
+                for tls in [false, true] {
+                    let reports = ReportState::default();
+                    let host = reporting_host(tls, &reports);
+                    report_port(&host)
+                        .application
+                        .serve_connection(
+                            cx.clone(),
+                            report_opening().arrive(Box::new(EndedConnection)),
+                        )
+                        .await;
+                    reports.assert_delivered();
+                }
+                Ok(())
+            },
+        ))
+        .unwrap();
+    }
+
+    #[test]
+    fn host_datagram_stack_delivers_typed_reports() {
+        fictionet::block_on(fictionet::lab(
+            fictionet::Seed::from_u64(17),
+            |cx| async move {
+                let reports = ReportState::default();
+                let made = reports.clone();
+                let host = Host::new("reports").udp_stack(
+                    7,
+                    Budget::unlimited(),
+                    reports.clone(),
+                    move |_| {
+                        Reporting::<Datagrams<SocketAddr>>::new(
+                            made.clone(),
+                            fictionet::stdlib::layer::DatagramCommand::End,
+                        )
+                    },
+                );
+                let PortSpec::Udp(server) = &host.ports[0].1 else {
+                    panic!("datagram port")
+                };
+                let (layer, budget) = server.stack(&cx, &ConnInfo::default());
+                let mut driver = fictionet::stdlib::layer::Driver::new(
+                    layer,
+                    Arc::new(cx.clone()),
+                    budget,
+                    cx.now(),
+                );
+                driver.keep_observations(0);
+                let _ = driver
+                    .deliver(fictionet::stdlib::layer::DatagramEvent::Ended)
+                    .map_err(fictionet::Error::boxed)?;
+                reports.assert_delivered();
+                Ok(())
+            },
+        ))
+        .unwrap();
+    }
+
+    #[test]
+    fn host_discard_sink_does_not_build_reports() {
+        fictionet::block_on(fictionet::lab(
+            fictionet::Seed::from_u64(17),
+            |cx| async move {
+                let reports = ReportState::default();
+                let made = reports.clone();
+                let host = Host::new("reports").tcp_stack(
+                    7,
+                    fictionet::stdlib::layer::Discard,
+                    move |_| {
+                        Reporting::<ByteStream>::new(
+                            made.clone(),
+                            fictionet::stdlib::layer::StreamCommand::End,
+                        )
+                    },
+                );
+                let port = report_port(&host);
+                let PortStack::Stack(layer) = port.application.stack(&cx, &report_opening()) else {
+                    panic!("application stack")
+                };
+                let mut driver = fictionet::stdlib::layer::Driver::new(
+                    layer,
+                    Arc::new(cx.clone()),
+                    Budget::unlimited(),
+                    cx.now(),
+                );
+                let _ = driver
+                    .deliver(fictionet::stdlib::layer::StreamEvent::Ended)
+                    .map_err(fictionet::Error::boxed)?;
+                port.application
+                    .serve_connection(
+                        cx.clone(),
+                        report_opening().arrive(Box::new(EndedConnection)),
+                    )
+                    .await;
+                reports.assert_discarded();
+
+                let made = reports.clone();
+                let host = Host::new("reports").udp_stack(
+                    7,
+                    Budget::unlimited(),
+                    fictionet::stdlib::layer::Discard,
+                    move |_| {
+                        Reporting::<Datagrams<SocketAddr>>::new(
+                            made.clone(),
+                            fictionet::stdlib::layer::DatagramCommand::End,
+                        )
+                    },
+                );
+                let PortSpec::Udp(server) = &host.ports[0].1 else {
+                    panic!("datagram port")
+                };
+                let (layer, budget) = server.stack(&cx, &ConnInfo::default());
+                let mut driver = fictionet::stdlib::layer::Driver::new(
+                    layer,
+                    Arc::new(cx.clone()),
+                    budget,
+                    cx.now(),
+                );
+                let _ = driver
+                    .deliver(fictionet::stdlib::layer::DatagramEvent::Ended)
+                    .map_err(fictionet::Error::boxed)?;
+                reports.assert_discarded();
+                Ok(())
+            },
+        ))
+        .unwrap();
+    }
+
+    #[test]
+    fn observed_applications_keep_their_scoped_depth_and_waker() {
+        use fictionet::stdlib::layer::probe::{Call, Probe, Task};
+        use fictionet::stdlib::layer::{Chunk, Discard, Driver, MAX_DEPTH, StreamEvent};
+        fictionet::block_on(fictionet::lab(
+            fictionet::Seed::from_u64(19),
+            |cx| async move {
+                let (layer, notes) = Probe::<ByteStream, Top>::new();
+                let layer = Observing {
+                    layer,
+                    observer: Arc::new(Mutex::new(Discard)),
+                };
+                let mut driver =
+                    Driver::new(layer, Arc::new(cx.clone()), Budget::unlimited(), cx.now());
+                let (task, waker) = Task::new();
+                driver.set_waker(&waker);
+                let _ = driver
+                    .deliver(StreamEvent::Data(Chunk::unpaid(b"hello".to_vec())))
+                    .unwrap();
+                driver.run().unwrap();
+                assert!(driver.take_command().is_none());
+                driver.take_work().expect("the probe's work");
+                let std::task::Poll::Ready(()) = ().poll(
+                    Some(&cx),
+                    &mut std::task::Context::from_waker(std::task::Waker::noop()),
+                ) else {
+                    panic!("the probe's work is done at once");
+                };
+                driver.complete(()).unwrap();
+                notes.assert_lent(
+                    &[
+                        Call::Event,
+                        Call::Timer,
+                        Call::Advance,
+                        Call::TakeCommand,
+                        Call::Done,
+                    ],
+                    MAX_DEPTH - 1,
+                    &task,
+                );
+                Ok(())
+            },
+        ))
+        .unwrap();
+    }
+
     /// The TLS stack inside the observer runs one level below it, with the
     /// stack's own waker, in every call that reaches it.
     #[test]
@@ -2382,7 +2989,8 @@ mod tests {
                 use std::sync::atomic::Ordering;
                 let builds = Arc::new(AtomicUsize::new(0));
                 let made = builds.clone();
-                let accept = Arc::new(StackAccept {
+                let accept = Arc::new(Port::new(StackAccept {
+                    observer: Arc::new(Mutex::new(fictionet::stdlib::layer::Discard)),
                     make: move |_: &ConnInfo| {
                         made.fetch_add(1, Ordering::Relaxed);
                         stack::Tunnel::new(|_, _| async {})
@@ -2390,7 +2998,7 @@ mod tests {
                     max_conns: 1,
                     limits: StreamLimits::default(),
                     open: Shares::default(),
-                });
+                }));
                 let opening = |socket: Arc<Custom>| Opening {
                     info: ConnInfo::default(),
                     socket,
@@ -2422,12 +3030,13 @@ mod tests {
         fictionet::block_on(fictionet::lab(
             fictionet::Seed::from_u64(74),
             |cx| async move {
-                let accept = Arc::new(StackAccept {
+                let accept = Arc::new(Port::new(StackAccept {
+                    observer: Arc::new(Mutex::new(fictionet::stdlib::layer::Discard)),
                     make: |_: &ConnInfo| stack::Tunnel::new(|_, _| async {}),
                     max_conns: 2,
                     limits: StreamLimits::default(),
                     open: Shares::default(),
-                });
+                }));
                 let from = |id| {
                     ConnInfo::default().from_sandbox(Some(super::super::Sandbox {
                         id,
@@ -2484,7 +3093,7 @@ mod tests {
     #[test]
     fn tls_sharing_uses_the_first_installed_accept() {
         struct Offers(&'static str, Arc<Mutex<Vec<&'static str>>>);
-        impl PortServer for Offers {
+        impl Application for Offers {
             fn serve_connection(
                 &self,
                 _: Cx,
@@ -2492,15 +3101,18 @@ mod tests {
             ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
                 Box::pin(async {})
             }
-            fn prepare_share(
-                &self,
-                local: SocketAddr,
-                _: &[String],
-                _: &Arc<dyn PortServer>,
-            ) -> Option<PreparedShare> {
-                assert_eq!(local, "203.0.113.8:443".parse().unwrap());
-                self.1.lock().push(self.0);
-                None
+        }
+        impl From<Offers> for Port {
+            fn from(offers: Offers) -> Self {
+                let name = offers.0;
+                let log = offers.1.clone();
+                let mut port = Port::new(offers);
+                port.sharing = Some(Arc::new(move |local, _, _| {
+                    assert_eq!(local, "203.0.113.8:443".parse().unwrap());
+                    log.lock().push(name);
+                    None
+                }));
+                port
             }
         }
         fictionet::block_on(fictionet::run(
@@ -2540,7 +3152,7 @@ mod tests {
     #[test]
     fn a_port_that_answers_handshakes_is_not_shared() {
         struct Plain;
-        impl PortServer for Plain {
+        impl Application for Plain {
             fn serve_connection(
                 &self,
                 _: Cx,
@@ -2550,7 +3162,7 @@ mod tests {
             }
         }
         struct Answering;
-        impl PortServer for Answering {
+        impl Application for Answering {
             fn serve_connection(
                 &self,
                 _: Cx,
@@ -2558,10 +3170,19 @@ mod tests {
             ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
                 Box::pin(async {})
             }
-            fn answer(&self) -> Option<Box<dyn tcp::Answer>> {
-                Some(Box::new(|_: &tcp::Syn<'_>| {
-                    tcp::SynAnswer::Accept(Vec::new())
-                }))
+        }
+        impl From<Plain> for Port {
+            fn from(plain: Plain) -> Self {
+                Port::new(plain)
+            }
+        }
+        impl From<Answering> for Port {
+            fn from(answering: Answering) -> Self {
+                let mut port = Port::new(answering);
+                port.answer = Some(AnswerFor::exclusive(|| {
+                    Box::new(|_: &tcp::Syn<'_>| tcp::SynAnswer::Accept(Vec::new()))
+                }));
+                port
             }
         }
         let addr = Ipv4Addr::new(203, 0, 113, 8);

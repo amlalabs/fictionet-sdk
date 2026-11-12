@@ -26,7 +26,7 @@ use fictionet::Entropy;
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, Charge, Child, ChildId, Chunk, Closing, CommandOf, Env, EventOf,
     Layer, MessageCommand, MessageEvent, Messages, MuxEvent, MuxOp, PacketCommand, PacketEvent,
-    Packets, Pool, Slots, StreamCommand, StreamEvent,
+    Packets, Pool, ScopeSource, Slots, StreamCommand, StreamEvent,
 };
 use fictionet::stdlib::network::Transport;
 use fictionet::stdlib::network::packet::{CheckedIpPacket, Sort};
@@ -282,7 +282,7 @@ impl Output {
                 && self
                     .task
                     .as_ref()
-                    .is_some_and(|task| pool.wait_control(task))
+                    .is_some_and(|task| pool.wait_for_return(task))
             {
                 self.reply = pool.take_control(0);
             }
@@ -860,7 +860,13 @@ pub enum Verdict {
 impl TcpLayer {
     /// TCP for a machine with address `addr` and `options`, made at `now`.
     /// Draws its keys and first ephemeral port from `entropy`.
-    pub fn new(addr: IpAddr, options: Options, entropy: &dyn Entropy, now: Instant) -> TcpLayer {
+    pub fn new(
+        scopes: &ScopeSource,
+        addr: IpAddr,
+        options: Options,
+        entropy: &dyn Entropy,
+        now: Instant,
+    ) -> TcpLayer {
         let output = Output::default();
         let mut cookie_key = [0; 32];
         entropy.fill_random(&mut cookie_key);
@@ -893,7 +899,7 @@ impl TcpLayer {
             cookie_key,
             settings: options.settings,
             isolated_peer: None,
-            children: Slots::new(usize::MAX),
+            children: Slots::new(scopes, usize::MAX),
             urgent: VecDeque::new(),
             up: VecDeque::new(),
             work: false,
@@ -2158,6 +2164,12 @@ impl TcpLayer {
             .push_back(MuxEvent::Opened(child, opening, self.buffer as u64));
     }
 
+    fn ready_listener(&self) -> Option<u16> {
+        self.listeners.iter().find_map(|(&port, listener)| {
+            (listener.accept > 0 && !listener.ready.is_empty()).then_some(port)
+        })
+    }
+
     /// Opens a child for each connection of `port`'s accept queue that the
     /// layer above accepts, while it has room.
     fn offer(&mut self, port: u16) {
@@ -2304,6 +2316,12 @@ impl TcpLayer {
 
     /// Brings changed children up to date, rotating after the last served child.
     fn refresh_all(&mut self) {
+        while self.up.len() < UP_ROOM {
+            let Some(port) = self.ready_listener() else {
+                break;
+            };
+            self.offer(port);
+        }
         let count = self.sockets.prepare_refresh();
         for _ in 0..count {
             if self.up.len() >= UP_ROOM {
@@ -2943,7 +2961,9 @@ impl Layer for TcpLayer {
     fn take_event(&mut self) -> Option<EventOf<Self::Upper>> {
         let full = self.up.len() >= UP_ROOM;
         let event = self.urgent.pop_front().or_else(|| self.up.pop_front());
-        self.work |= full && self.up.len() < UP_ROOM && self.sockets.pending() != 0;
+        self.work |= full
+            && self.up.len() < UP_ROOM
+            && (self.sockets.pending() != 0 || self.ready_listener().is_some());
         event
     }
 

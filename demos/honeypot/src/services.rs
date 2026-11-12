@@ -10,7 +10,7 @@ use fictionet::stdlib::codec::{Fail, Stream};
 use fictionet::stdlib::network::ConnectionExt;
 use fictionet::stdlib::protocols::http1::{self, Event, RequestEvents};
 use fictionet::stdlib::web::httpd::http_date;
-use fictionet::stdlib::world::net::{Arrival, PortServer};
+use fictionet::stdlib::world::net::{Application, Arrival, Port};
 
 use crate::{Clock, HttpProfile};
 
@@ -185,7 +185,7 @@ pub struct Http {
     pub profile: HttpProfile,
 }
 
-impl PortServer for Http {
+impl Application for Http {
     fn serve_connection(
         &self,
         fcx: Cx,
@@ -335,13 +335,18 @@ impl PortServer for Http {
             while let Ok(Ok(1..)) = fcx.race(deadline, conn.read(&fcx, &mut buf)).await {}
         })
     }
+}
 
-    fn backlog(&self) -> Option<usize> {
-        Some(match self.profile {
+impl From<Http> for Port {
+    fn from(server: Http) -> Self {
+        let backlog = match server.profile {
             // Go reads net.core.somaxconn, which is 4096 on Ubuntu 24.04.
             HttpProfile::Caddy => 4096,
             // nginx's built-in listen backlog on Linux.
             HttpProfile::Nginx => 511,
-        })
+        };
+        let mut port = Port::new(server);
+        port.backlog = Some(backlog);
+        port
     }
 }

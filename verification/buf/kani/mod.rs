@@ -319,8 +319,10 @@ fn a_pooled_backing_is_charged_to_one_budget_at_every_instant() {
 #[kani::proof]
 #[kani::unwind(6)]
 fn recycle_happens_only_for_the_sole_owner() {
-    let budget = Budget::new(4 * CHUNK);
-    let pool = Pool::new(&budget, CHUNK, 2);
+    let slots = 2;
+    let places = slots * size_of::<std::sync::Arc<crate::chunk::Backing>>();
+    let budget = Budget::new(CHUNK + places);
+    let pool = Pool::new(&budget, CHUNK, slots);
     let mut first = pool.take(&budget, 0).unwrap();
     first.extend_within(&[1, 2, 3, 4]).unwrap();
     let pieces: usize = kani::any();

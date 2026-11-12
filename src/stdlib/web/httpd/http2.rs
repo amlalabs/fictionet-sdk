@@ -14,8 +14,8 @@ use http::{HeaderMap, HeaderValue, Request};
 use fictionet::stdlib::codec::Wire;
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, Charge, ChargedBytes, ChargedDeque, ChargedSegments, ChargedVec,
-    ChildId, Chunk, Closing, Env, Layer, Mux, MuxCommand, MuxEvent, MuxOp, Pool, Slots,
-    StreamCommand, StreamEvent, Top,
+    ChildId, Chunk, Closing, Env, Layer, Mux, MuxCommand, MuxEvent, MuxOp, Pool, ScopeSource,
+    Slots, StreamCommand, StreamEvent, Top,
 };
 use fictionet::stdlib::protocols::fields::Fields;
 use fictionet::stdlib::protocols::hpack;
@@ -151,6 +151,7 @@ const INPUT: usize = wire::HEADER_LEN + wire::DEFAULT_FRAME_SIZE;
 /// own stream alone. Past the budget otherwise, the connection sends
 /// GOAWAY with `ENHANCE_YOUR_CALM` and ends.
 pub struct Http2 {
+    scopes: ScopeSource,
     limits: Limits,
     phase: Phase,
     /// The chunk of input being read, all of one delivery.
@@ -333,12 +334,29 @@ struct Stream {
 /// The request as it comes off the wire, within the stream's receive
 /// window.
 struct Receive {
+    /// Body bytes still promised by the validated request head.
+    content_remaining: Option<u64>,
     /// The client sent the request's end.
     closed: bool,
     /// The bytes the client may still send on the stream.
     window: i32,
     /// The stream is in the connection's `credit_due`.
     credit_due: bool,
+}
+
+impl Receive {
+    /// Consumes the payload length supplied by the frame parser, before
+    /// body storage or child delivery. Padding is already excluded.
+    fn body(&mut self, bytes: usize, ended: bool) -> bool {
+        let Some(remaining) = self.content_remaining else {
+            return true;
+        };
+        let Some(remaining) = remaining.checked_sub(bytes as u64) else {
+            return false;
+        };
+        self.content_remaining = Some(remaining);
+        !ended || remaining == 0
+    }
 }
 
 /// The request on its way up to the child, within the credit the child
@@ -494,11 +512,12 @@ fn find<'a>(
 
 impl Http2 {
     /// The connection, with these limits.
-    pub fn new(limits: Limits) -> Self {
+    pub fn new(scopes: &ScopeSource, limits: Limits) -> Self {
         // Until the connection opens on its own budget, its queues hold
         // nothing and can take nothing.
         let none = Budget::new(0);
         Self {
+            scopes: scopes.clone(),
             limits,
             phase: Phase::Opening,
             input: None,
@@ -511,7 +530,7 @@ impl Http2 {
             small: None,
             spare: None,
             encoder: hpack::Encoder::new(0),
-            streams: Slots::new(0),
+            streams: Slots::new(scopes, 0),
             ids: ChargedVec::new(&none, 0),
             resets: ChargedDeque::new(&none, 0),
             recv_window: WINDOW,
@@ -563,12 +582,13 @@ impl Http2 {
     /// `body`, the whole body that came with it. The client's preface
     /// comes next.
     pub(super) fn upgraded(
+        scopes: &ScopeSource,
         limits: Limits,
         settings: &[wire::Setting],
         request: Request<()>,
         body: Option<Chunk>,
     ) -> Self {
-        let mut h2 = Self::new(limits);
+        let mut h2 = Self::new(scopes, limits);
         for setting in settings {
             // HTTP/1 checked them; none can fail here.
             let _ = h2.peer_setting(*setting);
@@ -607,7 +627,7 @@ impl Http2 {
         self.resets = ChargedDeque::with_places(budget, RESET_MAX, RESET_MAX)?;
         // Each open stream is in each list of streams at most once.
         let streams = self.limits.streams as usize;
-        self.streams = Slots::with_places(budget, KEEP, streams)?;
+        self.streams = Slots::with_places(&self.scopes, budget, KEEP, streams)?;
         self.ids = ChargedVec::with_places(budget, KEEP, streams)?;
         self.credit_due = ChargedVec::with_places(budget, KEEP, streams)?;
         self.touched = ChargedVec::with_places(budget, KEEP, streams)?;
@@ -705,12 +725,23 @@ impl Http2 {
             stream.receive.closed = true;
         }
         if admitted && let Some(mut chunk) = body {
+            let Some((_, stream)) = find(&self.ids, &mut self.streams, 1) else {
+                return;
+            };
+            if !stream.receive.body(chunk.len(), true) {
+                if let Err(error) = self.reset(env, 1, ErrorCode::ProtocolError) {
+                    self.fail(env, error);
+                }
+                return;
+            }
             if chunk.repay(env.budget()) {
                 self.deliver_body(env, 1, chunk, false);
             } else {
                 self.overflow(env, 1, chunk.len() as u64);
             }
-            self.end_request(env, 1, None);
+            if let Err(error) = self.end_request(env, 1, None) {
+                self.fail(env, error);
+            }
         }
     }
 
@@ -1011,6 +1042,10 @@ impl Http2 {
         mut opening: Opening,
         ended: bool,
     ) -> Result<(), wire::Error> {
+        let content_remaining = opening.head.content_length();
+        if ended && content_remaining.is_some_and(|remaining| remaining != 0) {
+            return self.reset(env, id, ErrorCode::ProtocolError);
+        }
         // Places for its first two events and, from now on, for the event
         // that ends it; and its place in every list of streams.
         let streams = self.streams.len() + 1;
@@ -1049,6 +1084,7 @@ impl Http2 {
             id,
             accepted: false,
             receive: Receive {
+                content_remaining,
                 closed: ended,
                 window: WINDOW,
                 credit_due: false,
@@ -1167,11 +1203,15 @@ impl Http2 {
         env: &mut Env<'_, Report>,
         id: u32,
         trailers: Option<RequestTrailers>,
-    ) {
+    ) -> Result<(), wire::Error> {
         if let Some((_, stream)) = find(&self.ids, &mut self.streams, id) {
+            if !stream.receive.body(0, true) {
+                return self.reset(env, id, ErrorCode::ProtocolError);
+            }
             stream.delivery.end = RequestEnd::Ended(trailers);
         }
         self.forward(env, id);
+        Ok(())
     }
 
     /// Moves what waits for stream `id`'s credit up, as far as it goes. A
@@ -1426,7 +1466,7 @@ impl Http2 {
             }
         }
         match begin {
-            Begin::Data { header, .. } => self.data(env, header)?,
+            Begin::Data { header, len } => self.data(env, header, len)?,
             Begin::Headers {
                 header,
                 priority,
@@ -1551,7 +1591,12 @@ impl Http2 {
     /// A DATA frame begins: it counts against both
     /// receive windows whole, padding included, and its data goes to its
     /// stream if the stream takes it.
-    fn data(&mut self, env: &mut Env<'_, Report>, header: FrameHeader) -> Result<(), wire::Error> {
+    fn data(
+        &mut self,
+        env: &mut Env<'_, Report>,
+        header: FrameHeader,
+        len: usize,
+    ) -> Result<(), wire::Error> {
         let id = header.stream;
         let size = header.length;
         self.recv_window -= size as i32;
@@ -1584,6 +1629,9 @@ impl Http2 {
             return self.reset(env, id, ErrorCode::FlowControlError);
         }
         let end = header.flags & 1 != 0;
+        if !receive.body(len, end) {
+            return self.reset(env, id, ErrorCode::ProtocolError);
+        }
         receive.closed = end;
         self.reading = Reading::Data { id, end };
         Ok(())
@@ -1636,7 +1684,7 @@ impl Http2 {
         header: FrameHeader,
     ) -> Result<Option<Read>, wire::Error> {
         match std::mem::replace(&mut self.reading, Reading::Idle) {
-            Reading::Data { id, end: true } => self.end_request(env, id, None),
+            Reading::Data { id, end: true } => self.end_request(env, id, None)?,
             Reading::Settings => {
                 // Every value is applied: now the acknowledgment (RFC 9113
                 // section 6.5.3).
@@ -1794,8 +1842,7 @@ impl Http2 {
             return self.reset(env, id, ErrorCode::ProtocolError);
         }
         stream.receive.closed = true;
-        self.end_request(env, id, Some(RequestTrailers::new(fields)));
-        Ok(())
+        self.end_request(env, id, Some(RequestTrailers::new(fields)))
     }
 
     /// Applies one of the client's settings.
@@ -2892,7 +2939,7 @@ mod tests {
     use super::super::{Body, Exchange, Handler, HttpOptions, Reply, text};
     use super::*;
     use fictionet::Cx;
-    use fictionet::stdlib::layer::{Budget, Harness};
+    use fictionet::stdlib::layer::{Budget, Harness, ScopeSource};
     use fictionet::stdlib::network::ConnInfo;
     use fictionet::stdlib::network::{ConnError, Connection};
     use fictionet::stdlib::protocols::http2::Frame;
@@ -3021,8 +3068,9 @@ mod tests {
     #[test]
     fn closing_http2_returns_the_unaccepted_command() {
         use fictionet::stdlib::layer::{Budget, Driver, Slots};
+        let child_scopes = ScopeSource::default();
         for phase in [Phase::Closing, Phase::Closed] {
-            let mut http = Http2::new(Limits::default());
+            let mut http = Http2::new(&child_scopes, Limits::default());
             http.phase = phase;
             let mut driver = Driver::new(
                 http,
@@ -3030,7 +3078,7 @@ mod tests {
                 Budget::unlimited(),
                 Instant::ZERO,
             );
-            let mut slots = Slots::new(1);
+            let mut slots = Slots::new(&child_scopes, 1);
             let child = slots.insert(()).unwrap();
             let id = child.id();
             let answer = driver
@@ -3055,7 +3103,7 @@ mod tests {
     fn harness() -> Harness<Http2Server> {
         Harness::new(
             fictionet::Seed::from_u64(1),
-            Responder::new(NotFound).http2(),
+            Responder::new(NotFound).http2(&ScopeSource::default()),
         )
         .with_worker(Polling::new())
     }
@@ -3323,7 +3371,7 @@ mod tests {
         let kept = Arc::new(Mutex::new(Vec::new()));
         let keeper = kept.clone();
         let server = Chain::new(
-            Http2::new(Limits::default()),
+            Http2::new(&ScopeSource::default(), Limits::default()),
             Children::new(8, Http2::WINDOW, move |_, _, _| {
                 Some(Keeper(keeper.clone()))
             }),
@@ -3392,7 +3440,7 @@ mod tests {
         for len in [1, 4 << 10, 10 << 10, wire::DEFAULT_FRAME_SIZE] {
             let budget = Budget::new(1 << 22);
             let server = Chain::new(
-                Http2::new(Limits::default()),
+                Http2::new(&ScopeSource::default(), Limits::default()),
                 Children::new(8, Http2::WINDOW, |_, _, _| Some(Sink::reading(true))),
             );
             let mut harness =
@@ -3442,7 +3490,7 @@ mod tests {
         use fictionet::stdlib::layer::{Chain, Children};
         let budget = Budget::new(1 << 22);
         let server = Chain::new(
-            Http2::new(Limits::default()),
+            Http2::new(&ScopeSource::default(), Limits::default()),
             Children::new(8, Http2::WINDOW, |_, _, _| Some(Sink::reading(true))),
         );
         let mut harness =
@@ -3503,7 +3551,13 @@ mod tests {
             .unwrap();
         let body = Chunk::unpaid(vec![b'x'; 200_000]);
         let server = Chain::new(
-            Http2::upgraded(Limits::default(), &[], request, Some(body)),
+            Http2::upgraded(
+                &ScopeSource::default(),
+                Limits::default(),
+                &[],
+                request,
+                Some(body),
+            ),
             Children::new(8, Http2::WINDOW, |_, opening: Opening, _| {
                 Some(Sink::reading(opening.head.path() != Some(b"/stall")))
             }),
@@ -3540,7 +3594,13 @@ mod tests {
         let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
         let noted = seen.clone();
         let server = Chain::new(
-            Http2::upgraded(Limits::default(), &[], request, None),
+            Http2::upgraded(
+                &ScopeSource::default(),
+                Limits::default(),
+                &[],
+                request,
+                None,
+            ),
             Children::new(8, Http2::WINDOW, move |_, opening: Opening, _| {
                 noted.lock().unwrap().push((
                     String::from_utf8_lossy(opening.head.path().unwrap_or_default()).into_owned(),
@@ -3611,7 +3671,7 @@ mod tests {
     fn a_child_that_stops_reading_stops_only_its_own_stream() {
         use fictionet::stdlib::layer::{Chain, Children};
         let server = Chain::new(
-            Http2::new(Limits::default()),
+            Http2::new(&ScopeSource::default(), Limits::default()),
             Children::new(8, Http2::WINDOW, |_, opening: Opening, _| {
                 Some(Sink::reading(opening.head.path() != Some(b"/stall")))
             }),
@@ -3668,7 +3728,7 @@ mod tests {
         let later = std::time::Duration::from_secs(1);
         let mut child = Some(Sink::reading_from(Instant::ZERO + later));
         let server = Chain::new(
-            Http2::new(Limits::default()),
+            Http2::new(&ScopeSource::default(), Limits::default()),
             Children::new(8, Http2::WINDOW, move |_, _, _| {
                 Some(child.take().expect("one stream"))
             }),
@@ -3715,7 +3775,7 @@ mod tests {
         // When the stream ends, those bytes are gone, and the client's
         // connection credit must come back.
         let server = Chain::new(
-            Http2::new(Limits::default()),
+            Http2::new(&ScopeSource::default(), Limits::default()),
             Children::new(8, 16_384, |_, _, _| Some(Sink::reading(false))),
         );
         let mut harness = Harness::new(fictionet::Seed::from_u64(1), server);
@@ -3812,14 +3872,15 @@ mod tests {
     #[test]
     fn a_closed_stream_is_reset_with_the_childrens_cause() {
         use fictionet::stdlib::layer::{Chain, Children};
+        let child_scopes = ScopeSource::default();
         let refused = ErrorCode::RefusedStream as u32;
         let limit = Chain::new(
-            Http2::new(Limits::default()),
+            Http2::new(&child_scopes, Limits::default()),
             Children::new(0, Http2::WINDOW, |_, _, _| Some(Sink::reading(true))),
         );
         assert_eq!(reset_code(limit), refused, "past the limit");
         let failed = Chain::new(
-            Http2::new(Limits::default()),
+            Http2::new(&child_scopes, Limits::default()),
             Children::new(8, Http2::WINDOW, |_, _, _| Some(Fails)),
         );
         assert_eq!(
@@ -4033,9 +4094,152 @@ mod tests {
     }
 
     #[test]
+    fn announced_data_length_is_checked_before_payload_arrives() {
+        let server = fictionet::stdlib::layer::Chain::new(
+            Http2::new(&ScopeSource::default(), Limits::default()),
+            fictionet::stdlib::layer::Children::new(16, Http2::WINDOW, |_, opening, _| {
+                Some(Picky::new(opening))
+            }),
+        );
+        let mut harness = Harness::new(fictionet::Seed::from_u64(2), server);
+        harness.push(&client_preface()).unwrap();
+        harness.take_output();
+        let mut fragment = Vec::new();
+        hpack::Encoder::default()
+            .encode_block(
+                &[
+                    hpack::Field::new(":method", "POST"),
+                    hpack::Field::new(":scheme", "http"),
+                    hpack::Field::new(":path", "/"),
+                    hpack::Field::new("content-length", "1"),
+                ],
+                &mut fragment,
+            )
+            .unwrap();
+        let mut input = Vec::new();
+        write(
+            &wire::Headers {
+                stream: 1,
+                flags: 4,
+                fragment,
+                priority: None,
+                padding: None,
+            },
+            &mut input,
+        );
+        harness.push(&input).unwrap();
+        harness.take_output();
+        let mut data = Vec::new();
+        write(
+            &wire::Data {
+                stream: 1,
+                flags: 9,
+                data: vec![0; 2],
+                padding: Some(vec![0; 3]),
+            },
+            &mut data,
+        );
+        // Only the frame header and pad length arrive. The parser already
+        // knows the payload length, before any body storage is admitted.
+        harness.push(&data[..10]).unwrap();
+        let output = frames(&harness.take_output());
+        assert!(output.iter().any(|f| matches!(f, Frame::Reset(r)
+            if r.stream == 1 && r.code == ErrorCode::ProtocolError as u32)));
+        assert!(!harness.ended());
+    }
+
+    #[test]
+    fn content_length_is_enforced_before_any_exchange_child() {
+        for (length, pieces, trailers, valid) in [
+            (1, vec![], false, false),
+            (2, vec![1], false, false),
+            (1, vec![2], false, false),
+            (2, vec![1], true, false),
+            (2, vec![1, 2], false, false),
+            (2, vec![1, 1], false, true),
+            (2, vec![1, 1], true, true),
+            (0, vec![], false, true),
+        ] {
+            let server = fictionet::stdlib::layer::Chain::new(
+                Http2::new(&ScopeSource::default(), Limits::default()),
+                fictionet::stdlib::layer::Children::new(16, Http2::WINDOW, |_, opening, _| {
+                    Some(Picky::new(opening))
+                }),
+            );
+            let mut harness = Harness::new(fictionet::Seed::from_u64(2), server);
+            harness.push(&client_preface()).unwrap();
+            harness.take_output();
+            let mut encoder = hpack::Encoder::default();
+            let mut fragment = Vec::new();
+            encoder
+                .encode_block(
+                    &[
+                        hpack::Field::new(":method", "POST"),
+                        hpack::Field::new(":scheme", "http"),
+                        hpack::Field::new(":path", "/"),
+                        hpack::Field::new("content-length", length.to_string()),
+                    ],
+                    &mut fragment,
+                )
+                .unwrap();
+            let mut input = Vec::new();
+            write(
+                &wire::Headers {
+                    stream: 1,
+                    flags: if pieces.is_empty() { 5 } else { 4 },
+                    fragment,
+                    priority: None,
+                    padding: None,
+                },
+                &mut input,
+            );
+            for (i, size) in pieces.iter().enumerate() {
+                write(
+                    &wire::Data {
+                        stream: 1,
+                        flags: 8 | u8::from(!trailers && i + 1 == pieces.len()),
+                        data: vec![0; *size],
+                        padding: Some(vec![0; 3]),
+                    },
+                    &mut input,
+                );
+            }
+            if trailers {
+                write(
+                    &wire::Headers {
+                        stream: 1,
+                        flags: 5,
+                        fragment: Vec::new(),
+                        priority: None,
+                        padding: None,
+                    },
+                    &mut input,
+                );
+            }
+            harness.push(&input).unwrap();
+            let output = frames(&harness.take_output());
+            assert_eq!(
+                output.iter().any(|f| matches!(f, Frame::Reset(r)
+                if r.stream == 1 && r.code == ErrorCode::ProtocolError as u32)),
+                !valid,
+                "length {length}, pieces {pieces:?}, trailers {trailers}"
+            );
+            if valid {
+                assert!(
+                    output
+                        .iter()
+                        .any(|f| matches!(f, Frame::Headers(h) if h.stream == 1))
+                );
+            }
+            assert!(!output.iter().any(|f| matches!(f, Frame::GoAway(_))));
+            assert!(!harness.ended());
+        }
+    }
+
+    #[test]
     fn a_child_that_never_reads_holds_up_neither_its_siblings_nor_the_connection() {
         let server = fictionet::stdlib::layer::Chain::new(
-            Http2::new(Limits::default()),
+            Http2::new(&ScopeSource::default(), Limits::default()),
             fictionet::stdlib::layer::Children::new(16, Http2::WINDOW, |_, opening, _| {
                 Some(Picky::new(opening))
             }),
@@ -4265,7 +4469,7 @@ mod tests {
     ) -> Harness<impl Layer<Lower = ByteStream, Error: std::fmt::Debug>> {
         use fictionet::stdlib::layer::{Chain, Children};
         let server = Chain::new(
-            Http2::new(Limits::default()),
+            Http2::new(&ScopeSource::default(), Limits::default()),
             Children::new(16, Http2::WINDOW, move |_, opening, _| {
                 Some(Picky::answering(opening, body.clone(), piece))
             }),
@@ -4427,7 +4631,7 @@ mod tests {
         // of the body waits in the connection, one queue entry per frame.
         let budget = Budget::unlimited();
         let server = Chain::new(
-            Http2::new(Limits::default()),
+            Http2::new(&ScopeSource::default(), Limits::default()),
             Children::new(8, 1, |_, _, _| Some(Sink::reading(false))),
         );
         let mut harness =
@@ -4659,7 +4863,31 @@ mod tests {
     /// with `cookie` split across fields, which the request joins.
     #[test]
     fn a_request_made_from_a_head_holds_at_most_its_bound() {
-        use super::super::response::request_held;
+        use http::{HeaderMap, HeaderName, HeaderValue, Request};
+        /// Owned HTTP head storage. `http` hides allocation capacities, so charge
+        /// string lengths and the header map's capacity, including shared values
+        /// in full. Extensions and third-party allocation overhead are excluded.
+        fn request_held<B>(request: &Request<B>) -> usize {
+            let uri = request.uri();
+            std::mem::size_of::<http::request::Parts>()
+                + request.method().as_str().len()
+                + uri.scheme_str().map_or(0, str::len)
+                + uri.authority().map_or(0, |a| a.as_str().len())
+                + uri.path_and_query().map_or(0, |p| p.as_str().len())
+                + headers_held(request.headers())
+        }
+
+        /// What a header map holds beyond its inline value, counted as for
+        /// [`request_held`].
+        fn headers_held(headers: &HeaderMap) -> usize {
+            let slots = headers.capacity() + headers.len() - headers.keys_len();
+            slots * std::mem::size_of::<(HeaderName, HeaderValue)>()
+                + headers
+                    .iter()
+                    .map(|(name, value)| name.as_str().len() + value.as_bytes().len())
+                    .sum::<usize>()
+        }
+
         let mut encoder = hpack::Encoder::new(4096);
         let mut table = hpack::Table::new(4096);
         let limits = Limits {
@@ -4747,7 +4975,10 @@ mod tests {
 
     #[test]
     fn drained_queues_keep_a_few_places_between_requests() {
-        let mut harness = Harness::new(fictionet::Seed::from_u64(5), Http2::new(Limits::default()));
+        let mut harness = Harness::new(
+            fictionet::Seed::from_u64(5),
+            Http2::new(&ScopeSource::default(), Limits::default()),
+        );
         harness.push(&client_preface()).unwrap();
         // A burst of PINGs fills the output queues past what they keep.
         let mut input = Vec::new();
@@ -4906,14 +5137,17 @@ mod tests {
 
     #[test]
     fn an_empty_body_chunk_holds_up_nothing_behind_it() {
-        let mut harness = sending(Http2::new(Limits::default()), || {
-            vec![
-                head(false),
-                ExchangeCommand::Data(Chunk::unpaid(Vec::new())),
-                ExchangeCommand::Data(Chunk::unpaid(BODY.to_vec())),
-                ExchangeCommand::End,
-            ]
-        });
+        let mut harness = sending(
+            Http2::new(&ScopeSource::default(), Limits::default()),
+            || {
+                vec![
+                    head(false),
+                    ExchangeCommand::Data(Chunk::unpaid(Vec::new())),
+                    ExchangeCommand::Data(Chunk::unpaid(BODY.to_vec())),
+                    ExchangeCommand::End,
+                ]
+            },
+        );
         harness.push(&client_preface()).unwrap();
         harness.take_output();
         let mut encoder = hpack::Encoder::new(4096);
@@ -4964,9 +5198,13 @@ mod tests {
         fn answer() -> Vec<ExchangeCommand> {
             vec![head(true)]
         }
+        let child_scopes = ScopeSource::default();
         let start = SystemTime::UNIX_EPOCH + Duration::from_secs(1_500_000_000);
-        let mut dated = sending(Http2::new(Limits::default()).date(start), answer);
-        let mut undated = sending(Http2::new(Limits::default()), answer);
+        let mut dated = sending(
+            Http2::new(&child_scopes, Limits::default()).date(start),
+            answer,
+        );
+        let mut undated = sending(Http2::new(&child_scopes, Limits::default()), answer);
         for harness in [&mut dated, &mut undated] {
             harness.push(&client_preface()).unwrap();
             harness.advance(Duration::from_secs(5)).unwrap();
@@ -5013,7 +5251,9 @@ mod tests {
         fictionet::block_on(fictionet::lab(
             fictionet::Seed::from_u64(7),
             move |fcx| async move {
-                let server = Responder::new(Answers).date(start).http2();
+                let server = Responder::new(Answers)
+                    .date(start)
+                    .http2(fcx.child_scopes());
                 let mut harness = Harness::new(fictionet::Seed::from_u64(7), server)
                     .with_worker(Polling::in_world(fcx.clone()));
                 harness.push(&client_preface()).unwrap();
@@ -5048,7 +5288,7 @@ mod tests {
         let budget = Budget::unlimited();
         let mut harness = Harness::with_budget(
             fictionet::Seed::from_u64(6),
-            Http2::new(Limits::default()),
+            Http2::new(&ScopeSource::default(), Limits::default()),
             budget.clone(),
         );
         harness.push(&client_preface()).unwrap();
@@ -5086,7 +5326,7 @@ mod tests {
         use fictionet::stdlib::layer::{Chain, Children};
         let budget = Budget::unlimited();
         let server = Chain::new(
-            Http2::new(Limits::default()),
+            Http2::new(&ScopeSource::default(), Limits::default()),
             Children::new(8, Http2::WINDOW, |_, _, _| Some(Sink::reading(true))),
         );
         let mut harness =
@@ -5114,7 +5354,7 @@ mod tests {
         use fictionet::stdlib::layer::{Chain, Children};
         let budget = Budget::unlimited();
         let server = Chain::new(
-            Http2::new(Limits::default()),
+            Http2::new(&ScopeSource::default(), Limits::default()),
             Children::new(8, 1, |_, _, _| Some(Sink::reading(false))),
         );
         let mut harness =
@@ -5201,7 +5441,7 @@ mod tests {
         use fictionet::stdlib::layer::{Chain, Children};
         let budget = Budget::new(1 << 24);
         let server = Chain::new(
-            Http2::new(Limits::default()),
+            Http2::new(&ScopeSource::default(), Limits::default()),
             Children::new(16, 1, |_, _, _| Some(Sink::reading(false))),
         );
         let mut harness =
@@ -5249,7 +5489,7 @@ mod tests {
         use fictionet::stdlib::layer::{Chain, Children};
         let budget = Budget::new(1 << 24);
         let server = Chain::new(
-            Http2::new(Limits::default()),
+            Http2::new(&ScopeSource::default(), Limits::default()),
             Children::new(16, 1, |_, _, _| Some(Sink::reading(false))),
         );
         let mut harness =
@@ -5310,13 +5550,16 @@ mod tests {
             headers.insert("connection", HeaderValue::from_static("close"));
             headers
         }
-        let mut harness = sending(Http2::new(Limits::default()), || {
-            vec![ExchangeCommand::Head(Box::new(ResponseHead {
-                status: StatusCode::CREATED,
-                headers: big(),
-                end: true,
-            }))]
-        });
+        let mut harness = sending(
+            Http2::new(&ScopeSource::default(), Limits::default()),
+            || {
+                vec![ExchangeCommand::Head(Box::new(ResponseHead {
+                    status: StatusCode::CREATED,
+                    headers: big(),
+                    end: true,
+                }))]
+            },
+        );
         harness.push(&client_preface()).unwrap();
         harness.take_output();
         let mut encoder = hpack::Encoder::new(4096);
