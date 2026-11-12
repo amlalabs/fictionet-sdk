@@ -7,8 +7,9 @@ use subtle::ConstantTimeEq;
 
 use super::common::ActiveCertifiedKey;
 use super::hs::{self, ServerContext};
-use super::server_conn::{ProducesTickets, ServerConfig, ServerConnectionData};
+use super::server_conn::{ServerConfig, ServerConnectionData};
 use crate::budget::keep::PeerChain;
+use crate::budget::ticket;
 use crate::check::inappropriate_message;
 use crate::common_state::{
     CommonState, HandshakeFlightTls12, HandshakeKind, Side, Transition as State,
@@ -196,8 +197,11 @@ mod client_hello {
             // which is passed to start_resumption and concludes
             // our handling of the ClientHello.
             //
+            // The session is opened into storage paid from the
+            // connection's budget ([`ticket::open_ticket`]) and read from
+            // it where it lies.
             let mut ticket_received = false;
-            let resume_data = client_hello
+            let opened = client_hello
                 .session_ticket
                 .as_ref()
                 .and_then(|ticket_ext| match ticket_ext {
@@ -207,7 +211,11 @@ mod client_hello {
                 .and_then(|ticket| {
                     ticket_received = true;
                     debug!("Ticket received");
-                    let data = self.config.ticketer.decrypt(ticket.bytes());
+                    let data = ticket::open_ticket(
+                        &cx.common.account,
+                        ticket.bytes(),
+                        ticket::Lookup::Unseal(&*self.config.ticketer),
+                    );
                     if data.is_none() {
                         debug!("Ticket didn't decrypt");
                     }
@@ -220,11 +228,15 @@ mod client_hello {
                         return None;
                     }
 
-                    self.config
-                        .session_storage
-                        .get(client_hello.session_id.as_ref())
-                })
-                .and_then(|x| persist::ServerSessionValue::read_bytes(&x).ok())
+                    ticket::open_ticket(
+                        &cx.common.account,
+                        client_hello.session_id.as_ref(),
+                        ticket::Lookup::Get(&*self.config.session_storage),
+                    )
+                });
+            let resume_data = opened
+                .as_deref()
+                .and_then(|x| persist::ServerSessionValue::read_bytes(x).ok())
                 .filter(|resumedata| {
                     hs::can_resume(
                         self.suite.into(),
@@ -236,11 +248,11 @@ mod client_hello {
 
             // The resumed session's chain is copied for the connection; a
             // budget without room for it declines the resumption.
-            let resume_data = resume_data.and_then(|data| match &data.client_cert_chain {
+            let resume_data = resume_data.and_then(|data| match data.client_cert_chain {
                 None => Some((data, None)),
                 Some(chain) => cx
                     .common
-                    .charge_chain(chain)
+                    .charge_chain(chain.certs())
                     .map(|chain| (data, Some(chain))),
             });
             if let Some((data, chain)) = resume_data {
@@ -346,7 +358,7 @@ mod client_hello {
             cx: &mut ServerContext<'_>,
             client_hello: &ClientHelloPayload,
             id: &SessionId,
-            resumedata: persist::ServerSessionValue,
+            resumedata: persist::ServerSessionValue<'_>,
             resumed_chain: Option<PeerChain>,
         ) -> hs::NextStateOrError<'static> {
             debug!("Resuming connection");
@@ -375,11 +387,8 @@ mod client_hello {
             )?;
             flight.finish(cx.common);
 
-            let secrets = ConnectionSecrets::new_resume(
-                self.randoms,
-                self.suite,
-                &resumedata.master_secret.0,
-            );
+            let secrets =
+                ConnectionSecrets::new_resume(self.randoms, self.suite, resumedata.master_secret);
             self.config.key_log.log(
                 "CLIENT_RANDOM",
                 &secrets.randoms.client,
@@ -397,7 +406,7 @@ mod client_hello {
                     &mut self.transcript,
                     self.using_ems,
                     cx,
-                    &*self.config.ticketer,
+                    &self.config,
                     now,
                 )?;
             }
@@ -426,7 +435,7 @@ mod client_hello {
         using_ems: bool,
         ocsp_response: &mut Option<&[u8]>,
         hello: &ClientHelloPayload,
-        resumedata: Option<&persist::ServerSessionValue>,
+        resumedata: Option<&persist::ServerSessionValue<'_>>,
         randoms: &ConnectionRandoms,
         extra_exts: ServerExtensionsInput<'static>,
     ) -> Result<bool, Error> {
@@ -824,25 +833,27 @@ impl State<ServerConnectionData> for ExpectCcs {
 }
 
 // --- Process client's Finished ---
-fn get_server_connection_value_tls12(
-    secrets: &ConnectionSecrets,
+/// The session a ticket or session id names, borrowed from the connection.
+fn get_server_connection_value_tls12<'a>(
+    secrets: &'a ConnectionSecrets,
     using_ems: bool,
-    cx: &ServerContext<'_>,
+    cx: &'a ServerContext<'_>,
     time_now: UnixTime,
-) -> persist::ServerSessionValue {
-    let version = ProtocolVersion::TLSv1_2;
-
+) -> persist::ServerSessionValue<'a> {
     let mut v = persist::ServerSessionValue::new(
-        cx.data.sni.as_ref().map(|name| name.as_dns_name()).as_ref(),
-        version,
+        cx.data.sni.as_ref().map(|name| name.as_dns_name()),
+        ProtocolVersion::TLSv1_2,
         secrets.suite().common.suite,
         secrets.master_secret(),
-        cx.common.peer_certificates.clone(),
+        cx.common
+            .peer_certificates
+            .as_deref()
+            .map(|chain| &chain[..]),
         cx.common
             .alpn_protocol
             .as_ref()
-            .map(|protocol| crate::msgs::handshake::ProtocolName::from(protocol.as_ref().to_vec())),
-        cx.data.resumption_data.clone(),
+            .map(|protocol| protocol.as_ref()),
+        &cx.data.resumption_data,
         time_now,
         0,
     );
@@ -859,15 +870,25 @@ fn emit_ticket(
     transcript: &mut HandshakeHash,
     using_ems: bool,
     cx: &mut ServerContext<'_>,
-    ticketer: &dyn ProducesTickets,
+    config: &ServerConfig,
     now: UnixTime,
 ) -> Result<(), Error> {
-    let plain = get_server_connection_value_tls12(secrets, using_ems, cx, now).get_encoding();
-
+    let account = cx.common.account.clone();
+    let session = get_server_connection_value_tls12(secrets, using_ems, cx, now);
     // If we can't produce a ticket for some reason, we can't
     // report an error. Send an empty one.
-    let ticket = ticketer.encrypt(&plain).unwrap_or_default();
-    let ticket_lifetime = ticketer.lifetime();
+    let made = ticket::make_ticket(
+        &account,
+        &session,
+        ticket::Issue::Seal(&*config.ticketer),
+        &[],
+        config.provider.secure_random.as_ref(),
+    )?;
+    let (ticket, paid) = match made {
+        Some(made) => made.ticket.into_parts(),
+        None => Default::default(),
+    };
+    let ticket_lifetime = config.ticketer.lifetime();
 
     cx.common.send_handshake(
         Some(transcript),
@@ -877,6 +898,8 @@ fn emit_ticket(
         )),
         false,
     );
+    // The message is encoded and freed; then its storage's payment.
+    drop(paid);
     Ok(())
 }
 
@@ -946,10 +969,12 @@ impl State<ServerConnectionData> for ExpectFinished {
 
             let value = get_server_connection_value_tls12(&self.secrets, self.using_ems, cx, now);
 
-            let worked = self
-                .config
-                .session_storage
-                .put(self.session_id.as_ref().to_vec(), value.get_encoding());
+            let worked = ticket::store_session(
+                &cx.common.account,
+                &value,
+                &*self.config.session_storage,
+                self.session_id.as_ref(),
+            )?;
             #[cfg_attr(not(feature = "logging"), allow(clippy::if_same_then_else))]
             if worked {
                 debug!("Session saved");
@@ -968,7 +993,7 @@ impl State<ServerConnectionData> for ExpectFinished {
                     &mut self.transcript,
                     self.using_ems,
                     cx,
-                    &*self.config.ticketer,
+                    &self.config,
                     now,
                 )?;
             }

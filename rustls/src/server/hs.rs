@@ -44,7 +44,7 @@ pub(super) fn can_resume(
     suite: SupportedCipherSuite,
     sni: Option<&str>,
     using_ems: bool,
-    resumedata: &persist::ServerSessionValue,
+    resumedata: &persist::ServerSessionValue<'_>,
 ) -> bool {
     // The RFCs underspecify what happens if we try to resume to
     // an unoffered/varying suite.  We merely don't resume in weird cases.
@@ -104,7 +104,7 @@ impl ExtensionProcessing {
         cx: &mut ServerContext<'_>,
         ocsp_response: &mut Option<&[u8]>,
         hello: &ClientHelloPayload,
-        resumedata: Option<&persist::ServerSessionValue>,
+        resumedata: Option<&persist::ServerSessionValue<'_>>,
     ) -> Result<(), Error> {
         // ALPN
         let our_protocols = &config.alpn_protocols;

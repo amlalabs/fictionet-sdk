@@ -84,6 +84,7 @@ fixed").
 cargo xtask tls-verify resources   # Kani, ownership models and costed replays
 cargo xtask tls-verify resources admission # charge arithmetic and handshake descriptors
 cargo xtask tls-verify resources keep      # peer chains, transcripts and encodings
+cargo xtask tls-verify resources tickets   # tickets a server makes and opens, a client's session store
 ```
 
 ### What a connection allocates, by who sets its size
@@ -450,7 +451,7 @@ Each must violate its named invariant. The Share rule models ownership;
 these changes do not wire the QUIC listener's Share into rustls.
 
 This is not a whole-session bound. Crypto ownership is the next section;
-certificates, transcripts and encodings follow it. Ticket caches, host
+certificates, transcripts and encodings follow it, then tickets. Host
 outbound TLS and QUIC ownership require separate work.
 
 The production controls were run individually and restored:
@@ -489,11 +490,10 @@ entries fills it exactly, each 3-byte entry becoming a 24-byte
 descriptor.
 
 **One chain, shared.** The copy is a `PeerChain`, a `PaidShared` chain:
-the handshake state, the connection, a kernel connection and the
-client's tickets share it, and its payment returns only when the last of
-them frees it. No deep clone remains on these paths, so a client's ticket
-keeps the chain charged to the connection that received it until the
-session cache drops the ticket. A compressed certificate is parsed from
+the handshake state, the connection and a kernel connection share it,
+and its payment returns only when the last of them frees it. No deep
+clone remains on these paths. A client's session store keeps a copy of
+its own ("Tickets", below). A compressed certificate is parsed from
 its decompressed buffer, not copied into an owned message. A server
 resuming a session copies the client's chain into storage charged before
 it is allocated; a budget without room declines the resumption.
@@ -572,6 +572,111 @@ Production mutations, each run alone in a scratch worktree and restored:
 
 What is still outside: sending a compressed certificate (the config's
 compression cache and its probe encoding), ECH's inner-hello transcript
-encoding and PSK binder encoding, a server's tickets as it makes and
-decodes them (the resumed chain is copied out paid), and certificate
-verification inside rustls-webpki.
+encoding and PSK binder encoding, and certificate verification inside
+rustls-webpki.
+
+### Tickets
+
+`cargo xtask tls-verify resources tickets` checks what resumption keeps
+on both ends. The full `resources` command includes it.
+
+**A server's tickets.** A session is encoded from what the connection
+holds and read from a ticket's plaintext where it lies
+(`ServerSessionValue` borrows either), so making a ticket allocates only
+its nonce, the session's encoding and the ticket, and opening one only
+the plaintext (`budget::ticket`). Making a ticket charges one room before
+anything is made: the nonce, the encoding at exactly its length, and the
+ticket, which is what the ticketer declares it seals (`sealed_len`) or a
+32-byte session id. All three are live while the session is sealed or
+stored. The encoding is freed once sealed; the ticket and its nonce stay
+paid until the message carrying them is sent. A TLS 1.3 ticket that
+seals the client's chain can be larger than the config's output room,
+so its message is admitted to the flight first (`HandshakeFlight::admit`):
+room for its records, and the flight's encoding grown into a
+replacement paid together with the old allocation. Opening a ticket
+charges the ticket's length for a ticketer, whose plaintext is never
+longer, or the store's largest value (`most_value`) for a store. A
+store copies what it keeps (`put` borrows). The resumed session's chain
+and application data are copied for the connection, charged first.
+Refusal sends no ticket or declines the resumption; the connection goes
+on. A ticketer's or store's output larger than declared is freed before
+its charge returns, and the resumption is declined.
+
+**A client's session store.** The store owns what it keeps, paid from
+its own budget (`ClientSessionStore::budget`). A connection builds each
+ticket in storage charged to that budget before it is made: the
+ticket's bytes, the secret, the server's transport parameters over QUIC,
+and a copy of the server's chain. So a ticket never keeps the connection
+that received it charged. A resumed connection's chain is the ticket's,
+paid by the store, and the tickets it receives share it. The memory
+cache (`ClientSessionMemoryCache::with_budget`) pays for its array of
+servers once, and for each server's entry as it is added; an evicted
+server is freed before its payment returns. The cache compares names in
+place, so every method borrows a `ServerName` of any lifetime. That
+replaced a `RefCell` the old map needed because its mutable lookup could
+not borrow a shorter-lived name. A TLS 1.2 client keeps a received ticket
+paid until it saves the session.
+
+`tla/Tickets.tla` separates the client's connection, the store and the
+server, each with its own budget:
+
+| Config | Result |
+| --- | --- |
+| `Tickets_base` | passes |
+| `Tickets_without_copy` | a kept ticket shares the connection's chain: violates `ClosedHoldsNothing` |
+| `Tickets_without_payfirst` | the store's copy is made before it is charged: violates `CachePaid` |
+| `Tickets_without_freefirst` | an evicted ticket's payment returns before it is freed: violates `CachePaid` |
+| `Tickets_without_roomfirst` | the nonce, encoding and ticket are made before their room: violates `ServerPaid` |
+| `Tickets_without_admit` | the ticket's message grows the flight before it is admitted: violates `ServerPaid` |
+| `Tickets_without_paiduntilsent` | the ticket's payment returns before its message is sent: violates `ServerPaid` |
+
+Counted Kani harnesses: `kani/share.rs` checks storage shared after it
+is paid for (`share_paid`): charged before it is made, a byte short
+refused with nothing made, refunded after the last owner frees it.
+`kani/encoding.rs` checks a flight's encoding grown for an admitted
+message (`Encoding::grow_to`): the replacement paid with the old
+allocation while both live, refunded after the old is freed, and
+refusal changing nothing. A harness on the memory cache itself grew
+past 8 GiB in CBMC (the drop glue of the sessions it holds); its
+eviction order is replayed instead, on a budget of exactly one server's
+room.
+
+The replays (`rustls/src/budget/costs/tickets.rs`) run real connections:
+
+| Replay | What it reaches |
+| --- | --- |
+| `a_kept_ticket_never_holds_its_connection_charged` | TLS 1.2 and 1.3, a full connection then a resumed one, each on its own budget and the store on a third, checked at every charge and refund. Once each connection is gone its budget is back to nothing, and what the client holds is exactly what the store paid for. |
+| `a_store_keeps_a_session_only_with_room_for_it` | the store's own budget at exactly what one handshake leaves charged keeps the session; a byte less keeps none, and the connection goes on |
+| `a_server_makes_and_opens_tickets_in_paid_storage` | TLS 1.2 and 1.3, sealed tickets carrying a 20 KB client certificate and stored ones, full and resumed, on a budget checked at every charge and refund |
+| `a_cache_replaces_a_server_within_one_servers_room` | a cache with room for one server, on a budget of exactly that room checked at every charge and refund: a second server is kept only if the first is freed, and refunded, before it is charged |
+| `a_ticket_takes_exactly_its_room` | a ticket made a byte short of its room makes nothing; with the room, the room is used to its last byte; opening one a byte short of the ticket's length or the store's largest value opens nothing and leaves a stored session |
+
+The server replay's steps are allowed four copies of the session for each
+ticket they make (its encoding, the sealed ticket, its message and the
+records): a ticket copies state kept from earlier steps, not the step's
+input.
+
+Production mutations, each run alone in a scratch worktree and restored:
+
+| Mutation | Detector |
+| --- | --- |
+| A kept ticket shares the connection's chain instead of copying it | `a_kept_ticket_never_holds_its_connection_charged` |
+| A session's bytes charged one byte short | `a_kept_ticket_never_holds_its_connection_charged` |
+| A server's entry charged without its tickets' array | `a_kept_ticket_never_holds_its_connection_charged` |
+| The cache charges a new server before evicting the oldest | `a_cache_replaces_a_server_within_one_servers_room` |
+| A server's entry returns its payment before it is freed | `a_cache_replaces_a_server_within_one_servers_room` |
+| The TLS 1.2 client's received ticket copied unpaid (`copy_bytes`) | `a_kept_ticket_never_holds_its_connection_charged` |
+| ring's `sealed_len` one byte short | the client replays: no ticket is sent, so nothing resumes |
+| A session's `encoded_len` one byte short | the same |
+| Opening a sealed ticket charges a byte less than its length | `a_ticket_takes_exactly_its_room` |
+| A ticket's message added to the flight without admission | `a_server_makes_and_opens_tickets_in_paid_storage` |
+| `share_paid` builds the value before charging | Kani `shared_storage_is_paid_before_it_is_made_and_until_the_last_owner_frees_it` |
+| The encoding's growth pays only the difference | Kani `admitted_encoding_growth_is_paid_with_the_old_and_refunded_after_free` (the replays miss it: other rooms' slack covers the overlap) |
+| The encoding's old payment returned before it is freed | the same harness |
+| A ticket's payment returned before its message is encoded | not detected by the replays (the step's other rooms cover it); `Tickets_without_paiduntilsent` is the model of it |
+
+What resumption still leaves outside: the server application's own
+resumption data (`set_resumption_data`), which it sets; and the copy of
+the server's transport parameters a resuming QUIC client takes from its
+ticket.
+

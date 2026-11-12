@@ -5,7 +5,9 @@ use subtle::ConstantTimeEq;
 
 use super::client_conn::ClientConnectionData;
 use super::hs::ClientContext;
-use crate::budget::keep::PeerChain;
+use crate::budget::crypto::CryptoBytes;
+use crate::budget::keep::{store_chain, PeerChain};
+use crate::budget::ticket;
 use crate::check::{inappropriate_handshake_message, inappropriate_message};
 use crate::client::common::{ClientAuthDetails, ServerCertDetails};
 use crate::client::{hs, ClientConfig};
@@ -17,12 +19,12 @@ use crate::enums::{AlertDescription, ContentType, HandshakeType, ProtocolVersion
 use crate::error::{Error, InvalidMessage, PeerIncompatible, PeerMisbehaved};
 use crate::hash_hs::HandshakeHash;
 use crate::log::{debug, trace, warn};
-use crate::msgs::base::{Payload, PayloadU16};
+use crate::msgs::base::Payload;
 use crate::msgs::ccs::ChangeCipherSpecPayload;
 use crate::msgs::enums::NamedGroup;
 use crate::msgs::handshake::{
-    HandshakeMessagePayload, HandshakePayload, NewSessionTicketPayload,
-    NewSessionTicketPayloadTls13, ServerKeyExchangeParams, SessionId,
+    HandshakeMessagePayload, HandshakePayload, NewSessionTicketPayloadTls13,
+    ServerKeyExchangeParams, SessionId,
 };
 use crate::msgs::message::{Message, MessagePayload};
 use crate::msgs::persist;
@@ -1057,7 +1059,7 @@ pub(crate) struct ExpectNewTicket {
 
 impl State<ClientConnectionData> for ExpectNewTicket {
     type Next<'a> = hs::NextState<'a>;
-    fn handle<'m>(mut self, _cx: &mut ClientContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
+    fn handle<'m>(mut self, cx: &mut ClientContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
     where
         Self: 'm,
     {
@@ -1068,6 +1070,13 @@ impl State<ClientConnectionData> for ExpectNewTicket {
             HandshakeType::NewSessionTicket,
             HandshakePayload::NewSessionTicket
         )?;
+        // Kept until the session is saved, in storage charged to the
+        // connection; a budget without room for it keeps no ticket.
+        let ticket =
+            ticket::copy_bytes(&cx.common.account, &nst.ticket.0).map(|ticket| ReceivedTicket {
+                ticket,
+                lifetime: nst.lifetime_hint,
+            });
 
         Ok(hs::NextState::from(ExpectCcs {
             config: self.config,
@@ -1077,7 +1086,7 @@ impl State<ClientConnectionData> for ExpectNewTicket {
             server_name: self.server_name,
             using_ems: self.using_ems,
             transcript: self.transcript,
-            ticket: Some(nst),
+            ticket,
             resuming: self.resuming,
             cert_verified: self.cert_verified,
             sig_verified: self.sig_verified,
@@ -1089,6 +1098,12 @@ impl State<ClientConnectionData> for ExpectNewTicket {
     }
 }
 
+/// A ticket the server sent, kept until the session is saved.
+struct ReceivedTicket {
+    ticket: CryptoBytes,
+    lifetime: u32,
+}
+
 // -- Waiting for their CCS --
 pub(crate) struct ExpectCcs {
     config: Arc<ClientConfig>,
@@ -1098,7 +1113,7 @@ pub(crate) struct ExpectCcs {
     server_name: super::common::ClientName,
     using_ems: bool,
     transcript: HandshakeHash,
-    ticket: Option<NewSessionTicketPayload>,
+    ticket: Option<ReceivedTicket>,
     resuming: bool,
     cert_verified: verify::ServerCertVerified,
     sig_verified: verify::HandshakeSignatureValid,
@@ -1153,7 +1168,7 @@ pub(crate) struct ExpectFinished {
     server_name: super::common::ClientName,
     using_ems: bool,
     transcript: HandshakeHash,
-    ticket: Option<NewSessionTicketPayload>,
+    ticket: Option<ReceivedTicket>,
     secrets: ConnectionSecrets,
     resuming: bool,
     cert_verified: verify::ServerCertVerified,
@@ -1165,18 +1180,19 @@ impl ExpectFinished {
     fn save_session(&mut self, cx: &ClientContext<'_>) {
         // Save a ticket.  If we got a new ticket, save that.  Otherwise, save the
         // original ticket again.
-        let (mut ticket, lifetime) = match self.ticket.take() {
-            Some(nst) => (nst.ticket, nst.lifetime_hint),
-            None => (Arc::new(PayloadU16::empty()), 0),
+        let received = self.ticket.take();
+        let (mut ticket, lifetime) = match &received {
+            Some(received) => (&received.ticket[..], received.lifetime),
+            None => (&[][..], 0),
         };
 
-        if ticket.0.is_empty() {
-            if let Some(resuming_session) = &mut self.resuming_session {
+        if ticket.is_empty() {
+            if let Some(resuming_session) = &self.resuming_session {
                 ticket = resuming_session.ticket();
             }
         }
 
-        if self.session_id.is_empty() && ticket.0.is_empty() {
+        if self.session_id.is_empty() && ticket.is_empty() {
             debug!("Session not saved: server didn't allocate id or ticket");
             return;
         }
@@ -1186,23 +1202,31 @@ impl ExpectFinished {
             return;
         };
 
-        let session_value = persist::Tls12ClientSessionValue::new(
+        // The session is built in storage paid from the store's own
+        // budget, its chain too: a session kept never holds this
+        // connection charged. Refusal keeps no session.
+        let store = &self.config.resumption.store;
+        let account = store.budget();
+        let Some(chain) = store_chain(cx.common.peer_certificates.as_ref(), &account) else {
+            return;
+        };
+        let Some(session_value) = persist::Tls12ClientSessionValue::new(
+            &account,
             self.secrets.suite(),
             self.session_id,
             ticket,
             self.secrets.master_secret(),
-            cx.common.peer_certificates.clone(),
+            chain,
             &self.config.verifier,
             &self.config.client_auth_cert_resolver,
             now,
             lifetime,
             self.using_ems,
-        );
+        ) else {
+            return;
+        };
 
-        self.config
-            .resumption
-            .store
-            .set_tls12_session(self.server_name.to_owned(), session_value);
+        store.set_tls12_session(&self.server_name.borrow(), session_value);
     }
 }
 

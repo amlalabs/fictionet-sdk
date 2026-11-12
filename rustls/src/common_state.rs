@@ -1707,6 +1707,29 @@ struct Encoding {
     paid: Paid,
 }
 
+impl Encoding {
+    /// Grows the encoding to hold at least `need` bytes and twice its old
+    /// capacity: the replacement and the old allocation paid together while
+    /// both live, the old payment returned once it is freed. `false`,
+    /// changing nothing, if the budget refuses.
+    fn grow_to(&mut self, need: usize) -> bool {
+        let old = self.body.capacity();
+        let need = need.max(old.saturating_mul(2));
+        if !self.paid.grow_by(need) {
+            return false;
+        }
+        let mut grown = Vec::with_capacity(need);
+        grown.extend_from_slice(&self.body);
+        self.body = grown;
+        self.paid.shrink_by(old);
+        true
+    }
+}
+
+#[cfg(kani)]
+#[path = "../../verification/tls/kani/encoding.rs"]
+mod encoding_proofs;
+
 pub(crate) struct HandshakeFlight<'a, const TLS13: bool> {
     pub(crate) transcript: &'a mut HandshakeHash,
     encoding: Encoding,
@@ -1732,6 +1755,25 @@ impl<'a, const TLS13: bool> HandshakeFlight<'a, TLS13> {
         chain: &[CertificateDer<'_>],
     ) {
         self.add_encoded(|bytes| crate::msgs::handshake::encode_certificate(tls13, chain, bytes));
+    }
+
+    /// Admits `more` bytes of messages before they are encoded, for output
+    /// whose size the config does not bound (a ticket sealing the
+    /// client's chain): room in the output queue for the flight's records,
+    /// and an encoding grown into a replacement paid together with the old
+    /// allocation while both live, the old payment returned once it is
+    /// freed. The replacement holds at least twice the old capacity, so
+    /// admitting many messages copies the flight a few times. `false` if
+    /// the budget refuses: the messages are not sent.
+    pub(crate) fn admit(&mut self, common: &mut CommonState, more: usize) -> bool {
+        let Some(need) = self.encoding.body.len().checked_add(more) else {
+            return false;
+        };
+        if need <= self.encoding.body.capacity() {
+            return true;
+        }
+        let (bytes, records) = handshake_room(need, common.message_fragmenter.max_fragment_len());
+        common.sendable_tls.reserve(bytes, records) && self.encoding.grow_to(need)
     }
 
     fn add_encoded(&mut self, encode: impl FnOnce(&mut Vec<u8>)) {
