@@ -208,5 +208,12 @@ test = false
 name = "ip_vectors"
 test = false
 
+# Needs nmap and Python client libraries, so cargo xtask ot-verify diff
+# runs it.
+[[test]]
+name = "ot_diff"
+test = false
+required-features = ["tokio"]
+
 [lints.clippy]
 undocumented_unsafe_blocks = "deny"
