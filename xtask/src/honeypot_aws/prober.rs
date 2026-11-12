@@ -14,6 +14,20 @@ pub(super) struct Probe {
     restore_source_dest: bool,
 }
 
+impl State {
+    fn probe(&self) -> Result<&Probe> {
+        self.probe
+            .as_ref()
+            .ok_or_else(|| "no prober recorded".into())
+    }
+
+    fn record_probe(&mut self, files: &Files, change: impl FnOnce(&mut Probe)) -> Result {
+        let probe = self.probe.as_mut().ok_or("no prober recorded")?;
+        change(probe);
+        files.save(self)
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 struct Rule {
     id: SecurityGroupRuleId,
@@ -103,23 +117,19 @@ fn allow(
         "--tag-specifications",
         &tag_specification("security-group-rule", &state.name("probe"), &state.launch),
     ])?;
-    for rule in created.security_group_rules {
-        state
-            .probe
-            .as_mut()
-            .expect("probe recorded")
-            .rules
-            .push(Rule {
+    state.record_probe(files, |probe| {
+        for rule in created.security_group_rules {
+            probe.rules.push(Rule {
                 id: rule.security_group_rule_id,
                 group: group.clone(),
                 direction,
             });
-    }
-    files.save(state)
+        }
+    })
 }
 
 pub(super) fn ssh(state: &State, files: &Files) -> Result<Ssh> {
-    let probe = state.probe.as_ref().ok_or("no prober recorded")?;
+    let probe = state.probe()?;
     Ok(Ssh {
         key: probe.key.as_ref().ok_or("no prober key")?.private.clone(),
         known_hosts: files.known_hosts.with_file_name("probe_known_hosts"),
@@ -169,23 +179,16 @@ pub(super) fn launch(aws: &Aws, files: &Files) -> Result {
     files.save(&state)?;
     let key = key_location(files, &state, "probe-key");
     let key_name = key.name.clone();
-    state.probe.as_mut().unwrap().key = Some(key);
-    files.save(&state)?;
-    let key_id = import_key(
-        aws,
-        &state,
-        state.probe.as_ref().unwrap().key.as_ref().unwrap(),
-    )?;
-    state.probe.as_mut().unwrap().key.as_mut().unwrap().id = Some(key_id);
-    files.save(&state)?;
-    require_key(
-        aws,
-        &state,
-        state.probe.as_ref().unwrap().key.as_ref().unwrap(),
-    )?;
+    state.record_probe(files, |probe| probe.key = Some(key))?;
+    let key = state.probe()?.key.as_ref().ok_or("no prober key")?;
+    let key_id = import_key(aws, &state, key)?;
+    state.record_probe(files, |probe| {
+        probe.key.as_mut().expect("key recorded before import").id = Some(key_id);
+    })?;
+    let key = state.probe()?.key.as_ref().ok_or("no prober key")?;
+    require_key(aws, &state, key)?;
     let group = security_group(aws, &state, "probe")?;
-    state.probe.as_mut().unwrap().group = Some(group.clone());
-    files.save(&state)?;
+    state.record_probe(files, |probe| probe.group = Some(group.clone()))?;
     allow(
         aws,
         files,
@@ -223,8 +226,7 @@ pub(super) fn launch(aws: &Aws, files: &Files) -> Result {
         None,
     )?;
     // Save the restoration obligation before changing the interface.
-    state.probe.as_mut().unwrap().restore_source_dest = true;
-    files.save(&state)?;
+    state.record_probe(files, |probe| probe.restore_source_dest = true)?;
     aws.act(&[
         "ec2",
         "modify-network-interface-attribute",
@@ -238,8 +240,7 @@ pub(super) fn launch(aws: &Aws, files: &Files) -> Result {
         data_mac: interface.mac.clone(),
     }
     .user_data();
-    state.probe.as_mut().unwrap().interface = Some(interface);
-    files.save(&state)?;
+    state.record_probe(files, |probe| probe.interface = Some(interface))?;
     let image: aws::Parameter = aws.read(&["ssm", "get-parameter", "--name", IMAGE_PARAMETER])?;
     let image = ImageId::try_from(image.parameter.value)?;
     let tags: Vec<serde_json::Value> = ["instance", "volume", "network-interface"]
@@ -265,8 +266,7 @@ pub(super) fn launch(aws: &Aws, files: &Files) -> Result {
         return Err("expected one prober instance".into());
     };
     let id = instance.instance_id.clone();
-    state.probe.as_mut().unwrap().instance = Some(id.clone());
-    files.save(&state)?;
+    state.record_probe(files, |probe| probe.instance = Some(id.clone()))?;
     described_instance(aws, &state, &id)?.ok_or("prober disappeared")?;
     aws.act(&[
         "ec2",
@@ -281,11 +281,16 @@ pub(super) fn launch(aws: &Aws, files: &Files) -> Result {
         .iter()
         .find(|i| i.attachment.as_ref().is_some_and(|a| a.device_index == 0))
         .ok_or("prober has no primary interface")?;
-    state.probe.as_mut().unwrap().address = Some(primary.private_ip_address);
-    files.save(&state)?;
+    state.record_probe(files, |probe| {
+        probe.address = Some(primary.private_ip_address)
+    })?;
     let ssh = ssh(&state, files)?;
     ssh.wait()?;
-    let interface = state.probe.as_ref().unwrap().interface.as_ref().unwrap();
+    let interface = state
+        .probe()?
+        .interface
+        .as_ref()
+        .ok_or("no prober interface")?;
     attach_interface(aws, &state, &interface.id, &id, &ssh)?;
     println!(
         "Prober {id}, private address {}: {}",
@@ -303,8 +308,8 @@ pub(super) fn terminate(aws: &Aws, files: &Files) -> Result {
     if state.probe.is_none() {
         return Ok(());
     }
-    if let Some(id) = state.probe.as_ref().unwrap().instance.clone() {
-        if let Some(instance) = described_instance(aws, &state, &id)? {
+    if let Some(id) = &state.probe()?.instance {
+        if let Some(instance) = described_instance(aws, &state, id)? {
             if instance.state.name != "terminated" {
                 aws.act(&["ec2", "terminate-instances", "--instance-ids", id.as_str()])?;
             }
@@ -316,10 +321,9 @@ pub(super) fn terminate(aws: &Aws, files: &Files) -> Result {
                 id.as_str(),
             ])?;
         }
-        state.probe.as_mut().unwrap().instance = None;
-        files.save(&state)?;
+        state.record_probe(files, |probe| probe.instance = None)?;
     }
-    if let Some(interface) = &state.probe.as_ref().unwrap().interface {
+    if let Some(interface) = &state.probe()?.interface {
         let described: Option<aws::NetworkInterfaces> = gone_if_missing(aws.read(&[
             "ec2",
             "describe-network-interfaces",
@@ -349,10 +353,9 @@ pub(super) fn terminate(aws: &Aws, files: &Files) -> Result {
                 interface.id.as_str(),
             ]))?;
         }
-        state.probe.as_mut().unwrap().interface = None;
-        files.save(&state)?;
+        state.record_probe(files, |probe| probe.interface = None)?;
     }
-    while let Some(rule) = state.probe.as_ref().unwrap().rules.last() {
+    while let Some(rule) = state.probe()?.rules.last() {
         let described: Option<aws::SecurityGroupRules> = gone_if_missing(aws.read(&[
             "ec2",
             "describe-security-group-rules",
@@ -387,10 +390,11 @@ pub(super) fn terminate(aws: &Aws, files: &Files) -> Result {
                 rule.id.as_str(),
             ]))?;
         }
-        state.probe.as_mut().unwrap().rules.pop();
-        files.save(&state)?;
+        state.record_probe(files, |probe| {
+            probe.rules.pop();
+        })?;
     }
-    if state.probe.as_ref().unwrap().restore_source_dest {
+    if state.probe()?.restore_source_dest {
         let id = &state
             .data_interface
             .as_ref()
@@ -405,10 +409,9 @@ pub(super) fn terminate(aws: &Aws, files: &Files) -> Result {
             "--source-dest-check",
             "Value=true",
         ])?;
-        state.probe.as_mut().unwrap().restore_source_dest = false;
-        files.save(&state)?;
+        state.record_probe(files, |probe| probe.restore_source_dest = false)?;
     }
-    if let Some(group) = &state.probe.as_ref().unwrap().group {
+    if let Some(group) = &state.probe()?.group {
         let described: Option<aws::SecurityGroups> = gone_if_missing(aws.read(&[
             "ec2",
             "describe-security-groups",
@@ -428,13 +431,11 @@ pub(super) fn terminate(aws: &Aws, files: &Files) -> Result {
                 group.as_str(),
             ]))?;
         }
-        state.probe.as_mut().unwrap().group = None;
-        files.save(&state)?;
+        state.record_probe(files, |probe| probe.group = None)?;
     }
-    if let Some(key) = &state.probe.as_ref().unwrap().key {
+    if let Some(key) = &state.probe()?.key {
         delete_key(aws, &state, key)?;
-        state.probe.as_mut().unwrap().key = None;
-        files.save(&state)?;
+        state.record_probe(files, |probe| probe.key = None)?;
     }
     let known_hosts = files.known_hosts.with_file_name("probe_known_hosts");
     if known_hosts.exists() {
