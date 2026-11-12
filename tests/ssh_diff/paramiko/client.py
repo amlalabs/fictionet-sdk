@@ -1,0 +1,63 @@
+"""An SSH client for tests/ssh_diff.rs, written with paramiko.
+
+client.py list
+    prints the algorithms paramiko runs, one "family name" per line.
+client.py PORT FAMILY NAME
+    logs in to 127.0.0.1:PORT as guest with the password "secret", with
+    NAME the only algorithm of FAMILY it offers (kex, hostkey, cipher, mac
+    or compression; a MAC is tried under aes128-ctr, which needs one),
+    runs "echo hello" and prints what it printed.
+"""
+
+import socket
+import sys
+
+import paramiko
+
+
+def supported():
+    t = paramiko.Transport
+    families = {
+        "kex": t._preferred_kex,
+        "hostkey": t._preferred_keys,
+        "cipher": t._preferred_ciphers,
+        "mac": t._preferred_macs,
+        "compression": ("zlib@openssh.com", "zlib", "none"),
+    }
+    for family, names in families.items():
+        for name in names:
+            print(family, name)
+
+
+def run(port, family, name):
+    sock = socket.create_connection(("127.0.0.1", port), timeout=60)
+    transport = paramiko.Transport(sock)
+    options = transport.get_security_options()
+    if family == "kex":
+        options.kex = [name]
+    elif family == "hostkey":
+        options.key_types = [name]
+    elif family == "cipher":
+        options.ciphers = [name]
+    elif family == "mac":
+        options.ciphers = ["aes128-ctr"]
+        options.digests = [name]
+    elif family == "compression":
+        transport.use_compression(name != "none")
+        options.compression = [name]
+    else:
+        raise SystemExit(f"no family {family}")
+    transport.start_client(timeout=60)
+    transport.auth_password("guest", "secret")
+    channel = transport.open_session()
+    channel.exec_command("echo hello")
+    out = channel.makefile("rb").read()
+    channel.recv_exit_status()
+    transport.close()
+    sys.stdout.write(out.decode())
+
+
+if sys.argv[1] == "list":
+    supported()
+else:
+    run(int(sys.argv[1]), sys.argv[2], sys.argv[3])

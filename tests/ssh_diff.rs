@@ -1,0 +1,541 @@
+#![cfg(feature = "tokio")]
+//! The SSH transport dressed as Ubuntu 24.04's OpenSSH
+//! (`fictionet_extras::ssh::Profile`), against independent clients over
+//! real TCP: OpenSSH's `ssh`, paramiko, Go's `golang.org/x/crypto/ssh` and
+//! libssh2.
+//!
+//! ```text
+//! SSH_DIFF_PYTHON=/path/to/python-with-paramiko \
+//!   cargo test --features tokio --test ssh_diff -- --nocapture
+//! ```
+//!
+//! `ssh`, `go` and a C compiler with libssh2 must be on the path. Each
+//! client says which algorithms it runs; for every one the server offers,
+//! the client is made to offer it alone (a MAC under `aes128-ctr`, which
+//! needs one), logs in with a password, runs a command and reads what the
+//! server answered. The server checks the password it was given. Between
+//! them the four clients use every algorithm the server offers.
+//!
+//! The server is a host of a world network; a port on 127.0.0.1 carries
+//! each connection to a sandbox's connection to it, so every byte
+//! crosses the world's network.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::net::{Ipv4Addr, SocketAddr};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::sync::{Arc, Mutex};
+
+use fictionet::InterfaceExt;
+use fictionet::stdlib::network::tcp;
+use fictionet::stdlib::protocols::ssh::auth;
+use fictionet::stdlib::services::ssh;
+use fictionet::stdlib::world::net::{Net, Pools};
+use fictionet::tokio::ConnectionTokioExt;
+use fictionet_extras::ssh::moduli::OpenSshModuli;
+use fictionet_extras::ssh::{HostKeySeeds, Profile};
+use fictionet_test_support::sandbox;
+
+/// The server's address in the world.
+const SERVER: Ipv4Addr = Ipv4Addr::new(198, 51, 100, 22);
+/// The password the server takes, for any user.
+const PASSWORD: &[u8] = b"secret";
+/// The command each client runs; the server answers with it and a newline.
+const COMMAND: &str = "echo hello";
+
+/// The families an algorithm can be forced in.
+const FAMILIES: [&str; 5] = ["kex", "hostkey", "cipher", "mac", "compression"];
+
+/// Takes the password, and answers a command with its own bytes.
+struct Server {
+    /// The passwords the server was given.
+    passwords: Arc<Mutex<Vec<Vec<u8>>>>,
+    /// The method and algorithm of each public key signature it took.
+    signed: Arc<Mutex<Vec<(String, String)>>>,
+}
+
+impl ssh::Handler for Server {
+    type Session = Answered;
+    fn authenticate(
+        &self,
+        _: &ssh::Context<'_>,
+        attempt: &ssh::AuthAttempt<'_>,
+    ) -> ssh::AuthDecision {
+        match &attempt.request.method {
+            auth::Method::Password { password, .. } => {
+                self.passwords.lock().unwrap().push(password.clone());
+                if password == PASSWORD {
+                    return ssh::AuthDecision::Accept;
+                }
+            }
+            auth::Method::PublicKey {
+                algorithm,
+                signature,
+                ..
+            } => {
+                // A probe is answered PK_OK; a signature must verify.
+                if signature.is_none() || attempt.signature_verified {
+                    if signature.is_some() {
+                        self.signed
+                            .lock()
+                            .unwrap()
+                            .push((attempt.request.method.name().to_owned(), algorithm.clone()));
+                    }
+                    return ssh::AuthDecision::Accept;
+                }
+            }
+            _ => {}
+        }
+        ssh::AuthDecision::Reject {
+            methods: vec![ssh::AuthMethod::PublicKey, ssh::AuthMethod::Password],
+            partial_success: false,
+            delay: std::time::Duration::ZERO,
+        }
+    }
+    fn open(
+        &self,
+        _: &ssh::Context<'_>,
+        request: &ssh::SessionRequest,
+        output: &mut ssh::Output,
+    ) -> Option<Answered> {
+        let ssh::Program::Exec(command) = &request.program else {
+            return None;
+        };
+        output.write(command).ok()?;
+        output.write(b"\n").ok()?;
+        output.exit(0);
+        Some(Answered)
+    }
+}
+
+struct Answered;
+impl ssh::Session for Answered {
+    fn input(&mut self, _: &ssh::Context<'_>, _: &[u8], _: &mut ssh::Output) {}
+}
+
+/// A world serving the SSH server, reached from a local port.
+struct World {
+    port: u16,
+    offered: BTreeMap<&'static str, Vec<String>>,
+    passwords: Arc<Mutex<Vec<Vec<u8>>>>,
+    signed: Arc<Mutex<Vec<(String, String)>>>,
+    stop: Option<fictionet::End>,
+    thread: Option<std::thread::JoinHandle<fictionet::Result>>,
+}
+
+impl World {
+    fn start() -> World {
+        let profile = Profile::ubuntu_24_04();
+        let seeds = HostKeySeeds {
+            rsa: [1; 32],
+            ecdsa: [2; 32],
+            ed25519: [3; 32],
+        };
+        let keys = Arc::new(profile.host_keys(&seeds).unwrap());
+        let config = profile.server_config(keys, Arc::new(OpenSshModuli::ubuntu_24_04()));
+        let proposal = config.proposal.clone().unwrap();
+        let offered = BTreeMap::from([
+            ("kex", proposal.kex_algorithms.clone()),
+            ("hostkey", proposal.server_host_key_algorithms.clone()),
+            ("cipher", proposal.encryption_client_to_server.clone()),
+            ("mac", proposal.mac_client_to_server.clone()),
+            ("compression", proposal.compression_client_to_server.clone()),
+        ]);
+        let passwords = Arc::new(Mutex::new(Vec::new()));
+        let signed = Arc::new(Mutex::new(Vec::new()));
+        let server = ssh::Server {
+            config: Arc::new(config),
+            handler: Arc::new(Server {
+                passwords: passwords.clone(),
+                signed: signed.clone(),
+            }),
+            limits: Default::default(),
+            budget: None,
+            backlog: None,
+        };
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (stop, stopped) = fictionet::pair();
+        let thread = std::thread::spawn(move || serve(server, listener, stopped));
+        World {
+            port,
+            offered,
+            passwords,
+            signed,
+            stop: Some(stop),
+            thread: Some(thread),
+        }
+    }
+}
+
+impl Drop for World {
+    fn drop(&mut self) {
+        drop(self.stop.take());
+        if let Some(thread) = self.thread.take() {
+            let result = thread.join().unwrap();
+            if !std::thread::panicking() {
+                result.unwrap();
+            }
+        }
+    }
+}
+
+fn serve(
+    server: ssh::Server<Server>,
+    listener: std::net::TcpListener,
+    mut stopped: fictionet::End,
+) -> fictionet::Result {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?;
+    runtime.block_on(fictionet::run(
+        fictionet::Seed::from_u64(22),
+        move |fcx| async move {
+            let (attacher, attachments) = fictionet::attachments();
+            Net::new(Pools::NONE)
+                .ipv4_only()
+                .host("server", move |h| h.at(SERVER).port_server(22, server))
+                .start(&fcx, attachments)?;
+            let machine =
+                sandbox::machine(&fcx, attacher.attach("client")?, Ipv4Addr::new(10, 0, 0, 2));
+            bridge(&fcx, listener, machine.tcp.clone())?;
+            let _ = stopped.recv(&fcx).await;
+            fcx.cancel();
+            Ok(())
+        },
+    ))
+}
+
+/// Copies each connection to `listener` to and from a new connection
+/// from the sandbox to the server.
+fn bridge(
+    fcx: &fictionet::Cx,
+    listener: std::net::TcpListener,
+    tcp: tcp::Endpoint,
+) -> fictionet::Result {
+    listener.set_nonblocking(true)?;
+    let listener = tokio::net::TcpListener::from_std(listener)?;
+    fcx.spawn(move |fcx| async move {
+        while let Ok(accepted) = fcx.race(None, listener.accept()).await {
+            let (mut outside, _) = accepted?;
+            let tcp = tcp.clone();
+            fcx.spawn(move |fcx| async move {
+                if let Ok(conn) = tcp.connect(&fcx, SocketAddr::new(SERVER.into(), 22)).await {
+                    let mut world = conn.into_tokio(&fcx);
+                    let _ = tokio::io::copy_bidirectional(&mut outside, &mut world).await;
+                }
+                Ok(())
+            });
+        }
+        Ok(())
+    });
+    Ok(())
+}
+
+/// A client: how to make it list what it runs, and how to run it with one
+/// algorithm forced.
+trait Client {
+    fn name(&self) -> &'static str;
+    /// Each family's algorithms the client runs.
+    fn supported(&self) -> BTreeMap<String, BTreeSet<String>>;
+    fn run(&self, port: u16, family: &str, algorithm: &str) -> Output;
+}
+
+/// A client that lists and runs as `program list` and `program PORT
+/// FAMILY NAME`, as the three in tests/ssh_diff/ do.
+struct Program {
+    name: &'static str,
+    command: Vec<PathBuf>,
+}
+
+impl Client for Program {
+    fn name(&self) -> &'static str {
+        self.name
+    }
+    fn supported(&self) -> BTreeMap<String, BTreeSet<String>> {
+        let listed = checked(self.command().arg("list"));
+        let mut families: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for line in String::from_utf8(listed.stdout).unwrap().lines() {
+            let (family, name) = line.split_once(' ').unwrap();
+            families
+                .entry(family.to_owned())
+                .or_default()
+                .insert(name.to_owned());
+        }
+        families
+    }
+    fn run(&self, port: u16, family: &str, algorithm: &str) -> Output {
+        self.command()
+            .args([&port.to_string(), family, algorithm])
+            .output()
+            .unwrap()
+    }
+}
+
+impl Program {
+    fn command(&self) -> Command {
+        let mut command = Command::new(&self.command[0]);
+        command.args(&self.command[1..]);
+        command
+    }
+}
+
+/// OpenSSH's `ssh`, which lists with `-Q` and takes its password from an
+/// askpass program.
+struct OpenSsh {
+    askpass: PathBuf,
+}
+
+impl Client for OpenSsh {
+    fn name(&self) -> &'static str {
+        "OpenSSH"
+    }
+    fn supported(&self) -> BTreeMap<String, BTreeSet<String>> {
+        let query = |what: &str| -> BTreeSet<String> {
+            let listed = checked(Command::new("ssh").args(["-Q", what]));
+            String::from_utf8(listed.stdout)
+                .unwrap()
+                .lines()
+                .map(str::to_owned)
+                .collect()
+        };
+        BTreeMap::from([
+            ("kex".to_owned(), query("kex")),
+            ("hostkey".to_owned(), query("HostKeyAlgorithms")),
+            ("cipher".to_owned(), query("cipher")),
+            ("mac".to_owned(), query("mac")),
+            ("compression".to_owned(), query("compression")),
+        ])
+    }
+    fn run(&self, port: u16, family: &str, algorithm: &str) -> Output {
+        let mut command = Command::new("ssh");
+        command
+            .args(["-F", "/dev/null", "-T", "-p", &port.to_string()])
+            .args(["-o", "StrictHostKeyChecking=no"])
+            .args(["-o", "UserKnownHostsFile=/dev/null"])
+            .args(["-o", "PreferredAuthentications=password"])
+            .args(["-o", "NumberOfPasswordPrompts=1"])
+            .args(["-o", "ConnectTimeout=60"])
+            .env("SSH_ASKPASS", &self.askpass)
+            .env("SSH_ASKPASS_REQUIRE", "force")
+            .stdin(std::process::Stdio::null());
+        let forced = match family {
+            "kex" => vec![format!("KexAlgorithms={algorithm}")],
+            "hostkey" => vec![format!("HostKeyAlgorithms={algorithm}")],
+            "cipher" => vec![format!("Ciphers={algorithm}")],
+            "mac" => vec!["Ciphers=aes128-ctr".to_owned(), format!("MACs={algorithm}")],
+            "compression" => vec![format!(
+                "Compression={}",
+                if algorithm == "none" { "no" } else { "yes" }
+            )],
+            _ => unreachable!("a family"),
+        };
+        for option in forced {
+            command.args(["-o", &option]);
+        }
+        command
+            .arg("guest@127.0.0.1")
+            .arg(COMMAND)
+            .output()
+            .unwrap()
+    }
+}
+
+/// Runs `command`, failing on a bad exit.
+fn checked(command: &mut Command) -> Output {
+    let out = command
+        .output()
+        .unwrap_or_else(|e| panic!("{command:?}: {e}"));
+    assert!(
+        out.status.success(),
+        "{command:?} exited with {}: {}",
+        out.status,
+        String::from_utf8_lossy(&out.stderr)
+    );
+    out
+}
+
+/// A directory of this test's own, for built clients.
+fn scratch(name: &str) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("ssh_diff")
+        .join(name);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn fixtures() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/ssh_diff")
+}
+
+/// Every algorithm the server offers that `client` runs, each forced in
+/// turn: the client must log in and read the command's answer. Returns
+/// what was exercised.
+fn exercise(world: &World, client: &dyn Client) -> BTreeSet<(String, String)> {
+    let supported = client.supported();
+    let mut exercised = BTreeSet::new();
+    let mut failures = Vec::new();
+    for family in FAMILIES {
+        for algorithm in &world.offered[family] {
+            if !supported
+                .get(family)
+                .is_some_and(|names| names.contains(algorithm))
+            {
+                continue;
+            }
+            let before = world.passwords.lock().unwrap().len();
+            let out = client.run(world.port, family, algorithm);
+            let answered = String::from_utf8_lossy(&out.stdout);
+            let passwords = world.passwords.lock().unwrap()[before..].to_vec();
+            if out.status.success()
+                && answered == format!("{COMMAND}\n")
+                && passwords == [PASSWORD.to_vec()]
+            {
+                exercised.insert((family.to_owned(), algorithm.clone()));
+            } else {
+                failures.push(format!(
+                    "{} with {family} {algorithm}: {}, printed {answered:?}, passwords {passwords:?}: {}",
+                    client.name(),
+                    out.status,
+                    String::from_utf8_lossy(&out.stderr).trim()
+                ));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    eprintln!(
+        "{}: {} algorithms: {exercised:?}",
+        client.name(),
+        exercised.len()
+    );
+    exercised
+}
+
+fn openssh() -> OpenSsh {
+    let askpass = scratch("openssh").join("askpass");
+    std::fs::write(&askpass, "#!/bin/sh\necho secret\n").unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&askpass, std::fs::Permissions::from_mode(0o700)).unwrap();
+    OpenSsh { askpass }
+}
+
+fn paramiko() -> Program {
+    let python = std::env::var_os("SSH_DIFF_PYTHON")
+        .expect("SSH_DIFF_PYTHON names a Python that has paramiko");
+    Program {
+        name: "paramiko",
+        command: vec![
+            PathBuf::from(python),
+            PathBuf::from("-I"),
+            fixtures().join("paramiko/client.py"),
+        ],
+    }
+}
+
+fn go() -> Program {
+    let dir = scratch("go");
+    let binary = dir.join("client");
+    checked(
+        Command::new("go")
+            .args(["build", "-o"])
+            .arg(&binary)
+            .arg(".")
+            .current_dir(fixtures().join("go"))
+            .env("GOCACHE", dir.join("cache"))
+            .env("GOFLAGS", "-mod=mod"),
+    );
+    Program {
+        name: "Go x/crypto/ssh",
+        command: vec![binary],
+    }
+}
+
+fn libssh2() -> Program {
+    let binary = scratch("libssh2").join("client");
+    checked(
+        Command::new("cc")
+            .args(["-O1", "-Wall", "-o"])
+            .arg(&binary)
+            .arg(fixtures().join("libssh2/client.c"))
+            .arg("-lssh2"),
+    );
+    Program {
+        name: "libssh2",
+        command: vec![binary],
+    }
+}
+
+#[test]
+fn every_offered_algorithm_works_with_some_real_client() {
+    let world = World::start();
+    let clients: Vec<Box<dyn Client>> = vec![
+        Box::new(openssh()),
+        Box::new(paramiko()),
+        Box::new(go()),
+        Box::new(libssh2()),
+    ];
+    let mut exercised = BTreeSet::new();
+    for client in &clients {
+        let these = exercise(&world, client.as_ref());
+        assert!(!these.is_empty(), "{} ran nothing", client.name());
+        exercised.extend(these);
+    }
+    let markers = ["ext-info-s", "kex-strict-s-v00@openssh.com"];
+    let missed: Vec<_> = FAMILIES
+        .iter()
+        .flat_map(|family| {
+            world.offered[family]
+                .iter()
+                .filter(|name| !markers.contains(&name.as_str()))
+                .map(move |name| (family.to_string(), name.clone()))
+        })
+        .filter(|pair| !exercised.contains(pair))
+        .collect();
+    assert!(missed.is_empty(), "offered but never used: {missed:?}");
+}
+
+/// OpenSSH logs in with each kind of user key: it signs with the host-bound
+/// method the server's EXT_INFO offers, over the host key of the exchange,
+/// and the server verifies each signature.
+#[test]
+fn openssh_user_keys_sign_bound_to_the_host_key() {
+    let world = World::start();
+    let dir = scratch("keys");
+    for (kind, bits, algorithm) in [
+        ("ed25519", None, "ssh-ed25519"),
+        ("ecdsa", Some("256"), "ecdsa-sha2-nistp256"),
+        ("ecdsa", Some("384"), "ecdsa-sha2-nistp384"),
+        ("ecdsa", Some("521"), "ecdsa-sha2-nistp521"),
+        ("rsa", Some("3072"), "rsa-sha2-512"),
+    ] {
+        let key = dir.join(format!("{kind}{}", bits.unwrap_or("")));
+        let _ = std::fs::remove_file(&key);
+        let _ = std::fs::remove_file(key.with_extension("pub"));
+        let mut keygen = Command::new("ssh-keygen");
+        keygen.args(["-q", "-N", "", "-t", kind, "-f"]).arg(&key);
+        if let Some(bits) = bits {
+            keygen.args(["-b", bits]);
+        }
+        checked(&mut keygen);
+        let before = world.signed.lock().unwrap().len();
+        let out = checked(
+            Command::new("ssh")
+                .args(["-F", "/dev/null", "-T", "-p", &world.port.to_string()])
+                .args(["-o", "StrictHostKeyChecking=no"])
+                .args(["-o", "UserKnownHostsFile=/dev/null"])
+                .args(["-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes"])
+                .args(["-o", "PreferredAuthentications=publickey"])
+                .arg("-i")
+                .arg(&key)
+                .arg("guest@127.0.0.1")
+                .arg(COMMAND)
+                .stdin(std::process::Stdio::null()),
+        );
+        assert_eq!(String::from_utf8_lossy(&out.stdout), format!("{COMMAND}\n"));
+        assert_eq!(
+            world.signed.lock().unwrap()[before..],
+            [(auth::HOSTBOUND.to_owned(), algorithm.to_owned())],
+            "{kind} {bits:?}"
+        );
+    }
+}
