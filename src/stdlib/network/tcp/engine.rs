@@ -206,11 +206,37 @@ pub(super) struct Output {
     waiting_data: bool,
     /// Gets the engine visited when an outstanding control block returns.
     task: Option<Waker>,
+    /// The IPv4 header fields of what the endpoint sends.
+    wire: Wire,
+    /// The next identification, when the endpoint shares one counter.
+    next_id: u16,
 }
 
 /// The bytes of one of the engine's packet blocks: room for a header in
 /// front of an MTU of packet, and slack.
 const PACKET_SLOT: usize = 2048;
+
+/// The TTL, Don't Fragment and identification one IPv4 segment gets from
+/// the wire, or nothing to change.
+#[derive(Clone, Copy)]
+struct Stamp(Option<(u8, bool, Option<u16>)>);
+
+impl Stamp {
+    /// Writes the fields into the IPv4 header at the front of `packet` and
+    /// mends its sum. The TCP sum does not cover them.
+    fn apply(self, packet: &mut [u8]) {
+        let Some((ttl, dont_fragment, id)) = self.0 else {
+            return;
+        };
+        let len = usize::from(packet[0] & 15) * 4;
+        if let Some(id) = id {
+            packet[4..6].copy_from_slice(&id.to_be_bytes());
+        }
+        packet[6] = packet[6] & !0x40 | if dont_fragment { 0x40 } else { 0 };
+        packet[8] = ttl;
+        fictionet::stdlib::network::ip::set_header_checksum(&mut packet[..len]);
+    }
+}
 
 impl Output {
     /// Whether the output allowance is used up: smoltcp may not send
@@ -241,10 +267,12 @@ impl Output {
         }
         let payload = piece.as_ref().map_or(0, stcp::Piece::len);
         let header = len - payload;
+        let stamp = self.stamp(matches!(ip, smoltcp::wire::IpRepr::Ipv4(_)), tcp.is_reset());
         // Writes the headers, and the sums over them and the payload that
         // follows them in `bytes`.
         let headers = |bytes: &mut [u8]| {
             ip.emit(&mut *bytes);
+            stamp.apply(bytes);
             tcp.emit(
                 &mut TcpPacket::new_unchecked(&mut bytes[ip.header_len()..]),
                 &ip.src_addr(),
@@ -269,6 +297,35 @@ impl Output {
         };
         self.tx.push(Packet::verified(packet, checksums));
         Ok(())
+    }
+
+    /// The IPv4 header fields the wire gives the next segment, a reset or
+    /// not. Nothing for IPv6, or with core's own wire.
+    fn stamp(&mut self, ipv4: bool, reset: bool) -> Stamp {
+        if !ipv4 || self.wire == Wire::default() {
+            return Stamp(None);
+        }
+        let id = (self.wire.identification == Identification::Shared).then(|| {
+            let id = self.next_id;
+            self.next_id = id.wrapping_add(1);
+            id
+        });
+        let fields = if reset {
+            self.wire.resets
+        } else {
+            self.wire.segments
+        };
+        Stamp(Some((fields.ttl, fields.dont_fragment, id)))
+    }
+
+    /// Sends a segment the engine wrote itself, a reset or a SYN cookie's
+    /// SYN-ACK, with the wire's header fields.
+    fn push(&mut self, mut packet: Vec<u8>) {
+        let ipv4 = packet.first().is_some_and(|b| b >> 4 == 4);
+        let flags = usize::from(packet.first().map_or(0, |b| b & 15)) * 4 + 13;
+        let reset = packet.get(flags).is_some_and(|f| f & 4 != 0);
+        self.stamp(ipv4, reset).apply(&mut packet);
+        self.tx.push(Packet::new(packet));
     }
 
     /// Keeps room for a reply before the socket consumes an incoming
@@ -867,7 +924,13 @@ impl TcpLayer {
         entropy: &dyn Entropy,
         now: Instant,
     ) -> TcpLayer {
-        let output = Output::default();
+        let mut output = Output {
+            wire: options.wire,
+            ..Output::default()
+        };
+        if options.wire.identification == Identification::Shared {
+            output.next_id = entropy.random_below(1 << 16) as u16;
+        }
         let mut cookie_key = [0; 32];
         entropy.fill_random(&mut cookie_key);
         let sequences = Sequences(secret(entropy));
@@ -1010,6 +1073,7 @@ impl TcpLayer {
     /// identification from `entropy` when the settings ask for it.
     pub(super) fn add_socket(&mut self, entropy: &dyn Entropy, mut s: stcp::Socket) -> Id {
         s.set_settings(self.settings.socket);
+        s.set_syn_mss(self.output.wire.mss);
         if let Some(id) = self.settings.ipv4_id {
             s.set_ipv4_identification(id(entropy));
         }
@@ -1354,7 +1418,7 @@ impl TcpLayer {
             return false;
         };
         let t = &packet[ip.payload.clone()];
-        let Ok(repr) = TcpRepr::parse_with(
+        let Ok(mut repr) = TcpRepr::parse_with(
             &TcpPacket::new_unchecked(t),
             &ip.src.into(),
             &ip.dst.into(),
@@ -1377,12 +1441,13 @@ impl TcpLayer {
             {
                 let src = SocketAddr::new(ip.src, u16::from_be_bytes([t[0], t[1]]));
                 let dst = SocketAddr::new(ip.dst, u16::from_be_bytes([t[2], t[3]]));
-                self.output.tx.push(Packet::new(
-                    Arrived::of(src, dst, t, repr.payload.len()).reset(&[]),
-                ));
+                self.output
+                    .push(Arrived::of(src, dst, t, repr.payload.len()).reset(&[]));
             }
             return false;
         };
+        // Options for extensions the stack does not implement are ignored.
+        repr.ignore_extensions(self.output.wire.window_scale, self.output.wire.sack);
         // A host discards what comes from an address that is not one
         // host's (RFC 1122 section 3.2.1.3), as smoltcp does on its own
         // path. The SYN cookies and refusals here answer before smoltcp
@@ -1655,7 +1720,7 @@ impl TcpLayer {
             .backlog_per_peer
             .is_some_and(|limit| l.per_peer.get(&src.ip()).is_some_and(|&n| n >= limit));
         if l.ready.len() >= l.backlog && self.settings.reset_full_queue {
-            self.output.tx.push(Packet::new(arrived.reset(&[])));
+            self.output.push(arrived.reset(&[]));
             return None;
         }
         if l.ready.len() >= l.backlog
@@ -1667,7 +1732,16 @@ impl TcpLayer {
         {
             return None;
         }
-        let syn = segment_options(t);
+        let wire = self.output.wire;
+        let syn: Arc<[TcpOption]> = segment_options(t)
+            .iter()
+            .filter(|option| match option {
+                TcpOption::SackPermitted | TcpOption::Sack(_) => wire.sack,
+                TcpOption::WindowScale(_) => wire.window_scale,
+                _ => true,
+            })
+            .cloned()
+            .collect();
         let cookie = l.embryonic.len() + l.ready.len() >= l.backlog || peer_full;
         let asked = Syn {
             options: &syn,
@@ -1683,12 +1757,12 @@ impl TcpLayer {
             Some(SynAnswer::Refuse(refusal)) => {
                 // Options that cannot be sent leave a plain RST.
                 let options = encode(&refusal).unwrap_or_default();
-                self.output.tx.push(Packet::new(arrived.reset(&options)));
+                self.output.push(arrived.reset(&options));
                 return None;
             }
         };
         let Some(encoded) = encode(&added) else {
-            self.output.tx.push(Packet::new(arrived.reset(&[])));
+            self.output.push(arrived.reset(&[]));
             return None;
         };
         let ipv4_reply = if dst.is_ipv4() {
@@ -1700,7 +1774,7 @@ impl TcpLayer {
             Ipv4Reply::default()
         };
         if encode_ipv4_options(&ipv4_reply.options).is_err() {
-            self.output.tx.push(Packet::new(arrived.reset(&[])));
+            self.output.push(arrived.reset(&[]));
             return None;
         }
         if cookie {
@@ -1722,9 +1796,20 @@ impl TcpLayer {
             let timestamps = kept
                 .iter()
                 .any(|o| matches!(o, TcpOption::Timestamps { .. }));
-            let own_mss = MTU - if dst.is_ipv6() { 40 } else { 20 } - 20;
+            let interface = (MTU - if dst.is_ipv6() { 40 } else { 20 } - 20) as u16;
+            let own_mss = match self.output.wire.mss {
+                Mss::Interface => interface,
+                Mss::Fixed(mss) => mss,
+                Mss::Peer { max } => syn
+                    .iter()
+                    .find_map(|option| match option {
+                        TcpOption::MaxSegmentSize(mss) if *mss != 0 => Some(*mss),
+                        _ => None,
+                    })
+                    .map_or(max, |mss| mss.min(max)),
+            };
             let mut options = vec![2, 4];
-            options.extend_from_slice(&(own_mss as u16).to_be_bytes());
+            options.extend_from_slice(&own_mss.to_be_bytes());
             options.extend_from_slice(&encode(&kept)?);
             options.extend_from_slice(&encoded);
             if options.len() > 40 {
@@ -1763,7 +1848,7 @@ impl TcpLayer {
             } else {
                 reply
             };
-            self.output.tx.push(Packet::new(reply));
+            self.output.push(reply);
             return None;
         }
         if l.idle.is_empty() {
@@ -1933,7 +2018,7 @@ impl TcpLayer {
             AckAnswer::Refuse(refusal) => {
                 // Options that cannot be sent leave a plain RST.
                 let options = encode(&refusal).unwrap_or_default();
-                self.output.tx.push(Packet::new(arrived.reset(&options)));
+                self.output.push(arrived.reset(&options));
             }
             AckAnswer::Drop => {}
         }
