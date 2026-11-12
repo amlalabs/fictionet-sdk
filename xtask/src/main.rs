@@ -1,7 +1,7 @@
 #![deny(unsafe_code)]
 
 //! Host tooling for demo images and offline web captures, and the
-//! verification of Fictionet's DNS, MPTCP, HPACK, QUIC and layer routing.
+//! verification of Fictionet's DNS, MPTCP, HPACK, QUIC, S7comm and layer routing.
 
 #[cfg(feature = "host-tools")]
 mod capture;
@@ -22,6 +22,7 @@ mod qpack_verify;
 mod quic_verify;
 mod report;
 mod resources;
+mod s7_verify;
 #[cfg(feature = "shibboleth")]
 mod shibboleth_infer;
 mod tcp_rfc_verify;
@@ -47,7 +48,7 @@ fn main() -> Result {
     }
     let mut args = std::env::args().skip(1);
     let task = args.next().ok_or(
-        "expected verify, gate, dns-verify, http-verify, mptcp-verify, hpack-verify, qpack-verify, quic-verify, layer-verify or a host command",
+        "expected verify, gate, dns-verify, http-verify, mptcp-verify, hpack-verify, qpack-verify, quic-verify, layer-verify, s7-verify or a host command",
     )?;
     #[cfg(feature = "shibboleth")]
     if task == "shibboleth-infer" {
@@ -88,6 +89,9 @@ fn main() -> Result {
     }
     if task == "tls-verify" {
         return tls_verify::run(&args.collect::<Vec<_>>());
+    }
+    if task == "s7-verify" {
+        return s7_verify::run(&args.collect::<Vec<_>>());
     }
     if task == "ip-verify" {
         return ip_verify::run(&args.collect::<Vec<_>>());
