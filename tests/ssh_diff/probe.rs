@@ -218,11 +218,43 @@ pub fn probes() -> Vec<Probe> {
         b"SSH-2.0-x_SSH_Version_Mapper",
         b"SSH-2.0-x\rb",
         b"SSH-2.0-x\0",
+        b"SSH-2.0-x \xff\xfe",
+        b"SSH-2.0-\xff",
     ] {
         probes.push(Probe::new(
             format!("version {:?}", String::from_utf8_lossy(line)),
             [line, b"\r\n"].concat(),
         ));
+    }
+    // Longer than RFC 4253's 255 bytes; up to 8192 bytes of text, the
+    // most OpenSSH reads, and one byte past it.
+    for text in [300, 8192, 8193] {
+        let mut line = b"SSH-2.0-".to_vec();
+        line.resize(text, b'x');
+        probes.push(Probe::new(
+            format!("version of {text} bytes"),
+            [&line[..], b"\r\n"].concat(),
+        ));
+    }
+    // Lines that have not ended: whether the server answers before the
+    // LF comes, or waits for it.
+    let unended = |text: usize, start: &[u8]| {
+        let mut line = start.to_vec();
+        line.resize(text, b'x');
+        line
+    };
+    for (name, input) in [
+        ("8192 bytes of a version line", unended(8192, b"SSH-2.0-")),
+        ("8193 bytes of a version line", unended(8193, b"SSH-2.0-")),
+        ("2000 bytes of a line that is not one", unended(2000, b"")),
+        ("8193 bytes of a line that is not one", unended(8193, b"")),
+        (
+            "a version line with CR, then a byte",
+            b"SSH-2.0-x\rb".to_vec(),
+        ),
+        ("a version line with CR", b"SSH-2.0-x\r".to_vec()),
+    ] {
+        probes.push(Probe::new(format!("unended: {name}"), input));
     }
     let after_version = |input: &[u8]| [VERSION, input].concat();
     for (name, input) in [

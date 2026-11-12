@@ -770,6 +770,30 @@ fn noble_key() -> PathBuf {
         .into()
 }
 
+/// What `paramiko/script.py` prints for `steps` against `address`.
+fn script(address: &str, steps: &[&str]) -> String {
+    let out = checked(
+        Command::new(python())
+            .arg("-I")
+            .arg(fixtures().join("paramiko/script.py"))
+            .arg(address)
+            .args(steps),
+    );
+    String::from_utf8(out.stdout).unwrap()
+}
+
+/// Each script run against the Noble server and against `ours`, where
+/// they print something different.
+fn script_differences(noble: &str, ours: &str, scripts: &[&[&str]]) -> Vec<String> {
+    scripts
+        .iter()
+        .filter_map(|steps| {
+            let (theirs, ours) = (script(noble, steps), script(ours, steps));
+            (theirs != ours).then(|| format!("{steps:?}:\nNoble:\n{theirs}ours:\n{ours}"))
+        })
+        .collect()
+}
+
 /// Messages sent one at a time after the key exchange
 /// (`paramiko/script.py`) are answered as the Noble server answers them:
 /// `ssh-userauth` asked for again and again before authentication, around
@@ -804,31 +828,161 @@ fn services_asked_for_again_are_answered_as_the_noble_server_answers_them() {
         &[service, "ext-info-in-auth", "none:ubuntu", service],
         &[service, &login, service],
     ];
-    let run = |address: &str, steps: &[&str]| {
-        let out = checked(
-            Command::new(python())
-                .arg("-I")
-                .arg(fixtures().join("paramiko/script.py"))
-                .arg(address)
-                .args(steps),
-        );
-        // The login's own answer is left out: after USERAUTH_SUCCESS the
-        // Noble server also announces its host keys
-        // (`hostkeys-00@openssh.com`), which ours does not. Whether the
-        // login took shows in how the next request is answered.
-        String::from_utf8(out.stdout)
-            .unwrap()
-            .lines()
-            .filter(|line| !line.starts_with("publickey "))
-            .map(|line| format!("{line}\n"))
-            .collect::<String>()
-    };
-    let differences: Vec<_> = scripts
-        .iter()
-        .filter_map(|steps| {
-            let (theirs, ours) = (run(&noble, steps), run(&ours, steps));
-            (theirs != ours).then(|| format!("{steps:?}:\nNoble:\n{theirs}ours:\n{ours}"))
-        })
-        .collect();
+    let differences = script_differences(&noble, &ours, &scripts);
     assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+/// Requests a client makes out of turn are answered as the Noble server
+/// answers them: a service other than `ssh-userauth`, by any name,
+/// however long, in bytes that are not UTF-8 or with a NUL in it; an
+/// authentication request, or answers to a challenge never put, before
+/// `ssh-userauth` was granted.
+#[test]
+fn requests_out_of_turn_are_answered_as_the_noble_server_answers_them() {
+    let noble = noble();
+    let world = World::start();
+    let ours = format!("127.0.0.1:{}", world.port);
+    let service = "service:ssh-userauth";
+    let long = format!("service-bytes:{}", "61".repeat(1100));
+    let scripts: [&[&str]; 9] = [
+        &["service:ssh-connection"],
+        &["service:"],
+        &["service:x-unknown@example.com"],
+        &[&long],
+        &["service-bytes:ff6162"],
+        &["service-bytes:610062"],
+        &[service, "service:ssh-connection"],
+        &["none:ubuntu", service, "none:ubuntu"],
+        &["info-response", service, "info-response", "none:ubuntu"],
+    ];
+    let differences = script_differences(&noble, &ours, &scripts);
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+/// Once a client has authenticated, the server announces its host keys
+/// in `hostkeys-00@openssh.com` as the Noble server does, the same types
+/// in the same order, unless the client's version line names software
+/// OpenSSH keeps them from (`SSH_BUG_HOSTKEYS` in compat.c).
+#[test]
+fn host_keys_are_announced_as_the_noble_server_announces_them() {
+    let noble = noble();
+    let login = format!("publickey:ubuntu:{}", noble_key().display());
+    let world = World::start();
+    let ours = format!("127.0.0.1:{}", world.port);
+    let service = "service:ssh-userauth";
+    let scripts: [&[&str]; 5] = [
+        &[service, &login],
+        &["client:SSH-2.0-TTSSH/2.72", service, &login],
+        &["client:SSH-2.0-TTSSH/2.73", service, &login],
+        &["client:SSH-1.99-Cisco-1.25", service, &login],
+        &["client:SSH-2.0-OpenSSH_9.6 TTSSH/2.72", service, &login],
+    ];
+    let announced = script(&noble, scripts[0]);
+    assert!(
+        announced.contains("hostkeys-00@openssh.com"),
+        "the Noble server announced no host keys:\n{announced}"
+    );
+    let differences = script_differences(&noble, &ours, &scripts);
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+/// OpenSSH's `ssh` logs in to `port` twice with `login`, the rest of its
+/// arguments, keeping known hosts in a file of its own. The first time,
+/// offering only `first` as host key algorithm, it writes down that key.
+/// The second time, offering `second` (its defaults when `None`), it
+/// trusts the host by that key, so it takes the server's host key
+/// announcement: for each key it does not know it asks the server to
+/// prove it holds it (`hostkeys-prove-00@openssh.com`), checks every
+/// signature, and only then writes the keys down. Returns the type of
+/// each key in the file and what the second login printed.
+fn learned_host_keys(
+    port: &str,
+    first: &str,
+    second: Option<&str>,
+    login: &mut Command,
+) -> (Vec<String>, String) {
+    let second_name = second.unwrap_or("defaults");
+    let known = scratch("known-hosts").join(format!("{port}-{first}-{second_name}"));
+    let _ = std::fs::remove_file(&known);
+    let run = |algorithms: Option<&str>| {
+        let mut command = Command::new("ssh");
+        command
+            .args(["-F", "/dev/null", "-T", "-p", port])
+            .arg("-o")
+            .arg(format!("UserKnownHostsFile={}", known.display()))
+            .args(["-o", "StrictHostKeyChecking=accept-new"])
+            .args(["-o", "UpdateHostKeys=yes"])
+            .args(["-o", "LogLevel=error"]);
+        if let Some(algorithms) = algorithms {
+            command
+                .arg("-o")
+                .arg(format!("HostKeyAlgorithms={algorithms}"));
+        }
+        command
+            .args(login.get_args())
+            .envs(login.get_envs().filter_map(|(k, v)| Some((k, v?))))
+            .stdin(std::process::Stdio::null());
+        checked(&mut command)
+    };
+    run(Some(first));
+    let out = run(second);
+    let types = std::fs::read_to_string(&known)
+        .unwrap()
+        .lines()
+        .map(|line| line.split(' ').nth(1).unwrap().to_owned())
+        .collect();
+    (types, String::from_utf8_lossy(&out.stderr).into_owned())
+}
+
+/// OpenSSH's `ssh` learns every host key from the announcement, has the
+/// server prove it holds each new one, and writes them down, as it does
+/// with the Noble server: both files end with the same key types, in the
+/// same order, and nothing is printed. The RSA key is proved with
+/// SHA-512, or with SHA-256 when the client does not offer SHA-512.
+#[test]
+fn openssh_learns_every_host_key_as_from_the_noble_server() {
+    let noble = noble();
+    let (noble_host, noble_port) = noble.rsplit_once(':').unwrap();
+    let key = noble_key();
+    let world = World::start();
+    let port = world.port.to_string();
+    let askpass = openssh().askpass;
+    for (first, second) in [
+        ("ssh-ed25519", None),
+        ("ecdsa-sha2-nistp256", None),
+        ("rsa-sha2-512", None),
+        (
+            "ssh-ed25519",
+            Some("ssh-ed25519,ecdsa-sha2-nistp256,rsa-sha2-256"),
+        ),
+    ] {
+        let theirs = learned_host_keys(
+            noble_port,
+            first,
+            second,
+            Command::new("ssh")
+                .arg("-i")
+                .arg(&key)
+                .args(["-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes"])
+                .arg(format!("ubuntu@{noble_host}"))
+                .arg("true"),
+        );
+        let ours = learned_host_keys(
+            &port,
+            first,
+            second,
+            Command::new("ssh")
+                .args(["-o", "PreferredAuthentications=password"])
+                .args(["-o", "NumberOfPasswordPrompts=1"])
+                .env("SSH_ASKPASS", &askpass)
+                .env("SSH_ASKPASS_REQUIRE", "force")
+                .args(["guest@127.0.0.1", "true"]),
+        );
+        assert_eq!(
+            theirs.0.len(),
+            3,
+            "{first} {second:?}: Noble taught {theirs:?}"
+        );
+        assert_eq!(ours, theirs, "{first} {second:?}");
+    }
 }

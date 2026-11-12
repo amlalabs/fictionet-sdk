@@ -1,64 +1,107 @@
 //! How OpenSSH 9.6's `sshd` meets a client that breaks its rules: which
-//! version lines it takes, and what it says as it drops a connection.
+//! version lines it takes, what it says as it drops a connection, and
+//! whom it tells its host keys.
 //!
 //! [`OpenSsh`] reads a version line as `kex_exchange_identification` in
-//! [`kex.c`] does, with `sscanf(line, "SSH-%d.%d-%[^\n]")`: the software
-//! version may hold minus signs, spaces and anything else but a line
-//! ending. It turns away the probes and scanners `compat_banner` in
-//! [`compat.c`] names. Its farewells are the server's: a line of text for
-//! a version line it refuses, a DISCONNECT for a broken strict key
-//! exchange (`kex_protocol_error` and `kex_input_kexinit` in kex.c) and
-//! for message number 0 (`ssh_packet_read_poll2` in [`packet.c`]), and
-//! silence for a broken packet and for the end of the login grace time
-//! (`grace_alarm_handler` in [`sshd.c`]). Each was checked against the
-//! Noble server running in QEMU (tests/ssh_diff.rs).
+//! [`kex.c`] does: up to 8192 bytes of any text but NUL, then
+//! `sscanf(line, "SSH-%d.%d-%[^\n]")`, so the software version may hold
+//! minus signs, spaces and bytes that are not UTF-8. It turns away the
+//! probes and scanners `compat_banner` in [`compat.c`] names. Its
+//! farewells are the server's: a line of text for a version line it
+//! refuses, a DISCONNECT for a broken strict key exchange
+//! (`kex_protocol_error` and `kex_input_kexinit` in kex.c), for message
+//! number 0 (`ssh_packet_read_poll2` in [`packet.c`]) and for a service
+//! other than `ssh-userauth` (`input_service_request` in [`auth2.c`]),
+//! and silence for a broken packet and for the end of the login grace
+//! time (`grace_alarm_handler` in [`sshd.c`]). Once a client has
+//! authenticated it announces its host keys (`notify_hostkeys` in
+//! sshd.c), except to the clients compat.c marks as unable to take them.
+//! Each was checked against the Noble server running in QEMU
+//! (tests/ssh_diff.rs).
 //!
 //! [`kex.c`]: https://github.com/openssh/openssh-portable/blob/V_9_6_P1/kex.c
 //! [`compat.c`]: https://github.com/openssh/openssh-portable/blob/V_9_6_P1/compat.c
 //! [`packet.c`]: https://github.com/openssh/openssh-portable/blob/V_9_6_P1/packet.c
+//! [`auth2.c`]: https://github.com/openssh/openssh-portable/blob/V_9_6_P1/auth2.c
 //! [`sshd.c`]: https://github.com/openssh/openssh-portable/blob/V_9_6_P1/sshd.c
 
 use fictionet::stdlib::protocols::ssh::transport::StrictKex;
-use fictionet::stdlib::protocols::ssh::{
-    DisconnectReason, Identification, MAX_VERSION_LINE, Refusal, VersionRules,
-};
-use fictionet::stdlib::services::ssh::{Farewell, Farewells, Fault};
+use fictionet::stdlib::protocols::ssh::{DisconnectReason, Identification, Refusal, VersionRules};
+use fictionet::stdlib::services::ssh::{Announcement, Farewell, Farewells, Fault, HostKeyRotation};
 
 /// OpenSSH 9.6's server, as it meets clients that break its rules.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct OpenSsh;
 
-/// `compat_banner`'s table in compat.c, in its order, up to the probe:
-/// the first pattern list the client's software version matches decides,
-/// and only the scanner and the probe are turned away, so the entries
-/// after the probe change nothing.
-const COMPAT: [(&str, bool); 19] = [
-    ("OpenSSH_2.*,OpenSSH_3.0*,OpenSSH_3.1*", false),
-    ("OpenSSH_3.*", false),
-    ("Sun_SSH_1.0*", false),
-    ("OpenSSH_2*,OpenSSH_3*,OpenSSH_4*", false),
-    ("OpenSSH_5*", false),
-    ("OpenSSH_6.6.1*", false),
-    ("OpenSSH_6.5*,OpenSSH_6.6*", false),
-    ("OpenSSH_7.4*", false),
+/// `SSH_MAX_BANNER_LEN` in kex.h: the most bytes of a version line
+/// before its line ending.
+const MAX_BANNER_LEN: usize = 8192;
+
+/// The room `ssh_packet_disconnect` in packet.c formats its text in,
+/// counting the NUL that ends it.
+const DISCONNECT_TEXT: usize = 1024;
+
+/// What a `compat_banner` entry's flags change for a server meeting the
+/// client.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Quirk {
+    /// Nothing this server does.
+    None,
+    /// `SSH_BUG_SCANNER` or `SSH_BUG_PROBE`: the connection is dropped
+    /// after the version line.
+    TurnedAway,
+    /// `SSH_BUG_HOSTKEYS`: the client is not told the host keys.
+    NoHostKeys,
+}
+
+/// `compat_banner`'s table in compat.c, in its order, up to the last
+/// entry with a flag this server acts on: the first pattern list the
+/// client's software version matches decides, so the entries after it
+/// change nothing.
+const COMPAT: [(&str, Quirk); 20] = [
+    ("OpenSSH_2.*,OpenSSH_3.0*,OpenSSH_3.1*", Quirk::None),
+    ("OpenSSH_3.*", Quirk::None),
+    ("Sun_SSH_1.0*", Quirk::None),
+    ("OpenSSH_2*,OpenSSH_3*,OpenSSH_4*", Quirk::None),
+    ("OpenSSH_5*", Quirk::None),
+    ("OpenSSH_6.6.1*", Quirk::None),
+    ("OpenSSH_6.5*,OpenSSH_6.6*", Quirk::None),
+    ("OpenSSH_7.4*", Quirk::None),
     (
         "OpenSSH_7.0*,OpenSSH_7.1*,OpenSSH_7.2*,OpenSSH_7.3*,OpenSSH_7.5*,OpenSSH_7.6*,OpenSSH_7.7*",
-        false,
+        Quirk::None,
     ),
-    ("OpenSSH*", false),
-    ("*MindTerm*", false),
-    ("3.0.*", false),
-    ("3.0 SecureCRT*", false),
-    ("1.7 SecureFX*", false),
-    ("Cisco-1.*", false),
-    ("*SSH_Version_Mapper*", true),
+    ("OpenSSH*", Quirk::None),
+    ("*MindTerm*", Quirk::None),
+    ("3.0.*", Quirk::None),
+    ("3.0 SecureCRT*", Quirk::None),
+    ("1.7 SecureFX*", Quirk::None),
+    ("Cisco-1.*", Quirk::NoHostKeys),
+    ("*SSH_Version_Mapper*", Quirk::TurnedAway),
     (
         "PuTTY_Local:*,PuTTY-Release-0.5*,PuTTY_Release_0.5*,PuTTY_Release_0.60*,PuTTY_Release_0.61*,PuTTY_Release_0.62*,PuTTY_Release_0.63*,PuTTY_Release_0.64*",
-        false,
+        Quirk::None,
     ),
-    ("FuTTY*", false),
-    ("Probe-*", true),
+    ("FuTTY*", Quirk::None),
+    ("Probe-*", Quirk::TurnedAway),
+    (
+        "TeraTerm SSH*,TTSSH/1.5.*,TTSSH/2.1*,TTSSH/2.2*,TTSSH/2.3*,TTSSH/2.4*,TTSSH/2.5*,TTSSH/2.6*,TTSSH/2.70*,TTSSH/2.71*,TTSSH/2.72*",
+        Quirk::NoHostKeys,
+    ),
 ];
+
+/// The quirk `compat_banner` gives the software version `software`: the
+/// first entry whose pattern list it matches decides.
+fn quirk(software: &[u8]) -> Quirk {
+    COMPAT
+        .iter()
+        .find(|(patterns, _)| {
+            patterns
+                .split(',')
+                .any(|pattern| matches(pattern.as_bytes(), software))
+        })
+        .map_or(Quirk::None, |&(_, quirk)| quirk)
+}
 
 impl VersionRules for OpenSsh {
     /// `sscanf(line, "SSH-%d.%d-%[^\n]")` must fill all three, or the line
@@ -66,37 +109,39 @@ impl VersionRules for OpenSsh {
     /// version is unsupported. Then a software version that
     /// `compat_banner` marks as a probe or scanner is turned away.
     fn check(&self, version: &Identification) -> Result<(), Refusal> {
-        // The text on the stack: a version line fits in this.
-        let mut line = [0; MAX_VERSION_LINE];
-        let mut len = 0;
-        for byte in version.text() {
-            *line.get_mut(len).ok_or(Refusal::Malformed)? = byte;
-            len += 1;
-        }
-        let (major, minor, software) = scan(&line[..len]).ok_or(Refusal::Malformed)?;
+        let (major, minor, software) = scan(version.text()).ok_or(Refusal::Malformed)?;
         if !(major == 2 || (major == 1 && minor == 99)) {
             return Err(Refusal::Unsupported);
         }
-        let turned_away = COMPAT
-            .iter()
-            .find(|(patterns, _)| {
-                patterns
-                    .split(',')
-                    .any(|pattern| matches(pattern.as_bytes(), software))
-            })
-            .is_some_and(|&(_, turned_away)| turned_away);
-        if turned_away {
+        if quirk(software) == Quirk::TurnedAway {
             return Err(Refusal::TurnedAway);
         }
         Ok(())
     }
+
+    /// `SSH_MAX_BANNER_LEN`: a line whose text passes it is invalid as
+    /// soon as the byte past it arrives.
+    fn longest(&self) -> usize {
+        MAX_BANNER_LEN
+    }
+}
+
+impl HostKeyRotation for OpenSsh {
+    /// `notify_hostkeys` announces every host key unless the client's
+    /// software has `SSH_BUG_HOSTKEYS`.
+    fn announcement(&self, client: &Identification) -> Announcement {
+        match scan(client.text()) {
+            Some((.., software)) if quirk(software) == Quirk::NoHostKeys => Announcement::Nothing,
+            _ => Announcement::HostKeys,
+        }
+    }
 }
 
 impl Farewells for OpenSsh {
-    fn farewell(&self, fault: Fault) -> Farewell {
+    fn farewell(&self, fault: Fault<'_>) -> Farewell {
         let disconnect = |description: String| Farewell::Disconnect {
             reason: DisconnectReason::ProtocolError,
-            description,
+            description: description.into_bytes(),
         };
         match fault {
             // `send_error` writes these as plain lines.
@@ -123,6 +168,20 @@ impl Farewells for OpenSsh {
             }
             Fault::StrictKex(StrictKex::Unexpected { .. }) | Fault::Framing | Fault::LoginGrace => {
                 Farewell::Silent
+            }
+            // `sshpkt_get_cstring` refuses a name holding NUL, and the
+            // server closes without a word.
+            Fault::Service(name) if name.contains(&0) => Farewell::Silent,
+            // `ssh_packet_disconnect("bad service request %s")`, formatted
+            // into its room: the name as it came, cut to fit.
+            Fault::Service(name) => {
+                let mut description = b"bad service request ".to_vec();
+                description.extend_from_slice(name);
+                description.truncate(DISCONNECT_TEXT - 1);
+                Farewell::Disconnect {
+                    reason: DisconnectReason::ProtocolError,
+                    description,
+                }
             }
         }
     }
@@ -196,12 +255,20 @@ fn matches(pattern: &[u8], text: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use fictionet::stdlib::codec::Wire;
+    use fictionet::stdlib::codec::{Decode, Step, Wire};
+    use fictionet::stdlib::protocols::ssh::{Line, Lines, Reading};
 
+    /// Reads `line` as a server with these rules reads a client's, and
+    /// checks it.
     fn check(line: &[u8]) -> Result<(), Refusal> {
-        match Identification::parse(line) {
-            Ok(version) => OpenSsh.check(&version),
-            Err(_) => Err(Refusal::Malformed),
+        let mut lines = Lines::reading(Reading::Client {
+            longest: OpenSsh.longest(),
+        });
+        match lines.decode(line, true) {
+            Ok(Step::Item(Line::Version(version), used)) if used == line.len() => {
+                OpenSsh.check(&version)
+            }
+            _ => Err(Refusal::Malformed),
         }
     }
 
@@ -210,7 +277,7 @@ mod tests {
     /// it did: sent its KEXINIT (`Ok`), wrote "Invalid SSH identification
     /// string." (`Malformed`) or "Protocol major versions differ."
     /// (`Unsupported`), or closed without a word (`TurnedAway`).
-    const NOBLE: [(&[u8], Result<(), Refusal>); 23] = [
+    const NOBLE: [(&[u8], Result<(), Refusal>); 25] = [
         (b"SSH-2.0-libssh-0.6.3", Ok(())),
         (b"SSH-2.0-JSCH-0.1.54", Ok(())),
         (b"SSH-2.0-sshlib-0.1", Ok(())),
@@ -234,6 +301,16 @@ mod tests {
         (b"SSH-2.0-Probe-x", Err(Refusal::TurnedAway)),
         (b"SSH-2.0-x_SSH_Version_Mapper", Err(Refusal::TurnedAway)),
         (b"SSH-2.0-x\rb", Err(Refusal::Malformed)),
+        (b"SSH-2.0-x \xff\xfe", Ok(())),
+        (b"SSH-2.0-\xff", Ok(())),
+    ];
+
+    /// Lines longer than RFC 4253's 255 bytes, as the Noble server took
+    /// them: text of 300 and of 8192 bytes, and not of 8193.
+    const NOBLE_LENGTHS: [(usize, Result<(), Refusal>); 3] = [
+        (300, Ok(())),
+        (8192, Ok(())),
+        (8193, Err(Refusal::Malformed)),
     ];
 
     #[test]
@@ -241,6 +318,12 @@ mod tests {
         for (line, noble) in NOBLE {
             let line = [line, b"\r\n"].concat();
             assert_eq!(check(&line), noble, "{:?}", String::from_utf8_lossy(&line));
+        }
+        for (text, noble) in NOBLE_LENGTHS {
+            let mut line = b"SSH-2.0-".to_vec();
+            line.resize(text, b'x');
+            line.extend_from_slice(b"\r\n");
+            assert_eq!(check(&line), noble, "{text} bytes");
         }
     }
 
@@ -261,7 +344,7 @@ mod tests {
                 .any(|&(line, noble)| noble.is_ok() && rfc(line).is_err())
         );
         let probe = Identification::parse(b"SSH-2.0-Probe-x\r\n").unwrap();
-        let without_compat = scan(&probe.text().collect::<Vec<_>>()).map(|(major, ..)| major);
+        let without_compat = scan(probe.text()).map(|(major, ..)| major);
         assert_eq!(without_compat, Some(2));
         assert_eq!(OpenSsh.check(&probe), Err(Refusal::TurnedAway));
     }

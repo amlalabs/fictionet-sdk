@@ -9,7 +9,7 @@
 //! acknowledge delivery itself.
 
 use super::Config;
-use crate::stdlib::codec::{Stream, Wire};
+use crate::stdlib::codec::{Heap, Stream, Wire};
 use crate::stdlib::layer::{Budget, Charge, Owned};
 use crate::stdlib::network::ConnInfo;
 use crate::stdlib::protocols::ssh::transport::Transport;
@@ -161,11 +161,19 @@ pub trait PacketTransport: Send + 'static {
     /// banner sent: what the transport owes then (the standard one, a
     /// second EXT_INFO to a client that asked for it) goes out now.
     fn authentication_requested(&mut self, out: &mut Vec<u8>) -> Result<(), TransportError>;
-    /// Encode a terminal disconnect, including during key exchange.
+    /// What [`prove_host_keys`](Self::prove_host_keys) allocates for
+    /// `keys` at most, all freed before it returns.
+    fn proof_scratch(&self, keys: &[u8]) -> usize;
+    /// Encode the answer to OpenSSH's `hostkeys-prove-00@openssh.com`
+    /// for the host key blobs `keys` ([`Transport::prove_host_keys`]):
+    /// `false`, with nothing encoded, when the server cannot prove them.
+    fn prove_host_keys(&mut self, keys: &[u8], out: &mut Vec<u8>) -> Result<bool, TransportError>;
+    /// Encode a terminal disconnect, including during key exchange. The
+    /// text goes as the bytes given; RFC 4253 asks for UTF-8.
     fn disconnect(
         &mut self,
         reason: ssh::DisconnectReason,
-        description: &str,
+        description: &[u8],
         out: &mut Vec<u8>,
     ) -> Result<(), TransportError>;
 }
@@ -288,10 +296,16 @@ impl PacketTransport for StandardTransport {
     fn authentication_requested(&mut self, out: &mut Vec<u8>) -> Result<(), TransportError> {
         self.stream.decoder().authentication_requested(out)
     }
+    fn proof_scratch(&self, keys: &[u8]) -> usize {
+        self.stream.get_ref().proof_scratch(keys)
+    }
+    fn prove_host_keys(&mut self, keys: &[u8], out: &mut Vec<u8>) -> Result<bool, TransportError> {
+        self.stream.decoder().prove_host_keys(keys, out)
+    }
     fn disconnect(
         &mut self,
         reason: ssh::DisconnectReason,
-        description: &str,
+        description: &[u8],
         out: &mut Vec<u8>,
     ) -> Result<(), TransportError> {
         self.stream.decoder().disconnect(reason, description, out)
@@ -350,7 +364,7 @@ impl PacketTransport for StandardTransport {
         // anything is parsed or changed. Refused, the packet waits.
         let need = match &event {
             // The line, and the observer's copy.
-            TransportEvent::Version(_) => 2 * ssh::MAX_VERSION_LINE,
+            TransportEvent::Version(version) => 2 * version.heap(),
             TransportEvent::Packet { payload, .. } => {
                 payload.capacity() + self.stream.get_ref().scratch(payload)
             }

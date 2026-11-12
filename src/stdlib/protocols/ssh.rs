@@ -52,7 +52,7 @@
 //! let mut stream = Stream::new(Events::new());
 //! stream.push(&bytes);
 //! let Some(Ok(Event::Version(client))) = stream.next() else { panic!() };
-//! assert_eq!(client.software(), "paramiko_3.4.0");
+//! assert_eq!(client.software(), b"paramiko_3.4.0");
 //! let Some(Ok(Event::Packet { sequence: 0, packet })) = stream.next() else { panic!() };
 //! assert_eq!(Message::parse(&packet.payload), Ok(Message::KexInit(theirs.clone())));
 //! assert!(stream.next().is_none());
@@ -211,18 +211,23 @@ fictionet::error_display!(Error, f, {
 /// are the rest. Which lines a side takes is up to its [`VersionRules`];
 /// [`Rfc4253`] takes those whose versions are printable US-ASCII with no
 /// spaces or minus signs, as RFC 4253 section 4.2 asks, and
-/// [`Identification::new`] makes only those. Every part is UTF-8 text
-/// without CR, LF or NUL. A value of this type always fits in
-/// [`MAX_VERSION_LINE`] bytes, and is written back as the text it was
-/// read from with CR LF.
+/// [`Identification::new`] makes only those. The parts are kept as the
+/// bytes that came, which need not be UTF-8, and never hold CR, LF or
+/// NUL. A line made with [`Identification::new`] fits in
+/// [`MAX_VERSION_LINE`] bytes; a line read fits in what its reader
+/// allowed ([`Reading`]). Either is written back as its text with CR LF
+/// ([`Wire::write`] says when with LF alone).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Identification {
-    proto: String,
-    software: String,
-    comments: Option<String>,
+    /// The line's text, without its line ending.
+    text: Vec<u8>,
+    /// Where the minus sign after the protocol version is.
+    dash: usize,
+    /// Where the space before the comments is, if there is one.
+    space: Option<usize>,
 }
 
-fictionet::heap_of! { Identification { proto, software, comments } }
+fictionet::heap_of! { Identification { text, dash, space } }
 
 impl Identification {
     /// A version line that [`Rfc4253`] takes and that fits in
@@ -236,112 +241,97 @@ impl Identification {
         if !version_part(proto.as_bytes()) || !version_part(software.as_bytes()) {
             return Err(Error::BadVersion);
         }
-        Self::from_parts(proto, software, comments, 2)
-    }
-
-    /// The parts as they stand, if they are a version line's: the
-    /// protocol version without a minus sign, the software version
-    /// without a space, no CR, LF or NUL anywhere, and the whole within
-    /// [`MAX_VERSION_LINE`] bytes with an ending of `ending` bytes.
-    fn from_parts(
-        proto: &str,
-        software: &str,
-        comments: Option<&str>,
-        ending: usize,
-    ) -> Result<Self, Error> {
         // Everything is checked before anything is copied, so a long part
         // costs no allocation.
-        let line_text = |b: &[u8]| !b.iter().any(|&c| matches!(c, b'\r' | b'\n' | 0));
-        if proto.contains('-')
-            || software.contains(' ')
-            || !line_text(proto.as_bytes())
-            || !line_text(software.as_bytes())
-            || comments.is_some_and(|c| !line_text(c.as_bytes()))
-        {
+        if comments.is_some_and(|c| !line_text(c.as_bytes())) {
             return Err(Error::BadVersion);
         }
-        if line_len(proto, software, comments).saturating_sub(2 - ending) > MAX_VERSION_LINE {
+        let comments_len = comments.map_or(0, |c| c.len().saturating_add(1));
+        let len = 4usize
+            .saturating_add(proto.len())
+            .saturating_add(1)
+            .saturating_add(software.len())
+            .saturating_add(comments_len);
+        if len.saturating_add(2) > MAX_VERSION_LINE {
             return Err(Error::LineTooLong);
         }
+        let mut text = Vec::with_capacity(len);
+        text.extend_from_slice(b"SSH-");
+        text.extend_from_slice(proto.as_bytes());
+        text.push(b'-');
+        text.extend_from_slice(software.as_bytes());
+        if let Some(comments) = comments {
+            text.push(b' ');
+            text.extend_from_slice(comments.as_bytes());
+        }
         Ok(Identification {
-            proto: proto.to_string(),
-            software: software.to_string(),
-            comments: comments.map(str::to_string),
+            text,
+            dash: 4 + proto.len(),
+            space: comments.map(|_| 5 + proto.len() + software.len()),
         })
     }
 
     /// Reads a version line's text, without its line ending, into its
     /// parts by its form alone. It refuses only what has no parts: text
-    /// without `SSH-` and a minus sign after it, or that is not UTF-8.
-    fn parse_text(line: &[u8], ending: usize) -> Result<Identification, Error> {
+    /// without `SSH-` and a minus sign after it, or with a CR, LF or NUL.
+    /// How long the text may be is the reader's to say.
+    fn parse_text(line: &[u8]) -> Result<Identification, Error> {
         let rest = line.strip_prefix(b"SSH-").ok_or(Error::BadVersion)?;
-        let dash = rest
+        let dash = 4 + rest
             .iter()
             .position(|&b| b == b'-')
             .ok_or(Error::BadVersion)?;
-        let (proto, rest) = (&rest[..dash], &rest[dash + 1..]);
-        let (software, comments) = match rest.iter().position(|&b| b == b' ') {
-            Some(sp) => (&rest[..sp], Some(&rest[sp + 1..])),
-            None => (rest, None),
-        };
-        fn text(b: &[u8]) -> Result<&str, Error> {
-            core::str::from_utf8(b).map_err(|_| Error::BadVersion)
+        if !line_text(line) {
+            return Err(Error::BadVersion);
         }
-        let comments = match comments {
-            Some(c) => Some(text(c)?),
-            None => None,
-        };
-        Identification::from_parts(text(proto)?, text(software)?, comments, ending)
+        let space = line[dash + 1..]
+            .iter()
+            .position(|&b| b == b' ')
+            .map(|at| dash + 1 + at);
+        Ok(Identification {
+            text: line.to_vec(),
+            dash,
+            space,
+        })
     }
 
     /// The protocol version, such as `2.0`.
-    pub fn proto(&self) -> &str {
-        &self.proto
+    pub fn proto(&self) -> &[u8] {
+        &self.text[4..self.dash]
     }
 
     /// The software version, such as `OpenSSH_9.6`.
-    pub fn software(&self) -> &str {
-        &self.software
+    pub fn software(&self) -> &[u8] {
+        &self.text[self.dash + 1..self.space.unwrap_or(self.text.len())]
     }
 
     /// The comments after the software version, if there is a space.
-    pub fn comments(&self) -> Option<&str> {
-        self.comments.as_deref()
+    pub fn comments(&self) -> Option<&[u8]> {
+        self.space.map(|space| &self.text[space + 1..])
     }
 
     /// The line's text, without its line ending: `SSH-`, the protocol
     /// version, a minus sign, the software version, and a space and the
     /// comments if there are any. This is what the exchange hash covers.
-    pub fn text(&self) -> impl Iterator<Item = u8> + '_ {
-        let comments = self.comments.as_deref().map(str::as_bytes);
-        b"SSH-"
-            .iter()
-            .chain(self.proto.as_bytes())
-            .chain(b"-")
-            .chain(self.software.as_bytes())
-            .chain(comments.map_or(&b""[..], |_| b" "))
-            .chain(comments.unwrap_or_default())
-            .copied()
+    pub fn text(&self) -> &[u8] {
+        &self.text
     }
 
     /// Whether the peer speaks SSH 2: protocol `2.0`, or `1.99`, which old
     /// servers send to say they speak both 1 and 2.
     pub fn is_v2(&self) -> bool {
-        self.proto == "2.0" || self.proto == "1.99"
+        self.proto() == b"2.0" || self.proto() == b"1.99"
     }
 
+    /// The length of the line with CR LF.
     fn len(&self) -> usize {
-        line_len(&self.proto, &self.software, self.comments.as_deref())
+        self.text.len() + 2
     }
 }
 
-/// The length of a version line with these parts, counting its CR LF.
-fn line_len(proto: &str, software: &str, comments: Option<&str>) -> usize {
-    let comments = comments.map_or(0, |c| c.len().saturating_add(1));
-    7usize
-        .saturating_add(proto.len())
-        .saturating_add(software.len())
-        .saturating_add(comments)
+/// Whether `b` holds no CR, LF or NUL, as a line's text must not.
+fn line_text(b: &[u8]) -> bool {
+    !b.iter().any(|&c| matches!(c, b'\r' | b'\n' | 0))
 }
 
 /// Whether `b` may be a protocol or software version under RFC 4253
@@ -362,29 +352,40 @@ pub enum Refusal {
     TurnedAway,
 }
 
-/// Which version lines a side takes from its peer. A world playing a
-/// particular server supplies that server's rules; [`Rfc4253`] is the
-/// standard's.
+/// Which version lines a side takes from its peer, and how long a line
+/// it reads. A world playing a particular server supplies that server's
+/// rules; [`Rfc4253`] is the standard's.
 pub trait VersionRules: Send + Sync + 'static {
     /// Whether the peer's line is taken, or why not.
     fn check(&self, version: &Identification) -> Result<(), Refusal>;
+    /// The most bytes of text a version line may hold before its line
+    /// ending. A longer line is refused as [`Refusal::Malformed`] as soon
+    /// as the byte past this arrives. A transport refuses rules whose
+    /// line, with CR LF, would not fit in a packet's room
+    /// ([`MAX_PACKET`] and 16 bytes).
+    fn longest(&self) -> usize;
 }
 
 /// RFC 4253's rules: both versions printable US-ASCII with no spaces or
 /// minus signs (section 4.2), and protocol `2.0`, or `1.99` from an old
-/// side that speaks both 1 and 2 (section 5.1).
+/// side that speaks both 1 and 2 (section 5.1). A line holds at most
+/// [`MAX_VERSION_LINE`] bytes with its CR LF.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Rfc4253;
 
 impl VersionRules for Rfc4253 {
     fn check(&self, version: &Identification) -> Result<(), Refusal> {
-        if !version_part(version.proto.as_bytes()) || !version_part(version.software.as_bytes()) {
+        if !version_part(version.proto()) || !version_part(version.software()) {
             return Err(Refusal::Malformed);
         }
         if !version.is_v2() {
             return Err(Refusal::Unsupported);
         }
         Ok(())
+    }
+
+    fn longest(&self) -> usize {
+        MAX_VERSION_LINE - 2
     }
 }
 
@@ -399,22 +400,39 @@ pub enum Line {
     Version(Identification),
 }
 
-/// Reads the line at the start of `b`. It returns `Ok(None)` if `b` holds
-/// only part of one, and otherwise the line and how many bytes of `b` it
-/// took. A line ends at LF. A CR before the LF is dropped, and a line
-/// ending in LF alone is accepted, as RFC 4253 suggests for old software.
-/// Errors are found as soon as the bytes that cause them arrive, so the
-/// result does not depend on how the stream was split.
+/// Whose lines a [`Lines`] reads, which decides what may come before the
+/// version line and how long a line may be.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Reading {
+    /// A server's: lines of text may come before its version line (RFC
+    /// 4253 section 4.2). A line holds at most [`MAX_BANNER_LINE`] bytes,
+    /// and a version line at most [`MAX_VERSION_LINE`], each with its line
+    /// ending.
+    #[default]
+    Server,
+    /// A client's: its version line, with nothing before it. A line holds
+    /// at most `longest` bytes before its line ending. A line that is
+    /// not a version line is refused once its LF comes, and a CR that is
+    /// not followed by the LF as soon as the byte after it comes.
+    Client {
+        /// The most bytes of text before the line ending.
+        longest: usize,
+    },
+}
+
+/// Reads the line at the start of `b` as `reading` says. It returns
+/// `Ok(None)` if `b` holds only part of one, and otherwise the line and
+/// how many bytes of `b` it took. A line ends at LF. A CR before the LF is
+/// dropped, and a line ending in LF alone is accepted, as RFC 4253
+/// suggests for old software. Errors are found as soon as the bytes that
+/// cause them arrive, so the result does not depend on how the stream was
+/// split.
 fn parse_line(
     b: &[u8],
     scanned: &mut usize,
     inspected: &mut usize,
+    reading: Reading,
 ) -> Result<Option<(Line, usize)>, Error> {
-    let limit = if b.starts_with(b"SSH-") {
-        MAX_VERSION_LINE
-    } else {
-        MAX_BANNER_LINE
-    };
     for (i, &c) in b.iter().enumerate().skip(*scanned) {
         *inspected = inspected.saturating_add(1);
         let len = i + 1;
@@ -426,14 +444,35 @@ fn parse_line(
             let text = &b[..i];
             let text = text.strip_suffix(b"\r").unwrap_or(text);
             let line = if text.starts_with(b"SSH-") {
-                Line::Version(Identification::parse_text(text, len - text.len())?)
-            } else {
+                Line::Version(Identification::parse_text(text)?)
+            } else if reading == Reading::Server {
                 Line::Banner(text.to_vec())
+            } else {
+                return Err(Error::BadVersion);
             };
             return Ok(Some((line, len)));
         }
-        if len >= limit {
-            return Err(Error::LineTooLong);
+        match reading {
+            Reading::Server => {
+                let limit = if b.starts_with(b"SSH-") {
+                    MAX_VERSION_LINE
+                } else {
+                    MAX_BANNER_LINE
+                };
+                if len >= limit {
+                    return Err(Error::LineTooLong);
+                }
+            }
+            Reading::Client { longest } => {
+                if i > 0 && b[i - 1] == b'\r' {
+                    return Err(Error::BadVersion);
+                }
+                // A CR is not text if the LF follows it.
+                let text = if c == b'\r' { i } else { len };
+                if text > longest {
+                    return Err(Error::LineTooLong);
+                }
+            }
         }
     }
     Ok(None)
@@ -454,20 +493,14 @@ impl Wire for Identification {
         }
     }
 
-    /// Appends the identification with CR LF, or LF when only that fits.
-    /// Refuses allocation failure.
+    /// Appends the identification with CR LF, or with LF alone when the
+    /// line is longer than [`MAX_VERSION_LINE`] with CR LF, as a line
+    /// read with LF alone can be. Refuses allocation failure.
     /// Construction already checks its fields and length.
     fn write(&self, out: &mut Vec<u8>) -> Result<(), Error> {
         out.try_reserve_exact(self.len())
             .map_err(|_| Error::Unwritable)?;
-        out.extend_from_slice(b"SSH-");
-        out.extend_from_slice(self.proto.as_bytes());
-        out.push(b'-');
-        out.extend_from_slice(self.software.as_bytes());
-        if let Some(c) = &self.comments {
-            out.push(b' ');
-            out.extend_from_slice(c.as_bytes());
-        }
+        out.extend_from_slice(&self.text);
         out.extend_from_slice(if self.len() <= MAX_VERSION_LINE {
             b"\r\n"
         } else {
@@ -484,7 +517,7 @@ impl Wire for Line {
     /// Reads exactly one line. Accepts LF or CR LF. Refuses NUL, invalid
     /// identification fields, excess length, truncation, and trailing bytes.
     fn parse(bytes: &[u8]) -> Result<Self, Error> {
-        match parse_line(bytes, &mut 0, &mut 0)? {
+        match parse_line(bytes, &mut 0, &mut 0, Reading::Server)? {
             Some((line, used)) if used == bytes.len() => Ok(line),
             Some(_) => Err(Error::Trailing),
             None => Err(Error::Truncated),
@@ -526,12 +559,21 @@ pub struct Lines {
     scanned: usize,
     /// Bytes inspected for line delimiters, including repeated visits.
     inspected: usize,
+    reading: Reading,
 }
 
 impl Lines {
-    /// Starts at the beginning of a line.
+    /// Starts at the beginning of a server's line.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Starts at the beginning of a line `reading` says whose it is.
+    pub fn reading(reading: Reading) -> Self {
+        Self {
+            reading,
+            ..Self::default()
+        }
     }
 }
 
@@ -540,10 +582,13 @@ impl Decode for Lines {
     type Error = Error;
     const NAME: &'static str = "SSH lines";
     fn capacity(&self) -> usize {
-        MAX_BANNER_LINE
+        match self.reading {
+            Reading::Server => MAX_BANNER_LINE,
+            Reading::Client { longest } => longest.saturating_add(2),
+        }
     }
     fn decode(&mut self, input: &[u8], _eof: bool) -> Result<Step<Line>, Error> {
-        let result = parse_line(input, &mut self.scanned, &mut self.inspected);
+        let result = parse_line(input, &mut self.scanned, &mut self.inspected, self.reading);
         if !matches!(result, Ok(None)) {
             self.scanned = 0;
         }
@@ -1005,11 +1050,12 @@ fn put_string(out: &mut Vec<u8>, bytes: &[u8]) {
 /// [`put_disconnect`] writes, or `Unwritable` for a reason the wire cannot
 /// say or a text past [`MAX_TEXT`]. [`Message::Disconnect`] is written
 /// with these two, and so is a transport's own disconnect, which makes no
-/// message for it.
+/// message for it. The text goes as the bytes given: RFC 4253 asks for
+/// UTF-8, which a [`Message`]'s text always is.
 fn disconnect_len(
     reason: DisconnectReason,
-    description: &str,
-    language: &str,
+    description: &[u8],
+    language: &[u8],
 ) -> Result<usize, Error> {
     if DisconnectReason::from_code(reason.code()) != reason
         || description.len() > MAX_TEXT
@@ -1023,7 +1069,12 @@ fn disconnect_len(
 }
 
 /// Appends a DISCONNECT payload whose fields [`disconnect_len`] accepted.
-fn put_disconnect(out: &mut Vec<u8>, reason: DisconnectReason, description: &str, language: &str) {
+fn put_disconnect(
+    out: &mut Vec<u8>,
+    reason: DisconnectReason,
+    description: &[u8],
+    language: &[u8],
+) {
     out.push(msg::DISCONNECT);
     put_disconnect_fields(out, reason, description, language);
 }
@@ -1032,12 +1083,12 @@ fn put_disconnect(out: &mut Vec<u8>, reason: DisconnectReason, description: &str
 fn put_disconnect_fields(
     out: &mut Vec<u8>,
     reason: DisconnectReason,
-    description: &str,
-    language: &str,
+    description: &[u8],
+    language: &[u8],
 ) {
     put_uint32(out, reason.code());
-    put_string(out, description.as_bytes());
-    put_string(out, language.as_bytes());
+    put_string(out, description);
+    put_string(out, language);
 }
 
 fn list_len(names: &[String], ok: fn(&[u8]) -> bool) -> Result<usize, Error> {
@@ -1528,7 +1579,7 @@ impl Wire for Message {
                 reason,
                 description,
                 language,
-            } => put_disconnect_fields(out, *reason, description, language),
+            } => put_disconnect_fields(out, *reason, description.as_bytes(), language.as_bytes()),
             Self::Ignore(data) => put_string(out, data),
             Self::Unimplemented(sequence) => put_uint32(out, *sequence),
             Self::Debug {
@@ -1567,7 +1618,7 @@ impl Message {
                 reason,
                 description,
                 language,
-            } => disconnect_len(*reason, description, language)?,
+            } => disconnect_len(*reason, description.as_bytes(), language.as_bytes())?,
             Self::Debug {
                 message, language, ..
             } => {
@@ -2166,7 +2217,11 @@ mod tests {
         let id = Identification::parse(bytes).unwrap();
         assert_eq!(
             (id.proto(), id.software(), id.comments()),
-            ("2.0", "OpenSSH_9.6p1", Some("Ubuntu-3ubuntu13"))
+            (
+                &b"2.0"[..],
+                &b"OpenSSH_9.6p1"[..],
+                Some(&b"Ubuntu-3ubuntu13"[..])
+            )
         );
         assert!(id.is_v2());
         assert_eq!(id.to_bytes().unwrap(), bytes);
@@ -2181,7 +2236,6 @@ mod tests {
             b"SSH-2.0\r\n".as_slice(),
             b"SSH-2.0-a\rb\r\n",
             b"SSH-2.0-x a\rb\r\n",
-            b"SSH-2.0-x \xff\r\n",
         ] {
             assert_eq!(Line::parse(bad), Err(Error::BadVersion), "{bad:?}");
         }
@@ -2201,19 +2255,22 @@ mod tests {
         ] {
             let id = Identification::parse(line).unwrap();
             assert_eq!(Rfc4253.check(&id), Err(refusal), "{line:?}");
-            let text: Vec<u8> = id.text().collect();
-            let ending = line.strip_prefix(text.as_slice()).unwrap();
+            let text = id.text();
+            let ending = line.strip_prefix(text).unwrap();
             assert!(ending == b"\r\n" || ending == b"\n", "{line:?}");
-            assert_eq!(id.to_bytes().unwrap(), [&text[..], b"\r\n"].concat());
+            assert_eq!(id.to_bytes().unwrap(), [text, b"\r\n"].concat());
         }
         let id = Identification::parse(b"SSH-2.0-libssh-0.6.3 a b\r\n").unwrap();
         assert_eq!(
             (id.proto(), id.software(), id.comments()),
-            ("2.0", "libssh-0.6.3", Some("a b"))
+            (&b"2.0"[..], &b"libssh-0.6.3"[..], Some(&b"a b"[..]))
         );
+        // RFC 4253 says nothing of what the comments hold: any bytes but
+        // CR, LF and NUL are read and taken.
         for good in [
             b"SSH-2.0-OpenSSH_9.6\r\n".as_slice(),
             b"SSH-1.99-Cisco1.25\n",
+            b"SSH-2.0-x \xff\r\n",
         ] {
             assert_eq!(Rfc4253.check(&Identification::parse(good).unwrap()), Ok(()));
         }
@@ -2239,7 +2296,7 @@ mod tests {
         assert_eq!(id.to_bytes().unwrap(), b"SSH-2.0-x \r\n");
         let text = "SSH-2.0-x café\tok 1-2\r\n";
         let id = Identification::parse(text.as_bytes()).unwrap();
-        assert_eq!(id.comments(), Some("café\tok 1-2"));
+        assert_eq!(id.comments(), Some("café\tok 1-2".as_bytes()));
         assert_eq!(id.to_bytes().unwrap(), text.as_bytes());
         let _ = assert_write(&id);
     }
@@ -2451,7 +2508,7 @@ mod tests {
         let Event::Version(id) = &events[2] else {
             panic!()
         };
-        assert_eq!(id.comments(), Some("ok"));
+        assert_eq!(id.comments(), Some(&b"ok"[..]));
         for (i, (event, message)) in events[3..].iter().zip(samples()).enumerate() {
             let Event::Packet { sequence, packet } = event else {
                 panic!()

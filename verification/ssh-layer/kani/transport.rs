@@ -111,8 +111,10 @@ fn control_padding_with_the_wrong_length_rule_is_caught() {
 
 /// A version line is read into parts that give back its text exactly,
 /// as the exchange hash needs, for every text of up to three bytes after
-/// `SSH-`: a line the reader takes loses, adds or moves no byte. Lines
-/// it takes are reached.
+/// `SSH-`: the text the reader keeps is the line, and its parts put back
+/// together with the minus sign and the space between them are the line
+/// too, so the split loses, adds or moves no byte. Lines it takes, with
+/// and without comments, are reached.
 #[kani::proof]
 #[kani::unwind(9)]
 fn version_lines_read_back_as_their_text() {
@@ -121,11 +123,18 @@ fn version_lines_read_back_as_their_text() {
     let mut line: [u8; 7] = kani::any();
     line[..4].copy_from_slice(b"SSH-");
     let line = &line[..4 + len];
-    if let Ok(version) = Identification::parse_text(line, 2) {
+    if let Ok(version) = Identification::parse_text(line) {
         kani::cover!(version.comments().is_some());
-        let mut text = version.text();
+        assert!(version.text() == line);
+        let mut text = b"SSH-"
+            .iter()
+            .chain(version.proto())
+            .chain(b"-")
+            .chain(version.software())
+            .chain(version.comments().map_or(&b""[..], |_| b" "))
+            .chain(version.comments().unwrap_or_default());
         for &byte in line {
-            assert!(text.next() == Some(byte));
+            assert!(text.next() == Some(&byte));
         }
         assert!(text.next().is_none());
     }
@@ -142,13 +151,13 @@ fn control_text_without_the_space_is_caught() {
     let mut line: [u8; 7] = kani::any();
     line[..4].copy_from_slice(b"SSH-");
     let line = &line[..4 + len];
-    if let Ok(version) = Identification::parse_text(line, 2) {
+    if let Ok(version) = Identification::parse_text(line) {
         let mut text = b"SSH-"
             .iter()
-            .chain(version.proto().as_bytes())
+            .chain(version.proto())
             .chain(b"-")
-            .chain(version.software().as_bytes())
-            .chain(version.comments().unwrap_or_default().as_bytes());
+            .chain(version.software())
+            .chain(version.comments().unwrap_or_default());
         for &byte in line {
             assert!(text.next() == Some(&byte));
         }

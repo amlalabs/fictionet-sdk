@@ -41,6 +41,31 @@ pub enum OpenKind {
     },
 }
 
+/// The global request in which an OpenSSH server announces all its host
+/// keys once a client has authenticated, asking for no reply (OpenSSH's
+/// PROTOCOL file, section 2.5).
+pub const HOSTKEYS: &str = "hostkeys-00@openssh.com";
+/// The global request in which a client asks the server to prove it holds
+/// the private halves of host keys it announced (PROTOCOL, section 2.5).
+pub const HOSTKEYS_PROVE: &str = "hostkeys-prove-00@openssh.com";
+
+/// Appends a GLOBAL_REQUEST (80) for [`HOSTKEYS`] that asks for no reply
+/// and carries each of `keys`, a public key blob, as a string, written
+/// from blobs it does not own. `out` is unchanged on error.
+pub fn write_host_keys<'a>(
+    keys: impl Iterator<Item = &'a [u8]>,
+    out: &mut Vec<u8>,
+) -> Result<(), Error> {
+    let mut w = Payload::new(out, 80)?;
+    w.name(HOSTKEYS)?;
+    w.byte(0)?;
+    for key in keys {
+        w.string(key)?;
+    }
+    w.finish();
+    Ok(())
+}
+
 /// A request outside any channel.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GlobalRequest {
