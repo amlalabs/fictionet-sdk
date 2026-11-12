@@ -29,8 +29,8 @@ use rand_chacha::{
 use ring::digest;
 
 use super::{
-    Error, Identification, KexInit, Line, Lines, MAX_PACKET, MAX_PAYLOAD, MAX_VERSION_LINE,
-    Message, Reader, Refusal, Rfc4253, VersionRules, put_string,
+    Error, Identification, KexInit, Line, Lines, MAX_PACKET, MAX_PAYLOAD, Message, Reader, Reading,
+    Refusal, Rfc4253, VersionRules, put_string,
 };
 use fictionet::stdlib::codec::{Decode, Heap, HeapBound, Step, Wire};
 
@@ -69,6 +69,11 @@ const PONG: u8 = 193;
 /// SSH_MSG_USERAUTH_REQUEST and SSH_MSG_USERAUTH_SUCCESS.
 const USERAUTH_REQUEST: u8 = 50;
 const USERAUTH_SUCCESS: u8 = 52;
+/// SSH_MSG_REQUEST_SUCCESS (RFC 4254 section 4).
+const REQUEST_SUCCESS: u8 = 81;
+/// What an OpenSSH certificate's algorithm name adds to its key's
+/// (PROTOCOL.certkeys).
+const RSA_CERTIFICATE: &str = "-cert-v01@openssh.com";
 /// Key exchange messages (RFC 4253 section 8, RFC 4419 section 5, RFC
 /// 5656 section 7.1): a client's share, or a group exchange's request
 /// and value, and the server's replies.
@@ -347,7 +352,8 @@ pub struct Transport {
     host_keys: Arc<HostKeys>,
     /// The groups a group exchange picks from; RFC 3526's without these.
     moduli: Option<Arc<dyn Moduli>>,
-    /// Which client version lines are taken; RFC 4253's without these.
+    /// Which client version lines are taken, and how long one may be;
+    /// RFC 4253's without these.
     version_rules: Option<Arc<dyn VersionRules>>,
     extensions: Extensions,
     identification: Identification,
@@ -371,6 +377,9 @@ pub struct Transport {
     /// The host key algorithm of the first exchange, whose key a
     /// host-bound signature names.
     initial_host: Option<HostAlgorithm>,
+    /// The RSA signature the client's first proposal names among its host
+    /// key algorithms, SHA-512 before SHA-256, for proving an RSA key.
+    client_rsa: Option<HostAlgorithm>,
     incoming: Direction,
     outgoing: Direction,
     session_id: Vec<u8>,
@@ -411,7 +420,9 @@ impl Transport {
             extensions: Extensions::default(),
             identification,
             peer: None,
-            lines: Lines::new(),
+            lines: Lines::reading(Reading::Client {
+                longest: Rfc4253.longest(),
+            }),
             rng: None,
             proposal,
             ext_info: false,
@@ -422,6 +433,7 @@ impl Transport {
             exchange: Exchange::Idle,
             negotiated: None,
             initial_host: None,
+            client_rsa: None,
             incoming: Direction::plain(),
             outgoing: Direction::plain(),
             session_id: Vec::new(),
@@ -500,8 +512,10 @@ impl Transport {
         Ok(())
     }
 
-    /// Which client version lines are taken, before the transport starts.
-    /// Without this, RFC 4253's ([`Rfc4253`]).
+    /// Which client version lines are taken, and how long one may be,
+    /// before the transport starts. Without this, RFC 4253's
+    /// ([`Rfc4253`]). Refuses rules whose longest line, with CR LF, would
+    /// not fit in the room a packet has ([`Error::LineTooLong`]).
     pub fn set_version_rules(
         &mut self,
         rules: Arc<dyn VersionRules>,
@@ -509,8 +523,18 @@ impl Transport {
         if self.started {
             return Err(TransportError::State);
         }
+        let longest = rules.longest();
+        if longest.saturating_add(2) > self.capacity() {
+            return Err(Error::LineTooLong.into());
+        }
+        self.lines = Lines::reading(Reading::Client { longest });
         self.version_rules = Some(rules);
         Ok(())
+    }
+
+    /// The version rules in force.
+    fn version_rules(&self) -> &dyn VersionRules {
+        self.version_rules.as_deref().unwrap_or(&Rfc4253)
     }
 
     /// The extensions EXT_INFO names, before the transport starts.
@@ -571,7 +595,7 @@ impl Transport {
         };
         compression
             + self.identification.heap()
-            + MAX_VERSION_LINE
+            + self.version_rules().longest()
             + self.proposal.heap()
             + self.extensions.heap()
             + digest::MAX_OUTPUT_LEN
@@ -692,22 +716,21 @@ impl Transport {
     }
 
     /// What finishing an exchange allocates at once, at most, besides the
-    /// method's own: the two version texts, freed once hashed; then the
-    /// signature raw and as a blob with what signing takes; then the blob
+    /// method's own: the signature raw and as a blob with what signing
+    /// takes; then the blob
     /// with the keys of one direction (three at once). The reply and
     /// EXT_INFO are written in place. What it keeps is made before the
     /// exchange state it replaces is freed, so it is counted too: the
     /// session identifier, the next keys of both directions and the box
     /// that holds the incoming ones until NEWKEYS.
     fn finish_scratch(&self, algorithms: &Negotiated) -> usize {
-        let Some(peer) = &self.peer else {
+        if self.peer.is_none() {
             return 0;
-        };
+        }
         let Some(key) = self.host_keys.get(algorithms.host) else {
             return 0;
         };
         let hash = algorithms::kex_hash(algorithms.kex);
-        let texts = peer.len() + self.identification.len();
         let keys = [algorithms.incoming, algorithms.outgoing]
             .into_iter()
             .zip([algorithms.incoming_mac, algorithms.outgoing_mac])
@@ -729,7 +752,7 @@ impl Transport {
             + std::mem::size_of::<Direction>()
             + Direction::keyed_heap(algorithms.incoming, algorithms.incoming_mac)
             + Direction::keyed_heap(algorithms.outgoing, algorithms.outgoing_mac);
-        kept + texts.max(signing).max(blob + keys)
+        kept + signing.max(blob + keys)
     }
 
     /// Whether a direction is close enough to its key limit to initiate rekey.
@@ -754,7 +777,7 @@ impl Transport {
         if self.rng.is_none() {
             return Err(TransportError::Unseeded);
         }
-        if self.identification.proto() != "2.0" {
+        if self.identification.proto() != b"2.0" {
             return Err(Error::BadVersion.into());
         }
         self.identification.write(out)?;
@@ -804,11 +827,9 @@ impl Transport {
                 if self.peer.is_some() {
                     return Err(TransportError::State);
                 }
-                match &self.version_rules {
-                    Some(rules) => rules.check(&id),
-                    None => Rfc4253.check(&id),
-                }
-                .map_err(TransportError::Version)?;
+                self.version_rules()
+                    .check(&id)
+                    .map_err(TransportError::Version)?;
                 self.peer = Some(id);
                 if matches!(self.exchange, Exchange::Idle) {
                     self.send_proposal(out)?;
@@ -1093,6 +1114,14 @@ impl Transport {
                 return Err(TransportError::StrictKex(StrictKex::NotFirst));
             }
             self.ext_info = client.kex_algorithms.iter().any(|s| s == EXT_INFO_CLIENT);
+            self.client_rsa = [HostAlgorithm::RsaSha512, HostAlgorithm::RsaSha256]
+                .into_iter()
+                .find(|rsa| {
+                    client.server_host_key_algorithms.iter().any(|name| {
+                        name.strip_prefix(rsa.name())
+                            .is_some_and(|rest| rest.is_empty() || rest == RSA_CERTIFICATE)
+                    })
+                });
         }
         let skip_guess = client.first_kex_packet_follows
             && (client.kex_algorithms.first().map(String::as_str) != Some(kex.name())
@@ -1270,16 +1299,15 @@ impl Transport {
             .get(algorithms.host)
             .ok_or(TransportError::Algorithm)?;
         let hash = algorithms::kex_hash(algorithms.kex);
-        let peer = version_text(self.peer.as_ref().ok_or(TransportError::State)?)?;
-        let ours = version_text(&self.identification)?;
+        let peer = self.peer.as_ref().ok_or(TransportError::State)?.text();
+        let ours = self.identification.text();
         let mut transcript = digest::Context::new(hash);
-        for part in [&peer[..], &ours, client, server, key.public_key()] {
+        for part in [peer, ours, client, server, key.public_key()] {
             hash_string(&mut transcript, part);
         }
         method.hash(&mut transcript);
         transcript.update(secret);
         let exchange_hash = transcript.finish();
-        drop((peer, ours));
         if self.session_id.is_empty() {
             self.session_id = exchange_hash.as_ref().to_vec();
             self.initial_host = Some(algorithms.host);
@@ -1378,12 +1406,98 @@ impl Transport {
         Ok(())
     }
 
+    /// What [`prove_host_keys`](Self::prove_host_keys) allocates for
+    /// `keys` at most, all freed before it returns: the reply, and for one
+    /// key at a time what is signed, the raw signature, its blob and the
+    /// signer's work.
+    pub fn proof_scratch(&self, keys: &[u8]) -> usize {
+        let mut reply = 1usize;
+        let mut one = 0usize;
+        let mut reader = Reader::new(keys);
+        while let Ok(blob) = reader.string() {
+            let Some(key) = self.host_keys.iter().find(|key| key.public_key() == blob) else {
+                break;
+            };
+            let algorithm = key.algorithms()[0];
+            reply = reply.saturating_add(4 + key.signature_len(algorithm));
+            let signed = 4
+                + super::connection::HOSTKEYS_PROVE.len()
+                + 4
+                + self.session_id.len()
+                + 4
+                + blob.len();
+            one = one.max(
+                signed
+                    + key.raw_signature_len()
+                    + key.signature_len(algorithm)
+                    + key.signer_scratch(),
+            );
+        }
+        reply.saturating_add(one)
+    }
+
+    /// Answers OpenSSH's `hostkeys-prove-00@openssh.com` global request
+    /// (its PROTOCOL file, section 2.5), whose data `keys` is host key
+    /// blobs, each a string. Appends a REQUEST_SUCCESS carrying, for each,
+    /// a signature over the request's name, the session identifier and
+    /// the blob, all as strings. An RSA key signs with the exchange's
+    /// algorithm when that was RSA, else with the strongest RSA signature
+    /// the client's first proposal names. Gives `false`, appending
+    /// nothing, when a blob is not one of the server's host keys, an RSA
+    /// key has no signature the client named, or `keys` is not strings.
+    pub fn prove_host_keys(
+        &mut self,
+        keys: &[u8],
+        out: &mut Vec<u8>,
+    ) -> Result<bool, TransportError> {
+        if !self.established || self.is_rekeying() {
+            return Err(TransportError::State);
+        }
+        let exchanged = self.negotiated.as_ref().map(|algorithms| algorithms.host);
+        let mut reply = vec![REQUEST_SUCCESS];
+        let mut reader = Reader::new(keys);
+        while !reader.remaining().is_empty() {
+            let Ok(blob) = reader.string() else {
+                return Ok(false);
+            };
+            let Some(key) = self.host_keys.iter().find(|key| key.public_key() == blob) else {
+                return Ok(false);
+            };
+            let algorithm = match key.algorithms() {
+                [HostAlgorithm::RsaSha512, ..] => {
+                    match exchanged.filter(|host| key.algorithms().contains(host)) {
+                        Some(host) => host,
+                        None => match self.client_rsa {
+                            Some(rsa) => rsa,
+                            None => return Ok(false),
+                        },
+                    }
+                }
+                [only, ..] => *only,
+                [] => return Ok(false),
+            };
+            let mut signed = Vec::new();
+            put_string(&mut signed, super::connection::HOSTKEYS_PROVE.as_bytes());
+            put_string(&mut signed, &self.session_id);
+            put_string(&mut signed, blob);
+            let rng = self.rng.as_mut().ok_or(TransportError::Unseeded)?;
+            let signature = key.sign(algorithm, &signed, rng)?;
+            put_string(&mut reply, &signature);
+        }
+        if reply.len() > MAX_PAYLOAD {
+            return Ok(false);
+        }
+        self.send(&reply, out)?;
+        Ok(true)
+    }
+
     /// Sends a final disconnect with the current outgoing keys, including
-    /// during key exchange. The caller closes the connection after flushing it.
+    /// during key exchange. The caller closes the connection after flushing
+    /// it. The text goes as the bytes given; RFC 4253 asks for UTF-8.
     pub fn disconnect(
         &mut self,
         reason: super::DisconnectReason,
-        description: &str,
+        description: &[u8],
         out: &mut Vec<u8>,
     ) -> Result<(), TransportError> {
         if !self.started {
@@ -1391,9 +1505,9 @@ impl Transport {
         }
         // Written as `Message::Disconnect` writes it, straight into the
         // packet: no message and no payload are made for it.
-        let len = super::disconnect_len(reason, description, "")?;
+        let len = super::disconnect_len(reason, description, b"")?;
         self.send_with(len, out, |out| {
-            super::put_disconnect(out, reason, description, "");
+            super::put_disconnect(out, reason, description, b"");
         })
     }
 
@@ -1806,15 +1920,6 @@ fn encode_mpint_secret(raw: &[u8]) -> Zeroizing<Vec<u8>> {
     encoded
 }
 
-fn version_text(id: &Identification) -> Result<Vec<u8>, Error> {
-    let mut bytes = id.to_bytes()?;
-    bytes.pop();
-    if bytes.last() == Some(&b'\r') {
-        bytes.pop();
-    }
-    Ok(bytes)
-}
-
 /// The allocation a key of `length` bytes derived with `hash` takes: the
 /// whole hash outputs that reach `length`, at least one.
 fn derived_len(hash: &'static digest::Algorithm, length: usize) -> usize {
@@ -1931,7 +2036,7 @@ mod tests {
                 description: description.clone(),
                 language: String::new(),
             };
-            let written = transport.disconnect(reason, &description, &mut out);
+            let written = transport.disconnect(reason, description.as_bytes(), &mut out);
             match message.to_bytes() {
                 Ok(payload) => {
                     written.unwrap();

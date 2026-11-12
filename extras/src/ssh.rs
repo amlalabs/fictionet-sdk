@@ -173,9 +173,10 @@ impl Profile {
     /// A server that looks like this installation: its identification,
     /// its ordered algorithms with `host_keys`', the group exchange over
     /// `moduli` (normally [`moduli::OpenSshModuli::ubuntu_24_04`], made
-    /// once and shared), its EXT_INFO, the version lines it takes and what
-    /// it says as it drops a connection ([`openssh::OpenSsh`]), and its
-    /// authentication limits and banner.
+    /// once and shared), its EXT_INFO, the version lines it takes, what it
+    /// says as it drops a connection and how it announces and proves its
+    /// host keys ([`openssh::OpenSsh`]), and its authentication limits and
+    /// banner.
     pub fn server_config(&self, host_keys: Arc<HostKeys>, moduli: Arc<dyn Moduli>) -> Config {
         let supported = Transport::new(host_keys.clone(), self.identification.clone());
         let mut config = Config::new(host_keys, self.identification.clone());
@@ -184,6 +185,7 @@ impl Profile {
         config.extensions = Some(self.extensions());
         config.version_rules = Arc::new(openssh::OpenSsh);
         config.farewells = Arc::new(openssh::OpenSsh);
+        config.host_key_rotation = Some(Arc::new(openssh::OpenSsh));
         config.login_grace = self.login_grace;
         config.max_attempts = self.max_attempts;
         config.banner = self.banner.clone();

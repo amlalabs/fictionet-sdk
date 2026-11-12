@@ -73,10 +73,16 @@ impl PacketTransport for Packets {
     fn authentication_requested(&mut self, _: &mut Vec<u8>) -> Result<(), TransportError> {
         Ok(())
     }
+    fn proof_scratch(&self, _: &[u8]) -> usize {
+        0
+    }
+    fn prove_host_keys(&mut self, _: &[u8], _: &mut Vec<u8>) -> Result<bool, TransportError> {
+        Ok(false)
+    }
     fn disconnect(
         &mut self,
         _: ssh::DisconnectReason,
-        _: &str,
+        _: &[u8],
         out: &mut Vec<u8>,
     ) -> Result<(), TransportError> {
         out.push(1);

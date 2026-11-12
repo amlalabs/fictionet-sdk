@@ -21,10 +21,8 @@ use crate::stdlib::layer::{
     Chunk as Bytes, Closing, Env, Layer, Mux, MuxCommand, MuxEvent, MuxOp, Owned, ScopeSource,
     Slots, StreamCommand, StreamEvent, Timers, Top, WriteFailure,
 };
-#[cfg(test)]
-use crate::stdlib::protocols::ssh::transport::HostKey;
 use crate::stdlib::protocols::ssh::transport::{
-    Extensions, HostKeys, Moduli, StrictKex, TransportError,
+    Extensions, HostKey, HostKeys, Moduli, StrictKex, TransportError,
 };
 use crate::stdlib::protocols::ssh::{self, auth, connection as wire};
 use crate::stdlib::world::net::{Application, Arrival, Port};
@@ -513,7 +511,7 @@ impl ConnectionControl {
 
 /// Why the server is dropping a connection it did not agree to end.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Fault {
+pub enum Fault<'a> {
     /// The client's version line was turned away.
     Version(ssh::Refusal),
     /// A packet's framing failed: its length, padding or MAC, or the input
@@ -525,6 +523,10 @@ pub enum Fault {
     MessageZero,
     /// The client had not authenticated when the login grace time ran out.
     LoginGrace,
+    /// The client asked for a service the server does not run (RFC 4253
+    /// section 10): before authentication, anything but `ssh-userauth`.
+    /// The name is as the client sent it, which need not be UTF-8.
+    Service(&'a [u8]),
 }
 
 /// What the server sends as it drops a connection for a [`Fault`].
@@ -539,8 +541,10 @@ pub enum Farewell {
     Disconnect {
         /// The reason code.
         reason: ssh::DisconnectReason,
-        /// The text for a person.
-        description: String,
+        /// The text for a person, sent as these bytes. RFC 4253 asks for
+        /// UTF-8; a server that repeats what a client sent may send other
+        /// bytes.
+        description: Vec<u8>,
     },
 }
 
@@ -550,7 +554,7 @@ pub enum Farewell {
 /// world's, like a policy callback's.
 pub trait Farewells: Send + Sync + 'static {
     /// The farewell for `fault`.
-    fn farewell(&self, fault: Fault) -> Farewell;
+    fn farewell(&self, fault: Fault<'_>) -> Farewell;
 }
 
 /// A DISCONNECT for every fault, with the RFC 4253 reason that fits it.
@@ -558,7 +562,7 @@ pub trait Farewells: Send + Sync + 'static {
 pub struct Plain;
 
 impl Farewells for Plain {
-    fn farewell(&self, fault: Fault) -> Farewell {
+    fn farewell(&self, fault: Fault<'_>) -> Farewell {
         let (reason, description) = match fault {
             Fault::Version(ssh::Refusal::Unsupported) => (
                 ssh::DisconnectReason::ProtocolVersionNotSupported,
@@ -578,12 +582,39 @@ impl Farewells for Plain {
                 ssh::DisconnectReason::ByApplication,
                 "Login grace time exceeded",
             ),
+            Fault::Service(_) => (
+                ssh::DisconnectReason::ServiceNotAvailable,
+                "Service not available",
+            ),
         };
         Farewell::Disconnect {
             reason,
-            description: description.to_owned(),
+            description: description.as_bytes().to_vec(),
         }
     }
+}
+
+/// What a server sends, unasked, right after USERAUTH_SUCCESS.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Announcement {
+    /// Nothing more.
+    #[default]
+    Nothing,
+    /// Every host key, in a `hostkeys-00@openssh.com` global request
+    /// ([`wire::write_host_keys`]).
+    HostKeys,
+}
+
+/// OpenSSH's host key rotation (its PROTOCOL file, section 2.5): once a
+/// client has authenticated, the server may announce every host key in a
+/// `hostkeys-00@openssh.com` global request, and it answers
+/// `hostkeys-prove-00@openssh.com` by signing for the keys the client
+/// names. RFC 4254 has neither; a world playing an OpenSSH server
+/// configures it.
+pub trait HostKeyRotation: Send + Sync + 'static {
+    /// What the client whose version line is `client` is sent after
+    /// USERAUTH_SUCCESS.
+    fn announcement(&self, client: &ssh::Identification) -> Announcement;
 }
 
 /// SSH identity and per-connection resource limits.
@@ -603,6 +634,10 @@ pub struct Config {
     pub version_rules: Arc<dyn ssh::VersionRules>,
     /// What the server says when it drops a connection for a fault.
     pub farewells: Arc<dyn Farewells>,
+    /// OpenSSH's host key rotation, or `None` for RFC 4254's server,
+    /// which announces nothing and hands `hostkeys-prove-00@openssh.com`
+    /// to the handler like any global request.
+    pub host_key_rotation: Option<Arc<dyn HostKeyRotation>>,
     /// Maximum time to authenticate.
     pub login_grace: Duration,
     /// Maximum failed attempts before disconnecting. Independently, a
@@ -626,6 +661,7 @@ impl Config {
             extensions: None,
             version_rules: Arc::new(ssh::Rfc4253),
             farewells: Arc::new(Plain),
+            host_key_rotation: None,
             login_grace: Duration::from_secs(120),
             max_attempts: 6,
             max_channels: 16,
@@ -949,6 +985,9 @@ pub struct Ssh<H: Handler, T: PacketTransport = StandardTransport> {
     /// Whether `ssh-userauth` has been granted, which lets
     /// authentication requests through.
     service_requested: bool,
+    /// What follows USERAUTH_SUCCESS, decided from the client's version
+    /// line.
+    announcement: Announcement,
     attempts: u32,
     auth_requests: u32,
     /// The request a keyboard-interactive challenge answers, with what
@@ -1056,6 +1095,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
             user: None,
             auth_user: None,
             service_requested: false,
+            announcement: Announcement::Nothing,
             attempts: 0,
             auth_requests: 0,
             challenge: None,
@@ -1188,7 +1228,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
         &mut self,
         env: &mut Env<'_, Ended>,
         reason: ssh::DisconnectReason,
-        description: &str,
+        description: &[u8],
     ) -> Result<(), Error> {
         self.written(|transport, out| transport.disconnect(reason, description, out))??;
         self.close(env, Ended::Closed);
@@ -1199,7 +1239,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
     fn farewell(
         &mut self,
         env: &mut Env<'_, Ended>,
-        fault: Fault,
+        fault: Fault<'_>,
         end: Ended,
     ) -> Result<(), Error> {
         match self.config.farewells.farewell(fault) {
@@ -1410,6 +1450,12 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
             }
             AuthDecision::Accept => {
                 self.send(&auth::Message::Success)?;
+                if self.announcement == Announcement::HostKeys {
+                    let keys = self.config.host_keys.clone();
+                    self.send_with(|out| {
+                        wire::write_host_keys(keys.iter().map(HostKey::public_key), out)
+                    })?;
+                }
                 let name = paid
                     .split(request.user.len())
                     .ok_or(TransportError::State)?;
@@ -1492,6 +1538,10 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
                 wire::Message::Data { data, .. } | wire::Message::ExtendedData { data, .. } => {
                     2 * data.len()
                 }
+                wire::Message::GlobalRequest {
+                    want_reply: true,
+                    request: wire::GlobalRequest::Other { name, data },
+                } if self.proves(name) => self.transport.proof_scratch(data),
                 _ => 0,
             };
         let Some(mut paid) = env.budget().charge(copies) else {
@@ -1503,6 +1553,29 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
         );
         let (message, mut parsed) = message.into_parts();
         match message {
+            // The proof is the transport's to sign. Asked for without a
+            // reply, it is not made.
+            wire::Message::GlobalRequest {
+                want_reply,
+                request: wire::GlobalRequest::Other { name, data },
+            } if self.proves(&name) => {
+                if want_reply {
+                    if self
+                        .out
+                        .as_ref()
+                        .is_none_or(|out| out.room() < ssh::MAX_PACKET)
+                    {
+                        return Err(TransportError::State.into());
+                    }
+                    let proved = fill(&mut self.out, &mut self.transport, |transport, out| {
+                        transport.prove_host_keys(&data, out)
+                    })?
+                    .map_err(Error::Protocol)?;
+                    if !proved {
+                        self.send(&wire::Message::RequestFailure)?;
+                    }
+                }
+            }
             wire::Message::GlobalRequest {
                 want_reply,
                 request,
@@ -1656,6 +1729,11 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
     /// taking it, resource shortage (4) when there is no memory for it
     /// now, and connect failed (2) when it was taken and failed before it
     /// could be confirmed.
+    /// Whether a global request named `name` asks for a host key proof
+    /// this server makes itself ([`HostKeyRotation`]).
+    fn proves(&self, name: &str) -> bool {
+        self.config.host_key_rotation.is_some() && name == wire::HOSTKEYS_PROVE
+    }
     fn refuse(&mut self, peer: u32, why: Closing) -> Result<(), Error> {
         let (reason, description) = match why {
             Closing::Prohibited | Closing::Done => (1, "Channel refused"),
@@ -1736,7 +1814,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
             self.disconnect(
                 env,
                 ssh::DisconnectReason::NoMoreAuthMethodsAvailable,
-                "Too many authentication failures",
+                b"Too many authentication failures",
             )?;
             return Ok(Handled::Done);
         }
@@ -1744,22 +1822,36 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
             // `ssh-userauth` (RFC 4253 section 10) is granted each time it
             // is asked for until authentication succeeds, as OpenSSH's
             // `input_service_request` grants it; clients such as paramiko
-            // ask again before every method they try. Once authenticated,
-            // the request falls through to UNIMPLEMENTED below.
+            // ask again before every method they try. Any other service
+            // is one this server does not run: the client hears the
+            // farewell for it and is disconnected. Once authenticated, the
+            // request falls through to UNIMPLEMENTED below.
             5 if self.user.is_none() => {
+                let mut fields = ssh::Reader::new(&payload[1..]);
+                let service = fields.string()?;
+                fields.finish()?;
+                if service != b"ssh-userauth" {
+                    self.farewell(env, Fault::Service(service), Ended::Closed)?;
+                    return Ok(Handled::Done);
+                }
                 let Some(parsed) = parse_paid(env.budget(), payload, ssh::Message::parse) else {
                     return Ok(Handled::Waiting);
                 };
                 let (ssh::Message::ServiceRequest(service), _parsed) = parsed?.into_parts() else {
                     return Err(TransportError::State.into());
                 };
-                if service != "ssh-userauth" {
-                    return Err(TransportError::State.into());
-                }
                 self.send(&ssh::Message::ServiceAccept(service))?;
                 self.service_requested = true;
             }
-            50 | 61 if self.user.is_none() => return self.authentication(payload, env),
+            // Authentication requests wait for `ssh-userauth`, and the
+            // answers to a challenge for the challenge; before then each is
+            // an unexpected message, answered UNIMPLEMENTED below.
+            50 if self.user.is_none() && self.service_requested => {
+                return self.authentication(payload, env);
+            }
+            61 if self.user.is_none() && self.challenge.is_some() => {
+                return self.authentication(payload, env);
+            }
             50 if self.user.is_some() => {}
             80..=82 | 90..=100 if self.user.is_some() => return self.connection(payload, env),
             _ => self.send(&ssh::Message::Unimplemented(sequence))?,
@@ -1780,7 +1872,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
             self.disconnect(
                 env,
                 ssh::DisconnectReason::ByApplication,
-                "Connection closed by application",
+                b"Connection closed by application",
             )?;
             return Ok(true);
         }
@@ -1829,7 +1921,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
                 self.disconnect(
                     env,
                     ssh::DisconnectReason::NoMoreAuthMethodsAvailable,
-                    "Too many authentication failures",
+                    b"Too many authentication failures",
                 )?;
                 return Ok(true);
             }
@@ -1916,9 +2008,16 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
             return Ok(false);
         }
         let (handler, connection, now) = (&self.handler, &self.connection, env.now());
+        let rotation = &self.config.host_key_rotation;
+        let announcement = &mut self.announcement;
         let mut observe = |observation| {
             let event = match observation {
-                transport::Observation::Version(version) => Event::Version(version),
+                transport::Observation::Version(version) => {
+                    if let Some(rotation) = rotation {
+                        *announcement = rotation.announcement(&version);
+                    }
+                    Event::Version(version)
+                }
                 transport::Observation::Proposal(proposal) => Event::KexInit(*proposal),
             };
             handler.observe(&Context { connection, now }, &event);
@@ -2510,12 +2609,12 @@ mod tests {
         use crate::stdlib::protocols::ssh::transport::StrictKex;
         struct Spoken;
         impl Farewells for Spoken {
-            fn farewell(&self, fault: Fault) -> Farewell {
+            fn farewell(&self, fault: Fault<'_>) -> Farewell {
                 match fault {
                     Fault::Version(_) => Farewell::Line(format!("{fault:?}")),
-                    Fault::StrictKex(_) => Farewell::Disconnect {
+                    Fault::StrictKex(_) | Fault::Service(_) => Farewell::Disconnect {
                         reason: ssh::DisconnectReason::ProtocolError,
-                        description: format!("{fault:?}"),
+                        description: format!("{fault:?}").into_bytes(),
                     },
                     Fault::Framing | Fault::MessageZero | Fault::LoginGrace => Farewell::Silent,
                 }
@@ -2580,7 +2679,7 @@ mod tests {
         let (out, _, events, ended) = answer(b"SSH-2.0-a-b\r\n", quick);
         let refused = Fault::Version(ssh::Refusal::Malformed);
         assert_eq!(out, format!("{refused:?}\r\n").into_bytes());
-        assert!(matches!(&events[..], [Event::Version(v), ..] if v.software() == "a-b"));
+        assert!(matches!(&events[..], [Event::Version(v), ..] if v.software() == b"a-b"));
         assert!(ended);
 
         let input = [&b"SSH-2.0-client\r\n"[..], &strict, &ignore].concat();

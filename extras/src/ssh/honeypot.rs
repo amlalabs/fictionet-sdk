@@ -109,7 +109,8 @@ pub struct Record {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum Fact {
-    /// The client's identification line.
+    /// The client's identification line, its parts as text with any
+    /// bytes that are not UTF-8 replaced.
     Version {
         /// The protocol version, such as `2.0`.
         protocol: String,
@@ -554,9 +555,11 @@ impl Record {
         let kept = |bytes: &Vec<u8>| (!redacted).then(|| bytes.clone());
         let fact = match event {
             Event::Version(version) => Fact::Version {
-                protocol: version.proto().into(),
-                software: version.software().into(),
-                comments: version.comments().map(Into::into),
+                protocol: String::from_utf8_lossy(version.proto()).into_owned(),
+                software: String::from_utf8_lossy(version.software()).into_owned(),
+                comments: version
+                    .comments()
+                    .map(|comments| String::from_utf8_lossy(comments).into_owned()),
             },
             Event::KexInit(proposal) => {
                 let payload = wire(&protocol::Message::KexInit(proposal.clone()))?;

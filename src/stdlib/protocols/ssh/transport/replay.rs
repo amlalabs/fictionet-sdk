@@ -131,8 +131,8 @@ impl Client {
             .to_bytes()
             .unwrap();
         let mut transcript = Vec::new();
-        put_string(&mut transcript, &version_text(&self.id).unwrap());
-        put_string(&mut transcript, &version_text(&self.server_id).unwrap());
+        put_string(&mut transcript, self.id.text());
+        put_string(&mut transcript, self.server_id.text());
         put_string(&mut transcript, &self.ours);
         put_string(&mut transcript, &self.theirs);
         put_string(&mut transcript, host);
@@ -347,7 +347,7 @@ fn replay(trace: &str, strict: bool, ext: bool, costs: &mut Costs) -> bool {
                         // Then what the packet holds and what handling it
                         // takes, before it is handled.
                         let need = match &event {
-                            TransportEvent::Version(_) => 2 * MAX_VERSION_LINE,
+                            TransportEvent::Version(version) => 2 * version.heap(),
                             TransportEvent::Packet { payload, .. } => {
                                 payload.capacity() + server.scratch(payload)
                             }
