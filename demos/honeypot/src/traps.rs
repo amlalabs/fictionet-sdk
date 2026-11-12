@@ -575,6 +575,7 @@ impl<S: TrapService> Erased for S {
             state: Mutex::default(),
             active: Tally::default(),
             observer,
+            observations: Budget::new(256 * 1024),
         })))
     }
 }
@@ -636,6 +637,8 @@ struct Server<S: TrapService> {
     active: Tally<()>,
     landing: String,
     observer: Arc<Mutex<Observer>>,
+    /// Storage for HTTP observations across this server's connections.
+    observations: Budget,
 }
 
 impl From<TrapServer> for Port {
@@ -673,9 +676,10 @@ impl<S: TrapService> Serve for Arc<Server<S>> {
                 dst,
             };
             let received = Arc::new(Mutex::new(Received::default()));
+            let connection = format!("connection-{}", arrival.info.id.unwrap_or(0));
             let rejected = {
                 let (recorder, received) = (recorder.clone(), received.clone());
-                let connection = format!("connection-{}", arrival.info.id.unwrap_or(0));
+                let connection = connection.clone();
                 move |now, fault| {
                     let Received { prefix, bytes } = received.lock().clone();
                     recorder.record(
@@ -689,13 +693,12 @@ impl<S: TrapService> Serve for Arc<Server<S>> {
                     );
                 }
             };
-            // The connection's observations, each held only while this
-            // callback reads it, within 256 KiB.
+            // Connections share the server's observation storage bound.
             let observe = {
                 let (fcx, rejected) = (fcx.clone(), rejected.clone());
                 let lost = recorder.clone();
-                httpd::Observe::new(
-                    256 * 1024,
+                httpd::Observe::with_budget(
+                    server.observations.clone(),
                     move |observation: httpd::Observation| {
                         let served = observation
                             .response
@@ -715,7 +718,7 @@ impl<S: TrapService> Serve for Arc<Server<S>> {
                     move |event| {
                         lost.record(
                             event.at,
-                            format!("connection-{}", event.conn.id.unwrap_or(0)),
+                            connection.clone(),
                             TrapEvent::HttpNotObserved {
                                 method: event.request.method().to_owned(),
                                 target: event.request.target().to_owned(),

@@ -312,10 +312,21 @@ impl Observe {
         callback: impl Fn(Observation) + Send + Sync + 'static,
         lost: impl Fn(NotObserved<'_>) + Send + Sync + 'static,
     ) -> Self {
+        Self::with_budget(Budget::new(bytes), callback, lost)
+    }
+
+    /// Uses an existing observation budget. Distinct callbacks can share
+    /// one storage bound, for example across a server's connections.
+    /// Exhaustion has the same synchronous loss delivery as [`Self::new`].
+    pub fn with_budget(
+        budget: Budget,
+        callback: impl Fn(Observation) + Send + Sync + 'static,
+        lost: impl Fn(NotObserved<'_>) + Send + Sync + 'static,
+    ) -> Self {
         Self {
             callback: Arc::new(callback),
             lost: Arc::new(lost),
-            budget: Budget::new(bytes),
+            budget,
             dropped: Arc::new(AtomicU64::new(0)),
         }
     }
