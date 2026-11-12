@@ -6,6 +6,7 @@ use p256::pkcs8::{DecodePrivateKey as _, EncodePublicKey as _};
 use rsa::pkcs8::{DecodePrivateKey, EncodePublicKey};
 use rustls::ServerConfig;
 use rustls::budget::crypto::{BytePayment, CryptoBox, CryptoBytes, CryptoRoom, SigningStorage};
+use rustls::client::ClientSessionMemoryCache;
 use rustls::crypto::{
     ActiveExchange, ActiveKeyExchange, CryptoProvider, GetRandomFailed, KeyProvider, SecureRandom,
     SharedSecret, SupportedKxGroup,
@@ -67,8 +68,9 @@ pub fn config_builder(fcx: &Cx, start: SystemTime) -> ConfigBuilder<ServerConfig
     ServerConfig::builder_with_details(Arc::new(provider), Arc::new(clock))
 }
 
-/// How many sessions a server config's [`session_store`] keeps for
-/// resumption, as rustls's own store does. The oldest goes first.
+/// How many sessions a server config's [`session_store`] or a client
+/// config's [`client_session_store`] keeps for resumption, as rustls's own
+/// stores do. The oldest goes first.
 pub const SESSIONS: usize = 256;
 
 /// The session store for a server config, made and paid for from `owner`
@@ -81,8 +83,28 @@ pub fn session_store(owner: &Budget) -> Result<Arc<ServerSessionSlots>, rustls::
         .ok_or(rustls::Error::BudgetExhausted)
 }
 
+/// The session store for a client config's resumption, paid from `owner`:
+/// its array of servers now, for the store's life, and each server and
+/// session as it is kept, until it is freed. It has room for [`SESSIONS`]
+/// sessions, up to 8 for each server. A session `owner` has no room for is
+/// not kept, and the connection that received it goes on. Fails with
+/// [`rustls::Error::BudgetExhausted`] if `owner` has no room for the array.
+///
+/// ```ignore
+/// config.resumption = rustls::client::Resumption::store(tls::client_session_store(&budget)?);
+/// ```
+pub fn client_session_store(
+    owner: &Budget,
+) -> Result<Arc<ClientSessionMemoryCache>, rustls::Error> {
+    ClientSessionMemoryCache::with_budget(SESSIONS, TlsBudget::of(owner)?)
+        .map(Arc::new)
+        .ok_or(rustls::Error::BudgetExhausted)
+}
+
 /// Starts a rustls client config using the same clock and randomness as [`config_builder`].
-/// Keep the config within its run.
+/// Keep the config within its run. A config it builds keeps rustls's own
+/// session store, which no budget pays for; give it a
+/// [`client_session_store`] for one that is paid.
 pub fn client_config_builder(
     fcx: &Cx,
     start: SystemTime,
@@ -691,6 +713,31 @@ mod tests {
             self.calls.fetch_add(1, Ordering::Relaxed);
             output.fill(0);
         }
+    }
+
+    /// A client's session store is paid from its owner for the store's
+    /// life, and is not made when the owner is one byte short.
+    #[test]
+    fn a_client_session_store_is_paid_from_its_owner() {
+        let measure = Budget::unlimited();
+        let store = client_session_store(&measure).unwrap();
+        let need = measure.used();
+        assert!(need > 0, "the store charged nothing");
+        drop(store);
+        assert_eq!(measure.used(), 0);
+
+        let exact = Budget::new(need);
+        let store = client_session_store(&exact).unwrap();
+        assert_eq!(exact.used(), need);
+        drop(store);
+        assert_eq!(exact.used(), 0);
+
+        let short = Budget::new(need - 1);
+        assert!(matches!(
+            client_session_store(&short),
+            Err(rustls::Error::BudgetExhausted)
+        ));
+        assert_eq!(short.used(), 0);
     }
 
     // This request bound applies only to the finite zero-entropy replay.

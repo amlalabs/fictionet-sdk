@@ -543,7 +543,13 @@ impl Model {
             cx,
             provider,
             None,
-            web::forward(cx, origin, Arc::new(fictionet_host::Client::new()))?,
+            web::forward(
+                cx,
+                origin,
+                Arc::new(fictionet_host::Client::new(&fictionet::Budget::new(
+                    fictionet_host::Client::TLS_BUDGET,
+                ))?),
+            )?,
             authority,
         ))
     }
@@ -567,7 +573,9 @@ impl Model {
             web::forward(
                 cx,
                 origin,
-                std::sync::Arc::new(fictionet_host::Client::new()),
+                std::sync::Arc::new(fictionet_host::Client::new(&fictionet::Budget::new(
+                    fictionet_host::Client::TLS_BUDGET,
+                ))?),
             )?,
             authority,
         ))

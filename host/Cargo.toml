@@ -31,9 +31,8 @@ http = "1"
 http-body = "1"
 hyper = { version = "1", default-features = false, features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["client-legacy", "http1", "tokio"] }
-hyper-rustls = { version = "0.27", default-features = false, features = ["http1", "ring", "tls12"] }
 http-body-util = "0.1"
-rustls = { version = "0.23", default-features = false, features = ["std", "ring", "tls12"] }
+rustls = { package = "fictionet-rustls", path = "../rustls", default-features = false, features = ["std", "ring", "tls12"] }
 webpki-roots = "1"
 tower-service = "0.3"
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "net", "time", "io-util"] }

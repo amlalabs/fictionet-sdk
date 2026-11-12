@@ -36,7 +36,8 @@
 //!     // Yours: an Arc<CertifiedKey> per certificate, each issued by the world's CA.
 //!     let certs = my_certs()?;
 //!
-//!     let client = Arc::new(fictionet_host::Client::new());
+//!     let budget = fictionet::Budget::new(fictionet_host::Client::TLS_BUDGET);
+//!     let client = Arc::new(fictionet_host::Client::new(&budget)?);
 //!     let upstream = web::proxy(&fcx, client)?;
 //!     web::Sites::new(fictionet_extras::network::cdn_pools(), move |host: &str| match host {
 //!         "en.wikipedia.org" | "www.wikipedia.org" => Some(
@@ -225,7 +226,8 @@
 //! #     roots.add(ca.cert_der())?;
 //! #     let roots = Arc::new(roots);
 //! #     let (attacher, attachments) = fictionet::attachments();
-//!     let client = Arc::new(fictionet_host::Client::new());
+//!     let budget = fictionet::Budget::new(fictionet_host::Client::TLS_BUDGET);
+//!     let client = Arc::new(fictionet_host::Client::new(&budget)?);
 //!     let gmail = web::forward(&fcx, upstream, client)?;
 //!     web::Sites::new(fictionet_extras::network::cdn_pools(), move |name: &str| match name {
 //!         "gmail.googleapis.com" => Some(

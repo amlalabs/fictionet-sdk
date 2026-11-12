@@ -26,8 +26,10 @@ static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
 
 /// Opens the package mirror used while guests install their software.
 pub fn new(fcx: &Cx) -> Result<Mirror<web::Proxy>, Error> {
+    let upstream =
+        fictionet_host::Client::new(&fictionet::Budget::new(fictionet_host::Client::TLS_BUDGET))?;
     Ok(Mirror::new(
-        web::proxy(fcx, Arc::new(fictionet_host::Client::new()))?,
+        web::proxy(fcx, Arc::new(upstream))?,
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../downloads/cloudimage/mirror"),
     ))
 }

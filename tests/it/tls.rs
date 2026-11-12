@@ -982,6 +982,10 @@ fn world_tls_resumes_without_reusing_a_rotated_certificate() {
                 .with_root_certificates(roots(&ca))
                 .with_no_client_auth();
             config.alpn_protocols = vec![b"http/1.1".to_vec()];
+            let sessions = fictionet::Budget::new(1 << 20);
+            config.resumption =
+                rustls::client::Resumption::store(tls::client_session_store(&sessions)?);
+            let array = sessions.used();
             let config = Arc::new(config);
             for (attempt, expected) in [
                 HandshakeKind::Full,
@@ -1006,6 +1010,8 @@ fn world_tls_resumes_without_reusing_a_rotated_certificate() {
                 assert_eq!(conn.tls.protocol_version(), Some(version.version));
                 assert_eq!(conn.tls.handshake_kind(), Some(expected));
             }
+            // What the store keeps is paid from its own budget.
+            assert!(sessions.used() > array, "{version:?}");
         }
         Ok(())
     });
