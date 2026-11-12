@@ -536,7 +536,7 @@ packet in version 2.
 | `handshake`, every long header in version 1 | 1 KB | passes | passes |
 | `handshake` with a version 2 first flight | 1 KB | passes | passes |
 | `transfer` | 2, 3 and 5 MB | passes | passes |
-| `retry`: a Retry in version 1 carrying a token, then the upgrade | 10 KB | passes | fails |
+| `retry`: a Retry in version 1 carrying a token, then the upgrade | 10 KB | passes | typed known failure before ngtcp2 1.26; success required from 1.26 |
 | `retry` with a version 2 first flight | 10 KB | passes | passes |
 | `http3` | 5 KB, 10 KB and 500 KB | no SDK HTTP/3 client | passes |
 | `handshakeloss`, 30% | 50 connections of 1 KB | passes | passes |
@@ -559,15 +559,27 @@ that the link impaired at least one packet. A control,
 server preferring version 1 in both roles and checks that the version 2
 checks reject the run.
 
-`retry` with the SDK as server fails. The server chooses its version only
-once TLS has the whole ClientHello, and until then acknowledges the
-client's Initial packets in version 1, which RFC 9368 section 2.3 and RFC
-9369 section 4.1 allow. After a Retry, ngtcp2's client accepts that version
-1 acknowledgment and then cannot read the server's version 2 Initial
-("incorrect reserved bits"); without a Retry it reads the same sequence.
-Holding acknowledgments until TLS answers fixes this case but stalls
-`handshakeloss` and `handshakecorruption`, where ngtcp2 needs them to
-recover lost CRYPTO data.
+`retry` with the SDK as server exposes a key derivation bug in ngtcp2
+1.25.0. The server acknowledges incomplete ClientHello data in version 1,
+then chooses version 2 only once TLS has read the complete ClientHello.
+RFC 9368 section 2.3 and RFC 9369 section 4.1 permit this sequence. The
+first server Initial changes the client's current destination connection
+ID, but RFC 9001 section 5.2 keeps Initial secrets tied to the Retry's
+source connection ID. ngtcp2 1.25.0 instead derives the version 2 keys from
+the changed destination ID and discards the version 2 Initial.
+
+Upstream fixed this in
+[Derive initial key before version is negotiated](https://github.com/ngtcp2/ngtcp2/commit/6e8ed36a5da3bdaebcfbc26640fc1e532a277a66),
+included in [v1.26.0](https://github.com/ngtcp2/ngtcp2/releases/tag/v1.26.0).
+No issue needs filing. The case reads `ngtcp2_version` from the linked
+library at runtime. Before 1.26.0 it requires the typed
+`RetrySwitchUsedAnotherConnectionId` outcome: the key installation callback
+used a CID different from the accepted Retry's, and the receive call did
+not negotiate the new version. The callbacks still delegate to ngtcp2's
+crypto backend unchanged. Unexpected success or a different failure fails
+the test. From 1.26.0 the same case requires successful file transfer and
+version negotiation. No case is skipped, and no error prose is matched.
+The SDK's version selection and early acknowledgments remain unchanged.
 
 ## Not covered
 

@@ -146,6 +146,7 @@ fn serve(
     runtime.block_on(fictionet::run(
         fictionet::Seed::random(),
         move |fcx| async move {
+            let child_scopes = fcx.child_scopes().clone();
             let ca = Ca::new(&fcx, "h2spec CA")?;
             let leaf = ca.issue(
                 &fcx,
@@ -191,10 +192,10 @@ fn serve(
                 .host("site", |host| {
                     host.at(SITE)
                         .tls_accept(443, Sni::Any, move |_| config.clone(), server)
-                        .tcp_stack(80, move |info| {
+                        .tcp_stack(80, fictionet::stdlib::layer::Discard, move |info| {
                             httpd::Responder::shared(handler.clone())
                                 .conn(info.clone())
-                                .http2()
+                                .http2(&child_scopes)
                         })
                 })
                 .start(&fcx, attachments)?;

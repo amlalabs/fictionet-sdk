@@ -11,7 +11,7 @@ use std::time::SystemTime;
 use http::{HeaderMap, HeaderName, HeaderValue, Request, StatusCode};
 
 use fictionet::stdlib::layer::{
-    Budget, Chain, Charge, ChargedSegments, Children, Chunk, Env, Layer, Top,
+    Budget, Chain, Charge, ChargedSegments, Children, Chunk, Env, Layer, ScopeSource, Top,
 };
 use fictionet::stdlib::network::ConnInfo;
 use fictionet::stdlib::protocols::http2::{ErrorCode, Setting};
@@ -45,7 +45,7 @@ pub struct Responder {
     date: Option<SystemTime>,
     conn: ConnInfo,
     site: crate::stdlib::web::Site,
-    http3: Arc<dyn super::super::Http3Profile>,
+    http3: super::super::CheckedHttp3Profile,
 }
 
 impl Responder {
@@ -63,7 +63,7 @@ impl Responder {
             date: None,
             conn: ConnInfo::default(),
             site: crate::stdlib::web::Site::connection(&ConnInfo::default()),
-            http3: Arc::new(super::super::Http3Standard),
+            http3: super::super::CheckedHttp3Profile::default(),
         }
     }
 
@@ -105,28 +105,33 @@ impl Responder {
     }
 
     /// HTTP/2 on one connection, with a [`Respond`] on each stream.
-    pub fn http2(&self) -> Http2Server {
-        self.server(Http2::new(self.limits))
+    pub fn http2(&self, scopes: &ScopeSource) -> Http2Server {
+        self.server(Http2::new(scopes, self.limits))
     }
 
     /// What each HTTP/3 connection advertises and how it encodes fields.
-    /// The default is [`Http3Standard`](super::super::Http3Standard).
-    pub fn http3_profile(mut self, profile: impl super::super::Http3Profile + 'static) -> Self {
-        self.http3 = Arc::new(profile);
-        self
+    /// The default is [`Http3Standard`](super::super::Http3Standard). A
+    /// profile that cannot serve a connection is refused here.
+    pub fn http3_profile(
+        mut self,
+        profile: impl super::super::Http3Profile + 'static,
+    ) -> Result<Self, super::super::Http3ProfileError> {
+        self.http3 = super::super::CheckedHttp3Profile::new(profile)?;
+        Ok(self)
     }
 
     pub(in super::super) fn shared_http3_profile(
         mut self,
-        profile: Arc<dyn super::super::Http3Profile>,
+        profile: super::super::CheckedHttp3Profile,
     ) -> Self {
         self.http3 = profile;
         self
     }
 
     /// HTTP/3 over an established QUIC stream carrier, with a handler on each request.
-    pub fn http3(&self) -> super::super::Http3Server {
-        let mut connection = super::super::Http3::new(self.limits).profile(self.http3.clone());
+    pub fn http3(&self, scopes: &ScopeSource) -> super::super::Http3Server {
+        let mut connection =
+            super::super::Http3::new(scopes, self.limits).profile(self.http3.clone());
         if let Some(start) = self.date {
             connection = connection.date(start);
         }
@@ -147,14 +152,18 @@ impl Responder {
     /// ([`Accepted::budget`](fictionet::stdlib::services::quic::Accepted::budget)).
     pub fn http3_listener(
         &self,
+        scopes: &ScopeSource,
         listener: fictionet::stdlib::services::quic::Listener,
     ) -> super::super::Http3Listener {
         use fictionet::stdlib::services::quic::Accepted;
         let responder = self.clone();
+        let scopes = scopes.clone();
         let applications = Children::new(
             listener.connections(),
             0,
-            move |_, accepted: Accepted, _| Some(responder.clone().conn(accepted.info).http3()),
+            move |_, accepted: Accepted, _| {
+                Some(responder.clone().conn(accepted.info).http3(&scopes))
+            },
         )
         .budgets(|_, accepted: &Accepted, _| accepted.budget.clone());
         Chain::new(listener, applications)
@@ -164,6 +173,7 @@ impl Responder {
     /// came over HTTP/1, is stream 1, and the client's `settings` apply.
     pub(in super::super) fn upgraded(
         &self,
+        scopes: &ScopeSource,
         settings: &[Setting],
         request: crate::stdlib::web::Request,
     ) -> Option<Http2Server> {
@@ -174,7 +184,7 @@ impl Responder {
             .bytes()
             .filter(|bytes| !bytes.is_empty())
             .map(|bytes| Chunk::unpaid(bytes.to_vec()));
-        Some(self.server(Http2::upgraded(self.limits, settings, head, body)))
+        Some(self.server(Http2::upgraded(scopes, self.limits, settings, head, body)))
     }
 
     fn server(&self, mut connection: Http2) -> Http2Server {
@@ -268,14 +278,9 @@ impl Respond {
             .head
             .content_length()
             .map(|n| usize::try_from(n).unwrap_or(usize::MAX));
-        // A request that ended with its head, though its `content-length`
-        // promised a body, is malformed (RFC 9113 section 8.1.1, RFC 9114
-        // section 4.1.2), as is a head the connection could check but
-        // whose pseudo-fields are not visible ASCII: the client's error on
-        // this stream alone.
-        let promised = opening.ended && length.is_some_and(|n| n != 0);
-        let head = crate::stdlib::web::Head::multiplexed(opening.head.into_fields(), version)
-            .filter(|_| !promised);
+        // The connection owns body framing. The handler's head additionally
+        // requires visible ASCII in its pseudo-fields.
+        let head = crate::stdlib::web::Head::multiplexed(opening.head.into_fields(), version);
         let (stage, next) = match head {
             Some(_) => (Stage::Collecting, None),
             None => (
@@ -326,40 +331,16 @@ impl Respond {
 
     /// The request's body grows by `chunk`, into room charged before it is
     /// allocated. A body whose `content-length` passes the limit is too
-    /// large at its first bytes, and one that passes its `content-length`
-    /// is malformed.
+    /// large at its first bytes. The connection validates body framing.
     fn collect(&mut self, env: &mut Env<'_, Infallible>, chunk: Chunk) {
         let limit = self.responder.limits.body;
         let len = self.body.len().saturating_add(chunk.len());
-        if self.length.is_some_and(|n| len > n) {
-            return self.malformed();
-        }
         if len > limit || self.length.is_some_and(|n| n > limit) {
             return self.dispatch(env, Received::TooLarge);
         }
         if !self.body.append(&chunk) {
             self.dispatch(env, Received::Budget);
         }
-    }
-
-    /// The request ended: answered if its body is the length its
-    /// `content-length` gave, and malformed if not.
-    fn end(&mut self, env: &mut Env<'_, Infallible>) {
-        if self.length.is_some_and(|n| n != self.body.len()) {
-            return self.malformed();
-        }
-        self.dispatch(env, Received::Complete);
-    }
-
-    /// A request whose body disagrees with its `content-length` is
-    /// malformed (RFC 9113 section 8.1.1, RFC 9114 section 4.1.2): the
-    /// stream is reset, unanswered, and what the request held goes.
-    fn malformed(&mut self) {
-        self.head = None;
-        self.deadline = None;
-        self.body.clear();
-        self.stage = Stage::Done;
-        self.next = Some(ExchangeCommand::Reset(ErrorCode::ProtocolError));
     }
 
     /// Answers the request: with the handler for a whole one, or with the
@@ -387,7 +368,9 @@ impl Respond {
         };
         self.wants = Asked::of(request.head.method());
         let now = env.now();
-        self.delivery = Delivery::new(&responder.observe, &request, &responder.conn, now, received);
+        let (request, delivery) =
+            Delivery::new(&responder.observe, request, &responder.conn, now, received);
+        self.delivery = delivery;
         let responses = super::super::Responses::unpooled(env.budget());
         let reply = match received {
             Received::Complete => {
@@ -443,7 +426,6 @@ impl Respond {
     /// cannot hold gets `503` instead, so it does not end the connection's
     /// other streams.
     fn made(&mut self, env: &Env<'_, Infallible>, mut response: Response, settle: bool) {
-        let delivery = self.delivery.as_ref().map_or(0, |d| d.held);
         let budget = env.budget().clone();
         // Storage past the whole limit never fits, and this exchange
         // answers that itself with `503`: it is not charged, so it is not
@@ -451,7 +433,7 @@ impl Respond {
         // body poll's refusal instead belongs to the child runner.
         let storable = response.fields.capacity() <= budget.limit()
             && response.body.capacity() <= budget.limit();
-        let fits = storable && self.hold(env, response_held(&response) + delivery);
+        let fits = storable && self.hold(env, response_held(&response));
         let settled = if fits && settle && matches!(response.body, Body::Stream(_)) {
             let waker = env.waker();
             response
@@ -467,7 +449,7 @@ impl Respond {
         } else {
             drop(response);
             let mut response = over_budget(&super::super::Responses::unpooled(&budget));
-            if !self.hold(env, response_held(&response) + delivery)
+            if !self.hold(env, response_held(&response))
                 || !response.fields.repay(&budget)
                 || !response.body.admit(&budget)
             {
@@ -630,16 +612,15 @@ impl Layer for Respond {
             ExchangeEvent::Data(chunk) if collecting => self.collect(env, chunk),
             // A body past its answer is dropped as it comes.
             ExchangeEvent::Data(_) => {}
-            ExchangeEvent::Trailers(_) | ExchangeEvent::End if collecting => self.end(env),
+            ExchangeEvent::Trailers(_) | ExchangeEvent::End if collecting => {
+                self.dispatch(env, Received::Complete);
+            }
             ExchangeEvent::Trailers(_) | ExchangeEvent::End => {}
-            // Bytes past the `content-length` make the request malformed,
-            // and the body limit comes before the budget, as it does for
+            // The body limit comes before the budget, as it does for
             // bytes the connection could hold.
             ExchangeEvent::Overflow(dropped) if collecting => {
                 let len = (self.body.len() as u64).saturating_add(dropped);
-                if self.length.is_some_and(|n| len > n as u64) {
-                    self.malformed();
-                } else if len > self.responder.limits.body as u64 {
+                if len > self.responder.limits.body as u64 {
                     self.dispatch(env, Received::TooLarge);
                 } else {
                     self.dispatch(env, Received::Budget);

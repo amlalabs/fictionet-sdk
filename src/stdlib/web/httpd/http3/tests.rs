@@ -1,5 +1,5 @@
 use super::*;
-use fictionet::stdlib::layer::{Driver, Observations};
+use fictionet::stdlib::layer::{Driver, Observations, ScopeSource};
 use fictionet::{Seed, SeededEntropy};
 use std::sync::Arc;
 
@@ -10,17 +10,19 @@ struct Test {
 
 impl Test {
     fn new() -> Self {
-        Self::with_profile(Arc::new(Standard))
+        Self::with_profile(Standard)
     }
-    fn with_profile(profile: Arc<dyn Profile>) -> Self {
+    fn with_profile(profile: impl Profile + 'static) -> Self {
+        let child_scopes = ScopeSource::default();
         Self {
             driver: Driver::new(
-                Http3::new(Limits::default()).profile(profile),
+                Http3::new(&child_scopes, Limits::default())
+                    .profile(Checked::new(profile).unwrap()),
                 Arc::new(SeededEntropy::new(Seed::from_u64(8))),
                 Budget::new(32 << 20),
                 Instant::ZERO,
             ),
-            lower: Slots::new(32),
+            lower: Slots::new(&child_scopes, 32),
         }
     }
     fn open(&mut self, stream: u64) -> ChildId {
@@ -97,20 +99,16 @@ impl Test {
     }
 }
 
-/// Advertises no dynamic table and never uses the peer's.
-struct StaticOnly;
-impl qpack::Policy for StaticOnly {
-    fn capacity(&self, _: u64) -> u64 {
-        0
+/// Advertises no dynamic table, never uses the peer's, and opens only its
+/// control stream.
+#[derive(Clone, Copy)]
+struct ControlOnly;
+impl Profile for ControlOnly {
+    fn qpack(&self) -> &dyn qpack::Policy {
+        &qpack::StaticOnly {
+            huffman: qpack::Huffman::Shorter,
+        }
     }
-    fn insert(&self, _: &qpack::Field, _: &qpack::Table) -> bool {
-        false
-    }
-    fn style(&self) -> qpack::Style {
-        qpack::Style::DEFAULT
-    }
-}
-impl Profile for StaticOnly {
     fn settings(&self) -> &[Setting] {
         &[]
     }
@@ -180,7 +178,7 @@ fn control_requires_settings_and_forbids_repetition() {
 
 #[test]
 fn zero_capacity_rejects_dynamic_qpack_and_push_streams() {
-    let mut t = Test::with_profile(Arc::new(StaticOnly));
+    let mut t = Test::with_profile(ControlOnly);
     let lower = t.open(2);
     t.deliver(lower, &[2, 0x21], false);
     assert_eq!(t.closed(), Some(code::QPACK_ENCODER_STREAM_ERROR));
@@ -419,7 +417,7 @@ fn rejected_initial_storage_leaves_the_lower_event_owned() {
     let budget = Budget::new(0);
     let mut observations = Observations::new(0);
     let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observations);
-    let mut h3 = Http3::new(Limits::default());
+    let mut h3 = Http3::new(&ScopeSource::default(), Limits::default());
     assert!(matches!(
         h3.on_event(&mut env, MuxEvent::Control(ControlEvent::Connected))
             .unwrap(),
@@ -515,7 +513,7 @@ fn qpack_sensitive_marks_survive_request_and_response_conversion() {
     let entropy = SeededEntropy::new(Seed::from_u64(17));
     let mut reports = Observations::new(0);
     let env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports);
-    let mut h3 = Http3::new(Limits::default());
+    let mut h3 = Http3::new(&ScopeSource::default(), Limits::default());
     let mut headers = http::HeaderMap::new();
     let mut value = http::HeaderValue::from_static("private");
     value.set_sensitive(true);
@@ -564,7 +562,7 @@ fn a_small_response_head_reserves_only_its_encoded_output() {
     let entropy = SeededEntropy::new(Seed::from_u64(18));
     let mut reports = Observations::new(0);
     let env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports);
-    let mut h3 = Http3::new(Limits::default());
+    let mut h3 = Http3::new(&ScopeSource::default(), Limits::default());
     let encoded = h3
         .encode_headers(&env, 0, Some(http::StatusCode::OK), &http::HeaderMap::new())
         .unwrap();
@@ -577,22 +575,14 @@ fn a_small_response_head_reserves_only_its_encoded_output() {
 
 /// Sends reserved SETTINGS, a reserved stream and reserved frames, and
 /// writes Huffman code on ties.
+#[derive(Clone, Copy)]
 struct Greased;
-impl qpack::Policy for Greased {
-    fn capacity(&self, _: u64) -> u64 {
-        0
-    }
-    fn insert(&self, _: &qpack::Field, _: &qpack::Table) -> bool {
-        false
-    }
-    fn style(&self) -> qpack::Style {
-        qpack::Style {
+impl Profile for Greased {
+    fn qpack(&self) -> &dyn qpack::Policy {
+        &qpack::StaticOnly {
             huffman: qpack::Huffman::NotLonger,
-            never_index: false,
         }
     }
-}
-impl Profile for Greased {
     fn settings(&self) -> &[Setting] {
         &[
             Setting::Reserved,
@@ -731,8 +721,8 @@ impl Test {
 
 /// Checks what a connection with `profile` shows a peer, using only the
 /// profile's trait methods.
-fn shows(profile: Arc<dyn Profile>) {
-    let mut t = Test::with_profile(profile.clone());
+fn shows(profile: impl Profile + Copy + 'static) {
+    let mut t = Test::with_profile(profile);
     let streams = t.local_streams(usize::MAX);
     assert_eq!(streams.len(), profile.streams().len());
     for (kind, written) in profile.streams().iter().zip(&streams) {
@@ -801,14 +791,14 @@ fn shows(profile: Arc<dyn Profile>) {
 
 #[test]
 fn every_profile_shows_what_it_lists() {
-    shows(Arc::new(Standard));
-    shows(Arc::new(StaticOnly));
-    shows(Arc::new(Greased));
+    shows(Standard);
+    shows(ControlOnly);
+    shows(Greased);
 }
 
 #[test]
 fn a_reserved_stream_the_peer_cannot_take_is_left_out() {
-    let mut t = Test::with_profile(Arc::new(Greased));
+    let mut t = Test::with_profile(Greased);
     let streams = t.local_streams(2);
     assert_eq!(streams.len(), 2);
     assert_eq!(t.closed(), None);
@@ -818,39 +808,111 @@ fn a_reserved_stream_the_peer_cannot_take_is_left_out() {
 
 #[test]
 fn advertised_limits_bind_the_connection() {
-    let t = Test::with_profile(Arc::new(Greased));
+    let t = Test::with_profile(Greased);
     let h3 = t.driver.layer();
-    assert_eq!(h3.qpack.table_capacity(), 1024);
-    assert_eq!(h3.qpack.blocked_streams(), 0);
+    assert_eq!(h3.profile.limits.table_capacity(), 1024);
+    assert_eq!(h3.profile.limits.blocked_streams(), 0);
     assert_eq!(h3.decoder.max_capacity(), 1024);
     assert_eq!(h3.field_limit(), 1 << 12);
 }
 
+/// A profile built from its parts, for checking what a builder refuses.
+#[derive(Clone)]
+struct Listed {
+    dynamic: bool,
+    settings: Vec<Setting>,
+    streams: Vec<Local>,
+}
+impl Profile for Listed {
+    fn qpack(&self) -> &dyn qpack::Policy {
+        if self.dynamic {
+            &qpack::Selective
+        } else {
+            &qpack::StaticOnly {
+                huffman: qpack::Huffman::Shorter,
+            }
+        }
+    }
+    fn settings(&self) -> &[Setting] {
+        &self.settings
+    }
+    fn streams(&self) -> &[Local] {
+        &self.streams
+    }
+    fn reserved_frames(&self) -> &[&'static [u8]] {
+        &[]
+    }
+}
+
+fn listed(dynamic: bool, settings: &[Setting], streams: &[Local]) -> Listed {
+    Listed {
+        dynamic,
+        settings: settings.to_vec(),
+        streams: streams.to_vec(),
+    }
+}
+
+struct Empty;
+impl super::super::Handler for Empty {
+    fn call(
+        &self,
+        _: fictionet::stdlib::web::Request,
+        _: &mut super::super::Exchange<'_>,
+    ) -> super::super::Reply {
+        super::super::Reply::Now(fictionet::stdlib::web::Response::new(
+            super::super::Body::empty(),
+        ))
+    }
+}
+
 #[test]
-#[should_panic(expected = "a table capacity needs a decoder stream")]
-fn a_profile_without_the_streams_it_needs_is_refused() {
-    struct NoDecoder;
-    impl qpack::Policy for NoDecoder {
-        fn capacity(&self, _: u64) -> u64 {
-            0
-        }
-        fn insert(&self, _: &qpack::Field, _: &qpack::Table) -> bool {
-            false
-        }
-        fn style(&self) -> qpack::Style {
-            qpack::Style::DEFAULT
-        }
+fn builders_refuse_a_profile_that_cannot_serve() {
+    use Local::{Control, Decoder, Encoder};
+    use ProfileError as E;
+    let table = Setting::QpackTableCapacity(4096);
+    let cases = [
+        (
+            listed(false, &[table, table], &[Control, Decoder]),
+            E::RepeatedSetting(table),
+        ),
+        (
+            listed(
+                false,
+                &[Setting::QpackTableCapacity(qpack::MAX_TABLE_CAPACITY + 1)],
+                &[Control, Decoder],
+            ),
+            E::TableCapacity(qpack::MAX_TABLE_CAPACITY + 1),
+        ),
+        (
+            listed(false, &[Setting::QpackBlockedStreams(u64::MAX)], &[Control]),
+            E::BlockedStreams(u64::MAX),
+        ),
+        (listed(false, &[], &[]), E::ControlStreams(0)),
+        (
+            listed(false, &[], &[Control, Control]),
+            E::ControlStreams(2),
+        ),
+        (
+            listed(true, &[], &[Control, Encoder, Encoder]),
+            E::RepeatedStream(Encoder),
+        ),
+        (listed(false, &[table], &[Control]), E::NoDecoderStream),
+        (listed(true, &[], &[Control, Decoder]), E::NoEncoderStream),
+        (listed(false, &[], &[Control; 256]), E::TooManyStreams(256)),
+    ];
+    for (profile, error) in cases {
+        assert_eq!(Checked::new(profile.clone()).err(), Some(error));
+        assert_eq!(
+            super::super::Responder::new(Empty)
+                .http3_profile(profile.clone())
+                .err(),
+            Some(error)
+        );
+        assert_eq!(
+            super::super::Server::new(Empty)
+                .http3_profile(profile.clone())
+                .err(),
+            Some(error)
+        );
     }
-    impl Profile for NoDecoder {
-        fn settings(&self) -> &[Setting] {
-            &[Setting::QpackTableCapacity(4096)]
-        }
-        fn streams(&self) -> &[Local] {
-            &[Local::Control]
-        }
-        fn reserved_frames(&self) -> &[&'static [u8]] {
-            &[]
-        }
-    }
-    let _ = Http3::new(Limits::default()).profile(Arc::new(NoDecoder));
 }

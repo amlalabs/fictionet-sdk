@@ -313,31 +313,6 @@ fn line_len(proto: &str, software: &str, comments: Option<&str>) -> usize {
         .saturating_add(comments)
 }
 
-#[cfg(test)]
-std::thread_local! {
-    // Count scan visits inside the reader so the linear-time test needs no timing bound.
-    static LINE_BYTES_SCANNED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
-}
-
-/// Whether [`parse_line`] would still return `Ok(None)` for `b`, given
-/// that its first `scanned` bytes hold no LF or NUL. Only the bytes after
-/// those are looked at.
-fn line_pending(b: &[u8], scanned: usize) -> bool {
-    let limit = if b.starts_with(b"SSH-") {
-        MAX_VERSION_LINE
-    } else {
-        MAX_BANNER_LINE
-    };
-    b.len() < limit
-        && b.get(scanned..).is_some_and(|new| {
-            !new.iter().any(|&c| {
-                #[cfg(test)]
-                LINE_BYTES_SCANNED.with(|count| count.set(count.get().saturating_add(1)));
-                c == b'\n' || c == 0
-            })
-        })
-}
-
 /// Whether `b` may be a protocol or software version: not empty, and
 /// printable US-ASCII with no space or minus sign.
 fn version_part(b: &[u8]) -> bool {
@@ -361,14 +336,20 @@ pub enum Line {
 /// ending in LF alone is accepted, as RFC 4253 suggests for old software.
 /// Errors are found as soon as the bytes that cause them arrive, so the
 /// result does not depend on how the stream was split.
-fn parse_line(b: &[u8]) -> Result<Option<(Line, usize)>, Error> {
+fn parse_line(
+    b: &[u8],
+    scanned: &mut usize,
+    inspected: &mut usize,
+) -> Result<Option<(Line, usize)>, Error> {
     let limit = if b.starts_with(b"SSH-") {
         MAX_VERSION_LINE
     } else {
         MAX_BANNER_LINE
     };
-    for (i, &c) in b.iter().enumerate() {
+    for (i, &c) in b.iter().enumerate().skip(*scanned) {
+        *inspected = inspected.saturating_add(1);
         let len = i + 1;
+        *scanned = len;
         if c == 0 {
             return Err(Error::Nul);
         }
@@ -432,7 +413,7 @@ impl Wire for Line {
     /// Reads exactly one line. Accepts LF or CR LF. Refuses NUL, invalid
     /// identification fields, excess length, truncation, and trailing bytes.
     fn parse(bytes: &[u8]) -> Result<Self, Error> {
-        match parse_line(bytes)? {
+        match parse_line(bytes, &mut 0, &mut 0)? {
             Some((line, used)) if used == bytes.len() => Ok(line),
             Some(_) => Err(Error::Trailing),
             None => Err(Error::Truncated),
@@ -468,10 +449,12 @@ impl Wire for Line {
     }
 }
 
-/// Reads lines before the SSH binary transport starts. Retains only a scan offset.
+/// Reads lines before the SSH binary transport starts, retaining its scan progress.
 #[derive(Clone, Debug, Default)]
 pub struct Lines {
     scanned: usize,
+    /// Bytes inspected for line delimiters, including repeated visits.
+    inspected: usize,
 }
 
 impl Lines {
@@ -489,12 +472,11 @@ impl Decode for Lines {
         MAX_BANNER_LINE
     }
     fn decode(&mut self, input: &[u8], _eof: bool) -> Result<Step<Line>, Error> {
-        if line_pending(input, self.scanned) {
-            self.scanned = input.len();
-            return Ok(Step::Need);
+        let result = parse_line(input, &mut self.scanned, &mut self.inspected);
+        if !matches!(result, Ok(None)) {
+            self.scanned = 0;
         }
-        self.scanned = 0;
-        Ok(match parse_line(input)? {
+        Ok(match result? {
             Some((line, used)) => Step::Item(line, used),
             None => Step::Need,
         })
@@ -2489,11 +2471,11 @@ mod tests {
         bytes.extend_from_slice(b"SSH-2.0-x\r\n");
         let mut stream = Stream::new(Events::new());
         let mut banners = 0;
-        LINE_BYTES_SCANNED.with(|count| count.set(0));
+
         for part in chunks(&bytes, &[1]) {
             pump(&mut stream, part, |event| match event {
                 Event::Banner(text) => {
-                    assert_eq!(text.len(), MAX_BANNER_LINE - 2);
+                    assert_eq!(text, line[..line.len() - 2]);
                     banners += 1;
                 }
                 Event::Version(_) => {}
@@ -2503,10 +2485,11 @@ mod tests {
         }
         assert_eq!(banners, MAX_BANNER_LINES);
         assert_eq!(stream.buffered(), 0);
-        let scanned = LINE_BYTES_SCANNED.with(|count| count.get());
+        assert!(stream.get_ref().in_packets());
+        let inspected = stream.get_ref().lines.inspected;
         assert!(
-            scanned <= bytes.len(),
-            "scanned {scanned} bytes for {} input bytes",
+            inspected <= bytes.len(),
+            "inspected {inspected} bytes for {} input bytes",
             bytes.len()
         );
     }

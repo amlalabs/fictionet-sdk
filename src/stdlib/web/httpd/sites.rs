@@ -1,4 +1,3 @@
-use std::any::Any;
 use std::collections::HashMap;
 use std::future::Future;
 use std::net::SocketAddr;
@@ -14,14 +13,14 @@ use fictionet::stdlib::network::ConnInfo;
 use fictionet::stdlib::services::stack::Boxed;
 use fictionet::stdlib::services::tls::{self, CertifiedKey};
 use fictionet::stdlib::world::net::{
-    Arrival, CertificateFor, CertificateFuture, Host, Opening, PortServer, PortStack,
+    Application, Arrival, CertificateFor, CertificateFuture, Host, Opening, Port, PortStack,
     PreparedShare, Sni,
 };
 
 use super::http3_sites::{Http3Sites, PickNow};
 use super::{
-    AltSvc, Exchange, Handler, Http3Profile, Http3Standard, HttpOptions, Limits, Reply, http_for,
-    serve_connection, text,
+    AltSvc, CheckedHttp3Profile, Exchange, Handler, Http3Profile, Http3ProfileError, HttpOptions,
+    Limits, Reply, http_for, serve_connection, text,
 };
 
 /// How [`VirtualHosts`] selected a request's handler.
@@ -235,7 +234,7 @@ pub(super) fn no_host(storage: &super::Responses) -> crate::stdlib::web::Respons
 // HTTP on a network
 
 /// HTTP on one port of a [`Net`](fictionet::stdlib::world::net::Net) host: an
-/// [`PortServer`] that serves the host's site for each of its DNS names.
+/// [`Port`] that serves the host's site for each of its DNS names.
 ///
 /// Every host at one address that serves HTTP on a port shares that port:
 /// the first host's `Server` takes in the others' sites as
@@ -277,13 +276,31 @@ pub struct Server {
     default_host: bool,
     limits: Limits,
     date: Option<SystemTime>,
-    vhosts: Arc<RwLock<HashMap<SocketAddr, VirtualHosts>>>,
+    vhosts: Routes,
     tls: Option<Certificates>,
     http3: bool,
-    http3_profile: Arc<dyn Http3Profile>,
+    http3_profile: CheckedHttp3Profile,
     tls_layer: tls::Factory,
     application: ApplicationFor,
     protocols: Vec<Vec<u8>>,
+}
+
+/// A port's HTTP routing registration, independent of its application wrapper.
+#[derive(Clone)]
+pub struct Sites {
+    vhost: VHost,
+    default_host: bool,
+    endpoints: Routes,
+}
+
+type Routes = Arc<RwLock<HashMap<SocketAddr, Arc<SiteRoute>>>>;
+
+/// Shared routing and request policy at one address and port.
+struct SiteRoute {
+    hosts: VirtualHosts,
+    observe: Option<super::Observe>,
+    limits: Limits,
+    date: Option<SystemTime>,
 }
 
 /// The most HTTP/3 connections one UDP socket serves at once.
@@ -336,10 +353,16 @@ impl Server {
             vhosts: Arc::default(),
             tls: None,
             http3: true,
-            http3_profile: Arc::new(Http3Standard),
+            http3_profile: CheckedHttp3Profile::default(),
             tls_layer: tls::Factory::default(),
             application: Arc::new(|cx, opening, handler, opts| {
-                Boxed::new(http_for(handler, opts, &opening.info, cx.now()))
+                Boxed::new(http_for(
+                    cx.child_scopes(),
+                    handler,
+                    opts,
+                    &opening.info,
+                    cx.now(),
+                ))
             }),
             protocols: vec![b"h2".to_vec(), b"http/1.1".to_vec()],
         }
@@ -452,12 +475,15 @@ impl Server {
 
     /// What its HTTP/3 connections advertise and how they encode fields,
     /// so the site looks like the server it stands for. The default is
-    /// [`Http3Standard`]; `fictionet_extras::http3` has Cloudflare and
+    /// [`Http3Standard`](super::Http3Standard); `fictionet_extras::http3` has Cloudflare and
     /// nginx. Sites that share a UDP port use the first one's, as they do
-    /// its limits.
-    pub fn http3_profile(mut self, profile: impl Http3Profile + 'static) -> Server {
-        self.http3_profile = Arc::new(profile);
-        self
+    /// its limits. A profile that cannot serve a connection is refused here.
+    pub fn http3_profile(
+        mut self,
+        profile: impl Http3Profile + 'static,
+    ) -> Result<Server, Http3ProfileError> {
+        self.http3_profile = CheckedHttp3Profile::new(profile)?;
+        Ok(self)
     }
 
     /// [`tls_with`](Self::tls_with) with a certificate that may take time to
@@ -518,89 +544,111 @@ impl Server {
 }
 
 impl Server {
-    /// The sites of the address `info` arrived at, as one handler.
-    fn handler_for(&self, info: &ConnInfo) -> Arc<dyn Handler> {
-        let vhosts = info.local.and_then(|local| {
+    fn context(
+        &self,
+        info: &ConnInfo,
+        budget: Option<fictionet::stdlib::layer::Budget>,
+        handshake: std::time::Duration,
+    ) -> (Arc<dyn Handler>, HttpOptions) {
+        let route = info.local.and_then(|local| {
             self.vhosts
                 .read()
                 .unwrap_or_else(|e| e.into_inner())
                 .get(&local)
                 .cloned()
         });
-        Arc::new(vhosts.unwrap_or_default())
+        let opts = HttpOptions {
+            observe: route
+                .as_ref()
+                .map_or_else(|| self.observe.clone(), |route| route.observe.clone()),
+            limits: route.as_ref().map_or(self.limits, |route| route.limits),
+            first_bytes: (!info.tls).then_some(handshake),
+            budget,
+            date: route.as_ref().map_or(self.date, |route| route.date),
+        };
+        let handler = Arc::new(
+            route
+                .as_ref()
+                .map(|route| route.hosts.clone())
+                .unwrap_or_default(),
+        );
+        (handler, opts)
     }
 }
 
-impl PortServer for Server {
+impl Application for Server {
     fn serve_connection(
         &self,
         fcx: Cx,
         arrival: Arrival,
     ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
-        let handler = self.handler_for(&arrival.info);
-        let opts = HttpOptions {
-            observe: self.observe.clone(),
-            limits: self.limits,
-            first_bytes: (!arrival.info.tls).then_some(arrival.limits.handshake),
-            budget: arrival.budget,
-            date: self.date,
-        };
+        let (handler, opts) = self.context(&arrival.info, arrival.budget, arrival.limits.handshake);
         let (conn, info) = (arrival.conn, arrival.info);
         Box::pin(async move {
             let _ = serve_connection(&fcx, conn, info, handler, &opts).await;
         })
     }
 
-    /// The configured application, by default HTTP/2 when TLS agreed on
-    /// `h2`, else HTTP/1, in the same stack as TLS. The network's
-    /// [`write_timeout`](fictionet::stdlib::world::net::Limits::write_timeout)
-    /// gives up on a client that stops reading.
     fn stack(&self, fcx: &Cx, opening: &Opening) -> PortStack {
-        let opts = HttpOptions {
-            observe: self.observe.clone(),
-            limits: self.limits,
-            first_bytes: (!opening.info.tls).then_some(opening.limits.handshake),
-            budget: opening.budget.clone(),
-            date: self.date,
-        };
-        let handler = self.handler_for(&opening.info);
+        let (handler, opts) = self.context(
+            &opening.info,
+            opening.budget.clone(),
+            opening.limits.handshake,
+        );
         PortStack::Stack((self.application)(fcx, opening, handler, &opts))
     }
+}
 
-    fn tls_factory(&self) -> tls::Factory {
-        self.tls_layer.clone()
-    }
-
-    fn alpn(&self) -> Vec<Vec<u8>> {
-        self.protocols.clone()
-    }
-
-    fn prepare_share(
-        &self,
-        local: SocketAddr,
-        names: &[String],
-        other: &Arc<dyn PortServer>,
-    ) -> Option<PreparedShare> {
-        let other: &dyn Any = &**other;
-        let site = other.downcast_ref::<Server>()?;
-        let (vhost, default_host) = (site.vhost.clone(), site.default_host);
-        let names = names.to_vec();
-        let endpoints = self.vhosts.clone();
-        let mut application = self.clone();
-        application.application = site.application.clone();
-        application.protocols = site.protocols.clone();
-        Some(
-            PreparedShare::new(move || {
-                let mut endpoints = endpoints.write().unwrap_or_else(|e| e.into_inner());
-                let vhosts = endpoints.entry(local).or_default();
-                for name in names {
-                    vhosts.insert(&name, vhost.clone());
-                }
-                if default_host {
-                    vhosts.set_default(vhost);
-                }
-            })
-            .tls_server(Arc::new(application)),
-        )
+impl From<Server> for Port {
+    fn from(server: Server) -> Self {
+        let sites = Sites {
+            vhost: server.vhost.clone(),
+            default_host: server.default_host,
+            endpoints: server.vhosts.clone(),
+        };
+        let mut port = Port::new(server.clone());
+        port.tls_factory = server.tls_layer;
+        port.alpn = server.protocols;
+        let own = sites.clone();
+        port.sites = Some(sites);
+        port.sharing = Some(Arc::new(move |local, names, other| {
+            let sites = other.sites.as_ref()?.clone();
+            let names = names.to_vec();
+            let endpoints = own.endpoints.clone();
+            let observe = server.observe.clone();
+            let limits = server.limits;
+            let date = server.date;
+            Some(
+                PreparedShare::new(move || {
+                    let shared = {
+                        let mut endpoints = endpoints.write().unwrap_or_else(|e| e.into_inner());
+                        endpoints
+                            .entry(local)
+                            .or_insert_with(|| {
+                                Arc::new(SiteRoute {
+                                    hosts: VirtualHosts::default(),
+                                    observe,
+                                    limits,
+                                    date,
+                                })
+                            })
+                            .clone()
+                    };
+                    for name in names {
+                        shared.hosts.insert(&name, sites.vhost.clone());
+                    }
+                    if sites.default_host {
+                        shared.hosts.set_default(sites.vhost);
+                    }
+                    sites
+                        .endpoints
+                        .write()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .insert(local, shared);
+                })
+                .tls_server(Arc::new(other.clone())),
+            )
+        }));
+        port
     }
 }

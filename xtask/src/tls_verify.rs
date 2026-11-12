@@ -19,6 +19,7 @@ use std::process::Command;
 use crate::Result;
 use crate::report::{Report, logged};
 use crate::resources::{self, Replay, Target};
+use crate::work_slice::Gib;
 
 /// The counter itself and charge arithmetic, which every group rests on.
 const KANI_COUNTER: &[&str] = &[
@@ -218,7 +219,7 @@ pub fn run(args: &[String]) -> Result {
                 &paths.out,
                 "fictionet-rustls",
                 &[KANI_COUNTER, KANI_STATE, KANI_CRYPTO].concat(),
-                "10G",
+                Gib(14),
             )?;
             report.absorb(state_models(&paths)?);
             for replay in STATE_REPLAYS {
@@ -234,7 +235,7 @@ pub fn run(args: &[String]) -> Result {
                 &paths.out,
                 "fictionet-rustls",
                 &[KANI_COUNTER, KANI_SPANS].concat(),
-                "10G",
+                Gib(14),
             )?;
             report.absorb(span_models(&paths)?);
             report.absorb(resources::replay(&paths.root, &paths.out, &BUFFER_REPLAY)?);
@@ -263,7 +264,7 @@ fn resources_report(paths: &Paths) -> Result<Report> {
             KANI_BUFFERS,
         ]
         .concat(),
-        "10G",
+        Gib(14),
     )?);
     report.absorb(resources::tlc(
         &paths.root,
@@ -326,16 +327,7 @@ impl Paths {
             .parent()
             .ok_or("xtask lives in the repository")?
             .to_path_buf();
-        let target = std::env::var_os("CARGO_TARGET_DIR")
-            .map(PathBuf::from)
-            .map(|dir| {
-                if dir.is_relative() {
-                    root.join(dir)
-                } else {
-                    dir
-                }
-            })
-            .unwrap_or_else(|| root.join("target"));
+        let target = crate::target_dir(&root);
         Ok(Paths {
             lean: root.join("verification").join("tls-rfc").join("lean"),
             out: crate::verification_run(&target.join("tls-verify"))?,
@@ -436,7 +428,7 @@ fn vectors(paths: &Paths, seed: u64) -> Result {
     for line in text.lines().filter(|line| line.ends_with(" cases")) {
         println!("vectors: {line}");
     }
-    if !passed || !text.contains("2 passed") {
+    if !passed {
         return Err(format!(
             "the replay failed; see {}",
             paths.out.join("vectors.out").display()

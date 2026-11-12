@@ -84,7 +84,7 @@ use fictionet::stdlib::network::{Connection, ConnectionExt};
 use fictionet::stdlib::protocols::mptcp::{
     self, Capable, DataLevel, Join, Keys, MptcpOption, algorithm, join_hmac, reason, token,
 };
-use fictionet::stdlib::world::net::{Arrival, PortServer};
+use fictionet::stdlib::world::net::{AnswerFor, Application, Arrival, Port};
 use fictionet::sync::Mutex;
 
 /// How many subflows a connection takes by MP_JOIN beside its first, as
@@ -695,24 +695,28 @@ impl Segments for Dss {
         self.verdict(acknowledge)
     }
 
-    /// The data level reorders subflow bytes into data sequence order, so
-    /// what the application reads is what it hands back, in a block of its
-    /// own charged to `budget`. Bytes it hands back unchanged stay where
-    /// they are. A subflow with no memory for the block is reset.
-    fn arrived(&mut self, seq: u32, data: &mut Chunk, budget: &Budget) -> SegmentVerdict {
-        let mut out = Vec::new();
+    /// The data level retains and returns chunks charged to the socket's
+    /// budget, delivering no more than the receive store can hold.
+    fn arrived(
+        &mut self,
+        seq: u32,
+        data: &mut Chunk,
+        room: usize,
+        budget: &Budget,
+    ) -> SegmentVerdict {
         if let Some(level) = &mut self.level {
-            level.arrived(seq, data, &mut out);
-        }
-        if out[..] != data[..] {
-            match budget.charge(out.capacity()) {
-                Some(charge) => {
-                    *data = Chunk::paid(out, charge).expect("charged for its capacity");
-                }
-                None => return SegmentVerdict::Reset(self.reset()),
-            }
+            level.arrived(seq, data, room, budget);
+        } else {
+            *data = Chunk::default();
         }
         self.verdict(false)
+    }
+
+    fn drain(&mut self, data: &mut Chunk, room: usize, budget: &Budget) -> SegmentVerdict {
+        if let Some(level) = &mut self.level {
+            *data = level.drain(room, budget);
+        }
+        self.verdict(!data.is_empty())
     }
 
     /// Linux puts MP_TCPRST on every RST of a subflow that has not fallen
@@ -731,35 +735,42 @@ impl Segments for Dss {
 /// the [module docs](self) say, notes each MPTCP connection's token while
 /// the connection is open, holds joined subflows, and hands every other
 /// connection to `inner`.
-pub struct Listener<S> {
-    inner: S,
+struct Listener {
+    inner: Port,
     tokens: Arc<Tokens>,
     port: u16,
-    joins: Arc<Mutex<JoinCookies>>,
-    fcx: Cx,
-    timestamp: Arc<dyn Fn() -> u32 + Send + Sync>,
 }
 
-impl<S> Listener<S> {
-    /// `inner` on `port` behind an MPTCP listener whose keys come from
-    /// `fcx`. `timestamp` supplies IPv4 option timestamps in milliseconds
-    /// since midnight UTC.
-    pub fn new(
-        fcx: &Cx,
-        timestamp: impl Fn() -> u32 + Send + Sync + 'static,
-        tokens: Arc<Tokens>,
-        port: u16,
-        inner: S,
-    ) -> Listener<S> {
-        Listener {
-            inner,
-            tokens,
-            port,
-            joins: Arc::new(Mutex::new(JoinCookies::new(fcx.random_u64()))),
+/// Installs an MPTCP application and handshake policy, retaining the port's
+/// TLS implementation, protocols, backlog and typed site registrations.
+/// `timestamp` supplies IPv4 option timestamps in milliseconds since midnight UTC.
+pub fn listener(
+    fcx: &Cx,
+    timestamp: impl Fn() -> u32 + Send + Sync + 'static,
+    tokens: Arc<Tokens>,
+    number: u16,
+    inner: impl Into<Port>,
+) -> Port {
+    let mut port = inner.into();
+    let inner = port.clone();
+    port.application = Arc::new(Listener {
+        inner,
+        tokens: tokens.clone(),
+        port: number,
+    });
+    let joins = Arc::new(Mutex::new(JoinCookies::new(fcx.random_u64())));
+    let fcx = fcx.clone();
+    let timestamp = Arc::new(timestamp);
+    port.answer = Some(AnswerFor::exclusive(move || {
+        Box::new(Answers {
+            tokens: tokens.clone(),
+            port: number,
+            joins: joins.clone(),
             fcx: fcx.clone(),
-            timestamp: Arc::new(timestamp),
-        }
-    }
+            timestamp: timestamp.clone(),
+        })
+    }));
+    port
 }
 
 /// The listener's answers, as the endpoint asks for them.
@@ -874,7 +885,7 @@ async fn hold(
     }
 }
 
-impl<S: PortServer> PortServer for Listener<S> {
+impl Application for Listener {
     fn serve_connection(
         &self,
         fcx: Cx,
@@ -928,24 +939,6 @@ impl<S: PortServer> PortServer for Listener<S> {
             }
         }
     }
-
-    fn alpn(&self) -> Vec<Vec<u8>> {
-        self.inner.alpn()
-    }
-
-    fn backlog(&self) -> Option<usize> {
-        self.inner.backlog()
-    }
-
-    fn answer(&self) -> Option<Box<dyn Answer>> {
-        Some(Box::new(Answers {
-            tokens: self.tokens.clone(),
-            port: self.port,
-            joins: self.joins.clone(),
-            fcx: self.fcx.clone(),
-            timestamp: self.timestamp.clone(),
-        }))
-    }
 }
 
 #[cfg(test)]
@@ -967,6 +960,63 @@ mod tests {
             assert!(self.0.upgrade().unwrap().0.try_lock().is_some());
             self.1.store(true, Ordering::SeqCst);
         }
+    }
+
+    #[test]
+    fn dss_delivers_held_data_within_receive_room() {
+        let mut hook = Dss {
+            level: Some(DataLevel::new(7, 9, 100, 200, false, None)),
+            key: 7,
+            tokens: Arc::new(Tokens::default()),
+        };
+        let budget = Budget::new(16384);
+        let base = mptcp::idsn(9).advance(1);
+        let mapping = |dsn, ssn, length| {
+            option(MptcpOption::Dss(mptcp::Dss {
+                data_ack: None,
+                data_fin: false,
+                mapping: Some(mptcp::Mapping {
+                    data_sequence_number: mptcp::Sequence::Long(dsn),
+                    subflow_sequence_number: ssn,
+                    data_level_length: length,
+                    checksum: None,
+                }),
+            }))
+        };
+        let mut tail = Chunk::unpaid(vec![7; 80]);
+        hook.received(&Received {
+            seq: 201,
+            payload: &tail,
+            fin: false,
+            options: &[mapping(base.advance(1), 1, 80)],
+        });
+        hook.arrived(201, &mut tail, 64, &budget);
+        assert!(tail.is_empty());
+        let mut head = Chunk::unpaid(vec![9]);
+        hook.received(&Received {
+            seq: 281,
+            payload: &head,
+            fin: false,
+            options: &[mapping(base, 81, 1)],
+        });
+        assert!(matches!(
+            hook.arrived(281, &mut head, 64, &budget),
+            SegmentVerdict::Take
+        ));
+        assert!(head.len() <= 64);
+        assert!(head.charged() > 0);
+        let mut rest = Chunk::default();
+        assert!(matches!(
+            hook.drain(&mut rest, 64, &budget),
+            SegmentVerdict::Acknowledge
+        ));
+        assert_eq!(
+            [&head[..], &rest[..]].concat(),
+            [&[9][..], &[7; 80][..]].concat()
+        );
+        assert!(rest.charged() > 0);
+        drop((head, rest, hook));
+        assert_eq!(budget.used(), 0);
     }
 
     #[test]

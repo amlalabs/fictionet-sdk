@@ -1,7 +1,7 @@
 use fictionet::stdlib::network::ip::{self, Header, transport_checksum};
 use fictionet::stdlib::network::tcp::{self, CookieInput, SynCookies, TcpOption};
 use fictionet::stdlib::network::udp;
-use fictionet::stdlib::world::net::{Arrival, Host, Net, PortServer};
+use fictionet::stdlib::world::net::{Application, Arrival, Host, Net, Port};
 use fictionet::{Cx, End, Interface, InterfaceExt, Packet, Seed, block_on, lab, pair};
 use fictionet_extras::linux::{self, Cookies};
 use std::future::Future;
@@ -526,10 +526,16 @@ fn time_wait_expires_after_sixty_seconds() {
 /// A port that counts the connections it is given and closes each at once.
 struct Counted(Arc<AtomicUsize>);
 
-impl PortServer for Counted {
+impl Application for Counted {
     fn serve_connection(&self, _: Cx, _: Arrival) -> Pin<Box<dyn Future<Output = ()> + Send>> {
         self.0.fetch_add(1, Ordering::SeqCst);
         Box::pin(async {})
+    }
+}
+
+impl From<Counted> for Port {
+    fn from(counted: Counted) -> Self {
+        Port::new(counted)
     }
 }
 
@@ -619,6 +625,357 @@ fn a_linux_host_treats_port_zero_as_measured() {
             "the service closed it"
         );
         assert_eq!(served.load(Ordering::SeqCst), 1);
+        cx.cancel();
+        Ok(())
+    }))
+    .unwrap();
+}
+
+fn wrapped_site(
+    status: http::StatusCode,
+    calls: Arc<AtomicUsize>,
+) -> fictionet::stdlib::web::httpd::Server {
+    use fictionet::stdlib::{services::stack::Boxed, web::httpd};
+    httpd::Server::new(fictionet_test_support::handler(move |_, _| {
+        http::Response::builder()
+            .status(status)
+            .body(bytes::Bytes::new())
+            .unwrap()
+    }))
+    .applications(
+        vec![b"http/1.1".to_vec()],
+        move |cx, opening, handler, options| {
+            calls.fetch_add(1, Ordering::SeqCst);
+            Boxed::new(httpd::http_for(
+                cx.child_scopes(),
+                handler,
+                options,
+                &opening.info,
+                cx.now(),
+            ))
+        },
+    )
+}
+
+async fn request_site(
+    cx: &Cx,
+    connection: &mut impl fictionet::stdlib::network::Connection,
+    name: &str,
+) -> String {
+    use fictionet::stdlib::network::ConnectionExt;
+    connection
+        .write_all(
+            cx,
+            format!("GET / HTTP/1.1\r\nHost: {name}\r\nConnection: close\r\n\r\n").as_bytes(),
+        )
+        .await
+        .unwrap();
+    let mut response = Vec::new();
+    loop {
+        let mut bytes = [0; 1024];
+        let count = connection.read(cx, &mut bytes).await.unwrap();
+        if count == 0 {
+            break;
+        }
+        response.extend_from_slice(&bytes[..count]);
+    }
+    String::from_utf8(response).unwrap()
+}
+
+#[test]
+fn ipv4_wrapper_keeps_custom_http_application_and_syn_options() {
+    block_on(lab(Seed::from_u64(31), |cx| async move {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let (attacher, attachments) = fictionet::attachments();
+        let (client, server) = (Ipv4Addr::new(10, 0, 0, 2), Ipv4Addr::new(203, 0, 113, 8));
+        let site = wrapped_site(http::StatusCode::CREATED, calls.clone());
+        Net::new(fictionet_extras::network::cdn_pools())
+            .ipv4_only()
+            .add_host(
+                Host::new("site")
+                    .at(server)
+                    .dns_name("one.test")
+                    .port_server(80, linux::with_ipv4_options(site, || 42)),
+            )
+            .start(&cx, attachments)?;
+        let mut probe = attacher.attach("probe")?;
+        let from = SocketAddr::new(client.into(), 40000);
+        let to = SocketAddr::new(server.into(), 80);
+        let syn = packet(from, to, 100, 0, 2, &[]);
+        let options =
+            ip::Ipv4Options::new(&[68, 12, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0]).collect::<Vec<_>>();
+        let segment = Header::parse_whole(&syn).unwrap().payload(&syn);
+        probe.send(ip::packet_with_ipv4_options(
+            client,
+            server,
+            6,
+            ip::Fields::default(),
+            &options,
+            segment,
+        )?);
+        let reply = probe.recv(&cx).await?;
+        let stamped = ip::ipv4_options(&reply)?.iter().any(|option| {
+            matches!(
+                option,
+                ip::Ipv4Option::Timestamp {
+                    timestamps: ip::Ipv4Timestamp::Timestamps(values),
+                    ..
+                } if values.contains(&42)
+            )
+        });
+        assert!(stamped, "the SYN-ACK carries the Linux timestamp option");
+        let (tcp, _, _, _) = ip::split_protocols(&cx, probe);
+        let endpoint = tcp::endpoint(&cx, tcp, client.into());
+        let mut connection = endpoint.connect(&cx, to).await?;
+        let response = request_site(&cx, &mut connection, "one.test").await;
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        let status = response.split_whitespace().nth(1).unwrap();
+        assert_eq!(
+            http::StatusCode::from_bytes(status.as_bytes())?,
+            http::StatusCode::CREATED
+        );
+        cx.cancel();
+        Ok(())
+    }))
+    .unwrap();
+}
+
+#[test]
+fn ipv4_wrapper_keeps_shared_virtual_hosts() {
+    block_on(lab(Seed::from_u64(32), |cx| async move {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let (attacher, attachments) = fictionet::attachments();
+        let mut net = Net::new(fictionet_extras::network::cdn_pools()).ipv4_only();
+        for (name, status) in [
+            ("one.test", http::StatusCode::CREATED),
+            ("two.test", http::StatusCode::ACCEPTED),
+        ] {
+            net = net.add_host(
+                Host::new(name)
+                    .at(Ipv4Addr::new(203, 0, 113, 8))
+                    .dns_name(name)
+                    .port_server(
+                        80,
+                        linux::with_ipv4_options(wrapped_site(status, calls.clone()), || 42),
+                    ),
+            );
+        }
+        net.start(&cx, attachments)?;
+        let (tcp, _, _, _) = ip::split_protocols(&cx, attacher.attach("client")?);
+        let endpoint = tcp::endpoint(&cx, tcp, Ipv4Addr::new(10, 0, 0, 2).into());
+        for (name, status) in [
+            ("one.test", http::StatusCode::CREATED),
+            ("two.test", http::StatusCode::ACCEPTED),
+        ] {
+            let mut connection = endpoint.connect(&cx, "203.0.113.8:80".parse()?).await?;
+            let response = request_site(&cx, &mut connection, name).await;
+            assert_eq!(
+                http::StatusCode::from_bytes(
+                    response.split_whitespace().nth(1).unwrap().as_bytes()
+                )?,
+                status
+            );
+        }
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+        cx.cancel();
+        Ok(())
+    }))
+    .unwrap();
+}
+
+#[test]
+fn mptcp_wrapper_keeps_custom_tls_and_application() {
+    use fictionet::stdlib::{layer::Budget, services::tls, world::net::Sni};
+    block_on(lab(Seed::from_u64(33), |cx| async move {
+        let applications = Arc::new(AtomicUsize::new(0));
+        let negotiations = Arc::new(AtomicUsize::new(0));
+        let start = std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1_893_456_000);
+        let configured = negotiations.clone();
+        let site = wrapped_site(http::StatusCode::CREATED, applications.clone())
+            .https()
+            .tls_layer(tls::Factory::rustls(
+                start,
+                Budget::unlimited(),
+                move |_| {
+                    configured.fetch_add(1, Ordering::SeqCst);
+                },
+            ));
+        let material = fictionet_test_support::certs::certs(&cx, &["one.test"]);
+        let roots = material.roots;
+        let certificate = Arc::new(tls::CertifiedKey {
+            chain: material.chain,
+            key: material.key,
+        });
+        let (attacher, attachments) = fictionet::attachments();
+        Net::new(fictionet_extras::network::cdn_pools())
+            .ipv4_only()
+            .add_host(
+                Host::new("site")
+                    .at(Ipv4Addr::new(203, 0, 113, 8))
+                    .dns_name("one.test")
+                    .tls_accept(
+                        443,
+                        Sni::Names,
+                        move |_| certificate.clone(),
+                        linux::mptcp::listener(&cx, || 42, Arc::default(), 443, site),
+                    ),
+            )
+            .start(&cx, attachments)?;
+        let (tcp, _, _, _) = ip::split_protocols(&cx, attacher.attach("client")?);
+        let endpoint = tcp::endpoint(&cx, tcp, Ipv4Addr::new(10, 0, 0, 2).into());
+        let connection = endpoint.connect(&cx, "203.0.113.8:443".parse()?).await?;
+        let mut client = fictionet_test_support::sandbox::TlsClient::new(
+            &cx,
+            connection,
+            &Arc::new(roots),
+            "one.test",
+            &[b"http/1.1"],
+            start,
+        )?;
+        let response = request_site(&cx, &mut client, "one.test").await;
+        assert_eq!(negotiations.load(Ordering::SeqCst), 1);
+        assert_eq!(applications.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            http::StatusCode::from_bytes(response.split_whitespace().nth(1).unwrap().as_bytes())?,
+            http::StatusCode::CREATED
+        );
+        cx.cancel();
+        Ok(())
+    }))
+    .unwrap();
+}
+
+#[test]
+fn ipv4_wrapper_keeps_each_tls_application_and_shared_request_policy() {
+    use fictionet::stdlib::{
+        layer::Budget,
+        services::{stack::Boxed, tls},
+        web::httpd,
+        world::net::{Opening, PortStack, Sni},
+    };
+
+    struct Wrapped {
+        inner: Arc<dyn Application>,
+        calls: Arc<AtomicUsize>,
+    }
+    impl Application for Wrapped {
+        fn stack(&self, cx: &Cx, opening: &Opening) -> PortStack {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            self.inner.stack(cx, opening)
+        }
+        fn serve_connection(
+            &self,
+            cx: Cx,
+            arrival: Arrival,
+        ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+            self.inner.serve_connection(cx, arrival)
+        }
+    }
+
+    block_on(lab(Seed::from_u64(34), |cx| async move {
+        let start = std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1_893_456_000);
+        let material = fictionet_test_support::certs::certs(&cx, &["one.test", "two.test"]);
+        let roots = Arc::new(material.roots);
+        let certificate = Arc::new(tls::CertifiedKey {
+            chain: material.chain,
+            key: material.key,
+        });
+        let applications = [Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0))];
+        let wrappers = [Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0))];
+        let observations = [Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0))];
+        let negotiations = [Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0))];
+        let names = ["one.test", "two.test"];
+        let protocols: [&[u8]; 2] = [b"one-http", b"two-http"];
+        let statuses = [http::StatusCode::CREATED, http::StatusCode::ACCEPTED];
+        let mut net = Net::new(fictionet_extras::network::cdn_pools()).ipv4_only();
+        for index in 0..2 {
+            let status = statuses[index];
+            let protocol = protocols[index];
+            let calls = applications[index].clone();
+            let seen = observations[index].clone();
+            let configured = negotiations[index].clone();
+            let site = httpd::Server::new(fictionet_test_support::handler(move |_, _| {
+                http::Response::builder()
+                    .status(status)
+                    .body(bytes::Bytes::new())
+                    .unwrap()
+            }))
+            .https()
+            .applications(
+                vec![protocol.to_vec()],
+                move |cx, opening, handler, options| {
+                    assert_eq!(opening.info.alpn.as_deref(), Some(protocol));
+                    calls.fetch_add(1, Ordering::SeqCst);
+                    Boxed::new(httpd::http_for(
+                        cx.child_scopes(),
+                        handler,
+                        options,
+                        &opening.info,
+                        cx.now(),
+                    ))
+                },
+            )
+            .observe(httpd::Observe::new(
+                256 * 1024,
+                move |_| {
+                    seen.fetch_add(1, Ordering::SeqCst);
+                },
+                |_| panic!("unexpected observation loss"),
+            ))
+            .tls_layer(tls::Factory::rustls(
+                start,
+                Budget::unlimited(),
+                move |_| {
+                    configured.fetch_add(1, Ordering::SeqCst);
+                },
+            ));
+            let mut port: Port = site.into();
+            port.application = Arc::new(Wrapped {
+                inner: port.application,
+                calls: wrappers[index].clone(),
+            });
+            let certificate = certificate.clone();
+            net = net.add_host(
+                Host::new(names[index])
+                    .at(Ipv4Addr::new(203, 0, 113, 8))
+                    .dns_name(names[index])
+                    .tls_accept(
+                        443,
+                        Sni::Names,
+                        move |_| certificate.clone(),
+                        linux::with_ipv4_options(port, || 42),
+                    ),
+            );
+        }
+        let (attacher, attachments) = fictionet::attachments();
+        net.start(&cx, attachments)?;
+        let (tcp, _, _, _) = ip::split_protocols(&cx, attacher.attach("client")?);
+        let endpoint = tcp::endpoint(&cx, tcp, Ipv4Addr::new(10, 0, 0, 2).into());
+        for index in 0..2 {
+            let connection = endpoint.connect(&cx, "203.0.113.8:443".parse()?).await?;
+            let mut client = fictionet_test_support::sandbox::TlsClient::new(
+                &cx,
+                connection,
+                &roots,
+                names[index],
+                &protocols,
+                start,
+            )?;
+            let response = request_site(&cx, &mut client, names[index]).await;
+            assert_eq!(client.tls.alpn_protocol(), Some(protocols[index]));
+            assert_eq!(
+                http::StatusCode::from_bytes(
+                    response.split_whitespace().nth(1).unwrap().as_bytes()
+                )?,
+                statuses[index]
+            );
+            assert_eq!(applications[index].load(Ordering::SeqCst), 1);
+            assert_eq!(wrappers[index].load(Ordering::SeqCst), 1);
+        }
+        assert_eq!(observations[0].load(Ordering::SeqCst), 2);
+        assert_eq!(observations[1].load(Ordering::SeqCst), 0);
+        assert_eq!(negotiations[0].load(Ordering::SeqCst), 2);
+        assert_eq!(negotiations[1].load(Ordering::SeqCst), 0);
         cx.cancel();
         Ok(())
     }))

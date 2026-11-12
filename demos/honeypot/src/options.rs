@@ -10,7 +10,9 @@ use fictionet_host::xdp::InterfaceName;
 
 use crate::Args;
 use crate::config::{Flag, SshAuth};
-use crate::record::{CompanyHost, Configuration, Listener, Reachability, SshAuthPolicy};
+use crate::record::{
+    CompanyHost, Configuration, Listener, ObservationKind, Persona, SshAuthPolicy,
+};
 
 pub const HELP: &str = "honeypot run --interface NAME [OPTIONS]\n\
   --interface NAME        The data ENA the honeypot takes over with native XDP\n\
@@ -108,9 +110,7 @@ impl Options {
                     .ok_or_else(|| fictionet::Error::msg(format!("{flag} needs a value")))?
             };
             let entries = values.entry(key.to_owned()).or_default();
-            if !entries.is_empty()
-                && !matches!(key, "ssh" | "http" | "mcp" | "a2a" | "fleet" | "internet")
-            {
+            if !entries.is_empty() && !Flag::parse(&flag).is_some_and(|flag| flag.repeats()) {
                 return Err(fictionet::Error::msg(format!("duplicate option {flag}")));
             }
             entries.push(value);
@@ -166,10 +166,13 @@ impl Options {
             .config
             .ports
             .iter()
-            .filter_map(|p| crate::company_host(p.service))
+            .filter_map(|p| Some(p.service.trap()?.host()))
             .collect();
         if !company.is_empty()
-            && (ports.contains(&53) || company.iter().any(|(_, ip)| *ip == args.config.address))
+            && (ports.contains(&53)
+                || company
+                    .iter()
+                    .any(|host| host.address == args.config.address))
         {
             return Err(fictionet::Error::msg(
                 "Company services reserve DNS port 53 and separate private host addresses",
@@ -194,27 +197,26 @@ impl Options {
         let config = &self.args.config;
         Configuration {
             build: env!("CARGO_PKG_VERSION").into(),
-            interface: self.interface.as_str().into(),
+            interface: self.interface.clone(),
             public_address: self.public_address,
             address: config.address,
             address_v6: config.address_v6,
-            persona: "Ubuntu 24.04 / Linux 6.8".into(),
-            http_profile: config.http_profile,
+            persona: Persona::of(config),
             listeners: config
                 .ports
                 .iter()
                 .map(|port| Listener {
                     port: port.number,
-                    service: port.service,
+                    service: port.service.clone(),
                 })
                 .collect(),
             company_hosts: config
                 .ports
                 .iter()
-                .filter_map(|port| crate::company_host(port.service))
-                .map(|(name, address)| CompanyHost {
-                    name: name.into(),
-                    address,
+                .filter_map(|port| Some(port.service.trap()?.host()))
+                .map(|host| CompanyHost {
+                    name: host.name,
+                    address: host.address,
                     http: 80,
                     https: 443,
                 })
@@ -232,18 +234,7 @@ impl Options {
             burst_syns: config.burst.syns,
             gateway: config.gateway,
             gateway_v6: config.gateway_v6.into(),
-            observations: [
-                "mptcp",
-                "ipv4_options",
-                "ssh",
-                "port_zero",
-                "trap",
-                "tcp_wire",
-                "dns_wire",
-                "tls_client_hello",
-            ]
-            .map(String::from)
-            .to_vec(),
+            observations: ObservationKind::ALL.to_vec(),
             state_dir: self.state_dir.clone(),
             restricted_evidence: self.restricted_evidence,
             queue_bytes: self.queue_bytes,
@@ -252,7 +243,6 @@ impl Options {
             retain_files_per_stream: self.retain_files,
             observation_state_limit_per_map: crate::observe::STATE_LIMIT,
             connection_limit: crate::CONNECTION_LIMIT,
-            public_reachability: Reachability::NotTested,
         }
     }
 }
@@ -321,7 +311,28 @@ mod tests {
             configuration.public_address,
             Some(Ipv4Addr::new(203, 0, 113, 9))
         );
-        assert_eq!(configuration.interface, "ens6");
+        assert_eq!(configuration.interface, parsed.interface);
+    }
+
+    #[test]
+    fn every_company_service_records_its_declared_host() {
+        let services = crate::traps::services();
+        let mut arguments = vec!["--interface".into(), "ens6".into()];
+        for (index, service) in services.iter().enumerate() {
+            arguments.extend([format!("--{}", service.name()), (8081 + index).to_string()]);
+        }
+        let configuration = Options::parse(arguments).unwrap().configuration();
+        assert_eq!(configuration.company_hosts.len(), services.len());
+        for service in services {
+            let host = service.host();
+            assert!(!host.name.is_empty());
+            let recorded = configuration
+                .company_hosts
+                .iter()
+                .find(|recorded| recorded.name == host.name)
+                .unwrap();
+            assert_eq!(recorded.address, host.address);
+        }
     }
 
     #[test]

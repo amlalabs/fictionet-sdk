@@ -6,7 +6,7 @@ use crate::common::alloc::allocations;
 use fictionet::stdlib::codec::{Decode, Step, Stream, finish, pump};
 use fictionet::stdlib::layer::{
     Admit, Budget, Child, Chunk, Direction, Driver, MuxEvent, ObservedEvent, PacketEvent,
-    Termination,
+    ScopeSource, Termination,
 };
 use fictionet::stdlib::network::ip::{self, protocol};
 use fictionet::stdlib::network::observer::{Limits, Observer};
@@ -26,7 +26,7 @@ impl Capture {
     pub(crate) fn new(limits: Limits) -> Capture {
         Capture {
             tcp: Driver::new(
-                Observer::new(limits),
+                Observer::new(&ScopeSource::default(), limits),
                 Arc::new(SeededEntropy::new(Seed::from_u64(1))),
                 Budget::unlimited(),
                 Instant::ZERO,

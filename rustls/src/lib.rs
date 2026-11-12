@@ -154,7 +154,8 @@
 //! ```rust,no_run
 //! # #[cfg(feature = "ring")] {
 //! # let root_store: rustls::RootCertStore = panic!();
-//! let config = rustls::ClientConfig::builder()
+//! let config = rustls::ClientConfig::builder_with_provider(rustls::crypto::ring::default_provider().into())
+//!     .with_safe_default_protocol_versions().unwrap()
 //!     .with_root_certificates(root_store)
 //!     .with_no_client_auth();
 //! # }
@@ -168,13 +169,13 @@
 //! # use rustls;
 //! # use webpki;
 //! # use std::sync::Arc;
-//! # rustls::crypto::ring::default_provider().install_default();
 //! # let root_store = rustls::RootCertStore::from_iter(
 //! #  webpki_roots::TLS_SERVER_ROOTS
 //! #      .iter()
 //! #      .cloned(),
 //! # );
-//! # let config = rustls::ClientConfig::builder()
+//! # let config = rustls::ClientConfig::builder_with_provider(rustls::crypto::ring::default_provider().into())
+//! #     .with_safe_default_protocol_versions().unwrap()
 //! #     .with_root_certificates(root_store)
 //! #     .with_no_client_auth();
 //! let rc_config = Arc::new(config);
@@ -273,12 +274,8 @@
 //!   which relies on the `std` library.
 //!
 //! - `ring`: makes the rustls crate depend on the *ring* crate for cryptography.
-//!   Use `rustls::crypto::ring::default_provider().install_default()` to
-//!   use it as the default `CryptoProvider`, or provide it explicitly
-//!   when making a `ClientConfig` or `ServerConfig`.
-//!
-//! - `custom-provider`: disables implicit use of built-in providers (`ring`). This forces
-//!   applications to manually install one, for instance, when using a custom `CryptoProvider`.
+//!   Pass `rustls::crypto::ring::default_provider()` explicitly when making
+//!   a `ClientConfig` or `ServerConfig`.
 //!
 //! - `tls12` (enabled by default): enable support for TLS version 1.2. Note that, due to the
 //!   additive nature of Cargo features and because it is enabled by default, other crates
@@ -442,8 +439,6 @@ mod bs_debug;
 mod builder;
 mod enums;
 mod key_log;
-#[cfg(feature = "std")]
-mod key_log_file;
 mod suites;
 mod versions;
 mod webpki;
@@ -463,7 +458,7 @@ pub mod internal {
         }
         pub mod enums {
             pub use crate::msgs::enums::{
-                AlertLevel, EchVersion, ExtensionType, HpkeAead, HpkeKdf, HpkeKem,
+                AlertLevel, EchVersion, ExtensionType, HpkeAead, HpkeKdf, HpkeKem, KeyUpdateRequest,
             };
         }
         pub mod fragmenter {
@@ -471,7 +466,8 @@ pub mod internal {
         }
         pub mod handshake {
             pub use crate::msgs::handshake::{
-                EchConfigContents, EchConfigPayload, HpkeKeyConfig, HpkeSymmetricCipherSuite,
+                EchConfigContents, EchConfigPayload, HandshakeMessagePayload, HpkeKeyConfig,
+                HpkeSymmetricCipherSuite,
             };
         }
         pub mod message {
@@ -544,8 +540,6 @@ pub use crate::error::{
     PeerMisbehaved,
 };
 pub use crate::key_log::{KeyLog, NoKeyLog};
-#[cfg(feature = "std")]
-pub use crate::key_log_file::KeyLogFile;
 pub use crate::msgs::enums::NamedGroup;
 pub use crate::msgs::ffdhe_groups;
 pub use crate::msgs::handshake::DistinguishedName;

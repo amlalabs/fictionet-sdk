@@ -197,7 +197,7 @@ function describe(record) {
     case 'local_ready':
       return { line: 'Serving' };
     case 'shutdown':
-      return { line: `Stopped${r.error ? `: ${r.error}` : ''}` };
+      return { line: `Stopped${r.error ? `: ${r.error.message}` : ''}` };
     case 'verdict':
       return { line: `Verdict: ${describeVerdict(r.inference)}` };
     case 'visitor_closed':
@@ -248,7 +248,7 @@ function renderSensor(overview) {
   const identity = [];
   if (c) identity.push(`${c.interface} · ${c.address}${c.public_address ? ` (public ${c.public_address})` : ' (no public address)'}`);
   if (running) identity.push(`up ${span(now - s.ready_at_us)}`);
-  if (s.stopped) identity.push(`stopped ${when(s.stopped.at_us, now)}${s.stopped.error ? `: ${s.stopped.error}` : ''}`);
+  if (s.stopped) identity.push(`stopped ${when(s.stopped.at_us, now)}${s.stopped.error ? `: ${s.stopped.error.message}` : ''}`);
   identity.push(`newest record ${when(now, now)}`);
   $('identity').textContent = identity.join('  ·  ');
 
@@ -256,7 +256,7 @@ function renderSensor(overview) {
   definitions($('backend'), b ? [
     ['Interface', `${b.interface} (${b.mac})`],
     ['Driver', `${b.driver} ${b.driver_version}`],
-    ['XDP', `${b.attach_mode}, AF_XDP ${b.bind_mode} mode`],
+    ['Backend', b.kind === 'af_xdp' ? 'native XDP, AF_XDP copy mode' : b.kind],
     ['Queue', `${b.queue} of ${b.combined_channels} (max ${b.max_combined_channels})`],
     ['MTU', b.mtu],
   ] : [['Interface', 'not attached']]);

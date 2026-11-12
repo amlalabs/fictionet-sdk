@@ -28,10 +28,11 @@ use fictionet::{Cx, Error};
 use super::AltSvc;
 use super::handlers::status_only;
 use super::http2::{Http2Server, Responder};
-use super::response::{Asked, Dates, ResponsePolicy, response_held};
+use super::response::{Asked, Dates, ResponsePolicy};
 use super::sites::no_host;
 use super::{
-    Body, Delivery, Exchange, Handler, Later, Limits, PIECE, Received, Reply, Reset, UpgradeHandler,
+    Body, ClientEnd, Delivery, Exchange, Handler, Later, Limits, PIECE, Received, Reply, Reset,
+    UpgradeHandler,
 };
 use crate::stdlib::web::{Request, Site};
 
@@ -166,7 +167,7 @@ pub struct Http1 {
     conn: ConnInfo,
     site: Site,
     /// Whether `Upgrade: h2c` hands the connection to HTTP/2.
-    h2c: bool,
+    h2c: Option<crate::stdlib::layer::ScopeSource>,
     pub(super) first_head_deadline: Option<Instant>,
     stream: http1::RequestStream,
     /// Bytes past the end of HTTP, kept for what comes next.
@@ -188,6 +189,8 @@ pub struct Http1 {
     /// matters is ignored.
     generation: u64,
     peer_ended: bool,
+    /// What handlers watch for the client ending its side or resetting.
+    client_end: ClientEnd,
     next: Option<Next>,
     /// What the successor gets, once HTTP is over.
     leftover: Vec<StreamEvent>,
@@ -210,7 +213,7 @@ impl Http1 {
             dates: Dates::new(None),
             conn: ConnInfo::default(),
             site: Site::connection(&ConnInfo::default()),
-            h2c: false,
+            h2c: None,
             first_head_deadline: None,
             stream: http1::RequestStream::new(http1::RequestEvents::with_limits(opts.head)),
             after: ChargedBytes::new(&Budget::unlimited()),
@@ -230,6 +233,7 @@ impl Http1 {
             work_owner: WorkOwner::new(),
             generation: 0,
             peer_ended: false,
+            client_end: ClientEnd::watched(),
             next: None,
             leftover: Vec::new(),
         }
@@ -262,8 +266,8 @@ impl Http1 {
     /// the handler, and once that is written the connection is HTTP/2 with
     /// the request as stream 1, answered by the same handler. A request
     /// whose upgrade headers or settings are not valid stays on HTTP/1.
-    pub fn h2c(mut self) -> Http1 {
-        self.h2c = true;
+    pub fn h2c(mut self, scopes: &crate::stdlib::layer::ScopeSource) -> Http1 {
+        self.h2c = Some(scopes.clone());
         self
     }
 
@@ -280,7 +284,7 @@ impl Http1 {
             .maybe_observe(self.observe.clone())
             .maybe_date(self.dates.start())
             .conn(self.conn.clone())
-            .upgraded(settings, request)
+            .upgraded(self.h2c.as_ref()?, settings, request)
     }
 
     /// Takes the first charge and starts waiting for the first head.
@@ -453,7 +457,6 @@ impl Http1 {
             site: self.site.clone(),
         };
         let wants = Asked::of(request.head.method());
-        let held = request.head.held();
         let now = env.now();
         // RFC 9112 section 3.2: an HTTP/1.1 request without Host gets 400
         // from the service, unless its body is too large. The decoder
@@ -466,18 +469,9 @@ impl Http1 {
         } else {
             Received::Complete
         };
-        // The observation's copy of the head is paid for before it is made.
-        let mut delivery = match &self.observe {
-            Some(_) => {
-                let Some(charge) = env.budget().charge(held) else {
-                    return self.over_budget(env);
-                };
-                Delivery::new(&self.observe, &request, &self.conn, now, received)
-                    .map(|delivery| (delivery, charge))
-            }
-            None => None,
-        };
-        let h2c = (self.h2c && keep_alive && !self.too_big && !lacks_host)
+        let (request, mut delivery) =
+            Delivery::new(&self.observe, request, &self.conn, now, received);
+        let h2c = (self.h2c.is_some() && keep_alive && !self.too_big && !lacks_host)
             .then(|| h2c_settings(&request))
             .flatten();
         let responses = super::Responses::pooled(
@@ -506,7 +500,8 @@ impl Http1 {
                 Reply::Now(status_only(StatusCode::BAD_REQUEST))
             }
         } else {
-            let mut exchange = Exchange::new(now, env.entropy(), &self.conn, responses);
+            let mut exchange = Exchange::new(now, env.entropy(), &self.conn, responses)
+                .watching(self.client_end.clone());
             let reply = self.handler.call(request, &mut exchange);
             alt_svc = exchange.advertised();
             reply
@@ -606,7 +601,7 @@ impl Http1 {
         let Some(mut r) = self.responding.take() else {
             return false;
         };
-        if let Some((delivery, _)) = &mut r.delivery {
+        if let Some(delivery) = &mut r.delivery {
             delivery.update(self.written.saturating_sub(r.base));
         }
         match std::mem::replace(&mut r.stage, Stage::Body(None)) {
@@ -682,12 +677,7 @@ impl Http1 {
     fn start(&mut self, env: &mut Env<'_, Report>, mut r: Responding, response: Response) {
         let mut parts = response;
         let body = std::mem::take(&mut parts.body);
-        if let Some((delivery, charge)) = &mut r.delivery {
-            // The copy of the response head is paid for before it is made.
-            let need = charge.bytes().saturating_add(response_held(&parts));
-            if !charge.grow_to(need) {
-                return self.over_budget(env);
-            }
+        if let Some(delivery) = &mut r.delivery {
             delivery.response(&parts);
         }
         let hands_on = parts.status == StatusCode::SWITCHING_PROTOCOLS
@@ -758,7 +748,7 @@ impl Http1 {
 
     /// Queues `bytes` of the response, of which `body` are body bytes.
     fn piece(&mut self, _env: &mut Env<'_, Report>, mut r: Responding, bytes: Chunk, body: usize) {
-        if let Some((delivery, _)) = &mut r.delivery {
+        if let Some(delivery) = &mut r.delivery {
             delivery.piece(bytes.len(), body);
         }
         self.responding = Some(r);
@@ -768,7 +758,7 @@ impl Http1 {
     /// The response is written: wait for the next request, close, or
     /// hand the connection on.
     fn finish(&mut self, env: &mut Env<'_, Report>, mut r: Responding) {
-        if let Some((mut delivery, _)) = r.delivery.take() {
+        if let Some(mut delivery) = r.delivery.take() {
             delivery.finish(self.written.saturating_sub(r.base), true);
         }
         if self.next.is_some() {
@@ -807,9 +797,8 @@ impl Http1 {
 
 /// A response being made or written.
 struct Responding {
-    /// The observation being made and the charge for its copies of the
-    /// request and response heads.
-    delivery: Option<(Delivery, Charge)>,
+    /// The observation being made, with its independent reservation.
+    delivery: Option<Delivery>,
     version: Version,
     wants: Asked,
     /// What the response advertises, as the handler's exchange said.
@@ -949,6 +938,7 @@ impl Layer for Http1 {
             StreamEvent::Ended => {
                 if !self.peer_ended {
                     self.peer_ended = true;
+                    self.client_end.end();
                     if self.phase == Phase::Switching {
                         self.leftover.push(StreamEvent::Ended);
                     } else if !self.stream.is_done() {
@@ -961,6 +951,8 @@ impl Layer for Http1 {
                 if self.phase != Phase::Closed {
                     env.report(Report::Closing(Closing::Reset));
                 }
+                // Before the work is dropped, so what it owns can tell.
+                self.client_end.end();
                 self.out.clear();
                 self.timers = Timers::new();
                 self.responding = None;
@@ -1448,7 +1440,67 @@ mod router_tests {
     use fictionet::sync::Mutex;
 
     #[test]
-    fn observation_budget_is_reserved_before_calling_the_handler() {
+    fn observing_keep_alive_preserves_service_capacity() {
+        struct Empty;
+        impl Handler for Empty {
+            fn call(&self, _: fictionet::stdlib::web::Request, _: &mut Exchange<'_>) -> Reply {
+                Reply::Now(Response::new(Body::from("hello")))
+            }
+        }
+        let run = |limit, observed, retain| {
+            let seen = Arc::new(Mutex::new(Vec::new()));
+            let collect = seen.clone();
+            let mut server = Http1::new(Empty);
+            if observed {
+                server = server.observe(super::super::Observe::new(
+                    256 * 1024,
+                    move |event| {
+                        if retain {
+                            collect.lock().push(event);
+                        }
+                    },
+                    |_| panic!("unexpected observation loss"),
+                ));
+            }
+            let budget = Budget::new(limit);
+            let mut h = Harness::with_budget(fictionet::Seed::from_u64(0), server, budget.clone());
+            let request = format!(
+                "GET /many HTTP/1.1\r\nHost: site.test\r\n{}\r\n",
+                "X: a\r\n".repeat(98)
+            );
+            let mut answered = Vec::new();
+            let mut held = Vec::new();
+            for _ in 0..3 {
+                if h.ended() {
+                    break;
+                }
+                h.push(request.as_bytes()).unwrap();
+                let output = h.take_output();
+                answered.push(
+                    http1::Response::parse_for(&output, "GET")
+                        .is_ok_and(|response| (200..300).contains(&response.head.status)),
+                );
+                held.push(budget.used());
+            }
+            (answered, held)
+        };
+        for limit in (4096..=5200).step_by(16) {
+            for retain in [false, true] {
+                let plain = run(limit, false, retain);
+                let observed = run(limit, true, retain);
+                assert_eq!(
+                    observed.0, plain.0,
+                    "service budget {limit}, retain {retain}"
+                );
+                if limit == 5200 {
+                    assert_eq!(observed.1, plain.1, "service reservations, retain {retain}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn observation_budget_does_not_block_the_handler() {
         use std::sync::atomic::{AtomicUsize, Ordering};
         struct Count(Arc<AtomicUsize>);
         impl Handler for Count {
@@ -1461,7 +1513,11 @@ mod router_tests {
         let budget = Budget::new(1 << 20);
         let mut h = Harness::with_budget(
             fictionet::Seed::from_u64(14),
-            Http1::new(Count(calls.clone())).observe(Arc::new(|_| {})),
+            Http1::new(Count(calls.clone())).observe(super::super::Observe::new(
+                256 * 1024,
+                |_| {},
+                |_| panic!("unexpected observation loss"),
+            )),
             budget.clone(),
         );
         let body = b"x";
@@ -1474,8 +1530,8 @@ mod router_tests {
         h.push(body).unwrap();
         assert_eq!(
             calls.load(Ordering::Relaxed),
-            0,
-            "observation storage must fit before dispatch"
+            1,
+            "observation storage cannot prevent dispatch"
         );
         assert!(budget.used() <= budget.limit());
         drop(h);
@@ -1675,9 +1731,11 @@ mod router_tests {
             let collect = seen.clone();
             let mut harness = Harness::new(
                 fictionet::Seed::from_u64(1),
-                Http1::new(Echo).observe(Arc::new(move |observation| {
-                    collect.lock().push(observation)
-                })),
+                Http1::new(Echo).observe(super::super::Observe::new(
+                    256 * 1024,
+                    move |observation| collect.lock().push(observation),
+                    |_| panic!("unexpected observation loss"),
+                )),
             )
             .with_worker(Polling::new());
             let mut request = format!(
@@ -1730,9 +1788,11 @@ mod router_tests {
         }
         let mut harness = Harness::new(
             fictionet::Seed::from_u64(1),
-            Http1::new(Wait).observe(Arc::new(move |observation| {
-                collect.lock().push(observation)
-            })),
+            Http1::new(Wait).observe(super::super::Observe::new(
+                256 * 1024,
+                move |observation| collect.lock().push(observation),
+                |_| panic!("unexpected observation loss"),
+            )),
         )
         .with_worker(Polling::new());
         harness
@@ -1973,7 +2033,7 @@ mod tests {
 
     #[test]
     fn http_two_upgrade_refuses_unrepresentable_request_heads() {
-        let server = Http1::new(Hello);
+        let server = Http1::new(Hello).h2c(&crate::stdlib::layer::ScopeSource::default());
         for (target, representable) in [("/kept", true), ("http://[", false)] {
             let request = Request {
                 head: Head::new(

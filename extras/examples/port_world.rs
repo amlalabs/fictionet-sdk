@@ -11,7 +11,7 @@ use std::sync::Arc;
 use fictionet::stdlib::network::ConnInfo;
 use fictionet::stdlib::network::ConnectionExt;
 use fictionet::stdlib::web::httpd::{self, Exchange, Handler, Reply};
-use fictionet::stdlib::world::net::{Arrival, Net, Pools, PortServer};
+use fictionet::stdlib::world::net::{Application, Arrival, Net, Pools, Port};
 use fictionet::{Attachments, Cx};
 use fictionet_extras::reverse_modbus::{Read, Reader};
 
@@ -46,7 +46,7 @@ impl Handler for Maintenance {
 
 struct SilentEdge(Observe);
 
-impl PortServer for SilentEdge {
+impl Application for SilentEdge {
     fn serve_connection(
         &self,
         fcx: Cx,
@@ -99,7 +99,7 @@ fn start(fcx: &Cx, attachments: Attachments, observe: Observe) -> fictionet::Res
             host.at(EDGE)
                 .at(EDGE_V6)
                 .dns_name("edge.south.internal")
-                .port_server(0, SilentEdge(observe))
+                .port_server(0, Port::new(SilentEdge(observe)))
         })
         .host("collector", |host| {
             host.at(COLLECTOR)

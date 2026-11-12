@@ -21,7 +21,7 @@
 //! usual, and reach the host through its router.
 //!
 //! Optional MCP, A2A and fleet applications share their gateway ports with
-//! private DNS-named HTTP/TLS hosts ([`traps`], [`company_host`]). Network facts
+//! private DNS-named HTTP/TLS hosts ([`traps`]). Network facts
 //! include DNS questions, ClientHello bytes and both-direction TCP behavior
 //! ([`network_observe`]). Live attribution reads each trap record as it is
 //! written and writes its verdicts back into the log ([`attribution`],
@@ -69,7 +69,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use fictionet::stdlib::network::ip::{self, Intake, Reassembly};
 use fictionet::stdlib::network::ports::{Event, Ports};
 use fictionet::stdlib::services::stack::Counted;
-use fictionet::stdlib::world::net::{Arrival, Host, Net, NetHandle, Pools, PortServer, Program};
+use fictionet::stdlib::world::net::{
+    Application, Arrival, Host, Net, NetHandle, Opening, Pools, Port as TcpPort, PortStack, Program,
+};
 use fictionet::sync::Mutex;
 use fictionet::time::Instant;
 use fictionet::{Attachment, Attachments, Cx, End, Interface};
@@ -92,7 +94,7 @@ pub use raw::start_raw;
 
 pub use config::{Args, Config, HttpProfile, Port, Service};
 use evidence::EventSink;
-use fictionet_extras::linux::mptcp::{Listener, Tokens};
+use fictionet_extras::linux::mptcp::{Tokens, listener};
 use observe::{Direction, Observer};
 
 /// The wall clock: the time the run's clock reads zero, so that run times
@@ -153,14 +155,14 @@ pub fn network(
         None => server.ipv4_only(),
     };
     let connections = Arc::new(AtomicUsize::new(0));
-    let mut company = Vec::new();
+    let mut company: Vec<(traps::Trap, traps::TrapServer)> = Vec::new();
     for port in &config.ports {
         let timestamp = {
             let fcx = fcx.clone();
             move || ((clock.micros(fcx.now()) / 1000) % 86_400_000) as u32
         };
-        let inner: Box<dyn PortServer> = match port.service {
-            Service::Ssh => Box::new(fictionet_extras::linux::with_ipv4_options(
+        let inner = match &port.service {
+            Service::Ssh => fictionet_extras::linux::with_ipv4_options(
                 ssh::server(
                     fcx,
                     config.ssh_auth.clone(),
@@ -168,8 +170,8 @@ pub fn network(
                     observer.clone(),
                 ),
                 timestamp,
-            )),
-            Service::Http if config.http_profile == HttpProfile::Caddy => Box::new(Listener::new(
+            ),
+            Service::Http if config.http_profile == HttpProfile::Caddy => listener(
                 fcx,
                 timestamp,
                 tokens.clone(),
@@ -178,33 +180,29 @@ pub fn network(
                     clock,
                     profile: config.http_profile,
                 },
-            )),
-            Service::Http => Box::new(fictionet_extras::linux::with_ipv4_options(
+            ),
+            Service::Http => fictionet_extras::linux::with_ipv4_options(
                 services::Http {
                     clock,
                     profile: config.http_profile,
                 },
                 timestamp,
-            )),
-            Service::Mcp | Service::A2a | Service::Fleet => {
-                let trap = company
-                    .iter()
-                    .find(|(service, _)| *service == port.service)
-                    .map(|(_, trap): &(Service, traps::Trap)| trap.clone())
-                    .unwrap_or_else(|| traps::Trap::new(port.service, observer.clone()));
-                if !company.iter().any(|(service, _)| *service == port.service) {
-                    company.push((port.service, trap.clone()));
-                }
-                Box::new(fictionet_extras::linux::with_ipv4_options(trap, timestamp))
+            ),
+            Service::Trap(trap) => {
+                let server = match company.iter().find(|(served, _)| *served == *trap) {
+                    Some((_, server)) => server.clone(),
+                    None => {
+                        let server = trap.server(observer.clone());
+                        company.push((trap.clone(), server.clone()));
+                        server
+                    }
+                };
+                fictionet_extras::linux::with_ipv4_options(server, timestamp)
             }
         };
         server = server.port_server(
             port.number,
-            Bounded {
-                inner,
-                connections: connections.clone(),
-                observer: observer.clone(),
-            },
+            bounded(inner, connections.clone(), observer.clone()),
         );
     }
 
@@ -218,9 +216,10 @@ pub fn network(
             "$ORIGIN northbank.internal.\n$TTL 300\n@ SOA ns hostmaster 1 3600 600 86400 300\n@ NS ns\nns A {}\n",
             config.address
         );
-        for (service, _) in &company {
-            let (name, address) = company_host(*service).expect("trap service");
-            zone.push_str(&format!("{name}. A {address}\n"));
+        for (trap, _) in &company {
+            let mut host = trap.host();
+            host.name.set_fqdn(true);
+            zone.push_str(&format!("{} A {}\n", host.name.to_ascii(), host.address));
         }
         let zone = Zone::from_master(&zone, None).expect("fixed company zone");
         server = server.program(Authoritative::new(
@@ -238,12 +237,14 @@ pub fn network(
             services::ca::Ca,
         };
         let ca = Ca::new(fcx, "Northbank Internal Issuing CA").expect("world CA");
-        for (service, trap) in company {
-            let (name, address) = company_host(service).expect("trap service");
+        for (trap, server) in company {
+            let traps::CompanyHost { mut name, address } = trap.host();
+            name.set_fqdn(false);
+            let name = name.to_ascii();
             let leaf = ca
                 .issue(
                     fcx,
-                    &[name],
+                    &[&name],
                     Validity {
                         not_before: Time::from_unix(
                             clock.unix_secs(fcx.now()).saturating_sub(86400) as i64,
@@ -257,21 +258,19 @@ pub fn network(
                 )
                 .expect("company certificate");
             let key = leaf.certified_key();
-            let bounded = |trap| Bounded {
-                inner: Box::new(trap),
-                connections: connections.clone(),
-                observer: observer.clone(),
+            let bounded = |server: traps::TrapServer| {
+                bounded(server.into(), connections.clone(), observer.clone())
             };
             net = net.add_host(
-                Host::new(name)
+                Host::new(&name)
                     .at(address)
                     .ipv4_only()
-                    .dns_name(name)
+                    .dns_name(&name)
                     .tcp_options(fictionet_extras::linux::tcp())
                     .icmp_options(fictionet_extras::linux::icmp(fcx))
                     .udp_settings(fictionet_extras::linux::udp())
-                    .port_server(80, bounded(trap.clone()))
-                    .tls_accept(443, name, move |_| key.clone(), bounded(trap)),
+                    .port_server(80, bounded(server.clone()))
+                    .tls_accept(443, name.as_str(), move |_| key.clone(), bounded(server)),
             );
         }
     }
@@ -281,26 +280,41 @@ pub fn network(
     }
 }
 
-/// Stable private addresses of the company's application hosts.
-pub fn company_host(service: Service) -> Option<(&'static str, Ipv4Addr)> {
-    match service {
-        Service::Mcp => Some(("deploy.northbank.internal", Ipv4Addr::new(10, 44, 0, 11))),
-        Service::A2a => Some(("change.northbank.internal", Ipv4Addr::new(10, 44, 0, 12))),
-        Service::Fleet => Some(("fleet.northbank.internal", Ipv4Addr::new(10, 44, 0, 13))),
-        _ => None,
-    }
-}
-
 /// Maximum accepted sockets shared by all honeypot services and address families.
 pub const CONNECTION_LIMIT: usize = 256;
 
 struct Bounded {
-    inner: Box<dyn PortServer>,
+    inner: Arc<dyn Application>,
     connections: Arc<AtomicUsize>,
     observer: Arc<Mutex<Observer>>,
 }
 
-impl PortServer for Bounded {
+fn bounded(
+    mut port: TcpPort,
+    connections: Arc<AtomicUsize>,
+    observer: Arc<Mutex<Observer>>,
+) -> TcpPort {
+    port.application = Arc::new(Bounded {
+        inner: port.application,
+        connections,
+        observer,
+    });
+    port
+}
+
+impl Application for Bounded {
+    fn stack(&self, fcx: &Cx, opening: &Opening) -> PortStack {
+        let Some(guard) = Counted::enter(&self.connections, CONNECTION_LIMIT) else {
+            self.observer.lock().connection_limit(fcx.now());
+            return PortStack::Refused;
+        };
+        let stack = self.inner.stack(fcx, opening);
+        if matches!(stack, PortStack::Stack(_)) {
+            opening.socket.hold_until_gone(Box::new(guard));
+        }
+        stack
+    }
+
     fn serve_connection(
         &self,
         fcx: Cx,
@@ -313,16 +327,6 @@ impl PortServer for Bounded {
         };
         arrival.socket.hold_until_gone(Box::new(guard));
         self.inner.serve_connection(fcx, arrival)
-    }
-
-    fn backlog(&self) -> Option<usize> {
-        self.inner.backlog()
-    }
-    fn alpn(&self) -> Vec<Vec<u8>> {
-        self.inner.alpn()
-    }
-    fn answer(&self) -> Option<Box<dyn fictionet::stdlib::network::tcp::Answer>> {
-        self.inner.answer()
     }
 }
 
@@ -373,7 +377,13 @@ pub fn start(
     mut attachments: Attachments,
 ) -> fictionet::Result<Honeypot> {
     let tokens = Arc::new(Tokens::default());
-    let mut observer = Observer::new(events, clock, config.burst, tokens.clone());
+    let mut observer = Observer::new(
+        fcx.child_scopes(),
+        events,
+        clock,
+        config.burst,
+        tokens.clone(),
+    );
     observer.restricted_evidence(config.restricted_evidence);
     let observer = Arc::new(Mutex::new(observer));
     let network = network(fcx, config, clock, &tokens, observer.clone());
@@ -401,7 +411,7 @@ pub fn start(
     let company_addresses: Vec<_> = config
         .ports
         .iter()
-        .filter_map(|p| company_host(p.service).map(|(_, ip)| ip))
+        .filter_map(|p| Some(p.service.trap()?.host().address))
         .collect();
     fcx.spawn(move |fcx| async move {
         loop {

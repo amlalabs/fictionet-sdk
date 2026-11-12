@@ -28,8 +28,10 @@ mod tcp_rfc_verify;
 mod tls_verify;
 mod tls_verify_handshake;
 mod tls_verify_record;
+mod verify;
 #[cfg(feature = "host-tools")]
 mod web;
+mod work_slice;
 #[cfg(feature = "host-tools")]
 mod workstation;
 
@@ -45,7 +47,7 @@ fn main() -> Result {
     }
     let mut args = std::env::args().skip(1);
     let task = args.next().ok_or(
-        "expected gate, dns-verify, http-verify, mptcp-verify, hpack-verify, qpack-verify, quic-verify, layer-verify or a host command",
+        "expected verify, gate, dns-verify, http-verify, mptcp-verify, hpack-verify, qpack-verify, quic-verify, layer-verify or a host command",
     )?;
     #[cfg(feature = "shibboleth")]
     if task == "shibboleth-infer" {
@@ -53,6 +55,9 @@ fn main() -> Result {
     }
     if task == "kani" {
         return gate::kani(&args.collect::<Vec<_>>());
+    }
+    if task == "verify" {
+        return verify::run(&args.collect::<Vec<_>>());
     }
     if task == "gate" {
         return gate::run(&args.collect::<Vec<_>>());
@@ -152,6 +157,14 @@ async fn host(task: &str, mut args: impl Iterator<Item = String>) -> Result {
         return Err("unexpected argument".into());
     }
     image::build(&downloads).await
+}
+
+/// The target directory Cargo uses from `root`: `CARGO_TARGET_DIR`, resolved
+/// from `root` when relative and kept when absolute; `root/target` when unset.
+fn target_dir(root: &std::path::Path) -> std::path::PathBuf {
+    std::env::var_os("CARGO_TARGET_DIR")
+        .map(|dir| root.join(dir))
+        .unwrap_or_else(|| root.join("target"))
 }
 
 /// Reserve a run directory without overwriting another invocation's artifacts.

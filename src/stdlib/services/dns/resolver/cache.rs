@@ -13,6 +13,7 @@ use fictionet::stdlib::protocols::dns::rr::{
 };
 use fictionet::time::Instant;
 
+use super::super::heap::name;
 use super::super::zone::negative_ttl;
 use super::heap;
 
@@ -470,13 +471,13 @@ enum Slot {
 }
 
 impl Slot {
-    /// The heap of the names a thing is held under ([`heap::name`]),
+    /// The heap of the names a thing is held under ([`name`]),
     /// once in its store's key and once in its place in [`Cache::drops`].
     fn heap(&self) -> usize {
         let names = match self {
-            Slot::Entry(key) => heap::name(&key.name),
-            Slot::Zone(apex) => heap::name(apex),
-            Slot::Nsec(apex, owner) => heap::name(apex) + heap::name(owner),
+            Slot::Entry(key) => name(&key.name),
+            Slot::Zone(apex) => name(apex),
+            Slot::Nsec(apex, owner) => name(apex) + name(owner),
         };
         2 * names
     }

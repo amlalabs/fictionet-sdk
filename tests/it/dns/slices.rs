@@ -268,6 +268,7 @@ fn in_memory(
         .map(|(n, question)| {
             let port = 40_000 + n as u16;
             let query = ClientQuery {
+                budget: None,
                 client: client(port, question.transport),
                 bytes: question.bytes(port),
             };
@@ -656,9 +657,16 @@ fn signed_lazy(zone: &Zone, keys: KeySet) -> Signed<Lazy<impl Provider>> {
         soa,
         ns,
         ttl,
+        1024,
         provider(zone.clone()),
     );
-    Signed::new(lazy, keys, TestInternet::window(), Denial::Nsec)
+    Signed::new(
+        lazy,
+        keys,
+        TestInternet::window(),
+        Denial::Nsec,
+        super::signed::signature_store(),
+    )
 }
 
 /// The questions the provider and signer test asks of `example.com`.
@@ -983,6 +991,7 @@ fn a_validation_that_failed_is_tried_again_after_the_failure_ttl() {
     let question = Question::new("ns1.example.com.", RecordType::A);
     let mut ask = |engine: &mut Watched, port: u16, start: Instant| {
         let query = ClientQuery {
+            budget: None,
             client: client(port, Transport::Udp),
             bytes: question.bytes(port),
         };
@@ -1019,4 +1028,56 @@ fn any_at_a_signed_zone_behind_an_hinfo_front_validates() {
     let out = in_memory(&mut internet.memory(), &internet.config(), &questions);
     assert_eq!(out[1].1.rcode, ResponseCode::NoError, "{:?}", out[1].1);
     assert_eq!(out[1].1.validation, Validation::Secure, "{:?}", out[1].1);
+}
+
+#[test]
+fn a_wrong_id_does_not_end_the_udp_exchange() {
+    use fictionet::stdlib::protocols::dns::rr::rdata::A;
+    use fictionet::stdlib::world::net::Endpoints;
+    world(Duration::from_secs(60), |fcx| async move {
+        let upstream = Ipv4Addr::new(45, 33, 53, 54);
+        let server =
+            Host::new("authority")
+                .at(upstream)
+                .program(|fcx: Cx, machine: Endpoints| async move {
+                    let mut socket = machine.udp.bind(53)?;
+                    loop {
+                        let (bytes, from) = socket.recv(&fcx).await?;
+                        let mut reply = Message::from_vec(&bytes).unwrap();
+                        reply.metadata.message_type = MessageType::Response;
+                        reply.metadata.authoritative = true;
+                        reply.add_answer(Record::from_rdata(
+                            reply.queries[0].name().clone(),
+                            300,
+                            RData::A(A::new(192, 0, 2, 42)),
+                        ));
+                        let id = reply.metadata.id;
+                        reply.metadata.id = id.wrapping_add(1);
+                        socket.send_to(&reply.to_vec().unwrap(), from);
+                        reply.metadata.id = id;
+                        socket.send_to(&reply.to_vec().unwrap(), from);
+                    }
+                });
+        let config = Config {
+            forward: vec![(name("."), vec![SocketAddr::new(upstream.into(), 53)])],
+            anchors: None,
+            ..Config::new()
+        };
+        let resolver = Recursive::new(config, TestInternet::clock());
+        let (attacher, attachments) = fictionet::attachments();
+        Net::new(fictionet_extras::network::cdn_pools())
+            .hosts([server, Host::new("resolver").at(RESOLVER).program(resolver)])
+            .start(&fcx, attachments)?;
+        let m = machine(&fcx, attacher.attach("client")?, ME);
+        let bytes = Question::new("www.example.com.", RecordType::A).bytes(7);
+        let reply = udp(&fcx, &m, SocketAddr::new(RESOLVER.into(), 53), &bytes).await;
+        let reply = Message::from_vec(&reply).unwrap();
+        assert!(
+            reply
+                .answers
+                .iter()
+                .any(|record| record.data == RData::A(A::new(192, 0, 2, 42)))
+        );
+        Ok(())
+    });
 }

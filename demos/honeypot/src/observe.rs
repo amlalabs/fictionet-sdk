@@ -69,6 +69,7 @@
 //! The time since a source's previous SYN is given when that SYN was within
 //! the window; each line's timestamp gives longer gaps.
 
+use fictionet::stdlib::layer::ScopeSource;
 use std::collections::{HashMap, VecDeque};
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -1111,8 +1112,15 @@ pub struct Observer {
 
 impl Observer {
     /// An observer that hands what it sees to `events`. `tokens` says which
-    /// MP_JOIN tokens name an open connection.
-    pub fn new(events: EventSink, clock: Clock, burst: Burst, tokens: Arc<Tokens>) -> Observer {
+    /// MP_JOIN tokens name an open connection, and `child_scopes` is the
+    /// run's source of child scopes.
+    pub fn new(
+        child_scopes: &ScopeSource,
+        events: EventSink,
+        clock: Clock,
+        burst: Burst,
+        tokens: Arc<Tokens>,
+    ) -> Observer {
         Observer {
             events,
             capturing: true,
@@ -1130,7 +1138,7 @@ impl Observer {
             probe_expiry: None,
             capture_generation: 0,
             restricted_evidence: false,
-            network: Default::default(),
+            network: crate::network_observe::Observer::new(child_scopes),
         }
     }
 
@@ -1238,6 +1246,7 @@ impl Observer {
             attachment,
             direction,
             packet,
+            now,
             self.clock.micros(now),
         ));
         let source = PacketSource {
@@ -2078,6 +2087,7 @@ mod tests {
 
     fn observer() -> Observer {
         Observer::new(
+            &ScopeSource::default(),
             EventSink::detached(),
             Clock::at_unix_secs(0),
             Burst::default(),

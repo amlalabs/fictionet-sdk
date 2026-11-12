@@ -254,9 +254,9 @@ pub enum ExchangeEvent {
     /// The next bytes of the request's body. Each byte uses one unit of
     /// the child's credit.
     Data(Chunk),
-    /// The request's trailers. The request has ended.
+    /// The request's trailers. The connection verified the body's length.
     Trailers(RequestTrailers),
-    /// The request has ended.
+    /// The request ended with the body length verified by the connection.
     End,
     /// The connection could not hold the next this many bytes of the
     /// request's body: it drops them and the rest of the body. The

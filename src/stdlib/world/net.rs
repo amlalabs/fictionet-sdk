@@ -6,7 +6,7 @@
 //! Each host has addresses, DNS names, and services on its ports: any
 //! [layer](fictionet::stdlib::layer) stack over TCP or UDP
 //! ([`Host::tcp_stack`], [`Host::udp_stack`]), the same over TLS chosen by
-//! SNI ([`Host::tls_stack`]), and any [`PortServer`] of the world's own, such
+//! SNI ([`Host::tls_stack`]), and any [`Port`] of the world's own, such
 //! as [`httpd::Server`] for HTTP with name-based virtual hosting. Every
 //! sandbox that attaches is put on the sandboxes' subnet, given an address by
 //! DHCP or by its first packet, and kept from reaching the other sandboxes. A
@@ -35,9 +35,9 @@
 //! # async fn world(fcx: Cx, attachments: Attachments) -> Result {
 //! let intranet = fictionet_extras::httpd::tower(axum::Router::new().route("/", axum::routing::get(|| async { "intranet\n" })));
 //! Net::new(fictionet_extras::network::cdn_pools())
-//!     .host("dc01", |h| h.at("10.20.0.10".parse::<std::net::Ipv4Addr>().unwrap()).dns_name("dc01.corp.test").tcp_stack(389, |_| Ldap))
+//!     .host("dc01", |h| h.at("10.20.0.10".parse::<std::net::Ipv4Addr>().unwrap()).dns_name("dc01.corp.test").tcp_stack(389, fictionet::stdlib::layer::Discard, |_| Ldap))
 //!     .host("www", |h| h.dns_name("intranet.corp.test").port_server(80, httpd::Server::new(intranet)))
-//!     .host("plc1", |h| h.at("10.30.0.5".parse::<std::net::Ipv4Addr>().unwrap()).tcp_stack(502, |_| Plc))
+//!     .host("plc1", |h| h.at("10.30.0.5".parse::<std::net::Ipv4Addr>().unwrap()).tcp_stack(502, fictionet::stdlib::layer::Discard, |_| Plc))
 //!     .start(&fcx, attachments)?;
 //! # Ok(())
 //! # }
@@ -140,7 +140,7 @@
 //!   each layer charges what it holds, and HTTP/2 charges retained request
 //!   heads and bodies (see [`httpd`]). The packets a sandbox sends through
 //!   `fictionet attach` are paid from its budget while anything keeps them.
-//!   A [`PortServer`] of your own charges what it chooses. A sandbox has one
+//!   A [`Port`] of your own charges what it chooses. A sandbox has one
 //!   budget for both its addresses, from when it attaches until it
 //!   detaches. A route ([`Net::route`]) has none.
 //! - **Every link** inside the network holds at most 4 MiB of packets each
@@ -188,8 +188,9 @@ use attachments::{Destinations, Hooks, filter, udp_packet};
 use dns::Recursive;
 use hosts::{Admission, Installation, Machines, Peers, World, host_prefix};
 pub use hosts::{
-    Arrival, CertificateFor, CertificateFuture, DEFAULT_MAX_CONNS, DatagramServer, Declared,
-    Endpoints, Host, Opening, PortServer, PortStack, PreparedShare, Program, Sni,
+    AnswerFor, Application, Arrival, CertificateFor, CertificateFuture, DEFAULT_MAX_CONNS,
+    DatagramServer, Declared, Endpoints, Host, Opening, Port, PortStack, PreparedShare, Program,
+    ShareFor, Sni,
 };
 pub use names::normalize;
 
@@ -507,7 +508,7 @@ impl Net {
     }
 
     /// Adds a host called `label`, built by `build`:
-    /// `net.host("dc01", |h| h.at(addr).tcp_stack(389, |_| Ldap::new()))`.
+    /// `net.host("dc01", |h| h.at(addr).tcp_stack(389, fictionet::stdlib::layer::Discard, |_| Ldap::new()))`.
     pub fn host(mut self, label: &str, build: impl FnOnce(Host) -> Host) -> Net {
         self.hosts.push(build(Host::new(label)));
         self
@@ -701,14 +702,8 @@ impl Net {
 
         // Everything without a better route: answered with "host unreachable".
         let (router_side, unreachable_side) = link();
-        router.add(
-            Prefix {
-                addr: Ipv4Addr::UNSPECIFIED.into(),
-                len: 0,
-            },
-            Box::new(router_side),
-        );
-        let gateway = subnet.gateway;
+        router.fallback(Box::new(router_side));
+        let gateways = (subnet.gateway, subnet6.map(|subnet| subnet.gateway));
         let report = self.unreachable.clone();
         let drop_unrouted = self.drop_unrouted;
         let report_hooks = hooks.clone();
@@ -716,35 +711,12 @@ impl Net {
             unreachable(
                 fcx,
                 unreachable_side,
-                gateway.into(),
+                gateways,
                 report,
                 drop_unrouted,
                 report_hooks,
             )
         });
-        if let Some(subnet6) = subnet6 {
-            let (router_side, unreachable_side) = link();
-            router.add(
-                Prefix {
-                    addr: Ipv6Addr::UNSPECIFIED.into(),
-                    len: 0,
-                },
-                Box::new(router_side),
-            );
-            let gateway = subnet6.gateway;
-            let report = self.unreachable.clone();
-            let report_hooks = hooks.clone();
-            fcx.spawn(move |fcx| {
-                unreachable(
-                    fcx,
-                    unreachable_side,
-                    gateway.into(),
-                    report,
-                    drop_unrouted,
-                    report_hooks,
-                )
-            });
-        }
         let shared = Arc::new(Shared {
             fcx: fcx.clone(),
             subnet,
@@ -1098,7 +1070,7 @@ pub struct Unreachable {
 async fn unreachable(
     fcx: Cx,
     mut end: End,
-    gateway: IpAddr,
+    gateways: (Ipv4Addr, Option<Ipv6Addr>),
     report: Option<Arc<dyn Fn(Unreachable) + Send + Sync>>,
     drop_unrouted: bool,
     hooks: Arc<Hooks>,
@@ -1115,9 +1087,12 @@ async fn unreachable(
             });
         }
         if !drop_unrouted {
-            let reply = match gateway {
-                IpAddr::V4(g) => icmp::host_unreachable(&packet, g),
-                IpAddr::V6(g) => icmp::address_unreachable(&packet, g),
+            let reply = match crate::stdlib::network::ip::version(&packet) {
+                Some(4) => icmp::host_unreachable(&packet, gateways.0),
+                Some(6) => gateways
+                    .1
+                    .and_then(|g| icmp::address_unreachable(&packet, g)),
+                _ => None,
             };
             if let Some(reply) = reply {
                 end.send(reply);
@@ -1224,7 +1199,7 @@ mod tests {
         gone: Arc<AtomicUsize>,
     }
 
-    impl PortServer for Spy {
+    impl Application for Spy {
         fn serve_connection(
             &self,
             _: Cx,
@@ -1240,6 +1215,12 @@ mod tests {
                     gone.fetch_add(1, Ordering::SeqCst);
                 }
             })
+        }
+    }
+
+    impl From<Spy> for Port {
+        fn from(spy: Spy) -> Self {
+            Port::new(spy)
         }
     }
 
@@ -1466,7 +1447,7 @@ mod tests {
         from: Arc<Mutex<Vec<ConnInfo>>>,
     }
 
-    impl PortServer for Answers {
+    impl Application for Answers {
         fn serve_connection(
             &self,
             _: Cx,
@@ -1475,8 +1456,10 @@ mod tests {
             self.from.lock().push(arrival.info);
             Box::pin(async {})
         }
+    }
 
-        fn answer(&self) -> Option<Box<dyn tcp::Answer>> {
+    impl Answers {
+        fn answer() -> Option<Box<dyn tcp::Answer>> {
             Some(Box::new(|syn: &tcp::Syn<'_>| {
                 if syn.options.contains(&tcp::TcpOption::Unknown {
                     kind: 253,
@@ -1493,6 +1476,14 @@ mod tests {
                     }])
                 }
             }))
+        }
+    }
+
+    impl From<Answers> for Port {
+        fn from(answers: Answers) -> Self {
+            let mut port = Port::new(answers);
+            port.answer = Some(AnswerFor::exclusive(|| Answers::answer().unwrap()));
+            port
         }
     }
 
@@ -1717,6 +1708,104 @@ mod tests {
 mod unreachable_tests {
     use super::*;
     use crate::stdlib::network::ip;
+
+    #[test]
+    fn default_routes_detaching_preserves_unreachable_reports_and_replies() {
+        fictionet::block_on(fictionet::lab(
+            fictionet::Seed::from_u64(1),
+            |cx| async move {
+                let facts = Arc::new(Mutex::new(Vec::new()));
+                let recorded = facts.clone();
+                let refused = Arc::new(Mutex::new(Vec::new()));
+                let refusals = refused.clone();
+                let detached = Arc::new(Mutex::new((false, None::<std::task::Waker>)));
+                let detach = detached.clone();
+                let (attacher, attachments) = fictionet::attachments();
+                Net::new(TEST_POOLS)
+                    .route("internet", "0.0.0.0/0".parse()?)
+                    .route("internet", "::/0".parse()?)
+                    .on_unreachable(move |fact| recorded.lock().push(fact))
+                    .on_refused(move |fact| refusals.lock().push(fact.clone()))
+                    .on_attachment(move |fact| {
+                        if fact.sandbox.name.as_ref() == "internet"
+                            && matches!(fact.change, AttachmentChange::Detached)
+                        {
+                            let mut state = detach.lock();
+                            state.0 = true;
+                            if let Some(waker) = state.1.take() {
+                                waker.wake();
+                            }
+                        }
+                    })
+                    .start(&cx, attachments)?;
+                let mut guest = attacher.attach("guest")?;
+                let mut internet = attacher.attach("internet")?;
+                let routes = [
+                    ("10.0.0.2", "203.0.113.9", "10.0.0.1"),
+                    ("2001:db8::2", "2001:db8:99::9", "2001:db8::1"),
+                ];
+                for (from, to, _) in routes {
+                    guest.send(ip::packet(from.parse()?, to.parse()?, 253, &[1, 2, 3]));
+                    let forwarded = internet.recv(&cx).await?;
+                    assert_eq!(ip::destination(&forwarded), Some(to.parse()?));
+                }
+                assert!(facts.lock().is_empty());
+                assert!(refused.lock().is_empty());
+                drop(internet);
+                std::future::poll_fn(|task| {
+                    let mut state = detached.lock();
+                    if state.0 {
+                        std::task::Poll::Ready(())
+                    } else {
+                        state.1 = Some(task.waker().clone());
+                        std::task::Poll::Pending
+                    }
+                })
+                .await;
+                for (from, to, gateway) in routes {
+                    let from: IpAddr = from.parse()?;
+                    let to: IpAddr = to.parse()?;
+                    guest.send(ip::packet(from, to, 253, &[1, 2, 3]));
+                    let reply = cx
+                        .race(
+                            Some(cx.now() + std::time::Duration::from_secs(1)),
+                            guest.recv(&cx),
+                        )
+                        .await??;
+                    let header = ip::Header::parse(&reply).unwrap();
+                    assert_eq!(header.src, gateway.parse::<IpAddr>()?);
+                    assert_eq!(header.dst, from);
+                    if from.is_ipv4() {
+                        assert_eq!(
+                            etherparse::Icmpv4Slice::from_slice(header.payload(&reply))?
+                                .icmp_type(),
+                            etherparse::Icmpv4Type::DestinationUnreachable(
+                                etherparse::icmpv4::DestUnreachableHeader::Host
+                            )
+                        );
+                    } else {
+                        assert_eq!(
+                            etherparse::Icmpv6Slice::from_slice(header.payload(&reply))?
+                                .icmp_type(),
+                            etherparse::Icmpv6Type::DestinationUnreachable(
+                                etherparse::icmpv6::DestUnreachableCode::Address
+                            )
+                        );
+                    }
+                    assert_eq!(facts.lock().last(), Some(&Unreachable { from, to }));
+                    let refused = refused.lock();
+                    let refusal = refused.last().unwrap();
+                    assert_eq!(refusal.reason, Refusal::NoRoute);
+                    assert_eq!((refusal.from, refusal.to), (from, to));
+                }
+                assert_eq!(facts.lock().len(), 2);
+                assert_eq!(refused.lock().len(), 2);
+                cx.cancel();
+                Ok(())
+            },
+        ))
+        .unwrap();
+    }
 
     #[test]
     fn dropped_unrouted_packets_are_reported_without_icmp_replies() {

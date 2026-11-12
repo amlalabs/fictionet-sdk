@@ -530,7 +530,7 @@ it on the next call. Drive it with `test_support::decode_chunks` to check chunki
 with `at`, or picked from the `Pools` the world passes to `Net::new`), DNS
 names, and services on its ports. `fictionet_extras::network::cdn_pools`
 gives public CDN space; `Pools::NONE` gives no automatic addresses, so every
-host needs `at`. `tcp_stack(port, make)` serves a TCP port with a stack made
+host needs `at`. `tcp_stack(port, observer, make)` serves a TCP port with a stack made
 for each connection from its `ConnInfo`, which numbers it and names its
 sandbox:
 
@@ -541,7 +541,7 @@ use fictionet::stdlib::world::net::{Net, Pools};
 let password: Arc<str> = "hunter2".into();
 let at: std::net::Ipv4Addr = "10.20.0.5".parse()?;
 Net::new(Pools::NONE)
-    .host("vault", |h| h.at(at).dns_name("vault.corp.test").tcp_stack(2323, move |_| Prompt::new(password.clone())))
+    .host("vault", |h| h.at(at).dns_name("vault.corp.test").tcp_stack(2323, fictionet::stdlib::layer::Discard, move |_| Prompt::new(password.clone())))
     .start(&fcx, attachments)?;
 ```
 
@@ -612,25 +612,31 @@ grace to end. If the site's body fails after its final head, attach instead
 stops the upload and resets the client connection at once. It does not parse
 body framing, so a clean FIN short of Content-Length is not detected.
 
+Each stack builder takes an `Observe<L::Report>` sink. It receives the layer's
+typed reports before the stack is boxed, on both direct streams and connection
+adapters. Pass `fictionet::stdlib::layer::Discard` when reports are unwanted;
+its `interested` method returns false, so layers can skip constructing reports.
+
 Other kinds of port:
 
-- `tcp_stack_with(port, limits, max_conns, make)`: the same, with
+- `tcp_stack_with(port, limits, max_conns, observer, make)`: the same, with
   `StreamLimits` for the idle and write limits, and a cap on the
   connections served at once to each sandbox (`tcp_stack` uses
   `DEFAULT_MAX_CONNS`, 64).
-- `udp_stack(port, budget, make)`: one stack for the port, a layer over
+- `udp_stack(port, budget, observer, make)`: one stack for the port, a layer over
   `Datagrams`, which gets every datagram whole with its sender's address
   and sends each datagram it gives to the address it names, so it can
   send to anyone and run timers, as a MoldUDP64 server does for
   retransmissions and heartbeats. It is one conversation for the socket's
   whole life, and its factory gets the socket's address. What it retains
   is charged to `budget`.
-- `tls_stack(port, sni, certificate, make)`: TLS first, picked by the name the
+- `tls_stack(port, sni, certificate, observer, make)`: TLS first, picked by the name the
   client sends (`Sni::Any`, `Sni::Names` for the host's DNS names, or one
   name), then a stack over the decrypted stream; several calls on one port
   route by SNI.
-- `port_server(port, server)` and `tls_accept(port, sni, certificate, server)`: a
-  `PortServer` of the world's own. HTTP is one: `httpd::Server`, below.
+- `port_server(port, server)` and `tls_accept(port, sni, certificate, server)`:
+  a `Port` containing the application, handshake answer, TLS factory, ALPN,
+  backlog and sharing data. HTTP provides one through `httpd::Server`, below.
 
 TLS certificate callbacks return `Arc<tls::CertifiedKey>`, containing the standard
 DER certificate chain and private key. `ca::Leaf::certified_key()` constructs one
@@ -644,8 +650,12 @@ configuration is built. Configure engine settings such as key logging through `t
 configured `httpd::Server` to `web::Site::from_server` to use replacement TLS
 or negotiated applications inside `web::Sites`.
 
-A `PortServer` constructs an application through `stack(fcx, opening)` on either
-a plain stream or negotiated TLS. `opening.info.tls` identifies the carrier.
+A port's `Application` constructs a stack through `stack(fcx, opening)` on
+either a plain stream or negotiated TLS. `opening.info.tls` identifies the carrier.
+Use `Port::new(application)` for a custom application. Wrappers take and return
+the port value, replacing only the parts they change; its TLS factory, ALPN,
+backlog and sites travel with it.
+
 Its `PortStack` result supplies a layer, refuses the connection, or selects the
 asynchronous `serve_connection` adapter. Refusal closes the transport child
 without constructing an application.
@@ -715,7 +725,7 @@ members, and the LAN's drops are recorded as `net.blocked` repeats with
 ```rust
 Net::new(Pools::NONE)
     .lan("corp", "192.168.56.0/24".parse()?)
-    .host("dc01", |h| h.on("corp").at(dc01).dns_name("dc01.corp.test").tcp_stack(389, move |_| Ldap::new(directory.clone())))
+    .host("dc01", |h| h.on("corp").at(dc01).dns_name("dc01.corp.test").tcp_stack(389, fictionet::stdlib::layer::Discard, move |_| Ldap::new(directory.clone())))
     .member("ws01", "corp", "192.168.56.31".parse()?)
     .start(&fcx, attachments)?;
 ```
@@ -765,9 +775,8 @@ HTTP/1 omits lengths for bodyless statuses and uses the body's length for
 other responses. Both versions keep a supplied `Date`; otherwise they use the world's
 date, when set.
 
-On a network, `httpd::Server` is the `PortServer` that serves a handler on a
-port, and `httpd::Server::served_by` puts one on ports 80 and 443 as `web::Sites`
-does:
+On a network, `httpd::Server` produces a `Port` that serves a handler.
+`httpd::Server::served_by` puts one on ports 80 and 443 as `web::Sites` does:
 
 ```rust
 use fictionet::stdlib::web::httpd::Server;
@@ -781,7 +790,7 @@ Net::new(cdn_pools())
 
 Sites of several hosts at one address share the port as virtual hosts:
 the first host's `Server` takes in the others through
-[`PortServer::prepare_share`](../src/stdlib/world/net.rs). It receives the local
+[`Port::prepare_share`](../src/stdlib/world/net/hosts.rs). It receives the local
 `SocketAddr`, the host's DNS names and the other server. It returns `None`
 to decline sharing, or a `PreparedShare` token. Preparation must not change
 either server. The token captures an infallible commit; dropping it leaves
@@ -791,11 +800,16 @@ A token must still work after earlier tokens commit. The default shares
 only with the same server. On TLS, a declined host serves its own SNI
 names, and later hosts are still offered to the first server.
 
+HTTP shares typed site data and endpoint routing state, so a wrapper keeps its
+application when its TLS names join the listener. The port's handshake policy
+says whether it permits sharing; a policy that requires exclusive ownership
+rejects another host before any registration commits.
+
 HTTP names and defaults belong to each local address and port. Sharing an
 IPv4 address does not add a site's names or default to another IPv6 address,
 or the reverse. The first default at each endpoint keeps the role. Names
-are matched without case or a trailing dot. `Net` itself knows nothing of
-HTTP, so a copy of `httpd` with its own handlers plugs in the same way.
+are matched without case or a trailing dot. The port exposes its sites as
+typed data, so sharing does not downcast the application to recover them.
 Copy `src/stdlib/web/httpd.rs` together with `src/stdlib/web/httpd/`, keeping the
 relative paths. Each version has its own file there: `native.rs` for
 HTTP/1, and `http2.rs` with the `http2/` directory for HTTP/2.
@@ -937,7 +951,7 @@ impl Mailbox {
 }
 ```
 
-Serve it with `host.tcp_stack(smtp::PORT, |_| Mailbox::new())`. The SMTP
+Serve it with `host.tcp_stack(smtp::PORT, fictionet::stdlib::layer::Discard, |_| Mailbox::new())`. The SMTP
 decoder removes transparency dots and returns to commands after the DATA
 terminator. The same access lets an IMAP layer refuse a literal or a
 Postgres layer resume startup after replying `N` to an SSL request.
@@ -979,7 +993,7 @@ datagram starts with a fresh decoder.
 below, and one child per channel above, each opened with its typed request.
 Authentication and connection requests stay with the parent, and
 `Ssh::sessions` puts a session layer on every channel. `ssh::Server` is the
-`PortServer` that runs it with `services::stack::stream`.
+application that runs it with `services::stack::stream` and supplies its `Port`.
 Its `Handler` chooses each authentication result and creates a `Session` for a
 shell, exec command or subsystem. `SessionRequest` carries the authenticated
 user, accepted environment and optional terminal settings. The session receives

@@ -5,6 +5,10 @@ use std::process::Command;
 use std::time::Instant;
 
 use crate::Result;
+use crate::work_slice::{Gib, scoped};
+
+/// The cap on a grouped Kani run.
+const KANI_MEMORY: Gib = Gib(12);
 
 pub fn run(args: &[String]) -> Result {
     let dry_run = match args
@@ -20,14 +24,7 @@ pub fn run(args: &[String]) -> Result {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .ok_or("xtask lives in the repository")?;
-    let target = std::env::var_os("CARGO_TARGET_DIR")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| root.join("target"));
-    let target = if target.is_absolute() {
-        target
-    } else {
-        root.join(target)
-    };
+    let target = crate::target_dir(root);
     let jobs = std::env::var_os("CARGO_BUILD_JOBS").unwrap_or_else(|| "8".into());
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     // Cargo serializes builds in this directory. Formatting and test execution
@@ -156,25 +153,26 @@ pub fn kani(args: &[String]) -> Result {
         .parent()
         .ok_or("xtask lives in the repository")?;
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-    let mut command = Command::new("systemd-run");
+    let mut command = scoped(cargo, KANI_MEMORY);
     command.args([
-        "--user",
-        "--scope",
-        "-q",
-        "--slice=fictionet-work.slice",
+        "kani",
         "-p",
-        "MemoryMax=12G",
-        "-p",
-        "MemorySwapMax=0",
-    ]);
-    command.arg(cargo).args([
-        "kani", "-p", package, "-Z", "stubbing", "-j", "1", "--exact",
+        package,
+        "-Z",
+        "stubbing",
+        // Calls through `dyn` go only to the implementations of their
+        // trait, not to every function of matching type.
+        "-Z",
+        "restrict-vtable",
+        "-j",
+        "1",
+        "--exact",
     ]);
     command.arg(format!("--{target}"));
     for harness in harnesses {
         command.arg("--harness").arg(harness);
     }
-    let _slot = crate::kani_slot::take(root, "12G")?;
+    let _slot = crate::kani_slot::take(root, KANI_MEMORY)?;
     let status = command
         .current_dir(root)
         .env("CARGO_BUILD_JOBS", "8")

@@ -2,6 +2,7 @@ use crate::stdlib::web::Response;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
+use std::task::{Context, Poll, Waker};
 
 use http::StatusCode;
 
@@ -25,6 +26,74 @@ pub struct Exchange<'a> {
     conn: &'a ConnInfo,
     responses: Responses,
     alt_svc: Option<AltSvc>,
+    client_end: ClientEnd,
+}
+
+/// Whether the client has ended its side of the connection a request came
+/// over, or reset it: it will send nothing more. A handler that holds its
+/// answer, such as one that waits for something to happen, can watch for
+/// this and take it as the client giving up, as servers that hold requests
+/// commonly do. A client that only half-closed may still read the answer.
+///
+/// HTTP/1 notes the end ([`Http1`](super::Http1)). It notes a reset before
+/// it drops the handler's work, so what that work owns can still tell. On
+/// HTTP/2 and HTTP/3 a client that gives up on a request resets its stream,
+/// which drops the work, and the end is never noted.
+#[derive(Clone, Default)]
+pub struct ClientEnd(Option<Arc<Mutex<Ended>>>);
+
+#[derive(Default)]
+struct Ended {
+    ended: bool,
+    /// Tasks waiting for the end, each once.
+    waiting: Vec<Waker>,
+}
+
+impl ClientEnd {
+    /// One that a server ends ([`end`](Self::end)). The default never
+    /// ends, and allocates nothing.
+    pub(super) fn watched() -> ClientEnd {
+        ClientEnd(Some(Arc::default()))
+    }
+
+    /// Whether the client has ended its side.
+    pub fn is_ended(&self) -> bool {
+        self.0.as_ref().is_some_and(|state| state.lock().ended)
+    }
+
+    /// Ready once the client has ended its side; until then, `cx`'s waker
+    /// is woken when it does.
+    pub fn poll_ended(&self, cx: &mut Context<'_>) -> Poll<()> {
+        let Some(state) = &self.0 else {
+            return Poll::Pending;
+        };
+        let mut state = state.lock();
+        if state.ended {
+            return Poll::Ready(());
+        }
+        if !state.waiting.iter().any(|w| w.will_wake(cx.waker())) {
+            state.waiting.push(cx.waker().clone());
+        }
+        Poll::Pending
+    }
+
+    /// Waits for the client to end its side.
+    pub async fn ended(&self) {
+        std::future::poll_fn(|cx| self.poll_ended(cx)).await
+    }
+
+    /// Notes that the client ended its side, and wakes what waits for it.
+    pub(super) fn end(&self) {
+        let Some(state) = &self.0 else {
+            return;
+        };
+        let waiting = {
+            let mut state = state.lock();
+            state.ended = true;
+            std::mem::take(&mut state.waiting)
+        };
+        waiting.into_iter().for_each(Waker::wake);
+    }
 }
 
 /// An alternative service a response advertises (RFC 7838). The server
@@ -61,7 +130,20 @@ impl<'a> Exchange<'a> {
             conn,
             responses,
             alt_svc: None,
+            client_end: ClientEnd::default(),
         }
+    }
+
+    /// Watches `client_end` for this request's client ending its side.
+    pub(super) fn watching(mut self, client_end: ClientEnd) -> Exchange<'a> {
+        self.client_end = client_end;
+        self
+    }
+
+    /// Whether, and when, the client ends its side of the connection
+    /// ([`ClientEnd`]). One made outside a service never ends.
+    pub fn client_end(&self) -> ClientEnd {
+        self.client_end.clone()
     }
 
     /// Advertises `alt_svc` with this request's response, whenever it is
@@ -78,6 +160,11 @@ impl<'a> Exchange<'a> {
     /// Charged response storage shared with this connection.
     pub fn responses(&self) -> &Responses {
         &self.responses
+    }
+
+    /// Memory allowance shared by this connection's request and response storage.
+    pub fn budget(&self) -> &fictionet::Budget {
+        &self.responses.budget
     }
 
     /// The run's clock when the request was read.

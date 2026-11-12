@@ -96,7 +96,8 @@
 //!
 //! ```compile_fail,E0382
 //! # use fictionet::stdlib::layer::*;
-//! let mut slots = Slots::new(8);
+//! let scopes = ScopeSource::default();
+//! let mut slots = Slots::new(&scopes, 8);
 //! let child = slots.insert(()).unwrap();
 //! let bye: MuxCommand<ByteStream, Top> = child.close(Closing::Done);
 //! let again: MuxCommand<ByteStream, Top> = child.grant(1);
@@ -106,7 +107,8 @@
 //!
 //! ```
 //! # use fictionet::stdlib::layer::*;
-//! let mut slots = Slots::new(8);
+//! let scopes = ScopeSource::default();
+//! let mut slots = Slots::new(&scopes, 8);
 //! let child = slots.insert(()).unwrap();
 //! let more: MuxCommand<ByteStream, Top> = child.grant(1);
 //! let bye: MuxCommand<ByteStream, Top> = child.close(Closing::Done);
@@ -248,13 +250,13 @@ pub const MAX_DEPTH: usize = 32;
 pub use carrier::{
     ByteStream, Child, ChildId, Closing, CreditLease, Credited, Datagram, DatagramCommand,
     DatagramEvent, Datagrams, MessageCommand, MessageEvent, Messages, Mux, MuxCommand, MuxEvent,
-    MuxOp, Slots, StreamCommand, StreamEvent,
+    MuxOp, ScopeSource, Slots, StreamCommand, StreamEvent,
 };
 pub use chain::Chain;
 pub use children::{ChildReport, ChildWork, Children, Overrun};
 pub use choice::Later;
 pub use driver::{Driver, Observations};
-pub use env::{Env, Observe};
+pub use env::{Discard, Env, Observe};
 pub use framed::{
     BoundedDecode, BoundedWire, BoundedWriter, Decoded, Framed, FramedError, Framing, WriteFailure,
 };

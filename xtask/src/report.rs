@@ -1,7 +1,6 @@
 //! What every verify command shares: the report of each step, and the
-//! commands it runs. Each command runs in its own systemd scope in
-//! `fictionet-work.slice`, with a memory cap and no swap, so a runaway
-//! proof or generator stops there.
+//! log of each command it runs. The commands run in the work slice
+//! (`crate::work_slice`).
 
 use std::path::Path;
 use std::process::Command;
@@ -77,22 +76,4 @@ pub fn logged(command: &mut Command, log: &Path) -> Result<(String, bool)> {
         .status()
         .map_err(|e| format!("{:?}: {e}", command.get_program()))?;
     Ok((std::fs::read_to_string(log)?, status.success()))
-}
-
-/// `program` in its own scope of `fictionet-work.slice`, at most `memory`.
-pub fn scoped(program: impl AsRef<std::ffi::OsStr>, memory: &str) -> Command {
-    let mut command = Command::new("systemd-run");
-    command.args([
-        "--user",
-        "--scope",
-        "-q",
-        "--slice=fictionet-work.slice",
-        "-p",
-        &format!("MemoryMax={memory}"),
-        "-p",
-        "MemorySwapMax=0",
-        "--setenv=PATH",
-    ]);
-    command.arg(program);
-    command
 }

@@ -28,7 +28,11 @@ use std::process::Command;
 use std::time::Instant;
 
 use crate::Result;
-use crate::report::{Report, logged, scoped};
+use crate::report::{Report, logged};
+use crate::work_slice::{Gib, scoped};
+
+/// The cap on each of Lake, TLC and Cargo here.
+const MEMORY: Gib = Gib(12);
 
 /// The axioms a headline theorem may rest on: Lean's own, and no `sorryAx`.
 const STANDARD_AXIOMS: [&str; 3] = ["propext", "Quot.sound", "Classical.choice"];
@@ -105,16 +109,7 @@ impl Paths {
             .parent()
             .ok_or("xtask lives in the repository")?
             .to_path_buf();
-        let target = std::env::var_os("CARGO_TARGET_DIR")
-            .map(PathBuf::from)
-            .map(|dir| {
-                if dir.is_relative() {
-                    root.join(dir)
-                } else {
-                    dir
-                }
-            })
-            .unwrap_or_else(|| root.join("target"));
+        let target = crate::target_dir(&root);
         let verification = root.join("verification").join("mptcp");
         Ok(Paths {
             tla: verification.join("tla"),
@@ -127,7 +122,7 @@ impl Paths {
 fn lake() -> Command {
     scoped(
         std::env::var_os("LAKE").unwrap_or_else(|| "lake".into()),
-        "12G",
+        MEMORY,
     )
 }
 
@@ -379,7 +374,7 @@ fn tlc(paths: &Paths, spec: Option<&str>, config: Option<&str>) -> Result<Report
             // One worker for an ablation, so its counterexample is a
             // shortest one.
             let workers = if expect_violation { "1" } else { "2" };
-            let mut command = scoped(&java, "12G");
+            let mut command = scoped(&java, MEMORY);
             command
                 .arg("-XX:+UseParallelGC")
                 .arg("-Xmx6g")
@@ -552,7 +547,7 @@ fn diff(paths: &Paths, seeds: &[u64]) -> Result<Report> {
         let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
         let log = format!("diff-{seed}.out");
         let (text, passed) = logged(
-            scoped(cargo, "12G")
+            scoped(cargo, MEMORY)
                 .args([
                     "test",
                     "-p",

@@ -26,16 +26,17 @@ pub use present::{Observed, Place, Placement, Present};
 pub use registry::{Context, Match, Protocol, Registry, Selection};
 use transport::{IcmpMessage, TcpHeader, UdpHeader, endpoint};
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Write};
 use std::net::{IpAddr, SocketAddr};
+use std::num::NonZeroUsize;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use fictionet::stdlib::codec::{be16, be32};
 use fictionet::stdlib::layer::{
     Admit, Budget, Child, ChildId, Chunk, Direction, Driver, MuxEvent, ObservedEvent, PacketEvent,
-    Termination,
+    ScopeSource, Termination,
 };
 use fictionet::stdlib::network::ip::Header;
 use fictionet::stdlib::network::observer::{self, Observer, ObserverReport};
@@ -66,56 +67,239 @@ impl fmt::Debug for KeyLine {
     }
 }
 
-/// The TLS secrets a capture has, as [`KeyLine`]s. Each [`Dissector`] has
-/// one. Clones of a log share its lines, so every TLS session of a capture
-/// reads the same log, a session inside another session's decrypted stream
-/// included. A session reads it whenever it still needs keys: lines added
-/// after it began reach it at its next encrypted record, and a session
-/// whose log has not grown since it last looked does not look again.
-#[derive(Clone, Default)]
+/// Pending TLS secrets indexed by client random. Clones share a bounded
+/// store, with a default limit of 4,096 lines. A session owns its derived
+/// decryption keys; once a record authenticates, it removes only the exact
+/// source lines it authenticated. Admission evicts the oldest unclaimed line
+/// first. A ClientHello registers a live session until both directions end
+/// or the session drops. If every held line belongs to a live session,
+/// eviction reports that loss in the affected sessions' next decoded input
+/// or end, through [`Decoded::tls_key_losses`].
+#[derive(Clone)]
 pub struct KeyLog {
     shared: Arc<Lines>,
 }
 
-/// The lines of a [`KeyLog`] and how many there are. Lines are only ever
-/// added, so the count says whether a reader has seen them all, without
-/// taking the lock.
-#[derive(Default)]
 struct Lines {
-    lines: Mutex<Vec<KeyLine>>,
-    count: AtomicUsize,
+    held: Mutex<KeyLines>,
+    revision: AtomicUsize,
+    limit: NonZeroUsize,
 }
 
-/// How much of a [`KeyLog`] a reader has seen: the lines it had when the
-/// reader last read it.
+#[derive(Default)]
+struct KeyLines {
+    sessions: BTreeMap<Vec<u8>, Vec<Arc<KeyEntry>>>,
+    ordered: BTreeMap<usize, Arc<KeyEntry>>,
+    unclaimed: BTreeSet<usize>,
+    live: BTreeMap<Vec<u8>, BTreeMap<TlsSessionId, Arc<AtomicUsize>>>,
+    next_session: usize,
+}
+
+struct KeyEntry {
+    line: KeyLine,
+    order: usize,
+}
+
+/// Identity of a TLS session within one shared key log, including tunnels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct TlsSessionId(usize);
+
+/// Pending secrets lost while a session could still authenticate them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TlsKeyLoss {
+    /// The session whose ClientHello registered interest in these secrets.
+    pub session: TlsSessionId,
+    /// The random supplied by that session's ClientHello.
+    pub client_random: Vec<u8>,
+    /// Lines evicted since this session's previous decoded input or end.
+    pub lines: usize,
+}
+
+/// Owned by the parsed session, independently of whether keys arrived yet.
+struct LiveKeys {
+    log: KeyLog,
+    random: Vec<u8>,
+    session: TlsSessionId,
+    lost: Arc<AtomicUsize>,
+}
+
+impl LiveKeys {
+    fn end(self, decoded: &mut Decoded) {
+        self.detach();
+        self.report(decoded);
+    }
+
+    fn detach(&self) {
+        let mut held = self.log.shared.held.lock();
+        let Some(sessions) = held.live.get_mut(&self.random) else {
+            return;
+        };
+        sessions.remove(&self.session);
+        if sessions.is_empty() {
+            held.live.remove(&self.random);
+            let KeyLines {
+                sessions,
+                unclaimed,
+                ..
+            } = &mut *held;
+            if let Some(lines) = sessions.get(&self.random) {
+                unclaimed.extend(lines.iter().map(|line| line.order));
+            }
+        }
+    }
+
+    fn report(&self, decoded: &mut Decoded) {
+        let lines = self.lost.swap(0, Ordering::AcqRel);
+        if lines != 0 {
+            decoded.tls_key_losses.push(TlsKeyLoss {
+                session: self.session,
+                client_random: self.random.clone(),
+                lines,
+            });
+        }
+    }
+}
+
+impl Drop for LiveKeys {
+    fn drop(&mut self) {
+        self.detach();
+    }
+}
+
+impl KeyLines {
+    fn remove(&mut self, order: usize) {
+        let Some(entry) = self.ordered.remove(&order) else {
+            return;
+        };
+        self.unclaimed.remove(&order);
+        let random = &entry.line.client_random;
+        let lines = self.sessions.get_mut(random).unwrap();
+        lines.retain(|line| line.order != order);
+        if lines.is_empty() {
+            self.sessions.remove(random);
+        }
+    }
+}
+
+/// The last mutation a reader saw, including retirement and eviction.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Seen(usize);
 
+impl Default for KeyLog {
+    fn default() -> Self {
+        Self::new(NonZeroUsize::new(4096).unwrap())
+    }
+}
+
 impl KeyLog {
-    /// Adds `lines` to the log.
-    pub fn extend(&self, lines: impl IntoIterator<Item = KeyLine>) {
-        let mut held = self.shared.lines.lock();
-        held.extend(lines);
-        self.shared.count.store(held.len(), Ordering::Release);
+    /// Holds at most `max_lines` pending lines. A nonzero capacity always
+    /// admits new lines, preferring the oldest unclaimed ones. If all
+    /// held lines are live, the oldest is evicted and each affected
+    /// session receives a typed loss. Derived keys survive eviction.
+    pub fn new(max_lines: NonZeroUsize) -> Self {
+        Self {
+            shared: Arc::new(Lines {
+                held: Mutex::new(KeyLines::default()),
+                revision: AtomicUsize::new(0),
+                limit: max_lines,
+            }),
+        }
     }
 
-    /// Calls `read` with every line when lines were added since `seen`,
-    /// and moves `seen` up to them. Returns `None`, calling nothing, when
-    /// the log has not grown.
-    fn read_new<T>(&self, seen: &mut Seen, read: impl FnOnce(&[KeyLine]) -> T) -> Option<T> {
-        if self.shared.count.load(Ordering::Acquire) == seen.0 {
+    /// Adds every line, evicting the oldest unclaimed line as needed.
+    /// Ordered indexes select the oldest line without scanning randoms.
+    /// Late lines from ended sessions have the same bounded lifetime.
+    pub fn extend(&self, lines: impl IntoIterator<Item = KeyLine>) {
+        let mut held = self.shared.held.lock();
+        for line in lines {
+            if held.ordered.len() == self.shared.limit.get() {
+                let order = held
+                    .unclaimed
+                    .first()
+                    .copied()
+                    .unwrap_or_else(|| *held.ordered.first_key_value().unwrap().0);
+                let entry = &held.ordered[&order];
+                if let Some(sessions) = held.live.get(&entry.line.client_random) {
+                    for lost in sessions.values() {
+                        lost.fetch_add(1, Ordering::Release);
+                    }
+                }
+                held.remove(order);
+            }
+            let order = self.shared.revision.fetch_add(1, Ordering::Release);
+            if !held.live.contains_key(&line.client_random) {
+                held.unclaimed.insert(order);
+            }
+            let entry = Arc::new(KeyEntry { line, order });
+            held.sessions
+                .entry(entry.line.client_random.clone())
+                .or_default()
+                .push(entry.clone());
+            held.ordered.insert(order, entry);
+        }
+    }
+
+    fn register(&self, random: &[u8]) -> LiveKeys {
+        let mut held = self.shared.held.lock();
+        let session = TlsSessionId(held.next_session);
+        held.next_session = held
+            .next_session
+            .checked_add(1)
+            .expect("TLS session identity exhausted");
+        let lost = Arc::new(AtomicUsize::new(0));
+        held.live
+            .entry(random.to_vec())
+            .or_default()
+            .insert(session, lost.clone());
+        let KeyLines {
+            sessions,
+            unclaimed,
+            ..
+        } = &mut *held;
+        if let Some(lines) = sessions.get(random) {
+            for line in lines {
+                unclaimed.remove(&line.order);
+            }
+        }
+        LiveKeys {
+            log: self.clone(),
+            random: random.to_vec(),
+            session,
+            lost,
+        }
+    }
+
+    /// Authentication, not a peer's claimed random, authorizes retirement.
+    fn retire(&self, entry: &KeyEntry) {
+        let mut held = self.shared.held.lock();
+        held.remove(entry.order);
+        self.shared.revision.fetch_add(1, Ordering::Release);
+    }
+
+    /// Reads only this client's pending lines when the shared log changed.
+    fn read_new<T>(
+        &self,
+        client_random: &[u8],
+        seen: &mut Seen,
+        read: impl FnOnce(&[Arc<KeyEntry>]) -> T,
+    ) -> Option<T> {
+        if self.shared.revision.load(Ordering::Acquire) == seen.0 {
             return None;
         }
-        let lines = self.shared.lines.lock();
-        *seen = Seen(lines.len());
-        Some(read(&lines))
+        let held = self.shared.held.lock();
+        *seen = Seen(self.shared.revision.load(Ordering::Acquire));
+        Some(read(
+            held.sessions.get(client_random).map_or(&[], Vec::as_slice),
+        ))
     }
 }
 
 impl fmt::Debug for KeyLog {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let held = self.shared.held.lock();
         f.debug_struct("KeyLog")
-            .field("lines", &self.shared.count.load(Ordering::Acquire))
+            .field("lines", &held.ordered.len())
+            .field("limit", &self.shared.limit)
             .finish()
     }
 }
@@ -234,6 +418,10 @@ pub struct Decoded {
     pub proto: String,
     /// Packet list summary.
     pub info: String,
+    /// Pending key lines evicted while their TLS sessions were live.
+    /// Each session drains its losses on its next input or end; nested
+    /// sessions have distinct identities even when their randoms match.
+    pub tls_key_losses: Vec<TlsKeyLoss>,
     /// Packet annotations.
     pub tags: Vec<&'static str>,
     /// How high the protocol in `proto` is: 0 for IP and transport, 1 for
@@ -447,6 +635,7 @@ impl Decoded {
 /// across datagrams, for at most 256 conversations at once; past that, the
 /// one seen longest ago is forgotten.
 pub struct Dissector {
+    child_scopes: ScopeSource,
     observer: Driver<Observer>,
     connections: BTreeMap<ChildId, Watched>,
     udp: BTreeMap<(Scope, SocketAddr, SocketAddr), Datagrams>,
@@ -490,9 +679,9 @@ struct Datagrams {
 
 /// A TCP observer within `limits`, driven with no clock or entropy of its
 /// own: an observer reads neither.
-fn tcp_observer(limits: observer::Limits) -> Driver<Observer> {
+fn tcp_observer(child_scopes: &ScopeSource, limits: observer::Limits) -> Driver<Observer> {
     Driver::new(
-        Observer::new(limits),
+        Observer::new(child_scopes, limits),
         Arc::new(SeededEntropy::new(Seed::from_u64(0))),
         Budget::unlimited(),
         Instant::ZERO,
@@ -501,8 +690,10 @@ fn tcp_observer(limits: observer::Limits) -> Driver<Observer> {
 
 impl Default for Dissector {
     fn default() -> Dissector {
+        let child_scopes = ScopeSource::default();
         Dissector {
-            observer: tcp_observer(observer::Limits::default()),
+            observer: tcp_observer(&child_scopes, observer::Limits::default()),
+            child_scopes,
             connections: BTreeMap::new(),
             udp: BTreeMap::new(),
             registry: Registry::default(),
@@ -555,10 +746,11 @@ impl Dissector {
 
     /// Forgets every connection after packets were missed, such as when a
     /// capture sampled or evicted some. No decoder joins bytes across the
-    /// gap. Reassembly limits, the registry and the key log stay as they
-    /// are.
+    /// gap. Reassembly limits, the registry and pending key lines stay as
+    /// they are; session-owned decryption keys are dropped, and pending
+    /// lines from those sessions become unclaimed.
     pub fn lost(&mut self) {
-        self.observer = tcp_observer(self.observer.layer().limits());
+        self.observer = tcp_observer(&self.child_scopes, self.observer.layer().limits());
         self.connections.clear();
         self.udp.clear();
     }
@@ -1157,6 +1349,76 @@ fn push_hex(out: &mut String, b: &[u8]) {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_key_log_evicts_unclaimed_lines_at_its_bound() {
+        let log = KeyLog::default();
+        let line = || KeyLine {
+            label: "CLIENT_TRAFFIC_SECRET_0".into(),
+            client_random: vec![1; 32],
+            secret: vec![2; 32],
+        };
+        log.extend([line()]);
+        let oldest = log
+            .read_new(&[1; 32], &mut Seen::default(), |lines| lines[0].clone())
+            .unwrap();
+        log.extend((0..4096).map(|_| line()));
+        log.read_new(&[1; 32], &mut Seen::default(), |lines| {
+            assert_eq!(lines.len(), 4096);
+            assert!(!lines.iter().any(|line| Arc::ptr_eq(line, &oldest)));
+        })
+        .unwrap();
+        log.extend([KeyLine {
+            label: "SERVER_TRAFFIC_SECRET_0".into(),
+            client_random: vec![2; 32],
+            secret: vec![3; 32],
+        }]);
+        assert_eq!(
+            log.read_new(&[2; 32], &mut Seen::default(), |lines| lines.len()),
+            Some(1)
+        );
+        assert_eq!(log.shared.held.lock().ordered.len(), 4096);
+    }
+
+    #[test]
+    fn an_ended_tls_session_keeps_unclaimed_keys() {
+        for ending in [Some(Termination::Fin), Some(Termination::Reset), None] {
+            let log = KeyLog::default();
+            log.extend([KeyLine {
+                label: "CLIENT_TRAFFIC_SECRET_0".into(),
+                client_random: vec![7; 32],
+                secret: vec![1; 32],
+            }]);
+            let mut session = tls::TlsSession::new((40000, 443), Registry::default(), log.clone());
+            let mut hello = vec![22, 3, 3, 0, 47, 1, 0, 0, 43, 3, 3];
+            hello.extend_from_slice(&[7; 32]);
+            hello.extend_from_slice(&[0, 0, 2, 0x13, 1, 1, 0, 0, 0]);
+            session.data(false, &hello, Place::default(), &mut Decoded::default());
+            assert_eq!(
+                log.read_new(&[7; 32], &mut Seen::default(), |lines| lines.len()),
+                Some(1)
+            );
+            if let Some(ending) = ending {
+                session.end(false, ending, &mut Decoded::default());
+                assert_eq!(
+                    log.read_new(&[7; 32], &mut Seen::default(), |lines| lines.len()),
+                    Some(1)
+                );
+                session.end(true, ending, &mut Decoded::default());
+                assert_eq!(
+                    log.read_new(&[7; 32], &mut Seen::default(), |lines| lines.len())
+                        .unwrap_or(0),
+                    1
+                );
+            }
+            drop(session);
+            assert_eq!(
+                log.read_new(&[7; 32], &mut Seen::default(), |lines| lines.len())
+                    .unwrap_or(0),
+                1
+            );
+        }
+    }
+
     /// A reader reads the key log again only once it has grown, and then
     /// gets every line, the ones it saw before included.
     #[test]
@@ -1168,15 +1430,15 @@ mod tests {
         };
         let log = KeyLog::default();
         let mut seen = Seen::default();
-        let count = |lines: &[KeyLine]| lines.len();
-        assert_eq!(log.read_new(&mut seen, count), None);
+        let count = |lines: &[Arc<KeyEntry>]| lines.len();
+        assert_eq!(log.read_new(&[1; 32], &mut seen, count), None);
         log.extend([line("CLIENT_TRAFFIC_SECRET_0")]);
-        assert_eq!(log.read_new(&mut seen, count), Some(1));
-        assert_eq!(log.read_new(&mut seen, count), None);
+        assert_eq!(log.read_new(&[1; 32], &mut seen, count), Some(1));
+        assert_eq!(log.read_new(&[1; 32], &mut seen, count), None);
         log.clone().extend([line("SERVER_TRAFFIC_SECRET_0")]);
-        assert_eq!(log.read_new(&mut seen, count), Some(2));
-        assert_eq!(log.read_new(&mut seen, count), None);
-        assert_eq!(log.read_new(&mut Seen::default(), count), Some(2));
+        assert_eq!(log.read_new(&[1; 32], &mut seen, count), Some(2));
+        assert_eq!(log.read_new(&[1; 32], &mut seen, count), None);
+        assert_eq!(log.read_new(&[1; 32], &mut Seen::default(), count), Some(2));
     }
 
     #[test]
@@ -1816,11 +2078,16 @@ mod tests {
     #[test]
     fn reassembly_gap_resets_the_http2_header_table() {
         use fictionet::stdlib::network::observer::Limits;
+        let child_scopes = ScopeSource::default();
         let mut dis = Dissector {
-            observer: tcp_observer(Limits {
-                segments: 1,
-                ..Limits::default()
-            }),
+            child_scopes: child_scopes.clone(),
+            observer: tcp_observer(
+                &child_scopes,
+                Limits {
+                    segments: 1,
+                    ..Limits::default()
+                },
+            ),
             ..Dissector::default()
         };
         dis.decode(&tcp(40000, 80, 100, 0x02, b""));
@@ -1861,11 +2128,16 @@ mod tests {
     #[test]
     fn reassembly_gap_before_the_first_bytes_also_stops_http2() {
         use fictionet::stdlib::network::observer::Limits;
+        let child_scopes = ScopeSource::default();
         let mut dis = Dissector {
-            observer: tcp_observer(Limits {
-                segments: 1,
-                ..Limits::default()
-            }),
+            child_scopes: child_scopes.clone(),
+            observer: tcp_observer(
+                &child_scopes,
+                Limits {
+                    segments: 1,
+                    ..Limits::default()
+                },
+            ),
             ..Dissector::default()
         };
         dis.decode(&tcp(40000, 80, 100, 0x02, b""));
@@ -1881,11 +2153,16 @@ mod tests {
     #[test]
     fn reassembly_gap_without_held_data_keeps_the_packet_tag() {
         use fictionet::stdlib::network::observer::Limits;
+        let child_scopes = ScopeSource::default();
         let mut dis = Dissector {
-            observer: tcp_observer(Limits {
-                buffered: 0,
-                ..Limits::default()
-            }),
+            child_scopes: child_scopes.clone(),
+            observer: tcp_observer(
+                &child_scopes,
+                Limits {
+                    buffered: 0,
+                    ..Limits::default()
+                },
+            ),
             ..Dissector::default()
         };
         dis.decode(&tcp(40000, 80, 100, 0x02, b""));

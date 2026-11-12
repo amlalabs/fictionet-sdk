@@ -2580,6 +2580,29 @@ impl Connection {
                 .decrypt_packet(now, &mut packet, admission)
                 .map(move |number| (packet, number)),
         };
+        // Discard authenticated packets for another handshake before they can
+        // change the negotiated version or consume a packet number.
+        if let (Ok((packet, _)), State::Handshake(hs)) = (&decrypted, &self.state) {
+            let source = match &packet.header {
+                Header::Initial(header) => {
+                    if self.side.is_server() && header.token != hs.expected_token {
+                        warn!("discarding Initial with invalid retry token");
+                        return;
+                    }
+                    hs.rem_cid_set.then_some(header.src_cid)
+                }
+                Header::Long {
+                    ty: LongType::Handshake,
+                    src_cid,
+                    ..
+                } => Some(*src_cid),
+                _ => None,
+            };
+            if source.is_some_and(|cid| cid != self.rem_handshake_cid) {
+                debug!("discarding packet with mismatched remote CID");
+                return;
+            }
+        }
         // An Initial that authenticated under tried keys settles the version
         // before its frames are read.
         let decrypted = decrypted.and_then(|decrypted| {
@@ -2628,18 +2651,6 @@ impl Connection {
                     trace!("dropping short packet during handshake");
                     return;
                 } else {
-                    if let Header::Initial(InitialHeader { ref token, .. }) = packet.header {
-                        if let State::Handshake(ref hs) = self.state {
-                            if self.side.is_server() && token != &hs.expected_token {
-                                // Clients must send the same retry token in every Initial. Initial
-                                // packets can be spoofed, so we discard rather than killing the
-                                // connection.
-                                warn!("discarding Initial with invalid retry token");
-                                return;
-                            }
-                        }
-                    }
-
                     if !self.state.is_closed() {
                         let spin = match packet.header {
                             Header::Short { spin, .. } => spin,
@@ -2862,16 +2873,8 @@ impl Connection {
             }
             Header::Long {
                 ty: LongType::Handshake,
-                src_cid: rem_cid,
                 ..
             } => {
-                if rem_cid != self.rem_handshake_cid {
-                    debug!(
-                        "discarding packet with mismatched remote CID: {} != {}",
-                        self.rem_handshake_cid, rem_cid
-                    );
-                    return Ok(Received::Discarded);
-                }
                 state.server_packet_accepted = true;
                 self.on_path_validated();
 
@@ -2953,12 +2956,6 @@ impl Connection {
                     state.rem_cid_set = true;
                     state.server_packet_accepted = true;
                     self.state = State::Handshake(state);
-                } else if rem_cid != self.rem_handshake_cid {
-                    debug!(
-                        "discarding packet with mismatched remote CID: {} != {}",
-                        self.rem_handshake_cid, rem_cid
-                    );
-                    return Ok(Received::Discarded);
                 } else {
                     state.server_packet_accepted = true;
                 }

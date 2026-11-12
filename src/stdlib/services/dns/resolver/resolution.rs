@@ -498,6 +498,11 @@ impl Material {
 }
 
 impl Graph {
+    /// The client and tree records held for each admitted query.
+    pub(super) fn client_storage() -> usize {
+        size_of::<(AskerId, super::Asker)>() + size_of::<(TreeId, Tree)>()
+    }
+
     /// A number no node has had.
     fn issue(&mut self) -> u64 {
         self.next += 1;
@@ -1834,6 +1839,7 @@ impl<V: Verify> Resolver<V> {
             size,
         };
         self.upstream(token, &exchange, outcome);
+        self.queue.push_back(Action::Stop(token));
         self.servers
             .replied(exchange.to.ip(), rtt(exchange.sent, self.now), self.now);
         if let Some(lookup) = self.graph.lookups.get_mut(&exchange.lookup) {
@@ -1882,7 +1888,7 @@ impl<V: Verify> Resolver<V> {
             let Some(exchange) = self.graph.exchanges.remove(&token) else {
                 continue;
             };
-            self.queue.push_back(Action::Abandon(token));
+            self.queue.push_back(Action::Stop(token));
             self.upstream(token, &exchange, UpstreamOutcome::Timeout);
             self.timed_out(exchange, entropy);
         }
@@ -3087,7 +3093,7 @@ impl<V: Verify> Resolver<V> {
                         self.graph.release(lookup.tree);
                         if let LookupWait::Exchange(token) = lookup.wait {
                             self.graph.exchanges.remove(&token);
-                            self.queue.push_back(Action::Abandon(token));
+                            self.queue.push_back(Action::Stop(token));
                         }
                     }
                 }

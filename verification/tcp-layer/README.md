@@ -194,12 +194,12 @@ peers, and at most two `Accept`s.
 
 Three things the code does that the model does not see:
 
-- `offer` returns early once 64 events wait for the layer above
-  (`UP_ROOM`, `engine.rs` 1912), and only `completed`, `housekeeping` and
-  `Accept` call it again. A connection left in `ready` with `accept`
-  credit is then offered only when another handshake finishes on that
-  port or the host sends another `Accept`. The model's `Offer` is always
-  enabled, so no property here says anything about it.
+- `offer` stops once 64 events wait for the layer above (`UP_ROOM`).
+  Draining below that limit requests work when a listener has ready
+  connections and accept credit. `refresh_all` retries those listeners
+  through `offer`, so delivery resumes without another handshake or
+  `Accept`. The Rust regression exercises this queue boundary; the model
+  has no event queue limit and its `Offer` is always enabled.
 - A SYN past `embryonic + ready >= backlog` is answered with a SYN cookie
   (`attempt` 1408), not dropped as the model's `Syn` has it. That mattered
   for `BacklogBound`: `take_cookie` checks only `ready` against the

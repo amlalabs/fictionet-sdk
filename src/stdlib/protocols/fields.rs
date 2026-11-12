@@ -291,6 +291,24 @@ impl Fields {
         true
     }
 
+    /// Copies the records into storage paid for by `budget`, preserving
+    /// their metadata and leaving the original block and charge untouched.
+    pub(crate) fn copy_in(&self, budget: &Budget) -> Option<Self> {
+        let block = match &self.block {
+            Some(old) => {
+                let mut copy = Chunk::block(budget, 0, old.capacity())?;
+                copy.extend_within(old)
+                    .expect("the copy has the original capacity");
+                Some(copy)
+            }
+            None => None,
+        };
+        Some(Self {
+            block,
+            ..self.clone()
+        })
+    }
+
     /// Moves the block's charge to `budget`, as [`Chunk::repay`] does.
     /// `false`, with the charge where it was, if `budget` has no room.
     pub fn repay(&mut self, budget: &Budget) -> bool {

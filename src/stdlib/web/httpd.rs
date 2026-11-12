@@ -19,7 +19,7 @@
 //!   the `421 Misdirected Request` of [`web::Sites`](fictionet::stdlib::web::Sites).
 //!
 //! On a [`Net`](fictionet::stdlib::world::net::Net), a [`Server`] is the
-//! [`PortServer`](fictionet::stdlib::world::net::PortServer) that serves HTTP on a host's
+//! [`Port`](fictionet::stdlib::world::net::Port) that serves HTTP on a host's
 //! port: sites of several hosts at one address share the port as virtual
 //! hosts. [`Server::served_by`] puts a site on ports 80 and 443 the way
 //! websites are served, HTTP/3 on UDP 443 included. `Net` knows nothing of HTTP, so a copy of this
@@ -58,6 +58,10 @@
 //! the request first. The stdlib's
 //! [`websocket`](fictionet::stdlib::protocols::websocket) codec can serve it
 //! directly.
+//!
+//! A handler that holds its answer, such as one that waits for something to
+//! happen, can watch for the client giving up: [`Exchange::client_end`] says
+//! when the client ended its side of the connection or reset it.
 //! # Dates
 //!
 //! The world owns its dates. A response carries a `Date` header only when
@@ -89,7 +93,9 @@
 //! [`qpack::Policy`](fictionet::stdlib::protocols::qpack::Policy) for how
 //! it compresses fields. [`Server::http3_profile`] chooses one for a site
 //! served by [`Server::served_by`], and [`Responder::http3_profile`] for
-//! every connection a responder serves. The default, [`Http3Standard`], advertises a 4096-byte QPACK
+//! every connection a responder serves. Each checks the profile once and
+//! returns an [`Http3ProfileError`] for one that cannot serve. The default,
+//! [`Http3Standard`], advertises a 4096-byte QPACK
 //! table with 16 blocked streams and inserts fields that repeat;
 //! `fictionet_extras::http3` has profiles for Cloudflare and nginx. Each
 //! connection enforces what its profile advertises. Responses reference
@@ -98,9 +104,13 @@
 //!
 //! ```
 //! use fictionet::stdlib::web::httpd::{Http3Standard, Responder};
-//! # fn handler(responder: Responder) {
-//! let server = responder.http3_profile(Http3Standard).http3();
+//! # fn handler(
+//! #     scopes: &fictionet::stdlib::layer::ScopeSource,
+//! #     responder: Responder,
+//! # ) -> Result<(), fictionet::stdlib::web::httpd::Http3ProfileError> {
+//! let server = responder.http3_profile(Http3Standard)?.http3(scopes);
 //! # let _ = server;
+//! # Ok(())
 //! # }
 //! ```
 //!
@@ -154,15 +164,16 @@
 //!
 //! Configure [`Server::observe`] for an individual HTTP server, or
 //! [`Sites::observe_http`](super::Sites::observe_http) for the servers a website
-//! preset creates. The preset shares its callback with sites discovered later;
-//! an explicit server callback takes precedence. Sites sharing an address and
-//! port use the first server's callback. When building hosts with `Net` directly,
-//! clone the shared callback into each HTTP server's configuration.
+//! preset creates. The preset shares its observer with sites discovered later;
+//! an explicit server observer takes precedence. Sites sharing an address and
+//! port use the first server's observer. When building hosts with `Net` directly,
+//! clone the observer into each HTTP server's configuration to share its budget.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
-use fictionet::stdlib::layer::{Budget, Side, Switch};
+use fictionet::stdlib::layer::{Budget, Charge, Side, Switch};
 use fictionet::stdlib::network::{ConnInfo, Connection};
 use fictionet::stdlib::protocols::http1;
 use fictionet::stdlib::services::stack::{self, StackError, StreamLimits};
@@ -181,7 +192,8 @@ mod sites;
 pub use body::{Body, BodyStream};
 pub use detect::{Detect, Http, MakeVersion, Versions};
 pub use handlers::{
-    AltSvc, BadGateway, Exchange, Handler, Later, Reply, Reset, Responses, UpgradeHandler, text,
+    AltSvc, BadGateway, ClientEnd, Exchange, Handler, Later, Reply, Reset, Responses,
+    UpgradeHandler, text,
 };
 
 pub use http2::{
@@ -190,8 +202,8 @@ pub use http2::{
     Respond, RespondWork, Responder, ResponseHead, Timer as Http2Timer,
 };
 pub use http3::{
-    Http3, Local as Http3Stream, Profile as Http3Profile, Setting as Http3Setting,
-    Standard as Http3Standard,
+    Checked as CheckedHttp3Profile, Http3, Local as Http3Stream, Profile as Http3Profile,
+    ProfileError as Http3ProfileError, Setting as Http3Setting, Standard as Http3Standard,
 };
 /// HTTP/3 with the SDK handler on each exchange.
 pub type Http3Server = fictionet::stdlib::layer::Chain<
@@ -215,7 +227,7 @@ pub use native::{
 };
 use response::Dates;
 pub use response::{date_header, http_date};
-pub use sites::{Answer, HTTP3_CONNECTIONS, Routing, Server, VHost, VirtualHosts};
+pub use sites::{Answer, HTTP3_CONNECTIONS, Routing, Server, Sites, VHost, VirtualHosts};
 
 /// How receipt of a request ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -242,7 +254,7 @@ pub struct Observation {
     /// The connection carrying the request.
     pub conn: ConnInfo,
     /// The parsed request head, without its body.
-    pub request: http::request::Parts,
+    pub request: super::Head,
     /// The response selected for transmission, if one was produced.
     pub response: Option<super::ObservedResponse>,
     /// Whether the entire request arrived.
@@ -252,52 +264,150 @@ pub struct Observation {
     pub sent: u64,
     /// The response stream ended normally and all emitted framing was written.
     pub complete: bool,
+    _charge: Charge,
+}
+
+/// Which part of a delivery record exceeded the observer's budget.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ObservationLoss {
+    /// The request head and delivery record could not be retained.
+    Request,
+    /// The response head could not be retained.
+    Response,
+}
+
+/// A served request whose delivery could not be observed. This borrowed
+/// record needs no reservation in the full observer budget.
+pub struct NotObserved<'a> {
+    /// When the request was dispatched.
+    pub at: fictionet::time::Instant,
+    /// The connection carrying the request.
+    pub conn: &'a ConnInfo,
+    /// The request whose observation was lost.
+    pub request: &'a super::Head,
+    /// The reservation that failed.
+    pub cause: ObservationLoss,
 }
 
 /// Receives one observation when a dispatched response finishes or is cancelled.
 /// Callbacks run synchronously and should hand off slow work themselves.
-pub type Observe = Arc<dyn Fn(Observation) + Send + Sync>;
+/// Clones share the byte budget and dropped count across all HTTP versions.
+#[derive(Clone)]
+pub struct Observe {
+    callback: Arc<dyn Fn(Observation) + Send + Sync>,
+    lost: Arc<dyn Fn(NotObserved<'_>) + Send + Sync>,
+    budget: Budget,
+    dropped: Arc<AtomicU64>,
+}
+
+impl Observe {
+    /// Reserves at most `bytes` for delivery records and retained head blocks,
+    /// independently of connection budgets. Reservations follow observations
+    /// retained by the callback. Heads are copied into this budget without
+    /// changing the service's storage. A full observer serves the request
+    /// and synchronously calls `lost` with a borrowed [`NotObserved`] record.
+    /// The required loss callback must record that loss in the application's log.
+    pub fn new(
+        bytes: usize,
+        callback: impl Fn(Observation) + Send + Sync + 'static,
+        lost: impl Fn(NotObserved<'_>) + Send + Sync + 'static,
+    ) -> Self {
+        Self::with_budget(Budget::new(bytes), callback, lost)
+    }
+
+    /// Uses an existing observation budget. Distinct callbacks can share
+    /// one storage bound, for example across a server's connections.
+    /// Exhaustion has the same synchronous loss delivery as [`Self::new`].
+    pub fn with_budget(
+        budget: Budget,
+        callback: impl Fn(Observation) + Send + Sync + 'static,
+        lost: impl Fn(NotObserved<'_>) + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            callback: Arc::new(callback),
+            lost: Arc::new(lost),
+            budget,
+            dropped: Arc::new(AtomicU64::new(0)),
+        }
+    }
+
+    /// How many observations could not fit, including their response heads.
+    pub fn dropped(&self) -> u64 {
+        self.dropped.load(Ordering::Relaxed)
+    }
+
+    /// Bytes reserved for observation records and their copied head storage.
+    pub fn used(&self) -> usize {
+        self.budget.used()
+    }
+}
 
 struct Delivery {
     observe: Observe,
     observation: Option<Observation>,
     produced: u64,
     pending: Option<(u64, usize)>,
-    held: usize,
 }
 
 impl Delivery {
+    /// Admits the observation and its independent head copy before dispatch.
+    /// A refusal is reported synchronously without spending service memory.
     fn new(
         observe: &Option<Observe>,
-        request: &super::Request,
+        request: super::Request,
         conn: &ConnInfo,
         at: fictionet::time::Instant,
         received: Received,
-    ) -> Option<Self> {
-        let observe = observe.as_ref()?.clone();
-        let head = http::Request::from_parts(request.head.to_http().ok()?, ());
-        let held = response::request_held(&head);
-        Some(Self {
-            held,
-            observe,
-            observation: Some(Observation {
-                at,
-                conn: conn.clone(),
-                request: head.into_parts().0,
-                response: None,
-                received,
-                sent: 0,
-                complete: false,
-            }),
-            produced: 0,
-            pending: None,
-        })
+    ) -> (super::Request, Option<Self>) {
+        let delivery = observe.as_ref().and_then(|observe| {
+            let reserve = || {
+                let charge = observe.budget.charge(std::mem::size_of::<Self>())?;
+                Some((charge, request.head.copy_in(&observe.budget)?))
+            };
+            let Some((charge, head)) = reserve() else {
+                observe.dropped.fetch_add(1, Ordering::Relaxed);
+                (observe.lost)(NotObserved {
+                    at,
+                    conn,
+                    request: &request.head,
+                    cause: ObservationLoss::Request,
+                });
+                return None;
+            };
+            Some(Self {
+                observe: observe.clone(),
+                observation: Some(Observation {
+                    at,
+                    conn: conn.clone(),
+                    request: head,
+                    response: None,
+                    received,
+                    sent: 0,
+                    complete: false,
+                    _charge: charge,
+                }),
+                produced: 0,
+                pending: None,
+            })
+        });
+        (request, delivery)
     }
 
     fn response(&mut self, parts: &super::Response) {
-        if let Some(observation) = &mut self.observation {
-            self.held += response::response_held(parts);
-            observation.response = Some(parts.observed());
+        let Some(observation) = &mut self.observation else {
+            return;
+        };
+        if let Some(response) = parts.observed(&self.observe.budget) {
+            observation.response = Some(response);
+        } else {
+            self.observe.dropped.fetch_add(1, Ordering::Relaxed);
+            (self.observe.lost)(NotObserved {
+                at: observation.at,
+                conn: &observation.conn,
+                request: &observation.request,
+                cause: ObservationLoss::Response,
+            });
+            self.observation = None;
         }
     }
 
@@ -333,9 +443,8 @@ impl Delivery {
     /// Hands the observation over: the response ended, or was cut off.
     fn end(&mut self, complete: bool) {
         if let Some(mut observation) = self.observation.take() {
-            self.held = 0;
             observation.complete = complete;
-            (self.observe)(observation);
+            (self.observe.callback)(observation);
         }
     }
 }
@@ -343,7 +452,7 @@ impl Delivery {
 impl Drop for Delivery {
     fn drop(&mut self) {
         if let Some(observation) = self.observation.take() {
-            (self.observe)(observation);
+            (self.observe.callback)(observation);
         }
     }
 }
@@ -431,6 +540,7 @@ pub struct HttpOptions {
 /// the client's first bytes say which version to make. A copy of
 /// `http_for` passes [`Detect::new`] factories of its own instead.
 pub struct Servers {
+    scopes: crate::stdlib::layer::ScopeSource,
     handler: Arc<dyn Handler>,
     limits: Limits,
     observe: Option<Observe>,
@@ -444,8 +554,14 @@ pub struct Servers {
 }
 
 impl Servers {
-    fn new(handler: Arc<dyn Handler>, opts: &HttpOptions, info: &ConnInfo) -> Servers {
+    fn new(
+        scopes: &crate::stdlib::layer::ScopeSource,
+        handler: Arc<dyn Handler>,
+        opts: &HttpOptions,
+        info: &ConnInfo,
+    ) -> Servers {
         Servers {
+            scopes: scopes.clone(),
             handler,
             limits: opts.limits,
             observe: opts.observe.clone(),
@@ -464,7 +580,7 @@ impl MakeVersion for Servers {
         http1.observe = self.observe;
         http1.first_head_deadline = self.first_head_deadline;
         if self.h2c {
-            http1 = http1.h2c();
+            http1 = http1.h2c(&self.scopes);
         }
         http1.upgradable()
     }
@@ -475,7 +591,7 @@ impl MakeVersion for Servers {
             .maybe_observe(self.observe)
             .maybe_date(self.date)
             .conn(self.conn)
-            .http2()
+            .http2(&self.scopes)
     }
 }
 
@@ -485,12 +601,13 @@ impl MakeVersion for Servers {
 /// HTTP/1 within the first-bytes deadline and then makes that version, and
 /// HTTP/1 accepts `Upgrade: h2c`.
 pub fn http_for(
+    scopes: &crate::stdlib::layer::ScopeSource,
     handler: Arc<dyn Handler>,
     opts: &HttpOptions,
     info: &ConnInfo,
     now: fictionet::time::Instant,
 ) -> Http {
-    let mut servers = Servers::new(handler, opts, info);
+    let mut servers = Servers::new(scopes, handler, opts, info);
     if info.tls {
         let h2 = info.alpn.as_deref() == Some(b"h2".as_slice());
         return Side::Lower(servers.version(h2));
@@ -524,7 +641,7 @@ pub async fn serve_connection<C: Connection + Unpin>(
     handler: Arc<dyn Handler>,
     opts: &HttpOptions,
 ) -> Result<(), Cancelled> {
-    let stack = http_for(handler, opts, &info, fcx.now());
+    let stack = http_for(fcx.child_scopes(), handler, opts, &info, fcx.now());
     let budget = opts.budget.clone().unwrap_or_else(Budget::unlimited);
     let limits = StreamLimits {
         idle: None,
@@ -534,5 +651,151 @@ pub async fn serve_connection<C: Connection + Unpin>(
         Err(StackError::Cancelled) => Err(Cancelled),
         // A layer that gives up ends its connection alone.
         Ok(_) | Err(StackError::Layer(_)) => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fictionet::stdlib::codec::Wire;
+    use fictionet::stdlib::web::{Head, Response};
+    use fictionet::sync::Mutex;
+    use fictionet::time::Instant;
+
+    fn request() -> crate::stdlib::web::Request {
+        crate::stdlib::web::Request {
+            head: Head::parse(b"GET /kept HTTP/1.1\r\nHost: site.test\r\n\r\n").unwrap(),
+            body: Body::empty(),
+            site: crate::stdlib::web::Site::connection(&ConnInfo::default()),
+        }
+    }
+
+    #[test]
+    fn observation_refusals_notify_the_loss_callback() {
+        for cause in [ObservationLoss::Request, ObservationLoss::Response] {
+            let request = request();
+            let bytes = match cause {
+                ObservationLoss::Request => 0,
+                ObservationLoss::Response => std::mem::size_of::<Delivery>() + request.head.held(),
+            };
+            let losses = Arc::new(Mutex::new(Vec::new()));
+            let collect = losses.clone();
+            let observer = Observe::new(
+                bytes,
+                |_| panic!("observation cannot fit"),
+                move |loss| {
+                    assert!(!loss.request.path().is_empty());
+                    collect.lock().push(loss.cause);
+                },
+            );
+            let (_, delivery) = Delivery::new(
+                &Some(observer.clone()),
+                request,
+                &ConnInfo::default(),
+                Instant::ZERO,
+                Received::Complete,
+            );
+            if let Some(mut delivery) = delivery {
+                let mut response = Response::new(Body::empty());
+                assert!(
+                    response
+                        .fields
+                        .push(&Budget::unlimited(), b"x-field", b"value")
+                );
+                delivery.response(&response);
+                delivery.end(true);
+            }
+            assert!(matches!(losses.lock().as_slice(), [reported] if *reported == cause));
+            assert_eq!(observer.used(), 0);
+        }
+    }
+
+    #[test]
+    fn retained_observations_keep_their_budget_until_released() {
+        let request = request();
+        let bytes = std::mem::size_of::<Delivery>() + request.head.held();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let collect = seen.clone();
+        let observer = Observe::new(
+            bytes,
+            move |observation| collect.lock().push(observation),
+            |_| {},
+        );
+        let shared = Some(observer.clone());
+        let conn = ConnInfo::default();
+        let (request, delivery) =
+            Delivery::new(&shared, request, &conn, Instant::ZERO, Received::Complete);
+        let mut delivery = delivery.expect("one observation fits");
+        assert_eq!(observer.used(), bytes);
+        delivery.end(true);
+        drop(delivery);
+        {
+            let seen = seen.lock();
+            let observation = &seen[0];
+            assert_eq!(observation.request.method(), "GET");
+            assert_eq!(observation.request.path(), "/kept");
+            assert_ne!(
+                observation.request.field(b"host").unwrap().as_ptr(),
+                request.head.field(b"host").unwrap().as_ptr()
+            );
+            assert!(observation.complete);
+        }
+        assert_eq!(observer.used(), bytes);
+        drop(request);
+        let (request, delivery) = Delivery::new(
+            &shared,
+            self::request(),
+            &conn,
+            Instant::ZERO,
+            Received::Complete,
+        );
+        assert!(delivery.is_none());
+        assert_eq!(request.head.path(), "/kept");
+        drop(request);
+        assert_eq!(observer.dropped(), 1);
+        seen.lock().clear();
+        assert_eq!(observer.used(), 0);
+        let (request, delivery) = Delivery::new(
+            &shared,
+            self::request(),
+            &conn,
+            Instant::ZERO,
+            Received::Complete,
+        );
+        let delivery = delivery.expect("releasing an observation makes room");
+        drop(request);
+        drop(delivery);
+        assert!(!seen.lock()[0].complete);
+        seen.lock().clear();
+        assert_eq!(observer.used(), 0);
+        assert_eq!(observer.dropped(), 1);
+    }
+
+    #[test]
+    fn response_head_refusal_discards_only_the_observation() {
+        let request = request();
+        let bytes = std::mem::size_of::<Delivery>() + request.head.held();
+        let observer = Observe::new(bytes, |_| panic!("the response head cannot fit"), |_| {});
+        let (request, delivery) = Delivery::new(
+            &Some(observer.clone()),
+            request,
+            &ConnInfo::default(),
+            Instant::ZERO,
+            Received::Complete,
+        );
+        let mut delivery = delivery.unwrap();
+        drop(request);
+        let mut response = Response::new(Body::empty());
+        assert!(
+            response
+                .fields
+                .push(&Budget::unlimited(), b"x-field", b"value")
+        );
+        delivery.response(&response);
+        assert_eq!(observer.dropped(), 1);
+        assert_eq!(observer.used(), 0);
+        delivery.end(true);
+        drop(delivery);
+        assert_eq!(observer.dropped(), 1);
     }
 }

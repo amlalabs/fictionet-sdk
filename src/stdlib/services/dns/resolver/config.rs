@@ -24,6 +24,10 @@ pub type BlockedNames = Arc<dyn Fn(&LowerName) -> bool + Send + Sync>;
 /// writes that resolver's values over it.
 #[derive(Clone)]
 pub struct Config {
+    /// The most client queries held pending, including copies sharing
+    /// upstream work. Defaults to 1000, BIND's recursive-clients default.
+    /// Queries past this limit get SERVFAIL.
+    pub max_pending_clients: usize,
     /// The root servers to start from (RFC 8109). Empty: the resolver
     /// iterates only from the cuts its local zones name, and a question
     /// its local zones, their cuts and forward zones do not answer gets
@@ -270,6 +274,7 @@ impl Config {
     pub fn new() -> Config {
         let apex = EmptyApex::rfc6303();
         Config {
+            max_pending_clients: 1000,
             hints: root_hints(),
             forward: Vec::new(),
             local: special::defaults(&apex)

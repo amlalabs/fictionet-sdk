@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 use crate::Result;
 use crate::report::Report;
 use crate::resources;
+use crate::work_slice::Gib;
 
 const COMMAND: &str = "quic-verify";
 
@@ -26,7 +27,7 @@ const COMMAND: &str = "quic-verify";
 const PACKAGE: &str = "fictionet-quinn-proto";
 
 /// Each harness fits in 10 GiB, the cap on this workstation's jobs.
-const KANI_MEMORY: &str = "10G";
+const KANI_MEMORY: Gib = Gib(10);
 
 /// One part of the verification: Kani harnesses of the engine, then TLC
 /// configs, each listed with its module.
@@ -224,16 +225,7 @@ fn paths() -> Result<(PathBuf, PathBuf)> {
         .parent()
         .ok_or("xtask lives in the repository")?
         .to_path_buf();
-    let target = std::env::var_os("CARGO_TARGET_DIR")
-        .map(PathBuf::from)
-        .map(|dir| {
-            if dir.is_relative() {
-                root.join(dir)
-            } else {
-                dir
-            }
-        })
-        .unwrap_or_else(|| root.join("target"));
+    let target = crate::target_dir(&root);
     let out = crate::verification_run(&target.join(COMMAND))?;
     Ok((root, out))
 }

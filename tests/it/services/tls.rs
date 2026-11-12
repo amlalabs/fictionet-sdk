@@ -112,8 +112,20 @@ fn net_routes_tls_by_name_to_each_service() {
                 .add_host(
                     fictionet::stdlib::world::net::Host::new("tls")
                         .at(addr)
-                        .tls_stack(6514, "a.test", move |_| ca.clone(), |_| Echo::stack())
-                        .tls_stack(6514, "b.test", move |_| cb.clone(), |_| Lined::new(Upper)),
+                        .tls_stack(
+                            6514,
+                            "a.test",
+                            move |_| ca.clone(),
+                            fictionet::stdlib::layer::Discard,
+                            |_| Echo::stack(),
+                        )
+                        .tls_stack(
+                            6514,
+                            "b.test",
+                            move |_| cb.clone(),
+                            fictionet::stdlib::layer::Discard,
+                            |_| Lined::new(Upper),
+                        ),
                 )
                 .start(&fcx, attachments)?;
             let s = machine(&fcx, attacher.attach("agent")?, ME);
@@ -663,11 +675,13 @@ fn net_performs_starttls_for_a_session_that_asks() {
             Net::new(fictionet_extras::network::cdn_pools())
                 .ipv4_only()
                 .host("mail", |h| {
-                    h.at(addr)
-                        .dns_name("mail.test")
-                        .tcp_stack(25, move |conn: &ConnInfo| {
+                    h.at(addr).dns_name("mail.test").tcp_stack(
+                        25,
+                        fictionet::stdlib::layer::Discard,
+                        move |conn: &ConnInfo| {
                             Starttls::new(Mail::plain(conn.clone(), config.clone(), handshake))
-                        })
+                        },
+                    )
                 })
                 .start(&fcx, attachments)?;
             let s = machine(&fcx, attacher.attach("agent")?, ME);
@@ -713,9 +727,13 @@ fn net_limits_a_starttls_handshake() {
             .ipv4_only()
             .limits(limits)
             .host("mail", |h| {
-                h.at(addr).tcp_stack(25, move |conn: &ConnInfo| {
-                    Starttls::new(Mail::plain(conn.clone(), config.clone(), limits.handshake))
-                })
+                h.at(addr).tcp_stack(
+                    25,
+                    fictionet::stdlib::layer::Discard,
+                    move |conn: &ConnInfo| {
+                        Starttls::new(Mail::plain(conn.clone(), config.clone(), limits.handshake))
+                    },
+                )
             })
             .start(&fcx, attachments)?;
         let s = machine(&fcx, attacher.attach("agent")?, ME);

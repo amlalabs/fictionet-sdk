@@ -164,8 +164,8 @@ mod children {
     use std::sync::Arc;
 
     use fictionet::stdlib::layer::{
-        Admit, Budget, ByteStream, ChildId, Children, Driver, Env, Layer, MuxEvent, MuxOp, Slots,
-        StreamCommand, StreamEvent, Top,
+        Admit, Budget, ByteStream, ChildId, Children, Driver, Env, Layer, MuxEvent, MuxOp,
+        ScopeSource, Slots, StreamCommand, StreamEvent, Top,
     };
     use fictionet::time::Instant;
     use fictionet::{Seed, SeededEntropy};
@@ -271,7 +271,7 @@ mod children {
     /// steps of warm-up.
     fn steady(own_budgets: bool, open_at_once: usize, steps: usize) -> usize {
         let mut driver = router(own_budgets);
-        let mut slots = Slots::new(64);
+        let mut slots = Slots::new(&ScopeSource::default(), 64);
         let mut ids: VecDeque<ChildId> = (0..open_at_once)
             .map(|_| open(&mut driver, &mut slots))
             .collect();

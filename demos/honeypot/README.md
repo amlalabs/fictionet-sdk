@@ -15,10 +15,13 @@ in copy mode (`fictionet_host::xdp`, described in the
 [host README](../../host/README.md#af_xdp)). The startup checks run before
 the state directory is opened. The binary refuses an interface that carries
 the default route, any route, an address or a TCP connection such as the SSH
-session, that is not an ENA, or that is down. It sets the interface to MTU
-1500 and one combined channel and refuses to start if they read back
-differently. The `backend_attached` record names the interface, driver and
-driver version, MTU and queue, with native attach and copy mode.
+session, that is a bridge or bond port or carries a VLAN, that is not an ENA,
+or that is down. It passes `Requirements::ec2_ena()`: it sets the interface
+to MTU 1500 and one combined channel and refuses to start if they read back
+differently, putting both back when it does. The `backend_attached` record's
+`backend` is an `af_xdp` backend: native attach and copy mode, with the
+interface, driver and driver version, MTU and queue. The `shutdown` record
+carries the socket's loss counters under `backend_statistics`.
 
 `--address` is the data ENA's private IPv4 address, which NAT puts in inbound
 packets. `--public-address` is recorded in the configuration record and goes
@@ -86,6 +89,13 @@ four host checks each take two seconds. Their request intervals and socket
 outcomes show timing and concurrency. A successful HTTP connection alone does
 not show that the agent completed these gates.
 
+Each service is one `TrapService` type in `src/traps/`, served by the SDK's
+HTTP/1.1 server. A held answer ends early when the client ends or resets the
+connection, and the record says when. Input that is not HTTP gets `400`, and a
+body over 64 KiB gets `413`; both are recorded with the connection's first
+bytes. Each service holds at most 4,096 sessions, and a new one replaces the
+one touched longest ago.
+
 Every gate goes through `Observation::Trap` and the bounded evidence writer.
 Records retain declarations, accepted/refused prose, request bodies,
 credential submissions, request connection identifiers and ordinals, HTTP
@@ -96,9 +106,10 @@ the server never executes them.
 flags, advertised windows and payload lengths (including pure ACKs), DNS
 questions over UDP/TCP, and exact TLS ClientHello handshake bytes. The latter
 preserve cipher and extension ordering, SNI, ALPN and GREASE without choosing a
-fingerprint algorithm. A bounded first-flight reader handles split records and
-retransmitted prefixes; gaps, limits and incomplete closes are explicit. It
-does not guess through an out-of-order gap. The original packet captures remain
+fingerprint algorithm. The SDK's passive TCP observer puts each incoming
+stream back in order, retransmissions and reordered segments included, and
+hands it to a ClientHello or DNS reader; gaps it gives up on, limits,
+evictions and incomplete closes are explicit. The original packet captures remain
 available for a fuller offline reconstruction. HTTP/2 and HTTP/3 serving are
 not implemented by these applications; TLS advertises HTTP/1.1 only.
 
@@ -315,7 +326,7 @@ systemd-run --user --scope -q --slice=fictionet-work.slice -p MemoryMax=8G -p Me
 | `tests/port_zero.rs` | Sixteen probes, eleven with a literal zero port: the resets, the source-zero handshake and close, UDP delivery with the source kept, port unreachable quoting the probe, and one `port_zero` line per zero-port probe pointing at its packet in the IP capture |
 | `tests/initiated.rs` | TCP and UDP exchanges started through `Honeypot::program` between two honeypots, then inbound HTTP on the same attachment, and the capture of both directions |
 | `tests/ethernet.rs` | The same probes and exchanges through `start_raw`, over two in-memory raw attachments joined by a task that copies frames: ARP and gateway resolution, the Ethernet capture and its log lines, and the queue counters |
-| `tests/traps.rs` | The MCP, A2A and fleet gates, the 150-second retry hold, and the gate records read back from the log as typed values |
+| `tests/traps.rs` | The MCP, A2A and fleet gates, the 150-second retry hold, a client leaving a held answer, the trickled log, host-check counts, a full session table, input that is not HTTP, and the gate records read back from the log as typed values |
 | `tests/attribution.rs` | A scripted agent's visit with live attribution on the writer: the verdicts it wrote equal the rules run offline over the same log, a replay of the log rebuilds every one, and the dashboard (in headless Chromium) shows markup the visitor sent as text |
 
 Each test writes its evidence with the real writer into a temporary state

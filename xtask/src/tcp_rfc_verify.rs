@@ -24,7 +24,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::Result;
-use crate::report::{Report, logged, scoped};
+use crate::report::{Report, logged};
+use crate::work_slice::{Gib, scoped};
 
 /// The axioms a headline theorem may rest on: Lean's own, and no `sorryAx`.
 const STANDARD_AXIOMS: [&str; 3] = ["propext", "Quot.sound", "Classical.choice"];
@@ -88,16 +89,7 @@ impl Paths {
             .parent()
             .ok_or("xtask lives in the repository")?
             .to_path_buf();
-        let target = std::env::var_os("CARGO_TARGET_DIR")
-            .map(PathBuf::from)
-            .map(|dir| {
-                if dir.is_relative() {
-                    root.join(dir)
-                } else {
-                    dir
-                }
-            })
-            .unwrap_or_else(|| root.join("target"));
+        let target = crate::target_dir(&root);
         Ok(Paths {
             lean: root.join("verification").join("tcp-rfc").join("lean"),
             tla: root.join("verification").join("tcp-rfc").join("tla"),
@@ -110,7 +102,7 @@ impl Paths {
 fn lake() -> Command {
     scoped(
         std::env::var_os("LAKE").unwrap_or_else(|| "lake".into()),
-        "6G",
+        Gib(6),
     )
 }
 
@@ -221,7 +213,7 @@ fn diff(paths: &Paths, seeds: &[u64]) -> Result<Report> {
         let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
         let log = format!("diff-{seed}.out");
         let (text, passed) = logged(
-            scoped(cargo, "8G")
+            scoped(cargo, Gib(8))
                 .args([
                     "test",
                     "-p",
@@ -264,7 +256,7 @@ fn tlc(paths: &Paths, dir: &Path, module: &str) -> Result<String> {
     let jar = std::env::var_os("TLA2TOOLS").ok_or("TLA2TOOLS must name tla2tools.jar")?;
     let java = std::env::var_os("JAVA").unwrap_or_else(|| "java".into());
     let (text, _) = logged(
-        scoped(java, "3G")
+        scoped(java, Gib(3))
             .arg("-Xmx2g")
             .arg("-cp")
             .arg(jar)
@@ -300,7 +292,7 @@ fn trace(paths: &Paths) -> Result<Report> {
     let mut report = Report::new("trace");
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let (text, passed) = logged(
-        scoped(cargo, "8G")
+        scoped(cargo, Gib(8))
             .args([
                 "test",
                 "-p",
