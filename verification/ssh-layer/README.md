@@ -428,10 +428,15 @@ prompt, and bash's answers to an empty line, Control-C and Control-D
 (`logins_show_what_the_noble_server_shows`). The same logins shown as in a
 `dumb` terminal, which has no bracketed paste, are told apart
 (`a_prompt_without_bracketed_paste_is_told_apart`). The honeypot shows
-Canonical's EC2 AMI, which differs from that image in its kernel and the
-news it caches; with `SSH_DIFF_NOBLE_IMAGE=ec2` the same comparison runs
-against a real instance, which `cargo xtask-host honeypot-aws reference`
-launches, compares and deletes. It has not run yet. What each exchange
+Canonical's EC2 AMI, which differs from that image in its kernel, the news
+it caches, a temperature among its figures and the note on old package
+lists. With `SSH_DIFF_NOBLE_IMAGE=ec2` the same comparison runs against a
+real instance, which `cargo xtask-host honeypot-aws reference` launches,
+compares and deletes; on 2026-11-12 every login on a t3.nano from the
+current AMI matched. Before the logins it waits for the instance to settle
+and runs the news fetch its timer would run, and the test takes the disk
+reading together with fresh system figures, since a new instance's disk
+still fills in its first minutes. What each exchange
 allocates is held to the transport's stated scratch for every method, host
 key type and cipher family, and for a group exchange that falls back to a
 group larger than the request's largest (`tests/it/heap_measure.rs`); the

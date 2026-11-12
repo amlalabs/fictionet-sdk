@@ -38,6 +38,11 @@ struct Reference {
 }
 
 impl Reference {
+    /// The name of the run's key pair, group and files.
+    fn name(&self) -> String {
+        format!("{NAME}-{}", self.launch)
+    }
+
     fn tags(&self, resource_type: &str) -> serde_json::Value {
         serde_json::json!({
             "ResourceType": resource_type,
@@ -88,6 +93,11 @@ impl Paths {
             record: dir.join("reference.json"),
             dir,
         })
+    }
+
+    /// Where this run pins the instance's host key.
+    fn known_hosts(&self, reference: &Reference) -> PathBuf {
+        self.dir.join(format!("{}.known_hosts", reference.name()))
     }
 
     fn load(&self) -> Result<Reference> {
@@ -161,7 +171,7 @@ fn launch_and_compare(
     let image: aws::Parameter = aws.read(&["ssm", "get-parameter", "--name", IMAGE])?;
     let image = ImageId::try_from(image.parameter.value)?;
 
-    let name = format!("{NAME}-{}", reference.launch);
+    let name = reference.name();
     let key = Key {
         id: None,
         private: paths.dir.join(&name),
@@ -264,7 +274,7 @@ fn launch_and_compare(
 
     let ssh = Ssh {
         key: key.private.clone(),
-        known_hosts: paths.dir.join(format!("{name}.known_hosts")),
+        known_hosts: paths.known_hosts(reference),
         host: address,
         jump: None,
         control: None,
@@ -286,8 +296,17 @@ fn launch_and_compare(
         std::thread::sleep(Duration::from_secs(5));
     }
     ubuntu("cloud-init status --wait >/dev/null")?;
+    // The first minutes after boot still change the figures the message of
+    // the day shows (snaps seed, the disk fills), so the logins wait until
+    // the system has settled. A degraded system still has settled.
+    ubuntu(
+        "sudo snap wait system seed.loaded; systemctl is-system-running --wait >/dev/null; true",
+    )?;
+    // A running server has its news: the service motd-news.timer starts,
+    // run now rather than whenever the timer next fires.
+    ubuntu("sudo systemctl start motd-news.service")?;
 
-    let out = paths.dir.join(&name);
+    let out = paths.dir.join(format!("{name}-captures"));
     std::fs::create_dir_all(&out)?;
     let facts = ubuntu(concat!(
         "set -x; uname -a; hostname; cat /etc/os-release; ip -o addr; ",
@@ -432,6 +451,12 @@ fn clean_up(aws: &Aws, paths: &Paths, reference: &Reference) -> Result {
                 return Err(error.into());
             }
         }
+    }
+    let known_hosts = paths.known_hosts(reference);
+    if let Err(error) = std::fs::remove_file(&known_hosts)
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        return Err(error.into());
     }
     confirm_gone(aws, reference)?;
     std::fs::remove_file(&paths.record)?;

@@ -13,7 +13,7 @@
 //! given to ours: the time and figures `landscape-sysinfo` printed and the
 //! last login, parsed from what it sent; its host name, its file system's
 //! size, whether `ubuntu` has run sudo and the news `50-motd-news` cached,
-//! read by a command run over SSH first, which also makes sure the account
+//! read by commands run over SSH first, which also make sure the account
 //! has had a session before. Ours then shows the same login to the same
 //! client, and every byte must agree. The kernel is the image's
 //! (`SSH_DIFF_NOBLE_IMAGE=ec2` for Canonical's EC2 AMI, otherwise the generic
@@ -327,16 +327,23 @@ fn unix_secs(month: &str, day: &str, clock: &str, year: &str) -> u64 {
     (days * 86_400 + seconds[0] * 3600 + seconds[1] * 60 + seconds[2]) as u64
 }
 
-/// What a command run as `user` reads on the Noble server: its host name,
-/// the size and free blocks of the file system holding `/home`, whether the
-/// account has run sudo, and the news `50-motd-news` has cached. The command
-/// is a session of the account's, so a login after it is never the
-/// account's first.
+/// What commands read on the Noble server. As root: the system figures
+/// `landscape-sysinfo` caches for a minute, taken afresh, and the size and
+/// free blocks of the file system holding `/home` at that moment, so the two
+/// agree while a new instance's disk still fills. As `user`: its host name,
+/// whether the account has run sudo, and the news `50-motd-news` has cached.
+/// That command is a session of the account's, so a login after it is never
+/// the account's first, and it comes within the minute the figures are kept.
 fn read_host(user: &str) -> String {
-    noble_command(
+    let disk = noble_command(
+        "root",
+        "rm -f /var/lib/landscape/landscape-sysinfo.cache && /etc/update-motd.d/50-landscape-sysinfo >/dev/null && stat -f -c '%b %f %s' /home",
+    );
+    let account = noble_command(
         user,
-        "hostname; stat -f -c '%b %f %s' /home; test -e ~/.sudo_as_admin_successful && echo sudo; echo @news; test -e /var/cache/motd-news && echo @cache && cat /var/cache/motd-news; true",
-    )
+        "hostname; test -e ~/.sudo_as_admin_successful && echo sudo; echo @news; test -e /var/cache/motd-news && echo @cache && cat /var/cache/motd-news; true",
+    );
+    format!("{disk}{account}")
 }
 
 /// The facts the Noble server showed `user` in `login`, with those
@@ -346,7 +353,7 @@ fn facts(account: Account, host: &str, login: &[u8]) -> Facts {
     // The cache is missing until `50-motd-news` first runs.
     let news = news.strip_prefix("@cache\n").map(str::to_owned);
     let lines: Vec<&str> = host.lines().collect();
-    let disk: Vec<u64> = lines[1].split(' ').map(|n| n.parse().unwrap()).collect();
+    let disk: Vec<u64> = lines[0].split(' ').map(|n| n.parse().unwrap()).collect();
     let account = match account {
         Account::Administrator { .. } => Account::Administrator {
             used_sudo: lines.get(2) == Some(&"sudo"),
@@ -368,6 +375,7 @@ fn facts(account: Account, host: &str, login: &[u8]) -> Facts {
         disk_free_mib: disk[1] * disk[2] / (1024 * 1024),
         memory_percent: 0,
         swap_percent: 0,
+        temperature_millicelsius: None,
         processes: 0,
         users_logged_in: 0,
         addresses: Vec::new(),
@@ -398,6 +406,10 @@ fn facts(account: Account, host: &str, login: &[u8]) -> Facts {
                     figures.memory_percent = value.trim_end_matches('%').parse().unwrap()
                 }
                 "Swap usage" => figures.swap_percent = value.trim_end_matches('%').parse().unwrap(),
+                "Temperature" => {
+                    let celsius: f64 = value.strip_suffix(" C").unwrap().parse().unwrap();
+                    figures.temperature_millicelsius = Some((celsius * 1000.0).round() as i32);
+                }
                 "Processes" => figures.processes = value.parse().unwrap(),
                 "Users logged in" => figures.users_logged_in = value.parse().unwrap(),
                 _ => {
@@ -423,7 +435,7 @@ fn facts(account: Account, host: &str, login: &[u8]) -> Facts {
     });
     Facts {
         account,
-        hostname: lines[0].to_owned(),
+        hostname: lines[1].to_owned(),
         news,
         last_login,
         system: figures,
