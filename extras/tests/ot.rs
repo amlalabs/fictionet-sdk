@@ -18,7 +18,9 @@ use fictionet::stdlib::network::ip::Header;
 use fictionet::stdlib::network::ip::{self, Fields, packet_with, transport_checksum};
 use fictionet::stdlib::network::tcp::{Mss, TcpConnection};
 use fictionet::stdlib::protocols::enip::{self, Command, Cpf, Packet as EnipPacket, item};
-use fictionet::stdlib::protocols::modbus::{Exception, Frame, Request, Response};
+use fictionet::stdlib::protocols::modbus::{
+    Exception, Frame, ObjectId, ReadDeviceId, Request, Response,
+};
 use fictionet::stdlib::world::net::{Endpoints, Host, Net, Pools};
 use fictionet::{Cx, Interface, InterfaceExt, Packet};
 use fictionet_extras::ot::stack::Stack;
@@ -145,9 +147,9 @@ fn an_m221_answers_modbus_and_list_identity_with_its_profile() {
             let to = SocketAddr::new(DEVICE.into(), 502);
             let mut conn = machine.tcp.connect(&fcx, to).await.unwrap();
             let mut client = Client::new(1);
-            let id = Request::Other {
-                function: 0x2b,
-                data: vec![0x0e, 1, 0],
+            let id = Request::ReadDeviceIdentification {
+                code: ReadDeviceId::Basic,
+                object: ObjectId::VENDOR_NAME,
             };
             let id = modbus_call(&fcx, &mut conn, &mut client, &id).await;
             let write = Request::WriteSingleRegister {
@@ -171,12 +173,11 @@ fn an_m221_answers_modbus_and_list_identity_with_its_profile() {
         let (id, write, past, listed) = from_client(&fcx, &mut rx).await;
         let identity = plc.lock().identity().clone();
         // Device identification's basic objects, as the client parsed them.
-        let Response::Other(data) = id else {
+        let Response::DeviceIdentification(answer) = id else {
             panic!("not device identification: {id:?}");
         };
-        let objects = objects(&data);
-        assert_eq!(objects[0], (0, identity.vendor.as_bytes().to_vec()));
-        assert_eq!(objects[1], (1, identity.order_number.as_bytes().to_vec()));
+        let profile = identity.modbus.expect("the M221 answers 43/14");
+        assert_eq!(answer.objects, profile.objects());
         // The last holding register is %MW7999, the last word of the
         // markers; the one after it is past the profile's 8000.
         assert!(matches!(write, Response::WriteSingleRegister { .. }));
@@ -198,20 +199,6 @@ fn an_m221_answers_modbus_and_list_identity_with_its_profile() {
         );
         Ok(())
     });
-}
-
-/// The objects of a Read Device Identification reply's data, after the
-/// MEI type: each object's id and value.
-fn objects(data: &[u8]) -> Vec<(u8, Vec<u8>)> {
-    let count = usize::from(data[5]);
-    let mut at = 6;
-    let mut out = Vec::new();
-    for _ in 0..count {
-        let (id, len) = (data[at], usize::from(data[at + 1]));
-        out.push((id, data[at + 2..at + 2 + len].to_vec()));
-        at += 2 + len;
-    }
-    out
 }
 
 #[test]

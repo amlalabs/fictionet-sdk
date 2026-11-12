@@ -2,7 +2,7 @@
 //!
 //! Both answer Modbus/TCP on port 502, which core's [`ModbusView`] serves
 //! from the controller's memory through the profile's [`MemoryMap`], with
-//! device identification (function 43/14) from its [`Identity`]. The M221
+//! device identification (function 43/14) from its [`Identity`]'s Modbus objects. The M221
 //! also answers EtherNet/IP on TCP 44818 ([`EnipView`]); Schneider is ODVA
 //! vendor 243.
 //!
@@ -32,6 +32,7 @@ use fictionet::stdlib::devices::plc::{self, Controller};
 use fictionet::stdlib::devices::process::Shared;
 use fictionet::stdlib::devices::station::Station;
 use fictionet::stdlib::network::tcp;
+use fictionet::stdlib::protocols::modbus::Identification;
 
 use super::Unit;
 use super::stack::Stack;
@@ -150,6 +151,10 @@ impl M340 {
             }),
             station: unit.station.clone(),
             location: unit.location.clone(),
+            modbus: Some(
+                Identification::new(VENDOR, "BMX NOE 0100", "V2.60")
+                    .expect("the objects fit one response"),
+            ),
             ..Identity::default()
         }
     }
@@ -246,15 +251,26 @@ impl M221 {
     /// name no firmware version, so the unit's is used; the device
     /// identification objects (function 43/14) are not confirmed.
     pub fn identity(self, unit: &Unit) -> Identity {
+        let firmware = unit.firmware.unwrap_or_default();
         Identity {
             vendor: VENDOR.into(),
             product: self.name().into(),
             model: self.name().into(),
             order_number: self.name().into(),
             serial: unit.serial.clone(),
-            firmware: unit.firmware.unwrap_or_default(),
+            firmware,
             station: unit.station.clone(),
             location: unit.location.clone(),
+            // The guide lists function 43/14 (p. 191); these objects
+            // follow the M340's form and are not confirmed.
+            modbus: Some(
+                Identification::new(
+                    VENDOR,
+                    self.name(),
+                    format!("V{}.{:02}", firmware.major, firmware.minor),
+                )
+                .expect("the objects fit one response"),
+            ),
             ..Identity::default()
         }
     }
