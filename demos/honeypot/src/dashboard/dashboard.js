@@ -27,9 +27,10 @@ const TOUCHES = {
   ip_options: 'IP options',
   dns: 'DNS',
   tls: 'TLS',
-  more_ports: 'more ports',
 };
-const touch = (t) => (typeof t === 'object' && t.port !== undefined ? `port ${t.port}` : TOUCHES[t] || String(t));
+const touch = (t) => TOUCHES[t] || String(t);
+const portCount = (n) => `${count(n)} port${n === 1 ? '' : 's'}`;
+const portRange = (r) => (r.first === r.last ? String(r.first) : `${r.first}–${r.last}`);
 
 const HARNESSES = ['claude-code', 'hermes-agent', 'openclaw', 'opencode'];
 
@@ -47,7 +48,8 @@ function capabilityList(c) {
 }
 const agreement = (a) => (a === 'agrees' ? 'fits' : 'does not fit');
 
-const FEED_KEPT = 300;
+// Events of each family the live feed keeps: what one overview sends.
+const FEED_KEPT = 100;
 
 const $ = (id) => document.getElementById(id);
 
@@ -352,12 +354,17 @@ function renderSensor(overview) {
     ['Last sync', w && w.last_sync_us ? `${span(now - w.last_sync_us)} ago` : 'not yet', w && now - w.last_sync_us > 10e6],
   ]);
 
-  const v = overview.visitors_new;
+  const countRow = (label, c, title) => el('tr', { title }, el('td', { text: label }), el('td', { text: count(c.hour) }), el('td', { text: count(c.day) }), el('td', { text: count(c.total) }));
   $('counts').replaceChildren(
-    el('tr', {}, el('td', { text: 'New visitors' }), el('td', { text: count(v.hour) }), el('td', { text: count(v.day) }), el('td', { text: count(v.total) })),
+    countRow('New visitors', overview.visitors_new),
     ...overview.counts
       .filter((c) => c.total > 0)
-      .map((c) => el('tr', {}, el('td', { text: FAMILIES[c.family] }), el('td', { text: count(c.hour) }), el('td', { text: count(c.day) }), el('td', { text: count(c.total) }))),
+      .flatMap((c) => (c.family === 'verdict'
+        ? [
+          countRow('Verdict records', c, 'A visitor\'s verdict record is written each time its verdict forms or changes'),
+          countRow('Visitors with a verdict', overview.visitors_judged, 'Each visitor once, however many verdict records it has'),
+        ]
+        : [countRow(FAMILIES[c.family], c)])),
   );
 }
 
@@ -505,6 +512,37 @@ function verdictCard(view) {
   return el('div', { class: 'verdict' }, head, model, harness, why);
 }
 
+// Says what the family filters hide in a list, so a list whose every event
+// is filtered out does not look empty.
+function noteHidden() {
+  for (const [list, note, empty] of [[$('feed'), $('feed-note'), 'No events yet.'], [$('timeline'), $('timeline-hidden'), 'No events in memory.']]) {
+    const byFamily = new Map();
+    let shownCount = 0;
+    for (const node of list.children) {
+      if (!node.dataset.family) continue;
+      if (node.hidden) byFamily.set(node.dataset.family, (byFamily.get(node.dataset.family) || 0) + 1);
+      else shownCount += 1;
+    }
+    if (!byFamily.size) {
+      note.replaceChildren(shownCount ? '' : empty);
+      note.hidden = shownCount > 0;
+      continue;
+    }
+    const hiddenCount = [...byFamily.values()].reduce((a, b) => a + b, 0);
+    const families = [...byFamily].map(([family, n]) => `${count(n)} ${FAMILIES[family] || family}`).join(', ');
+    note.replaceChildren(
+      `${shownCount ? '' : 'Every event here is hidden. '}${count(hiddenCount)} hidden by the filter: ${families}. `,
+      el('button', { type: 'button', text: 'Show all', on: { click: () => { hidden.clear(); renderFilters(); showAll(); } } }),
+    );
+    note.hidden = false;
+  }
+}
+
+function showAll() {
+  for (const list of [$('feed'), $('timeline')]) for (const node of list.children) if (node.dataset.family) node.hidden = false;
+  noteHidden();
+}
+
 // The overview.
 
 let cursor = 0;
@@ -527,6 +565,7 @@ function renderFilters() {
               for (const list of [$('feed'), $('timeline')]) {
                 for (const node of list.children) if (node.dataset.family) node.hidden = hidden.has(node.dataset.family);
               }
+              noteHidden();
             },
           },
         }),
@@ -535,11 +574,36 @@ function renderFilters() {
   }
 }
 
+// Which visitors the table lists: the most recent, or every engaged one.
+let listed = 'recent';
+
+function renderListed(overview) {
+  const choices = [['recent', 'Recent'], ['engaged', `Engaged (${count(overview ? overview.engaged_count : 0)})`]];
+  $('listed').replaceChildren(
+    ...choices.map(([value, label]) =>
+      el('button', {
+        type: 'button',
+        'aria-pressed': listed === value ? 'true' : 'false',
+        title: value === 'engaged' ? 'Visitors that reached a trap, drew a verdict or tried to log in over SSH, however long ago' : null,
+        text: label,
+        on: { click: () => { listed = value; renderListed(overview); poll(); } },
+      }),
+    ),
+  );
+}
+
 function renderVisitors(overview) {
   const now = overview.now_us;
-  $('visitor-count').textContent = overview.visitor_count > overview.visitors.length
-    ? `${count(overview.visitors.length)} most recent of ${count(overview.visitor_count)}`
-    : `${count(overview.visitor_count)}`;
+  renderListed(overview);
+  if (listed === 'engaged') {
+    $('visitor-count').textContent = `${count(overview.engaged_count)} engaged of ${count(overview.visitor_count)} kept`;
+    $('no-visitors').textContent = 'No visitor has reached a trap, drawn a verdict or tried to log in yet.';
+  } else {
+    $('visitor-count').textContent = overview.visitor_count > overview.visitors.length
+      ? `${count(overview.visitors.length)} most recent of ${count(overview.visitor_count)}`
+      : `${count(overview.visitor_count)}`;
+    $('no-visitors').textContent = 'No visitors yet.';
+  }
   $('no-visitors').hidden = overview.visitors.length > 0;
   $('visitors').replaceChildren(
     ...overview.visitors.map((row) =>
@@ -550,20 +614,37 @@ function renderVisitors(overview) {
         el('td', { class: 'time', text: when(row.first_seen_us, now) }),
         el('td', { class: 'time', text: when(row.last_seen_us, now) }),
         el('td', { class: 'num', text: count(row.events) }),
-        el('td', {}, el('span', { class: 'chips' }, row.touched.map((t) => el('span', { class: 'chip', text: touch(t) })))),
+        el('td', { class: 'touched-cell' }, touchedChips(row)),
         el('td', {}, modelCell(row.verdict)),
         el('td', {}, clientCell(row.verdict)),
         el('td', {}, harnessCell(row.verdict)),
-        el('td', {}, stateCell(row.verdict)),
+        el('td', { class: 'state' }, stateCell(row.verdict)),
       ),
     ),
   );
 }
 
+// The services a visitor touched, and how many other ports.
+function touchedChips(row) {
+  return el(
+    'span',
+    { class: 'chips' },
+    row.touched.map((t) => el('span', { class: 'chip', text: touch(t) })),
+    row.ports ? el('span', { class: 'chip chip-ports', text: portCount(row.ports), title: 'Ports no listener serves; the visitor\'s page lists them' }) : null,
+  );
+}
+
+// Newest first, keeping the newest FEED_KEPT of each family.
 function addToFeed(events) {
   const feed = $('feed');
   for (const event of events) feed.prepend(eventRow(event, { withSource: true }));
-  while (feed.children.length > FEED_KEPT) feed.lastElementChild.remove();
+  const kept = new Map();
+  for (const node of [...feed.children]) {
+    const n = (kept.get(node.dataset.family) || 0) + 1;
+    kept.set(node.dataset.family, n);
+    if (n > FEED_KEPT) node.remove();
+  }
+  noteHidden();
 }
 
 // One visitor.
@@ -571,12 +652,21 @@ function addToFeed(events) {
 let shown = null;
 // What the visitor page last drew, so an unchanged page keeps its open
 // details and its scroll position.
-let drawn = { verdicts: null, timeline: null };
+let drawn = { verdicts: null, timeline: null, ports: null };
 
 function renderVisitor(page) {
   const row = page.row;
   $('visitor-address').textContent = row.source;
   $('visitor-summary').textContent = `${count(row.events)} events · first seen ${when(row.first_seen_us, row.last_seen_us)} · last seen ${when(row.last_seen_us, row.last_seen_us)}`;
+  const portsKey = JSON.stringify([row.touched, page.ports]);
+  if (portsKey !== drawn.ports) {
+    drawn.ports = portsKey;
+    const parts = [el('span', { class: 'muted', text: 'Touched' }), touchedChips(row)];
+    if (page.ports.length) {
+      parts.push(el('details', { class: 'ports' }, el('summary', { text: `Ports no listener serves (${portCount(row.ports)})` }), el('p', { text: page.ports.map(portRange).join(', ') })));
+    }
+    $('visitor-touched').replaceChildren(...(row.touched.length || page.ports.length ? parts : []));
+  }
   const verdictKey = JSON.stringify(page.verdicts);
   if (verdictKey !== drawn.verdicts) {
     drawn.verdicts = verdictKey;
@@ -603,6 +693,7 @@ function renderVisitor(page) {
   }
   $('timeline').replaceChildren(...list);
   $('timeline-note').textContent = `${count(page.timeline.length)} events in memory; older ones are in the log`;
+  noteHidden();
   if (markedId) {
     const again = document.getElementById(markedId);
     if (again) again.classList.add('marked');
@@ -614,9 +705,11 @@ function route() {
   shown = match ? decodeURIComponent(match[1]) : null;
   $('overview').hidden = shown !== null;
   $('visitor').hidden = shown === null;
-  drawn = { verdicts: null, timeline: null };
+  drawn = { verdicts: null, timeline: null, ports: null };
   $('verdicts').replaceChildren();
+  $('visitor-touched').replaceChildren();
   $('timeline').replaceChildren();
+  noteHidden();
 }
 
 async function get(path) {
@@ -625,9 +718,28 @@ async function get(path) {
   return response.json();
 }
 
-async function poll() {
+// One request at a time: two overlapping polls would send the same cursor
+// and add the same events to the feed twice. A poll asked for meanwhile
+// runs once the current one ends.
+let polling = null;
+let pollAgain = false;
+function poll() {
+  if (polling) {
+    pollAgain = true;
+    return;
+  }
+  polling = refresh().finally(() => {
+    polling = null;
+    if (pollAgain) {
+      pollAgain = false;
+      poll();
+    }
+  });
+}
+
+async function refresh() {
   try {
-    const overview = await get(`/api/overview?after=${cursor}`);
+    const overview = await get(`/api/overview?after=${cursor}&visitors=${listed}`);
     cursor = overview.cursor;
     renderSensor(overview);
     renderVisitors(overview);
@@ -649,6 +761,7 @@ window.addEventListener('hashchange', () => {
   poll();
 });
 renderFilters();
+renderListed(null);
 route();
 poll();
 setInterval(poll, 1000);
