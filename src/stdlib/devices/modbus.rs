@@ -5,7 +5,7 @@
 //! input registers and holding registers, read and written by address.
 //! [`answer`] turns one request PDU into its reply PDU against any
 //! [`Tables`], including device identification (function 43, MEI type 14)
-//! from the device's [`Identity`]. An [`Answer`] is what a connection
+//! from the objects the device's [`Identity`] gives Modbus. An [`Answer`] is what a connection
 //! talks to: one device that ignores the unit identifier, a controller
 //! seen through a [`MemoryMap`] ([`Mapped`]), or a [`Gateway`] that hands
 //! each unit identifier to the device behind it. [`ModbusServer`] is the
@@ -103,10 +103,17 @@ pub fn answer(tables: &mut dyn Tables, pdu: &[u8]) -> Vec<u8> {
                 address,
                 quantity: values.len() as u16,
             }),
-        Request::Other {
-            function: IDENTIFICATION,
-            data,
-        } => return identification(tables.identity(), &data),
+        Request::ReadDeviceIdentification { code: read, object } => {
+            return match &tables.identity().modbus {
+                None => Exception::IllegalFunction.to_pdu(code),
+                Some(identification) => match identification.answer(read, object) {
+                    Ok(identified) => identified
+                        .to_pdu()
+                        .unwrap_or_else(|_| Exception::ServerDeviceFailure.to_pdu(code)),
+                    Err(exception) => exception.to_pdu(code),
+                },
+            };
+        }
         Request::Other { function, .. } => return Exception::IllegalFunction.to_pdu(function),
     };
     match response {
@@ -117,76 +124,6 @@ pub fn answer(tables: &mut dyn Tables, pdu: &[u8]) -> Vec<u8> {
         Err(exception) => exception.to_pdu(code),
     }
 }
-
-/// Encapsulated interface transport, which carries device identification.
-const IDENTIFICATION: u8 = 0x2b;
-/// The MEI type of Read Device Identification.
-const READ_DEVICE_ID: u8 = 0x0e;
-
-/// The reply to Read Device Identification (Modbus Application Protocol
-/// v1.1b3, section 6.21). Objects 0 to 2 (vendor, product code, revision)
-/// are always present; objects 3 to 6 (vendor URL, product name, model,
-/// application name) when the identity has them. The revision reads
-/// `V<major>.<minor>` with two minor digits. Objects that do not fit one
-/// reply are left for the next request, which the reply's "more follows"
-/// and next object identifier ask for.
-fn identification(identity: &Identity, data: &[u8]) -> Vec<u8> {
-    let &[mei, code, first] = data else {
-        return Exception::IllegalDataValue.to_pdu(IDENTIFICATION);
-    };
-    if mei != READ_DEVICE_ID {
-        return Exception::IllegalFunction.to_pdu(IDENTIFICATION);
-    }
-    let revision = format!(
-        "V{}.{:02}",
-        identity.firmware.major, identity.firmware.minor
-    );
-    let all: [(u8, &str); 7] = [
-        (0, &identity.vendor),
-        (1, &identity.order_number),
-        (2, &revision),
-        (3, &identity.vendor_url),
-        (4, &identity.product),
-        (5, &identity.model),
-        (6, &identity.application),
-    ];
-    let objects: Vec<(u8, &[u8])> = all
-        .iter()
-        .filter(|(id, value)| *id < 3 || !value.is_empty())
-        .map(|&(id, value)| (id, &value.as_bytes()[..value.len().min(MAX_OBJECT)]))
-        .collect();
-    let last_basic = objects.iter().take_while(|(id, _)| *id < 3).count();
-    let start = objects.iter().position(|&(id, _)| id == first);
-    let selected = match code {
-        1 => &objects[start.filter(|&i| i < last_basic).unwrap_or(0)..last_basic],
-        2 | 3 => &objects[start.unwrap_or(0)..],
-        4 => match start {
-            Some(i) => &objects[i..=i],
-            None => return Exception::IllegalDataAddress.to_pdu(IDENTIFICATION),
-        },
-        _ => return Exception::IllegalDataValue.to_pdu(IDENTIFICATION),
-    };
-    // Function, MEI type, code, conformity (regular, with individual
-    // access), more follows, next object, number of objects.
-    let mut reply = vec![IDENTIFICATION, READ_DEVICE_ID, code, 0x82, 0, 0, 0];
-    let mut count = 0u8;
-    for (i, &(id, value)) in selected.iter().enumerate() {
-        if reply.len() + 2 + value.len() > MAX_PDU {
-            reply[4] = 0xff;
-            reply[5] = selected[i].0;
-            break;
-        }
-        reply.extend([id, value.len() as u8]);
-        reply.extend_from_slice(value);
-        count += 1;
-    }
-    reply[6] = count;
-    reply
-}
-
-/// The longest object value one reply can carry: the PDU less the
-/// reply's header and one object's id and length.
-const MAX_OBJECT: usize = MAX_PDU - 9;
 
 /// What a connection's requests go to.
 pub trait Answer: Send + Sync + 'static {

@@ -2,9 +2,11 @@
 //! I/O.
 //!
 //! `Frame` implements `Wire` and supports `codec::Frames<Frame>`. Request and
-//! response helpers interpret its PDU. There is no device session, server layer,
-//! register store, or live transport. The observe presenter is separate from
-//! this wire layer.
+//! response helpers interpret its PDU, including read device identification
+//! (function 43, MEI type 14), whose objects a device keeps in an
+//! [`Identification`]. The server layer is
+//! [`services::ot::modbus`](fictionet::stdlib::services::ot::modbus). The
+//! observe presenter is separate from this wire layer.
 //!
 //! Modbus is how most industrial equipment is read and controlled: a PLC
 //! holds coils (single bits it can switch) and registers (16-bit values),
@@ -92,6 +94,10 @@ pub mod function {
     pub const WRITE_SINGLE_REGISTER: u8 = 0x06;
     pub const WRITE_MULTIPLE_COILS: u8 = 0x0f;
     pub const WRITE_MULTIPLE_REGISTERS: u8 = 0x10;
+    /// The encapsulated interface transport, which carries an MEI type.
+    pub const ENCAPSULATED_INTERFACE: u8 = 0x2b;
+    /// The MEI type of read device identification, under function 43.
+    pub const MEI_DEVICE_IDENTIFICATION: u8 = 0x0e;
     /// Added to a function code in the response to say it failed.
     pub const EXCEPTION_FLAG: u8 = 0x80;
 }
@@ -154,6 +160,11 @@ pub enum Error {
     Trailing,
     /// A PDU is not a response this module can read.
     BadResponse,
+    /// A device identification object that does not belong where it was
+    /// given: an extended object below 0x80, objects out of order or
+    /// repeated, an object past what the request's code reads, or more
+    /// objects than a response may carry.
+    Object(u8),
 }
 
 fictionet::error_display!(Error, f, {
@@ -167,6 +178,7 @@ fictionet::error_display!(Error, f, {
     Error::Truncated => f.write_str("input ended before a complete Modbus frame"),
     Error::Trailing => f.write_str("bytes follow the Modbus frame"),
     Error::BadResponse => f.write_str("not a well-formed Modbus response"),
+    Error::Object(id) => write!(f, "device identification object {id:#04x} does not belong here"),
 });
 
 impl Frame {
@@ -413,7 +425,15 @@ pub enum Request {
     WriteMultipleCoils { address: u16, values: Vec<bool> },
     /// Function 16: set holding registers from `address`, one per value.
     WriteMultipleRegisters { address: u16, values: Vec<u16> },
-    /// Any other function, with its data unread.
+    /// Function 43, MEI type 14: read the device identification objects
+    /// `code` names, starting at (or, for [`ReadDeviceId::Individual`],
+    /// only) `object`.
+    ReadDeviceIdentification {
+        code: ReadDeviceId,
+        object: ObjectId,
+    },
+    /// Any other function, with its data unread. Function 43 with an MEI
+    /// type other than 14 is one.
     Other { function: u8, data: Vec<u8> },
 }
 
@@ -426,7 +446,10 @@ impl Request {
     /// address exists is the server's business, so this never gives
     /// [`Exception::IllegalDataAddress`], except for a range that runs
     /// past the last address, 65535. A PDU longer than [`MAX_PDU`] is
-    /// [`Exception::IllegalDataValue`].
+    /// [`Exception::IllegalDataValue`]. So is function 43 with no MEI
+    /// type, and a read device identification request that is not three
+    /// bytes after its function code or whose Read Device ID code is not 1
+    /// to 4.
     pub fn parse(pdu: &[u8]) -> Result<Request, Exception> {
         let (&function, data) = pdu.split_first().ok_or(Exception::IllegalFunction)?;
         if function & function::EXCEPTION_FLAG != 0 || function == 0 {
@@ -506,6 +529,22 @@ impl Request {
                     .collect::<Result<_, _>>()?;
                 Request::WriteMultipleRegisters { address, values }
             }
+            function::ENCAPSULATED_INTERFACE => match data {
+                [] => return Err(Exception::IllegalDataValue),
+                [function::MEI_DEVICE_IDENTIFICATION, rest @ ..] => {
+                    let [code, object] = rest else {
+                        return Err(Exception::IllegalDataValue);
+                    };
+                    Request::ReadDeviceIdentification {
+                        code: ReadDeviceId::from_code(*code).ok_or(Exception::IllegalDataValue)?,
+                        object: ObjectId(*object),
+                    }
+                }
+                _ => Request::Other {
+                    function,
+                    data: data.to_vec(),
+                },
+            },
             _ => Request::Other {
                 function,
                 data: data.to_vec(),
@@ -524,6 +563,7 @@ impl Request {
             Request::WriteSingleRegister { .. } => function::WRITE_SINGLE_REGISTER,
             Request::WriteMultipleCoils { .. } => function::WRITE_MULTIPLE_COILS,
             Request::WriteMultipleRegisters { .. } => function::WRITE_MULTIPLE_REGISTERS,
+            Request::ReadDeviceIdentification { .. } => function::ENCAPSULATED_INTERFACE,
             Request::Other { function, .. } => *function,
         }
     }
@@ -533,7 +573,8 @@ impl Request {
     /// is an error: a quantity or number of values of 0 or over the
     /// function's limit, a range past address 65535, or an
     /// [`Request::Other`] with a function code this module reads, 0, the
-    /// exception flag, or more data than a PDU holds.
+    /// exception flag, or more data than a PDU holds. Function 43 counts
+    /// as read when its data is empty or starts with MEI type 14.
     pub fn to_pdu(&self) -> Result<Vec<u8>, Error> {
         let mut out = vec![self.function()];
         match self {
@@ -574,8 +615,15 @@ impl Request {
                     out.extend_from_slice(&v.to_be_bytes());
                 }
             }
+            Request::ReadDeviceIdentification { code, object } => {
+                out.extend_from_slice(&[
+                    function::MEI_DEVICE_IDENTIFICATION,
+                    code.code(),
+                    object.0,
+                ]);
+            }
             Request::Other { function, data } => {
-                check_other(*function)?;
+                check_other(*function, data)?;
                 if data.len() > MAX_PDU - 1 {
                     return Err(Error::TooLong);
                 }
@@ -604,6 +652,8 @@ pub enum Response {
     WriteSingleRegister { address: u16, value: u16 },
     /// To functions 15 and 16: where the write started and how many it set.
     WriteMultiple { address: u16, quantity: u16 },
+    /// To function 43, MEI type 14: the device identification objects read.
+    DeviceIdentification(DeviceIdentification),
     /// The request failed.
     Exception(Exception),
     /// The response to any other function, with its data unread.
@@ -696,6 +746,13 @@ impl Response {
                     .map_err(|_| Error::BadResponse)?;
                 Response::WriteMultiple { address, quantity }
             }
+            function::ENCAPSULATED_INTERFACE => match data {
+                [] => return Err(Error::BadResponse),
+                [function::MEI_DEVICE_IDENTIFICATION, rest @ ..] => {
+                    Response::DeviceIdentification(DeviceIdentification::parse(rest)?)
+                }
+                _ => Response::Other(data.to_vec()),
+            },
             _ => Response::Other(data.to_vec()),
         };
         Ok((code, response))
@@ -706,11 +763,14 @@ impl Response {
     /// another response, is an error: `function` must be one the response
     /// answers ([`Response::Other`] takes any code this module does not
     /// read but 0), with 1 to 2000 bits, 1 to 125 registers, or a
-    /// quantity and range a write may have. An exception can answer any
-    /// function and is never an error.
+    /// quantity and range a write may have. Device identification answers
+    /// function 43 only, with what [`DeviceIdentification::check`] allows.
+    /// An exception can answer any function and is never an error.
     pub fn to_pdu(&self, function: u8) -> Result<Vec<u8>, Error> {
         let wrong = Err(Error::Function(function));
-        let mut out = vec![function];
+        // One allocation: every response this writes fits a PDU.
+        let mut out = Vec::with_capacity(MAX_PDU);
+        out.push(function);
         match self {
             Response::Bits(bits) => {
                 if !matches!(
@@ -765,9 +825,15 @@ impl Response {
                 out.extend_from_slice(&address.to_be_bytes());
                 out.extend_from_slice(&quantity.to_be_bytes());
             }
+            Response::DeviceIdentification(identified) => {
+                if function != function::ENCAPSULATED_INTERFACE {
+                    return wrong;
+                }
+                return identified.view().to_pdu();
+            }
             Response::Exception(e) => return Ok(e.to_pdu(function)),
             Response::Other(data) => {
-                check_other(function)?;
+                check_other(function, data)?;
                 if data.len() > MAX_PDU - 1 {
                     return Err(Error::TooLong);
                 }
@@ -778,8 +844,501 @@ impl Response {
     }
 }
 
+/// What a device identification response spends after its function code
+/// and MEI type and before its objects: the Read Device ID code, the
+/// conformity level, more follows, the next object id and the number of
+/// objects.
+const IDENTIFICATION_HEAD: usize = 5;
+/// The most bytes of objects (each one's id, length and value) one device
+/// identification response carries.
+pub const MAX_OBJECT_BYTES: usize = MAX_PDU - 2 - IDENTIFICATION_HEAD;
+/// The longest object value: one that fills a response on its own.
+pub const MAX_OBJECT_VALUE: usize = MAX_OBJECT_BYTES - 2;
+
+/// Which objects a read device identification request asks for: its Read
+/// Device ID code.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ReadDeviceId {
+    /// Code 1: stream the basic objects, 0 to 2.
+    Basic,
+    /// Code 2: stream the basic and regular objects, 0 to 0x7F.
+    Regular,
+    /// Code 3: stream every object, extended ones included.
+    Extended,
+    /// Code 4: the one object the request names.
+    Individual,
+}
+
+impl ReadDeviceId {
+    /// The code's number.
+    pub fn code(self) -> u8 {
+        match self {
+            ReadDeviceId::Basic => 1,
+            ReadDeviceId::Regular => 2,
+            ReadDeviceId::Extended => 3,
+            ReadDeviceId::Individual => 4,
+        }
+    }
+
+    /// The code numbered `code`, if it is one of the four.
+    pub fn from_code(code: u8) -> Option<ReadDeviceId> {
+        match code {
+            1 => Some(ReadDeviceId::Basic),
+            2 => Some(ReadDeviceId::Regular),
+            3 => Some(ReadDeviceId::Extended),
+            4 => Some(ReadDeviceId::Individual),
+            _ => None,
+        }
+    }
+
+    /// The last object id a response to this code may carry.
+    fn last(self) -> u8 {
+        match self {
+            ReadDeviceId::Basic => 0x02,
+            ReadDeviceId::Regular => 0x7f,
+            ReadDeviceId::Extended | ReadDeviceId::Individual => 0xff,
+        }
+    }
+}
+
+/// A device identification object's id. The specification names the
+/// first seven; 0x07 to 0x7F are reserved regular objects, and 0x80 up are
+/// the device's own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ObjectId(pub u8);
+
+impl ObjectId {
+    /// The vendor's name. Basic, and every device has it.
+    pub const VENDOR_NAME: ObjectId = ObjectId(0x00);
+    /// The product code. Basic, and every device has it.
+    pub const PRODUCT_CODE: ObjectId = ObjectId(0x01);
+    /// The major and minor revision. Basic, and every device has it.
+    pub const MAJOR_MINOR_REVISION: ObjectId = ObjectId(0x02);
+    /// The vendor's URL. Regular.
+    pub const VENDOR_URL: ObjectId = ObjectId(0x03);
+    /// The product's name. Regular.
+    pub const PRODUCT_NAME: ObjectId = ObjectId(0x04);
+    /// The model's name. Regular.
+    pub const MODEL_NAME: ObjectId = ObjectId(0x05);
+    /// The name of the application the device runs. Regular.
+    pub const USER_APPLICATION_NAME: ObjectId = ObjectId(0x06);
+
+    /// The category the object belongs to.
+    pub fn category(self) -> Category {
+        match self.0 {
+            0x00..=0x02 => Category::Basic,
+            0x03..=0x7f => Category::Regular,
+            _ => Category::Extended,
+        }
+    }
+}
+
+/// The three categories of device identification objects, in the order
+/// each one adds to the one before.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Category {
+    /// Objects 0 to 2, which every device has.
+    Basic,
+    /// Objects 3 to 0x7F.
+    Regular,
+    /// Objects 0x80 to 0xFF.
+    Extended,
+}
+
+/// A device's conformity level: the most it identifies itself with, and
+/// whether it answers a request for one object.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Conformity {
+    /// The highest category of objects the device has.
+    pub category: Category,
+    /// Whether it answers [`ReadDeviceId::Individual`] as well as streams.
+    pub individual: bool,
+}
+
+impl Conformity {
+    /// The level's number: 1, 2 or 3 for the category, plus 0x80 with
+    /// individual access.
+    pub fn code(self) -> u8 {
+        let category = match self.category {
+            Category::Basic => 1,
+            Category::Regular => 2,
+            Category::Extended => 3,
+        };
+        if self.individual {
+            category | 0x80
+        } else {
+            category
+        }
+    }
+
+    /// The level numbered `code`, if it is one of the six.
+    pub fn from_code(code: u8) -> Option<Conformity> {
+        let category = match code & 0x7f {
+            1 => Category::Basic,
+            2 => Category::Regular,
+            3 => Category::Extended,
+            _ => return None,
+        };
+        Some(Conformity {
+            category,
+            individual: code & 0x80 != 0,
+        })
+    }
+}
+
+/// One device identification object and its value. The specification
+/// makes the basic and regular ones ASCII text; their bytes are kept as
+/// they come.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Object {
+    /// Which object.
+    pub id: ObjectId,
+    /// Its value.
+    pub value: Vec<u8>,
+}
+
+/// A device identification response, read from a PDU or to be written as
+/// one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeviceIdentification {
+    /// The code of the request it answers.
+    pub code: ReadDeviceId,
+    /// The device's conformity level.
+    pub conformity: Conformity,
+    /// When the objects asked for do not fit one response, the object the
+    /// next request starts at (the response's more follows and next object
+    /// id); `None` when this response ends the stream.
+    pub next: Option<ObjectId>,
+    /// The objects, in order of id.
+    pub objects: Vec<Object>,
+}
+
+impl DeviceIdentification {
+    /// Reads the response from the bytes after its MEI type.
+    fn parse(data: &[u8]) -> Result<DeviceIdentification, Error> {
+        let [code, conformity, more, next, count, rest @ ..] = data else {
+            return Err(Error::BadResponse);
+        };
+        let mut rest: &[u8] = rest;
+        let code = ReadDeviceId::from_code(*code).ok_or(Error::BadResponse)?;
+        let conformity = Conformity::from_code(*conformity).ok_or(Error::BadResponse)?;
+        let next = match (*more, *next) {
+            (0x00, 0x00) => None,
+            (0xff, id) => Some(ObjectId(id)),
+            _ => return Err(Error::BadResponse),
+        };
+        // Each object takes at least its id and length, so a count the
+        // bytes cannot hold is refused before anything is allocated.
+        let count = usize::from(*count);
+        if 2 * count > rest.len() {
+            return Err(Error::BadResponse);
+        }
+        let mut objects = Vec::with_capacity(count);
+        for _ in 0..count {
+            let [id, length, after @ ..] = rest else {
+                return Err(Error::BadResponse);
+            };
+            let value = after
+                .get(..usize::from(*length))
+                .ok_or(Error::BadResponse)?;
+            objects.push(Object {
+                id: ObjectId(*id),
+                value: value.to_vec(),
+            });
+            rest = &after[value.len()..];
+        }
+        if !rest.is_empty() {
+            return Err(Error::BadResponse);
+        }
+        let identified = DeviceIdentification {
+            code,
+            conformity,
+            next,
+            objects,
+        };
+        identified.check().map_err(|_| Error::BadResponse)?;
+        Ok(identified)
+    }
+
+    /// The same response over its objects, borrowed.
+    pub fn view(&self) -> Identified<'_> {
+        Identified {
+            code: self.code,
+            conformity: self.conformity,
+            next: self.next,
+            objects: &self.objects,
+        }
+    }
+
+    /// Whether the response may be written: see [`Identified::check`].
+    pub fn check(&self) -> Result<(), Error> {
+        self.view().check()
+    }
+}
+
+/// A device identification response over objects held elsewhere, as
+/// [`Identification::answer`] gives one, written without copying them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Identified<'a> {
+    /// The code of the request it answers.
+    pub code: ReadDeviceId,
+    /// The device's conformity level.
+    pub conformity: Conformity,
+    /// Where the next request starts, when more objects follow.
+    pub next: Option<ObjectId>,
+    /// The objects, in order of id.
+    pub objects: &'a [Object],
+}
+
+impl Identified<'_> {
+    /// Whether the response is one a device can send: at least one object,
+    /// in strictly rising order of id, none past what the request's code
+    /// reads or above the conformity level's category, with a next object
+    /// past the last one and within the code, all of it within one PDU.
+    /// An answer to [`ReadDeviceId::Individual`] carries one object, has
+    /// no next object and comes from a device with individual access.
+    pub fn check(&self) -> Result<(), Error> {
+        let (Some(first), Some(last)) = (self.objects.first(), self.objects.last()) else {
+            return Err(Error::Quantity);
+        };
+        if self.code == ReadDeviceId::Individual
+            && (self.objects.len() != 1 || !self.conformity.individual)
+        {
+            return Err(Error::Object(first.id.0));
+        }
+        let mut bytes = 0;
+        let mut previous: Option<ObjectId> = None;
+        for object in self.objects {
+            if previous.is_some_and(|p| p >= object.id)
+                || object.id.0 > self.code.last()
+                || object.id.category() > self.conformity.category
+            {
+                return Err(Error::Object(object.id.0));
+            }
+            previous = Some(object.id);
+            bytes += 2 + object.value.len();
+            if bytes > MAX_OBJECT_BYTES {
+                return Err(Error::TooLong);
+            }
+        }
+        if let Some(next) = self.next
+            && (self.code == ReadDeviceId::Individual
+                || next <= last.id
+                || next.0 > self.code.last())
+        {
+            return Err(Error::Object(next.0));
+        }
+        Ok(())
+    }
+
+    /// The response's PDU, function code and MEI type first, in one
+    /// allocation of its length. A response [`Identified::check`] refuses
+    /// is an error.
+    pub fn to_pdu(&self) -> Result<Vec<u8>, Error> {
+        self.check()?;
+        let length = 2
+            + IDENTIFICATION_HEAD
+            + self
+                .objects
+                .iter()
+                .map(|o| 2 + o.value.len())
+                .sum::<usize>();
+        let mut out = Vec::with_capacity(length);
+        let (more, next) = match self.next {
+            Some(id) => (0xff, id.0),
+            None => (0x00, 0x00),
+        };
+        out.extend_from_slice(&[
+            function::ENCAPSULATED_INTERFACE,
+            function::MEI_DEVICE_IDENTIFICATION,
+            self.code.code(),
+            self.conformity.code(),
+            more,
+            next,
+            // At most 123 objects fit, which check counted.
+            self.objects.len() as u8,
+        ]);
+        for object in self.objects {
+            // A value fits a response, so its length fits a byte.
+            out.extend_from_slice(&[object.id.0, object.value.len() as u8]);
+            out.extend_from_slice(&object.value);
+        }
+        Ok(out)
+    }
+
+    /// The same response with its objects copied.
+    pub fn to_owned(&self) -> DeviceIdentification {
+        DeviceIdentification {
+            code: self.code,
+            conformity: self.conformity,
+            next: self.next,
+            objects: self.objects.to_vec(),
+        }
+    }
+}
+
+/// The objects a device identifies itself with, and how it answers read
+/// device identification (Modbus Application Protocol v1.1b3, 6.21).
+///
+/// Every device has the three basic objects. A stream request reads the
+/// objects of its code's categories from the one it names, or from the
+/// first when it names none the device has in those categories, as many
+/// as fit one response; a further request starts where
+/// [`Identified::next`] says. A device asked for a category above its
+/// conformity level answers with what it has. A request for one object
+/// the device lacks is [`Exception::IllegalDataAddress`], and one from a
+/// device without individual access ([`Identification::stream_only`]) is
+/// [`Exception::IllegalDataValue`].
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Identification {
+    /// In order of id, without repeats; the three basic ones always.
+    objects: Vec<Object>,
+    individual: bool,
+}
+
+impl Identification {
+    /// A device with the three basic objects, which answers requests for
+    /// one object. A value longer than [`MAX_OBJECT_VALUE`] is
+    /// [`Error::TooLong`].
+    pub fn new(
+        vendor_name: impl Into<Vec<u8>>,
+        product_code: impl Into<Vec<u8>>,
+        revision: impl Into<Vec<u8>>,
+    ) -> Result<Identification, Error> {
+        let objects = [
+            (ObjectId::VENDOR_NAME, vendor_name.into()),
+            (ObjectId::PRODUCT_CODE, product_code.into()),
+            (ObjectId::MAJOR_MINOR_REVISION, revision.into()),
+        ];
+        if objects.iter().any(|(_, v)| v.len() > MAX_OBJECT_VALUE) {
+            return Err(Error::TooLong);
+        }
+        Ok(Identification {
+            objects: objects
+                .into_iter()
+                .map(|(id, value)| Object { id, value })
+                .collect(),
+            individual: true,
+        })
+    }
+
+    /// With the vendor's URL.
+    pub fn vendor_url(self, value: impl Into<Vec<u8>>) -> Result<Identification, Error> {
+        self.with(ObjectId::VENDOR_URL, value.into())
+    }
+
+    /// With the product's name.
+    pub fn product_name(self, value: impl Into<Vec<u8>>) -> Result<Identification, Error> {
+        self.with(ObjectId::PRODUCT_NAME, value.into())
+    }
+
+    /// With the model's name.
+    pub fn model_name(self, value: impl Into<Vec<u8>>) -> Result<Identification, Error> {
+        self.with(ObjectId::MODEL_NAME, value.into())
+    }
+
+    /// With the name of the application the device runs.
+    pub fn user_application_name(self, value: impl Into<Vec<u8>>) -> Result<Identification, Error> {
+        self.with(ObjectId::USER_APPLICATION_NAME, value.into())
+    }
+
+    /// With extended object `id`, 0x80 or above; a lower id is
+    /// [`Error::Object`].
+    pub fn extended(self, id: u8, value: impl Into<Vec<u8>>) -> Result<Identification, Error> {
+        if ObjectId(id).category() != Category::Extended {
+            return Err(Error::Object(id));
+        }
+        self.with(ObjectId(id), value.into())
+    }
+
+    /// The same device without individual access: it answers streams only.
+    pub fn stream_only(self) -> Identification {
+        Identification {
+            individual: false,
+            ..self
+        }
+    }
+
+    /// Object `id`'s value, if the device has it.
+    pub fn get(&self, id: ObjectId) -> Option<&[u8]> {
+        let i = self.objects.binary_search_by_key(&id, |o| o.id).ok()?;
+        Some(&self.objects[i].value)
+    }
+
+    /// Every object, in order of id.
+    pub fn objects(&self) -> &[Object] {
+        &self.objects
+    }
+
+    /// The device's conformity level: the category of its highest object.
+    pub fn conformity(&self) -> Conformity {
+        Conformity {
+            category: self
+                .objects
+                .last()
+                .map_or(Category::Basic, |o| o.id.category()),
+            individual: self.individual,
+        }
+    }
+
+    /// The answer to a request with `code` and `object`, borrowing the
+    /// objects it carries, or the exception the device answers with.
+    pub fn answer(
+        &self,
+        code: ReadDeviceId,
+        object: ObjectId,
+    ) -> Result<Identified<'_>, Exception> {
+        let conformity = self.conformity();
+        if code == ReadDeviceId::Individual {
+            if !self.individual {
+                return Err(Exception::IllegalDataValue);
+            }
+            let i = self
+                .objects
+                .binary_search_by_key(&object, |o| o.id)
+                .map_err(|_| Exception::IllegalDataAddress)?;
+            return Ok(Identified {
+                code,
+                conformity,
+                next: None,
+                objects: &self.objects[i..=i],
+            });
+        }
+        let readable = &self.objects[..self.objects.partition_point(|o| o.id.0 <= code.last())];
+        let start = readable
+            .binary_search_by_key(&object, |o| o.id)
+            .unwrap_or(0);
+        // Each value fits a response alone, so the first always fits.
+        let mut end = start;
+        let mut bytes = 0;
+        while let Some(o) = readable.get(end)
+            && bytes + 2 + o.value.len() <= MAX_OBJECT_BYTES
+        {
+            bytes += 2 + o.value.len();
+            end += 1;
+        }
+        Ok(Identified {
+            code,
+            conformity,
+            next: readable.get(end).map(|o| o.id),
+            objects: &readable[start..end],
+        })
+    }
+
+    fn with(mut self, id: ObjectId, value: Vec<u8>) -> Result<Identification, Error> {
+        if value.len() > MAX_OBJECT_VALUE {
+            return Err(Error::TooLong);
+        }
+        match self.objects.binary_search_by_key(&id, |o| o.id) {
+            Ok(i) => self.objects[i].value = value,
+            Err(i) => self.objects.insert(i, Object { id, value }),
+        }
+        Ok(self)
+    }
+}
+
 /// The most bytes of coils or registers a read's response carries.
-const MAX_READ_BYTES: usize = 250;
+pub const MAX_READ_BYTES: usize = 250;
 
 /// Checks `n` items from `address` against a function's limit, and gives
 /// `n` as the quantity a PDU carries.
@@ -794,8 +1353,15 @@ fn check_quantity(address: u16, n: usize, max: u16) -> Result<u16, Error> {
 
 /// Checks a function code an `Other` request or response is written with:
 /// not 0, without the exception flag, and not one this module reads as a
-/// typed value.
-fn check_other(function: u8) -> Result<(), Error> {
+/// typed value. Function 43 is read as typed when `data` is empty or
+/// starts with MEI type 14.
+fn check_other(function: u8, data: &[u8]) -> Result<(), Error> {
+    if function == function::ENCAPSULATED_INTERFACE {
+        return match data.first() {
+            Some(&mei) if mei != function::MEI_DEVICE_IDENTIFICATION => Ok(()),
+            _ => Err(Error::Function(function)),
+        };
+    }
     let known = matches!(
         function,
         function::READ_COILS
@@ -881,6 +1447,10 @@ impl fictionet::stdlib::layer::BoundedDecode for fictionet::stdlib::codec::Frame
         MAX_PDU
     }
 }
+
+#[cfg(kani)]
+#[path = "../../../verification/ot/kani/modbus.rs"]
+mod proofs;
 
 #[cfg(test)]
 mod tests {
@@ -1023,8 +1593,10 @@ mod tests {
             (&[0x0f, 0, 0, 0, 9, 1, 0xff]) => Err(Exception::IllegalDataValue),
             // Missing bytes after a correct count.
             (&[0x10, 0, 1, 0, 2, 4, 0, 0, 0]) => Err(Exception::IllegalDataValue),
-            // Functions this module does not read stay as they are.
-            (&[0x2b, 0x0e, 1, 0]) => Ok(Request::Other { function: 0x2b, data: vec![0x0e, 1, 0] }),
+            // Functions this module does not read stay as they are, and so
+            // do MEI types other than device identification.
+            (&[0x2b, 0x0d, 1, 0]) => Ok(Request::Other { function: 0x2b, data: vec![0x0d, 1, 0] }),
+            (&[0x41, 1]) => Ok(Request::Other { function: 0x41, data: vec![1] }),
         );
     }
 
@@ -1790,17 +2362,31 @@ mod tests {
         );
         assert_eq!(Exception::Other(1), Exception::IllegalFunction);
         assert_ne!(Exception::Other(9), Exception::IllegalFunction);
-        // Other functions round trip.
+        // Other functions, and function 43 with another MEI type, round
+        // trip.
         let req = Request::Other {
             function: 0x2b,
-            data: vec![0x0e, 1, 0],
+            data: vec![0x0d, 1, 0],
         };
         assert_eq!(Request::parse(&req.to_pdu().unwrap()), Ok(req));
-        let resp = Response::Other(vec![0x0e, 1]);
+        let resp = Response::Other(vec![0x0d, 1]);
         assert_eq!(
             Response::parse(&resp.to_pdu(0x2b).unwrap()),
             Ok((0x2b, resp))
         );
+        // Function 43 with MEI type 14, or with no MEI type, is read as
+        // typed, so `Other` refuses it.
+        for data in [vec![0x0e, 1, 0], vec![]] {
+            let req = Request::Other {
+                function: 0x2b,
+                data: data.clone(),
+            };
+            assert_eq!(req.to_pdu(), Err(Error::Function(0x2b)));
+            assert_eq!(
+                Response::Other(data).to_pdu(0x2b),
+                Err(Error::Function(0x2b))
+            );
+        }
     }
 
     /// Every value a writer accepts reads back the same, over a spread of
@@ -1913,5 +2499,283 @@ mod tests {
         finish(&mut stream, |item| requests.push(item)).unwrap();
         assert_eq!(requests, [Ok(request)]);
         assert!(stream.is_done());
+    }
+
+    /// A device with every category: the three basic objects, two regular
+    /// ones, and extended objects long enough that streaming them takes
+    /// several responses.
+    fn full_device() -> Identification {
+        let mut device = Identification::new("Acme", "AC-100", "V1.02")
+            .unwrap()
+            .vendor_url("http://example.com")
+            .unwrap()
+            .model_name("AC-100 Controller")
+            .unwrap();
+        for (i, id) in (0x80..=0x90u8).enumerate() {
+            device = device.extended(id, vec![b'a' + i as u8; 40 + i]).unwrap();
+        }
+        device
+    }
+
+    #[test]
+    fn device_identification_requests_read_back() {
+        for code in 1..=4 {
+            for object in 0..=255u8 {
+                let req = Request::ReadDeviceIdentification {
+                    code: ReadDeviceId::from_code(code).unwrap(),
+                    object: ObjectId(object),
+                };
+                let pdu = req.to_pdu().unwrap();
+                assert_eq!(pdu, [0x2b, 0x0e, code, object]);
+                assert_eq!(Request::parse(&pdu), Ok(req));
+            }
+        }
+        fictionet::assert_cases!(Request::parse;
+            // No MEI type, a short or long request, and codes outside 1 to 4.
+            (&[0x2b]) => Err(Exception::IllegalDataValue),
+            (&[0x2b, 0x0e, 1]) => Err(Exception::IllegalDataValue),
+            (&[0x2b, 0x0e, 1, 0, 0]) => Err(Exception::IllegalDataValue),
+            (&[0x2b, 0x0e, 0, 0]) => Err(Exception::IllegalDataValue),
+            (&[0x2b, 0x0e, 5, 0]) => Err(Exception::IllegalDataValue),
+        );
+    }
+
+    /// Following each stream's next object reads every object its code
+    /// covers once, in order, each response within a PDU, and reads back
+    /// as itself.
+    #[test]
+    fn streams_read_every_object_once_across_responses() {
+        let device = full_device();
+        for (code, last) in [
+            (ReadDeviceId::Basic, 0x02),
+            (ReadDeviceId::Regular, 0x7f),
+            (ReadDeviceId::Extended, 0xff),
+        ] {
+            let mut seen = Vec::new();
+            let mut object = ObjectId(0);
+            let mut responses = 0;
+            loop {
+                let answer = device.answer(code, object).unwrap();
+                responses += 1;
+                assert_eq!(answer.conformity, device.conformity());
+                let pdu = answer.to_pdu().unwrap();
+                assert!(pdu.len() <= MAX_PDU);
+                assert_eq!(
+                    Response::parse(&pdu),
+                    Ok((0x2b, Response::DeviceIdentification(answer.to_owned())))
+                );
+                seen.extend(answer.objects.iter().cloned());
+                match answer.next {
+                    Some(next) => object = next,
+                    None => break,
+                }
+            }
+            let expected: Vec<Object> = device
+                .objects()
+                .iter()
+                .filter(|o| o.id.0 <= last)
+                .cloned()
+                .collect();
+            assert_eq!(seen, expected, "code {code:?}");
+            if code == ReadDeviceId::Extended {
+                assert!(responses > 1, "the extended objects need several responses");
+            }
+        }
+    }
+
+    #[test]
+    fn a_stream_from_an_unknown_object_starts_at_the_first() {
+        let device = full_device();
+        // 0x04 is a regular object the device lacks; 0x80 exists but is
+        // past what a regular stream reads.
+        for (code, object) in [
+            (ReadDeviceId::Regular, ObjectId(0x04)),
+            (ReadDeviceId::Regular, ObjectId(0x80)),
+            (ReadDeviceId::Basic, ObjectId::VENDOR_URL),
+        ] {
+            let answer = device.answer(code, object).unwrap();
+            assert_eq!(answer.objects[0].id, ObjectId::VENDOR_NAME);
+        }
+        // A known object starts the stream.
+        let answer = device
+            .answer(ReadDeviceId::Regular, ObjectId::MODEL_NAME)
+            .unwrap();
+        assert_eq!(answer.objects[0].id, ObjectId::MODEL_NAME);
+    }
+
+    #[test]
+    fn single_objects_and_their_exceptions() {
+        let device = full_device();
+        for object in device.objects() {
+            let answer = device.answer(ReadDeviceId::Individual, object.id).unwrap();
+            assert_eq!(answer.objects, std::slice::from_ref(object));
+            assert_eq!(answer.next, None);
+            assert!(answer.to_pdu().is_ok());
+        }
+        assert_eq!(
+            device.answer(ReadDeviceId::Individual, ObjectId::PRODUCT_NAME),
+            Err(Exception::IllegalDataAddress)
+        );
+        let stream_only = device.clone().stream_only();
+        assert!(!stream_only.conformity().individual);
+        assert_eq!(
+            stream_only.answer(ReadDeviceId::Individual, ObjectId::VENDOR_NAME),
+            Err(Exception::IllegalDataValue)
+        );
+        assert!(
+            stream_only
+                .answer(ReadDeviceId::Extended, ObjectId(0))
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn a_device_asked_above_its_level_answers_with_what_it_has() {
+        let basic = Identification::new("Acme", "AC-1", "1.0").unwrap();
+        assert_eq!(
+            basic.conformity(),
+            Conformity {
+                category: Category::Basic,
+                individual: true
+            }
+        );
+        let answer = basic.answer(ReadDeviceId::Extended, ObjectId(0)).unwrap();
+        assert_eq!(answer.objects, basic.objects());
+        assert_eq!(answer.next, None);
+        assert_eq!(full_device().conformity().category, Category::Extended);
+        assert_eq!(full_device().conformity().code(), 0x83);
+        for code in 0..=255u8 {
+            if let Some(level) = Conformity::from_code(code) {
+                assert_eq!(level.code(), code);
+            }
+        }
+    }
+
+    #[test]
+    fn identification_refuses_what_no_response_can_carry() {
+        let long = vec![b'x'; MAX_OBJECT_VALUE + 1];
+        assert_eq!(
+            Identification::new(long.clone(), "p", "r"),
+            Err(Error::TooLong)
+        );
+        let device = Identification::new("v", "p", "r").unwrap();
+        assert_eq!(device.clone().product_name(long), Err(Error::TooLong));
+        assert_eq!(device.clone().extended(0x7f, "x"), Err(Error::Object(0x7f)));
+        // The longest value fills a response alone.
+        let fits = device.product_name(vec![b'x'; MAX_OBJECT_VALUE]).unwrap();
+        for object in fits.objects() {
+            let answer = fits.answer(ReadDeviceId::Individual, object.id).unwrap();
+            assert!(answer.to_pdu().unwrap().len() <= MAX_PDU);
+        }
+    }
+
+    #[test]
+    fn identification_responses_that_break_the_rules_are_refused() {
+        let object = |id: u8| Object {
+            id: ObjectId(id),
+            value: b"x".to_vec(),
+        };
+        let response = |code, next, objects| DeviceIdentification {
+            code,
+            conformity: Conformity {
+                category: Category::Extended,
+                individual: true,
+            },
+            next,
+            objects,
+        };
+        let cases = [
+            response(ReadDeviceId::Basic, None, vec![]),
+            response(ReadDeviceId::Basic, None, vec![object(1), object(0)]),
+            response(ReadDeviceId::Basic, None, vec![object(0), object(0)]),
+            response(ReadDeviceId::Basic, None, vec![object(3)]),
+            response(ReadDeviceId::Regular, None, vec![object(0x80)]),
+            response(ReadDeviceId::Basic, Some(ObjectId(1)), vec![object(1)]),
+            response(ReadDeviceId::Basic, Some(ObjectId(3)), vec![object(1)]),
+            response(ReadDeviceId::Individual, None, vec![object(1), object(2)]),
+            response(ReadDeviceId::Individual, Some(ObjectId(2)), vec![object(1)]),
+            response(
+                ReadDeviceId::Extended,
+                None,
+                (0x80..=0xffu8).map(object).collect(),
+            ),
+        ];
+        for case in cases {
+            assert!(case.check().is_err(), "{case:?}");
+            let refused = Response::DeviceIdentification(case).to_pdu(0x2b);
+            assert!(refused.is_err());
+        }
+        // A level below an object's category, or without individual access
+        // for a single object.
+        let mut low = response(ReadDeviceId::Extended, None, vec![object(0x80)]);
+        low.conformity.category = Category::Regular;
+        assert_eq!(low.check(), Err(Error::Object(0x80)));
+        let mut stream = response(ReadDeviceId::Individual, None, vec![object(0)]);
+        stream.conformity.individual = false;
+        assert_eq!(stream.check(), Err(Error::Object(0)));
+        // The right function only.
+        let fine = response(ReadDeviceId::Basic, None, vec![object(0)]);
+        assert!(fine.check().is_ok());
+        assert_eq!(
+            Response::DeviceIdentification(fine).to_pdu(3),
+            Err(Error::Function(3))
+        );
+    }
+
+    #[test]
+    fn malformed_identification_responses_are_refused() {
+        let good = [0x2b, 0x0e, 1, 0x81, 0, 0, 2, 0, 1, b'v', 1, 1, b'p'];
+        assert!(Response::parse(&good).is_ok());
+        let cases: [&[u8]; 9] = [
+            // Short of the head.
+            &[0x2b, 0x0e, 1, 0x81, 0, 0],
+            // A count the bytes cannot hold, and an object cut short.
+            &[0x2b, 0x0e, 1, 0x81, 0, 0, 3, 0, 1, b'v', 1, 1, b'p'],
+            &[0x2b, 0x0e, 1, 0x81, 0, 0, 2, 0, 1, b'v', 1, 2, b'p'],
+            // Bytes after the last object.
+            &[0x2b, 0x0e, 1, 0x81, 0, 0, 2, 0, 1, b'v', 1, 1, b'p', 0],
+            // More follows other than 0 or 0xFF, and a next object without it.
+            &[0x2b, 0x0e, 1, 0x81, 1, 2, 2, 0, 1, b'v', 1, 1, b'p'],
+            &[0x2b, 0x0e, 1, 0x81, 0, 2, 2, 0, 1, b'v', 1, 1, b'p'],
+            // A code or conformity level that does not exist.
+            &[0x2b, 0x0e, 9, 0x81, 0, 0, 2, 0, 1, b'v', 1, 1, b'p'],
+            &[0x2b, 0x0e, 1, 0x84, 0, 0, 2, 0, 1, b'v', 1, 1, b'p'],
+            // No MEI type.
+            &[0x2b],
+        ];
+        for case in cases {
+            assert_eq!(
+                Response::parse(case),
+                Err(Error::BadResponse),
+                "{case:02x?}"
+            );
+        }
+    }
+
+    /// Whatever bytes read as a device identification response write back
+    /// as the same bytes, so a response has one encoding.
+    #[test]
+    fn identification_responses_that_read_write_back_the_same() {
+        use fictionet::Entropy;
+        let entropy = fictionet::SeededEntropy::new(fictionet::Seed::from_u64(43));
+        let mut read = 0;
+        for _ in 0..rounds(200_000) {
+            let mut pdu = vec![0x2b, 0x0e];
+            let n = (entropy.random_u64() % 24) as usize;
+            for _ in 0..n {
+                // Small values, so the head and lengths often line up.
+                let byte = entropy.random_u64();
+                pdu.push(if byte % 3 == 0 {
+                    byte as u8
+                } else {
+                    (byte % 5) as u8
+                });
+            }
+            if let Ok((function, response)) = Response::parse(&pdu) {
+                read += 1;
+                assert_eq!(response.to_pdu(function).unwrap(), pdu);
+            }
+        }
+        assert!(read > 0);
     }
 }
