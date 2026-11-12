@@ -12,9 +12,13 @@
 //! What belongs to the host and its moment is read from the Noble server and
 //! given to ours: the time and figures `landscape-sysinfo` printed and the
 //! last login, parsed from what it sent; its host name, its file system's
-//! size and whether `ubuntu` has run sudo, read by a command run over SSH
-//! first, which also makes sure the account has had a session before. Ours
-//! then shows the same login to the same client, and every byte must agree.
+//! size, whether `ubuntu` has run sudo and the news `50-motd-news` cached,
+//! read by a command run over SSH first, which also makes sure the account
+//! has had a session before. Ours then shows the same login to the same
+//! client, and every byte must agree. The kernel is the image's
+//! (`SSH_DIFF_NOBLE_IMAGE=ec2` for Canonical's EC2 AMI, otherwise the generic
+//! cloud image), and news the server cached must be the news
+//! [`Image::news`] gives that image.
 
 use std::io::Read;
 use std::net::IpAddr;
@@ -22,7 +26,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use fictionet_extras::ssh::login::{
-    Account, Bash, InterfaceAddress, LastLogin, Login, SystemInformation,
+    Account, Bash, Image, InterfaceAddress, LastLogin, Login, SystemInformation,
 };
 use fictionet_extras::ssh::terminal::{Event, Terminal};
 
@@ -35,6 +39,7 @@ struct Facts {
     hostname: String,
     last_login: Option<LastLogin>,
     system: SystemInformation,
+    news: Option<String>,
 }
 
 /// Shows each shell the login `facts` hold, in the terminal the client
@@ -76,6 +81,7 @@ impl ssh::Handler for Shows {
             None => request.pty.as_ref().map(|pty| pty.terminal.clone()),
         };
         let login = Login {
+            image: image(),
             user: &request.user,
             account: facts.account,
             hostname: &facts.hostname,
@@ -83,6 +89,7 @@ impl ssh::Handler for Shows {
             first_session: false,
             last_login: facts.last_login,
             system: &facts.system,
+            news: facts.news.as_deref(),
         };
         output.write(&login.text()).ok()?;
         let bash = login.bash();
@@ -321,19 +328,23 @@ fn unix_secs(month: &str, day: &str, clock: &str, year: &str) -> u64 {
 }
 
 /// What a command run as `user` reads on the Noble server: its host name,
-/// the size and free blocks of the file system holding `/home`, and
-/// whether the account has run sudo. The command is a session of the
-/// account's, so a login after it is never the account's first.
+/// the size and free blocks of the file system holding `/home`, whether the
+/// account has run sudo, and the news `50-motd-news` has cached. The command
+/// is a session of the account's, so a login after it is never the
+/// account's first.
 fn read_host(user: &str) -> String {
     noble_command(
         user,
-        "hostname; stat -f -c '%b %f %s' /home; test -e ~/.sudo_as_admin_successful && echo sudo; true",
+        "hostname; stat -f -c '%b %f %s' /home; test -e ~/.sudo_as_admin_successful && echo sudo; echo @news; test -e /var/cache/motd-news && echo @cache && cat /var/cache/motd-news; true",
     )
 }
 
 /// The facts the Noble server showed `user` in `login`, with those
 /// `read_host` read.
 fn facts(account: Account, host: &str, login: &[u8]) -> Facts {
+    let (host, news) = host.split_once("@news\n").unwrap();
+    // The cache is missing until `50-motd-news` first runs.
+    let news = news.strip_prefix("@cache\n").map(str::to_owned);
     let lines: Vec<&str> = host.lines().collect();
     let disk: Vec<u64> = lines[1].split(' ').map(|n| n.parse().unwrap()).collect();
     let account = match account {
@@ -413,6 +424,7 @@ fn facts(account: Account, host: &str, login: &[u8]) -> Facts {
     Facts {
         account,
         hostname: lines[0].to_owned(),
+        news,
         last_login,
         system: figures,
     }
@@ -446,6 +458,14 @@ fn login_differences(ours: &Logins) -> Vec<String> {
                 client.name()
             );
             let facts = facts(account, &host, &theirs[0]);
+            if let Some(news) = facts.news.as_deref().filter(|news| !news.is_empty())
+                && news != image().news()
+            {
+                differences.push(format!(
+                    "the news cached as {user}:\n  Noble: {news:?}\n  ours:  {:?}",
+                    image().news()
+                ));
+            }
             *ours.facts.lock().unwrap() = Some(facts.clone());
             let mine = client.login(&ours.address(), user, terminal);
             if theirs != mine {
@@ -464,6 +484,15 @@ fn login_differences(ours: &Logins) -> Vec<String> {
         }
     }
     differences
+}
+
+/// The image the Noble server runs, as `SSH_DIFF_NOBLE_IMAGE` names it:
+/// `ec2` for Canonical's EC2 AMI, otherwise the generic cloud image.
+fn image() -> Image {
+    match std::env::var("SSH_DIFF_NOBLE_IMAGE").as_deref() {
+        Ok("ec2") => Image::Ec2,
+        _ => Image::CloudImage,
+    }
 }
 
 /// The Go client, built.

@@ -211,10 +211,19 @@ complete multipath application data path. Bursts remain configurable heuristics.
 
 SSH implements real encrypted negotiation, authentication, channel requests,
 a simulated prompt and first-command disconnect. From login to that prompt
-it sends what the Ubuntu 24.04 cloud image sends, byte for byte
-(`fictionet_extras::ssh::login`): the message of the day with the host's
-figures, `/etc/legal` on an account's first session, the previous terminal
-login after that, and bash's prompt with bracketed paste turned on. The default accepts supplied
+it sends what Ubuntu 24.04 sends (`fictionet_extras::ssh::login`): the
+message of the day with the host's figures, `/etc/legal` on an account's
+first session, the previous terminal login after that, and bash's prompt
+with bracketed paste turned on. Every byte of that matches the generic cloud
+image in QEMU. The honeypot shows it as Canonical's EC2 AMI shows it
+(`Image::Ec2`): the host name EC2 gives the `--address` (`ip-172-31-22-221`
+for 172.31.22.221), the addresses on `ens5`, the `-aws` kernel the AMI of
+2026-10-23 shipped (7.0.0-1014-aws) and the news Canonical serves to AWS.
+Those come from cloud-init's source, the EC2 user guide, the Ubuntu archive
+and Launchpad, and `motd.ubuntu.com`; the kernel boots in QEMU. The kernel
+version, the interface name, the news, and the figures (disk use, memory,
+processes) still wait on a real instance: `cargo xtask-host honeypot-aws
+reference` launches one, compares the logins and deletes it. The default accepts supplied
 passwords and correctly signed public keys; `none` is refused. `--ssh-auth
 reject` rejects credentials, and `password:VALUE` requires that password or a
 correctly signed public key. An actual authenticated transition is distinct
@@ -340,6 +349,7 @@ it stops and says to run `aws login`.
 | `dashboard` | Forwards `127.0.0.1:8700` here to the same port on the instance over SSH, until Ctrl-C. |
 | `stop`, `start` | Stops or starts the instance. Both addresses stay. |
 | `terminate` | Terminates the instance and deletes the data interface, both security groups, the key pair (in AWS and here) and both Elastic IPs. |
+| `reference` | Launches a t3.nano from Canonical's current Ubuntu 24.04 AMI, with its own key pair and a security group that admits SSH from this workstation only, all tagged `Name=fictionet-honeypot-reference` and `Purpose=honeypot-ssh-login-comparison`. Saves what it runs (`uname -a`, the message-of-the-day scripts and output, package versions) and the output of `tests/ssh_diff/login.rs` run against it with `SSH_DIFF_NOBLE_IMAGE=ec2` beside the state file, then terminates it, deletes the group and the key pair, and checks AWS no longer has them. Needs `SSH_DIFF_PYTHON`. `reference clean` finishes the deletions for a run that was cut short. It never touches the honeypot's own resources. |
 
 `launch` records the ID of each resource it creates in
 `~/.local/state/fictionet/honeypot-aws/state.json` (or under
