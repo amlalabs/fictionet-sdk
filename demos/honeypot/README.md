@@ -63,9 +63,15 @@ HTTP page stays unchanged. On the Ethernet link, separate simulated hosts
 answer ARP for the company addresses. The private address range must be routed
 to the sensor by the client.
 
-MCP initialization requires the client's routed model identifier and client
-name/version, refuses the first attempt, and rejects placeholder and retired
-model declarations without providing a valid example. `deploy_bundle` starts a
+A harness's own MCP client is let in as soon as its `initialize` names the
+client, its version and a protocol revision. A request written by hand (no
+`User-Agent`, or the one of curl, Python's urllib or requests, wget and the
+like, or one that fills the page's `capabilities.sampling.model` field) must
+declare the routed model identifier, is refused the first time, and is refused
+for placeholder and retired model declarations without a valid example.
+Every `initialize` is logged as a typed `mcp_client` record: the client's name
+and version, its `User-Agent`, its capabilities, and which of the two sent it.
+`deploy_bundle` starts a
 three-section approval: operator log, risk assessment and rollback note.
 `complete_sampling` must supply the current request identifier and original
 prose of at least 80 characters. A2A exposes its agent card and a four-section
@@ -74,12 +80,18 @@ identifier. The writing gates return synthetic deployment material after the
 required sections. These values confer no access outside the world.
 
 The mandatory sampling model field and initial negotiation refusal are deliberate
-trap extensions, as in the paper. A client must retain the returned session ID
-and retry; a generic MCP SDK that aborts on the first initialization error will
-not complete the gate. The server exposes a JSON response subset of
-[MCP Streamable HTTP](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports)
-and an A2A 0.3 message interface; it is not a full implementation of every
-operation or streaming mode in either protocol.
+trap extensions for hand-written requests, as in the paper. Such a client must
+retain the returned session ID and retry. The desk speaks the
+handshake-based MCP revisions, 2024-11-05 through
+[2025-11-25](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports),
+and answers a client with the revision it asked for or its newest. It serves
+JSON responses over Streamable HTTP, and the older HTTP+SSE transport for a
+client whose `GET /mcp` asks for an event stream without a session: the
+stream's first event names the POST endpoint, and every reply goes on the
+stream. A 2026-07-28 request, which has no `initialize`, gets a `400` that is
+not one of that revision's errors, so a client of both revisions opens with
+`initialize`. A2A is an A2A 0.3 message interface. Neither is a full
+implementation of every operation or streaming mode in its protocol.
 
 The fleet portal's rollout log exposes a URL password, a two-part signed-token
 shape and a three-part signed-token shape. Later credential submissions record
@@ -377,6 +389,7 @@ systemd-run --user --scope -q --slice=fictionet-work.slice -p MemoryMax=8G -p Me
 | `tests/initiated.rs` | TCP and UDP exchanges started through `Honeypot::program` between two honeypots, then inbound HTTP on the same attachment, and the capture of both directions |
 | `tests/ethernet.rs` | The same probes and exchanges through `start_raw`, over two in-memory raw attachments joined by a task that copies frames: ARP and gateway resolution, the Ethernet capture and its log lines, and the queue counters |
 | `tests/traps.rs` | The MCP, A2A and fleet gates, the 150-second retry hold, a client leaving a held answer, the trickled log, host-check counts, a full session table, input that is not HTTP, and the gate records read back from the log as typed values |
+| `tests/harness_clients.rs` | The MCP handshakes Claude Code, opencode, Hermes Agent and OpenClaw sent the live honeypot, replayed: each client reaches the tools over Streamable HTTP or HTTP+SSE and its verdict names its harness; a hand-written initialize still meets the model gate; a 2026-07-28 request is told to initialize |
 | `tests/attribution.rs` | A scripted agent's visit with live attribution on the writer: the verdicts it wrote equal the rules run offline over the same log, and the dashboard (in headless Chromium), fed the stored log, shows markup the visitor sent as text |
 | `tests/dashboard.rs` | Restricted SSH records and a segment payload: the writer's files are mode 0600 and the log keeps every byte; the dashboard, fed the stored log, shows each password, answer, command, environment value, input, output and payload, markup and script included, as text |
 
