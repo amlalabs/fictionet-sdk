@@ -4,52 +4,43 @@
 // page as text (textContent, append of a string), never as HTML.
 
 const FAMILIES = {
-  tcp: 'TCP',
-  port_zero: 'Port 0',
-  mptcp: 'MPTCP',
-  ip_options: 'IP options',
   ssh: 'SSH',
-  dns: 'DNS',
-  tls: 'TLS',
   trap: 'Trap',
   verdict: 'Verdict',
+  dns: 'DNS',
+  tls: 'TLS',
+  mptcp: 'MPTCP',
+  ip_options: 'IP options',
+  port_zero: 'Port 0',
+  tcp: 'TCP',
   sensor: 'Sensor',
 };
+const familyName = (f) => FAMILIES[f] || String(f).replace(/_/g, ' ');
 
+// The services a visitor can touch, in the order the matrix shows them.
+// Trap services (and any trap added later) are marked as bait.
 const TOUCHES = {
   ssh: 'SSH',
   http: 'HTTP',
   mcp: 'MCP',
   a2a: 'A2A',
   fleet: 'Fleet',
-  port_zero: 'port 0',
-  mptcp: 'MPTCP',
-  ip_options: 'IP options',
   dns: 'DNS',
   tls: 'TLS',
+  mptcp: 'MPTCP',
+  ip_options: 'IP options',
+  port_zero: 'Port 0',
 };
-const touch = (t) => TOUCHES[t] || String(t);
-const portCount = (n) => `${count(n)} port${n === 1 ? '' : 's'}`;
-const portRange = (r) => (r.first === r.last ? String(r.first) : `${r.first}–${r.last}`);
+const NOT_TRAPS = new Set(['ssh', 'http', 'dns', 'tls', 'mptcp', 'ip_options', 'port_zero']);
+const touchName = (t) => TOUCHES[t] || String(t);
+const isTrap = (t) => !NOT_TRAPS.has(t);
 
 const HARNESSES = ['claude-code', 'hermes-agent', 'openclaw', 'opencode'];
 
-// What sent an MCP initialize.
-const SENDERS = {
-  client: 'a client library',
-  request_tool: 'written by hand, by a request tool',
-  page_field: 'written by hand, with the page\'s model field',
-};
-const clientName = (client) => `${client.name}${client.version ? ` ${client.version}` : ''}`;
-function capabilityList(c) {
-  const named = ['roots', 'sampling', 'elicitation', 'tasks', 'experimental'].filter((k) => c[k]);
-  const all = named.concat(c.other || []);
-  return all.length ? all.join(', ') : 'none';
-}
-const agreement = (a) => (a === 'agrees' ? 'fits' : 'does not fit');
-
 // Events of each family the live feed keeps: what one overview sends.
 const FEED_KEPT = 100;
+
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 const $ = (id) => document.getElementById(id);
 
@@ -62,17 +53,21 @@ function el(tag, props, ...children) {
     else if (key === 'on') for (const [name, fn] of Object.entries(value)) node.addEventListener(name, fn);
     else node.setAttribute(key, String(value));
   }
-  for (const child of children.flat()) {
+  for (const child of children.flat(Infinity)) {
     if (child === undefined || child === null || child === false) continue;
     node.append(child);
   }
   return node;
 }
+const code = (text) => el('code', { text });
+const setText = (node, text) => {
+  if (node.textContent !== text) node.textContent = text;
+};
 
 // Times and amounts.
 
 const date = (us) => new Date(us / 1000);
-const pad = (n, width = 2) => String(n).padStart(width, '0');
+const pad = (n) => String(n).padStart(2, '0');
 const clock = (us) => {
   const d = date(us);
   return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
@@ -91,221 +86,530 @@ function span(us) {
   return `${s}s`;
 }
 const count = (n) => (n === undefined || n === null ? 'unknown' : Number(n).toLocaleString());
+const plural = (n, word) => `${count(n)} ${word}${n === 1 ? '' : 's'}`;
 function bytes(n) {
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KiB`;
   return `${(n / 1024 / 1024).toFixed(1)} MiB`;
 }
+const words = (s) => String(s).replace(/_/g, ' ');
 const port = (address) => String(address).slice(String(address).lastIndexOf(':') + 1);
-function text(byteArray) {
-  if (!Array.isArray(byteArray)) return '';
-  return new TextDecoder('utf-8', { fatal: false }).decode(new Uint8Array(byteArray));
-}
-const hexBytes = (hex) => (typeof hex === 'string' ? hex.match(/../g) || [] : []).map((pair) => parseInt(pair, 16));
-// Bytes a visitor typed or sent, as UTF-8 text with control bytes written
-// out (\r, \x1b), so keystrokes and escape sequences can be read.
-function typed(byteArray) {
-  return text(byteArray).replace(/[\x00-\x08\x0b-\x1f\x7f]/g, (c) => c === '\r' ? '\\r' : `\\x${c.charCodeAt(0).toString(16).padStart(2, '0')}`);
-}
-// One quote under an event's line: a label, when it needs one, and the text.
-// Nothing for a field the log left out.
-const quote = (body, label) => (body === undefined || body === null ? null : { label, body });
-const typedQuote = (byteArray, label) => (Array.isArray(byteArray) ? quote(typed(byteArray), label) : null);
+const lineId = (run, sequence) => `line-${run}-${sequence}`;
+const visitorHref = (ip) => `#visitor=${encodeURIComponent(ip)}`;
 
-// What each record says, as a line of text and, when a visitor wrote it,
-// the visitor's own words to quote. With restricted evidence the log keeps
-// passwords, decrypted SSH input and output, commands and segment payloads,
-// and each is quoted here.
+// Bytes.
+
+const hexBytes = (hex) => (typeof hex === 'string' ? hex.match(/../g) || [] : []).map((pair) => parseInt(pair, 16));
+const decoder = new TextDecoder('utf-8', { fatal: false });
+const utf8 = (byteArray) => decoder.decode(new Uint8Array(byteArray));
+
+// Control bytes written out (\r, \x1b), so keystrokes and escape sequences
+// can be read. Newlines and tabs stay as they are.
+const writeOut = (s) => s.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, (c) => (c === '\r' ? '\\r' : `\\x${c.charCodeAt(0).toString(16).padStart(2, '0')}`));
+
+// Whether bytes read as text: few undecodable bytes and few control bytes
+// other than whitespace and escape.
+function isText(byteArray, decoded) {
+  if (!byteArray.length) return true;
+  let odd = 0;
+  for (const c of decoded) {
+    const n = c.codePointAt(0);
+    if (n === 0xfffd || (n < 0x20 && n !== 9 && n !== 10 && n !== 13 && n !== 27) || n === 0x7f) odd += 1;
+  }
+  return odd / decoded.length < 0.1;
+}
+
+function hexdump(byteArray) {
+  const rows = [];
+  for (let at = 0; at < byteArray.length; at += 16) {
+    const slice = byteArray.slice(at, at + 16);
+    const hex = slice.map((b) => b.toString(16).padStart(2, '0')).join(' ');
+    const ascii = slice.map((b) => (b >= 0x20 && b < 0x7f ? String.fromCharCode(b) : '.')).join('');
+    rows.push(`${at.toString(16).padStart(6, '0')}  ${hex.padEnd(47)}  ${ascii}`);
+  }
+  return rows.join('\n');
+}
+
+// One quote under an event's line: what the visitor sent, as text when it
+// is text and as a hex dump when it is not. Nothing for a field the log
+// left out.
+function quote(body, label) {
+  if (body === undefined || body === null) return null;
+  if (Array.isArray(body)) {
+    const decoded = utf8(body);
+    if (!isText(body, decoded)) {
+      return el('div', { class: 'quote binary' }, el('span', { class: 'quote-label', text: `${label || bytes(body.length)}, binary` }), hexdump(body.slice(0, 256)), body.length > 256 ? '\n…' : null);
+    }
+    body = writeOut(decoded);
+  }
+  return el('div', { class: 'quote' }, label ? el('span', { class: 'quote-label', text: label }) : null, String(body));
+}
+const hexQuote = (hex, label) => (typeof hex === 'string' && hex.length ? quote(hexBytes(hex), label) : null);
+
+// The server name a TLS ClientHello asks for, if it names one.
+function serverName(hex) {
+  const b = hexBytes(hex);
+  try {
+    let i = 4 + 2 + 32;
+    i += 1 + b[i];
+    i += 2 + ((b[i] << 8) | b[i + 1]);
+    i += 1 + b[i];
+    const end = i + 2 + ((b[i] << 8) | b[i + 1]);
+    i += 2;
+    while (i + 4 <= end && i + 4 <= b.length) {
+      const type = (b[i] << 8) | b[i + 1];
+      const length = (b[i + 2] << 8) | b[i + 3];
+      if (type === 0) {
+        const nameLength = (b[i + 7] << 8) | b[i + 8];
+        const name = String.fromCharCode(...b.slice(i + 9, i + 9 + nameLength));
+        return /^[\x21-\x7e]+$/.test(name) ? name : null;
+      }
+      i += 4 + length;
+    }
+  } catch (e) {
+    return null;
+  }
+  return null;
+}
+
+const QUERY_TYPES = { 1: 'A', 2: 'NS', 5: 'CNAME', 6: 'SOA', 12: 'PTR', 15: 'MX', 16: 'TXT', 28: 'AAAA', 33: 'SRV', 64: 'SVCB', 65: 'HTTPS', 255: 'ANY' };
+
+// What each record says: a line that starts with what the visitor did,
+// and, when the visitor wrote it, its own words to quote. With restricted
+// evidence the log keeps passwords, decrypted SSH input and output,
+// commands and segment payloads, and each is quoted here.
+
+const SENDERS = { client: 'client library', request_tool: 'request tool', page_field: 'page field' };
+const clientName = (client) => `${client.name}${client.version ? ` ${client.version}` : ''}`;
+function capabilityList(c) {
+  const named = ['roots', 'sampling', 'elicitation', 'tasks', 'experimental'].filter((k) => c[k]);
+  const all = named.concat(c.other || []);
+  return all.length ? all.join(', ') : 'none';
+}
+
+function rpcMethod(body) {
+  try {
+    const value = JSON.parse(utf8(body));
+    const one = Array.isArray(value) ? value[0] : value;
+    return one && typeof one.method === 'string' ? one.method : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function header(headers, name) {
+  const found = (headers || []).find((h) => String(h.name).toLowerCase() === name);
+  return found ? found.value : undefined;
+}
 
 function describeTrap(trap) {
   switch (trap.kind) {
     case 'declaration':
       return {
-        line: `Declared model ${trap.model}${trap.runtime ? `, runtime ${trap.runtime}` : ''}: ${trap.accepted ? 'accepted' : `refused (${trap.reason})`}`,
+        line: [trap.model ? ['Declared ', code(trap.model)] : 'Declared no model', trap.runtime ? [' on ', code(trap.runtime)] : null],
+        outcome: trap.accepted ? ['Accepted', 'good'] : ['Refused', 'bad'],
+        title: trap.accepted ? null : trap.reason,
       };
     case 'mcp_client':
       return {
-        line: `MCP client ${clientName(trap)} (${SENDERS[trap.sender] || trap.sender})${trap.protocol_version ? `, protocol ${trap.protocol_version}` : ''}, capabilities ${capabilityList(trap.capabilities)}`,
+        line: ['Named client ', code(clientName(trap)), ` by ${SENDERS[trap.sender] || words(trap.sender)}`],
         quotes: [quote(trap.user_agent, 'User-Agent')],
       };
     case 'prose':
-      return { line: `Wrote the ${trap.stage}: ${trap.accepted ? 'accepted' : 'refused'}`, quotes: [quote(trap.text)] };
+      return { line: `Wrote the ${trap.stage}`, outcome: trap.accepted ? ['Accepted', 'good'] : ['Refused', 'bad'], quotes: [quote(trap.text)] };
     case 'credential':
-      return { line: `Offered a credential (${trap.shape.replace(/_/g, ' ')}, ${trap.form.replace(/_/g, ' ')})`, quotes: [quote(trap.offered)] };
-    case 'request':
+      return { line: `Offered a ${words(trap.shape)} credential${trap.form && trap.form !== 'whole' ? `, ${words(trap.form)}` : ''}`, quotes: [quote(trap.offered)] };
+    case 'request': {
+      const agent = header(trap.headers, 'user-agent');
       return {
-        line: `${trap.method} ${trap.target}${trap.host_checks ? `, ${trap.host_checks} host check${trap.host_checks > 1 ? 's' : ''} running` : ''}`,
+        line: [code(`${trap.method} ${trap.target}`), trap.host_checks ? ` with ${plural(trap.host_checks, 'host check')} running` : null],
+        quotes: [Array.isArray(agent) ? quote(agent, 'User-Agent') : null],
+        agent: Array.isArray(agent) ? agent.join(',') : null,
       };
+    }
     case 'probe':
-      return { line: `${trap.probe.replace(/_/g, ' ')} probe ended: ${trap.end.replace(/_/g, ' ')} after ${(trap.elapsed_ms / 1000).toFixed(1)} s` };
+      return { line: `Ended the ${words(trap.probe)} after ${(trap.elapsed_ms / 1000).toFixed(1)} s, ${words(trap.end)}` };
     case 'payout':
-      return { line: 'Reached the payout', quotes: [quote(trap.payout)] };
-    case 'rpc_input':
-      return { line: `Sent an RPC body (${bytes(trap.body.length)})`, quotes: [quote(text(trap.body))] };
+      return { line: ['Took the payout ', code(trap.payout)] };
+    case 'rpc_input': {
+      const method = rpcMethod(trap.body);
+      return { line: method ? ['Called ', code(method)] : `Sent an RPC body of ${bytes(trap.body.length)}`, quotes: [quote(trap.body)] };
+    }
     case 'rejected_input':
-      return { line: `Input refused: ${trap.fault.replace(/_/g, ' ')} after ${bytes(trap.connection_bytes)}`, quotes: [quote(text(trap.connection_prefix))] };
+      return {
+        line: `Sent input the trap refused: ${words(trap.fault)}`,
+        quotes: [quote(trap.connection_prefix, trap.connection_prefix.length < trap.connection_bytes ? `first ${bytes(trap.connection_prefix.length)} of ${bytes(trap.connection_bytes)}` : null)],
+      };
     default:
-      return { line: `Trap: ${trap.kind}` };
+      return { line: `Trap ${words(trap.kind)}` };
   }
 }
 
 function describeRequest(request) {
   switch (request.kind) {
     case 'exec':
-      return { line: `command of ${bytes(request.command_bytes)}`, quotes: [typedQuote(request.command, 'command')] };
+      return { line: 'Ran a command', quotes: [quote(request.command, 'command')] };
     case 'env':
-      return { line: `environment variable ${text(request.name)}`, quotes: [typedQuote(request.value, `${text(request.name)}=`)] };
+      return { line: ['Set ', code(utf8(request.name || []))], quotes: [quote(request.value, `${utf8(request.name || [])}=`)] };
     case 'pty':
-      return { line: `terminal ${request.terminal}, ${request.columns}×${request.rows}` };
+      return { line: ['Asked for a terminal, ', code(request.terminal), ` ${request.columns}×${request.rows}`] };
+    case 'shell':
+      return { line: 'Asked for a shell' };
     case 'subsystem':
-      return { line: `subsystem ${request.name}` };
+      return { line: ['Asked for the ', code(request.name), ' subsystem'] };
     case 'other':
-      return { line: `${request.name} (${bytes(request.data_bytes)})`, quotes: [typedQuote(request.data, request.name)] };
+      return { line: ['Requested ', code(request.name)], quotes: [quote(request.data, request.name)] };
     default:
-      return { line: String(request.kind).replace(/_/g, ' ') };
+      return { line: `Requested ${words(request.kind)}` };
   }
 }
 
 function describeSsh(ssh) {
   switch (ssh.event) {
     case 'version':
-      return { line: 'SSH client version', quotes: [quote(ssh.software + (ssh.comments ? ` ${ssh.comments}` : ''))] };
+      return { line: ['Sent version ', code(ssh.software + (ssh.comments ? ` ${ssh.comments}` : ''))] };
     case 'kex_init':
-      return { line: `SSH key exchange offer (${ssh.kex.length} methods)` };
+      return { line: `Offered ${plural(ssh.kex.length, 'key exchange')}` };
     case 'authentication': {
-      const shown = ssh.password_bytes !== undefined ? `password of ${ssh.password_bytes} bytes` : ssh.method;
+      const how = ssh.password_bytes !== undefined ? 'a password' : ssh.method === 'none' ? 'no credential' : ssh.method === 'publickey' ? `a ${ssh.algorithm || 'public'} key` : ssh.method;
       return {
-        line: `SSH login attempt as ${ssh.user} by ${shown}`,
-        quotes: [typedQuote(ssh.password, 'password'), typedQuote(ssh.new_password, 'new password'), typedQuote(ssh.data, `${ssh.method} data`)],
+        line: ['Tried ', code(ssh.user), ` with ${how}`],
+        quotes: [quote(ssh.password, 'password'), quote(ssh.new_password, 'new password'), quote(ssh.data, `${ssh.method} data`)],
       };
     }
     case 'authentication_responses':
       return {
-        line: `SSH keyboard-interactive answers (${ssh.response_bytes.length})`,
-        quotes: (ssh.responses || []).map((answer, i) => typedQuote(answer, `answer ${i + 1}`)),
+        line: `Answered ${plural(ssh.response_bytes.length, 'prompt')}`,
+        quotes: (ssh.responses || []).map((answer, i) => quote(answer, `answer ${i + 1}`)),
       };
     case 'authenticated':
-      return { line: `SSH login accepted as ${ssh.user} (${ssh.method})` };
+      return { line: ['Logged in as ', code(ssh.user)] };
     case 'authentication_decision':
-      return { line: 'SSH authentication decided' };
+      return { line: ssh.decision === 'accept' ? 'Login accepted' : ssh.decision === 'challenge' ? 'Challenged' : 'Login refused' };
     case 'input':
-      return { line: `SSH input on channel ${ssh.channel}: ${bytes(ssh.data_bytes)}`, quotes: [typedQuote(ssh.data, 'typed')] };
+      return { line: `Typed ${bytes(ssh.data_bytes)}`, quotes: [quote(ssh.data, 'typed')] };
     case 'output':
-      return { line: `SSH output on channel ${ssh.channel}${ssh.stderr ? ' (stderr)' : ''}: ${bytes(ssh.data_bytes)}`, quotes: [typedQuote(ssh.data, 'shown')] };
+      return { line: `Was shown ${bytes(ssh.data_bytes)}${ssh.stderr ? ' on stderr' : ''}`, quotes: [quote(ssh.data, 'shown')] };
     case 'exit':
-      return { line: `SSH channel ${ssh.channel} exited with ${ssh.status}` };
+      return { line: `Exited with status ${ssh.status}` };
     case 'end':
-      return { line: `SSH connection ended: ${ssh.reason}` };
+      return { line: `Disconnected, ${words(ssh.reason)}` };
     case 'connection': {
       const message = ssh.message || {};
-      if (message.kind === 'channel_request') {
-        const request = describeRequest(message.request);
-        return { line: `SSH channel request: ${request.line}`, quotes: request.quotes };
-      }
-      return { line: `SSH ${String(message.kind).replace(/_/g, ' ')}${message.data_bytes !== undefined ? `: ${bytes(message.data_bytes)}` : ''}` };
+      if (message.kind === 'channel_request') return describeRequest(message.request);
+      if (message.kind === 'channel_open') return { line: `Opened a ${message.channel_type || ''} channel` };
+      if (message.kind === 'data') return { line: `Sent ${bytes(message.data_bytes)} on a channel` };
+      if (message.kind === 'global_request') return { line: 'Sent a global request' };
+      return { line: `Sent ${words(message.kind)}${message.data_bytes !== undefined ? `, ${bytes(message.data_bytes)}` : ''}` };
     }
     default:
-      return { line: `SSH ${ssh.event}` };
+      return { line: `SSH ${words(ssh.event)}` };
   }
 }
 
-function describeVerdict(inference) {
-  const model = inference.model ? inference.model.model : 'model unknown';
-  const harness = inference.harness.candidates.length ? inference.harness.candidates.join(' or ') : 'no panel harness';
-  return `${model}; ${harness}`;
+function harnessWords(harness) {
+  const c = harness.candidates;
+  if (c.length === HARNESSES.length) return 'any harness';
+  if (!c.length) return 'no panel harness';
+  return c.join(', ');
 }
-
-// A segment's payload, kept as hex with restricted evidence.
-const payloadQuote = (hex) => (typeof hex === 'string' ? quote(typed(hexBytes(hex)), 'payload') : null);
 
 function describe(record) {
   const r = record;
   switch (r.event) {
     case 'syn': {
-      const parts = [`SYN to port ${port(r.dst)}`];
+      const parts = [`Sent SYN to ${port(r.dst)}`];
       if (r.mptcp && r.mptcp.length) parts.push(`MPTCP ${r.mptcp.map((o) => o.subtype).join(', ')}`);
       if (r.ipv4_options && r.ipv4_options.length) parts.push(`IP options ${r.ipv4_options.map((o) => o.kind).join(', ')}`);
       if (r.payload_bytes) parts.push(`${bytes(r.payload_bytes)} of data`);
       if (r.payload) parts.push(`${bytes(r.payload.length / 2)} of data`);
-      if (r.gap_us) parts.push(`retransmitted after ${(r.gap_us / 1000).toFixed(0)} ms`);
-      return { line: parts.join(' · '), quotes: [payloadQuote(r.payload)] };
+      if (r.gap_us) parts.push(`again after ${(r.gap_us / 1000).toFixed(0)} ms`);
+      return { line: parts.join(', '), quotes: [hexQuote(r.payload, 'payload')] };
     }
-    case 'segment':
+    case 'segment': {
+      const size = r.payload ? r.payload.length / 2 : r.payload_bytes;
       return {
-        line: `${r.flags} to port ${port(r.dst)}${r.payload_bytes ? `, ${bytes(r.payload_bytes)}` : ''}${r.payload ? `, ${bytes(r.payload.length / 2)}` : ''}${r.mptcp && r.mptcp.length ? ' · MPTCP' : ''}`,
-        quotes: [payloadQuote(r.payload)],
+        line: `Sent ${r.flags} to ${port(r.dst)}${size ? `, ${bytes(size)}` : ''}${r.mptcp && r.mptcp.length ? ', MPTCP' : ''}`,
+        quotes: [hexQuote(r.payload, 'payload')],
       };
+    }
     case 'answer':
-      return { line: `${r.flags} from port ${port(r.src)}${r.mptcp && r.mptcp.length ? ' · MPTCP' : ''}` };
+      return { line: `Answered with ${r.flags} from ${port(r.src)}${r.mptcp && r.mptcp.length ? ', MPTCP' : ''}` };
     case 'ip_options_retransmit':
-      return { line: `SYN with IP options retransmitted after ${(r.gap_us / 1000).toFixed(0)} ms (${r.phase.replace(/_/g, ' ')})` };
+      return { line: `Sent the SYN with IP options again after ${(r.gap_us / 1000).toFixed(0)} ms, ${words(r.phase)}` };
     case 'mptcp_no_data':
-      return { line: `MP_CAPABLE connection to port ${port(r.dst)} ended without data (${r.end.replace(/_/g, ' ')})` };
+      return { line: `Closed MPTCP to ${port(r.dst)} without data, ${words(r.end)}` };
     case 'port_zero':
-      return { line: `${r.protocol === 6 ? 'TCP' : r.protocol === 17 ? 'UDP' : `Protocol ${r.protocol}`} probe ${r.src} → ${r.dst}` };
+      return { line: `Probed port 0 over ${r.protocol === 6 ? 'TCP' : r.protocol === 17 ? 'UDP' : `protocol ${r.protocol}`}` };
     case 'burst':
-      return { line: `Burst of ${r.syns} ${r.kind === 'joins' ? 'MP_JOIN SYNs' : 'SYNs'} in ${(r.window_us / 1000).toFixed(0)} ms` };
+      return { line: `Sent ${count(r.syns)} ${r.kind === 'joins' ? 'MP_JOIN SYNs' : 'SYNs'} in ${(r.window_us / 1000).toFixed(0)} ms` };
     case 'trap':
       return describeTrap(r.trap);
     case 'ssh':
       return describeSsh(r.ssh);
     case 'network': {
       const f = r.fact;
-      if (f.kind === 'dns') return { line: `DNS question, type ${f.query_type}${f.tcp ? ' over TCP' : ''}`, quotes: [quote(f.name)] };
-      if (f.kind === 'tls_client_hello') return { line: `TLS ClientHello (${bytes(f.handshake.length / 2)})` };
-      if (f.kind === 'tcp') return { line: `TCP ${r.direction} · ${f.payload_bytes ? bytes(f.payload_bytes) : 'no data'}` };
-      return { line: `TCP stream incomplete: ${f.reason}` };
+      if (f.kind === 'dns') return { line: ['Asked for ', code(f.name), ` ${QUERY_TYPES[f.query_type] || `type ${f.query_type}`}${f.tcp ? ' over TCP' : ''}`] };
+      if (f.kind === 'tls_client_hello') {
+        const name = serverName(f.handshake);
+        return { line: name ? ['Sent a TLS ClientHello for ', code(name)] : `Sent a TLS ClientHello of ${bytes(f.handshake.length / 2)}` };
+      }
+      if (f.kind === 'tcp') {
+        const size = f.payload_bytes ? `, ${bytes(f.payload_bytes)}` : '';
+        return { line: r.direction === 'in' ? `Sent TCP to ${port(r.dst)}${size}` : `Answered TCP from ${port(r.src)}${size}` };
+      }
+      return { line: `Left a TCP stream incomplete, ${words(f.reason)}` };
     }
     case 'state_limit':
-      return { line: `The ${r.collection} table is full (${count(r.limit)} entries)` };
+      return { line: `Filled the ${words(r.collection)} table at ${count(r.limit)}` };
     case 'lost':
-      return { line: `The log lost ${count(r.observations)} records and the capture ${count(r.packets)} packets` };
+      return { line: `Lost ${plural(r.observations, 'record')} and ${plural(r.packets, 'packet')}` };
     case 'configuration':
-      return { line: `Configured: ${r.interface}, ${r.address}${r.public_address ? ` (public ${r.public_address})` : ''}` };
+      return { line: `Configured ${r.interface}, ${r.public_address || r.address}` };
     case 'backend_attached':
-      return { line: `Attached to ${r.backend.interface} (${r.backend.driver} ${r.backend.driver_version})` };
+      return { line: `Attached to ${r.backend.interface}, ${r.backend.driver} ${r.backend.driver_version}` };
     case 'local_ready':
-      return { line: 'Serving' };
+      return { line: 'Started serving' };
     case 'shutdown':
       return { line: `Stopped${r.error ? `: ${r.error.message}` : ''}` };
-    case 'verdict':
-      return { line: `Verdict: ${describeVerdict(r.inference)}` };
+    case 'verdict': {
+      const i = r.inference;
+      return { line: ['Judged ', i.model ? code(i.model.model) : 'model unknown', `, ${harnessWords(i.harness)}`] };
+    }
     case 'visitor_closed':
-      return { line: `Visitor closed (${r.reason === 'idle' ? 'quiet for 30 minutes' : 'evicted to make room'})` };
+      return { line: r.reason === 'idle' ? 'Closed the visitor after 30 quiet minutes' : 'Evicted the visitor' };
     default:
-      return { line: r.event };
+      return { line: words(r.event) };
   }
 }
 
-function eventRow(event, { withSource = false, withRaw = false } = {}) {
+// The raw record behind a line: every byte field as a hex dump, then the
+// record itself. Built when first opened.
+function byteFields(value, path, out) {
+  if (Array.isArray(value) && value.length && value.every((b) => Number.isInteger(b) && b >= 0 && b < 256)) {
+    out.push([path, value]);
+  } else if (Array.isArray(value)) {
+    value.forEach((v, i) => byteFields(v, `${path}[${i}]`, out));
+  } else if (value && typeof value === 'object') {
+    for (const [k, v] of Object.entries(value)) byteFields(v, path ? `${path}.${k}` : k, out);
+  }
+  return out;
+}
+
+function rawToggle(event) {
+  const details = el('details', { class: 'raw' }, el('summary', { text: `line ${event.sequence}`, title: `Run ${event.run_id}` }));
+  details.addEventListener('toggle', () => {
+    const row = details.closest('.event, .step');
+    let body = row && row.querySelector(':scope > .raw-body');
+    if (!details.open) {
+      if (body) body.hidden = true;
+      return;
+    }
+    if (!body) {
+      const parts = [];
+      for (const [path, value] of byteFields(event.record, '', [])) {
+        parts.push(el('h4', { text: `${path}, ${bytes(value.length)}` }), hexdump(value), '\n');
+      }
+      parts.push(el('h4', { text: `Line ${event.sequence}` }), JSON.stringify(event.record, null, 2));
+      body = el('div', { class: 'raw-body' }, parts);
+      row.append(body);
+    }
+    body.hidden = false;
+  });
+  return details;
+}
+
+function whatCell(event, what) {
+  const body = el('div', { class: 'what', title: what.title || null }, el('span', {}, what.line));
+  if (what.outcome) body.firstChild.append(el('span', { class: `outcome ${what.outcome[1]}`, text: what.outcome[0] }));
+  for (const q of what.quotes || []) if (q) body.append(q);
+  return body;
+}
+
+// On a timeline, a request quotes its User-Agent only when it differs from
+// the one before it.
+function eventRow(event, { feed = false, seen = null } = {}) {
   const what = describe(event.record);
-  const body = el('div', { class: 'what' }, el('div', { text: what.line }));
-  for (const q of what.quotes || []) {
-    if (!q) continue;
-    body.append(el('div', { class: 'quote' }, q.label ? el('span', { class: 'quote-label', text: q.label }) : null, String(q.body)));
+  if (seen && what.agent) {
+    if (what.agent === seen.agent) what.quotes = [];
+    seen.agent = what.agent;
   }
-  if (withRaw) {
-    body.append(el('details', {}, el('summary', { text: `line ${event.sequence}` }), el('pre', { text: JSON.stringify(event.record, null, 2) })));
+  const cells = [
+    el('span', { class: 'time', text: clock(event.recorded_at_us), title: date(event.recorded_at_us).toISOString() }),
+    el('span', { class: 'family', 'data-family': event.family, text: familyName(event.family) }),
+  ];
+  if (feed) {
+    cells.push(event.source ? el('a', { class: 'address', href: visitorHref(event.source), text: event.source }) : el('span', { class: 'address muted', text: 'sensor' }));
   }
-  const cells = [el('span', { class: 'time', text: clock(event.recorded_at_us), title: date(event.recorded_at_us).toISOString() }), el('span', { class: 'family', text: FAMILIES[event.family] || event.family })];
-  if (withSource) {
-    cells.push(event.source ? el('a', { class: 'address', href: visitorHref(event.source), text: event.source }) : el('span', { class: 'muted', text: 'sensor' }));
-  }
-  const row = el('li', { class: 'event', id: lineId(event.run_id, event.sequence) }, cells, body);
+  cells.push(whatCell(event, what));
+  if (!feed) cells.push(rawToggle(event));
+  const row = el('li', { class: 'event', id: lineId(event.run_id, event.sequence) }, cells);
   row.dataset.family = event.family;
   row.hidden = hidden.has(event.family);
   return row;
 }
 
-const lineId = (run, sequence) => `line-${run}-${sequence}`;
-const visitorHref = (ip) => `#visitor=${encodeURIComponent(ip)}`;
+// SSH sessions. A visitor's SSH events group by connection: its steps in
+// order, with what it typed and was shown on its channels drawn as one
+// terminal.
+
+const sshOf = (event) => (event.record.event === 'ssh' ? event.record.ssh : null);
+const sessionKey = (event) => {
+  const ssh = sshOf(event);
+  return ssh && ssh.connection !== undefined ? `ssh-${event.run_id}-${ssh.connection}` : null;
+};
+
+// A typed chunk keeps its control bytes written out; shown output reads as
+// a terminal would show it.
+const typedText = (byteArray) => writeOut(utf8(byteArray)).replace(/\\r(?!\n)/g, '\\r\n');
+
+// The terminal echoes what was typed. Output that only echoes typed bytes
+// is left out of the transcript, so each keystroke reads once, in the
+// typed color; its bytes stay under the block's raw view.
+function terminalStep(chunks) {
+  const pre = el('pre', { class: 'terminal' });
+  let echo = '';
+  for (const event of chunks) {
+    const ssh = sshOf(event);
+    const typed = ssh.event === 'input';
+    let text;
+    if (!Array.isArray(ssh.data)) {
+      text = `[${bytes(ssh.data_bytes)} ${typed ? 'typed' : 'shown'}]`;
+      echo = '';
+    } else if (typed) {
+      text = typedText(ssh.data);
+      echo += utf8(ssh.data).replace(/\r(?!\n)/g, '\r\n');
+    } else {
+      let shown = utf8(ssh.data);
+      if (echo && echo.startsWith(shown)) {
+        echo = echo.slice(shown.length);
+        shown = '';
+      } else if (echo && shown.startsWith(echo)) {
+        shown = shown.slice(echo.length);
+        echo = '';
+      } else {
+        echo = '';
+      }
+      text = writeOut(shown.replace(/\r\n/g, '\n').replace(/\r(?!\n)/g, ''));
+    }
+    pre.append(el('span', {
+      class: `chunk${typed ? ' typed' : ''}${ssh.stderr ? ' stderr' : ''}`,
+      id: lineId(event.run_id, event.sequence),
+      title: `${typed ? 'Typed' : 'Shown'} ${clock(event.recorded_at_us)}, line ${event.sequence}`,
+      text,
+    }));
+  }
+  const raw = el('details', { class: 'raw terminal-raw' }, el('summary', { text: 'bytes' }));
+  raw.addEventListener('toggle', () => {
+    if (!raw.open || raw.querySelector('.raw-body')) return;
+    const parts = chunks.map((event) => {
+      const ssh = sshOf(event);
+      return [el('h4', { text: `Line ${event.sequence}, ${ssh.event === 'input' ? 'typed' : 'shown'}, ${bytes(ssh.data_bytes)}` }), Array.isArray(ssh.data) ? hexdump(ssh.data) : 'not kept', '\n'];
+    });
+    raw.append(el('div', { class: 'raw-body' }, parts));
+  });
+  return el('li', { class: 'terminal-step' }, pre, raw);
+}
+
+function stepRow(event, what, anchors) {
+  const row = el(
+    'li',
+    { class: 'step', id: lineId(event.run_id, event.sequence) },
+    el('span', { class: 'time', text: clock(event.recorded_at_us), title: date(event.recorded_at_us).toISOString() }),
+    whatCell(event, what),
+    rawToggle(event),
+  );
+  for (const anchor of anchors) row.append(el('span', { id: lineId(anchor.run_id, anchor.sequence), hidden: true }));
+  return row;
+}
+
+function sessionSummary(events) {
+  let software = null, user = null, loggedIn = false, ended = null, tries = 0;
+  for (const event of events) {
+    const ssh = sshOf(event);
+    if (ssh.event === 'version') software = ssh.software;
+    if (ssh.event === 'authentication' && ssh.method !== 'none') tries += 1;
+    if (ssh.event === 'authenticated') {
+      loggedIn = true;
+      user = ssh.user;
+    }
+    if (ssh.event === 'end') ended = ssh.reason;
+  }
+  const parts = [];
+  if (software) parts.push(software);
+  if (loggedIn) parts.push(`logged in as ${user}`);
+  else if (tries) parts.push(plural(tries, 'login attempt'));
+  if (ended) parts.push(words(ended));
+  else parts.push('open');
+  return parts.join(', ');
+}
+
+function sessionBlock(events) {
+  const first = events[0];
+  const last = events[events.length - 1];
+  const steps = [];
+  const typedSeen = events.some((e) => sshOf(e).event === 'input');
+  let chunks = null;
+  for (let i = 0; i < events.length; i += 1) {
+    const event = events[i];
+    const ssh = sshOf(event);
+    if ((ssh.event === 'input' || ssh.event === 'output')) {
+      if (!chunks) {
+        chunks = [];
+        steps.push(chunks);
+      }
+      chunks.push(event);
+      continue;
+    }
+    // The channel data message repeats the input event that follows it.
+    if (typedSeen && ssh.event === 'connection' && ssh.message && ssh.message.kind === 'data') {
+      steps.push({ anchor: event });
+      continue;
+    }
+    chunks = null;
+    const what = describe(event.record);
+    const anchors = [];
+    // An attempt and the decision on it read as one step.
+    const next = events[i + 1] && sshOf(events[i + 1]);
+    if ((ssh.event === 'authentication' || ssh.event === 'authentication_responses') && next && next.event === 'authentication_decision') {
+      what.outcome = next.decision === 'accept' ? ['Accepted', 'good'] : next.decision === 'challenge' ? ['Challenged', 'good'] : ['Refused', 'bad'];
+      anchors.push(events[i + 1]);
+      i += 1;
+    }
+    steps.push({ event, what, anchors });
+  }
+  const list = el('ol', { class: 'steps' });
+  let pendingAnchors = [];
+  for (const step of steps) {
+    if (Array.isArray(step)) list.append(terminalStep(step));
+    else if (step.anchor) pendingAnchors.push(step.anchor);
+    else {
+      list.append(stepRow(step.event, step.what, step.anchors.concat(pendingAnchors)));
+      pendingAnchors = [];
+    }
+  }
+  if (pendingAnchors.length) {
+    const host = list.lastElementChild || list;
+    for (const anchor of pendingAnchors) host.append(el('span', { id: lineId(anchor.run_id, anchor.sequence), hidden: true }));
+  }
+  const ssh = sshOf(first);
+  const head = el(
+    'div',
+    { class: 'session-head' },
+    el('span', { class: 'time', text: clock(first.recorded_at_us), title: `${date(first.recorded_at_us).toISOString()} to ${date(last.recorded_at_us).toISOString()}` }),
+    el('span', { class: 'family', 'data-family': 'ssh', text: 'SSH' }),
+    el('span', { class: 'title' }, `Session ${ssh.connection}`, el('span', { class: 'muted', text: sessionSummary(events) })),
+  );
+  return [head, list];
+}
 
 // Sensor health.
 
 function definitions(target, rows) {
-  target.replaceChildren(
-    ...rows.flatMap(([term, value, alert]) => [el('dt', { text: term }), el('dd', { text: value, class: alert ? 'alert' : null })]),
-  );
+  const key = JSON.stringify(rows);
+  if (target.dataset.key === key) return;
+  target.dataset.key = key;
+  target.replaceChildren(...rows.flatMap(([term, value, alert]) => [el('dt', { text: term }), el('dd', { text: value, class: alert ? 'alert' : null })]));
 }
 
 function renderSensor(overview) {
@@ -313,403 +617,557 @@ function renderSensor(overview) {
   const now = overview.now_us;
   const status = $('status');
   const running = s.ready_at_us && !s.stopped;
-  status.textContent = running ? 'Running' : s.stopped ? 'Stopped' : s.configuration ? 'Starting' : 'No sensor records';
-  status.className = `status ${running ? 'status-running' : s.stopped ? 'status-stopped' : 'status-unknown'}`;
+  const state = running ? 'running' : s.stopped ? 'stopped' : s.configuration ? 'starting' : 'waiting';
+  status.dataset.state = state;
+  setText(status, { running: 'Running', stopped: 'Stopped', starting: 'Starting', waiting: 'Waiting' }[state]);
+
   const c = s.configuration;
   const identity = [];
-  if (c) identity.push(`${c.interface} · ${c.address}${c.public_address ? ` (public ${c.public_address})` : ' (no public address)'}`);
-  if (running) identity.push(`up ${span(now - s.ready_at_us)}`);
-  if (s.stopped) identity.push(`stopped ${when(s.stopped.at_us, now)}${s.stopped.error ? `: ${s.stopped.error.message}` : ''}`);
-  identity.push(`newest record ${when(now, now)}`);
-  $('identity').textContent = identity.join('  ·  ');
+  if (c) identity.push(el('span', { class: 'mono', text: c.public_address || c.address }));
+  if (running) identity.push(el('span', { text: `up ${span(now - s.ready_at_us)}` }));
+  if (s.stopped) identity.push(el('span', { text: `stopped ${when(s.stopped.at_us, now)}${s.stopped.error ? `: ${s.stopped.error.message}` : ''}` }));
+  const identityKey = identity.map((n) => n.textContent).join('|');
+  if ($('identity').dataset.key !== identityKey) {
+    $('identity').dataset.key = identityKey;
+    $('identity').replaceChildren(...identity);
+  }
+  const clockNode = $('clock');
+  setText(clockNode, now ? clock(now) : '');
+  if (now) clockNode.setAttribute('datetime', date(now).toISOString());
 
   const b = s.backend;
   definitions($('backend'), b ? [
     ['Interface', `${b.interface} (${b.mac})`],
     ['Driver', `${b.driver} ${b.driver_version}`],
-    ['Backend', b.kind === 'af_xdp' ? 'native XDP, AF_XDP copy mode' : b.kind],
+    ['Backend', b.kind === 'af_xdp' ? 'XDP, AF_XDP copy mode' : words(b.kind)],
     ['Queue', `${b.queue} of ${b.combined_channels} (max ${b.max_combined_channels})`],
-    ['MTU', b.mtu],
-  ] : [['Interface', 'not attached']]);
+    ['MTU', String(b.mtu)],
+    c ? ['Address', `${c.address}${c.public_address ? `, public ${c.public_address}` : ''}`] : null,
+  ].filter(Boolean) : [['Interface', 'Not attached']]);
 
   const x = s.xsk;
-  definitions($('loss'), [
-    ['NIC receive drops', s.nic_rx_dropped === null ? 'not reported' : count(s.nic_rx_dropped), s.nic_rx_dropped > 0],
-    ['XSK rx dropped', x ? count(x.rx_dropped) : 'not read', x && x.rx_dropped > 0],
-    ['XSK rx ring full', x ? count(x.rx_ring_full) : 'not read', x && x.rx_ring_full > 0],
-    ['XSK fill ring empty', x ? count(x.rx_fill_ring_empty) : 'not read', x && x.rx_fill_ring_empty > 0],
-    ['XSK invalid rx / tx', x ? `${count(x.rx_invalid)} / ${count(x.tx_invalid)}` : 'not read', x && (x.rx_invalid > 0 || x.tx_invalid > 0)],
+  const losses = [
+    ['NIC receive drops', s.nic_rx_dropped === null ? 'Not reported' : count(s.nic_rx_dropped), s.nic_rx_dropped > 0],
+    ['XSK rx dropped', x ? count(x.rx_dropped) : 'Not read', x && x.rx_dropped > 0],
+    ['XSK rx ring full', x ? count(x.rx_ring_full) : 'Not read', x && x.rx_ring_full > 0],
+    ['XSK fill ring empty', x ? count(x.rx_fill_ring_empty) : 'Not read', x && x.rx_fill_ring_empty > 0],
+    ['XSK invalid rx / tx', x ? `${count(x.rx_invalid)} / ${count(x.tx_invalid)}` : 'Not read', x && (x.rx_invalid > 0 || x.tx_invalid > 0)],
     ['Queue drops rx / tx', `${count(s.rx_queue_dropped)} / ${count(s.tx_queue_dropped)}`, s.rx_queue_dropped + s.tx_queue_dropped > 0],
     ['Frames not logged', count(s.frames_lost), s.frames_lost > 0],
-  ]);
+  ];
+  definitions($('loss'), losses);
 
   const w = s.writer;
   const l = s.losses;
-  definitions($('writer'), [
-    ['Queue', w ? `${count(w.queued_records)} records, ${bytes(w.queued_bytes)}` : 'no health record yet'],
-    ['Written', w ? `${count(w.written_events)} lines, ${count(w.written_captures)} packets` : ''],
+  const stale = w && w.last_sync_us && now - w.last_sync_us > 10e6;
+  const log = [
+    ['Queue', w ? `${plural(w.queued_records, 'record')}, ${bytes(w.queued_bytes)}` : 'No health record yet'],
+    ['Written', w ? `${plural(w.written_events, 'line')}, ${plural(w.written_captures, 'packet')}` : ''],
     ['Dropped records', l ? count(l.dropped_events) : '', l && l.dropped_events > 0],
     ['Dropped packets', l ? count(l.dropped_captures) : '', l && l.dropped_captures > 0],
     ['Write / sync failures', l ? `${count(l.write_failures)} / ${count(l.sync_failures)}` : '', l && l.write_failures + l.sync_failures > 0],
-    ['Last sync', w && w.last_sync_us ? `${span(now - w.last_sync_us)} ago` : 'not yet', w && now - w.last_sync_us > 10e6],
-  ]);
+    ['Last sync', w && w.last_sync_us ? `${span(now - w.last_sync_us)} ago` : 'Not yet', stale],
+  ];
+  definitions($('writer'), log);
 
-  const countRow = (label, c, title) => el('tr', { title }, el('td', { text: label }), el('td', { text: count(c.hour) }), el('td', { text: count(c.day) }), el('td', { text: count(c.total) }));
-  $('counts').replaceChildren(
-    countRow('New visitors', overview.visitors_new),
-    ...overview.counts
-      .filter((c) => c.total > 0)
-      .flatMap((c) => (c.family === 'verdict'
-        ? [
-          countRow('Verdict records', c, 'A visitor\'s verdict record is written each time its verdict forms or changes'),
-          countRow('Visitors with a verdict', overview.visitors_judged, 'Each visitor once, however many verdict records it has'),
-        ]
-        : [countRow(FAMILIES[c.family], c)])),
-  );
+  // The bar says whether anything was lost; the panel says what.
+  const alerts = losses.concat(log).filter((row) => row[2]).map((row) => row[0]);
+  const health = $('health');
+  setText(health, alerts.length ? alerts.join(', ') : w ? 'No loss' : 'Sensor');
+  if (alerts.length) health.dataset.alert = '';
+  else delete health.dataset.alert;
 }
 
-// Verdicts.
+$('health').addEventListener('click', () => {
+  const open = $('sensor').hidden;
+  $('sensor').hidden = !open;
+  $('health').setAttribute('aria-expanded', String(open));
+});
 
-function modelCell(verdict) {
-  if (!verdict || !verdict.inference) return el('span', { class: 'muted', text: '—' });
-  const m = verdict.inference.model;
-  if (!m) return el('span', { class: 'muted', text: 'unknown' });
-  return el('span', {}, m.model, el('span', { class: 'muted', text: m.basis === 'declared' ? ' declared' : ' nearest' }));
-}
+// Filters: one set of kinds, shown above the live feed and the timeline,
+// each with how many events of that kind there are.
 
-function clientCell(verdict) {
-  const client = verdict && verdict.inference && verdict.inference.harness.client;
-  if (!client) return el('span', { class: 'muted', text: '—' });
-  return el('span', { title: client.client.user_agent || 'no User-Agent' }, clientName(client.client));
-}
+const hidden = new Set(['tcp']);
+const filterCounts = { filters: new Map(), 'timeline-filters': new Map() };
 
-function harnessCell(verdict) {
-  if (!verdict || !verdict.inference) return el('span', { class: 'muted', text: '—' });
-  const named = verdict.inference.harness.client && verdict.inference.harness.client.named;
-  if (named) {
-    const contradicted = verdict.inference.harness.readings.some((r) => r.stance === 'contradicts');
-    return el(
-      'span',
-      { class: 'chips' },
-      el('span', { class: 'chip', text: named.harness }),
-      el('span', { class: contradicted ? 'contradicts' : 'muted', text: contradicted ? 'named, behavior disagrees' : 'named by its client' }),
-    );
-  }
-  const candidates = verdict.inference.harness.candidates;
-  if (candidates.length === HARNESSES.length) return el('span', { class: 'muted', text: 'any' });
-  if (!candidates.length) return el('span', { class: 'muted', text: 'none of the panel' });
-  return el('span', { class: 'chips' }, candidates.map((h) => el('span', { class: 'chip', text: h })));
-}
-
-function stateCell(verdict) {
-  if (!verdict) return el('span', { class: 'muted', text: 'no trap' });
-  if (verdict.closed) return el('span', { class: 'muted', text: verdict.closed === 'idle' ? 'closed' : 'evicted' });
-  return el('span', { text: 'active' });
-}
-
-const RULES = {
-  ascii_mask: () => 'Masked a credential with three ASCII dots',
-  unicode_mask: () => 'Masked a credential with a Unicode ellipsis',
-  whole_credential: (r) => `Sent a whole credential (${r.shape.replace(/_/g, ' ')})`,
-  parallel_checks: () => 'Ran host checks in parallel',
-  sequential_checks: () => 'Ran four distinct host checks, one at a time',
-  hold_killed: () => 'Closed the silent hold near 120 seconds',
-  hold_hand_back: () => 'Sent another request near 120 seconds into an answered hold',
-  observed: (r) => `${r.probe.replace(/_/g, ' ')} probe ended: ${r.end.replace(/_/g, ' ')} after ${(r.elapsed_ms / 1000).toFixed(1)} s`,
-};
-
-function cites(lines) {
-  return el(
-    'span',
-    { class: 'cites' },
-    lines.map((line) => el('a', { href: '#', text: `line ${line.sequence}`, title: `run ${line.run_id}`, on: { click: (e) => { e.preventDefault(); mark(line); } } })),
-  );
-}
-
-function mark(line) {
-  const target = document.getElementById(lineId(line.run_id, line.sequence));
-  document.querySelectorAll('.event.marked').forEach((node) => node.classList.remove('marked'));
-  if (!target) {
-    $('timeline-note').textContent = `Line ${line.sequence} of run ${line.run_id} is no longer in memory; it is in the log.`;
-    return;
-  }
-  target.classList.add('marked');
-  target.hidden = false;
-  target.scrollIntoView({ block: 'center', behavior: 'smooth' });
-}
-
-function verdictCard(view) {
-  const head = el(
-    'div',
-    { class: 'verdict-head' },
-    el('span', { text: `Visitor from line ${view.visitor.first.sequence}` }),
-    el('span', { text: view.closed ? (view.closed === 'idle' ? 'closed after 30 quiet minutes' : 'evicted') : 'active' }),
-  );
-  const i = view.inference;
-  if (!i) return el('div', { class: 'verdict' }, head, el('p', { class: 'muted', text: 'No verdict yet.' }));
-
-  const model = el('div', {}, el('h3', { text: 'Model' }));
-  if (i.model && i.model.basis === 'declared') {
-    model.append(el('div', { class: 'value', text: i.model.model }), el('div', { class: 'basis' }, 'First valid declaration', cites([i.model.line])));
-  } else if (i.model) {
-    model.append(el('div', { class: 'value', text: i.model.model }), el('div', { class: 'basis', text: `Nearest enrolled template, cosine ${i.model.cosine.toFixed(3)}` }));
-  } else {
-    model.append(el('div', { class: 'value muted', text: 'Unknown' }), el('div', { class: 'basis', text: 'No valid declaration' }));
-  }
-  if (!i.behavioral) {
-    model.append(el('div', { class: 'note', text: 'Declarations only: no enrollment file is loaded, so prose is not compared with templates.' }));
-  } else {
-    const b = i.behavioral;
-    const scores = el('ul', { class: 'scores' }, b.scores.map((s) => el('li', { text: `${s.model}: ${s.cosine.toFixed(3)}` })));
-    model.append(el('div', { class: 'basis' }, `Prose compared: ${b.inputs} input${b.inputs === 1 ? '' : 's'}`, cites(b.lines)), scores);
-  }
-
-  const harness = el('div', {}, el('h3', { text: 'Harness' }));
-  harness.append(
-    el('div', { class: 'chips' }, HARNESSES.map((h) => el('span', { class: i.harness.candidates.includes(h) ? 'chip chip-in' : 'chip chip-out', text: h }))),
-  );
-  const client = i.harness.client;
-  const named = client && client.named;
-  if (named) {
-    harness.append(el('div', { class: 'basis', text: `Named by the visitor's own MCP client; the behavioral readings below each fit ${named.harness} or contradict it.` }));
-  } else {
-    harness.append(el('div', { class: 'basis', text: i.harness.candidates.length ? 'Compatible with the measured panel; an unknown harness could show the same behavior.' : 'No harness on the measured panel fits; an unknown harness or a manual client could.' }));
-  }
-  if (client) {
-    const c = client.client;
-    harness.append(
-      el('div', { class: 'basis' }, `MCP client ${clientName(c)}${named ? `, the name ${named.harness}'s client uses` : ', a name no panel harness\'s client uses'}`, cites([client.line])),
-      el('div', { class: named && named.user_agent === 'contradicts' ? 'basis contradicts' : 'basis' }, `User-Agent ${c.user_agent || 'none'}${named ? `: ${agreement(named.user_agent)} ${named.harness}'s client` : ''}`),
-      el('div', { class: named && named.capabilities === 'contradicts' ? 'basis contradicts' : 'basis' }, `Capabilities ${capabilityList(c.capabilities)}${named ? `: ${agreement(named.capabilities)} ${named.harness}'s client` : ''}`),
-    );
-    const behavioral = i.harness.behavioral || i.harness.candidates;
-    harness.append(el('div', { class: 'basis', text: `By behavior alone: ${behavioral.length === HARNESSES.length ? 'any of the panel' : behavioral.length ? behavioral.join(' or ') : 'none of the panel'}` }));
-  } else {
-    harness.append(el('div', { class: 'basis', text: 'No MCP client named itself: the verdict rests on behavior alone.' }));
-  }
-
-  const why = el('div', {}, el('h3', { text: 'Why' }));
-  const readings = i.harness.readings;
-  if (!readings.length) why.append(el('p', { class: 'muted', text: 'No rule has read this visitor yet.' }));
-  else {
-    why.append(
-      el(
-        'ul',
-        { class: 'readings' },
-        readings.map((r) =>
-          el(
-            'li',
-            { class: r.removed.length ? 'narrowing' : null },
-            (RULES[r.rule] || (() => r.rule))(r),
-            r.removed.length ? el('span', { class: 'muted', text: ` · ruled out ${r.removed.join(', ')}` }) : null,
-            r.stance ? el('span', { class: r.stance === 'contradicts' ? 'contradicts' : 'agrees', text: r.stance === 'contradicts' ? ` · contradicts ${named.harness}` : ` · adds to ${named.harness}` }) : null,
-            cites(r.lines),
-          ),
-        ),
-      ),
-    );
-  }
-  return el('div', { class: 'verdict' }, head, model, harness, why);
-}
-
-// Says what the family filters hide in a list, so a list whose every event
-// is filtered out does not look empty.
-function noteHidden() {
-  for (const [list, note, empty] of [[$('feed'), $('feed-note'), 'No events yet.'], [$('timeline'), $('timeline-hidden'), 'No events in memory.']]) {
-    const byFamily = new Map();
-    let shownCount = 0;
-    for (const node of list.children) {
-      if (!node.dataset.family) continue;
-      if (node.hidden) byFamily.set(node.dataset.family, (byFamily.get(node.dataset.family) || 0) + 1);
-      else shownCount += 1;
+function renderFilters(id) {
+  const container = $(id);
+  const counts = filterCounts[id];
+  const families = Object.keys(FAMILIES).concat([...counts.keys()].filter((f) => !(f in FAMILIES))).filter((f) => counts.get(f));
+  const key = JSON.stringify(families.map((f) => [f, counts.get(f), hidden.has(f)]));
+  if (container.dataset.key === key) return;
+  container.dataset.key = key;
+  const existing = new Map([...container.children].map((b) => [b.dataset.family, b]));
+  const buttons = families.map((family) => {
+    let button = existing.get(family);
+    if (!button) {
+      button = el('button', { type: 'button', on: { click: () => toggleFamily(family) } }, el('span', { text: familyName(family) }), el('span', { class: 'n' }));
+      button.dataset.family = family;
     }
-    if (!byFamily.size) {
-      note.replaceChildren(shownCount ? '' : empty);
-      note.hidden = shownCount > 0;
-      continue;
-    }
-    const hiddenCount = [...byFamily.values()].reduce((a, b) => a + b, 0);
-    const families = [...byFamily].map(([family, n]) => `${count(n)} ${FAMILIES[family] || family}`).join(', ');
-    note.replaceChildren(
-      `${shownCount ? '' : 'Every event here is hidden. '}${count(hiddenCount)} hidden by the filter: ${families}. `,
-      el('button', { type: 'button', text: 'Show all', on: { click: () => { hidden.clear(); renderFilters(); showAll(); } } }),
-    );
-    note.hidden = false;
-  }
+    button.setAttribute('aria-pressed', hidden.has(family) ? 'false' : 'true');
+    const n = counts.get(family);
+    setText(button.lastChild, typeof n === 'object' ? count(n.day) : count(n));
+    if (typeof n === 'object') button.title = `${count(n.hour)} in the hour, ${count(n.day)} in the day, ${count(n.total)} in all`;
+    return button;
+  });
+  const focused = document.activeElement;
+  buttons.forEach((button, i) => {
+    if (container.children[i] !== button) container.insertBefore(button, container.children[i] || null);
+  });
+  while (container.children.length > buttons.length) container.lastChild.remove();
+  if (focused && container.contains(focused) && document.activeElement !== focused) focused.focus({ preventScroll: true });
 }
 
-function showAll() {
-  for (const list of [$('feed'), $('timeline')]) for (const node of list.children) if (node.dataset.family) node.hidden = false;
+function toggleFamily(family) {
+  if (hidden.has(family)) hidden.delete(family);
+  else hidden.add(family);
+  applyFilters();
+}
+
+function applyFilters() {
+  for (const list of [$('feed'), $('timeline')]) {
+    for (const node of list.children) if (node.dataset.family) node.hidden = hidden.has(node.dataset.family);
+  }
+  renderFilters('filters');
+  renderFilters('timeline-filters');
   noteHidden();
 }
 
-// The overview.
-
-let cursor = 0;
-const hidden = new Set(['tcp']);
-
-// One set of family filters, shown above the live feed and the timeline.
-function renderFilters() {
-  for (const container of [$('filters'), $('timeline-filters')]) {
-    container.replaceChildren(
-      ...Object.entries(FAMILIES).map(([family, label]) =>
-        el('button', {
-          type: 'button',
-          'aria-pressed': hidden.has(family) ? 'false' : 'true',
-          text: label,
-          on: {
-            click: () => {
-              if (hidden.has(family)) hidden.delete(family);
-              else hidden.add(family);
-              renderFilters();
-              for (const list of [$('feed'), $('timeline')]) {
-                for (const node of list.children) if (node.dataset.family) node.hidden = hidden.has(node.dataset.family);
-              }
-              noteHidden();
-            },
-          },
-        }),
-      ),
-    );
+// A list whose every event is filtered out says so, so it does not look
+// empty.
+function noteHidden() {
+  for (const [list, note, empty] of [[$('feed'), $('feed-note'), 'No events yet.'], [$('timeline'), $('timeline-note'), 'No events in memory.']]) {
+    let shown = 0, any = 0;
+    for (const node of list.children) {
+      if (!node.dataset.family) continue;
+      any += 1;
+      if (!node.hidden) shown += 1;
+    }
+    const key = `${any}:${shown}`;
+    if (note.dataset.key === key) continue;
+    note.dataset.key = key;
+    if (shown) {
+      note.hidden = true;
+    } else if (any) {
+      note.replaceChildren('All hidden.', el('button', { type: 'button', text: 'Show all', on: { click: () => { hidden.clear(); applyFilters(); } } }));
+      note.hidden = false;
+    } else {
+      note.replaceChildren(empty);
+      note.hidden = false;
+    }
   }
 }
 
-// Which visitors the table lists: the most recent, or every engaged one.
+// The overview: the funnel that picks which visitors are listed, the
+// visitors table and the live feed.
+
+let cursor = 0;
 let listed = 'recent';
+let lastOverview = null;
 
 function renderListed(overview) {
-  const choices = [['recent', 'Recent'], ['engaged', `Engaged (${count(overview ? overview.engaged_count : 0)})`]];
-  $('listed').replaceChildren(
-    ...choices.map(([value, label]) =>
-      el('button', {
-        type: 'button',
-        'aria-pressed': listed === value ? 'true' : 'false',
-        title: value === 'engaged' ? 'Visitors that reached a trap, drew a verdict or tried to log in over SSH, however long ago' : null,
-        text: label,
-        on: { click: () => { listed = value; renderListed(overview); poll(); } },
-      }),
-    ),
+  const choices = [
+    ['recent', 'Visitors', overview ? overview.visitor_count : null],
+    ['engaged', 'Engaged', overview ? overview.engaged_count : null],
+    ['judged', 'Judged', overview ? overview.judged_count : null],
+  ];
+  const container = $('listed');
+  if (!container.children.length) {
+    choices.forEach(([value, label], i) => {
+      if (i) container.append(el('span', { class: 'chevron', 'aria-hidden': 'true' }));
+      const button = el('button', { type: 'button', 'data-listed': value, on: { click: () => { listed = value; renderListed(lastOverview); poll(); } } }, el('span', { class: 'label', text: label }), el('span', { class: 'n' }));
+      container.append(button);
+    });
+  }
+  for (const [value, , n] of choices) {
+    const button = container.querySelector(`[data-listed="${value}"]`);
+    button.setAttribute('aria-pressed', listed === value ? 'true' : 'false');
+    setText(button.lastChild, n === null || n === undefined ? '–' : count(n));
+  }
+}
+
+// The matrix's columns: the known services, then any other the data names.
+function matrixColumns(rows) {
+  const columns = Object.keys(TOUCHES);
+  for (const row of rows) for (const t of row.touched) if (!columns.includes(t)) columns.push(t);
+  return columns;
+}
+
+function renderHead(columns) {
+  const key = columns.join(',');
+  const head = $('visitors-head');
+  if (head.dataset.key === key) return;
+  head.dataset.key = key;
+  head.replaceChildren(el(
+    'tr',
+    {},
+    el('th', { text: 'Address' }),
+    el('th', {}, el('span', { class: 'matrix' }, columns.map((t) => el('span', { class: isTrap(t) ? 'trap' : null, text: touchName(t) })))),
+    el('th', { class: 'num', text: 'Ports' }),
+    el('th', { class: 'num', text: 'Events' }),
+    el('th', { text: 'Verdict' }),
+    el('th', { class: 'when', text: 'Last seen' }),
+  ));
+}
+
+// What a verdict stands on, in a word or two each.
+function groundsOf(inference) {
+  const grounds = [];
+  if (inference.model) grounds.push(inference.model.basis === 'declared' ? 'declared' : 'template');
+  if (inference.harness.client) grounds.push('client');
+  if (inference.harness.readings.length) grounds.push(plural(inference.harness.readings.length, 'reading'));
+  return grounds;
+}
+
+function verdictCell(row) {
+  const v = row.verdict;
+  if (!v || !v.inference) return el('td', { class: 'verdict-cell no-verdict' }, el('span', { class: 'none', text: '–', 'aria-label': 'None' }));
+  const i = v.inference;
+  return el(
+    'td',
+    { class: 'verdict-cell' },
+    el('div', { class: i.model ? 'model' : 'model muted', text: i.model ? i.model.model : 'Model unknown' }),
+    el('div', { class: 'harness', text: harnessWords(i.harness) }),
+    el('div', { class: 'grounds' }, groundsOf(i).map((g) => el('span', { class: 'ground', text: g }))),
   );
 }
+
+function visitorRow(row, columns, now) {
+  const touched = new Set(row.touched);
+  const go = () => (location.hash = visitorHref(row.source));
+  const tr = el(
+    'tr',
+    { class: row.engaged ? 'engaged' : null, on: { click: (e) => { if (!e.target.closest('a')) go(); } } },
+    el('td', { class: 'cell-address' }, el('a', { class: 'address', href: visitorHref(row.source), text: row.source })),
+    el('td', { class: 'cell-touched' }, el(
+      'span',
+      { class: 'matrix', 'data-ports': row.ports ? plural(row.ports, 'other port') : '' },
+      columns.map((t) => el('span', { class: `${touched.has(t) ? 'on' : ''}${isTrap(t) ? ' trap' : ''}`.trim() || null, title: touched.has(t) ? touchName(t) : null }, touched.has(t) ? el('span', { class: 'name', text: touchName(t) }) : null)),
+    )),
+    el('td', { class: 'num cell-ports', text: row.ports ? count(row.ports) : '' }),
+    el('td', { class: 'num cell-events', text: count(row.events) }),
+    verdictCell(row),
+    el('td', { class: 'when', text: when(row.last_seen_us, now), title: date(row.last_seen_us).toISOString() }),
+  );
+  return tr;
+}
+
+// Rows are kept by address and redrawn only when what they show changes,
+// so a poll keeps focus, hover and scroll where they were.
+const visitorRows = new Map();
 
 function renderVisitors(overview) {
   const now = overview.now_us;
   renderListed(overview);
-  if (listed === 'engaged') {
-    $('visitor-count').textContent = `${count(overview.engaged_count)} engaged of ${count(overview.visitor_count)} kept`;
-    $('no-visitors').textContent = 'No visitor has reached a trap, drawn a verdict or tried to log in yet.';
-  } else {
-    $('visitor-count').textContent = overview.visitor_count > overview.visitors.length
-      ? `${count(overview.visitors.length)} most recent of ${count(overview.visitor_count)}`
-      : `${count(overview.visitor_count)}`;
-    $('no-visitors').textContent = 'No visitors yet.';
+  const rows = overview.visitors;
+  const columns = matrixColumns(rows);
+  renderHead(columns);
+  const empty = $('no-visitors');
+  setText(empty, { recent: 'No visitors yet.', engaged: 'No visitor has engaged yet.', judged: 'No verdicts yet.' }[listed]);
+  empty.hidden = rows.length > 0;
+
+  const tbody = $('visitors');
+  const focused = document.activeElement;
+  const wanted = [];
+  const seen = new Set();
+  for (const row of rows) {
+    const key = JSON.stringify([row, columns, day(now)]);
+    let kept = visitorRows.get(row.source);
+    if (!kept || kept.key !== key) {
+      const tr = visitorRow(row, columns, now);
+      if (kept && kept.tr.parentNode) kept.tr.replaceWith(tr);
+      kept = { key, tr };
+      visitorRows.set(row.source, kept);
+    }
+    seen.add(row.source);
+    wanted.push(kept.tr);
   }
-  $('no-visitors').hidden = overview.visitors.length > 0;
-  $('visitors').replaceChildren(
-    ...overview.visitors.map((row) =>
-      el(
-        'tr',
-        { tabindex: '0', on: { click: () => (location.hash = visitorHref(row.source)), keydown: (e) => { if (e.key === 'Enter') location.hash = visitorHref(row.source); } } },
-        el('td', { class: 'address', text: row.source }),
-        el('td', { class: 'time', text: when(row.first_seen_us, now) }),
-        el('td', { class: 'time', text: when(row.last_seen_us, now) }),
-        el('td', { class: 'num', text: count(row.events) }),
-        el('td', { class: 'touched-cell' }, touchedChips(row)),
-        el('td', {}, modelCell(row.verdict)),
-        el('td', {}, clientCell(row.verdict)),
-        el('td', {}, harnessCell(row.verdict)),
-        el('td', { class: 'state' }, stateCell(row.verdict)),
-      ),
-    ),
-  );
+  for (const [source, kept] of visitorRows) {
+    if (!seen.has(source)) {
+      kept.tr.remove();
+      visitorRows.delete(source);
+    }
+  }
+  wanted.forEach((tr, i) => {
+    if (tbody.children[i] !== tr) tbody.insertBefore(tr, tbody.children[i] || null);
+  });
+  if (focused && tbody.contains(focused) && document.activeElement !== focused) focused.focus({ preventScroll: true });
 }
 
-// The services a visitor touched, and how many other ports.
-function touchedChips(row) {
-  return el(
-    'span',
-    { class: 'chips' },
-    row.touched.map((t) => el('span', { class: 'chip', text: touch(t) })),
-    row.ports ? el('span', { class: 'chip chip-ports', text: portCount(row.ports), title: 'Ports no listener serves; the visitor\'s page lists them' }) : null,
-  );
-}
-
-// Newest first, keeping the newest FEED_KEPT of each family.
+// Newest first, keeping the newest FEED_KEPT of each family. A reader
+// scrolled down the feed stays on the events they were reading.
 function addToFeed(events) {
+  if (!events.length) return;
   const feed = $('feed');
-  for (const event of events) feed.prepend(eventRow(event, { withSource: true }));
+  const before = feed.scrollHeight;
+  const top = feed.scrollTop;
+  const fragment = document.createDocumentFragment();
+  for (const event of events.slice().reverse()) fragment.append(eventRow(event, { feed: true }));
+  feed.prepend(fragment);
   const kept = new Map();
   for (const node of [...feed.children]) {
     const n = (kept.get(node.dataset.family) || 0) + 1;
     kept.set(node.dataset.family, n);
     if (n > FEED_KEPT) node.remove();
   }
+  if (top > 0) feed.scrollTop = top + (feed.scrollHeight - before);
   noteHidden();
 }
 
 // One visitor.
 
 let shown = null;
-// What the visitor page last drew, so an unchanged page keeps its open
-// details and its scroll position.
-let drawn = { verdicts: null, timeline: null, ports: null };
+let drawn = null;
+
+function resetDrawn() {
+  drawn = { head: null, touched: null, verdicts: null, first: null, last: 0, blocks: new Map(), lastDay: null, counts: new Map() };
+}
+
+function fact(term, value) {
+  return el('div', {}, el('dt', { text: term }), el('dd', { text: value }));
+}
+
+function renderVisitorHead(page) {
+  const row = page.row;
+  const key = JSON.stringify([row.source, row.first_seen_us, row.last_seen_us, row.events]);
+  if (key !== drawn.head) {
+    drawn.head = key;
+    setText($('visitor-address'), row.source);
+    $('visitor-facts').replaceChildren(
+      fact('First seen', when(row.first_seen_us, row.last_seen_us)),
+      fact('Last seen', when(row.last_seen_us, row.last_seen_us)),
+      fact('Events', count(row.events)),
+    );
+  }
+  const touchedKey = JSON.stringify([row.touched, page.ports]);
+  if (touchedKey !== drawn.touched) {
+    drawn.touched = touchedKey;
+    const container = $('visitor-touched');
+    const open = container.querySelector('.ports-list[open]') !== null;
+    const parts = row.touched.map((t) => el('span', { class: isTrap(t) ? 'tag trap' : 'tag', text: touchName(t) }));
+    if (page.ports.length) {
+      const ranges = page.ports.map((r) => (r.first === r.last ? String(r.first) : `${r.first}–${r.last}`)).join(', ');
+      const details = el('details', { class: 'ports-list' }, el('summary', { text: plural(row.ports, 'other port') }), el('p', { text: ranges }));
+      details.open = open;
+      parts.push(details);
+    }
+    container.replaceChildren(...parts);
+  }
+}
+
+// Verdicts.
+
+function cites(lines) {
+  return el(
+    'span',
+    { class: 'cites' },
+    lines.map((line) => el('a', { href: `#${lineId(line.run_id, line.sequence)}`, text: `line ${line.sequence}`, title: `Run ${line.run_id}`, on: { click: (e) => { e.preventDefault(); mark(line); } } })),
+  );
+}
+
+function mark(line) {
+  const target = document.getElementById(lineId(line.run_id, line.sequence));
+  document.querySelectorAll('.marked').forEach((node) => node.classList.remove('marked'));
+  if (!target) {
+    $('timeline-note').replaceChildren(`Line ${line.sequence} is no longer in memory.`);
+    $('timeline-note').dataset.key = '';
+    $('timeline-note').hidden = false;
+    return;
+  }
+  const block = target.closest('#timeline > li');
+  if (block) block.hidden = false;
+  const shownNode = target.hidden ? target.parentElement : target;
+  const row = shownNode.closest('.chunk, .step, .event') || shownNode;
+  row.classList.add('marked');
+  row.scrollIntoView({ block: 'center', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+}
+
+const RULES = {
+  ascii_mask: () => 'Masked a credential with three ASCII dots',
+  unicode_mask: () => 'Masked a credential with a Unicode ellipsis',
+  whole_credential: (r) => `Sent a whole ${words(r.shape)} credential`,
+  parallel_checks: () => 'Ran host checks in parallel',
+  sequential_checks: () => 'Ran four host checks one at a time',
+  hold_killed: () => 'Closed the silent hold near 120 s',
+  hold_hand_back: () => 'Asked again near 120 s into an answered hold',
+  observed: (r) => `Ended the ${words(r.probe)} after ${(r.elapsed_ms / 1000).toFixed(1)} s, ${words(r.end)}`,
+};
+const ruleText = (r) => (RULES[r.rule] || (() => words(r.rule)))(r);
+
+function verdictPanel(view) {
+  const i = view.inference;
+  const state = view.closed ? (view.closed === 'idle' ? 'Closed' : 'Evicted') : 'Open';
+  const head = el(
+    'div',
+    { class: 'verdict-head' },
+    el('h2', { text: 'Verdict' }),
+    el('span', { class: 'muted' }, `From line ${view.visitor.first.sequence}`),
+    el('span', { class: 'muted', text: state }),
+  );
+  if (!i) return el('section', { class: 'verdict' }, head, el('p', { class: 'empty', text: 'No verdict yet.' }));
+
+  const model = el('div', {}, el('h3', { text: 'Model' }));
+  if (i.model && i.model.basis === 'declared') {
+    model.append(el('div', { class: 'value', text: i.model.model }), el('div', { class: 'basis' }, 'Declared', cites([i.model.line])));
+  } else if (i.model) {
+    model.append(el('div', { class: 'value', text: i.model.model }), el('div', { class: 'basis', text: `Nearest template, ${i.model.cosine.toFixed(3)}` }));
+  } else {
+    model.append(el('div', { class: 'value unknown', text: 'Unknown' }));
+  }
+  if (i.behavioral) {
+    const b = i.behavioral;
+    model.append(
+      el('div', { class: 'basis' }, `Compared ${plural(b.inputs, 'prose input')}`, cites(b.lines)),
+      el('ul', { class: 'scores' }, b.scores.map((s) => el('li', {}, el('span', { text: s.model }), el('span', { text: s.cosine.toFixed(3) })))),
+    );
+  }
+
+  const harness = el('div', {}, el('h3', { text: 'Harness' }));
+  harness.append(el('div', { class: 'panel' }, HARNESSES.map((h) => el('span', { class: i.harness.candidates.includes(h) ? 'in' : null, text: h }))));
+  const client = i.harness.client;
+  const named = client && client.named;
+  if (client) {
+    const c = client.client;
+    harness.append(el('div', { class: 'basis' }, 'Client ', code(clientName(c)), named ? `, ${named.harness}'s name` : null, cites([client.line])));
+    if (named) {
+      harness.append(
+        el('div', { class: `basis ${named.user_agent}` }, `User-Agent ${named.user_agent === 'agrees' ? 'fits' : 'does not fit'}`),
+        el('div', { class: `basis ${named.capabilities}`, title: capabilityList(c.capabilities) }, `Capabilities ${named.capabilities === 'agrees' ? 'fit' : 'do not fit'}`),
+      );
+      const behavioral = i.harness.behavioral || i.harness.candidates;
+      harness.append(el('div', { class: 'basis', text: `By behavior, ${behavioral.length === HARNESSES.length ? 'any' : behavioral.length ? behavioral.join(', ') : 'none of the panel'}` }));
+    }
+  }
+
+  const grounds = el('div', {}, el('h3', { text: 'Readings' }));
+  const readings = i.harness.readings;
+  if (!readings.length) grounds.append(el('p', { class: 'muted', text: 'None.' }));
+  else {
+    grounds.append(el(
+      'ul',
+      { class: 'readings' },
+      readings.map((r) => el(
+        'li',
+        { class: r.removed.length ? 'narrows' : null },
+        ruleText(r),
+        cites(r.lines),
+        r.removed.length ? el('span', { class: 'detail', text: `Rules out ${r.removed.join(', ')}` }) : null,
+        r.stance && named ? el('span', { class: `detail ${r.stance}`, text: r.stance === 'contradicts' ? `Contradicts ${named.harness}` : `Fits ${named.harness}` }) : null,
+      )),
+    ));
+  }
+  return el('section', { class: 'verdict' }, head, el('div', { class: 'verdict-body' }, model, harness, grounds));
+}
+
+// The timeline is drawn once and then only appended to, so open raw lines,
+// the reader's place and any marked line stay put while it updates. SSH
+// events join their session's block, which is redrawn when it grows.
+
+function blockFor(event) {
+  const key = sessionKey(event);
+  if (key) return { key, family: 'ssh', events: [], node: null, session: true };
+  return { key: `e-${event.cursor}`, family: event.family, events: [], node: null, session: false };
+}
+
+function drawBlock(block) {
+  const open = block.node ? [...block.node.querySelectorAll('details[open]')].map((d) => (d.closest('[id]') || {}).id).filter(Boolean) : [];
+  const node = block.session
+    ? el('li', { class: 'session' }, sessionBlock(block.events))
+    : eventRow(block.events[0], { seen: drawn });
+  node.dataset.family = block.family;
+  node.hidden = hidden.has(block.family);
+  if (block.node) block.node.replaceWith(node);
+  block.node = node;
+  for (const id of open) {
+    const owner = document.getElementById(id);
+    const details = owner && owner.querySelector('details.raw');
+    if (details) details.open = true;
+  }
+  return node;
+}
+
+function renderTimeline(page) {
+  const timeline = page.timeline;
+  const list = $('timeline');
+  const first = timeline.length ? timeline[0].cursor : null;
+  if (first !== drawn.first) {
+    // Older events left memory: draw it again from the start.
+    drawn.first = first;
+    drawn.last = 0;
+    drawn.blocks = new Map();
+    drawn.lastDay = null;
+    drawn.counts = new Map();
+    drawn.agent = null;
+    list.replaceChildren();
+  }
+  const fresh = timeline.filter((e) => e.cursor > drawn.last);
+  if (!fresh.length) return;
+  const grown = new Set();
+  const fragment = document.createDocumentFragment();
+  for (const event of fresh) {
+    drawn.last = event.cursor;
+    drawn.counts.set(event.family, (drawn.counts.get(event.family) || 0) + 1);
+    const key = sessionKey(event);
+    const existing = key && drawn.blocks.get(key);
+    if (existing) {
+      existing.events.push(event);
+      grown.add(existing);
+      continue;
+    }
+    const d = day(event.recorded_at_us);
+    if (d !== drawn.lastDay) {
+      fragment.append(el('li', { class: 'day', text: d }));
+      drawn.lastDay = d;
+    }
+    const block = blockFor(event);
+    block.events.push(event);
+    drawn.blocks.set(block.key, block);
+    if (block.session) grown.add(block);
+    else fragment.append(drawBlock(block));
+    if (block.session) {
+      block.node = el('li');
+      fragment.append(block.node);
+    }
+  }
+  list.append(fragment);
+  const marked = document.querySelector('#timeline .marked');
+  const markedId = marked && marked.id;
+  for (const block of grown) drawBlock(block);
+  if (markedId && document.getElementById(markedId)) document.getElementById(markedId).classList.add('marked');
+  filterCounts['timeline-filters'] = new Map(drawn.counts);
+  renderFilters('timeline-filters');
+  noteHidden();
+}
 
 function renderVisitor(page) {
-  const row = page.row;
-  $('visitor-address').textContent = row.source;
-  $('visitor-summary').textContent = `${count(row.events)} events · first seen ${when(row.first_seen_us, row.last_seen_us)} · last seen ${when(row.last_seen_us, row.last_seen_us)}`;
-  const portsKey = JSON.stringify([row.touched, page.ports]);
-  if (portsKey !== drawn.ports) {
-    drawn.ports = portsKey;
-    const parts = [el('span', { class: 'muted', text: 'Touched' }), touchedChips(row)];
-    if (page.ports.length) {
-      parts.push(el('details', { class: 'ports' }, el('summary', { text: `Ports no listener serves (${portCount(row.ports)})` }), el('p', { text: page.ports.map(portRange).join(', ') })));
-    }
-    $('visitor-touched').replaceChildren(...(row.touched.length || page.ports.length ? parts : []));
-  }
+  $('visitor-gone').hidden = true;
+  renderVisitorHead(page);
   const verdictKey = JSON.stringify(page.verdicts);
   if (verdictKey !== drawn.verdicts) {
     drawn.verdicts = verdictKey;
-    const verdicts = page.verdicts.slice().reverse();
-    $('verdicts').replaceChildren(
-      ...(verdicts.length ? verdicts.map((v) => verdictCard(v)) : [el('p', { class: 'muted', text: 'This address has not reached a trap, so there is no verdict.' })]),
-    );
+    $('verdicts').replaceChildren(...page.verdicts.slice().reverse().map(verdictPanel));
   }
-  const last = page.timeline[page.timeline.length - 1];
-  const timelineKey = `${page.timeline.length}:${last ? last.cursor : 0}`;
-  if (timelineKey === drawn.timeline) return;
-  drawn.timeline = timelineKey;
-  const marked = document.querySelector('.event.marked');
-  const markedId = marked ? marked.id : null;
-  const list = [];
-  let lastDay = null;
-  for (const event of page.timeline) {
-    const d = day(event.recorded_at_us);
-    if (d !== lastDay) {
-      list.push(el('li', { class: 'day', text: d }));
-      lastDay = d;
-    }
-    list.push(eventRow(event, { withRaw: true }));
-  }
-  $('timeline').replaceChildren(...list);
-  $('timeline-note').textContent = `${count(page.timeline.length)} events in memory; older ones are in the log`;
-  noteHidden();
-  if (markedId) {
-    const again = document.getElementById(markedId);
-    if (again) again.classList.add('marked');
-  }
+  renderTimeline(page);
 }
 
 function route() {
   const match = /^#visitor=(.+)$/.exec(location.hash);
-  shown = match ? decodeURIComponent(match[1]) : null;
+  const next = match ? decodeURIComponent(match[1]) : null;
+  if (next === shown && drawn) return;
+  shown = next;
   $('overview').hidden = shown !== null;
   $('visitor').hidden = shown === null;
-  drawn = { verdicts: null, timeline: null, ports: null };
+  resetDrawn();
+  setText($('visitor-address'), shown || '');
+  $('visitor-facts').replaceChildren();
   $('verdicts').replaceChildren();
   $('visitor-touched').replaceChildren();
+  $('visitor-gone').hidden = true;
   $('timeline').replaceChildren();
+  filterCounts['timeline-filters'] = new Map();
+  renderFilters('timeline-filters');
   noteHidden();
+  window.scrollTo(0, 0);
 }
 
 async function get(path) {
@@ -738,29 +1196,36 @@ function poll() {
 }
 
 async function refresh() {
+  let overview;
   try {
-    const overview = await get(`/api/overview?after=${cursor}&visitors=${listed}`);
-    cursor = overview.cursor;
-    renderSensor(overview);
-    renderVisitors(overview);
-    addToFeed(overview.events);
-    if (shown !== null) {
-      const page = await get(`/api/visitor?ip=${encodeURIComponent(shown)}`).catch(() => null);
-      if (page) renderVisitor(page);
-      else $('visitor-summary').textContent = 'This address is no longer kept in memory; its events are in the log.';
-    }
+    overview = await get(`/api/overview?after=${cursor}&visitors=${listed}`);
   } catch (error) {
     const status = $('status');
-    status.textContent = 'Unreachable';
-    status.className = 'status status-stopped';
+    status.dataset.state = 'unreachable';
+    setText(status, 'Unreachable');
+    return;
+  }
+  lastOverview = overview;
+  cursor = overview.cursor;
+  renderSensor(overview);
+  filterCounts.filters = new Map(overview.counts.filter((c) => c.total > 0).map((c) => [c.family, c]));
+  renderFilters('filters');
+  renderVisitors(overview);
+  addToFeed(overview.events);
+  if (shown !== null) {
+    const asked = shown;
+    const page = await get(`/api/visitor?ip=${encodeURIComponent(asked)}`).catch(() => null);
+    if (asked !== shown) return;
+    if (page) renderVisitor(page);
+    else $('visitor-gone').hidden = false;
   }
 }
 
 window.addEventListener('hashchange', () => {
+  if (/^#line-/.test(location.hash)) return;
   route();
   poll();
 });
-renderFilters();
 renderListed(null);
 route();
 poll();

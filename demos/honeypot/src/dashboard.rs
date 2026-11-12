@@ -786,6 +786,9 @@ pub struct Overview {
     pub visitors_judged: Window,
     pub visitor_count: usize,
     pub engaged_count: usize,
+    /// Kept visitor addresses with a verdict: the rows [`Listed::Judged`]
+    /// lists.
+    pub judged_count: usize,
     /// The visitors the page asked for, most recently seen first.
     pub visitors: Vec<Row>,
     /// Events after the cursor the page sent, the newest [`FEED`] of each
@@ -801,6 +804,8 @@ pub enum Listed {
     Recent,
     /// Every engaged visitor kept, however long ago it was seen.
     Engaged,
+    /// Every visitor kept with a verdict.
+    Judged,
 }
 
 impl Listed {
@@ -808,7 +813,16 @@ impl Listed {
         match value {
             "recent" => Some(Listed::Recent),
             "engaged" => Some(Listed::Engaged),
+            "judged" => Some(Listed::Judged),
             _ => None,
+        }
+    }
+
+    fn lists(self, row: &Row) -> bool {
+        match self {
+            Listed::Recent => true,
+            Listed::Engaged => row.engaged,
+            Listed::Judged => row.verdict.is_some(),
         }
     }
 }
@@ -839,7 +853,7 @@ impl View {
         let mut visitors: Vec<Row> = state
             .rows
             .values()
-            .filter(|row| listed == Listed::Recent || row.engaged)
+            .filter(|row| listed.lists(row))
             .cloned()
             .collect();
         visitors.sort_by_key(|row| std::cmp::Reverse(row.last_seen_us));
@@ -854,6 +868,11 @@ impl View {
             visitors_judged: state.counts.judged.read(now),
             visitor_count: state.rows.len(),
             engaged_count: state.rows.values().filter(|row| row.engaged).count(),
+            judged_count: state
+                .rows
+                .values()
+                .filter(|row| row.verdict.is_some())
+                .count(),
             visitors,
             events: state.events(FEED, |e| e.cursor > after),
             cursor: state.cursor,
@@ -1255,11 +1274,43 @@ mod tests {
         assert_eq!(verdicts.total, 2);
         assert_eq!(recent.visitors_judged.total, 1);
         assert_eq!(recent.engaged_count, 1);
+        assert_eq!(recent.judged_count, 1);
 
         let engaged = view.overview(0, Listed::Engaged);
         let sources: Vec<IpAddr> = engaged.visitors.iter().map(|row| row.source).collect();
         assert_eq!(sources, [visitor.ip()]);
         assert!(engaged.visitors[0].verdict.is_some());
+
+        let judged = view.overview(0, Listed::Judged);
+        let sources: Vec<IpAddr> = judged.visitors.iter().map(|row| row.source).collect();
+        assert_eq!(sources, [visitor.ip()]);
+    }
+
+    /// An engaged visitor with no verdict, an SSH login without a trap,
+    /// is listed as engaged but not as judged.
+    #[test]
+    fn the_judged_list_holds_only_visitors_with_a_verdict() {
+        let (mut dashboard, view) = Dashboard::new();
+        let judged: SocketAddr = "192.0.2.9:4000".parse().unwrap();
+        let trap = trap_line(1, 1, judged, crate::inference::tests::declared());
+        dashboard.record(&trap, &mut Vec::new());
+        let mut engine = crate::attribution::Engine::new(None).unwrap();
+        for (n, record) in engine.line(&trap).into_iter().enumerate() {
+            let mut line = trap.clone();
+            line.sequence = 2 + n as u64;
+            line.event.record = Record::Attribution(record);
+            dashboard.record(&line, &mut Vec::new());
+        }
+        let engaged_only: SocketAddr = "192.0.2.10:4000".parse().unwrap();
+        let fetch = trap_line(9, 2, engaged_only, crate::inference::tests::request("/", 0));
+        dashboard.record(&fetch, &mut Vec::new());
+
+        let overview = view.overview(0, Listed::Judged);
+        assert_eq!(overview.engaged_count, 2);
+        assert_eq!(overview.judged_count, 1);
+        let sources: Vec<IpAddr> = overview.visitors.iter().map(|row| row.source).collect();
+        assert_eq!(sources, [judged.ip()]);
+        assert_eq!(Listed::parse("judged"), Some(Listed::Judged));
     }
 
     #[test]
