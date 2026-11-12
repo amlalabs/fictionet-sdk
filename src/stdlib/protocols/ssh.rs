@@ -205,10 +205,16 @@ fictionet::error_display!(Error, f, {
 });
 
 /// The version line: `SSH-protoversion-softwareversion`, then optionally
-/// a space and comments. Both versions are printable US-ASCII with no
-/// spaces or minus signs. RFC 4253 does not limit the comments, so they
-/// may be any UTF-8 text without CR, LF or NUL. A value of this type
-/// always fits in [`MAX_VERSION_LINE`] bytes.
+/// a space and comments. A line is read into its parts by its form
+/// alone: the protocol version runs from `SSH-` to the next minus sign,
+/// the software version from there to the first space, and the comments
+/// are the rest. Which lines a side takes is up to its [`VersionRules`];
+/// [`Rfc4253`] takes those whose versions are printable US-ASCII with no
+/// spaces or minus signs, as RFC 4253 section 4.2 asks, and
+/// [`Identification::new`] makes only those. Every part is UTF-8 text
+/// without CR, LF or NUL. A value of this type always fits in
+/// [`MAX_VERSION_LINE`] bytes, and is written back as the text it was
+/// read from with CR LF.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Identification {
     proto: String,
@@ -219,7 +225,7 @@ pub struct Identification {
 fictionet::heap_of! { Identification { proto, software, comments } }
 
 impl Identification {
-    /// A version line, if the parts are allowed and fit in
+    /// A version line that [`Rfc4253`] takes and that fits in
     /// [`MAX_VERSION_LINE`] bytes. Otherwise it gives
     /// [`Error::BadVersion`] or [`Error::LineTooLong`].
     pub fn new(
@@ -227,10 +233,17 @@ impl Identification {
         software: &str,
         comments: Option<&str>,
     ) -> Result<Identification, Error> {
-        Self::with_ending(proto, software, comments, 2)
+        if !version_part(proto.as_bytes()) || !version_part(software.as_bytes()) {
+            return Err(Error::BadVersion);
+        }
+        Self::from_parts(proto, software, comments, 2)
     }
 
-    fn with_ending(
+    /// The parts as they stand, if they are a version line's: the
+    /// protocol version without a minus sign, the software version
+    /// without a space, no CR, LF or NUL anywhere, and the whole within
+    /// [`MAX_VERSION_LINE`] bytes with an ending of `ending` bytes.
+    fn from_parts(
         proto: &str,
         software: &str,
         comments: Option<&str>,
@@ -238,11 +251,12 @@ impl Identification {
     ) -> Result<Self, Error> {
         // Everything is checked before anything is copied, so a long part
         // costs no allocation.
-        if !version_part(proto.as_bytes()) || !version_part(software.as_bytes()) {
-            return Err(Error::BadVersion);
-        }
-        if let Some(c) = comments
-            && c.bytes().any(|b| matches!(b, b'\r' | b'\n' | 0))
+        let line_text = |b: &[u8]| !b.iter().any(|&c| matches!(c, b'\r' | b'\n' | 0));
+        if proto.contains('-')
+            || software.contains(' ')
+            || !line_text(proto.as_bytes())
+            || !line_text(software.as_bytes())
+            || comments.is_some_and(|c| !line_text(c.as_bytes()))
         {
             return Err(Error::BadVersion);
         }
@@ -256,7 +270,9 @@ impl Identification {
         })
     }
 
-    /// Reads a version line's text, without its line ending.
+    /// Reads a version line's text, without its line ending, into its
+    /// parts by its form alone. It refuses only what has no parts: text
+    /// without `SSH-` and a minus sign after it, or that is not UTF-8.
     fn parse_text(line: &[u8], ending: usize) -> Result<Identification, Error> {
         let rest = line.strip_prefix(b"SSH-").ok_or(Error::BadVersion)?;
         let dash = rest
@@ -275,7 +291,7 @@ impl Identification {
             Some(c) => Some(text(c)?),
             None => None,
         };
-        Identification::with_ending(text(proto)?, text(software)?, comments, ending)
+        Identification::from_parts(text(proto)?, text(software)?, comments, ending)
     }
 
     /// The protocol version, such as `2.0`.
@@ -291,6 +307,21 @@ impl Identification {
     /// The comments after the software version, if there is a space.
     pub fn comments(&self) -> Option<&str> {
         self.comments.as_deref()
+    }
+
+    /// The line's text, without its line ending: `SSH-`, the protocol
+    /// version, a minus sign, the software version, and a space and the
+    /// comments if there are any. This is what the exchange hash covers.
+    pub fn text(&self) -> impl Iterator<Item = u8> + '_ {
+        let comments = self.comments.as_deref().map(str::as_bytes);
+        b"SSH-"
+            .iter()
+            .chain(self.proto.as_bytes())
+            .chain(b"-")
+            .chain(self.software.as_bytes())
+            .chain(comments.map_or(&b""[..], |_| b" "))
+            .chain(comments.unwrap_or_default())
+            .copied()
     }
 
     /// Whether the peer speaks SSH 2: protocol `2.0`, or `1.99`, which old
@@ -313,10 +344,48 @@ fn line_len(proto: &str, software: &str, comments: Option<&str>) -> usize {
         .saturating_add(comments)
 }
 
-/// Whether `b` may be a protocol or software version: not empty, and
-/// printable US-ASCII with no space or minus sign.
+/// Whether `b` may be a protocol or software version under RFC 4253
+/// section 4.2: not empty, and printable US-ASCII with no space or minus
+/// sign.
 fn version_part(b: &[u8]) -> bool {
     !b.is_empty() && b.iter().all(|&c| (0x21..=0x7e).contains(&c) && c != b'-')
+}
+
+/// Why a side turned a version line away.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    /// The line is not one the rules can read.
+    Malformed,
+    /// The line names a protocol version this side does not speak.
+    Unsupported,
+    /// The rules turn this software away.
+    TurnedAway,
+}
+
+/// Which version lines a side takes from its peer. A world playing a
+/// particular server supplies that server's rules; [`Rfc4253`] is the
+/// standard's.
+pub trait VersionRules: Send + Sync + 'static {
+    /// Whether the peer's line is taken, or why not.
+    fn check(&self, version: &Identification) -> Result<(), Refusal>;
+}
+
+/// RFC 4253's rules: both versions printable US-ASCII with no spaces or
+/// minus signs (section 4.2), and protocol `2.0`, or `1.99` from an old
+/// side that speaks both 1 and 2 (section 5.1).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Rfc4253;
+
+impl VersionRules for Rfc4253 {
+    fn check(&self, version: &Identification) -> Result<(), Refusal> {
+        if !version_part(version.proto.as_bytes()) || !version_part(version.software.as_bytes()) {
+            return Err(Refusal::Malformed);
+        }
+        if !version.is_v2() {
+            return Err(Refusal::Unsupported);
+        }
+        Ok(())
+    }
 }
 
 /// One line read before the packets start.
@@ -374,8 +443,10 @@ impl Wire for Identification {
     type ParseError = Error;
     type WriteError = Error;
 
-    /// Reads one complete identification line. Refuses banners, invalid parts,
-    /// excess length, truncation, and bytes after the line ending.
+    /// Reads one complete identification line into its parts by its form.
+    /// Refuses banners, a line with no parts, excess length, truncation,
+    /// and bytes after the line ending. Which lines to take is a
+    /// [`VersionRules`]'s to say.
     fn parse(bytes: &[u8]) -> Result<Self, Error> {
         match Line::parse(bytes)? {
             Line::Version(id) => Ok(id),
@@ -2105,19 +2176,46 @@ mod tests {
         let id = Identification::parse(b"SSH-1.99-Cisco1.25\n").unwrap();
         assert!(id.is_v2());
         assert!(!Identification::new("1.5", "x", None).unwrap().is_v2());
+        // Lines with no parts are refused as they are read.
         for bad in [
-            b"SSH-1.99-Cisco-1.25\n".as_slice(),
-            b"SSH-2.0\r\n",
-            b"SSH--x\r\n",
-            b"SSH-2.0-\r\n",
-            b"SSH-2.0-a-b\r\n",
-            b"SSH-2.0-a\tb\r\n",
+            b"SSH-2.0\r\n".as_slice(),
             b"SSH-2.0-a\rb\r\n",
-            b"SSH-2.0-\xc3\xa9\r\n",
             b"SSH-2.0-x a\rb\r\n",
             b"SSH-2.0-x \xff\r\n",
         ] {
             assert_eq!(Line::parse(bad), Err(Error::BadVersion), "{bad:?}");
+        }
+        // Lines with parts RFC 4253 does not allow are read, and its
+        // rules turn them away; each is written back as it came, with CR
+        // LF.
+        for (line, refusal) in [
+            (b"SSH-1.99-Cisco-1.25\n".as_slice(), Refusal::Malformed),
+            (b"SSH--x\r\n", Refusal::Malformed),
+            (b"SSH-2.0-\r\n", Refusal::Malformed),
+            (b"SSH-2.0-a-b\r\n", Refusal::Malformed),
+            (b"SSH-2.0-a\tb\r\n", Refusal::Malformed),
+            (b"SSH-2.0-\xc3\xa9\r\n", Refusal::Malformed),
+            (b"SSH-2.0- x\r\n", Refusal::Malformed),
+            (b"SSH-1.5-x\r\n", Refusal::Unsupported),
+            (b"SSH-3.0-x\r\n", Refusal::Unsupported),
+        ] {
+            let id = Identification::parse(line).unwrap();
+            assert_eq!(Rfc4253.check(&id), Err(refusal), "{line:?}");
+            let text: Vec<u8> = id.text().collect();
+            let ending = line.strip_prefix(text.as_slice()).unwrap();
+            assert!(ending == b"\r\n" || ending == b"\n", "{line:?}");
+            assert_eq!(id.to_bytes().unwrap(), [&text[..], b"\r\n"].concat());
+        }
+        let id = Identification::parse(b"SSH-2.0-libssh-0.6.3 a b\r\n").unwrap();
+        assert_eq!(
+            (id.proto(), id.software(), id.comments()),
+            ("2.0", "libssh-0.6.3", Some("a b"))
+        );
+        for good in [
+            b"SSH-2.0-OpenSSH_9.6\r\n".as_slice(),
+            b"SSH-1.99-Cisco1.25\n",
+        ] {
+            assert_eq!(Rfc4253.check(&Identification::parse(good).unwrap()), Ok(()));
         }
         for (extra, valid) in [(0, true), (1, false)] {
             let software = "a".repeat(MAX_VERSION_LINE - 10 + extra);

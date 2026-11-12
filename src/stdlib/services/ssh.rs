@@ -23,7 +23,9 @@ use crate::stdlib::layer::{
 };
 #[cfg(test)]
 use crate::stdlib::protocols::ssh::transport::HostKey;
-use crate::stdlib::protocols::ssh::transport::{Extensions, HostKeys, Moduli, TransportError};
+use crate::stdlib::protocols::ssh::transport::{
+    Extensions, HostKeys, Moduli, StrictKex, TransportError,
+};
 use crate::stdlib::protocols::ssh::{self, auth, connection as wire};
 use crate::stdlib::world::net::{Application, Arrival, Port};
 use crate::sync::Mutex;
@@ -509,6 +511,81 @@ impl ConnectionControl {
     }
 }
 
+/// Why the server is dropping a connection it did not agree to end.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fault {
+    /// The client's version line was turned away.
+    Version(ssh::Refusal),
+    /// A packet's framing failed: its length, padding or MAC, or the input
+    /// ended inside one.
+    Framing,
+    /// The client broke strict key exchange.
+    StrictKex(StrictKex),
+    /// The client sent message number 0, which no SSH message has.
+    MessageZero,
+    /// The client had not authenticated when the login grace time ran out.
+    LoginGrace,
+}
+
+/// What the server sends as it drops a connection for a [`Fault`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Farewell {
+    /// Nothing: the connection just closes.
+    Silent,
+    /// A line of text, which a client can still read while it waits for
+    /// a version line or right after it. The line ending is added.
+    Line(String),
+    /// SSH_MSG_DISCONNECT (RFC 4253 section 11.1).
+    Disconnect {
+        /// The reason code.
+        reason: ssh::DisconnectReason,
+        /// The text for a person.
+        description: String,
+    },
+}
+
+/// What a server says when it drops a connection for a fault. A world
+/// playing a particular server says what that server says; [`Plain`]
+/// sends a DISCONNECT for each. What a farewell allocates is the
+/// world's, like a policy callback's.
+pub trait Farewells: Send + Sync + 'static {
+    /// The farewell for `fault`.
+    fn farewell(&self, fault: Fault) -> Farewell;
+}
+
+/// A DISCONNECT for every fault, with the RFC 4253 reason that fits it.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Plain;
+
+impl Farewells for Plain {
+    fn farewell(&self, fault: Fault) -> Farewell {
+        let (reason, description) = match fault {
+            Fault::Version(ssh::Refusal::Unsupported) => (
+                ssh::DisconnectReason::ProtocolVersionNotSupported,
+                "Protocol version not supported",
+            ),
+            Fault::Version(_) => (ssh::DisconnectReason::ProtocolError, "Invalid version line"),
+            Fault::Framing => (ssh::DisconnectReason::ProtocolError, "Invalid SSH packet"),
+            Fault::MessageZero => (
+                ssh::DisconnectReason::ProtocolError,
+                "Invalid message number",
+            ),
+            Fault::StrictKex(_) => (
+                ssh::DisconnectReason::ProtocolError,
+                "Unexpected message during strict key exchange",
+            ),
+            Fault::LoginGrace => (
+                ssh::DisconnectReason::ByApplication,
+                "Login grace time exceeded",
+            ),
+        };
+        Farewell::Disconnect {
+            reason,
+            description: description.to_owned(),
+        }
+    }
+}
+
 /// SSH identity and per-connection resource limits.
 #[derive(Clone)]
 pub struct Config {
@@ -522,6 +599,10 @@ pub struct Config {
     pub moduli: Option<Arc<dyn Moduli>>,
     /// The extensions EXT_INFO names; the transport's own when absent.
     pub extensions: Option<Extensions>,
+    /// Which client version lines are taken.
+    pub version_rules: Arc<dyn ssh::VersionRules>,
+    /// What the server says when it drops a connection for a fault.
+    pub farewells: Arc<dyn Farewells>,
     /// Maximum time to authenticate.
     pub login_grace: Duration,
     /// Maximum failed attempts before disconnecting. Independently, a
@@ -534,7 +615,8 @@ pub struct Config {
     pub banner: Option<String>,
 }
 impl Config {
-    /// A protocol server with bounded channels and authentication attempts.
+    /// A protocol server with bounded channels and authentication
+    /// attempts, RFC 4253's version rules and [`Plain`] farewells.
     pub fn new(host_keys: Arc<HostKeys>, identification: ssh::Identification) -> Self {
         Self {
             host_keys,
@@ -542,6 +624,8 @@ impl Config {
             proposal: None,
             moduli: None,
             extensions: None,
+            version_rules: Arc::new(ssh::Rfc4253),
+            farewells: Arc::new(Plain),
             login_grace: Duration::from_secs(120),
             max_attempts: 6,
             max_channels: 16,
@@ -1106,6 +1190,29 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
     ) -> Result<(), Error> {
         self.written(|transport, out| transport.disconnect(reason, description, out))??;
         self.close(env, Ended::Closed);
+        Ok(())
+    }
+    /// Says the configured farewell for `fault` and closes with `end`.
+    /// The step made sure of room for it first ([`Ssh::room`]).
+    fn farewell(
+        &mut self,
+        env: &mut Env<'_, Ended>,
+        fault: Fault,
+        end: Ended,
+    ) -> Result<(), Error> {
+        match self.config.farewells.farewell(fault) {
+            Farewell::Silent => {}
+            Farewell::Line(text) => {
+                self.written(|_, out| ssh::Line::Banner(text.into_bytes()).write(out))??
+            }
+            Farewell::Disconnect {
+                reason,
+                description,
+            } => {
+                self.written(|transport, out| transport.disconnect(reason, &description, out))??
+            }
+        }
+        self.close(env, end);
         Ok(())
     }
     fn id(&self, wire: u32) -> Result<ChildId, Error> {
@@ -1815,18 +1922,22 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
         let event = match polled {
             Ok(Some(event)) => event,
             Ok(None) => return Ok(false),
-            Err(transport::Failure::Framing(_)) => {
-                self.written(|transport, out| {
-                    transport.disconnect(
-                        ssh::DisconnectReason::ProtocolError,
-                        "Invalid SSH packet",
-                        out,
-                    )
-                })??;
-                self.close(env, Ended::Failed);
+            Err(failure) => {
+                let fault = match failure {
+                    transport::Failure::Framing(TransportError::Version(refusal))
+                    | transport::Failure::Protocol(TransportError::Version(refusal)) => {
+                        Fault::Version(refusal)
+                    }
+                    transport::Failure::Protocol(TransportError::StrictKex(violation)) => {
+                        Fault::StrictKex(violation)
+                    }
+                    transport::Failure::Protocol(TransportError::MessageZero) => Fault::MessageZero,
+                    transport::Failure::Framing(_) => Fault::Framing,
+                    transport::Failure::Protocol(error) => return Err(error.into()),
+                };
+                self.farewell(env, fault, Ended::Failed)?;
                 return Ok(true);
             }
-            Err(transport::Failure::Protocol(error)) => return Err(error.into()),
         };
         if let transport::Event::End = event {
             self.close(env, Ended::Eof);
@@ -2106,11 +2217,9 @@ impl<H: Handler, T: PacketTransport> Layer for Ssh<H, T> {
         let fired = self.timers.fire(&timer, env.now());
         if fired {
             match timer {
-                Timer::Login if self.room(env.budget()) => self.disconnect(
-                    env,
-                    ssh::DisconnectReason::ByApplication,
-                    "Login grace time exceeded",
-                )?,
+                Timer::Login if self.room(env.budget()) => {
+                    self.farewell(env, Fault::LoginGrace, Ended::Closed)?
+                }
                 // Without memory to say why, the connection closes all the same.
                 Timer::Login => self.close(env, Ended::Closed),
                 Timer::Failure => self.failure_ready = true,
@@ -2381,6 +2490,111 @@ mod tests {
         assert!(!harness.ended());
         drop(harness);
         assert_eq!(budget.used(), 0);
+    }
+
+    /// What the server says as it drops a connection comes from its
+    /// farewells: a line for a refused version line, after its own
+    /// version line and before any packet, with the line observed first;
+    /// a DISCONNECT for a broken strict key exchange, naming the message
+    /// and its packet; nothing for a broken packet or for the end of the
+    /// login grace time. Each ends the connection.
+    #[test]
+    fn faults_are_answered_with_the_configured_farewells() {
+        use crate::stdlib::protocols::ssh::transport::StrictKex;
+        struct Spoken;
+        impl Farewells for Spoken {
+            fn farewell(&self, fault: Fault) -> Farewell {
+                match fault {
+                    Fault::Version(_) => Farewell::Line(format!("{fault:?}")),
+                    Fault::StrictKex(_) => Farewell::Disconnect {
+                        reason: ssh::DisconnectReason::ProtocolError,
+                        description: format!("{fault:?}"),
+                    },
+                    Fault::Framing | Fault::MessageZero | Fault::LoginGrace => Farewell::Silent,
+                }
+            }
+        }
+        /// What the server writes after its version line for `input`,
+        /// then `wait`, the messages in it, what it observed, and
+        /// whether the connection ended.
+        fn answer(input: &[u8], wait: Duration) -> (Vec<u8>, Vec<ssh::Message>, Vec<Event>, bool) {
+            let mut config = Config::new(
+                Arc::new(HostKeys::from(HostKey::ed25519_from_seed([7; 32]).unwrap())),
+                ssh::Identification::new("2.0", "test", None).unwrap(),
+            );
+            config.farewells = Arc::new(Spoken);
+            let observed = Arc::new(Observed(Mutex::new(Vec::new())));
+            let layer = Ssh::new(
+                &ScopeSource::default(),
+                Arc::new(config),
+                observed.clone(),
+                Arc::new(ConnInfo::default()),
+            );
+            let mut harness = crate::stdlib::layer::Harness::new(crate::Seed::from_u64(3), layer);
+            harness.settle().unwrap();
+            let ours = harness.take_output();
+            assert!(ours.starts_with(b"SSH-2.0-test\r\n"));
+            harness.push(input).unwrap();
+            harness.advance(wait).unwrap();
+            let mut out = ours[b"SSH-2.0-test\r\n".len()..].to_vec();
+            out.extend(harness.take_output());
+            let mut messages = Vec::new();
+            let mut packets = crate::stdlib::codec::Stream::new(ssh::Events::after_version());
+            assert_eq!(packets.push(&out), out.len());
+            while let Some(Ok(ssh::Event::Packet { packet, .. })) = packets.next() {
+                messages.push(ssh::Message::parse(&packet.payload).unwrap());
+            }
+            let events = observed.0.lock().unwrap().clone();
+            (out, messages, events, harness.ended())
+        }
+        let packet = |message: ssh::Message| {
+            ssh::Packet::from_message(&message)
+                .unwrap()
+                .to_bytes()
+                .unwrap()
+        };
+        let strict = packet(ssh::Message::KexInit(ssh::KexInit {
+            kex_algorithms: vec![
+                "curve25519-sha256".into(),
+                "kex-strict-c-v00@openssh.com".into(),
+            ],
+            server_host_key_algorithms: vec!["ssh-ed25519".into()],
+            encryption_client_to_server: vec!["aes128-ctr".into()],
+            encryption_server_to_client: vec!["aes128-ctr".into()],
+            mac_client_to_server: vec!["hmac-sha2-256".into()],
+            mac_server_to_client: vec!["hmac-sha2-256".into()],
+            compression_client_to_server: vec!["none".into()],
+            compression_server_to_client: vec!["none".into()],
+            ..ssh::KexInit::default()
+        }));
+        let ignore = packet(ssh::Message::Ignore(vec![1]));
+        let quick = Duration::from_millis(1);
+
+        let (out, _, events, ended) = answer(b"SSH-2.0-a-b\r\n", quick);
+        let refused = Fault::Version(ssh::Refusal::Malformed);
+        assert_eq!(out, format!("{refused:?}\r\n").into_bytes());
+        assert!(matches!(&events[..], [Event::Version(v), ..] if v.software() == "a-b"));
+        assert!(ended);
+
+        let input = [&b"SSH-2.0-client\r\n"[..], &strict, &ignore].concat();
+        let (_, messages, _, ended) = answer(&input, quick);
+        let broken = Fault::StrictKex(StrictKex::Unexpected {
+            message: ssh::msg::IGNORE,
+            sequence: 1,
+        });
+        assert!(matches!(
+            &messages[..],
+            [ssh::Message::KexInit(_), ssh::Message::Disconnect { description, .. }]
+                if *description == format!("{broken:?}")
+        ));
+        assert!(ended);
+
+        let (_, messages, _, ended) =
+            answer(&[&b"SSH-2.0-client\r\n"[..], &[0; 16]].concat(), quick);
+        assert!(matches!(&messages[..], [ssh::Message::KexInit(_)]) && ended);
+
+        let (out, _, _, ended) = answer(b"", Duration::from_secs(121));
+        assert!(out.is_empty() && ended);
     }
 
     #[test]

@@ -361,7 +361,10 @@ fn replay(trace: &str, strict: bool, ext: bool, costs: &mut Costs) -> bool {
                     _ => panic!("one whole packet decodes"),
                 });
                 if sent == Sent::Injected {
-                    assert_eq!(handled, Err(TransportError::State), "strict KEX refuses it");
+                    assert!(
+                        matches!(handled, Err(TransportError::StrictKex(_))),
+                        "strict KEX refuses it: {handled:?}"
+                    );
                     return true;
                 }
                 handled.unwrap_or_else(|e| panic!("step {steps} {action}: {e}"));
@@ -530,8 +533,10 @@ fn opened(client: &mut Client, out: &mut Vec<u8>) -> Vec<u8> {
 /// After the exchange: the client's EXT_INFO is taken once, and a second
 /// goes up, to be answered UNIMPLEMENTED; asking with
 /// `ext-info-in-auth@openssh.com` brings `server-sig-algs` again, alone,
-/// once authentication starts, and only once; a PING is answered with a
-/// PONG of the same data. An EXT_INFO naming 1024 extensions is refused.
+/// once authentication starts, and only once, written into the output
+/// with nothing else allocated, as the client caused it; a PING is
+/// answered with a PONG of the same data. An EXT_INFO naming 1024
+/// extensions is refused.
 #[test]
 fn client_extensions_and_ping_after_the_exchange() {
     let (mut server, mut client) = established();
@@ -563,7 +568,10 @@ fn client_extensions_and_ping_after_the_exchange() {
         send(&mut client, &request, &mut out),
         Ok(Some(request.to_vec()))
     );
-    server.authentication_requested(&mut out).unwrap();
+    out.reserve(1 << 16);
+    let (sent, stats) = crate::alloc::measuring(|| server.authentication_requested(&mut out));
+    sent.unwrap();
+    assert_eq!(stats.allocations, 0);
     let again = opened(&mut client, &mut out);
     let mut reader = Reader::new(&again);
     assert_eq!(reader.byte().unwrap(), 7);

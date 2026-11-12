@@ -357,6 +357,7 @@ with deliberately wrong parts, and real clients.
 | `dh::proofs::public_values_are_checked_as_integers` | The range check on a peer's Diffie-Hellman value is `1 < v < p - 1` as integers. | Values and odd primes up to 3 bytes. |
 | `dh::proofs::the_closest_size_is_chosen` | `best_size` picks the smallest size at least the one asked for, else the largest. | Three sizes, any `u32`. |
 | `dh::proofs::exponents_are_twice_the_key_material_and_below_the_prime` | The private exponent has at least 512 bits, twice the key material's, and fewer than the prime's. | Every group size the transport takes; up to 64 KiB of material. |
+| `transport_proofs::version_lines_read_back_as_their_text` | A version line the reader takes is split into parts whose `text()` is the line, byte for byte, as the exchange hash needs. | Every text of up to 3 bytes after `SSH-`; 154 s. Six bytes did not finish in 25 minutes. |
 
 Controls, each marked `should_panic` and failing as it must:
 `transport_proofs::control_padding_with_the_wrong_length_rule_is_caught`
@@ -364,7 +365,9 @@ Controls, each marked `should_panic` and failing as it must:
 encrypt-then-MAC and MAC-then-encrypt would) and
 `dh::proofs::control_preferring_larger_over_equal_is_caught` (RFC 4419's rule
 with ties broken the wrong way). All nine finished in under seven seconds
-each with Kani 0.68.0 and CBMC 6.11.0.
+each with Kani 0.68.0 and CBMC 6.11.0. The version line harness and its
+control, `transport_proofs::control_text_without_the_space_is_caught` (the
+text put back without the space before the comments), took about 150 s each.
 
 Rust tests with a deliberately wrong part, each shown to fail it: UMAC with
 its NH reading message words big-endian misses RFC 4418's vectors
@@ -373,7 +376,19 @@ its NH reading message words big-endian misses RFC 4418's vectors
 that skips the group exchange size check, only clamping the bounds, answers
 requests the Noble server refused (`extras/src/ssh/moduli.rs`). A flipped
 bit anywhere in an AES-CTR packet fails its MAC under every MAC
-(`packet::tests`).
+(`packet::tests`). A server that checks a group request's order only after
+clamping serves (2000, 1500, 8192) and (2048, 9000, 8500), which the Noble
+server refused (`moduli::tests::a_server_that_skips_the_order_check_is_caught`);
+removing the order check from `GroupRequest::clamped` fails
+`dh::tests::requests_are_checked_and_clamped` and the moduli comparison.
+Moduli that say their groups are no larger than the request's largest, but
+fall back to a larger one as Ubuntu's do, are refused before the larger
+group is used (`heap_measure::moduli_that_understate_their_groups_are_refused`).
+Removing the host-bound host key check lets a signature bound to another
+host's key log in, and
+`boundary_tests::a_hostbound_signature_for_another_host_key_ends_the_connection`
+fails. The old terminal mode reader, which wanted TTY_OP_END, fails
+paramiko and libssh2 in `every_client_reaches_a_shell_through_a_terminal`.
 
 Against real implementations: `tests/ssh_diff.rs` forces each of OpenSSH
 10.5's `ssh`, paramiko 5.1, Go's x/crypto/ssh 0.55 and libssh2 1.11.1 to
@@ -383,10 +398,24 @@ is used. OpenSSH also logs in with Ed25519, ECDSA P-256, P-384, P-521 and RSA
 user keys, signing host-bound. The persona's identification, KEXINIT, group
 exchange answers (sizes, refusals, fallbacks) and EXT_INFO were compared with
 `openssh-server` 1:9.6p1-3ubuntu13.20 running in QEMU from the Noble cloud
-image, and agreed. What each exchange allocates is held to the transport's
-stated scratch for every method, host key type and cipher family
-(`tests/it/heap_measure.rs`), and with compression the connection holds no
-heap its budget does not cover (`tests/it/budget_oracle.rs`).
+image, and agreed. With `SSH_DIFF_NOBLE` naming that server, ssh_diff sends
+odd input to it and to ours and compares what comes back (`tests/ssh_diff/probe.rs`):
+32 version lines from scanners, brute-force clients and malformed senders;
+packets with broken lengths, padding or blocks, and input cut short;
+message 0; messages strict key exchange does not allow, and KEXINIT not
+first; group requests out of order and one the fallback answers; and two
+clients silent past the login grace time. Every answer matched: the same
+lines of text, packet numbers, DISCONNECT reasons and texts, and closes. The
+same server with the core's own version rules and farewells is told apart
+(`a_server_without_the_persona_is_told_apart`). Each client also asks for a
+terminal and a shell, and types a command into it. What each exchange
+allocates is held to the transport's stated scratch for every method, host
+key type and cipher family, and for a group exchange that falls back to a
+group larger than the request's largest (`tests/it/heap_measure.rs`); the
+EXT_INFO sent again once authentication starts allocates nothing
+(`replay::client_extensions_and_ping_after_the_exchange`); and with
+compression the connection holds no heap its budget does not cover
+(`tests/it/budget_oracle.rs`).
 
 Rerun the harnesses one at a time:
 
@@ -397,13 +426,17 @@ systemd-run --user --scope -q --slice=fictionet-work.slice -p MemoryMax=10G \
   --harness stdlib::protocols::ssh::transport::dh::proofs::the_closest_size_is_chosen
 ```
 
-and the real clients with `SSH_DIFF_PYTHON=<python with paramiko> cargo test
---features tokio --test ssh_diff`.
+and the real clients with `SSH_DIFF_PYTHON=<python with paramiko>
+SSH_DIFF_NOBLE=<host:port of a stock Noble server> cargo test --features
+tokio --test ssh_diff`.
 
 Not covered: `sk-*` security key signatures, which the persona names in
 `server-sig-algs` as Ubuntu does but the server does not verify; Kani on the
 ciphers and MACs themselves, whose arithmetic is `aes`, `ring` and the UMAC
-code checked by its RFC vectors.
+code checked by its RFC vectors. Two version lines the Noble server takes
+are still refused, so they are not among the probes: one longer than RFC
+4253's 255 bytes (OpenSSH reads up to 8192), and one whose comments are not
+UTF-8.
 
 ## Implementation corrections and tests
 
