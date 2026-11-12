@@ -1,0 +1,215 @@
+//! The physical process a plant's devices share, and the schedule that
+//! steps it and scans them.
+//!
+//! A world writes its process as a type that implements [`Process`]: the
+//! tank levels, pump states and currents of its plant, moved forward by
+//! [`Process::step`]. Devices never keep their own copy of the plant. Each
+//! one implements [`Wired`]: at its turn it reads what its field wiring
+//! sees in the process and writes what its outputs drive. [`Plant`] owns
+//! the process and scans every device at each step, in the order they were
+//! added, then steps the process. Two devices wired to the same tank see
+//! the same level, and an output one device drives is what the other reads
+//! at its next scan.
+//!
+//! Nothing here reads a clock. [`Plant::advance`] takes the time to run to,
+//! and [`drive`] is a small task that passes the world's clock to it.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use fictionet::Cx;
+use fictionet::sync::Mutex;
+use fictionet::time::Instant;
+
+/// A physical process: the state of a plant that devices measure and act
+/// on. Implement it for the world's own plant model.
+pub trait Process: Send + 'static {
+    /// Moves the process forward by `dt`, with the actuator states the
+    /// devices left in it.
+    fn step(&mut self, dt: Duration);
+}
+
+/// A device that exchanges signals with a process: it samples its inputs
+/// and drives its outputs. [`Plant`] calls it at every step; the device
+/// decides whether its own cycle is due at `now`.
+pub trait Wired<P>: Send {
+    /// Runs the device at `now` against `process`.
+    fn scan(&mut self, now: Instant, process: &mut P);
+}
+
+/// A device handle shared by the plant, the protocol views and the world.
+pub type Shared<T> = Arc<Mutex<T>>;
+
+/// Wraps `device` for sharing.
+pub fn shared<T>(device: T) -> Shared<T> {
+    Arc::new(Mutex::new(device))
+}
+
+/// One process and the devices wired to it.
+///
+/// Time moves in whole steps of a fixed length. At each step every device
+/// is scanned in the order it was added, at the step's start time, and
+/// then the process steps once. A device's cycle time is therefore served
+/// at the plant's step resolution.
+///
+/// Locks are taken in one order: the plant, then a device. Protocol views
+/// lock only their device, so they never wait on the process.
+pub struct Plant<P> {
+    process: P,
+    devices: Vec<Shared<dyn Wired<P>>>,
+    step: Duration,
+    at: Instant,
+}
+
+impl<P: Process> Plant<P> {
+    /// A plant running `process` in steps of `step`, starting at the
+    /// beginning of the run. `step` must not be zero.
+    pub fn new(process: P, step: Duration) -> Plant<P> {
+        assert!(!step.is_zero(), "a plant step must not be zero");
+        Plant {
+            process,
+            devices: Vec::new(),
+            step,
+            at: Instant::ZERO,
+        }
+    }
+
+    /// Wires `device` to the process. Devices are scanned in the order
+    /// they are added.
+    pub fn device(mut self, device: Shared<dyn Wired<P>>) -> Plant<P> {
+        self.devices.push(device);
+        self
+    }
+
+    /// Runs every whole step that ends at or before `to`. An earlier `to`
+    /// does nothing.
+    pub fn advance(&mut self, to: Instant) {
+        while to.since_start() >= self.at.since_start() + self.step {
+            for device in &self.devices {
+                device.lock().scan(self.at, &mut self.process);
+            }
+            self.process.step(self.step);
+            self.at = self.at + self.step;
+        }
+    }
+
+    /// The plant time: the end of the last step run.
+    pub fn now(&self) -> Instant {
+        self.at
+    }
+
+    /// The step length.
+    pub fn step(&self) -> Duration {
+        self.step
+    }
+
+    /// The process.
+    pub fn process(&self) -> &P {
+        &self.process
+    }
+
+    /// The process, for a world that disturbs it: a stuck valve, a leak,
+    /// a jammed motor.
+    pub fn process_mut(&mut self) -> &mut P {
+        &mut self.process
+    }
+}
+
+/// Starts a task that keeps `plant` at the world's clock: every step it
+/// advances the plant to [`Cx::now`]. The task ends when the caller's
+/// region is cancelled.
+pub fn drive<P: Process>(fcx: &Cx, plant: Shared<Plant<P>>) {
+    let step = plant.lock().step();
+    fcx.spawn(move |fcx| async move {
+        loop {
+            plant.lock().advance(fcx.now());
+            if fcx.sleep(step).await.is_err() {
+                return Ok(());
+            }
+        }
+    });
+}
+
+/// A small example process: a tank filled through an inflow valve and
+/// emptied by a pump, whose motor draws current through a breaker.
+///
+/// The level rises with the valve's opening and falls while the pump runs.
+/// The pump runs when it is commanded on, its breaker is closed and the
+/// tank is not empty. A jammed pump draws locked-rotor current, which a
+/// protection relay on its feeder sees.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Tank {
+    /// The water level, in metres.
+    pub level: f64,
+    /// The tank's height, in metres. Water above it spills.
+    pub height: f64,
+    /// The tank's cross-section, in square metres.
+    pub area: f64,
+    /// The inflow valve's opening, from 0 (shut) to 1 (open).
+    pub valve: f64,
+    /// The inflow through the fully open valve, in cubic metres per second.
+    pub inflow: f64,
+    /// Whether the pump is commanded on.
+    pub pump: bool,
+    /// The pump's outflow while it runs, in cubic metres per second.
+    pub outflow: f64,
+    /// Whether the pump motor's breaker is closed.
+    pub breaker: bool,
+    /// The motor's running current, in amperes.
+    pub rated_current: f64,
+    /// Whether the pump is jammed, so its motor draws locked-rotor current.
+    pub jammed: bool,
+}
+
+impl Default for Tank {
+    /// A two-metre tank, half full, with the valve shut, the pump off and
+    /// its breaker closed.
+    fn default() -> Tank {
+        Tank {
+            level: 1.0,
+            height: 2.0,
+            area: 1.0,
+            valve: 0.0,
+            inflow: 0.02,
+            pump: false,
+            outflow: 0.015,
+            breaker: true,
+            rated_current: 10.0,
+            jammed: false,
+        }
+    }
+}
+
+impl Tank {
+    /// Whether the pump turns: commanded on, breaker closed, not jammed,
+    /// and water to pump.
+    pub fn running(&self) -> bool {
+        self.pump && self.breaker && !self.jammed && self.level > 0.0
+    }
+
+    /// The motor current: none with the breaker open or the pump off,
+    /// locked-rotor current (six times running current) when jammed.
+    pub fn motor_current(&self) -> f64 {
+        if !(self.pump && self.breaker) {
+            0.0
+        } else if self.jammed {
+            6.0 * self.rated_current
+        } else {
+            self.rated_current
+        }
+    }
+
+    /// The high level switch: on above 90% of the height.
+    pub fn high(&self) -> bool {
+        self.level >= 0.9 * self.height
+    }
+}
+
+impl Process for Tank {
+    fn step(&mut self, dt: Duration) {
+        let inflow = self.valve.clamp(0.0, 1.0) * self.inflow;
+        let outflow = if self.running() { self.outflow } else { 0.0 };
+        let level = self.level + (inflow - outflow) * dt.as_secs_f64() / self.area;
+        self.level = level.clamp(0.0, self.height);
+    }
+}

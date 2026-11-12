@@ -389,6 +389,12 @@
 //! | [`web`] | Websites by hostname with DNS, TLS and HTTP. |
 //! | [`web::httpd`] | HTTP serving, upgrades, handlers and virtual hosts. |
 //!
+//! ## Device modules
+//!
+//! | Module | Description |
+//! | --- | --- |
+//! | [`devices`] | Industrial devices over one shared process: controllers, RTUs, relays, gateways and HMIs, with Modbus/TCP and EtherNet/IP views. |
+//!
 //! ## World modules
 //!
 //! | Module | Description |
@@ -397,6 +403,7 @@
 //! | [`world::net::dns`] | DNS servers and resolvers as programs on hosts, their sources, and namespaces. |
 
 pub mod codec;
+pub mod devices;
 pub mod layer;
 pub mod network;
 pub mod protocols;
