@@ -5,7 +5,7 @@ use std::net::IpAddr;
 use std::sync::Arc;
 use std::task::Poll;
 
-use fictionet::stdlib::layer::{Admit, Budget, Driver, PacketCommand, PacketEvent};
+use fictionet::stdlib::layer::{Admit, Driver, PacketCommand, PacketEvent};
 use fictionet::{Cx, Interface};
 
 use super::Transport;
@@ -50,7 +50,12 @@ pub(crate) async fn drive(
     layer: Stack,
 ) -> fictionet::Result {
     // IP uses its engine limits; application byte budgets cover their transport children.
-    let mut ip = Driver::new(layer, Arc::new(fcx.clone()), Budget::unlimited(), fcx.now());
+    let mut ip = Driver::new(
+        layer,
+        Arc::new(fcx.clone()),
+        fcx.unlimited_budget(),
+        fcx.now(),
+    );
     ip.keep_observations(0);
     let mut timer = fictionet::Timer::new(&fcx);
     let mut held: Option<CheckedIpPacket> = None;
@@ -257,7 +262,7 @@ pub(crate) fn prepare(
     let layer = factory.build(Opening {
         cx: fcx.clone(),
         addr,
-        budget: Budget::unlimited(),
+        budget: fcx.unlimited_budget(),
     });
     let task = drive(
         fcx.clone(),

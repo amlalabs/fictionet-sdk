@@ -4,6 +4,7 @@ use fictionet::stdlib::layer::{
     StreamEvent, Successor,
 };
 use fictionet::time::Instant;
+use fictionet_buf::Audit;
 
 /// A TLS negotiation layer with the layer above it made once the handshake is done,
 /// from what the handshake settled: the name in the client's hello and the
@@ -22,8 +23,10 @@ use fictionet::time::Instant;
 /// `make` carries the plaintext session's context into the layer above.
 /// As the switch's [`Successor`] it reads none of the bytes that came
 /// before it took over.
+#[derive(Audit)]
 pub struct Secure<U: Layer<Lower = ByteStream>, F, T: Negotiation = TlsLayer> {
     chain: Chain<Driven<T>, Later<U>>,
+    #[audit(skip)]
     make: Option<F>,
     refused: bool,
     reset_sent: bool,
@@ -227,6 +230,7 @@ where
 
 // Stage the lower step and its output before checking negotiation. Chain
 // must not call into TLS between that check and application delivery.
+#[derive(Audit)]
 struct Driven<T> {
     tls: T,
     event: Option<StreamEvent>,
@@ -338,10 +342,10 @@ mod tests {
     use fictionet::Seed;
     use fictionet::stdlib::layer::{Harness, StreamCommand, Top};
 
-    #[derive(Debug)]
+    #[derive(fictionet_buf::Audit, Debug)]
     struct Select;
 
-    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    #[derive(fictionet_buf::Audit, Clone, Copy, Debug, PartialEq, Eq)]
     enum Selected {
         Accept,
         Refuse,
@@ -358,6 +362,7 @@ mod tests {
 
     // A stream replacement whose asynchronous selection determines its
     // handshake. Early plaintext exercises the deferred application's edge.
+    #[derive(fictionet_buf::Audit)]
     struct Replacement {
         state: Handshake<'static>,
         event: Option<StreamEvent>,
@@ -493,6 +498,7 @@ mod tests {
         }
     }
 
+    #[derive(fictionet_buf::Audit)]
     struct Application {
         ready: Arc<AtomicBool>,
         received: Vec<u8>,

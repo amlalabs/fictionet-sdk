@@ -249,6 +249,11 @@ async fn file_response(file: tokio::fs::File) -> Answer {
 struct FileBody {
     file: tokio::fs::File,
 }
+/// It reads the file as it is polled and keeps nothing a budget pays for.
+impl fictionet::stdlib::layer::Audit for FileBody {
+    fn audit(&self, _: &mut fictionet::stdlib::layer::Held) {}
+}
+
 impl web::httpd::BodyStream for FileBody {
     fn poll_next(
         mut self: Pin<&mut Self>,

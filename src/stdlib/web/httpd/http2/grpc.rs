@@ -13,28 +13,29 @@ use fictionet::stdlib::protocols::grpc::{self, Code, ContentType, Rejection, Sta
 use fictionet::stdlib::protocols::http2::ErrorCode;
 
 use super::{ExchangeCommand, ExchangeEvent, Http2, HttpExchange, Opening, ResponseHead};
+use fictionet_buf::Audit;
 
 /// How many messages wait for the application before the call stops
 /// taking body bytes.
 const WAITING: usize = 16;
 
 /// What comes up from a gRPC call.
-#[derive(Debug)]
+#[derive(Audit, Debug)]
 pub enum GrpcEvent {
     /// The call, with its checked headers. It comes first, once.
-    Call(Box<grpc::Request>),
+    Call(#[audit(skip)] Box<grpc::Request>),
     /// The client's next message.
     Message(grpc::Message),
 }
 
 /// What an application answers a gRPC call with.
-#[derive(Debug)]
+#[derive(Audit, Debug)]
 pub enum GrpcCommand {
     /// A message to the client.
     Message(grpc::Message),
     /// The call's status, which ends it. Ending the port without one ends
     /// the call with `OK`.
-    Status(Status),
+    Status(#[audit(skip)] Status),
 }
 
 /// gRPC on one [`HttpExchange`]: the call's headers checked with
@@ -56,6 +57,7 @@ pub enum GrpcCommand {
 /// `INTERNAL`; a body the connection cannot hold, with
 /// `RESOURCE_EXHAUSTED`. A partial message is charged to the budget while
 /// it waits for the rest.
+#[derive(Audit)]
 pub struct Grpc {
     content_type: ContentType,
     up: VecDeque<MessageEvent<GrpcEvent>>,

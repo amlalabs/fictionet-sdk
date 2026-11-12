@@ -223,7 +223,7 @@ impl ops::Not for Side {
 
 /// Whether a stream communicates data in both directions or only from the initiator
 #[cfg_attr(feature = "arbitrary", derive(Arbitrary))]
-#[derive(Debug, Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Hash)]
+#[derive(fictionet_buf::Audit, Debug, Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub enum Dir {
     /// Data flows in both directions
     Bi = 0,
@@ -249,7 +249,7 @@ impl fmt::Display for Dir {
 
 /// Identifier for a stream within a particular connection
 #[cfg_attr(feature = "arbitrary", derive(Arbitrary))]
-#[derive(Debug, Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Hash)]
+#[derive(fictionet_buf::Audit, Debug, Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub struct StreamId(u64);
 
 impl fmt::Display for StreamId {

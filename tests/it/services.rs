@@ -77,7 +77,7 @@ const SERVER: Ipv4Addr = Ipv4Addr::new(10, 9, 0, 1);
 // Stacks used below
 
 /// A PLC's state: sixteen holding registers.
-#[derive(Default)]
+#[derive(fictionet_buf::Audit, Default)]
 struct Plant {
     registers: Mutex<[u16; 16]>,
     /// Register 0 is the setpoint; above this is unsafe.
@@ -90,6 +90,7 @@ type ModbusPort = Framing<Frames<Frame>, Frame>;
 
 /// A Modbus/TCP PLC, built from `stdlib::protocols::modbus`, over a framed
 /// stream: one answer for each request, in turn.
+#[derive(fictionet_buf::Audit)]
 struct Plc {
     plant: Arc<Plant>,
     reply: Option<Owned<Frame>>,

@@ -3,6 +3,7 @@
 
 use fictionet::stdlib::codec::{Collect, CollectError, Decode, Step, Wire};
 use fictionet::stdlib::layer::{BoundedDecode, BoundedWire};
+use fictionet_buf::Audit;
 
 /// How a transport frames DNS messages.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -78,7 +79,7 @@ impl BoundedDecode for Queries {
 /// A DNS message as a stream carries it: after its length as two octets
 /// in network order (RFC 1035 §4.2.2). The value is the message alone;
 /// writing it adds the length.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Audit, Clone, Debug, PartialEq, Eq)]
 pub struct StreamMessage(pub Vec<u8>);
 
 /// Why bytes are not a [`StreamMessage`], or a message cannot be one.

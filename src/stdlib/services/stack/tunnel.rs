@@ -13,6 +13,7 @@ use fictionet::stdlib::layer::{
 use fictionet::stdlib::network::{ConnError, Connection};
 use fictionet::sync::Mutex;
 use fictionet::{CancelWait, Cx};
+use fictionet_buf::Audit;
 
 /// The most bytes each way a tunnel holds before it stops taking more.
 const ROOM: usize = 64 * 1024;
@@ -38,11 +39,14 @@ type Start =
 /// that waits for room, a flush and a shutdown each stop with
 /// [`ConnError::Cancelled`] when the region they wait in is cancelled.
 /// What the code writes is charged to the stack's budget.
+#[derive(Audit)]
 pub struct Tunnel {
     shared: Arc<Mutex<Shared>>,
+    #[audit(skip)]
     takeover: Option<Start>,
 }
 
+#[derive(Audit)]
 struct Shared {
     /// Bytes from below the code has not read.
     inbound: VecDeque<Chunk>,
@@ -234,8 +238,11 @@ impl Layer for Tunnel {
 }
 
 /// The work of a [`Tunnel`]: the code that took the stream over.
+#[derive(Audit)]
 pub struct Takeover {
+    #[audit(skip)]
     takeover: Option<Start>,
+    #[audit(skip)]
     running: Option<Pin<Box<dyn Future<Output = ()> + Send>>>,
     shared: Arc<Mutex<Shared>>,
 }

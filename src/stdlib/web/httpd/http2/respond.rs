@@ -25,6 +25,7 @@ use super::super::{
     Reset, text,
 };
 use super::{Ending, ExchangeCommand, ExchangeEvent, Http2, HttpExchange, Opening, ResponseHead};
+use fictionet_buf::Audit;
 
 /// HTTP/2 answered by a [`Handler`]: the [`Http2`] connection with a
 /// [`Respond`] on each stream. [`Responder::http2`] makes one.
@@ -221,7 +222,9 @@ impl Responder {
 /// nothing is copied or converted, and the block goes back to the
 /// connection when the handler drops the head. A stream whose
 /// pseudo-fields are not visible ASCII is reset with `PROTOCOL_ERROR`.
+#[derive(Audit)]
 pub struct Respond {
+    #[audit(skip)]
     responder: Arc<Responder>,
     head: Option<crate::stdlib::web::Head>,
     /// What this exchange holds besides the request's head and body: the
@@ -236,9 +239,12 @@ pub struct Respond {
     /// The request ended before it was answered.
     ended: bool,
     stage: Stage,
+    #[audit(skip)]
     wants: Asked,
     /// What the response advertises, as the handler's exchange said.
+    #[audit(skip)]
     alt_svc: Option<AltSvc>,
+    #[audit(skip)]
     delivery: Option<Delivery>,
     /// The next command, for the connection to take.
     next: Option<ExchangeCommand>,
@@ -248,6 +254,7 @@ pub struct Respond {
     work: Option<Work>,
 }
 
+#[derive(Audit)]
 enum Stage {
     /// Collecting the request's body.
     Collecting,
@@ -260,7 +267,7 @@ enum Stage {
     /// The next frame is being polled.
     Polling,
     /// The trailers or the end, once the body is out.
-    Ending(Option<Box<HeaderMap>>),
+    Ending(#[audit(skip)] Option<Box<HeaderMap>>),
     /// Nothing more to send.
     Done,
 }
@@ -735,6 +742,7 @@ type Making = Pin<Box<dyn Future<Output = Result<Response, Error>> + Send>>;
 
 /// Work [`Respond`] asks the world to do: make a handler's async answer, or
 /// poll a streamed body for its next frame.
+#[derive(Audit)]
 pub struct Work {
     generation: u64,
     op: Op,
@@ -746,6 +754,24 @@ enum Op {
         making: Option<Making>,
     },
     Frame(Option<Body>),
+}
+
+/// A handler's answer to come, and the future making it, may keep the
+/// request's bytes. The audit cannot see into either, and names them.
+impl Audit for Op {
+    fn audit(&self, held: &mut fictionet_buf::Held) {
+        match self {
+            Op::Make { later, making } => {
+                if later.is_some() {
+                    held.unseen::<Later>();
+                }
+                if making.is_some() {
+                    held.unseen::<Making>();
+                }
+            }
+            Op::Frame(body) => body.audit(held),
+        }
+    }
 }
 
 /// The result of [`Work`].

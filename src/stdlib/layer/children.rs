@@ -10,9 +10,9 @@ use std::sync::{
 use std::task::{Wake, Waker};
 
 use fictionet::stdlib::layer::{
-    Admit, Budget, Charge, ChargedDeque, Child, ChildId, Closing, CommandOf, Credited, Env,
-    EventOf, Layer, Mux, MuxCommand, MuxEvent, OwnedWork, Port, Refusals, Starved, Top, Waiter,
-    WorkOwner,
+    Admit, Audit, Budget, Charge, ChargedDeque, Child, ChildId, Closing, CommandOf, Credited, Env,
+    EventOf, Held, Layer, Mux, MuxCommand, MuxEvent, OwnedWork, Port, Refusals, Starved, Top,
+    Waiter, WorkOwner,
 };
 use fictionet::sync::Mutex;
 use fictionet::time::Instant;
@@ -129,6 +129,7 @@ type ChildBudget<O> = dyn FnMut(ChildId, &O, &Budget) -> Budget + Send;
 /// Memory is the one wait: an event its budget cannot pay for now goes
 /// back to the mux, and what the mux has behind it waits too, until that
 /// budget frees.
+#[derive(Audit)]
 pub struct Children<B, K, O = ()>
 where
     B: Layer<Upper = Top>,
@@ -136,7 +137,9 @@ where
     CommandOf<B::Lower>: Credited,
     K: Port,
 {
+    #[audit(skip)]
     make: Box<ChildFactory<B, O>>,
+    #[audit(skip)]
     budget_for: Option<Box<ChildBudget<O>>>,
     close_finished: bool,
     /// Children to visit, linked through their own `links`.
@@ -185,6 +188,25 @@ struct Places<B: Layer, K: Port> {
     /// step paid for the queues and the first [`FLOOR`] places. Last, so
     /// it outlives everything it pays for.
     charge: Option<Charge>,
+}
+
+impl<B: Layer + Audit, K: Port> Audit for Places<B, K>
+where
+    EventOf<B::Lower>: Audit,
+    CommandOf<B::Lower>: Audit,
+    EventOf<K>: Audit,
+    CommandOf<K>: Audit,
+{
+    fn audit(&self, held: &mut Held) {
+        for (_, kid) in &self.kids {
+            kid.audit(held);
+        }
+        self.woken.audit(held);
+        self.down.audit(held);
+        self.up.audit(held);
+        self.spares.audit(held);
+        self.charge.audit(held);
+    }
 }
 
 impl<B: Layer, K: Port> Places<B, K> {
@@ -343,7 +365,7 @@ impl<B: Layer, K: Port> Places<B, K> {
 }
 
 /// A child's place in one of the router's lists.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, Audit)]
 struct Link {
     prev: Option<usize>,
     next: Option<usize>,
@@ -352,6 +374,7 @@ struct Link {
 
 /// A first-in, first-out list of children, linked through the children:
 /// `ready` through their first link, `work` through their second.
+#[derive(Audit)]
 struct List {
     which: usize,
     head: Option<usize>,
@@ -415,6 +438,7 @@ impl List {
     }
 }
 
+#[derive(Audit)]
 struct Kid<B: Layer> {
     id: ChildId,
     handle: Child,
@@ -432,6 +456,8 @@ struct Kid<B: Layer> {
     links: [Link; 2],
     /// Its deadline after its last call, the arming number that orders it
     /// among deadlines at the same moment, and where it is in the heap.
+    // A timer's name is a protocol identifier and holds no charge.
+    #[audit(skip)]
     due: Option<(Instant, B::Timer)>,
     armed: u64,
     heap: Option<usize>,
@@ -463,6 +489,7 @@ struct Kid<B: Layer> {
 /// new child gets a new one, so nothing of a closed child's reaches the
 /// next. None of it holds memory of the budget's, so an idle router holds
 /// what it held before its first child.
+#[derive(Audit)]
 struct Spare {
     wake: Arc<ChildWake>,
     /// The closed child's view of its budget.
@@ -565,6 +592,7 @@ impl<B: Layer> Kid<B> {
 /// which may share state with its layer (a tunnel's connection does), and
 /// wakes of the [`Env::waker`] its calls get. Each gets the child visited
 /// at the next advance.
+#[derive(Audit)]
 pub(crate) struct ChildWake {
     /// The child's place in `Children`, its own while it is open.
     key: usize,
@@ -588,6 +616,7 @@ pub(crate) struct ChildWake {
 /// child. A child leaves the queue when it closes, so the queue never holds
 /// more keys than there are open children, and a key in it is never a
 /// later child's at the same place.
+#[derive(Audit)]
 struct Woken {
     /// Something is queued: an advance with nothing woken skips the lock.
     any: AtomicBool,
@@ -725,6 +754,7 @@ impl Wake for ChildWake {
 /// call gets the same waker and the budget sees a child that waits again
 /// as the same waiter. It changes nothing in the child's wake, so it stays
 /// good while the child is open.
+#[derive(Audit)]
 pub(super) struct ChildWaker {
     child: Arc<ChildWake>,
     made: OnceCell<Waiter>,
@@ -753,6 +783,7 @@ impl ChildWaker {
 
 /// A child's work: its result goes back to the child, and a wake from it,
 /// or its end without a result, gets the child visited.
+#[derive(Audit)]
 pub struct ChildWork<W> {
     id: ChildId,
     pub(crate) work: OwnedWork<W>,
@@ -781,12 +812,12 @@ impl<W> Drop for ChildWork<W> {
 }
 
 /// What [`Children`] reports.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Audit)]
 pub enum ChildReport<E, X> {
     /// A child's layer reported this.
     Event(ChildId, E),
     /// A child's layer failed. The child was closed; its siblings go on.
-    Failed(ChildId, X),
+    Failed(ChildId, #[audit(skip)] X),
     /// A child was not taken, or broke its limits once taken, and was
     /// closed at once for the cause given, the one its close carried.
     Refused(ChildId, Closing),
@@ -795,7 +826,7 @@ pub enum ChildReport<E, X> {
 /// The mux sent a child more than the credit granted for it: a broken mux,
 /// so the whole connection stops. Memory never stops it: what the budget
 /// cannot hold now waits.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Audit)]
 pub enum Overrun {
     /// The mux exceeded granted carrier credit.
     Credit(ChildId),

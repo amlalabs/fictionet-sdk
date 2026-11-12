@@ -60,6 +60,7 @@ use fictionet::stdlib::network::{ConnError, ConnInfo, Connection, DatagramSocket
 use fictionet::sync::Mutex;
 use fictionet::{Cancelled, Cx, RecvError};
 
+use fictionet_buf::Audit;
 pub(crate) use job::Jobs;
 pub(crate) use live::Halt;
 use live::Live;
@@ -69,7 +70,7 @@ use live::Live;
 const FAIR: u32 = 64;
 
 /// The limits [`stream`] keeps on a connection.
-#[derive(Clone, Copy, Debug)]
+#[derive(Audit, Clone, Copy, Debug)]
 pub struct StreamLimits {
     /// End the input of a connection on which no byte moves either way
     /// for this long, with nothing to write, no work running and no wait

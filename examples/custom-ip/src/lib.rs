@@ -9,10 +9,12 @@ use fictionet::stdlib::layer::{
 use fictionet::stdlib::network::ip::{Header, Intake, Reassembly, set_header_checksum};
 use fictionet::stdlib::network::packet::{CheckedIpPacket, IpReport, Origin};
 use fictionet::time::Instant;
+use fictionet_buf::Audit;
 use std::convert::Infallible;
 
 /// A replacement IP layer that applies its hop limit to transport output and
 /// its own ICMP replies while preserving the packet's allocation charge.
+#[derive(Audit)]
 pub struct HopLimit {
     hops: u8,
     reassembly: Reassembly,

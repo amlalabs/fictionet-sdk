@@ -16,6 +16,12 @@ pub struct Timers<T> {
     len: usize,
 }
 
+/// Timers hold times and names, and names are fixed protocol identifiers,
+/// never payload: there is no charge in them.
+impl<T> fictionet::stdlib::layer::Audit for Timers<T> {
+    fn audit(&self, _: &mut fictionet::stdlib::layer::Held) {}
+}
+
 impl<T> Default for Timers<T> {
     fn default() -> Self {
         Timers {

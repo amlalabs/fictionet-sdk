@@ -382,6 +382,7 @@ fn late_host_failure_keeps_http_defaults_names_and_tls_unchanged() {
     use fictionet::stdlib::world::net::{Host, Net};
 
     /// Answers nothing.
+    #[derive(fictionet_buf::Audit)]
     struct Quiet;
     impl DatagramApp for Quiet {
         type Timer = ();

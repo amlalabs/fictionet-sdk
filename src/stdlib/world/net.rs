@@ -692,7 +692,7 @@ impl Net {
                     .copied()
                     .chain(lans.values().map(|l| l.prefix))
                     .collect(),
-                machines: Machines::new(world.clone()),
+                machines: Machines::new(&world),
             },
             refused_observe: self.refused_observe,
             tls_observe: self.tls_observe,
@@ -1151,7 +1151,7 @@ mod tests {
                             .chain(lans.values().map(|l| l.dns))
                             .collect(),
                         trusted: lans.values().map(|l| l.prefix).collect(),
-                        machines: Machines::new(world.clone()),
+                        machines: Machines::new(&world),
                     },
                     refused_observe: None,
                     tls_observe: None,

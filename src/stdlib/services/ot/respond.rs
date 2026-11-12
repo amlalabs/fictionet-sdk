@@ -7,6 +7,7 @@ use fictionet::stdlib::layer::{
     Admit, BoundedDecode, BoundedWire, Decoded, Env, Framing, Layer, MessageCommand, MessageEvent,
     Owned, Top,
 };
+use fictionet_buf::Audit;
 
 /// What a server does with each request: the protocol's half of a
 /// [`Responder`].
@@ -59,7 +60,9 @@ pub enum Outcome<R> {
 /// it. After the call it keeps the reply's share of the charge until the
 /// frame layer takes the reply. The peer ending its direction ends the
 /// server's once its replies are written.
+#[derive(Audit)]
 pub struct Responder<A: Answer> {
+    #[audit(skip)]
     answer: A,
     reply: Option<Owned<A::Reply>>,
     /// No more requests are read.

@@ -6,6 +6,7 @@ use fictionet::stdlib::layer::{
     Admit, ByteStream, ChargedBytes, Chunk, Env, Layer, PacketCommand, PacketEvent, Packets,
     StreamCommand, StreamEvent,
 };
+use fictionet_buf::Audit;
 
 /// A stream tunnel's packet boundaries. It hands up raw packets for the
 /// tunnel's own endpoint, so the tunnel's network gets an IP layer of its
@@ -20,7 +21,7 @@ use fictionet::stdlib::layer::{
 /// allocation. A refused reservation returns the offered input or output
 /// unchanged as [`Admit::Blocked`]. Backpressure retains input ownership,
 /// including when a read contains several frames.
-#[derive(Default)]
+#[derive(Audit, Default)]
 pub struct Framed {
     prefix: [u8; 4],
     prefix_len: usize,

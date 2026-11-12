@@ -1,5 +1,6 @@
 # Fictionet's bytes and budgets: Chunk, Budget, Charge, Waiter and Pool.
-# Standard library only, so the vendored smoltcp can hold chunks.
+# Standard library and its own derives only, so the vendored smoltcp can
+# hold chunks.
 [package]
 name = "fictionet-buf"
 version.workspace = true
@@ -14,3 +15,4 @@ unsafe_code = "forbid"
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
 
 [dependencies]
+fictionet-derive = { path = "../derive" }

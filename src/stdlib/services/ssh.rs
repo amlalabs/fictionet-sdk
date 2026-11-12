@@ -37,6 +37,7 @@ pub mod transport;
 use transport::{PacketTransport, StandardTransport, State as TransportState};
 mod session;
 use channel::{ChannelCommand, ChannelEvent, ChannelPort};
+use fictionet_buf::Audit;
 pub use session::SessionLayer;
 
 const WINDOW: u32 = 65536;
@@ -45,7 +46,7 @@ const OUTPUT_LIMIT: usize = 256 * 1024;
 const MAX_AUTH_REQUESTS: u32 = 1024;
 
 /// An authentication method from RFCs 4252 and 4256.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AuthMethod {
     /// Password authentication.
     Password,
@@ -101,7 +102,7 @@ pub enum AuthDecision {
 }
 
 /// Terminal dimensions from RFC 4254 section 6.2.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Audit, Clone, Debug, PartialEq, Eq)]
 pub struct Pty {
     /// Terminal type, such as `xterm`.
     pub terminal: String,
@@ -114,6 +115,7 @@ pub struct Pty {
     /// Height in pixels, or zero when unknown.
     pub pixel_height: u32,
     /// Encoded terminal mode settings.
+    #[audit(skip)]
     pub modes: Vec<wire::TerminalMode>,
 }
 
@@ -300,14 +302,14 @@ pub trait Session: Send + 'static {
     }
 }
 
-#[derive(Debug)]
+#[derive(Audit, Debug)]
 enum Chunk {
     Data { stderr: bool, data: Bytes },
     Exit(u32),
 }
 
 /// Bounded session output and connection-wide disconnect requests.
-#[derive(Debug)]
+#[derive(Audit, Debug)]
 pub struct Output {
     chunks: ChargedDeque<Chunk>,
     bytes: usize,
@@ -445,10 +447,10 @@ impl Output {
 ///
 /// A request may come from anywhere, such as another task: it wakes the
 /// connection, which acts on it at once.
-#[derive(Clone, Debug)]
+#[derive(Audit, Clone, Debug)]
 pub struct ConnectionControl(Arc<Control>);
 
-#[derive(Debug)]
+#[derive(Audit, Debug)]
 struct Control {
     requested: AtomicU8,
     /// The connection's [`Env::waker`], from its first step on.
@@ -632,6 +634,11 @@ impl Config {
             banner: None,
         }
     }
+}
+
+/// An end is a cause, never bytes of a budget.
+impl fictionet_buf::Audit for Ended {
+    fn audit(&self, _: &mut fictionet_buf::Held) {}
 }
 
 /// Why the SSH connection ended.
@@ -847,6 +854,7 @@ pub enum Timer {
     Failure,
 }
 
+#[derive(Audit)]
 struct Channel {
     wire: u32,
     peer: u32,
@@ -903,6 +911,7 @@ impl Channel {
     }
 }
 
+#[derive(Audit)]
 struct Flight {
     bytes: usize,
     child: Option<(ChildId, u64)>,
@@ -916,10 +925,14 @@ struct Flight {
 /// pays for its own buffers, and each packet is paid for before it is parsed.
 /// Storage the budget cannot pay for now waits for memory, or refuses the
 /// channel that asked for it; it never fails the connection.
+#[derive(Audit)]
 pub struct Ssh<H: Handler, T: PacketTransport = StandardTransport> {
     scopes: ScopeSource,
+    #[audit(skip)]
     config: Arc<Config>,
+    #[audit(skip)]
     handler: Arc<H>,
+    #[audit(skip)]
     connection: Arc<ConnInfo>,
     transport: T,
     timers: Timers<Timer>,

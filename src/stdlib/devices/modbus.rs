@@ -37,6 +37,7 @@ use super::plc::Controller;
 use super::process::Shared;
 use super::rtu::Value;
 use super::station::View;
+use fictionet_buf::Audit;
 
 /// A device's four Modbus tables. Each method answers the whole request
 /// or fails with the exception the device sends back.
@@ -439,7 +440,9 @@ pub fn stack(answer: Arc<dyn Answer>) -> Stack {
 /// The Modbus/TCP server for one connection. It answers each frame with
 /// one frame, in order, and ends its side once the client's frames are
 /// over. A framing error ends the connection, as a real server closes it.
+#[derive(Audit)]
 pub struct ModbusServer {
+    #[audit(skip)]
     answer: Arc<dyn Answer>,
     reply: Option<Owned<Frame>>,
     over: bool,

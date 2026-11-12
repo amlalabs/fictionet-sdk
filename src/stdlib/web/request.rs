@@ -4,14 +4,17 @@ use fictionet::stdlib::protocols::http1::{
     Authority, Error, FieldRef, Target, TargetForm, Version, valid_authority,
 };
 use fictionet::{Budget, Chunk};
+use fictionet_buf::Audit;
 
 /// A handler's request, retaining its head and body storage.
+#[derive(Audit)]
 pub struct Request {
     /// The request's method, target and fields.
     pub head: Head,
     /// The received body.
     pub body: super::Body,
     /// The selected site and trusted connection metadata.
+    #[audit(skip)]
     pub site: Site,
 }
 
@@ -54,12 +57,14 @@ impl Site {
 /// fields, which keep their order, duplicates and spelling. An HTTP/2 head
 /// is the block HPACK decoded into, unchanged. Cloning shares the block
 /// without allocating.
-#[derive(Clone)]
+#[derive(Audit, Clone)]
 pub struct Head {
     fields: Fields,
     /// How many of the records are pseudo-fields.
     pseudo: usize,
+    #[audit(skip)]
     pub(crate) target_form: Target,
+    #[audit(skip)]
     pub(crate) version: Version,
 }
 

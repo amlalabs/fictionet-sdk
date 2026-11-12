@@ -3,6 +3,7 @@ extern crate alloc;
 use alloc::vec::Vec;
 use core::{convert::Infallible, error::Error, fmt, marker::PhantomData};
 use fictionet::stdlib::codec::{Buffer, Decode, ReserveError, Step, Wire, reserve_bytes};
+use fictionet_buf::Audit;
 
 /// Applies a closure to each item without changing framing or errors.
 pub struct Map<D, F> {
@@ -64,7 +65,7 @@ impl Collect<Vec<u8>, true> {
     }
 }
 /// Why collection failed.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Audit, Clone, Debug, PartialEq, Eq)]
 pub enum CollectError<E> {
     /// The input exceeded the configured limit.
     TooLong {

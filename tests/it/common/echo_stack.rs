@@ -17,8 +17,9 @@ pub(crate) type Then = Arc<dyn Fn() -> Tunnel + Send + Sync>;
 /// Says hello, echoes each line, closes on `quit`, hands over on
 /// `handoff` when it has something to hand over to, and on `later`
 /// answers through work, in order with the lines around it.
-#[derive(Clone, Default)]
+#[derive(fictionet_buf::Audit, Clone, Default)]
 pub(crate) struct Echo {
+    #[audit(skip)]
     pub(crate) then: Option<Then>,
 }
 
@@ -82,6 +83,7 @@ impl LineApp for Echo {
 
 /// Work that is not ready the first time it is polled, and then brings
 /// back `later`.
+#[derive(fictionet_buf::Audit)]
 pub(crate) struct Later {
     polled: bool,
 }
@@ -106,7 +108,7 @@ pub(crate) fn echo_datagrams(info: &ConnInfo) -> Datagrammed<EchoDatagrams> {
 }
 
 /// Echoes the lines of each datagram back to its sender, in one datagram.
-#[derive(Default)]
+#[derive(fictionet_buf::Audit, Default)]
 pub(crate) struct EchoDatagrams {
     answer: Vec<u8>,
 }
@@ -125,7 +127,7 @@ impl DatagramApp for EchoDatagrams {
 }
 
 /// Sends `tick` on a timer, three times, then closes.
-#[derive(Default)]
+#[derive(fictionet_buf::Audit, Default)]
 pub(crate) struct Ticker {
     pub(crate) ticks: u32,
 }

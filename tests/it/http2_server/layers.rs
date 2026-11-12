@@ -47,7 +47,7 @@ mod grpc_calls {
     use std::convert::Infallible;
 
     /// Answers each message of a call with the same message, then `OK`.
-    #[derive(Default)]
+    #[derive(fictionet_buf::Audit, Default)]
     struct Echo {
         out: VecDeque<MessageCommand<GrpcCommand>>,
     }
@@ -234,6 +234,7 @@ mod grpc_calls {
 
     /// Takes a call and then no message, as an application that has fallen
     /// behind.
+    #[derive(fictionet_buf::Audit)]
     struct Behind;
 
     impl Layer for Behind {

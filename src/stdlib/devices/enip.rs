@@ -46,6 +46,7 @@ use fictionet::stdlib::world::net::Host;
 use super::identity::{Device, State};
 use super::process::Shared;
 use super::station::View;
+use fictionet_buf::Audit;
 
 /// The identity object's registry numbers and status word: what a vendor
 /// profile sets for the model it plays.
@@ -80,8 +81,11 @@ pub fn stack(device: Shared<dyn Device>, cip: CipIdentity, conn: &ConnInfo) -> S
 
 /// The EtherNet/IP server for one connection. It answers each packet in
 /// order and ends its side once the client's packets are over.
+#[derive(Audit)]
 pub struct EnipServer {
+    #[audit(skip)]
     device: Shared<dyn Device>,
+    #[audit(skip)]
     cip: CipIdentity,
     local: Option<SocketAddr>,
     handle: u32,

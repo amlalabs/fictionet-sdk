@@ -14,13 +14,14 @@ use rustls::server::{
 use rustls::unbuffered::{ConnectionState, EncryptError, UnbufferedStatus};
 
 use super::HandshakeError;
-use super::budget::TlsBudget;
+use super::budget::{Lent, TlsBudget};
 use fictionet::Cx;
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, Charge, Chunk, Env, Layer, StreamCommand, StreamEvent, Timers,
 };
 use fictionet::stdlib::services::stack::Job;
 use fictionet::time::Instant;
+use fictionet_buf::Audit;
 
 /// The most plaintext one record carries (RFC 8446 section 5.1, RFC 5246
 /// section 6.2.1). One write takes at most this much.
@@ -38,6 +39,7 @@ const ALERT_ROOM: usize = 64;
 const UNRECOGNIZED_NAME: [u8; 7] = [21, 3, 3, 0, 2, 2, 112];
 
 /// The client's requested name and application protocols, before selection.
+#[derive(Audit)]
 pub struct Hello {
     server_name: Option<String>,
     alpn: Vec<Vec<u8>>,
@@ -60,12 +62,12 @@ impl Hello {
 pub type Picking = Pin<Box<dyn Future<Output = Option<Arc<ServerConfig>>> + Send>>;
 
 /// How a [`TlsLayer`] gets its config once it has read the client's hello.
-#[derive(Clone)]
+#[derive(Audit, Clone)]
 enum Select {
     /// Always this one.
-    Config(Arc<ServerConfig>),
+    Config(#[audit(skip)] Arc<ServerConfig>),
     /// What this picks for the hello, with the world's context.
-    With(Arc<dyn Fn(Cx, Arc<Hello>) -> Picking + Send + Sync>),
+    With(#[audit(skip)] Arc<dyn Fn(Cx, Arc<Hello>) -> Picking + Send + Sync>),
 }
 
 /// The work of a [`TlsLayer`]: picking the config for the client's
@@ -75,9 +77,11 @@ enum Select {
 /// Whatever runs the layer polls it as a [`Job`], or, in a
 /// [`Harness`](fictionet::stdlib::layer::Harness) that does not, the test
 /// reads the hello here and completes the work itself.
+#[derive(Audit)]
 pub struct Pick {
     hello: Arc<Hello>,
     select: Select,
+    #[audit(skip)]
     picking: Option<Picking>,
 }
 
@@ -143,13 +147,23 @@ impl Job for Pick {
 /// kept for its final alert, a fatal alert or a `close_notify`, which goes
 /// out whatever the budget says. rustls's protocol state, such as keys, the
 /// transcript and certificates, is not a buffer and is not charged.
+#[derive(Audit)]
 pub struct TlsLayer {
+    // rustls keeps the buffers it charged in its own state: what the
+    // acceptor, the accepted hello and the connection hold is counted in
+    // `lent`, through the adapter that charges them.
+    #[audit(skip)]
     acceptor: Option<Acceptor>,
+    #[audit(skip)]
     accepted: Option<Accepted>,
     /// The config picked for `accepted`, kept while the budget has no room
     /// for the server's flight.
+    #[audit(skip)]
     unpaid_config: Option<Arc<ServerConfig>>,
+    #[audit(skip)]
     tls: Option<UnbufferedServerConnection>,
+    /// What rustls holds of the budget, from the first byte.
+    lent: Option<Lent>,
     /// Bytes from below not done with yet: the parts of a handshake message
     /// being joined, then a record not yet whole, or records rustls has not
     /// processed yet when [`Self::pending`] says so.
@@ -169,9 +183,11 @@ pub struct TlsLayer {
     work: bool,
     deadline: Timers<()>,
     initialized: bool,
+    #[audit(skip)]
     alert: Option<AcceptedAlert>,
     reject: bool,
     first_byte: Option<u8>,
+    #[audit(skip)]
     failure: Option<HandshakeError>,
     failed: bool,
     /// The peer's `close_notify` arrived: nothing more is read.
@@ -193,7 +209,7 @@ pub struct TlsLayer {
 /// An accepted plaintext write, completed upstream once downstream has
 /// completed the ciphertext through `ciphertext_end`. The end is unknown
 /// until the write is sealed.
-#[derive(Clone, Copy)]
+#[derive(Audit, Clone, Copy)]
 struct PlaintextCompletion {
     plaintext_bytes: usize,
     ciphertext_end: Option<u64>,
@@ -234,6 +250,7 @@ fn block(budget: &Budget, len: usize, alert_room: Option<&mut Option<Charge>>) -
 }
 
 /// Records going down, written into a buffer paid for before it was made.
+#[derive(Audit)]
 struct Block {
     bytes: Vec<u8>,
     written: usize,
@@ -305,6 +322,7 @@ impl TlsLayer {
             work: false,
             deadline: Timers::new(),
             initialized: false,
+            lent: None,
             alert: None,
             reject: false,
             first_byte: None,
@@ -867,10 +885,12 @@ impl Layer for TlsLayer {
                     // The room for the final alert's buffer is kept from
                     // the first byte, so that the alert goes out whatever
                     // the budget says when it is sent.
-                    let Ok((budget, room)) = TlsBudget::with_room(env.budget(), ALERT_ROOM) else {
+                    let Ok((budget, room, lent)) = TlsBudget::with_room(env.budget(), ALERT_ROOM)
+                    else {
                         return Ok(Admit::Blocked(StreamEvent::Data(chunk)));
                     };
                     self.alert_room = Some(room);
+                    self.lent = Some(lent);
                     self.acceptor = Some(Acceptor::with_budget(budget));
                     self.initialized = true;
                 }

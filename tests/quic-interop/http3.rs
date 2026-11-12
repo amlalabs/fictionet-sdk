@@ -33,6 +33,7 @@ impl httpd::Handler for Echo {
     }
 }
 
+#[derive(fictionet_buf::Audit)]
 struct Streamed {
     bytes: Chunk,
     pending: bool,

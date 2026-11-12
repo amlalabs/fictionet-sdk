@@ -635,7 +635,7 @@ mod tests {
                         .chain(subnet6.map(|s| IpAddr::V6(s.gateway)))
                         .collect(),
                     trusted: Vec::new(),
-                    machines: super::super::hosts::Machines::new(world),
+                    machines: super::super::hosts::Machines::new(&world),
                 },
             }),
             peers: Peers::new(Limits::default().connections_per_peer),
