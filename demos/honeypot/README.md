@@ -327,8 +327,7 @@ check; the whole launch's `terminate` includes this cleanup.
 Deploy the current commit, then run `cargo xtask-host honeypot-aws check` with
 both instances running. The command requires the deployment to match HEAD;
 it does not redeploy implicitly. It builds and copies the small static
-`honeypot-probe` executable. The deployed service enables all three trap
-ports and restricted evidence so the checker can compare the exact SSH input.
+`honeypot-probe` executable. The deployed service enables all three trap ports.
 The prober routes the private host range through the honeypot and uses its
 unmanaged interface's assigned private address for the sixteen raw probes.
 The open UDP probes ask the real DNS service on port 53.

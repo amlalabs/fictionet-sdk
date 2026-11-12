@@ -156,7 +156,6 @@ pub struct Service {
     pub gateway: Ipv4Addr,
     pub memory_max_mib: u32,
     pub traps: TrapPorts,
-    pub restricted_evidence: bool,
 }
 
 pub struct TrapPorts {
@@ -198,9 +197,6 @@ impl Service {
         ]
         .map(String::from)
         .to_vec();
-        if self.restricted_evidence {
-            command.push("--restricted-evidence".into());
-        }
         if let Some(public) = self.public_address {
             command.extend(["--public-address".into(), public.to_string()]);
         }
@@ -386,7 +382,6 @@ mod tests {
             gateway: Ipv4Addr::new(172, 31, 16, 1),
             memory_max_mib: 4096,
             traps: TrapPorts::default(),
-            restricted_evidence: true,
         }
     }
 
@@ -434,7 +429,7 @@ mod tests {
         assert_eq!(parsed.args.config.address, service.address);
         assert_eq!(parsed.args.config.gateway, service.gateway);
         assert_eq!(parsed.public_address, service.public_address);
-        assert_eq!(parsed.restricted_evidence, service.restricted_evidence);
+        assert!(!parsed.restricted_evidence);
         for (port, trap) in [
             (
                 service.traps.mcp,
