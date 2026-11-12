@@ -1063,7 +1063,7 @@ impl<Data> ConnectionCore<Data> {
 
             let locator = Locator::new(deframer_buffer.filled());
             let res = self.deframe(
-                Some(&*state),
+                Some(&mut *state),
                 deframer_buffer.filled_mut(),
                 &mut buffer_progress,
             );
@@ -1149,29 +1149,43 @@ impl<Data> ConnectionCore<Data> {
     /// Pull a message out of the deframer and send any messages that need to be sent as a result.
     fn deframe<'b>(
         &mut self,
-        state: Option<&dyn State<Data>>,
+        state: Option<&mut (dyn State<Data> + 'static)>,
         buffer: &'b mut [u8],
         buffer_progress: &mut BufferProgress,
     ) -> Result<Option<InboundPlainMessage<'b>>, Error> {
         // before processing any more of `buffer`, return any extant messages from `hs_deframer`
         if self.hs_deframer.has_message_ready() {
-            Ok(self.take_handshake_message(buffer, buffer_progress))
+            Ok(self.take_handshake_message(state, buffer, buffer_progress))
         } else {
             self.process_more_input(state, buffer, buffer_progress)
         }
     }
 
     /// Takes the handshake message ready, once the room for what parsing
-    /// it allocates is charged. Without room it stays ready, whole, and
-    /// [`CommonState::wants_budget`] says so.
+    /// it allocates and what handling it keeps is charged, and the state
+    /// that handles it has admitted what it grows. Without room it stays
+    /// ready, whole, and [`CommonState::wants_budget`] says so.
     fn take_handshake_message<'b>(
         &mut self,
+        state: Option<&mut (dyn State<Data> + 'static)>,
         buffer: &'b mut [u8],
         buffer_progress: &mut BufferProgress,
     ) -> Option<InboundPlainMessage<'b>> {
-        let len = self.hs_deframer.ready_len()?;
-        if !self.common_state.reserve_parse(len) {
+        let ready = self.hs_deframer.ready_message(buffer)?;
+        if !self.common_state.reserve_message(ready) {
             return None;
+        }
+        // The unbuffered connection leaves its state in place while it
+        // deframes; the buffered one has taken it out.
+        let state = match state {
+            Some(state) => Some(state),
+            None => self.state.as_mut().ok().map(|state| &mut **state),
+        };
+        if let Some(state) = state {
+            let admitted = state.admit(&self.common_state, ready.len());
+            if !self.common_state.admitted(admitted) {
+                return None;
+            }
         }
         let message = self
             .hs_deframer
@@ -1187,7 +1201,7 @@ impl<Data> ConnectionCore<Data> {
 
     fn process_more_input<'b>(
         &mut self,
-        state: Option<&dyn State<Data>>,
+        state: Option<&mut (dyn State<Data> + 'static)>,
         buffer: &'b mut [u8],
         buffer_progress: &mut BufferProgress,
     ) -> Result<Option<InboundPlainMessage<'b>>, Error> {
@@ -1213,7 +1227,7 @@ impl<Data> ConnectionCore<Data> {
                         buffer_progress.skip(skipped);
                         return Ok(None);
                     }
-                    Err(err) => return Err(self.handle_deframe_error(err, state)),
+                    Err(err) => return Err(self.handle_deframe_error(err, state.as_deref())),
                 };
 
                 let allowed_plaintext = match message.typ {
@@ -1254,9 +1268,10 @@ impl<Data> ConnectionCore<Data> {
                     // 5.1), as decrypt_incoming checks for records before
                     // the keys.
                     if message.payload.len() > MAX_FRAGMENT_LEN {
-                        return Err(
-                            self.handle_deframe_error(Error::PeerSentOversizedRecord, state)
-                        );
+                        return Err(self.handle_deframe_error(
+                            Error::PeerSentOversizedRecord,
+                            state.as_deref(),
+                        ));
                     }
                     break (message.into_plain_message(), iter.bytes_consumed());
                 }
@@ -1267,7 +1282,9 @@ impl<Data> ConnectionCore<Data> {
                     && self.common_state.record_layer.is_decrypting()
                     && message.payload.len() > MAX_TLS13_CIPHERTEXT_LEN
                 {
-                    return Err(self.handle_deframe_error(Error::PeerSentOversizedRecord, state));
+                    return Err(
+                        self.handle_deframe_error(Error::PeerSentOversizedRecord, state.as_deref())
+                    );
                 }
 
                 // Room for a place in the plaintext queue, in case this is
@@ -1298,7 +1315,7 @@ impl<Data> ConnectionCore<Data> {
 
                     Ok(Some(message)) => message,
 
-                    Err(err) => return Err(self.handle_deframe_error(err, state)),
+                    Err(err) => return Err(self.handle_deframe_error(err, state.as_deref())),
                 };
 
                 let Decrypted {
@@ -1364,7 +1381,7 @@ impl<Data> ConnectionCore<Data> {
                 // trial decryption finishes with the first handshake message after it started.
                 self.common_state.record_layer.finish_trial_decryption();
 
-                return Ok(self.take_handshake_message(buffer, buffer_progress));
+                return Ok(self.take_handshake_message(state, buffer, buffer_progress));
             }
         }
     }

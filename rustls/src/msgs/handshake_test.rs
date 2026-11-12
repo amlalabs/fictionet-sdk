@@ -785,9 +785,7 @@ fn put_u24(u: u32, b: &mut [u8]) {
 
 #[test]
 fn cannot_read_message_hash_from_network() {
-    let mh = HandshakeMessagePayload(HandshakePayload::MessageHash(Payload::new(vec![1, 2, 3])));
-    println!("mh {mh:?}");
-    let enc = mh.get_encoding();
+    let enc = [0xfe, 0, 0, 3, 1, 2, 3];
     assert!(HandshakeMessagePayload::read_bytes(&enc).is_err());
 }
 

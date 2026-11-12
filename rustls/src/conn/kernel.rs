@@ -58,7 +58,7 @@ use core::marker::PhantomData;
 use crate::client::ClientConnectionData;
 use crate::common_state::Protocol;
 use crate::msgs::codec::Codec;
-use crate::msgs::handshake::{CertificateChain, NewSessionTicketPayloadTls13};
+use crate::msgs::handshake::NewSessionTicketPayloadTls13;
 use crate::quic::Quic;
 use crate::{CommonState, ConnectionTrafficSecrets, Error, ProtocolVersion, SupportedCipherSuite};
 
@@ -72,7 +72,7 @@ use crate::{CommonState, ConnectionTrafficSecrets, Error, ProtocolVersion, Suppo
 pub struct KernelConnection<Data> {
     state: super::state::KernelBox,
 
-    peer_certificates: Option<CertificateChain<'static>>,
+    peer_certificates: Option<crate::budget::keep::PeerChain>,
     quic: Quic,
 
     negotiated_version: ProtocolVersion,
@@ -246,7 +246,7 @@ pub(crate) trait KernelState: Send + Sync {
 }
 
 pub(crate) struct KernelContext<'a> {
-    pub(crate) peer_certificates: Option<&'a CertificateChain<'static>>,
+    pub(crate) peer_certificates: Option<&'a crate::budget::keep::PeerChain>,
     pub(crate) protocol: Protocol,
     pub(crate) quic: &'a Quic,
 }

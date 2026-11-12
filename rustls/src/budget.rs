@@ -63,6 +63,7 @@ use core::fmt;
 use crate::sync::Arc;
 
 pub mod crypto;
+pub(crate) mod keep;
 
 /// Where a connection's buffers are paid from: a count of bytes that
 /// refuses to go past its limit.
@@ -312,6 +313,16 @@ impl Paid {
         Self(account.as_ref().map(BufferCharge::nothing))
     }
 
+    /// A charge of nothing on this one's budget.
+    #[cfg(test)]
+    pub(crate) fn nothing(&self) -> Self {
+        Self(
+            self.0
+                .as_ref()
+                .map(|charge| BufferCharge::nothing(&charge.budget)),
+        )
+    }
+
     /// Whether this reservation belongs to the connection's exact context.
     pub(crate) fn same_account(&self, account: &Account) -> bool {
         match (&self.0, account) {
@@ -351,6 +362,22 @@ impl Paid {
             }
             None => true,
         }
+    }
+
+    /// Moves `bytes` of this charge into a charge of their own, as when the
+    /// storage they pay for leaves for another owner. Short of that many
+    /// charged, moves what there is.
+    pub(crate) fn split_off(&mut self, bytes: usize) -> Self {
+        let bytes = bytes.min(self.bytes());
+        Self(self.split(bytes))
+    }
+
+    /// Takes back a charge split off this one, once what it paid for is
+    /// freed. `false` if it is on another budget: it is dropped, giving its
+    /// bytes back.
+    #[must_use = "a charge that is refused is given back"]
+    pub(crate) fn join(&mut self, other: Self) -> bool {
+        self.absorb(other.0)
     }
 
     /// Gives back `less` bytes the buffer freed.

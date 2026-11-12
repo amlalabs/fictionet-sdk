@@ -76,7 +76,7 @@ fn received_key_update_refuses_crypto_before_touching_ciphertext() {
     // Admit every other gate so the missing byte belongs to crypto even
     // if a regression moves its reservation after record decryption.
     let request = crate::msgs::message::Message::build_key_update_request();
-    let crate::msgs::message::MessagePayload::Handshake { encoded, .. } = &request.payload else {
+    let crate::msgs::message::MessagePayload::HandshakeFlight(encoded) = &request.payload else {
         panic!("expected a key update handshake");
     };
     let core = &mut server.core;

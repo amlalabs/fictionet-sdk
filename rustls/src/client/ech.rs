@@ -518,7 +518,7 @@ impl EchState {
         }
 
         // Start a new transcript buffer for the inner hello.
-        let mut inner_hello_transcript = HandshakeHashBuffer::new();
+        let mut inner_hello_transcript = HandshakeHashBuffer::new(&room.account());
         if client_auth_enabled {
             inner_hello_transcript.set_client_auth_enabled();
         }
@@ -670,9 +670,9 @@ impl EchState {
         }
 
         // Start the inner transcript hash now that we know the hash algorithm to use.
-        let inner_transcript = self
-            .inner_hello_transcript
-            .start_hash(hash, &mut common.crypto_room)?;
+        let inner_transcript =
+            self.inner_hello_transcript
+                .start_hash(hash, &mut common.crypto_room, false)?;
 
         let confirmation = Self::server_hello_conf(server_hello_encoded);
         let confirmation_hash = inner_transcript.hash_given(&confirmation);
@@ -742,17 +742,14 @@ impl EchState {
 
         // Otherwise the client computes hrr_accept_confirmation as described in Section
         // 7.2.1
-        let confirmation_transcript = self
-            .inner_hello_transcript
-            .clone()
-            .into_hrr_buffer(cs.common.hash_provider);
         let mut confirmation = Vec::new();
         hrr.encode_confirmation(&mut confirmation);
 
         let derived = server_ech_hrr_confirmation_secret(
             cs.hkdf_provider,
             &self.inner_hello_random.0,
-            confirmation_transcript.hash_given(cs.common.hash_provider, &confirmation),
+            self.inner_hello_transcript
+                .restarted_hash_given(cs.common.hash_provider, &confirmation)?,
         );
 
         let accepted = match ConstantTimeEq::ct_eq(derived.as_ref(), ech_conf.bytes()).into() {
@@ -773,12 +770,26 @@ impl EchState {
     ///
     /// This will start the in-progress transcript using the given `hash`, convert it into an HRR
     /// buffer, and then add the hello retry message `m`.
-    pub(crate) fn transcript_hrr_update(&mut self, hash: &'static dyn Hash, m: &Message<'_>) {
+    pub(crate) fn transcript_hrr_update(
+        &mut self,
+        hash: &'static dyn Hash,
+        m: &Message<'_>,
+    ) -> Result<(), Error> {
         trace!("Updating ECH inner transcript for HRR");
 
-        let mut inner_transcript_buffer = self.inner_hello_transcript.clone().into_hrr_buffer(hash);
-        inner_transcript_buffer.add_message(m);
-        self.inner_hello_transcript = inner_transcript_buffer;
+        let restarted = core::mem::replace(
+            &mut self.inner_hello_transcript,
+            HandshakeHashBuffer::new(&None),
+        )
+        .into_hrr_buffer(hash)?;
+        self.inner_hello_transcript = restarted;
+        self.inner_hello_transcript.add_message(m)
+    }
+
+    /// Makes room in the inner transcript for `more` bytes before the
+    /// message that brings them is taken.
+    pub(crate) fn admit(&mut self, more: usize) -> bool {
+        self.inner_hello_transcript.admit(more)
     }
 
     // 5.1 "Encoding the ClientHelloInner"
@@ -912,7 +923,7 @@ impl EchState {
                 resuming,
                 &self.inner_hello_transcript,
                 &mut chp,
-            ));
+            )?);
 
             // fill_in_psk_binder works on an owned HandshakeMessagePayload, so we need to
             // extract our inner hello back out of it to retain ownership.
@@ -972,7 +983,7 @@ impl EchState {
         };
 
         // Update the inner transcript buffer with the inner hello message.
-        self.inner_hello_transcript.add_message(&inner_hello_msg);
+        self.inner_hello_transcript.add_message(&inner_hello_msg)?;
         drop(inner_hello_msg);
         drop(tree_payment);
         Ok(encoded_payment.adopt(encoded_hello)?)
@@ -1244,7 +1255,9 @@ mod tests {
             assert!(state
                 .confirm_hrr_acceptance(&hrr, suite, &mut common_with_hash_room(hash))
                 .unwrap());
-            state.transcript_hrr_update(hash, &hrr_message(&hrr));
+            state
+                .transcript_hrr_update(hash, &hrr_message(&hrr))
+                .unwrap();
             send_hello(&mut state, Some(&hrr));
 
             // ...but its server hello does not confirm that acceptance
@@ -1296,7 +1309,9 @@ mod tests {
             assert!(!state
                 .confirm_hrr_acceptance(&hrr, suite, &mut common_with_hash_room(hash))
                 .unwrap());
-            state.transcript_hrr_update(hash, &hrr_message(&hrr));
+            state
+                .transcript_hrr_update(hash, &hrr_message(&hrr))
+                .unwrap();
             let server_hello = confirming_server_hello(&state, &mut key_schedule, suite);
             let mut server_name = inner_name();
             assert!(state
@@ -1405,8 +1420,9 @@ mod tests {
             let mut hrr = hello_retry_request(suite, Some(Payload::new(vec![0u8; 8])));
             let mut transcript = state
                 .inner_hello_transcript
-                .clone()
-                .start_hash(suite.common.hash_provider, &mut hash_room(suite))
+                .try_copy()
+                .unwrap()
+                .start_hash(suite.common.hash_provider, &mut hash_room(suite), false)
                 .unwrap();
             transcript.rollup_for_hrr();
             let mut confirmation = Vec::new();
@@ -1450,8 +1466,9 @@ mod tests {
             let mut server_hello = server_hello(suite);
             let mut transcript = state
                 .inner_hello_transcript
-                .clone()
-                .start_hash(suite.common.hash_provider, &mut hash_room(suite))
+                .try_copy()
+                .unwrap()
+                .start_hash(suite.common.hash_provider, &mut hash_room(suite), false)
                 .unwrap();
             transcript.add(&EchState::server_hello_conf(&encode(&server_hello)));
             let confirmation = key_schedule.server_ech_confirmation_secret(
