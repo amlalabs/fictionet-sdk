@@ -7,6 +7,9 @@ client.py PORT FAMILY NAME
     NAME the only algorithm of FAMILY it offers (kex, hostkey, cipher, mac
     or compression; a MAC is tried under aes128-ctr, which needs one),
     runs "echo hello" and prints what it printed.
+client.py PORT shell
+    logs in the same way, asks for a terminal, starts a shell, types
+    "echo hello" into it and prints what came back.
 """
 
 import socket
@@ -57,7 +60,24 @@ def run(port, family, name):
     sys.stdout.write(out.decode())
 
 
+def shell(port):
+    sock = socket.create_connection(("127.0.0.1", port), timeout=60)
+    transport = paramiko.Transport(sock)
+    transport.start_client(timeout=60)
+    transport.auth_password("guest", "secret")
+    channel = transport.open_session()
+    channel.get_pty()
+    channel.invoke_shell()
+    channel.sendall(b"echo hello\n")
+    out = channel.makefile("rb").read()
+    channel.recv_exit_status()
+    transport.close()
+    sys.stdout.write(out.decode())
+
+
 if sys.argv[1] == "list":
     supported()
+elif sys.argv[2] == "shell":
+    shell(int(sys.argv[1]))
 else:
     run(int(sys.argv[1]), sys.argv[2], sys.argv[3])

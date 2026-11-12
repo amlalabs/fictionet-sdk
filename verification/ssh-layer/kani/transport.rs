@@ -108,3 +108,49 @@ fn control_padding_with_the_wrong_length_rule_is_caught() {
     let covered = 1 + len + padding + if apart { 0 } else { 4 };
     assert!(covered % block == 0);
 }
+
+/// A version line is read into parts that give back its text exactly,
+/// as the exchange hash needs, for every text of up to three bytes after
+/// `SSH-`: a line the reader takes loses, adds or moves no byte. Lines
+/// it takes are reached.
+#[kani::proof]
+#[kani::unwind(9)]
+fn version_lines_read_back_as_their_text() {
+    let len: usize = kani::any();
+    kani::assume(len <= 3);
+    let mut line: [u8; 7] = kani::any();
+    line[..4].copy_from_slice(b"SSH-");
+    let line = &line[..4 + len];
+    if let Ok(version) = Identification::parse_text(line, 2) {
+        kani::cover!(version.comments().is_some());
+        let mut text = version.text();
+        for &byte in line {
+            assert!(text.next() == Some(byte));
+        }
+        assert!(text.next().is_none());
+    }
+}
+
+/// Control: text put back together without the space before the
+/// comments must fail the property above, and does.
+#[kani::proof]
+#[kani::unwind(9)]
+#[kani::should_panic]
+fn control_text_without_the_space_is_caught() {
+    let len: usize = kani::any();
+    kani::assume(len <= 3);
+    let mut line: [u8; 7] = kani::any();
+    line[..4].copy_from_slice(b"SSH-");
+    let line = &line[..4 + len];
+    if let Ok(version) = Identification::parse_text(line, 2) {
+        let mut text = b"SSH-"
+            .iter()
+            .chain(version.proto().as_bytes())
+            .chain(b"-")
+            .chain(version.software().as_bytes())
+            .chain(version.comments().unwrap_or_default().as_bytes());
+        for &byte in line {
+            assert!(text.next() == Some(&byte));
+        }
+    }
+}

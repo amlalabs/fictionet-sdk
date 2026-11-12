@@ -263,6 +263,11 @@ pub trait Moduli: Send + Sync + 'static {
         request: GroupRequest,
         draw: &mut dyn FnMut(usize) -> usize,
     ) -> Option<DhGroup>;
+
+    /// The most bits a group [`choose`](Self::choose) gives for this
+    /// request can have. The transport pays for work in a group this
+    /// large before it chooses, and refuses a larger group.
+    fn most_bits(&self, request: GroupRequest) -> u32;
 }
 
 /// Groups picked by RFC 4419 section 3's rule.
@@ -338,6 +343,11 @@ impl Moduli for Groups {
         draw: &mut dyn FnMut(usize) -> usize,
     ) -> Option<DhGroup> {
         Self::choose_among(&self.groups, request, draw).cloned()
+    }
+
+    /// The request's largest: a group outside its bounds is never chosen.
+    fn most_bits(&self, request: GroupRequest) -> u32 {
+        request.max
     }
 }
 
@@ -604,6 +614,10 @@ mod tests {
             request(1024, 1024, 1024),
             request(9000, 9000, 9000),
             request(1024, 1536, 2047),
+            // Out of order before clamping, though in order after it:
+            // the size asked for below the least, and above the most.
+            request(2000, 1500, 8192),
+            request(2048, 9000, 8500),
         ] {
             assert_eq!(refused.clamped(), None, "{refused:?}");
         }

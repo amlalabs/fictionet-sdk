@@ -1402,3 +1402,74 @@ fn a_signature_that_does_not_verify_is_answered_with_failure() {
     assert_eq!(replies, [ssh::msg::SERVICE_ACCEPT, 51, 51]);
     assert!(layer.user.is_none() && !layer.is_terminal());
 }
+
+/// A host-bound public key request (OpenSSH's PROTOCOL section 2.5)
+/// naming `host_key`, signed by a user key over the stand-in transport's
+/// session identifier, as a client bound to that host key signs it.
+fn signed_hostbound(host_key: &[u8]) -> Vec<u8> {
+    use ring::signature::{Ed25519KeyPair, KeyPair};
+    let pair = Ed25519KeyPair::from_seed_unchecked(&[5; 32]).unwrap();
+    let string = |parts: &[&[u8]]| {
+        let mut out = Vec::new();
+        for part in parts {
+            ssh::SshString(part.to_vec()).write(&mut out).unwrap();
+        }
+        out
+    };
+    let mut request = auth::Request {
+        user: "guest".into(),
+        service: "ssh-connection".into(),
+        method: auth::Method::PublicKey {
+            algorithm: "ssh-ed25519".into(),
+            key: string(&[b"ssh-ed25519", pair.public_key().as_ref()]),
+            host_key: Some(host_key.to_vec()),
+            signature: Some(Vec::new()),
+        },
+    };
+    let prefix = request.to_bytes().unwrap();
+    let signed = [&string(&[b"session"])[..], &prefix[..prefix.len() - 4]].concat();
+    let signature = string(&[b"ssh-ed25519", pair.sign(&signed).as_ref()]);
+    if let auth::Method::PublicKey { signature: s, .. } = &mut request.method {
+        *s = Some(signature);
+    }
+    request.to_bytes().unwrap()
+}
+
+/// A host-bound signature counts only for the host key the exchange was
+/// signed with: one that names it logs in, and one that names another
+/// host's key ends the connection though its signature verifies, so a
+/// signature a client made for another server is never taken here.
+#[test]
+fn a_hostbound_signature_for_another_host_key_ends_the_connection() {
+    for (named, logs_in) in [(&b"host"[..], true), (b"another host", false)] {
+        let mut layer = Ssh::with_transport(
+            &ScopeSource::default(),
+            Arc::new(Config::new(
+                Arc::new(HostKeys::from(HostKey::ed25519_from_seed([7; 32]).unwrap())),
+                ssh::Identification::new("2.0", "test", None).unwrap(),
+            )),
+            Arc::new(Verifying),
+            Arc::new(ConnInfo::default()),
+            Packets {
+                negotiated: negotiated(),
+                rekeying: false,
+                events: Default::default(),
+            },
+        );
+        let budget = Budget::new(4 << 20);
+        let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
+        let mut observations = Observations::new(8);
+        let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observations);
+        assert!(layer.reserve(&budget) && layer.room(&budget));
+        layer.started = true;
+        assert!(matches!(
+            layer.packet(0, &service_request(), &mut env),
+            Ok(Handled::Done)
+        ));
+        while layer.take_command(&mut env).is_some() {}
+        assert!(layer.room(&budget));
+        let answered = layer.packet(1, &signed_hostbound(named), &mut env);
+        assert_eq!(answered.is_ok(), logs_in, "{named:?}");
+        assert_eq!(layer.user.is_some(), logs_in, "{named:?}");
+    }
+}

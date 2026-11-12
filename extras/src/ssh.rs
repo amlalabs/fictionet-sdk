@@ -4,8 +4,9 @@
 //! 1:9.6p1-3ubuntu13.20, the package a Noble server runs in November 2026,
 //! with its stock configuration: the identification line, the algorithm
 //! lists in their order, the host keys `ssh-keygen -A` makes, the moduli
-//! file and how a group is chosen from it ([`moduli`]), and what EXT_INFO
-//! names. Each was checked against that server running in QEMU, from the
+//! file and how a group is chosen from it ([`moduli`]), what EXT_INFO
+//! names, and how it meets a client that breaks its rules ([`openssh`]).
+//! Each was checked against that server running in QEMU, from the
 //! Noble cloud image of 2026-11: its identification and KEXINIT as read
 //! off the wire, the groups it sent to group exchange requests, and its
 //! EXT_INFO as `ssh -vvv` printed it. [`Profile::server_config`] gives a
@@ -38,6 +39,7 @@ use fictionet::stdlib::services::ssh::{AuthMethod, Config};
 
 pub mod honeypot;
 pub mod moduli;
+pub mod openssh;
 pub mod terminal;
 
 /// The seeds of a server's three host keys, which the world keeps so the
@@ -171,14 +173,17 @@ impl Profile {
     /// A server that looks like this installation: its identification,
     /// its ordered algorithms with `host_keys`', the group exchange over
     /// `moduli` (normally [`moduli::OpenSshModuli::ubuntu_24_04`], made
-    /// once and shared), its EXT_INFO, and its authentication limits and
-    /// banner.
+    /// once and shared), its EXT_INFO, the version lines it takes and what
+    /// it says as it drops a connection ([`openssh::OpenSsh`]), and its
+    /// authentication limits and banner.
     pub fn server_config(&self, host_keys: Arc<HostKeys>, moduli: Arc<dyn Moduli>) -> Config {
         let supported = Transport::new(host_keys.clone(), self.identification.clone());
         let mut config = Config::new(host_keys, self.identification.clone());
         config.proposal = Some(self.proposal(supported.proposal(), [0; 16]));
         config.moduli = Some(moduli);
         config.extensions = Some(self.extensions());
+        config.version_rules = Arc::new(openssh::OpenSsh);
+        config.farewells = Arc::new(openssh::OpenSsh);
         config.login_grace = self.login_grace;
         config.max_attempts = self.max_attempts;
         config.banner = self.banner.clone();

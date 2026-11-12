@@ -93,14 +93,40 @@ impl Moduli for OpenSshModuli {
         request: GroupRequest,
         draw: &mut dyn FnMut(usize) -> usize,
     ) -> Option<DhGroup> {
-        let within = || {
-            self.groups
-                .iter()
-                .filter(move |g| (request.min..=request.max).contains(&g.bits()))
-        };
+        match self.best(request) {
+            Some((best, count)) => self
+                .within(request)
+                .filter(|g| g.bits() == best)
+                .nth(draw(count))
+                .cloned(),
+            None => Some(fallback(request)),
+        }
+    }
+
+    /// The size `choose` picks, which the fallback can put outside the
+    /// request's bounds.
+    fn most_bits(&self, request: GroupRequest) -> u32 {
+        match self.best(request) {
+            Some((best, _)) => best,
+            None => fallback(request).bits(),
+        }
+    }
+}
+
+impl OpenSshModuli {
+    /// The groups within the request's bounds, in file order.
+    fn within(&self, request: GroupRequest) -> impl Iterator<Item = &DhGroup> {
+        self.groups
+            .iter()
+            .filter(move |g| (request.min..=request.max).contains(&g.bits()))
+    }
+
+    /// `choose_dh`'s best size and how many primes have it, or `None`
+    /// when no prime is within the bounds.
+    fn best(&self, request: GroupRequest) -> Option<(u32, usize)> {
         let mut best = 0;
         let mut count = 0;
-        for group in within() {
+        for group in self.within(request) {
             let size = group.bits();
             if (size > request.preferred && size < best)
                 || (size > best && best < request.preferred)
@@ -112,19 +138,19 @@ impl Moduli for OpenSshModuli {
                 count += 1;
             }
         }
-        if count == 0 {
-            return Some(if request.max < 3072 {
-                DhGroup::modp_2048()
-            } else if request.max < 6144 {
-                DhGroup::modp_4096()
-            } else {
-                DhGroup::modp_8192()
-            });
-        }
-        within()
-            .filter(|g| g.bits() == best)
-            .nth(draw(count))
-            .cloned()
+        (count > 0).then_some((best, count))
+    }
+}
+
+/// `dh_new_group_fallback`: RFC 3526's group 14 for a largest size below
+/// 3072, group 16 below 6144, and group 18 otherwise.
+fn fallback(request: GroupRequest) -> DhGroup {
+    if request.max < 3072 {
+        DhGroup::modp_2048()
+    } else if request.max < 6144 {
+        DhGroup::modp_4096()
+    } else {
+        DhGroup::modp_8192()
     }
 }
 
@@ -177,7 +203,7 @@ mod tests {
     /// (OpenSSH_9.6p1 Ubuntu-3ubuntu13.20 in QEMU, 2026-11-12) as
     /// minimum, preferred and maximum bits, and the size of the group it
     /// sent, or `None` where it closed the connection instead.
-    const NOBLE: [((u32, u32, u32), Option<u32>); 15] = [
+    const NOBLE: [((u32, u32, u32), Option<u32>); 18] = [
         ((2048, 3072, 8192), Some(3072)),
         ((1024, 1024, 1024), None),
         ((1024, 2048, 1536), None),
@@ -194,6 +220,12 @@ mod tests {
         ((2048, 7680, 8192), Some(7680)),
         // Nothing within the bounds: the fallback, below the least.
         ((3000, 3000, 3000), Some(2048)),
+        // Nothing within the bounds: the fallback, above the most.
+        ((3100, 3100, 3500), Some(4096)),
+        // In order once clamped, but not as sent: the size asked for is
+        // below the least, or above the most.
+        ((2000, 1500, 8192), None),
+        ((2048, 9000, 8500), None),
     ];
 
     /// What a server with this file sends for each probed request, the
@@ -220,10 +252,22 @@ mod tests {
     }
 
     /// The transport's check of a request and this file's choice answer
-    /// every probed request as the Noble server did, refusals included.
+    /// every probed request as the Noble server did, refusals included,
+    /// and the chosen group is never larger than `most_bits` says.
     #[test]
     fn requests_are_answered_as_the_noble_server_answered() {
         assert_eq!(answers(GroupRequest::clamped), noble());
+        let moduli = OpenSshModuli::ubuntu_24_04();
+        for &((min, preferred, max), sent) in &NOBLE {
+            let request = GroupRequest {
+                min,
+                preferred,
+                max,
+            };
+            if let (Some(request), Some(sent)) = (request.clamped(), sent) {
+                assert_eq!(moduli.most_bits(request), sent, "{request:?}");
+            }
+        }
         // Every prime of the chosen size can come out.
         let moduli = OpenSshModuli::ubuntu_24_04();
         let request = GroupRequest {
@@ -244,19 +288,25 @@ mod tests {
         assert_eq!(seen.len(), 60);
     }
 
-    /// A deliberately wrong part is caught: a server that skips the size
-    /// check, only clamping the bounds, answers requests the Noble server
-    /// refused, and the comparison fails.
+    /// A deliberately wrong part is caught: a server that checks the
+    /// order of the bounds only after clamping them, not as they were
+    /// sent, answers requests the Noble server refused, and the
+    /// comparison fails.
     #[test]
-    fn a_server_that_skips_the_size_check_is_caught() {
-        fn clamp_only(request: GroupRequest) -> Option<GroupRequest> {
-            Some(GroupRequest {
+    fn a_server_that_skips_the_order_check_is_caught() {
+        fn after_clamping_only(request: GroupRequest) -> Option<GroupRequest> {
+            if request.max < 2048 {
+                return None;
+            }
+            let clamped = GroupRequest {
                 min: request.min.max(2048),
                 preferred: request.preferred.clamp(2048, 8192),
                 max: request.max.min(8192),
-            })
+            };
+            (clamped.min <= clamped.preferred && clamped.preferred <= clamped.max)
+                .then_some(clamped)
         }
-        let wrong = answers(clamp_only);
+        let wrong = answers(after_clamping_only);
         assert_ne!(wrong, noble());
         assert!(
             wrong

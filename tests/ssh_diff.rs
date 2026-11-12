@@ -14,7 +14,15 @@
 //! the client is made to offer it alone (a MAC under `aes128-ctr`, which
 //! needs one), logs in with a password, runs a command and reads what the
 //! server answered. The server checks the password it was given. Between
-//! them the four clients use every algorithm the server offers.
+//! them the four clients use every algorithm the server offers. Each
+//! client also asks for a terminal and a shell, as a person, or a bot
+//! that wants to look like one, does.
+//!
+//! With `SSH_DIFF_NOBLE=HOST:PORT` naming a stock Ubuntu 24.04 server,
+//! odd input (probe.rs) goes to it and to ours, and the two must answer
+//! alike: version lines from scanners and brute-force clients, broken
+//! packets, messages strict key exchange does not allow, and clients that
+//! never authenticate.
 //!
 //! The server is a host of a world network; a port on 127.0.0.1 carries
 //! each connection to a sandbox's connection to it, so every byte
@@ -36,6 +44,9 @@ use fictionet_extras::ssh::moduli::OpenSshModuli;
 use fictionet_extras::ssh::{HostKeySeeds, Profile};
 use fictionet_test_support::sandbox;
 
+#[path = "ssh_diff/probe.rs"]
+mod probe;
+
 /// The server's address in the world.
 const SERVER: Ipv4Addr = Ipv4Addr::new(198, 51, 100, 22);
 /// The password the server takes, for any user.
@@ -46,12 +57,15 @@ const COMMAND: &str = "echo hello";
 /// The families an algorithm can be forced in.
 const FAMILIES: [&str; 5] = ["kex", "hostkey", "cipher", "mac", "compression"];
 
-/// Takes the password, and answers a command with its own bytes.
+/// Takes the password, and answers a command with its own bytes, run
+/// alone or typed into a shell.
 struct Server {
     /// The passwords the server was given.
     passwords: Arc<Mutex<Vec<Vec<u8>>>>,
     /// The method and algorithm of each public key signature it took.
     signed: Arc<Mutex<Vec<(String, String)>>>,
+    /// The terminal type each shell was started with, if any.
+    shells: Arc<Mutex<Vec<Option<String>>>>,
 }
 
 impl ssh::Handler for Server {
@@ -98,19 +112,44 @@ impl ssh::Handler for Server {
         request: &ssh::SessionRequest,
         output: &mut ssh::Output,
     ) -> Option<Answered> {
-        let ssh::Program::Exec(command) = &request.program else {
-            return None;
-        };
-        output.write(command).ok()?;
-        output.write(b"\n").ok()?;
-        output.exit(0);
-        Some(Answered)
+        match &request.program {
+            ssh::Program::Exec(command) => {
+                output.write(command).ok()?;
+                output.write(b"\n").ok()?;
+                output.exit(0);
+                Some(Answered::Done)
+            }
+            ssh::Program::Shell => {
+                self.shells
+                    .lock()
+                    .unwrap()
+                    .push(request.pty.as_ref().map(|pty| pty.terminal.clone()));
+                Some(Answered::Typing(Vec::new()))
+            }
+            ssh::Program::Subsystem(_) => None,
+        }
     }
 }
 
-struct Answered;
+/// A command answered, or a shell's line being typed.
+enum Answered {
+    Done,
+    Typing(Vec<u8>),
+}
 impl ssh::Session for Answered {
-    fn input(&mut self, _: &ssh::Context<'_>, _: &[u8], _: &mut ssh::Output) {}
+    /// A shell answers its first line with the line, and exits.
+    fn input(&mut self, _: &ssh::Context<'_>, bytes: &[u8], output: &mut ssh::Output) {
+        let Answered::Typing(line) = self else {
+            return;
+        };
+        line.extend_from_slice(bytes);
+        if let Some(end) = line.iter().position(|&b| b == b'\n' || b == b'\r') {
+            let _ = output.write(&line[..end]);
+            let _ = output.write(b"\n");
+            output.exit(0);
+            *self = Answered::Done;
+        }
+    }
 }
 
 /// A world serving the SSH server, reached from a local port.
@@ -119,20 +158,29 @@ struct World {
     offered: BTreeMap<&'static str, Vec<String>>,
     passwords: Arc<Mutex<Vec<Vec<u8>>>>,
     signed: Arc<Mutex<Vec<(String, String)>>>,
+    shells: Arc<Mutex<Vec<Option<String>>>>,
     stop: Option<fictionet::End>,
     thread: Option<std::thread::JoinHandle<fictionet::Result>>,
 }
 
+/// The server Ubuntu 24.04's profile configures.
+fn ubuntu() -> ssh::Config {
+    let profile = Profile::ubuntu_24_04();
+    let seeds = HostKeySeeds {
+        rsa: [1; 32],
+        ecdsa: [2; 32],
+        ed25519: [3; 32],
+    };
+    let keys = Arc::new(profile.host_keys(&seeds).unwrap());
+    profile.server_config(keys, Arc::new(OpenSshModuli::ubuntu_24_04()))
+}
+
 impl World {
     fn start() -> World {
-        let profile = Profile::ubuntu_24_04();
-        let seeds = HostKeySeeds {
-            rsa: [1; 32],
-            ecdsa: [2; 32],
-            ed25519: [3; 32],
-        };
-        let keys = Arc::new(profile.host_keys(&seeds).unwrap());
-        let config = profile.server_config(keys, Arc::new(OpenSshModuli::ubuntu_24_04()));
+        World::serving(ubuntu())
+    }
+
+    fn serving(config: ssh::Config) -> World {
         let proposal = config.proposal.clone().unwrap();
         let offered = BTreeMap::from([
             ("kex", proposal.kex_algorithms.clone()),
@@ -143,11 +191,13 @@ impl World {
         ]);
         let passwords = Arc::new(Mutex::new(Vec::new()));
         let signed = Arc::new(Mutex::new(Vec::new()));
+        let shells = Arc::new(Mutex::new(Vec::new()));
         let server = ssh::Server {
             config: Arc::new(config),
             handler: Arc::new(Server {
                 passwords: passwords.clone(),
                 signed: signed.clone(),
+                shells: shells.clone(),
             }),
             limits: Default::default(),
             budget: None,
@@ -162,6 +212,7 @@ impl World {
             offered,
             passwords,
             signed,
+            shells,
             stop: Some(stop),
             thread: Some(thread),
         }
@@ -239,10 +290,13 @@ trait Client {
     /// Each family's algorithms the client runs.
     fn supported(&self) -> BTreeMap<String, BTreeSet<String>>;
     fn run(&self, port: u16, family: &str, algorithm: &str) -> Output;
+    /// Logs in, asks for a terminal, starts a shell, types the command
+    /// into it and prints what came back.
+    fn shell(&self, port: u16) -> Output;
 }
 
-/// A client that lists and runs as `program list` and `program PORT
-/// FAMILY NAME`, as the three in tests/ssh_diff/ do.
+/// A client that lists and runs as `program list`, `program PORT FAMILY
+/// NAME` and `program PORT shell`, as the three in tests/ssh_diff/ do.
 struct Program {
     name: &'static str,
     command: Vec<PathBuf>,
@@ -267,6 +321,12 @@ impl Client for Program {
     fn run(&self, port: u16, family: &str, algorithm: &str) -> Output {
         self.command()
             .args([&port.to_string(), family, algorithm])
+            .output()
+            .unwrap()
+    }
+    fn shell(&self, port: u16) -> Output {
+        self.command()
+            .args([&port.to_string(), "shell"])
             .output()
             .unwrap()
     }
@@ -338,6 +398,28 @@ impl Client for OpenSsh {
             .arg(COMMAND)
             .output()
             .unwrap()
+    }
+    fn shell(&self, port: u16) -> Output {
+        use std::io::Write;
+        let mut child = Command::new("ssh")
+            .args(["-F", "/dev/null", "-tt", "-p", &port.to_string()])
+            .args(["-o", "StrictHostKeyChecking=no"])
+            .args(["-o", "UserKnownHostsFile=/dev/null"])
+            .args(["-o", "PreferredAuthentications=password"])
+            .args(["-o", "NumberOfPasswordPrompts=1"])
+            .args(["-o", "LogLevel=error"])
+            .env("SSH_ASKPASS", &self.askpass)
+            .env("SSH_ASKPASS_REQUIRE", "force")
+            .arg("guest@127.0.0.1")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut stdin = child.stdin.take().unwrap();
+        stdin.write_all(format!("{COMMAND}\n").as_bytes()).unwrap();
+        drop(stdin);
+        child.wait_with_output().unwrap()
     }
 }
 
@@ -465,17 +547,20 @@ fn libssh2() -> Program {
     }
 }
 
-#[test]
-fn every_offered_algorithm_works_with_some_real_client() {
-    let world = World::start();
-    let clients: Vec<Box<dyn Client>> = vec![
+fn clients() -> Vec<Box<dyn Client>> {
+    vec![
         Box::new(openssh()),
         Box::new(paramiko()),
         Box::new(go()),
         Box::new(libssh2()),
-    ];
+    ]
+}
+
+#[test]
+fn every_offered_algorithm_works_with_some_real_client() {
+    let world = World::start();
     let mut exercised = BTreeSet::new();
-    for client in &clients {
+    for client in &clients() {
         let these = exercise(&world, client.as_ref());
         assert!(!these.is_empty(), "{} ran nothing", client.name());
         exercised.extend(these);
@@ -537,5 +622,106 @@ fn openssh_user_keys_sign_bound_to_the_host_key() {
             [(auth::HOSTBOUND.to_owned(), algorithm.to_owned())],
             "{kind} {bits:?}"
         );
+    }
+}
+
+/// Each client logs in, asks for a terminal, starts a shell and types the
+/// command into it, and the server answers. paramiko's `get_pty` and
+/// libssh2's `channel_request_pty` send no terminal modes at all, and Go
+/// and OpenSSH send a list; the server takes each.
+#[test]
+fn every_client_reaches_a_shell_through_a_terminal() {
+    let world = World::start();
+    let mut failures = Vec::new();
+    for client in clients() {
+        let before = world.shells.lock().unwrap().len();
+        let out = client.shell(world.port);
+        let answered = String::from_utf8_lossy(&out.stdout);
+        let shells = world.shells.lock().unwrap()[before..].to_vec();
+        if !(out.status.success()
+            && answered.trim_end_matches(['\r', '\n']) == COMMAND
+            && shells.len() == 1
+            && shells[0].is_some())
+        {
+            failures.push(format!(
+                "{}: {}, printed {answered:?}, shells {shells:?}: {}",
+                client.name(),
+                out.status,
+                String::from_utf8_lossy(&out.stderr).trim()
+            ));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// The Noble server, as `SSH_DIFF_NOBLE` names it.
+fn noble() -> String {
+    std::env::var("SSH_DIFF_NOBLE").expect("SSH_DIFF_NOBLE names a stock Ubuntu 24.04 server")
+}
+
+/// What each probe brings back from the two servers, where they differ.
+fn differences(probes: &[probe::Probe], theirs: &str, ours: &str) -> Vec<String> {
+    probes
+        .iter()
+        .filter_map(|probe| {
+            let (theirs, ours) = (probe.run(theirs), probe.run(ours));
+            (theirs != ours)
+                .then(|| format!("{}:\n  Noble: {theirs:?}\n  ours:  {ours:?}", probe.name))
+        })
+        .collect()
+}
+
+/// Odd input is answered as the Noble server answers it: the same lines,
+/// the same packets, the same DISCONNECT text, and the connection closed
+/// or left open alike.
+#[test]
+fn odd_input_is_answered_as_the_noble_server_answers_it() {
+    let noble = noble();
+    let world = World::start();
+    let ours = format!("127.0.0.1:{}", world.port);
+    let differences = differences(&probe::probes(), &noble, &ours);
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+/// A deliberately wrong part is caught: the same server with the core's
+/// own version rules and farewells (RFC 4253's, and a DISCONNECT for
+/// each fault) answers the probes differently.
+#[test]
+fn a_server_without_the_persona_is_told_apart() {
+    let noble = noble();
+    let mut config = ubuntu();
+    config.version_rules = Arc::new(fictionet::stdlib::protocols::ssh::Rfc4253);
+    config.farewells = Arc::new(ssh::Plain);
+    let world = World::serving(config);
+    let ours = format!("127.0.0.1:{}", world.port);
+    assert!(!differences(&probe::probes(), &noble, &ours).is_empty());
+}
+
+/// A client that never authenticates is dropped when the login grace
+/// time runs out as the Noble server drops it: without a word, whether
+/// or not it sent a version line. The probes take over two minutes, run
+/// side by side.
+#[test]
+fn a_silent_client_is_dropped_as_the_noble_server_drops_it() {
+    let noble = noble();
+    let world = World::start();
+    let ours = format!("127.0.0.1:{}", world.port);
+    let probes = probe::silent();
+    let answers: Vec<_> = std::thread::scope(|s| {
+        let runs: Vec<_> = probes
+            .iter()
+            .map(|probe| (s.spawn(|| probe.run(&noble)), s.spawn(|| probe.run(&ours))))
+            .collect();
+        runs.into_iter()
+            .map(|(theirs, ours)| (theirs.join().unwrap(), ours.join().unwrap()))
+            .collect()
+    });
+    for (probe, (theirs, ours)) in probes.iter().zip(answers) {
+        assert!(
+            theirs.closed,
+            "{}: the Noble server kept the connection",
+            probe.name
+        );
+        assert_eq!(ours, theirs, "{}", probe.name);
     }
 }

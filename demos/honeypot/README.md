@@ -224,10 +224,15 @@ does (`fictionet_extras::ssh::Profile`): the same identification line, the
 same key exchange, host key, cipher, MAC and compression lists in the same
 order, RSA, ECDSA and Ed25519 host keys, group exchange over Ubuntu's moduli
 file with OpenSSH's choice of group, and the same EXT_INFO, sent again
-during authentication to clients that ask. These were compared with that
-server running in QEMU. Every listed algorithm works with at least one of
-OpenSSH, paramiko, Go's x/crypto/ssh and libssh2 (`tests/ssh_diff.rs` in
-the SDK).
+during authentication to clients that ask. It takes the version lines that
+server takes, `SSH-2.0-libssh-0.6.3` and `SSH-2.0-JSCH-0.1.54` among them,
+and turns away the ones it turns away; a client that breaks the rules hears
+what that server says, or nothing where it says nothing: a refused version
+line, a broken packet, a strict key exchange broken, the login grace time
+run out. These were compared with that server running in QEMU. Every
+listed algorithm works with at least one of OpenSSH, paramiko, Go's
+x/crypto/ssh and libssh2, and each of them reaches the shell through a
+terminal (`tests/ssh_diff.rs` in the SDK).
 
 `Honeypot::program` runs trusted application code on the server machine. It
 receives the server's TCP and UDP endpoints; `tcp.connect` and a bound UDP

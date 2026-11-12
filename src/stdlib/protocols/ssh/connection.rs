@@ -99,8 +99,9 @@ pub enum SessionRequest {
         terminal: String,
         /// Initial terminal dimensions.
         dimensions: Dimensions,
-        /// Terminal settings in wire order. Decoding stops at a terminator or
-        /// an opcode whose encoding is not defined by the base protocol.
+        /// Terminal settings in wire order. Decoding stops at a terminator,
+        /// an opcode whose encoding is not defined by the base protocol, or
+        /// the end of the encoded modes.
         modes: Vec<TerminalMode>,
     },
     /// Start the user's shell.
@@ -384,7 +385,10 @@ impl SessionRequest {
                 let dimensions = Dimensions::read(r)?;
                 let mut modes_reader = Reader::new(r.string()?);
                 let mut modes = Vec::new();
-                loop {
+                // The modes end at TTY_OP_END, at an opcode RFC 4254
+                // section 8 leaves undefined, or where the string ends:
+                // paramiko and libssh2 send an empty string for no modes.
+                while !modes_reader.remaining().is_empty() {
                     let opcode = modes_reader.byte()?;
                     if opcode == 0 || opcode >= 160 {
                         break;
@@ -758,6 +762,56 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// A terminal request read with its modes as `modes` sends them.
+    fn pty_request(modes: &[u8]) -> Result<Message, Error> {
+        let string = |payload: &mut Vec<u8>, bytes: &[u8]| {
+            payload.extend_from_slice(&(bytes.len() as u32).to_be_bytes());
+            payload.extend_from_slice(bytes);
+        };
+        // CHANNEL_REQUEST to channel 7, wanting a reply.
+        let mut payload = vec![98, 0, 0, 0, 7];
+        string(&mut payload, b"pty-req");
+        payload.push(1);
+        string(&mut payload, b"xterm");
+        for dimension in [80u32, 24, 0, 0] {
+            payload.extend_from_slice(&dimension.to_be_bytes());
+        }
+        string(&mut payload, modes);
+        Message::parse(&payload)
+    }
+
+    /// The modes end at TTY_OP_END, at an undefined opcode, or where the
+    /// string ends: paramiko's `get_pty` and libssh2's
+    /// `channel_request_pty` send an empty string, and a list may stop
+    /// after a whole mode. A value cut short is still refused.
+    #[test]
+    fn terminal_modes_end_where_their_string_ends() {
+        let modes = |request: Result<Message, Error>| match request {
+            Ok(Message::ChannelRequest {
+                request: SessionRequest::Pty { modes, .. },
+                ..
+            }) => Ok(modes
+                .iter()
+                .map(|m| (m.opcode, m.value))
+                .collect::<Vec<_>>()),
+            Ok(other) => panic!("{other:?}"),
+            Err(error) => Err(error),
+        };
+        let speed = [128, 0, 0, 0x96, 0];
+        assert_eq!(modes(pty_request(b"")), Ok(vec![]));
+        assert_eq!(modes(pty_request(&[0])), Ok(vec![]));
+        assert_eq!(modes(pty_request(&speed)), Ok(vec![(128, 38400)]));
+        assert_eq!(
+            modes(pty_request(&[&speed[..], &[0]].concat())),
+            Ok(vec![(128, 38400)])
+        );
+        assert_eq!(
+            modes(pty_request(&[&speed[..], &[200, 1, 2]].concat())),
+            Ok(vec![(128, 38400)])
+        );
+        assert!(modes(pty_request(&speed[..3])).is_err());
     }
 
     /// Each parsed message holds at most its type's bound: random ones of

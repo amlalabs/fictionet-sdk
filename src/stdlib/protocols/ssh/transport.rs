@@ -30,7 +30,7 @@ use ring::digest;
 
 use super::{
     Error, Identification, KexInit, Line, Lines, MAX_PACKET, MAX_PAYLOAD, MAX_VERSION_LINE,
-    Message, Reader, put_string,
+    Message, Reader, Refusal, Rfc4253, VersionRules, put_string,
 };
 use fictionet::stdlib::codec::{Decode, Heap, HeapBound, Step, Wire};
 
@@ -94,6 +94,30 @@ pub enum TransportError {
     Unseeded,
     /// A key's byte, packet or nonce limit was reached.
     KeyExhausted,
+    /// The peer's version line was turned away: it had no parts, or the
+    /// [`VersionRules`] refused it.
+    Version(Refusal),
+    /// The peer broke strict key exchange during the first exchange.
+    StrictKex(StrictKex),
+    /// The peer sent message number 0, which no SSH message has (RFC
+    /// 4250 section 4.1).
+    MessageZero,
+}
+
+/// How a peer broke strict key exchange (OpenSSH's PROTOCOL, section
+/// 1.10), which allows only the exchange's own messages, in order, until
+/// the first NEWKEYS.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StrictKex {
+    /// Its KEXINIT was not the first packet it sent.
+    NotFirst,
+    /// It sent a message the exchange did not expect then.
+    Unexpected {
+        /// The message number.
+        message: u8,
+        /// The packet's sequence number.
+        sequence: u32,
+    },
 }
 
 fictionet::error_display!(TransportError, f, {
@@ -103,6 +127,19 @@ fictionet::error_display!(TransportError, f, {
     TransportError::Crypto => f.write_str("SSH cryptographic verification failed"),
     TransportError::Unseeded => f.write_str("SSH transport requires a connection seed"),
     TransportError::KeyExhausted => f.write_str("SSH transport key limit reached"),
+    TransportError::Version(Refusal::Malformed) => f.write_str("malformed SSH version line"),
+    TransportError::Version(Refusal::Unsupported) => {
+        f.write_str("unsupported SSH protocol version")
+    }
+    TransportError::Version(Refusal::TurnedAway) => f.write_str("SSH client software turned away"),
+    TransportError::StrictKex(StrictKex::NotFirst) => {
+        f.write_str("strict SSH key exchange: KEXINIT was not the first packet")
+    }
+    TransportError::StrictKex(StrictKex::Unexpected { message, sequence }) => write!(
+        f,
+        "strict SSH key exchange: unexpected message {message} in packet {sequence}"
+    ),
+    TransportError::MessageZero => f.write_str("SSH message number 0"),
 });
 
 impl From<Error> for TransportError {
@@ -213,29 +250,28 @@ impl Extensions {
         .flatten()
     }
 
-    /// The EXT_INFO payload's length: its number, the count, and each
+    /// The pairs EXT_INFO carries: all of them, or for the shorter one
+    /// sent again once authentication starts, only `server-sig-algs`.
+    fn sent(&self, all: bool) -> impl Iterator<Item = (&'static [u8], ExtensionValue<'_>)> {
+        self.pairs().take(if all { 3 } else { 1 })
+    }
+
+    /// The length of EXT_INFO's payload: its number, the count, and each
     /// name and value as a string.
-    fn payload_len(&self) -> usize {
-        self.pairs()
+    fn payload_len(&self, all: bool) -> usize {
+        self.sent(all)
             .map(|(name, value)| 8 + name.len() + value.len())
             .sum::<usize>()
             + 5
     }
 
-    /// The payload of EXT_INFO, or of the shorter one sent again once
-    /// authentication starts, which names only `server-sig-algs`.
-    fn payload(&self, all: bool) -> Vec<u8> {
-        let pairs: Vec<_> = self.pairs().take(if all { 3 } else { 1 }).collect();
-        let mut out = Vec::with_capacity(
-            5 + pairs
-                .iter()
-                .map(|(name, value)| 8 + name.len() + value.len())
-                .sum::<usize>(),
-        );
+    /// Appends EXT_INFO's payload, all of it or the shorter one, in
+    /// place: nothing else is allocated.
+    fn write_payload(&self, all: bool, out: &mut Vec<u8>) {
         out.push(EXT_INFO);
-        out.extend_from_slice(&(pairs.len() as u32).to_be_bytes());
-        for (name, value) in pairs {
-            put_string(&mut out, name);
+        out.extend_from_slice(&(self.sent(all).count() as u32).to_be_bytes());
+        for (name, value) in self.sent(all) {
+            put_string(out, name);
             match value {
                 ExtensionValue::Names(names) => {
                     out.extend_from_slice(&(value.len() as u32).to_be_bytes());
@@ -246,10 +282,9 @@ impl Extensions {
                         out.extend_from_slice(name.as_bytes());
                     }
                 }
-                ExtensionValue::Version => put_string(&mut out, b"0"),
+                ExtensionValue::Version => put_string(out, b"0"),
             }
         }
-        out
     }
 
     fn heap(&self) -> usize {
@@ -312,6 +347,8 @@ pub struct Transport {
     host_keys: Arc<HostKeys>,
     /// The groups a group exchange picks from; RFC 3526's without these.
     moduli: Option<Arc<dyn Moduli>>,
+    /// Which client version lines are taken; RFC 4253's without these.
+    version_rules: Option<Arc<dyn VersionRules>>,
     extensions: Extensions,
     identification: Identification,
     peer: Option<Identification>,
@@ -369,6 +406,7 @@ impl Transport {
         Self {
             host_keys,
             moduli: None,
+            version_rules: None,
             extensions: Extensions::default(),
             identification,
             peer: None,
@@ -461,6 +499,19 @@ impl Transport {
         Ok(())
     }
 
+    /// Which client version lines are taken, before the transport starts.
+    /// Without this, RFC 4253's ([`Rfc4253`]).
+    pub fn set_version_rules(
+        &mut self,
+        rules: Arc<dyn VersionRules>,
+    ) -> Result<(), TransportError> {
+        if self.started {
+            return Err(TransportError::State);
+        }
+        self.version_rules = Some(rules);
+        Ok(())
+    }
+
     /// The extensions EXT_INFO names, before the transport starts.
     pub fn set_extensions(&mut self, extensions: Extensions) -> Result<(), TransportError> {
         if self.started {
@@ -470,7 +521,7 @@ impl Transport {
             .server_sig_algs
             .iter()
             .any(|name| !super::is_name(name.as_bytes()))
-            || extensions.payload_len() > MAX_PAYLOAD
+            || extensions.payload_len(true) > MAX_PAYLOAD
         {
             return Err(Error::Unwritable.into());
         }
@@ -593,13 +644,13 @@ impl Transport {
             Exchange::Share { algorithms, .. }
                 if algorithms.kex.is_group_exchange() && number == Some(GEX_REQUEST) =>
             {
-                // One exponentiation in the largest group the request
-                // allows; the group and the exponent are kept, and the
-                // reply is written in place.
+                // One exponentiation in the largest group the moduli
+                // may choose for the request; the group and the exponent
+                // are kept, and the reply is written in place.
                 let bits = group_request(payload)
                     .ok()
                     .and_then(GroupRequest::clamped)
-                    .map_or(0, |request| request.max);
+                    .map_or(0, |request| self.most_group_bits(request));
                 dh::exponentiation_scratch(bits)
             }
             Exchange::Share { algorithms, .. }
@@ -642,8 +693,8 @@ impl Transport {
     /// What finishing an exchange allocates at once, at most, besides the
     /// method's own: the two version texts, freed once hashed; then the
     /// signature raw and as a blob with what signing takes; then the blob
-    /// with the keys of one direction (three at once); then EXT_INFO. The
-    /// reply is written in place. What it keeps is made before the
+    /// with the keys of one direction (three at once). The reply and
+    /// EXT_INFO are written in place. What it keeps is made before the
     /// exchange state it replaces is freed, so it is counted too: the
     /// session identifier, the next keys of both directions and the box
     /// that holds the incoming ones until NEWKEYS.
@@ -668,11 +719,6 @@ impl Transport {
             .unwrap_or(0);
         let blob = key.signature_len(algorithms.host);
         let signing = key.raw_signature_len() + blob + key.signer_scratch();
-        let ext_info = if self.established {
-            0
-        } else {
-            self.extensions.payload_len()
-        };
         let session_id = if self.session_id.is_empty() {
             digest::MAX_OUTPUT_LEN
         } else {
@@ -682,7 +728,7 @@ impl Transport {
             + std::mem::size_of::<Direction>()
             + Direction::keyed_heap(algorithms.incoming, algorithms.incoming_mac)
             + Direction::keyed_heap(algorithms.outgoing, algorithms.outgoing_mac);
-        kept + texts.max(signing).max(blob + keys).max(ext_info)
+        kept + texts.max(signing).max(blob + keys)
     }
 
     /// Whether a direction is close enough to its key limit to initiate rekey.
@@ -754,9 +800,14 @@ impl Transport {
         }
         let TransportEvent::Packet { sequence, payload } = event else {
             if let TransportEvent::Version(id) = event {
-                if self.peer.is_some() || !matches!(id.proto(), "2.0" | "1.99") {
-                    return Err(Error::BadVersion.into());
+                if self.peer.is_some() {
+                    return Err(TransportError::State);
                 }
+                match &self.version_rules {
+                    Some(rules) => rules.check(&id),
+                    None => Rfc4253.check(&id),
+                }
+                .map_err(TransportError::Version)?;
                 self.peer = Some(id);
                 if matches!(self.exchange, Exchange::Idle) {
                     self.send_proposal(out)?;
@@ -768,11 +819,20 @@ impl Transport {
             return Err(TransportError::State);
         }
         let number = *payload.first().ok_or(Error::Empty)?;
+        if number == 0 {
+            return Err(TransportError::MessageZero);
+        }
         if let Exchange::Share { skip_guess, .. } = &mut self.exchange
             && *skip_guess
         {
             *skip_guess = false;
             return Ok(None);
+        }
+        if self.strict && !self.established && !self.expects(number) {
+            return Err(TransportError::StrictKex(StrictKex::Unexpected {
+                message: number,
+                sequence,
+            }));
         }
         match number {
             super::msg::KEXINIT => {
@@ -815,9 +875,6 @@ impl Transport {
             }
             _ => {}
         }
-        if self.strict && !self.established {
-            return Err(TransportError::State);
-        }
         if matches!(number, 2..=4) {
             Message::parse(&payload)?;
             return Ok(None);
@@ -851,6 +908,23 @@ impl Transport {
             }
             _ => Ok(Some(payload)),
         }
+    }
+
+    /// Whether the exchange under way expects message `number` next: the
+    /// client's KEXINIT, then its share or group request, its group
+    /// value, and NEWKEYS. A DISCONNECT may come at any time.
+    fn expects(&self, number: u8) -> bool {
+        number == super::msg::DISCONNECT
+            || number
+                == match &self.exchange {
+                    Exchange::Idle | Exchange::Proposal(_) => super::msg::KEXINIT,
+                    Exchange::Share { algorithms, .. } if algorithms.kex.is_group_exchange() => {
+                        GEX_REQUEST
+                    }
+                    Exchange::Share { .. } => KEX_INIT,
+                    Exchange::Group { .. } => GEX_INIT,
+                    Exchange::NewKeys(_) => super::msg::NEWKEYS,
+                }
     }
 
     /// Whether a client EXT_INFO is taken now: once, after the first
@@ -915,8 +989,12 @@ impl Transport {
         if self.auth_ext_info == AuthExtInfo::Owed {
             self.auth_ext_info = AuthExtInfo::Done;
             if !self.is_rekeying() {
-                let payload = self.extensions.payload(false);
-                self.send(&payload, out)?;
+                let extensions = &self.extensions;
+                let rng = self.rng.as_mut().ok_or(TransportError::Unseeded)?;
+                self.outgoing
+                    .write_with(extensions.payload_len(false), rng, out, |out| {
+                        extensions.write_payload(false, out)
+                    })?;
             }
         }
         Ok(())
@@ -1004,7 +1082,7 @@ impl Transport {
                     .iter()
                     .any(|s| s == STRICT_SERVER);
             if self.strict && sequence != 0 {
-                return Err(TransportError::State);
+                return Err(TransportError::StrictKex(StrictKex::NotFirst));
             }
             self.ext_info = client.kex_algorithms.iter().any(|s| s == EXT_INFO_CLIENT);
         }
@@ -1092,6 +1170,12 @@ impl Transport {
             None => Groups::choose_among(&Groups::RFC3526, clamped, &mut draw).cloned(),
         }
         .ok_or(TransportError::Algorithm)?;
+        // A group larger than the moduli said it might choose was not
+        // paid for.
+        if group.bits() > self.most_group_bits(clamped) {
+            return Err(TransportError::State);
+        }
+        let rng = self.rng.as_mut().ok_or(TransportError::Unseeded)?;
         let exponent = dh::generate(&group, algorithms.need(), rng)?;
         let prime = mpint_len(group.prime());
         let generator = mpint_len(group.generator());
@@ -1109,6 +1193,16 @@ impl Transport {
             exponent,
         };
         Ok(())
+    }
+
+    /// The most bits a group chosen for a clamped request may have:
+    /// what the moduli say, or for RFC 3526's groups, the request's
+    /// largest.
+    fn most_group_bits(&self, request: GroupRequest) -> u32 {
+        match &self.moduli {
+            Some(moduli) => moduli.most_bits(request).min(MAX_GROUP_BITS),
+            None => request.max,
+        }
     }
 
     /// KEX_DH_GEX_INIT: the client's value, answered with KEX_DH_GEX_REPLY.
@@ -1243,8 +1337,12 @@ impl Transport {
         self.outgoing = outgoing;
         self.outgoing.sequence = sequence;
         if !self.established && self.ext_info {
-            let payload = self.extensions.payload(true);
-            self.send(&payload, out)?;
+            let extensions = &self.extensions;
+            let rng = self.rng.as_mut().ok_or(TransportError::Unseeded)?;
+            self.outgoing
+                .write_with(extensions.payload_len(true), rng, out, |out| {
+                    extensions.write_payload(true, out)
+                })?;
         }
         self.negotiated = Some(algorithms);
         self.exchange = Exchange::NewKeys(Box::new(incoming));
@@ -1345,11 +1443,14 @@ impl Decode for Transport {
     }
     fn decode(&mut self, input: &[u8], eof: bool) -> Result<Step<Self::Item>, Self::Error> {
         if self.peer.is_none() {
-            return match self.lines.decode(input, eof)? {
+            // A client sends no lines before its version line, and a line
+            // with no parts is no version line.
+            let malformed = TransportError::Version(Refusal::Malformed);
+            return match self.lines.decode(input, eof).map_err(|_| malformed)? {
                 Step::Item(Line::Version(id), used) => {
                     Ok(Step::Item(TransportEvent::Version(id), used))
                 }
-                Step::Item(Line::Banner(_), _) => Err(Error::BadVersion.into()),
+                Step::Item(Line::Banner(_), _) => Err(malformed),
                 _ => Ok(Step::Need),
             };
         }

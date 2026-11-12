@@ -8,6 +8,9 @@
  *       with NAME the only algorithm of FAMILY it offers (kex, hostkey,
  *       cipher, mac or compression; a MAC is tried under aes128-ctr,
  *       which needs one), runs "echo hello" and prints what it printed.
+ *   client PORT shell
+ *       logs in the same way, asks for a terminal, starts a shell, types
+ *       "echo hello" into it and prints what came back.
  */
 #include <arpa/inet.h>
 #include <libssh2.h>
@@ -51,7 +54,10 @@ int main(int argc, char **argv) {
         return 0;
     }
     const char *family = argv[2], *name = argv[3];
-    if (strcmp(family, "kex") == 0) {
+    int shell = strcmp(family, "shell") == 0;
+    if (shell) {
+        /* Every algorithm the library prefers. */
+    } else if (strcmp(family, "kex") == 0) {
         prefer(session, LIBSSH2_METHOD_KEX, name);
     } else if (strcmp(family, "hostkey") == 0) {
         prefer(session, LIBSSH2_METHOD_HOSTKEY, name);
@@ -88,8 +94,16 @@ int main(int argc, char **argv) {
     LIBSSH2_CHANNEL *channel = libssh2_channel_open_session(session);
     if (channel == NULL)
         fail(session, "session channel");
-    if (libssh2_channel_exec(channel, "echo hello") != 0)
+    if (shell) {
+        if (libssh2_channel_request_pty(channel, "xterm") != 0)
+            fail(session, "pty");
+        if (libssh2_channel_shell(channel) != 0)
+            fail(session, "shell");
+        if (libssh2_channel_write(channel, "echo hello\n", 11) != 11)
+            fail(session, "write");
+    } else if (libssh2_channel_exec(channel, "echo hello") != 0) {
         fail(session, "exec");
+    }
     char buffer[4096];
     for (;;) {
         ssize_t n = libssh2_channel_read(channel, buffer, sizeof buffer);

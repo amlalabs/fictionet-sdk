@@ -192,6 +192,9 @@ impl StandardTransport {
                 .set_moduli(moduli.clone())
                 .expect("a transport not yet started");
         }
+        transport
+            .set_version_rules(config.version_rules.clone())
+            .expect("a transport not yet started");
         if let Some(extensions) = &config.extensions {
             transport
                 .set_extensions(extensions.clone())
