@@ -241,9 +241,8 @@ pub fn xsk_health(s: &XskCounters) -> Result {
         || s.rx_fill_ring_empty != 0
         || s.rx_invalid != 0
         || s.tx_invalid != 0
-        || s.tx_ring_empty != 0
     {
-        return Err("nonzero XDP statistics counter".into());
+        return Err(format!("nonzero XSK loss counter: {s:?}").into());
     }
     Ok(())
 }
@@ -514,10 +513,7 @@ impl Evidence {
                 _ => None,
             })
             .sum();
-        if result.exit_code != 255
-            || result.input.is_empty()
-            || input_bytes != result.input.len()
-        {
+        if result.exit_code != 255 || result.input.is_empty() || input_bytes != result.input.len() {
             return Err("SSH input length or disconnect differs from the client".into());
         }
         if !ssh.iter().any(|s| {
@@ -643,7 +639,7 @@ impl Evidence {
             return Err("backend did not read back ENA, MTU 1500 and one queue".into());
         }
         if !run.iter().any(|l| matches!(&l.event.record,Record::Lifecycle(Lifecycle::Configuration(c)) if c.interface == backend.interface && c.address == report.address && [8081,8082,8083].iter().all(|p| c.listeners.iter().any(|l| l.port == *p && matches!(l.service, honeypot_world::config::Service::Trap(_)))))) { return Err("configuration does not describe this backend and all traps".into()); }
-        if !run.iter().any(|l| matches!(&l.event.record,Record::Lifecycle(Lifecycle::Shutdown { status:Stopped::Stopped,error:None,backend_statistics:Some(BackendStatistics::AfXdp { xsk_statistics }) }) if xsk_health(xsk_statistics).is_ok())) { return Err("no clean shutdown with zero XDP counters".into()); }
+        if !run.iter().any(|l| matches!(&l.event.record,Record::Lifecycle(Lifecycle::Shutdown { status:Stopped::Stopped,error:None,backend_statistics:Some(BackendStatistics::AfXdp { xsk_statistics }) }) if xsk_health(xsk_statistics).is_ok())) { return Err("no clean shutdown with zero XSK loss counters".into()); }
         Ok(format!(
             "native XDP copy mode, {} driver {}, MTU {}, queue {}, one combined channel",
             backend.driver, backend.driver_version, backend.mtu, backend.queue
@@ -1247,7 +1243,7 @@ mod tests {
             rx_fill_ring_empty: 0,
             rx_invalid: 0,
             tx_invalid: 0,
-            tx_ring_empty: 0,
+            tx_ring_empty: 7,
         };
         writer
             .lifecycle(Lifecycle::Health {
@@ -1374,9 +1370,9 @@ mod tests {
     }
 
     #[test]
-    fn checker_rejects_each_nonzero_socket_statistic() {
+    fn checker_rejects_each_nonzero_socket_loss_counter() {
         let fixture = fixture();
-        for broken in 0..6 {
+        for broken in 0..5 {
             let mut evidence = Evidence::open(&fixture.directory).unwrap();
             for line in &mut evidence.lines {
                 if let Record::Lifecycle(Lifecycle::Shutdown {
@@ -1389,12 +1385,12 @@ mod tests {
                         1 => xsk_statistics.rx_ring_full = 1,
                         2 => xsk_statistics.rx_fill_ring_empty = 1,
                         3 => xsk_statistics.rx_invalid = 1,
-                        4 => xsk_statistics.tx_invalid = 1,
-                        _ => xsk_statistics.tx_ring_empty = 1,
+                        _ => xsk_statistics.tx_invalid = 1,
                     }
                 }
             }
             assert!(evidence.backend(&fixture.report).is_err());
+            assert!(evidence.integrity().is_err());
         }
     }
 

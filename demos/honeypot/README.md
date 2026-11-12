@@ -346,11 +346,13 @@ The unit waits twenty seconds before restarting so the crash check can inspect
 both kernel tools and observe three seconds of traffic silence. The service
 is started again after collection and after qualification.
 
-Every XDP statistics counter is required to be zero, including
-`tx_ring_empty`. Linux increments that counter when its copy-mode transmit
-loop reaches an empty ring, including after ordinary successful traffic.
-The strict qualification therefore reports this counter as a failure; it
-must not be interpreted as a packet-drop measurement.
+Qualification requires zero writer and XSK losses. The XSK loss counters are
+`rx_dropped` (receive drops), `rx_ring_full` (no room in the receive ring),
+`rx_fill_ring_empty` (no receive buffers available), `rx_invalid` (invalid
+receive descriptors) and `tx_invalid` (invalid transmit descriptors); each
+must be zero. `tx_ring_empty` counts transmit attempts that find an empty
+ring, including after ordinary successful traffic. It remains recorded and
+shown in check results, but is not a loss counter and does not fail the check.
 
 ## Tests
 
