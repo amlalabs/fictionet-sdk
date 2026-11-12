@@ -93,6 +93,7 @@ pub mod rip;
 pub mod rtcp;
 pub mod rtp;
 pub mod rtsp;
+pub mod s7comm;
 pub mod sbe;
 pub mod sdp;
 pub mod session;

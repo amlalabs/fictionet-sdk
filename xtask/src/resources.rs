@@ -25,7 +25,8 @@ use line::CostLine;
 /// may reach only the implementations whose vtables it can hold
 /// (`-Z restrict-vtable`), which proves no less: without it, a harness
 /// that charges a `Budget` runs CBMC out of 14 GiB on the wake path of
-/// its release. Each harness must report `VERIFICATION:- SUCCESSFUL`.
+/// its release. Each harness must report `VERIFICATION:- SUCCESSFUL`, which a
+/// `should_panic` control reports when it panics.
 /// Kani runs in a scope of `memory`. What Kani prints goes to `kani-<package>.out`.
 pub fn kani(
     root: &Path,
@@ -75,7 +76,10 @@ pub fn kani(
         } else if let Some(verdict) = line.strip_prefix("VERIFICATION:- ")
             && let Some(harness) = current.take()
         {
-            verdicts.push((harness, verdict == "SUCCESSFUL"));
+            // A control harness (`kani::should_panic`) that panics as it
+            // must is reported "SUCCESSFUL (encountered one or more panics
+            // as expected)".
+            verdicts.push((harness, verdict.starts_with("SUCCESSFUL")));
         }
     }
     for harness in harnesses {
