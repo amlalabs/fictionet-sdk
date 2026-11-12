@@ -105,9 +105,16 @@ impl Sender {
             used: self.used.clone(),
             extra: self.extra.clone(),
         };
+        let mut room = crate::budget::crypto::CryptoRoom::new(None);
+        assert!(room.reserve(size_of::<Tagging>()));
+        let encrypter = room
+            .boxed::<Tagging>()
+            .unwrap()
+            .build(encrypter)
+            .erase::<dyn MessageEncrypter>();
         self.state
             .record_layer
-            .set_message_encrypter(Box::new(encrypter), u64::MAX);
+            .set_message_encrypter(encrypter, u64::MAX);
     }
 
     fn next_key(&mut self) {

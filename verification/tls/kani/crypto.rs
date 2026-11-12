@@ -1,5 +1,5 @@
 //! Concrete storage ownership, independent of cryptographic arithmetic.
-//! These proofs cover allocation admission, ownership, and destruction.
+//! Runtime replays exercise the real provider implementations.
 
 use alloc::boxed::Box;
 use core::sync::atomic::{AtomicUsize, Ordering};
@@ -7,6 +7,7 @@ use core::sync::atomic::{AtomicUsize, Ordering};
 use super::*;
 use crate::budget::BufferBudget;
 use crate::counting::{counted_proof, measure, so_far};
+use crate::crypto::{ActiveExchange, ActiveKeyExchange, SharedSecret};
 use crate::sync::Arc;
 
 struct Room {
@@ -34,7 +35,9 @@ trait Value {
     fn bytes(&self) -> &[u8];
 }
 
-struct Concrete([u8; 8]);
+erasable!(Value);
+
+struct Concrete([u8; 8], crate::NamedGroup);
 
 impl Value for Concrete {
     fn bytes(&self) -> &[u8] {
@@ -54,14 +57,14 @@ counted_proof! {
             let mut operation = CryptoRoom::new(Some(handle.clone()));
             assert_eq!(operation.reserve(size), fits);
             if fits {
-                let value = operation.boxed::<Concrete>().unwrap().build(Concrete(input))
-                    .erase(|value| -> Box<dyn Value> { value });
+                let value = operation.boxed::<Concrete>().unwrap().build(Concrete(input, crate::NamedGroup::X25519))
+                    .erase::<dyn Value>();
                 assert_eq!(value.bytes(), input);
                 assert_eq!(so_far().live, size);
                 value.recycle(&mut operation);
                 assert_eq!(so_far().live, 0);
                 assert_eq!(room.used.load(Ordering::Relaxed), size);
-                let value = operation.boxed::<Concrete>().unwrap().build(Concrete(input));
+                let value = operation.boxed::<Concrete>().unwrap().build(Concrete(input, crate::NamedGroup::X25519));
                 drop(operation);
                 assert_eq!(room.used.load(Ordering::Relaxed), size);
                 drop(value);
@@ -71,6 +74,60 @@ counted_proof! {
         });
         assert_eq!(cost.peak, if fits { size } else { 0 });
         assert_eq!(cost.requested, if fits { 2 * size } else { 0 });
+        core::mem::forget((handle, room));
+    }
+}
+
+impl ActiveKeyExchange for Concrete {
+    fn complete(self: Box<Self>, peer: &[u8], output: BytePayment) -> Result<SharedSecret, Error> {
+        if peer[0] == 0 {
+            return Err(Error::PeerMisbehaved(
+                crate::PeerMisbehaved::InvalidKeyShare,
+            ));
+        }
+        SharedSecret::new(&self.0, output)
+    }
+
+    fn pub_key(&self) -> &[u8] {
+        &self.0
+    }
+
+    fn group(&self) -> crate::NamedGroup {
+        self.1
+    }
+}
+
+counted_proof! {
+    #[kani::unwind(10)]
+    fn exchange_output_outlives_its_consumed_owner_and_refunds_after_free() {
+        let size = size_of::<Concrete>();
+        let room = Arc::new(Room { used: AtomicUsize::new(0), limit: size + 8 });
+        let handle = BudgetHandle::from_shared(room.clone());
+        let input: [u8; 8] = kani::any();
+        let peer: [u8; 1] = kani::any();
+        let ((), cost) = measure(|| {
+            let mut operation = CryptoRoom::new(Some(handle.clone()));
+            assert!(operation.reserve(size + 8));
+            let object = operation.boxed::<Concrete>().unwrap().build(Concrete(input, crate::NamedGroup::X25519))
+                .erase::<dyn ActiveKeyExchange>();
+            let exchange = ActiveExchange::new(object, operation.bytes(8).unwrap());
+            drop(operation);
+            assert_eq!(room.used.load(Ordering::Relaxed), size + 8);
+            let result = exchange.complete(&peer);
+            assert_eq!(result.is_ok(), peer[0] != 0);
+            if let Ok(secret) = &result {
+                assert_eq!(secret.secret_bytes(), input);
+                assert_eq!(room.used.load(Ordering::Relaxed), 8);
+                assert_eq!(so_far().live, 8);
+            } else {
+                assert_eq!(room.used.load(Ordering::Relaxed), 0);
+            }
+            drop(result);
+            assert_eq!(room.used.load(Ordering::Relaxed), 0);
+            assert_eq!(so_far().live, 0);
+        });
+        assert_eq!(cost.peak, size + if peer[0] != 0 { 8 } else { 0 });
+        assert_eq!(cost.requested, size + if peer[0] != 0 { 8 } else { 0 });
         core::mem::forget((handle, room));
     }
 }
@@ -90,6 +147,73 @@ counted_proof! {
         });
         assert_eq!(cost.peak, 0);
         assert_eq!(cost.requested, 0);
+        core::mem::forget((handle, room));
+    }
+}
+
+counted_proof! {
+    #[kani::unwind(6)]
+    fn shared_parsed_storage_keeps_one_payment_until_last_drop() {
+        let reversed: bool = kani::any();
+        let input: [u8; 3] = kani::any();
+        let header = PaidShared::<Vec<u8>>::allocation_bytes().unwrap();
+        let room = Arc::new(Room { used: AtomicUsize::new(0), limit: header + 3 });
+        let handle = BudgetHandle::from_shared(room.clone());
+        let ((), cost) = measure(|| {
+            let mut operation = CryptoRoom::new(Some(handle.clone()));
+            assert!(operation.reserve(header + 3));
+            let backing = operation.bytes(3).unwrap();
+            let value = backing.value(input.to_vec());
+            let first = value.share(operation.bytes(header).unwrap()).unwrap();
+            let second = first.clone();
+            drop(operation);
+            assert_eq!(so_far().live, header + 3);
+            assert_eq!(room.used.load(Ordering::Relaxed), header + 3);
+            let survivor = if reversed { drop(second); first } else { drop(first); second };
+            assert_eq!(survivor.as_slice(), input);
+            assert_eq!(room.used.load(Ordering::Relaxed), header + 3);
+            drop(survivor);
+            assert_eq!(room.used.load(Ordering::Relaxed), 0);
+        });
+        assert_eq!(cost.peak, header + 3);
+        assert_eq!(cost.requested, header + 3);
+        assert_eq!(cost.live, 0);
+        core::mem::forget((handle, room));
+    }
+}
+
+#[repr(align(64))]
+struct Aligned(u8);
+
+counted_proof! {
+    #[kani::unwind(4)]
+    fn shared_storage_pays_alignment_and_refuses_a_short_header() {
+        let fits: bool = kani::any();
+        let input: u8 = kani::any();
+        let header = PaidShared::<Aligned>::allocation_bytes().unwrap();
+        let room = Arc::new(Room { used: AtomicUsize::new(0), limit: header });
+        let handle = BudgetHandle::from_shared(room.clone());
+        let ((), cost) = measure(|| {
+            let mut operation = CryptoRoom::new(Some(handle.clone()));
+            assert!(operation.reserve(header));
+            let value = operation.bytes(0).unwrap().value(Aligned(input));
+            let shared = value.share(operation.bytes(header - usize::from(!fits)).unwrap());
+            if fits {
+                let shared = shared.unwrap();
+                assert_eq!(shared.0, input);
+                drop(operation);
+                assert_eq!(so_far().live, header);
+                assert_eq!(room.used.load(Ordering::Relaxed), header);
+                drop(shared);
+            } else {
+                assert!(matches!(shared, Err(Error::InvalidCryptoBudget)));
+                drop(operation);
+            }
+            assert_eq!(room.used.load(Ordering::Relaxed), 0);
+        });
+        assert_eq!(cost.peak, if fits { header } else { 0 });
+        assert_eq!(cost.requested, if fits { header } else { 0 });
+        assert_eq!(cost.live, 0);
         core::mem::forget((handle, room));
     }
 }

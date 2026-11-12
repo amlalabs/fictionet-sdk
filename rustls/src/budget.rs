@@ -312,6 +312,15 @@ impl Paid {
         Self(account.as_ref().map(BufferCharge::nothing))
     }
 
+    /// Whether this reservation belongs to the connection's exact context.
+    pub(crate) fn same_account(&self, account: &Account) -> bool {
+        match (&self.0, account) {
+            (None, None) => true,
+            (Some(charge), Some(account)) => charge.budget.same(account),
+            _ => false,
+        }
+    }
+
     /// Whether this charges a budget at all.
     #[cfg(test)]
     pub(crate) fn is_budgeted(&self) -> bool {
@@ -419,36 +428,46 @@ pub(crate) fn chain_bytes(chain: &[pki_types::CertificateDer<'_>], ocsp: Option<
         + ocsp.map_or(0, |ocsp| ocsp.len() + STATUS)
 }
 
-/// The room charged before a received handshake message of `len` bytes is
-/// parsed, for what parsing it allocates while it is processed: the
-/// message parses into lists of elements, each of which can be larger in
-/// memory than on the wire.
+/// Room for parsing a complete handshake message on `reader`'s side,
+/// including simultaneous old and new list allocations during growth. The
+/// deframer limits the body to 65535 bytes; `len` also includes its
+/// four-byte handshake header.
 ///
-/// - Per byte: an element takes at most a vector and the one byte it
-///   holds for every two bytes on the wire. The smallest such elements
-///   are a protocol name and a PSK binder (a one-byte length and one byte
-///   of name), 25 bytes in memory; every other element of a client's
-///   messages takes less per byte (a key share 33 for 5, a PSK identity
-///   33 for 7, a group or a cipher suite 4 for 2). A list's vector holds
-///   at most twice its elements, and while it grows its old allocation
-///   is held beside the new: three times in all.
-/// - Fixed: each list's first allocation holds four elements whatever
-///   its length, and a hello's extensions are boxed.
-pub(crate) fn parse_room(len: usize) -> usize {
-    /// A vector and the byte it holds, for two bytes on the wire.
-    const ELEMENT: usize = size_of::<Vec<u8>>() + 1;
-    /// The lists a ClientHello parses into, the message with the most:
-    /// cipher suites, compression methods, groups, signature schemes,
-    /// protocols, client and server certificate types, compression
-    /// algorithms, PSK identities and binders, OCSP responder ids, CA
-    /// names, key shares, the extensions kept in order, the outer ECH
-    /// extensions, and the supported versions.
-    const LISTS: usize = 16;
-    /// The largest element of those lists, a key share.
-    const LARGEST: usize = size_of::<crate::msgs::handshake::KeyShareEntry>();
-    const FIXED: usize =
-        LISTS * 4 * LARGEST + size_of::<crate::msgs::handshake::ClientExtensions<'static>>();
-    FIXED + len * 3 * ELEMENT / 2
+/// Client lists need at most three vector-and-byte elements per two wire
+/// bytes. A server parses only the client's messages, so that ratio is
+/// its whole room. A client also parses ECH retry configurations, in the
+/// server's EncryptedExtensions, whose inline descriptor is larger: each
+/// is paid by its own four-byte version/length header. Nested ECH
+/// payloads, cipher suites, extensions and the temporary DNS-name copy use
+/// disjoint wire bytes at smaller ratios. A nested list's first four slots
+/// are covered by its length and first element at this ratio.
+///
+/// Fixed room covers first allocations of the sixteen ClientHello lists,
+/// a client's ECH configuration list and the largest hello extension box.
+pub(crate) fn parse_room(reader: crate::common_state::Side, len: usize) -> usize {
+    use crate::common_state::Side;
+    use crate::msgs::handshake::{
+        ClientExtensions, EchConfigPayload, KeyShareEntry, ServerExtensions,
+    };
+
+    assert!(
+        len <= u16::MAX as usize + 4,
+        "deframer handshake length limit"
+    );
+    let client_ratio = 6 * (size_of::<Vec<u8>>() + 1);
+    let (quarters, ech_list) = match reader {
+        Side::Server => (client_ratio, 0),
+        Side::Client => (
+            client_ratio.max(3 * size_of::<EchConfigPayload>()),
+            4 * size_of::<EchConfigPayload>(),
+        ),
+    };
+    let fixed = 16 * 4 * size_of::<KeyShareEntry>()
+        + ech_list
+        + size_of::<ClientExtensions<'static>>().max(size_of::<ServerExtensions<'static>>());
+    // The length precondition keeps this below usize::MAX on 32-bit
+    // targets too. Divide first so the numerator never multiplies len.
+    fixed + (len / 4) * quarters + ((len % 4) * quarters + 3) / 4
 }
 
 /// What the deframer's spans of a handshake message take while it is
@@ -560,3 +579,7 @@ pub(crate) mod testing {
         }
     }
 }
+
+#[cfg(kani)]
+#[path = "../../verification/tls/kani/parse.rs"]
+mod parse_proofs;

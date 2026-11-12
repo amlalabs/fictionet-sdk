@@ -6,11 +6,44 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use fictionet::stdlib::services::tls;
 use fictionet::{Cx, Seed, SeededEntropy, block_on};
+use rustls::budget::crypto::{CryptoBox, CryptoRoom};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, UnixTime};
+use rustls::sign::SigningKey;
 use rustls::{
     ClientConfig, ClientConnection, Connection, HandshakeKind, NamedGroup, RootCertStore,
     ServerConnection, SupportedProtocolVersion,
 };
+
+/// Starts an exchange in an unbudgeted room of the size the group declares.
+fn start(group: &dyn rustls::crypto::SupportedKxGroup) -> rustls::crypto::ActiveExchange {
+    let mut room = CryptoRoom::new(None);
+    assert!(room.reserve(group.start_room()));
+    group.start(&mut room).unwrap()
+}
+
+/// Picks a signer in an unbudgeted room of the size the key declares.
+fn signer(key: &dyn SigningKey, offered: &[rustls::SignatureScheme]) -> Option<Signer> {
+    let mut room = CryptoRoom::new(None);
+    assert!(room.reserve(key.signing_size().unwrap()));
+    let signer = key.choose_scheme(offered, &mut room).unwrap()?;
+    Some(Signer { signer, room })
+}
+
+/// A chosen signer with the rest of the room its key declared.
+struct Signer {
+    signer: CryptoBox<dyn rustls::sign::Signer>,
+    room: CryptoRoom,
+}
+
+impl Signer {
+    fn scheme(&self) -> rustls::SignatureScheme {
+        self.signer.scheme()
+    }
+
+    fn sign(&mut self, message: &[u8]) -> Vec<u8> {
+        self.signer.sign(message, &mut self.room).unwrap().to_vec()
+    }
+}
 
 struct Fixture {
     cert: &'static [u8],
@@ -306,20 +339,20 @@ fn invalid_key_shares() {
                 _ => unreachable!(),
             };
             for invalid in [vec![], vec![0; len - 1], vec![0; len], vec![0; len + 1]] {
-                assert!(group.start().unwrap().complete(&invalid).is_err());
+                assert!(start(&*group).complete(&invalid).is_err());
             }
             if group.name() == NamedGroup::X25519 {
                 let mut low_order = [0; 32];
                 low_order[0] = 1;
-                assert!(group.start().unwrap().complete(&low_order).is_err());
+                assert!(start(&*group).complete(&low_order).is_err());
             } else {
                 let mut off_curve = vec![0; len];
                 off_curve[0] = 4;
-                assert!(group.start().unwrap().complete(&off_curve).is_err());
-                let public = group.start().unwrap().pub_key().to_vec();
+                assert!(start(&*group).complete(&off_curve).is_err());
+                let public = start(&*group).pub_key().to_vec();
                 let mut compressed = public[..=(len - 1) / 2].to_vec();
                 compressed[0] = 2;
-                assert!(group.start().unwrap().complete(&compressed).is_err());
+                assert!(start(&*group).complete(&compressed).is_err());
             }
         }
         Ok(())
@@ -360,17 +393,16 @@ fn providers_keep_their_entropy_when_interleaved_and_moved_between_threads() {
         provider.secure_random.fill(&mut random).unwrap();
         let mut output = vec![random];
         for group in &provider.kx_groups {
-            output.push(group.start().unwrap().pub_key().to_vec());
+            output.push(start(&**group).pub_key().to_vec());
         }
         let key = provider
             .key_provider
             .load_private_key(PrivateKeyDer::try_from(RSA.key.to_vec()).unwrap())
             .unwrap();
         output.push(
-            key.choose_scheme(&[rustls::SignatureScheme::RSA_PSS_SHA256])
+            signer(&*key, &[rustls::SignatureScheme::RSA_PSS_SHA256])
                 .unwrap()
-                .sign(b"provider isolation")
-                .unwrap(),
+                .sign(b"provider isolation"),
         );
         output
     }
@@ -432,14 +464,11 @@ fn rsa_signature_schemes_and_key_encodings() {
                 .load_private_key(der)
                 .unwrap();
             let offered = schemes.iter().rev().map(|(s, _)| *s).collect::<Vec<_>>();
-            assert_eq!(
-                key.choose_scheme(&offered).unwrap().scheme(),
-                RSA_PSS_SHA512
-            );
+            assert_eq!(signer(&*key, &offered).unwrap().scheme(), RSA_PSS_SHA512);
             for (scheme, verifier) in schemes {
-                let signer = key.choose_scheme(&[scheme]).unwrap();
+                let mut signer = signer(&*key, &[scheme]).unwrap();
                 assert_eq!(signer.scheme(), scheme);
-                let signature = signer.sign(b"signature test").unwrap();
+                let signature = signer.sign(b"signature test");
                 ring::signature::UnparsedPublicKey::new(verifier, public.as_bytes())
                     .verify(b"signature test", &signature)
                     .unwrap();
@@ -503,22 +532,11 @@ fn ecdsa_sec1_keys_match_pkcs8_and_sign_without_entropy() {
             .load_private_key(PrivateKeyDer::Sec1(sec1.to_vec().into()))
             .unwrap();
         assert_eq!(key.public_key(), converted.public_key());
-        let signature = key
-            .choose_scheme(&[scheme])
-            .unwrap()
-            .sign(b"RFC 6979")
-            .unwrap();
+        let signature = signer(&*key, &[scheme]).unwrap().sign(b"RFC 6979");
         assert_eq!(
             signature,
-            converted
-                .choose_scheme(&[scheme])
-                .unwrap()
-                .sign(b"RFC 6979")
-                .unwrap()
+            signer(&*converted, &[scheme]).unwrap().sign(b"RFC 6979")
         );
-        assert!(
-            key.choose_scheme(&[rustls::SignatureScheme::ED25519])
-                .is_none()
-        );
+        assert!(signer(&*key, &[rustls::SignatureScheme::ED25519]).is_none());
     }
 }

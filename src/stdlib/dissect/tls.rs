@@ -5,6 +5,7 @@ use fictionet::stdlib::dissect::{
 };
 use fictionet::stdlib::layer::Termination;
 use fictionet::stdlib::network::Transport;
+use rustls::budget::crypto::{CryptoBox, CryptoRoom};
 use rustls::crypto::cipher::{InboundOpaqueMessage, MessageDecrypter};
 use rustls::crypto::tls13::OkmBlock;
 use rustls::internal::{derive_next_traffic_secret, derive_traffic_iv, derive_traffic_key};
@@ -184,8 +185,8 @@ fn whole_messages(b: &[u8]) -> usize {
 struct DirKeys {
     suite: &'static Tls13CipherSuite,
     /// The handshake key, until a record opens with the application key.
-    handshake: Option<Box<dyn MessageDecrypter>>,
-    app: Box<dyn MessageDecrypter>,
+    handshake: Option<CryptoBox<dyn MessageDecrypter>>,
+    app: CryptoBox<dyn MessageDecrypter>,
     /// The sequence number of the next record, under the key in use.
     seq: u64,
     /// The secret `app` was made from, from which a KeyUpdate derives the
@@ -203,12 +204,21 @@ fn suite(cipher: u16) -> Option<&'static Tls13CipherSuite> {
 
 /// Opens records protected with the key and IV of traffic secret
 /// `secret`.
-fn decrypter(suite: &'static Tls13CipherSuite, secret: &OkmBlock) -> Box<dyn MessageDecrypter> {
+fn decrypter(
+    suite: &'static Tls13CipherSuite,
+    secret: &OkmBlock,
+) -> CryptoBox<dyn MessageDecrypter> {
+    let mut room = CryptoRoom::new(None);
+    assert!(room.reserve(suite.aead_alg.decrypter_size()));
     let expander = suite.hkdf_provider.expander_for_okm(secret);
-    suite.aead_alg.decrypter(
-        derive_traffic_key(expander.as_ref(), suite.aead_alg),
-        derive_traffic_iv(expander.as_ref()),
-    )
+    suite
+        .aead_alg
+        .decrypter(
+            derive_traffic_key(&expander, suite.aead_alg),
+            derive_traffic_iv(&expander),
+            &mut room,
+        )
+        .expect("built-in cipher fits its declared storage")
 }
 
 /// Decrypts one TLS 1.3 record body at sequence number `seq`: the inner
@@ -247,7 +257,7 @@ impl DirKeys {
     /// number 0, and the old key opens nothing more.
     fn update(&mut self) {
         let expander = self.suite.hkdf_provider.expander_for_okm(&self.secret);
-        self.secret = derive_next_traffic_secret(expander.as_ref());
+        self.secret = derive_next_traffic_secret(&expander);
         self.app = decrypter(self.suite, &self.secret);
         self.seq = 0;
     }
@@ -258,16 +268,16 @@ impl DirKeys {
     /// The flag says whether the application key opened it.
     fn open(&mut self, body: &[u8]) -> Option<(u8, Vec<u8>, bool)> {
         if let Some(hs) = &mut self.handshake {
-            if let Some((kind, plain)) = open_with(hs.as_mut(), self.seq, body) {
+            if let Some((kind, plain)) = open_with(&mut **hs, self.seq, body) {
                 self.seq = self.seq.checked_add(1)?;
                 return Some((kind, plain, false));
             }
-            let (kind, plain) = open_with(self.app.as_mut(), 0, body)?;
+            let (kind, plain) = open_with(&mut *self.app, 0, body)?;
             self.handshake = None;
             self.seq = 1;
             return Some((kind, plain, true));
         }
-        let (kind, plain) = open_with(self.app.as_mut(), self.seq, body)?;
+        let (kind, plain) = open_with(&mut *self.app, self.seq, body)?;
         self.seq = self.seq.checked_add(1)?;
         Some((kind, plain, true))
     }

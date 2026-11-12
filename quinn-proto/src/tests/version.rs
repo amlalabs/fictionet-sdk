@@ -501,7 +501,7 @@ impl rustls::client::ClientSessionStore for Relabel {
         self.0.tls12_session(name)
     }
 
-    fn remove_tls12_session(&self, name: &rustls::pki_types::ServerName<'static>) {
+    fn remove_tls12_session(&self, name: &rustls::pki_types::ServerName<'_>) {
         self.0.remove_tls12_session(name)
     }
 

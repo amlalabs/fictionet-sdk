@@ -1,5 +1,3 @@
-use alloc::boxed::Box;
-
 use zeroize::Zeroize;
 
 /// A concrete HMAC implementation, for a single cryptographic hash function.
@@ -7,8 +5,13 @@ use zeroize::Zeroize;
 /// You should have one object that implements this trait for HMAC-SHA256, another
 /// for HMAC-SHA384, etc.
 pub trait Hmac: Send + Sync {
-    /// Prepare to use `key` as a HMAC key.
-    fn with_key(&self, key: &[u8]) -> Box<dyn Key>;
+    /// Sign the slices in order using `key`, without allocating a key or context.
+    fn sign(&self, key: &[u8], data: &[&[u8]]) -> Tag {
+        self.sign_concat(key, &[], data, &[])
+    }
+
+    /// Sign a prefix, a sequence of slices and a suffix without joining them.
+    fn sign_concat(&self, key: &[u8], first: &[u8], middle: &[&[u8]], last: &[u8]) -> Tag;
 
     /// Give the length of the underlying hash function.  In RFC2104 terminology this is `L`.
     fn hash_output_len(&self) -> usize;
@@ -53,21 +56,4 @@ impl AsRef<[u8]> for Tag {
     fn as_ref(&self) -> &[u8] {
         &self.buf[..self.used]
     }
-}
-
-/// A HMAC key that is ready for use.
-///
-/// The algorithm used is implicit in the `Hmac` object that produced the key.
-pub trait Key: Send + Sync {
-    /// Calculates a tag over `data` -- a slice of byte slices.
-    fn sign(&self, data: &[&[u8]]) -> Tag {
-        self.sign_concat(&[], data, &[])
-    }
-
-    /// Calculates a tag over the concatenation of `first`, the items in `middle`, and `last`.
-    fn sign_concat(&self, first: &[u8], middle: &[&[u8]], last: &[u8]) -> Tag;
-
-    /// Returns the length of the tag returned by a computation using
-    /// this key.
-    fn tag_len(&self) -> usize;
 }

@@ -1,10 +1,10 @@
-use alloc::boxed::Box;
 use alloc::vec::Vec;
 use core::fmt::Debug;
 
 use pki_types::{AlgorithmIdentifier, CertificateDer, PrivateKeyDer, SubjectPublicKeyInfoDer};
 
 use super::CryptoProvider;
+use crate::budget::crypto::{CryptoBox, CryptoBytes, CryptoRoom};
 use crate::client::ResolvesClientCert;
 use crate::enums::{SignatureAlgorithm, SignatureScheme};
 use crate::error::{Error, InconsistentKeys};
@@ -55,7 +55,23 @@ pub trait SigningKey: Debug + Send + Sync {
     ///
     /// Expresses the choice by returning something that implements `Signer`,
     /// using the chosen scheme.
-    fn choose_scheme(&self, offered: &[SignatureScheme]) -> Option<Box<dyn Signer>>;
+    ///
+    /// Admit concrete storage from `room` before allocating or erasing its
+    /// type. The returned signer must retain its storage payment until free.
+    /// Errors must not retain unpaid heap.
+    fn choose_scheme(
+        &self,
+        offered: &[SignatureScheme],
+        room: &mut CryptoRoom,
+    ) -> Result<Option<CryptoBox<dyn Signer>>, Error>;
+
+    /// Storage needed for the concrete signer, its largest supported output,
+    /// and simultaneously live signing scratch. Admit this before consuming
+    /// a handshake message or invoking the provider.
+    ///
+    /// This query must not allocate, including on error. Its returned bound
+    /// must remain valid through the ensuing `choose_scheme` and `sign` calls.
+    fn signing_size(&self) -> Result<usize, Error>;
 
     /// Get the RFC 5280-compliant SubjectPublicKeyInfo (SPKI) of this [`SigningKey`] if available.
     fn public_key(&self) -> Option<SubjectPublicKeyInfoDer<'_>> {
@@ -75,7 +91,12 @@ pub trait Signer: Debug + Send + Sync {
     /// implicit in [`Self::scheme()`].
     ///
     /// The returned signature format is also defined by [`Self::scheme()`].
-    fn sign(&self, message: &[u8]) -> Result<Vec<u8>, Error>;
+    ///
+    /// Admit concrete scratch and output storage from `room` before allocating.
+    /// Keep scratch paid until it is freed, and retain the output payment on
+    /// the returned signature until that storage is freed. Errors must not
+    /// retain unpaid heap.
+    fn sign(&self, message: &[u8], room: &mut CryptoRoom) -> Result<CryptoBytes, Error>;
 
     /// Reveals which scheme will be used when you call [`Self::sign()`].
     fn scheme(&self) -> SignatureScheme;
@@ -102,9 +123,13 @@ impl From<Arc<CertifiedKey>> for SingleCertAndKey {
 }
 
 impl ResolvesClientCert for SingleCertAndKey {
+    fn signing_size(&self) -> Result<usize, Error> {
+        self.0.key.signing_size()
+    }
+
     fn resolve(
         &self,
-        _root_hint_subjects: &[&[u8]],
+        _root_hint_subjects: &[crate::DistinguishedName],
         _sigschemes: &[SignatureScheme],
     ) -> Option<Arc<CertifiedKey>> {
         Some(self.0.clone())
@@ -116,6 +141,10 @@ impl ResolvesClientCert for SingleCertAndKey {
 }
 
 impl ResolvesServerCert for SingleCertAndKey {
+    fn signing_size(&self) -> Result<usize, Error> {
+        self.0.key.signing_size()
+    }
+
     fn resolve(&self, _client_hello: ClientHello<'_>) -> Option<Arc<CertifiedKey>> {
         Some(self.0.clone())
     }
@@ -230,4 +259,194 @@ pub fn public_key_to_spki(
     let spki = x509::wrap_in_sequence(&spki_inner);
 
     SubjectPublicKeyInfoDer::from(spki)
+}
+
+#[cfg(kani)]
+mod proofs {
+    use alloc::vec;
+    use core::sync::atomic::{AtomicUsize, Ordering};
+
+    use crate::budget::crypto::{CryptoRoom, SigningStorage};
+    use crate::budget::{BudgetHandle, BufferBudget};
+    use crate::counting::{counted_proof, measure, so_far};
+    use crate::sync::Arc;
+    use crate::Error;
+
+    struct Limit {
+        used: AtomicUsize,
+        limit: usize,
+    }
+
+    impl BufferBudget for Limit {
+        fn take(&self, bytes: usize) -> bool {
+            let used = self.used.load(Ordering::Relaxed);
+            if bytes > self.limit - used {
+                return false;
+            }
+            self.used.store(used + bytes, Ordering::Relaxed);
+            true
+        }
+
+        fn give_back(&self, bytes: usize) {
+            let after = self.used.fetch_sub(bytes, Ordering::Relaxed) - bytes;
+            assert!(so_far().live <= after);
+        }
+    }
+
+    // This is the production admission and output-owner boundary. The tiny
+    // callback exercises scratch lifetime; real provider scratch bounds are
+    // established from dependency code and maximal-key runtime replays.
+    counted_proof! {
+        #[kani::unwind(6)]
+        fn signing_storage_retains_scratch_until_output_is_owned() {
+            let bytes: [u8; 3] = kani::any();
+            let limit = Arc::new(Limit { used: AtomicUsize::new(0), limit: 8 });
+            let handle = BudgetHandle::from_shared(limit.clone());
+            let ((), cost) = measure(|| {
+                let mut room = CryptoRoom::new(Some(handle.clone()));
+                assert!(room.reserve(8));
+                let output = SigningStorage::new(&mut room, 3, 5).unwrap()
+                    .run(&mut room, |payment| {
+                        let scratch = vec![bytes[0]; 5];
+                        let mut signature = payment.zeroed();
+                        signature.copy_from_slice(&bytes);
+                        assert!(so_far().live <= limit.used.load(Ordering::Relaxed));
+                        drop(scratch);
+                        Ok(signature)
+                    }).unwrap();
+                room.release();
+                assert_eq!(limit.used.load(Ordering::Relaxed), 3);
+                assert_eq!(&*output, &bytes);
+                drop(output);
+                assert_eq!(limit.used.load(Ordering::Relaxed), 0);
+            });
+            assert_eq!(cost.peak, 8);
+            assert_eq!(cost.requested, 8);
+            assert_eq!(cost.live, 0);
+            core::mem::forget((handle, limit));
+        }
+    }
+
+    counted_proof! {
+        #[kani::unwind(6)]
+        fn signing_storage_failure_frees_output_before_refunding() {
+            let bytes: [u8; 3] = kani::any();
+            let limit = Arc::new(Limit { used: AtomicUsize::new(0), limit: 8 });
+            let handle = BudgetHandle::from_shared(limit.clone());
+            let ((), cost) = measure(|| {
+                let mut room = CryptoRoom::new(Some(handle.clone()));
+                assert!(room.reserve(8));
+                let result = SigningStorage::new(&mut room, 3, 5).unwrap()
+                    .run(&mut room, |payment| {
+                        let scratch = vec![bytes[0]; 5];
+                        let mut signature = payment.zeroed();
+                        signature.copy_from_slice(&bytes);
+                        assert!(so_far().live <= limit.used.load(Ordering::Relaxed));
+                        drop(scratch);
+                        drop(signature);
+                        Err(Error::SigningFailed)
+                    });
+                assert!(matches!(result, Err(Error::SigningFailed)));
+                room.release();
+                assert_eq!(limit.used.load(Ordering::Relaxed), 0);
+            });
+            assert_eq!(cost.peak, 8);
+            assert_eq!(cost.requested, 8);
+            assert_eq!(cost.live, 0);
+            core::mem::forget((handle, limit));
+        }
+    }
+
+    counted_proof! {
+        #[kani::unwind(6)]
+        fn signing_storage_refuses_short_and_overflowing_admission() {
+            let limit = Arc::new(Limit { used: AtomicUsize::new(0), limit: 7 });
+            let handle = BudgetHandle::from_shared(limit.clone());
+            let ((), cost) = measure(|| {
+                let mut room = CryptoRoom::new(Some(handle.clone()));
+                assert!(room.reserve(7));
+                assert!(matches!(SigningStorage::new(&mut room, usize::MAX, 1), Err(crate::budget::crypto::InvalidCryptoBudget)));
+                assert!(matches!(SigningStorage::new(&mut room, 3, 5), Err(crate::budget::crypto::InvalidCryptoBudget)));
+                assert_eq!(limit.used.load(Ordering::Relaxed), 7);
+                // Both refusals leave the admitted room available unchanged.
+                let payment = room.bytes(7).unwrap();
+                payment.recycle(&mut room);
+                room.release();
+                assert_eq!(limit.used.load(Ordering::Relaxed), 0);
+                // Maximal admission distinguishes overflow from merely
+                // asking a small room for too many bytes.
+                let mut maximal = CryptoRoom::new(None);
+                assert!(maximal.reserve(usize::MAX));
+                assert!(matches!(SigningStorage::new(&mut maximal, usize::MAX, 1), Err(crate::budget::crypto::InvalidCryptoBudget)));
+                let payment = maximal.bytes(usize::MAX).unwrap();
+                payment.recycle(&mut maximal);
+                maximal.release();
+            });
+            assert_eq!(cost.peak, 0);
+            assert_eq!(cost.requested, 0);
+            assert_eq!(cost.live, 0);
+            core::mem::forget((handle, limit));
+        }
+    }
+
+    // A provider whose own output outgrew its admission: the output is
+    // refused and freed before either payment returns, and nothing it
+    // allocated survives the failed operation.
+    counted_proof! {
+        #[kani::unwind(6)]
+        fn signing_storage_frees_an_oversized_output_before_refunding() {
+            let extra: usize = kani::any();
+            kani::assume((1..=2).contains(&extra));
+            let limit = Arc::new(Limit { used: AtomicUsize::new(0), limit: 8 });
+            let handle = BudgetHandle::from_shared(limit.clone());
+            let ((), cost) = measure(|| {
+                let mut room = CryptoRoom::new(Some(handle.clone()));
+                assert!(room.reserve(8));
+                let result = SigningStorage::new(&mut room, 3, 5).unwrap()
+                    .run(&mut room, |payment| {
+                        let bytes = vec![0u8; 3 + extra];
+                        Ok(payment.adopt(bytes)?)
+                    });
+                assert!(matches!(result, Err(Error::InvalidCryptoBudget)));
+                assert_eq!(so_far().live, 0);
+                room.release();
+                assert_eq!(limit.used.load(Ordering::Relaxed), 0);
+            });
+            assert_eq!(cost.peak, 3 + extra);
+            assert_eq!(cost.live, 0);
+            core::mem::forget((handle, limit));
+        }
+    }
+
+    counted_proof! {
+        #[kani::unwind(6)]
+        fn signing_storage_adopts_output_before_scratch_refund() {
+            let len: usize = kani::any();
+            kani::assume(len <= 3);
+            let limit = Arc::new(Limit { used: AtomicUsize::new(0), limit: 8 });
+            let handle = BudgetHandle::from_shared(limit.clone());
+            let ((), cost) = measure(|| {
+                let mut room = CryptoRoom::new(Some(handle.clone()));
+                assert!(room.reserve(8));
+                let output = SigningStorage::new(&mut room, 3, 5).unwrap()
+                    .run(&mut room, |payment| {
+                        let scratch = vec![0u8; 5];
+                        let mut bytes = vec![0u8; 3];
+                        bytes.truncate(len);
+                        assert!(so_far().live <= limit.used.load(Ordering::Relaxed));
+                        drop(scratch);
+                        Ok(payment.adopt(bytes).unwrap())
+                    }).unwrap();
+                room.release();
+                assert_eq!(limit.used.load(Ordering::Relaxed), 3);
+                assert_eq!(output.len(), len);
+                drop(output);
+                assert_eq!(limit.used.load(Ordering::Relaxed), 0);
+            });
+            assert_eq!(cost.peak, 8);
+            assert_eq!(cost.requested, 8);
+            assert_eq!(cost.live, 0);
+            core::mem::forget((handle, limit));
+        }
+    }
 }

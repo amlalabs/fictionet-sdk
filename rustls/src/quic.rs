@@ -7,7 +7,7 @@ use core::fmt::Debug;
 /// This module contains optional APIs for implementing QUIC TLS.
 use crate::common_state::Side;
 use crate::crypto::cipher::{AeadKey, Iv};
-use crate::crypto::tls13::{Hkdf, HkdfExpander, OkmBlock};
+use crate::crypto::tls13::{Expander, Hkdf, OkmBlock};
 use crate::enums::AlertDescription;
 use crate::error::Error;
 use crate::tls13::key_schedule::{
@@ -610,18 +610,12 @@ impl Secrets {
 
     pub(crate) fn update(&mut self) {
         self.client = hkdf_expand_label_block(
-            self.suite
-                .hkdf_provider
-                .expander_for_okm(&self.client)
-                .as_ref(),
+            &self.suite.hkdf_provider.expander_for_okm(&self.client),
             self.version.key_update_label(),
             &[],
         );
         self.server = hkdf_expand_label_block(
-            self.suite
-                .hkdf_provider
-                .expander_for_okm(&self.server)
-                .as_ref(),
+            &self.suite.hkdf_provider.expander_for_okm(&self.server),
             self.version.key_update_label(),
             &[],
         );
@@ -878,7 +872,7 @@ impl PacketKeySet {
 }
 
 pub(crate) struct KeyBuilder<'a> {
-    expander: Box<dyn HkdfExpander>,
+    expander: Expander,
     version: Version,
     alg: &'a dyn Algorithm,
 }
@@ -888,7 +882,7 @@ impl<'a> KeyBuilder<'a> {
         secret: &OkmBlock,
         version: Version,
         alg: &'a dyn Algorithm,
-        hkdf: &'a dyn Hkdf,
+        hkdf: &'static dyn Hkdf,
     ) -> Self {
         Self {
             expander: hkdf.expander_for_okm(secret),
@@ -901,21 +895,20 @@ impl<'a> KeyBuilder<'a> {
     pub(crate) fn packet_key(&self) -> Box<dyn PacketKey> {
         let aead_key_len = self.alg.aead_key_len();
         let packet_key = hkdf_expand_label_aead_key(
-            self.expander.as_ref(),
+            &self.expander,
             aead_key_len,
             self.version.packet_key_label(),
             &[],
         );
 
-        let packet_iv =
-            hkdf_expand_label(self.expander.as_ref(), self.version.packet_iv_label(), &[]);
+        let packet_iv = hkdf_expand_label(&self.expander, self.version.packet_iv_label(), &[]);
         self.alg.packet_key(packet_key, packet_iv)
     }
 
     /// Derive header protection keys
     pub(crate) fn header_protection_key(&self) -> Box<dyn HeaderProtectionKey> {
         let header_key = hkdf_expand_label_aead_key(
-            self.expander.as_ref(),
+            &self.expander,
             self.alg.aead_key_len(),
             self.version.header_key_label(),
             &[],
@@ -948,27 +941,17 @@ impl Suite {
     /// The most heap bytes live at once while [`Suite::keys`] derives a set,
     /// the keys it returns included.
     ///
-    /// [`Keys::initial`] holds the expander of the Initial secret while each
-    /// direction's [`KeyBuilder`] holds the expander of that direction's
-    /// secret, so two expanders live beside the keys built so far. The
-    /// sizes depend on the provider's types alone, not on the version, the
-    /// side or the connection ID, so one derivation measures them.
+    /// The HKDF expanders [`Keys::initial`] uses are inline values, so only
+    /// the four keys allocate. Their sizes depend on the provider's types
+    /// alone, not on the version, the side or the connection ID, so one
+    /// derivation measures them.
     pub fn keys_room(&self) -> usize {
         let keys = self.keys(&[], Side::Client, Version::V1);
-        let hkdf = self.suite.hkdf_provider;
-        let initial = hkdf.extract_from_secret(Some(Version::V1.initial_salt()), &[]);
-        let direction = hkdf.expander_for_okm(&hkdf_expand_label_block(
-            initial.as_ref(),
-            b"client in",
-            &[],
-        ));
         [
             size_of_val(&*keys.local.header),
             size_of_val(&*keys.local.packet),
             size_of_val(&*keys.remote.header),
             size_of_val(&*keys.remote.packet),
-            size_of_val(&*initial),
-            size_of_val(&*direction),
         ]
         .iter()
         .sum()
@@ -1001,8 +984,8 @@ impl Keys {
 
         let secrets = Secrets {
             version,
-            client: hkdf_expand_label_block(hs_secret.as_ref(), CLIENT_LABEL, &[]),
-            server: hkdf_expand_label_block(hs_secret.as_ref(), SERVER_LABEL, &[]),
+            client: hkdf_expand_label_block(&hs_secret, CLIENT_LABEL, &[]),
+            server: hkdf_expand_label_block(&hs_secret, SERVER_LABEL, &[]),
             suite,
             quic,
             side,

@@ -2,12 +2,10 @@ use alloc::borrow::ToOwned;
 use alloc::boxed::Box;
 use alloc::vec::Vec;
 
-use pki_types::DnsName;
-
-use super::server_conn::ServerConnectionData;
+use super::server_conn::{NormalizedServerName, ServerConnectionData};
 #[cfg(feature = "tls12")]
 use super::tls12;
-use crate::common_state::{KxState, Protocol, Transition as State};
+use crate::common_state::{KxState, Protocol, SelectedProtocol, Transition as State};
 use crate::conn::ConnectionRandoms;
 use crate::crypto::SupportedKxGroup;
 use crate::enums::{
@@ -44,7 +42,7 @@ pub(super) type ServerContext<'a> = crate::common_state::Context<'a, ServerConne
 
 pub(super) fn can_resume(
     suite: SupportedCipherSuite,
-    sni: &Option<DnsName<'_>>,
+    sni: Option<&str>,
     using_ems: bool,
     resumedata: &persist::ServerSessionValue,
 ) -> bool {
@@ -60,23 +58,28 @@ pub(super) fn can_resume(
     // a compatible PSK (if any) and cipher suite."
     resumedata.cipher_suite == suite.suite()
         && (resumedata.extended_ms == using_ems || (resumedata.extended_ms && !using_ems))
-        && &resumedata.sni == sni
+        && resumedata.sni.as_ref().map(AsRef::as_ref) == sni
 }
 
-#[derive(Default)]
 pub(super) struct ExtensionProcessing {
     // extensions to reply with
     pub(super) extensions: Box<ServerExtensions<'static>>,
+    pub(super) extensions_payment: crate::budget::crypto::BoxPayment<ServerExtensions<'static>>,
+    pub(super) protocol_payment: Option<crate::budget::crypto::BytePayment>,
     #[cfg(feature = "tls12")]
     pub(super) send_ticket: bool,
 }
 
 impl ExtensionProcessing {
-    pub(super) fn new(extra_exts: ServerExtensionsInput<'static>) -> Self {
+    pub(super) fn new(
+        extra_exts: ServerExtensionsInput<'static>,
+        room: &mut crate::budget::crypto::CryptoRoom,
+    ) -> Result<Self, Error> {
         let ServerExtensionsInput {
             transport_parameters,
         } = extra_exts;
 
+        let extensions_payment = room.boxed::<ServerExtensions<'static>>()?;
         let mut extensions = Box::new(ServerExtensions::default());
         match transport_parameters {
             Some(TransportParameters::Quic(v)) => extensions.transport_parameters = Some(v),
@@ -86,11 +89,13 @@ impl ExtensionProcessing {
             None => {}
         }
 
-        Self {
+        Ok(Self {
             extensions,
+            extensions_payment,
+            protocol_payment: None,
             #[cfg(feature = "tls12")]
             send_ticket: false,
-        }
+        })
     }
 
     pub(super) fn process_common(
@@ -111,12 +116,19 @@ impl ExtensionProcessing {
                         .iter()
                         .any(|theirs| theirs.as_ref() == ours.as_slice())
                 })
-                .map(|bytes| ProtocolName::from(bytes.clone()));
+                .map(|bytes| SelectedProtocol::new(bytes))
+                .transpose()?;
             if let Some(selected_protocol) = &cx.common.alpn_protocol {
                 debug!("Chosen ALPN protocol {selected_protocol:?}");
 
-                self.extensions.selected_protocol =
-                    Some(SingleProtocolName::new(selected_protocol.clone()));
+                self.protocol_payment = Some(
+                    cx.common
+                        .crypto_room
+                        .bytes(selected_protocol.as_ref().len())?,
+                );
+                self.extensions.selected_protocol = Some(SingleProtocolName::new(
+                    ProtocolName::from(selected_protocol.as_ref().to_vec()),
+                ));
             } else if !our_protocols.is_empty() {
                 return Err(cx.common.send_fatal_alert(
                     AlertDescription::NoApplicationProtocol,
@@ -348,7 +360,15 @@ impl ExpectClientHello {
         m: &Message<'_>,
         cx: &mut ServerContext<'_>,
     ) -> Result<NextStateOrError<'static>, FlightUnpaid> {
-        let mut sig_schemes = sig_schemes.to_vec();
+        if !cx.common.crypto_admitted {
+            let crypto_room = match self.crypto_room() {
+                Ok(bytes) => bytes,
+                Err(error) => return Ok(Err(error)),
+            };
+            if !cx.common.reserve_crypto(crypto_room) {
+                return Err(FlightUnpaid);
+            }
+        }
         let tls13_enabled = self
             .config
             .supports_version(ProtocolVersion::TLSv1_3, cx.common.protocol);
@@ -406,60 +426,87 @@ impl ExpectClientHello {
             .cipher_suites
             .iter()
             .copied()
-            .filter(|scs| client_hello.cipher_suites.contains(&scs.suite()))
-            .collect::<Vec<_>>();
+            .filter(|scs| client_hello.cipher_suites.contains(&scs.suite()));
 
-        sig_schemes
-            .retain(|scheme| suites::compatible_sigscheme_for_suites(*scheme, &client_suites));
-
-        // We adhere to the TLS 1.2 RFC by not exposing this to the cert resolver if TLS version is 1.2
-        let certificate_authorities = match version {
-            ProtocolVersion::TLSv1_2 => None,
-            _ => client_hello.certificate_authority_names.as_deref(),
+        // The parser's list and this exact-capacity temporary coexist.
+        // Four signature slots per two wire bytes cover both the parser's
+        // growing allocation and this copy, below parse_room's list ratio.
+        let filtered_payment = match cx.common.retain_parse(size_of_val(sig_schemes)) {
+            Ok(paid) => paid,
+            Err(error) => return Ok(Err(error)),
         };
-        // Choose a certificate.
-        let certkey = {
-            let client_hello = ClientHello {
-                server_name: &cx.data.sni,
-                signature_schemes: &sig_schemes,
-                alpn: client_hello.protocols.as_ref(),
-                client_cert_types: client_hello.client_certificate_types.as_deref(),
-                server_cert_types: client_hello.server_certificate_types.as_deref(),
-                cipher_suites: &client_hello.cipher_suites,
-                certificate_authorities,
-                named_groups: client_hello.named_groups.as_deref(),
+        let mut filtered = Vec::with_capacity(sig_schemes.len());
+        filtered.extend(sig_schemes.iter().copied().filter(|scheme| {
+            suites::compatible_sigscheme_for_suites(*scheme, client_suites.clone())
+        }));
+        let result = (|| {
+            // We adhere to the TLS 1.2 RFC by not exposing this to the cert resolver if TLS version is 1.2
+            let certificate_authorities = match version {
+                ProtocolVersion::TLSv1_2 => None,
+                _ => client_hello.certificate_authority_names.as_deref(),
             };
-            trace!("Resolving server certificate: {client_hello:#?}");
+            // Choose a certificate.
+            let certkey = {
+                let client_hello = ClientHello {
+                    server_name: cx.data.get_sni_str(),
+                    signature_schemes: &filtered,
+                    alpn: client_hello.protocols.as_ref(),
+                    client_cert_types: client_hello.client_certificate_types.as_deref(),
+                    server_cert_types: client_hello.server_certificate_types.as_deref(),
+                    cipher_suites: &client_hello.cipher_suites,
+                    certificate_authorities,
+                    named_groups: client_hello.named_groups.as_deref(),
+                };
+                trace!("Resolving server certificate: {client_hello:#?}");
 
-            match self.config.cert_resolver.resolve(client_hello) {
-                Some(certkey) => certkey,
-                None => {
-                    return Ok(Err(cx.common.send_fatal_alert(
-                        AlertDescription::AccessDenied,
-                        Error::General("no server certificate chain resolved".to_owned()),
-                    )));
+                match self.config.cert_resolver.resolve(client_hello) {
+                    Some(certkey) => certkey,
+                    None => {
+                        return Ok(Err(cx.common.send_fatal_alert(
+                            AlertDescription::AccessDenied,
+                            Error::General("no server certificate chain resolved".into()),
+                        )));
+                    }
                 }
+            };
+            let signing_size = certkey.key.signing_size().and_then(|bytes| {
+                if bytes
+                    <= cx
+                        .common
+                        .crypto_signing_bound
+                        .ok_or(Error::InvalidCryptoBudget)?
+                {
+                    Ok(())
+                } else {
+                    Err(Error::InvalidCryptoBudget)
+                }
+            });
+            if let Err(error) = signing_size {
+                return Ok(Err(error));
             }
-        };
-        let certkey = ActiveCertifiedKey::from_certified_key(&certkey);
+            let certkey = ActiveCertifiedKey::from_certified_key(&certkey);
 
-        // Nothing so far is undone by giving up here: the version is set
-        // again on the next try. From here the handshake moves on.
-        if !cx
-            .common
-            .reserve_flight(certkey.get_cert(), certkey.get_ocsp())
-        {
-            return Err(FlightUnpaid);
-        }
-        Ok(self.with_paid_flight(
-            version,
-            tls13_enabled,
-            sig_schemes,
-            certkey,
-            client_hello,
-            m,
-            cx,
-        ))
+            // Nothing so far is undone by giving up here: the version is set
+            // again on the next try. From here the handshake moves on.
+            if !cx
+                .common
+                .reserve_flight(certkey.get_cert(), certkey.get_ocsp())
+            {
+                return Err(FlightUnpaid);
+            }
+            Ok(self.with_paid_flight(
+                version,
+                tls13_enabled,
+                &mut filtered,
+                certkey,
+                client_hello,
+                m,
+                cx,
+            ))
+        })();
+        drop(filtered);
+        cx.common.recycle_parse(filtered_payment);
+        result
     }
 
     /// Completes a `ClientHello` once room for the server's flight is paid.
@@ -469,7 +516,7 @@ impl ExpectClientHello {
         mut self,
         version: ProtocolVersion,
         tls13_enabled: bool,
-        sig_schemes: Vec<SignatureScheme>,
+        sig_schemes: &mut Vec<SignatureScheme>,
         certkey: ActiveCertifiedKey<'_>,
         client_hello: &ClientHelloPayload,
         m: &Message<'_>,
@@ -531,7 +578,9 @@ impl ExpectClientHello {
         // Start handshake hash.
         let starting_hash = suite.hash_provider();
         let transcript = match self.transcript {
-            HandshakeHashOrBuffer::Buffer(inner) => inner.start_hash(starting_hash),
+            HandshakeHashOrBuffer::Buffer(inner) => {
+                inner.start_hash(starting_hash, &mut cx.common.crypto_room)?
+            }
             HandshakeHashOrBuffer::Hash(inner)
                 if inner.algorithm() == starting_hash.algorithm() =>
             {
@@ -597,7 +646,6 @@ impl ExpectClientHello {
         let mut ecdhe_possible = false;
         let mut ffdhe_possible = false;
         let mut ffdhe_offered = false;
-        let mut supported_groups = Vec::with_capacity(client_groups.len());
 
         for offered_group in client_groups {
             let supported = self.config.provider.kx_groups.iter().find(|skxg| {
@@ -613,8 +661,6 @@ impl ExpectClientHello {
                     ecdhe_possible |= supported.is_some();
                 }
             }
-
-            supported_groups.push(supported);
         }
 
         let first_supported_dhe_kxg =
@@ -656,26 +702,23 @@ impl ExpectClientHello {
         let suite = if self.config.ignore_client_order {
             suitable_suites_iter.find(|suite| client_suites.contains(&suite.suite()))
         } else {
-            let suitable_suites = suitable_suites_iter.collect::<Vec<_>>();
-            client_suites
-                .iter()
-                .find_map(|client_suite| {
-                    suitable_suites.iter().find(|x| *client_suite == x.suite())
-                })
-                .copied()
+            client_suites.iter().find_map(|client_suite| {
+                suitable_suites_iter
+                    .clone()
+                    .find(|suite| *client_suite == suite.suite())
+            })
         }
         .ok_or(PeerIncompatible::NoCipherSuitesInCommon)?;
 
         // Finally, choose a key exchange group that is compatible with the selected cipher
         // suite.
-        let maybe_skxg = supported_groups
-            .iter()
-            .find_map(|maybe_skxg| match maybe_skxg {
-                Some(skxg) => suite
-                    .usable_for_kx_algorithm(skxg.name().key_exchange_algorithm())
-                    .then_some(*skxg),
-                None => None,
-            });
+        let maybe_skxg = client_groups.iter().find_map(|offered| {
+            self.config.provider.kx_groups.iter().find(|group| {
+                group.usable_for_version(selected_version)
+                    && group.name() == *offered
+                    && suite.usable_for_kx_algorithm(group.name().key_exchange_algorithm())
+            })
+        });
 
         if selected_version == ProtocolVersion::TLSv1_3 {
             // This unwrap is structurally guaranteed by the early return for `!ffdhe_possible && !ecdhe_possible`
@@ -707,6 +750,56 @@ pub(super) struct PreviousClientHello {
 
 impl State<ServerConnectionData> for ExpectClientHello {
     type Next<'a> = NextState<'a>;
+    fn crypto_room(&self) -> Result<crate::common_state::CryptoRequirements, Error> {
+        let signing = self.config.cert_resolver.signing_size()?;
+        let tls13 = self
+            .config
+            .supports_version(ProtocolVersion::TLSv1_3, Protocol::Tcp);
+        // TLS 1.3 can construct early and handshake decrypters, then
+        // handshake and application encrypters. Its ServerHello and
+        // EncryptedExtensions each own one extension box. TLS 1.2
+        // resumption constructs one cipher pair and one ServerHello.
+        let constructions = if tls13 { 2 } else { 1 };
+        let ciphers = self
+            .config
+            .provider
+            .cipher_room(constructions, constructions)?;
+        let extensions = constructions * size_of::<ServerExtensions<'static>>();
+        let protocol = self
+            .config
+            .alpn_protocols
+            .iter()
+            .map(Vec::len)
+            .filter(|len| *len <= usize::from(u8::MAX))
+            .max()
+            .unwrap_or(0);
+        self.config
+            .provider
+            .kx_room(true)
+            .ok_or(Error::InvalidCryptoBudget)?
+            .checked_add(
+                self.config
+                    .provider
+                    .hash_room(usize::from(matches!(
+                        self.transcript,
+                        HandshakeHashOrBuffer::Buffer(_)
+                    )))
+                    .ok_or(Error::InvalidCryptoBudget)?,
+            )
+            .and_then(|bytes| {
+                bytes
+                    .checked_add(signing)?
+                    .checked_add(ciphers)?
+                    .checked_add(protocol)?
+                    .checked_add(extensions)
+            })
+            .map(|bytes| crate::common_state::CryptoRequirements {
+                bytes,
+                signing: Some(signing),
+            })
+            .ok_or(Error::InvalidCryptoBudget)
+    }
+
     fn handle<'m>(self, cx: &mut ServerContext<'_>, m: Message<'m>) -> NextStateOrError<'m>
     where
         Self: 'm,
@@ -717,7 +810,7 @@ impl State<ServerConnectionData> for ExpectClientHello {
         // for fails the connection here. A config that bounds its flight
         // (`ServerConfig::most_connection`) had the room charged before the
         // message was taken, so this never fails for it.
-        self.with_certified_key(&sig_schemes, client_hello, &m, cx)
+        self.with_certified_key(sig_schemes, client_hello, &m, cx)
             .unwrap_or(Err(Error::BudgetExhausted))
     }
 
@@ -739,7 +832,7 @@ pub(super) fn process_client_hello<'m>(
     m: &'m Message<'m>,
     done_retry: bool,
     cx: &mut ServerContext<'_>,
-) -> Result<(&'m ClientHelloPayload, Vec<SignatureScheme>), Error> {
+) -> Result<(&'m ClientHelloPayload, &'m [SignatureScheme]), Error> {
     let client_hello =
         require_handshake_msg!(m, HandshakeType::ClientHello, HandshakePayload::ClientHello)?;
     trace!("we got a clienthello {client_hello:?}");
@@ -772,7 +865,7 @@ pub(super) fn process_client_hello<'m>(
     //
     // [RFC6066]: https://datatracker.ietf.org/doc/html/rfc6066#section-3
     let sni = match &client_hello.server_name {
-        Some(ServerNamePayload::SingleDnsName(dns_name)) => Some(dns_name.to_lowercase_owned()),
+        Some(ServerNamePayload::SingleDnsName(dns_name)) => Some(dns_name),
         Some(ServerNamePayload::IpAddress) => None,
         Some(ServerNamePayload::Invalid) => {
             return Err(cx.common.send_fatal_alert(
@@ -783,14 +876,18 @@ pub(super) fn process_client_hello<'m>(
         None => None,
     };
 
-    // save only the first SNI
-    if let (Some(sni), false) = (&sni, done_retry) {
-        // Save the SNI into the session.
-        // The SNI hostname is immutable once set.
+    if !done_retry {
         assert!(cx.data.sni.is_none());
-        cx.data.sni = Some(sni.clone());
-    } else if cx.data.sni != sni {
-        return Err(PeerMisbehaved::ServerNameDifferedOnRetry.into());
+        cx.data.sni = sni.map(NormalizedServerName::new);
+    } else {
+        let same_name = match (cx.data.get_sni_str(), sni) {
+            (None, None) => true,
+            (Some(retained), Some(name)) => retained.eq_ignore_ascii_case(name.as_ref()),
+            _ => false,
+        };
+        if !same_name {
+            return Err(PeerMisbehaved::ServerNameDifferedOnRetry.into());
+        }
     }
 
     let sig_schemes = client_hello.signature_schemes.as_ref().ok_or_else(|| {
@@ -800,7 +897,7 @@ pub(super) fn process_client_hello<'m>(
         )
     })?;
 
-    Ok((client_hello, sig_schemes.to_owned()))
+    Ok((client_hello, sig_schemes.as_slice()))
 }
 
 pub(crate) enum HandshakeHashOrBuffer {

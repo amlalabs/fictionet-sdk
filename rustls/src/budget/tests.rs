@@ -208,7 +208,10 @@ fn every_buffer_is_charged_what_it_holds_and_gives_it_back() {
                     assert!(server.buffers_accounted());
                     server.process_new_packets().unwrap();
                     assert!(server.buffers_accounted());
-                    assert_eq!(limit.used(), server.buffers_held() + server.state_held());
+                    assert_eq!(
+                        limit.used(),
+                        server.buffers_held() + server.state_held() + server.cipher_held()
+                    );
                 }
                 let before = limit.used();
                 let mut plaintext = Vec::new();
@@ -223,14 +226,23 @@ fn every_buffer_is_charged_what_it_holds_and_gives_it_back() {
                 }
                 // Reading gives the plaintext's buffer back.
                 assert!(limit.used() <= before);
-                assert_eq!(limit.used(), server.buffers_held() + server.state_held());
+                assert_eq!(
+                    limit.used(),
+                    server.buffers_held() + server.state_held() + server.cipher_held()
+                );
                 let written = server.writer().write(&plaintext).unwrap();
                 assert_eq!(written, plaintext.len());
                 assert!(server.buffers_accounted());
-                assert_eq!(limit.used(), server.buffers_held() + server.state_held());
+                assert_eq!(
+                    limit.used(),
+                    server.buffers_held() + server.state_held() + server.cipher_held()
+                );
                 echoed.extend_from_slice(&plaintext);
                 to_client(&mut server, &mut client);
-                assert_eq!(limit.used(), server.buffers_held() + server.state_held());
+                assert_eq!(
+                    limit.used(),
+                    server.buffers_held() + server.state_held() + server.cipher_held()
+                );
             }
             assert!(echoed == message, "{version:?}: round {round} echoed");
             assert!(
@@ -330,7 +342,7 @@ fn a_records_plaintext_stays_in_the_buffer_it_arrived_in() {
 /// Once the handshake's flights are out, and again once an echo has gone
 /// both ways, the connection holds no buffer: the receive buffer, the
 /// queues and their places are freed, not just emptied. It is charged only
-/// the room kept for its final alert and its protocol state.
+/// the room kept for its final alert, protocol state and active cipher keys.
 #[test]
 fn an_idle_connection_holds_no_buffer() {
     for version in [&TLS12, &TLS13] {
@@ -349,7 +361,10 @@ fn an_idle_connection_holds_no_buffer() {
         );
         assert_eq!(
             (server.buffers_held(), limit.used()),
-            (ALERT_ROOM, ALERT_ROOM + server.state_held()),
+            (
+                ALERT_ROOM,
+                ALERT_ROOM + server.state_held() + server.cipher_held()
+            ),
             "{version:?}: after the handshake"
         );
 
@@ -365,7 +380,10 @@ fn an_idle_connection_holds_no_buffer() {
         assert!(received(&mut client) == message, "{version:?}");
         assert_eq!(
             (server.buffers_held(), limit.used()),
-            (ALERT_ROOM, ALERT_ROOM + server.state_held()),
+            (
+                ALERT_ROOM,
+                ALERT_ROOM + server.state_held() + server.cipher_held()
+            ),
             "{version:?}: after an echo"
         );
     }
@@ -513,9 +531,15 @@ fn a_write_takes_what_the_budget_pays_for() {
     let written = server.writer().write(&message).unwrap();
     assert!(written > 0 && written <= 1 << 14, "wrote {written}");
     assert!(server.buffers_accounted());
-    assert_eq!(limit.used(), server.buffers_held() + server.state_held());
+    assert_eq!(
+        limit.used(),
+        server.buffers_held() + server.state_held() + server.cipher_held()
+    );
     assert_eq!(server.writer().write(&message[written..]).unwrap(), 0);
-    assert_eq!(limit.used(), server.buffers_held() + server.state_held());
+    assert_eq!(
+        limit.used(),
+        server.buffers_held() + server.state_held() + server.cipher_held()
+    );
 
     // What goes out frees room for the rest.
     to_client(&mut server, &mut client);
@@ -696,7 +720,9 @@ fn a_fatal_alert_goes_out_with_the_budget_full() {
     // The descriptor table and the parsed message coexist until the
     // deframer hands the message out. Both now have an actual charge.
     limit.set_limit(
-        limit.used() + super::JOINING_SPANS + super::parse_room(hello.len() - HEADER_SIZE),
+        limit.used()
+            + super::JOINING_SPANS
+            + super::parse_room(Side::Server, hello.len() - HEADER_SIZE),
     );
     let Err(_) = acceptor.accept() else {
         panic!("the hello was accepted");
@@ -705,6 +731,9 @@ fn a_fatal_alert_goes_out_with_the_budget_full() {
         acceptor.accept(),
         Err(Error::HandshakeNotComplete)
     ));
+    let mut unread = &hello[..];
+    assert!(acceptor.read_tls(&mut unread).is_err());
+    assert_eq!(unread, &hello[..]);
     let mut alert = acceptor.take_alert().unwrap();
     assert!(!alert.is_empty(), "no alert was queued");
 

@@ -230,6 +230,12 @@ impl std::fmt::Debug for Certificates {
 }
 
 impl ResolvesServerCert for Certificates {
+    /// Every site's key comes from the run's provider, so the provider's
+    /// largest signing need covers whichever key a hello selects.
+    fn signing_size(&self) -> Result<usize, rustls::Error> {
+        tls::maximum_signing_size()
+    }
+
     fn resolve(&self, hello: ClientHello<'_>) -> Option<Arc<rustls::sign::CertifiedKey>> {
         let name = hello
             .server_name()?

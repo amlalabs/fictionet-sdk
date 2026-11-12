@@ -1,4 +1,4 @@
-use alloc::format;
+use alloc::borrow::Cow;
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt;
@@ -23,7 +23,7 @@ pub enum Error {
     /// network, or an attack.
     InappropriateMessage {
         /// Which types we expected
-        expect_types: Vec<ContentType>,
+        expect_types: &'static [ContentType],
         /// What type we received
         got_type: ContentType,
     },
@@ -33,7 +33,7 @@ pub enum Error {
     /// right now.  `got_type` is the type we found.
     InappropriateHandshakeMessage {
         /// Which handshake type we expected
-        expect_types: Vec<HandshakeType>,
+        expect_types: &'static [HandshakeType],
         /// What handshake type we received
         got_type: HandshakeType,
     },
@@ -57,6 +57,12 @@ pub enum Error {
     /// This should never happen if the application is using valid record sizes.
     EncryptError,
 
+    /// The configured private key could not sign a message.
+    SigningFailed,
+
+    /// A provider declared an invalid or overflowing allocation bound.
+    InvalidCryptoBudget,
+
     /// The peer doesn't support a protocol version/feature we require.
     /// The parameter gives a hint as to what version/feature it is.
     PeerIncompatible(PeerIncompatible),
@@ -78,7 +84,7 @@ pub enum Error {
     InvalidCertRevocationList(CertRevocationListError),
 
     /// A catch-all error for unlikely errors.
-    General(String),
+    General(Cow<'static, str>),
 
     /// We failed to figure out what time it currently is.
     FailedToGetCurrentTime,
@@ -368,7 +374,9 @@ pub enum PeerIncompatible {
     Tls13RequiredForQuic,
     UncompressedEcPointsRequired,
     UnsolicitedCertificateTypeExtension,
-    ServerRejectedEncryptedClientHello(Option<Vec<EchConfigPayload>>),
+    ServerRejectedEncryptedClientHello(
+        Option<crate::budget::crypto::PaidShared<Vec<EchConfigPayload>>>,
+    ),
 }
 
 impl From<PeerIncompatible> for Error {
@@ -960,12 +968,14 @@ impl From<EncryptedClientHelloError> for Error {
     }
 }
 
-fn join<T: fmt::Debug>(items: &[T]) -> String {
-    items
-        .iter()
-        .map(|x| format!("{x:?}"))
-        .collect::<Vec<String>>()
-        .join(" or ")
+fn expected_types<T: fmt::Debug>(f: &mut fmt::Formatter<'_>, items: &[T]) -> fmt::Result {
+    for (index, item) in items.iter().enumerate() {
+        if index != 0 {
+            f.write_str(" or ")?;
+        }
+        write!(f, "{item:?}")?;
+    }
+    Ok(())
 }
 
 impl fmt::Display for Error {
@@ -974,21 +984,23 @@ impl fmt::Display for Error {
             Self::InappropriateMessage {
                 expect_types,
                 got_type,
-            } => write!(
-                f,
-                "received unexpected message: got {:?} when expecting {}",
-                got_type,
-                join::<ContentType>(expect_types)
-            ),
+            } => {
+                write!(
+                    f,
+                    "received unexpected message: got {got_type:?} when expecting "
+                )?;
+                expected_types(f, expect_types)
+            }
             Self::InappropriateHandshakeMessage {
                 expect_types,
                 got_type,
-            } => write!(
-                f,
-                "received unexpected handshake message: got {:?} when expecting {}",
-                got_type,
-                join::<HandshakeType>(expect_types)
-            ),
+            } => {
+                write!(
+                    f,
+                    "received unexpected handshake message: got {got_type:?} when expecting "
+                )?;
+                expected_types(f, expect_types)
+            }
             Self::InvalidMessage(typ) => {
                 write!(f, "received corrupt message of type {typ:?}")
             }
@@ -1008,6 +1020,8 @@ impl fmt::Display for Error {
                 write!(f, "encrypted client hello failure: {err:?}")
             }
             Self::EncryptError => write!(f, "cannot encrypt message"),
+            Self::SigningFailed => write!(f, "cannot sign message"),
+            Self::InvalidCryptoBudget => write!(f, "invalid cryptographic allocation bound"),
             Self::PeerSentOversizedRecord => write!(f, "peer sent excess record size"),
             Self::HandshakeNotComplete => write!(f, "handshake not complete"),
             Self::BudgetExhausted => write!(f, "no budget for the connection's buffers"),
@@ -1300,11 +1314,11 @@ mod tests {
 
         let all = vec![
             Error::InappropriateMessage {
-                expect_types: vec![ContentType::Alert],
+                expect_types: &[ContentType::Alert],
                 got_type: ContentType::Handshake,
             },
             Error::InappropriateHandshakeMessage {
-                expect_types: vec![HandshakeType::ClientHello, HandshakeType::Finished],
+                expect_types: &[HandshakeType::ClientHello, HandshakeType::Finished],
                 got_type: HandshakeType::ServerHello,
             },
             Error::InvalidMessage(InvalidMessage::InvalidCcs),
@@ -1348,7 +1362,7 @@ mod tests {
             }
             .into(),
             super::CertificateError::InvalidOcspResponse.into(),
-            Error::General("undocumented error".to_string()),
+            Error::General("undocumented error".into()),
             Error::FailedToGetCurrentTime,
             Error::FailedToGetRandomBytes,
             Error::HandshakeNotComplete,

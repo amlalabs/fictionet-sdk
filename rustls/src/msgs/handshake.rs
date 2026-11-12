@@ -536,6 +536,12 @@ impl TlsListElement for PresharedKeyBinder {
     };
 }
 
+impl PresharedKeyBinder {
+    pub(crate) fn bytes_mut(&mut self) -> &mut [u8] {
+        &mut self.0 .0
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct PresharedKeyOffer {
     pub(crate) identities: Vec<PresharedKeyIdentity>,
@@ -768,16 +774,78 @@ impl TlsListElement for CertificateCompressionAlgorithm {
 ///
 /// This is smaller than `ClientExtensions`, as it only contains the extensions
 /// we need to vary between different protocols (eg, TCP-TLS versus QUIC).
-#[derive(Clone, Default)]
+#[derive(Default)]
 pub(crate) struct ClientExtensionsInput<'a> {
     /// QUIC transport parameters
     pub(crate) transport_parameters: Option<TransportParameters<'a>>,
 
     /// ALPN protocols
     pub(crate) protocols: Option<Vec<ProtocolName>>,
+
+    /// Drops after the retained protocol names.
+    pub(crate) protocols_paid: crate::budget::Paid,
 }
 
 impl ClientExtensionsInput<'_> {
+    pub(crate) fn protocols_bytes(&self) -> Result<usize, crate::Error> {
+        let Some(protocols) = &self.protocols else {
+            return Ok(0);
+        };
+        let mut bytes = protocols
+            .capacity()
+            .checked_mul(size_of::<ProtocolName>())
+            .ok_or(crate::Error::InvalidCryptoBudget)?;
+        for protocol in protocols {
+            bytes = bytes
+                .checked_add(protocol.0 .0.capacity())
+                .ok_or(crate::Error::InvalidCryptoBudget)?;
+        }
+        Ok(bytes)
+    }
+
+    /// Admits the exact clone layouts before the constructor's closure runs.
+    pub(crate) fn reserve_alpn(
+        protocols: &[Vec<u8>],
+        account: &crate::budget::Account,
+    ) -> Result<crate::budget::Paid, crate::Error> {
+        let mut bytes = protocols
+            .len()
+            .checked_mul(size_of::<ProtocolName>())
+            .ok_or(crate::Error::InvalidCryptoBudget)?;
+        for protocol in protocols {
+            bytes = bytes
+                .checked_add(protocol.len())
+                .ok_or(crate::Error::InvalidCryptoBudget)?;
+        }
+        let mut paid = crate::budget::Paid::open(account);
+        if !paid.grow_by(bytes) {
+            return Err(crate::Error::BudgetExhausted);
+        }
+        Ok(paid)
+    }
+
+    pub(crate) fn clone_alpn(
+        protocols: &[Vec<u8>],
+        protocols_paid: crate::budget::Paid,
+    ) -> ClientExtensionsInput<'static> {
+        let protocols = if protocols.is_empty() {
+            None
+        } else {
+            let mut names = Vec::with_capacity(protocols.len());
+            names.extend(
+                protocols
+                    .iter()
+                    .map(|protocol| ProtocolName::from(protocol.clone())),
+            );
+            Some(names)
+        };
+        ClientExtensionsInput {
+            transport_parameters: None,
+            protocols,
+            protocols_paid,
+        }
+    }
+
     pub(crate) fn from_alpn(alpn_protocols: Vec<Vec<u8>>) -> ClientExtensionsInput<'static> {
         let protocols = match alpn_protocols.is_empty() {
             true => None,
@@ -792,6 +860,7 @@ impl ClientExtensionsInput<'_> {
         ClientExtensionsInput {
             transport_parameters: None,
             protocols,
+            protocols_paid: crate::budget::Paid::default(),
         }
     }
 
@@ -799,10 +868,12 @@ impl ClientExtensionsInput<'_> {
         let Self {
             transport_parameters,
             protocols,
+            protocols_paid,
         } = self;
         ClientExtensionsInput {
             transport_parameters: transport_parameters.map(|x| x.into_owned()),
             protocols,
+            protocols_paid,
         }
     }
 }
@@ -975,11 +1046,135 @@ extension_struct! {
         pub(crate) order_seed: u16,
 
         /// Extensions that must appear contiguously.
-        pub(crate) contiguous_extensions: Vec<ExtensionType>,
+        pub(crate) contiguous_extensions: ExtensionOrder,
     }
 }
 
 impl ClientExtensions<'_> {
+    /// Heap backing created by cloning these concrete fields. Vec clones
+    /// allocate for their length, and borrowed payload clones keep borrowing.
+    pub(crate) fn clone_bytes(&self) -> Result<usize, crate::Error> {
+        fn list<T>(items: &[T]) -> Result<usize, crate::Error> {
+            items
+                .len()
+                .checked_mul(size_of::<T>())
+                .ok_or(crate::Error::InvalidCryptoBudget)
+        }
+        fn payload(payload: &Payload<'_>) -> usize {
+            match payload {
+                Payload::Borrowed(_) => 0,
+                Payload::Owned(bytes) => bytes.len(),
+            }
+        }
+        fn add(total: &mut usize, bytes: usize) -> Result<(), crate::Error> {
+            *total = total
+                .checked_add(bytes)
+                .ok_or(crate::Error::InvalidCryptoBudget)?;
+            Ok(())
+        }
+        let Self {
+            server_name,
+            certificate_status_request,
+            named_groups,
+            signature_schemes,
+            protocols,
+            client_certificate_types,
+            server_certificate_types,
+            certificate_compression_algorithms,
+            session_ticket,
+            preshared_key_offer,
+            cookie,
+            certificate_authority_names,
+            key_shares,
+            transport_parameters,
+            renegotiation_info,
+            transport_parameters_draft,
+            encrypted_client_hello,
+            encrypted_client_hello_outer,
+            contiguous_extensions: _,
+            ec_point_formats: _,
+            extended_master_secret_request: _,
+            early_data_request: _,
+            supported_versions: _,
+            preshared_key_modes: _,
+            ticket_request: _,
+            order_seed: _,
+        } = self;
+        let mut bytes = 0;
+        if let Some(ServerNamePayload::SingleDnsName(name)) = server_name {
+            // A borrowed name may allocate nothing; owned names clone their length.
+            add(&mut bytes, name.as_ref().len())?;
+        }
+        if let Some(status) = certificate_status_request {
+            match status {
+                CertificateStatusRequest::Ocsp(status) => {
+                    add(&mut bytes, list(&status.responder_ids)?)?;
+                    for id in &status.responder_ids {
+                        add(&mut bytes, id.as_ref().len())?;
+                    }
+                    add(&mut bytes, status.extensions.0.len())?;
+                }
+                CertificateStatusRequest::Unknown((_, value)) => add(&mut bytes, payload(value))?,
+            }
+        }
+        for amount in [
+            list(named_groups.as_deref().unwrap_or_default())?,
+            list(signature_schemes.as_deref().unwrap_or_default())?,
+            list(protocols.as_deref().unwrap_or_default())?,
+            list(client_certificate_types.as_deref().unwrap_or_default())?,
+            list(server_certificate_types.as_deref().unwrap_or_default())?,
+            list(
+                certificate_compression_algorithms
+                    .as_deref()
+                    .unwrap_or_default(),
+            )?,
+            list(certificate_authority_names.as_deref().unwrap_or_default())?,
+            list(key_shares.as_deref().unwrap_or_default())?,
+            list(encrypted_client_hello_outer.as_deref().unwrap_or_default())?,
+        ] {
+            add(&mut bytes, amount)?;
+        }
+        for protocol in protocols.iter().flatten() {
+            add(&mut bytes, protocol.as_ref().len())?;
+        }
+        for name in certificate_authority_names.iter().flatten() {
+            add(&mut bytes, name.as_ref().len())?;
+        }
+        for key in key_shares.iter().flatten() {
+            add(&mut bytes, key.payload.0.len())?;
+        }
+        if let Some(ClientSessionTicket::Offer(ticket)) = session_ticket {
+            add(&mut bytes, payload(ticket))?;
+        }
+        if let Some(offer) = preshared_key_offer {
+            add(&mut bytes, list(&offer.identities)?)?;
+            add(&mut bytes, list(&offer.binders)?)?;
+            for identity in &offer.identities {
+                add(&mut bytes, identity.identity.0.len())?;
+            }
+            for binder in &offer.binders {
+                add(&mut bytes, binder.as_ref().len())?;
+            }
+        }
+        if let Some(cookie) = cookie {
+            add(&mut bytes, cookie.0.len())?;
+        }
+        if let Some(info) = renegotiation_info {
+            add(&mut bytes, info.0.len())?;
+        }
+        for params in [transport_parameters, transport_parameters_draft]
+            .into_iter()
+            .flatten()
+        {
+            add(&mut bytes, payload(params))?;
+        }
+        if let Some(EncryptedClientHello::Outer(outer)) = encrypted_client_hello {
+            add(&mut bytes, outer.enc.0.len())?;
+            add(&mut bytes, outer.payload.0.len())?;
+        }
+        Ok(bytes)
+    }
+
     pub(crate) fn into_owned(self) -> ClientExtensions<'static> {
         let Self {
             server_name,
@@ -1039,9 +1234,11 @@ impl ClientExtensions<'_> {
         }
     }
 
-    pub(crate) fn used_extensions_in_encoding_order(&self) -> Vec<ExtensionType> {
+    pub(crate) fn used_extensions_in_encoding_order(&self) -> ExtensionOrder {
         let mut exts = self.order_insensitive_extensions_in_random_order();
-        exts.extend(&self.contiguous_extensions);
+        for extension in &self.contiguous_extensions {
+            exts.push(*extension);
+        }
 
         if self.encrypted_client_hello_outer.is_some() {
             exts.push(ExtensionType::EncryptedClientHelloOuterExtensions);
@@ -1068,27 +1265,90 @@ impl ClientExtensions<'_> {
     ///
     /// - Lastly, any ECH and PSK extensions (in that order).  These
     ///   are required to be last by the standard.
-    fn order_insensitive_extensions_in_random_order(&self) -> Vec<ExtensionType> {
-        let mut order = self.collect_used();
-
-        // Remove extensions which have specific order requirements.
-        order.retain(|ext| {
-            !(matches!(
-                ext,
-                ExtensionType::PreSharedKey
-                    | ExtensionType::EncryptedClientHello
-                    | ExtensionType::EncryptedClientHelloOuterExtensions
-            ) || self.contiguous_extensions.contains(ext))
-        });
-
-        order.sort_by_cached_key(|new_ext| {
-            let seed = ((self.order_seed as u32) << 16) | (u16::from(*new_ext) as u32);
-            low_quality_integer_hash(seed)
-        });
+    fn order_insensitive_extensions_in_random_order(&self) -> ExtensionOrder {
+        let mut order = ExtensionOrder::default();
+        for ext in Self::ALL_EXTENSIONS {
+            if self.contains(*ext)
+                && !(matches!(
+                    ext,
+                    ExtensionType::PreSharedKey
+                        | ExtensionType::EncryptedClientHello
+                        | ExtensionType::EncryptedClientHelloOuterExtensions
+                ) || self.contiguous_extensions.contains(ext))
+            {
+                order.push(*ext);
+            }
+        }
+        let key = |ext: ExtensionType| {
+            low_quality_integer_hash(((self.order_seed as u32) << 16) | u32::from(u16::from(ext)))
+        };
+        // Stable insertion keeps the original order when two hashes collide.
+        for index in 1..order.len() {
+            let mut at = index;
+            while at > 0 && key(order.values[at - 1]) > key(order.values[at]) {
+                order.values.swap(at - 1, at);
+                at -= 1;
+            }
+        }
 
         order
     }
 }
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ExtensionOrder {
+    values: [ExtensionType; ClientExtensions::ALL_EXTENSIONS.len()],
+    len: usize,
+}
+
+impl Default for ExtensionOrder {
+    fn default() -> Self {
+        Self {
+            values: [ExtensionType::Unknown(0); ClientExtensions::ALL_EXTENSIONS.len()],
+            len: 0,
+        }
+    }
+}
+
+impl ExtensionOrder {
+    pub(crate) fn push(&mut self, extension: ExtensionType) {
+        assert!(
+            self.len < self.values.len(),
+            "known extensions fit their fixed table"
+        );
+        self.values[self.len] = extension;
+        self.len += 1;
+    }
+}
+
+impl Deref for ExtensionOrder {
+    type Target = [ExtensionType];
+    fn deref(&self) -> &Self::Target {
+        &self.values[..self.len]
+    }
+}
+
+impl IntoIterator for ExtensionOrder {
+    type Item = ExtensionType;
+    type IntoIter = iter::Take<
+        core::array::IntoIter<ExtensionType, { ClientExtensions::ALL_EXTENSIONS.len() }>,
+    >;
+    fn into_iter(self) -> Self::IntoIter {
+        self.values.into_iter().take(self.len)
+    }
+}
+
+impl<'a> IntoIterator for &'a ExtensionOrder {
+    type Item = &'a ExtensionType;
+    type IntoIter = core::slice::Iter<'a, ExtensionType>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+#[cfg(kani)]
+#[path = "../../../verification/tls/kani/extension_order.rs"]
+mod order_proofs;
 
 impl<'a> Codec<'a> for ClientExtensions<'a> {
     fn encode(&self, bytes: &mut Vec<u8>) {
@@ -1325,8 +1585,12 @@ pub(crate) struct ClientHelloPayload {
 }
 
 impl ClientHelloPayload {
-    pub(crate) fn ech_inner_encoding(&self, to_compress: Vec<ExtensionType>) -> Vec<u8> {
-        let mut bytes = Vec::new();
+    pub(crate) fn ech_inner_encoding(
+        &self,
+        to_compress: ExtensionOrder,
+        capacity: usize,
+    ) -> Vec<u8> {
+        let mut bytes = Vec::with_capacity(capacity);
         self.payload_encode(&mut bytes, Encoding::EchInnerHello { to_compress });
         bytes
     }
@@ -1352,18 +1616,39 @@ impl ClientHelloPayload {
             }
         };
 
-        let mut compressed = self.extensions.clone();
-
-        // First, eliminate the full-fat versions of the extensions
-        for e in &to_compress {
-            compressed.clear(*e);
+        let body = LengthPrefixedBuffer::new(ListLength::U16, bytes);
+        let mut marker_written = false;
+        let marker = |bytes: &mut Vec<u8>| {
+            ExtensionType::EncryptedClientHelloOuterExtensions.encode(bytes);
+            let payload = LengthPrefixedBuffer::new(ListLength::U16, bytes);
+            u8::try_from(to_compress.len() * 2)
+                .expect("known extension identifiers fit their byte prefix")
+                .encode(payload.buf);
+            for extension in &to_compress {
+                extension.encode(payload.buf);
+            }
+        };
+        for extension in self.extensions.used_extensions_in_encoding_order() {
+            if to_compress.contains(&extension) {
+                continue;
+            }
+            if matches!(
+                extension,
+                ExtensionType::EncryptedClientHelloOuterExtensions
+                    | ExtensionType::EncryptedClientHello
+                    | ExtensionType::PreSharedKey
+            ) && !marker_written
+            {
+                marker(body.buf);
+                marker_written = true;
+            }
+            if extension != ExtensionType::EncryptedClientHelloOuterExtensions {
+                self.extensions.encode_one(extension, body.buf);
+            }
         }
-
-        // Replace with the marker noting which extensions were elided.
-        compressed.encrypted_client_hello_outer = Some(to_compress);
-
-        // And encode as normal.
-        compressed.encode(bytes);
+        if !marker_written {
+            marker(body.buf);
+        }
     }
 
     pub(crate) fn has_keyshare_extension_with_duplicates(&self) -> bool {
@@ -1543,6 +1828,18 @@ impl Codec<'_> for HelloRetryRequest {
 }
 
 impl HelloRetryRequest {
+    pub(crate) fn encode_confirmation(&self, bytes: &mut Vec<u8>) {
+        HandshakeType::ServerHello.encode(bytes);
+        let body = LengthPrefixedBuffer::new(
+            ListLength::U24 {
+                max: usize::MAX,
+                error: InvalidMessage::MessageTooLarge,
+            },
+            bytes,
+        );
+        self.payload_encode(body.buf, Encoding::EchConfirmation);
+    }
+
     fn payload_encode(&self, bytes: &mut Vec<u8>, purpose: Encoding) {
         self.legacy_version.encode(bytes);
         HELLO_RETRY_REQUEST_RANDOM.encode(bytes);
@@ -1557,12 +1854,21 @@ impl HelloRetryRequest {
             // See draft-ietf-tls-esni-18 7.2.1:
             // <https://datatracker.ietf.org/doc/html/draft-ietf-tls-esni-18#name-sending-helloretryrequest-2>
             Encoding::EchConfirmation if self.extensions.encrypted_client_hello.is_some() => {
-                let hrr_confirmation = [0u8; 8];
-                HelloRetryRequestExtensions {
-                    encrypted_client_hello: Some(Payload::Borrowed(&hrr_confirmation)),
-                    ..self.extensions.clone()
+                let extensions = LengthPrefixedBuffer::new(ListLength::U16, bytes);
+                for extension in self
+                    .extensions
+                    .order
+                    .as_deref()
+                    .unwrap_or(HelloRetryRequestExtensions::ALL_EXTENSIONS)
+                {
+                    if *extension == ExtensionType::EncryptedClientHello {
+                        extension.encode(extensions.buf);
+                        8u16.encode(extensions.buf);
+                        extensions.buf.extend_from_slice(&[0; 8]);
+                    } else {
+                        self.extensions.encode_one(*extension, extensions.buf);
+                    }
                 }
-                .encode(bytes);
             }
             _ => self.extensions.encode(bytes),
         }
@@ -1923,13 +2229,6 @@ impl ClientKeyExchangeParams {
             Self::Dh(dh) => &dh.public.0,
         }
     }
-
-    pub(crate) fn encode(&self, buf: &mut Vec<u8>) {
-        match self {
-            Self::Ecdh(ecdh) => ecdh.encode(buf),
-            Self::Dh(dh) => dh.encode(buf),
-        }
-    }
 }
 
 #[cfg(feature = "tls12")]
@@ -2074,6 +2373,16 @@ pub(crate) enum ServerKeyExchangeParams {
 }
 
 impl ServerKeyExchangeParams {
+    #[cfg(feature = "tls12")]
+    pub(crate) fn encoded_len(&self) -> usize {
+        match self {
+            Self::Ecdh(params) => 4 + params.public.0.len(),
+            Self::Dh(params) => {
+                6 + params.dh_p.0.len() + params.dh_g.0.len() + params.dh_Ys.0.len()
+            }
+        }
+    }
+
     #[cfg(feature = "tls12")]
     pub(crate) fn new(kx: &dyn ActiveKeyExchange) -> Self {
         match kx.group().key_exchange_algorithm() {
@@ -3020,6 +3329,28 @@ pub(crate) enum EncryptedClientHello {
     Inner,
 }
 
+impl EncryptedClientHello {
+    pub(crate) fn clone_bytes(&self) -> Result<usize, crate::Error> {
+        match self {
+            Self::Inner => Ok(0),
+            Self::Outer(outer) => outer
+                .enc
+                .0
+                .len()
+                .checked_add(outer.payload.0.len())
+                .ok_or(crate::Error::InvalidCryptoBudget),
+        }
+    }
+
+    pub(crate) fn clone_paid(
+        &self,
+        room: &mut crate::budget::crypto::CryptoRoom,
+    ) -> Result<crate::budget::crypto::PaidValue<Self>, crate::Error> {
+        let paid = room.bytes(self.clone_bytes()?)?;
+        Ok(paid.value(self.clone()))
+    }
+}
+
 impl Codec<'_> for EncryptedClientHello {
     fn encode(&self, bytes: &mut Vec<u8>) {
         match self {
@@ -3112,7 +3443,7 @@ pub(crate) enum Encoding {
     /// Encoding for ECH confirmation for HRR.
     EchConfirmation,
     /// Encoding for ECH inner client hello.
-    EchInnerHello { to_compress: Vec<ExtensionType> },
+    EchInnerHello { to_compress: ExtensionOrder },
 }
 
 fn has_duplicates<I: IntoIterator<Item = E>, E: Into<T>, T: Eq + Ord>(iter: I) -> bool {

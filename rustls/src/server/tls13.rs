@@ -140,7 +140,7 @@ mod client_hello {
             chm: &Message<'_>,
             client_hello: &ClientHelloPayload,
             selected_kxg: Arc<dyn SupportedKxGroup>,
-            mut sigschemes_ext: Vec<SignatureScheme>,
+            sigschemes_ext: &mut Vec<SignatureScheme>,
         ) -> hs::NextStateOrError<'static> {
             if client_hello.compression_methods.len() != 1 {
                 return Err(cx.common.send_fatal_alert(
@@ -298,9 +298,13 @@ mod client_hello {
                             resumedata.set_freshness(psk_id.obfuscated_ticket_age, now)
                         })
                         .filter(|resumedata| {
-                            hs::can_resume(self.suite.into(), &cx.data.sni, false, resumedata)
-                                && resumedata.quic_version
-                                    == cx.common.is_quic().then_some(cx.common.quic.version)
+                            hs::can_resume(
+                                self.suite.into(),
+                                cx.data.get_sni_str(),
+                                false,
+                                resumedata,
+                            ) && resumedata.quic_version
+                                == cx.common.is_quic().then_some(cx.common.quic.version)
                         });
 
                     let Some(resume) = maybe_resume_data else {
@@ -416,7 +420,7 @@ mod client_hello {
                     &mut flight,
                     cx.common,
                     server_key.get_key(),
-                    &sigschemes_ext,
+                    sigschemes_ext,
                 )?;
                 client_auth
             } else {
@@ -427,7 +431,7 @@ mod client_hello {
             // are encrypted with the handshake keys.
             match doing_early_data {
                 EarlyDataDecision::Disabled => {
-                    key_schedule.set_handshake_decrypter(None, cx.common);
+                    key_schedule.set_handshake_decrypter(None, cx.common)?;
                     cx.data.early_data.reject();
                 }
                 EarlyDataDecision::RequestedButRejected => {
@@ -437,7 +441,7 @@ mod client_hello {
                     key_schedule.set_handshake_decrypter(
                         Some(max_early_data_size(self.config.max_early_data_size)),
                         cx.common,
-                    );
+                    )?;
                     cx.data.early_data.reject();
                 }
                 EarlyDataDecision::Accepted => {
@@ -449,7 +453,7 @@ mod client_hello {
 
             cx.common.check_aligned_handshake()?;
             let key_schedule_traffic =
-                emit_finished_tls13(flight, &self.randoms, cx, key_schedule, &self.config);
+                emit_finished_tls13(flight, &self.randoms, cx, key_schedule, &self.config)?;
 
             if !doing_client_auth && self.config.send_half_rtt_data {
                 // Application data can be sent immediately after Finished, in one
@@ -517,15 +521,17 @@ mod client_hello {
         let (share, kxgroup) = share_and_kxgroup;
         debug_assert_eq!(kxgroup.name(), share.group);
         let ckx = kxgroup
-            .start_and_complete(&share.payload.0)
+            .start_and_complete(&share.payload.0, &mut cx.common.crypto_room)
             .map_err(|err| {
                 cx.common
                     .send_fatal_alert(AlertDescription::IllegalParameter, err)
             })?;
         cx.common.kx_state.complete();
 
+        let (public_key, public_paid) = ckx.pub_key.into_parts();
+        let extensions_payment = cx.common.crypto_room.boxed::<ServerExtensions<'static>>()?;
         let extensions = Box::new(ServerExtensions {
-            key_share: Some(KeyShareEntry::new(ckx.group, ckx.pub_key)),
+            key_share: Some(KeyShareEntry::new(ckx.group, public_key)),
             selected_version: Some(ProtocolVersion::TLSv1_3),
             preshared_key: chosen_psk_idx.map(|idx| idx as u16),
             ..Default::default()
@@ -552,6 +558,7 @@ mod client_hello {
         trace!("sending server hello {sh:?}");
         transcript.add_message(&sh);
         cx.common.send_msg(sh, false);
+        drop((public_paid, extensions_payment));
 
         // Start key schedule
         let key_schedule_pre_handshake = if let Some(psk) = resuming_psk {
@@ -561,7 +568,7 @@ mod client_hello {
                 &*config.key_log,
                 &randoms.client,
                 cx.common,
-            );
+            )?;
 
             KeySchedulePreHandshake::from(early_key_schedule)
         } else {
@@ -577,7 +584,7 @@ mod client_hello {
             &*config.key_log,
             &randoms.client,
             cx.common,
-        );
+        )?;
 
         Ok(key_schedule)
     }
@@ -672,7 +679,7 @@ mod client_hello {
             && resume.is_fresh()
             && Some(resume.version) == cx.common.negotiated_version
             && resume.cipher_suite == suite.common.suite
-            && resume.alpn.as_ref().map(|p| &p.0[..]) == cx.common.alpn_protocol.as_deref();
+            && resume.alpn.as_ref().map(|p| &p.0[..]) == cx.common.get_alpn_protocol();
 
         if early_data_configured && early_data_possible && !cx.data.early_data.was_rejected() {
             EarlyDataDecision::Accepted
@@ -697,7 +704,7 @@ mod client_hello {
         config: &ServerConfig,
         send_tickets: usize,
     ) -> Result<EarlyDataDecision, Error> {
-        let mut ep = hs::ExtensionProcessing::new(extra_exts);
+        let mut ep = hs::ExtensionProcessing::new(extra_exts, &mut cx.common.crypto_room)?;
         ep.process_common(
             config,
             cx,
@@ -722,6 +729,7 @@ mod client_hello {
 
         trace!("sending encrypted extensions {ee:?}");
         flight.add(ee);
+        drop((ep.extensions_payment, ep.protocol_payment));
         Ok(early_data)
     }
 
@@ -800,15 +808,19 @@ mod client_hello {
     ) -> Result<(), Error> {
         let message = construct_server_verify_message(&flight.transcript.current_hash());
 
-        let signer = signing_key.choose_scheme(schemes).ok_or_else(|| {
-            common.send_fatal_alert(
-                AlertDescription::HandshakeFailure,
-                PeerIncompatible::NoSignatureSchemesInCommon,
-            )
-        })?;
+        let signer = signing_key
+            .choose_scheme(schemes, &mut common.crypto_room)?
+            .ok_or_else(|| {
+                common.send_fatal_alert(
+                    AlertDescription::HandshakeFailure,
+                    PeerIncompatible::NoSignatureSchemesInCommon,
+                )
+            })?;
 
         let scheme = signer.scheme();
-        let sig = signer.sign(message.as_ref())?;
+        let (sig, payment) = signer
+            .sign(message.as_ref(), &mut common.crypto_room)?
+            .into_parts();
 
         let cv = DigitallySignedStruct::new(scheme, sig);
 
@@ -816,6 +828,7 @@ mod client_hello {
 
         trace!("sending certificate-verify {cv:?}");
         flight.add(cv);
+        drop(payment);
         Ok(())
     }
 
@@ -825,7 +838,7 @@ mod client_hello {
         cx: &mut ServerContext<'_>,
         key_schedule: KeyScheduleHandshake,
         config: &ServerConfig,
-    ) -> KeyScheduleTrafficWithClientFinishedPending {
+    ) -> Result<KeyScheduleTrafficWithClientFinishedPending, Error> {
         let handshake_hash = flight.transcript.current_hash();
         let verify_data = key_schedule.sign_server_finish(&handshake_hash);
         let verify_data_payload = Payload::new(verify_data.as_ref());
@@ -855,6 +868,10 @@ pub(crate) struct ExpectAndSkipRejectedEarlyData {
 
 impl State<ServerConnectionData> for ExpectAndSkipRejectedEarlyData {
     type Next<'a> = hs::NextState<'a>;
+    fn crypto_room(&self) -> Result<crate::common_state::CryptoRequirements, Error> {
+        self.next.crypto_room()
+    }
+
     fn handle<'m>(mut self, cx: &mut ServerContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
     where
         Self: 'm,
@@ -1180,6 +1197,9 @@ pub(crate) struct ExpectEarlyData {
 
 impl State<ServerConnectionData> for ExpectEarlyData {
     type Next<'a> = hs::NextState<'a>;
+    fn crypto_room(&self) -> Result<crate::common_state::CryptoRequirements, Error> {
+        Ok(self.suite.aead_alg.decrypter_size().into())
+    }
     fn handle<'m>(mut self, cx: &mut ServerContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
     where
         Self: 'm,
@@ -1201,7 +1221,7 @@ impl State<ServerConnectionData> for ExpectEarlyData {
                 // The read key changes after it: it must end its record
                 // (RFC 8446 section 5.1).
                 cx.common.check_aligned_handshake()?;
-                self.key_schedule.update_decrypter(cx.common);
+                self.key_schedule.update_decrypter(cx.common)?;
                 self.transcript.add_message(&m);
                 Ok(hs::NextState::from(ExpectFinished {
                     config: self.config,
@@ -1238,12 +1258,15 @@ fn get_server_session_value(
     let secret = resumption.derive_ticket_psk(nonce);
 
     let mut value = persist::ServerSessionValue::new(
-        cx.data.sni.as_ref(),
+        cx.data.sni.as_ref().map(|name| name.as_dns_name()).as_ref(),
         version,
         suite.common.suite,
         secret.as_ref(),
         cx.common.peer_certificates.clone(),
-        cx.common.alpn_protocol.clone(),
+        cx.common
+            .alpn_protocol
+            .as_ref()
+            .map(|protocol| crate::msgs::handshake::ProtocolName::from(protocol.as_ref().to_vec())),
         cx.data.resumption_data.clone(),
         time_now,
         age_obfuscation_offset,
@@ -1318,6 +1341,9 @@ impl ExpectFinished {
 
 impl State<ServerConnectionData> for ExpectFinished {
     type Next<'a> = hs::NextState<'a>;
+    fn crypto_room(&self) -> Result<crate::common_state::CryptoRequirements, Error> {
+        Ok(self.suite.aead_alg.decrypter_size().into())
+    }
     fn handle<'m>(mut self, cx: &mut ServerContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
     where
         Self: 'm,
@@ -1328,7 +1354,7 @@ impl State<ServerConnectionData> for ExpectFinished {
         let handshake_hash = self.transcript.current_hash();
         let (key_schedule_before_finished, expect_verify_data) = self
             .key_schedule
-            .sign_client_finish(&handshake_hash, cx.common);
+            .sign_client_finish(&handshake_hash, cx.common)?;
 
         let fin = match ConstantTimeEq::ct_eq(expect_verify_data.as_ref(), finished.bytes()).into()
         {
@@ -1397,17 +1423,20 @@ impl ExpectTraffic {
         common.check_aligned_handshake()?;
 
         if common.should_update_key(key_update_request)? {
-            self.key_schedule.update_encrypter_and_notify(common);
+            self.key_schedule.update_encrypter_and_notify(common)?;
         }
 
         // Update our read-side keys.
-        self.key_schedule.update_decrypter(common);
+        self.key_schedule.update_decrypter(common)?;
         Ok(())
     }
 }
 
 impl State<ServerConnectionData> for ExpectTraffic {
     type Next<'a> = hs::NextState<'a>;
+    fn crypto_room(&self) -> Result<crate::common_state::CryptoRequirements, Error> {
+        self.key_schedule.cipher_room().map(Into::into)
+    }
     fn handle<'m>(mut self, cx: &mut ServerContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
     where
         Self: 'm,
