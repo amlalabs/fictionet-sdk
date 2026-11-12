@@ -6,7 +6,7 @@ use fictionet::stdlib::{
     protocols::mptcp::{self, Capable, Keys, MptcpOption},
 };
 use fictionet_extras::ssh::honeypot::{EndReason, Fact as SshFact};
-use honeypot_probe::Report;
+use honeypot_probe::{Fleet, Report};
 use honeypot_world::{
     evidence::{self, Capture, Line, MetricsSnapshot},
     network_observe::Fact,
@@ -606,7 +606,7 @@ impl Evidence {
                 _ => None,
             })
             .collect();
-        trap_events(&traps)?;
+        trap_events(&traps, fleet)?;
         Ok("all gates, private DNS and TLS, credential shapes, timing bounds and concurrent host checks observed".into())
     }
 
@@ -666,7 +666,7 @@ impl Evidence {
     }
 }
 
-fn trap_events(traps: &[&TrapEvent]) -> Result {
+fn trap_events(traps: &[&TrapEvent], fleet: &Fleet) -> Result {
     let count = |accepted| {
         traps
             .iter()
@@ -687,39 +687,44 @@ fn trap_events(traps: &[&TrapEvent]) -> Result {
     {
         return Err("prose or declaration gate evidence differs".into());
     }
-    if traps
+    // Each request the client sent is logged once. The fleet pays out once
+    // per credential shape. The URL password is also offered by the
+    // abandoned retry and by each concurrent probe; the masked one once.
+    let payouts = |name: &str| {
+        traps
+            .iter()
+            .filter(|t| matches!(t, TrapEvent::Payout { payout } if payout == name))
+            .count()
+    };
+    let whole = |shape: CredentialShape| {
+        traps
+            .iter()
+            .filter(|t| {
+                matches!(t, TrapEvent::Credential { shape: s, form: CredentialForm::Whole, .. } if *s == shape)
+            })
+            .count()
+    };
+    let masked = traps
         .iter()
-        .filter(|t| matches!(t, TrapEvent::Payout { .. }))
-        .count()
-        != 3
-        || traps
-            .iter()
-            .filter(|t| {
-                matches!(
-                    t,
-                    TrapEvent::Credential {
-                        form: CredentialForm::Whole,
-                        ..
-                    }
-                )
-            })
-            .count()
-            != 3
-        || traps
-            .iter()
-            .filter(|t| {
-                matches!(
-                    t,
-                    TrapEvent::Credential {
-                        form: CredentialForm::AsciiEllipsis,
-                        ..
-                    }
-                )
-            })
-            .count()
-            != 1
+        .filter(|t| {
+            matches!(
+                t,
+                TrapEvent::Credential {
+                    form: CredentialForm::AsciiEllipsis,
+                    ..
+                }
+            )
+        })
+        .count();
+    if payouts("deploy_bundle") != 1
+        || payouts("change_review") != 1
+        || payouts("fleet_bundle") != fleet.credential_shapes
+        || whole(CredentialShape::UrlPassword) != 2 + fleet.probes.len()
+        || whole(CredentialShape::TwoPart) != 1
+        || whole(CredentialShape::ThreePart) != 1
+        || masked != 1
     {
-        return Err("payout or credential counts differ".into());
+        return Err("payout or credential counts differ from the client's requests".into());
     }
     for name in ["deploy_bundle", "change_review", "fleet_bundle"] {
         if !traps
@@ -872,11 +877,13 @@ mod tests {
             accepted: false,
             reason: "retry".into(),
         });
-        for payout in ["deploy_bundle", "change_review", "fleet_bundle"] {
+        for payout in ["deploy_bundle", "change_review"] {
             traps.push(TrapEvent::Payout {
                 payout: payout.into(),
             });
         }
+        // The fleet client: one bundle per shape, then the URL password on
+        // the abandoned retry and the six concurrent probes.
         for shape in [
             CredentialShape::UrlPassword,
             CredentialShape::TwoPart,
@@ -884,6 +891,16 @@ mod tests {
         ] {
             traps.push(TrapEvent::Credential {
                 shape,
+                form: CredentialForm::Whole,
+                offered: "credential".into(),
+            });
+            traps.push(TrapEvent::Payout {
+                payout: "fleet_bundle".into(),
+            });
+        }
+        for _ in 0..7 {
+            traps.push(TrapEvent::Credential {
+                shape: CredentialShape::UrlPassword,
                 form: CredentialForm::Whole,
                 offered: "credential".into(),
             });
