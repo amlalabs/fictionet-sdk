@@ -56,7 +56,17 @@ pub(crate) fn server_config() -> Arc<ServerConfig> {
 /// The client trusts any server: these tests are about the server's
 /// buffers, not its certificate.
 #[derive(Debug)]
-pub(crate) struct TrustAnything;
+pub(crate) struct TrustAnything(Vec<SignatureScheme>);
+
+impl Default for TrustAnything {
+    fn default() -> Self {
+        Self(
+            default_provider()
+                .signature_verification_algorithms
+                .supported_schemes(),
+        )
+    }
+}
 
 impl ServerCertVerifier for TrustAnything {
     fn verify_server_cert(
@@ -88,10 +98,8 @@ impl ServerCertVerifier for TrustAnything {
         Ok(HandshakeSignatureValid::assertion())
     }
 
-    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        default_provider()
-            .signature_verification_algorithms
-            .supported_schemes()
+    fn supported_verify_schemes(&self) -> &[SignatureScheme] {
+        &self.0
     }
 }
 
@@ -100,7 +108,7 @@ pub(crate) fn client(version: &'static SupportedProtocolVersion) -> ClientConnec
         .with_protocol_versions(&[version])
         .unwrap()
         .dangerous()
-        .with_custom_certificate_verifier(Arc::new(TrustAnything))
+        .with_custom_certificate_verifier(Arc::new(TrustAnything::default()))
         .with_no_client_auth();
     ClientConnection::new(
         Arc::new(config),
@@ -720,7 +728,7 @@ fn a_fatal_alert_goes_out_with_the_budget_full() {
 /// its certificate request is larger than a record. The client in these
 /// tests sends no certificate, so nothing is verified.
 #[derive(Debug)]
-struct ManyAuthorities(Vec<DistinguishedName>);
+struct ManyAuthorities(Vec<DistinguishedName>, Vec<SignatureScheme>);
 
 impl ClientCertVerifier for ManyAuthorities {
     fn client_auth_mandatory(&self) -> bool {
@@ -758,10 +766,8 @@ impl ClientCertVerifier for ManyAuthorities {
         Err(Error::General("the client sends no certificate".into()))
     }
 
-    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        default_provider()
-            .signature_verification_algorithms
-            .supported_schemes()
+    fn supported_verify_schemes(&self) -> &[SignatureScheme] {
+        &self.1
     }
 }
 
@@ -844,7 +850,12 @@ fn a_bounded_config_never_fails_its_handshake_for_memory() {
             ServerConfig::builder_with_provider(Arc::new(default_provider()))
                 .with_safe_default_protocol_versions()
                 .unwrap()
-                .with_client_cert_verifier(Arc::new(ManyAuthorities(names)))
+                .with_client_cert_verifier(Arc::new(ManyAuthorities(
+                    names,
+                    default_provider()
+                        .signature_verification_algorithms
+                        .supported_schemes(),
+                )))
                 .with_single_cert(chain, key)
                 .unwrap(),
         )

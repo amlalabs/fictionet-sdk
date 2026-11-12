@@ -258,6 +258,7 @@ pub struct WebPkiClientVerifier {
     revocation_expiration_policy: ExpirationPolicy,
     anonymous_policy: AnonymousClientPolicy,
     supported_algs: WebPkiSupportedAlgorithms,
+    schemes: Vec<SignatureScheme>,
 }
 
 impl WebPkiClientVerifier {
@@ -336,6 +337,7 @@ impl WebPkiClientVerifier {
             unknown_revocation_policy,
             revocation_expiration_policy,
             anonymous_policy,
+            schemes: supported_algs.supported_schemes(),
             supported_algs,
         }
     }
@@ -414,8 +416,8 @@ impl ClientCertVerifier for WebPkiClientVerifier {
         verify_tls13_signature(message, cert, dss, &self.supported_algs)
     }
 
-    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        self.supported_algs.supported_schemes()
+    fn supported_verify_schemes(&self) -> &[SignatureScheme] {
+        &self.schemes
     }
 }
 

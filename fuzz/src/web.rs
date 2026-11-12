@@ -154,7 +154,17 @@ impl Client {
 
 /// Accepts any server certificate: the fuzz targets test the server.
 #[derive(Debug)]
-pub struct AnyCert;
+pub struct AnyCert(Vec<rustls::SignatureScheme>);
+
+impl Default for AnyCert {
+    fn default() -> Self {
+        Self(
+            rustls::crypto::ring::default_provider()
+                .signature_verification_algorithms
+                .supported_schemes(),
+        )
+    }
+}
 
 impl rustls::client::danger::ServerCertVerifier for AnyCert {
     fn verify_server_cert(
@@ -186,10 +196,8 @@ impl rustls::client::danger::ServerCertVerifier for AnyCert {
         Ok(rustls::client::danger::HandshakeSignatureValid::assertion())
     }
 
-    fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
-        rustls::crypto::ring::default_provider()
-            .signature_verification_algorithms
-            .supported_schemes()
+    fn supported_verify_schemes(&self) -> &[rustls::SignatureScheme] {
+        &self.0
     }
 }
 
@@ -202,7 +210,7 @@ pub fn client_config(alpn: &[&[u8]]) -> Arc<rustls::ClientConfig> {
     .with_safe_default_protocol_versions()
     .unwrap()
     .dangerous()
-    .with_custom_certificate_verifier(Arc::new(AnyCert))
+    .with_custom_certificate_verifier(Arc::new(AnyCert::default()))
     .with_no_client_auth();
     c.alpn_protocols = alpn.iter().map(|p| p.to_vec()).collect();
     Arc::new(c)

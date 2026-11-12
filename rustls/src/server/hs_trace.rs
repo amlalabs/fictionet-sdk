@@ -132,6 +132,7 @@ fn provider(groups: &[&'static dyn SupportedKxGroup]) -> Arc<CryptoProvider> {
 #[derive(Debug)]
 struct AnyClient {
     mandatory: bool,
+    schemes: Vec<SignatureScheme>,
 }
 
 impl ClientCertVerifier for AnyClient {
@@ -170,16 +171,24 @@ impl ClientCertVerifier for AnyClient {
         Ok(HandshakeSignatureValid::assertion())
     }
 
-    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        default_provider()
-            .signature_verification_algorithms
-            .supported_schemes()
+    fn supported_verify_schemes(&self) -> &[SignatureScheme] {
+        &self.schemes
     }
 }
 
 /// The client trusts any server.
 #[derive(Debug)]
-struct AnyServer;
+struct AnyServer(Vec<SignatureScheme>);
+
+impl Default for AnyServer {
+    fn default() -> Self {
+        Self(
+            default_provider()
+                .signature_verification_algorithms
+                .supported_schemes(),
+        )
+    }
+}
 
 impl ServerCertVerifier for AnyServer {
     fn verify_server_cert(
@@ -211,10 +220,8 @@ impl ServerCertVerifier for AnyServer {
         Ok(HandshakeSignatureValid::assertion())
     }
 
-    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        default_provider()
-            .signature_verification_algorithms
-            .supported_schemes()
+    fn supported_verify_schemes(&self) -> &[SignatureScheme] {
+        &self.0
     }
 }
 
@@ -249,7 +256,12 @@ fn server_config(
         .with_protocol_versions(&[&TLS13, &TLS12])
         .unwrap();
     let builder = match setup.auth {
-        Some(mandatory) => builder.with_client_cert_verifier(Arc::new(AnyClient { mandatory })),
+        Some(mandatory) => builder.with_client_cert_verifier(Arc::new(AnyClient {
+            mandatory,
+            schemes: default_provider()
+                .signature_verification_algorithms
+                .supported_schemes(),
+        })),
         None => builder.with_no_client_auth(),
     };
     let mut config = builder.with_single_cert(chain(), key()).unwrap();
@@ -300,13 +312,17 @@ fn client_config(
         .with_protocol_versions(&[setup.version])
         .unwrap()
         .dangerous()
-        .with_custom_certificate_verifier(VERIFIER.get_or_init(|| Arc::new(AnyServer)).clone());
+        .with_custom_certificate_verifier(
+            VERIFIER
+                .get_or_init(|| Arc::new(AnyServer::default()))
+                .clone(),
+        );
     let fresh = || {
         ClientConfig::builder_with_provider(provider(&setup.groups))
             .with_protocol_versions(&[setup.version])
             .unwrap()
             .dangerous()
-            .with_custom_certificate_verifier(Arc::new(AnyServer))
+            .with_custom_certificate_verifier(Arc::new(AnyServer::default()))
     };
     let resolver = match setup.cert {
         true => CERT.get_or_init(|| {

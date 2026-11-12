@@ -329,8 +329,8 @@ mod tests {
             todo!()
         }
 
-        fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-            vec![SignatureScheme::ECDSA_SHA1_Legacy]
+        fn supported_verify_schemes(&self) -> &[SignatureScheme] {
+            &[SignatureScheme::ECDSA_SHA1_Legacy]
         }
     }
 
@@ -572,8 +572,8 @@ mod tests {
             unreachable!()
         }
 
-        fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-            vec![SignatureScheme::RSA_PKCS1_SHA1]
+        fn supported_verify_schemes(&self) -> &[SignatureScheme] {
+            &[SignatureScheme::RSA_PKCS1_SHA1]
         }
     }
 
@@ -613,8 +613,8 @@ mod tests {
             todo!()
         }
 
-        fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-            vec![SignatureScheme::RSA_PKCS1_SHA1]
+        fn supported_verify_schemes(&self) -> &[SignatureScheme] {
+            &[SignatureScheme::RSA_PKCS1_SHA1]
         }
 
         fn requires_raw_public_keys(&self) -> bool {

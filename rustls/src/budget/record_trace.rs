@@ -64,7 +64,17 @@ fn server_config() -> Arc<ServerConfig> {
 
 /// The client trusts any server: the schedule is about records.
 #[derive(Debug)]
-struct TrustAnything;
+struct TrustAnything(Vec<SignatureScheme>);
+
+impl Default for TrustAnything {
+    fn default() -> Self {
+        Self(
+            default_provider()
+                .signature_verification_algorithms
+                .supported_schemes(),
+        )
+    }
+}
 
 impl ServerCertVerifier for TrustAnything {
     fn verify_server_cert(
@@ -96,10 +106,8 @@ impl ServerCertVerifier for TrustAnything {
         Ok(HandshakeSignatureValid::assertion())
     }
 
-    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        default_provider()
-            .signature_verification_algorithms
-            .supported_schemes()
+    fn supported_verify_schemes(&self) -> &[SignatureScheme] {
+        &self.0
     }
 }
 
@@ -108,7 +116,7 @@ fn client(version: &'static SupportedProtocolVersion) -> ClientConnection {
         .with_protocol_versions(&[version])
         .unwrap()
         .dangerous()
-        .with_custom_certificate_verifier(Arc::new(TrustAnything))
+        .with_custom_certificate_verifier(Arc::new(TrustAnything::default()))
         .with_no_client_auth();
     config.resumption = Resumption::disabled();
     ClientConnection::new(
