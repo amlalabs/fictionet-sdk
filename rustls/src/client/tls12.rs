@@ -1,4 +1,3 @@
-use alloc::vec;
 use alloc::vec::Vec;
 
 pub(super) use server_hello::CompleteServerHelloHandling;
@@ -6,6 +5,7 @@ use subtle::ConstantTimeEq;
 
 use super::client_conn::ClientConnectionData;
 use super::hs::ClientContext;
+use crate::budget::keep::PeerChain;
 use crate::check::{inappropriate_handshake_message, inappropriate_message};
 use crate::client::common::{ClientAuthDetails, ServerCertDetails};
 use crate::client::{hs, ClientConfig};
@@ -21,7 +21,7 @@ use crate::msgs::base::{Payload, PayloadU16};
 use crate::msgs::ccs::ChangeCipherSpecPayload;
 use crate::msgs::enums::NamedGroup;
 use crate::msgs::handshake::{
-    CertificateChain, HandshakeMessagePayload, HandshakePayload, NewSessionTicketPayload,
+    HandshakeMessagePayload, HandshakePayload, NewSessionTicketPayload,
     NewSessionTicketPayloadTls13, ServerKeyExchangeParams, SessionId,
 };
 use crate::msgs::message::{Message, MessagePayload};
@@ -152,8 +152,7 @@ mod server_hello {
 
                     // Since we're resuming, we verified the certificate and
                     // proof of possession in the prior session.
-                    cx.common.peer_certificates =
-                        Some(resuming.server_cert_chain().clone().into_owned());
+                    cx.common.peer_certificates = resuming.server_cert_chain().cloned();
                     cx.common.handshake_kind = Some(HandshakeKind::Resumed);
                     let cert_verified = verify::ServerCertVerified::assertion();
                     let sig_verified = verify::HandshakeSignatureValid::assertion();
@@ -221,7 +220,13 @@ pub(crate) struct ExpectCertificate {
 
 impl State<ClientConnectionData> for ExpectCertificate {
     type Next<'a> = hs::NextState<'a>;
-    fn handle<'m>(mut self, _cx: &mut ClientContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
+    fn admit(&mut self, common: &CommonState, len: usize) -> bool {
+        // The message and this step's output may join a TLS 1.2
+        // client-authentication transcript.
+        self.transcript
+            .admit(len.saturating_add(common.handshake_room.0))
+    }
+    fn handle<'m>(mut self, cx: &mut ClientContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
     where
         Self: 'm,
     {
@@ -231,6 +236,7 @@ impl State<ClientConnectionData> for ExpectCertificate {
             HandshakeType::Certificate,
             HandshakePayload::Certificate
         )?;
+        let server_cert_chain = cx.common.keep_chain(server_cert_chain.iter())?;
 
         if self.may_send_cert_status {
             Ok(hs::NextState::from(ExpectCertificateStatusOrServerKx {
@@ -246,7 +252,7 @@ impl State<ClientConnectionData> for ExpectCertificate {
                 must_issue_new_ticket: self.must_issue_new_ticket,
             }))
         } else {
-            let server_cert = ServerCertDetails::new(server_cert_chain, vec![]);
+            let server_cert = ServerCertDetails::without_ocsp(server_cert_chain);
 
             Ok(hs::NextState::from(ExpectServerKx {
                 config: self.config,
@@ -268,7 +274,7 @@ impl State<ClientConnectionData> for ExpectCertificate {
     }
 }
 
-pub(crate) struct ExpectCertificateStatusOrServerKx<'m> {
+pub(crate) struct ExpectCertificateStatusOrServerKx {
     config: Arc<ClientConfig>,
     resuming_session: Option<persist::Tls12ClientSessionValue>,
     session_id: SessionId,
@@ -277,12 +283,18 @@ pub(crate) struct ExpectCertificateStatusOrServerKx<'m> {
     using_ems: bool,
     transcript: HandshakeHash,
     suite: &'static Tls12CipherSuite,
-    server_cert_chain: CertificateChain<'m>,
+    server_cert_chain: PeerChain,
     must_issue_new_ticket: bool,
 }
 
-impl State<ClientConnectionData> for ExpectCertificateStatusOrServerKx<'_> {
+impl State<ClientConnectionData> for ExpectCertificateStatusOrServerKx {
     type Next<'a> = hs::NextState<'a>;
+    fn admit(&mut self, common: &CommonState, len: usize) -> bool {
+        // The message and this step's output may join a TLS 1.2
+        // client-authentication transcript.
+        self.transcript
+            .admit(len.saturating_add(common.handshake_room.0))
+    }
     fn handle<'m>(self, cx: &mut ClientContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
     where
         Self: 'm,
@@ -300,7 +312,7 @@ impl State<ClientConnectionData> for ExpectCertificateStatusOrServerKx<'_> {
                 using_ems: self.using_ems,
                 transcript: self.transcript,
                 suite: self.suite,
-                server_cert: ServerCertDetails::new(self.server_cert_chain, vec![]),
+                server_cert: ServerCertDetails::without_ocsp(self.server_cert_chain),
                 must_issue_new_ticket: self.must_issue_new_ticket,
             })
             .handle(cx, m),
@@ -332,22 +344,11 @@ impl State<ClientConnectionData> for ExpectCertificateStatusOrServerKx<'_> {
     }
 
     fn into_owned(self) -> hs::NextState<'static> {
-        hs::NextState::from(ExpectCertificateStatusOrServerKx {
-            config: self.config,
-            resuming_session: self.resuming_session,
-            session_id: self.session_id,
-            server_name: self.server_name,
-            randoms: self.randoms,
-            using_ems: self.using_ems,
-            transcript: self.transcript,
-            suite: self.suite,
-            server_cert_chain: self.server_cert_chain.into_owned(),
-            must_issue_new_ticket: self.must_issue_new_ticket,
-        })
+        self.into()
     }
 }
 
-pub(crate) struct ExpectCertificateStatus<'a> {
+pub(crate) struct ExpectCertificateStatus {
     config: Arc<ClientConfig>,
     resuming_session: Option<persist::Tls12ClientSessionValue>,
     session_id: SessionId,
@@ -356,23 +357,29 @@ pub(crate) struct ExpectCertificateStatus<'a> {
     using_ems: bool,
     transcript: HandshakeHash,
     suite: &'static Tls12CipherSuite,
-    server_cert_chain: CertificateChain<'a>,
+    server_cert_chain: PeerChain,
     must_issue_new_ticket: bool,
 }
 
-impl State<ClientConnectionData> for ExpectCertificateStatus<'_> {
+impl State<ClientConnectionData> for ExpectCertificateStatus {
     type Next<'a> = hs::NextState<'a>;
-    fn handle<'m>(mut self, _cx: &mut ClientContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
+    fn admit(&mut self, common: &CommonState, len: usize) -> bool {
+        // The message and this step's output may join a TLS 1.2
+        // client-authentication transcript.
+        self.transcript
+            .admit(len.saturating_add(common.handshake_room.0))
+    }
+    fn handle<'m>(mut self, cx: &mut ClientContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
     where
         Self: 'm,
     {
         self.transcript.add_message(&m);
-        let server_cert_ocsp_response = require_handshake_msg_move!(
+        let status = require_handshake_msg!(
             m,
             HandshakeType::CertificateStatus,
             HandshakePayload::CertificateStatus
-        )?
-        .into_inner();
+        )?;
+        let server_cert_ocsp_response = cx.common.keep_bytes(status.ocsp_response.0.bytes())?;
 
         trace!(
             "Server stapled OCSP response is {:?}",
@@ -396,22 +403,11 @@ impl State<ClientConnectionData> for ExpectCertificateStatus<'_> {
     }
 
     fn into_owned(self) -> hs::NextState<'static> {
-        hs::NextState::from(ExpectCertificateStatus {
-            config: self.config,
-            resuming_session: self.resuming_session,
-            session_id: self.session_id,
-            server_name: self.server_name,
-            randoms: self.randoms,
-            using_ems: self.using_ems,
-            transcript: self.transcript,
-            suite: self.suite,
-            server_cert_chain: self.server_cert_chain.into_owned(),
-            must_issue_new_ticket: self.must_issue_new_ticket,
-        })
+        self.into()
     }
 }
 
-pub(crate) struct ExpectServerKx<'a> {
+pub(crate) struct ExpectServerKx {
     config: Arc<ClientConfig>,
     resuming_session: Option<persist::Tls12ClientSessionValue>,
     session_id: SessionId,
@@ -420,12 +416,18 @@ pub(crate) struct ExpectServerKx<'a> {
     using_ems: bool,
     transcript: HandshakeHash,
     suite: &'static Tls12CipherSuite,
-    server_cert: ServerCertDetails<'a>,
+    server_cert: ServerCertDetails,
     must_issue_new_ticket: bool,
 }
 
-impl State<ClientConnectionData> for ExpectServerKx<'_> {
+impl State<ClientConnectionData> for ExpectServerKx {
     type Next<'a> = hs::NextState<'a>;
+    fn admit(&mut self, common: &CommonState, len: usize) -> bool {
+        // The message and this step's output may join a TLS 1.2
+        // client-authentication transcript.
+        self.transcript
+            .admit(len.saturating_add(common.handshake_room.0))
+    }
     fn handle<'m>(mut self, cx: &mut ClientContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
     where
         Self: 'm,
@@ -455,35 +457,21 @@ impl State<ClientConnectionData> for ExpectServerKx<'_> {
     }
 
     fn into_owned(self) -> hs::NextState<'static> {
-        hs::NextState::from(ExpectServerKx {
-            config: self.config,
-            resuming_session: self.resuming_session,
-            session_id: self.session_id,
-            server_name: self.server_name,
-            randoms: self.randoms,
-            using_ems: self.using_ems,
-            transcript: self.transcript,
-            suite: self.suite,
-            server_cert: self.server_cert.into_owned(),
-            must_issue_new_ticket: self.must_issue_new_ticket,
-        })
+        self.into()
     }
 }
 
 fn emit_certificate(
     transcript: &mut HandshakeHash,
-    cert_chain: CertificateChain<'static>,
+    cert_chain: &[pki_types::CertificateDer<'_>],
     common: &mut CommonState,
 ) {
-    let cert = Message {
-        version: ProtocolVersion::TLSv1_2,
-        payload: MessagePayload::handshake(HandshakeMessagePayload(HandshakePayload::Certificate(
-            cert_chain,
-        ))),
-    };
-
-    transcript.add_message(&cert);
-    common.send_msg(cert, false);
+    common.send_encoded(
+        Some(transcript),
+        ProtocolVersion::TLSv1_2,
+        |bytes| crate::msgs::handshake::encode_certificate(None, cert_chain, bytes),
+        false,
+    );
 }
 
 fn emit_client_kx(
@@ -494,14 +482,12 @@ fn emit_client_kx(
 ) -> Result<(), Error> {
     let (encoded, payment) =
         tls12::client_kx_payload(group, pub_key, &mut common.crypto_room)?.into_parts();
-    let ckx = Message {
-        version: ProtocolVersion::TLSv1_2,
-        payload: MessagePayload::handshake(HandshakeMessagePayload(
-            HandshakePayload::ClientKeyExchange(Payload::new(encoded)),
-        )),
-    };
-    transcript.add_message(&ckx);
-    common.send_msg(ckx, false);
+    common.send_handshake(
+        Some(transcript),
+        ProtocolVersion::TLSv1_2,
+        HandshakeMessagePayload(HandshakePayload::ClientKeyExchange(Payload::new(encoded))),
+        false,
+    );
     drop(payment);
     Ok(())
 }
@@ -516,18 +502,18 @@ fn emit_certverify(
         .ok_or_else(|| Error::General("Expected transcript".into()))?;
 
     let scheme = signer.scheme();
-    let (sig, payment) = signer.sign(&message, &mut common.crypto_room)?.into_parts();
+    let (sig, payment) = signer
+        .sign(message.bytes()?, &mut common.crypto_room)?
+        .into_parts();
+    drop(message);
     let body = DigitallySignedStruct::new(scheme, sig);
 
-    let m = Message {
-        version: ProtocolVersion::TLSv1_2,
-        payload: MessagePayload::handshake(HandshakeMessagePayload(
-            HandshakePayload::CertificateVerify(body),
-        )),
-    };
-
-    transcript.add_message(&m);
-    common.send_msg(m, false);
+    common.send_handshake(
+        Some(transcript),
+        ProtocolVersion::TLSv1_2,
+        HandshakeMessagePayload(HandshakePayload::CertificateVerify(body)),
+        false,
+    );
     drop(payment);
     Ok(())
 }
@@ -550,15 +536,12 @@ fn emit_finished(
     let verify_data = secrets.client_verify_data(&vh);
     let verify_data_payload = Payload::Borrowed(&verify_data);
 
-    let f = Message {
-        version: ProtocolVersion::TLSv1_2,
-        payload: MessagePayload::handshake(HandshakeMessagePayload(HandshakePayload::Finished(
-            verify_data_payload,
-        ))),
-    };
-
-    transcript.add_message(&f);
-    common.send_msg(f, true);
+    common.send_handshake(
+        Some(transcript),
+        ProtocolVersion::TLSv1_2,
+        HandshakeMessagePayload(HandshakePayload::Finished(verify_data_payload)),
+        true,
+    );
 }
 
 struct ServerKxDetails {
@@ -624,7 +607,7 @@ impl ServerKxDetails {
 // --- Either a CertificateRequest, or a ServerHelloDone. ---
 // Existence of the CertificateRequest tells us the server is asking for
 // client auth.  Otherwise we go straight to ServerHelloDone.
-pub(crate) struct ExpectServerDoneOrCertReq<'a> {
+pub(crate) struct ExpectServerDoneOrCertReq {
     config: Arc<ClientConfig>,
     resuming_session: Option<persist::Tls12ClientSessionValue>,
     session_id: SessionId,
@@ -633,13 +616,19 @@ pub(crate) struct ExpectServerDoneOrCertReq<'a> {
     using_ems: bool,
     transcript: HandshakeHash,
     suite: &'static Tls12CipherSuite,
-    server_cert: ServerCertDetails<'a>,
+    server_cert: ServerCertDetails,
     server_kx: ServerKxDetails,
     must_issue_new_ticket: bool,
 }
 
-impl State<ClientConnectionData> for ExpectServerDoneOrCertReq<'_> {
+impl State<ClientConnectionData> for ExpectServerDoneOrCertReq {
     type Next<'a> = hs::NextState<'a>;
+    fn admit(&mut self, common: &CommonState, len: usize) -> bool {
+        // The message and this step's output may join a TLS 1.2
+        // client-authentication transcript.
+        self.transcript
+            .admit(len.saturating_add(common.handshake_room.0))
+    }
     fn crypto_room(&self) -> Result<crate::common_state::CryptoRequirements, Error> {
         let signing = self.config.client_auth_cert_resolver.signing_size()?;
         Ok(crate::common_state::CryptoRequirements {
@@ -701,23 +690,11 @@ impl State<ClientConnectionData> for ExpectServerDoneOrCertReq<'_> {
     }
 
     fn into_owned(self) -> hs::NextState<'static> {
-        hs::NextState::from(ExpectServerDoneOrCertReq {
-            config: self.config,
-            resuming_session: self.resuming_session,
-            session_id: self.session_id,
-            server_name: self.server_name,
-            randoms: self.randoms,
-            using_ems: self.using_ems,
-            transcript: self.transcript,
-            suite: self.suite,
-            server_cert: self.server_cert.into_owned(),
-            server_kx: self.server_kx,
-            must_issue_new_ticket: self.must_issue_new_ticket,
-        })
+        self.into()
     }
 }
 
-pub(crate) struct ExpectCertificateRequest<'a> {
+pub(crate) struct ExpectCertificateRequest {
     config: Arc<ClientConfig>,
     resuming_session: Option<persist::Tls12ClientSessionValue>,
     session_id: SessionId,
@@ -726,13 +703,19 @@ pub(crate) struct ExpectCertificateRequest<'a> {
     using_ems: bool,
     transcript: HandshakeHash,
     suite: &'static Tls12CipherSuite,
-    server_cert: ServerCertDetails<'a>,
+    server_cert: ServerCertDetails,
     server_kx: ServerKxDetails,
     must_issue_new_ticket: bool,
 }
 
-impl State<ClientConnectionData> for ExpectCertificateRequest<'_> {
+impl State<ClientConnectionData> for ExpectCertificateRequest {
     type Next<'a> = hs::NextState<'a>;
+    fn admit(&mut self, common: &CommonState, len: usize) -> bool {
+        // The message and this step's output may join a TLS 1.2
+        // client-authentication transcript.
+        self.transcript
+            .admit(len.saturating_add(common.handshake_room.0))
+    }
     fn crypto_room(&self) -> Result<crate::common_state::CryptoRequirements, Error> {
         let signing = self.config.client_auth_cert_resolver.signing_size()?;
         Ok(crate::common_state::CryptoRequirements {
@@ -795,23 +778,11 @@ impl State<ClientConnectionData> for ExpectCertificateRequest<'_> {
     }
 
     fn into_owned(self) -> hs::NextState<'static> {
-        hs::NextState::from(ExpectCertificateRequest {
-            config: self.config,
-            resuming_session: self.resuming_session,
-            session_id: self.session_id,
-            server_name: self.server_name,
-            randoms: self.randoms,
-            using_ems: self.using_ems,
-            transcript: self.transcript,
-            suite: self.suite,
-            server_cert: self.server_cert.into_owned(),
-            server_kx: self.server_kx,
-            must_issue_new_ticket: self.must_issue_new_ticket,
-        })
+        self.into()
     }
 }
 
-pub(crate) struct ExpectServerDone<'a> {
+pub(crate) struct ExpectServerDone {
     config: Arc<ClientConfig>,
     resuming_session: Option<persist::Tls12ClientSessionValue>,
     session_id: SessionId,
@@ -820,14 +791,20 @@ pub(crate) struct ExpectServerDone<'a> {
     using_ems: bool,
     transcript: HandshakeHash,
     suite: &'static Tls12CipherSuite,
-    server_cert: ServerCertDetails<'a>,
+    server_cert: ServerCertDetails,
     server_kx: ServerKxDetails,
     client_auth: Option<ClientAuthDetails>,
     must_issue_new_ticket: bool,
 }
 
-impl State<ClientConnectionData> for ExpectServerDone<'_> {
+impl State<ClientConnectionData> for ExpectServerDone {
     type Next<'a> = hs::NextState<'a>;
+    fn admit(&mut self, common: &CommonState, len: usize) -> bool {
+        // The message and this step's output may join a TLS 1.2
+        // client-authentication transcript.
+        self.transcript
+            .admit(len.saturating_add(common.handshake_room.0))
+    }
     fn crypto_room(&self) -> Result<crate::common_state::CryptoRequirements, Error> {
         self.config
             .provider
@@ -939,13 +916,13 @@ impl State<ClientConnectionData> for ExpectServerDone<'_> {
                 .verify_tls12_signature(&message, end_entity, sig)
                 .map_err(|err| cx.common.send_cert_verify_error_alert(err))?
         };
-        cx.common.peer_certificates = Some(st.server_cert.cert_chain.into_owned());
+        cx.common.peer_certificates = Some(st.server_cert.cert_chain);
 
         // 3.
         if let Some(client_auth) = &st.client_auth {
             let certs = match client_auth {
-                ClientAuthDetails::Empty { .. } => CertificateChain::default(),
-                ClientAuthDetails::Verify { certkey, .. } => CertificateChain(certkey.cert.clone()),
+                ClientAuthDetails::Empty { .. } => &[][..],
+                ClientAuthDetails::Verify { certkey, .. } => &certkey.cert[..],
             };
             emit_certificate(&mut st.transcript, certs, cx.common);
         }
@@ -1056,20 +1033,7 @@ impl State<ClientConnectionData> for ExpectServerDone<'_> {
     }
 
     fn into_owned(self) -> hs::NextState<'static> {
-        hs::NextState::from(ExpectServerDone {
-            config: self.config,
-            resuming_session: self.resuming_session,
-            session_id: self.session_id,
-            server_name: self.server_name,
-            randoms: self.randoms,
-            using_ems: self.using_ems,
-            transcript: self.transcript,
-            suite: self.suite,
-            server_cert: self.server_cert.into_owned(),
-            server_kx: self.server_kx,
-            client_auth: self.client_auth,
-            must_issue_new_ticket: self.must_issue_new_ticket,
-        })
+        self.into()
     }
 }
 
@@ -1222,7 +1186,7 @@ impl ExpectFinished {
             self.session_id,
             ticket,
             self.secrets.master_secret(),
-            cx.common.peer_certificates.clone().unwrap_or_default(),
+            cx.common.peer_certificates.clone(),
             &self.config.verifier,
             &self.config.client_auth_cert_resolver,
             now,
@@ -1421,7 +1385,7 @@ mod retained_costs {
             let exchange = group.start(&mut fixture_room).unwrap();
             let params = ServerKeyExchangeParams::new(&*exchange);
             let params_len = params.encoded_len();
-            let mut message = vec![0; 64];
+            let mut message = ::alloc::vec![0; 64];
             params.encode(&mut message);
             let signer = key
                 .choose_scheme(&[crate::SignatureScheme::RSA_PSS_SHA512], &mut fixture_room)

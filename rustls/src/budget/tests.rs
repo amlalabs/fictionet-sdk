@@ -29,12 +29,17 @@ use crate::{
     SupportedProtocolVersion,
 };
 
-/// The test CA's RSA server chain and its key.
-fn chain_and_key() -> (Vec<CertificateDer<'static>>, PrivateKeyDer<'static>) {
-    let chain = vec![
+/// The test CA's RSA server chain.
+pub(crate) fn server_chain() -> Vec<CertificateDer<'static>> {
+    vec![
         CertificateDer::from(&include_bytes!("../../test-ca/rsa-2048/end.der")[..]),
         CertificateDer::from(&include_bytes!("../../test-ca/rsa-2048/inter.der")[..]),
-    ];
+    ]
+}
+
+/// The test CA's RSA server chain and its key.
+fn chain_and_key() -> (Vec<CertificateDer<'static>>, PrivateKeyDer<'static>) {
+    let chain = server_chain();
     let key =
         PrivateKeyDer::from_pem_reader(&mut &include_bytes!("../../test-ca/rsa-2048/end.key")[..])
             .unwrap();
@@ -845,7 +850,12 @@ fn handshake_on_a_growing_budget(
                     moved |= read > 0;
                     wire.drain(..read);
                 }
-                Err(error) => assert_eq!(error.kind(), io::ErrorKind::OutOfMemory),
+                // A record waits behind a handshake message whose room
+                // the budget refused.
+                Err(error) => assert!(
+                    error.kind() == io::ErrorKind::OutOfMemory || server.wants_budget(),
+                    "{error}"
+                ),
             }
         }
         server.process_new_packets()?;

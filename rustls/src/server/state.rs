@@ -10,9 +10,9 @@ crate::conn::state::protocol_states! {
     #[cfg(feature = "tls12")]
     Tls12Certificate(tls12::ExpectCertificate),
     #[cfg(feature = "tls12")]
-    Tls12ClientKx(tls12::ExpectClientKx<'a>),
+    Tls12ClientKx(tls12::ExpectClientKx),
     #[cfg(feature = "tls12")]
-    Tls12CertificateVerify(tls12::ExpectCertificateVerify<'a>),
+    Tls12CertificateVerify(tls12::ExpectCertificateVerify),
     #[cfg(feature = "tls12")]
     Tls12Ccs(tls12::ExpectCcs),
     #[cfg(feature = "tls12")]
