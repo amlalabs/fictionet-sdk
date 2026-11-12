@@ -214,7 +214,7 @@ pub fn network(
         use fictionet::stdlib::world::net::dns::Authoritative;
         let mut zone = format!(
             "$ORIGIN northbank.internal.\n$TTL 300\n@ SOA ns hostmaster 1 3600 600 86400 300\n@ NS ns\nns A {}\n",
-            config.address
+            config.public_address.unwrap_or(config.address)
         );
         for (trap, _) in &company {
             let mut host = trap.host();
