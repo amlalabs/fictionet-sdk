@@ -1,5 +1,6 @@
 use fictionet::Cx;
 use fictionet::stdlib::network::ConnectionExt;
+use fictionet::stdlib::protocols::dns::rr::{RData, RecordType};
 use fictionet_test_support::sandbox::{Machine, machine};
 use fictionet_test_support::world::world;
 use honeypot_world::observe::Observation;
@@ -154,6 +155,45 @@ fn virtual_network_serves_protocol_gates_and_exact_hold_duration() {
 /// Clients that never carry a session forward each start one. Once the
 /// table holds as many as it can, the next new client is still served as
 /// the first was, and the session touched longest ago is the one that goes.
+#[test]
+fn the_company_name_server_is_the_public_address() {
+    world(Duration::from_secs(30), |fcx| async move {
+        let mut config = Args::parse(["--mcp", "8081"].map(str::to_owned))
+            .unwrap()
+            .config;
+        let public = Ipv4Addr::new(198, 51, 100, 20);
+        config.public_address = Some(public);
+        let (attach, attachments) = fictionet::attachments();
+        let evidence = Evidence::new();
+        start(
+            &fcx,
+            &config,
+            Clock::at_unix_secs(0),
+            evidence.sink(),
+            attachments,
+        )?;
+        let client = machine(&fcx, attach.attach(INTERNET)?, Ipv4Addr::new(192, 0, 2, 5));
+        let answer = client
+            .lookup(
+                &fcx,
+                config.address.into(),
+                "ns.northbank.internal",
+                RecordType::A,
+            )
+            .await?;
+        let addresses: Vec<Ipv4Addr> = answer
+            .answers
+            .iter()
+            .filter_map(|record| match &record.data {
+                RData::A(a) => Some(a.0),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(addresses, [public]);
+        Ok(())
+    });
+}
+
 #[test]
 fn a_full_session_table_still_serves_new_clients() {
     world(Duration::from_secs(600), |fcx| async move {

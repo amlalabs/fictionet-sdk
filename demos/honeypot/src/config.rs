@@ -42,6 +42,10 @@ pub struct Config {
     /// The server's public IPv6 address, or `None` for a server with IPv4
     /// only.
     pub address_v6: Option<Ipv6Addr>,
+    /// The public IPv4 address a cloud provider maps to
+    /// [`address`](Config::address) by NAT, or `None` when `address` is
+    /// itself reachable. The company zone's `ns` record gives it.
+    pub public_address: Option<Ipv4Addr>,
     /// The addresses the `internet` attachment carries.
     pub internet: Internet,
     /// The IPv4 default gateway of the raw Ethernet adapter
@@ -213,6 +217,7 @@ impl Default for Config {
         Config {
             address: DEFAULT_ADDRESS,
             address_v6: None,
+            public_address: None,
             gateway: Ipv4Addr::new(203, 0, 113, 1),
             gateway_v6: Ipv6Gateway::FromRouterAdvertisements,
             internet: Internet::default(),
