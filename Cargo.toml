@@ -17,6 +17,7 @@ members = [
     "demos/honeypot/probe",
     "demos/rapid-reset",
     "buf",
+    "explore",
     "smoltcp",
     "rustls",
     "quinn-proto",
@@ -24,7 +25,7 @@ members = [
     "tests/quic-ngtcp2",
     "xtask",
 ]
-default-members = [".", "buf", "cli", "codegen", "codegen/tests/golden", "codegen/tests/layouts", "xtask"]
+default-members = [".", "buf", "cli", "explore", "codegen", "codegen/tests/golden", "codegen/tests/layouts", "xtask"]
 exclude = ["fuzz"]
 resolver = "3"
 
