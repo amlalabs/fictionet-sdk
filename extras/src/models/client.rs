@@ -299,7 +299,9 @@ impl Https {
                 .to_string(),
             provider,
             observer: Arc::default(),
-            client: Arc::new(fictionet_host::Client::new()),
+            client: Arc::new(fictionet_host::Client::new(&fictionet::Budget::new(
+                fictionet_host::Client::TLS_BUDGET,
+            ))?),
             origin,
             path,
         })

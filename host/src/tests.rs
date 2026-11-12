@@ -49,8 +49,13 @@ fn certificates(fcx: &Cx, name: &str) -> (Arc<rustls::ClientConfig>, Arc<rustls:
     (Arc::new(client), Arc::new(server))
 }
 
+/// A client no budget limits, with the Mozilla roots.
+fn new_client() -> Client {
+    Client::new(&fictionet::Budget::unlimited()).unwrap()
+}
+
 fn trusted_client(tls: Arc<rustls::ClientConfig>) -> Client {
-    Client::with_config((*tls).clone(), Duration::from_secs(30), 64)
+    Client::with_config((*tls).clone(), &fictionet::Budget::unlimited(), Duration::from_secs(30), 64).unwrap()
 }
 
 fn forward(
@@ -103,7 +108,7 @@ fn upstream(
 ) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
-    let mut client = Client::new();
+    let mut client = new_client();
     let server = tls.then(|| {
         let (trust, server) = certificates(fcx, "127.0.0.1");
         client = trusted_client(trust);
@@ -115,7 +120,7 @@ fn upstream(
             let mut stream = serve_tls(server, tcp);
             assert_eq!(stream.conn.alpn_protocol(), Some(b"http/1.1".as_slice()));
             serve(&mut stream);
-            stream.conn.send_close_notify();
+            assert!(stream.conn.send_close_notify());
             let _ = stream.flush();
         } else {
             serve(&mut tcp);
@@ -469,7 +474,7 @@ fn connection_close_responses_are_not_reused() {
                 assert_eq!(tcp.read(&mut [0]).unwrap(), 0);
             }
         });
-        let forward = forward(&fcx, Arc::new(Client::new()), false, address);
+        let forward = forward(&fcx, Arc::new(new_client()), false, address);
         for _ in 0..2 {
             let response = forward.send(request()).await?;
             assert_eq!(
@@ -491,7 +496,7 @@ fn a_pooled_connection_the_server_closed_is_replaced_for_idempotent_requests() {
         run(async move |fcx| {
             let listener = TcpListener::bind("127.0.0.1:0")?;
             let address = listener.local_addr()?;
-            let mut client = Client::new();
+            let mut client = new_client();
             let config = tls.then(|| {
                 let (trust, server) = certificates(&fcx, "127.0.0.1");
                 client = trusted_client(trust);
@@ -641,6 +646,129 @@ fn tls_refuses_a_certificate_for_another_name_or_from_an_unknown_ca() {
             );
             server.join().unwrap();
         }
+        Ok(())
+    });
+}
+
+#[test]
+fn a_client_whose_budget_cannot_hold_its_session_store_is_not_made() {
+    assert!(Client::new(&fictionet::Budget::new(0)).is_err());
+}
+
+/// When a test takes all the room left in a client's budget: before its
+/// TLS connection starts, or once the server has the request and before
+/// it answers.
+#[derive(Clone, Copy, PartialEq)]
+enum Full {
+    Connecting,
+    Answering,
+}
+
+/// The exchange waits while its connection's budget has no room, and
+/// finishes once the room is given back.
+fn an_exchange_waits_until_its_budget_has_room(full_at: Full) {
+    run(async move |fcx| {
+        let listener = TcpListener::bind("127.0.0.1:0")?;
+        let address = listener.local_addr()?;
+        let (trust, config) = certificates(&fcx, "127.0.0.1");
+        // Tickets would arrive while the client waits for its answer, in
+        // records it may have paid for before the budget fills.
+        let mut config = (*config).clone();
+        config.send_tls13_tickets = 0;
+        let config = Arc::new(config);
+        let (asked, request_arrived) = mpsc::channel();
+        let (answer, answered) = mpsc::channel();
+        let server = thread::spawn(move || {
+            let mut stream = serve_tls(config, accept(&listener));
+            read_head(&mut stream);
+            asked.send(()).unwrap();
+            answered.recv().unwrap();
+            stream.write_all(OK).unwrap();
+            stream.flush().unwrap();
+        });
+        let budget = fictionet::Budget::new(1 << 20);
+        let client =
+            Client::with_config((*trust).clone(), &budget, Duration::from_secs(30), 64).unwrap();
+        let take_all = || budget.charge(budget.limit() - budget.used()).unwrap();
+        let mut full = (full_at == Full::Connecting).then(take_all);
+        let forward = forward(&fcx, Arc::new(client), true, address);
+        let mut waiting = forward.send(request());
+        assert!(poll_once(waiting.as_mut()).await.is_pending());
+        if full_at == Full::Answering {
+            request_arrived.recv()?;
+            full = Some(take_all());
+        }
+        answer.send(())?;
+        thread::sleep(Duration::from_millis(300));
+        assert!(
+            poll_once(waiting.as_mut()).await.is_pending(),
+            "the exchange went ahead with no room in its budget"
+        );
+        drop(full);
+        let mut response = None;
+        for _ in 0..100 {
+            if let Poll::Ready(result) = poll_once(waiting.as_mut()).await {
+                response = Some(result?);
+                break;
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+        let response = response.expect("the exchange was not woken once its budget had room");
+        assert_eq!(
+            fictionet_extras::httpd::HttpBody(response.into_body())
+                .collect()
+                .await?
+                .to_bytes(),
+            "ok"
+        );
+        server.join().unwrap();
+        Ok(())
+    });
+}
+
+#[test]
+fn a_tls_connection_waits_until_its_budget_has_room() {
+    an_exchange_waits_until_its_budget_has_room(Full::Connecting);
+}
+
+#[test]
+fn a_tls_response_waits_until_its_budget_has_room() {
+    an_exchange_waits_until_its_budget_has_room(Full::Answering);
+}
+
+#[test]
+fn a_new_tls_connection_resumes_the_session_the_client_kept() {
+    run(async |fcx| {
+        let listener = TcpListener::bind("127.0.0.1:0")?;
+        let address = listener.local_addr()?;
+        let (trust, config) = certificates(&fcx, "127.0.0.1");
+        let server = thread::spawn(move || {
+            (0..2)
+                .map(|_| {
+                    let mut stream = serve_tls(config.clone(), accept(&listener));
+                    let kind = stream.conn.handshake_kind();
+                    read_head(&mut stream);
+                    stream.write_all(OK_CLOSE).unwrap();
+                    assert!(stream.conn.send_close_notify());
+                    stream.flush().unwrap();
+                    kind
+                })
+                .collect::<Vec<_>>()
+        });
+        let forward = forward(&fcx, Arc::new(trusted_client(trust)), true, address);
+        for _ in 0..2 {
+            let response = forward.send(request()).await?;
+            fictionet_extras::httpd::HttpBody(response.into_body())
+                .collect()
+                .await?;
+        }
+        assert_eq!(
+            server.join().unwrap(),
+            [
+                Some(rustls::HandshakeKind::Full),
+                Some(rustls::HandshakeKind::Resumed)
+            ]
+        );
         Ok(())
     });
 }
@@ -846,7 +974,7 @@ fn malformed_heads_record_bad_gateway_responses() {
 #[test]
 fn stalled_connections_time_out_with_bad_gateway_responses() {
     let quick = || {
-        let client = Client::with_timeout(Duration::from_millis(100));
+        let client = Client::with_timeout(&fictionet::Budget::unlimited(), Duration::from_millis(100)).unwrap();
         Arc::new(client)
     };
     run(async move |fcx| {
@@ -907,7 +1035,7 @@ fn dropping_a_request_while_it_connects_frees_its_slot() {
             socket.write_all(OK).unwrap();
             socket.flush().unwrap();
         });
-        let mut client = Client::new();
+        let mut client = new_client();
         client.slots = Arc::new(Semaphore::new(1));
         let client = Arc::new(client);
         let stuck = forward(&fcx, client.clone(), false, hanging);
@@ -960,7 +1088,7 @@ fn exchanges_past_the_cap_wait_for_a_slot() {
             read_head(&mut third);
             third.write_all(OK_CLOSE).unwrap();
         });
-        let mut client = Client::new();
+        let mut client = new_client();
         client.slots = Arc::new(Semaphore::new(2));
         let client = Arc::new(client);
         let forward = forward(&fcx, client.clone(), false, address);
@@ -1085,7 +1213,7 @@ fn a_client_can_be_dropped_inside_another_runtime() {
         .enable_all()
         .build()
         .unwrap()
-        .block_on(async { drop(Client::new()) });
+        .block_on(async { drop(new_client()) });
 }
 
 #[test]
