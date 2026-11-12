@@ -430,7 +430,9 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 function stackLine(s) {
   const link = s.link ? `, from a network with MTU ${s.link.mtu}${s.link.network ? ` (${NETWORKS[s.link.network]})` : ''}` : '';
   const ttl = s.initial_ttl ? `, TTL from ${s.initial_ttl}${s.ttl === 'contradicts' ? ', not this stack\'s' : ''}` : '';
-  const said = s.said.said === 'nothing' ? 'The client named no program' : `It said ${s.said.value}`;
+  const said = s.said.said === 'nothing'
+    ? 'The client named no program'
+    : `It said ${s.said.said === 'ssh_version' ? [s.said.value.software, s.said.value.comments].filter(Boolean).join(' ') : s.said.value}`;
   const os = s.os ? `, naming ${SYSTEMS[s.os]}: ${s.agreement === 'contradicts' ? 'the stack contradicts it' : s.agreement === 'agrees' ? 'the stack fits' : 'the stack cannot say'}` : '';
   return el(
     'li',

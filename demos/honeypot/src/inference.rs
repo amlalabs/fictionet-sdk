@@ -261,9 +261,9 @@ pub struct SshLine {
     pub peer: SocketAddr,
     /// The server's address and port.
     pub local: SocketAddr,
-    /// The client's identification line, after `SSH-2.0-`, when this
-    /// record holds it.
-    pub version: Option<String>,
+    /// What the client said about itself: its identification line
+    /// ([`Said::SshVersion`]) when this record holds it, else nothing.
+    pub said: Said,
 }
 
 /// A record that belongs to a visitor: a trap record, or an SSH record.
@@ -292,14 +292,14 @@ impl Engaged {
             at_us: *at_us,
             peer: ssh.peer?,
             local: ssh.local?,
-            version: match &ssh.fact {
+            said: match &ssh.fact {
                 SshFact::Version {
                     software, comments, ..
-                } => Some(match comments {
-                    Some(comments) => format!("{software} {comments}"),
-                    None => software.clone(),
-                }),
-                _ => None,
+                } => Said::SshVersion {
+                    software: software.clone(),
+                    comments: comments.clone(),
+                },
+                _ => Said::Nothing,
             },
         }))
     }
@@ -361,11 +361,8 @@ impl Engaged {
                 trap: TrapEvent::McpClient(client),
                 ..
             }) => client.user_agent.clone(),
-            Engaged::Ssh(SshLine {
-                version: Some(version),
-                ..
-            }) => return Said::SshVersion(version.clone()),
-            Engaged::Trap(_) | Engaged::Ssh(_) => None,
+            Engaged::Ssh(ssh) => return ssh.said.clone(),
+            Engaged::Trap(_) => None,
         };
         agent.map_or(Said::Nothing, Said::UserAgent)
     }
@@ -870,6 +867,16 @@ impl Inference {
             || self.harness.client.is_some()
             || !self.harness.readings.is_empty()
             || self.wire.has_grounds()
+    }
+
+    /// Whether this verdict reads the same as `other`: everything equal
+    /// but the wire readings' counts and cited lines
+    /// ([`WireReading::reads_as`]). Another connection like the ones
+    /// already read does not change the verdict.
+    pub fn reads_as(&self, other: &Inference) -> bool {
+        (&self.model, &self.behavioral, &self.harness)
+            == (&other.model, &other.behavioral, &other.harness)
+            && self.wire.reads_as(&other.wire)
     }
 }
 

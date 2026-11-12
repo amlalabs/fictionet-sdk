@@ -7,7 +7,10 @@
 //! the stack of the connection it came on. Every line goes to a
 //! [`Tracker`], and when one of a visitor's connections ends, the
 //! visitor reads its keepalive timer. When the verdict changes, the
-//! engine answers with an [`Attribution::Verdict`]. As a
+//! engine answers with an [`Attribution::Verdict`]. Another connection
+//! that reads like one already in the verdict only adds to its counts,
+//! which is no change ([`Inference::reads_as`]): a verdict line carries
+//! the counts as they stood when it was written. As a
 //! [`RecordConsumer`], those answers go back into the log as lines of their
 //! own, so the log holds every verdict next to the records behind it. A
 //! verdict is written only once it has grounds
@@ -18,9 +21,11 @@
 //! [`GRACE_US`]. The grace covers a record admitted before the timer fired
 //! but still in the writer's queue, so a visitor the timer closes is one
 //! the offline grouping ([`visitors`](crate::inference::visitors)) splits
-//! too. With fewer than [`OPEN_LIMIT`] visitors open at once, every live
-//! verdict equals [`infer`](crate::inference::infer) over the same
-//! records grouped offline.
+//! too. With fewer than [`OPEN_LIMIT`] visitors open at once, every
+//! visitor's last live verdict reads as
+//! [`infer`](crate::inference::infer) over the same records grouped
+//! offline, and equals it when its wire readings' counts did not grow
+//! after that verdict was written.
 //!
 //! [`Engine::restore`] rebuilds an engine from the log a previous run
 //! left, without repeating its verdicts.
@@ -53,10 +58,16 @@ struct Open {
 }
 
 impl Open {
-    /// The verdict so far, if it changed and has grounds.
+    /// The verdict so far, if it has grounds and no longer reads as the
+    /// last one written ([`Inference::reads_as`]).
     fn conclude(&mut self, enrollment: Option<&Enrollment>) -> Option<Attribution> {
         let inference = self.rules.inference(enrollment, &self.wire.reading);
-        if !inference.has_grounds() || self.verdict.as_ref() == Some(&inference) {
+        if !inference.has_grounds()
+            || self
+                .verdict
+                .as_ref()
+                .is_some_and(|written| written.reads_as(&inference))
+        {
             return None;
         }
         self.verdict = Some(inference.clone());
@@ -538,10 +549,10 @@ mod tests {
             .into_iter()
             .map(|visitor| {
                 let offline = infer(&visitor.events, &visitor.wire, None);
-                assert_eq!(
-                    live.get(&visitor.id),
-                    offline.has_grounds().then_some(&offline)
-                );
+                match live.get(&visitor.id) {
+                    Some(live) => assert!(live.reads_as(&offline), "{live:?}\n{offline:?}"),
+                    None => assert!(!offline.has_grounds(), "{offline:?}"),
+                }
                 (visitor.id.source, visitor.wire)
             })
             .collect()
@@ -579,8 +590,84 @@ mod tests {
         assert_eq!(scan.windows, [1024].into());
         assert!(scan.lead_ms.is_some_and(|lead| lead > 0), "{scan:?}");
         assert!(matches!(&bot.stacks[..], [r] if r.stack == Stack::Linux
-            && r.said == Said::SshVersion("Go".into())));
+            && matches!(&r.said, Said::SshVersion { software, comments: None } if software == "Go")));
         assert!(bot.has_grounds());
+    }
+
+    /// `RAW_SYN_THEN_SSH`'s raw SYN, then `logins` SSH connections like the
+    /// one it logged, the last of them with the identification line
+    /// `last_version`, a minute apart.
+    fn raw_syn_then_logins(logins: u16, last_version: &str) -> Vec<Line> {
+        let records: Vec<serde_json::Value> = RAW_SYN_THEN_SSH
+            .lines()
+            .map(|text| serde_json::from_str(text).unwrap())
+            .collect();
+        let (raw, login) = records.split_at(2);
+        let mut lines: Vec<Line> = raw
+            .iter()
+            .map(|record| serde_json::from_value(record.clone()).unwrap())
+            .collect();
+        let mut sequence = 20_000;
+        for n in 1..=logins {
+            let shift = u64::from(n) * MINUTE;
+            for record in login {
+                let mut record = record.clone();
+                sequence += 1;
+                record["sequence"] = sequence.into();
+                let recorded = record["recorded_at_us"].as_u64().unwrap() + shift;
+                record["recorded_at_us"] = recorded.into();
+                let event = &mut record["event"];
+                let at = event["at_us"].as_u64().unwrap() + shift;
+                event["at_us"] = at.into();
+                let port = format!("198.51.100.23:{}", 30_000 + n);
+                if event["event"] == "ssh" {
+                    event["ssh"]["peer"] = port.into();
+                    if n == logins {
+                        event["ssh"]["software"] = last_version.into();
+                    }
+                } else {
+                    event["src"] = port.into();
+                    let seq = 1_000_000 * u64::from(n);
+                    event["seq"] = seq.into();
+                    if event["event"] == "network" {
+                        event["fact"]["seq"] = seq.into();
+                    }
+                }
+                lines.push(serde_json::from_value(record).unwrap());
+            }
+        }
+        lines
+    }
+
+    /// A bot that sent a raw SYN and then logs in over and over draws one
+    /// verdict, however many times it logs in. A login that reads another
+    /// way, naming Windows from the same Linux stack, draws another.
+    #[test]
+    fn repeat_connections_of_one_kind_write_no_new_verdict() {
+        let verdicts = |lines: &[Line]| -> Vec<Inference> {
+            let mut engine = Engine::new(None).unwrap();
+            lines
+                .iter()
+                .flat_map(|line| engine.line(line))
+                .filter_map(|record| match record {
+                    Attribution::Verdict { inference, .. } => Some(*inference),
+                    Attribution::VisitorClosed { .. } => None,
+                })
+                .collect()
+        };
+        let same = verdicts(&raw_syn_then_logins(20, "Go"));
+        assert_eq!(same.len(), 1, "{same:?}");
+        assert!(same[0].wire.scan.as_ref().is_some_and(|s| s.raw_syns == 1));
+        let other = verdicts(&raw_syn_then_logins(20, "OpenSSH_for_Windows_9.5"));
+        assert_eq!(other.len(), 2, "{other:?}");
+        let stacks = &other[1].wire.stacks;
+        assert_eq!(stacks.len(), 2, "{stacks:?}");
+        assert_eq!(stacks[0].connections, 19);
+        assert_eq!(stacks[1].os, Some(crate::wire::Os::Windows));
+        assert_eq!(
+            stacks[1].agreement,
+            Some(crate::inference::Agreement::Contradicts)
+        );
     }
 
     #[test]

@@ -2146,6 +2146,47 @@ mod tests {
         }
     }
 
+    /// The SYN record keeps the IPv4 TTL or the IPv6 hop limit the packet
+    /// arrived with.
+    #[test]
+    fn a_syn_keeps_the_ttl_it_arrived_with() {
+        for (v6, ttl) in [(false, 47), (true, 113)] {
+            let (from, to): (IpAddr, IpAddr) = if v6 {
+                (
+                    "2001:db8::1".parse().unwrap(),
+                    "2001:db8::2".parse().unwrap(),
+                )
+            } else {
+                ("192.0.2.1".parse().unwrap(), "192.0.2.2".parse().unwrap())
+            };
+            let mut segment = vec![0; 20];
+            segment[..2].copy_from_slice(&40000u16.to_be_bytes());
+            segment[2..4].copy_from_slice(&80u16.to_be_bytes());
+            segment[4..8].copy_from_slice(&7u32.to_be_bytes());
+            segment[12] = 5 << 4;
+            segment[13] = SYN;
+            segment[14..16].copy_from_slice(&64240u16.to_be_bytes());
+            let sum = ip::transport_checksum(from, to, protocol::TCP, &segment);
+            segment[16..18].copy_from_slice(&sum.to_be_bytes());
+            let fields = ip::Fields {
+                ttl,
+                ..ip::Fields::default()
+            };
+            let packet = ip::packet_with(from, to, protocol::TCP, fields, &segment).into_vec();
+            let observations = observer().observe(
+                &Arc::from("internet"),
+                Direction::In,
+                &packet,
+                Instant::ZERO,
+                Some(true),
+            );
+            assert!(
+                matches!(observations.first(), Some(Observation::Syn { ttl: seen, .. }) if *seen == Some(ttl)),
+                "{observations:?}"
+            );
+        }
+    }
+
     #[test]
     fn text_forms_read_back() {
         for flags in [0, SYN, SYN | ACK, 0xff] {

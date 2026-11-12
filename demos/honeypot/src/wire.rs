@@ -42,7 +42,9 @@ const RST: u8 = 0x04;
 const ACK: u8 = 0x10;
 
 /// Connections and source addresses followed at once. Past this, the one
-/// touched longest ago is let go.
+/// touched longest ago is let go. Among connections, those no visitor's
+/// record came on go first, so a burst of SYNs that are never answered
+/// does not push out a connection a visitor is holding.
 pub const LIMIT: usize = crate::observe::STATE_LIMIT;
 
 /// Distinct ports a scan reading lists, at most. The counts are exact.
@@ -228,10 +230,9 @@ impl Link {
             .into_iter()
             .filter(|network| network.mtu() > headers)
             .map(|network| (network, network.mtu() - headers))
-            .filter(|(_, segment)| *segment >= mss && rounded(*segment))
-            // The option unchanged, if a known network fits it, else the
-            // smallest rewrite.
-            .min_by_key(|(_, segment)| *segment != mss);
+            // The known networks' rounded windows never coincide, so at
+            // most one fits.
+            .find(|(_, segment)| *segment >= mss && rounded(*segment));
         match known {
             Some((network, _)) => Some(Link {
                 mtu: network.mtu(),
@@ -380,8 +381,12 @@ impl Holder {
 pub enum Said {
     /// The `User-Agent` of its first request.
     UserAgent(String),
-    /// Its SSH identification line, after `SSH-2.0-`.
-    SshVersion(String),
+    /// Its SSH identification line, after `SSH-2.0-`: the software
+    /// version, and the comments after it.
+    SshVersion {
+        software: String,
+        comments: Option<String>,
+    },
     /// Nothing that names a client.
     Nothing,
 }
@@ -391,13 +396,7 @@ impl Said {
     pub fn os(&self) -> Option<Os> {
         match self {
             Said::UserAgent(agent) => Os::of_user_agent(agent),
-            Said::SshVersion(version) => {
-                let (software, comments) = match version.split_once(' ') {
-                    Some((software, comments)) => (software, Some(comments)),
-                    None => (version.as_str(), None),
-                };
-                Os::of_ssh(software, comments)
-            }
+            Said::SshVersion { software, comments } => Os::of_ssh(software, comments.as_deref()),
             Said::Nothing => None,
         }
     }
@@ -406,7 +405,7 @@ impl Said {
     fn holder(&self) -> Option<Holder> {
         match self {
             Said::UserAgent(agent) => Holder::of_user_agent(agent),
-            Said::SshVersion(_) | Said::Nothing => None,
+            Said::SshVersion { .. } | Said::Nothing => None,
         }
     }
 }
@@ -523,6 +522,15 @@ pub struct ScanReading {
     pub lines: Vec<LineRef>,
 }
 
+impl ScanReading {
+    /// Whether `other` shows the same kinds of SYN: raw ones of the same
+    /// shapes, and refused ones. How many, and to which ports, is left out.
+    fn same(&self, other: &ScanReading) -> bool {
+        (self.raw_syns > 0, &self.shapes, self.refused > 0)
+            == (other.raw_syns > 0, &other.shapes, other.refused > 0)
+    }
+}
+
 /// Everything a visitor's connections showed below the applications.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WireReading {
@@ -547,6 +555,23 @@ impl WireReading {
                 .scan
                 .as_ref()
                 .is_some_and(|scan| scan.raw_syns > 0 || scan.refused > 0)
+    }
+
+    /// Whether this reads the same as `other`: the same readings, in the
+    /// same order, of the same kinds and agreements. The counts and the
+    /// lines each reading cites are left out, since another connection
+    /// that reads like an earlier one changes only those.
+    pub fn reads_as(&self, other: &WireReading) -> bool {
+        fn all<T>(ours: &[T], theirs: &[T], same: impl Fn(&T, &T) -> bool) -> bool {
+            ours.len() == theirs.len() && ours.iter().zip(theirs).all(|(a, b)| same(a, b))
+        }
+        all(&self.stacks, &other.stacks, StackReading::same)
+            && all(&self.keepalive, &other.keepalive, KeepaliveReading::same)
+            && match (&self.scan, &other.scan) {
+                (None, None) => true,
+                (Some(ours), Some(theirs)) => ours.same(theirs),
+                _ => false,
+            }
     }
 
     /// Adds one connection's stack reading.
@@ -733,10 +758,37 @@ pub enum Seen {
 #[derive(Clone, Debug, Default)]
 pub struct Tracker {
     connections: BTreeMap<Conn, Connection>,
-    connection_order: BTreeMap<u64, Conn>,
+    connection_order: Order,
     scans: BTreeMap<IpAddr, Scan>,
     scan_order: BTreeMap<u64, IpAddr>,
     clock: u64,
+}
+
+/// The connections followed, each by when it was last touched: those no
+/// visitor's record came on, and those one did.
+#[derive(Clone, Debug, Default)]
+struct Order {
+    unengaged: BTreeMap<u64, Conn>,
+    engaged: BTreeMap<u64, Conn>,
+}
+
+impl Order {
+    fn of(&mut self, engaged: bool) -> &mut BTreeMap<u64, Conn> {
+        if engaged {
+            &mut self.engaged
+        } else {
+            &mut self.unengaged
+        }
+    }
+
+    /// Takes out the connection to let go first: the one touched longest
+    /// ago among those no visitor used, else among those one did.
+    fn pop_first(&mut self) -> Option<Conn> {
+        self.unengaged
+            .pop_first()
+            .or_else(|| self.engaged.pop_first())
+            .map(|(_, conn)| conn)
+    }
 }
 
 impl Tracker {
@@ -803,6 +855,10 @@ impl Tracker {
                     said: vec![said.clone()],
                     line: line.clone(),
                 });
+                self.connection_order.unengaged.remove(&connection.touched);
+                self.connection_order
+                    .engaged
+                    .insert(connection.touched, conn);
             }
             Some(engaged) => {
                 if said == Said::Nothing
@@ -927,11 +983,13 @@ impl Tracker {
                 touched,
             },
         ) {
-            self.connection_order.remove(&old.touched);
+            self.connection_order
+                .of(old.engaged.is_some())
+                .remove(&old.touched);
         }
-        self.connection_order.insert(touched, conn);
+        self.connection_order.unengaged.insert(touched, conn);
         while self.connections.len() > LIMIT
-            && let Some((_, oldest)) = self.connection_order.pop_first()
+            && let Some(oldest) = self.connection_order.pop_first()
         {
             self.connections.remove(&oldest);
         }
@@ -952,7 +1010,9 @@ impl Tracker {
         if at_us.saturating_sub(scan.last_us) >= IDLE_US {
             *scan = fresh;
         }
-        scan.last_us = at_us;
+        // A raw SYN's window comes on a later line with the SYN's own
+        // time, which may be older than a SYN counted since.
+        scan.last_us = scan.last_us.max(at_us);
         scan.touched = touched;
         self.scan_order.insert(touched, source);
         while self.scans.len() > LIMIT
@@ -1061,16 +1121,19 @@ impl Tracker {
     fn touch(&mut self, conn: Conn) {
         let touched = self.tick();
         if let Some(connection) = self.connections.get_mut(&conn) {
-            self.connection_order.remove(&connection.touched);
+            let order = self.connection_order.of(connection.engaged.is_some());
+            order.remove(&connection.touched);
             connection.touched = touched;
-            self.connection_order.insert(touched, conn);
+            order.insert(touched, conn);
         }
     }
 
     /// Lets `conn` go, saying what it showed if a visitor used it.
     fn end(&mut self, conn: Conn, at_us: u64) -> Option<Seen> {
         let connection = self.connections.remove(&conn)?;
-        self.connection_order.remove(&connection.touched);
+        self.connection_order
+            .of(connection.engaged.is_some())
+            .remove(&connection.touched);
         connection.engaged.as_ref()?;
         Some(Seen::Ended {
             conn,
@@ -1207,11 +1270,20 @@ mod tests {
             ),
             None
         );
-        let ssh = |line: &str| Said::SshVersion(line.into()).os();
-        assert_eq!(ssh("OpenSSH_for_Windows_9.5"), Some(Os::Windows));
-        assert_eq!(ssh("OpenSSH_9.6p1 Ubuntu-3ubuntu13.5"), Some(Os::Linux));
-        assert_eq!(ssh("OpenSSH_10.5"), None);
-        assert_eq!(ssh("paramiko_5.1.0"), None);
+        let ssh = |software: &str, comments: Option<&str>| {
+            Said::SshVersion {
+                software: software.into(),
+                comments: comments.map(Into::into),
+            }
+            .os()
+        };
+        assert_eq!(ssh("OpenSSH_for_Windows_9.5", None), Some(Os::Windows));
+        assert_eq!(
+            ssh("OpenSSH_9.6p1", Some("Ubuntu-3ubuntu13.5")),
+            Some(Os::Linux)
+        );
+        assert_eq!(ssh("OpenSSH_10.5", None), None);
+        assert_eq!(ssh("paramiko_5.1.0", None), None);
     }
 
     #[test]
@@ -1256,5 +1328,115 @@ mod tests {
             fits(Cadence::Silent { quiet_ms: 30_000 }).len(),
             Holder::ALL.len()
         );
+    }
+
+    /// Lines the live honeypot wrote: a raw SYN and its TCP fact, then a
+    /// Linux SYN and its TCP fact, then an SSH record.
+    const LIVE: &str = include_str!("../tests/fixtures/raw-syn-then-ssh.jsonl");
+    const SERVER: &str = "203.0.113.10";
+
+    /// A line like the live one at `index`, numbered `sequence`, with its
+    /// event changed by `edit`.
+    fn live(index: usize, sequence: u64, edit: impl FnOnce(&mut serde_json::Value)) -> Line {
+        let mut record: serde_json::Value =
+            serde_json::from_str(LIVE.lines().nth(index).unwrap()).unwrap();
+        record["sequence"] = sequence.into();
+        edit(&mut record["event"]);
+        serde_json::from_value(record).unwrap()
+    }
+
+    /// A Linux SYN from `client` to the server's `port`, as its SYN record
+    /// and its TCP fact.
+    fn syn(sequence: u64, client: SocketAddr, port: u16, seq: u32) -> [Line; 2] {
+        let server = format!("{SERVER}:{port}");
+        let at = |event: &mut serde_json::Value| {
+            event["src"] = client.to_string().into();
+            event["dst"] = server.clone().into();
+            event["seq"] = seq.into();
+        };
+        [
+            live(2, sequence, at),
+            live(3, sequence + 1, |event| {
+                at(event);
+                event["fact"]["seq"] = seq.into();
+            }),
+        ]
+    }
+
+    /// A TCP fact with `flags` between `client` and the server's `port`,
+    /// going `direction`.
+    fn segment(
+        sequence: u64,
+        client: SocketAddr,
+        port: u16,
+        direction: &str,
+        flags: u8,
+        seq: u32,
+    ) -> Line {
+        live(3, sequence, |event| {
+            let server = format!("{SERVER}:{port}");
+            let (src, dst) = match direction {
+                "in" => (client.to_string(), server),
+                _ => (server, client.to_string()),
+            };
+            event["direction"] = direction.into();
+            event["src"] = src.into();
+            event["dst"] = dst.into();
+            event["fact"]["flags"] = flags.into();
+            event["fact"]["seq"] = seq.into();
+        })
+    }
+
+    /// A reset the world sends to a SYN it never accepted is a refused
+    /// port. A reset on an established connection is not.
+    #[test]
+    fn a_reset_to_an_unanswered_syn_is_a_refused_port() {
+        let client: SocketAddr = "198.51.100.40:50000".parse().unwrap();
+        let mut tracker = Tracker::default();
+        for line in syn(1, client, 8080, 100) {
+            tracker.line(&line);
+        }
+        tracker.line(&segment(3, client, 8080, "out", RST | ACK, 0));
+        let established: SocketAddr = "198.51.100.40:50001".parse().unwrap();
+        for line in syn(4, established, 22, 200) {
+            tracker.line(&line);
+        }
+        tracker.line(&segment(6, established, 22, "out", SYN | ACK, 900));
+        tracker.line(&segment(7, established, 22, "in", ACK, 201));
+        tracker.line(&segment(8, established, 22, "out", RST | ACK, 901));
+        let at = live(2, 0, |_| ()).recorded_at_us;
+        let scan = tracker.scan(client.ip(), at, at).unwrap();
+        assert_eq!((scan.refused, scan.refused_ports), (1, [8080].into()));
+        assert_eq!(scan.raw_syns, 0);
+    }
+
+    /// A connection a visitor's record came on outlasts a burst of SYNs
+    /// that fill the tracker. The same connection with no record on it is
+    /// let go.
+    #[test]
+    fn a_held_connection_outlasts_a_burst_of_unanswered_syns() {
+        let held: SocketAddr = "198.51.100.41:40000".parse().unwrap();
+        let conn = Conn {
+            client: held,
+            server: format!("{SERVER}:22").parse().unwrap(),
+        };
+        for engaged in [true, false] {
+            let mut tracker = Tracker::default();
+            let opening = syn(1, held, 22, 7);
+            for line in &opening {
+                tracker.line(line);
+            }
+            if engaged {
+                tracker.engage(conn, Said::Nothing, &LineRef::of(&opening[0]));
+            }
+            for n in 0..LIMIT as u32 + 10 {
+                let scanner = SocketAddr::from(([192, 0, 2, (n % 200) as u8], 1024 + n as u16));
+                tracker.line(&live(2, 10 + u64::from(n), |event| {
+                    event["src"] = scanner.to_string().into();
+                }));
+            }
+            assert_eq!(tracker.connections.len(), LIMIT);
+            assert_eq!(tracker.connections.contains_key(&conn), engaged);
+        }
     }
 }

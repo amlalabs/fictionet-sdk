@@ -12,7 +12,10 @@ address and the log line of its first record.
 Live attribution (`src/attribution.rs`) is a consumer of the writer. On each
 trap or SSH record, and when a connection the visitor used ends, it reads
 the verdict again; when the verdict changes, it writes a `verdict` line into
-the log. A verdict is written only once something stands behind it: a
+the log. Another connection that reads like one the verdict already holds
+only adds to its counts, and that is no change: a bot that logs in a
+hundred times from one stack draws one verdict line, which carries the
+counts as they stood when it was written. A verdict is written only once something stands behind it: a
 declaration, an MCP client that named itself, a nearest template, a rule
 that read a record, or a packet reading with grounds (see
 [What the packets show](#what-the-packets-show)). A crawler that only fetched
@@ -23,8 +26,10 @@ a minute after that, and if it drew a verdict the log gets a
 grounds; they still read, and the dashboard leaves them off. At most 4096
 visitors are open at once; past that the one quiet longest is closed as
 `evicted`. A restart reads the log earlier runs left, so open visitors carry
-on. Below that limit, every live verdict equals the rules run offline over the
-same log, and the tests check that.
+on. Below that limit, each visitor's last live verdict reads as the rules run
+offline over the same log, with the same readings of the same kinds, and the
+tests check that. Only the counts the offline reading adds up after that
+verdict can differ.
 
 ```text
 cargo run -p xtask --features shibboleth -- shibboleth-infer fit enrollment.json MODEL=LOG OTHER=LOG
@@ -124,5 +129,7 @@ the reading then shows that the claimed client did not connect directly.
 None of these readings names an AI agent by itself.
 
 The tracker follows at most 4096 connections and 4096 addresses; past that
-it lets go of the one touched longest ago. Lines written before SYN records
+it lets go of the one touched longest ago. Connections no visitor's record
+came on go first, so a burst of SYNs that are never answered does not push
+out a connection a visitor is holding. Lines written before SYN records
 kept the TTL still read, and their readings have no TTL.
