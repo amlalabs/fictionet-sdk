@@ -2,7 +2,7 @@ use std::borrow::Cow;
 
 use fictionet::stdlib::codec::be24;
 use fictionet::stdlib::dissect::{
-    Conversation, Decoded, KeyLog, KeyPair, Layer, Match, Observed, Place, Placement, Present,
+    Conversation, Decoded, KeyLog, Layer, LiveKeys, Match, Observed, Place, Placement, Present,
     Protocol, Registry, Seen, protocols,
 };
 use fictionet::stdlib::layer::Termination;
@@ -46,9 +46,7 @@ struct Tls {
     /// stream last got bytes, such as early data under a key the key log
     /// does not have: what it carried is missing from that stream.
     unopened: [bool; 2],
-    /// How much of the key log was searched for this session's secrets,
-    /// with the hellos as they are now.
-    searched: Seen,
+    live: Option<LiveKeys>,
 }
 
 /// The key log labels of each side's secrets (the SSLKEYLOGFILE format):
@@ -63,12 +61,17 @@ const SECRET_LABELS: [[&str; 2]; 2] = [
 /// decryption from the capture's key log. Register with [`Self::register`].
 /// The supplied registry also selects protocols in the decrypted stream,
 /// and the sessions it makes there read the same key log.
+/// Secrets are adopted only when a record authenticates. Each record tries
+/// at most the log's capacity of pending lines plus its current key.
+/// Handshake and application secrets are tried independently, never as a
+/// Cartesian product, and only authenticated lines are retired.
 pub struct TlsSession {
     tls: Tls,
     /// Each direction's records, until bytes go missing in it. Past a gap,
     /// where the next record starts and which sequence number it has are
     /// unknown, so that direction's records are not read again.
     dirs: [Option<Observed<protocols::TlsRecords>>; 2],
+    ended: [bool; 2],
 }
 impl TlsSession {
     /// Registers `tls` for TCP starting with a TLS handshake record prefix.
@@ -92,6 +95,7 @@ impl TlsSession {
     pub fn new(ports: (u16, u16), registry: Registry, key_log: KeyLog) -> Self {
         Self {
             tls: Tls::new(ports, registry, key_log),
+            ended: [false; 2],
             dirs: std::array::from_fn(|_| {
                 Some(Observed::with_buffer(
                     protocols::TlsRecords::default(),
@@ -103,12 +107,18 @@ impl TlsSession {
 }
 impl Protocol for TlsSession {
     fn data(&mut self, reverse: bool, bytes: &[u8], at: Place, d: &mut Decoded) {
+        if let Some(live) = &self.tls.live {
+            live.report(d);
+        }
         let i = usize::from(reverse);
         match &mut self.dirs[i] {
             Some(dir) => dir.data_with(bytes, at, d, |item, raw, start, place, d| {
                 self.tls.present_record(i, item, raw, start, place, d)
             }),
             None => d.application(1, "TLS", "Not decoded: earlier bytes were not captured"),
+        }
+        if let Some(live) = &self.tls.live {
+            live.report(d);
         }
     }
     /// Whether this direction holds part of a record, or the decrypted
@@ -130,6 +140,15 @@ impl Protocol for TlsSession {
     /// records did: after a whole record, with every record opened.
     /// Otherwise bytes it carried are missing, and it ends as truncated.
     fn end(&mut self, reverse: bool, how: Termination, d: &mut Decoded) {
+        if let Some(live) = &self.tls.live {
+            live.report(d);
+        }
+        self.ended[usize::from(reverse)] = true;
+        if self.ended == [true; 2]
+            && let Some(live) = self.tls.live.take()
+        {
+            live.end(d);
+        }
         if !how.is_clean() {
             return self.lost(reverse);
         }
@@ -237,25 +256,21 @@ impl HandshakeState {
     }
 }
 
-/// The keys of one direction. It holds two keys at most, whatever the
-/// peer sends: the handshake key until the application key takes over,
-/// and the application key, which each KeyUpdate replaces.
-///
-/// The key schedule and record protection are the ones the world's TLS
-/// endpoints run: rustls derives each key and IV from its traffic secret
-/// and opens each record, so a record the dissector opens is one an
-/// endpoint with the same secret would accept.
+/// The traffic phase authenticated by a direction's current key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TrafficPhase {
+    Handshake,
+    Application,
+}
+
+/// One authenticated key and its record sequence number. The application
+/// phase replaces the handshake phase; each KeyUpdate replaces this key.
+/// rustls owns the key schedule and record authentication.
 struct DirKeys {
-    /// Pending source lines, retired only after a record authenticates.
-    source: Option<KeyPair>,
     suite: &'static Tls13CipherSuite,
-    /// The handshake key, until a record opens with the application key.
-    handshake: Option<Box<dyn MessageDecrypter>>,
-    app: Box<dyn MessageDecrypter>,
-    /// The sequence number of the next record, under the key in use.
+    phase: TrafficPhase,
+    key: Box<dyn MessageDecrypter>,
     seq: u64,
-    /// The secret `app` was made from, from which a KeyUpdate derives the
-    /// next.
     secret: OkmBlock,
 }
 
@@ -291,52 +306,32 @@ fn open_with(key: &mut dyn MessageDecrypter, seq: u64, body: &[u8]) -> Option<(u
 }
 
 impl DirKeys {
-    /// Both keys of one direction, from its traffic secrets in the key
-    /// log. A secret that is not as long as the suite's hash is no key.
-    fn new(suite: &'static Tls13CipherSuite, handshake: &[u8], app: &[u8]) -> Option<DirKeys> {
-        let len = suite.common.hash_provider.output_len();
-        if handshake.len() != len || app.len() != len {
+    fn new(suite: &'static Tls13CipherSuite, secret: &[u8], phase: TrafficPhase) -> Option<Self> {
+        if secret.len() != suite.common.hash_provider.output_len() {
             return None;
         }
-        let secret = OkmBlock::new(app);
-        Some(DirKeys {
-            source: None,
+        let secret = OkmBlock::new(secret);
+        Some(Self {
             suite,
-            handshake: Some(decrypter(suite, &OkmBlock::new(handshake))),
-            app: decrypter(suite, &secret),
+            phase,
+            key: decrypter(suite, &secret),
             seq: 0,
             secret,
         })
     }
 
-    /// Moves to the key that follows a KeyUpdate (RFC 8446, 4.6.3 and
-    /// 7.2). Every later record of this direction uses it, from sequence
-    /// number 0, and the old key opens nothing more.
+    /// Replaces the application key and starts its sequence at zero.
     fn update(&mut self) {
         let expander = self.suite.hkdf_provider.expander_for_okm(&self.secret);
         self.secret = derive_next_traffic_secret(expander.as_ref());
-        self.app = decrypter(self.suite, &self.secret);
+        self.key = decrypter(self.suite, &self.secret);
         self.seq = 0;
     }
 
-    /// Decrypts one TLS 1.3 record body. During the handshake it tries the
-    /// handshake key, then the application key from sequence number 0,
-    /// since the one gives way to the other after the Finished message.
-    /// The flag says whether the application key opened it.
     fn open(&mut self, body: &[u8]) -> Option<(u8, Vec<u8>, bool)> {
-        if let Some(hs) = &mut self.handshake {
-            if let Some((kind, plain)) = open_with(hs.as_mut(), self.seq, body) {
-                self.seq = self.seq.checked_add(1)?;
-                return Some((kind, plain, false));
-            }
-            let (kind, plain) = open_with(self.app.as_mut(), 0, body)?;
-            self.handshake = None;
-            self.seq = 1;
-            return Some((kind, plain, true));
-        }
-        let (kind, plain) = open_with(self.app.as_mut(), self.seq, body)?;
+        let (kind, plain) = open_with(self.key.as_mut(), self.seq, body)?;
         self.seq = self.seq.checked_add(1)?;
-        Some((kind, plain, true))
+        Some((kind, plain, self.phase == TrafficPhase::Application))
     }
 }
 
@@ -389,45 +384,54 @@ impl Tls {
             hs_sealed: [HandshakeState::Idle, HandshakeState::Idle],
             key_update: [None; 2],
             unopened: [false; 2],
-            searched: Seen::default(),
+            live: None,
         }
     }
 
-    /// Sets up decryption for both directions, once the hellos are known
-    /// and the capture's key log has their secrets. Until then it looks
-    /// again at each encrypted record that finds the log grown, so keys
-    /// added late are found.
-    fn find_keys(&mut self) {
+    /// Authenticates before adopting a source line. Handshake and application
+    /// candidates are independent: at most one trial per pending line for
+    /// this random (bounded by the log capacity), plus the current key.
+    /// An adopted handshake key only gives way to an application key; an
+    /// adopted application key never falls back to pending candidates.
+    fn open_record(&mut self, i: usize, body: &[u8]) -> Option<(u8, Vec<u8>, bool)> {
+        if let Some(key) = &mut self.keys[i] {
+            if let Some(opened) = key.open(body) {
+                return Some(opened);
+            }
+            if key.phase == TrafficPhase::Application {
+                return None;
+            }
+        }
         let (Some(random), Some(cipher), Some(client)) =
             (&self.client_random, self.cipher, self.client)
         else {
-            return;
+            return None;
         };
-        if !self.tls13 || self.keys.iter().all(Option::is_some) {
-            return;
+        if !self.tls13 {
+            return None;
         }
-        let Some(suite) = suite(cipher) else {
-            return;
-        };
-        let keys = &mut self.keys;
-        self.key_log.read_new(random, &mut self.searched, |lines| {
-            let secret = |label: &str| lines.iter().find(|k| k.line.label == label);
-            for (dir, [handshake, app]) in [client, 1 - client].into_iter().zip(SECRET_LABELS) {
-                if keys[dir].is_some() {
-                    continue;
-                }
-                if let (Some(hs), Some(app)) = (secret(handshake), secret(app)) {
-                    keys[dir] =
-                        DirKeys::new(suite, &hs.line.secret, &app.line.secret).map(|mut keys| {
-                            keys.source = Some(KeyPair {
-                                handshake: hs.clone(),
-                                application: app.clone(),
-                            });
-                            keys
-                        });
-                }
-            }
-        });
+        let suite = suite(cipher)?;
+        let labels = SECRET_LABELS[usize::from(i != client)];
+        let handshake = self.keys[i].is_none();
+        let (key, source, opened) =
+            self.key_log
+                .read_new(random, &mut Seen::default(), |lines| {
+                    lines.iter().find_map(|entry| {
+                        let phase = if handshake && entry.line.label == labels[0] {
+                            TrafficPhase::Handshake
+                        } else if entry.line.label == labels[1] {
+                            TrafficPhase::Application
+                        } else {
+                            return None;
+                        };
+                        let mut key = DirKeys::new(suite, &entry.line.secret, phase)?;
+                        let opened = key.open(body)?;
+                        Some((key, entry.clone(), opened))
+                    })
+                })??;
+        self.keys[i] = Some(key);
+        self.key_log.retire(&source);
+        Some(opened)
     }
 
     fn present_record(
@@ -503,8 +507,7 @@ impl Tls {
             }
             23 => {
                 let version = version(self);
-                self.find_keys();
-                let opened = self.keys[i].as_mut().and_then(|k| k.open(body));
+                let opened = self.open_record(i, body);
                 match opened {
                     None => {
                         self.unopened[i] = true;
@@ -521,11 +524,6 @@ impl Tls {
                         d.application(1, version, "Application Data");
                     }
                     Some((inner, plain, app)) => {
-                        if let Some(source) =
-                            self.keys[i].as_mut().and_then(|keys| keys.source.take())
-                        {
-                            self.key_log.retire(source);
-                        }
                         d.tag("decrypted");
                         let pb = d.buffer("Decrypted TLS", plain.clone());
                         l.note("Decryption", format!("decrypted {} bytes", plain.len()));
@@ -709,13 +707,15 @@ impl Tls {
             }
         } else {
             if let Some(random) = message.client_random() {
+                if self.client_random.as_deref() != Some(random) {
+                    self.live = Some(self.key_log.register(random));
+                }
                 if let Some(previous) = self.client_random.replace(random.to_vec())
                     && previous != random
                 {
                     self.keys = [None, None];
                 }
                 self.client = Some(i);
-                self.searched = Seen::default();
                 self.sni = message.server_name().map(str::to_owned);
                 layer.field(
                     "Random",
@@ -736,7 +736,6 @@ impl Tls {
             }
             if let Some(cipher) = message.server_cipher_suite() {
                 self.cipher = Some(u16::from(cipher));
-                self.searched = Seen::default();
                 self.tls13 = message.negotiated_version() == Some(ProtocolVersion::TLSv1_3);
                 layer.note("Cipher suite", cipher_name(u16::from(cipher)));
                 if self.tls13 {
@@ -1216,6 +1215,109 @@ pub(super) mod tests {
     }
 
     #[test]
+    fn pending_secrets_with_the_same_random_are_authenticated_independently() {
+        let keys = KeyLog::default();
+        // A completed connection's log lines arrive before the next
+        // connection's lines, with the same peer-chosen random.
+        keys.extend(key_lines(7, 1, 2));
+        keys.extend(key_lines(7, 3, 4));
+        let mut real = open_session(keys.clone(), 7);
+        let finished = handshake_message(20, &[0; 32]);
+        session_record(&mut real, false, &seal(&[3; 32], 0, 22, &finished));
+        assert!(!real.tls.unopened[0]);
+        session_record(
+            &mut real,
+            false,
+            &seal(&[4; 32], 0, 23, b"GET / HTTP/1.1\r\n\r\n"),
+        );
+        assert!(real.tls.inner.is_some());
+        let mut earlier = open_session(keys, 7);
+        session_record(
+            &mut earlier,
+            false,
+            &seal(&[2; 32], 0, 23, b"GET / HTTP/1.1\r\n\r\n"),
+        );
+        assert!(earlier.tls.inner.is_some());
+    }
+
+    #[test]
+    fn pending_secrets_lost_from_an_all_live_log_reach_the_affected_session() {
+        let keys = KeyLog::new(std::num::NonZeroUsize::new(8).unwrap());
+        keys.extend(key_lines(7, 1, 2));
+        keys.extend(key_lines(9, 3, 4));
+        let mut real = open_session(keys.clone(), 7);
+        let mut other = open_session(keys.clone(), 9);
+        keys.extend([key_lines(11, 5, 6).remove(0)]);
+        let record = seal(&[1; 32], 0, 22, &handshake_message(20, &[0; 32]));
+        let mut decoded = Decoded::default();
+        real.data(
+            false,
+            &record,
+            Place {
+                len: record.len(),
+                ..Place::default()
+            },
+            &mut decoded,
+        );
+        assert!(decoded.tls_key_losses.iter().any(|loss| {
+            real.tls
+                .live
+                .as_ref()
+                .is_some_and(|live| loss.session == live.session)
+                && loss.lines > 0
+        }));
+        assert!(!decoded.tags.contains(&"decrypted"));
+        let mut ended = Decoded::default();
+        real.end(false, Termination::Reset, &mut ended);
+        assert!(ended.tls_key_losses.is_empty(), "losses are delivered once");
+        other.end(false, Termination::Reset, &mut ended);
+        assert!(
+            ended.tls_key_losses.is_empty(),
+            "unaffected sessions report no loss"
+        );
+    }
+
+    #[test]
+    fn pending_secrets_of_a_live_session_survive_an_unclaimed_flood() {
+        let keys = KeyLog::new(std::num::NonZeroUsize::new(8).unwrap());
+        keys.extend(key_lines(7, 1, 2));
+        let mut real = open_session(keys.clone(), 7);
+        keys.extend((0..32).flat_map(|_| key_lines(9, 3, 4)));
+        session_record(
+            &mut real,
+            false,
+            &seal(&[2; 32], 0, 23, b"GET / HTTP/1.1\r\n\r\n"),
+        );
+        assert!(real.tls.inner.is_some());
+    }
+
+    #[test]
+    fn ended_sessions_release_pending_secrets_for_eviction() {
+        for ending in [Some(Termination::Fin), Some(Termination::Reset), None] {
+            let keys = KeyLog::new(std::num::NonZeroUsize::new(8).unwrap());
+            // The older live session must survive eviction in preference
+            // to a newer session whose two directions have ended.
+            keys.extend(key_lines(7, 1, 2));
+            let mut live = open_session(keys.clone(), 7);
+            keys.extend(key_lines(9, 3, 4));
+            let mut ended = open_session(keys.clone(), 9);
+            if let Some(ending) = ending {
+                ended.end(false, ending, &mut Decoded::default());
+                ended.end(true, ending, &mut Decoded::default());
+            } else {
+                drop(ended);
+            }
+            keys.extend((0..32).flat_map(|_| key_lines(11, 5, 6)));
+            session_record(
+                &mut live,
+                false,
+                &seal(&[2; 32], 0, 23, b"GET / HTTP/1.1\r\n\r\n"),
+            );
+            assert!(live.tls.inner.is_some());
+        }
+    }
+
+    #[test]
     fn a_decoy_hello_cannot_remove_another_sessions_secrets() {
         for (decoy, server, forged) in [
             (false, false, false),
@@ -1298,6 +1400,11 @@ pub(super) mod tests {
         keys.extend(key_lines(7, 1, 2));
         let mut real = open_session(keys.clone(), 7);
         let payload = b"GET / HTTP/1.1\r\n\r\n";
+        session_record(
+            &mut real,
+            false,
+            &seal(&[1; 32], 0, 22, &handshake_message(20, &[0; 32])),
+        );
         session_record(&mut real, false, &seal(&[2; 32], 0, 23, payload));
         assert!(real.tls.inner.is_some());
         assert_eq!(
@@ -1475,12 +1582,14 @@ pub(super) mod tests {
     #[test]
     fn a_key_update_replaces_the_key() {
         let (hs, app) = ([2u8; 32], [1u8; 32]);
-        let keys = DirKeys::new(suite(0x1301).unwrap(), &hs, &app).unwrap();
+        let keys = KeyLog::default();
+        keys.extend(key_lines(7, hs[0], app[0]));
         let mut tls = Tls {
             tls13: true,
             cipher: Some(0x1301),
-            keys: [Some(keys), None],
-            ..Tls::new((0, 0), Registry::new(), KeyLog::default())
+            client_random: Some(vec![7; 32]),
+            client: Some(0),
+            ..Tls::new((0, 0), Registry::new(), keys)
         };
         let mut at = 0u64;
         let mut feed = |tls: &mut Tls, record: &[u8]| {
@@ -1517,7 +1626,10 @@ pub(super) mod tests {
             secret = next_secret(&secret);
         }
         assert!(feed(&mut tls, &seal(&secret, 0, 23, b"hello")));
-        assert!(tls.keys[0].as_ref().unwrap().handshake.is_none());
+        assert_eq!(
+            tls.keys[0].as_ref().unwrap().phase,
+            TrafficPhase::Application
+        );
     }
 
     /// A record opens only under its own direction's key in use and at its
@@ -1528,12 +1640,28 @@ pub(super) mod tests {
     #[test]
     fn records_open_only_at_their_own_number_and_key() {
         let secrets = [([2u8; 32], [1u8; 32]), ([4u8; 32], [3u8; 32])];
-        let keys = secrets.map(|(hs, app)| DirKeys::new(suite(0x1301).unwrap(), &hs, &app));
+        let keys = KeyLog::default();
+        keys.extend(
+            SECRET_LABELS
+                .into_iter()
+                .zip(secrets)
+                .flat_map(|(labels, (hs, app))| {
+                    labels
+                        .into_iter()
+                        .zip([hs, app])
+                        .map(|(label, secret)| KeyLine {
+                            label: label.into(),
+                            client_random: vec![7; 32],
+                            secret: secret.to_vec(),
+                        })
+                }),
+        );
         let mut tls = Tls {
             tls13: true,
             cipher: Some(0x1301),
-            keys,
-            ..Tls::new((0, 0), Registry::new(), KeyLog::default())
+            client_random: Some(vec![7; 32]),
+            client: Some(0),
+            ..Tls::new((0, 0), Registry::new(), keys)
         };
         let mut at = [0u64; 2];
         let mut feed = |tls: &mut Tls, i: usize, record: &[u8]| {
@@ -1585,14 +1713,16 @@ pub(super) mod tests {
     #[test]
     fn only_application_data_reaches_the_decrypted_stream() {
         let (hs, app) = ([2u8; 32], [1u8; 32]);
-        let keys = DirKeys::new(suite(0x1301).unwrap(), &hs, &app).unwrap();
+        let keys = KeyLog::default();
+        keys.extend(key_lines(7, hs[0], app[0]));
         let mut registry = Registry::new();
         registry.register("tiny", |_| Match::Yes, |_| [Tiny, Tiny]);
         let mut tls = Tls {
             tls13: true,
             cipher: Some(0x1301),
-            keys: [Some(keys), None],
-            ..Tls::new((40000, 443), registry, KeyLog::default())
+            client_random: Some(vec![7; 32]),
+            client: Some(0),
+            ..Tls::new((40000, 443), registry, keys)
         };
         let mut at = 0u64;
         // What the protocol inside showed for the record, and the packet.
