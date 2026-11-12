@@ -1,0 +1,37 @@
+{
+  "lasso": "HEADERS+EH (DATA[1024] DATA[0])*",
+  "spec": {
+    "lead": [
+      {
+        "Headers": {
+          "end_stream": false,
+          "end_headers": true
+        }
+      }
+    ],
+    "body": [
+      {
+        "Data": {
+          "len": 1024,
+          "end_stream": false
+        }
+      },
+      {
+        "Data": {
+          "len": 0,
+          "end_stream": false
+        }
+      }
+    ]
+  },
+  "sizes": [
+    16384,
+    65536,
+    262144,
+    1048576,
+    4194304
+  ],
+  "found_on": [
+    "go-xnet-v0.23.0"
+  ]
+}

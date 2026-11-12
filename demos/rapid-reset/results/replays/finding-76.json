@@ -1,0 +1,38 @@
+{
+  "lasso": "HEADERS+EH (WINDOW_UPDATE(Current) PRIORITY(Current))*",
+  "spec": {
+    "lead": [
+      {
+        "Headers": {
+          "end_stream": false,
+          "end_headers": true
+        }
+      }
+    ],
+    "body": [
+      {
+        "WindowUpdate": {
+          "target": "Current"
+        }
+      },
+      {
+        "Priority": {
+          "target": "Current"
+        }
+      }
+    ]
+  },
+  "sizes": [
+    16384,
+    65536,
+    262144,
+    1048576,
+    4194304
+  ],
+  "found_on": [
+    "go-xnet-v0.16.0",
+    "go-xnet-v0.22.0",
+    "go-xnet-v0.23.0",
+    "go-xnet-v0.62.0"
+  ]
+}

@@ -15,6 +15,7 @@ members = [
     "demos/nuclear/world",
     "demos/honeypot",
     "demos/honeypot/probe",
+    "demos/rapid-reset",
     "buf",
     "smoltcp",
     "rustls",

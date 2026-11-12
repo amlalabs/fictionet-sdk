@@ -1,0 +1,32 @@
+{
+  "lasso": "HEADERS+EH (WINDOW_UPDATE(Current) PING)*",
+  "spec": {
+    "lead": [
+      {
+        "Headers": {
+          "end_stream": false,
+          "end_headers": true
+        }
+      }
+    ],
+    "body": [
+      {
+        "WindowUpdate": {
+          "target": "Current"
+        }
+      },
+      "Ping"
+    ]
+  },
+  "sizes": [
+    16384,
+    65536,
+    262144,
+    1048576,
+    4194304
+  ],
+  "found_on": [
+    "go-xnet-v0.16.0",
+    "go-xnet-v0.22.0"
+  ]
+}

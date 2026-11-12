@@ -1,0 +1,29 @@
+{
+  "lasso": "(HEADERS+ES+EH RST_STREAM(0))*",
+  "spec": {
+    "lead": [],
+    "body": [
+      {
+        "Headers": {
+          "end_stream": true,
+          "end_headers": true
+        }
+      },
+      {
+        "Reset": {
+          "code": 0
+        }
+      }
+    ]
+  },
+  "sizes": [
+    16384,
+    65536,
+    262144,
+    1048576,
+    4194304
+  ],
+  "found_on": [
+    "go-xnet-v0.16.0"
+  ]
+}
