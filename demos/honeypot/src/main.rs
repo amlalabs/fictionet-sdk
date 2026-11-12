@@ -26,7 +26,6 @@ use honeypot_world::options::{self, Options, Replay};
 use honeypot_world::record::{
     AfXdp, Backend, BackendStatistics, Lifecycle, Persona, ShutdownError, Stopped, XskCounters,
 };
-use serde_json::json;
 use systemd::{Notification, Notifier};
 
 /// Where the dashboard listens: the loopback interface only, reached over
@@ -52,7 +51,13 @@ fn main() -> fictionet::Result {
     let options = Options::parse(arguments)?;
     let notifier = Notifier::from_env()?.map(Arc::new);
     // The startup checks run here, before the state directory is touched.
-    let socket = XdpSocket::open(&options.interface, &Requirements::ec2_ena())?;
+    let socket = match XdpSocket::open(&options.interface, &Requirements::ec2_ena()) {
+        Ok(socket) => socket,
+        Err(error) => {
+            eprintln!("{}", serde_json::to_string(&error)?);
+            std::process::exit(1);
+        }
+    };
     let backend = backend(socket.attached());
     let (pump, raw) = Pump::attach(socket)?;
     let result = tokio::runtime::Builder::new_current_thread()
@@ -133,6 +138,7 @@ fn statistics(stats: XskStatistics) -> BackendStatistics {
             rx_fill_ring_empty: stats.rx_fill_ring_empty,
             rx_invalid: stats.rx_invalid,
             tx_invalid: stats.tx_invalid,
+            tx_ring_empty: stats.tx_ring_empty,
         },
     }
 }
@@ -188,17 +194,17 @@ async fn run(
         backend_statistics: pump.statistics().map(statistics),
     });
     let metrics = writer.metrics_handle();
+    let run_id = writer.run_id().clone();
     let drained = writer.shutdown(Duration::from_secs(5));
-    match &drained {
-        Ok(snapshot) => eprintln!(
-            "{}",
-            json!({"event": "evidence_shutdown", "metrics": snapshot})
-        ),
-        Err(error) => eprintln!(
-            "{}",
-            json!({"event": "evidence_shutdown", "error": error.to_string(), "metrics": metrics.snapshot()})
-        ),
-    }
+    let report = honeypot_world::record::Drain {
+        run_id,
+        metrics: metrics.snapshot(),
+        error: drained.as_ref().err().map(|error| ShutdownError {
+            kind: honeypot_world::record::ErrorKind::Io,
+            message: error.to_string(),
+        }),
+    };
+    eprintln!("{}", serde_json::to_string(&report)?);
     result?;
     drained?;
     Ok(())

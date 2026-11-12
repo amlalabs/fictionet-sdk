@@ -167,9 +167,10 @@ pub(crate) struct Program {
 }
 
 /// The verifier refused the program.
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub struct Rejected {
     /// The error `BPF_PROG_LOAD` returned.
+    #[serde(with = "super::io_error")]
     pub error: io::Error,
     /// The verifier's log, which says why.
     pub log: String,

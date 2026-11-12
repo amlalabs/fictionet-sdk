@@ -26,7 +26,7 @@ use std::io;
 use std::net::IpAddr;
 use std::path::Path;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::evidence::{Event, Line, RecordConsumer, read_log};
 use crate::inference::{Enrollment, IDLE_US, Inference, Rules, TrapLine, VisitorId};
@@ -172,7 +172,7 @@ impl RecordConsumer for Engine {
 }
 
 /// Where a visitor stands: its latest verdict, and how it closed.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Standing {
     pub visitor: VisitorId,
     pub inference: Option<Inference>,
