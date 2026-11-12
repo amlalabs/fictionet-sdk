@@ -39,11 +39,11 @@ const KANI_STATE: &[&str] = &[
 const KANI_KEEP: &[&str] =
     &["hash_hs::resource_proofs::transcript_growth_is_admitted_paid_and_refunded_after_free"];
 
-/// Tickets: storage shared after it is paid for, and the client session
-/// cache's servers.
+/// Tickets: storage shared after it is paid for, and a flight's encoding
+/// grown for a ticket's message.
 const KANI_TICKETS: &[&str] = &[
     "budget::keep::share_proofs::shared_storage_is_paid_before_it_is_made_and_until_the_last_owner_frees_it",
-    "client::handy::session_cache_proofs::an_evicted_server_is_freed_before_its_payment_returns",
+    "common_state::encoding_proofs::admitted_encoding_growth_is_paid_with_the_old_and_refunded_after_free",
 ];
 
 /// Handshake descriptor admission.

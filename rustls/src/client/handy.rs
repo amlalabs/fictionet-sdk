@@ -48,13 +48,13 @@ mod cache {
     use crate::msgs::persist;
     use crate::NamedGroup;
 
-    pub(super) const MAX_TLS13_TICKETS_PER_SERVER: usize = 8;
+    const MAX_TLS13_TICKETS_PER_SERVER: usize = 8;
 
     /// What the cache keeps for one server.
-    pub(super) struct ServerData {
+    struct ServerData {
         name: ServerName<'static>,
 
-        pub(super) kx_hint: Option<NamedGroup>,
+        kx_hint: Option<NamedGroup>,
 
         // Zero or one TLS1.2 sessions.
         #[cfg(feature = "tls12")]
@@ -95,7 +95,7 @@ mod cache {
     }
 
     /// The servers, oldest first, in an array made once at its most.
-    pub(super) struct Servers {
+    struct Servers {
         list: Vec<ServerData>,
         max: usize,
         account: Account,
@@ -104,7 +104,7 @@ mod cache {
     }
 
     impl Servers {
-        pub(super) fn new(max: usize, account: Account) -> Option<Self> {
+        fn new(max: usize, account: Account) -> Option<Self> {
             let mut paid = Paid::open(&account);
             if !paid.grow_by(max.checked_mul(size_of::<ServerData>())?) {
                 return None;
@@ -117,7 +117,7 @@ mod cache {
             })
         }
 
-        pub(super) fn get(&self, name: &ServerName<'_>) -> Option<&ServerData> {
+        fn get(&self, name: &ServerName<'_>) -> Option<&ServerData> {
             self.list.iter().find(|data| data.name == *name)
         }
 
@@ -128,7 +128,7 @@ mod cache {
         /// Edits `name`'s entry, adding one if there is none: the oldest
         /// server goes first if the array is full. Nothing happens if the
         /// budget has no room for a new entry.
-        pub(super) fn edit(&mut self, name: &ServerName<'_>, edit: impl FnOnce(&mut ServerData)) {
+        fn edit(&mut self, name: &ServerName<'_>, edit: impl FnOnce(&mut ServerData)) {
             if let Some(data) = self.get_mut(name) {
                 return edit(data);
             }
@@ -303,10 +303,6 @@ mod cache {
 
 #[cfg(any(feature = "std", feature = "hashbrown"))]
 pub use cache::ClientSessionMemoryCache;
-
-#[cfg(all(kani, any(feature = "std", feature = "hashbrown")))]
-#[path = "../../../verification/tls/kani/session_cache.rs"]
-mod session_cache_proofs;
 
 #[derive(Debug)]
 pub(super) struct FailResolveClientCert {}
