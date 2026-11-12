@@ -358,16 +358,23 @@ impl CommonState {
         chain: &[CertificateDer<'_>],
         ocsp: Option<&[u8]>,
     ) -> bool {
+        self.bound_chain(chain, ocsp);
+        self.reserve_output(self.handshake_room)
+    }
+
+    /// Raises the room charged before each later handshake message to
+    /// cover the rest of a flight and this chain and OCSP response: a
+    /// server's once its chain is chosen, a client's once it has chosen the
+    /// chain it authenticates with.
+    pub(crate) fn bound_chain(&mut self, chain: &[CertificateDer<'_>], ocsp: Option<&[u8]>) {
         let (bytes, records) = handshake_room(
             chain_bytes(chain, ocsp),
             self.message_fragmenter.max_fragment_len(),
         );
-        let room = (
+        self.handshake_room = (
             bytes.max(self.handshake_room.0),
             records.max(self.handshake_room.1),
         );
-        self.handshake_room = room;
-        self.reserve_output(room)
     }
 
     /// Starts processing received records.

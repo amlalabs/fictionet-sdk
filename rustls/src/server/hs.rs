@@ -510,6 +510,7 @@ impl ExpectClientHello {
             if !cx
                 .common
                 .reserve_flight(certkey.get_cert(), certkey.get_ocsp())
+                || !self.admit_transcript(cx.common, hello_len)
             {
                 return Err(FlightUnpaid);
             }

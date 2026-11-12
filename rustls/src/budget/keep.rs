@@ -55,17 +55,19 @@ pub(crate) fn keep_room(reader: Side, message: &[u8]) -> usize {
     }
 }
 
-/// A copy of the chain in a certificate message of `body` bytes: its
-/// certificates and OCSP response (disjoint wire bytes), a descriptor for
-/// each entry (at least [`LEAST_ENTRY`] wire bytes each), and the shared
-/// allocation.
+/// A copy of the chain in a certificate message of `body` bytes, and the
+/// shared allocation. After the list's 24-bit length, the certificates
+/// and OCSP response are disjoint wire bytes, copied one for one; each
+/// entry takes at least [`LEAST_ENTRY`] of them and has a descriptor in
+/// their place. A TLS 1.2 message of empty entries reaches this exactly.
 fn chain_room(body: usize) -> usize {
     let Ok(shared) = PeerChain::allocation_bytes() else {
         return usize::MAX;
     };
-    (body / LEAST_ENTRY)
-        .saturating_mul(size_of::<CertificateDer<'static>>())
-        .saturating_add(body)
+    let entries = body.saturating_sub(3);
+    (entries / LEAST_ENTRY)
+        .saturating_mul(size_of::<CertificateDer<'static>>() - LEAST_ENTRY)
+        .saturating_add(entries)
         .saturating_add(shared)
 }
 

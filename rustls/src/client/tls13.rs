@@ -933,6 +933,7 @@ impl State<ClientConnectionData> for ExpectCertificateRequest {
             self.config.client_auth_cert_resolver.as_ref(),
             certreq.extensions.authority_names.as_deref(),
             compat_sigschemes,
+            // Empty, checked above: cloning it allocates nothing.
             Some(certreq.context.0.clone()),
             compat_compressor,
             &mut cx.common.crypto_room,
@@ -940,6 +941,11 @@ impl State<ClientConnectionData> for ExpectCertificateRequest {
                 .crypto_signing_bound
                 .ok_or(Error::InvalidCryptoBudget)?,
         )?;
+
+        // The client's Certificate goes in a later step's output.
+        if let ClientAuthDetails::Verify { certkey, .. } = &client_auth {
+            cx.common.bound_chain(&certkey.cert, None);
+        }
 
         Ok(if self.offered_cert_compression {
             hs::NextState::from(ExpectCertificateOrCompressedCertificate {
@@ -1246,8 +1252,8 @@ fn emit_certificate_tls13(
     auth_context: Option<Vec<u8>>,
 ) {
     let certs = certkey.map(|ck| ck.cert.as_ref()).unwrap_or(&[][..]);
-    let context = auth_context.unwrap_or_default();
-    flight.add_certificate(Some((&context, None)), certs);
+    let context = auth_context.as_deref().unwrap_or_default();
+    flight.add_certificate(Some((context, None)), certs);
 }
 
 fn emit_certverify_tls13(

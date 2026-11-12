@@ -12,14 +12,13 @@ use crate::Error;
 /// chosen, and in TLS 1.2 with client authentication until the
 /// CertificateVerify that signs them.
 ///
-/// The bytes are paid through deallocation. Growth is paid before it is
-/// allocated, the old allocation included while both are live; the old
-/// payment returns after the old allocation is freed. A state admits the
-/// growth a message needs before that message is taken ([`Self::admit`]),
-/// so a refusal leaves the message for a retry. Growth that was not
-/// admitted is charged when it happens; if the budget refuses it, the
-/// bytes are freed and the transcript is lost: a TLS 1.2 client
-/// authentication then fails with [`Error::BudgetExhausted`].
+/// The bytes are paid through deallocation. Growth is admitted before
+/// the message that needs it is taken ([`Self::admit`]): paid before it is
+/// allocated, the old allocation included while both are live, and the
+/// old payment returned after the old allocation is freed. A refusal
+/// leaves the message for a retry. Bytes added past what was admitted are
+/// never allocated: the bytes kept so far are freed and the transcript is
+/// lost, which fails what needed it with [`Error::BudgetExhausted`].
 ///
 /// Not `Clone`: a copy needs a payment of its own.
 pub(crate) struct TranscriptBytes {
@@ -63,14 +62,16 @@ impl TranscriptBytes {
     }
 
     fn extend(&mut self, data: &[u8]) {
-        if !self.admit(data.len()) {
+        if self.lost {
+            return;
+        }
+        if self.bytes.capacity() - self.bytes.len() < data.len() {
             drop(core::mem::take(&mut self.bytes));
             self.paid.shrink_by(self.paid.bytes());
             self.lost = true;
+            return;
         }
-        if !self.lost {
-            self.bytes.extend_from_slice(data);
-        }
+        self.bytes.extend_from_slice(data);
     }
 
     /// The bytes kept, unless a growth was refused.
@@ -86,6 +87,7 @@ impl TranscriptBytes {
     fn restart(&mut self, provider: &'static dyn hash::Hash) -> Result<(), Error> {
         let old_hash = provider.hash(self.bytes()?);
         self.bytes.clear();
+        // The hash is shorter than the hello it replaces.
         self.extend(&message_hash_header(old_hash.as_ref()));
         self.extend(old_hash.as_ref());
         self.bytes().map(drop)
@@ -105,6 +107,10 @@ impl TranscriptBytes {
         Ok(copy)
     }
 }
+
+#[cfg(kani)]
+#[path = "../../verification/tls/kani/transcript.rs"]
+mod resource_proofs;
 
 /// The header of the `message_hash` handshake message that stands for a
 /// transcript a HelloRetryRequest restarts (RFC 8446 section 4.4.1).

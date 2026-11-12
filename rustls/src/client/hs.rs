@@ -575,8 +575,9 @@ impl ClientHelloInput {
         if self.config.client_auth_cert_resolver.has_certs() {
             transcript_buffer.set_client_auth_enabled();
         }
-        // The hello the transcript keeps, before anything is built.
-        if !transcript_buffer.admit(self.hello_sizes(&extra_exts, 0)?.1) {
+        // The hello the transcripts keep, before anything is built.
+        let hello_bound = self.hello_sizes(&extra_exts, 0)?.1;
+        if !transcript_buffer.admit(hello_bound) {
             return Err(Error::BudgetExhausted);
         }
 
@@ -590,7 +591,7 @@ impl ClientHelloInput {
             None
         };
 
-        let ech_state = match self.config.ech_mode.as_ref() {
+        let mut ech_state = match self.config.ech_mode.as_ref() {
             Some(EchMode::Enable(ech_config)) => Some(ech_config.state(
                 self.server_name,
                 &self.config,
@@ -598,6 +599,12 @@ impl ClientHelloInput {
             )?),
             _ => None,
         };
+        if !ech_state
+            .as_mut()
+            .map_or(true, |ech| ech.admit(hello_bound))
+        {
+            return Err(Error::BudgetExhausted);
+        }
 
         emit_client_hello_for_retry(
             transcript_buffer,
