@@ -105,7 +105,8 @@ deframer (`msgs/deframer/`), the record layer, the output queue
 | The output a client's message makes: the server's flight, a KeyUpdate's reply, an alert | the config (the flight: certificate chain, CA names, tickets) and the protocol (control records) | room charged before the message (`reserve_step`, `handshake_room` from `ServerConfig::most_connection`), and the room for the final alert from the first byte |
 | The session store's slots | the config: `size` slots of 32 + 1,024 bytes | made and paid for once (`ServerSessionSlots::with_budget`); a session put is copied into its slot, one found or taken is copied out, at most 1,024 bytes |
 | The protocol-state allocation | concrete client or server enum layout | admitted before construction and retained across transitions and kernel export; nested allocations need separate ownership |
-| Key schedule, record protection and transcript hash allocations | crypto implementation | still uncharged; settled-connection measurements are not a bound on handshake or key-update allocation |
+| Record ciphers, transcript hash contexts, active key exchanges, shared secrets, public keys, signers, signatures and their scratch | the provider's declared sizes (`encrypter_size`, `start_size`, `start_room`, `signing_size`) | admitted from the connection's budget before the provider runs, owned through deallocation (`budget::crypto`); old and new ciphers both paid across a key update |
+| HKDF expanders of the TLS 1.3 and QUIC key schedules | none made: the pseudorandom key is a value in `Expander` | none needed |
 | A chunk's shared backing (`Chunk::HEADER`) | constant for a chunk | not charged, by design; at most two chunks each way in the layer |
 
 Two allocations a client sets are kept from one step to a later one with
@@ -185,6 +186,65 @@ They are measurements, not charged whole-session bounds:
 ```sh
 cargo test -p fictionet-rustls budget::costs::sessions -- --nocapture --test-threads=1
 ```
+
+### Crypto ownership
+
+A provider operation takes a `CryptoRoom` admitted from the connection's
+budget before it starts. The provider takes each concrete layout from the
+room before it builds the value, and the owner it returns keeps that
+payment until its storage is freed:
+
+- `CryptoBox<T>`: a record cipher, a hash context, an active exchange, a
+  signer, an HPKE sealer. Erasing it to a trait object is a sealed
+  coercion (`budget::crypto::Erase`), so a provider cannot swap the
+  allocation the payment covers.
+- `CryptoBytes`: a public key, a shared secret, a signature, an encoded
+  key exchange. Provider output that the provider allocated itself goes
+  through `BytePayment::adopt`, which can only refuse an oversized output
+  after it exists: it frees it before the payment returns and fails the
+  operation. The SDK's RSA signer, the TLS 1.2 `ServerKeyExchange` signing
+  input and the ECH HPKE info, AAD and inner hello adopt; their replays
+  run them at their largest inputs.
+- `ActiveExchange` holds the shared secret's payment from the start, so
+  completing an exchange never asks the budget after consuming it.
+- `SigningStorage` pays the signature and the provider's scratch before
+  any entropy is drawn; the scratch payment returns only after the
+  provider has freed it.
+
+HKDF needs no owner: `Hkdf` extracts the pseudorandom key as an
+`OkmBlock`, and `Expander` holds it inline, so no step of the TLS 1.3 or
+QUIC key schedule allocates (`tls13::key_schedule::costs`).
+
+Counted Kani harnesses check each owner's admission, one-byte-short
+refusal, overflow refusal, refund after free and adopt's refusal, on small
+fixed shapes. Runtime replays run the real ring and SDK providers: every
+cipher suite's encrypter and decrypter, key updates holding old and new
+ciphers, every key exchange group with valid and invalid peer keys,
+ECDSA P-256 and P-384, Ed25519, and RSA at 2048 and 4096 bits with every
+scheme. Some claims are replays only, because CBMC does not finish them in
+10 GiB: an error made from a handshake message, encoding a retry request
+for its ECH confirmation, a TLS 1.2 client keeping the server's exchange
+and signature past the parsing reservation, and ECH retry descriptor
+growth against `parse_room`.
+
+The SDK's RSA scratch bound (`rsa_signing_storage`) is derived from the
+rsa crate's working set, not measured. At 4096 bits it charges about
+91 KB; seeded signing peaks near 23 KB. No replay reaches it, and halving
+its largest term still passes. The rsa crate also allocates inside its
+sampling and invertibility retries, whose count has no bound. It needs a
+tight derivation, or a signer that takes caller scratch.
+
+Production mutations, each run alone on the merge tree and restored:
+
+| Mutation | Detector |
+| --- | --- |
+| `CryptoRoom::boxed` pays half the layout | `record_layer::costs` (old and new keys across replacement) |
+| ring HKDF expansion boxes its key | `tls13::key_schedule::costs` |
+| ring exchange's shared-secret payment one byte short | `crypto::ring::kx::costs` |
+| SDK exchange's declared room one byte short | `provider::key_exchange_costs` |
+| server `parse_room` ratio halved | `budget::costs` (the hello one element past a growth boundary) |
+| `adopt` keeps an oversized output | Kani `signing_storage_frees_an_oversized_output_before_refunding` |
+| SDK RSA scratch's limb term halved | not detected (above) |
 
 ### TLA+: `tla/Join.tla`
 
@@ -395,13 +455,9 @@ export, return the Share while an owner lives, and advance on refusal.
 Each must violate its named invariant. The Share rule models ownership;
 these changes do not wire the QUIC listener's Share into rustls.
 
-This is not a whole-session bound. Boxed HKDF expanders, HMAC and hash
-contexts, record ciphers, active key exchange, shared-secret bytes,
-signers, signature outputs, retained hello/extension copies and provider
-scratch remain outside this component's payment. In particular the SDK's
-RSA provider uses heap allocation within unbounded sampling and invertibility retries; a measured
-signing ceiling is not a bound. Retained certificates, transcripts, ticket
-caches, host outbound TLS and QUIC ownership require separate work.
+This is not a whole-session bound. Crypto ownership is the next section.
+Retained certificates, transcripts, ticket caches, host outbound TLS and
+QUIC ownership require separate work.
 
 The production controls were run individually and restored:
 

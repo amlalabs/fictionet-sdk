@@ -244,8 +244,17 @@ fn listed(typ: u16, count: u16, element: impl Fn(u16) -> Vec<u8>) -> Vec<u8> {
 
 /// Hellos near the most a message may be, each made of the elements that
 /// are largest in memory for their bytes on the wire.
-fn large_hellos() -> [(&'static str, Vec<u8>); 3] {
+///
+/// A list one element past a power of two is where growth holds the old
+/// storage beside storage twice its size: three times the elements, the
+/// most per wire byte that parsing a hello can hold, which `parse_room`
+/// charges.
+fn large_hellos() -> [(&'static str, Vec<u8>); 4] {
     [
+        (
+            "one-byte protocol names past a growth boundary",
+            hello(0, &listed(0x0010, 16_385, |i| Vec::from([1, i as u8]))),
+        ),
         (
             "one-byte key shares",
             hello(

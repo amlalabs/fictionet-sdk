@@ -1,51 +1,9 @@
-//! The real ECH list parser crosses a descriptor growth boundary.
-
-use alloc::vec::Vec;
+//! Retained ECH and ALPN copies are admitted before they are made. ECH
+//! descriptor growth against `parse_room` is the runtime replays'
+//! (`budget::costs::hello`): CBMC does not finish the ECH list parser in
+//! the scope's memory, even at five configurations.
 
 use crate::counting::{counted_proof, measure};
-use crate::msgs::codec::{Codec, Reader};
-use crate::msgs::handshake::EchConfigPayload;
-
-counted_proof! {
-    #[kani::unwind(36)]
-    fn ech_config_descriptor_growth_fits_parse_room() {
-        // Unknown versions with empty contents need only four wire bytes,
-        // but retain the full enum layout of a recognized configuration.
-        const WIRE: [u8; 2 + 33 * 4] = {
-            let mut bytes = [0; 2 + 33 * 4];
-            bytes[1] = 33 * 4;
-            bytes
-        };
-        let wire = &WIRE;
-        let ((), cost) = measure(|| {
-            let mut reader = Reader::init(wire);
-            let mut configs = Vec::<EchConfigPayload>::read(&mut reader).unwrap();
-            assert_eq!(configs.len(), 33);
-            assert!(!reader.any_left());
-            // Check every decoded value while consuming it, so an unexpected
-            // recognized configuration fails before its unrelated nested
-            // destructor paths are explored by the solver.
-            for _ in 0..33 {
-                match configs.pop() {
-                    Some(EchConfigPayload::Unknown { version, contents }) => {
-                        assert!(matches!(version, crate::msgs::enums::EchVersion::Unknown(0)));
-                        assert!(contents.0.is_empty());
-                        drop(contents);
-                    }
-                    _ => panic!("expected an empty unknown ECH configuration"),
-                }
-            }
-            assert!(configs.is_empty());
-            drop(configs);
-        });
-        assert!(cost.peak <= super::parse_room(crate::common_state::Side::Client, wire.len()));
-        // Geometric growth requests fewer than four slots per element;
-        // parsing room already includes three, with the fourth here.
-        assert!(cost.requested <= super::parse_room(crate::common_state::Side::Client, wire.len())
-            + wire.len() * size_of::<EchConfigPayload>() / 4);
-        assert_eq!(cost.live, 0);
-    }
-}
 
 struct Room {
     used: core::sync::atomic::AtomicUsize,

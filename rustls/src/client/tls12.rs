@@ -1369,10 +1369,6 @@ impl KernelState for ExpectTraffic {
     }
 }
 
-#[cfg(kani)]
-#[path = "../../../verification/tls/kani/retained_exchange.rs"]
-mod retained_proofs;
-
 #[cfg(all(test, feature = "std", feature = "ring"))]
 mod retained_costs {
     use super::*;
