@@ -14,7 +14,8 @@
 //! dropped, and its line names that address. For packets from the sandbox
 //! side it records:
 //!
-//! - every SYN ([`Observation::Syn`]): source and destination, flags, all its TCP
+//! - every SYN ([`Observation::Syn`]): source and destination, flags, the TTL
+//!   it arrived with, all its TCP
 //!   options in order, why the options could not all be read, the MPTCP
 //!   options decoded, its payload, and the time since the same source's
 //!   previous SYN when that SYN was within the burst window;
@@ -192,6 +193,10 @@ pub enum Observation {
         flags: Flags,
         /// Its initial sequence number.
         seq: u32,
+        /// Its IPv4 time to live or IPv6 hop limit, as it arrived. Lines
+        /// written before the honeypot kept it have none.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ttl: Option<u8>,
         /// Its IPv4 options in wire order, including unknown or malformed data.
         ipv4_options: Vec<Ipv4Opt>,
         /// Its complete IPv4 option bytes, including padding after End of List.
@@ -1590,6 +1595,11 @@ impl Observer {
                 dst,
                 flags: Flags(flags),
                 seq,
+                ttl: Some(if header.src.is_ipv4() {
+                    packet[8]
+                } else {
+                    packet[7]
+                }),
                 ipv4_options: ipv4_options.into_iter().map(Ipv4Opt::from).collect(),
                 ipv4_options_raw: Hex(if header.src.is_ipv4() {
                     packet[20..header.payload.start].to_vec()

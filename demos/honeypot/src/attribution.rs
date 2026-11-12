@@ -1,8 +1,12 @@
 //! Live attribution: the [`inference`](crate::inference) rules, run on each
-//! trap record as the writer writes it.
+//! trap and SSH record as the writer writes it, with what the packet
+//! records showed of the visitor's own TCP/IP stack ([`crate::wire`]).
 //!
 //! [`Engine`] keeps one open visitor per source address. Each trap record
-//! is added to its visitor's [`Rules`], and when the verdict changes the
+//! is added to its visitor's [`Rules`], and each trap or SSH record reads
+//! the stack of the connection it came on. Every line goes to a
+//! [`Tracker`], and when one of a visitor's connections ends, the
+//! visitor reads its keepalive timer. When the verdict changes, the
 //! engine answers with an [`Attribution::Verdict`]. As a
 //! [`RecordConsumer`], those answers go back into the log as lines of their
 //! own, so the log holds every verdict next to the records behind it. A
@@ -29,8 +33,9 @@ use std::net::IpAddr;
 use serde::{Deserialize, Serialize};
 
 use crate::evidence::{Line, RecordConsumer};
-use crate::inference::{Enrollment, IDLE_US, Inference, Rules, TrapLine, VisitorId};
+use crate::inference::{Engaged, Enrollment, IDLE_US, Inference, Rules, VisitorId, Wire};
 use crate::record::{Attribution, Closed, Record};
+use crate::wire::{Seen, Tracker};
 
 /// How long past [`IDLE_US`] the timer waits before closing a visitor.
 pub const GRACE_US: u64 = 60_000_000;
@@ -43,10 +48,24 @@ struct Open {
     id: VisitorId,
     last_us: u64,
     rules: Rules,
+    wire: Wire,
     verdict: Option<Inference>,
 }
 
 impl Open {
+    /// The verdict so far, if it changed and has grounds.
+    fn conclude(&mut self, enrollment: Option<&Enrollment>) -> Option<Attribution> {
+        let inference = self.rules.inference(enrollment, &self.wire.reading);
+        if !inference.has_grounds() || self.verdict.as_ref() == Some(&inference) {
+            return None;
+        }
+        self.verdict = Some(inference.clone());
+        Some(Attribution::Verdict {
+            visitor: self.id.clone(),
+            inference: Box::new(inference),
+        })
+    }
+
     /// The record that closes this visitor, if it drew a verdict. A
     /// visitor with none left nothing in the log to close.
     fn close(self, reason: Closed) -> Option<Attribution> {
@@ -61,6 +80,7 @@ impl Open {
 pub struct Engine {
     enrollment: Option<Enrollment>,
     open: BTreeMap<IpAddr, Open>,
+    tracker: Tracker,
 }
 
 impl Engine {
@@ -73,21 +93,33 @@ impl Engine {
         Ok(Engine {
             enrollment,
             open: BTreeMap::new(),
+            tracker: Tracker::default(),
         })
     }
 
-    /// Reads one line of the log, and returns what it concludes. Lines
-    /// other than trap records conclude nothing.
+    /// Reads one line of the log, and returns what it concludes. Only
+    /// trap and SSH records, and the end of a connection a visitor used,
+    /// conclude anything.
     pub fn line(&mut self, line: &Line) -> Vec<Attribution> {
-        let Some(event) = TrapLine::of(line) else {
-            return Vec::new();
-        };
         let mut concluded = Vec::new();
-        let source = event.src.ip();
+        if let Some(seen) = self.tracker.line(line) {
+            let Seen::Ended { conn, .. } = &seen;
+            if let Some(open) = self.open.get_mut(&conn.client.ip())
+                && line.recorded_at_us.saturating_sub(open.last_us) < IDLE_US
+            {
+                open.wire.seen(&seen, &self.tracker);
+                concluded.extend(open.conclude(self.enrollment.as_ref()));
+            }
+        }
+        let Some(event) = Engaged::of(line) else {
+            return concluded;
+        };
+        let source = event.source();
+        let recorded_at_us = event.recorded_at_us();
         if self
             .open
             .get(&source)
-            .is_some_and(|open| event.recorded_at_us.saturating_sub(open.last_us) >= IDLE_US)
+            .is_some_and(|open| recorded_at_us.saturating_sub(open.last_us) >= IDLE_US)
             && let Some(open) = self.open.remove(&source)
         {
             concluded.extend(open.close(Closed::Idle));
@@ -106,22 +138,19 @@ impl Engine {
         let open = self.open.entry(source).or_insert_with(|| Open {
             id: VisitorId {
                 source,
-                first: event.line.clone(),
+                first: event.line().clone(),
             },
-            last_us: event.recorded_at_us,
+            last_us: recorded_at_us,
             rules: Rules::default(),
+            wire: Wire::new(&event),
             verdict: None,
         });
-        open.last_us = event.recorded_at_us;
-        open.rules.push(&event, self.enrollment.as_ref());
-        let inference = open.rules.inference(self.enrollment.as_ref());
-        if inference.has_grounds() && open.verdict.as_ref() != Some(&inference) {
-            concluded.push(Attribution::Verdict {
-                visitor: open.id.clone(),
-                inference: Box::new(inference.clone()),
-            });
-            open.verdict = Some(inference);
+        open.last_us = recorded_at_us;
+        open.wire.engaged(&event, &mut self.tracker);
+        if let Engaged::Trap(trap) = &event {
+            open.rules.push(trap, self.enrollment.as_ref());
         }
+        concluded.extend(open.conclude(self.enrollment.as_ref()));
         concluded
     }
 
@@ -229,7 +258,7 @@ mod tests {
 
     use super::*;
     use crate::inference::tests::{declared, request, trap_line};
-    use crate::inference::{Harness, infer, visitors};
+    use crate::inference::{Harness, TrapLine, infer, visitors};
     use crate::traps::{CredentialForm, CredentialShape, ProbeEnd, ProbeKind, TrapEvent};
 
     const MINUTE: u64 = 60_000_000;
@@ -398,7 +427,7 @@ mod tests {
         visitors(lines)
             .into_iter()
             .map(|visitor| {
-                let inference = infer(&visitor.events, enrollment);
+                let inference = infer(&visitor.events, &visitor.wire, enrollment);
                 (visitor.id, inference)
             })
             .collect()
@@ -444,6 +473,45 @@ mod tests {
             candidates(4),
             [BTreeSet::from([Harness::HermesAgent, Harness::ClaudeCode])]
         );
+    }
+
+    /// Lines the live honeypot wrote before SYN records kept the TTL, with
+    /// the addresses changed: opencode's MCP client opened a connection
+    /// from an EC2 instance, and its fetch tool, posing as Chrome on
+    /// Windows, sent a request on the same connection.
+    const SHARED_CONNECTION: &str =
+        include_str!("../tests/fixtures/opencode-shared-connection.jsonl");
+
+    #[test]
+    fn earlier_logs_still_read_and_show_a_pose_on_a_shared_connection() {
+        let mut engine = Engine::new(None).unwrap();
+        let mut verdicts = Vec::new();
+        for text in SHARED_CONNECTION.lines() {
+            let line: Line = serde_json::from_str(text).unwrap();
+            verdicts.extend(engine.line(&line));
+        }
+        let Some(Attribution::Verdict { inference, .. }) = verdicts.last() else {
+            panic!("no verdict: {verdicts:?}");
+        };
+        let stacks = &inference.wire.stacks;
+        assert_eq!(stacks.len(), 2, "{stacks:?}");
+        for reading in stacks {
+            assert_eq!(reading.stack, crate::wire::Stack::Linux);
+            assert_eq!(
+                reading.link.and_then(|link| link.network),
+                Some(crate::wire::Network::Ec2)
+            );
+            // Earlier SYN records have no TTL.
+            assert_eq!(reading.initial_ttl, None);
+        }
+        assert_eq!(stacks[0].os, None);
+        assert_eq!(stacks[1].os, Some(crate::wire::Os::Windows));
+        assert_eq!(
+            stacks[1].agreement,
+            Some(crate::inference::Agreement::Contradicts)
+        );
+        // The pose alone is the verdict's ground.
+        assert!(inference.model.is_none() && inference.harness.readings.is_empty());
     }
 
     #[test]
