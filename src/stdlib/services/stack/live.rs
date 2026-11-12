@@ -185,7 +185,7 @@ where
             return Poll::Ready(Ok(Halt::End(end)));
         }
         let polled = self.step(fcx, cx, above, report);
-        if let Poll::Ready(Err(StackError::Layer(_))) = &polled {
+        if let Poll::Ready(Err(StackError::Layer(_) | StackError::Timer { .. })) = &polled {
             // A stack that gave up has nothing more to say.
             self.stopped = Some(StreamEnd::Conn(ConnError::Broken));
         }
@@ -288,7 +288,7 @@ where
                     }
                 }
             }
-            moved |= self.driver.run().map_err(StackError::Layer)?;
+            moved |= self.driver.run()?;
             moved |= self.driver.send_above(&mut *above);
 
             let (mut wrote, mut failed, mut reset) = (0u64, None, false);
@@ -490,7 +490,7 @@ where
             .deliver(StreamEvent::Reset)
             .map_err(StackError::Layer)?;
         for _ in 0..ROUNDS {
-            let moved = self.driver.run().map_err(StackError::Layer)?;
+            let moved = self.driver.run()?;
             self.driver.observations().drain().for_each(&mut *report);
             if !(self.driver.send_above(&mut *above) || moved) {
                 break;

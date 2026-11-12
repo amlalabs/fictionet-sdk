@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use fictionet::stdlib::layer::{
-    Admit, Budget, ByteStream, Chunk, Driver, Layer, StreamCommand, StreamEvent,
+    Admit, Budget, ByteStream, Chunk, Driver, DriverError, Layer, StreamCommand, StreamEvent,
 };
 use fictionet::time::Instant;
 use fictionet::{Entropy, Seed, SeededEntropy};
@@ -148,6 +148,9 @@ impl<L: Layer<Lower = ByteStream>> Harness<L> {
 
     /// Moves the clock by `d`. Timers that come due go off in order, each
     /// at its own time.
+    ///
+    /// Panics if the stack keeps a deadline that is due once everything
+    /// has settled: nothing would move its time on.
     pub fn advance(&mut self, d: Duration) -> Result<(), L::Error> {
         assert!(
             self.worker
@@ -160,9 +163,12 @@ impl<L: Layer<Lower = ByteStream>> Harness<L> {
         while let Some(at) = self.driver.deadline().filter(|at| *at <= until) {
             self.driver.set_now(at);
             self.settle()?;
-            if self.driver.deadline() == Some(at) {
-                // The stack keeps that timer due; its steps are bounded.
-                break;
+            if self.driver.deadline().is_some_and(|next| next <= at) {
+                panic!(
+                    "{} keeps its deadline due at {:?} once settled",
+                    std::any::type_name::<L>(),
+                    at.since_start()
+                );
             }
         }
         self.driver.set_now(until);
@@ -228,6 +234,10 @@ impl<L: Layer<Lower = ByteStream>> Harness<L> {
     }
 
     /// Runs the stack until nothing more moves.
+    ///
+    /// Panics if a layer breaks the deadline rule
+    /// ([`DriverError::Timer`]): that is a fault in the layer under test,
+    /// not something its peer did.
     pub fn settle(&mut self) -> Result<(), L::Error> {
         if let Some(now) = self.worker.as_ref().and_then(|worker| worker.now()) {
             self.driver.set_now(now);
@@ -264,7 +274,13 @@ impl<L: Layer<Lower = ByteStream>> Harness<L> {
                     }
                 }
             }
-            moved |= self.driver.run()?;
+            moved |= match self.driver.run() {
+                Ok(moved) => moved,
+                Err(DriverError::Layer(e)) => return Err(e),
+                Err(DriverError::Timer { layer, fault }) => {
+                    panic!("{layer} {fault}, at {:?}", self.driver.now().since_start())
+                }
+            };
             let Harness {
                 driver,
                 unreported,

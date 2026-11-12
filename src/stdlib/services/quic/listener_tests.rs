@@ -1,8 +1,10 @@
 use super::*;
-use crate::stdlib::layer::Observations;
+use crate::stdlib::layer::{Driver, Observations};
+use crate::stdlib::services::quic::layer::tests::hop;
 use crate::stdlib::services::quic::tests::configs;
 use crate::{Entropy, Seed, SeededEntropy};
 use fictionet::stdlib::layer::ScopeSource;
+use std::time::Duration;
 
 struct Lab {
     scopes: ScopeSource,
@@ -626,4 +628,60 @@ fn a_retry_listener_admits_only_a_client_that_returns_its_token() {
     ));
     assert_eq!(lab.listener.sessions.len(), 1);
     assert!(lab.budget.used() >= 1 << 20);
+}
+
+/// The listener closes a connection and its close is lost. A millisecond
+/// later the client, which never heard it, sends a packet in a new key
+/// phase. The listener's one event slot holds the connection's `Opened`,
+/// which nothing takes, so the listener keeps the connection after its
+/// drain ends. Every deadline the listener reports is still one it acts
+/// on, and once the drain is over it reports none.
+#[test]
+fn a_drained_connection_held_by_a_full_event_slot_leaves_no_due_deadline() {
+    let lab = Lab::new(1);
+    let client_at: SocketAddr = "127.0.0.1:4444".parse().unwrap();
+    let server_at: SocketAddr = "127.0.0.1:4433".parse().unwrap();
+    let entropy = lab.entropy.clone();
+    let mut server = Driver::new(lab.listener, entropy.clone(), lab.budget, Instant::ZERO);
+    let mut client = Driver::new(lab.client, entropy, Budget::new(8 << 20), Instant::ZERO);
+    for _ in 0..32 {
+        client.run().unwrap();
+        while hop(&mut client, &mut server, client_at, false) {}
+        server.run().unwrap();
+        while hop(&mut server, &mut client, server_at, false) {}
+        while client.layer_mut().take_event().is_some() {}
+        if client.layer().connected && server.layer().up.is_some() {
+            break;
+        }
+    }
+    assert!(client.layer().connected);
+    assert!(matches!(server.layer().up, Some(MuxEvent::Opened(..))));
+    let id = server.layer().sessions.ids().next().unwrap();
+
+    let close = MuxCommand::from_op(MuxOp::Close(id, Closing::Done));
+    assert!(matches!(server.command(close).unwrap(), Admit::Taken));
+    server.run().unwrap();
+    while hop(&mut server, &mut client, server_at, true) {}
+
+    let later = server.now() + Duration::from_millis(1);
+    client.set_now(later);
+    server.set_now(later);
+    let (_, connection) = client.layer_mut().connection.as_mut().unwrap();
+    connection.force_key_update();
+    connection.ping();
+    client.run().unwrap();
+    assert!(hop(&mut client, &mut server, client_at, false));
+
+    for _ in 0..64 {
+        server.run().expect("the listener keeps the deadline rule");
+        while hop(&mut server, &mut client, server_at, true) {}
+        let Some(at) = server.deadline() else {
+            break;
+        };
+        server.set_now(at);
+    }
+    assert_eq!(server.deadline(), None);
+    let session = server.layer().sessions.get(id).expect("the slot holds it");
+    assert!(session.layer.is_terminal(), "the drain ended");
+    assert!(server.layer().up.is_some(), "the Opened is still not taken");
 }

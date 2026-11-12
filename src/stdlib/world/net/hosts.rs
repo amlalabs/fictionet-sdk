@@ -2908,7 +2908,9 @@ mod tests {
                 let _ = driver
                     .deliver(StreamEvent::Data(Chunk::unpaid(b"hello".to_vec())))
                     .map_err(fictionet::Error::boxed)?;
-                driver.run().map_err(fictionet::Error::boxed)?;
+                driver
+                    .run()
+                    .map_err(|e| fictionet::Error::msg(e.to_string()))?;
                 assert!(driver.take_command().is_none());
                 let mut work = driver.take_work().expect("the probe's work");
                 let std::task::Poll::Ready(done) = work.poll(

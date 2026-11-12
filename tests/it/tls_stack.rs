@@ -153,6 +153,46 @@ fn https_in_one_chain_means_the_same_however_its_input_is_cut() {
     .unwrap();
 }
 
+/// An HTTP/1 server over TLS that closes after its answer ends the stack
+/// once its `close_notify` and the end of the stream are down, while the
+/// client still has its side open. A rustls client reads the whole answer
+/// and then the `close_notify`.
+#[test]
+fn https_that_closes_is_terminal_once_its_close_notify_is_down() {
+    use fictionet::stdlib::layer::Layer;
+
+    block_on(lab(Seed::from_u64(42), |fcx| async move {
+        let ca = Ca::new(&fcx, "Test CA")?;
+        let config = server_config(&fcx, &ca, "example.test", &[b"http/1.1"]);
+        let cuts = SeededEntropy::new(Seed::from_u64(43));
+        let mut server =
+            Harness::new(Seed::from_u64(44), https(config, handler())).with_worker(Polling::new());
+        let mut client = client(client_config(&fcx, &ca, &[b"http/1.1"]));
+        handshake(&mut server, &mut client, &cuts);
+        assert!(!server.layer().is_terminal());
+        client
+            .writer()
+            .write_all(b"GET / HTTP/1.1\r\nHost: example.test\r\nConnection: close\r\n\r\n")?;
+        push_cut(&mut server, &ciphertext(&mut client), &cuts);
+        let response = decrypt(&mut client, &server.take_output());
+        let (head, body) = split_response(&response);
+        assert!(head.starts_with(b"HTTP/1.1 200"), "the request is answered");
+        assert_eq!(body, page(), "the whole body comes through TLS");
+        assert!(
+            client.process_new_packets()?.peer_has_closed(),
+            "the client read the server's close_notify"
+        );
+        assert!(server.ended(), "the end of the stream went down");
+        assert!(!server.input_closed(), "the client's side is still open");
+        assert!(
+            server.layer().is_terminal(),
+            "TLS and HTTP/1 are both over, so the stack is"
+        );
+        Ok(())
+    }))
+    .unwrap();
+}
+
 #[test]
 fn a_reset_after_tls_establishes_terminates_the_application_session() {
     use fictionet::stdlib::layer::{Admit, Layer, StreamEvent};

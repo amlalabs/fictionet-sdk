@@ -659,7 +659,12 @@ mod tests {
         driver
             .complete(Side::Lower(Selected::FailWithError))
             .unwrap();
-        assert_eq!(driver.run(), Err(Side::Lower(Expired)));
+        assert_eq!(
+            driver.run(),
+            Err(fictionet::stdlib::layer::DriverError::Layer(Side::Lower(
+                Expired
+            )))
+        );
         let app = driver.layer().upper().unwrap();
         assert_eq!(app.written, 17);
         assert!(app.reset);

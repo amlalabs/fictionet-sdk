@@ -690,7 +690,12 @@ impl Layer for IpLayer {
         self.up.take()
     }
 
+    /// None once both ends are closed: fragments still waiting then have
+    /// nowhere to go.
     fn deadline(&self) -> Option<(Instant, ())> {
+        if self.is_terminal() {
+            return None;
+        }
         self.reassembly.next_expiry().map(|at| (at, ()))
     }
 }
