@@ -389,7 +389,7 @@ transport.start_client(timeout=30)
 transport.close()
 "#;
 
-fn chromium(port: &str, profile: &std::path::Path) -> Child {
+fn chromium(port: &str, profile: &Profile) -> Child {
     spawn(
         "chromium",
         &[
@@ -772,8 +772,22 @@ fn the_scan_trail_joins_the_visitor() {
     assert!(!connect.refused_ports.contains(&22));
 }
 
-/// A fresh directory for a browser profile.
-fn tempdir() -> std::path::PathBuf {
+/// A fresh directory for a browser profile, removed when this drops.
+struct Profile(std::path::PathBuf);
+
+impl Profile {
+    fn display(&self) -> std::path::Display<'_> {
+        self.0.display()
+    }
+}
+
+impl Drop for Profile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn tempdir() -> Profile {
     let output = run("mktemp", &["-d"]);
-    std::path::PathBuf::from(String::from_utf8(output.stdout).unwrap().trim())
+    Profile(String::from_utf8(output.stdout).unwrap().trim().into())
 }
