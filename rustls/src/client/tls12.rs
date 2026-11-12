@@ -761,6 +761,11 @@ impl State<ClientConnectionData> for ExpectCertificateRequest {
                 .ok_or(Error::InvalidCryptoBudget)?,
         )?;
 
+        // The client's Certificate goes in a later step's output.
+        if let ClientAuthDetails::Verify { certkey, .. } = &client_auth {
+            cx.common.bound_chain(&certkey.cert, None);
+        }
+
         Ok(hs::NextState::from(ExpectServerDone {
             config: self.config,
             resuming_session: self.resuming_session,
