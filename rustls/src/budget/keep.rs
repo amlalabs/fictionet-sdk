@@ -267,3 +267,7 @@ impl core::ops::Deref for PaidBuffer {
         &self.bytes
     }
 }
+
+#[cfg(kani)]
+#[path = "../../../verification/tls/kani/share.rs"]
+mod share_proofs;
