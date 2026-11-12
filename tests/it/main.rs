@@ -15,6 +15,7 @@ mod datagrams_codec;
 mod db_codec;
 mod decoder_modes;
 mod determinism;
+mod devices;
 mod dns;
 mod e2e;
 mod entropy;
