@@ -720,14 +720,7 @@ fn commit(root: &Path) -> Result<String> {
 /// for the crates with C in them; this executable passes their calls on to
 /// it (see `musl_cc_arguments`).
 fn build(root: &Path) -> Result<PathBuf> {
-    let target_dir = std::env::var_os("CARGO_TARGET_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| root.join("target"));
-    let target_dir = if target_dir.is_absolute() {
-        target_dir
-    } else {
-        root.join(target_dir)
-    };
+    let target_dir = crate::target_dir(root);
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let compiler = std::env::current_exe()?;
     checked(
