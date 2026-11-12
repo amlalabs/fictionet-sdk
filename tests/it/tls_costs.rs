@@ -37,9 +37,9 @@ const RECORD: usize = 5 + (1 << 14) + 2048;
 
 /// What the budget does not count by design: the shared backing around
 /// the bytes of a chunk ([`Chunk::HEADER`]), for the at most two chunks
-/// the layer holds each way and the one being delivered; and rustls's
-/// spans of the handshake message it joins.
-const HEADERS: usize = 5 * Chunk::HEADER + rustls::budget::JOINING_SPANS;
+/// the layer holds each way and the one being delivered. Rustls pays for
+/// its handshake descriptors before accepting the record.
+const HEADERS: usize = 5 * Chunk::HEADER;
 
 /// Records arriving in chunks cut anywhere, the chunk made in the step
 /// (one byte asked for each byte of input). Records whole in a chunk are

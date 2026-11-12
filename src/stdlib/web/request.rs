@@ -302,9 +302,12 @@ impl Head {
         self.fields.capacity()
     }
 
-    /// Moves the backing reservation before another owner shares the head.
-    pub(crate) fn repay(&mut self, budget: &Budget) -> bool {
-        self.fields.repay(budget)
+    /// Copies the head into independent storage, charged before allocation.
+    pub(crate) fn copy_in(&self, budget: &Budget) -> Option<Self> {
+        Some(Self {
+            fields: self.fields.copy_in(budget)?,
+            ..self.clone()
+        })
     }
 
     /// Allocates an `http` request head. An HTTP/2 head's URI is made from

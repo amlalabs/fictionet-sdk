@@ -21,7 +21,6 @@
 //! handshake-trace`). Runs that show a known departure from the RFC write
 //! `HsDeparture_<name>`: those logs must not be behaviors of the spec.
 
-use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec;
@@ -132,6 +131,7 @@ fn provider(groups: &[&'static dyn SupportedKxGroup]) -> Arc<CryptoProvider> {
 #[derive(Debug)]
 struct AnyClient {
     mandatory: bool,
+    schemes: Vec<SignatureScheme>,
 }
 
 impl ClientCertVerifier for AnyClient {
@@ -170,16 +170,24 @@ impl ClientCertVerifier for AnyClient {
         Ok(HandshakeSignatureValid::assertion())
     }
 
-    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        default_provider()
-            .signature_verification_algorithms
-            .supported_schemes()
+    fn supported_verify_schemes(&self) -> &[SignatureScheme] {
+        &self.schemes
     }
 }
 
 /// The client trusts any server.
 #[derive(Debug)]
-struct AnyServer;
+struct AnyServer(Vec<SignatureScheme>);
+
+impl Default for AnyServer {
+    fn default() -> Self {
+        Self(
+            default_provider()
+                .signature_verification_algorithms
+                .supported_schemes(),
+        )
+    }
+}
 
 impl ServerCertVerifier for AnyServer {
     fn verify_server_cert(
@@ -211,10 +219,8 @@ impl ServerCertVerifier for AnyServer {
         Ok(HandshakeSignatureValid::assertion())
     }
 
-    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        default_provider()
-            .signature_verification_algorithms
-            .supported_schemes()
+    fn supported_verify_schemes(&self) -> &[SignatureScheme] {
+        &self.0
     }
 }
 
@@ -249,7 +255,12 @@ fn server_config(
         .with_protocol_versions(&[&TLS13, &TLS12])
         .unwrap();
     let builder = match setup.auth {
-        Some(mandatory) => builder.with_client_cert_verifier(Arc::new(AnyClient { mandatory })),
+        Some(mandatory) => builder.with_client_cert_verifier(Arc::new(AnyClient {
+            mandatory,
+            schemes: default_provider()
+                .signature_verification_algorithms
+                .supported_schemes(),
+        })),
         None => builder.with_no_client_auth(),
     };
     let mut config = builder.with_single_cert(chain(), key()).unwrap();
@@ -300,13 +311,17 @@ fn client_config(
         .with_protocol_versions(&[setup.version])
         .unwrap()
         .dangerous()
-        .with_custom_certificate_verifier(VERIFIER.get_or_init(|| Arc::new(AnyServer)).clone());
+        .with_custom_certificate_verifier(
+            VERIFIER
+                .get_or_init(|| Arc::new(AnyServer::default()))
+                .clone(),
+        );
     let fresh = || {
         ClientConfig::builder_with_provider(provider(&setup.groups))
             .with_protocol_versions(&[setup.version])
             .unwrap()
             .dangerous()
-            .with_custom_certificate_verifier(Arc::new(AnyServer))
+            .with_custom_certificate_verifier(Arc::new(AnyServer::default()))
     };
     let resolver = match setup.cert {
         true => CERT.get_or_init(|| {
@@ -524,7 +539,7 @@ struct Entry {
 /// A key a direction's records may be under.
 struct Candidate {
     epoch: String,
-    decrypter: Box<dyn MessageDecrypter>,
+    decrypter: crate::budget::crypto::CryptoBox<dyn MessageDecrypter>,
     seq: u64,
 }
 
@@ -538,27 +553,37 @@ fn tls13_keys(
 ) {
     let expander = suite.hkdf_provider.expander_for_okm(&OkmBlock::new(secret));
     (
-        derive_traffic_key(expander.as_ref(), suite.aead_alg),
-        derive_traffic_iv(expander.as_ref()),
-        derive_next_traffic_secret(expander.as_ref()),
+        derive_traffic_key(&expander, suite.aead_alg),
+        derive_traffic_iv(&expander),
+        derive_next_traffic_secret(&expander),
     )
 }
 
-fn tls13_decrypter(suite: &'static Tls13CipherSuite, secret: &[u8]) -> Box<dyn MessageDecrypter> {
+fn tls13_decrypter(
+    suite: &'static Tls13CipherSuite,
+    secret: &[u8],
+) -> crate::budget::crypto::CryptoBox<dyn MessageDecrypter> {
     let (key, iv, _) = tls13_keys(suite, secret);
-    suite.aead_alg.decrypter(key, iv)
+    let mut room = crate::budget::crypto::CryptoRoom::new(None);
+    assert!(room.reserve(suite.aead_alg.decrypter_size()));
+    suite.aead_alg.decrypter(key, iv, &mut room).unwrap()
 }
 
-fn tls13_encrypter(suite: &'static Tls13CipherSuite, secret: &[u8]) -> Box<dyn MessageEncrypter> {
+fn tls13_encrypter(
+    suite: &'static Tls13CipherSuite,
+    secret: &[u8],
+) -> crate::budget::crypto::CryptoBox<dyn MessageEncrypter> {
     let (key, iv, _) = tls13_keys(suite, secret);
-    suite.aead_alg.encrypter(key, iv)
+    let mut room = crate::budget::crypto::CryptoRoom::new(None);
+    assert!(room.reserve(suite.aead_alg.encrypter_size()));
+    suite.aead_alg.encrypter(key, iv, &mut room).unwrap()
 }
 
 /// The keys of one direction: TLS 1.3 epochs, or TLS 1.2 keys that the
 /// direction's ChangeCipherSpec turns on.
 struct Direction {
     candidates: Vec<Candidate>,
-    tls12: Option<Box<dyn MessageDecrypter>>,
+    tls12: Option<crate::budget::crypto::CryptoBox<dyn MessageDecrypter>>,
     tls12_on: bool,
     tls12_seq: u64,
     /// Bytes of a handshake message still arriving.
@@ -609,7 +634,7 @@ impl Direction {
         }
     }
 
-    fn tls12(decrypter: Option<Box<dyn MessageDecrypter>>) -> Self {
+    fn tls12(decrypter: Option<crate::budget::crypto::CryptoBox<dyn MessageDecrypter>>) -> Self {
         Self {
             candidates: Vec::new(),
             tls12: decrypter,
@@ -794,9 +819,15 @@ impl Run {
                             server: server_random,
                         };
                         let secrets = ConnectionSecrets::new_resume(randoms, suite12, &master);
+                        let mut room = crate::budget::crypto::CryptoRoom::new(None);
+                        assert!(room.reserve(2 * suite12.cipher_room().unwrap()));
                         (
-                            Direction::tls12(Some(secrets.make_cipher_pair(Side::Server).0)),
-                            Direction::tls12(Some(secrets.make_cipher_pair(Side::Client).0)),
+                            Direction::tls12(Some(
+                                secrets.make_cipher_pair(Side::Server, &mut room).unwrap().0,
+                            )),
+                            Direction::tls12(Some(
+                                secrets.make_cipher_pair(Side::Client, &mut room).unwrap().0,
+                            )),
                         )
                     }
                     None => (Direction::tls12(None), Direction::tls12(None)),
@@ -1274,6 +1305,221 @@ fn tls13_early_data_accepted_rejected_and_after_hrr() {
     assert!(entries.iter().any(|e| e.m == "HRR"));
 }
 
+#[cfg(feature = "std")]
+mod cipher_admission_costs {
+    use super::*;
+    use crate::budget::costs::cost::{Charged, Costs, Linear};
+    use crate::budget::crypto::{CryptoBox, CryptoRoom, InvalidCryptoBudget};
+    use crate::budget::BudgetHandle;
+    use crate::crypto::cipher::{AeadKey, Iv, Tls13AeadAlgorithm, UnsupportedOperationError};
+    use crate::{CipherSuiteCommon, ConnectionTrafficSecrets, HandshakeKind};
+    use alloc::boxed::Box;
+    use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    // Measure actual cipher constructors within a real resumed handshake.
+    // Transcript and ticket storage are outside these measurement intervals.
+    struct CountedCipher {
+        inner: &'static dyn Tls13AeadAlgorithm,
+        active: AtomicBool,
+        encryptions: AtomicUsize,
+        decryptions: AtomicUsize,
+    }
+
+    impl Tls13AeadAlgorithm for CountedCipher {
+        fn encrypter_size(&self) -> usize {
+            self.inner.encrypter_size()
+        }
+        fn decrypter_size(&self) -> usize {
+            self.inner.decrypter_size()
+        }
+        fn encrypter(
+            &self,
+            key: AeadKey,
+            iv: Iv,
+            room: &mut CryptoRoom,
+        ) -> Result<CryptoBox<dyn MessageEncrypter>, InvalidCryptoBudget> {
+            if !self.active.load(Ordering::Relaxed) {
+                return self.inner.encrypter(key, iv, room);
+            }
+            let bytes = self.encrypter_size();
+            room.require(bytes)?;
+            let mut costs = Costs::new("resumed handshake native encrypter");
+            let cipher = costs.step(
+                0,
+                bytes,
+                Linear {
+                    num: 0,
+                    den: 1,
+                    fixed: bytes,
+                },
+                || Charged::new(self.inner.encrypter(key, iv, room), 0),
+            )?;
+            assert_eq!(costs.live(), bytes);
+            costs.print();
+            self.encryptions.fetch_add(1, Ordering::Relaxed);
+            Ok(cipher)
+        }
+        fn decrypter(
+            &self,
+            key: AeadKey,
+            iv: Iv,
+            room: &mut CryptoRoom,
+        ) -> Result<CryptoBox<dyn MessageDecrypter>, InvalidCryptoBudget> {
+            if !self.active.load(Ordering::Relaxed) {
+                return self.inner.decrypter(key, iv, room);
+            }
+            let bytes = self.decrypter_size();
+            room.require(bytes)?;
+            let mut costs = Costs::new("resumed handshake native decrypter");
+            let cipher = costs.step(
+                0,
+                bytes,
+                Linear {
+                    num: 0,
+                    den: 1,
+                    fixed: bytes,
+                },
+                || Charged::new(self.inner.decrypter(key, iv, room), 0),
+            )?;
+            assert_eq!(costs.live(), bytes);
+            costs.print();
+            self.decryptions.fetch_add(1, Ordering::Relaxed);
+            Ok(cipher)
+        }
+        fn key_len(&self) -> usize {
+            self.inner.key_len()
+        }
+        fn extract_keys(
+            &self,
+            key: AeadKey,
+            iv: Iv,
+        ) -> Result<ConnectionTrafficSecrets, UnsupportedOperationError> {
+            self.inner.extract_keys(key, iv)
+        }
+    }
+
+    fn counted_suite(
+        original: &'static Tls13CipherSuite,
+    ) -> (&'static Tls13CipherSuite, &'static CountedCipher) {
+        let cipher = Box::leak(Box::new(CountedCipher {
+            inner: original.aead_alg,
+            active: AtomicBool::new(false),
+            encryptions: AtomicUsize::new(0),
+            decryptions: AtomicUsize::new(0),
+        }));
+        let suite = Box::leak(Box::new(Tls13CipherSuite {
+            common: CipherSuiteCommon {
+                suite: original.common.suite,
+                hash_provider: original.common.hash_provider,
+                confidentiality_limit: original.common.confidentiality_limit,
+            },
+            hkdf_provider: original.hkdf_provider,
+            aead_alg: cipher,
+            quic: original.quic,
+        }));
+        (suite, cipher)
+    }
+
+    fn finish(client: &mut ClientConnection, server: &mut ServerConnection) {
+        while client.is_handshaking()
+            || server.is_handshaking()
+            || client.wants_write()
+            || server.wants_write()
+        {
+            feed_server(server, &drain_client(client)).unwrap();
+            feed_client(client, &drain_server(server)).unwrap();
+        }
+    }
+
+    #[test]
+    fn resumed_early_data_reaches_initial_and_server_cipher_admissions() {
+        for original in crate::crypto::ring::ALL_CIPHER_SUITES
+            .iter()
+            .filter_map(SupportedCipherSuite::tls13)
+        {
+            let storage = memory_storage();
+            let resumption = Resumption::in_memory_sessions(8);
+            let keys = Arc::new(Keys::default());
+            let (client_suite, client_cipher) = counted_suite(original);
+            let (server_suite, server_cipher) = counted_suite(original);
+            let mut client_provider = (*provider(&[X25519, SECP256R1])).clone();
+            client_provider.cipher_suites = vec![SupportedCipherSuite::Tls13(client_suite)];
+            let mut client_config = ClientConfig::builder_with_provider(Arc::new(client_provider))
+                .with_protocol_versions(&[&TLS13])
+                .unwrap()
+                .dangerous()
+                .with_custom_certificate_verifier(Arc::new(AnyServer::default()))
+                .with_no_client_auth();
+            client_config.resumption = resumption;
+            client_config.enable_early_data = true;
+            let client_config = Arc::new(client_config);
+            let mut server_config = (*server_config(
+                &ServerSetup {
+                    early: 1024,
+                    ..Default::default()
+                },
+                &storage,
+                &keys,
+            ))
+            .clone();
+            let mut server_provider = (*server_config.provider).clone();
+            server_provider.cipher_suites = vec![SupportedCipherSuite::Tls13(server_suite)];
+            server_config.provider = Arc::new(server_provider);
+            let certified_key = crate::sign::CertifiedKey::from_der(
+                vec![CertificateDer::from(
+                    &include_bytes!("../../../tests/it/fixtures/tls/ed25519.cert.der")[..],
+                )],
+                PrivateKeyDer::try_from(
+                    include_bytes!("../../../tests/it/fixtures/tls/ed25519.key.der").to_vec(),
+                )
+                .unwrap(),
+                &server_config.provider,
+            )
+            .unwrap();
+            server_config.cert_resolver =
+                Arc::new(crate::sign::SingleCertAndKey::from(certified_key));
+            let mut first_client = client(client_config.clone());
+            let mut first_server = ServerConnection::new(Arc::new(server_config.clone())).unwrap();
+            finish(&mut first_client, &mut first_server);
+            drop((first_client, first_server));
+
+            client_cipher.active.store(true, Ordering::Relaxed);
+            server_cipher.active.store(true, Ordering::Relaxed);
+            server_config.max_early_data_size = 0;
+            let client_limit = Limit::new(1 << 20);
+            let server_limit = Limit::new(1 << 20);
+            let mut client = ClientConnection::with_budget(
+                client_config,
+                ServerName::try_from("testserver.com").unwrap(),
+                BudgetHandle::from_shared(client_limit.clone()),
+            )
+            .unwrap();
+            assert_eq!(client_cipher.encryptions.load(Ordering::Relaxed), 1);
+            assert_eq!(client_cipher.decryptions.load(Ordering::Relaxed), 0);
+            client
+                .early_data()
+                .expect("a real ticket permits early data")
+                .write_all(b"early")
+                .unwrap();
+            let mut server = ServerConnection::with_budget(
+                Arc::new(server_config),
+                BudgetHandle::from_shared(server_limit.clone()),
+            )
+            .unwrap();
+            feed_server(&mut server, &drain_client(&mut client)).unwrap();
+            assert_eq!(server.handshake_kind(), Some(HandshakeKind::Resumed));
+            assert_eq!(server_cipher.encryptions.load(Ordering::Relaxed), 2);
+            assert_eq!(server_cipher.decryptions.load(Ordering::Relaxed), 2);
+            finish(&mut client, &mut server);
+            assert!(!client.is_early_data_accepted());
+            assert_eq!(client.handshake_kind(), Some(HandshakeKind::Resumed));
+            drop((client, server));
+            assert_eq!(client_limit.used(), 0);
+            assert_eq!(server_limit.used(), 0);
+        }
+    }
+}
+
 /// RFC 8446 5.1: EndOfEarlyData must end its record, as the read key
 /// changes after it. A Finished sharing its record, under the early keys,
 /// is refused with a fatal alert. (rustls took it before the fix; the log
@@ -1462,7 +1708,8 @@ fn a_refused_flight_retried_does_what_the_first_would_have() {
             let mut run = Run::new(name, &keys, &server);
             let config = server_config(&server, &storage, &keys);
             let limit = Limit::new(1 << 20);
-            let mut acceptor = Acceptor::with_budget(limit.clone());
+            let mut acceptor =
+                Acceptor::with_budget(crate::budget::BudgetHandle::from_shared(limit.clone()));
             let mut c = client(client_config(
                 &ClientSetup::new(version),
                 &Resumption::disabled(),
@@ -1480,8 +1727,8 @@ fn a_refused_flight_retried_does_what_the_first_would_have() {
             if refuse {
                 limit.set_limit(limit.used());
                 for _ in 0..2 {
-                    accepted = match accepted.into_connection(config.clone()) {
-                        Err(IntoConnectionError::Unpaid(accepted)) => *accepted,
+                    match accepted.into_connection(config.clone()) {
+                        Err(IntoConnectionError::Unpaid) => {}
                         _ => panic!("{name}: the flight went without room"),
                     };
                 }
@@ -1510,6 +1757,10 @@ fn a_refused_flight_retried_does_what_the_first_would_have() {
 struct Unbounded(Arc<dyn crate::server::ResolvesServerCert>);
 
 impl crate::server::ResolvesServerCert for Unbounded {
+    fn signing_size(&self) -> Result<usize, Error> {
+        self.0.signing_size()
+    }
+
     fn resolve(
         &self,
         client_hello: crate::server::ClientHello<'_>,
@@ -1526,14 +1777,55 @@ impl crate::server::ResolvesServerCert for Unbounded {
 #[test]
 fn a_refused_flight_inside_the_connection_fails_it_silently() {
     let server = ServerSetup::default();
+    let fixture_keys = Arc::new(Keys::default());
+    let mut fixture_client = client(client_config(
+        &ClientSetup::new(&TLS13),
+        &Resumption::disabled(),
+        &fixture_keys,
+    ));
+    let hello = drain_client(&mut fixture_client);
+    let mut fixture_config = (*server_config(&server, &memory_storage(), &fixture_keys)).clone();
+    fixture_config.cert_resolver = Arc::new(Unbounded(fixture_config.cert_resolver.clone()));
+    let fixture_limit = Limit::new(1 << 20);
+    let mut fixture = ServerConnection::with_budget(
+        Arc::new(fixture_config),
+        crate::budget::BudgetHandle::from_shared(fixture_limit.clone()),
+    )
+    .unwrap();
+    let before_output = fixture_limit.used();
+    assert!(fixture.core.common_state.reserve_step());
+    let output = fixture_limit.used() - before_output;
+    let crypto = fixture
+        .core
+        .state
+        .as_ref()
+        .unwrap()
+        .crypto_room()
+        .unwrap()
+        .bytes;
+    let admission = output
+        + crypto
+        + crate::budget::JOINING_SPANS
+        + crate::budget::parse_room(
+            Side::Server,
+            hello.len() - crate::msgs::message::HEADER_SIZE,
+        );
+    drop(fixture);
     let mut found = false;
-    for room in (0..40_000).step_by(256) {
+    for room in (0..admission)
+        .step_by(256)
+        .chain(core::iter::once(admission))
+    {
         let keys = Arc::new(Keys::default());
         let mut run = Run::new("budget_refused_in_connection", &keys, &server);
         let limit = Limit::new(1 << 20);
         let mut config = (*server_config(&server, &memory_storage(), &keys)).clone();
         config.cert_resolver = Arc::new(Unbounded(config.cert_resolver.clone()));
-        let mut s = ServerConnection::with_budget(Arc::new(config), limit.clone()).unwrap();
+        let mut s = ServerConnection::with_budget(
+            Arc::new(config),
+            crate::budget::BudgetHandle::from_shared(limit.clone()),
+        )
+        .unwrap();
         let mut c = client(client_config(
             &ClientSetup::new(&TLS13),
             &Resumption::disabled(),

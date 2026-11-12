@@ -29,7 +29,7 @@ fn accept_with(mut acceptor: Acceptor, wire: &[u8]) -> UnbufferedServerConnectio
     let mut rest = wire;
     loop {
         acceptor.read_tls(&mut rest).unwrap();
-        if let Some(accepted) = acceptor.accept().unwrap() {
+        if let Some(mut accepted) = acceptor.accept().unwrap() {
             assert!(rest.is_empty(), "bytes after the hello");
             return accepted.into_unbuffered(server_config()).unwrap();
         }
@@ -145,7 +145,7 @@ fn client_with(
         .with_protocol_versions(&[version])
         .unwrap()
         .dangerous()
-        .with_custom_certificate_verifier(Arc::new(TrustAnything))
+        .with_custom_certificate_verifier(Arc::new(TrustAnything::default()))
         .with_no_client_auth();
     ClientConnection::new(Arc::new(config), "testserver.com".try_into().unwrap()).unwrap()
 }
@@ -259,8 +259,10 @@ fn an_encode_state_dropped_unencoded_loses_nothing() {
 fn a_record_waits_for_room_and_a_bad_one_is_answered_with_an_alert() {
     for version in [&TLS12, &TLS13] {
         let limit = Limit::new(1 << 20);
-        let (mut client, mut server) =
-            handshake_with(Acceptor::with_budget(limit.clone()), client(version));
+        let (mut client, mut server) = handshake_with(
+            Acceptor::with_budget(crate::budget::BudgetHandle::from_shared(limit.clone())),
+            client(version),
+        );
         client.writer().write_all(b"tampered").unwrap();
         let mut incoming = from_client(&mut client);
         *incoming.last_mut().unwrap() ^= 1;

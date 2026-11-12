@@ -4,6 +4,7 @@ use core::{cmp, fmt};
 use pki_types::{DnsName, UnixTime};
 use zeroize::Zeroizing;
 
+use crate::budget::keep::PeerChain;
 use crate::client::ResolvesClientCert;
 use crate::enums::{CipherSuite, ProtocolVersion};
 use crate::error::InvalidMessage;
@@ -85,7 +86,7 @@ impl Tls13ClientSessionValue {
         suite: &'static Tls13CipherSuite,
         ticket: Arc<PayloadU16>,
         secret: &[u8],
-        server_cert_chain: CertificateChain<'static>,
+        server_cert_chain: Option<PeerChain>,
         server_cert_verifier: &Arc<dyn ServerCertVerifier>,
         client_creds: &Arc<dyn ResolvesClientCert>,
         time_now: UnixTime,
@@ -200,7 +201,7 @@ impl Tls12ClientSessionValue {
         session_id: SessionId,
         ticket: Arc<PayloadU16>,
         master_secret: &[u8],
-        server_cert_chain: CertificateChain<'static>,
+        server_cert_chain: Option<PeerChain>,
         server_cert_verifier: &Arc<dyn ServerCertVerifier>,
         client_creds: &Arc<dyn ResolvesClientCert>,
         time_now: UnixTime,
@@ -257,7 +258,7 @@ pub struct ClientSessionCommon {
     secret: Zeroizing<PayloadU8>,
     epoch: u64,
     lifetime_secs: u32,
-    server_cert_chain: Arc<CertificateChain<'static>>,
+    server_cert_chain: Option<PeerChain>,
     server_cert_verifier: Weak<dyn ServerCertVerifier>,
     client_creds: Weak<dyn ResolvesClientCert>,
 }
@@ -268,7 +269,7 @@ impl ClientSessionCommon {
         secret: &[u8],
         time_now: UnixTime,
         lifetime_secs: u32,
-        server_cert_chain: CertificateChain<'static>,
+        server_cert_chain: Option<PeerChain>,
         server_cert_verifier: &Arc<dyn ServerCertVerifier>,
         client_creds: &Arc<dyn ResolvesClientCert>,
     ) -> Self {
@@ -277,7 +278,7 @@ impl ClientSessionCommon {
             secret: Zeroizing::new(PayloadU8::new(secret.to_vec())),
             epoch: time_now.as_secs(),
             lifetime_secs: cmp::min(lifetime_secs, MAX_TICKET_LIFETIME),
-            server_cert_chain: Arc::new(server_cert_chain),
+            server_cert_chain,
             server_cert_verifier: Arc::downgrade(server_cert_verifier),
             client_creds: Arc::downgrade(client_creds),
         }
@@ -309,8 +310,9 @@ impl ClientSessionCommon {
         }
     }
 
-    pub(crate) fn server_cert_chain(&self) -> &CertificateChain<'static> {
-        &self.server_cert_chain
+    /// The server's chain, shared with the connection that received it.
+    pub(crate) fn server_cert_chain(&self) -> Option<&PeerChain> {
+        self.server_cert_chain.as_ref()
     }
 
     pub(crate) fn secret(&self) -> &[u8] {
@@ -353,13 +355,47 @@ static MAX_TICKET_LIFETIME: u32 = 7 * 24 * 60 * 60;
 static MAX_FRESHNESS_SKEW_MS: u32 = 60 * 1000;
 
 // --- Server types ---
+
+/// The client's chain in a session the server keeps: the connection's own
+/// copy, shared, when the session is made; what a ticket decodes to when
+/// it is resumed.
+pub(crate) enum TicketChain {
+    Kept(PeerChain),
+    Decoded(CertificateChain<'static>),
+}
+
+impl TicketChain {
+    fn encode(&self, bytes: &mut Vec<u8>) {
+        match self {
+            Self::Kept(chain) => chain.encode(bytes),
+            Self::Decoded(chain) => chain.encode(bytes),
+        }
+    }
+}
+
+impl core::ops::Deref for TicketChain {
+    type Target = [pki_types::CertificateDer<'static>];
+
+    fn deref(&self) -> &Self::Target {
+        match self {
+            Self::Kept(chain) => chain,
+            Self::Decoded(chain) => chain,
+        }
+    }
+}
+
+impl fmt::Debug for TicketChain {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_list().entries(self.iter()).finish()
+    }
+}
 pub struct ServerSessionValue {
     pub(crate) sni: Option<DnsName<'static>>,
     pub(crate) version: ProtocolVersion,
     pub(crate) cipher_suite: CipherSuite,
     pub(crate) master_secret: Zeroizing<PayloadU8>,
     pub(crate) extended_ms: bool,
-    pub(crate) client_cert_chain: Option<CertificateChain<'static>>,
+    pub(crate) client_cert_chain: Option<TicketChain>,
     pub(crate) alpn: Option<PayloadU8>,
     pub(crate) application_data: PayloadU16,
     pub creation_time_sec: u64,
@@ -458,7 +494,9 @@ impl Codec<'_> for ServerSessionValue {
         let ems = u8::read(r)?;
         let has_ccert = u8::read(r)? == 1;
         let ccert = if has_ccert {
-            Some(CertificateChain::read(r)?.into_owned())
+            Some(TicketChain::Decoded(
+                CertificateChain::read(r)?.into_owned(),
+            ))
         } else {
             None
         };
@@ -502,7 +540,7 @@ impl ServerSessionValue {
         v: ProtocolVersion,
         cs: CipherSuite,
         ms: &[u8],
-        client_cert_chain: Option<CertificateChain<'static>>,
+        client_cert_chain: Option<PeerChain>,
         alpn: Option<ProtocolName>,
         application_data: Vec<u8>,
         creation_time: UnixTime,
@@ -514,7 +552,7 @@ impl ServerSessionValue {
             cipher_suite: cs,
             master_secret: Zeroizing::new(PayloadU8::new(ms.to_vec())),
             extended_ms: false,
-            client_cert_chain,
+            client_cert_chain: client_cert_chain.map(TicketChain::Kept),
             alpn: alpn.map(|p| PayloadU8::new(p.as_ref().to_vec())),
             application_data: PayloadU16::new(application_data),
             creation_time_sec: creation_time.as_secs(),

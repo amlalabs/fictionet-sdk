@@ -138,6 +138,7 @@ pub struct WebPkiServerVerifier {
     unknown_revocation_policy: UnknownStatusPolicy,
     revocation_expiration_policy: ExpirationPolicy,
     supported: WebPkiSupportedAlgorithms,
+    schemes: Vec<SignatureScheme>,
 }
 
 #[allow(unreachable_pub)]
@@ -198,6 +199,7 @@ impl WebPkiServerVerifier {
             revocation_check_depth,
             unknown_revocation_policy,
             revocation_expiration_policy,
+            schemes: supported.supported_schemes(),
             supported,
         }
     }
@@ -280,8 +282,8 @@ impl ServerCertVerifier for WebPkiServerVerifier {
         verify_tls13_signature(message, cert, dss, &self.supported)
     }
 
-    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        self.supported.supported_schemes()
+    fn supported_verify_schemes(&self) -> &[SignatureScheme] {
+        &self.schemes
     }
 }
 
@@ -325,6 +327,41 @@ mod tests {
             include_bytes!("../../test-ca/ecdsa-p256/ca.der").as_slice(),
             include_bytes!("../../test-ca/rsa-2048/ca.der").as_slice(),
         ])
+    }
+
+    #[cfg(feature = "std")]
+    #[test]
+    fn configured_signature_schemes_are_borrowed_without_allocating() {
+        use crate::budget::costs::cost::{Charged, Costs, Linear};
+        use crate::verify::ServerCertVerifier;
+        use crate::webpki::WebPkiClientVerifier;
+
+        let provider = Arc::new(provider::default_provider());
+        let expected = provider
+            .signature_verification_algorithms
+            .supported_schemes();
+        let server = WebPkiServerVerifier::builder_with_provider(test_roots(), provider.clone())
+            .build()
+            .unwrap();
+        let client = WebPkiClientVerifier::builder_with_provider(test_roots(), provider)
+            .build()
+            .unwrap();
+        let mut costs = Costs::new("borrowed verifier signature schemes");
+        costs.step(
+            0,
+            0,
+            Linear {
+                num: 0,
+                den: 1,
+                fixed: 0,
+            },
+            || {
+                assert_eq!(server.supported_verify_schemes(), expected);
+                assert_eq!(client.supported_verify_schemes(), expected);
+                Charged::new((), 0)
+            },
+        );
+        costs.print();
     }
 
     #[test]
@@ -427,3 +464,7 @@ mod tests {
         builder.build().unwrap();
     }
 }
+
+#[cfg(all(kani, feature = "ring"))]
+#[path = "../../../verification/tls/kani/verify_schemes.rs"]
+mod resource_proofs;

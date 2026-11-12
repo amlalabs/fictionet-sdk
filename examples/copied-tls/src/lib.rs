@@ -283,7 +283,7 @@ impl TlsLayer {
     /// no room for the server's flight: the hello and the config are kept
     /// to try again when memory frees.
     fn connect(&mut self, config: Arc<ServerConfig>) -> bool {
-        let Some(accepted) = self.accepted.take() else {
+        let Some(mut accepted) = self.accepted.take() else {
             return true;
         };
         match accepted.into_connection(config.clone()) {
@@ -291,13 +291,13 @@ impl TlsLayer {
                 tls.set_buffer_limit(Some(CHUNK * 2));
                 self.tls = Some(tls);
             }
-            Err(IntoConnectionError::Unpaid(accepted)) => {
-                self.accepted = Some(*accepted);
+            Err(IntoConnectionError::Unpaid) => {
+                self.accepted = Some(accepted);
                 self.unpaid_config = Some(config);
                 return false;
             }
-            Err(IntoConnectionError::Failed(error, alert)) => {
-                self.alert = Some(alert);
+            Err(IntoConnectionError::Failed(error)) => {
+                self.alert = accepted.take_alert();
                 self.fail(Self::protocol_error(error));
             }
         }
@@ -419,7 +419,10 @@ impl Layer for TlsLayer {
                     return Ok(Admit::Blocked(StreamEvent::Data(chunk)));
                 }
                 if !self.initialized {
-                    self.acceptor = Some(Acceptor::with_budget(TlsBudget::of(env.budget())));
+                    let Ok(budget) = TlsBudget::of(env.budget()) else {
+                        return Ok(Admit::Blocked(StreamEvent::Data(chunk)));
+                    };
+                    self.acceptor = Some(Acceptor::with_budget(budget));
                     self.initialized = true;
                 }
                 let limit = chunk.len().min(CHUNK);
@@ -455,9 +458,9 @@ impl Layer for TlsLayer {
                             self.acceptor = None;
                         }
                         Ok(None) => {}
-                        Err((error, alert)) => {
+                        Err(error) => {
                             if self.first_byte == Some(22) {
-                                self.alert = Some(alert);
+                                self.alert = acceptor.take_alert();
                             }
                             self.acceptor = None;
                             self.fail(Self::protocol_error(error));

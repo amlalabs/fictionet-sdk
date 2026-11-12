@@ -334,12 +334,29 @@ struct Stream {
 /// The request as it comes off the wire, within the stream's receive
 /// window.
 struct Receive {
+    /// Body bytes still promised by the validated request head.
+    content_remaining: Option<u64>,
     /// The client sent the request's end.
     closed: bool,
     /// The bytes the client may still send on the stream.
     window: i32,
     /// The stream is in the connection's `credit_due`.
     credit_due: bool,
+}
+
+impl Receive {
+    /// Consumes the payload length supplied by the frame parser, before
+    /// body storage or child delivery. Padding is already excluded.
+    fn body(&mut self, bytes: usize, ended: bool) -> bool {
+        let Some(remaining) = self.content_remaining else {
+            return true;
+        };
+        let Some(remaining) = remaining.checked_sub(bytes as u64) else {
+            return false;
+        };
+        self.content_remaining = Some(remaining);
+        !ended || remaining == 0
+    }
 }
 
 /// The request on its way up to the child, within the credit the child
@@ -708,12 +725,23 @@ impl Http2 {
             stream.receive.closed = true;
         }
         if admitted && let Some(mut chunk) = body {
+            let Some((_, stream)) = find(&self.ids, &mut self.streams, 1) else {
+                return;
+            };
+            if !stream.receive.body(chunk.len(), true) {
+                if let Err(error) = self.reset(env, 1, ErrorCode::ProtocolError) {
+                    self.fail(env, error);
+                }
+                return;
+            }
             if chunk.repay(env.budget()) {
                 self.deliver_body(env, 1, chunk, false);
             } else {
                 self.overflow(env, 1, chunk.len() as u64);
             }
-            self.end_request(env, 1, None);
+            if let Err(error) = self.end_request(env, 1, None) {
+                self.fail(env, error);
+            }
         }
     }
 
@@ -1014,6 +1042,10 @@ impl Http2 {
         mut opening: Opening,
         ended: bool,
     ) -> Result<(), wire::Error> {
+        let content_remaining = opening.head.content_length();
+        if ended && content_remaining.is_some_and(|remaining| remaining != 0) {
+            return self.reset(env, id, ErrorCode::ProtocolError);
+        }
         // Places for its first two events and, from now on, for the event
         // that ends it; and its place in every list of streams.
         let streams = self.streams.len() + 1;
@@ -1052,6 +1084,7 @@ impl Http2 {
             id,
             accepted: false,
             receive: Receive {
+                content_remaining,
                 closed: ended,
                 window: WINDOW,
                 credit_due: false,
@@ -1170,11 +1203,15 @@ impl Http2 {
         env: &mut Env<'_, Report>,
         id: u32,
         trailers: Option<RequestTrailers>,
-    ) {
+    ) -> Result<(), wire::Error> {
         if let Some((_, stream)) = find(&self.ids, &mut self.streams, id) {
+            if !stream.receive.body(0, true) {
+                return self.reset(env, id, ErrorCode::ProtocolError);
+            }
             stream.delivery.end = RequestEnd::Ended(trailers);
         }
         self.forward(env, id);
+        Ok(())
     }
 
     /// Moves what waits for stream `id`'s credit up, as far as it goes. A
@@ -1429,7 +1466,7 @@ impl Http2 {
             }
         }
         match begin {
-            Begin::Data { header, .. } => self.data(env, header)?,
+            Begin::Data { header, len } => self.data(env, header, len)?,
             Begin::Headers {
                 header,
                 priority,
@@ -1554,7 +1591,12 @@ impl Http2 {
     /// A DATA frame begins: it counts against both
     /// receive windows whole, padding included, and its data goes to its
     /// stream if the stream takes it.
-    fn data(&mut self, env: &mut Env<'_, Report>, header: FrameHeader) -> Result<(), wire::Error> {
+    fn data(
+        &mut self,
+        env: &mut Env<'_, Report>,
+        header: FrameHeader,
+        len: usize,
+    ) -> Result<(), wire::Error> {
         let id = header.stream;
         let size = header.length;
         self.recv_window -= size as i32;
@@ -1587,6 +1629,9 @@ impl Http2 {
             return self.reset(env, id, ErrorCode::FlowControlError);
         }
         let end = header.flags & 1 != 0;
+        if !receive.body(len, end) {
+            return self.reset(env, id, ErrorCode::ProtocolError);
+        }
         receive.closed = end;
         self.reading = Reading::Data { id, end };
         Ok(())
@@ -1639,7 +1684,7 @@ impl Http2 {
         header: FrameHeader,
     ) -> Result<Option<Read>, wire::Error> {
         match std::mem::replace(&mut self.reading, Reading::Idle) {
-            Reading::Data { id, end: true } => self.end_request(env, id, None),
+            Reading::Data { id, end: true } => self.end_request(env, id, None)?,
             Reading::Settings => {
                 // Every value is applied: now the acknowledgment (RFC 9113
                 // section 6.5.3).
@@ -1797,8 +1842,7 @@ impl Http2 {
             return self.reset(env, id, ErrorCode::ProtocolError);
         }
         stream.receive.closed = true;
-        self.end_request(env, id, Some(RequestTrailers::new(fields)));
-        Ok(())
+        self.end_request(env, id, Some(RequestTrailers::new(fields)))
     }
 
     /// Applies one of the client's settings.
@@ -4047,6 +4091,149 @@ mod tests {
             )
             .unwrap();
         block
+    }
+
+    #[test]
+    fn announced_data_length_is_checked_before_payload_arrives() {
+        let server = fictionet::stdlib::layer::Chain::new(
+            Http2::new(&ScopeSource::default(), Limits::default()),
+            fictionet::stdlib::layer::Children::new(16, Http2::WINDOW, |_, opening, _| {
+                Some(Picky::new(opening))
+            }),
+        );
+        let mut harness = Harness::new(fictionet::Seed::from_u64(2), server);
+        harness.push(&client_preface()).unwrap();
+        harness.take_output();
+        let mut fragment = Vec::new();
+        hpack::Encoder::default()
+            .encode_block(
+                &[
+                    hpack::Field::new(":method", "POST"),
+                    hpack::Field::new(":scheme", "http"),
+                    hpack::Field::new(":path", "/"),
+                    hpack::Field::new("content-length", "1"),
+                ],
+                &mut fragment,
+            )
+            .unwrap();
+        let mut input = Vec::new();
+        write(
+            &wire::Headers {
+                stream: 1,
+                flags: 4,
+                fragment,
+                priority: None,
+                padding: None,
+            },
+            &mut input,
+        );
+        harness.push(&input).unwrap();
+        harness.take_output();
+        let mut data = Vec::new();
+        write(
+            &wire::Data {
+                stream: 1,
+                flags: 9,
+                data: vec![0; 2],
+                padding: Some(vec![0; 3]),
+            },
+            &mut data,
+        );
+        // Only the frame header and pad length arrive. The parser already
+        // knows the payload length, before any body storage is admitted.
+        harness.push(&data[..10]).unwrap();
+        let output = frames(&harness.take_output());
+        assert!(output.iter().any(|f| matches!(f, Frame::Reset(r)
+            if r.stream == 1 && r.code == ErrorCode::ProtocolError as u32)));
+        assert!(!harness.ended());
+    }
+
+    #[test]
+    fn content_length_is_enforced_before_any_exchange_child() {
+        for (length, pieces, trailers, valid) in [
+            (1, vec![], false, false),
+            (2, vec![1], false, false),
+            (1, vec![2], false, false),
+            (2, vec![1], true, false),
+            (2, vec![1, 2], false, false),
+            (2, vec![1, 1], false, true),
+            (2, vec![1, 1], true, true),
+            (0, vec![], false, true),
+        ] {
+            let server = fictionet::stdlib::layer::Chain::new(
+                Http2::new(&ScopeSource::default(), Limits::default()),
+                fictionet::stdlib::layer::Children::new(16, Http2::WINDOW, |_, opening, _| {
+                    Some(Picky::new(opening))
+                }),
+            );
+            let mut harness = Harness::new(fictionet::Seed::from_u64(2), server);
+            harness.push(&client_preface()).unwrap();
+            harness.take_output();
+            let mut encoder = hpack::Encoder::default();
+            let mut fragment = Vec::new();
+            encoder
+                .encode_block(
+                    &[
+                        hpack::Field::new(":method", "POST"),
+                        hpack::Field::new(":scheme", "http"),
+                        hpack::Field::new(":path", "/"),
+                        hpack::Field::new("content-length", length.to_string()),
+                    ],
+                    &mut fragment,
+                )
+                .unwrap();
+            let mut input = Vec::new();
+            write(
+                &wire::Headers {
+                    stream: 1,
+                    flags: if pieces.is_empty() { 5 } else { 4 },
+                    fragment,
+                    priority: None,
+                    padding: None,
+                },
+                &mut input,
+            );
+            for (i, size) in pieces.iter().enumerate() {
+                write(
+                    &wire::Data {
+                        stream: 1,
+                        flags: 8 | u8::from(!trailers && i + 1 == pieces.len()),
+                        data: vec![0; *size],
+                        padding: Some(vec![0; 3]),
+                    },
+                    &mut input,
+                );
+            }
+            if trailers {
+                write(
+                    &wire::Headers {
+                        stream: 1,
+                        flags: 5,
+                        fragment: Vec::new(),
+                        priority: None,
+                        padding: None,
+                    },
+                    &mut input,
+                );
+            }
+            harness.push(&input).unwrap();
+            let output = frames(&harness.take_output());
+            assert_eq!(
+                output.iter().any(|f| matches!(f, Frame::Reset(r)
+                if r.stream == 1 && r.code == ErrorCode::ProtocolError as u32)),
+                !valid,
+                "length {length}, pieces {pieces:?}, trailers {trailers}"
+            );
+            if valid {
+                assert!(
+                    output
+                        .iter()
+                        .any(|f| matches!(f, Frame::Headers(h) if h.stream == 1))
+                );
+            }
+            assert!(!output.iter().any(|f| matches!(f, Frame::GoAway(_))));
+            assert!(!harness.ended());
+        }
     }
 
     #[test]

@@ -235,6 +235,13 @@ pub(crate) fn measuring_as<T>(
     (result, measurement.stats, measurement.live)
 }
 
+/// Live bytes added in the current measurement, including frees of the
+/// same owner's earlier blocks. A refund callback can inspect this before
+/// returning payment, when an end-of-step balance would be too late.
+pub(crate) fn live_now() -> i128 {
+    MEASUREMENT.with(|cell| cell.get().expect("active allocation measurement").live)
+}
+
 /// Runs `f` and counts the allocations and reallocations it makes on this
 /// thread.
 pub(crate) fn allocations<T>(f: impl FnOnce() -> T) -> (T, usize) {
