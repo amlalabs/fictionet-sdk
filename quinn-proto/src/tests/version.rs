@@ -478,7 +478,11 @@ fn session_tickets_resume_only_their_own_version() {
 struct Relabel(rustls::client::ClientSessionMemoryCache);
 
 impl rustls::client::ClientSessionStore for Relabel {
-    fn set_kx_hint(&self, name: rustls::pki_types::ServerName<'static>, group: rustls::NamedGroup) {
+    fn budget(&self) -> Option<rustls::budget::BudgetHandle> {
+        self.0.budget()
+    }
+
+    fn set_kx_hint(&self, name: &rustls::pki_types::ServerName<'_>, group: rustls::NamedGroup) {
         self.0.set_kx_hint(name, group)
     }
 
@@ -488,7 +492,7 @@ impl rustls::client::ClientSessionStore for Relabel {
 
     fn set_tls12_session(
         &self,
-        name: rustls::pki_types::ServerName<'static>,
+        name: &rustls::pki_types::ServerName<'_>,
         value: rustls::client::Tls12ClientSessionValue,
     ) {
         self.0.set_tls12_session(name, value)
@@ -507,7 +511,7 @@ impl rustls::client::ClientSessionStore for Relabel {
 
     fn insert_tls13_ticket(
         &self,
-        name: rustls::pki_types::ServerName<'static>,
+        name: &rustls::pki_types::ServerName<'_>,
         value: rustls::client::Tls13ClientSessionValue,
     ) {
         self.0.insert_tls13_ticket(name, value)
@@ -515,7 +519,7 @@ impl rustls::client::ClientSessionStore for Relabel {
 
     fn take_tls13_ticket(
         &self,
-        name: &rustls::pki_types::ServerName<'static>,
+        name: &rustls::pki_types::ServerName<'_>,
     ) -> Option<rustls::client::Tls13ClientSessionValue> {
         let mut ticket = self.0.take_tls13_ticket(name)?;
         ticket.set_quic_version(rustls::quic::Version::V2);
@@ -527,7 +531,7 @@ impl rustls::client::ClientSessionStore for Relabel {
         }
         let mut bytes = Vec::new();
         params.write(&mut bytes);
-        ticket.set_quic_params(&bytes);
+        assert!(ticket.set_quic_params(&bytes));
         Some(ticket)
     }
 }

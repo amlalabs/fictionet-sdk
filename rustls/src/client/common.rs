@@ -203,11 +203,6 @@ impl ClientName {
             NameKind::Ip(ip) => pki_types::ServerName::IpAddress(ip),
         }
     }
-
-    // Session caches own their names separately from the protocol state.
-    pub(super) fn to_owned(self) -> pki_types::ServerName<'static> {
-        self.borrow().to_owned()
-    }
 }
 
 #[derive(Clone, Copy, Debug)]

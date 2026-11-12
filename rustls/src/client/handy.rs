@@ -1,5 +1,6 @@
 use pki_types::ServerName;
 
+use crate::budget::BudgetHandle;
 use crate::enums::SignatureScheme;
 use crate::msgs::persist;
 use crate::sync::Arc;
@@ -10,13 +11,17 @@ use crate::{client, sign, NamedGroup};
 pub(super) struct NoClientSessionStorage;
 
 impl client::ClientSessionStore for NoClientSessionStorage {
-    fn set_kx_hint(&self, _: ServerName<'static>, _: NamedGroup) {}
+    fn budget(&self) -> Option<BudgetHandle> {
+        None
+    }
+
+    fn set_kx_hint(&self, _: &ServerName<'_>, _: NamedGroup) {}
 
     fn kx_hint(&self, _: &ServerName<'_>) -> Option<NamedGroup> {
         None
     }
 
-    fn set_tls12_session(&self, _: ServerName<'static>, _: persist::Tls12ClientSessionValue) {}
+    fn set_tls12_session(&self, _: &ServerName<'_>, _: persist::Tls12ClientSessionValue) {}
 
     fn tls12_session(&self, _: &ServerName<'_>) -> Option<persist::Tls12ClientSessionValue> {
         None
@@ -24,7 +29,7 @@ impl client::ClientSessionStore for NoClientSessionStorage {
 
     fn remove_tls12_session(&self, _: &ServerName<'_>) {}
 
-    fn insert_tls13_ticket(&self, _: ServerName<'static>, _: persist::Tls13ClientSessionValue) {}
+    fn insert_tls13_ticket(&self, _: &ServerName<'_>, _: persist::Tls13ClientSessionValue) {}
 
     fn take_tls13_ticket(&self, _: &ServerName<'_>) -> Option<persist::Tls13ClientSessionValue> {
         None
@@ -33,35 +38,109 @@ impl client::ClientSessionStore for NoClientSessionStorage {
 
 #[cfg(any(feature = "std", feature = "hashbrown"))]
 mod cache {
-    use alloc::collections::VecDeque;
+    use alloc::vec::Vec;
     use core::fmt;
 
     use pki_types::ServerName;
 
+    use crate::budget::{Account, BudgetHandle, Paid};
     use crate::lock::Mutex;
     use crate::msgs::persist;
-    use crate::{limited_cache, NamedGroup};
+    use crate::NamedGroup;
 
     const MAX_TLS13_TICKETS_PER_SERVER: usize = 8;
 
+    /// What the cache keeps for one server.
     struct ServerData {
+        name: ServerName<'static>,
+
         kx_hint: Option<NamedGroup>,
 
         // Zero or one TLS1.2 sessions.
         #[cfg(feature = "tls12")]
-        tls12: core::cell::RefCell<Option<persist::Tls12ClientSessionValue>>,
+        tls12: Option<persist::Tls12ClientSessionValue>,
 
         // Up to MAX_TLS13_TICKETS_PER_SERVER TLS1.3 tickets, oldest first.
-        tls13: VecDeque<persist::Tls13ClientSessionValue>,
+        tls13: Vec<persist::Tls13ClientSessionValue>,
+
+        /// The name's copy and the tickets' array; freed before it is
+        /// given back. Each session pays for itself.
+        _paid: Paid,
     }
 
-    impl Default for ServerData {
-        fn default() -> Self {
-            Self {
+    impl ServerData {
+        /// A server's entry, its copy of `name` and its array of tickets
+        /// charged to `account` before they are made. `None`, making
+        /// nothing, if the budget refuses.
+        fn new(name: &ServerName<'_>, account: &Account) -> Option<Self> {
+            let name_bytes = match name {
+                ServerName::DnsName(name) => name.as_ref().len(),
+                _ => 0,
+            };
+            let tickets =
+                MAX_TLS13_TICKETS_PER_SERVER * size_of::<persist::Tls13ClientSessionValue>();
+            let mut paid = Paid::open(account);
+            if !paid.grow_by(name_bytes + tickets) {
+                return None;
+            }
+            Some(Self {
+                name: name.to_owned(),
                 kx_hint: None,
                 #[cfg(feature = "tls12")]
-                tls12: core::cell::RefCell::new(None),
-                tls13: VecDeque::with_capacity(MAX_TLS13_TICKETS_PER_SERVER),
+                tls12: None,
+                tls13: Vec::with_capacity(MAX_TLS13_TICKETS_PER_SERVER),
+                _paid: paid,
+            })
+        }
+    }
+
+    /// The servers, oldest first, in an array made once at its most.
+    struct Servers {
+        list: Vec<ServerData>,
+        max: usize,
+        account: Account,
+        /// The array; freed before it is given back.
+        _paid: Paid,
+    }
+
+    impl Servers {
+        fn new(max: usize, account: Account) -> Option<Self> {
+            let mut paid = Paid::open(&account);
+            if !paid.grow_by(max.checked_mul(size_of::<ServerData>())?) {
+                return None;
+            }
+            Some(Self {
+                list: Vec::with_capacity(max),
+                max,
+                account,
+                _paid: paid,
+            })
+        }
+
+        fn get(&self, name: &ServerName<'_>) -> Option<&ServerData> {
+            self.list.iter().find(|data| data.name == *name)
+        }
+
+        fn get_mut(&mut self, name: &ServerName<'_>) -> Option<&mut ServerData> {
+            self.list.iter_mut().find(|data| data.name == *name)
+        }
+
+        /// Edits `name`'s entry, adding one if there is none: the oldest
+        /// server goes first if the array is full. Nothing happens if the
+        /// budget has no room for a new entry.
+        fn edit(&mut self, name: &ServerName<'_>, edit: impl FnOnce(&mut ServerData)) {
+            if let Some(data) = self.get_mut(name) {
+                return edit(data);
+            }
+            if self.max == 0 {
+                return;
+            }
+            if self.list.len() == self.max {
+                self.list.remove(0);
+            }
+            if let Some(mut data) = ServerData::new(name, &self.account) {
+                edit(&mut data);
+                self.list.push(data);
             }
         }
     }
@@ -71,7 +150,7 @@ mod cache {
     ///
     /// It enforces a limit on the number of entries to bound memory usage.
     pub struct ClientSessionMemoryCache {
-        servers: Mutex<limited_cache::LimitedCache<ServerName<'static>, ServerData>>,
+        servers: Mutex<Servers>,
     }
 
     impl ClientSessionMemoryCache {
@@ -87,12 +166,26 @@ mod cache {
         /// none.
         #[cfg(feature = "std")]
         pub fn new(size: usize) -> Self {
-            // Round up so that any non-zero size holds at least one server.
-            let max_servers = size.saturating_add(MAX_TLS13_TICKETS_PER_SERVER - 1)
-                / MAX_TLS13_TICKETS_PER_SERVER;
             Self {
-                servers: Mutex::new(limited_cache::LimitedCache::new(max_servers)),
+                servers: Mutex::new(
+                    Servers::new(Self::max_servers(size), None)
+                        .expect("an unbudgeted cache is made"),
+                ),
             }
+        }
+
+        /// A `ClientSessionMemoryCache` for `size` as in [`Self::new`], whose
+        /// sessions and servers are paid from `budget`, its own, and never
+        /// from the connections that store them: the array of servers now,
+        /// for the cache's life, and each server and session as it is kept,
+        /// until it is freed. A session the budget has no room for is not
+        /// kept. `None`, making nothing, if the budget has no room for the
+        /// array.
+        #[cfg(feature = "std")]
+        pub fn with_budget(size: usize, budget: BudgetHandle) -> Option<Self> {
+            Some(Self {
+                servers: Mutex::new(Servers::new(Self::max_servers(size), Some(budget))?),
+            })
         }
 
         /// Make a new `ClientSessionMemoryCache`.
@@ -107,21 +200,30 @@ mod cache {
         /// none.
         #[cfg(not(feature = "std"))]
         pub fn new<M: crate::lock::MakeMutex>(size: usize) -> Self {
-            // Round up so that any non-zero size holds at least one server.
-            let max_servers = size.saturating_add(MAX_TLS13_TICKETS_PER_SERVER - 1)
-                / MAX_TLS13_TICKETS_PER_SERVER;
             Self {
-                servers: Mutex::new::<M>(limited_cache::LimitedCache::new(max_servers)),
+                servers: Mutex::new::<M>(
+                    Servers::new(Self::max_servers(size), None)
+                        .expect("an unbudgeted cache is made"),
+                ),
             }
+        }
+
+        fn max_servers(size: usize) -> usize {
+            // Round up so that any non-zero size holds at least one server.
+            size.saturating_add(MAX_TLS13_TICKETS_PER_SERVER - 1) / MAX_TLS13_TICKETS_PER_SERVER
         }
     }
 
     impl super::client::ClientSessionStore for ClientSessionMemoryCache {
-        fn set_kx_hint(&self, server_name: ServerName<'static>, group: NamedGroup) {
+        fn budget(&self) -> Option<BudgetHandle> {
+            self.servers.lock().unwrap().account.clone()
+        }
+
+        fn set_kx_hint(&self, server_name: &ServerName<'_>, group: NamedGroup) {
             self.servers
                 .lock()
                 .unwrap()
-                .get_or_insert_default_and_edit(server_name, |data| data.kx_hint = Some(group));
+                .edit(server_name, |data| data.kx_hint = Some(group));
         }
 
         fn kx_hint(&self, server_name: &ServerName<'_>) -> Option<NamedGroup> {
@@ -134,16 +236,14 @@ mod cache {
 
         fn set_tls12_session(
             &self,
-            _server_name: ServerName<'static>,
+            _server_name: &ServerName<'_>,
             _value: persist::Tls12ClientSessionValue,
         ) {
             #[cfg(feature = "tls12")]
             self.servers
                 .lock()
                 .unwrap()
-                .get_or_insert_default_and_edit(_server_name.clone(), |data| {
-                    *data.tls12.get_mut() = Some(_value)
-                });
+                .edit(_server_name, |data| data.tls12 = Some(_value));
         }
 
         fn tls12_session(
@@ -158,43 +258,38 @@ mod cache {
                 .lock()
                 .unwrap()
                 .get(_server_name)
-                .and_then(|sd| sd.tls12.borrow().as_ref().cloned())
+                .and_then(|sd| sd.tls12.clone())
         }
 
         fn remove_tls12_session(&self, _server_name: &ServerName<'_>) {
             #[cfg(feature = "tls12")]
-            self.servers
-                .lock()
-                .unwrap()
-                .get(_server_name)
-                .and_then(|data| data.tls12.borrow_mut().take());
+            if let Some(data) = self.servers.lock().unwrap().get_mut(_server_name) {
+                data.tls12 = None;
+            }
         }
 
         fn insert_tls13_ticket(
             &self,
-            server_name: ServerName<'static>,
+            server_name: &ServerName<'_>,
             value: persist::Tls13ClientSessionValue,
         ) {
-            self.servers.lock().unwrap().get_or_insert_default_and_edit(
-                server_name.clone(),
-                |data| {
-                    if data.tls13.len() == data.tls13.capacity() {
-                        data.tls13.pop_front();
-                    }
-                    data.tls13.push_back(value);
-                },
-            );
+            self.servers.lock().unwrap().edit(server_name, |data| {
+                if data.tls13.len() == MAX_TLS13_TICKETS_PER_SERVER {
+                    data.tls13.remove(0);
+                }
+                data.tls13.push(value);
+            });
         }
 
         fn take_tls13_ticket(
             &self,
-            server_name: &ServerName<'static>,
+            server_name: &ServerName<'_>,
         ) -> Option<persist::Tls13ClientSessionValue> {
             self.servers
                 .lock()
                 .unwrap()
                 .get_mut(server_name)
-                .and_then(|data| data.tls13.pop_back())
+                .and_then(|data| data.tls13.pop())
         }
     }
 
@@ -274,7 +369,7 @@ impl client::ResolvesClientCert for AlwaysResolvesClientRawPublicKeys {
 mod tests {
     use core::time::Duration;
     use std::prelude::v1::*;
-    use std::{format, vec};
+    use std::format;
 
     use pki_types::{ServerName, UnixTime};
 
@@ -284,7 +379,6 @@ mod tests {
     use super::NoClientSessionStorage;
     use crate::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
     use crate::client::{ClientSessionStore, ResolvesClientCert};
-    use crate::msgs::base::PayloadU16;
     use crate::msgs::enums::NamedGroup;
     #[cfg(feature = "tls12")]
     use crate::msgs::handshake::SessionId;
@@ -302,7 +396,7 @@ mod tests {
         let server_cert_verifier: Arc<dyn ServerCertVerifier> = Arc::new(DummyServerCertVerifier);
         let resolves_client_cert: Arc<dyn ResolvesClientCert> = Arc::new(DummyResolvesClientCert);
 
-        c.set_kx_hint(name.clone(), NamedGroup::X25519);
+        c.set_kx_hint(&name, NamedGroup::X25519);
         assert_eq!(None, c.kx_hint(&name));
 
         #[cfg(feature = "tls12")]
@@ -314,12 +408,12 @@ mod tests {
                 unreachable!()
             };
 
-            c.set_tls12_session(
-                name.clone(),
+            c.set_tls12_session(&name,
                 Tls12ClientSessionValue::new(
+                    &None,
                     tls12_suite,
                     SessionId::empty(),
-                    Arc::new(PayloadU16::empty()),
+                    &[],
                     &[],
                     None,
                     &server_cert_verifier,
@@ -327,7 +421,8 @@ mod tests {
                     now,
                     0,
                     true,
-                ),
+                )
+                .unwrap(),
             );
             assert!(c.tls12_session(&name).is_none());
             c.remove_tls12_session(&name);
@@ -337,11 +432,11 @@ mod tests {
         else {
             unreachable!();
         };
-        c.insert_tls13_ticket(
-            name.clone(),
+        c.insert_tls13_ticket(&name,
             Tls13ClientSessionValue::new(
+                &None,
                 tls13_suite,
-                Arc::new(PayloadU16::empty()),
+                &[],
                 &[],
                 None,
                 &server_cert_verifier,
@@ -350,7 +445,9 @@ mod tests {
                 0,
                 0,
                 0,
-            ),
+                None,
+            )
+            .unwrap(),
         );
         assert!(c.take_tls13_ticket(&name).is_none());
     }
@@ -370,9 +467,10 @@ mod tests {
             };
 
             let tls12 = Tls12ClientSessionValue::new(
+                &None,
                 tls12_suite,
                 SessionId::empty(),
-                Arc::new(PayloadU16::new(vec![5])),
+                &[5],
                 &[0xa5; 48],
                 None,
                 &server_cert_verifier,
@@ -380,7 +478,8 @@ mod tests {
                 UnixTime::since_unix_epoch(Duration::from_secs(1)),
                 2,
                 true,
-            );
+            )
+            .unwrap();
             let debug = format!("{tls12:?}");
             assert!(debug.contains("ClientSessionCommon { ticket: 05, epoch: 1, lifetime_secs: 2,"));
             assert!(!debug.contains("a5a5"), "{debug}");
@@ -391,8 +490,9 @@ mod tests {
             unreachable!();
         };
         let tls13 = Tls13ClientSessionValue::new(
+            &None,
             tls13_suite,
-            Arc::new(PayloadU16::new(vec![5])),
+            &[5],
             &[0xa5; 32],
             None,
             &server_cert_verifier,
@@ -401,7 +501,9 @@ mod tests {
             2,
             3,
             0,
-        );
+            None,
+        )
+        .unwrap();
         let debug = format!("{tls13:?}");
         assert!(debug.contains("ClientSessionCommon { ticket: 05, epoch: 1, lifetime_secs: 2,"));
         assert!(!debug.contains("a5a5"), "{debug}");
@@ -416,10 +518,10 @@ mod tests {
             let c = ClientSessionMemoryCache::new(size);
             let name = ServerName::try_from("example.com").unwrap();
 
-            c.set_kx_hint(name.clone(), NamedGroup::X25519);
+            c.set_kx_hint(&name, NamedGroup::X25519);
             assert_eq!(c.kx_hint(&name), Some(NamedGroup::X25519), "size {size}");
 
-            c.insert_tls13_ticket(name.clone(), tls13_session(UnixTime::now()));
+            c.insert_tls13_ticket(&name, tls13_session(UnixTime::now()));
             assert!(c.take_tls13_ticket(&name).is_some(), "size {size}");
         }
     }
@@ -434,9 +536,9 @@ mod tests {
         let second = ServerName::try_from("second.example.com").unwrap();
         let third = ServerName::try_from("third.example.com").unwrap();
 
-        c.set_kx_hint(first.clone(), NamedGroup::X25519);
-        c.set_kx_hint(second.clone(), NamedGroup::X25519);
-        c.set_kx_hint(third.clone(), NamedGroup::X25519);
+        c.set_kx_hint(&first, NamedGroup::X25519);
+        c.set_kx_hint(&second, NamedGroup::X25519);
+        c.set_kx_hint(&third, NamedGroup::X25519);
 
         assert_eq!(c.kx_hint(&first), None);
         assert_eq!(c.kx_hint(&second), Some(NamedGroup::X25519));
@@ -455,8 +557,9 @@ mod tests {
         let server_cert_verifier: Arc<dyn ServerCertVerifier> = Arc::new(DummyServerCertVerifier);
         let resolves_client_cert: Arc<dyn ResolvesClientCert> = Arc::new(DummyResolvesClientCert);
         Tls13ClientSessionValue::new(
+            &None,
             tls13_suite,
-            Arc::new(PayloadU16::empty()),
+            &[],
             &[],
             None,
             &server_cert_verifier,
@@ -465,7 +568,9 @@ mod tests {
             0,
             0,
             0,
+            None,
         )
+        .unwrap()
     }
 
     #[derive(Debug)]

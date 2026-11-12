@@ -7,7 +7,9 @@ use subtle::ConstantTimeEq;
 
 use super::hs::{self, HandshakeHashOrBuffer, ServerContext};
 use super::server_conn::ServerConnectionData;
+use crate::budget::crypto::CryptoBytes;
 use crate::budget::keep::PeerChain;
+use crate::budget::{ticket, Account};
 use crate::check::{inappropriate_handshake_message, inappropriate_message};
 use crate::common_state::{
     CommonState, HandshakeFlightTls13, HandshakeKind, Protocol, Side, Transition as State,
@@ -116,21 +118,32 @@ mod client_hello {
             ConstantTimeEq::ct_eq(real_binder.as_ref(), binder).into()
         }
 
-        fn attempt_tls13_ticket_decryption(
-            &mut self,
-            ticket: &[u8],
-        ) -> Option<persist::ServerSessionValue> {
-            if self.config.ticketer.enabled() {
-                self.config
-                    .ticketer
-                    .decrypt(ticket)
-                    .and_then(|plain| persist::ServerSessionValue::read_bytes(&plain).ok())
-            } else {
-                self.config
-                    .session_storage
-                    .take(ticket)
-                    .and_then(|plain| persist::ServerSessionValue::read_bytes(&plain).ok())
-            }
+        /// The session in a ticket's `plain`text, if it can be resumed here.
+        fn resumable<'p>(
+            &self,
+            cx: &ServerContext<'_>,
+            plain: &'p [u8],
+            obfuscated_ticket_age: u32,
+            now: UnixTime,
+        ) -> Option<persist::ServerSessionValue<'p>> {
+            persist::ServerSessionValue::read_bytes(plain)
+                .ok()
+                .map(|resumedata| resumedata.set_freshness(obfuscated_ticket_age, now))
+                .filter(|resumedata| {
+                    hs::can_resume(self.suite.into(), cx.data.get_sni_str(), false, resumedata)
+                        && resumedata.quic_version
+                            == cx.common.is_quic().then_some(cx.common.quic.version)
+                })
+        }
+
+        /// The session `ticket` names, opened into storage paid from
+        /// the connection's budget ([`ticket::open_ticket`]).
+        fn open_tls13_ticket(&self, account: &Account, ticket: &[u8]) -> Option<CryptoBytes> {
+            let lookup = match self.config.ticketer.enabled() {
+                true => ticket::Lookup::Unseal(&*self.config.ticketer),
+                false => ticket::Lookup::Take(&*self.config.session_storage),
+            };
+            ticket::open_ticket(account, ticket, lookup)
         }
 
         pub(in crate::server) fn handle_client_hello(
@@ -261,6 +274,9 @@ mod client_hello {
             };
 
             let mut chosen_psk_index = None;
+            // The plaintext of the ticket offered, which a resumed session
+            // is read from where it lies.
+            let mut opened = None;
             let mut resumedata = None;
 
             if let Some(psk_offer) = &client_hello.preshared_key_offer {
@@ -292,29 +308,21 @@ mod client_hello {
                 let now = self.config.current_time()?;
 
                 for (i, psk_id) in psk_offer.identities.iter().enumerate() {
-                    let maybe_resume_data = self
-                        .attempt_tls13_ticket_decryption(&psk_id.identity.0)
-                        .map(|resumedata| {
-                            resumedata.set_freshness(psk_id.obfuscated_ticket_age, now)
-                        })
-                        .filter(|resumedata| {
-                            hs::can_resume(
-                                self.suite.into(),
-                                cx.data.get_sni_str(),
-                                false,
-                                resumedata,
-                            ) && resumedata.quic_version
-                                == cx.common.is_quic().then_some(cx.common.quic.version)
-                        });
-
-                    let Some(resume) = maybe_resume_data else {
+                    let Some(plain) =
+                        self.open_tls13_ticket(&cx.common.account, &psk_id.identity.0)
+                    else {
+                        continue;
+                    };
+                    let Some(resume) =
+                        self.resumable(cx, &plain, psk_id.obfuscated_ticket_age, now)
+                    else {
                         continue;
                     };
 
                     if !self.check_binder(
                         self.suite,
                         chm,
-                        &resume.master_secret.0,
+                        resume.master_secret,
                         psk_offer.binders[i].as_ref(),
                     ) {
                         return Err(cx.common.send_fatal_alert(
@@ -323,10 +331,14 @@ mod client_hello {
                         ));
                     }
 
-                    chosen_psk_index = Some(i);
-                    resumedata = Some(resume);
+                    opened = Some((i, psk_id.obfuscated_ticket_age, now, plain));
                     break;
                 }
+            }
+            // Read again from where the plaintext now stays.
+            if let Some((i, age, now, plain)) = &opened {
+                chosen_psk_index = Some(*i);
+                resumedata = self.resumable(cx, plain, *age, *now);
             }
 
             if !client_hello
@@ -358,23 +370,25 @@ mod client_hello {
                 };
             }
 
-            // The resumed session's chain is copied for the connection; a
-            // budget without room for it declines the resumption.
-            let mut resumed_chain = None;
-            if let Some(chain) = resumedata
-                .as_ref()
-                .and_then(|resume| resume.client_cert_chain.as_ref())
-            {
-                resumed_chain = cx.common.charge_chain(chain);
-                if resumed_chain.is_none() {
-                    chosen_psk_index = None;
-                    resumedata = None;
-                }
-            }
-
+            // The resumed session's chain and application data are copied
+            // for the connection; a budget without room for them declines
+            // the resumption.
             if let Some(resume) = &resumedata {
-                cx.data.received_resumption_data = Some(resume.application_data.0.clone());
-                cx.common.peer_certificates = resumed_chain.take();
+                let chain = match resume.client_cert_chain {
+                    None => Some(None),
+                    Some(chain) => cx.common.charge_chain(chain.certs()).map(Some),
+                };
+                let data = ticket::copy_bytes(&cx.common.account, resume.application_data);
+                match (chain, data) {
+                    (Some(chain), Some(data)) => {
+                        cx.common.peer_certificates = chain;
+                        cx.data.received_resumption_data = Some(data);
+                    }
+                    _ => {
+                        chosen_psk_index = None;
+                        resumedata = None;
+                    }
+                }
             }
 
             let full_handshake = resumedata.is_none();
@@ -387,7 +401,7 @@ mod client_hello {
                 &client_hello.session_id,
                 chosen_share_and_kxg,
                 chosen_psk_index,
-                resumedata.as_ref().map(|x| &x.master_secret.0[..]),
+                resumedata.as_ref().map(|x| x.master_secret),
                 &self.config,
             )?;
             if !self.previous_hello.is_some() {
@@ -634,7 +648,7 @@ mod client_hello {
     fn decide_if_early_data_allowed(
         cx: &mut ServerContext<'_>,
         client_hello: &ClientHelloPayload,
-        resuming: Option<(usize, &persist::ServerSessionValue)>,
+        resuming: Option<(usize, &persist::ServerSessionValue<'_>)>,
         suite: &'static Tls13CipherSuite,
         config: &ServerConfig,
     ) -> EarlyDataDecision {
@@ -678,7 +692,7 @@ mod client_hello {
             && resume.is_fresh()
             && Some(resume.version) == cx.common.negotiated_version
             && resume.cipher_suite == suite.common.suite
-            && resume.alpn.as_ref().map(|p| &p.0[..]) == cx.common.get_alpn_protocol();
+            && resume.alpn == cx.common.get_alpn_protocol();
 
         if early_data_configured && early_data_possible && !cx.data.early_data.was_rejected() {
             EarlyDataDecision::Accepted
@@ -698,7 +712,7 @@ mod client_hello {
         cx: &mut ServerContext<'_>,
         ocsp_response: &mut Option<&[u8]>,
         hello: &ClientHelloPayload,
-        resuming: Option<(usize, &persist::ServerSessionValue)>,
+        resuming: Option<(usize, &persist::ServerSessionValue<'_>)>,
         extra_exts: ServerExtensionsInput<'static>,
         config: &ServerConfig,
         send_tickets: usize,
@@ -1216,29 +1230,22 @@ impl State<ServerConnectionData> for ExpectEarlyData {
 }
 
 // --- Process client's Finished ---
-fn get_server_session_value(
+/// The session a ticket names, borrowed from the connection.
+fn get_server_session_value<'a>(
     suite: &'static Tls13CipherSuite,
-    resumption: &KeyScheduleResumption,
-    cx: &ServerContext<'_>,
-    nonce: &[u8],
+    secret: &'a [u8],
+    cx: &'a ServerContext<'_>,
     time_now: UnixTime,
     age_obfuscation_offset: u32,
-) -> persist::ServerSessionValue {
-    let version = ProtocolVersion::TLSv1_3;
-
-    let secret = resumption.derive_ticket_psk(nonce);
-
+) -> persist::ServerSessionValue<'a> {
     let mut value = persist::ServerSessionValue::new(
-        cx.data.sni.as_ref().map(|name| name.as_dns_name()).as_ref(),
-        version,
+        cx.data.sni.as_ref().map(|name| name.as_dns_name()),
+        ProtocolVersion::TLSv1_3,
         suite.common.suite,
-        secret.as_ref(),
-        cx.common.peer_certificates.clone(),
-        cx.common
-            .alpn_protocol
-            .as_ref()
-            .map(|protocol| crate::msgs::handshake::ProtocolName::from(protocol.as_ref().to_vec())),
-        cx.data.resumption_data.clone(),
+        secret,
+        cx.common.peer_certificates.as_deref().map(|chain| &chain[..]),
+        cx.common.alpn_protocol.as_ref().map(|protocol| protocol.as_ref()),
+        &cx.data.resumption_data,
         time_now,
         age_obfuscation_offset,
     );
@@ -1265,30 +1272,30 @@ impl ExpectFinished {
         config: &ServerConfig,
     ) -> Result<(), Error> {
         let secure_random = config.provider.secure_random.as_ref();
-        let nonce = rand::random_vec(secure_random, 32)?;
         let age_add = rand::random_u32(secure_random)?;
-
         let now = config.current_time()?;
 
-        let plain =
-            get_server_session_value(suite, resumption, cx, &nonce, now, age_add).get_encoding();
-
         let stateless = config.ticketer.enabled();
-        let (ticket, lifetime) = if stateless {
-            let Some(ticket) = config.ticketer.encrypt(&plain) else {
-                return Ok(());
-            };
-            (ticket, config.ticketer.lifetime())
-        } else {
-            let id = rand::random_vec(secure_random, 32)?;
-            let stored = config.session_storage.put(id.clone(), plain);
-            if !stored {
-                trace!("resumption not available; not issuing ticket");
-                return Ok(());
-            }
-            let stateful_lifetime = 24 * 60 * 60; // this is a bit of a punt
-            (id, stateful_lifetime)
+        let issue = match stateless {
+            true => ticket::Issue::Seal(&*config.ticketer),
+            false => ticket::Issue::Store(&*config.session_storage),
         };
+        let mut nonce = [0; ticket::TICKET_NONCE];
+        secure_random.fill(&mut nonce)?;
+        let secret = resumption.derive_ticket_psk(&nonce);
+        let session = get_server_session_value(suite, secret.as_ref(), cx, now, age_add);
+        let account = cx.common.account.clone();
+        let Some(made) = ticket::make_ticket(&account, &session, issue, &nonce, secure_random)?
+        else {
+            trace!("resumption not available; not issuing ticket");
+            return Ok(());
+        };
+        let lifetime = match stateless {
+            true => config.ticketer.lifetime(),
+            false => 24 * 60 * 60, // this is a bit of a punt
+        };
+        let (nonce, nonce_paid) = made.nonce.into_parts();
+        let (ticket, ticket_paid) = made.ticket.into_parts();
 
         let mut payload = NewSessionTicketPayloadTls13::new(lifetime, age_add, nonce, ticket);
 
@@ -1305,6 +1312,8 @@ impl ExpectFinished {
         let t = HandshakeMessagePayload(HandshakePayload::NewSessionTicketTls13(payload));
         trace!("sending new ticket {t:?} (stateless: {stateless})");
         flight.add(t);
+        // The message is encoded and freed; then its storage's payment.
+        drop((nonce_paid, ticket_paid));
 
         Ok(())
     }

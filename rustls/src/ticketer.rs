@@ -190,6 +190,15 @@ impl ProducesTickets for TicketSwitcher {
         self.maybe_roll(now)?.current.encrypt(message)
     }
 
+    /// The current ticketer's: every ticketer comes from the same
+    /// generator. `usize::MAX`, which no budget admits, if the state is
+    /// poisoned and `encrypt` would fail too.
+    fn sealed_len(&self, plain: usize) -> usize {
+        self.state
+            .lock()
+            .map_or(usize::MAX, |state| state.current.sealed_len(plain))
+    }
+
     fn decrypt(&self, ciphertext: &[u8]) -> Option<Vec<u8>> {
         #[cfg(feature = "std")]
         let now = UnixTime::now();
@@ -325,6 +334,15 @@ impl ProducesTickets for TicketRotator {
 
     fn encrypt(&self, message: &[u8]) -> Option<Vec<u8>> {
         self.maybe_roll(UnixTime::now())?.current.encrypt(message)
+    }
+
+    /// The current ticketer's: every ticketer comes from the same
+    /// generator. `usize::MAX`, which no budget admits, if the state is
+    /// poisoned and `encrypt` would fail too.
+    fn sealed_len(&self, plain: usize) -> usize {
+        self.state
+            .read()
+            .map_or(usize::MAX, |state| state.current.sealed_len(plain))
     }
 
     fn decrypt(&self, ciphertext: &[u8]) -> Option<Vec<u8>> {

@@ -39,9 +39,22 @@ use crate::{compress, sign, verify, versions, DistinguishedName, KeyLog, WantsVe
 /// `set_`, `insert_`, `remove_` and `take_` operations are mutating; this isn't
 /// expressed in the type system to allow implementations freedom in
 /// how to achieve interior mutability.  `Mutex` is a common choice.
+///
+/// A store is the owner of what it keeps, paid from its own [`budget`]: a
+/// connection builds each session it stores in storage charged to that
+/// budget before it is made, and stores nothing the budget refuses. So a
+/// session kept never holds the connection that received it charged, and
+/// a session taken keeps the store's charge until it is freed. A store
+/// copies a server name it keeps.
+///
+/// [`budget`]: Self::budget
 pub trait ClientSessionStore: fmt::Debug + Send + Sync {
+    /// The budget this store's sessions are paid from; `None` for a store
+    /// without one. Constant for the store's life.
+    fn budget(&self) -> Option<crate::budget::BudgetHandle>;
+
     /// Remember what `NamedGroup` the given server chose.
-    fn set_kx_hint(&self, server_name: ServerName<'static>, group: NamedGroup);
+    fn set_kx_hint(&self, server_name: &ServerName<'_>, group: NamedGroup);
 
     /// This should return the value most recently passed to `set_kx_hint`
     /// for the given `server_name`.
@@ -54,11 +67,7 @@ pub trait ClientSessionStore: fmt::Debug + Send + Sync {
     /// Remember a TLS1.2 session.
     ///
     /// At most one of these can be remembered at a time, per `server_name`.
-    fn set_tls12_session(
-        &self,
-        server_name: ServerName<'static>,
-        value: persist::Tls12ClientSessionValue,
-    );
+    fn set_tls12_session(&self, server_name: &ServerName<'_>, value: persist::Tls12ClientSessionValue);
 
     /// Get the most recently saved TLS1.2 session for `server_name` provided to `set_tls12_session`.
     fn tls12_session(
@@ -78,7 +87,7 @@ pub trait ClientSessionStore: fmt::Debug + Send + Sync {
     /// simultaneously.
     fn insert_tls13_ticket(
         &self,
-        server_name: ServerName<'static>,
+        server_name: &ServerName<'_>,
         value: persist::Tls13ClientSessionValue,
     );
 
@@ -87,7 +96,7 @@ pub trait ClientSessionStore: fmt::Debug + Send + Sync {
     /// Implementations of this trait must return each value provided to `add_tls13_ticket` _at most once_.
     fn take_tls13_ticket(
         &self,
-        server_name: &ServerName<'static>,
+        server_name: &ServerName<'_>,
     ) -> Option<persist::Tls13ClientSessionValue>;
 }
 

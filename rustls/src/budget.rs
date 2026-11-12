@@ -64,6 +64,7 @@ use crate::sync::Arc;
 
 pub mod crypto;
 pub(crate) mod keep;
+pub(crate) mod ticket;
 
 /// Where a connection's buffers are paid from: a count of bytes that
 /// refuses to go past its limit.
