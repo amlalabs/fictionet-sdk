@@ -20,7 +20,8 @@ pub const HELP: &str = "honeypot run --interface NAME [OPTIONS]\n\
   --enrollment PATH       Model templates for live attribution (shibboleth-infer fit)\n\
   --address IPV4 [--address-v6 IPV6]   The server's addresses on the link\n\
   --gateway IPV4 [--gateway-v6 IPV6]   The link's gateways\n\
-  --public-address IPV4   The public address mapped to --address, recorded only\n\
+  --public-address IPV4   The public address mapped to --address, recorded and\n\
+                          given by the company zone's ns record\n\
   --ssh PORT [--http PORT] [--http-profile caddy|nginx]\n\
   --mcp PORT --a2a PORT --fleet PORT   Northbank simulated company services\n\
   --ssh-auth accept|reject|password:VALUE\n\
@@ -34,7 +35,6 @@ The dashboard is at http://127.0.0.1:8700/ while it runs.\n";
 pub struct Options {
     pub args: Args,
     pub interface: InterfaceName,
-    pub public_address: Option<Ipv4Addr>,
     pub state_dir: PathBuf,
     pub enrollment: Option<PathBuf>,
     pub restricted_evidence: bool,
@@ -107,7 +107,8 @@ impl Options {
                 persona.extend([flag.clone(), value]);
             }
         }
-        let args = Args::parse(persona)?;
+        let mut args = Args::parse(persona)?;
+        args.config.public_address = public_address;
         let mut ports = std::collections::HashSet::new();
         for port in &args.config.ports {
             if port.number == 0 || !ports.insert(port.number) {
@@ -135,7 +136,6 @@ impl Options {
         Ok(Self {
             args,
             interface,
-            public_address,
             state_dir,
             enrollment,
             restricted_evidence,
@@ -152,7 +152,7 @@ impl Options {
         Configuration {
             build: env!("CARGO_PKG_VERSION").into(),
             interface: self.interface.clone(),
-            public_address: self.public_address,
+            public_address: config.public_address,
             address: config.address,
             address_v6: config.address_v6,
             persona: Persona::of(config),
@@ -236,7 +236,7 @@ mod tests {
     fn rejects_conflicting_and_unknown_options() {
         let parsed = options("run --interface ens6 --ssh 22 --gateway 192.0.2.1").unwrap();
         assert_eq!(parsed.interface.as_str(), "ens6");
-        assert_eq!(parsed.public_address, None);
+        assert_eq!(parsed.args.config.public_address, None);
         for line in [
             "--ssh 22",
             "--interface ens6/x",
