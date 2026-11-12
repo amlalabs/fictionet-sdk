@@ -1,138 +1,134 @@
-use alloc::boxed::Box;
-use alloc::vec::Vec;
-
 use zeroize::Zeroize;
 
-use super::{hmac, ActiveKeyExchange};
+use super::{hmac, ActiveExchange};
 use crate::error::Error;
 use crate::version::TLS13;
 
-/// Implementation of `HkdfExpander` via `hmac::Key`.
-pub struct HkdfExpanderUsingHmac(Box<dyn hmac::Key>);
+/// HKDF using the supplied HMAC primitive.
+pub struct HkdfUsingHmac(pub &'static dyn hmac::Hmac);
 
-impl HkdfExpanderUsingHmac {
-    fn expand_unchecked(&self, info: &[&[u8]], output: &mut [u8]) {
-        let mut term = hmac::Tag::new(b"");
-
-        for (n, chunk) in output.chunks_mut(self.0.tag_len()).enumerate() {
-            term = self.0.sign_concat(term.as_ref(), info, &[(n + 1) as u8]);
-            chunk.copy_from_slice(&term.as_ref()[..chunk.len()]);
-        }
+impl Hkdf for HkdfUsingHmac {
+    fn extract(&self, salt: Option<&[u8]>, secret: &[u8]) -> OkmBlock {
+        let zeroes = [0u8; hmac::Tag::MAX_LEN];
+        let salt = salt.unwrap_or(&zeroes[..self.0.hash_output_len()]);
+        OkmBlock::new(self.0.sign(salt, &[secret]).as_ref())
     }
-}
 
-impl HkdfExpander for HkdfExpanderUsingHmac {
-    fn expand_slice(&self, info: &[&[u8]], output: &mut [u8]) -> Result<(), OutputLengthError> {
-        if output.len() > 255 * self.0.tag_len() {
+    fn expand_slice(
+        &self,
+        prk: &OkmBlock,
+        info: &[&[u8]],
+        output: &mut [u8],
+    ) -> Result<(), OutputLengthError> {
+        if output.len() > 255 * self.hash_len() {
             return Err(OutputLengthError);
         }
-
-        self.expand_unchecked(info, output);
+        let mut term = hmac::Tag::new(b"");
+        for (n, chunk) in output.chunks_mut(self.hash_len()).enumerate() {
+            term = self
+                .0
+                .sign_concat(prk.as_ref(), term.as_ref(), info, &[(n + 1) as u8]);
+            chunk.copy_from_slice(&term.as_ref()[..chunk.len()]);
+        }
         Ok(())
     }
 
-    fn expand_block(&self, info: &[&[u8]]) -> OkmBlock {
-        let mut tag = [0u8; hmac::Tag::MAX_LEN];
-        let reduced_tag = &mut tag[..self.0.tag_len()];
-        self.expand_unchecked(info, reduced_tag);
-        OkmBlock::new(reduced_tag)
-    }
-
     fn hash_len(&self) -> usize {
-        self.0.tag_len()
-    }
-}
-
-/// Implementation of `Hkdf` (and thence `HkdfExpander`) via `hmac::Hmac`.
-pub struct HkdfUsingHmac<'a>(pub &'a dyn hmac::Hmac);
-
-impl Hkdf for HkdfUsingHmac<'_> {
-    fn extract_from_zero_ikm(&self, salt: Option<&[u8]>) -> Box<dyn HkdfExpander> {
-        let zeroes = [0u8; hmac::Tag::MAX_LEN];
-        Box::new(HkdfExpanderUsingHmac(self.0.with_key(
-            &self.extract_prk_from_secret(salt, &zeroes[..self.0.hash_output_len()]),
-        )))
-    }
-
-    fn extract_from_secret(&self, salt: Option<&[u8]>, secret: &[u8]) -> Box<dyn HkdfExpander> {
-        Box::new(HkdfExpanderUsingHmac(
-            self.0.with_key(&self.extract_prk_from_secret(salt, secret)),
-        ))
-    }
-
-    fn expander_for_okm(&self, okm: &OkmBlock) -> Box<dyn HkdfExpander> {
-        Box::new(HkdfExpanderUsingHmac(self.0.with_key(okm.as_ref())))
+        self.0.hash_output_len()
     }
 
     fn hmac_sign(&self, key: &OkmBlock, message: &[u8]) -> hmac::Tag {
-        self.0.with_key(key.as_ref()).sign(&[message])
+        self.0.sign(key.as_ref(), &[message])
     }
 }
 
-impl HkdfPrkExtract for HkdfUsingHmac<'_> {
-    fn extract_prk_from_secret(&self, salt: Option<&[u8]>, secret: &[u8]) -> Vec<u8> {
-        let zeroes = [0u8; hmac::Tag::MAX_LEN];
-        let salt = match salt {
-            Some(salt) => salt,
-            None => &zeroes[..self.0.hash_output_len()],
-        };
-        self.0.with_key(salt).sign(&[secret]).as_ref().to_vec()
-    }
+/// `HKDF-Expand` with its pseudorandom key held inline, beside the provider
+/// that expands it. Making and using one allocates nothing.
+pub struct Expander {
+    hkdf: &'static dyn Hkdf,
+    prk: OkmBlock,
 }
 
-/// Implementation of `HKDF-Expand` with an implicitly stored and immutable `PRK`.
-pub trait HkdfExpander: Send + Sync {
-    /// `HKDF-Expand(PRK, info, L)` into a slice.
-    ///
-    /// Where:
-    ///
-    /// - `PRK` is the implicit key material represented by this instance.
-    /// - `L` is `output.len()`.
-    /// - `info` is a slice of byte slices, which should be processed sequentially
-    ///   (or concatenated if that is not possible).
+impl Expander {
+    /// `HKDF-Expand(PRK, info, L)` into a slice, where `L` is `output.len()`
+    /// and `info` is processed as the concatenation of its slices.
     ///
     /// Returns `Err(OutputLengthError)` if `L` is larger than `255 * HashLen`.
-    /// Otherwise, writes to `output`.
-    fn expand_slice(&self, info: &[&[u8]], output: &mut [u8]) -> Result<(), OutputLengthError>;
+    pub fn expand_slice(&self, info: &[&[u8]], output: &mut [u8]) -> Result<(), OutputLengthError> {
+        self.hkdf.expand_slice(&self.prk, info, output)
+    }
 
     /// `HKDF-Expand(PRK, info, L=HashLen)` returned as a value.
-    ///
-    /// - `PRK` is the implicit key material represented by this instance.
-    /// - `L := HashLen`.
-    /// - `info` is a slice of byte slices, which should be processed sequentially
-    ///   (or concatenated if that is not possible).
-    ///
-    /// This is infallible, because by definition `OkmBlock` is always exactly
-    /// `HashLen` bytes long.
-    fn expand_block(&self, info: &[&[u8]]) -> OkmBlock;
+    pub fn expand_block(&self, info: &[&[u8]]) -> OkmBlock {
+        let mut buf = [0u8; OkmBlock::MAX_LEN];
+        let output = &mut buf[..self.hash_len()];
+        self.expand_slice(info, output)
+            .expect("one block is within the HKDF output limit");
+        let block = OkmBlock::new(output);
+        buf.zeroize();
+        block
+    }
 
-    /// Return what `HashLen` is for this instance.
-    ///
-    /// This must be no larger than [`OkmBlock::MAX_LEN`].
-    fn hash_len(&self) -> usize;
+    /// `HashLen` of the underlying hash.
+    pub fn hash_len(&self) -> usize {
+        self.hkdf.hash_len()
+    }
+}
+
+impl dyn Hkdf {
+    /// `HKDF-Extract(salt, 0_HashLen)`, where `0_HashLen` is `HashLen`
+    /// zero bytes. A `salt` of `None` is `HashLen` zero bytes.
+    pub fn extract_from_zero_ikm(&'static self, salt: Option<&[u8]>) -> Expander {
+        let zeroes = [0u8; OkmBlock::MAX_LEN];
+        self.extract_from_secret(salt, &zeroes[..self.hash_len()])
+    }
+
+    /// `HKDF-Extract(salt, secret)`. A `salt` of `None` is `HashLen` zero bytes.
+    pub fn extract_from_secret(&'static self, salt: Option<&[u8]>, secret: &[u8]) -> Expander {
+        Expander {
+            hkdf: self,
+            prk: self.extract(salt, secret),
+        }
+    }
+
+    /// `HKDF-Extract(salt, shared_secret)`, completing the key exchange.
+    pub fn extract_from_exchange(
+        &'static self,
+        salt: Option<&[u8]>,
+        kx: ActiveExchange,
+        peer_pub_key: &[u8],
+    ) -> Result<Expander, Error> {
+        Ok(Expander {
+            hkdf: self,
+            prk: self.extract_from_kx_shared_secret(salt, kx, peer_pub_key)?,
+        })
+    }
+
+    /// An expander using `okm` as the PRK.
+    pub fn expander_for_okm(&'static self, okm: &OkmBlock) -> Expander {
+        Expander {
+            hkdf: self,
+            prk: okm.clone(),
+        }
+    }
 }
 
 /// A HKDF implementation oriented to the needs of TLS1.3.
 ///
 /// See [RFC5869](https://datatracker.ietf.org/doc/html/rfc5869) for the terminology
-/// used in this definition.
+/// used in this definition. The pseudorandom key is a value: an
+/// [`Expander`] holds it inline, so no step of the key schedule allocates.
 ///
 /// You can use [`HkdfUsingHmac`] which implements this trait on top of an implementation
 /// of [`hmac::Hmac`].
 pub trait Hkdf: Send + Sync {
-    /// `HKDF-Extract(salt, 0_HashLen)`
-    ///
-    /// `0_HashLen` is a string of `HashLen` zero bytes.
+    /// `HKDF-Extract(salt, secret)`, returning the PRK.
     ///
     /// A `salt` of `None` should be treated as a sequence of `HashLen` zero bytes.
-    fn extract_from_zero_ikm(&self, salt: Option<&[u8]>) -> Box<dyn HkdfExpander>;
+    fn extract(&self, salt: Option<&[u8]>, secret: &[u8]) -> OkmBlock;
 
-    /// `HKDF-Extract(salt, secret)`
-    ///
-    /// A `salt` of `None` should be treated as a sequence of `HashLen` zero bytes.
-    fn extract_from_secret(&self, salt: Option<&[u8]>, secret: &[u8]) -> Box<dyn HkdfExpander>;
-
-    /// `HKDF-Extract(salt, shared_secret)` where `shared_secret` is the result of a key exchange.
+    /// `HKDF-Extract(salt, shared_secret)` where `shared_secret` is the result of a key exchange,
+    /// returning the PRK.
     ///
     /// Custom implementations should complete the key exchange by calling
     /// `kx.complete(peer_pub_key)` and then using this as the input keying material to
@@ -142,18 +138,30 @@ pub trait Hkdf: Send + Sync {
     fn extract_from_kx_shared_secret(
         &self,
         salt: Option<&[u8]>,
-        kx: Box<dyn ActiveKeyExchange>,
+        kx: ActiveExchange,
         peer_pub_key: &[u8],
-    ) -> Result<Box<dyn HkdfExpander>, Error> {
-        Ok(self.extract_from_secret(
+    ) -> Result<OkmBlock, Error> {
+        Ok(self.extract(
             salt,
             kx.complete_for_tls_version(peer_pub_key, &TLS13)?
                 .secret_bytes(),
         ))
     }
 
-    /// Build a `HkdfExpander` using `okm` as the secret PRK.
-    fn expander_for_okm(&self, okm: &OkmBlock) -> Box<dyn HkdfExpander>;
+    /// `HKDF-Expand(prk, info, L)` into a slice, where `L` is `output.len()`
+    /// and `info` is processed as the concatenation of its slices.
+    ///
+    /// Returns `Err(OutputLengthError)` if `L` is larger than `255 * HashLen`.
+    /// Otherwise, writes to `output`. Must not allocate.
+    fn expand_slice(
+        &self,
+        prk: &OkmBlock,
+        info: &[&[u8]],
+        output: &mut [u8],
+    ) -> Result<(), OutputLengthError>;
+
+    /// `HashLen`. This must be no larger than [`OkmBlock::MAX_LEN`].
+    fn hash_len(&self) -> usize;
 
     /// Signs `message` using `key` viewed as a HMAC key.
     ///
@@ -170,35 +178,16 @@ pub trait Hkdf: Send + Sync {
     }
 }
 
-/// An extended HKDF implementation that supports directly extracting a pseudo-random key (PRK).
-///
-/// The base [`Hkdf`] trait is tailored to the needs of TLS 1.3, where all extracted PRKs
-/// are expanded as-is, and so can be safely encapsulated without exposing the caller
-/// to the key material.
-///
-/// In other contexts (for example, hybrid public key encryption (HPKE)) it may be necessary
-/// to use the extracted PRK directly for purposes other than an immediate expansion.
-/// This trait can be implemented to offer this functionality when it is required.
-pub(crate) trait HkdfPrkExtract: Hkdf {
-    /// `HKDF-Extract(salt, secret)`
-    ///
-    /// A `salt` of `None` should be treated as a sequence of `HashLen` zero bytes.
-    ///
-    /// In most cases you should prefer [`Hkdf::extract_from_secret`] and using the
-    /// returned [HkdfExpander] instead of handling the PRK directly.
-    fn extract_prk_from_secret(&self, salt: Option<&[u8]>, secret: &[u8]) -> Vec<u8>;
-}
-
 /// `HKDF-Expand(PRK, info, L)` to construct any type from a byte array.
 ///
-/// - `PRK` is the implicit key material represented by this instance.
+/// - `PRK` is the key material `expander` holds.
 /// - `L := N`; N is the size of the byte array.
 /// - `info` is a slice of byte slices, which should be processed sequentially
 ///   (or concatenated if that is not possible).
 ///
 /// This is infallible, because the set of types (and therefore their length) is known
 /// at compile time.
-pub fn expand<T, const N: usize>(expander: &dyn HkdfExpander, info: &[&[u8]]) -> T
+pub fn expand<T, const N: usize>(expander: &Expander, info: &[&[u8]]) -> T
 where
     T: From<[u8; N]>,
 {
@@ -257,6 +246,9 @@ mod tests {
     use super::{expand, Hkdf, HkdfUsingHmac};
     use crate::crypto::ring::hmac;
 
+    static SHA256: HkdfUsingHmac = HkdfUsingHmac(&hmac::HMAC_SHA256);
+    static SHA384: HkdfUsingHmac = HkdfUsingHmac(&hmac::HMAC_SHA384);
+
     struct ByteArray<const N: usize>([u8; N]);
 
     impl<const N: usize> From<[u8; N]> for ByteArray<N> {
@@ -269,7 +261,7 @@ mod tests {
 
     #[test]
     fn test_case_1() {
-        let hkdf = HkdfUsingHmac(&hmac::HMAC_SHA256);
+        let hkdf: &'static dyn Hkdf = &SHA256;
         let ikm = &[0x0b; 22];
         let salt = &[
             0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c,
@@ -279,8 +271,7 @@ mod tests {
             &[0xf3, 0xf4, 0xf5, 0xf6, 0xf7, 0xf8, 0xf9],
         ];
 
-        let output: ByteArray<42> =
-            expand(hkdf.extract_from_secret(Some(salt), ikm).as_ref(), info);
+        let output: ByteArray<42> = expand(&hkdf.extract_from_secret(Some(salt), ikm), info);
 
         assert_eq!(
             &output.0,
@@ -294,15 +285,12 @@ mod tests {
 
     #[test]
     fn test_case_2() {
-        let hkdf = HkdfUsingHmac(&hmac::HMAC_SHA256);
+        let hkdf: &'static dyn Hkdf = &SHA256;
         let ikm: Vec<u8> = (0x00u8..=0x4f).collect();
         let salt: Vec<u8> = (0x60u8..=0xaf).collect();
         let info: Vec<u8> = (0xb0u8..=0xff).collect();
 
-        let output: ByteArray<82> = expand(
-            hkdf.extract_from_secret(Some(&salt), &ikm).as_ref(),
-            &[&info],
-        );
+        let output: ByteArray<82> = expand(&hkdf.extract_from_secret(Some(&salt), &ikm), &[&info]);
 
         assert_eq!(
             &output.0,
@@ -319,13 +307,12 @@ mod tests {
 
     #[test]
     fn test_case_3() {
-        let hkdf = HkdfUsingHmac(&hmac::HMAC_SHA256);
+        let hkdf: &'static dyn Hkdf = &SHA256;
         let ikm = &[0x0b; 22];
         let salt = &[];
         let info = &[];
 
-        let output: ByteArray<42> =
-            expand(hkdf.extract_from_secret(Some(salt), ikm).as_ref(), info);
+        let output: ByteArray<42> = expand(&hkdf.extract_from_secret(Some(salt), ikm), info);
 
         assert_eq!(
             &output.0,
@@ -345,11 +332,11 @@ mod tests {
         //
         // >>> hkdf.HKDF(algorithm=hashes.SHA384(), length=96, salt=None, info=b"hello").derive(b"\x0b" * 40)
 
-        let hkdf = HkdfUsingHmac(&hmac::HMAC_SHA384);
+        let hkdf: &'static dyn Hkdf = &SHA384;
         let ikm = &[0x0b; 40];
         let info = &[&b"hel"[..], &b"lo"[..]];
 
-        let output: ByteArray<96> = expand(hkdf.extract_from_secret(None, ikm).as_ref(), info);
+        let output: ByteArray<96> = expand(&hkdf.extract_from_secret(None, ikm), info);
 
         assert_eq!(
             &output.0,
@@ -367,7 +354,7 @@ mod tests {
 
     #[test]
     fn test_output_length_bounds() {
-        let hkdf = HkdfUsingHmac(&hmac::HMAC_SHA256);
+        let hkdf: &'static dyn Hkdf = &SHA256;
         let ikm = &[];
         let info = &[];
 

@@ -17,6 +17,7 @@ pub(crate) mod alloc;
 pub(crate) mod cost;
 
 mod adapter;
+mod hello;
 mod sessions;
 
 use ::alloc::vec::Vec;
@@ -270,7 +271,7 @@ fn accepting() -> Linear {
     Linear {
         num: 2 * JOINING.num + 3 * 25,
         den: 2,
-        fixed: JOINING.fixed + super::parse_room(0),
+        fixed: JOINING.fixed + super::parse_room(crate::common_state::Side::Server, 0),
     }
 }
 

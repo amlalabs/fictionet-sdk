@@ -19,7 +19,7 @@ use crate::msgs::base::Payload;
 use crate::msgs::codec::Codec;
 use crate::msgs::enums::{AlertLevel, KeyUpdateRequest};
 use crate::msgs::fragmenter::MessageFragmenter;
-use crate::msgs::handshake::{CertificateChain, HandshakeMessagePayload, ProtocolName};
+use crate::msgs::handshake::{CertificateChain, HandshakeMessagePayload};
 use crate::msgs::message::{
     Message, MessagePayload, OutboundChunks, OutboundPlainMessage, PlainMessage, HEADER_SIZE,
 };
@@ -31,6 +31,31 @@ use crate::unbuffered::{EncryptError, InsufficientSizeError};
 use crate::vecbuf::ChunkVecBuffer;
 use crate::{quic, record_layer};
 
+/// The single negotiated ALPN name, bounded by its one-byte wire length.
+#[derive(Debug)]
+pub(crate) struct SelectedProtocol {
+    bytes: [u8; 255],
+    len: u8,
+}
+
+impl SelectedProtocol {
+    pub(crate) fn new(protocol: &[u8]) -> Result<Self, Error> {
+        let len = u8::try_from(protocol.len()).map_err(|_| InvalidMessage::MessageTooLarge)?;
+        if len == 0 {
+            return Err(InvalidMessage::InvalidEmptyPayload.into());
+        }
+        let mut bytes = [0; 255];
+        bytes[..protocol.len()].copy_from_slice(protocol);
+        Ok(Self { bytes, len })
+    }
+}
+
+impl AsRef<[u8]> for SelectedProtocol {
+    fn as_ref(&self) -> &[u8] {
+        &self.bytes[..usize::from(self.len)]
+    }
+}
+
 /// Connection state common to both client and server connections.
 pub struct CommonState {
     pub(crate) negotiated_version: Option<ProtocolVersion>,
@@ -39,7 +64,7 @@ pub struct CommonState {
     pub(crate) record_layer: record_layer::RecordLayer,
     pub(crate) suite: Option<SupportedCipherSuite>,
     pub(crate) kx_state: KxState,
-    pub(crate) alpn_protocol: Option<ProtocolName>,
+    pub(crate) alpn_protocol: Option<SelectedProtocol>,
     pub(crate) aligned_handshake: bool,
     pub(crate) may_send_application_data: bool,
     pub(crate) may_receive_application_data: bool,
@@ -66,6 +91,9 @@ pub struct CommonState {
 
     /// The budget the connection's buffers are paid from, if any.
     pub(crate) account: Account,
+    pub(crate) crypto_room: crate::budget::crypto::CryptoRoom,
+    pub(crate) crypto_admitted: bool,
+    pub(crate) crypto_signing_bound: Option<usize>,
     /// The last `process_new_packets` stopped before a record or message
     /// it could not pay for.
     wants_budget: bool,
@@ -120,6 +148,9 @@ impl CommonState {
             sendable_tls: ChunkVecBuffer::new(Some(DEFAULT_BUFFER_LIMIT)),
             queued_key_update_message: None,
             account: None,
+            crypto_room: crate::budget::crypto::CryptoRoom::new(None),
+            crypto_admitted: false,
+            crypto_signing_bound: None,
             wants_budget: false,
             output_unpaid: false,
             final_alert: false,
@@ -180,6 +211,7 @@ impl CommonState {
         self.sendable_tls =
             ChunkVecBuffer::paid_with(Some(DEFAULT_BUFFER_LIMIT), Paid::open(&account));
         self.parse_room = Paid::open(&account);
+        self.crypto_room = crate::budget::crypto::CryptoRoom::new(account.clone());
         self.account = account;
     }
 
@@ -189,10 +221,27 @@ impl CommonState {
     /// and the message waits, whole, until a later call has room. The room
     /// is kept until [`Self::release_parse`].
     pub(crate) fn reserve_parse(&mut self, len: usize) -> bool {
-        let more = parse_room(len).saturating_sub(self.parse_room.bytes());
+        let more = parse_room(self.side, len).saturating_sub(self.parse_room.bytes());
         let reserved = self.parse_room.grow_by(more);
         self.wants_budget |= !reserved;
         reserved
+    }
+
+    /// Returns temporary parse scratch after its backing has been freed.
+    pub(crate) fn recycle_parse(&mut self, paid: Option<crate::budget::BufferCharge>) {
+        assert!(self.parse_room.absorb(paid));
+    }
+
+    /// Moves the payment for retained parsed storage to its new owner,
+    /// without asking for room after the message has been consumed.
+    pub(crate) fn retain_parse(
+        &mut self,
+        bytes: usize,
+    ) -> Result<Option<crate::budget::BufferCharge>, Error> {
+        if !self.parse_room.covers(bytes) {
+            return Err(Error::InvalidCryptoBudget);
+        }
+        Ok(self.parse_room.split(bytes))
     }
 
     /// Gives back the room charged for parsing, once what was parsed is
@@ -217,6 +266,16 @@ impl CommonState {
             false => self.control_room(CONTROL_RECORDS),
         };
         let reserved = self.sendable_tls.reserve(bytes, records);
+        self.wants_budget |= !reserved;
+        reserved
+    }
+
+    pub(crate) fn reserve_crypto(&mut self, requirement: CryptoRequirements) -> bool {
+        let reserved = self.crypto_room.reserve(requirement.bytes);
+        if reserved {
+            self.crypto_signing_bound = requirement.signing;
+        }
+        self.crypto_admitted = reserved;
         self.wants_budget |= !reserved;
         reserved
     }
@@ -272,6 +331,9 @@ impl CommonState {
     /// Gives back the room charged for processing received records and not
     /// used.
     pub(crate) fn release_step(&mut self) {
+        self.crypto_room.release();
+        self.crypto_admitted = false;
+        self.crypto_signing_bound = None;
         self.sendable_tls.release_reserve();
         self.received_plaintext.release_reserve();
         self.release_parse();
@@ -398,6 +460,11 @@ impl CommonState {
         data: &mut Data,
         sendable_plaintext: Option<&mut ChunkVecBuffer>,
     ) -> Result<crate::conn::state::StateBox<Data>, Error> {
+        // TCP admits this before deframing. Unbudgeted callers declare
+        // the operation room here; this consuming call cannot retry.
+        if !self.crypto_admitted && !self.reserve_crypto(state.crypto_room()?) {
+            return Err(Error::BudgetExhausted);
+        }
         // For TLS1.2, outside of the handshake, send rejection alerts for
         // renegotiation requests.  These can occur any time.
         if self.may_receive_application_data && !self.is_tls13() {
@@ -408,6 +475,7 @@ impl CommonState {
             if msg.is_handshake_type(reject_ty) {
                 self.temper_counters.received_renegotiation_request()?;
                 self.send_warning_alert(AlertDescription::NoRenegotiation);
+                self.crypto_admitted = false;
                 return Ok(state);
             }
         }
@@ -417,7 +485,9 @@ impl CommonState {
             data,
             sendable_plaintext,
         };
-        match state.handle(&mut cx, msg) {
+        let result = state.handle(&mut cx, msg);
+        self.crypto_admitted = false;
+        match result {
             Ok(next) => Ok(next),
             Err(e @ Error::InappropriateMessage { .. })
             | Err(e @ Error::InappropriateHandshakeMessage { .. }) => {
@@ -807,11 +877,16 @@ impl CommonState {
     }
 
     #[cfg(feature = "tls12")]
-    pub(crate) fn start_encryption_tls12(&mut self, secrets: &ConnectionSecrets, side: Side) {
-        let (dec, enc) = secrets.make_cipher_pair(side);
+    pub(crate) fn start_encryption_tls12(
+        &mut self,
+        secrets: &ConnectionSecrets,
+        side: Side,
+    ) -> Result<(), Error> {
+        let (dec, enc) = secrets.make_cipher_pair(side, &mut self.crypto_room)?;
         self.record_layer
             .prepare_message_encrypter(enc, secrets.suite().common.confidentiality_limit);
         self.record_layer.prepare_message_decrypter(dec);
+        Ok(())
     }
 
     pub(crate) fn missing_extension(&mut self, why: PeerMisbehaved) -> Error {
@@ -1224,7 +1299,25 @@ impl IoState {
     }
 }
 
+pub(crate) struct CryptoRequirements {
+    pub(crate) bytes: usize,
+    pub(crate) signing: Option<usize>,
+}
+
+impl From<usize> for CryptoRequirements {
+    fn from(bytes: usize) -> Self {
+        Self {
+            bytes,
+            signing: None,
+        }
+    }
+}
+
 pub(crate) trait State<Data>: Send + Sync {
+    fn crypto_room(&self) -> Result<CryptoRequirements, Error> {
+        Ok(0.into())
+    }
+
     fn handle(
         self: Box<Self>,
         cx: &mut Context<'_, Data>,
@@ -1257,6 +1350,10 @@ pub(crate) trait State<Data>: Send + Sync {
 
 pub(crate) trait Transition<Data>: Send + Sync + Sized {
     type Next<'a>;
+
+    fn crypto_room(&self) -> Result<CryptoRequirements, Error> {
+        Ok(0.into())
+    }
 
     fn handle<'m>(
         self,
@@ -1487,6 +1584,17 @@ mod dropped_record_tests {
     use crate::crypto::cipher::MessageEncrypter;
     use crate::msgs::message::{OutboundOpaqueMessage, PrefixedPayload};
 
+    fn test_cipher<T: MessageEncrypter + 'static>(
+        value: T,
+    ) -> crate::budget::crypto::CryptoBox<dyn MessageEncrypter> {
+        let mut room = crate::budget::crypto::CryptoRoom::new(None);
+        assert!(room.reserve(size_of::<T>()));
+        room.boxed::<T>()
+            .unwrap()
+            .build(value)
+            .erase::<dyn MessageEncrypter>()
+    }
+
     /// Encrypts nothing, into an allocation larger than the record it
     /// makes, as an encrypter other than ring's may.
     struct Roomy;
@@ -1519,7 +1627,7 @@ mod dropped_record_tests {
         )));
         common
             .record_layer
-            .set_message_encrypter(Box::new(Roomy), u64::MAX);
+            .set_message_encrypter(test_cipher(Roomy), u64::MAX);
         common.may_send_application_data = true;
         budget.set_limit(budget.used() + 1000);
 
@@ -1573,7 +1681,7 @@ mod dropped_record_tests {
             limit.clone(),
         )));
         state.record_layer.set_message_encrypter(
-            Box::new(Overallocating {
+            test_cipher(Overallocating {
                 typ: ContentType::ApplicationData,
             }),
             u64::MAX,
@@ -1604,7 +1712,7 @@ mod dropped_record_tests {
             limit.clone(),
         )));
         state.record_layer.set_message_encrypter(
-            Box::new(Overallocating {
+            test_cipher(Overallocating {
                 typ: ContentType::Handshake,
             }),
             u64::MAX,

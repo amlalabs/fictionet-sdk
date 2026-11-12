@@ -1,5 +1,3 @@
-use alloc::boxed::Box;
-use alloc::string::ToString;
 use alloc::vec;
 use alloc::vec::Vec;
 
@@ -16,7 +14,7 @@ use crate::common_state::{
 };
 use crate::conn::kernel::{Direction, KernelContext, KernelState};
 use crate::conn::ConnectionRandoms;
-use crate::crypto::ActiveKeyExchange;
+use crate::crypto::ActiveExchange;
 use crate::enums::{AlertDescription, ContentType, HandshakeType, ProtocolVersion};
 use crate::error::{Error, PeerIncompatible, PeerMisbehaved};
 use crate::hash_hs::HandshakeHash;
@@ -54,15 +52,23 @@ fn ccs_transition_reuses_paid_state_without_allocating() {
         &[3; 48],
     );
     let mut common = CommonState::new(Side::Server);
-    let (decrypter, _) = secrets.make_cipher_pair(Side::Server);
+    let mut fixture_room = crate::budget::crypto::CryptoRoom::new(None);
+    assert!(fixture_room.reserve(suite.cipher_room().unwrap()));
+    let (decrypter, _) = secrets
+        .make_cipher_pair(Side::Server, &mut fixture_room)
+        .unwrap();
     common.record_layer.prepare_message_decrypter(decrypter);
     let mut data = ServerConnectionData::default();
     // Crypto and configuration are fixtures for this state-backing replay.
     // The actual state box is constructed in its first measured step.
+    let mut crypto_room = crate::budget::crypto::CryptoRoom::new(None);
+    assert!(crypto_room.reserve(suite.common.hash_provider.start_size()));
     let state = hs::NextState::from(ExpectCcs {
         config: crate::budget::tests::server_config(),
         secrets,
-        transcript: HandshakeHashBuffer::new().start_hash(suite.common.hash_provider),
+        transcript: HandshakeHashBuffer::new()
+            .start_hash(suite.common.hash_provider, &mut crypto_room)
+            .unwrap(),
         session_id: SessionId::empty(),
         using_ems: true,
         resuming: false,
@@ -118,8 +124,7 @@ mod client_hello {
     use crate::msgs::enums::{ClientCertificateType, Compression};
     use crate::msgs::handshake::{
         CertificateRequestPayload, CertificateStatus, ClientHelloPayload, ClientSessionTicket,
-        Random, ServerExtensionsInput, ServerHelloPayload, ServerKeyExchange,
-        ServerKeyExchangeParams, ServerKeyExchangePayload,
+        Random, ServerExtensionsInput, ServerHelloPayload,
     };
     use crate::sign;
     use crate::verify::DigitallySignedStruct;
@@ -143,7 +148,7 @@ mod client_hello {
             chm: &Message<'_>,
             client_hello: &ClientHelloPayload,
             selected_kxg: Arc<dyn SupportedKxGroup>,
-            sigschemes_ext: Vec<SignatureScheme>,
+            sigschemes_ext: &mut Vec<SignatureScheme>,
             tls13_enabled: bool,
         ) -> hs::NextStateOrError<'static> {
             // -- TLS1.2 only from hereon in --
@@ -220,7 +225,12 @@ mod client_hello {
                 })
                 .and_then(|x| persist::ServerSessionValue::read_bytes(&x).ok())
                 .filter(|resumedata| {
-                    hs::can_resume(self.suite.into(), &cx.data.sni, self.using_ems, resumedata)
+                    hs::can_resume(
+                        self.suite.into(),
+                        cx.data.get_sni_str(),
+                        self.using_ems,
+                        resumedata,
+                    )
                 });
 
             if let Some(data) = resume_data {
@@ -228,7 +238,15 @@ mod client_hello {
             }
 
             // Now we have chosen a ciphersuite, we can make kx decisions.
-            let sigschemes = self.suite.resolve_sig_schemes(&sigschemes_ext);
+            sigschemes_ext.retain(|scheme| self.suite.sign.contains(scheme));
+            sigschemes_ext.sort_unstable_by_key(|scheme| {
+                self.suite
+                    .sign
+                    .iter()
+                    .position(|preferred| preferred == scheme)
+            });
+            sigschemes_ext.dedup();
+            let sigschemes = sigschemes_ext.as_slice();
 
             if sigschemes.is_empty() {
                 return Err(cx.common.send_fatal_alert(
@@ -274,6 +292,7 @@ mod client_hello {
                 selected_kxg,
                 server_key.get_key(),
                 &self.randoms,
+                &mut cx.common.crypto_room,
             )?;
             let doing_client_auth = emit_certificate_req(&mut flight, &self.config)?;
             emit_server_hello_done(&mut flight);
@@ -349,7 +368,7 @@ mod client_hello {
                 &secrets.randoms.client,
                 &secrets.master_secret,
             );
-            cx.common.start_encryption_tls12(&secrets, Side::Server);
+            cx.common.start_encryption_tls12(&secrets, Side::Server)?;
             cx.common.peer_certificates = resumedata.client_cert_chain;
             cx.common.handshake_kind = Some(HandshakeKind::Resumed);
 
@@ -394,7 +413,7 @@ mod client_hello {
         randoms: &ConnectionRandoms,
         extra_exts: ServerExtensionsInput<'static>,
     ) -> Result<bool, Error> {
-        let mut ep = hs::ExtensionProcessing::new(extra_exts);
+        let mut ep = hs::ExtensionProcessing::new(extra_exts, &mut cx.common.crypto_room)?;
         ep.process_common(config, cx, ocsp_response, hello, resumedata)?;
         ep.process_tls12(config, hello, using_ems);
 
@@ -408,6 +427,7 @@ mod client_hello {
         }));
         trace!("sending server hello {sh:?}");
         flight.add(sh);
+        drop((ep.extensions_payment, ep.protocol_payment));
 
         Ok(ep.send_ticket)
     }
@@ -429,33 +449,33 @@ mod client_hello {
 
     fn emit_server_kx(
         flight: &mut HandshakeFlightTls12<'_>,
-        sigschemes: Vec<SignatureScheme>,
+        sigschemes: &[SignatureScheme],
         selected_group: Arc<dyn SupportedKxGroup>,
         signing_key: &dyn sign::SigningKey,
         randoms: &ConnectionRandoms,
-    ) -> Result<Box<dyn ActiveKeyExchange>, Error> {
-        let kx = selected_group.start()?;
-        let kx_params = ServerKeyExchangeParams::new(&*kx);
+        room: &mut crate::budget::crypto::CryptoRoom,
+    ) -> Result<ActiveExchange, Error> {
+        let declared = tls12::server_kx_sizes(
+            selected_group.name(),
+            selected_group.public_key_len(),
+            selected_group.ffdhe_group(),
+        )?;
+        let kx = selected_group.start(room)?;
+        if kx.group() != selected_group.name() {
+            return Err(Error::InvalidCryptoBudget);
+        }
+        let input = tls12::ServerKxInput::new(&*kx, declared, randoms, room)?;
 
-        let mut msg = Vec::new();
-        msg.extend(randoms.client);
-        msg.extend(randoms.server);
-        kx_params.encode(&mut msg);
-
-        let signer = signing_key
-            .choose_scheme(&sigschemes)
-            .ok_or_else(|| Error::General("incompatible signing key".to_string()))?;
+        let signer =
+            signing_key
+                .choose_scheme(sigschemes, room)?
+                .ok_or(Error::PeerIncompatible(
+                    PeerIncompatible::NoSignatureSchemesInCommon,
+                ))?;
         let sigscheme = signer.scheme();
-        let sig = signer.sign(&msg)?;
-
-        let skx = ServerKeyExchangePayload::from(ServerKeyExchange {
-            params: kx_params,
-            dss: DigitallySignedStruct::new(sigscheme, sig),
-        });
-
-        flight.add(HandshakeMessagePayload(
-            HandshakePayload::ServerKeyExchange(skx),
-        ));
+        let (sig, payment) = signer.sign(input.message(), room)?.into_parts();
+        input.emit(DigitallySignedStruct::new(sigscheme, sig), flight);
+        drop(payment);
         Ok(kx)
     }
 
@@ -503,7 +523,7 @@ pub(crate) struct ExpectCertificate {
     session_id: SessionId,
     suite: &'static Tls12CipherSuite,
     using_ems: bool,
-    server_kx: Box<dyn ActiveKeyExchange>,
+    server_kx: ActiveExchange,
     send_ticket: bool,
 }
 
@@ -575,13 +595,19 @@ pub(crate) struct ExpectClientKx<'a> {
     session_id: SessionId,
     suite: &'static Tls12CipherSuite,
     using_ems: bool,
-    server_kx: Box<dyn ActiveKeyExchange>,
+    server_kx: ActiveExchange,
     client_cert: Option<CertificateChain<'a>>,
     send_ticket: bool,
 }
 
 impl State<ServerConnectionData> for ExpectClientKx<'_> {
     type Next<'a> = hs::NextState<'a>;
+    fn crypto_room(&self) -> Result<crate::common_state::CryptoRequirements, Error> {
+        self.suite
+            .cipher_room()
+            .map(Into::into)
+            .ok_or(Error::InvalidCryptoBudget)
+    }
     fn handle<'m>(mut self, cx: &mut ServerContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
     where
         Self: 'm,
@@ -619,7 +645,7 @@ impl State<ServerConnectionData> for ExpectClientKx<'_> {
             &secrets.randoms.client,
             &secrets.master_secret,
         );
-        cx.common.start_encryption_tls12(&secrets, Side::Server);
+        cx.common.start_encryption_tls12(&secrets, Side::Server)?;
 
         match self.client_cert {
             Some(client_cert) => Ok(hs::NextState::from(ExpectCertificateVerify {
@@ -793,12 +819,15 @@ fn get_server_connection_value_tls12(
     let version = ProtocolVersion::TLSv1_2;
 
     let mut v = persist::ServerSessionValue::new(
-        cx.data.sni.as_ref(),
+        cx.data.sni.as_ref().map(|name| name.as_dns_name()).as_ref(),
         version,
         secrets.suite().common.suite,
         secrets.master_secret(),
         cx.common.peer_certificates.clone(),
-        cx.common.alpn_protocol.clone(),
+        cx.common
+            .alpn_protocol
+            .as_ref()
+            .map(|protocol| crate::msgs::handshake::ProtocolName::from(protocol.as_ref().to_vec())),
         cx.data.resumption_data.clone(),
         time_now,
         0,
@@ -857,7 +886,7 @@ fn emit_finished(
 ) {
     let vh = transcript.current_hash();
     let verify_data = secrets.server_verify_data(&vh);
-    let verify_data_payload = Payload::new(verify_data);
+    let verify_data_payload = Payload::Borrowed(&verify_data);
 
     let f = Message {
         version: ProtocolVersion::TLSv1_2,

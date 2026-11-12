@@ -1,9 +1,8 @@
-use alloc::boxed::Box;
-use alloc::string::ToString;
 use core::fmt;
 
 use zeroize::Zeroize;
 
+use crate::budget::crypto::{CryptoBox, CryptoRoom, InvalidCryptoBudget};
 use crate::enums::{ContentType, ProtocolVersion};
 use crate::error::Error;
 use crate::msgs::codec;
@@ -15,11 +14,29 @@ use crate::suites::ConnectionTrafficSecrets;
 
 /// Factory trait for building `MessageEncrypter` and `MessageDecrypter` for a TLS1.3 cipher suite.
 pub trait Tls13AeadAlgorithm: Send + Sync {
+    /// Concrete encrypter allocation, before type erasure.
+    /// This query is stable and does not allocate.
+    fn encrypter_size(&self) -> usize;
+
+    /// Concrete decrypter allocation, before type erasure.
+    /// This query is stable and does not allocate.
+    fn decrypter_size(&self) -> usize;
+
     /// Build a `MessageEncrypter` for the given key/iv.
-    fn encrypter(&self, key: AeadKey, iv: Iv) -> Box<dyn MessageEncrypter>;
+    fn encrypter(
+        &self,
+        key: AeadKey,
+        iv: Iv,
+        room: &mut CryptoRoom,
+    ) -> Result<CryptoBox<dyn MessageEncrypter>, InvalidCryptoBudget>;
 
     /// Build a `MessageDecrypter` for the given key/iv.
-    fn decrypter(&self, key: AeadKey, iv: Iv) -> Box<dyn MessageDecrypter>;
+    fn decrypter(
+        &self,
+        key: AeadKey,
+        iv: Iv,
+        room: &mut CryptoRoom,
+    ) -> Result<CryptoBox<dyn MessageDecrypter>, InvalidCryptoBudget>;
 
     /// The length of key in bytes required by `encrypter()` and `decrypter()`.
     fn key_len(&self) -> usize;
@@ -42,6 +59,14 @@ pub trait Tls13AeadAlgorithm: Send + Sync {
 
 /// Factory trait for building `MessageEncrypter` and `MessageDecrypter` for a TLS1.2 cipher suite.
 pub trait Tls12AeadAlgorithm: Send + Sync + 'static {
+    /// Concrete encrypter allocation, before type erasure.
+    /// This query is stable and does not allocate.
+    fn encrypter_size(&self) -> usize;
+
+    /// Concrete decrypter allocation, before type erasure.
+    /// This query is stable and does not allocate.
+    fn decrypter_size(&self) -> usize;
+
     /// Build a `MessageEncrypter` for the given key/iv and extra key block (which can be used for
     /// improving explicit nonce size security, if needed).
     ///
@@ -50,14 +75,25 @@ pub trait Tls12AeadAlgorithm: Send + Sync + 'static {
     /// The length of `iv` is set by [`KeyBlockShape::fixed_iv_len`].
     ///
     /// The length of `extra` is set by [`KeyBlockShape::explicit_nonce_len`].
-    fn encrypter(&self, key: AeadKey, iv: &[u8], extra: &[u8]) -> Box<dyn MessageEncrypter>;
+    fn encrypter(
+        &self,
+        key: AeadKey,
+        iv: &[u8],
+        extra: &[u8],
+        room: &mut CryptoRoom,
+    ) -> Result<CryptoBox<dyn MessageEncrypter>, InvalidCryptoBudget>;
 
     /// Build a `MessageDecrypter` for the given key/iv.
     ///
     /// The length of `key` is set by [`KeyBlockShape::enc_key_len`].
     ///
     /// The length of `iv` is set by [`KeyBlockShape::fixed_iv_len`].
-    fn decrypter(&self, key: AeadKey, iv: &[u8]) -> Box<dyn MessageDecrypter>;
+    fn decrypter(
+        &self,
+        key: AeadKey,
+        iv: &[u8],
+        room: &mut CryptoRoom,
+    ) -> Result<CryptoBox<dyn MessageDecrypter>, InvalidCryptoBudget>;
 
     /// Return a `KeyBlockShape` that defines how large the `key_block` is and how it
     /// is split up prior to calling `encrypter()`, `decrypter()` and/or `extract_keys()`.
@@ -91,8 +127,8 @@ pub trait Tls12AeadAlgorithm: Send + Sync + 'static {
 pub struct UnsupportedOperationError;
 
 impl From<UnsupportedOperationError> for Error {
-    fn from(value: UnsupportedOperationError) -> Self {
-        Self::General(value.to_string())
+    fn from(_: UnsupportedOperationError) -> Self {
+        Self::General("operation not supported".into())
     }
 }
 
@@ -177,18 +213,6 @@ pub trait MessageEncrypter: Send + Sync {
         }
         record.copy_from_slice(&encoded);
         Ok(())
-    }
-}
-
-impl dyn MessageEncrypter {
-    pub(crate) fn invalid() -> Box<dyn MessageEncrypter> {
-        Box::new(InvalidMessageEncrypter {})
-    }
-}
-
-impl dyn MessageDecrypter {
-    pub(crate) fn invalid() -> Box<dyn MessageDecrypter> {
-        Box::new(InvalidMessageDecrypter {})
     }
 }
 
@@ -349,35 +373,5 @@ impl From<[u8; Self::MAX_LEN]> for AeadKey {
             buf: bytes,
             used: Self::MAX_LEN,
         }
-    }
-}
-
-/// A `MessageEncrypter` which doesn't work.
-struct InvalidMessageEncrypter {}
-
-impl MessageEncrypter for InvalidMessageEncrypter {
-    fn encrypt(
-        &mut self,
-        _m: OutboundPlainMessage<'_>,
-        _seq: u64,
-    ) -> Result<OutboundOpaqueMessage, Error> {
-        Err(Error::EncryptError)
-    }
-
-    fn encrypted_payload_len(&self, payload_len: usize) -> usize {
-        payload_len
-    }
-}
-
-/// A `MessageDecrypter` which doesn't work.
-struct InvalidMessageDecrypter {}
-
-impl MessageDecrypter for InvalidMessageDecrypter {
-    fn decrypt<'a>(
-        &mut self,
-        _m: InboundOpaqueMessage<'a>,
-        _seq: u64,
-    ) -> Result<InboundPlainMessage<'a>, Error> {
-        Err(Error::DecryptError)
     }
 }

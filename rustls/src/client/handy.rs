@@ -49,7 +49,7 @@ mod cache {
 
         // Zero or one TLS1.2 sessions.
         #[cfg(feature = "tls12")]
-        tls12: Option<persist::Tls12ClientSessionValue>,
+        tls12: core::cell::RefCell<Option<persist::Tls12ClientSessionValue>>,
 
         // Up to MAX_TLS13_TICKETS_PER_SERVER TLS1.3 tickets, oldest first.
         tls13: VecDeque<persist::Tls13ClientSessionValue>,
@@ -60,7 +60,7 @@ mod cache {
             Self {
                 kx_hint: None,
                 #[cfg(feature = "tls12")]
-                tls12: None,
+                tls12: core::cell::RefCell::new(None),
                 tls13: VecDeque::with_capacity(MAX_TLS13_TICKETS_PER_SERVER),
             }
         }
@@ -142,7 +142,7 @@ mod cache {
                 .lock()
                 .unwrap()
                 .get_or_insert_default_and_edit(_server_name.clone(), |data| {
-                    data.tls12 = Some(_value)
+                    *data.tls12.get_mut() = Some(_value)
                 });
         }
 
@@ -158,16 +158,16 @@ mod cache {
                 .lock()
                 .unwrap()
                 .get(_server_name)
-                .and_then(|sd| sd.tls12.as_ref().cloned())
+                .and_then(|sd| sd.tls12.borrow().as_ref().cloned())
         }
 
-        fn remove_tls12_session(&self, _server_name: &ServerName<'static>) {
+        fn remove_tls12_session(&self, _server_name: &ServerName<'_>) {
             #[cfg(feature = "tls12")]
             self.servers
                 .lock()
                 .unwrap()
-                .get_mut(_server_name)
-                .and_then(|data| data.tls12.take());
+                .get(_server_name)
+                .and_then(|data| data.tls12.borrow_mut().take());
         }
 
         fn insert_tls13_ticket(
@@ -213,9 +213,13 @@ pub use cache::ClientSessionMemoryCache;
 pub(super) struct FailResolveClientCert {}
 
 impl client::ResolvesClientCert for FailResolveClientCert {
+    fn signing_size(&self) -> Result<usize, crate::Error> {
+        Ok(0)
+    }
+
     fn resolve(
         &self,
-        _root_hint_subjects: &[&[u8]],
+        _root_hint_subjects: &[crate::DistinguishedName],
         _sigschemes: &[SignatureScheme],
     ) -> Option<Arc<sign::CertifiedKey>> {
         None
@@ -240,9 +244,13 @@ impl AlwaysResolvesClientRawPublicKeys {
 }
 
 impl client::ResolvesClientCert for AlwaysResolvesClientRawPublicKeys {
+    fn signing_size(&self) -> Result<usize, crate::Error> {
+        self.0.key.signing_size()
+    }
+
     fn resolve(
         &self,
-        _root_hint_subjects: &[&[u8]],
+        _root_hint_subjects: &[crate::DistinguishedName],
         _sigschemes: &[SignatureScheme],
     ) -> Option<Arc<sign::CertifiedKey>> {
         Some(self.0.clone())
@@ -507,10 +515,14 @@ mod tests {
     struct DummyResolvesClientCert;
 
     impl ResolvesClientCert for DummyResolvesClientCert {
+        fn signing_size(&self) -> Result<usize, Error> {
+            Ok(0)
+        }
+
         #[cfg_attr(coverage_nightly, coverage(off))]
         fn resolve(
             &self,
-            _root_hint_subjects: &[&[u8]],
+            _root_hint_subjects: &[crate::DistinguishedName],
             _sigschemes: &[SignatureScheme],
         ) -> Option<Arc<sign::CertifiedKey>> {
             unreachable!()

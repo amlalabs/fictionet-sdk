@@ -132,6 +132,13 @@ pub trait ProducesTickets: Debug + Send + Sync {
 /// a certificate (for instance, fetching a certificate from a data store),
 /// the [`Acceptor`] interface is more suitable.
 pub trait ResolvesServerCert: Debug + Send + Sync {
+    /// Maximum concrete signer, signature and scratch storage across keys this
+    /// resolver can select. This maximum must stay constant for the lifetime
+    /// of the resolver, including across interior changes to its selectable keys.
+    /// Called before consuming the client hello. The query and construction
+    /// of its error must not allocate.
+    fn signing_size(&self) -> Result<usize, Error>;
+
     /// Choose a certificate chain and matching key given simplified
     /// ClientHello information.
     ///
@@ -157,7 +164,7 @@ pub trait ResolvesServerCert: Debug + Send + Sync {
 /// A struct representing the received Client Hello
 #[derive(Debug)]
 pub struct ClientHello<'a> {
-    pub(super) server_name: &'a Option<DnsName<'a>>,
+    pub(super) server_name: Option<&'a str>,
     pub(super) signature_schemes: &'a [SignatureScheme],
     pub(super) alpn: Option<&'a Vec<ProtocolName>>,
     pub(super) server_cert_types: Option<&'a [CertificateType]>,
@@ -176,8 +183,6 @@ impl<'a> ClientHello<'a> {
     /// Returns `None` if the client did not supply a SNI.
     pub fn server_name(&self) -> Option<&str> {
         self.server_name
-            .as_ref()
-            .map(<DnsName<'_> as AsRef<str>>::as_ref)
     }
 
     /// Get the compatible signature schemes.
@@ -969,12 +974,12 @@ mod connection {
         ///
         /// [`Connection::read_tls()`]: crate::Connection::read_tls
         pub fn read_tls(&mut self, rd: &mut dyn io::Read) -> Result<usize, io::Error> {
+            if self.failed {
+                return Err(io::Error::from(io::ErrorKind::Other));
+            }
             match &mut self.inner {
                 Some(conn) => conn.read_tls(rd),
-                None => Err(io::Error::new(
-                    io::ErrorKind::Other,
-                    "acceptor cannot read after successful acceptance",
-                )),
+                None => Err(io::Error::from(io::ErrorKind::Other)),
             }
         }
 
@@ -1027,21 +1032,17 @@ mod connection {
             };
 
             let mut cx = Context::from(&mut connection);
-            let sig_schemes = match hs::process_client_hello(&message, false, &mut cx) {
-                Ok((_, sig_schemes)) => sig_schemes,
-                Err(err) => {
-                    self.failed = true;
-                    self.inner = Some(connection);
-                    return Err(err);
-                }
-            };
+            if let Err(err) = hs::process_client_hello(&message, false, &mut cx) {
+                self.failed = true;
+                self.inner = Some(connection);
+                return Err(err);
+            }
 
             Ok(Some(Accepted {
                 failed: false,
                 inner: Some(super::AcceptedInner {
                     connection,
                     message,
-                    sig_schemes,
                     state_paid: None,
                 }),
             }))
@@ -1195,7 +1196,6 @@ struct AcceptedInner {
     // The hello first: fields drop in order, and the connection holds the
     // room charged for what the hello took to parse.
     message: Message<'static>,
-    sig_schemes: Vec<SignatureScheme>,
     connection: ConnectionCommon<ServerConnectionData>,
     state_paid: Option<Paid>,
 }
@@ -1216,11 +1216,10 @@ impl Accepted {
         self.inner.take().map(|inner| {
             let AcceptedInner {
                 message,
-                sig_schemes,
                 connection,
                 state_paid,
             } = inner;
-            drop((message, sig_schemes));
+            drop(message);
             let alert = AcceptedAlert::from(connection);
             drop(state_paid);
             alert
@@ -1282,11 +1281,10 @@ impl Accepted {
         };
         let AcceptedInner {
             message,
-            sig_schemes,
             mut connection,
             state_paid,
         } = self.inner.take().unwrap();
-        drop((message, sig_schemes));
+        drop(message);
         connection.core.common_state.release_step();
         connection.replace_state(StateBox::new(
             new,
@@ -1300,8 +1298,11 @@ impl AcceptedInner {
     fn client_hello(&self) -> ClientHello<'_> {
         let payload = Self::client_hello_payload(&self.message);
         let ch = ClientHello {
-            server_name: &self.connection.core.data.sni,
-            signature_schemes: &self.sig_schemes,
+            server_name: self.connection.core.data.get_sni_str(),
+            signature_schemes: payload
+                .signature_schemes
+                .as_deref()
+                .expect("validated ClientHello"),
             alpn: payload.protocols.as_ref(),
             server_cert_types: payload.server_certificate_types.as_deref(),
             client_cert_types: payload.client_certificate_types.as_deref(),
@@ -1346,7 +1347,14 @@ impl AcceptedInner {
         let mut cx = hs::ServerContext::from(&mut self.connection);
 
         let ch = Self::client_hello_payload(&self.message);
-        let handled = state.with_certified_key(&self.sig_schemes, ch, &self.message, &mut cx);
+        let handled = state.with_certified_key(
+            ch.signature_schemes
+                .as_deref()
+                .expect("validated ClientHello"),
+            ch,
+            &self.message,
+            &mut cx,
+        );
         let new = match handled {
             Err(hs::FlightUnpaid) => return Err(IntoConnectionError::Unpaid),
             Ok(handled) => handled.and_then(|new| {
@@ -1546,19 +1554,47 @@ impl ConnectionCore<ServerConnectionData> {
     }
 }
 
+/// A validated DNS name retained without a second heap allocation.
+#[derive(Debug)]
+pub(super) struct NormalizedServerName {
+    bytes: [u8; 253],
+    len: u8,
+}
+
+impl NormalizedServerName {
+    pub(super) fn new(name: &DnsName<'_>) -> Self {
+        let name: &str = name.as_ref();
+        let mut bytes = [0; 253];
+        bytes[..name.len()].copy_from_slice(name.as_bytes());
+        bytes[..name.len()].make_ascii_lowercase();
+        Self {
+            bytes,
+            len: name.len() as u8,
+        }
+    }
+
+    fn as_str(&self) -> &str {
+        core::str::from_utf8(&self.bytes[..usize::from(self.len)])
+            .expect("a validated DNS name is ASCII")
+    }
+
+    pub(super) fn as_dns_name(&self) -> DnsName<'_> {
+        DnsName::try_from(self.as_str()).expect("the retained DNS name is valid")
+    }
+}
+
 /// State associated with a server connection.
 #[derive(Default, Debug)]
 pub struct ServerConnectionData {
-    pub(super) sni: Option<DnsName<'static>>,
+    pub(super) sni: Option<NormalizedServerName>,
     pub(super) received_resumption_data: Option<Vec<u8>>,
     pub(super) resumption_data: Vec<u8>,
     pub(super) early_data: EarlyDataState,
 }
 
 impl ServerConnectionData {
-    #[cfg(feature = "std")]
     pub(super) fn get_sni_str(&self) -> Option<&str> {
-        self.sni.as_ref().map(AsRef::as_ref)
+        self.sni.as_ref().map(NormalizedServerName::as_str)
     }
 }
 
@@ -1593,3 +1629,265 @@ mod tests {
         );
     }
 }
+
+#[cfg(all(test, feature = "std", feature = "ring"))]
+mod retention_costs {
+    use super::*;
+    use crate::budget::costs::{
+        alloc,
+        cost::{Charged, Costs, Linear},
+    };
+    use crate::budget::{BudgetHandle, BufferBudget};
+    use crate::common_state::Context;
+    use crate::common_state::SelectedProtocol;
+    use crate::msgs::handshake::{
+        ClientHelloPayload, HandshakeMessagePayload, HandshakePayload, ServerExtensions,
+        ServerExtensionsInput,
+    };
+    use crate::msgs::message::{InboundPlainMessage, MessagePayload};
+    use ::alloc::borrow::ToOwned;
+    use ::alloc::vec;
+    use core::sync::atomic::{AtomicIsize, AtomicUsize, Ordering};
+
+    const NO_REQUESTS: Linear = Linear {
+        num: 0,
+        den: 1,
+        fixed: 0,
+    };
+
+    struct RefundBudget {
+        used: AtomicUsize,
+        previous: AtomicIsize,
+        limit: usize,
+    }
+
+    impl BufferBudget for RefundBudget {
+        fn take(&self, bytes: usize) -> bool {
+            let used = self.used.load(Ordering::Relaxed);
+            if bytes > self.limit - used {
+                return false;
+            }
+            self.used.store(used + bytes, Ordering::Relaxed);
+            true
+        }
+        fn give_back(&self, bytes: usize) {
+            let after = self.used.fetch_sub(bytes, Ordering::Relaxed) - bytes;
+            let live = self.previous.load(Ordering::Relaxed) as i128 + alloc::live_now();
+            assert!(
+                live <= after as i128,
+                "hello storage refunded before it was freed"
+            );
+        }
+    }
+
+    fn name_bytes() -> [u8; 253] {
+        let mut bytes = [b'A'; 253];
+        for dot in [63, 127, 191] {
+            bytes[dot] = b'.';
+        }
+        bytes
+    }
+
+    #[test]
+    fn maximum_names_and_selected_protocols_stay_inline() {
+        let bytes = name_bytes();
+        let dns = DnsName::try_from(core::str::from_utf8(&bytes).unwrap()).unwrap();
+        let mut costs = Costs::new("maximum inline SNI and ALPN");
+        costs.step(253 + 255, 0, NO_REQUESTS, || {
+            let name = NormalizedServerName::new(&dns);
+            assert_eq!(name.as_str().len(), 253);
+            assert!(name
+                .as_str()
+                .bytes()
+                .all(|byte| byte == b'a' || byte == b'.'));
+            assert!(name.as_str().eq_ignore_ascii_case(dns.as_ref()));
+            assert_eq!(name.as_dns_name().as_ref(), name.as_str());
+            for len in [1, 255] {
+                let bytes = [19; 255];
+                let protocol = SelectedProtocol::new(&bytes[..len]).unwrap();
+                assert_eq!(protocol.as_ref(), &bytes[..len]);
+            }
+            assert!(matches!(
+                SelectedProtocol::new(&[19; 256]),
+                Err(Error::InvalidMessage(
+                    crate::InvalidMessage::MessageTooLarge
+                ))
+            ));
+            assert!(matches!(
+                SelectedProtocol::new(&[]),
+                Err(Error::InvalidMessage(
+                    crate::InvalidMessage::InvalidEmptyPayload
+                ))
+            ));
+            Charged::new((), 0)
+        });
+        costs.print();
+    }
+
+    fn hello_wire(name: &str) -> Vec<u8> {
+        let mut config = crate::ClientConfig::builder_with_provider(Arc::new(
+            crate::crypto::ring::default_provider(),
+        ))
+        .with_protocol_versions(&[&crate::version::TLS13])
+        .unwrap()
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(crate::budget::tests::TrustAnything::default()))
+        .with_no_client_auth();
+        config.alpn_protocols = vec![vec![19; 255]];
+        let mut client = crate::ClientConnection::new(
+            Arc::new(config),
+            pki_types::ServerName::try_from(name.to_owned()).unwrap(),
+        )
+        .unwrap();
+        let wire = crate::budget::tests::from_client(&mut client);
+        assert_eq!(
+            wire.len(),
+            5 + usize::from(u16::from_be_bytes([wire[3], wire[4]]))
+        );
+        wire
+    }
+
+    #[test]
+    fn completed_acceptor_errors_and_clones_do_not_allocate() {
+        let wire = hello_wire("testserver.com");
+        let mut input = &wire[..];
+        let mut acceptor = Acceptor::default();
+        while !input.is_empty() {
+            assert!(acceptor.read_tls(&mut input).unwrap() > 0);
+        }
+        drop(acceptor.accept().unwrap().unwrap());
+        let mut costs = Costs::new("completed acceptor errors");
+        costs.step(0, 0, NO_REQUESTS, || {
+            let Err(error @ Error::General(_)) = acceptor.accept() else {
+                panic!("completed acceptor accepted more input");
+            };
+            let copy = error.clone();
+            assert!(acceptor.read_tls(&mut &wire[..]).is_err());
+            drop((error, copy));
+            Charged::new((), 0)
+        });
+        costs.print();
+    }
+
+    fn message(wire: &[u8]) -> Message<'_> {
+        Message::try_from(InboundPlainMessage {
+            typ: crate::ContentType::Handshake,
+            version: ProtocolVersion::TLSv1_2,
+            payload: &wire[5..],
+        })
+        .unwrap()
+    }
+
+    fn hello<'a>(message: &'a Message<'_>) -> &'a ClientHelloPayload {
+        match &message.payload {
+            MessagePayload::Handshake {
+                parsed: HandshakeMessagePayload(HandshakePayload::ClientHello(hello)),
+                ..
+            } => hello,
+            _ => panic!("client did not send a hello"),
+        }
+    }
+
+    #[test]
+    fn maximum_selected_protocol_and_extension_box_are_paid() {
+        let wire = hello_wire("testserver.com");
+        let message = message(&wire);
+        let hello = hello(&message);
+        let mut config = crate::budget::tests::server_config();
+        Arc::make_mut(&mut config).alpn_protocols = vec![vec![19; 255], vec![19; 256]];
+        let layout = size_of::<ServerExtensions<'static>>();
+        for capacity in [layout - 1, layout + 254, layout + 255] {
+            let budget = Arc::new(RefundBudget {
+                used: AtomicUsize::new(0),
+                previous: AtomicIsize::new(0),
+                limit: capacity,
+            });
+            let mut common = CommonState::new(Side::Server);
+            common.crypto_room = crate::budget::crypto::CryptoRoom::new(Some(
+                BudgetHandle::from_shared(budget.clone()),
+            ));
+            let mut data = ServerConnectionData::default();
+            let mut costs = Costs::new("server ALPN and extension ownership");
+            let extension = costs.step(255, 0, NO_REQUESTS, || {
+                assert!(common.crypto_room.reserve(capacity));
+                let extension = hs::ExtensionProcessing::new(
+                    ServerExtensionsInput::default(),
+                    &mut common.crypto_room,
+                );
+                if capacity < layout {
+                    assert!(matches!(extension, Err(Error::InvalidCryptoBudget)));
+                    common.crypto_room.release();
+                    return Charged::new(None, capacity);
+                }
+                let mut extension = extension.unwrap();
+                let mut context = Context {
+                    common: &mut common,
+                    data: &mut data,
+                    sendable_plaintext: None,
+                };
+                let result =
+                    extension.process_common(&config, &mut context, &mut None, hello, None);
+                if capacity < layout + 255 {
+                    assert!(matches!(result, Err(Error::InvalidCryptoBudget)));
+                    drop(extension);
+                    common.crypto_room.release();
+                    Charged::new(None, capacity)
+                } else {
+                    result.unwrap();
+                    assert_eq!(common.get_alpn_protocol(), Some(&[19; 255][..]));
+                    assert_eq!(budget.used.load(Ordering::Relaxed), layout + 255);
+                    Charged::new(Some(extension), capacity)
+                }
+            });
+            budget
+                .previous
+                .store(costs.live() as isize, Ordering::Relaxed);
+            costs.step(0, budget.used.load(Ordering::Relaxed), NO_REQUESTS, || {
+                drop(extension);
+                common.crypto_room.release();
+                assert_eq!(budget.used.load(Ordering::Relaxed), 0);
+                Charged::new((), 0)
+            });
+            assert_eq!(costs.live(), 0);
+            costs.print();
+        }
+    }
+
+    #[test]
+    fn retry_preserves_the_normalized_maximum_server_name() {
+        let name = name_bytes();
+        let wire = hello_wire(core::str::from_utf8(&name).unwrap());
+        let first = message(&wire);
+        let lower = name.map(|byte| byte.to_ascii_lowercase());
+        let wire = hello_wire(core::str::from_utf8(&lower).unwrap());
+        let retry = message(&wire);
+        let mut other = name;
+        other[252] = b'B';
+        let wire = hello_wire(core::str::from_utf8(&other).unwrap());
+        let changed = message(&wire);
+        let mut common = CommonState::new(Side::Server);
+        common.aligned_handshake = true;
+        let mut data = ServerConnectionData::default();
+        let mut context = Context {
+            common: &mut common,
+            data: &mut data,
+            sendable_plaintext: None,
+        };
+        hs::process_client_hello(&first, false, &mut context).unwrap();
+        hs::process_client_hello(&retry, true, &mut context).unwrap();
+        assert_eq!(
+            context.data.get_sni_str(),
+            Some(core::str::from_utf8(&lower).unwrap())
+        );
+        assert!(matches!(
+            hs::process_client_hello(&changed, true, &mut context),
+            Err(Error::PeerMisbehaved(
+                PeerMisbehaved::ServerNameDifferedOnRetry
+            ))
+        ));
+    }
+}
+
+#[cfg(kani)]
+#[path = "../../../verification/tls/kani/hello.rs"]
+mod retention_proofs;

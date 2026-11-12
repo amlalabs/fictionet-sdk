@@ -750,13 +750,12 @@ mod tests {
         for version in [Version::V1Draft, Version::V1, Version::V2] {
             for side in [Side::Client, Side::Server] {
                 for cid in [&[][..], &[7; 8][..], &[9; 20][..]] {
-                    // A derivation copies nothing of its input. It asks for
-                    // the keys and three expanders, two of them live at once.
-                    let expander = suite.suite.hkdf_provider.extract_from_secret(None, &[]);
+                    // A derivation copies nothing of its input and asks only
+                    // for the keys: its HKDF expanders are inline values.
                     let linear = Linear {
                         num: 0,
                         den: 1,
-                        fixed: derivation + size_of_val(&*expander),
+                        fixed: derivation,
                     };
                     let mut costs = Costs::new("QUIC Initial keys");
                     costs.step(cid.len(), derivation, linear, || {

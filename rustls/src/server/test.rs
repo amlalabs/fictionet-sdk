@@ -527,8 +527,26 @@ mod tests {
             NamedGroup::FFDHE2048
         }
 
-        fn start(&self) -> Result<Box<dyn ActiveKeyExchange>, Error> {
-            Ok(Box::new(ActiveFakeFfdhe))
+        fn start_room(&self) -> usize {
+            size_of::<ActiveFakeFfdhe>() + 256
+        }
+
+        fn public_key_len(&self) -> usize {
+            b"ActiveFakeFfdhe pub key".len()
+        }
+
+        fn start(
+            &self,
+            room: &mut crate::budget::crypto::CryptoRoom,
+        ) -> Result<crate::crypto::ActiveExchange, Error> {
+            let payment = room.boxed::<ActiveFakeFfdhe>()?;
+            let output = room.bytes(256)?;
+            Ok(crate::crypto::ActiveExchange::new(
+                payment
+                    .build(ActiveFakeFfdhe)
+                    .erase::<dyn ActiveKeyExchange>(),
+                output,
+            ))
         }
     }
 
@@ -540,6 +558,7 @@ mod tests {
         fn complete(
             self: Box<Self>,
             _peer_pub_key: &[u8],
+            _output: crate::budget::crypto::BytePayment,
         ) -> Result<crate::crypto::SharedSecret, Error> {
             todo!()
         }
@@ -594,5 +613,80 @@ fn minimal_client_hello() -> ClientHelloPayload {
             extended_master_secret_request: Some(()),
             ..ClientExtensions::default()
         }),
+    }
+}
+
+#[cfg(all(test, feature = "std", feature = "ring"))]
+mod admission_tests {
+    use super::*;
+    use crate::server::{Acceptor, ClientHello, IntoConnectionError, ResolvesServerCert};
+    use crate::sync::Arc;
+    use core::sync::atomic::{AtomicUsize, Ordering};
+
+    #[derive(Debug)]
+    struct ChangingDeclaration {
+        inner: Arc<dyn ResolvesServerCert>,
+        declarations: AtomicUsize,
+        resolutions: AtomicUsize,
+        invalid: bool,
+    }
+
+    impl ResolvesServerCert for ChangingDeclaration {
+        fn signing_size(&self) -> Result<usize, Error> {
+            let previous = self.declarations.fetch_add(1, Ordering::Relaxed);
+            if self.invalid {
+                return Err(Error::InvalidCryptoBudget);
+            }
+            if previous == 0 {
+                Ok(0)
+            } else {
+                self.inner.signing_size()
+            }
+        }
+
+        fn resolve(&self, hello: ClientHello<'_>) -> Option<Arc<crate::sign::CertifiedKey>> {
+            self.resolutions.fetch_add(1, Ordering::Relaxed);
+            self.inner.resolve(hello)
+        }
+
+        fn most_chain(&self) -> Option<usize> {
+            self.inner.most_chain()
+        }
+    }
+
+    #[test]
+    fn selected_key_is_checked_against_the_admitted_declaration() {
+        for invalid in [false, true] {
+            let mut client = crate::budget::tests::client(&crate::version::TLS13);
+            let wire = crate::budget::tests::from_client(&mut client);
+            let mut acceptor = Acceptor::default();
+            let mut input = wire.as_slice();
+            acceptor.read_tls(&mut input).unwrap();
+            let mut accepted = acceptor.accept().unwrap().unwrap();
+            let mut config = (*crate::budget::tests::server_config()).clone();
+            let resolver = Arc::new(ChangingDeclaration {
+                inner: config.cert_resolver.clone(),
+                declarations: AtomicUsize::new(0),
+                resolutions: AtomicUsize::new(0),
+                invalid,
+            });
+            config.cert_resolver = resolver.clone();
+            let config = Arc::new(config);
+            assert!(matches!(
+                accepted.into_connection(config.clone()),
+                Err(IntoConnectionError::Failed(Error::InvalidCryptoBudget))
+            ));
+            assert_eq!(resolver.declarations.load(Ordering::Relaxed), 1);
+            assert_eq!(
+                resolver.resolutions.load(Ordering::Relaxed),
+                usize::from(!invalid)
+            );
+            assert!(matches!(
+                accepted.into_connection(config),
+                Err(IntoConnectionError::Failed(Error::HandshakeNotComplete))
+            ));
+            assert_eq!(resolver.declarations.load(Ordering::Relaxed), 1);
+            drop(accepted.take_alert());
+        }
     }
 }

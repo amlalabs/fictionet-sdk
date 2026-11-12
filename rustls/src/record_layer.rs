@@ -1,6 +1,6 @@
-use alloc::boxed::Box;
 use core::cmp::min;
 
+use crate::budget::crypto::CryptoBox;
 use crate::crypto::cipher::{InboundOpaqueMessage, MessageDecrypter, MessageEncrypter};
 use crate::error::Error;
 use crate::log::trace;
@@ -21,8 +21,8 @@ enum DirectionState {
 
 /// Record layer that tracks decryption and encryption keys.
 pub(crate) struct RecordLayer {
-    message_encrypter: Box<dyn MessageEncrypter>,
-    message_decrypter: Box<dyn MessageDecrypter>,
+    message_encrypter: Option<CryptoBox<dyn MessageEncrypter>>,
+    message_decrypter: Option<CryptoBox<dyn MessageDecrypter>>,
     write_seq_max: u64,
     write_seq: u64,
     read_seq: u64,
@@ -40,8 +40,8 @@ impl RecordLayer {
     /// Create new record layer with no keys.
     pub(crate) fn new() -> Self {
         Self {
-            message_encrypter: <dyn MessageEncrypter>::invalid(),
-            message_decrypter: <dyn MessageDecrypter>::invalid(),
+            message_encrypter: None,
+            message_decrypter: None,
             write_seq_max: 0,
             write_seq: 0,
             read_seq: 0,
@@ -50,6 +50,17 @@ impl RecordLayer {
             decrypt_state: DirectionState::Invalid,
             trial_decryption_len: None,
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn cipher_bytes(&self) -> usize {
+        self.message_encrypter
+            .as_ref()
+            .map_or(0, |cipher| size_of_val(&**cipher))
+            + self
+                .message_decrypter
+                .as_ref()
+                .map_or(0, |cipher| size_of_val(&**cipher))
     }
 
     /// Decrypt a TLS message.
@@ -84,7 +95,12 @@ impl RecordLayer {
         let want_close_before_decrypt = self.read_seq == SEQ_SOFT_LIMIT;
 
         let encrypted_len = encr.payload.len();
-        match self.message_decrypter.decrypt(encr, self.read_seq) {
+        match self
+            .message_decrypter
+            .as_mut()
+            .expect("active decrypter")
+            .decrypt(encr, self.read_seq)
+        {
             Ok(plaintext) => {
                 self.read_seq += 1;
                 if !self.has_decrypted {
@@ -115,7 +131,11 @@ impl RecordLayer {
         assert!(self.next_pre_encrypt_action() != PreEncryptAction::Refuse);
         let seq = self.write_seq;
         self.write_seq += 1;
-        self.message_encrypter.encrypt(plain, seq).unwrap()
+        self.message_encrypter
+            .as_mut()
+            .expect("active encrypter")
+            .encrypt(plain, seq)
+            .unwrap()
     }
 
     /// Encrypts `plain` as [`Self::encrypt_outgoing`] does, into `record`,
@@ -130,6 +150,8 @@ impl RecordLayer {
         let seq = self.write_seq;
         self.write_seq += 1;
         self.message_encrypter
+            .as_mut()
+            .expect("active encrypter")
             .encrypt_into(plain, seq, record)
             .unwrap()
     }
@@ -138,10 +160,10 @@ impl RecordLayer {
     /// It is not used until you call `start_encrypting`.
     pub(crate) fn prepare_message_encrypter(
         &mut self,
-        cipher: Box<dyn MessageEncrypter>,
+        cipher: CryptoBox<dyn MessageEncrypter>,
         max_messages: u64,
     ) {
-        self.message_encrypter = cipher;
+        self.message_encrypter = Some(cipher);
         self.write_seq = 0;
         self.write_seq_max = min(SEQ_SOFT_LIMIT, max_messages);
         self.encrypt_state = DirectionState::Prepared;
@@ -149,8 +171,8 @@ impl RecordLayer {
 
     /// Prepare to use the given `MessageDecrypter` for future message decryption.
     /// It is not used until you call `start_decrypting`.
-    pub(crate) fn prepare_message_decrypter(&mut self, cipher: Box<dyn MessageDecrypter>) {
-        self.message_decrypter = cipher;
+    pub(crate) fn prepare_message_decrypter(&mut self, cipher: CryptoBox<dyn MessageDecrypter>) {
+        self.message_decrypter = Some(cipher);
         self.read_seq = 0;
         self.decrypt_state = DirectionState::Prepared;
     }
@@ -173,7 +195,7 @@ impl RecordLayer {
     /// message encryption.
     pub(crate) fn set_message_encrypter(
         &mut self,
-        cipher: Box<dyn MessageEncrypter>,
+        cipher: CryptoBox<dyn MessageEncrypter>,
         max_messages: u64,
     ) {
         self.prepare_message_encrypter(cipher, max_messages);
@@ -182,7 +204,7 @@ impl RecordLayer {
 
     /// Set and start using the given `MessageDecrypter` for future incoming
     /// message decryption.
-    pub(crate) fn set_message_decrypter(&mut self, cipher: Box<dyn MessageDecrypter>) {
+    pub(crate) fn set_message_decrypter(&mut self, cipher: CryptoBox<dyn MessageDecrypter>) {
         self.prepare_message_decrypter(cipher);
         self.start_decrypting();
         self.trial_decryption_len = None;
@@ -193,7 +215,7 @@ impl RecordLayer {
     /// 0-RTT is attempted but rejected by the server.
     pub(crate) fn set_message_decrypter_with_trial_decryption(
         &mut self,
-        cipher: Box<dyn MessageDecrypter>,
+        cipher: CryptoBox<dyn MessageDecrypter>,
         max_length: usize,
     ) {
         self.prepare_message_decrypter(cipher);
@@ -244,7 +266,11 @@ impl RecordLayer {
     }
 
     pub(crate) fn encrypted_len(&self, payload_len: usize) -> usize {
-        self.message_encrypter.encrypted_payload_len(payload_len)
+        self.message_encrypter
+            .as_ref()
+            .map_or(payload_len, |cipher| {
+                cipher.encrypted_payload_len(payload_len)
+            })
     }
 
     fn doing_trial_decryption(&mut self, requested: usize) -> bool {
@@ -330,6 +356,14 @@ mod tests {
             }
         }
 
+        let cipher = || {
+            crate::budget::crypto::CryptoRoom::new(None)
+                .boxed::<PassThroughDecrypter>()
+                .unwrap()
+                .build(PassThroughDecrypter)
+                .erase::<dyn MessageDecrypter>()
+        };
+
         // A record layer starts out invalid, having never decrypted.
         let mut record_layer = RecordLayer::new();
         assert!(matches!(
@@ -341,7 +375,7 @@ mod tests {
 
         // Preparing the record layer should update the decrypt state, but shouldn't affect whether it
         // has decrypted.
-        record_layer.prepare_message_decrypter(Box::new(PassThroughDecrypter));
+        record_layer.prepare_message_decrypter(cipher());
         assert!(matches!(
             record_layer.decrypt_state,
             DirectionState::Prepared
@@ -370,9 +404,142 @@ mod tests {
 
         // Resetting the record layer message decrypter (as if a key update occurred) should reset
         // the read_seq number, but not our knowledge of whether we have decrypted previously.
-        record_layer.set_message_decrypter(Box::new(PassThroughDecrypter));
+        record_layer.set_message_decrypter(cipher());
         assert!(matches!(record_layer.decrypt_state, DirectionState::Active));
         assert_eq!(record_layer.read_seq, 0);
         assert!(record_layer.has_decrypted());
+    }
+}
+
+#[cfg(all(test, feature = "std", feature = "ring"))]
+mod costs {
+    use super::*;
+    use crate::budget::costs::cost::{Charged, Costs, Linear};
+    use crate::budget::testing::Limit;
+    use crate::budget::{crypto::CryptoRoom, BudgetHandle};
+    use crate::crypto::cipher::{AeadKey, Iv, OutboundChunks};
+    use crate::{ContentType, ProtocolVersion, SupportedCipherSuite};
+
+    type Pair = (
+        CryptoBox<dyn MessageEncrypter>,
+        CryptoBox<dyn MessageDecrypter>,
+    );
+    const NO_REQUESTS: Linear = Linear {
+        num: 0,
+        den: 1,
+        fixed: 0,
+    };
+
+    fn size(suite: SupportedCipherSuite) -> usize {
+        match suite {
+            SupportedCipherSuite::Tls13(suite) => {
+                suite.aead_alg.encrypter_size() + suite.aead_alg.decrypter_size()
+            }
+            #[cfg(feature = "tls12")]
+            SupportedCipherSuite::Tls12(suite) => {
+                suite.aead_alg.encrypter_size() + suite.aead_alg.decrypter_size()
+            }
+        }
+    }
+
+    fn pair(suite: SupportedCipherSuite, room: &mut CryptoRoom) -> Result<Pair, Error> {
+        match suite {
+            SupportedCipherSuite::Tls13(suite) => {
+                let key = || AeadKey::from([7; 32]).with_length(suite.aead_alg.key_len());
+                let encrypter = suite.aead_alg.encrypter(key(), Iv::default(), room)?;
+                let decrypter = suite.aead_alg.decrypter(key(), Iv::default(), room)?;
+                Ok((encrypter, decrypter))
+            }
+            #[cfg(feature = "tls12")]
+            SupportedCipherSuite::Tls12(suite) => {
+                let shape = suite.aead_alg.key_block_shape();
+                let key = || AeadKey::from([7; 32]).with_length(shape.enc_key_len);
+                let iv = [0; 12];
+                let explicit = [0; 8];
+                let encrypter = suite.aead_alg.encrypter(
+                    key(),
+                    &iv[..shape.fixed_iv_len],
+                    &explicit[..shape.explicit_nonce_len],
+                    room,
+                )?;
+                let decrypter = suite
+                    .aead_alg
+                    .decrypter(key(), &iv[..shape.fixed_iv_len], room)?;
+                Ok((encrypter, decrypter))
+            }
+        }
+    }
+
+    #[test]
+    fn cipher_replacement_keeps_old_and_new_keys_paid() {
+        let payload = [3; MAX_FRAGMENT_LEN];
+        let mut record = [0; MAX_FRAGMENT_LEN + 64];
+        for suite in crate::crypto::ring::default_provider().cipher_suites {
+            let bytes = size(suite);
+            for limit in [0, bytes - 1, bytes, 2 * bytes - 1, 2 * bytes] {
+                let budget = Limit::new(limit);
+                let mut room = CryptoRoom::new(Some(BudgetHandle::from_shared(budget.clone())));
+                let mut costs = Costs::new("record cipher ownership");
+                let first = costs.step(0, 0, NO_REQUESTS, || {
+                    let admitted = room.reserve(bytes);
+                    assert_eq!(admitted, limit >= bytes);
+                    if !admitted {
+                        assert!(matches!(
+                            pair(suite, &mut room),
+                            Err(Error::InvalidCryptoBudget)
+                        ));
+                        return Charged::new(None, 0);
+                    }
+                    Charged::new(Some(pair(suite, &mut room).unwrap()), bytes)
+                });
+                if let Some((enc, dec)) = first {
+                    let mut layer = RecordLayer::new();
+                    layer.set_message_encrypter(enc, u64::MAX);
+                    layer.set_message_decrypter(dec);
+                    costs.step(0, budget.used(), NO_REQUESTS, || {
+                        let admitted = room.reserve(bytes);
+                        assert_eq!(admitted, limit == 2 * bytes);
+                        if admitted {
+                            let (enc, dec) = pair(suite, &mut room).unwrap();
+                            assert_eq!(budget.used(), 2 * bytes);
+                            layer.set_message_encrypter(enc, u64::MAX);
+                            layer.set_message_decrypter(dec);
+                        } else {
+                            assert!(matches!(
+                                pair(suite, &mut room),
+                                Err(Error::InvalidCryptoBudget)
+                            ));
+                        }
+                        assert_eq!(budget.used(), bytes);
+                        Charged::new((), if admitted { bytes } else { 0 })
+                    });
+                    costs.step(payload.len(), budget.used(), NO_REQUESTS, || {
+                        let len = 5 + layer.encrypted_len(payload.len());
+                        layer.encrypt_outgoing_into(
+                            OutboundPlainMessage {
+                                typ: ContentType::ApplicationData,
+                                version: ProtocolVersion::TLSv1_2,
+                                payload: OutboundChunks::Single(&payload),
+                            },
+                            &mut record[..len],
+                        );
+                        let plain = layer
+                            .decrypt_incoming(InboundOpaqueMessage::new(
+                                ContentType::ApplicationData,
+                                ProtocolVersion::TLSv1_2,
+                                &mut record[5..len],
+                            ))
+                            .unwrap()
+                            .unwrap();
+                        assert_eq!(plain.plaintext.payload, payload);
+                        drop(layer);
+                        assert_eq!(budget.used(), 0);
+                        Charged::new((), 0)
+                    });
+                }
+                assert_eq!(costs.live(), 0);
+                costs.print();
+            }
+        }
     }
 }

@@ -23,6 +23,8 @@ use crate::vecbuf::ChunkVecBuffer;
 
 // pub so that it can be re-exported from the crate root
 pub mod kernel;
+#[cfg(all(test, feature = "std", feature = "ring"))]
+mod key_update_costs;
 pub(crate) mod state;
 pub(crate) mod unbuffered;
 use state::StateBox;
@@ -920,6 +922,11 @@ impl<Data> ConnectionCommon<Data> {
         self.core.state.as_ref().map_or(0, |state| state.held())
     }
 
+    #[cfg(test)]
+    pub(crate) fn cipher_held(&self) -> usize {
+        self.core.common_state.record_layer.cipher_bytes()
+    }
+
     /// Whether bytes it read are still buffered, unprocessed or in use.
     #[cfg(feature = "std")]
     pub(crate) fn holds_input(&self) -> bool {
@@ -1034,7 +1041,23 @@ impl<Data> ConnectionCore<Data> {
             // be undone, never waits for the budget halfway.
             let unprocessed = self.hs_deframer.has_message_ready()
                 || deframer_buffer.filled().len() > buffer_progress.processed();
-            if unprocessed && !self.common_state.reserve_step() {
+            let crypto_room = if unprocessed {
+                match state.crypto_room() {
+                    Ok(bytes) => bytes,
+                    Err(error) => {
+                        self.state = Err(error.clone());
+                        deframer_buffer.discard(buffer_progress.take_discard());
+                        self.common_state.release_step();
+                        return Err(error);
+                    }
+                }
+            } else {
+                0.into()
+            };
+            if unprocessed
+                && (!self.common_state.reserve_step()
+                    || !self.common_state.reserve_crypto(crypto_room))
+            {
                 break;
             }
 
@@ -1515,7 +1538,14 @@ impl<Data> ConnectionCore<Data> {
         {
             return Err(Error::BudgetExhausted);
         }
-        sent?;
+        if let Err(error) = sent {
+            if !matches!(error, Error::BudgetExhausted | Error::HandshakeNotComplete)
+                || self.common_state.output_paid().is_err()
+            {
+                self.state = Err(error.clone());
+            }
+            return Err(error);
+        }
         if let Err(e) = self.common_state.output_paid() {
             self.state = Err(e.clone());
             return Err(e);

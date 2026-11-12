@@ -307,6 +307,47 @@ fn can_clone_all_client_extensions() {
 }
 
 #[test]
+fn client_extension_order_has_no_heap_storage() {
+    use crate::budget::costs::cost::{Charged, Costs, Linear};
+    let mut extensions = sample_client_hello_payload().extensions;
+    let expected = extensions.collect_used();
+    let mut costs = Costs::new("inline client extension ordering");
+    for seed in [0, 1, 32768, u16::MAX] {
+        extensions.order_seed = seed;
+        costs.step(
+            expected.len(),
+            0,
+            Linear {
+                num: 0,
+                den: 1,
+                fixed: 0,
+            },
+            || {
+                let order = extensions.used_extensions_in_encoding_order();
+                assert_eq!(order.len(), expected.len());
+                for extension in &expected {
+                    assert_eq!(
+                        order.iter().filter(|actual| *actual == extension).count(),
+                        1
+                    );
+                }
+                if extensions.preshared_key_offer.is_some() {
+                    assert_eq!(order.last(), Some(&ExtensionType::PreSharedKey));
+                }
+                let mut maximum = super::handshake::ExtensionOrder::default();
+                for extension in ClientExtensions::ALL_EXTENSIONS {
+                    maximum.push(*extension);
+                }
+                assert_eq!(&*maximum, ClientExtensions::ALL_EXTENSIONS);
+                Charged::new((), 0)
+            },
+        );
+    }
+    assert_eq!(costs.live(), 0);
+    costs.print();
+}
+
+#[test]
 fn client_extensions_basics() {
     let src = ClientExtensions {
         early_data_request: Some(()),
@@ -385,7 +426,11 @@ fn client_extensions_ordering() {
     };
 
     let psk_and_ech_with_contiguous = ClientExtensions {
-        contiguous_extensions: vec![ExtensionType::ExtendedMasterSecret],
+        contiguous_extensions: {
+            let mut order = super::handshake::ExtensionOrder::default();
+            order.push(ExtensionType::ExtendedMasterSecret);
+            order
+        },
         ..psk_and_ech.clone()
     };
 

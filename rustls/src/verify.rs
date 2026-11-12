@@ -342,6 +342,11 @@ impl DigitallySignedStruct {
         }
     }
 
+    #[cfg(feature = "tls12")]
+    pub(crate) fn signature_capacity(&self) -> usize {
+        self.sig.0.capacity()
+    }
+
     /// Get the signature.
     pub fn signature(&self) -> &[u8] {
         &self.sig.0

@@ -130,6 +130,14 @@ macro_rules! protocol_states {
         }
 
         impl crate::common_state::State<$data> for NextState<'static> {
+            fn crypto_room(&self) -> Result<crate::common_state::CryptoRequirements, crate::Error> {
+                use crate::common_state::Transition;
+                match self {
+                    Self::Empty(..) => Ok(0.into()),
+                    $( $(#[$attr])* Self::$variant(state) => state.crypto_room(), )*
+                }
+            }
+
             fn handle(mut self: alloc::boxed::Box<Self>, cx: &mut crate::common_state::Context<'_, $data>, message: crate::msgs::message::Message<'_>) -> Result<alloc::boxed::Box<dyn crate::common_state::State<$data>>, crate::Error> {
                 let previous = core::mem::take(&mut *self);
                 *self = previous.handle(cx, message)?.into_owned();

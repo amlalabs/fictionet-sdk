@@ -234,7 +234,7 @@ Negotiation packets in its send buffer.
 
 `initial_keys_room` is two key sets as rustls derives them. The fork
 exports the bound for one derivation, `quic::Suite::keys_room`: the four
-keys and the two HKDF expanders alive at once. The engine adds the boxes
+keys. Its HKDF expanders are inline values. The engine adds the boxes
 it puts each key in. A budget without that room refuses the connection:
 `connect` returns `ConnectError::Budget`, and `accept` answers
 `CONNECTION_REFUSED`.

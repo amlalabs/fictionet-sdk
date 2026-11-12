@@ -484,7 +484,7 @@ const HANDSHAKE_HEADER_LEN: usize = 1 + 3;
 /// TLS allows for handshake messages of up to 16MB.  We
 /// restrict that to 64KB to limit potential for denial-of-
 /// service.
-const MAX_HANDSHAKE_SIZE: usize = 0xffff;
+pub(crate) const MAX_HANDSHAKE_SIZE: usize = 0xffff;
 
 #[cfg(kani)]
 #[path = "../../../../verification/tls/kani/spans.rs"]

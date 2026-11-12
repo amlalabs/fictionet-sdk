@@ -393,6 +393,10 @@ impl AlwaysResolvesServerRawPublicKeys {
 }
 
 impl server::ResolvesServerCert for AlwaysResolvesServerRawPublicKeys {
+    fn signing_size(&self) -> Result<usize, crate::Error> {
+        self.0.key.signing_size()
+    }
+
     fn resolve(&self, _client_hello: ClientHello<'_>) -> Option<Arc<sign::CertifiedKey>> {
         Some(self.0.clone())
     }
@@ -473,6 +477,12 @@ mod sni_resolver {
     }
 
     impl server::ResolvesServerCert for ResolvesServerCertUsingSni {
+        fn signing_size(&self) -> Result<usize, Error> {
+            self.by_name
+                .values()
+                .try_fold(0, |largest, key| Ok(largest.max(key.key.signing_size()?)))
+        }
+
         fn resolve(&self, client_hello: ClientHello<'_>) -> Option<Arc<sign::CertifiedKey>> {
             if let Some(name) = client_hello.server_name() {
                 self.by_name.get(name).cloned()
@@ -497,7 +507,7 @@ mod sni_resolver {
             let rscsni = ResolvesServerCertUsingSni::new();
             assert!(rscsni
                 .resolve(ClientHello {
-                    server_name: &None,
+                    server_name: None,
                     signature_schemes: &[],
                     alpn: None,
                     server_cert_types: None,
@@ -515,7 +525,7 @@ mod sni_resolver {
             let name = DnsName::try_from("hello.com").unwrap().to_owned();
             assert!(rscsni
                 .resolve(ClientHello {
-                    server_name: &Some(name),
+                    server_name: Some(name.as_ref()),
                     signature_schemes: &[],
                     alpn: None,
                     server_cert_types: None,

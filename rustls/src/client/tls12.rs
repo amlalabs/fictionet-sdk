@@ -1,8 +1,6 @@
-use alloc::borrow::ToOwned;
 use alloc::vec;
 use alloc::vec::Vec;
 
-use pki_types::ServerName;
 pub(super) use server_hello::CompleteServerHelloHandling;
 use subtle::ConstantTimeEq;
 
@@ -19,11 +17,11 @@ use crate::enums::{AlertDescription, ContentType, HandshakeType, ProtocolVersion
 use crate::error::{Error, InvalidMessage, PeerIncompatible, PeerMisbehaved};
 use crate::hash_hs::HandshakeHash;
 use crate::log::{debug, trace, warn};
-use crate::msgs::base::{Payload, PayloadU16, PayloadU8};
+use crate::msgs::base::{Payload, PayloadU16};
 use crate::msgs::ccs::ChangeCipherSpecPayload;
+use crate::msgs::enums::NamedGroup;
 use crate::msgs::handshake::{
-    CertificateChain, ClientDhParams, ClientEcdhParams, ClientKeyExchangeParams,
-    HandshakeMessagePayload, HandshakePayload, NewSessionTicketPayload,
+    CertificateChain, HandshakeMessagePayload, HandshakePayload, NewSessionTicketPayload,
     NewSessionTicketPayloadTls13, ServerKeyExchangeParams, SessionId,
 };
 use crate::msgs::message::{Message, MessagePayload};
@@ -150,7 +148,7 @@ mod server_hello {
                         &secrets.randoms.client,
                         &secrets.master_secret,
                     );
-                    cx.common.start_encryption_tls12(&secrets, Side::Client);
+                    cx.common.start_encryption_tls12(&secrets, Side::Client)?;
 
                     // Since we're resuming, we verified the certificate and
                     // proof of possession in the prior session.
@@ -212,7 +210,7 @@ pub(crate) struct ExpectCertificate {
     config: Arc<ClientConfig>,
     resuming_session: Option<persist::Tls12ClientSessionValue>,
     session_id: SessionId,
-    server_name: ServerName<'static>,
+    server_name: super::common::ClientName,
     randoms: ConnectionRandoms,
     using_ems: bool,
     transcript: HandshakeHash,
@@ -274,7 +272,7 @@ pub(crate) struct ExpectCertificateStatusOrServerKx<'m> {
     config: Arc<ClientConfig>,
     resuming_session: Option<persist::Tls12ClientSessionValue>,
     session_id: SessionId,
-    server_name: ServerName<'static>,
+    server_name: super::common::ClientName,
     randoms: ConnectionRandoms,
     using_ems: bool,
     transcript: HandshakeHash,
@@ -353,7 +351,7 @@ pub(crate) struct ExpectCertificateStatus<'a> {
     config: Arc<ClientConfig>,
     resuming_session: Option<persist::Tls12ClientSessionValue>,
     session_id: SessionId,
-    server_name: ServerName<'static>,
+    server_name: super::common::ClientName,
     randoms: ConnectionRandoms,
     using_ems: bool,
     transcript: HandshakeHash,
@@ -417,7 +415,7 @@ pub(crate) struct ExpectServerKx<'a> {
     config: Arc<ClientConfig>,
     resuming_session: Option<persist::Tls12ClientSessionValue>,
     session_id: SessionId,
-    server_name: ServerName<'static>,
+    server_name: super::common::ClientName,
     randoms: ConnectionRandoms,
     using_ems: bool,
     transcript: HandshakeHash,
@@ -439,29 +437,7 @@ impl State<ClientConnectionData> for ExpectServerKx<'_> {
         )?;
         self.transcript.add_message(&m);
 
-        let kx = opaque_kx.unwrap_given_kxa(self.suite.kx).ok_or_else(|| {
-            cx.common.send_fatal_alert(
-                AlertDescription::DecodeError,
-                InvalidMessage::MissingKeyExchange,
-            )
-        })?;
-
-        // Save the signature and signed parameters for later verification.
-        let mut kx_params = Vec::new();
-        kx.params.encode(&mut kx_params);
-        let server_kx = ServerKxDetails::new(kx_params, kx.dss);
-
-        #[cfg_attr(not(feature = "logging"), allow(unused_variables))]
-        {
-            match &kx.params {
-                ServerKeyExchangeParams::Ecdh(ecdhe) => {
-                    debug!("ECDHE curve is {:?}", ecdhe.curve_params)
-                }
-                ServerKeyExchangeParams::Dh(dhe) => {
-                    debug!("DHE params are p = {:?}, g = {:?}", dhe.dh_p, dhe.dh_g)
-                }
-            }
-        }
+        let server_kx = ServerKxDetails::decode(opaque_kx, self.suite.kx, cx.common)?;
 
         Ok(hs::NextState::from(ExpectServerDoneOrCertReq {
             config: self.config,
@@ -512,31 +488,22 @@ fn emit_certificate(
 
 fn emit_client_kx(
     transcript: &mut HandshakeHash,
-    kxa: KeyExchangeAlgorithm,
+    group: NamedGroup,
     common: &mut CommonState,
     pub_key: &[u8],
-) {
-    let mut buf = Vec::new();
-    match kxa {
-        KeyExchangeAlgorithm::ECDHE => ClientKeyExchangeParams::Ecdh(ClientEcdhParams {
-            public: PayloadU8::new(pub_key.to_vec()),
-        }),
-        KeyExchangeAlgorithm::DHE => ClientKeyExchangeParams::Dh(ClientDhParams {
-            public: PayloadU16::new(pub_key.to_vec()),
-        }),
-    }
-    .encode(&mut buf);
-    let pubkey = Payload::new(buf);
-
+) -> Result<(), Error> {
+    let (encoded, payment) =
+        tls12::client_kx_payload(group, pub_key, &mut common.crypto_room)?.into_parts();
     let ckx = Message {
         version: ProtocolVersion::TLSv1_2,
         payload: MessagePayload::handshake(HandshakeMessagePayload(
-            HandshakePayload::ClientKeyExchange(pubkey),
+            HandshakePayload::ClientKeyExchange(Payload::new(encoded)),
         )),
     };
-
     transcript.add_message(&ckx);
     common.send_msg(ckx, false);
+    drop(payment);
+    Ok(())
 }
 
 fn emit_certverify(
@@ -546,10 +513,10 @@ fn emit_certverify(
 ) -> Result<(), Error> {
     let message = transcript
         .take_handshake_buf()
-        .ok_or_else(|| Error::General("Expected transcript".to_owned()))?;
+        .ok_or_else(|| Error::General("Expected transcript".into()))?;
 
     let scheme = signer.scheme();
-    let sig = signer.sign(&message)?;
+    let (sig, payment) = signer.sign(&message, &mut common.crypto_room)?.into_parts();
     let body = DigitallySignedStruct::new(scheme, sig);
 
     let m = Message {
@@ -561,6 +528,7 @@ fn emit_certverify(
 
     transcript.add_message(&m);
     common.send_msg(m, false);
+    drop(payment);
     Ok(())
 }
 
@@ -580,7 +548,7 @@ fn emit_finished(
 ) {
     let vh = transcript.current_hash();
     let verify_data = secrets.client_verify_data(&vh);
-    let verify_data_payload = Payload::new(verify_data);
+    let verify_data_payload = Payload::Borrowed(&verify_data);
 
     let f = Message {
         version: ProtocolVersion::TLSv1_2,
@@ -596,13 +564,59 @@ fn emit_finished(
 struct ServerKxDetails {
     kx_params: Vec<u8>,
     kx_sig: DigitallySignedStruct,
+    _payment: Option<crate::budget::BufferCharge>,
 }
 
 impl ServerKxDetails {
-    fn new(params: Vec<u8>, sig: DigitallySignedStruct) -> Self {
+    fn decode(
+        opaque_kx: &crate::msgs::handshake::ServerKeyExchangePayload,
+        algorithm: KeyExchangeAlgorithm,
+        common: &mut CommonState,
+    ) -> Result<Self, Error> {
+        let kx = opaque_kx.unwrap_given_kxa(algorithm).ok_or_else(|| {
+            common.send_fatal_alert(
+                AlertDescription::DecodeError,
+                InvalidMessage::MissingKeyExchange,
+            )
+        })?;
+
+        // The raw payload, nested decoded values and exact reserialization
+        // together use at most three times the wire length. They fit the
+        // parsing reservation; move the retained part out before allocating.
+        let params_len = kx.params.encoded_len();
+        let retained = params_len
+            .checked_add(kx.dss.signature_capacity())
+            .ok_or(Error::InvalidCryptoBudget)?;
+        let payment = common.retain_parse(retained)?;
+        let mut kx_params = Vec::with_capacity(params_len);
+        kx.params.encode(&mut kx_params);
+        assert_eq!(kx_params.len(), params_len);
+        let server_kx = Self::new(kx_params, kx.dss, payment);
+
+        #[cfg_attr(not(feature = "logging"), allow(unused_variables))]
+        {
+            match &kx.params {
+                ServerKeyExchangeParams::Ecdh(ecdhe) => {
+                    debug!("ECDHE curve is {:?}", ecdhe.curve_params)
+                }
+                ServerKeyExchangeParams::Dh(dhe) => {
+                    debug!("DHE params are p = {:?}, g = {:?}", dhe.dh_p, dhe.dh_g)
+                }
+            }
+        }
+
+        Ok(server_kx)
+    }
+
+    fn new(
+        params: Vec<u8>,
+        sig: DigitallySignedStruct,
+        payment: Option<crate::budget::BufferCharge>,
+    ) -> Self {
         Self {
             kx_params: params,
             kx_sig: sig,
+            _payment: payment,
         }
     }
 }
@@ -614,7 +628,7 @@ pub(crate) struct ExpectServerDoneOrCertReq<'a> {
     config: Arc<ClientConfig>,
     resuming_session: Option<persist::Tls12ClientSessionValue>,
     session_id: SessionId,
-    server_name: ServerName<'static>,
+    server_name: super::common::ClientName,
     randoms: ConnectionRandoms,
     using_ems: bool,
     transcript: HandshakeHash,
@@ -626,6 +640,20 @@ pub(crate) struct ExpectServerDoneOrCertReq<'a> {
 
 impl State<ClientConnectionData> for ExpectServerDoneOrCertReq<'_> {
     type Next<'a> = hs::NextState<'a>;
+    fn crypto_room(&self) -> Result<crate::common_state::CryptoRequirements, Error> {
+        let signing = self.config.client_auth_cert_resolver.signing_size()?;
+        Ok(crate::common_state::CryptoRequirements {
+            bytes: self
+                .config
+                .provider
+                .client_kx_room()?
+                .checked_add(self.suite.cipher_room().ok_or(Error::InvalidCryptoBudget)?)
+                .ok_or(Error::InvalidCryptoBudget)?
+                .max(signing),
+            signing: Some(signing),
+        })
+    }
+
     fn handle<'m>(mut self, cx: &mut ClientContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
     where
         Self: 'm,
@@ -693,7 +721,7 @@ pub(crate) struct ExpectCertificateRequest<'a> {
     config: Arc<ClientConfig>,
     resuming_session: Option<persist::Tls12ClientSessionValue>,
     session_id: SessionId,
-    server_name: ServerName<'static>,
+    server_name: super::common::ClientName,
     randoms: ConnectionRandoms,
     using_ems: bool,
     transcript: HandshakeHash,
@@ -705,16 +733,23 @@ pub(crate) struct ExpectCertificateRequest<'a> {
 
 impl State<ClientConnectionData> for ExpectCertificateRequest<'_> {
     type Next<'a> = hs::NextState<'a>;
-    fn handle<'m>(mut self, _cx: &mut ClientContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
+    fn crypto_room(&self) -> Result<crate::common_state::CryptoRequirements, Error> {
+        let signing = self.config.client_auth_cert_resolver.signing_size()?;
+        Ok(crate::common_state::CryptoRequirements {
+            bytes: signing,
+            signing: Some(signing),
+        })
+    }
+    fn handle<'m>(mut self, cx: &mut ClientContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
     where
         Self: 'm,
     {
-        let certreq = require_handshake_msg!(
+        self.transcript.add_message(&m);
+        let mut certreq = require_handshake_msg_move!(
             m,
             HandshakeType::CertificateRequest,
             HandshakePayload::CertificateRequest
         )?;
-        self.transcript.add_message(&m);
         debug!("Got CertificateRequest {certreq:?}");
 
         // The RFC jovially describes the design here as 'somewhat complicated'
@@ -725,22 +760,23 @@ impl State<ClientConnectionData> for ExpectCertificateRequest<'_> {
 
         // Filter out signature schemes that don't have an associated `SignatureAlgorithm`;
         // we use this to select only signature schemes that are allowed on 1.2.
-        let signature_schemes = certreq
+        certreq
             .sigschemes
-            .iter()
-            .copied()
-            .filter(|scheme| scheme.algorithm().is_some())
-            .collect::<Vec<_>>();
+            .retain(|scheme| scheme.algorithm().is_some());
 
         const NO_CONTEXT: Option<Vec<u8>> = None; // TLS 1.2 doesn't use a context.
         let no_compression = None; // or compression
         let client_auth = ClientAuthDetails::resolve(
             self.config.client_auth_cert_resolver.as_ref(),
             Some(&certreq.canames),
-            &signature_schemes,
+            &certreq.sigschemes,
             NO_CONTEXT,
             no_compression,
-        );
+            &mut cx.common.crypto_room,
+            cx.common
+                .crypto_signing_bound
+                .ok_or(Error::InvalidCryptoBudget)?,
+        )?;
 
         Ok(hs::NextState::from(ExpectServerDone {
             config: self.config,
@@ -779,7 +815,7 @@ pub(crate) struct ExpectServerDone<'a> {
     config: Arc<ClientConfig>,
     resuming_session: Option<persist::Tls12ClientSessionValue>,
     session_id: SessionId,
-    server_name: ServerName<'static>,
+    server_name: super::common::ClientName,
     randoms: ConnectionRandoms,
     using_ems: bool,
     transcript: HandshakeHash,
@@ -792,6 +828,21 @@ pub(crate) struct ExpectServerDone<'a> {
 
 impl State<ClientConnectionData> for ExpectServerDone<'_> {
     type Next<'a> = hs::NextState<'a>;
+    fn crypto_room(&self) -> Result<crate::common_state::CryptoRequirements, Error> {
+        self.config
+            .provider
+            .client_kx_room()?
+            .checked_add(self.suite.cipher_room().ok_or(Error::InvalidCryptoBudget)?)
+            .ok_or(Error::InvalidCryptoBudget)?
+            .checked_add(
+                self.client_auth
+                    .as_ref()
+                    .map_or(0, ClientAuthDetails::signing_size),
+            )
+            .map(Into::into)
+            .ok_or(Error::InvalidCryptoBudget)
+    }
+
     fn handle<'m>(self, cx: &mut ClientContext<'_>, m: Message<'m>) -> hs::NextStateOrError<'m>
     where
         Self: 'm,
@@ -847,7 +898,7 @@ impl State<ClientConnectionData> for ExpectServerDone<'_> {
             .verify_server_cert(
                 end_entity,
                 intermediates,
-                &st.server_name,
+                &st.server_name.borrow(),
                 &st.server_cert.ocsp_response,
                 now,
             )
@@ -927,17 +978,20 @@ impl State<ClientConnectionData> for ExpectServerDone<'_> {
             ));
         };
         cx.common.kx_state = KxState::Start(skxg.clone());
-        let kx = skxg.start()?;
+        let kx = skxg.start(&mut cx.common.crypto_room)?;
+        if kx.group() != skxg.name() || kx.pub_key().len() > skxg.public_key_len() {
+            return Err(Error::InvalidCryptoBudget);
+        }
 
         // 4b.
         let mut transcript = st.transcript;
-        emit_client_kx(&mut transcript, st.suite.kx, cx.common, kx.pub_key());
+        emit_client_kx(&mut transcript, kx.group(), cx.common, kx.pub_key())?;
         // Note: EMS handshake hash only runs up to ClientKeyExchange.
         let ems_seed = st.using_ems.then(|| transcript.current_hash());
 
         // 4c.
         if let Some(ClientAuthDetails::Verify { signer, .. }) = &st.client_auth {
-            emit_certverify(&mut transcript, signer.as_ref(), cx.common)?;
+            emit_certverify(&mut transcript, &**signer, cx.common)?;
         }
 
         // 4d. Derive secrets.
@@ -965,7 +1019,7 @@ impl State<ClientConnectionData> for ExpectServerDone<'_> {
             &secrets.randoms.client,
             &secrets.master_secret,
         );
-        cx.common.start_encryption_tls12(&secrets, Side::Client);
+        cx.common.start_encryption_tls12(&secrets, Side::Client)?;
         cx.common.record_layer.start_encrypting();
 
         // 5.
@@ -1024,7 +1078,7 @@ pub(crate) struct ExpectNewTicket {
     secrets: ConnectionSecrets,
     resuming_session: Option<persist::Tls12ClientSessionValue>,
     session_id: SessionId,
-    server_name: ServerName<'static>,
+    server_name: super::common::ClientName,
     using_ems: bool,
     transcript: HandshakeHash,
     resuming: bool,
@@ -1072,7 +1126,7 @@ pub(crate) struct ExpectCcs {
     secrets: ConnectionSecrets,
     resuming_session: Option<persist::Tls12ClientSessionValue>,
     session_id: SessionId,
-    server_name: ServerName<'static>,
+    server_name: super::common::ClientName,
     using_ems: bool,
     transcript: HandshakeHash,
     ticket: Option<NewSessionTicketPayload>,
@@ -1127,7 +1181,7 @@ pub(crate) struct ExpectFinished {
     config: Arc<ClientConfig>,
     resuming_session: Option<persist::Tls12ClientSessionValue>,
     session_id: SessionId,
-    server_name: ServerName<'static>,
+    server_name: super::common::ClientName,
     using_ems: bool,
     transcript: HandshakeHash,
     ticket: Option<NewSessionTicketPayload>,
@@ -1179,7 +1233,7 @@ impl ExpectFinished {
         self.config
             .resumption
             .store
-            .set_tls12_session(self.server_name.clone(), session_value);
+            .set_tls12_session(self.server_name.to_owned(), session_value);
     }
 }
 
@@ -1239,7 +1293,7 @@ impl State<ClientConnectionData> for ExpectFinished {
             self.config
                 .resumption
                 .store
-                .remove_tls12_session(&self.server_name);
+                .remove_tls12_session(&self.server_name.borrow());
         }
     }
 
@@ -1312,5 +1366,123 @@ impl KernelState for ExpectTraffic {
         Err(Error::General(
             "TLS 1.2 session tickets may not be sent once the handshake has completed".into(),
         ))
+    }
+}
+
+#[cfg(kani)]
+#[path = "../../../verification/tls/kani/retained_exchange.rs"]
+mod retained_proofs;
+
+#[cfg(all(test, feature = "std", feature = "ring"))]
+mod retained_costs {
+    use super::*;
+    use crate::budget::costs::alloc;
+    use crate::budget::costs::cost::{Charged, Costs, Linear};
+    use crate::budget::crypto::CryptoRoom;
+    use crate::budget::testing::Limit;
+    use crate::budget::{BudgetHandle, BufferBudget};
+    use crate::msgs::handshake::{ServerKeyExchange, ServerKeyExchangePayload};
+    use crate::verify::DigitallySignedStruct;
+    use core::sync::atomic::{AtomicUsize, Ordering};
+
+    struct Checked {
+        limit: Arc<Limit>,
+        previous_live: AtomicUsize,
+    }
+    impl BufferBudget for Checked {
+        fn take(&self, bytes: usize) -> bool {
+            self.limit.take(bytes)
+        }
+        fn give_back(&self, bytes: usize) {
+            self.limit.give_back(bytes);
+            let live = self.previous_live.load(Ordering::Relaxed) as i128 + alloc::live_now();
+            assert!(
+                live <= self.limit.used() as i128,
+                "retained exchange refunded live storage"
+            );
+        }
+    }
+
+    #[test]
+    fn real_exchange_and_maximum_signature_survive_parse_refund() {
+        let provider = crate::crypto::ring::default_provider();
+        let key = provider
+            .key_provider
+            .load_private_key(pki_types::PrivateKeyDer::Pkcs8(
+                include_bytes!("../testdata/rsa4096key.pkcs8.der")
+                    .to_vec()
+                    .into(),
+            ))
+            .unwrap();
+        let no_requests = Linear {
+            num: 0,
+            den: 1,
+            fixed: 0,
+        };
+        for group in provider.kx_groups {
+            let mut fixture_room = CryptoRoom::new(None);
+            assert!(fixture_room.reserve(group.start_room() + key.signing_size().unwrap()));
+            let exchange = group.start(&mut fixture_room).unwrap();
+            let params = ServerKeyExchangeParams::new(&*exchange);
+            let params_len = params.encoded_len();
+            let mut message = vec![0; 64];
+            params.encode(&mut message);
+            let signer = key
+                .choose_scheme(&[crate::SignatureScheme::RSA_PSS_SHA512], &mut fixture_room)
+                .unwrap()
+                .unwrap();
+            let (signature, payment) = signer
+                .sign(&message, &mut fixture_room)
+                .unwrap()
+                .into_parts();
+            assert_eq!(signature.len(), 512);
+            let signature_len = signature.len();
+            let known = ServerKeyExchange {
+                params,
+                dss: DigitallySignedStruct::new(signer.scheme(), signature),
+            };
+            let mut wire = Vec::new();
+            known.encode(&mut wire);
+            drop((known, payment));
+            let wire_len = wire.len();
+            let payload = ServerKeyExchangePayload::Unknown(Payload::new(wire));
+            let allocated = exchange.pub_key().len() + signature_len + params_len;
+            let retained = signature_len + params_len;
+            let limit = Limit::new(crate::budget::parse_room(Side::Client, wire_len));
+            let checked = Arc::new(Checked {
+                limit: limit.clone(),
+                previous_live: AtomicUsize::new(0),
+            });
+            let mut costs = Costs::new("TLS12 retained peer exchange and signature");
+            let details = costs.step(wire_len, 0, no_requests, || {
+                let mut common = CommonState::new(Side::Client);
+                common.pay_from(Some(BudgetHandle::from_shared(checked.clone())));
+                assert!(common.reserve_parse(wire_len));
+                let details = ServerKxDetails::decode(
+                    &payload,
+                    group.name().key_exchange_algorithm(),
+                    &mut common,
+                )
+                .unwrap();
+                drop(common);
+                assert_eq!(details.kx_params.len(), params_len);
+                assert_eq!(
+                    &details.kx_params[params_len - exchange.pub_key().len()..],
+                    exchange.pub_key()
+                );
+                assert_eq!(details.kx_sig.signature().len(), signature_len);
+                assert_eq!(limit.used(), retained);
+                Charged::new(details, allocated)
+            });
+            assert_eq!(costs.live(), retained);
+            checked.previous_live.store(costs.live(), Ordering::Relaxed);
+            costs.step(0, retained, no_requests, || {
+                drop(details);
+                assert_eq!(limit.used(), 0);
+                Charged::new((), 0)
+            });
+            assert_eq!(costs.live(), 0);
+            costs.print();
+        }
     }
 }
