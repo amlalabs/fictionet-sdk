@@ -194,6 +194,9 @@ impl Service {
             &self.traps.a2a.to_string(),
             "--fleet",
             &self.traps.fleet.to_string(),
+            // A honeypot keeps what visitors send: passwords, decrypted SSH
+            // input and segment payloads, in its private state directory.
+            "--restricted-evidence",
         ]
         .map(String::from)
         .to_vec();
@@ -429,7 +432,7 @@ mod tests {
         assert_eq!(parsed.args.config.address, service.address);
         assert_eq!(parsed.args.config.gateway, service.gateway);
         assert_eq!(parsed.public_address, service.public_address);
-        assert!(!parsed.restricted_evidence);
+        assert!(parsed.restricted_evidence);
         for (port, trap) in [
             (
                 service.traps.mcp,

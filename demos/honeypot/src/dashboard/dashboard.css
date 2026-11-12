@@ -190,6 +190,11 @@ dd.alert { color: var(--bad); font-weight: 600; }
   max-height: 16em;
   overflow: auto;
 }
+.quote-label {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+}
 details { margin-top: 2px; }
 summary { cursor: pointer; color: var(--muted); font-size: 12px; }
 details pre {
