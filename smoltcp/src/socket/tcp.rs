@@ -511,6 +511,10 @@ pub struct Socket {
     keep_alive: Option<Duration>,
     /// The time-to-live (IPv4) or hop limit (IPv6) value used in outgoing packets.
     hop_limit: Option<u8>,
+    /// The MSS its SYN or SYN-ACK advertises.
+    syn_mss: SynMss,
+    /// The MSS the peer's SYN advertised, if it had the option.
+    remote_syn_mss: Option<u16>,
     /// Address passed to listen(). Listen address is set when listen() is called and
     /// used every time the socket is reset back to the LISTEN state.
     listen_endpoint: Option<IpListenEndpoint>,
@@ -620,6 +624,24 @@ pub enum KeepAlivePayload {
     Empty,
     /// Include one garbage byte for peers that require it.
     OneByte,
+}
+
+/// The maximum segment size a socket advertises in its SYN or SYN-ACK
+/// (RFC 9293 section 3.7.1).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SynMss {
+    /// The interface MTU less the IP and TCP headers (RFC 6691). The default.
+    #[default]
+    Interface,
+    /// This value, whatever the interface.
+    Fixed(u16),
+    /// The MSS the peer's SYN advertised, or `max` when that is larger or
+    /// the SYN had none. An outgoing SYN, before any peer MSS is known,
+    /// advertises `max`.
+    Peer {
+        /// The largest value advertised.
+        max: u16,
+    },
 }
 
 /// Transport choices supplied by the world.
@@ -848,6 +870,8 @@ impl Socket {
             timeout: None,
             keep_alive: None,
             hop_limit: None,
+            syn_mss: SynMss::Interface,
+            remote_syn_mss: None,
             listen_endpoint: None,
             tuple: None,
             local_seq_no: TcpSeqNumber::default(),
@@ -897,6 +921,11 @@ impl Socket {
     pub fn set_tsval_generator(&mut self, generator: Option<TcpTimestampGenerator>) {
         self.tsval_generator = generator;
         self.timestamps_enabled = true;
+    }
+
+    /// Sets the MSS its SYN or SYN-ACK advertises.
+    pub fn set_syn_mss(&mut self, mss: SynMss) {
+        self.syn_mss = mss;
     }
 
     /// Sets the transport choices before starting a connection.
@@ -1417,6 +1446,7 @@ impl Socket {
             .unwrap_or(rx_cap_log2.saturating_sub(16).min(14) as u8)
             .min(14);
         self.remote_mss = DEFAULT_MSS;
+        self.remote_syn_mss = None;
         self.remote_last_ts = None;
         self.timestamps_enabled = true;
         self.remote_has_sack = false;
@@ -2494,6 +2524,7 @@ impl Socket {
     fn negotiate_options(&mut self, repr: &TcpRepr) {
         // A zero MSS leaves the default in place.
         if let Some(mss) = repr.max_seg_size.filter(|&mss| mss != 0) {
+            self.remote_syn_mss = Some(mss);
             self.remote_mss =
                 (mss as usize).max(usize::from(self.settings.minimum_mss).max(MIN_REMOTE_MSS));
             self.congestion_controller.set_mss(self.remote_mss);
@@ -2700,13 +2731,14 @@ impl Socket {
     /// Return whether we should send ACK immediately due to significant window updates.
     ///
     /// The world selects the growth ratio that warrants an update.
+    ///
+    /// Not before the handshake is done: a segment in SYN-SENT or
+    /// SYN-RECEIVED repeats the SYN, whose window the world may set below
+    /// the buffer (`Settings::syn_window`), and the larger window goes out
+    /// with the first ACK after it.
     fn window_to_update(&self) -> bool {
         match self.state {
-            State::SynSent
-            | State::SynReceived
-            | State::Established
-            | State::FinWait1
-            | State::FinWait2 => {
+            State::Established | State::FinWait1 | State::FinWait2 => {
                 let new_win = self.scaled_window();
                 if let Some(last_win) = self.last_scaled_window() {
                     new_win > 0 && new_win / self.settings.window_update_ratio.max(1) >= last_win
@@ -3002,14 +3034,18 @@ impl Socket {
                 ip.wire_dst = self.syn_ipv4_destination;
             }
             // Fill the MSS option. See RFC 6691 for an explanation of this calculation.
-            let max_segment_size = cx.ip_mtu()
+            let interface = cx.ip_mtu()
                 - if matches!(ip_repr, IpRepr::Ipv4(_)) {
                     20
                 } else {
                     40
                 }
                 - TCP_HEADER_LEN;
-            repr.max_seg_size = Some(max_segment_size as u16);
+            repr.max_seg_size = Some(match self.syn_mss {
+                SynMss::Interface => interface as u16,
+                SynMss::Fixed(mss) => mss,
+                SynMss::Peer { max } => self.remote_syn_mss.map_or(max, |mss| mss.min(max)),
+            });
             repr.extra = &self.syn_options;
         } else if repr.control == TcpControl::Rst {
             if let Some(options) = &self.rst_options {
@@ -4037,6 +4073,38 @@ pub(crate) mod test {
         );
         assert_eq!(s.state, State::Established);
         sanity!(s, socket_established());
+    }
+
+    #[test]
+    fn test_syn_received_small_syn_window_sends_one_syn_ack() {
+        // A SYN window below the buffer is no window update to send while
+        // the handshake is not done: the SYN-ACK goes once.
+        let mut s = socket_listen();
+        s.set_settings(Settings {
+            syn_window: Some(16),
+            ..Settings::default()
+        });
+        send!(
+            s,
+            TcpRepr {
+                control: TcpControl::Syn,
+                seq_number: REMOTE_SEQ,
+                ack_number: None,
+                ..SEND_TEMPL
+            }
+        );
+        recv!(
+            s,
+            [TcpRepr {
+                control: TcpControl::Syn,
+                seq_number: LOCAL_SEQ,
+                ack_number: Some(REMOTE_SEQ + 1),
+                max_seg_size: Some(BASE_MSS),
+                window_len: 16,
+                ..RECV_TEMPL
+            }]
+        );
+        recv_nothing!(s);
     }
 
     #[test]

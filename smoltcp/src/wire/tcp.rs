@@ -882,6 +882,24 @@ impl TcpTimestampRepr {
 }
 
 impl<'a> Repr<'a> {
+    /// Whether the segment is a reset.
+    pub fn is_reset(&self) -> bool {
+        self.control == Control::Rst
+    }
+
+    /// Forgets the window scale option, the SACK-permitted option and SACK
+    /// blocks where a stack does not implement them, as a host ignores an
+    /// option it does not know (RFC 9293 section 3.1).
+    pub fn ignore_extensions(&mut self, window_scale: bool, sack: bool) {
+        if !window_scale {
+            self.window_scale = None;
+        }
+        if !sack {
+            self.sack_permitted = false;
+            self.sack_ranges = [None; 3];
+        }
+    }
+
     /// This segment with `extra` options and `payload` in place of its own,
     /// borrowing nothing of it.
     pub(crate) fn with_parts<'b>(&self, extra: &'b [u8], payload: &'b [u8]) -> Repr<'b> {

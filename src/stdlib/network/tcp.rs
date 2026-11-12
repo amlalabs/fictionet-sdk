@@ -828,7 +828,77 @@ impl Default for Settings {
 }
 
 /// TCP socket settings and option layout, independent of an operating system.
-pub use smoltcp::socket::tcp::{KeepAlivePayload, Settings as SocketSettings};
+pub use smoltcp::socket::tcp::{KeepAlivePayload, Settings as SocketSettings, SynMss as Mss};
+
+/// What a stack's segments show of it beyond the socket settings: the
+/// IPv4 header fields of what it sends, the MSS it advertises, and the
+/// extensions it implements. Every choice is one the standards leave to
+/// the implementation, and the default is core's own stack. Set with
+/// [`Options::wire`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Wire {
+    /// The IPv4 header fields of segments other than resets.
+    pub segments: Ipv4,
+    /// The IPv4 header fields of resets, from connections and closed
+    /// ports alike.
+    pub resets: Ipv4,
+    /// Where IPv4 segments' identification comes from.
+    pub identification: Identification,
+    /// The MSS a SYN or SYN-ACK advertises.
+    pub mss: Mss,
+    /// Whether the stack implements window scaling (RFC 7323 section 2).
+    /// Without it a peer's option is ignored, as an unknown option is
+    /// (RFC 9293 section 3.1), and a SYN-ACK carries none. Set by default.
+    pub window_scale: bool,
+    /// Whether the stack implements selective acknowledgment (RFC 2018).
+    /// Without it a peer's SACK-permitted option is ignored and a SYN-ACK
+    /// carries none. Set by default.
+    pub sack: bool,
+}
+
+impl Default for Wire {
+    fn default() -> Wire {
+        Wire {
+            segments: Ipv4::default(),
+            resets: Ipv4::default(),
+            identification: Identification::PerConnection,
+            mss: Mss::Interface,
+            window_scale: true,
+            sack: true,
+        }
+    }
+}
+
+/// The IPv4 header fields a [`Wire`] sets on one kind of segment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Ipv4 {
+    /// The TTL. 64 by default.
+    pub ttl: u8,
+    /// Whether the segment carries Don't Fragment. Set by default.
+    pub dont_fragment: bool,
+}
+
+impl Default for Ipv4 {
+    fn default() -> Ipv4 {
+        Ipv4 {
+            ttl: 64,
+            dont_fragment: true,
+        }
+    }
+}
+
+/// Where an endpoint's IPv4 identification comes from: [`Wire::identification`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Identification {
+    /// Each connection counts on its own from the value
+    /// [`Settings::ipv4_id`] draws, or sends zero without it. The default.
+    #[default]
+    PerConnection,
+    /// One counter for the whole endpoint, started at a random value: every
+    /// IPv4 segment it sends, resets for closed ports included, takes the
+    /// next number, as many embedded stacks do.
+    Shared,
+}
 pub use smoltcp::wire::{OptionLayout, OptionOrder};
 
 /// Starts TCP for a machine with address `addr`, on the TCP packets of
@@ -886,6 +956,7 @@ pub fn endpoint(fcx: &Cx, inner: impl Interface, addr: IpAddr) -> Endpoint {
 #[derive(Clone, Copy, Debug)]
 pub struct Options {
     settings: Settings,
+    wire: Wire,
     buffer: usize,
     backlog: usize,
 }
@@ -894,6 +965,7 @@ impl Default for Options {
     fn default() -> Options {
         Options {
             settings: Settings::default(),
+            wire: Wire::default(),
             buffer: BUFFER,
             backlog: BACKLOG,
         }
@@ -904,6 +976,12 @@ impl Options {
     /// Uses transport choices supplied by the world.
     pub fn settings(self, settings: Settings) -> Self {
         Self { settings, ..self }
+    }
+
+    /// Uses `wire` for the IPv4 header fields, the advertised MSS and the
+    /// extensions of the segments this endpoint sends.
+    pub fn wire(self, wire: Wire) -> Self {
+        Self { wire, ..self }
     }
 
     /// Sets the size of each connection's receive buffer and of its send
