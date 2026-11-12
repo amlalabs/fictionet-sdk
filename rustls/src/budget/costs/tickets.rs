@@ -19,6 +19,7 @@ use crate::budget::{BudgetHandle, BufferBudget};
 use crate::client::{ClientSessionMemoryCache, ClientSessionStore, Resumption};
 use crate::crypto::ring::{default_provider, Ticketer};
 use crate::enums::{CipherSuite, ProtocolVersion};
+use crate::msgs::enums::NamedGroup;
 use crate::msgs::codec::Codec;
 use crate::msgs::persist::ServerSessionValue;
 use crate::server::{NoServerSessionStorage, ServerSessionSlots};
@@ -538,4 +539,39 @@ fn a_ticket_takes_exactly_its_room() {
         assert_eq!(budget.room.used(), 0);
         costs.print();
     }
+}
+
+/// A cache with room for one server, on a budget of exactly that room,
+/// checked at every charge and refund: a second server replaces the first
+/// within it, so the first is freed, and its payment returned, before the
+/// second is paid for.
+#[test]
+fn a_cache_replaces_a_server_within_one_servers_room() {
+    let first = ServerName::try_from("first.example.com").unwrap();
+    let second = ServerName::try_from("other.example.com").unwrap();
+    let kept = |limit: usize| {
+        let budget = Checked::new(limit);
+        let mut costs = Costs::new("one server's room");
+        let cache = budget.step(&mut costs, 0, STEP, || {
+            ClientSessionMemoryCache::with_budget(1, BudgetHandle::from_shared(budget.clone()))
+                .unwrap()
+        });
+        budget.step(&mut costs, 0, STEP, || {
+            cache.set_kx_hint(&first, NamedGroup::X25519);
+        });
+        let used = budget.room.used();
+        budget.step(&mut costs, 0, STEP, || {
+            cache.set_kx_hint(&second, NamedGroup::secp256r1);
+            assert_eq!(cache.kx_hint(&first), None);
+        });
+        let found = cache.kx_hint(&second).is_some();
+        budget.step(&mut costs, 0, STEP, || drop(cache));
+        assert_eq!(budget.room.used(), 0);
+        (found, used)
+    };
+    // Both names are as long: one server's room is what the first took.
+    let (found, room) = kept(1 << 20);
+    assert!(found);
+    assert_eq!(kept(room), (true, room));
+    assert!(!kept(room - 1).0, "a byte short, no server is kept");
 }
