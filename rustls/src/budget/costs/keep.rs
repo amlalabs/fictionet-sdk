@@ -30,8 +30,8 @@ use crate::{
 
 /// A budget that checks, at every charge, that what the session holds is
 /// paid already, and at every refund, that it still is.
-struct Checked {
-    room: Arc<Limit>,
+pub(super) struct Checked {
+    pub(super) room: Arc<Limit>,
     /// What the session held when the running step began.
     before: AtomicUsize,
     /// A step is running: its allocations are counted.
@@ -39,7 +39,7 @@ struct Checked {
 }
 
 impl Checked {
-    fn new(limit: usize) -> Arc<Self> {
+    pub(super) fn new(limit: usize) -> Arc<Self> {
         Arc::new(Self {
             room: Limit::new(limit),
             before: AtomicUsize::new(0),
@@ -61,7 +61,7 @@ impl Checked {
     }
 
     /// Runs a step of `costs`, starting the live count where the session is.
-    fn step<T>(&self, costs: &mut Costs, input: usize, linear: Linear, f: impl FnOnce() -> T) -> T {
+    pub(super) fn step<T>(&self, costs: &mut Costs, input: usize, linear: Linear, f: impl FnOnce() -> T) -> T {
         self.before.store(costs.live(), Ordering::Relaxed);
         self.room.reset_most();
         costs.step(input, 0, linear, || {
@@ -91,11 +91,11 @@ impl BufferBudget for Checked {
 /// (`JOINING`), and every other allocation admitted before it is made, so
 /// the charged bytes are the rest. A container replacing itself is paid
 /// both allocations while both live, so the charge covers the copy too.
-const STEP: Linear = super::JOINING;
+pub(super) const STEP: Linear = super::JOINING;
 
 /// Accepts any client certificate: these replays are about storage.
 #[derive(Debug)]
-struct AnyClient(Vec<SignatureScheme>);
+pub(super) struct AnyClient(pub(super) Vec<SignatureScheme>);
 
 impl ClientCertVerifier for AnyClient {
     fn root_hint_subjects(&self) -> &[DistinguishedName] {
@@ -134,7 +134,7 @@ impl ClientCertVerifier for AnyClient {
     }
 }
 
-fn key() -> PrivateKeyDer<'static> {
+pub(super) fn key() -> PrivateKeyDer<'static> {
     PrivateKeyDer::from_pem_reader(&mut &include_bytes!("../../../test-ca/rsa-2048/end.key")[..])
         .unwrap()
 }

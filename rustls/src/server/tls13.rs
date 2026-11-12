@@ -1267,7 +1267,7 @@ impl ExpectFinished {
     fn emit_ticket(
         flight: &mut HandshakeFlightTls13<'_>,
         suite: &'static Tls13CipherSuite,
-        cx: &ServerContext<'_>,
+        cx: &mut ServerContext<'_>,
         resumption: &KeyScheduleResumption,
         config: &ServerConfig,
     ) -> Result<(), Error> {
@@ -1294,6 +1294,12 @@ impl ExpectFinished {
             true => config.ticketer.lifetime(),
             false => 24 * 60 * 60, // this is a bit of a punt
         };
+        // A ticket sealing the client's chain may be more than the
+        // config's output room: its message is admitted, or not sent.
+        if !flight.admit(cx.common, ticket::NEW_SESSION_TICKET + made.ticket.len()) {
+            trace!("no room to send the ticket");
+            return Ok(());
+        }
         let (nonce, nonce_paid) = made.nonce.into_parts();
         let (ticket, ticket_paid) = made.ticket.into_parts();
 

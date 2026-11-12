@@ -23,6 +23,11 @@ pub(crate) const SESSION_ID: usize = 32;
 /// A TLS 1.3 ticket's nonce: 32 random bytes.
 pub(crate) const TICKET_NONCE: usize = 32;
 
+/// A TLS 1.3 NewSessionTicket around its ticket: the message header,
+/// lifetime, age_add, the nonce and its length, the ticket's length, and
+/// the extensions with early_data. TLS 1.2's is smaller.
+pub(crate) const NEW_SESSION_TICKET: usize = 4 + 4 + 4 + 1 + TICKET_NONCE + 2 + 2 + 8;
+
 /// How a server makes a ticket.
 #[derive(Clone, Copy)]
 pub(crate) enum Issue<'a> {
