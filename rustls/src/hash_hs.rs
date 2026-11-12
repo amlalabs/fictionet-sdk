@@ -362,6 +362,7 @@ mod tests {
     #[test]
     fn hashes_correctly() {
         let mut hhb = HandshakeHashBuffer::new(&None);
+        assert!(hhb.admit(64));
         hhb.add_raw(b"hello");
         assert_eq!(hhb.buffer.bytes().unwrap(), b"hello");
         let mut hh = hhb.start_hash(&SHA256, &mut room(), true).unwrap();
@@ -397,6 +398,7 @@ mod tests {
 
         // buffered mode
         let mut hhb = HandshakeHashBuffer::new(&None);
+        assert!(hhb.admit(64));
         hhb.add_message(&server_hello_done_message).unwrap();
         hhb.add_message(&app_data_ignored).unwrap();
         hhb.add_message(&end_of_early_data_flight).unwrap();
@@ -425,6 +427,7 @@ mod tests {
     #[test]
     fn buffers_correctly() {
         let mut hhb = HandshakeHashBuffer::new(&None);
+        assert!(hhb.admit(64));
         hhb.set_client_auth_enabled();
         hhb.add_raw(b"hello");
         let mut hh = hhb.start_hash(&SHA256, &mut room(), true).unwrap();
@@ -444,6 +447,7 @@ mod tests {
     #[test]
     fn tls13_keeps_no_bytes() {
         let mut hhb = HandshakeHashBuffer::new(&None);
+        assert!(hhb.admit(64));
         hhb.set_client_auth_enabled();
         hhb.add_raw(b"hello");
         let hh = hhb.start_hash(&SHA256, &mut room(), false).unwrap();
@@ -453,6 +457,7 @@ mod tests {
     #[test]
     fn abandon() {
         let mut hhb = HandshakeHashBuffer::new(&None);
+        assert!(hhb.admit(64));
         hhb.set_client_auth_enabled();
         hhb.add_raw(b"hello");
         let mut hh = hhb.start_hash(&SHA256, &mut room(), true).unwrap();
@@ -472,6 +477,7 @@ mod tests {
     #[test]
     fn restart_matches_the_message_hash_message() {
         let mut hhb = HandshakeHashBuffer::new(&None);
+        assert!(hhb.admit(64));
         hhb.add_raw(b"hello");
         let hash = SHA256.hash(b"hello");
         let mut expected = alloc::vec![0xfe, 0, 0, 32];
@@ -488,6 +494,7 @@ mod tests {
     #[test]
     fn copies_correctly() {
         let mut hhb = HandshakeHashBuffer::new(&None);
+        assert!(hhb.admit(64));
         hhb.set_client_auth_enabled();
         hhb.add_raw(b"hello");
 

@@ -1352,7 +1352,7 @@ mod tests {
 
             let mut room = CryptoRoom::new(None);
             assert!(room.reserve(config.setup_size().unwrap()));
-            EchState::new(
+            let mut state = EchState::new(
                 &config,
                 inner_name(),
                 false,
@@ -1360,7 +1360,10 @@ mod tests {
                 true,
                 &mut room,
             )
-            .unwrap()
+            .unwrap();
+            // As starting a handshake does: room for the inner hellos.
+            assert!(state.admit(1 << 12));
+            state
         }
 
         fn inner_name() -> ClientName {
@@ -1521,6 +1524,8 @@ mod tests {
             &mut room,
         )
         .unwrap();
+        // As starting a handshake does: room for the inner hello.
+        assert!(state.admit(1 << 12));
         let hello = ClientHelloPayload {
             client_version: ProtocolVersion::TLSv1_3,
             random: Random([0u8; 32]),
