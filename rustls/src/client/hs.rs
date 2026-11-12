@@ -249,6 +249,21 @@ mod cookie_costs {
 }
 pub(super) type ClientContext<'a> = crate::common_state::Context<'a, ClientConnectionData>;
 
+impl ExpectServerHello {
+    /// Makes room for the server's hello (`len` bytes) and, after a
+    /// retry request, the hello this step sends again, in the transcripts
+    /// kept as bytes until the hash is chosen.
+    fn admit_transcripts(
+        outer: &mut HandshakeHashBuffer,
+        ech: &mut Option<EchState>,
+        common: &CommonState,
+        len: usize,
+    ) -> bool {
+        let more = len.saturating_add(common.handshake_room.0);
+        outer.admit(more) && ech.as_mut().map_or(true, |ech| ech.admit(more))
+    }
+}
+
 pub(crate) struct ExpectServerHello {
     input: ClientHelloInput,
     transcript_buffer: HandshakeHashBuffer,
@@ -556,9 +571,14 @@ impl ClientHelloInput {
         if !cx.common.reserve_crypto(room.into()) {
             return Err(Error::BudgetExhausted);
         }
-        let mut transcript_buffer = HandshakeHashBuffer::new();
+        let mut transcript_buffer = HandshakeHashBuffer::new(&cx.common.account);
         if self.config.client_auth_cert_resolver.has_certs() {
             transcript_buffer.set_client_auth_enabled();
+        }
+        // The hello the transcripts keep, before anything is built.
+        let hello_bound = self.hello_sizes(&extra_exts, 0)?.1;
+        if !transcript_buffer.admit(hello_bound) {
+            return Err(Error::BudgetExhausted);
         }
 
         let key_share = if self.config.needs_key_share() {
@@ -571,7 +591,7 @@ impl ClientHelloInput {
             None
         };
 
-        let ech_state = match self.config.ech_mode.as_ref() {
+        let mut ech_state = match self.config.ech_mode.as_ref() {
             Some(EchMode::Enable(ech_config)) => Some(ech_config.state(
                 self.server_name,
                 &self.config,
@@ -579,6 +599,12 @@ impl ClientHelloInput {
             )?),
             _ => None,
         };
+        if !ech_state
+            .as_mut()
+            .map_or(true, |ech| ech.admit(hello_bound))
+        {
+            return Err(Error::BudgetExhausted);
+        }
 
         emit_client_hello_for_retry(
             transcript_buffer,
@@ -626,7 +652,8 @@ impl ClientHelloInput {
             (None, Some(mode)) if initial => mode.initial_size(tree, wire)?,
             _ => 0,
         };
-        [tree, exchange, cipher, ech]
+        // The encoded hello is built beside its tree.
+        [tree, wire, exchange, cipher, ech]
             .into_iter()
             .try_fold(0usize, |sum, next| {
                 sum.checked_add(next).ok_or(Error::InvalidCryptoBudget)
@@ -966,27 +993,24 @@ fn emit_client_hello_for_retry(
         // normal.
         (_, Some(tls13_session)) => Some((
             tls13_session.suite(),
-            tls13::fill_in_psk_binder(&tls13_session, &transcript_buffer, &mut chp),
+            tls13::fill_in_psk_binder(&tls13_session, &transcript_buffer, &mut chp)?,
         )),
 
         // No early key schedule in other cases.
         _ => None,
     };
 
-    let ch = Message {
-        version: match retryreq {
-            // <https://datatracker.ietf.org/doc/html/rfc8446#section-5.1>:
-            // "This value MUST be set to 0x0303 for all records generated
-            //  by a TLS 1.3 implementation ..."
-            Some(_) => ProtocolVersion::TLSv1_2,
-            // "... other than an initial ClientHello (i.e., one not
-            // generated after a HelloRetryRequest), where it MAY also be
-            // 0x0301 for compatibility purposes"
-            //
-            // (retryreq == None means we're in the "initial ClientHello" case)
-            None => ProtocolVersion::TLSv1_0,
-        },
-        payload: MessagePayload::handshake(chp),
+    let version = match retryreq {
+        // <https://datatracker.ietf.org/doc/html/rfc8446#section-5.1>:
+        // "This value MUST be set to 0x0303 for all records generated
+        //  by a TLS 1.3 implementation ..."
+        Some(_) => ProtocolVersion::TLSv1_2,
+        // "... other than an initial ClientHello (i.e., one not
+        // generated after a HelloRetryRequest), where it MAY also be
+        // 0x0301 for compatibility purposes"
+        //
+        // (retryreq == None means we're in the "initial ClientHello" case)
+        None => ProtocolVersion::TLSv1_0,
     };
 
     if retryreq.is_some() {
@@ -995,10 +1019,24 @@ fn emit_client_hello_for_retry(
         tls13::emit_fake_ccs(&mut input.sent_tls13_fake_ccs, cx.common);
     }
 
-    trace!("Sending ClientHello {ch:#?}");
+    trace!("Sending ClientHello {chp:#?}");
 
-    transcript_buffer.add_message(&ch);
-    cx.common.send_msg(ch, false);
+    // The hello is encoded into storage paid for its upper bound, from the
+    // room charged for building it.
+    let encoding_payment = cx.common.crypto_room.bytes(hello_sizes.1)?;
+    let mut encoded = Vec::with_capacity(encoding_payment.len());
+    crate::msgs::codec::Codec::encode(&chp, &mut encoded);
+    drop(chp);
+    let encoded = encoding_payment.adopt(encoded)?;
+    transcript_buffer.add_encoded(&encoded)?;
+    cx.common.send_msg(
+        Message {
+            version,
+            payload: MessagePayload::HandshakeFlight(Payload::Borrowed(&encoded)),
+        },
+        false,
+    );
+    drop(encoded);
     drop(ech_payments);
     drop(tree_payment);
     drop(cookie_payment);
@@ -1194,6 +1232,14 @@ pub(super) fn process_client_cert_type_extension(
 
 impl State<ClientConnectionData> for ExpectServerHello {
     type Next<'a> = NextState<'a>;
+    fn admit(&mut self, common: &CommonState, len: usize) -> bool {
+        Self::admit_transcripts(
+            &mut self.transcript_buffer,
+            &mut self.ech_state,
+            common,
+            len,
+        )
+    }
     fn crypto_room(&self) -> Result<crate::common_state::CryptoRequirements, Error> {
         self.input
             .config
@@ -1336,9 +1382,11 @@ impl State<ClientConnectionData> for ExpectServerHello {
         }
 
         // Start our handshake hash, and input the server-hello.
-        let mut transcript = self
-            .transcript_buffer
-            .start_hash(suite.hash_provider(), &mut cx.common.crypto_room)?;
+        let mut transcript = self.transcript_buffer.start_hash(
+            suite.hash_provider(),
+            &mut cx.common.crypto_room,
+            suite.tls13().is_none(),
+        )?;
         transcript.add_message(&m);
 
         let randoms = ConnectionRandoms::new(self.input.random, server_hello.random);
@@ -1520,13 +1568,13 @@ impl ExpectServerHelloOrHelloRetryRequest {
         let mut transcript_buffer = self
             .next
             .transcript_buffer
-            .into_hrr_buffer(cs.hash_provider());
-        transcript_buffer.add_message(&m);
+            .into_hrr_buffer(cs.hash_provider())?;
+        transcript_buffer.add_message(&m)?;
 
         // If we offered ECH and the server accepted, we also need to update the separate
         // ECH transcript with the hello retry request message.
         if let Some(ech_state) = self.next.ech_state.as_mut() {
-            ech_state.transcript_hrr_update(cs.hash_provider(), &m);
+            ech_state.transcript_hrr_update(cs.hash_provider(), &m)?;
         }
 
         // Early data is not allowed after HelloRetryrequest
@@ -1564,6 +1612,9 @@ impl ExpectServerHelloOrHelloRetryRequest {
 
 impl State<ClientConnectionData> for ExpectServerHelloOrHelloRetryRequest {
     type Next<'a> = NextState<'a>;
+    fn admit(&mut self, common: &CommonState, len: usize) -> bool {
+        self.next.admit(common, len)
+    }
     fn crypto_room(&self) -> Result<crate::common_state::CryptoRequirements, Error> {
         // HRR's fixed body, echoed session id, supported version and cookie
         // framing consume part of the deframer's body limit. Selecting a

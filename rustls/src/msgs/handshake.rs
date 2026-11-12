@@ -2108,6 +2108,40 @@ impl<'a> Codec<'a> for CertificatePayloadTls13<'a> {
     }
 }
 
+/// Encodes a Certificate message for a chain the encoder only borrows:
+/// TLS 1.3's (with `context`, and `ocsp` for the end entity) or TLS 1.2's.
+/// Nothing is allocated beyond the encoding itself.
+pub(crate) fn encode_certificate(
+    tls13: Option<(&[u8], Option<&[u8]>)>,
+    chain: &[CertificateDer<'_>],
+    bytes: &mut Vec<u8>,
+) {
+    HandshakeType::Certificate.encode(bytes);
+    let message = LengthPrefixedBuffer::new(
+        ListLength::U24 {
+            max: usize::MAX,
+            error: InvalidMessage::MessageTooLarge,
+        },
+        bytes,
+    );
+    if let Some((context, _)) = tls13 {
+        PayloadU8::<MaybeEmpty>::encode_slice(context, message.buf);
+    }
+    let entries = LengthPrefixedBuffer::new(
+        <CertificateDer<'_> as TlsListElement>::SIZE_LEN,
+        message.buf,
+    );
+    for (index, cert) in chain.iter().enumerate() {
+        CertificateDer::from(cert.as_ref()).encode(entries.buf);
+        if let Some((_, ocsp)) = tls13 {
+            CertificateExtensions {
+                status: ocsp.filter(|_| index == 0).map(CertificateStatus::new),
+            }
+            .encode(entries.buf);
+        }
+    }
+}
+
 impl<'a> CertificatePayloadTls13<'a> {
     pub(crate) fn new(
         certs: impl Iterator<Item = &'a CertificateDer<'a>>,
@@ -2146,20 +2180,11 @@ impl<'a> CertificatePayloadTls13<'a> {
         }
     }
 
-    pub(crate) fn end_entity_ocsp(&self) -> Vec<u8> {
-        let Some(entry) = self.entries.first() else {
-            return vec![];
-        };
-        entry
-            .extensions
-            .status
-            .as_ref()
-            .map(|status| status.ocsp_response.0.clone().into_vec())
-            .unwrap_or_default()
-    }
-
-    pub(crate) fn into_certificate_chain(self) -> CertificateChain<'a> {
-        CertificateChain(self.entries.into_iter().map(|e| e.cert).collect())
+    pub(crate) fn end_entity_ocsp(&self) -> &[u8] {
+        self.entries
+            .first()
+            .and_then(|entry| entry.extensions.status.as_ref())
+            .map_or(&[], |status| status.ocsp_response.0.bytes())
     }
 }
 
@@ -2782,11 +2807,6 @@ impl<'a> CertificateStatus<'a> {
         }
     }
 
-    #[cfg(feature = "tls12")]
-    pub(crate) fn into_inner(self) -> Vec<u8> {
-        self.ocsp_response.0.into_vec()
-    }
-
     pub(crate) fn into_owned(self) -> CertificateStatus<'static> {
         CertificateStatus {
             ocsp_response: self.ocsp_response.into_owned(),
@@ -2858,7 +2878,6 @@ pub(crate) enum HandshakePayload<'a> {
     KeyUpdate(KeyUpdateRequest),
     Finished(Payload<'a>),
     CertificateStatus(CertificateStatus<'a>),
-    MessageHash(Payload<'a>),
     Unknown((HandshakeType, Payload<'a>)),
 }
 
@@ -2884,7 +2903,6 @@ impl HandshakePayload<'_> {
             KeyUpdate(x) => x.encode(bytes),
             Finished(x) => x.encode(bytes),
             CertificateStatus(x) => x.encode(bytes),
-            MessageHash(x) => x.encode(bytes),
             Unknown((_, x)) => x.encode(bytes),
         }
     }
@@ -2909,7 +2927,6 @@ impl HandshakePayload<'_> {
             KeyUpdate(_) => HandshakeType::KeyUpdate,
             Finished(_) => HandshakeType::Finished,
             CertificateStatus(_) => HandshakeType::CertificateStatus,
-            MessageHash(_) => HandshakeType::MessageHash,
             Unknown((t, _)) => *t,
         }
     }
@@ -2946,7 +2963,6 @@ impl HandshakePayload<'_> {
             KeyUpdate(x) => KeyUpdate(x),
             Finished(x) => Finished(x.into_owned()),
             CertificateStatus(x) => CertificateStatus(x.into_owned()),
-            MessageHash(x) => MessageHash(x.into_owned()),
             Unknown((t, x)) => Unknown((t, x.into_owned())),
         }
     }
@@ -3176,10 +3192,6 @@ impl<'a> HandshakeMessagePayload<'a> {
             // All other payload types are encoded the same regardless of purpose.
             _ => self.0.encode(nested.buf),
         }
-    }
-
-    pub(crate) fn build_handshake_hash(hash: &[u8]) -> Self {
-        Self(HandshakePayload::MessageHash(Payload::new(hash.to_vec())))
     }
 
     pub(crate) fn into_owned(self) -> HandshakeMessagePayload<'static> {

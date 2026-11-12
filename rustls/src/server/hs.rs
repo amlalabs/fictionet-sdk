@@ -327,8 +327,9 @@ impl ExpectClientHello {
     pub(super) fn new(
         config: Arc<ServerConfig>,
         extra_exts: ServerExtensionsInput<'static>,
+        account: &crate::budget::Account,
     ) -> Self {
-        let mut transcript_buffer = HandshakeHashBuffer::new();
+        let mut transcript_buffer = HandshakeHashBuffer::new(account);
 
         if config.verifier.offer_client_auth() {
             transcript_buffer.set_client_auth_enabled();
@@ -347,6 +348,17 @@ impl ExpectClientHello {
         }
     }
 
+    /// Makes room for what this hello (`len` bytes) and the flight
+    /// answering it add to a transcript kept for TLS 1.2 client
+    /// authentication. Nothing is kept unless the config offers it.
+    fn admit_transcript(&mut self, common: &crate::CommonState, len: usize) -> bool {
+        if !self.config.verifier.offer_client_auth() {
+            return true;
+        }
+        self.transcript
+            .admit(len.saturating_add(common.handshake_room.0))
+    }
+
     /// Continues handling of a `ClientHello` message once config and certificate are available.
     ///
     /// Once the certificate is chosen, and before anything that cannot be
@@ -354,12 +366,19 @@ impl ExpectClientHello {
     /// connection's budget. Without room this returns [`FlightUnpaid`],
     /// having sent and changed nothing a second call would not do again.
     pub(super) fn with_certified_key(
-        self,
+        mut self,
         sig_schemes: &[SignatureScheme],
         client_hello: &ClientHelloPayload,
         m: &Message<'_>,
         cx: &mut ServerContext<'_>,
     ) -> Result<NextStateOrError<'static>, FlightUnpaid> {
+        let hello_len = match &m.payload {
+            MessagePayload::Handshake { encoded, .. } => encoded.bytes().len(),
+            _ => 0,
+        };
+        if !self.admit_transcript(cx.common, hello_len) {
+            return Err(FlightUnpaid);
+        }
         if !cx.common.crypto_admitted {
             let crypto_room = match self.crypto_room() {
                 Ok(bytes) => bytes,
@@ -491,6 +510,7 @@ impl ExpectClientHello {
             if !cx
                 .common
                 .reserve_flight(certkey.get_cert(), certkey.get_ocsp())
+                || !self.admit_transcript(cx.common, hello_len)
             {
                 return Err(FlightUnpaid);
             }
@@ -578,9 +598,11 @@ impl ExpectClientHello {
         // Start handshake hash.
         let starting_hash = suite.hash_provider();
         let transcript = match self.transcript {
-            HandshakeHashOrBuffer::Buffer(inner) => {
-                inner.start_hash(starting_hash, &mut cx.common.crypto_room)?
-            }
+            HandshakeHashOrBuffer::Buffer(inner) => inner.start_hash(
+                starting_hash,
+                &mut cx.common.crypto_room,
+                suite.tls13().is_none(),
+            )?,
             HandshakeHashOrBuffer::Hash(inner)
                 if inner.algorithm() == starting_hash.algorithm() =>
             {
@@ -800,6 +822,10 @@ impl State<ServerConnectionData> for ExpectClientHello {
             .ok_or(Error::InvalidCryptoBudget)
     }
 
+    fn admit(&mut self, common: &crate::CommonState, len: usize) -> bool {
+        self.admit_transcript(common, len)
+    }
+
     fn handle<'m>(self, cx: &mut ServerContext<'_>, m: Message<'m>) -> NextStateOrError<'m>
     where
         Self: 'm,
@@ -903,4 +929,13 @@ pub(super) fn process_client_hello<'m>(
 pub(crate) enum HandshakeHashOrBuffer {
     Buffer(HandshakeHashBuffer),
     Hash(HandshakeHash),
+}
+
+impl HandshakeHashOrBuffer {
+    fn admit(&mut self, more: usize) -> bool {
+        match self {
+            Self::Buffer(buffer) => buffer.admit(more),
+            Self::Hash(hash) => hash.admit(more),
+        }
+    }
 }
