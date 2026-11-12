@@ -14,8 +14,10 @@
 //! computed. Without strict KEX every sequence number starts just short
 //! of 2^32, so they wrap during the run.
 
+use super::super::Mpint;
 use super::*;
 use crate::cost::{Charged, Costs, Linear};
+use ring::signature;
 use std::collections::VecDeque;
 
 /// What the client put on the wire, so the replay knows which packet
@@ -71,7 +73,7 @@ impl Client {
     fn kexinit(&mut self, guess: Option<bool>) {
         let mut kex = Vec::new();
         if guess == Some(false) {
-            kex.push("diffie-hellman-group14-sha256".to_owned());
+            kex.push("diffie-hellman-group1-sha1".to_owned());
         }
         kex.push("curve25519-sha256".to_owned());
         if self.strict {
@@ -159,10 +161,14 @@ impl Client {
                 length,
             )
         };
-        self.next_out =
-            Some(Direction::encrypted(CIPHER, &derive(b'C', 64), &derive(b'A', 12)).unwrap());
-        self.next_in =
-            Some(Direction::encrypted(CIPHER, &derive(b'D', 64), &derive(b'B', 12)).unwrap());
+        self.next_out = Some(
+            Direction::encrypted(Cipher::Chacha20Poly1305, None, &derive(b'C', 64), &[], &[])
+                .unwrap(),
+        );
+        self.next_in = Some(
+            Direction::encrypted(Cipher::Chacha20Poly1305, None, &derive(b'D', 64), &[], &[])
+                .unwrap(),
+        );
         self.got_reply = true;
     }
 
@@ -296,7 +302,7 @@ fn costed<T>(
 /// charges it: first the copy decoding makes, then its payload and
 /// `scratch()` before it is handled.
 fn replay(trace: &str, strict: bool, ext: bool, costs: &mut Costs) -> bool {
-    let host = Arc::new(HostKey::ed25519_from_seed([7; 32]).unwrap());
+    let host = Arc::new(HostKeys::from(HostKey::ed25519_from_seed([7; 32]).unwrap()));
     let server_id = Identification::new("2.0", "server", None).unwrap();
     // What the server writes goes into storage made outside its steps,
     // as the layer's output is paid for apart from the transport.
@@ -310,34 +316,7 @@ fn replay(trace: &str, strict: bool, ext: bool, costs: &mut Costs) -> bool {
         let charged = server.most_held();
         Charged::new(server, charged)
     });
-    let mut client = Client {
-        id: Identification::new("2.0", "client", None).unwrap(),
-        server_id,
-        strict,
-        ext,
-        out: Direction::plain(),
-        inc: Direction::plain(),
-        rng: ChaCha20Rng::from_seed([23; 32]),
-        wire: VecDeque::new(),
-        ours: Vec::new(),
-        theirs: Vec::new(),
-        secret: None,
-        round: 0,
-        session_id: Vec::new(),
-        next_out: None,
-        next_in: None,
-        idle: true,
-        sent30: false,
-        got_reply: false,
-        sent_newkeys: false,
-        got_newkeys: false,
-        server_in_kex: false,
-        newkeys_seen: false,
-        after_first_newkeys: false,
-        ext_info: false,
-        buffer: Vec::new(),
-        version_read: false,
-    };
+    let mut client = Client::new(server_id, strict, ext);
     if !strict {
         let start = u32::MAX - 1;
         server.outgoing.sequence = start;
@@ -432,6 +411,39 @@ fn replay(trace: &str, strict: bool, ext: bool, costs: &mut Costs) -> bool {
     false
 }
 
+impl Client {
+    fn new(server_id: Identification, strict: bool, ext: bool) -> Client {
+        Client {
+            id: Identification::new("2.0", "client", None).unwrap(),
+            server_id,
+            strict,
+            ext,
+            out: Direction::plain(),
+            inc: Direction::plain(),
+            rng: ChaCha20Rng::from_seed([23; 32]),
+            wire: VecDeque::new(),
+            ours: Vec::new(),
+            theirs: Vec::new(),
+            secret: None,
+            round: 0,
+            session_id: Vec::new(),
+            next_out: None,
+            next_in: None,
+            idle: true,
+            sent30: false,
+            got_reply: false,
+            sent_newkeys: false,
+            got_newkeys: false,
+            server_in_kex: false,
+            newkeys_seen: false,
+            after_first_newkeys: false,
+            ext_info: false,
+            buffer: Vec::new(),
+            version_read: false,
+        }
+    }
+}
+
 #[test]
 fn transport_traces_replay_on_the_production_transport() {
     let trace = |name: &str| match name {
@@ -458,4 +470,115 @@ fn transport_traces_replay_on_the_production_transport() {
     );
     all.absorb(&costs);
     all.print();
+}
+
+/// Hands the server one whole client packet, or the version line.
+fn deliver(
+    server: &mut Transport,
+    bytes: &[u8],
+    out: &mut Vec<u8>,
+) -> Result<Option<Vec<u8>>, TransportError> {
+    let Step::Item(event, used) = server.decode(bytes, false)? else {
+        panic!("one whole packet decodes");
+    };
+    assert_eq!(used, bytes.len());
+    server.handle(event, out)
+}
+
+/// A server and a client past the first exchange, strict and with
+/// EXT_INFO, the client's EXT_INFO from the server read.
+fn established() -> (Transport, Client) {
+    let host = Arc::new(HostKeys::from(HostKey::ed25519_from_seed([7; 32]).unwrap()));
+    let server_id = Identification::new("2.0", "server", None).unwrap();
+    let mut server = Transport::new(host, server_id.clone());
+    server.seed([19; 32]).unwrap();
+    let mut client = Client::new(server_id, true, true);
+    let mut out = Vec::new();
+    server.start(&mut out).unwrap();
+    let mut s2c = std::mem::take(&mut out);
+    deliver(&mut server, &client.id.to_bytes().unwrap(), &mut out).unwrap();
+    client.receive(&mut s2c);
+    // The server's KEXINIT, which the client answers with its own.
+    client.receive(&mut s2c);
+    client.ecdh();
+    for (bytes, _) in std::mem::take(&mut client.wire) {
+        deliver(&mut server, &bytes, &mut out).unwrap();
+    }
+    s2c.append(&mut out);
+    for _ in 0..3 {
+        client.receive(&mut s2c);
+    }
+    assert!(client.ext_info);
+    client.newkeys();
+    for (bytes, _) in std::mem::take(&mut client.wire) {
+        deliver(&mut server, &bytes, &mut out).unwrap();
+    }
+    assert!(server.is_established() && out.is_empty() && s2c.is_empty());
+    (server, client)
+}
+
+/// Opens the server's next packet with the client's keys.
+fn opened(client: &mut Client, out: &mut Vec<u8>) -> Vec<u8> {
+    let Step::Item(TransportEvent::Packet { payload, .. }, used) = client.inc.read(out).unwrap()
+    else {
+        panic!("a whole packet from the server");
+    };
+    out.drain(..used);
+    payload
+}
+
+/// After the exchange: the client's EXT_INFO is taken once, and a second
+/// goes up, to be answered UNIMPLEMENTED; asking with
+/// `ext-info-in-auth@openssh.com` brings `server-sig-algs` again, alone,
+/// once authentication starts, and only once; a PING is answered with a
+/// PONG of the same data. An EXT_INFO naming 1024 extensions is refused.
+#[test]
+fn client_extensions_and_ping_after_the_exchange() {
+    let (mut server, mut client) = established();
+    let mut out = Vec::new();
+    let mut ext_info = vec![7, 0, 0, 0, 1];
+    put_string(&mut ext_info, b"ext-info-in-auth@openssh.com");
+    put_string(&mut ext_info, b"0");
+    let mut send = |client: &mut Client, payload: &[u8], out: &mut Vec<u8>| {
+        client.send(payload, Sent::Proper);
+        let (bytes, _) = client.wire.pop_front().unwrap();
+        deliver(&mut server, &bytes, out)
+    };
+    assert_eq!(send(&mut client, &ext_info, &mut out), Ok(None));
+    assert_eq!(
+        send(&mut client, &ext_info, &mut out),
+        Ok(Some(ext_info.clone()))
+    );
+    assert!(out.is_empty());
+
+    let mut ping = vec![192];
+    put_string(&mut ping, b"chaff");
+    assert_eq!(send(&mut client, &ping, &mut out), Ok(None));
+    let mut pong = vec![193];
+    put_string(&mut pong, b"chaff");
+    assert_eq!(opened(&mut client, &mut out), pong);
+
+    let request = [50, 0, 0, 0, 1, b'u'];
+    assert_eq!(
+        send(&mut client, &request, &mut out),
+        Ok(Some(request.to_vec()))
+    );
+    server.authentication_requested(&mut out).unwrap();
+    let again = opened(&mut client, &mut out);
+    let mut reader = Reader::new(&again);
+    assert_eq!(reader.byte().unwrap(), 7);
+    assert_eq!(reader.uint32().unwrap(), 1);
+    assert_eq!(reader.string().unwrap(), b"server-sig-algs");
+    reader.string().unwrap();
+    reader.finish().unwrap();
+    server.authentication_requested(&mut out).unwrap();
+    assert!(out.is_empty());
+
+    let (mut server, mut client) = established();
+    client.send(&[7, 0, 0, 4, 0], Sent::Proper);
+    let (bytes, _) = client.wire.pop_front().unwrap();
+    assert_eq!(
+        deliver(&mut server, &bytes, &mut out),
+        Err(TransportError::State)
+    );
 }

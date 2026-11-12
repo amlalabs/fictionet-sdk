@@ -65,8 +65,8 @@ pub struct Config {
     pub burst: Burst,
     /// Authentication policy of the simulated SSH server.
     pub ssh_auth: SshAuth,
-    /// A persistent Ed25519 seed, or world entropy when embedding without state.
-    pub ssh_host_key: Option<[u8; 32]>,
+    /// Persistent host key seeds, or world entropy when embedding without state.
+    pub ssh_host_keys: Option<fictionet_extras::ssh::HostKeySeeds>,
     /// Retain exact decrypted SSH bytes in protected evidence files.
     pub restricted_evidence: bool,
 }
@@ -234,7 +234,7 @@ impl Default for Config {
             burst: Burst::default(),
             http_profile: HttpProfile::default(),
             ssh_auth: SshAuth::default(),
-            ssh_host_key: None,
+            ssh_host_keys: None,
             restricted_evidence: false,
         }
     }

@@ -250,6 +250,10 @@ pub enum Credential {
         key: Vec<u8>,
         /// The key's SHA-256 fingerprint.
         fingerprint_sha256: [u8; 32],
+        /// The host key a host-bound request names. Records written
+        /// before host-bound requests were read have none.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        host_key: Option<Vec<u8>>,
         /// The SSH encoded signature.
         signature: Option<Vec<u8>>,
     },
@@ -587,11 +591,13 @@ impl Record {
                     auth::Method::PublicKey {
                         algorithm,
                         key,
+                        host_key,
                         signature,
                     } => Credential::PublicKey {
                         algorithm: algorithm.clone(),
                         key: key.clone(),
                         fingerprint_sha256: auth::public_key_fingerprint(key),
+                        host_key: host_key.clone(),
                         signature: signature.clone(),
                     },
                     auth::Method::KeyboardInteractive {
@@ -995,7 +1001,14 @@ mod tests {
             authentication(auth::Method::PublicKey {
                 algorithm: "ssh-ed25519".into(),
                 key: bytes.clone(),
+                host_key: None,
                 signature: None,
+            }),
+            authentication(auth::Method::PublicKey {
+                algorithm: "ssh-ed25519".into(),
+                key: bytes.clone(),
+                host_key: Some(bytes.clone()),
+                signature: Some(bytes.clone()),
             }),
             authentication(auth::Method::KeyboardInteractive {
                 language: String::new(),
