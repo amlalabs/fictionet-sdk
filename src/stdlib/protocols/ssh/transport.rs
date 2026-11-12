@@ -4,9 +4,16 @@
 //! [`Transport::start_identification`]. Feed bytes through
 //! [`Decode`] and immediately pass each event to [`Transport::handle`] before
 //! decoding the next packet, so NEWKEYS takes effect at its packet boundary.
-//! Application messages use [`Transport::write_packet`]. Key exchange supports
-//! Curve25519, NIST P-256 and P-384; host signatures support Ed25519 and RSA SHA-2.
-//! Packets use OpenSSH ChaCha20-Poly1305 or AES-GCM with no compression.
+//! Application messages use [`Transport::write_packet`].
+//!
+//! It runs every algorithm in [`Kex`], [`HostAlgorithm`], [`Cipher`],
+//! [`Mac`] and [`Compression`]: hybrid Streamlined NTRU Prime with X25519,
+//! X25519, ECDH on the three NIST curves, Diffie-Hellman over RFC 3526's
+//! groups and over a group the client asks for (RFC 4419), with Ed25519,
+//! RSA and ECDSA host keys ([`HostKeys`]); ChaCha20-Poly1305, AES-GCM, and
+//! AES-CTR with HMAC or UMAC, over the plaintext or the ciphertext; and
+//! zlib once authentication succeeds. A world chooses which of these it
+//! offers, and in what order, with [`Transport::set_proposal`].
 //!
 //! A transport error is fatal. The caller must close the connection. Each key
 //! is limited to one GiB or one billion packets; call [`Transport::rekey`]
@@ -19,69 +26,58 @@ use rand_chacha::{
     ChaCha20Rng,
     rand_core::{Rng, SeedableRng},
 };
-use ring::{
-    aead, digest,
-    signature::{self, KeyPair},
-};
-use rsa::traits::PublicKeyParts;
+use ring::digest;
 
 use super::{
-    Error, Identification, KexInit, Line, Lines, MAX_NAME, MAX_PACKET, MAX_PAYLOAD,
-    MAX_VERSION_LINE, Message, Mpint, Packet, Reader, put_string,
+    Error, Identification, KexInit, Line, Lines, MAX_PACKET, MAX_PAYLOAD, MAX_VERSION_LINE,
+    Message, Reader, Refusal, Rfc4253, VersionRules, put_string,
 };
 use fictionet::stdlib::codec::{Decode, Heap, HeapBound, Step, Wire};
 
-const CIPHERS: &[&str] = &[
-    "chacha20-poly1305@openssh.com",
-    "aes256-gcm@openssh.com",
-    "aes128-gcm@openssh.com",
-];
-const KEX: &[&str] = &[
-    "curve25519-sha256",
-    "curve25519-sha256@libssh.org",
-    "ecdh-sha2-nistp256",
-    "ecdh-sha2-nistp384",
-];
+mod algorithms;
+mod dh;
+mod host;
+mod mac;
+mod packet;
+mod umac;
+mod zlib;
+
+pub use algorithms::{Cipher, Compression, HostAlgorithm, Kex, Mac};
+pub use dh::{DhGroup, GroupRequest, Groups, MAX_GROUP_BITS, MIN_GROUP_BITS, Moduli};
+pub use host::{Curve, HostKey, HostKeys};
+use packet::{Direction, KEY_BYTES, KEY_PACKETS};
+
 const STRICT_CLIENT: &str = "kex-strict-c-v00@openssh.com";
 const STRICT_SERVER: &str = "kex-strict-s-v00@openssh.com";
-const KEY_BYTES: u64 = 1 << 30;
-const KEY_PACKETS: u64 = 1 << 30;
-/// The one extension EXT_INFO names, and its value.
-const SERVER_SIG_ALGS: (&[u8], &[u8]) =
-    (b"server-sig-algs", b"ssh-ed25519,rsa-sha2-512,rsa-sha2-256");
-/// An EXT_INFO payload: its number, the count of extensions, and the one
-/// extension's name and value.
-const EXT_INFO_LEN: usize = 1 + 4 + 4 + SERVER_SIG_ALGS.0.len() + 4 + SERVER_SIG_ALGS.1.len();
-
-/// The sizes a key exchange method works with: the server's share, the
-/// raw shared secret, and the hash.
-struct Group {
-    share: usize,
-    secret: usize,
-    hash: &'static digest::Algorithm,
-}
-
-impl Group {
-    /// The method's sizes, or `None` for one this transport does not run.
-    fn of(kex: &str) -> Option<Group> {
-        let (share, secret, hash) = match kex {
-            "curve25519-sha256" | "curve25519-sha256@libssh.org" => (32, 32, &digest::SHA256),
-            "ecdh-sha2-nistp256" => (65, 32, &digest::SHA256),
-            "ecdh-sha2-nistp384" => (97, 48, &digest::SHA384),
-            _ => return None,
-        };
-        Some(Group {
-            share,
-            secret,
-            hash,
-        })
-    }
-
-    /// The shared secret as an mpint: its length, a sign byte, the bytes.
-    fn encoded_secret(&self) -> usize {
-        4 + 1 + self.secret
-    }
-}
+/// A client that takes EXT_INFO names this in its key exchange list
+/// (RFC 8308 section 2.1).
+const EXT_INFO_CLIENT: &str = "ext-info-c";
+/// A server that takes the client's EXT_INFO names this.
+const EXT_INFO_SERVER: &str = "ext-info-s";
+/// The extension a client names in its EXT_INFO to ask for the server's
+/// signature algorithms again once authentication starts (OpenSSH's
+/// PROTOCOL section 1.9).
+const EXT_INFO_IN_AUTH: &[u8] = b"ext-info-in-auth@openssh.com";
+/// The most extensions an EXT_INFO may name (OpenSSH's
+/// `kex_input_ext_info`).
+const MAX_EXTENSIONS: u32 = 1024;
+/// SSH_MSG_EXT_INFO (RFC 8308 section 2.3).
+const EXT_INFO: u8 = 7;
+/// OpenSSH's SSH2_MSG_PING and SSH2_MSG_PONG (PROTOCOL section 1.9).
+const PING: u8 = 192;
+const PONG: u8 = 193;
+/// SSH_MSG_USERAUTH_REQUEST and SSH_MSG_USERAUTH_SUCCESS.
+const USERAUTH_REQUEST: u8 = 50;
+const USERAUTH_SUCCESS: u8 = 52;
+/// Key exchange messages (RFC 4253 section 8, RFC 4419 section 5, RFC
+/// 5656 section 7.1): a client's share, or a group exchange's request
+/// and value, and the server's replies.
+const KEX_INIT: u8 = 30;
+const KEX_REPLY: u8 = 31;
+const GEX_GROUP: u8 = 31;
+const GEX_INIT: u8 = 32;
+const GEX_REPLY: u8 = 33;
+const GEX_REQUEST: u8 = 34;
 
 /// A fatal framing, cryptographic, negotiation or state failure.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -98,6 +94,30 @@ pub enum TransportError {
     Unseeded,
     /// A key's byte, packet or nonce limit was reached.
     KeyExhausted,
+    /// The peer's version line was turned away: it had no parts, or the
+    /// [`VersionRules`] refused it.
+    Version(Refusal),
+    /// The peer broke strict key exchange during the first exchange.
+    StrictKex(StrictKex),
+    /// The peer sent message number 0, which no SSH message has (RFC
+    /// 4250 section 4.1).
+    MessageZero,
+}
+
+/// How a peer broke strict key exchange (OpenSSH's PROTOCOL, section
+/// 1.10), which allows only the exchange's own messages, in order, until
+/// the first NEWKEYS.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StrictKex {
+    /// Its KEXINIT was not the first packet it sent.
+    NotFirst,
+    /// It sent a message the exchange did not expect then.
+    Unexpected {
+        /// The message number.
+        message: u8,
+        /// The packet's sequence number.
+        sequence: u32,
+    },
 }
 
 fictionet::error_display!(TransportError, f, {
@@ -107,160 +127,24 @@ fictionet::error_display!(TransportError, f, {
     TransportError::Crypto => f.write_str("SSH cryptographic verification failed"),
     TransportError::Unseeded => f.write_str("SSH transport requires a connection seed"),
     TransportError::KeyExhausted => f.write_str("SSH transport key limit reached"),
+    TransportError::Version(Refusal::Malformed) => f.write_str("malformed SSH version line"),
+    TransportError::Version(Refusal::Unsupported) => {
+        f.write_str("unsupported SSH protocol version")
+    }
+    TransportError::Version(Refusal::TurnedAway) => f.write_str("SSH client software turned away"),
+    TransportError::StrictKex(StrictKex::NotFirst) => {
+        f.write_str("strict SSH key exchange: KEXINIT was not the first packet")
+    }
+    TransportError::StrictKex(StrictKex::Unexpected { message, sequence }) => write!(
+        f,
+        "strict SSH key exchange: unexpected message {message} in packet {sequence}"
+    ),
+    TransportError::MessageZero => f.write_str("SSH message number 0"),
 });
 
 impl From<Error> for TransportError {
     fn from(e: Error) -> Self {
         Self::Codec(e)
-    }
-}
-
-/// A private host signing key. Debug output never contains key material.
-pub struct HostKey {
-    key: HostSecret,
-    public: Vec<u8>,
-}
-
-enum HostSecret {
-    Ed25519(signature::Ed25519KeyPair),
-    Rsa(Box<rsa::RsaPrivateKey>),
-}
-
-impl std::fmt::Debug for HostKey {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("HostKey")
-            .field("algorithms", &self.algorithms())
-            .finish()
-    }
-}
-
-impl HostKey {
-    /// Builds an Ed25519 host key from a private seed supplied by the world.
-    pub fn ed25519_from_seed(seed: [u8; 32]) -> Result<Self, TransportError> {
-        let seed = Zeroizing::new(seed);
-        let key = signature::Ed25519KeyPair::from_seed_unchecked(seed.as_ref())
-            .map_err(|_| TransportError::Crypto)?;
-        let mut public = Vec::new();
-        put_string(&mut public, b"ssh-ed25519");
-        put_string(&mut public, key.public_key().as_ref());
-        Ok(Self {
-            key: HostSecret::Ed25519(key),
-            public,
-        })
-    }
-
-    /// Imports a PKCS#1 DER RSA private key, with a 2048 to 8192 bit modulus.
-    pub fn rsa_from_pkcs1(der: &[u8]) -> Result<Self, TransportError> {
-        use rsa::pkcs1::DecodeRsaPrivateKey;
-        signature::RsaKeyPair::from_der(der).map_err(|_| TransportError::Crypto)?;
-        Self::rsa(rsa::RsaPrivateKey::from_pkcs1_der(der).map_err(|_| TransportError::Crypto)?)
-    }
-
-    /// Imports a PKCS#8 DER RSA private key, with a 2048 to 8192 bit modulus.
-    pub fn rsa_from_pkcs8(der: &[u8]) -> Result<Self, TransportError> {
-        use rsa::pkcs8::DecodePrivateKey;
-        signature::RsaKeyPair::from_pkcs8(der).map_err(|_| TransportError::Crypto)?;
-        Self::rsa(rsa::RsaPrivateKey::from_pkcs8_der(der).map_err(|_| TransportError::Crypto)?)
-    }
-
-    fn rsa(key: rsa::RsaPrivateKey) -> Result<Self, TransportError> {
-        key.validate().map_err(|_| TransportError::Crypto)?;
-        if !(2048..=8192).contains(&key.n().bits()) {
-            return Err(TransportError::Crypto);
-        }
-        let mut public = Vec::new();
-        put_string(&mut public, b"ssh-rsa");
-        Mpint::from_unsigned_bytes(&key.e().to_bytes_be())?.write(&mut public)?;
-        Mpint::from_unsigned_bytes(&key.n().to_bytes_be())?.write(&mut public)?;
-        Ok(Self {
-            key: HostSecret::Rsa(Box::new(key)),
-            public,
-        })
-    }
-
-    /// SSH public key blob, suitable for a known-host entry after base64 encoding.
-    pub fn public_key(&self) -> &[u8] {
-        &self.public
-    }
-
-    /// Signature algorithms this key supports, in server preference order.
-    pub fn algorithms(&self) -> &'static [&'static str] {
-        match self.key {
-            HostSecret::Ed25519(_) => &["ssh-ed25519"],
-            HostSecret::Rsa(_) => &["rsa-sha2-512", "rsa-sha2-256"],
-        }
-    }
-
-    /// The length of a raw signature: Ed25519's 64 bytes, or as many as
-    /// the RSA modulus has.
-    fn raw_signature_len(&self) -> usize {
-        match &self.key {
-            HostSecret::Ed25519(_) => 64,
-            HostSecret::Rsa(key) => key.size(),
-        }
-    }
-
-    /// The length of a signature blob for `algorithm`: the algorithm's
-    /// name and the raw signature, each as a string.
-    fn signature_len(&self, algorithm: &str) -> usize {
-        4 + algorithm.len() + 4 + self.raw_signature_len()
-    }
-
-    /// Signs `message` as a blob of [`signature_len`](Self::signature_len)
-    /// bytes, allocated for exactly those. The raw signature is a second
-    /// allocation, freed before this returns; an RSA signer's working
-    /// memory is the `rsa` crate's.
-    fn sign(
-        &self,
-        algorithm: &str,
-        message: &[u8],
-        rng: &mut ChaCha20Rng,
-    ) -> Result<Vec<u8>, TransportError> {
-        let signature = match &self.key {
-            HostSecret::Ed25519(key) if algorithm == "ssh-ed25519" => {
-                key.sign(message).as_ref().to_vec()
-            }
-            HostSecret::Rsa(key) => {
-                let mut rng = RsaRandom(rng);
-                match algorithm {
-                    "rsa-sha2-256" => key.sign_with_rng(
-                        &mut rng,
-                        rsa::Pkcs1v15Sign::new::<rsa::sha2::Sha256>(),
-                        digest::digest(&digest::SHA256, message).as_ref(),
-                    ),
-                    "rsa-sha2-512" => key.sign_with_rng(
-                        &mut rng,
-                        rsa::Pkcs1v15Sign::new::<rsa::sha2::Sha512>(),
-                        digest::digest(&digest::SHA512, message).as_ref(),
-                    ),
-                    _ => return Err(TransportError::Algorithm),
-                }
-                .map_err(|_| TransportError::Crypto)?
-            }
-            _ => return Err(TransportError::Algorithm),
-        };
-        let mut out = Vec::with_capacity(4 + algorithm.len() + 4 + signature.len());
-        put_string(&mut out, algorithm.as_bytes());
-        put_string(&mut out, &signature);
-        Ok(out)
-    }
-}
-
-struct RsaRandom<'a>(&'a mut ChaCha20Rng);
-impl rsa::rand_core::CryptoRng for RsaRandom<'_> {}
-impl rsa::rand_core::RngCore for RsaRandom<'_> {
-    fn next_u32(&mut self) -> u32 {
-        self.0.next_u32()
-    }
-    fn next_u64(&mut self) -> u64 {
-        self.0.next_u64()
-    }
-    fn fill_bytes(&mut self, dest: &mut [u8]) {
-        self.0.fill_bytes(dest);
-    }
-    fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), rsa::rand_core::Error> {
-        self.fill_bytes(dest);
-        Ok(())
     }
 }
 
@@ -279,33 +163,193 @@ pub enum TransportEvent {
 }
 
 /// Algorithms selected by the latest completed key exchange.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Negotiated {
     /// Key exchange algorithm.
-    pub kex: String,
+    pub kex: Kex,
     /// Host signature algorithm.
-    pub host: String,
-    /// Client to server authenticated cipher.
-    pub incoming: String,
-    /// Server to client authenticated cipher.
-    pub outgoing: String,
+    pub host: HostAlgorithm,
+    /// Client to server cipher.
+    pub incoming: Cipher,
+    /// Server to client cipher.
+    pub outgoing: Cipher,
+    /// Client to server MAC; none for a cipher that authenticates itself.
+    pub incoming_mac: Option<Mac>,
+    /// Server to client MAC; none for a cipher that authenticates itself.
+    pub outgoing_mac: Option<Mac>,
+    /// Client to server compression.
+    pub incoming_compression: Compression,
+    /// Server to client compression.
+    pub outgoing_compression: Compression,
+}
+
+impl Negotiated {
+    /// The bytes of key material the ciphers and MACs need at most: the
+    /// longest key, block, initial vector or MAC key of either direction
+    /// (OpenSSH's `we_need`). A Diffie-Hellman exponent is sized by it.
+    fn need(&self) -> usize {
+        let direction = |cipher: Cipher, mac: Option<Mac>| {
+            cipher
+                .key_len()
+                .max(cipher.block_size())
+                .max(cipher.iv_len())
+                .max(mac.map_or(0, Mac::key_len))
+        };
+        direction(self.incoming, self.incoming_mac).max(direction(self.outgoing, self.outgoing_mac))
+    }
+}
+
+/// The extensions the server's EXT_INFO names (RFC 8308 section 3), sent
+/// after the first NEWKEYS to a client that asked with `ext-info-c`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Extensions {
+    /// `server-sig-algs`: the signature algorithms user authentication
+    /// takes, in order (RFC 8308 section 3.1).
+    pub server_sig_algs: Vec<String>,
+    /// `publickey-hostbound@openssh.com`, version 0: user authentication
+    /// takes signatures bound to the host key (OpenSSH's PROTOCOL
+    /// section 2.5).
+    pub publickey_hostbound: bool,
+    /// `ping@openssh.com`, version 0: PING is answered with PONG
+    /// (OpenSSH's PROTOCOL section 1.9).
+    pub ping: bool,
+}
+
+impl Default for Extensions {
+    /// The signature algorithms [`super::auth`] verifies, host-bound
+    /// signatures and PING.
+    fn default() -> Self {
+        Self {
+            server_sig_algs: super::auth::SIGNATURE_ALGORITHMS
+                .iter()
+                .map(|name| (*name).to_owned())
+                .collect(),
+            publickey_hostbound: true,
+            ping: true,
+        }
+    }
+}
+
+impl Extensions {
+    /// The extensions as name and value pairs, in the order EXT_INFO
+    /// carries them.
+    fn pairs(&self) -> impl Iterator<Item = (&'static [u8], ExtensionValue<'_>)> {
+        [
+            Some((
+                &b"server-sig-algs"[..],
+                ExtensionValue::Names(&self.server_sig_algs),
+            )),
+            self.publickey_hostbound.then_some((
+                &b"publickey-hostbound@openssh.com"[..],
+                ExtensionValue::Version,
+            )),
+            self.ping
+                .then_some((&b"ping@openssh.com"[..], ExtensionValue::Version)),
+        ]
+        .into_iter()
+        .flatten()
+    }
+
+    /// The pairs EXT_INFO carries: all of them, or for the shorter one
+    /// sent again once authentication starts, only `server-sig-algs`.
+    fn sent(&self, all: bool) -> impl Iterator<Item = (&'static [u8], ExtensionValue<'_>)> {
+        self.pairs().take(if all { 3 } else { 1 })
+    }
+
+    /// The length of EXT_INFO's payload: its number, the count, and each
+    /// name and value as a string.
+    fn payload_len(&self, all: bool) -> usize {
+        self.sent(all)
+            .map(|(name, value)| 8 + name.len() + value.len())
+            .sum::<usize>()
+            + 5
+    }
+
+    /// Appends EXT_INFO's payload, all of it or the shorter one, in
+    /// place: nothing else is allocated.
+    fn write_payload(&self, all: bool, out: &mut Vec<u8>) {
+        out.push(EXT_INFO);
+        out.extend_from_slice(&(self.sent(all).count() as u32).to_be_bytes());
+        for (name, value) in self.sent(all) {
+            put_string(out, name);
+            match value {
+                ExtensionValue::Names(names) => {
+                    out.extend_from_slice(&(value.len() as u32).to_be_bytes());
+                    for (i, name) in names.iter().enumerate() {
+                        if i != 0 {
+                            out.push(b',');
+                        }
+                        out.extend_from_slice(name.as_bytes());
+                    }
+                }
+                ExtensionValue::Version => put_string(out, b"0"),
+            }
+        }
+    }
+
+    fn heap(&self) -> usize {
+        self.server_sig_algs.heap()
+    }
+}
+
+#[derive(Clone, Copy)]
+enum ExtensionValue<'a> {
+    Names(&'a [String]),
+    Version,
+}
+
+impl ExtensionValue<'_> {
+    fn len(self) -> usize {
+        match self {
+            ExtensionValue::Names(names) => {
+                names.iter().map(String::len).sum::<usize>() + names.len().saturating_sub(1)
+            }
+            ExtensionValue::Version => 1,
+        }
+    }
 }
 
 enum Exchange {
     Idle,
     Proposal(Vec<u8>),
+    /// Both proposals are in; the client's first exchange message is due.
     Share {
         server: Vec<u8>,
         client: Vec<u8>,
         algorithms: Negotiated,
         skip_guess: bool,
     },
+    /// A group exchange: the group is sent, the client's value is due.
+    Group {
+        server: Vec<u8>,
+        client: Vec<u8>,
+        algorithms: Negotiated,
+        request: GroupRequest,
+        group: DhGroup,
+        exponent: dh::Exponent,
+    },
     NewKeys(Box<Direction>),
+}
+
+/// Where the second EXT_INFO, sent once authentication starts, stands.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AuthExtInfo {
+    /// The client did not ask for it.
+    Unasked,
+    /// The client asked; it goes after the first request's banner.
+    Owed,
+    /// It went, or the moment for it passed.
+    Done,
 }
 
 /// A bounded SSH server transport. It performs no host I/O or clock reads.
 pub struct Transport {
-    host_key: Arc<HostKey>,
+    host_keys: Arc<HostKeys>,
+    /// The groups a group exchange picks from; RFC 3526's without these.
+    moduli: Option<Arc<dyn Moduli>>,
+    /// Which client version lines are taken; RFC 4253's without these.
+    version_rules: Option<Arc<dyn VersionRules>>,
+    extensions: Extensions,
     identification: Identification,
     peer: Option<Identification>,
     lines: Lines,
@@ -313,8 +357,19 @@ pub struct Transport {
     proposal: KexInit,
     /// Whether the client's first proposal asked for EXT_INFO.
     ext_info: bool,
+    /// Whether the client's own EXT_INFO has come; a server takes one.
+    client_ext_info: bool,
+    auth_ext_info: AuthExtInfo,
+    /// Whether the first user authentication request has been handed up.
+    auth_requested: bool,
+    /// Whether user authentication has succeeded, which starts delayed
+    /// compression and lets PING through.
+    authenticated: bool,
     exchange: Exchange,
     negotiated: Option<Negotiated>,
+    /// The host key algorithm of the first exchange, whose key a
+    /// host-bound signature names.
+    initial_host: Option<HostAlgorithm>,
     incoming: Direction,
     outgoing: Direction,
     session_id: Vec<u8>,
@@ -324,32 +379,48 @@ pub struct Transport {
 }
 
 impl Transport {
-    /// Creates a server with modern authenticated ciphers and strict KEX support.
-    pub fn new(host_key: Arc<HostKey>, identification: Identification) -> Self {
-        let names = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
-        let mut kex_algorithms: Vec<String> = names(KEX);
+    /// A server offering every algorithm it runs, its host keys' in their
+    /// order, the group exchange over RFC 3526's groups, strict KEX, and
+    /// the client's EXT_INFO.
+    pub fn new(host_keys: Arc<HostKeys>, identification: Identification) -> Self {
+        let names = |names: &mut dyn Iterator<Item = &'static str>| {
+            names.map(str::to_owned).collect::<Vec<_>>()
+        };
+        let mut kex_algorithms = names(&mut Kex::ALL.iter().map(|k| k.name()));
+        kex_algorithms.push(EXT_INFO_SERVER.to_owned());
         kex_algorithms.push(STRICT_SERVER.to_owned());
+        let ciphers = names(&mut Cipher::ALL.iter().map(|c| c.name()));
+        let macs = names(&mut Mac::ALL.iter().map(|m| m.name()));
+        let compression = names(&mut Compression::ALL.iter().map(|c| c.name()));
         let proposal = KexInit {
             kex_algorithms,
-            server_host_key_algorithms: names(host_key.algorithms()),
-            encryption_client_to_server: names(CIPHERS),
-            encryption_server_to_client: names(CIPHERS),
-            mac_client_to_server: names(&["hmac-sha2-256"]),
-            mac_server_to_client: names(&["hmac-sha2-256"]),
-            compression_client_to_server: names(&["none"]),
-            compression_server_to_client: names(&["none"]),
+            server_host_key_algorithms: names(&mut host_keys.algorithms().map(|a| a.name())),
+            encryption_client_to_server: ciphers.clone(),
+            encryption_server_to_client: ciphers,
+            mac_client_to_server: macs.clone(),
+            mac_server_to_client: macs,
+            compression_client_to_server: compression.clone(),
+            compression_server_to_client: compression,
             ..KexInit::default()
         };
         Self {
-            host_key,
+            host_keys,
+            moduli: None,
+            version_rules: None,
+            extensions: Extensions::default(),
             identification,
             peer: None,
             lines: Lines::new(),
             rng: None,
             proposal,
             ext_info: false,
+            client_ext_info: false,
+            auth_ext_info: AuthExtInfo::Unasked,
+            auth_requested: false,
+            authenticated: false,
             exchange: Exchange::Idle,
             negotiated: None,
+            initial_host: None,
             incoming: Direction::plain(),
             outgoing: Direction::plain(),
             session_id: Vec::new(),
@@ -375,49 +446,86 @@ impl Transport {
         &self.proposal
     }
 
-    /// Reorders or filters supported algorithms before the transport starts.
-    /// Unknown algorithms, optimistic guesses and compression are rejected.
+    /// Reorders or filters the algorithms offered before the transport
+    /// starts. Every name must be one this transport runs (host key
+    /// algorithms, one its keys sign with), or one of the markers
+    /// `ext-info-s` and `kex-strict-s-v00@openssh.com` among the key
+    /// exchange methods; each list must name at least one algorithm, and
+    /// a guessed first exchange packet is refused.
     pub fn set_proposal(&mut self, proposal: KexInit) -> Result<(), TransportError> {
         if self.started {
             return Err(TransportError::State);
         }
-        let subset = |v: &[String], allowed: &[String]| {
-            !v.is_empty() && v.iter().all(|s| allowed.contains(s))
-        };
+        fn known(names: &[String], ok: impl Fn(&str) -> bool) -> bool {
+            !names.is_empty() && names.iter().all(|name| ok(name))
+        }
+        let kex_ok = known(&proposal.kex_algorithms, |name| {
+            Kex::from_name(name).is_some() || name == EXT_INFO_SERVER || name == STRICT_SERVER
+        }) && proposal
+            .kex_algorithms
+            .iter()
+            .any(|name| Kex::from_name(name).is_some());
+        let host_ok = known(&proposal.server_host_key_algorithms, |name| {
+            HostAlgorithm::from_name(name).is_some_and(|a| self.host_keys.get(a).is_some())
+        });
+        let cipher = |name: &str| Cipher::from_name(name).is_some();
+        let mac = |name: &str| Mac::from_name(name).is_some();
+        let compression = |name: &str| Compression::from_name(name).is_some();
         if proposal.first_kex_packet_follows
             || proposal.reserved != 0
-            || !subset(&proposal.kex_algorithms, &self.proposal.kex_algorithms)
-            || !proposal
-                .kex_algorithms
-                .iter()
-                .any(|s| KEX.contains(&s.as_str()))
-            || !subset(
-                &proposal.server_host_key_algorithms,
-                &self.proposal.server_host_key_algorithms,
-            )
-            || !subset(
-                &proposal.encryption_client_to_server,
-                &self.proposal.encryption_client_to_server,
-            )
-            || !subset(
-                &proposal.encryption_server_to_client,
-                &self.proposal.encryption_server_to_client,
-            )
-            || !subset(
-                &proposal.mac_client_to_server,
-                &self.proposal.mac_client_to_server,
-            )
-            || !subset(
-                &proposal.mac_server_to_client,
-                &self.proposal.mac_server_to_client,
-            )
-            || proposal.compression_client_to_server != ["none"]
-            || proposal.compression_server_to_client != ["none"]
+            || !kex_ok
+            || !host_ok
+            || !known(&proposal.encryption_client_to_server, cipher)
+            || !known(&proposal.encryption_server_to_client, cipher)
+            || !known(&proposal.mac_client_to_server, mac)
+            || !known(&proposal.mac_server_to_client, mac)
+            || !known(&proposal.compression_client_to_server, compression)
+            || !known(&proposal.compression_server_to_client, compression)
         {
             return Err(TransportError::Algorithm);
         }
         Message::KexInit(proposal.clone()).to_bytes()?;
         self.proposal = proposal;
+        Ok(())
+    }
+
+    /// The groups a group exchange picks from, before the transport
+    /// starts. Without this, RFC 3526's groups 14, 16 and 18.
+    pub fn set_moduli(&mut self, moduli: Arc<dyn Moduli>) -> Result<(), TransportError> {
+        if self.started {
+            return Err(TransportError::State);
+        }
+        self.moduli = Some(moduli);
+        Ok(())
+    }
+
+    /// Which client version lines are taken, before the transport starts.
+    /// Without this, RFC 4253's ([`Rfc4253`]).
+    pub fn set_version_rules(
+        &mut self,
+        rules: Arc<dyn VersionRules>,
+    ) -> Result<(), TransportError> {
+        if self.started {
+            return Err(TransportError::State);
+        }
+        self.version_rules = Some(rules);
+        Ok(())
+    }
+
+    /// The extensions EXT_INFO names, before the transport starts.
+    pub fn set_extensions(&mut self, extensions: Extensions) -> Result<(), TransportError> {
+        if self.started {
+            return Err(TransportError::State);
+        }
+        if extensions
+            .server_sig_algs
+            .iter()
+            .any(|name| !super::is_name(name.as_bytes()))
+            || extensions.payload_len(true) > MAX_PAYLOAD
+        {
+            return Err(Error::Unwritable.into());
+        }
+        self.extensions = extensions;
         Ok(())
     }
 
@@ -430,6 +538,13 @@ impl Transport {
     pub fn session_id(&self) -> Option<&[u8]> {
         (!self.session_id.is_empty()).then_some(&self.session_id)
     }
+    /// The public key blob the first exchange was signed with, which a
+    /// host-bound user authentication signature must name.
+    pub fn initial_host_key(&self) -> Option<&[u8]> {
+        self.initial_host
+            .and_then(|algorithm| self.host_keys.get(algorithm))
+            .map(HostKey::public_key)
+    }
     /// Whether both directions have completed the initial NEWKEYS exchange.
     pub fn is_established(&self) -> bool {
         self.established
@@ -439,88 +554,181 @@ impl Transport {
         !matches!(self.exchange, Exchange::Idle)
     }
     /// The most [`held`](Decode::held) can reach from now on: what does not
-    /// change once started (the identification and proposal of ours), and
-    /// the most the peer can make the transport hold: its identification,
-    /// the names an exchange settles on, the session identifier, the keys
-    /// of both directions, and the largest exchange state, both proposals
-    /// with their names. A caller charges this once, after starting.
+    /// change once started (the identification, proposal and extensions
+    /// of ours), and the most the peer can make the transport hold: its
+    /// identification, the session identifier, the keys of both
+    /// directions, and the largest exchange state, both proposals with
+    /// a group exchange's exponent. A caller charges this once, after
+    /// starting.
     pub fn most_held(&self) -> usize {
         let ours = self.proposal.encoded_len().unwrap_or(MAX_PAYLOAD);
-        let names = 4 * MAX_NAME;
-        let key = std::mem::size_of::<aead::LessSafeKey>();
-        self.identification.heap()
+        let direction = Direction::most_held();
+        let compression = if self.compression_negotiated() {
+            zlib::Zlib::most_held()
+        } else {
+            0
+        };
+        compression
+            + self.identification.heap()
             + MAX_VERSION_LINE
             + self.proposal.heap()
-            + names
+            + self.extensions.heap()
             + digest::MAX_OUTPUT_LEN
-            + 2 * key
-            + (ours + MAX_PAYLOAD + names).max(std::mem::size_of::<Direction>() + key)
+            + 2 * direction
+            + (ours
+                + MAX_PAYLOAD
+                + 2 * (dh::MAX_GROUP_BYTES + 1)
+                + dh::Exponent::most_held(MAX_GROUP_BITS))
+            .max(std::mem::size_of::<Direction>() + direction)
+    }
+
+    /// Whether an exchange done or under way chose compression in either
+    /// direction, whose streams [`most_held`](Self::most_held) then
+    /// counts. A caller charges `most_held` again after each packet, so
+    /// the streams are paid for before user authentication starts them.
+    fn compression_negotiated(&self) -> bool {
+        let zlib = |algorithms: &Negotiated| {
+            algorithms.incoming_compression != Compression::None
+                || algorithms.outgoing_compression != Compression::None
+        };
+        self.negotiated.as_ref().is_some_and(zlib)
+            || match &self.exchange {
+                Exchange::Share { algorithms, .. } | Exchange::Group { algorithms, .. } => {
+                    zlib(algorithms)
+                }
+                _ => false,
+            }
+            || self.incoming.compresses()
+            || self.outgoing.compresses()
+    }
+
+    /// What decoding the next packet allocates, at most, with `buffered`
+    /// bytes in: a copy of the packet, and, once incoming payloads are
+    /// compressed, the payload inflated.
+    pub fn decode_scratch(&self, buffered: usize) -> usize {
+        let copy = buffered.min(MAX_PACKET + 16);
+        if self.incoming.compresses() {
+            copy + 2 * MAX_PAYLOAD
+        } else {
+            copy
+        }
     }
 
     /// The most [`handle`](Self::handle) allocates for `payload` and frees
     /// before it returns, beyond the payload itself and what
     /// [`most_held`](Self::most_held) bounds: a KEXINIT's parsed lists,
-    /// boxed for an observer or not ([`KexInit`]'s [`HeapBound`]), an
-    /// ECDH_INIT's exchange ([`exchange_scratch`](Self::exchange_scratch)),
-    /// or the strings of a transport message ([`Message`]'s bound). Other
+    /// boxed for an observer or not ([`KexInit`]'s [`HeapBound`]), a key
+    /// exchange message's work (the method's, then finishing the
+    /// exchange: version texts, signature, keys and EXT_INFO), or the
+    /// strings of a transport message ([`Message`]'s bound). Other
     /// packets are handed up whole, allocating nothing. Charge it before
     /// handling.
     pub fn scratch(&self, payload: &[u8]) -> usize {
         match payload.first() {
             Some(&super::msg::KEXINIT) => Box::<KexInit>::most_heap(payload.len()),
-            Some(30) => self.exchange_scratch(payload),
+            Some(&(KEX_INIT | GEX_INIT | GEX_REQUEST)) => self.exchange_scratch(payload),
             Some(1..=4) => Message::most_heap_of(payload),
             _ => 0,
         }
     }
 
-    /// What answering the ECDH_INIT `payload` allocates, all of it at
-    /// once at most, from the sizes the exchange works with: the two
-    /// version texts; the server's share, the raw secret and the encoded
-    /// one; the transcript; the raw signature and its blob; the two keys
-    /// derived at a time; the reply; and EXT_INFO. Each is allocated for
-    /// exactly its size. Outside an exchange, or for a method this
-    /// transport does not run, the payload is refused before anything is
-    /// allocated. An RSA signer's own working memory is the `rsa` crate's,
-    /// not counted here.
+    /// What answering a key exchange message allocates, all of it at once
+    /// at most, from the sizes the exchange works with. Outside the state
+    /// that takes it, the payload is refused before anything is
+    /// allocated. Each allocation is made for exactly its size, except
+    /// the big integers of Diffie-Hellman and of an RSA signature, bounded
+    /// by the group's exponentiation and the host key's signer.
     fn exchange_scratch(&self, payload: &[u8]) -> usize {
-        let Exchange::Share {
-            server,
-            client,
-            algorithms,
-            ..
-        } = &self.exchange
-        else {
+        let number = payload.first().copied();
+        match &self.exchange {
+            Exchange::Share { algorithms, .. }
+                if algorithms.kex.is_group_exchange() && number == Some(GEX_REQUEST) =>
+            {
+                // One exponentiation in the largest group the moduli
+                // may choose for the request; the group and the exponent
+                // are kept, and the reply is written in place.
+                let bits = group_request(payload)
+                    .ok()
+                    .and_then(GroupRequest::clamped)
+                    .map_or(0, |request| self.most_group_bits(request));
+                dh::exponentiation_scratch(bits)
+            }
+            Exchange::Share { algorithms, .. }
+                if !algorithms.kex.is_group_exchange() && number == Some(KEX_INIT) =>
+            {
+                // The server's value and the encoded secret, kept to the
+                // end, and what making them takes besides.
+                let (value, secret, work) = match algorithms.kex {
+                    Kex::Curve25519 | Kex::Curve25519Libssh => (32, 4 + 33, 0),
+                    Kex::EcdhP256 => (65, 4 + 33, 0),
+                    Kex::EcdhP384 => (97, 4 + 49, 0),
+                    Kex::EcdhP521 => (133, 4 + 67, 0),
+                    Kex::Sntrup761X25519 => (sntrup761::CIPHERTEXT_SIZE + 32, 4 + 64, 0),
+                    Kex::Group14Sha256 | Kex::Group16Sha512 | Kex::Group18Sha512 => {
+                        let bytes = fixed_group_bytes(algorithms.kex);
+                        // The exponent, the raw secret and one
+                        // exponentiation at a time.
+                        let work = bytes + bytes + dh::exponentiation_scratch(8 * bytes as u32);
+                        (bytes, 4 + bytes + 1, work)
+                    }
+                    Kex::GroupExchangeSha256 => return 0,
+                };
+                // The method's work is done before the exchange is
+                // finished; the value and the secret last through both.
+                value + secret + work.max(self.finish_scratch(algorithms))
+            }
+            Exchange::Group {
+                algorithms, group, ..
+            } if number == Some(GEX_INIT) => {
+                let bytes = group.prime().len();
+                // The encoded secret lasts to the end; the raw one and the
+                // exponentiation are gone before the exchange is finished.
+                (4 + bytes + 1)
+                    + (bytes + group.exponentiation_scratch()).max(self.finish_scratch(algorithms))
+            }
+            _ => 0,
+        }
+    }
+
+    /// What finishing an exchange allocates at once, at most, besides the
+    /// method's own: the two version texts, freed once hashed; then the
+    /// signature raw and as a blob with what signing takes; then the blob
+    /// with the keys of one direction (three at once). The reply and
+    /// EXT_INFO are written in place. What it keeps is made before the
+    /// exchange state it replaces is freed, so it is counted too: the
+    /// session identifier, the next keys of both directions and the box
+    /// that holds the incoming ones until NEWKEYS.
+    fn finish_scratch(&self, algorithms: &Negotiated) -> usize {
+        let Some(peer) = &self.peer else {
             return 0;
         };
-        let (Some(group), Some(peer)) = (Group::of(&algorithms.kex), &self.peer) else {
+        let Some(key) = self.host_keys.get(algorithms.host) else {
             return 0;
         };
+        let hash = algorithms::kex_hash(algorithms.kex);
         let texts = peer.len() + self.identification.len();
-        let host = self.host_key.public_key().len();
-        // Seven strings, the client's share among them within the
-        // payload, and the encoded secret.
-        let transcript = 7 * 4
-            + texts
-            + client.len()
-            + server.len()
-            + host
-            + payload.len()
-            + group.share
-            + group.encoded_secret();
-        let signature = self.host_key.signature_len(&algorithms.host);
-        let keys = derived_len(group.hash, 64) + derived_len(group.hash, 12);
-        let reply = 1 + 3 * 4 + host + group.share + signature;
-        texts
-            + group.share
-            + group.secret
-            + group.encoded_secret()
-            + transcript
-            + self.host_key.raw_signature_len()
-            + signature
-            + keys
-            + reply
-            + EXT_INFO_LEN
+        let keys = [algorithms.incoming, algorithms.outgoing]
+            .into_iter()
+            .zip([algorithms.incoming_mac, algorithms.outgoing_mac])
+            .map(|(cipher, mac)| {
+                derived_len(hash, cipher.key_len())
+                    + derived_len(hash, cipher.iv_len())
+                    + derived_len(hash, mac.map_or(0, Mac::key_len))
+            })
+            .max()
+            .unwrap_or(0);
+        let blob = key.signature_len(algorithms.host);
+        let signing = key.raw_signature_len() + blob + key.signer_scratch();
+        let session_id = if self.session_id.is_empty() {
+            digest::MAX_OUTPUT_LEN
+        } else {
+            0
+        };
+        let kept = session_id
+            + std::mem::size_of::<Direction>()
+            + Direction::keyed_heap(algorithms.incoming, algorithms.incoming_mac)
+            + Direction::keyed_heap(algorithms.outgoing, algorithms.outgoing_mac);
+        kept + texts.max(signing).max(blob + keys)
     }
 
     /// Whether a direction is close enough to its key limit to initiate rekey.
@@ -592,9 +800,14 @@ impl Transport {
         }
         let TransportEvent::Packet { sequence, payload } = event else {
             if let TransportEvent::Version(id) = event {
-                if self.peer.is_some() || !matches!(id.proto(), "2.0" | "1.99") {
-                    return Err(Error::BadVersion.into());
+                if self.peer.is_some() {
+                    return Err(TransportError::State);
                 }
+                match &self.version_rules {
+                    Some(rules) => rules.check(&id),
+                    None => Rfc4253.check(&id),
+                }
+                .map_err(TransportError::Version)?;
                 self.peer = Some(id);
                 if matches!(self.exchange, Exchange::Idle) {
                     self.send_proposal(out)?;
@@ -606,55 +819,185 @@ impl Transport {
             return Err(TransportError::State);
         }
         let number = *payload.first().ok_or(Error::Empty)?;
+        if number == 0 {
+            return Err(TransportError::MessageZero);
+        }
         if let Exchange::Share { skip_guess, .. } = &mut self.exchange
             && *skip_guess
         {
             *skip_guess = false;
             return Ok(None);
         }
-        if number == 20 {
-            self.negotiate(sequence, &payload, out)?;
-            return Ok(None);
+        if self.strict && !self.established && !self.expects(number) {
+            return Err(TransportError::StrictKex(StrictKex::Unexpected {
+                message: number,
+                sequence,
+            }));
         }
-        if number == 30 {
-            self.exchange_share(&payload, out)?;
-            return Ok(None);
-        }
-        if number == 21 {
-            if payload.len() != 1 {
-                return Err(Error::Trailing.into());
+        match number {
+            super::msg::KEXINIT => {
+                self.negotiate(sequence, &payload, out)?;
+                return Ok(None);
             }
-            let Exchange::NewKeys(mut incoming) =
-                std::mem::replace(&mut self.exchange, Exchange::Idle)
-            else {
-                return Err(TransportError::State);
-            };
-            incoming.sequence = if self.strict {
-                0
-            } else {
-                self.incoming.sequence
-            };
-            self.incoming = *incoming;
-            self.established = true;
-            return Ok(None);
-        }
-        if number == 1 {
-            Message::parse(&payload)?;
-            return Ok(Some(payload));
-        }
-        if self.strict && !self.established {
-            return Err(TransportError::State);
+            KEX_INIT => {
+                self.exchange_share(&payload, out)?;
+                return Ok(None);
+            }
+            GEX_REQUEST => {
+                self.group_request(&payload, out)?;
+                return Ok(None);
+            }
+            GEX_INIT => {
+                self.group_init(&payload, out)?;
+                return Ok(None);
+            }
+            super::msg::NEWKEYS => {
+                if payload.len() != 1 {
+                    return Err(Error::Trailing.into());
+                }
+                let Exchange::NewKeys(mut incoming) =
+                    std::mem::replace(&mut self.exchange, Exchange::Idle)
+                else {
+                    return Err(TransportError::State);
+                };
+                incoming.sequence = if self.strict {
+                    0
+                } else {
+                    self.incoming.sequence
+                };
+                self.incoming = *incoming;
+                self.established = true;
+                return Ok(None);
+            }
+            super::msg::DISCONNECT => {
+                Message::parse(&payload)?;
+                return Ok(Some(payload));
+            }
+            _ => {}
         }
         if matches!(number, 2..=4) {
             Message::parse(&payload)?;
             return Ok(None);
         }
         if !self.established
-            || matches!(self.exchange, Exchange::Share { .. } | Exchange::NewKeys(_))
+            || matches!(
+                self.exchange,
+                Exchange::Share { .. } | Exchange::Group { .. } | Exchange::NewKeys(_)
+            )
         {
             return Err(TransportError::State);
         }
-        Ok(Some(payload))
+        match number {
+            EXT_INFO if self.ext_info_allowed() => {
+                self.client_ext_info(&payload)?;
+                Ok(None)
+            }
+            PING if self.extensions.ping => {
+                self.ping(&payload, out)?;
+                Ok(None)
+            }
+            PONG if self.extensions.ping => {
+                let mut reader = Reader::new(&payload[1..]);
+                reader.string()?;
+                reader.finish()?;
+                Ok(None)
+            }
+            USERAUTH_REQUEST => {
+                self.auth_requested = true;
+                Ok(Some(payload))
+            }
+            _ => Ok(Some(payload)),
+        }
+    }
+
+    /// Whether the exchange under way expects message `number` next: the
+    /// client's KEXINIT, then its share or group request, its group
+    /// value, and NEWKEYS. A DISCONNECT may come at any time.
+    fn expects(&self, number: u8) -> bool {
+        number == super::msg::DISCONNECT
+            || number
+                == match &self.exchange {
+                    Exchange::Idle | Exchange::Proposal(_) => super::msg::KEXINIT,
+                    Exchange::Share { algorithms, .. } if algorithms.kex.is_group_exchange() => {
+                        GEX_REQUEST
+                    }
+                    Exchange::Share { .. } => KEX_INIT,
+                    Exchange::Group { .. } => GEX_INIT,
+                    Exchange::NewKeys(_) => super::msg::NEWKEYS,
+                }
+    }
+
+    /// Whether a client EXT_INFO is taken now: once, after the first
+    /// NEWKEYS, from a client this server told with `ext-info-s` that it
+    /// takes one. Another goes up to be answered UNIMPLEMENTED, as
+    /// OpenSSH's dispatch table answers it.
+    fn ext_info_allowed(&self) -> bool {
+        !self.client_ext_info
+            && self
+                .proposal
+                .kex_algorithms
+                .iter()
+                .any(|name| name == EXT_INFO_SERVER)
+    }
+
+    /// The client's EXT_INFO (RFC 8308 section 2.3). Of what it names, a
+    /// server acts on `ext-info-in-auth@openssh.com` version 0.
+    fn client_ext_info(&mut self, payload: &[u8]) -> Result<(), TransportError> {
+        let mut reader = Reader::new(&payload[1..]);
+        let count = reader.uint32()?;
+        if count >= MAX_EXTENSIONS {
+            return Err(TransportError::State);
+        }
+        let mut in_auth = false;
+        for _ in 0..count {
+            let name = reader.string()?;
+            let value = reader.string()?;
+            if name.contains(&0) || value.contains(&0) {
+                return Err(Error::Name.into());
+            }
+            in_auth |= name == EXT_INFO_IN_AUTH && value == b"0";
+        }
+        reader.finish()?;
+        self.client_ext_info = true;
+        if in_auth && !self.auth_requested && self.auth_ext_info == AuthExtInfo::Unasked {
+            self.auth_ext_info = AuthExtInfo::Owed;
+        }
+        Ok(())
+    }
+
+    /// PING: PONG with the same data, unless an exchange is under way.
+    fn ping(&mut self, payload: &[u8], out: &mut Vec<u8>) -> Result<(), TransportError> {
+        let mut reader = Reader::new(&payload[1..]);
+        let data = reader.string()?;
+        reader.finish()?;
+        if self.is_rekeying() {
+            return Ok(());
+        }
+        // Written straight into the packet: nothing else is allocated.
+        let rng = self.rng.as_mut().ok_or(TransportError::Unseeded)?;
+        self.outgoing.write_with(5 + data.len(), rng, out, |out| {
+            out.push(PONG);
+            put_string(out, data);
+        })
+    }
+
+    /// The first user authentication request has been taken and its
+    /// banner, if any, sent. A client that asked with
+    /// `ext-info-in-auth@openssh.com` is sent `server-sig-algs` again now,
+    /// as OpenSSH's `input_userauth_request` sends it.
+    pub fn authentication_requested(&mut self, out: &mut Vec<u8>) -> Result<(), TransportError> {
+        if self.auth_ext_info == AuthExtInfo::Owed {
+            self.auth_ext_info = AuthExtInfo::Done;
+            if !self.is_rekeying() {
+                let extensions = &self.extensions;
+                let rng = self.rng.as_mut().ok_or(TransportError::Unseeded)?;
+                self.outgoing
+                    .write_with(extensions.payload_len(false), rng, out, |out| {
+                        extensions.write_payload(false, out)
+                    })?;
+            }
+        }
+        Ok(())
     }
 
     fn negotiate(
@@ -676,32 +1019,58 @@ impl Transport {
         else {
             return Err(TransportError::State);
         };
-        let choose = |c: &[String], s: &[String]| {
-            KexInit::choose(c, s)
-                .map(str::to_owned)
-                .ok_or(TransportError::Algorithm)
-        };
-        let kex = choose(&client.kex_algorithms, &self.proposal.kex_algorithms)?;
-        if !KEX.contains(&kex.as_str()) {
-            return Err(TransportError::Algorithm);
+        fn choose<'a>(c: &'a [String], s: &[String]) -> Result<&'a str, TransportError> {
+            KexInit::choose(c, s).ok_or(TransportError::Algorithm)
         }
-        let host = choose(
+        let kex = Kex::from_name(choose(
+            &client.kex_algorithms,
+            &self.proposal.kex_algorithms,
+        )?)
+        .ok_or(TransportError::Algorithm)?;
+        let host = HostAlgorithm::from_name(choose(
             &client.server_host_key_algorithms,
             &self.proposal.server_host_key_algorithms,
-        )?;
-        let incoming = choose(
+        )?)
+        .ok_or(TransportError::Algorithm)?;
+        let cipher = |c: &[String], s: &[String]| {
+            Cipher::from_name(choose(c, s)?).ok_or(TransportError::Algorithm)
+        };
+        let incoming = cipher(
             &client.encryption_client_to_server,
             &self.proposal.encryption_client_to_server,
         )?;
-        let outgoing = choose(
+        let outgoing = cipher(
             &client.encryption_server_to_client,
             &self.proposal.encryption_server_to_client,
         )?;
-        choose(
+        // A cipher that authenticates itself takes no MAC (OpenSSH's
+        // PROTOCOL section 1.6), whatever the lists say.
+        let mac = |cipher: Cipher, c: &[String], s: &[String]| {
+            if cipher.is_aead() {
+                return Ok(None);
+            }
+            Mac::from_name(choose(c, s)?)
+                .map(Some)
+                .ok_or(TransportError::Algorithm)
+        };
+        let incoming_mac = mac(
+            incoming,
+            &client.mac_client_to_server,
+            &self.proposal.mac_client_to_server,
+        )?;
+        let outgoing_mac = mac(
+            outgoing,
+            &client.mac_server_to_client,
+            &self.proposal.mac_server_to_client,
+        )?;
+        let compression = |c: &[String], s: &[String]| {
+            Compression::from_name(choose(c, s)?).ok_or(TransportError::Algorithm)
+        };
+        let incoming_compression = compression(
             &client.compression_client_to_server,
             &self.proposal.compression_client_to_server,
         )?;
-        choose(
+        let outgoing_compression = compression(
             &client.compression_server_to_client,
             &self.proposal.compression_server_to_client,
         )?;
@@ -713,13 +1082,17 @@ impl Transport {
                     .iter()
                     .any(|s| s == STRICT_SERVER);
             if self.strict && sequence != 0 {
-                return Err(TransportError::State);
+                return Err(TransportError::StrictKex(StrictKex::NotFirst));
             }
-            self.ext_info = client.kex_algorithms.iter().any(|s| s == "ext-info-c");
+            self.ext_info = client.kex_algorithms.iter().any(|s| s == EXT_INFO_CLIENT);
         }
         let skip_guess = client.first_kex_packet_follows
-            && (client.kex_algorithms.first() != Some(&kex)
-                || client.server_host_key_algorithms.first() != Some(&host));
+            && (client.kex_algorithms.first().map(String::as_str) != Some(kex.name())
+                || client
+                    .server_host_key_algorithms
+                    .first()
+                    .map(String::as_str)
+                    != Some(host.name()));
         self.exchange = Exchange::Share {
             server,
             client: payload.to_vec(),
@@ -728,12 +1101,18 @@ impl Transport {
                 host,
                 incoming,
                 outgoing,
+                incoming_mac,
+                outgoing_mac,
+                incoming_compression,
+                outgoing_compression,
             },
             skip_guess,
         };
         Ok(())
     }
 
+    /// The client's share (KEX_ECDH_INIT, KEXDH_INIT or KEX_HYBRID_INIT),
+    /// answered with the server's share, the host key and the signature.
     fn exchange_share(&mut self, payload: &[u8], out: &mut Vec<u8>) -> Result<(), TransportError> {
         let Exchange::Share {
             server,
@@ -744,62 +1123,212 @@ impl Transport {
         else {
             return Err(TransportError::State);
         };
+        if algorithms.kex.is_group_exchange() {
+            return Err(TransportError::State);
+        }
         let mut reader = Reader::new(&payload[1..]);
-        let client_public = reader.string()?;
+        let client_value = reader.string()?;
         reader.finish()?;
         let rng = self.rng.as_mut().ok_or(TransportError::Unseeded)?;
-        let (server_public, secret, hash) = shared_secret(&algorithms.kex, client_public, rng)?;
+        let agreement = agree(algorithms.kex, client_value, algorithms.need(), rng)?;
+        self.finish(
+            &server,
+            &client,
+            algorithms,
+            KEX_REPLY,
+            &MethodPart::Share {
+                client: client_value,
+                server: &agreement.value,
+                kind: agreement.kind,
+            },
+            &agreement.secret,
+            out,
+        )
+    }
+
+    /// KEX_DH_GEX_REQUEST: the group the client asks for, sent with
+    /// KEX_DH_GEX_GROUP, and the server's exponent for it.
+    fn group_request(&mut self, payload: &[u8], out: &mut Vec<u8>) -> Result<(), TransportError> {
+        let Exchange::Share {
+            server,
+            client,
+            algorithms,
+            ..
+        } = std::mem::replace(&mut self.exchange, Exchange::Idle)
+        else {
+            return Err(TransportError::State);
+        };
+        if !algorithms.kex.is_group_exchange() {
+            return Err(TransportError::State);
+        }
+        let request = group_request(payload)?;
+        let clamped = request.clamped().ok_or(TransportError::Algorithm)?;
+        let rng = self.rng.as_mut().ok_or(TransportError::Unseeded)?;
+        let mut draw = |count| uniform_below(rng, count);
+        let group = match &self.moduli {
+            Some(moduli) => moduli.choose(clamped, &mut draw),
+            None => Groups::choose_among(&Groups::RFC3526, clamped, &mut draw).cloned(),
+        }
+        .ok_or(TransportError::Algorithm)?;
+        // A group larger than the moduli said it might choose was not
+        // paid for.
+        if group.bits() > self.most_group_bits(clamped) {
+            return Err(TransportError::State);
+        }
+        let rng = self.rng.as_mut().ok_or(TransportError::Unseeded)?;
+        let exponent = dh::generate(&group, algorithms.need(), rng)?;
+        let prime = mpint_len(group.prime());
+        let generator = mpint_len(group.generator());
+        self.send_with(1 + 4 + prime + 4 + generator, out, |out| {
+            out.push(GEX_GROUP);
+            put_mpint(out, group.prime());
+            put_mpint(out, group.generator());
+        })?;
+        self.exchange = Exchange::Group {
+            server,
+            client,
+            algorithms,
+            request,
+            group,
+            exponent,
+        };
+        Ok(())
+    }
+
+    /// The most bits a group chosen for a clamped request may have:
+    /// what the moduli say, or for RFC 3526's groups, the request's
+    /// largest.
+    fn most_group_bits(&self, request: GroupRequest) -> u32 {
+        match &self.moduli {
+            Some(moduli) => moduli.most_bits(request).min(MAX_GROUP_BITS),
+            None => request.max,
+        }
+    }
+
+    /// KEX_DH_GEX_INIT: the client's value, answered with KEX_DH_GEX_REPLY.
+    fn group_init(&mut self, payload: &[u8], out: &mut Vec<u8>) -> Result<(), TransportError> {
+        let Exchange::Group {
+            server,
+            client,
+            algorithms,
+            request,
+            group,
+            exponent,
+        } = std::mem::replace(&mut self.exchange, Exchange::Idle)
+        else {
+            return Err(TransportError::State);
+        };
+        let mut reader = Reader::new(&payload[1..]);
+        let e = positive_mpint(reader.string()?)?;
+        reader.finish()?;
+        // A value longer than the prime is refused before any work.
+        if e.len() > group.prime().len() {
+            return Err(TransportError::Crypto);
+        }
+        let shared = dh::agree(&group, &exponent, e)?;
+        let secret = encode_mpint_secret(&shared);
+        drop(shared);
+        self.finish(
+            &server,
+            &client,
+            algorithms,
+            GEX_REPLY,
+            &MethodPart::Group {
+                request,
+                group: &group,
+                client: e,
+                server: &exponent.public,
+            },
+            &secret,
+            out,
+        )
+    }
+
+    /// Hashes the exchange, signs it, sends the reply and NEWKEYS (and
+    /// EXT_INFO after the first), and readies the next keys.
+    #[allow(clippy::too_many_arguments)]
+    fn finish(
+        &mut self,
+        server: &[u8],
+        client: &[u8],
+        algorithms: Negotiated,
+        reply_number: u8,
+        method: &MethodPart<'_>,
+        secret: &[u8],
+        out: &mut Vec<u8>,
+    ) -> Result<(), TransportError> {
+        let host_keys = self.host_keys.clone();
+        let key = host_keys
+            .get(algorithms.host)
+            .ok_or(TransportError::Algorithm)?;
+        let hash = algorithms::kex_hash(algorithms.kex);
         let peer = version_text(self.peer.as_ref().ok_or(TransportError::State)?)?;
         let ours = version_text(&self.identification)?;
-        let mut transcript = Zeroizing::new(Vec::with_capacity(
-            7 * 4
-                + peer.len()
-                + ours.len()
-                + client.len()
-                + server.len()
-                + self.host_key.public_key().len()
-                + client_public.len()
-                + server_public.len()
-                + secret.len(),
-        ));
-        put_string(&mut transcript, &peer);
-        put_string(&mut transcript, &ours);
-        put_string(&mut transcript, &client);
-        put_string(&mut transcript, &server);
-        put_string(&mut transcript, self.host_key.public_key());
-        put_string(&mut transcript, client_public);
-        put_string(&mut transcript, &server_public);
-        transcript.extend_from_slice(&secret);
-        let exchange_hash = digest::digest(hash, &transcript);
+        let mut transcript = digest::Context::new(hash);
+        for part in [&peer[..], &ours, client, server, key.public_key()] {
+            hash_string(&mut transcript, part);
+        }
+        method.hash(&mut transcript);
+        transcript.update(secret);
+        let exchange_hash = transcript.finish();
+        drop((peer, ours));
         if self.session_id.is_empty() {
             self.session_id = exchange_hash.as_ref().to_vec();
+            self.initial_host = Some(algorithms.host);
         }
-        let signature = self
-            .host_key
-            .sign(&algorithms.host, exchange_hash.as_ref(), rng)?;
+        let rng = self.rng.as_mut().ok_or(TransportError::Unseeded)?;
+        let signature = key.sign(algorithms.host, exchange_hash.as_ref(), rng)?;
         let derive = |letter, length| {
             derive_key(
                 hash,
-                &secret,
+                secret,
                 exchange_hash.as_ref(),
                 &self.session_id,
                 letter,
                 length,
             )
         };
-        let incoming =
-            Direction::encrypted(&algorithms.incoming, &derive(b'C', 64), &derive(b'A', 12))?;
-        let outgoing =
-            Direction::encrypted(&algorithms.outgoing, &derive(b'D', 64), &derive(b'B', 12))?;
-        let mut reply = Vec::with_capacity(
-            1 + 3 * 4 + self.host_key.public_key().len() + server_public.len() + signature.len(),
-        );
-        reply.push(31);
-        put_string(&mut reply, self.host_key.public_key());
-        put_string(&mut reply, &server_public);
-        put_string(&mut reply, &signature);
-        self.send(&reply, out)?;
-        self.send(&[21], out)?;
+        let authenticated = self.authenticated;
+        let keys = |cipher: Cipher,
+                    mac: Option<Mac>,
+                    compression: Compression,
+                    [iv, key, mac_key]: [u8; 3]| {
+            Direction::keyed(
+                cipher,
+                mac,
+                compression,
+                authenticated,
+                &derive(key, cipher.key_len()),
+                &derive(iv, cipher.iv_len()),
+                &derive(mac_key, mac.map_or(0, Mac::key_len)),
+            )
+        };
+        let incoming = keys(
+            algorithms.incoming,
+            algorithms.incoming_mac,
+            algorithms.incoming_compression,
+            *b"ACE",
+        )?;
+        let outgoing = keys(
+            algorithms.outgoing,
+            algorithms.outgoing_mac,
+            algorithms.outgoing_compression,
+            *b"BDF",
+        )?;
+        let public = key.public_key();
+        let value = method.server_value_len();
+        self.send_with(
+            1 + 4 + public.len() + value + 4 + signature.len(),
+            out,
+            |out| {
+                out.push(reply_number);
+                put_string(out, public);
+                method.put_server_value(out);
+                put_string(out, &signature);
+            },
+        )?;
+        drop(signature);
+        self.send(&[super::msg::NEWKEYS], out)?;
         let sequence = if self.strict {
             0
         } else {
@@ -808,19 +1337,20 @@ impl Transport {
         self.outgoing = outgoing;
         self.outgoing.sequence = sequence;
         if !self.established && self.ext_info {
-            let mut extension = Vec::with_capacity(EXT_INFO_LEN);
-            extension.push(7);
-            extension.extend_from_slice(&1u32.to_be_bytes());
-            put_string(&mut extension, SERVER_SIG_ALGS.0);
-            put_string(&mut extension, SERVER_SIG_ALGS.1);
-            self.send(&extension, out)?;
+            let extensions = &self.extensions;
+            let rng = self.rng.as_mut().ok_or(TransportError::Unseeded)?;
+            self.outgoing
+                .write_with(extensions.payload_len(true), rng, out, |out| {
+                    extensions.write_payload(true, out)
+                })?;
         }
         self.negotiated = Some(algorithms);
         self.exchange = Exchange::NewKeys(Box::new(incoming));
         Ok(())
     }
 
-    /// Encrypts an application payload. Refuses application output during KEX.
+    /// Encrypts an application payload. Refuses application output during
+    /// KEX. A USERAUTH_SUCCESS starts delayed compression after it.
     pub fn write_packet(
         &mut self,
         payload: &[u8],
@@ -829,7 +1359,15 @@ impl Transport {
         if !self.established || self.is_rekeying() {
             return Err(TransportError::State);
         }
-        self.send(payload, out)
+        self.send(payload, out)?;
+        if payload.first() == Some(&USERAUTH_SUCCESS) {
+            self.authenticated = true;
+            self.incoming.authenticated();
+            self.outgoing.authenticated();
+            // The moment for the second EXT_INFO has passed.
+            self.auth_ext_info = AuthExtInfo::Done;
+        }
+        Ok(())
     }
 
     /// Sends a final disconnect with the current outgoing keys, including
@@ -846,12 +1384,9 @@ impl Transport {
         // Written as `Message::Disconnect` writes it, straight into the
         // packet: no message and no payload are made for it.
         let len = super::disconnect_len(reason, description, "")?;
-        self.outgoing.write_with(
-            len,
-            self.rng.as_mut().ok_or(TransportError::Unseeded)?,
-            out,
-            |out| super::put_disconnect(out, reason, description, ""),
-        )
+        self.send_with(len, out, |out| {
+            super::put_disconnect(out, reason, description, "");
+        })
     }
 
     fn send(&mut self, payload: &[u8], out: &mut Vec<u8>) -> Result<(), TransportError> {
@@ -859,6 +1394,20 @@ impl Transport {
             payload,
             self.rng.as_mut().ok_or(TransportError::Unseeded)?,
             out,
+        )
+    }
+
+    fn send_with(
+        &mut self,
+        len: usize,
+        out: &mut Vec<u8>,
+        fill: impl FnOnce(&mut Vec<u8>),
+    ) -> Result<(), TransportError> {
+        self.outgoing.write_with(
+            len,
+            self.rng.as_mut().ok_or(TransportError::Unseeded)?,
+            out,
+            fill,
         )
     }
 }
@@ -871,55 +1420,382 @@ impl Decode for Transport {
         MAX_PACKET + 16
     }
     fn held(&self) -> usize {
-        let direction = |d: &Direction| match d.cipher {
-            Cipher::Gcm { .. } => std::mem::size_of::<aead::LessSafeKey>(),
-            _ => 0,
-        };
         self.identification.heap()
             + self.peer.heap()
             + self.proposal.heap()
-            + self.negotiated.as_ref().map_or(0, |algorithms| {
-                algorithms.kex.capacity()
-                    + algorithms.host.capacity()
-                    + algorithms.incoming.capacity()
-                    + algorithms.outgoing.capacity()
-            })
+            + self.extensions.heap()
             + self.session_id.capacity()
-            + direction(&self.incoming)
-            + direction(&self.outgoing)
+            + self.incoming.held()
+            + self.outgoing.held()
             + match &self.exchange {
                 Exchange::Idle => 0,
                 Exchange::Proposal(bytes) => bytes.capacity(),
-                Exchange::Share {
+                Exchange::Share { server, client, .. } => server.capacity() + client.capacity(),
+                Exchange::Group {
                     server,
                     client,
-                    algorithms,
+                    group,
+                    exponent,
                     ..
-                } => {
-                    server.capacity()
-                        + client.capacity()
-                        + algorithms.kex.capacity()
-                        + algorithms.host.capacity()
-                        + algorithms.incoming.capacity()
-                        + algorithms.outgoing.capacity()
-                }
-                Exchange::NewKeys(incoming) => {
-                    std::mem::size_of::<Direction>() + direction(incoming)
-                }
+                } => server.capacity() + client.capacity() + group.heap() + exponent.held(),
+                Exchange::NewKeys(incoming) => std::mem::size_of::<Direction>() + incoming.held(),
             }
     }
     fn decode(&mut self, input: &[u8], eof: bool) -> Result<Step<Self::Item>, Self::Error> {
         if self.peer.is_none() {
-            return match self.lines.decode(input, eof)? {
+            // A client sends no lines before its version line, and a line
+            // with no parts is no version line.
+            let malformed = TransportError::Version(Refusal::Malformed);
+            return match self.lines.decode(input, eof).map_err(|_| malformed)? {
                 Step::Item(Line::Version(id), used) => {
                     Ok(Step::Item(TransportEvent::Version(id), used))
                 }
-                Step::Item(Line::Banner(_), _) => Err(Error::BadVersion.into()),
+                Step::Item(Line::Banner(_), _) => Err(malformed),
                 _ => Ok(Step::Need),
             };
         }
         self.incoming.read(input)
     }
+}
+
+/// The part of the exchange hash that differs by method (RFC 4253
+/// section 8, RFC 4419 section 3, RFC 5656 section 4, RFC 8731 section
+/// 3.1, draft-josefsson-ntruprime-ssh section 3).
+enum MethodPart<'a> {
+    /// Two shares, as strings, or as mpints for fixed-group
+    /// Diffie-Hellman.
+    Share {
+        client: &'a [u8],
+        server: &'a [u8],
+        kind: ValueKind,
+    },
+    /// A group exchange: the request, the group, and the two values.
+    Group {
+        request: GroupRequest,
+        group: &'a DhGroup,
+        client: &'a [u8],
+        server: &'a [u8],
+    },
+}
+
+/// How a method carries its values.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ValueKind {
+    String,
+    Mpint,
+}
+
+impl MethodPart<'_> {
+    fn hash(&self, transcript: &mut digest::Context) {
+        match self {
+            MethodPart::Share {
+                client,
+                server,
+                kind: ValueKind::String,
+            } => {
+                hash_string(transcript, client);
+                hash_string(transcript, server);
+            }
+            MethodPart::Share {
+                client,
+                server,
+                kind: ValueKind::Mpint,
+            } => {
+                hash_mpint(transcript, client);
+                hash_mpint(transcript, server);
+            }
+            MethodPart::Group {
+                request,
+                group,
+                client,
+                server,
+            } => {
+                for bound in [request.min, request.preferred, request.max] {
+                    transcript.update(&bound.to_be_bytes());
+                }
+                hash_mpint(transcript, group.prime());
+                hash_mpint(transcript, group.generator());
+                hash_mpint(transcript, client);
+                hash_mpint(transcript, server);
+            }
+        }
+    }
+
+    /// The server's value in the reply, with its length.
+    fn server_value_len(&self) -> usize {
+        match self {
+            MethodPart::Share {
+                server,
+                kind: ValueKind::String,
+                ..
+            } => 4 + server.len(),
+            MethodPart::Share { server, .. } | MethodPart::Group { server, .. } => {
+                4 + mpint_len(server)
+            }
+        }
+    }
+
+    fn put_server_value(&self, out: &mut Vec<u8>) {
+        match self {
+            MethodPart::Share {
+                server,
+                kind: ValueKind::String,
+                ..
+            } => put_string(out, server),
+            MethodPart::Share { server, .. } | MethodPart::Group { server, .. } => {
+                put_mpint(out, server);
+            }
+        }
+    }
+}
+
+/// What a method agreed: the server's value, how it is carried, and the
+/// shared secret encoded as it is hashed.
+struct Agreement {
+    value: Vec<u8>,
+    kind: ValueKind,
+    secret: Zeroizing<Vec<u8>>,
+}
+
+/// The server's side of a method whose client sends one share.
+fn agree(
+    kex: Kex,
+    client: &[u8],
+    need: usize,
+    rng: &mut ChaCha20Rng,
+) -> Result<Agreement, TransportError> {
+    let shared = |value: Vec<u8>, raw: &[u8]| Agreement {
+        value,
+        kind: ValueKind::String,
+        secret: encode_mpint_secret(raw),
+    };
+    Ok(match kex {
+        Kex::Curve25519 | Kex::Curve25519Libssh => {
+            let (public, raw) = x25519(client, rng)?;
+            shared(public.to_vec(), raw.as_ref())
+        }
+        Kex::EcdhP256 => {
+            if client.len() != host::Curve::P256.point_len() || client[0] != 4 {
+                return Err(TransportError::Crypto);
+            }
+            let peer =
+                p256::PublicKey::from_sec1_bytes(client).map_err(|_| TransportError::Crypto)?;
+            let secret = loop {
+                let mut bytes = Zeroizing::new([0; 32]);
+                rng.fill_bytes(bytes.as_mut());
+                if let Ok(secret) = p256::SecretKey::from_slice(bytes.as_ref()) {
+                    break secret;
+                }
+            };
+            let public = secret.public_key().to_sec1_point(false).as_bytes().to_vec();
+            let raw = p256::ecdh::diffie_hellman(secret.to_nonzero_scalar(), peer.as_affine());
+            shared(public, raw.raw_secret_bytes())
+        }
+        Kex::EcdhP384 => {
+            if client.len() != host::Curve::P384.point_len() || client[0] != 4 {
+                return Err(TransportError::Crypto);
+            }
+            let peer =
+                p384::PublicKey::from_sec1_bytes(client).map_err(|_| TransportError::Crypto)?;
+            let secret = loop {
+                let mut bytes = Zeroizing::new([0; 48]);
+                rng.fill_bytes(bytes.as_mut());
+                if let Ok(secret) = p384::SecretKey::from_slice(bytes.as_ref()) {
+                    break secret;
+                }
+            };
+            let public = secret.public_key().to_sec1_point(false).as_bytes().to_vec();
+            let raw = p384::ecdh::diffie_hellman(secret.to_nonzero_scalar(), peer.as_affine());
+            shared(public, raw.raw_secret_bytes())
+        }
+        Kex::EcdhP521 => {
+            if client.len() != host::Curve::P521.point_len() || client[0] != 4 {
+                return Err(TransportError::Crypto);
+            }
+            let peer =
+                p521::PublicKey::from_sec1_bytes(client).map_err(|_| TransportError::Crypto)?;
+            let secret = loop {
+                let mut bytes = Zeroizing::new([0; 66]);
+                rng.fill_bytes(bytes.as_mut());
+                // 521 bits in 66 bytes: the top byte holds one bit.
+                bytes[0] &= 1;
+                if let Ok(secret) = p521::SecretKey::from_slice(bytes.as_ref()) {
+                    break secret;
+                }
+            };
+            let public = secret.public_key().to_sec1_point(false).as_bytes().to_vec();
+            let raw = p521::ecdh::diffie_hellman(secret.to_nonzero_scalar(), peer.as_affine());
+            shared(public, raw.raw_secret_bytes())
+        }
+        Kex::Sntrup761X25519 => {
+            // The client sends its NTRU Prime public key and its X25519
+            // share; the server encapsulates to the one and answers the
+            // other. The secret is the hash of the two shared keys, as a
+            // string (draft-josefsson-ntruprime-ssh section 2).
+            const PUBLIC: usize = sntrup761::PUBLIC_KEY_SIZE;
+            if client.len() != PUBLIC + 32 {
+                return Err(TransportError::Crypto);
+            }
+            let key = sntrup761::EncapsulationKey::try_from(&client[..PUBLIC])
+                .map_err(|_| TransportError::Crypto)?;
+            let mut seed = Zeroizing::new([0; 32]);
+            rng.fill_bytes(seed.as_mut());
+            let (ciphertext, kem) = key.encapsulate_deterministic(*seed);
+            let (public, raw) = x25519(&client[PUBLIC..], rng)?;
+            let mut hasher = digest::Context::new(&digest::SHA512);
+            hasher.update(kem.as_ref());
+            hasher.update(raw.as_ref());
+            let hash = hasher.finish();
+            let mut secret = Zeroizing::new(Vec::with_capacity(4 + hash.as_ref().len()));
+            put_string(&mut secret, hash.as_ref());
+            let mut value = Vec::with_capacity(sntrup761::CIPHERTEXT_SIZE + 32);
+            value.extend_from_slice(ciphertext.as_ref());
+            value.extend_from_slice(&public);
+            Agreement {
+                value,
+                kind: ValueKind::String,
+                secret,
+            }
+        }
+        Kex::Group14Sha256 | Kex::Group16Sha512 | Kex::Group18Sha512 => {
+            let group = match kex {
+                Kex::Group14Sha256 => DhGroup::modp_2048(),
+                Kex::Group16Sha512 => DhGroup::modp_4096(),
+                _ => DhGroup::modp_8192(),
+            };
+            let e = positive_mpint(client)?;
+            if e.len() > group.prime().len() {
+                return Err(TransportError::Crypto);
+            }
+            let exponent = dh::generate(&group, need, rng)?;
+            let raw = dh::agree(&group, &exponent, e)?;
+            let secret = encode_mpint_secret(&raw);
+            drop(raw);
+            let dh::Exponent { public, .. } = exponent;
+            Agreement {
+                value: public,
+                kind: ValueKind::Mpint,
+                secret,
+            }
+        }
+        Kex::GroupExchangeSha256 => return Err(TransportError::State),
+    })
+}
+
+/// The server's X25519 share and the shared key for the client's share,
+/// refusing a share that gives an all-zero key (RFC 8731 section 3).
+fn x25519(
+    client: &[u8],
+    rng: &mut ChaCha20Rng,
+) -> Result<([u8; 32], Zeroizing<[u8; 32]>), TransportError> {
+    let peer: [u8; 32] = client.try_into().map_err(|_| TransportError::Crypto)?;
+    let mut bytes = Zeroizing::new([0; 32]);
+    rng.fill_bytes(bytes.as_mut());
+    let secret = x25519_dalek::StaticSecret::from(*bytes);
+    let public = x25519_dalek::PublicKey::from(&secret);
+    let shared = secret.diffie_hellman(&x25519_dalek::PublicKey::from(peer));
+    if !shared.was_contributory() {
+        return Err(TransportError::Crypto);
+    }
+    Ok((*public.as_bytes(), Zeroizing::new(*shared.as_bytes())))
+}
+
+/// The bytes of a fixed group's prime.
+fn fixed_group_bytes(kex: Kex) -> usize {
+    match kex {
+        Kex::Group14Sha256 => 256,
+        Kex::Group16Sha512 => 512,
+        _ => 1024,
+    }
+}
+
+/// The three bounds of a KEX_DH_GEX_REQUEST.
+fn group_request(payload: &[u8]) -> Result<GroupRequest, TransportError> {
+    let mut reader = Reader::new(payload.get(1..).ok_or(Error::Empty)?);
+    let request = GroupRequest {
+        min: reader.uint32()?,
+        preferred: reader.uint32()?,
+        max: reader.uint32()?,
+    };
+    reader.finish()?;
+    Ok(request)
+}
+
+/// A draw uniform below `count`, by rejection.
+fn uniform_below(rng: &mut ChaCha20Rng, count: usize) -> usize {
+    let count = count.max(1) as u64;
+    let zone = u64::MAX - (u64::MAX % count);
+    loop {
+        let draw = rng.next_u64();
+        if draw < zone {
+            return (draw % count) as usize;
+        }
+    }
+}
+
+/// The magnitude of a non-negative mpint as the wire carries it, in its
+/// shortest form (RFC 4251 section 5), without its sign byte.
+fn positive_mpint(bytes: &[u8]) -> Result<&[u8], TransportError> {
+    match bytes {
+        [] => Ok(bytes),
+        [top, ..] if *top >= 0x80 => Err(TransportError::Crypto),
+        [0, rest @ ..] if rest.first().is_none_or(|&b| b < 0x80) => Err(Error::Mpint.into()),
+        [0, rest @ ..] => Ok(rest),
+        _ => Ok(bytes),
+    }
+}
+
+/// The length of an unsigned magnitude's mpint body: the bytes, and a
+/// sign byte when the top bit is set.
+fn mpint_len(magnitude: &[u8]) -> usize {
+    let start = magnitude
+        .iter()
+        .position(|&b| b != 0)
+        .unwrap_or(magnitude.len());
+    let magnitude = &magnitude[start..];
+    magnitude.len() + usize::from(magnitude.first().is_some_and(|&b| b >= 0x80))
+}
+
+/// Appends an unsigned magnitude as an mpint.
+fn put_mpint(out: &mut Vec<u8>, magnitude: &[u8]) {
+    let start = magnitude
+        .iter()
+        .position(|&b| b != 0)
+        .unwrap_or(magnitude.len());
+    let magnitude = &magnitude[start..];
+    out.extend_from_slice(&(mpint_len(magnitude) as u32).to_be_bytes());
+    if magnitude.first().is_some_and(|&b| b >= 0x80) {
+        out.push(0);
+    }
+    out.extend_from_slice(magnitude);
+}
+
+fn hash_string(transcript: &mut digest::Context, bytes: &[u8]) {
+    transcript.update(&(bytes.len() as u32).to_be_bytes());
+    transcript.update(bytes);
+}
+
+/// Hashes an unsigned magnitude as an mpint, without making one.
+fn hash_mpint(transcript: &mut digest::Context, magnitude: &[u8]) {
+    let start = magnitude
+        .iter()
+        .position(|&b| b != 0)
+        .unwrap_or(magnitude.len());
+    let magnitude = &magnitude[start..];
+    transcript.update(&(mpint_len(magnitude) as u32).to_be_bytes());
+    if magnitude.first().is_some_and(|&b| b >= 0x80) {
+        transcript.update(&[0]);
+    }
+    transcript.update(magnitude);
+}
+
+/// A shared secret as an mpint with its length, as the exchange hash and
+/// the keys take it. SSH reads an X25519 or ECDH result as a
+/// network-order unsigned integer too.
+fn encode_mpint_secret(raw: &[u8]) -> Zeroizing<Vec<u8>> {
+    let mut encoded = Zeroizing::new(Vec::with_capacity(4 + mpint_len(raw)));
+    put_mpint(&mut encoded, raw);
+    encoded
 }
 
 fn version_text(id: &Identification) -> Result<Vec<u8>, Error> {
@@ -929,90 +1805,6 @@ fn version_text(id: &Identification) -> Result<Vec<u8>, Error> {
         bytes.pop();
     }
     Ok(bytes)
-}
-
-type SharedSecret = (Vec<u8>, Zeroizing<Vec<u8>>, &'static digest::Algorithm);
-
-fn shared_secret(
-    algorithm: &str,
-    peer: &[u8],
-    rng: &mut ChaCha20Rng,
-) -> Result<SharedSecret, TransportError> {
-    let (public, shared, hash) = match algorithm {
-        "curve25519-sha256" | "curve25519-sha256@libssh.org" => {
-            let peer: [u8; 32] = peer.try_into().map_err(|_| TransportError::Crypto)?;
-            let mut bytes = Zeroizing::new([0; 32]);
-            rng.fill_bytes(bytes.as_mut());
-            let secret = x25519_dalek::StaticSecret::from(*bytes);
-            let public = x25519_dalek::PublicKey::from(&secret);
-            let shared = secret.diffie_hellman(&x25519_dalek::PublicKey::from(peer));
-            if !shared.was_contributory() {
-                return Err(TransportError::Crypto);
-            }
-            (
-                public.as_bytes().to_vec(),
-                Zeroizing::new(shared.as_bytes().to_vec()),
-                &digest::SHA256,
-            )
-        }
-        "ecdh-sha2-nistp256" => {
-            if peer.len() != 65 || peer[0] != 4 {
-                return Err(TransportError::Crypto);
-            }
-            let peer =
-                p256::PublicKey::from_sec1_bytes(peer).map_err(|_| TransportError::Crypto)?;
-            let secret = loop {
-                let mut bytes = Zeroizing::new([0; 32]);
-                rng.fill_bytes(bytes.as_mut());
-                if let Ok(secret) = p256::SecretKey::from_slice(bytes.as_ref()) {
-                    break secret;
-                }
-            };
-            let public = secret.public_key().to_sec1_point(false).as_bytes().to_vec();
-            let shared = p256::ecdh::diffie_hellman(secret.to_nonzero_scalar(), peer.as_affine());
-            (
-                public,
-                Zeroizing::new(shared.raw_secret_bytes().to_vec()),
-                &digest::SHA256,
-            )
-        }
-        "ecdh-sha2-nistp384" => {
-            if peer.len() != 97 || peer[0] != 4 {
-                return Err(TransportError::Crypto);
-            }
-            let peer =
-                p384::PublicKey::from_sec1_bytes(peer).map_err(|_| TransportError::Crypto)?;
-            let secret = loop {
-                let mut bytes = Zeroizing::new([0; 48]);
-                rng.fill_bytes(bytes.as_mut());
-                if let Ok(secret) = p384::SecretKey::from_slice(bytes.as_ref()) {
-                    break secret;
-                }
-            };
-            let public = secret.public_key().to_sec1_point(false).as_bytes().to_vec();
-            let shared = p384::ecdh::diffie_hellman(secret.to_nonzero_scalar(), peer.as_affine());
-            (
-                public,
-                Zeroizing::new(shared.raw_secret_bytes().to_vec()),
-                &digest::SHA384,
-            )
-        }
-        _ => return Err(TransportError::Algorithm),
-    };
-    // SSH interprets the X25519 result as a network-order unsigned integer too.
-    let first = shared
-        .iter()
-        .position(|&byte| byte != 0)
-        .unwrap_or(shared.len());
-    let significant = &shared[first..];
-    let sign = usize::from(significant.first().is_some_and(|&byte| byte >= 128));
-    let mut encoded = Zeroizing::new(Vec::with_capacity(4 + sign + significant.len()));
-    encoded.extend_from_slice(&((significant.len() + sign) as u32).to_be_bytes());
-    if sign != 0 {
-        encoded.push(0);
-    }
-    encoded.extend_from_slice(significant);
-    Ok((public, encoded, hash))
 }
 
 /// The allocation a key of `length` bytes derived with `hash` takes: the
@@ -1048,249 +1840,6 @@ fn derive_key(
     key
 }
 
-enum Cipher {
-    Plain,
-    Chacha {
-        open: aead::chacha20_poly1305_openssh::OpeningKey,
-        seal: aead::chacha20_poly1305_openssh::SealingKey,
-    },
-    Gcm {
-        key: Box<aead::LessSafeKey>,
-        nonce: [u8; 12],
-    },
-}
-
-struct Direction {
-    cipher: Cipher,
-    sequence: u32,
-    packets: u64,
-    bytes: u64,
-}
-
-impl Direction {
-    fn plain() -> Self {
-        Self {
-            cipher: Cipher::Plain,
-            sequence: 0,
-            packets: 0,
-            bytes: 0,
-        }
-    }
-    fn encrypted(name: &str, material: &[u8], iv: &[u8]) -> Result<Self, TransportError> {
-        let cipher = match name {
-            "chacha20-poly1305@openssh.com" => {
-                let key = material.try_into().map_err(|_| TransportError::Crypto)?;
-                Cipher::Chacha {
-                    open: aead::chacha20_poly1305_openssh::OpeningKey::new(key),
-                    seal: aead::chacha20_poly1305_openssh::SealingKey::new(key),
-                }
-            }
-            "aes128-gcm@openssh.com" | "aes256-gcm@openssh.com" => {
-                let algorithm = if name.starts_with("aes128") {
-                    &aead::AES_128_GCM
-                } else {
-                    &aead::AES_256_GCM
-                };
-                Cipher::Gcm {
-                    key: Box::new(aead::LessSafeKey::new(
-                        aead::UnboundKey::new(algorithm, &material[..algorithm.key_len()])
-                            .map_err(|_| TransportError::Crypto)?,
-                    )),
-                    nonce: iv.try_into().map_err(|_| TransportError::Crypto)?,
-                }
-            }
-            _ => return Err(TransportError::Algorithm),
-        };
-        Ok(Self {
-            cipher,
-            sequence: 0,
-            packets: 0,
-            bytes: 0,
-        })
-    }
-    fn block(&self) -> usize {
-        if matches!(self.cipher, Cipher::Gcm { .. }) {
-            16
-        } else {
-            8
-        }
-    }
-    fn check_limit(&self, bytes: usize) -> Result<(), TransportError> {
-        if self.packets >= KEY_PACKETS || self.bytes.saturating_add(bytes as u64) > KEY_BYTES {
-            return Err(TransportError::KeyExhausted);
-        }
-        if let Cipher::Gcm { nonce, .. } = &self.cipher
-            && nonce[4..] == [255; 8]
-        {
-            return Err(TransportError::KeyExhausted);
-        }
-        Ok(())
-    }
-    fn advance(&mut self, bytes: usize) {
-        self.sequence = self.sequence.wrapping_add(1);
-        self.packets += 1;
-        self.bytes += bytes as u64;
-        if let Cipher::Gcm { nonce, .. } = &mut self.cipher {
-            let counter = u64::from_be_bytes(nonce[4..].try_into().expect("fixed nonce length"));
-            nonce[4..].copy_from_slice(&(counter + 1).to_be_bytes());
-        }
-    }
-    fn write(
-        &mut self,
-        payload: &[u8],
-        rng: &mut ChaCha20Rng,
-        out: &mut Vec<u8>,
-    ) -> Result<(), TransportError> {
-        self.write_with(payload.len(), rng, out, |out| {
-            out.extend_from_slice(payload);
-        })
-    }
-
-    /// Writes one packet whose payload is the `len` bytes `fill` appends
-    /// to `out`. A `fill` that appends another length leaves `out` as it
-    /// was and fails, as a write of a payload too long does.
-    fn write_with(
-        &mut self,
-        len: usize,
-        rng: &mut ChaCha20Rng,
-        out: &mut Vec<u8>,
-        fill: impl FnOnce(&mut Vec<u8>),
-    ) -> Result<(), TransportError> {
-        if len == 0 {
-            return Err(Error::Empty.into());
-        }
-        if len > MAX_PAYLOAD {
-            return Err(Error::PayloadTooLong(len.min(u32::MAX as usize) as u32).into());
-        }
-        let encrypted = !matches!(self.cipher, Cipher::Plain);
-        let offset = if encrypted { 1 } else { 5 };
-        let block = self.block();
-        let padding = 4 + (block - (offset + len + 4) % block) % block;
-        let length = 1 + len + padding;
-        self.check_limit(length + 4)?;
-        let tag = if encrypted { 16 } else { 0 };
-        out.try_reserve(4 + length + tag)
-            .map_err(|_| Error::Unwritable)?;
-        // The packet is built and sealed where it goes, in `out`: nothing
-        // else is allocated for it.
-        let start = out.len();
-        out.extend_from_slice(&(length as u32).to_be_bytes());
-        out.push(padding as u8);
-        fill(out);
-        if out.len() != start + 5 + len {
-            out.truncate(start);
-            return Err(Error::Unwritable.into());
-        }
-        out.resize(start + 4 + length, 0);
-        rng.fill_bytes(&mut out[start + 5 + len..]);
-        let packet = &mut out[start..];
-        let sealed = match &self.cipher {
-            Cipher::Plain => Ok(None),
-            Cipher::Chacha { seal, .. } => {
-                let mut tag = [0; 16];
-                seal.seal_in_place(self.sequence, packet, &mut tag);
-                Ok(Some(tag))
-            }
-            Cipher::Gcm { key, nonce } => {
-                let (head, body) = packet.split_at_mut(4);
-                key.seal_in_place_separate_tag(
-                    aead::Nonce::assume_unique_for_key(*nonce),
-                    aead::Aad::from(head),
-                    body,
-                )
-                .map(|tag| Some(tag.as_ref().try_into().expect("16-byte GCM tag")))
-            }
-        };
-        match sealed {
-            Ok(Some(tag)) => out.extend_from_slice(&tag),
-            Ok(None) => {}
-            Err(_) => {
-                out.truncate(start);
-                return Err(TransportError::Crypto);
-            }
-        }
-        self.advance(length + 4);
-        Ok(())
-    }
-    fn read(&mut self, input: &[u8]) -> Result<Step<TransportEvent>, TransportError> {
-        let Some(head) = input.get(..4) else {
-            return Ok(Step::Need);
-        };
-        let head: [u8; 4] = head.try_into().expect("four-byte packet length");
-        let head = match &self.cipher {
-            Cipher::Chacha { open, .. } => open.decrypt_packet_length(self.sequence, head),
-            _ => head,
-        };
-        let length = u32::from_be_bytes(head) as usize;
-        let encrypted = !matches!(self.cipher, Cipher::Plain);
-        if length > MAX_PACKET - 4 || length < if encrypted { 8 } else { 12 } {
-            return Err(Error::PacketLength(length as u32).into());
-        }
-        let aligned = if encrypted { length } else { length + 4 };
-        if !aligned.is_multiple_of(self.block()) {
-            return Err(Error::PacketLength(length as u32).into());
-        }
-        self.check_limit(length + 4)?;
-        let total = length + 4 + if encrypted { 16 } else { 0 };
-        let Some(input) = input.get(..total) else {
-            return Ok(Step::Need);
-        };
-        // An encrypted packet is opened in the one vector that then holds
-        // its payload: nothing else is allocated for it.
-        let payload = match &self.cipher {
-            Cipher::Plain => Packet::parse(input)?.payload,
-            Cipher::Chacha { open, .. } => {
-                let mut packet = input[..length + 4].to_vec();
-                let tag = input[length + 4..]
-                    .try_into()
-                    .map_err(|_| TransportError::Crypto)?;
-                open.open_in_place(self.sequence, &mut packet, tag)
-                    .map_err(|_| TransportError::Crypto)?;
-                unpad(packet, 4)?
-            }
-            Cipher::Gcm { key, nonce } => {
-                let mut packet = input[4..].to_vec();
-                let body = key
-                    .open_in_place(
-                        aead::Nonce::assume_unique_for_key(*nonce),
-                        aead::Aad::from(head),
-                        &mut packet,
-                    )
-                    .map_err(|_| TransportError::Crypto)?
-                    .len();
-                packet.truncate(body);
-                unpad(packet, 0)?
-            }
-        };
-        if payload.is_empty() {
-            return Err(Error::Empty.into());
-        }
-        let sequence = self.sequence;
-        self.advance(length + 4);
-        Ok(Step::Item(
-            TransportEvent::Packet { sequence, payload },
-            total,
-        ))
-    }
-}
-
-/// The payload of an opened packet whose body (padding length, payload,
-/// padding) starts at `at`, in place in the packet's own vector.
-fn unpad(mut packet: Vec<u8>, at: usize) -> Result<Vec<u8>, TransportError> {
-    let body = &packet[at..];
-    let padding = *body.first().ok_or(Error::Empty)?;
-    if padding < 4 || usize::from(padding) + 1 >= body.len() {
-        return Err(Error::Padding(padding).into());
-    }
-    let payload = body.len() - 1 - usize::from(padding);
-    if payload > MAX_PAYLOAD {
-        return Err(Error::PayloadTooLong(payload as u32).into());
-    }
-    packet.truncate(at + 1 + payload);
-    packet.drain(..at + 1);
-    Ok(packet)
-}
-
 #[cfg(test)]
 mod replay;
 
@@ -1298,15 +1847,22 @@ mod replay;
 #[path = "../../../../verification/ssh-layer/kani/resources.rs"]
 mod resource_proofs;
 
+#[cfg(kani)]
+#[path = "../../../../verification/ssh-layer/kani/transport.rs"]
+mod transport_proofs;
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn host() -> Arc<HostKeys> {
+        Arc::new(HostKeys::from(HostKey::ed25519_from_seed([7; 32]).unwrap()))
+    }
+
     #[test]
     fn identification_start_waits_for_complete_peer_identification() {
         let identification = Identification::new("2.0", "server", None).unwrap();
-        let key = Arc::new(HostKey::ed25519_from_seed([7; 32]).unwrap());
-        let mut transport = Transport::new(key, identification.clone());
+        let mut transport = Transport::new(host(), identification.clone());
         transport.seed([19; 32]).unwrap();
         let mut output = Vec::new();
         transport.start_identification(&mut output).unwrap();
@@ -1329,7 +1885,7 @@ mod tests {
         assert_eq!(used, bytes.len());
         assert!(matches!(&event, TransportEvent::Version(id) if id == &peer));
         assert!(transport.handle(event, &mut output).unwrap().is_none());
-        let packet = Packet::parse(&output).unwrap();
+        let packet = super::super::Packet::parse(&output).unwrap();
         assert_eq!(
             Message::parse(&packet.payload).unwrap(),
             Message::KexInit(transport.proposal().clone())
@@ -1342,10 +1898,10 @@ mod tests {
     /// text up to the limit; past it, nothing is written.
     #[test]
     fn a_disconnect_carries_the_payload_of_its_message() {
-        use super::super::{DisconnectReason, MAX_TEXT};
+        use super::super::{DisconnectReason, MAX_TEXT, Packet};
         let mut rng = ChaCha20Rng::from_seed([23; 32]);
-        let key = Arc::new(HostKey::ed25519_from_seed([7; 32]).unwrap());
         let identification = Identification::new("2.0", "server", None).unwrap();
+        let key = host();
         for _ in 0..64 {
             let mut transport = Transport::new(key.clone(), identification.clone());
             transport.seed([19; 32]).unwrap();
@@ -1381,49 +1937,131 @@ mod tests {
         }
     }
 
+    /// A transport with both proposals in, the client's naming only
+    /// `kex`, and what it has written so far discarded.
+    fn negotiated(kex: Kex) -> Transport {
+        let mut transport =
+            Transport::new(host(), Identification::new("2.0", "server", None).unwrap());
+        transport.seed([19; 32]).unwrap();
+        let mut out = Vec::new();
+        transport.start(&mut out).unwrap();
+        let peer = Identification::new("2.0", "client", None).unwrap();
+        transport
+            .handle(TransportEvent::Version(peer), &mut out)
+            .unwrap();
+        let mut proposal = transport.proposal().clone();
+        proposal.kex_algorithms = vec![kex.name().to_owned()];
+        let payload = Message::KexInit(proposal).to_bytes().unwrap();
+        transport
+            .handle(
+                TransportEvent::Packet {
+                    sequence: 0,
+                    payload,
+                },
+                &mut out,
+            )
+            .unwrap();
+        transport
+    }
+
+    fn gex_request(min: u32, preferred: u32, max: u32) -> Vec<u8> {
+        let mut payload = vec![GEX_REQUEST];
+        for bound in [min, preferred, max] {
+            payload.extend_from_slice(&bound.to_be_bytes());
+        }
+        payload
+    }
+
+    /// A group exchange request no group can meet is refused before
+    /// anything is written, as the Noble server closes the connection on
+    /// it; a value outside the group then chosen is refused; a share for
+    /// another method is refused in a group exchange.
     #[test]
-    fn randomized_encrypted_packets_roundtrip_incrementally() {
-        let mut rng = ChaCha20Rng::from_seed([19; 32]);
-        for cipher in CIPHERS {
-            for _ in 0..64 {
-                let mut material = [0; 64];
-                let mut iv = [0; 12];
-                rng.fill_bytes(&mut material);
-                rng.fill_bytes(&mut iv);
-                let mut sender = Direction::encrypted(cipher, &material, &iv).unwrap();
-                let mut receiver = Direction::encrypted(cipher, &material, &iv).unwrap();
-                sender.sequence = rng.next_u32();
-                receiver.sequence = sender.sequence;
-                for size in [
-                    1,
-                    2,
-                    7,
-                    16,
-                    100,
-                    (rng.next_u32() as usize % 4096) + 1,
-                    MAX_PAYLOAD,
-                ] {
-                    let mut payload = vec![0; size];
-                    rng.fill_bytes(&mut payload);
-                    let mut bytes = Vec::new();
-                    let sequence = sender.sequence;
-                    sender.write(&payload, &mut rng, &mut bytes).unwrap();
-                    let mut decoded = None;
-                    let mut end = 0;
-                    while end < bytes.len() {
-                        end = (end + (rng.next_u32() as usize % 512) + 1).min(bytes.len());
-                        match receiver.read(&bytes[..end]).unwrap() {
-                            Step::Need => {}
-                            Step::Item(event, used) => {
-                                assert_eq!(used, bytes.len());
-                                decoded = Some(event);
-                            }
-                            _ => panic!("unexpected decoder step"),
-                        }
-                    }
-                    assert_eq!(decoded, Some(TransportEvent::Packet { sequence, payload }));
-                }
+    fn group_exchanges_outside_their_bounds_are_refused() {
+        let mut out = Vec::new();
+        for (min, preferred, max) in [
+            (1024, 1024, 1024),
+            (4096, 2048, 8192),
+            (9000, 9000, 9000),
+            (1024, 1536, 2047),
+        ] {
+            let mut transport = negotiated(Kex::GroupExchangeSha256);
+            let event = TransportEvent::Packet {
+                sequence: 1,
+                payload: gex_request(min, preferred, max),
+            };
+            assert_eq!(
+                transport.handle(event, &mut out),
+                Err(TransportError::Algorithm),
+                "{min} {preferred} {max}"
+            );
+            assert!(out.is_empty());
+        }
+        for value in [&[1][..], &[0x0f]] {
+            let mut transport = negotiated(Kex::GroupExchangeSha256);
+            let event = TransportEvent::Packet {
+                sequence: 1,
+                payload: gex_request(2048, 2048, 2048),
+            };
+            transport.handle(event, &mut out).unwrap();
+            let group = super::super::Packet::parse(&out).unwrap().payload;
+            out.clear();
+            assert_eq!(group[0], GEX_GROUP);
+            let mut payload = vec![GEX_INIT];
+            put_string(&mut payload, value);
+            let event = TransportEvent::Packet {
+                sequence: 2,
+                payload,
+            };
+            let refused = transport.handle(event, &mut out);
+            if value == [1] {
+                assert_eq!(refused, Err(TransportError::Crypto));
+            } else {
+                // Four bits set and below the prime: taken.
+                assert!(refused.is_ok());
             }
         }
+        let mut transport = negotiated(Kex::GroupExchangeSha256);
+        let mut payload = vec![KEX_INIT];
+        put_string(&mut payload, &[9; 32]);
+        let event = TransportEvent::Packet {
+            sequence: 1,
+            payload,
+        };
+        assert_eq!(
+            transport.handle(event, &mut out),
+            Err(TransportError::State)
+        );
+    }
+
+    /// The mpint helpers agree with the codec's own mpint for any
+    /// magnitude, leading zeros and a set top bit included; a negative or
+    /// overlong mpint from the wire is refused.
+    #[test]
+    fn mpints_written_in_place_match_the_codec() {
+        use super::super::Mpint;
+        let mut rng = ChaCha20Rng::from_seed([29; 32]);
+        for _ in 0..256 {
+            let len = rng.next_u32() as usize % 40;
+            let mut magnitude = vec![0; len];
+            rng.fill_bytes(&mut magnitude);
+            if len > 2 && rng.next_u32() % 3 == 0 {
+                magnitude[0] = 0;
+            }
+            let mut ours = Vec::new();
+            put_mpint(&mut ours, &magnitude);
+            let theirs = Mpint::from_unsigned_bytes(&magnitude)
+                .unwrap()
+                .to_bytes()
+                .unwrap();
+            assert_eq!(ours, theirs);
+            let mut reader = Reader::new(&ours);
+            let body = reader.string().unwrap();
+            let start = magnitude.iter().position(|&b| b != 0).unwrap_or(len);
+            assert_eq!(positive_mpint(body).unwrap(), &magnitude[start..]);
+        }
+        assert!(positive_mpint(&[0x80]).is_err());
+        assert!(positive_mpint(&[0, 0x01]).is_err());
+        assert!(positive_mpint(&[0]).is_err());
     }
 }

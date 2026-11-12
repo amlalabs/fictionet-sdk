@@ -113,7 +113,7 @@ async fn run(
     notifier: Option<Arc<Notifier>>,
 ) -> fictionet::Result {
     let state = State::open(&options.state_dir)?;
-    options.args.config.ssh_host_key = Some(state.host_key);
+    options.args.config.ssh_host_keys = Some(state.host_keys);
     options.args.config.restricted_evidence = options.restricted_evidence;
     let mut engine =
         Engine::new(enrollment(options.enrollment.as_deref())?).map_err(fictionet::Error::msg)?;

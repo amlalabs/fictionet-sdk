@@ -10,9 +10,14 @@ log line of its first trap record.
 
 Live attribution (`src/attribution.rs`) is a consumer of the writer. On each
 trap record it adds the record to its visitor and reads the verdict again;
-when the verdict changes, it writes a `verdict` line into the log. A visitor
+when the verdict changes, it writes a `verdict` line into the log. A verdict
+is written only once something stands behind it: a declaration, an MCP
+client that named itself, a nearest template, or a rule that read a record.
+A crawler that only fetched pages gets none. A visitor
 closes when a record arrives after 30 quiet minutes, or on the writer's timer
-a minute after that, and the log gets a `visitor_closed` line. At most 4096
+a minute after that, and if it drew a verdict the log gets a
+`visitor_closed` line. Logs from before this rule hold verdicts on no
+grounds; they still read, and the dashboard leaves them off. At most 4096
 visitors are open at once; past that the one quiet longest is closed as
 `evicted`. A restart reads the log earlier runs left, so open visitors carry
 on. Below that limit, every live verdict equals the rules run offline over the

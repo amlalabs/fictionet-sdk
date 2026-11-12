@@ -729,6 +729,17 @@ impl russh::client::Handler for SshClient {
 
 #[tokio::test]
 async fn ssh_channels_hold_no_heap_their_budget_does_not_cover() {
+    ssh_channels_within_budget(false).await;
+}
+
+/// The same with `zlib@openssh.com` from the client: the streams both
+/// directions start once authentication succeeds are charged too.
+#[tokio::test]
+async fn compressed_ssh_channels_hold_no_heap_their_budget_does_not_cover() {
+    ssh_channels_within_budget(true).await;
+}
+
+async fn ssh_channels_within_budget(compression: bool) {
     use fictionet::stdlib::protocols::ssh as wire;
     use fictionet::stdlib::services::ssh;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -738,10 +749,11 @@ async fn ssh_channels_hold_no_heap_their_budget_does_not_cover() {
     tokio::time::timeout(Duration::from_secs(60), async {
         let (client_side, mut server) = tokio::io::duplex(1 << 20);
         // Near the most the connection holds, about 1.42 MiB with four
-        // channels open, each in turn sending a full window. Storage the
+        // channels open, each in turn sending a full window, and the two
+        // zlib streams' 420 KiB or so with compression. Storage the
         // budget refuses waits for memory, or refuses a channel; none of
         // it fails the connection.
-        let budget = Budget::new(3 << 19);
+        let budget = Budget::new(if compression { 2 << 20 } else { 3 << 19 });
         let server_budget = budget.clone();
         // Set once the client is authenticated: the server's state from
         // then on is its fixed state.
@@ -752,7 +764,9 @@ async fn ssh_channels_hold_no_heap_their_budget_does_not_cover() {
             let mut oracle = Oracle::new("SSH", &budget);
             let mut h = oracle.step(|| {
                 let config = Arc::new(ssh::Config::new(
-                    Arc::new(wire::transport::HostKey::ed25519_from_seed([7; 32]).unwrap()),
+                    Arc::new(wire::transport::HostKeys::from(
+                        wire::transport::HostKey::ed25519_from_seed([7; 32]).unwrap(),
+                    )),
                     wire::Identification::new("2.0", "test", None).unwrap(),
                 ));
                 let layer = ssh::Ssh::new(
@@ -795,13 +809,14 @@ async fn ssh_channels_hold_no_heap_their_budget_does_not_cover() {
             oracle.step(|| drop(h));
             oracle.finish();
         });
-        let mut client = russh::client::connect_stream(
-            Arc::new(russh::client::Config::default()),
-            client_side,
-            SshClient,
-        )
-        .await
-        .unwrap();
+        let mut config = russh::client::Config::default();
+        if compression {
+            config.preferred.compression =
+                std::borrow::Cow::Borrowed(&[russh::compression::ZLIB_LEGACY]);
+        }
+        let mut client = russh::client::connect_stream(Arc::new(config), client_side, SshClient)
+            .await
+            .unwrap();
         assert!(
             client
                 .authenticate_password("guest", "secret")

@@ -175,12 +175,14 @@ build target. `--version` prints the build version.
 The primary command is `honeypot run --interface NAME`, configured on the
 command line only. `--help` lists options; unknown options fail. `--address`, `--address-v6`,
 `--gateway` and `--gateway-v6` set the server's addresses and the link's
-gateways. One protected `--state-dir` owns a persistent sensor identity, a
-private Ed25519 SSH host key, a process lock and separate evidence files for
-each run. It is created with mode 0700. An existing state directory must have
+gateways. One protected `--state-dir` owns a persistent sensor identity, the
+seeds of the SSH host keys (Ed25519 in `ssh-host-key`, ECDSA P-256 in
+`ssh-host-ecdsa-key` and RSA 3072 in `ssh-host-rsa-key`; a state directory
+from before the last two gains them on its next start, keeping its Ed25519
+key), a process lock and separate evidence files for each run. It is created with mode 0700. An existing state directory must have
 the same owner and exclude access by other users. Key and evidence files use
 mode 0600. A second process cannot use the same state directory concurrently.
-Keep this directory across restarts to preserve the SSH host key. A damaged
+Keep this directory across restarts to preserve the SSH host keys. A damaged
 key is rejected rather than silently replaced.
 
 ## Observations and service behavior
@@ -216,9 +218,21 @@ derived. Source-zero probes to a listener differ from probes to closed port
 zero, and a zero UDP source field alone does not prove malicious intent.
 
 The persona targets Ubuntu 24.04/Linux 6.8; exact closed-port behavior and cloud
-probe preservation still need matching remote qualification. The listener
-implementation and algorithm set are a subset of OpenSSH, not an assertion of
-indistinguishability.
+probe preservation still need matching remote qualification. Up to
+authentication, SSH answers as Noble's `openssh-server` 1:9.6p1-3ubuntu13.20
+does (`fictionet_extras::ssh::Profile`): the same identification line, the
+same key exchange, host key, cipher, MAC and compression lists in the same
+order, RSA, ECDSA and Ed25519 host keys, group exchange over Ubuntu's moduli
+file with OpenSSH's choice of group, and the same EXT_INFO, sent again
+during authentication to clients that ask. It takes the version lines that
+server takes, `SSH-2.0-libssh-0.6.3` and `SSH-2.0-JSCH-0.1.54` among them,
+and turns away the ones it turns away; a client that breaks the rules hears
+what that server says, or nothing where it says nothing: a refused version
+line, a broken packet, a strict key exchange broken, the login grace time
+run out. These were compared with that server running in QEMU. Every
+listed algorithm works with at least one of OpenSSH, paramiko, Go's
+x/crypto/ssh and libssh2, and each of them reaches the shell through a
+terminal (`tests/ssh_diff.rs` in the SDK).
 
 `Honeypot::program` runs trusted application code on the server machine. It
 receives the server's TCP and UDP endpoints; `tcp.connect` and a bound UDP

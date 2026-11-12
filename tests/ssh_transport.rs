@@ -5,7 +5,10 @@ use std::time::Duration;
 
 use fictionet::stdlib::layer::Budget;
 use fictionet::stdlib::network::{ConnInfo, ip, tcp};
-use fictionet::stdlib::protocols::ssh::{self as wire, transport::HostKey};
+use fictionet::stdlib::protocols::ssh::{
+    self as wire,
+    transport::{HostKey, HostKeys},
+};
 use fictionet::stdlib::services::ssh::{self, transport::*};
 use fictionet::stdlib::world::net::{Application, Arrival};
 use fictionet::tokio::ConnectionTokioExt;
@@ -46,6 +49,9 @@ impl PacketTransport for RestrictedTransport {
     fn write_packet(&mut self, payload: &[u8], out: &mut Vec<u8>) -> Result<(), TransportError> {
         self.inner.write_packet(payload, out)
     }
+    fn authentication_requested(&mut self, out: &mut Vec<u8>) -> Result<(), TransportError> {
+        self.inner.authentication_requested(out)
+    }
     fn disconnect(
         &mut self,
         reason: wire::DisconnectReason,
@@ -81,11 +87,12 @@ impl PacketTransport for RestrictedTransport {
             let State::Established {
                 session_id,
                 negotiated,
+                ..
             } = self.state()
             else {
                 panic!("completed exchange must install keys")
             };
-            assert_eq!(negotiated.kex, "curve25519-sha256");
+            assert_eq!(negotiated.kex, wire::transport::Kex::Curve25519);
             let mut exchanges = self.exchanges.lock().unwrap();
             if *rekey {
                 assert_eq!(session_id, exchanges.session_id);
@@ -175,7 +182,7 @@ async fn custom_transport_keeps_standard_public_key_authentication_channels_and_
                     };
                     let server = ssh::Server {
                         config: Arc::new(ssh::Config::new(
-                            Arc::new(HostKey::ed25519_from_seed([7; 32]).unwrap()),
+                            Arc::new(HostKeys::from(HostKey::ed25519_from_seed([7; 32]).unwrap())),
                             wire::Identification::new("2.0", "test", None).unwrap(),
                         )),
                         handler: Arc::new(Echo),

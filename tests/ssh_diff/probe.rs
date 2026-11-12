@@ -1,0 +1,340 @@
+//! Odd input sent to an SSH server over TCP, and what the server answers
+//! as far as anyone sees it before keys are installed: lines of text, the
+//! number of each packet, DISCONNECT's reason and text, and whether it
+//! closed the connection.
+
+use std::io::{ErrorKind, Read, Write};
+use std::net::{Shutdown, TcpStream};
+use std::time::Duration;
+
+/// One thing a server sent.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Reply {
+    /// A line of text, without its line ending.
+    Line(String),
+    /// A packet other than DISCONNECT: its message number.
+    Packet(u8),
+    /// SSH_MSG_DISCONNECT.
+    Disconnect { reason: u32, description: String },
+    /// Bytes that are neither.
+    Unreadable(Vec<u8>),
+}
+
+/// Everything a server sent after its version line, and whether it closed
+/// the connection.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Answer {
+    pub replies: Vec<Reply>,
+    pub closed: bool,
+}
+
+/// What to send once the server's version line has come.
+pub struct Probe {
+    pub name: String,
+    pub input: Vec<u8>,
+    /// Whether to end the input once it is sent.
+    pub finish: bool,
+    /// How long the server may stay quiet before the probe stops waiting.
+    pub quiet: Duration,
+}
+
+impl Probe {
+    fn new(name: impl Into<String>, input: Vec<u8>) -> Probe {
+        Probe {
+            name: name.into(),
+            input,
+            finish: false,
+            quiet: Duration::from_secs(2),
+        }
+    }
+
+    /// Sends the probe to `address` and reads the answer.
+    pub fn run(&self, address: &str) -> Answer {
+        let mut stream = TcpStream::connect(address).unwrap();
+        stream.set_nodelay(true).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(10)))
+            .unwrap();
+        let mut byte = [0];
+        loop {
+            stream.read_exact(&mut byte).unwrap();
+            if byte[0] == b'\n' {
+                break;
+            }
+        }
+        stream.write_all(&self.input).unwrap();
+        if self.finish {
+            stream.shutdown(Shutdown::Write).unwrap();
+        }
+        stream.set_read_timeout(Some(self.quiet)).unwrap();
+        let mut received = Vec::new();
+        let mut chunk = [0; 4096];
+        let closed = loop {
+            match stream.read(&mut chunk) {
+                Ok(0) => break true,
+                Ok(n) => received.extend_from_slice(&chunk[..n]),
+                Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
+                    break false;
+                }
+                // A server that closes with input unread resets.
+                Err(e) if e.kind() == ErrorKind::ConnectionReset => break true,
+                Err(e) => panic!("{}: {e}", self.name),
+            }
+        };
+        Answer {
+            replies: replies(&received),
+            closed,
+        }
+    }
+}
+
+/// Splits what a server sent into lines and unencrypted packets.
+fn replies(mut bytes: &[u8]) -> Vec<Reply> {
+    let mut replies = Vec::new();
+    while !bytes.is_empty() {
+        let length = bytes
+            .get(..4)
+            .map(|b| u32::from_be_bytes(b.try_into().unwrap()) as usize);
+        match length {
+            Some(length) if length <= 35000 && bytes.len() >= 4 + length && length >= 2 => {
+                let padding = usize::from(bytes[4]);
+                let payload = &bytes[5..(4 + length).saturating_sub(padding).max(5)];
+                replies.push(packet(payload));
+                bytes = &bytes[4 + length..];
+            }
+            _ => match bytes.iter().position(|&b| b == b'\n') {
+                Some(end) => {
+                    let line = &bytes[..end];
+                    let line = line.strip_suffix(b"\r").unwrap_or(line);
+                    replies.push(Reply::Line(String::from_utf8_lossy(line).into_owned()));
+                    bytes = &bytes[end + 1..];
+                }
+                None => {
+                    replies.push(Reply::Unreadable(bytes.to_vec()));
+                    break;
+                }
+            },
+        }
+    }
+    replies
+}
+
+fn packet(payload: &[u8]) -> Reply {
+    match payload {
+        [1, rest @ ..] if rest.len() >= 8 => {
+            let reason = u32::from_be_bytes(rest[..4].try_into().unwrap());
+            let length = u32::from_be_bytes(rest[4..8].try_into().unwrap()) as usize;
+            let text = rest.get(8..8 + length).unwrap_or_default();
+            Reply::Disconnect {
+                reason,
+                description: String::from_utf8_lossy(text).into_owned(),
+            }
+        }
+        [number, ..] => Reply::Packet(*number),
+        [] => Reply::Unreadable(Vec::new()),
+    }
+}
+
+/// An unencrypted packet around `payload`, padded to eight bytes with at
+/// least four bytes of padding, or with exactly `padding` bytes.
+fn framed(payload: &[u8], padding: Option<usize>) -> Vec<u8> {
+    let least = 8 - (5 + payload.len()) % 8;
+    let padding = padding.unwrap_or(if least < 4 { least + 8 } else { least });
+    let mut packet = ((1 + payload.len() + padding) as u32)
+        .to_be_bytes()
+        .to_vec();
+    packet.push(padding as u8);
+    packet.extend_from_slice(payload);
+    packet.extend(std::iter::repeat_n(0, padding));
+    packet
+}
+
+fn string(bytes: &[u8]) -> Vec<u8> {
+    [&(bytes.len() as u32).to_be_bytes()[..], bytes].concat()
+}
+
+/// A KEXINIT offering `kex` with algorithms the server has for the rest.
+fn kexinit(kex: &str) -> Vec<u8> {
+    let mut payload = vec![20];
+    payload.extend_from_slice(&[0x11; 16]);
+    for list in [
+        kex,
+        "ssh-ed25519",
+        "aes128-ctr",
+        "aes128-ctr",
+        "hmac-sha2-256",
+        "hmac-sha2-256",
+        "none",
+        "none",
+        "",
+        "",
+    ] {
+        payload.extend(string(list.as_bytes()));
+    }
+    payload.extend_from_slice(&[0, 0, 0, 0, 0]);
+    framed(&payload, None)
+}
+
+const VERSION: &[u8] = b"SSH-2.0-probe_1.0\r\n";
+const STRICT: &str = "curve25519-sha256,kex-strict-c-v00@openssh.com";
+const GEX: &str = "diffie-hellman-group-exchange-sha256";
+
+/// The probes: version lines that scanners and brute-force clients send
+/// and some that no client should; packets whose framing is broken;
+/// messages strict key exchange does not allow; and group exchange
+/// requests out of order.
+pub fn probes() -> Vec<Probe> {
+    let mut probes = Vec::new();
+    for line in [
+        &b"SSH-2.0-libssh-0.6.3"[..],
+        b"SSH-2.0-libssh_0.10.6",
+        b"SSH-2.0-JSCH-0.1.54",
+        b"SSH-2.0-JSCH_0.2.21",
+        b"SSH-2.0-sshlib-0.1",
+        b"SSH-2.0-Nmap-SSH2-Hostkey",
+        b"SSH-2.0-OpenSSH-keyscan",
+        b"SSH-2.0-Go",
+        b"SSH-2.0-paramiko_3.4.0",
+        b"SSH-2.0-PUTTY",
+        b"SSH-2.0-ZGrab ZGrab SSH Survey",
+        b"SSH-2.0-AsyncSSH_2.14.2",
+        b"SSH-2.0-OpenSSH_7.4",
+        b"SSH-2.0-dropbear_2020.81",
+        b"SSH-1.99-Cisco-1.25",
+        b"SSH-1.5-x",
+        b"SSH-3.0-x",
+        b"SSH-2.0-",
+        b"SSH-2.0- x",
+        b"SSH- 2.0-x",
+        b"SSH-+2.0-x",
+        b"SSH-2.00-x",
+        b"SSH-2.0x-y",
+        b"SSH-2-x",
+        b"SSH--1.0-x",
+        b"SSH-2.0-a\tb",
+        b"SSH-2.0-\xc3\xa9",
+        b"hello",
+        b"SSH-2.0-Probe-x",
+        b"SSH-2.0-x_SSH_Version_Mapper",
+        b"SSH-2.0-x\rb",
+        b"SSH-2.0-x\0",
+    ] {
+        probes.push(Probe::new(
+            format!("version {:?}", String::from_utf8_lossy(line)),
+            [line, b"\r\n"].concat(),
+        ));
+    }
+    let after_version = |input: &[u8]| [VERSION, input].concat();
+    for (name, input) in [
+        ("length 0xffffffff", [&[0xff; 4][..], &[0; 12]].concat()),
+        ("length 0", vec![0; 16]),
+        (
+            "length 40000",
+            [&40000u32.to_be_bytes()[..], &[0; 12]].concat(),
+        ),
+        (
+            "padding of 3",
+            framed(&[&[2][..], &string(b"ab")].concat(), Some(3)),
+        ),
+        (
+            "length not a multiple of the block",
+            [&[0, 0, 0, 13, 4, 2][..], &[0; 11]].concat(),
+        ),
+        (
+            "message 0",
+            [kexinit("curve25519-sha256"), framed(&[0], None)].concat(),
+        ),
+        (
+            "strict, then IGNORE",
+            [
+                kexinit(STRICT),
+                framed(&[&[2][..], &string(b"x")].concat(), None),
+            ]
+            .concat(),
+        ),
+        (
+            "strict group exchange, then message 30",
+            [
+                kexinit(&format!("{GEX},kex-strict-c-v00@openssh.com")),
+                framed(&[&[30][..], &2048u32.to_be_bytes()].concat(), None),
+            ]
+            .concat(),
+        ),
+        (
+            "strict, then a user authentication request",
+            [
+                kexinit(STRICT),
+                framed(&[&[50][..], &string(b"x")].concat(), None),
+            ]
+            .concat(),
+        ),
+        (
+            "IGNORE, then strict",
+            [
+                framed(&[&[2][..], &string(b"x")].concat(), None),
+                kexinit(STRICT),
+            ]
+            .concat(),
+        ),
+        (
+            "not strict, then IGNORE",
+            [
+                kexinit("curve25519-sha256"),
+                framed(&[&[2][..], &string(b"x")].concat(), None),
+            ]
+            .concat(),
+        ),
+        (
+            "not strict, then a user authentication request",
+            [
+                kexinit("curve25519-sha256"),
+                framed(&[&[50][..], &string(b"x")].concat(), None),
+            ]
+            .concat(),
+        ),
+        (
+            "not strict, then message 200",
+            [kexinit("curve25519-sha256"), framed(&[200], None)].concat(),
+        ),
+        ("no key exchange in common", kexinit("none-such")),
+    ] {
+        probes.push(Probe::new(name, after_version(&input)));
+    }
+    let mut truncated = Probe::new(
+        "a packet cut short, then the end of input",
+        after_version(&[&100u32.to_be_bytes()[..], &[0; 20]].concat()),
+    );
+    truncated.finish = true;
+    probes.push(truncated);
+    for (min, preferred, max) in [(2000, 1500, 8192), (2048, 9000, 8500), (3100, 3100, 3500)] {
+        let request = [
+            &[34][..],
+            &u32::to_be_bytes(min),
+            &u32::to_be_bytes(preferred),
+            &u32::to_be_bytes(max),
+        ]
+        .concat();
+        probes.push(Probe::new(
+            format!("group exchange request {min} {preferred} {max}"),
+            after_version(&[kexinit(GEX), framed(&request, None)].concat()),
+        ));
+    }
+    probes
+}
+
+/// Clients that never authenticate, waited on past the login grace time:
+/// one that sends nothing, and one that stops after its version line.
+pub fn silent() -> Vec<Probe> {
+    [
+        ("nothing", Vec::new()),
+        ("a version line", VERSION.to_vec()),
+    ]
+    .into_iter()
+    .map(|(name, input)| Probe {
+        name: format!("{name}, then silence"),
+        input,
+        finish: false,
+        quiet: Duration::from_secs(125),
+    })
+    .collect()
+}

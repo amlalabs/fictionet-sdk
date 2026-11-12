@@ -1,0 +1,363 @@
+//! Host signing keys: Ed25519, RSA and ECDSA on the three NIST curves.
+
+use p256::elliptic_curve::zeroize::Zeroizing;
+use rand_chacha::{
+    ChaCha20Rng,
+    rand_core::{Rng, SeedableRng},
+};
+use ring::{
+    digest,
+    signature::{self, KeyPair},
+};
+use rsa::traits::PublicKeyParts;
+
+use super::super::{Mpint, put_string};
+use super::{HostAlgorithm, TransportError};
+use fictionet::stdlib::codec::Wire;
+
+/// A NIST curve an ECDSA host key lies on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Curve {
+    /// P-256, signed with SHA-256.
+    P256,
+    /// P-384, signed with SHA-384.
+    P384,
+    /// P-521, signed with SHA-512.
+    P521,
+}
+
+impl Curve {
+    /// The curve's name in a key blob (RFC 5656 section 6.1).
+    fn identifier(self) -> &'static [u8] {
+        match self {
+            Curve::P256 => b"nistp256",
+            Curve::P384 => b"nistp384",
+            Curve::P521 => b"nistp521",
+        }
+    }
+
+    /// The bytes of a scalar.
+    pub(super) fn scalar_len(self) -> usize {
+        match self {
+            Curve::P256 => 32,
+            Curve::P384 => 48,
+            Curve::P521 => 66,
+        }
+    }
+
+    /// The bytes of an uncompressed point.
+    pub(super) fn point_len(self) -> usize {
+        1 + 2 * self.scalar_len()
+    }
+
+    fn algorithm(self) -> HostAlgorithm {
+        match self {
+            Curve::P256 => HostAlgorithm::EcdsaP256,
+            Curve::P384 => HostAlgorithm::EcdsaP384,
+            Curve::P521 => HostAlgorithm::EcdsaP521,
+        }
+    }
+}
+
+/// A private host signing key. Debug output never contains key material.
+pub struct HostKey {
+    key: HostSecret,
+    public: Vec<u8>,
+}
+
+enum HostSecret {
+    Ed25519(signature::Ed25519KeyPair),
+    Rsa(Box<rsa::RsaPrivateKey>),
+    P256(p256::ecdsa::SigningKey),
+    P384(p384::ecdsa::SigningKey),
+    P521(Box<p521::ecdsa::SigningKey>),
+}
+
+impl std::fmt::Debug for HostKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HostKey")
+            .field("algorithms", &self.algorithms())
+            .finish()
+    }
+}
+
+impl HostKey {
+    /// Builds an Ed25519 host key from a private seed supplied by the world.
+    pub fn ed25519_from_seed(seed: [u8; 32]) -> Result<Self, TransportError> {
+        let seed = Zeroizing::new(seed);
+        let key = signature::Ed25519KeyPair::from_seed_unchecked(seed.as_ref())
+            .map_err(|_| TransportError::Crypto)?;
+        let mut public = Vec::new();
+        put_string(&mut public, b"ssh-ed25519");
+        put_string(&mut public, key.public_key().as_ref());
+        Ok(Self {
+            key: HostSecret::Ed25519(key),
+            public,
+        })
+    }
+
+    /// Builds an ECDSA host key on `curve` whose private scalar is drawn
+    /// from a seed supplied by the world: the same seed, the same key.
+    pub fn ecdsa_from_seed(curve: Curve, seed: [u8; 32]) -> Result<Self, TransportError> {
+        let mut rng = ChaCha20Rng::from_seed(*Zeroizing::new(seed));
+        let mut scalar = Zeroizing::new(vec![0; curve.scalar_len()]);
+        let key = loop {
+            rng.fill_bytes(&mut scalar);
+            if curve == Curve::P521 {
+                // 521 bits in 66 bytes: the top byte holds one bit.
+                scalar[0] &= 1;
+            }
+            let key = match curve {
+                Curve::P256 => p256::ecdsa::SigningKey::from_slice(&scalar).map(HostSecret::P256),
+                Curve::P384 => p384::ecdsa::SigningKey::from_slice(&scalar).map(HostSecret::P384),
+                Curve::P521 => p521::ecdsa::SigningKey::from_slice(&scalar)
+                    .map(|key| HostSecret::P521(Box::new(key))),
+            };
+            if let Ok(key) = key {
+                break key;
+            }
+        };
+        let point = match &key {
+            HostSecret::P256(key) => key.verifying_key().to_sec1_point(false).as_bytes().to_vec(),
+            HostSecret::P384(key) => key.verifying_key().to_sec1_point(false).as_bytes().to_vec(),
+            HostSecret::P521(key) => key.verifying_key().to_sec1_point(false).as_bytes().to_vec(),
+            _ => unreachable!("the key was built on a NIST curve"),
+        };
+        let mut public = Vec::new();
+        put_string(&mut public, curve.algorithm().name().as_bytes());
+        put_string(&mut public, curve.identifier());
+        put_string(&mut public, &point);
+        Ok(Self { key, public })
+    }
+
+    /// Generates an RSA host key of `bits` bits, with exponent 65537,
+    /// from a seed supplied by the world. The same seed gives the same
+    /// key for as long as the `rsa` crate generates primes the same way.
+    pub fn rsa_from_seed(seed: [u8; 32], bits: usize) -> Result<Self, TransportError> {
+        let mut rng = ChaCha20Rng::from_seed(*Zeroizing::new(seed));
+        let key = rsa::RsaPrivateKey::new(&mut RsaRandom(&mut rng), bits)
+            .map_err(|_| TransportError::Crypto)?;
+        Self::rsa(key)
+    }
+
+    /// Imports a PKCS#1 DER RSA private key, with a 2048 to 8192 bit modulus.
+    pub fn rsa_from_pkcs1(der: &[u8]) -> Result<Self, TransportError> {
+        use rsa::pkcs1::DecodeRsaPrivateKey;
+        signature::RsaKeyPair::from_der(der).map_err(|_| TransportError::Crypto)?;
+        Self::rsa(rsa::RsaPrivateKey::from_pkcs1_der(der).map_err(|_| TransportError::Crypto)?)
+    }
+
+    /// Imports a PKCS#8 DER RSA private key, with a 2048 to 8192 bit modulus.
+    pub fn rsa_from_pkcs8(der: &[u8]) -> Result<Self, TransportError> {
+        use rsa::pkcs8::DecodePrivateKey;
+        signature::RsaKeyPair::from_pkcs8(der).map_err(|_| TransportError::Crypto)?;
+        Self::rsa(rsa::RsaPrivateKey::from_pkcs8_der(der).map_err(|_| TransportError::Crypto)?)
+    }
+
+    fn rsa(key: rsa::RsaPrivateKey) -> Result<Self, TransportError> {
+        key.validate().map_err(|_| TransportError::Crypto)?;
+        if !(2048..=8192).contains(&key.n().bits()) {
+            return Err(TransportError::Crypto);
+        }
+        let mut public = Vec::new();
+        put_string(&mut public, b"ssh-rsa");
+        Mpint::from_unsigned_bytes(&key.e().to_bytes_be())?.write(&mut public)?;
+        Mpint::from_unsigned_bytes(&key.n().to_bytes_be())?.write(&mut public)?;
+        Ok(Self {
+            key: HostSecret::Rsa(Box::new(key)),
+            public,
+        })
+    }
+
+    /// SSH public key blob, suitable for a known-host entry after base64 encoding.
+    pub fn public_key(&self) -> &[u8] {
+        &self.public
+    }
+
+    /// Signature algorithms this key supports, in server preference order.
+    pub fn algorithms(&self) -> &'static [HostAlgorithm] {
+        match self.key {
+            HostSecret::Ed25519(_) => &[HostAlgorithm::Ed25519],
+            HostSecret::Rsa(_) => &[HostAlgorithm::RsaSha512, HostAlgorithm::RsaSha256],
+            HostSecret::P256(_) => &[HostAlgorithm::EcdsaP256],
+            HostSecret::P384(_) => &[HostAlgorithm::EcdsaP384],
+            HostSecret::P521(_) => &[HostAlgorithm::EcdsaP521],
+        }
+    }
+
+    /// The most bytes a raw signature takes: Ed25519's 64, as many as
+    /// the RSA modulus has, or ECDSA's two mpints, each a string of at
+    /// most a scalar and a sign byte.
+    pub(super) fn raw_signature_len(&self) -> usize {
+        let ecdsa = |curve: Curve| 2 * (4 + 1 + curve.scalar_len());
+        match &self.key {
+            HostSecret::Ed25519(_) => 64,
+            HostSecret::Rsa(key) => key.size(),
+            HostSecret::P256(_) => ecdsa(Curve::P256),
+            HostSecret::P384(_) => ecdsa(Curve::P384),
+            HostSecret::P521(_) => ecdsa(Curve::P521),
+        }
+    }
+
+    /// The most bytes a signature blob for `algorithm` takes: the
+    /// algorithm's name and the raw signature, each as a string.
+    pub(super) fn signature_len(&self, algorithm: HostAlgorithm) -> usize {
+        4 + algorithm.name().len() + 4 + self.raw_signature_len()
+    }
+
+    /// Signs `message` as a blob of at most
+    /// [`signature_len`](Self::signature_len) bytes, allocated for
+    /// exactly those it has. The raw signature is a second allocation,
+    /// freed before this returns; an RSA signer's working memory is the
+    /// `rsa` crate's, which [`signer_scratch`](Self::signer_scratch) bounds.
+    pub(super) fn sign(
+        &self,
+        algorithm: HostAlgorithm,
+        message: &[u8],
+        rng: &mut ChaCha20Rng,
+    ) -> Result<Vec<u8>, TransportError> {
+        let signature = match (&self.key, algorithm) {
+            (HostSecret::Ed25519(key), HostAlgorithm::Ed25519) => {
+                key.sign(message).as_ref().to_vec()
+            }
+            (HostSecret::Rsa(key), HostAlgorithm::RsaSha256 | HostAlgorithm::RsaSha512) => {
+                let mut rng = RsaRandom(rng);
+                if algorithm == HostAlgorithm::RsaSha256 {
+                    key.sign_with_rng(
+                        &mut rng,
+                        rsa::Pkcs1v15Sign::new::<rsa::sha2::Sha256>(),
+                        digest::digest(&digest::SHA256, message).as_ref(),
+                    )
+                } else {
+                    key.sign_with_rng(
+                        &mut rng,
+                        rsa::Pkcs1v15Sign::new::<rsa::sha2::Sha512>(),
+                        digest::digest(&digest::SHA512, message).as_ref(),
+                    )
+                }
+                .map_err(|_| TransportError::Crypto)?
+            }
+            (HostSecret::P256(key), HostAlgorithm::EcdsaP256) => {
+                let signature: p256::ecdsa::Signature = signature_of(key, message)?;
+                ecdsa_blob(&signature.r().to_bytes(), &signature.s().to_bytes())?
+            }
+            (HostSecret::P384(key), HostAlgorithm::EcdsaP384) => {
+                let signature: p384::ecdsa::Signature = signature_of(key, message)?;
+                ecdsa_blob(&signature.r().to_bytes(), &signature.s().to_bytes())?
+            }
+            (HostSecret::P521(key), HostAlgorithm::EcdsaP521) => {
+                let signature: p521::ecdsa::Signature = signature_of(&**key, message)?;
+                ecdsa_blob(&signature.r().to_bytes(), &signature.s().to_bytes())?
+            }
+            _ => return Err(TransportError::Algorithm),
+        };
+        let mut out = Vec::with_capacity(4 + algorithm.name().len() + 4 + signature.len());
+        put_string(&mut out, algorithm.name().as_bytes());
+        put_string(&mut out, &signature);
+        Ok(out)
+    }
+
+    /// What signing allocates beyond the raw signature and its blob: for
+    /// an RSA key, the `rsa` crate's big integers ([`RSA_SIGNER_WORK`]);
+    /// nothing for the others.
+    pub(super) fn signer_scratch(&self) -> usize {
+        match &self.key {
+            HostSecret::Rsa(key) => RSA_SIGNER_WORK * key.size().next_power_of_two(),
+            _ => 0,
+        }
+    }
+}
+
+/// How many allocations of the modulus's size, rounded up to a power of
+/// two as `num-bigint-dig`'s vectors grow, an RSA signature has live at
+/// once at most: the blinding factor and its inverse, the blinded
+/// message, the two CRT halves with their products and remainders, and
+/// the padded digest. Twenty signatures with each of 2048, 3072, 4096,
+/// 6144 and 8192-bit keys peaked at 43 to 46 of them.
+const RSA_SIGNER_WORK: usize = 56;
+
+fn signature_of<S, K: p256::ecdsa::signature::Signer<S>>(
+    key: &K,
+    message: &[u8],
+) -> Result<S, TransportError> {
+    key.try_sign(message).map_err(|_| TransportError::Crypto)
+}
+
+/// An ECDSA signature as SSH carries it: `r` and `s` as mpints (RFC 5656
+/// section 3.1.2).
+fn ecdsa_blob(r: &[u8], s: &[u8]) -> Result<Vec<u8>, TransportError> {
+    let r = Mpint::from_unsigned_bytes(r)?;
+    let s = Mpint::from_unsigned_bytes(s)?;
+    let mut out = Vec::with_capacity(8 + r.as_bytes().len() + s.as_bytes().len());
+    r.write(&mut out)?;
+    s.write(&mut out)?;
+    Ok(out)
+}
+
+/// The host keys a server offers. No two keys sign with the same
+/// algorithm; the order is the order their algorithms are offered.
+#[derive(Debug)]
+pub struct HostKeys {
+    keys: Vec<HostKey>,
+}
+
+impl HostKeys {
+    /// The keys, in the order they are offered. Refuses no keys, or two
+    /// that sign with the same algorithm.
+    pub fn new(keys: Vec<HostKey>) -> Result<Self, TransportError> {
+        let mut seen = Vec::new();
+        for algorithm in keys.iter().flat_map(HostKey::algorithms) {
+            if seen.contains(algorithm) {
+                return Err(TransportError::Algorithm);
+            }
+            seen.push(*algorithm);
+        }
+        if seen.is_empty() {
+            return Err(TransportError::Algorithm);
+        }
+        Ok(Self { keys })
+    }
+
+    /// Every signature algorithm the keys offer, in order.
+    pub fn algorithms(&self) -> impl Iterator<Item = HostAlgorithm> + '_ {
+        self.keys
+            .iter()
+            .flat_map(|key| key.algorithms().iter().copied())
+    }
+
+    /// The key that signs with `algorithm`.
+    pub fn get(&self, algorithm: HostAlgorithm) -> Option<&HostKey> {
+        self.keys
+            .iter()
+            .find(|key| key.algorithms().contains(&algorithm))
+    }
+
+    /// The keys, in order.
+    pub fn iter(&self) -> impl Iterator<Item = &HostKey> {
+        self.keys.iter()
+    }
+}
+
+impl From<HostKey> for HostKeys {
+    fn from(key: HostKey) -> Self {
+        Self { keys: vec![key] }
+    }
+}
+
+pub(super) struct RsaRandom<'a>(pub(super) &'a mut ChaCha20Rng);
+impl rsa::rand_core::CryptoRng for RsaRandom<'_> {}
+impl rsa::rand_core::RngCore for RsaRandom<'_> {
+    fn next_u32(&mut self) -> u32 {
+        self.0.next_u32()
+    }
+    fn next_u64(&mut self) -> u64 {
+        self.0.next_u64()
+    }
+    fn fill_bytes(&mut self, dest: &mut [u8]) {
+        self.0.fill_bytes(dest);
+    }
+    fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), rsa::rand_core::Error> {
+        self.fill_bytes(dest);
+        Ok(())
+    }
+}
