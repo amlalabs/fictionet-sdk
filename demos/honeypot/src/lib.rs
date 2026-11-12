@@ -55,7 +55,7 @@
 //! | [`record`] | The typed records the world emits |
 //! | [`evidence`] | The bounded queue, the files and the record consumers |
 //! | [`inference`] | The attribution rules, live and offline |
-//! | [`attribution`] | Live attribution and replay of a stored log |
+//! | [`attribution`] | Live attribution |
 //! | [`dashboard`] | The web page on the management interface |
 
 use std::future::Future;
