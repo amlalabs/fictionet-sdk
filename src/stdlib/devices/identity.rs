@@ -46,6 +46,11 @@ pub struct Identity {
     pub application: String,
     /// The copyright notice the firmware reports.
     pub copyright: String,
+    /// The objects Modbus read device identification answers with, as the
+    /// profile sets them: vendors spell the revision and product code
+    /// each their own way. `None` for a device without it, which answers
+    /// illegal function.
+    pub modbus: Option<fictionet::stdlib::protocols::modbus::Identification>,
 }
 
 /// The operating state a device reports, whatever its kind.

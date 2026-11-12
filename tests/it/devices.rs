@@ -32,7 +32,9 @@ use fictionet::stdlib::protocols::enip::{
     self, Command as EnipCommand, Cpf, CpfItem, MessageRequest, MessageResponse, Packet,
     RegisterSession, SendData, item,
 };
-use fictionet::stdlib::protocols::modbus::{Exception, Frame, Request, Response};
+use fictionet::stdlib::protocols::modbus::{
+    Category, Exception, Frame, Identification, ObjectId, ReadDeviceId, Request, Response,
+};
 use fictionet::stdlib::world::net::{Endpoints, Host, Net, Pools};
 use fictionet::time::{Instant, ms};
 use fictionet_test_support::timeout;
@@ -459,6 +461,11 @@ fn tank_plc(low_mm: u16, high_mm: u16) -> Shared<Plc<Tank>> {
                 minor: 4,
                 patch: 0,
             },
+            modbus: Some(
+                Identification::new("Example Controls", "EC-100-1", "V2.04")
+                    .and_then(|id| id.product_name("EC-100 Tank Controller"))
+                    .unwrap(),
+            ),
             ..Identity::default()
         },
         layout: tank_layout(),
@@ -821,27 +828,35 @@ fn modbus_tables_are_windows_onto_controller_memory() {
 fn device_identification_reads_the_identity() {
     let plc = tank_plc(800, 1200);
     let mapped = Mapped::new(plc.clone(), tank_map());
-    let request = Request::Other {
-        function: 0x2b,
-        data: vec![0x0e, 0x01, 0x00],
-    };
-    let Response::Other(data) = call(&mapped, 1, request) else {
-        panic!("not an identification reply");
-    };
-    let identity = plc.lock().identity().clone();
-    // MEI type, code, conformity, more follows, next, count, objects.
-    let count = usize::from(data[5]);
-    let mut objects = Vec::new();
-    let mut at = 6;
-    for _ in 0..count {
-        let (id, len) = (data[at], usize::from(data[at + 1]));
-        objects.push((id, data[at + 2..at + 2 + len].to_vec()));
-        at += 2 + len;
+    let identification = plc.lock().identity().modbus.clone().unwrap();
+    for code in [ReadDeviceId::Basic, ReadDeviceId::Regular] {
+        let request = Request::ReadDeviceIdentification {
+            code,
+            object: ObjectId::VENDOR_NAME,
+        };
+        let Response::DeviceIdentification(answer) = call(&mapped, 1, request) else {
+            panic!("not an identification reply");
+        };
+        let expected: Vec<_> = identification
+            .objects()
+            .iter()
+            .filter(|o| code == ReadDeviceId::Regular || o.id.category() == Category::Basic)
+            .cloned()
+            .collect();
+        assert_eq!(answer.objects, expected);
+        assert_eq!(answer.next, None);
     }
-    assert_eq!(at, data.len());
-    assert_eq!(objects[0], (0, identity.vendor.into_bytes()));
-    assert_eq!(objects[1], (1, identity.order_number.into_bytes()));
-    assert_eq!(objects[2].0, 2);
+    // A device whose identity gives Modbus no objects has no
+    // identification.
+    let rtu = tank_rtu(ms(100), 0.0, 10);
+    let request = Request::ReadDeviceIdentification {
+        code: ReadDeviceId::Basic,
+        object: ObjectId::VENDOR_NAME,
+    };
+    assert_eq!(
+        call(&*rtu, 1, request),
+        Response::Exception(Exception::IllegalFunction)
+    );
 }
 
 #[test]

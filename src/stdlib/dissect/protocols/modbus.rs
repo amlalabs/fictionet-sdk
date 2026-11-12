@@ -157,6 +157,13 @@ fn modbus_display(
             Ok(Request::WriteMultipleRegisters { address, values }) => {
                 format!("address {address}, values {values:?}")
             }
+            Ok(Request::ReadDeviceIdentification { code, object }) => {
+                format!(
+                    "read device identification code {}, object {:#04x}",
+                    code.code(),
+                    object.0
+                )
+            }
             Ok(Request::Other { data, .. }) => format!("{} bytes of data", data.len()),
             Err(e) => format!("malformed: a server answers {e}"),
         }
@@ -172,6 +179,9 @@ fn modbus_display(
             }
             Ok((_, Response::WriteMultiple { address, quantity })) => {
                 format!("address {address}, quantity {quantity}")
+            }
+            Ok((_, Response::DeviceIdentification(identified))) => {
+                format!("{} device identification objects", identified.objects.len())
             }
             Ok((_, Response::Exception(e))) => format!("exception: {e}"),
             Ok((_, Response::Other(data))) => format!("{} bytes of data", data.len()),
@@ -209,6 +219,7 @@ fn modbus_function(f: u8) -> &'static str {
         6 => "Write Single Register",
         15 => "Write Multiple Coils",
         16 => "Write Multiple Registers",
+        43 => "Encapsulated Interface Transport",
         _ => "Other",
     }
 }

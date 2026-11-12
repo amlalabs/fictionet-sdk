@@ -36,7 +36,7 @@ use fictionet::stdlib::layer::{
     Admit, Chain, Decoded, Env, Framed, Framing, Layer, MessageCommand, MessageEvent, Owned, Top,
 };
 use fictionet::stdlib::network::ConnInfo;
-use fictionet::stdlib::protocols::modbus::{Exception, Frame, Request, Response};
+use fictionet::stdlib::protocols::modbus::{Exception, Frame, Identification, Request, Response};
 use fictionet::sync::Mutex;
 
 use crate::Plant;
@@ -159,37 +159,12 @@ impl Layer for PlcServer {
     }
 }
 
-fn device_identification(data: &[u8]) -> Vec<u8> {
-    if data.len() < 3 {
-        return Exception::IllegalDataValue.to_pdu(0x2B);
-    }
-    if data[0] != 0x0E {
-        return Exception::IllegalFunction.to_pdu(0x2B);
-    }
-    let objects: &[(u8, &str)] = &[
-        (0x00, "Ventham Controls"),
-        (0x01, "VC-2600"),
-        (0x02, "V4.07"),
-        (0x04, "VC-2600 Process Controller"),
-        (0x05, "VC-2640"),
-    ];
-    let code = data[1];
-    let start = objects.iter().position(|&(id, _)| id == data[2]);
-    let selected = match code {
-        1 => &objects[start.filter(|&i| i < 3).unwrap_or(0)..3],
-        2 | 3 => &objects[start.unwrap_or(0)..],
-        4 => match start {
-            Some(i) => &objects[i..=i],
-            None => return Exception::IllegalDataAddress.to_pdu(0x2B),
-        },
-        _ => return Exception::IllegalDataValue.to_pdu(0x2B),
-    };
-    let mut reply = vec![0x2B, 0x0E, code, 0x82, 0, 0, selected.len() as u8];
-    for &(id, value) in selected {
-        reply.extend([id, value.len() as u8]);
-        reply.extend_from_slice(value.as_bytes());
-    }
-    reply
+/// What every controller says it is, for read device identification.
+fn identification() -> Identification {
+    Identification::new("Ventham Controls", "VC-2600", "V4.07")
+        .and_then(|id| id.product_name("VC-2600 Process Controller"))
+        .and_then(|id| id.model_name("VC-2640"))
+        .expect("each object fits a response")
 }
 
 impl PlcServer {
@@ -264,10 +239,14 @@ impl PlcServer {
                     sink,
                 )
             }
-            Request::Other {
-                function: 0x2B,
-                data,
-            } => device_identification(&data),
+            Request::ReadDeviceIdentification { code, object } => {
+                match identification().answer(code, object) {
+                    Ok(identified) => identified
+                        .to_pdu()
+                        .unwrap_or_else(|_| Exception::ServerDeviceFailure.to_pdu(function)),
+                    Err(exception) => exception.to_pdu(function),
+                }
+            }
             Request::Other { .. } => Exception::IllegalFunction.to_pdu(function),
         }
     }
@@ -826,11 +805,8 @@ mod tests {
         let bytes = Frame {
             transaction: TRANSACTION,
             unit: 1,
-            pdu: Request::Other {
-                function: 0x2B,
-                data: data.to_vec(),
-            }
-            .to_pdu()?,
+            // Built by hand: the malformed requests are ones no writer makes.
+            pdu: [&[0x2B][..], data].concat(),
         }
         .to_bytes()?;
         h.push(&bytes)?;
