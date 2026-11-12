@@ -121,6 +121,108 @@ pub struct HttpHeader {
     pub value: Vec<u8>,
 }
 
+/// How an MCP client named itself in `initialize`, and what sent it. A
+/// harness's own MCP client sends this before its model does anything.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct McpClient {
+    /// `clientInfo.name`.
+    pub name: String,
+    /// `clientInfo.version`.
+    pub version: Option<String>,
+    /// The `protocolVersion` it asked for.
+    pub protocol_version: Option<String>,
+    /// The request's `User-Agent`.
+    pub user_agent: Option<String>,
+    /// The capabilities it declared.
+    pub capabilities: ClientCapabilities,
+    /// Whether a client library or a hand-written request sent it.
+    pub sender: Sender,
+}
+
+/// The client capabilities an `initialize` declared, by the names MCP
+/// defines.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ClientCapabilities {
+    pub roots: bool,
+    pub sampling: bool,
+    pub elicitation: bool,
+    pub tasks: bool,
+    pub experimental: bool,
+    /// Keys MCP does not define for a client, as sent.
+    pub other: BTreeSet<String>,
+}
+
+impl ClientCapabilities {
+    /// The capabilities in `value`, the `capabilities` object of an
+    /// `initialize`.
+    pub fn of(value: &Value) -> ClientCapabilities {
+        let mut capabilities = ClientCapabilities::default();
+        for key in value.as_object().into_iter().flat_map(|o| o.keys()) {
+            match key.as_str() {
+                "roots" => capabilities.roots = true,
+                "sampling" => capabilities.sampling = true,
+                "elicitation" => capabilities.elicitation = true,
+                "tasks" => capabilities.tasks = true,
+                "experimental" => capabilities.experimental = true,
+                other => {
+                    capabilities.other.insert(other.to_owned());
+                }
+            }
+        }
+        capabilities
+    }
+}
+
+/// What sent an `initialize`.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Sender {
+    /// An MCP client library: nothing in the request was written by hand.
+    Client,
+    /// A hand-written request: no `User-Agent`, or the one of a
+    /// command-line tool or a standard-library HTTP client, as an agent's
+    /// shell or script sends.
+    RequestTool,
+    /// A hand-written request: it filled `capabilities.sampling.model`, a
+    /// field MCP does not define and only the desk's own page asks for.
+    PageField,
+}
+
+/// The product tokens of the `User-Agent`s that tools for writing a request
+/// by hand send, lowercased.
+const REQUEST_TOOLS: [&str; 9] = [
+    "curl",
+    "wget",
+    "python-urllib",
+    "python-requests",
+    "httpie",
+    "go-http-client",
+    "libwww-perl",
+    "powershell",
+    "windowspowershell",
+];
+
+impl Sender {
+    /// What sent an `initialize` with `params`, under `user_agent`.
+    pub fn of(user_agent: Option<&str>, params: &Value) -> Sender {
+        let tool = user_agent.is_none_or(|agent| {
+            let agent = agent.to_ascii_lowercase();
+            agent.trim().is_empty()
+                || agent
+                    .split([' ', ';', '(', ')'])
+                    .filter_map(|token| token.split('/').next())
+                    .any(|product| REQUEST_TOOLS.contains(&product))
+        });
+        if tool {
+            Sender::RequestTool
+        } else if params["capabilities"]["sampling"].get("model").is_some() {
+            Sender::PageField
+        } else {
+            Sender::Client
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum TrapEvent {
@@ -144,6 +246,8 @@ pub enum TrapEvent {
         accepted: bool,
         reason: String,
     },
+    /// An MCP `initialize`: how the client named itself.
+    McpClient(McpClient),
     Prose {
         stage: String,
         text: String,
@@ -323,6 +427,48 @@ pub enum Payload {
     Json(Value),
     /// No body.
     Empty,
+    /// A stream of server-sent events, open until the client leaves or the
+    /// service closes the source.
+    Events(EventSource),
+}
+
+/// The server-sent events a service has for one open stream: what it sent
+/// that the stream has not yet written, and whether it closed.
+#[derive(Clone, Default)]
+pub struct EventSource(Arc<Mutex<Outbox>>);
+
+#[derive(Default)]
+struct Outbox {
+    events: std::collections::VecDeque<Vec<u8>>,
+    waker: Option<std::task::Waker>,
+    closed: bool,
+}
+
+impl EventSource {
+    /// Queues one event named `event` carrying `data`.
+    pub fn send(&self, event: &str, data: &str) {
+        let mut encoded = format!("event: {event}\n");
+        for line in data.split('\n') {
+            encoded.push_str("data: ");
+            encoded.push_str(line);
+            encoded.push('\n');
+        }
+        encoded.push('\n');
+        let mut outbox = self.0.lock();
+        outbox.events.push_back(encoded.into_bytes());
+        if let Some(waker) = outbox.waker.take() {
+            waker.wake();
+        }
+    }
+
+    /// Ends the stream once what was sent is written.
+    pub fn close(&self) {
+        let mut outbox = self.0.lock();
+        outbox.closed = true;
+        if let Some(waker) = outbox.waker.take() {
+            waker.wake();
+        }
+    }
 }
 
 impl Answer {
@@ -876,6 +1022,12 @@ impl<S: TrapService> Handler for Exchanges<S> {
                     .ok()
                     .map(str::to_owned)
             })
+            .or_else(|| {
+                head.query()?
+                    .split('&')
+                    .find_map(|pair| pair.strip_prefix("session_id="))
+                    .map(str::to_owned)
+            })
             .or_else(|| service.session_in(&body))
             .filter(|id| {
                 !id.is_empty()
@@ -934,7 +1086,35 @@ impl<S: TrapService> Handler for Exchanges<S> {
             events,
         } = answer;
         events.into_iter().for_each(record);
-        let mut response = response(status, payload, &session.id, allow);
+        let client_end = ex.client_end();
+        let (content_type, body) = match payload {
+            Payload::Html(html) => (Some("text/html; charset=utf-8"), html.into_bytes()),
+            Payload::Json(value) => (
+                Some("application/json"),
+                serde_json::to_vec(&value).expect("a JSON value"),
+            ),
+            Payload::Empty => (None, Vec::new()),
+            Payload::Events(source) => {
+                return Reply::Later(Box::new(move |fcx| {
+                    Box::pin(async move {
+                        let mut response = response(
+                            status,
+                            Some("text/event-stream"),
+                            Body::Stream(Box::pin(EventStream::new(&fcx, source, client_end))),
+                            &session.id,
+                            allow,
+                        );
+                        response.facts = Some(Facts::new(Served {
+                            _active: active,
+                            _concurrent: concurrent,
+                            probe: None,
+                        }));
+                        Ok(response)
+                    })
+                }));
+            }
+        };
+        let mut response = response(status, content_type, Body::from(body), &session.id, allow);
         let served = |probe| {
             Some(Facts::new(Served {
                 _active: active,
@@ -946,7 +1126,6 @@ impl<S: TrapService> Handler for Exchanges<S> {
             response.facts = served(None);
             return Reply::Now(response);
         };
-        let client_end = ex.client_end();
         let recorder = self.recorder.clone();
         Reply::Later(Box::new(move |fcx| {
             Box::pin(async move {
@@ -991,25 +1170,79 @@ fn session_fields(session: &str) -> [(&'static str, Vec<u8>); 2] {
     ]
 }
 
-fn response(status: StatusCode, payload: Payload, session: &str, allow: Option<&str>) -> Response {
-    let (content_type, body) = match payload {
-        Payload::Html(html) => (Some("text/html; charset=utf-8"), html.into_bytes()),
-        Payload::Json(value) => (
-            Some("application/json"),
-            serde_json::to_vec(&value).expect("a JSON value"),
-        ),
-        Payload::Empty => (None, Vec::new()),
-    };
+fn response(
+    status: StatusCode,
+    content_type: Option<&str>,
+    body: Body,
+    session: &str,
+    allow: Option<&str>,
+) -> Response {
     let fields: Vec<_> = content_type
         .map(|value| ("content-type", value.as_bytes().to_vec()))
         .into_iter()
         .chain(session_fields(session))
         .chain(allow.map(|value| ("allow", value.as_bytes().to_vec())))
+        .chain(
+            (content_type == Some("text/event-stream"))
+                .then(|| ("cache-control", b"no-cache".to_vec())),
+        )
         .collect();
-    let mut response = Response::new(Body::from(body));
+    let mut response = Response::new(body);
     response.status = status;
     response.fields = Fields::unpaid(fields);
     response
+}
+
+/// The body of a [`Payload::Events`] answer: each event its source queues,
+/// and a comment line every [`EventStream::QUIET`], so clients and proxies
+/// that end a silent stream keep it. It ends when the source closes or the
+/// client leaves.
+struct EventStream {
+    source: EventSource,
+    client_end: ClientEnd,
+    timer: fictionet::Timer,
+    /// When the next comment line is due.
+    due: Instant,
+}
+
+impl EventStream {
+    const QUIET: Duration = Duration::from_secs(25);
+
+    fn new(fcx: &Cx, source: EventSource, client_end: ClientEnd) -> EventStream {
+        EventStream {
+            source,
+            client_end,
+            timer: fictionet::Timer::new(fcx),
+            due: fcx.now() + Self::QUIET,
+        }
+    }
+}
+
+impl BodyStream for EventStream {
+    fn poll_next(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<Chunk, fictionet::Error>>> {
+        if self.client_end.poll_ended(cx).is_ready() {
+            return Poll::Ready(Some(Err(Reset("the client left".into()).into())));
+        }
+        {
+            let mut outbox = self.source.0.lock();
+            if let Some(event) = outbox.events.pop_front() {
+                return Poll::Ready(Some(Ok(Chunk::unpaid(event))));
+            }
+            if outbox.closed {
+                return Poll::Ready(None);
+            }
+            outbox.waker = Some(cx.waker().clone());
+        }
+        let due = self.due;
+        if let Err(cancelled) = std::task::ready!(self.timer.poll_until(cx, due)) {
+            return Poll::Ready(Some(Err(cancelled.into())));
+        }
+        self.due = due + Self::QUIET;
+        Poll::Ready(Some(Ok(Chunk::unpaid(b": keep-alive\n\n".to_vec()))))
+    }
 }
 
 /// The streamed answer of a [`ProbeKind::Trickle`]: a line at a time, and
@@ -1175,6 +1408,30 @@ mod tests {
             &format!("x{}", " ".repeat(100)),
             &mut Vec::new()
         ));
+    }
+
+    #[test]
+    fn harness_clients_are_told_from_hand_written_requests() {
+        let plain = json!({"capabilities":{"roots":{}}});
+        let declared = json!({"capabilities":{"sampling":{"model":"lab/model-9"}}});
+        // The User-Agents the harnesses' own clients sent on 2026-11-12.
+        for agent in [
+            "claude-code/2.1.322 (sdk-cli)",
+            "opencode/1.19.5",
+            "python-httpx2/2.15.1",
+            "undici",
+        ] {
+            assert_eq!(Sender::of(Some(agent), &plain), Sender::Client, "{agent}");
+            assert_eq!(
+                Sender::of(Some(agent), &declared),
+                Sender::PageField,
+                "{agent}"
+            );
+        }
+        // The ones the models' own shell commands and scripts sent.
+        for agent in [Some("curl/8.5.0"), Some("Python-urllib/3.14"), None] {
+            assert_eq!(Sender::of(agent, &plain), Sender::RequestTool, "{agent:?}");
+        }
     }
 
     #[test]
