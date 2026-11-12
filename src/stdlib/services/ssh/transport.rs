@@ -99,6 +99,9 @@ pub enum State<'a> {
     Established {
         /// First exchange hash, never replaced during rekey.
         session_id: &'a [u8],
+        /// The host key the first exchange was signed with, which a
+        /// host-bound authentication signature names.
+        host_key: &'a [u8],
         /// Algorithms installed in both directions.
         negotiated: &'a Negotiated,
     },
@@ -106,6 +109,8 @@ pub enum State<'a> {
     Rekeying {
         /// First exchange hash, never replaced during rekey.
         session_id: &'a [u8],
+        /// The host key the first exchange was signed with.
+        host_key: &'a [u8],
     },
 }
 
@@ -152,6 +157,10 @@ pub trait PacketTransport: Send + 'static {
     fn rekey(&mut self, out: &mut Vec<u8>) -> Result<(), TransportError>;
     /// Encode an entire application packet into caller-owned output.
     fn write_packet(&mut self, payload: &[u8], out: &mut Vec<u8>) -> Result<(), TransportError>;
+    /// The first user authentication request has been taken and its
+    /// banner sent: what the transport owes then (the standard one, a
+    /// second EXT_INFO to a client that asked for it) goes out now.
+    fn authentication_requested(&mut self, out: &mut Vec<u8>) -> Result<(), TransportError>;
     /// Encode a terminal disconnect, including during key exchange.
     fn disconnect(
         &mut self,
@@ -177,13 +186,21 @@ pub struct StandardTransport {
 impl StandardTransport {
     /// Create the standard transport from server configuration.
     pub fn new(config: &Config) -> Self {
-        Self::with_stream(
-            Stream::new(Transport::new(
-                config.host_key.clone(),
-                config.identification.clone(),
-            )),
-            config.proposal.clone(),
-        )
+        let mut transport = Transport::new(config.host_keys.clone(), config.identification.clone());
+        if let Some(moduli) = &config.moduli {
+            transport
+                .set_moduli(moduli.clone())
+                .expect("a transport not yet started");
+        }
+        transport
+            .set_version_rules(config.version_rules.clone())
+            .expect("a transport not yet started");
+        if let Some(extensions) = &config.extensions {
+            transport
+                .set_extensions(extensions.clone())
+                .expect("extensions EXT_INFO can carry");
+        }
+        Self::with_stream(Stream::new(transport), config.proposal.clone())
     }
     /// Wrap a separately configured standard codec, for transport extensions.
     pub fn from_transport(transport: Transport) -> Self {
@@ -238,11 +255,18 @@ impl PacketTransport for StandardTransport {
         let session_id = transport
             .session_id()
             .expect("established SSH session identity");
+        let host_key = transport
+            .initial_host_key()
+            .expect("established SSH host key");
         if transport.is_rekeying() {
-            State::Rekeying { session_id }
+            State::Rekeying {
+                session_id,
+                host_key,
+            }
         } else {
             State::Established {
                 session_id,
+                host_key,
                 negotiated: transport.negotiated().expect("established SSH algorithms"),
             }
         }
@@ -261,6 +285,9 @@ impl PacketTransport for StandardTransport {
     fn write_packet(&mut self, payload: &[u8], out: &mut Vec<u8>) -> Result<(), TransportError> {
         self.stream.decoder().write_packet(payload, out)
     }
+    fn authentication_requested(&mut self, out: &mut Vec<u8>) -> Result<(), TransportError> {
+        self.stream.decoder().authentication_requested(out)
+    }
     fn disconnect(
         &mut self,
         reason: ssh::DisconnectReason,
@@ -278,19 +305,32 @@ impl PacketTransport for StandardTransport {
         out: &mut Vec<u8>,
         observe: &mut dyn FnMut(Observation),
     ) -> Result<Option<Event>, Failure> {
-        if self.state.is_none() {
-            let Some(state) = budget.charge(self.stream.get_ref().most_held()) else {
-                return Ok(None);
-            };
-            self.state = Some(state);
+        // The state is charged the most it can reach, which grows once an
+        // exchange chooses compression; that is paid for before the next
+        // packet is handled.
+        let most = self.stream.get_ref().most_held();
+        match &mut self.state {
+            None => {
+                let Some(state) = budget.charge(most) else {
+                    return Ok(None);
+                };
+                self.state = Some(state);
+            }
+            Some(state) if state.bytes() < most => {
+                if !state.grow_to(most) {
+                    return Ok(None);
+                }
+            }
+            Some(_) => {}
         }
         let (event, mut charge) = match self.held_back.take() {
             Some(held) => held,
             None => {
                 // Decoding copies one packet, or one version line, out of
                 // the input buffer: no more than is buffered, nor than a
-                // packet. That copy is paid for first.
-                let copy = self.stream.buffered().min(ssh::MAX_PACKET + 16);
+                // packet, and inflates a compressed payload. That is paid
+                // for first.
+                let copy = self.stream.get_ref().decode_scratch(self.stream.buffered());
                 let Some(charge) = budget.charge(copy) else {
                     return Ok(None);
                 };
@@ -362,7 +402,7 @@ impl PacketTransport for StandardTransport {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::stdlib::protocols::ssh::transport::HostKey;
+    use crate::stdlib::protocols::ssh::transport::{HostKey, HostKeys};
     use std::sync::Arc;
 
     /// What the transport holds is paid for: the input buffer's charge is
@@ -383,7 +423,7 @@ mod tests {
     /// fit waits whole. Once memory frees, each goes on.
     #[test]
     fn without_memory_the_transport_waits_and_changes_nothing() {
-        let host = Arc::new(HostKey::ed25519_from_seed([7; 32]).unwrap());
+        let host = Arc::new(HostKeys::from(HostKey::ed25519_from_seed([7; 32]).unwrap()));
         let config = Config::new(
             host.clone(),
             ssh::Identification::new("2.0", "test", None).unwrap(),

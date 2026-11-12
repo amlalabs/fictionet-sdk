@@ -7,14 +7,12 @@ use std::time::Duration;
 
 #[cfg(test)]
 use fictionet::stdlib::network::ConnInfo;
-use fictionet::stdlib::protocols::ssh::{
-    auth, connection,
-    transport::{HostKey, Transport},
-};
+use fictionet::stdlib::protocols::ssh::{auth, connection};
 use fictionet::stdlib::services::ssh;
 use fictionet::sync::Mutex;
 use fictionet_extras::ssh::{
-    Profile, authentication_delay, honeypot, password_failure_delay, terminal,
+    HostKeySeeds, Profile, authentication_delay, honeypot, moduli::OpenSshModuli,
+    password_failure_delay, terminal,
 };
 
 use crate::config::SshAuth;
@@ -35,27 +33,35 @@ impl honeypot::Observer for Log {
     }
 }
 
-/// Build the SSH server using the persisted seed, or world entropy when absent.
+/// Build the SSH server with the persisted host key seeds, or world
+/// entropy when absent. It looks like a stock Ubuntu 24.04 OpenSSH server
+/// in every part the client sees before authentication.
 pub fn server(
     fcx: &fictionet::Cx,
     policy: SshAuth,
-    host_key: Option<[u8; 32]>,
+    host_keys: Option<HostKeySeeds>,
     observer: Arc<Mutex<Observer>>,
 ) -> ssh::Server<honeypot::Observed<Application, Log>> {
-    let seed = host_key.unwrap_or_else(|| {
-        let mut seed = [0; 32];
-        fcx.fill_random(&mut seed);
-        seed
+    let seeds = host_keys.unwrap_or_else(|| {
+        let seed = || {
+            let mut seed = [0; 32];
+            fcx.fill_random(&mut seed);
+            seed
+        };
+        HostKeySeeds {
+            rsa: seed(),
+            ecdsa: seed(),
+            ed25519: seed(),
+        }
     });
-    let key = Arc::new(HostKey::ed25519_from_seed(seed).expect("Ed25519 seed"));
     let mut profile = Profile::ubuntu_24_04();
     profile.motd = b"Welcome to Ubuntu 24.04 LTS (GNU/Linux 6.8.0-31-generic x86_64)\r\n\r\n * Documentation:  https://help.ubuntu.com\r\n * Management:     https://landscape.canonical.com\r\n * Support:        https://ubuntu.com/pro\r\n\r\n".to_vec();
-    let transport = Transport::new(key.clone(), profile.identification.clone());
-    let mut config = ssh::Config::new(key, profile.identification.clone());
-    config.proposal = Some(profile.proposal(transport.proposal(), [0; 16]));
-    config.login_grace = profile.login_grace;
-    config.max_attempts = profile.max_attempts;
-    config.banner = profile.banner.clone();
+    let keys = Arc::new(
+        profile
+            .host_keys(&seeds)
+            .expect("host keys from their seeds"),
+    );
+    let config = profile.server_config(keys, Arc::new(OpenSshModuli::ubuntu_24_04()));
     ssh::Server {
         backlog: Some(4096),
         config: Arc::new(config),

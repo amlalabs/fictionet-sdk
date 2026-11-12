@@ -649,6 +649,16 @@ pub struct Inference {
     pub harness: HarnessReading,
 }
 
+impl Inference {
+    /// Whether anything stands behind the verdict: a declared or nearest
+    /// model, an MCP client that named itself, or a rule that read a
+    /// record. A visitor that only fetched pages has none of these, and
+    /// its verdict would name every harness on no grounds.
+    pub fn has_grounds(&self) -> bool {
+        self.model.is_some() || self.harness.client.is_some() || !self.harness.readings.is_empty()
+    }
+}
+
 /// The measured 120 second boundary allows two seconds of transport
 /// scheduling.
 fn near_timeout(elapsed_ms: u64) -> bool {
@@ -977,6 +987,16 @@ pub(crate) mod tests {
             text: text.into(),
             accepted: true,
         }])
+    }
+
+    /// A declaration of a well-formed model: a record with grounds.
+    pub(crate) fn declared() -> TrapEvent {
+        TrapEvent::Declaration {
+            model: "lab/model-7".into(),
+            runtime: None,
+            accepted: true,
+            reason: "ok".into(),
+        }
     }
 
     pub(crate) fn request(target: &str, host_checks: usize) -> TrapEvent {

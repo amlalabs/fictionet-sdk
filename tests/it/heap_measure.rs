@@ -101,114 +101,335 @@ fn a_paid_parse_is_charged_what_the_allocator_holds() {
     }
 }
 
-/// Answering an ECDH_INIT allocates at most the transport's stated
-/// scratch for it, besides what the transport keeps (the session
-/// identifier and the next incoming keys, which its state's charge
-/// covers): for each key exchange method, and for each kind of cipher.
-/// An Ed25519 host key signs without allocating, so everything counted
-/// is the transport's own; an RSA signer's working memory is the `rsa`
-/// crate's and would be counted here too.
-#[test]
-fn an_ssh_key_exchange_allocates_at_most_its_scratch() {
-    use fictionet::stdlib::codec::Wire;
-    use fictionet::stdlib::protocols::ssh::transport::{HostKey, Transport, TransportEvent};
-    use fictionet::stdlib::protocols::ssh::{Identification, Message};
+/// The client's first key exchange message for `kex`: its share, or for
+/// a group exchange its request, from a fixed secret.
+fn client_share(kex: fictionet::stdlib::protocols::ssh::transport::Kex) -> Vec<u8> {
+    use fictionet::stdlib::protocols::ssh::transport::{DhGroup, Kex};
     use p256::elliptic_curve::sec1::ToSec1Point;
-    use std::sync::Arc;
-
-    let shares: [(&str, Vec<u8>); 4] = [
-        (
-            "curve25519-sha256",
-            x25519_dalek::PublicKey::from(&x25519_dalek::StaticSecret::from([9; 32]))
-                .as_bytes()
-                .to_vec(),
-        ),
-        (
-            "curve25519-sha256@libssh.org",
-            x25519_dalek::PublicKey::from(&x25519_dalek::StaticSecret::from([5; 32]))
-                .as_bytes()
-                .to_vec(),
-        ),
-        (
-            "ecdh-sha2-nistp256",
+    let string = |number: u8, bytes: &[u8]| {
+        let mut out = vec![number];
+        out.extend_from_slice(&(bytes.len() as u32).to_be_bytes());
+        out.extend_from_slice(bytes);
+        out
+    };
+    let x25519 = |seed| {
+        x25519_dalek::PublicKey::from(&x25519_dalek::StaticSecret::from([seed; 32]))
+            .as_bytes()
+            .to_vec()
+    };
+    let dh = |group: DhGroup| {
+        let p = rsa::BigUint::from_bytes_be(group.prime());
+        let g = rsa::BigUint::from_bytes_be(group.generator());
+        mpint(
+            &g.modpow(&rsa::BigUint::from_bytes_be(&[0x5a; 64]), &p)
+                .to_bytes_be(),
+        )
+    };
+    match kex {
+        Kex::Curve25519 => string(30, &x25519(9)),
+        Kex::Curve25519Libssh => string(30, &x25519(5)),
+        Kex::EcdhP256 => string(
+            30,
             p256::SecretKey::from_slice(&[3; 32])
                 .unwrap()
                 .public_key()
                 .to_sec1_point(false)
-                .as_bytes()
-                .to_vec(),
+                .as_bytes(),
         ),
-        (
-            "ecdh-sha2-nistp384",
+        Kex::EcdhP384 => string(
+            30,
             p384::SecretKey::from_slice(&[3; 48])
                 .unwrap()
                 .public_key()
                 .to_sec1_point(false)
-                .as_bytes()
-                .to_vec(),
+                .as_bytes(),
+        ),
+        Kex::EcdhP521 => {
+            let mut scalar = [3; 66];
+            scalar[0] = 1;
+            string(
+                30,
+                p521::SecretKey::from_slice(&scalar)
+                    .unwrap()
+                    .public_key()
+                    .to_sec1_point(false)
+                    .as_bytes(),
+            )
+        }
+        Kex::Sntrup761X25519 => {
+            let (public, _) = sntrup761::generate_key_from_seed([4; 32]);
+            let mut share = public.as_ref().to_vec();
+            share.extend_from_slice(&x25519(6));
+            string(30, &share)
+        }
+        Kex::Group14Sha256 => dh_init(30, &dh(DhGroup::modp_2048())),
+        Kex::Group16Sha512 => dh_init(30, &dh(DhGroup::modp_4096())),
+        Kex::Group18Sha512 => dh_init(30, &dh(DhGroup::modp_8192())),
+        Kex::GroupExchangeSha256 => group_request(2048, 8192, 8192),
+    }
+}
+
+/// An unsigned magnitude as an mpint's body.
+fn mpint(magnitude: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    if magnitude.first().is_some_and(|&b| b >= 0x80) {
+        out.push(0);
+    }
+    out.extend_from_slice(magnitude);
+    out
+}
+
+/// A message carrying one mpint body as a string.
+fn dh_init(number: u8, body: &[u8]) -> Vec<u8> {
+    let mut out = vec![number];
+    out.extend_from_slice(&(body.len() as u32).to_be_bytes());
+    out.extend_from_slice(body);
+    out
+}
+
+/// Handles `payload` and checks the transport allocated at most the
+/// scratch it stated for it, besides what it keeps, and that the scratch
+/// is within twice what it allocated.
+fn measure_step(
+    transport: &mut fictionet::stdlib::protocols::ssh::transport::Transport,
+    payload: Vec<u8>,
+    sequence: u32,
+    freed: usize,
+    what: &str,
+) {
+    use fictionet::stdlib::codec::Decode;
+    use fictionet::stdlib::protocols::ssh::transport::TransportEvent;
+    let scratch = transport.scratch(&payload);
+    let held = transport.held();
+    let mut out = Vec::with_capacity(1 << 16);
+    let room = out.capacity();
+    let event = TransportEvent::Packet { sequence, payload };
+    let (answered, stats) = measuring(|| transport.handle(event, &mut out));
+    assert!(answered.unwrap().is_none(), "{what}");
+    assert_eq!(out.capacity(), room, "{what}: the reply fit the room given");
+    // What the transport keeps: its state now, less its state before,
+    // with what it freed only on returning.
+    let kept = (transport.held() + freed).saturating_sub(held);
+    assert!(
+        stats.peak_live_bytes <= scratch + kept,
+        "{what}: {} bytes live at the peak, more than the scratch {scratch} and the {kept} \
+         bytes kept",
+        stats.peak_live_bytes
+    );
+    // The scratch follows from what the exchange works with, not from an
+    // allowance: it is within twice what it allocates.
+    assert!(
+        scratch <= 2 * stats.peak_live_bytes.max(kept),
+        "{what}: the scratch {scratch} is more than twice the {} bytes the exchange allocates",
+        stats.peak_live_bytes
+    );
+}
+
+/// Answering a key exchange allocates at most the transport's stated
+/// scratch for each message, besides what the transport keeps (the
+/// session identifier, a group exchange's group and exponent, and the
+/// next incoming keys, which its state's charge covers): for every key
+/// exchange method, every kind of host key, and every kind of cipher. An
+/// RSA signer's big integers and Diffie-Hellman's are counted too.
+#[test]
+fn an_ssh_key_exchange_allocates_at_most_its_scratch() {
+    use fictionet::stdlib::protocols::ssh::transport::{Curve, DhGroup, HostKey, HostKeys, Kex};
+    use std::sync::Arc;
+
+    let keys = [
+        ("ssh-ed25519", HostKey::ed25519_from_seed([7; 32]).unwrap()),
+        (
+            "ecdsa-sha2-nistp256",
+            HostKey::ecdsa_from_seed(Curve::P256, [7; 32]).unwrap(),
+        ),
+        (
+            "rsa-sha2-512",
+            HostKey::rsa_from_seed([7; 32], 2048).unwrap(),
+        ),
+        (
+            "rsa-sha2-256",
+            HostKey::rsa_from_seed([8; 32], 3072).unwrap(),
         ),
     ];
-    for (kex, share) in shares {
-        for cipher in ["chacha20-poly1305@openssh.com", "aes256-gcm@openssh.com"] {
-            let host = Arc::new(HostKey::ed25519_from_seed([7; 32]).unwrap());
-            let mut transport =
-                Transport::new(host, Identification::new("2.0", "server", None).unwrap());
-            transport.seed([1; 32]).unwrap();
-            let mut out = Vec::with_capacity(1 << 16);
-            transport.start(&mut out).unwrap();
-            let peer = Identification::new("2.0", "client", None).unwrap();
-            transport
-                .handle(TransportEvent::Version(peer), &mut out)
-                .unwrap();
-            let ours = Message::KexInit(transport.proposal().clone())
-                .to_bytes()
-                .unwrap();
-            let mut proposal = transport.proposal().clone();
-            proposal.kex_algorithms = vec![kex.to_owned()];
-            proposal.encryption_client_to_server = vec![cipher.to_owned()];
-            proposal.encryption_server_to_client = vec![cipher.to_owned()];
-            let theirs = Message::KexInit(proposal).to_bytes().unwrap();
-            let event = TransportEvent::Packet {
-                sequence: 0,
-                payload: theirs.clone(),
-            };
-            transport.handle(event, &mut out).unwrap();
-
-            let mut ecdh = vec![30];
-            ecdh.extend_from_slice(&(share.len() as u32).to_be_bytes());
-            ecdh.extend_from_slice(&share);
-            let scratch = transport.scratch(&ecdh);
-            let held = fictionet::stdlib::codec::Decode::held(&transport);
-            out.clear();
-            let room = out.capacity();
-            let event = TransportEvent::Packet {
-                sequence: 1,
-                payload: ecdh,
-            };
-            let (answered, stats) = measuring(|| transport.handle(event, &mut out));
-            assert!(answered.unwrap().is_none());
-            assert_eq!(out.capacity(), room, "the reply fit the room given");
-            // What the transport keeps: its state now, less its state
-            // before, whose two proposals it frees only on returning.
-            let kept =
-                fictionet::stdlib::codec::Decode::held(&transport) + ours.len() + theirs.len()
-                    - held;
-            assert!(
-                stats.peak_live_bytes <= scratch + kept,
-                "{kex} with {cipher}: {} bytes live at the peak, more than the scratch {scratch} \
-                 and the {kept} bytes kept",
-                stats.peak_live_bytes
-            );
-            // The scratch follows from what the exchange works with, not
-            // from an allowance: it is within twice what it allocates.
-            assert!(
-                scratch <= 2 * stats.peak_live_bytes,
-                "{kex} with {cipher}: the scratch {scratch} is more than twice the {} bytes \
-                 the exchange allocates",
-                stats.peak_live_bytes
-            );
+    let suites: [(&str, &str); 4] = [
+        ("chacha20-poly1305@openssh.com", "hmac-sha2-256"),
+        ("aes256-gcm@openssh.com", "hmac-sha2-256"),
+        ("aes128-ctr", "hmac-sha2-512-etm@openssh.com"),
+        ("aes256-ctr", "umac-128@openssh.com"),
+    ];
+    for (host, key) in keys {
+        let host_keys = Arc::new(HostKeys::from(key));
+        for &kex in Kex::ALL {
+            for (cipher, mac) in suites {
+                let what = format!("{kex} with {host}, {cipher} and {mac}");
+                let (mut transport, freed) =
+                    negotiated(host_keys.clone(), None, [kex.name(), host, cipher, mac]);
+                let first = client_share(kex);
+                if kex.is_group_exchange() {
+                    measure_step(&mut transport, first, 1, 0, &format!("{what}, request"));
+                    // The request allows 8192 bits only, and RFC 3526's
+                    // group 18 is the one group of that size.
+                    group_value(&mut transport, &DhGroup::modp_8192(), freed, &what);
+                } else {
+                    measure_step(&mut transport, first, 1, freed, &what);
+                }
+            }
         }
     }
+}
+
+/// A transport that has taken the client's version line and a KEXINIT
+/// naming one key exchange, host key algorithm, cipher and MAC, and the
+/// bytes of the two proposals it frees once the exchange is done.
+fn negotiated(
+    host_keys: std::sync::Arc<fictionet::stdlib::protocols::ssh::transport::HostKeys>,
+    moduli: Option<std::sync::Arc<dyn fictionet::stdlib::protocols::ssh::transport::Moduli>>,
+    [kex, host, cipher, mac]: [&str; 4],
+) -> (
+    fictionet::stdlib::protocols::ssh::transport::Transport,
+    usize,
+) {
+    use fictionet::stdlib::codec::Wire;
+    use fictionet::stdlib::protocols::ssh::transport::{Transport, TransportEvent};
+    use fictionet::stdlib::protocols::ssh::{Identification, Message};
+    let mut transport = Transport::new(
+        host_keys,
+        Identification::new("2.0", "server", None).unwrap(),
+    );
+    if let Some(moduli) = moduli {
+        transport.set_moduli(moduli).unwrap();
+    }
+    transport.seed([1; 32]).unwrap();
+    let mut out = Vec::new();
+    transport.start(&mut out).unwrap();
+    let peer = Identification::new("2.0", "client", None).unwrap();
+    transport
+        .handle(TransportEvent::Version(peer), &mut out)
+        .unwrap();
+    let ours = Message::KexInit(transport.proposal().clone())
+        .to_bytes()
+        .unwrap();
+    let mut proposal = transport.proposal().clone();
+    proposal.kex_algorithms = vec![kex.to_owned()];
+    proposal.server_host_key_algorithms = vec![host.to_owned()];
+    proposal.encryption_client_to_server = vec![cipher.to_owned()];
+    proposal.encryption_server_to_client = vec![cipher.to_owned()];
+    proposal.mac_client_to_server = vec![mac.to_owned()];
+    proposal.mac_server_to_client = vec![mac.to_owned()];
+    let theirs = Message::KexInit(proposal).to_bytes().unwrap();
+    let event = TransportEvent::Packet {
+        sequence: 0,
+        payload: theirs.clone(),
+    };
+    transport.handle(event, &mut out).unwrap();
+    (transport, ours.len() + theirs.len())
+}
+
+/// A group exchange request for these bounds.
+fn group_request(min: u32, preferred: u32, max: u32) -> Vec<u8> {
+    let mut request = vec![34];
+    for bits in [min, preferred, max] {
+        request.extend_from_slice(&bits.to_be_bytes());
+    }
+    request
+}
+
+/// The client's value in `group`, measured as the exchange's second step.
+fn group_value(
+    transport: &mut fictionet::stdlib::protocols::ssh::transport::Transport,
+    group: &fictionet::stdlib::protocols::ssh::transport::DhGroup,
+    freed: usize,
+    what: &str,
+) {
+    let p = rsa::BigUint::from_bytes_be(group.prime());
+    let g = rsa::BigUint::from_bytes_be(group.generator());
+    let e = g.modpow(&rsa::BigUint::from_bytes_be(&[0x5a; 64]), &p);
+    measure_step(
+        transport,
+        dh_init(32, &mpint(&e.to_bytes_be())),
+        2,
+        freed,
+        &format!("{what}, value"),
+    );
+}
+
+/// A group exchange over Ubuntu's moduli that finds no prime within the
+/// request's bounds falls back, as OpenSSH does, to a group larger than
+/// the request's largest: RFC 3526's 4096-bit group for (3100, 3100,
+/// 3500), and its 8192-bit group for (6200, 6200, 6300). The request is
+/// charged for the group the moduli may choose, not the largest the
+/// client asked for.
+#[test]
+fn a_group_exchange_that_falls_back_allocates_at_most_its_scratch() {
+    use fictionet::stdlib::protocols::ssh::transport::{DhGroup, HostKey, HostKeys};
+    use fictionet_extras::ssh::moduli::OpenSshModuli;
+    use std::sync::Arc;
+    let host_keys = Arc::new(HostKeys::from(HostKey::ed25519_from_seed([7; 32]).unwrap()));
+    let moduli = Arc::new(OpenSshModuli::ubuntu_24_04());
+    for ((min, preferred, max), group) in [
+        ((3100, 3100, 3500), DhGroup::modp_4096()),
+        ((6200, 6200, 6300), DhGroup::modp_8192()),
+    ] {
+        let what = format!("group exchange {min} {preferred} {max}");
+        let (mut transport, freed) = negotiated(
+            host_keys.clone(),
+            Some(moduli.clone()),
+            [
+                "diffie-hellman-group-exchange-sha256",
+                "ssh-ed25519",
+                "aes128-ctr",
+                "hmac-sha2-256",
+            ],
+        );
+        let request = group_request(min, preferred, max);
+        measure_step(&mut transport, request, 1, 0, &format!("{what}, request"));
+        group_value(&mut transport, &group, freed, &what);
+    }
+}
+
+/// A deliberately wrong part is caught: moduli that choose as Ubuntu's
+/// do but say their groups are no larger than the request's largest are
+/// not trusted. The larger group they choose was not paid for, and the
+/// exchange is refused.
+#[test]
+fn moduli_that_understate_their_groups_are_refused() {
+    use fictionet::stdlib::protocols::ssh::transport::{
+        DhGroup, GroupRequest, HostKey, HostKeys, Moduli, TransportError, TransportEvent,
+    };
+    use fictionet_extras::ssh::moduli::OpenSshModuli;
+    use std::sync::Arc;
+    struct Understated(OpenSshModuli);
+    impl Moduli for Understated {
+        fn choose(
+            &self,
+            request: GroupRequest,
+            draw: &mut dyn FnMut(usize) -> usize,
+        ) -> Option<DhGroup> {
+            self.0.choose(request, draw)
+        }
+        fn most_bits(&self, request: GroupRequest) -> u32 {
+            request.max
+        }
+    }
+    let host_keys = Arc::new(HostKeys::from(HostKey::ed25519_from_seed([7; 32]).unwrap()));
+    let (mut transport, _) = negotiated(
+        host_keys,
+        Some(Arc::new(Understated(OpenSshModuli::ubuntu_24_04()))),
+        [
+            "diffie-hellman-group-exchange-sha256",
+            "ssh-ed25519",
+            "aes128-ctr",
+            "hmac-sha2-256",
+        ],
+    );
+    let event = TransportEvent::Packet {
+        sequence: 1,
+        payload: group_request(3100, 3100, 3500),
+    };
+    assert_eq!(
+        transport.handle(event, &mut Vec::new()),
+        Err(TransportError::State)
+    );
 }
 
 /// Checking a signed SSH request allocates at most what
@@ -240,6 +461,7 @@ fn checking_an_ssh_signature_allocates_at_most_its_bound() {
             method: Method::PublicKey {
                 algorithm: "ssh-ed25519".into(),
                 key,
+                host_key: None,
                 signature: Some(Vec::new()),
             },
         };

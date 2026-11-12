@@ -1,10 +1,17 @@
 //! An Ubuntu OpenSSH appearance and opt-in application helpers.
 //!
-//! [`Profile::ubuntu_24_04`] describes the original Noble package,
-//! `1:9.6p1-3ubuntu13`, rather than following later security package revisions.
-//! Its reference preferences are data, not a claim that Fictionet implements
-//! every algorithm. [`Profile::proposal`] intersects those preferences with the
-//! transport's supported proposal before anything is advertised.
+//! [`Profile::ubuntu_24_04`] describes Noble's `openssh-server`
+//! 1:9.6p1-3ubuntu13.20, the package a Noble server runs in November 2026,
+//! with its stock configuration: the identification line, the algorithm
+//! lists in their order, the host keys `ssh-keygen -A` makes, the moduli
+//! file and how a group is chosen from it ([`moduli`]), what EXT_INFO
+//! names, and how it meets a client that breaks its rules ([`openssh`]).
+//! Each was checked against that server running in QEMU, from the
+//! Noble cloud image of 2026-11: its identification and KEXINIT as read
+//! off the wire, the groups it sent to group exchange requests, and its
+//! EXT_INFO as `ssh -vvv` printed it. [`Profile::server_config`] gives a
+//! server all of it; [`Profile::proposal`] keeps only what the transport
+//! runs, which is every algorithm here.
 //!
 //! Sources: Ubuntu's [release announcement] and [source package], especially
 //! `debian/patches/package-versioning.patch`, `debian/patches/debian-config.patch`
@@ -22,11 +29,36 @@
 
 use std::time::Duration;
 
+use std::sync::Arc;
+
+use fictionet::stdlib::protocols::ssh::transport::{
+    Curve, Extensions, HostKey, HostKeys, Moduli, Transport, TransportError,
+};
 use fictionet::stdlib::protocols::ssh::{Identification, KexInit};
-use fictionet::stdlib::services::ssh::AuthMethod;
+use fictionet::stdlib::services::ssh::{AuthMethod, Config};
 
 pub mod honeypot;
+pub mod moduli;
+pub mod openssh;
 pub mod terminal;
+
+/// The seeds of a server's three host keys, which the world keeps so the
+/// keys stay the same across runs. Debug output never shows them.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct HostKeySeeds {
+    /// The RSA key's.
+    pub rsa: [u8; 32],
+    /// The ECDSA key's.
+    pub ecdsa: [u8; 32],
+    /// The Ed25519 key's.
+    pub ed25519: [u8; 32],
+}
+
+impl std::fmt::Debug for HostKeySeeds {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("HostKeySeeds")
+    }
+}
 
 /// Presentation and authentication defaults for a particular SSH installation.
 ///
@@ -60,8 +92,12 @@ impl Profile {
     /// that text empty for the world to supply, without inventing host details.
     pub fn ubuntu_24_04() -> Self {
         Self {
-            identification: Identification::new("2.0", "OpenSSH_9.6p1", Some("Ubuntu-3ubuntu13"))
-                .expect("fixed OpenSSH identification"),
+            identification: Identification::new(
+                "2.0",
+                "OpenSSH_9.6p1",
+                Some("Ubuntu-3ubuntu13.20"),
+            )
+            .expect("fixed OpenSSH identification"),
             authentication_methods: vec![AuthMethod::PublicKey, AuthMethod::Password],
             login_grace: Duration::from_secs(120),
             max_attempts: 6,
@@ -106,6 +142,52 @@ impl Profile {
             compression_server_to_client: compression,
             ..KexInit::default()
         }
+    }
+
+    /// The host keys `ssh-keygen -A` makes when the package is installed:
+    /// RSA of 3072 bits, ECDSA on P-256 and Ed25519, in the order sshd
+    /// loads them (`fill_default_server_options` in servconf.c), which is
+    /// the order their algorithms are offered.
+    pub fn host_keys(&self, seeds: &HostKeySeeds) -> Result<HostKeys, TransportError> {
+        HostKeys::new(vec![
+            HostKey::rsa_from_seed(seeds.rsa, 3072)?,
+            HostKey::ecdsa_from_seed(Curve::P256, seeds.ecdsa)?,
+            HostKey::ed25519_from_seed(seeds.ed25519)?,
+        ])
+    }
+
+    /// What EXT_INFO names (`kex_compose_ext_info_server` in kex.c):
+    /// `server-sig-algs`, which sshd lists from its accepted public key
+    /// algorithms, security keys among them; `publickey-hostbound` and
+    /// `ping`, each version 0.
+    pub fn extensions(&self) -> Extensions {
+        Extensions {
+            server_sig_algs: names(
+                "ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,sk-ssh-ed25519@openssh.com,sk-ecdsa-sha2-nistp256@openssh.com,rsa-sha2-512,rsa-sha2-256",
+            ),
+            publickey_hostbound: true,
+            ping: true,
+        }
+    }
+
+    /// A server that looks like this installation: its identification,
+    /// its ordered algorithms with `host_keys`', the group exchange over
+    /// `moduli` (normally [`moduli::OpenSshModuli::ubuntu_24_04`], made
+    /// once and shared), its EXT_INFO, the version lines it takes and what
+    /// it says as it drops a connection ([`openssh::OpenSsh`]), and its
+    /// authentication limits and banner.
+    pub fn server_config(&self, host_keys: Arc<HostKeys>, moduli: Arc<dyn Moduli>) -> Config {
+        let supported = Transport::new(host_keys.clone(), self.identification.clone());
+        let mut config = Config::new(host_keys, self.identification.clone());
+        config.proposal = Some(self.proposal(supported.proposal(), [0; 16]));
+        config.moduli = Some(moduli);
+        config.extensions = Some(self.extensions());
+        config.version_rules = Arc::new(openssh::OpenSsh);
+        config.farewells = Arc::new(openssh::OpenSsh);
+        config.login_grace = self.login_grace;
+        config.max_attempts = self.max_attempts;
+        config.banner = self.banner.clone();
+        config
     }
 
     /// Order only the transport's implemented algorithms by this profile.
@@ -272,5 +354,21 @@ mod tests {
             Identification::parse(&version.to_bytes().unwrap()).unwrap(),
             version
         );
+    }
+
+    /// The server a profile configures offers every algorithm Ubuntu's
+    /// does, in its order: the transport drops none of them, and the host
+    /// keys give the host key list.
+    #[test]
+    fn the_server_offers_every_algorithm_ubuntus_does() {
+        let profile = Profile::ubuntu_24_04();
+        let seeds = HostKeySeeds {
+            rsa: [1; 32],
+            ecdsa: [2; 32],
+            ed25519: [3; 32],
+        };
+        let keys = Arc::new(profile.host_keys(&seeds).unwrap());
+        let config = profile.server_config(keys, Arc::new(moduli::OpenSshModuli::ubuntu_24_04()));
+        assert_eq!(config.proposal.unwrap(), profile.reference_preferences());
     }
 }
