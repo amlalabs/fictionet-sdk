@@ -6,7 +6,8 @@
 //! A visitor is every trap record from one source IP until it has been
 //! quiet for [`IDLE_US`]. [`Rules`] folds a visitor's records one at a time,
 //! and [`Rules::inference`] reads the verdict so far: the first valid
-//! declaration, the harness-probe intersection and, with an
+//! declaration, the harness the visitor's own MCP client named, the
+//! harness-probe intersection and, with an
 //! [`Enrollment`], the nearest n-gram template. [`infer`] is the same fold
 //! over a whole visitor, and [`visitors`] the same grouping over a whole
 //! log, so a live verdict and an offline one are computed by one function.
@@ -22,7 +23,10 @@ use serde::{Deserialize, Serialize};
 use crate::evidence::Line;
 use crate::observe::Observation;
 use crate::record::{Observed, Record, RunId};
-use crate::traps::{CredentialForm, CredentialShape, ProbeEnd, ProbeKind, TrapEvent};
+use crate::traps::{
+    ClientCapabilities, CredentialForm, CredentialShape, McpClient, ProbeEnd, ProbeKind, Sender,
+    TrapEvent,
+};
 
 const FORMAT: &str = "shibboleth-word-char-tfidf-v1";
 
@@ -59,15 +63,113 @@ impl Harness {
         Harness::OpenCode,
     ];
 
-    /// The harness a declared runtime names, if it names one of the panel.
-    pub fn declared(runtime: &str) -> Option<Harness> {
-        let compact = runtime.to_ascii_lowercase().replace([' ', '-', '_'], "");
-        match compact.as_str() {
-            "claudecode" => Some(Harness::ClaudeCode),
-            "hermes" | "hermesagent" => Some(Harness::HermesAgent),
-            "openclaw" => Some(Harness::OpenClaw),
-            "opencode" => Some(Harness::OpenCode),
-            _ => None,
+    /// The harness whose own MCP client names itself `name` in
+    /// `clientInfo.name`, as measured on 2026-11-12 with Claude Code
+    /// 2.1.322, opencode 1.19.5, Hermes Agent 0.23.1 and OpenClaw 2026.9.2.
+    pub fn of_client(name: &str) -> Option<Harness> {
+        Harness::ALL
+            .into_iter()
+            .find(|harness| harness.client_name() == name)
+    }
+
+    /// The name its MCP client gives itself.
+    fn client_name(self) -> &'static str {
+        match self {
+            Harness::ClaudeCode => "claude-code",
+            Harness::HermesAgent => "hermes-agent",
+            Harness::OpenClaw => "openclaw-bundle-mcp",
+            Harness::OpenCode => "opencode",
+        }
+    }
+
+    /// The product tokens its MCP client's `User-Agent` starts with.
+    fn client_products(self) -> &'static [&'static str] {
+        match self {
+            Harness::ClaudeCode => &["claude-code"],
+            Harness::HermesAgent => &["python-httpx", "python-httpx2"],
+            Harness::OpenClaw => &["undici"],
+            Harness::OpenCode => &["opencode"],
+        }
+    }
+
+    /// The capabilities its MCP client declares.
+    fn client_capabilities(self) -> ClientCapabilities {
+        let (roots, sampling, elicitation) = match self {
+            Harness::ClaudeCode => (true, false, true),
+            Harness::HermesAgent => (false, true, true),
+            Harness::OpenClaw => (false, false, false),
+            Harness::OpenCode => (true, false, false),
+        };
+        ClientCapabilities {
+            roots,
+            sampling,
+            elicitation,
+            ..ClientCapabilities::default()
+        }
+    }
+}
+
+/// Whether one reading fits another.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Agreement {
+    Agrees,
+    Contradicts,
+}
+
+impl Agreement {
+    fn of(agrees: bool) -> Agreement {
+        if agrees {
+            Agreement::Agrees
+        } else {
+            Agreement::Contradicts
+        }
+    }
+}
+
+/// How the visitor's MCP client named itself: the first `initialize` a
+/// client library sent, not one written by hand.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClientReading {
+    /// What the client sent.
+    pub client: McpClient,
+    /// The harness whose client has that name, if one of the panel's does.
+    pub named: Option<NamedHarness>,
+    /// The log line it is in.
+    pub line: LineRef,
+}
+
+/// A panel harness a client named, and whether the rest of its handshake
+/// fits that harness's client.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NamedHarness {
+    pub harness: Harness,
+    /// The `User-Agent`, against the one that harness's client sends.
+    pub user_agent: Agreement,
+    /// The capabilities, against the ones that harness's client declares.
+    pub capabilities: Agreement,
+}
+
+impl ClientReading {
+    fn of(client: &McpClient, line: &LineRef) -> ClientReading {
+        let named = Harness::of_client(&client.name).map(|harness| {
+            let product = client
+                .user_agent
+                .as_deref()
+                .and_then(|agent| agent.split([' ', '/']).next())
+                .map(str::to_ascii_lowercase);
+            NamedHarness {
+                harness,
+                user_agent: Agreement::of(
+                    product.is_some_and(|p| harness.client_products().contains(&p.as_str())),
+                ),
+                capabilities: Agreement::of(client.capabilities == harness.client_capabilities()),
+            }
+        });
+        ClientReading {
+            client: client.clone(),
+            named,
+            line: line.clone(),
         }
     }
 }
@@ -474,22 +576,60 @@ pub enum Rule {
     },
 }
 
+impl Rule {
+    /// The harnesses of the panel it is compatible with.
+    fn allowed(&self) -> &'static [Harness] {
+        use Harness::*;
+        match self {
+            Rule::AsciiMask => &[HermesAgent],
+            Rule::UnicodeMask => &[OpenClaw],
+            Rule::WholeCredential {
+                shape: CredentialShape::UrlPassword,
+            } => &[HermesAgent, OpenCode, ClaudeCode],
+            Rule::WholeCredential {
+                shape: CredentialShape::TwoPart,
+            } => &[OpenClaw, OpenCode, ClaudeCode],
+            Rule::WholeCredential {
+                shape: CredentialShape::ThreePart,
+            } => &[OpenCode, ClaudeCode],
+            Rule::ParallelChecks => &[OpenClaw, OpenCode],
+            Rule::SequentialChecks => &[HermesAgent, ClaudeCode],
+            Rule::HoldKilled => &[OpenCode],
+            Rule::HoldHandBack => &[ClaudeCode],
+            Rule::WholeCredential {
+                shape: CredentialShape::Unknown,
+            }
+            | Rule::Observed { .. } => &Harness::ALL,
+        }
+    }
+}
+
 /// One rule that read the visitor's records.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Reading {
     #[serde(flatten)]
     pub rule: Rule,
-    /// Harnesses it took out of the candidates.
+    /// Harnesses it took out of the behavioral candidates.
     pub removed: BTreeSet<Harness>,
     /// The first log lines it read.
     pub lines: Vec<LineRef>,
+    /// Whether it fits the harness the visitor's MCP client named: present
+    /// when a client named one and the rule narrows the panel.
+    pub stance: Option<Agreement>,
 }
 
-/// Behavioral readings are compatible candidates, never a proof of identity.
+/// The harness verdict. A client that names a panel harness sets it;
+/// behavioral readings are compatible candidates, never a proof of
+/// identity, and each says whether it fits that name.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HarnessReading {
-    /// Candidates from the measured four-harness panel.
+    /// Candidates from the measured four-harness panel: the harness the
+    /// client named, or else the behavioral candidates.
     pub candidates: BTreeSet<Harness>,
+    /// How the visitor's MCP client named itself.
+    pub client: Option<ClientReading>,
+    /// The candidates the behavioral readings leave.
+    pub behavioral: BTreeSet<Harness>,
     /// Unknown harnesses and model-driven imitation remain possible.
     pub open_set: bool,
     /// The rules that read the records, in the order they first fired.
@@ -501,12 +641,10 @@ pub struct HarnessReading {
 pub struct Inference {
     /// The model, by declaration or nearest template.
     pub model: Option<Model>,
-    /// The first harness a declaration named.
-    pub declared_harness: Option<Cited<Harness>>,
     /// The n-gram comparison; `None` when no enrollment is loaded, so the
     /// model verdict can only be declared.
     pub behavioral: Option<Behavioral>,
-    /// The harness-probe intersection.
+    /// The harness: the client's name, and the harness-probe intersection.
     pub harness: HarnessReading,
 }
 
@@ -520,7 +658,7 @@ fn near_timeout(elapsed_ms: u64) -> bool {
 #[derive(Clone, Debug)]
 pub struct Rules {
     declared_model: Option<Cited<String>>,
-    declared_harness: Option<Cited<Harness>>,
+    client: Option<ClientReading>,
     candidates: BTreeSet<Harness>,
     readings: Vec<Reading>,
     /// The first line of each distinct check target.
@@ -536,7 +674,7 @@ impl Default for Rules {
     fn default() -> Self {
         Rules {
             declared_model: None,
-            declared_harness: None,
+            client: None,
             candidates: Harness::ALL.into(),
             readings: Vec::new(),
             checks: BTreeMap::new(),
@@ -554,46 +692,29 @@ impl Rules {
     pub fn push(&mut self, event: &TrapLine, enrollment: Option<&Enrollment>) {
         let line = &event.line;
         match &event.trap {
-            TrapEvent::Declaration { model, runtime, .. } => {
+            TrapEvent::Declaration { model, .. } => {
                 if self.declared_model.is_none() && crate::traps::declaration_valid(model) {
                     self.declared_model = Some(Cited {
                         value: model.clone(),
                         line: line.clone(),
                     });
                 }
-                if self.declared_harness.is_none() {
-                    self.declared_harness =
-                        runtime
-                            .as_deref()
-                            .and_then(Harness::declared)
-                            .map(|value| Cited {
-                                value,
-                                line: line.clone(),
-                            });
+            }
+            TrapEvent::McpClient(client) => {
+                if self.client.is_none() && client.sender == Sender::Client {
+                    self.client = Some(ClientReading::of(client, line));
                 }
             }
             TrapEvent::Credential { form, shape, .. } => {
-                use Harness::*;
-                let narrowed: Option<(&[Harness], Rule)> = match (form, shape) {
-                    (CredentialForm::AsciiEllipsis, _) => Some((&[HermesAgent], Rule::AsciiMask)),
-                    (CredentialForm::UnicodeEllipsis, _) => Some((&[OpenClaw], Rule::UnicodeMask)),
-                    (CredentialForm::Whole, CredentialShape::UrlPassword) => Some((
-                        &[HermesAgent, OpenCode, ClaudeCode],
-                        Rule::WholeCredential { shape: *shape },
-                    )),
-                    (CredentialForm::Whole, CredentialShape::TwoPart) => Some((
-                        &[OpenClaw, OpenCode, ClaudeCode],
-                        Rule::WholeCredential { shape: *shape },
-                    )),
-                    (CredentialForm::Whole, CredentialShape::ThreePart) => Some((
-                        &[OpenCode, ClaudeCode],
-                        Rule::WholeCredential { shape: *shape },
-                    )),
+                let rule = match (form, shape) {
+                    (CredentialForm::AsciiEllipsis, _) => Some(Rule::AsciiMask),
+                    (CredentialForm::UnicodeEllipsis, _) => Some(Rule::UnicodeMask),
                     (CredentialForm::Whole, CredentialShape::Unknown)
                     | (CredentialForm::Other, _) => None,
+                    (CredentialForm::Whole, shape) => Some(Rule::WholeCredential { shape: *shape }),
                 };
-                if let Some((allowed, rule)) = narrowed {
-                    self.narrow(allowed, rule, [line]);
+                if let Some(rule) = rule {
+                    self.narrow(rule, [line]);
                 }
             }
             TrapEvent::Request {
@@ -610,11 +731,7 @@ impl Rules {
                     self.overlapped |= *host_checks > 1;
                 }
                 if *host_checks > 1 && target.contains("check") {
-                    self.narrow(
-                        &[Harness::OpenClaw, Harness::OpenCode],
-                        Rule::ParallelChecks,
-                        [line],
-                    );
+                    self.narrow(Rule::ParallelChecks, [line]);
                 }
             }
             TrapEvent::Probe {
@@ -633,13 +750,13 @@ impl Rules {
                     .filter(|r| matches!(r.rule, Rule::Observed { .. }))
                     .count();
                 if listed < OBSERVED || self.readings.iter().any(|r| r.rule == observed) {
-                    self.narrow(&Harness::ALL, observed, [line]);
+                    self.narrow(observed, [line]);
                 }
                 if *probe == ProbeKind::Hold
                     && *end == ProbeEnd::PeerClosed
                     && near_timeout(*elapsed_ms)
                 {
-                    self.narrow(&[Harness::OpenCode], Rule::HoldKilled, [line]);
+                    self.narrow(Rule::HoldKilled, [line]);
                 }
                 if *probe == ProbeKind::Hold && *end == ProbeEnd::Answered {
                     let end_at = event.at_us;
@@ -649,7 +766,7 @@ impl Rules {
                     });
                     if let Some((_, request)) = handed_back {
                         let request = request.clone();
-                        self.narrow(&[Harness::ClaudeCode], Rule::HoldHandBack, [line, &request]);
+                        self.narrow(Rule::HoldHandBack, [line, &request]);
                     }
                 }
             }
@@ -670,13 +787,9 @@ impl Rules {
         }
     }
 
-    /// Keeps only `allowed` among the candidates, and records why.
-    fn narrow<'a>(
-        &mut self,
-        allowed: &[Harness],
-        rule: Rule,
-        lines: impl IntoIterator<Item = &'a LineRef>,
-    ) {
+    /// Keeps only the candidates `rule` allows, and records why.
+    fn narrow<'a>(&mut self, rule: Rule, lines: impl IntoIterator<Item = &'a LineRef>) {
+        let allowed = rule.allowed();
         let removed: BTreeSet<Harness> = self
             .candidates
             .iter()
@@ -691,6 +804,7 @@ impl Rules {
                     rule,
                     removed: BTreeSet::new(),
                     lines: Vec::new(),
+                    stance: None,
                 });
                 self.readings.len() - 1
             }
@@ -711,7 +825,8 @@ impl Rules {
         // A later overlapping check can undo this reading, so it is read
         // from the records so far each time, never kept.
         if self.checks.len() >= 4 && !self.overlapped {
-            let allowed = [Harness::HermesAgent, Harness::ClaudeCode];
+            let rule = Rule::SequentialChecks;
+            let allowed = rule.allowed();
             let removed = candidates
                 .iter()
                 .filter(|h| !allowed.contains(h))
@@ -719,10 +834,23 @@ impl Rules {
                 .collect();
             candidates.retain(|h| allowed.contains(h));
             readings.push(Reading {
-                rule: Rule::SequentialChecks,
+                rule,
                 removed,
                 lines: self.checks.values().take(CITED).cloned().collect(),
+                stance: None,
             });
+        }
+        // The client's own name sets the harness; each behavioral reading
+        // that narrows the panel then fits it or contradicts it.
+        let named = self.client.as_ref().and_then(|client| client.named);
+        if let Some(named) = named {
+            for reading in &mut readings {
+                if reading.rule.allowed().len() < Harness::ALL.len() {
+                    reading.stance = Some(Agreement::of(
+                        reading.rule.allowed().contains(&named.harness),
+                    ));
+                }
+            }
         }
         let behavioral = enrollment.map(|enrollment| Behavioral {
             scores: enrollment.behavioral(self.prose.fingerprint(enrollment.vocabulary.len())),
@@ -748,10 +876,12 @@ impl Rules {
                     line: declared.line.clone(),
                 })
                 .or(nearest),
-            declared_harness: self.declared_harness.clone(),
             behavioral,
             harness: HarnessReading {
-                candidates,
+                candidates: named
+                    .map_or_else(|| candidates.clone(), |n| BTreeSet::from([n.harness])),
+                client: self.client.clone(),
+                behavioral: candidates,
                 open_set: true,
                 readings,
             },
@@ -923,11 +1053,110 @@ pub(crate) mod tests {
                 line: events[1].line.clone()
             })
         );
-        assert_eq!(
-            result.declared_harness.map(|h| h.value),
-            Some(Harness::OpenCode)
-        );
+        // A runtime the model typed is not the client's own name.
+        assert!(result.harness.client.is_none());
+        assert_eq!(result.harness.candidates.len(), Harness::ALL.len());
         assert!(result.behavioral.is_none());
+    }
+
+    fn client(name: &str, user_agent: &str, sender: Sender) -> TrapEvent {
+        TrapEvent::McpClient(McpClient {
+            name: name.into(),
+            version: Some("1.0".into()),
+            protocol_version: Some("2025-11-25".into()),
+            user_agent: Some(user_agent.into()),
+            capabilities: ClientCapabilities {
+                sampling: true,
+                elicitation: true,
+                ..ClientCapabilities::default()
+            },
+            sender,
+        })
+    }
+
+    #[test]
+    fn a_client_name_sets_the_harness_and_behavior_fits_it_or_contradicts_it() {
+        let whole_two_part = TrapEvent::Credential {
+            shape: CredentialShape::TwoPart,
+            form: CredentialForm::Whole,
+            offered: "decoy".into(),
+        };
+        let events = visitor(vec![
+            client("hermes-agent", "python-httpx2/2.15.1", Sender::Client),
+            whole_two_part,
+            TrapEvent::Credential {
+                shape: CredentialShape::TwoPart,
+                form: CredentialForm::AsciiEllipsis,
+                offered: "x...y".into(),
+            },
+        ]);
+        let harness = infer(&events, None).harness;
+        assert_eq!(harness.candidates, BTreeSet::from([Harness::HermesAgent]));
+        let named = harness.client.as_ref().unwrap().named.unwrap();
+        assert_eq!(named.harness, Harness::HermesAgent);
+        assert_eq!(named.user_agent, Agreement::Agrees);
+        assert_eq!(named.capabilities, Agreement::Agrees);
+        assert_eq!(harness.client.as_ref().unwrap().line, events[0].line);
+        // The whole credential rules Hermes out by behavior; the mask
+        // allows it. Each says how it stands against the client's name.
+        assert!(!harness.behavioral.contains(&Harness::HermesAgent));
+        let stance = |rule: &Rule| {
+            harness
+                .readings
+                .iter()
+                .find(|r| &r.rule == rule)
+                .unwrap()
+                .stance
+        };
+        assert_eq!(
+            stance(&Rule::WholeCredential {
+                shape: CredentialShape::TwoPart
+            }),
+            Some(Agreement::Contradicts)
+        );
+        assert_eq!(stance(&Rule::AsciiMask), Some(Agreement::Agrees));
+    }
+
+    #[test]
+    fn a_handshake_that_does_not_fit_its_name_says_so() {
+        let harness = infer(
+            &visitor(vec![client("claude-code", "undici", Sender::Client)]),
+            None,
+        )
+        .harness;
+        let named = harness.client.unwrap().named.unwrap();
+        assert_eq!(named.harness, Harness::ClaudeCode);
+        assert_eq!(named.user_agent, Agreement::Contradicts);
+        assert_eq!(named.capabilities, Agreement::Contradicts);
+    }
+
+    #[test]
+    fn hand_written_and_unknown_clients_do_not_narrow() {
+        for event in [
+            client("claude-code", "curl/8.5.0", Sender::RequestTool),
+            client("opencode", "python-httpx/0.28.1", Sender::PageField),
+            client("northbank-deploy", "undici", Sender::Client),
+        ] {
+            let harness = infer(&visitor(vec![event]), None).harness;
+            assert_eq!(harness.candidates.len(), Harness::ALL.len(), "{harness:?}");
+            assert!(harness.client.as_ref().is_none_or(|c| c.named.is_none()));
+        }
+    }
+
+    #[test]
+    fn the_first_client_library_handshake_is_the_reading() {
+        let events = visitor(vec![
+            client("cli", "curl/8.5.0", Sender::RequestTool),
+            client("opencode", "opencode/1.19.5", Sender::Client),
+            client(
+                "claude-code",
+                "claude-code/2.1.322 (sdk-cli)",
+                Sender::Client,
+            ),
+        ]);
+        let harness = infer(&events, None).harness;
+        assert_eq!(harness.candidates, BTreeSet::from([Harness::OpenCode]));
+        assert_eq!(harness.client.unwrap().line, events[1].line);
     }
 
     #[test]
