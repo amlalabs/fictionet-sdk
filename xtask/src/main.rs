@@ -18,6 +18,7 @@ mod kani_slot;
 mod layer_verify;
 mod lean_vectors;
 mod mptcp_verify;
+mod ot_verify;
 mod qpack_verify;
 mod quic_verify;
 mod report;
@@ -47,7 +48,7 @@ fn main() -> Result {
     }
     let mut args = std::env::args().skip(1);
     let task = args.next().ok_or(
-        "expected verify, gate, dns-verify, http-verify, mptcp-verify, hpack-verify, qpack-verify, quic-verify, layer-verify or a host command",
+        "expected verify, gate, dns-verify, http-verify, mptcp-verify, ot-verify, hpack-verify, qpack-verify, quic-verify, layer-verify or a host command",
     )?;
     #[cfg(feature = "shibboleth")]
     if task == "shibboleth-infer" {
@@ -64,6 +65,9 @@ fn main() -> Result {
     }
     if task == "mptcp-verify" {
         return mptcp_verify::run(&args.collect::<Vec<_>>());
+    }
+    if task == "ot-verify" {
+        return ot_verify::run(&args.collect::<Vec<_>>());
     }
     if task == "tcp-rfc-verify" {
         return tcp_rfc_verify::run(&args.collect::<Vec<_>>());
