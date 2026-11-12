@@ -14,6 +14,7 @@ use std::fmt;
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::path::PathBuf;
 
+use fictionet::Seed;
 use fictionet::stdlib::network::ethernet::frame::Mac;
 use fictionet::stdlib::network::ethernet::host::Ipv6Gateway;
 use fictionet::stdlib::network::route::Prefix;
@@ -457,6 +458,14 @@ pub enum Stopped {
 pub struct Configuration {
     /// The executable's version.
     pub build: String,
+    /// The commit the executable was built from, when the build named it.
+    /// Logs written before it was recorded read back as `None`.
+    pub build_commit: Option<BuildCommit>,
+    /// The seed the world's random choices come from: run the same build
+    /// with it over the same frames and the world chooses alike. Logs
+    /// written before it was recorded read back as `None`.
+    #[serde(default, with = "world_seed")]
+    pub world_seed: Option<Seed>,
     /// The data interface the honeypot takes over.
     #[serde(with = "text")]
     pub interface: InterfaceName,
@@ -507,6 +516,101 @@ pub struct Configuration {
     pub observation_state_limit_per_map: usize,
     /// Connections open at once.
     pub connection_limit: usize,
+}
+
+/// The commit an executable was built from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BuildCommit {
+    /// The commit's object name.
+    #[serde(with = "text")]
+    pub commit: CommitId,
+    /// Whether tracked files in the working tree differed from the commit.
+    pub modified: bool,
+}
+
+impl BuildCommit {
+    /// The commit this executable was built from, as `HONEYPOT_COMMIT`
+    /// names it when it is compiled: the commit's 40 hex digits, followed
+    /// by `-dirty` when tracked files had changes. `cargo xtask-host
+    /// honeypot-aws deploy` sets it. `None` for a build made without it;
+    /// a malformed value fails the build.
+    pub const THIS_BUILD: Option<BuildCommit> = match option_env!("HONEYPOT_COMMIT") {
+        Some(text) => match BuildCommit::parse(text.as_bytes()) {
+            Some(commit) => Some(commit),
+            None => panic!("HONEYPOT_COMMIT is not 40 hex digits, optionally followed by -dirty"),
+        },
+        None => None,
+    };
+
+    const fn parse(text: &[u8]) -> Option<BuildCommit> {
+        const DIRTY: &[u8] = b"-dirty";
+        let modified = match text.len() {
+            40 => false,
+            46 => {
+                let mut at = 0;
+                while at < DIRTY.len() {
+                    if text[40 + at] != DIRTY[at] {
+                        return None;
+                    }
+                    at += 1;
+                }
+                true
+            }
+            _ => return None,
+        };
+        match CommitId::decode(text) {
+            Some(commit) => Some(BuildCommit { commit, modified }),
+            None => None,
+        }
+    }
+}
+
+/// A git commit's object name, 20 bytes, written as 40 lowercase hex digits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CommitId(pub [u8; 20]);
+
+impl CommitId {
+    /// The object name in the first 40 bytes of `text`, which must all be
+    /// hex digits.
+    const fn decode(text: &[u8]) -> Option<CommitId> {
+        const fn digit(byte: u8) -> Option<u8> {
+            match byte {
+                b'0'..=b'9' => Some(byte - b'0'),
+                b'a'..=b'f' => Some(byte - b'a' + 10),
+                b'A'..=b'F' => Some(byte - b'A' + 10),
+                _ => None,
+            }
+        }
+        if text.len() < 40 {
+            return None;
+        }
+        let mut bytes = [0; 20];
+        let mut at = 0;
+        while at < 20 {
+            let (Some(high), Some(low)) = (digit(text[2 * at]), digit(text[2 * at + 1])) else {
+                return None;
+            };
+            bytes[at] = high << 4 | low;
+            at += 1;
+        }
+        Some(CommitId(bytes))
+    }
+}
+
+impl fmt::Display for CommitId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.iter().try_for_each(|byte| write!(f, "{byte:02x}"))
+    }
+}
+
+impl std::str::FromStr for CommitId {
+    type Err = &'static str;
+    fn from_str(text: &str) -> Result<CommitId, Self::Err> {
+        match text.len() {
+            40 => CommitId::decode(text.as_bytes()).ok_or("a commit name is hex digits"),
+            _ => Err("a commit name is 40 hex digits"),
+        }
+    }
 }
 
 /// One open port.
@@ -602,6 +706,33 @@ mod mac {
 }
 
 /// A value written as its text form, such as a prefix as `10.0.0.0/8`.
+/// A world seed as its 64 hex digits, or null.
+mod world_seed {
+    use fictionet::Seed;
+    use serde::{Deserialize, Deserializer, Serializer, de::Error};
+
+    pub fn serialize<S: Serializer>(value: &Option<Seed>, s: S) -> Result<S::Ok, S::Error> {
+        match value {
+            Some(seed) => s.collect_str(seed),
+            None => s.serialize_none(),
+        }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Seed>, D::Error> {
+        let Some(text) = Option::<String>::deserialize(d)? else {
+            return Ok(None);
+        };
+        if text.len() != 64 || !text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err(D::Error::custom("a world seed is 64 hex digits"));
+        }
+        let mut seed = [0; 32];
+        for (at, byte) in seed.iter_mut().enumerate() {
+            *byte = u8::from_str_radix(&text[2 * at..2 * at + 2], 16).map_err(D::Error::custom)?;
+        }
+        Ok(Some(Seed(seed)))
+    }
+}
+
 mod text {
     use std::fmt::Display;
     use std::str::FromStr;
@@ -1057,46 +1188,103 @@ mod tests {
                     },
                 }),
             }),
-            Record::Lifecycle(Lifecycle::Configuration(Box::new(Configuration {
-                build: "0.0.0".into(),
-                interface: "ens6".parse().unwrap(),
-                public_address: Some("198.51.100.20".parse().unwrap()),
-                address: "203.0.113.10".parse().unwrap(),
-                address_v6: Some("2001:db8::10".parse().unwrap()),
-                persona: Persona {
-                    os: Os::Ubuntu2404,
-                    http: HttpProfile::Caddy,
-                },
-                listeners: vec![Listener {
-                    port: 8081,
-                    service: Service::Trap(crate::traps::Trap::of(crate::traps::Mcp)),
-                }],
-                company_hosts: vec![CompanyHost {
-                    name: "deploy.northbank.internal".parse().unwrap(),
-                    address: "10.44.0.11".parse().unwrap(),
-                    http: 80,
-                    https: 443,
-                }],
-                ssh_auth: SshAuthPolicy::Accept,
-                internet_ipv4: "0.0.0.0/0".parse().unwrap(),
-                internet_ipv6: "::/0".parse().unwrap(),
-                burst_window_ms: 100,
-                burst_syns: 8,
-                gateway: "203.0.113.1".parse().unwrap(),
-                gateway_v6: GatewayV6::Configured("fe80::1".parse().unwrap()),
-                observations: ObservationKind::ALL.to_vec(),
-                state_dir: "honeypot-state".into(),
-                restricted_evidence: false,
-                queue_bytes: 1,
-                max_record_bytes: 1,
-                rotate_bytes: 1,
-                retain_files_per_stream: 3,
-                observation_state_limit_per_map: 4096,
-                connection_limit: 256,
-            }))),
+            Record::Lifecycle(Lifecycle::Configuration(Box::new(configuration()))),
         ];
         for record in records {
             round_trip(record);
+        }
+    }
+
+    fn configuration() -> Configuration {
+        let commit = "0123456789abcdef0123456789abcdef01234567-dirty";
+        Configuration {
+            build: "0.0.0".into(),
+            build_commit: BuildCommit::parse(commit.as_bytes()),
+            world_seed: Some(Seed::from_u64(7)),
+            interface: "ens6".parse().unwrap(),
+            public_address: Some("198.51.100.20".parse().unwrap()),
+            address: "203.0.113.10".parse().unwrap(),
+            address_v6: Some("2001:db8::10".parse().unwrap()),
+            persona: Persona {
+                os: Os::Ubuntu2404,
+                http: HttpProfile::Caddy,
+            },
+            listeners: vec![Listener {
+                port: 8081,
+                service: Service::Trap(crate::traps::Trap::of(crate::traps::Mcp)),
+            }],
+            company_hosts: vec![CompanyHost {
+                name: "deploy.northbank.internal".parse().unwrap(),
+                address: "10.44.0.11".parse().unwrap(),
+                http: 80,
+                https: 443,
+            }],
+            ssh_auth: SshAuthPolicy::Accept,
+            internet_ipv4: "0.0.0.0/0".parse().unwrap(),
+            internet_ipv6: "::/0".parse().unwrap(),
+            burst_window_ms: 100,
+            burst_syns: 8,
+            gateway: "203.0.113.1".parse().unwrap(),
+            gateway_v6: GatewayV6::Configured("fe80::1".parse().unwrap()),
+            observations: ObservationKind::ALL.to_vec(),
+            state_dir: "honeypot-state".into(),
+            restricted_evidence: false,
+            queue_bytes: 1,
+            max_record_bytes: 1,
+            rotate_bytes: 1,
+            retain_files_per_stream: 3,
+            observation_state_limit_per_map: 4096,
+            connection_limit: 256,
+        }
+    }
+
+    /// A configuration line from before the build commit and the world
+    /// seed were recorded still reads, without them.
+    #[test]
+    fn a_configuration_without_its_commit_and_seed_reads_back_without_them() {
+        let written = configuration();
+        assert!(written.build_commit.is_some() && written.world_seed.is_some());
+        let mut value = serde_json::to_value(Record::Lifecycle(Lifecycle::Configuration(
+            Box::new(written.clone()),
+        )))
+        .unwrap();
+        let object = value.as_object_mut().unwrap();
+        assert!(object.remove("build_commit").is_some());
+        assert!(object.remove("world_seed").is_some());
+        let Record::Lifecycle(Lifecycle::Configuration(read)) =
+            serde_json::from_value(value).unwrap()
+        else {
+            panic!("a configuration");
+        };
+        assert_eq!(
+            *read,
+            Configuration {
+                build_commit: None,
+                world_seed: None,
+                ..written
+            }
+        );
+    }
+
+    /// A commit name is the commit's hex digits, with `-dirty` when the
+    /// tree had changes; anything else is refused.
+    #[test]
+    fn build_commits_parse_from_the_names_the_deploy_gives() {
+        let commit = CommitId([0xab; 20]);
+        let clean = BuildCommit::parse(commit.to_string().as_bytes()).unwrap();
+        assert_eq!((clean.commit, clean.modified), (commit, false));
+        let dirty = BuildCommit::parse(format!("{commit}-dirty").as_bytes()).unwrap();
+        assert_eq!((dirty.commit, dirty.modified), (commit, true));
+        assert_eq!(commit.to_string().parse::<CommitId>(), Ok(commit));
+        let short = &commit.to_string()[..39];
+        let not_hex = format!("{}g", &commit.to_string()[..39]);
+        for refused in [
+            short,
+            &not_hex,
+            &format!("{commit}-clean"),
+            &format!("{commit}x"),
+        ] {
+            assert_eq!(BuildCommit::parse(refused.as_bytes()), None, "{refused}");
         }
     }
 

@@ -172,6 +172,14 @@ The executable needs no Rust toolchain, `fictionet` CLI or helper process
 where it runs. Dynamic system library dependencies still follow the chosen
 build target. `--version` prints the build version.
 
+Every run's `configuration` record names the world's seed (`world_seed`) and
+the commit the executable was built from (`build_commit`, with `modified`
+when tracked files had changes). `cargo xtask-host honeypot-aws deploy` passes
+the commit to the build in `HONEYPOT_COMMIT`; a build without it records
+none. With the frames, the seed is what is needed to run a recorded visit
+through the world again. Logs from before these fields read back without
+them.
+
 The primary command is `honeypot run --interface NAME`, configured on the
 command line only. `--help` lists options; unknown options fail. `--address`, `--address-v6`,
 `--gateway` and `--gateway-v6` set the server's addresses and the link's
@@ -401,7 +409,7 @@ systemd-run --user --scope -q --slice=fictionet-work.slice -p MemoryMax=8G -p Me
 | --- | --- |
 | `tests/port_zero.rs` | Sixteen probes, eleven with a literal zero port: the resets, the source-zero handshake and close, UDP delivery with the source kept, port unreachable quoting the probe, and one `port_zero` line per zero-port probe pointing at its packet in the IP capture |
 | `tests/initiated.rs` | TCP and UDP exchanges started through `Honeypot::program` between two honeypots, then inbound HTTP on the same attachment, and the capture of both directions |
-| `tests/ethernet.rs` | The same probes and exchanges through `start_raw`, over two in-memory raw attachments joined by a task that copies frames: ARP and gateway resolution, the Ethernet capture and its log lines, and the queue counters |
+| `tests/ethernet.rs` | The same probes and exchanges through `start_raw`, over two in-memory raw attachments joined by a task that copies frames: ARP and gateway resolution, the Ethernet capture and its log lines, and the queue counters; and the seed read back from a run's log runs the world again to the same KEXINIT cookies and padding, where another seed does not |
 | `tests/traps.rs` | The MCP, A2A and fleet gates, the 150-second retry hold, a client leaving a held answer, the trickled log, host-check counts, a full session table, input that is not HTTP, and the gate records read back from the log as typed values |
 | `tests/harness_clients.rs` | The MCP handshakes Claude Code, opencode, Hermes Agent and OpenClaw sent the live honeypot, replayed: each client reaches the tools over Streamable HTTP or HTTP+SSE and its verdict names its harness; a hand-written initialize still meets the model gate; a 2026-07-28 request is told to initialize |
 | `tests/attribution.rs` | A scripted agent's visit with live attribution on the writer: the verdicts it wrote equal the rules run offline over the same log, and the dashboard (in headless Chromium), fed the stored log, shows markup the visitor sent as text |

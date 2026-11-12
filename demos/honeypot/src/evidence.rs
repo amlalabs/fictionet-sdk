@@ -1569,7 +1569,9 @@ mod tests {
         let mut options =
             crate::options::Options::parse(["--interface", "ens6"].map(String::from)).unwrap();
         options.state_dir = PathBuf::from(OsString::from_vec(vec![0xff]));
-        let record = Record::Lifecycle(Lifecycle::Configuration(Box::new(options.configuration())));
+        let record = Record::Lifecycle(Lifecycle::Configuration(Box::new(
+            options.configuration(fictionet::Seed::from_u64(1)),
+        )));
         assert!(serde_json::to_vec(&record).is_err());
         let (admission, receiver) = admission(usize::MAX, usize::MAX);
         assert_eq!(
