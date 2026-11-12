@@ -296,10 +296,12 @@ it stops and says to run `aws login`.
 | --- | --- |
 | `launch` | Creates an m8i.large on Amazon Linux 2023 with two network interfaces. The management interface gets its own Elastic IP and a security group that admits SSH from any address. The instance accepts only the launch's key: password and keyboard-interactive login are turned off. The data interface gets no public address and a security group with no rules. The SSH key pair is made here, kept under `~/.ssh`, and its public half imported. |
 | `deploy` | Builds `honeypot` as a static `x86_64-unknown-linux-musl` executable, copies it over SSH, writes its systemd unit and restarts the service. The unit runs `honeypot run` with restricted evidence on the data interface, found by its MAC address, with its private address and, once it has one, its public address. It brings that link up, with no address, before the honeypot starts, allows AF_XDP to lock the memory it needs, waits for the honeypot's readiness notice, restarts it when it misses a 30-second watchdog or exits, and limits its memory to 4 GiB. The commit it was built from is kept on the instance. |
+| `expose` | Puts the honeypot on the internet. Allocates the honeypot's own Elastic IP, maps it to the data interface, restarts the service with it as `--public-address`, and opens the data security group to every protocol and port, inbound from `0.0.0.0/0` and `::/0` and outbound to `0.0.0.0/0`. With both directions open, AWS leaves TCP and UDP flows untracked. The address and both rules carry the launch's tag. |
+| `unexpose` | Revokes those rules, unmaps the address, restarts the service without it and releases it. The data security group is empty again. |
 | `status` | The instance's state and addresses, the data interface as Linux sees it, the service state, the deployed commit and the service's last log lines. |
 | `dashboard` | Forwards `127.0.0.1:8700` here to the same port on the instance over SSH, until Ctrl-C. |
 | `stop`, `start` | Stops or starts the instance. Both addresses stay. |
-| `terminate` | Terminates the instance and deletes the data interface, both security groups, the key pair (in AWS and here) and the Elastic IP. |
+| `terminate` | Terminates the instance and deletes the data interface, both security groups, the key pair (in AWS and here) and both Elastic IPs. |
 
 `launch` records the ID of each resource it creates in
 `~/.local/state/fictionet/honeypot-aws/state.json` (or under

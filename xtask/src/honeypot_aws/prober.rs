@@ -28,27 +28,72 @@ impl State {
     }
 }
 
+/// A security group rule a command created and must remove again.
 #[derive(Serialize, Deserialize)]
-struct Rule {
-    id: SecurityGroupRuleId,
-    group: SecurityGroupId,
-    direction: Direction,
+pub(super) struct Rule {
+    pub id: SecurityGroupRuleId,
+    pub group: SecurityGroupId,
+    pub direction: Direction,
 }
 
-#[derive(Clone, Copy, Serialize, Deserialize)]
-enum Direction {
+impl Rule {
+    /// Revokes the rule after checking that AWS still reports it, with this
+    /// launch's tag, in its recorded group and direction. A rule AWS no
+    /// longer knows is already gone.
+    pub(super) fn revoke(&self, aws: &Aws, state: &State) -> Result {
+        let described: Option<aws::SecurityGroupRules> = gone_if_missing(aws.read(&[
+            "ec2",
+            "describe-security-group-rules",
+            "--security-group-rule-ids",
+            self.id.as_str(),
+        ]))?;
+        let Some(described) = described else {
+            return Ok(());
+        };
+        require_tag(
+            described
+                .security_group_rules
+                .iter()
+                .map(|r| r.tags.as_slice()),
+            state,
+            &self.id,
+        )?;
+        if !described.security_group_rules.iter().any(|r| {
+            r.security_group_rule_id == self.id
+                && r.group_id == self.group
+                && r.is_egress == matches!(self.direction, Direction::Egress)
+        }) {
+            return Err(
+                "recorded rule no longer belongs to its recorded group and direction".into(),
+            );
+        }
+        require_group(aws, state, &self.group)?;
+        gone_if_missing(aws.act(&[
+            "ec2",
+            self.direction.revoke(),
+            "--group-id",
+            self.group.as_str(),
+            "--security-group-rule-ids",
+            self.id.as_str(),
+        ]))?;
+        Ok(())
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub(super) enum Direction {
     Ingress,
     Egress,
 }
 
 impl Direction {
-    fn authorize(self) -> &'static str {
+    pub(super) fn authorize(self) -> &'static str {
         match self {
             Self::Ingress => "authorize-security-group-ingress",
             Self::Egress => "authorize-security-group-egress",
         }
     }
-    fn revoke(self) -> &'static str {
+    pub(super) fn revoke(self) -> &'static str {
         match self {
             Self::Ingress => "revoke-security-group-ingress",
             Self::Egress => "revoke-security-group-egress",
@@ -57,7 +102,7 @@ impl Direction {
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
-enum Protocol {
+pub(super) enum Protocol {
     #[serde(rename = "-1")]
     All,
     #[serde(rename = "tcp")]
@@ -356,40 +401,7 @@ pub(super) fn terminate(aws: &Aws, files: &Files) -> Result {
         state.record_probe(files, |probe| probe.interface = None)?;
     }
     while let Some(rule) = state.probe()?.rules.last() {
-        let described: Option<aws::SecurityGroupRules> = gone_if_missing(aws.read(&[
-            "ec2",
-            "describe-security-group-rules",
-            "--security-group-rule-ids",
-            rule.id.as_str(),
-        ]))?;
-        if let Some(described) = described {
-            require_tag(
-                described
-                    .security_group_rules
-                    .iter()
-                    .map(|r| r.tags.as_slice()),
-                &state,
-                &rule.id,
-            )?;
-            if !described.security_group_rules.iter().any(|r| {
-                r.security_group_rule_id == rule.id
-                    && r.group_id == rule.group
-                    && r.is_egress == matches!(rule.direction, Direction::Egress)
-            }) {
-                return Err(
-                    "recorded rule no longer belongs to its recorded group and direction".into(),
-                );
-            }
-            require_group(aws, &state, &rule.group)?;
-            gone_if_missing(aws.act(&[
-                "ec2",
-                rule.direction.revoke(),
-                "--group-id",
-                rule.group.as_str(),
-                "--security-group-rule-ids",
-                rule.id.as_str(),
-            ]))?;
-        }
+        rule.revoke(aws, &state)?;
         state.record_probe(files, |probe| {
             probe.rules.pop();
         })?;
