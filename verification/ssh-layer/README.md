@@ -337,6 +337,74 @@ its intended arithmetic or admission assertion.
 Negative arithmetic harnesses are intentionally failing, separately selected
 harnesses; do not run every SSH harness expecting overall success.
 
+## Algorithms of OpenSSH 9.6 (2026-11-12)
+
+The transport runs every algorithm Ubuntu 24.04's OpenSSH offers: the hybrid
+`sntrup761x25519-sha512@openssh.com`, X25519, ECDH on P-256, P-384 and
+P-521, the group exchange of RFC 4419 and the RFC 8268 groups 14, 16 and 18;
+RSA, ECDSA and Ed25519 host keys; ChaCha20-Poly1305, AES-GCM and AES-CTR;
+HMAC-SHA-1, -SHA-256 and -SHA-512 and UMAC-64 and -128, each over the
+plaintext or the ciphertext; and `zlib@openssh.com`. These are checked three
+ways, with no TLA+ or Lean: Kani on the new arithmetic and codecs, Rust tests
+with deliberately wrong parts, and real clients.
+
+| Harness | What it proves | Bound |
+| --- | --- | --- |
+| `transport_proofs::group_requests_are_clamped_within_the_limits` | `GroupRequest::clamped` refuses a request exactly when RFC 4419's order fails, the largest size is under 2048 or clamping leaves the bounds out of order; otherwise the bounds are in order within 2048..8192, and a request already within them is unchanged. | Every three `u32`s. |
+| `transport_proofs::group_requests_read_exactly_three_bounds` | A KEX_DH_GEX_REQUEST reads only at 13 bytes, and reads back its bounds. | Payloads up to 14 bytes. |
+| `transport_proofs::magnitudes_round_trip_as_mpints` | `put_mpint` writes an mpint `positive_mpint` reads back as the magnitude without leading zeros, with the length it states. | Magnitudes up to 4 bytes. |
+| `transport_proofs::packets_pad_to_whole_blocks` | `padding` gives 4 to 4 + block - 1 bytes, within a byte, filling whole blocks with the length field kept apart or not. | Payloads up to the largest compressed one; blocks 8 and 16. |
+| `dh::proofs::public_values_are_checked_as_integers` | The range check on a peer's Diffie-Hellman value is `1 < v < p - 1` as integers. | Values and odd primes up to 3 bytes. |
+| `dh::proofs::the_closest_size_is_chosen` | `best_size` picks the smallest size at least the one asked for, else the largest. | Three sizes, any `u32`. |
+| `dh::proofs::exponents_are_twice_the_key_material_and_below_the_prime` | The private exponent has at least 512 bits, twice the key material's, and fewer than the prime's. | Every group size the transport takes; up to 64 KiB of material. |
+
+Controls, each marked `should_panic` and failing as it must:
+`transport_proofs::control_padding_with_the_wrong_length_rule_is_caught`
+(padding as if the length field were kept apart when it is not, as mixing up
+encrypt-then-MAC and MAC-then-encrypt would) and
+`dh::proofs::control_preferring_larger_over_equal_is_caught` (RFC 4419's rule
+with ties broken the wrong way). All nine finished in under seven seconds
+each with Kani 0.68.0 and CBMC 6.11.0.
+
+Rust tests with a deliberately wrong part, each shown to fail it: UMAC with
+its NH reading message words big-endian misses RFC 4418's vectors
+(`umac::tests`); a P-384 user signature made with SHA-256 does not verify
+(`auth::tests::ecdsa_signatures_verify_with_each_curves_hash`); a server
+that skips the group exchange size check, only clamping the bounds, answers
+requests the Noble server refused (`extras/src/ssh/moduli.rs`). A flipped
+bit anywhere in an AES-CTR packet fails its MAC under every MAC
+(`packet::tests`).
+
+Against real implementations: `tests/ssh_diff.rs` forces each of OpenSSH
+10.5's `ssh`, paramiko 5.1, Go's x/crypto/ssh 0.55 and libssh2 1.11.1 to
+each algorithm it shares with the Ubuntu persona, logs in with a password,
+runs a command and reads the answer; between them every offered algorithm
+is used. OpenSSH also logs in with Ed25519, ECDSA P-256, P-384, P-521 and RSA
+user keys, signing host-bound. The persona's identification, KEXINIT, group
+exchange answers (sizes, refusals, fallbacks) and EXT_INFO were compared with
+`openssh-server` 1:9.6p1-3ubuntu13.20 running in QEMU from the Noble cloud
+image, and agreed. What each exchange allocates is held to the transport's
+stated scratch for every method, host key type and cipher family
+(`tests/it/heap_measure.rs`), and with compression the connection holds no
+heap its budget does not cover (`tests/it/budget_oracle.rs`).
+
+Rerun the harnesses one at a time:
+
+```sh
+systemd-run --user --scope -q --slice=fictionet-work.slice -p MemoryMax=10G \
+  -p MemorySwapMax=0 env CARGO_BUILD_JOBS=4 CARGO_TARGET_DIR=<dir> \
+  cargo kani -p fictionet -Z stubbing -Z restrict-vtable -j 1 --exact --lib \
+  --harness stdlib::protocols::ssh::transport::dh::proofs::the_closest_size_is_chosen
+```
+
+and the real clients with `SSH_DIFF_PYTHON=<python with paramiko> cargo test
+--features tokio --test ssh_diff`.
+
+Not covered: `sk-*` security key signatures, which the persona names in
+`server-sig-algs` as Ubuntu does but the server does not verify; Kani on the
+ciphers and MACs themselves, whose arithmetic is `aes`, `ring` and the UMAC
+code checked by its RFC vectors.
+
 ## Implementation corrections and tests
 
 Local `ChannelCommand::Close` previously sent wire close without retiring the

@@ -224,5 +224,11 @@ name = "ot_diff"
 test = false
 required-features = ["tokio"]
 
+# Needs OpenSSH's ssh, paramiko, Go and libssh2, so it runs when named.
+[[test]]
+name = "ssh_diff"
+test = false
+required-features = ["tokio"]
+
 [lints.clippy]
 undocumented_unsafe_blocks = "deny"
