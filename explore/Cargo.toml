@@ -1,0 +1,17 @@
+# Explores the real code: every way the environment may act on a piece of
+# Fictionet, from its start, with the property checked on every state and
+# every cycle. It does the work TLC does, on the production types.
+[package]
+name = "fictionet-explore"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "Explores Fictionet's own code under every choice its environment may make."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+fictionet = { path = ".." }

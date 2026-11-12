@@ -6,6 +6,7 @@
 #[cfg(feature = "host-tools")]
 mod capture;
 mod dns_verify;
+mod explore;
 mod gate;
 #[cfg(feature = "host-tools")]
 mod honeypot_aws;
@@ -49,7 +50,7 @@ fn main() -> Result {
     }
     let mut args = std::env::args().skip(1);
     let task = args.next().ok_or(
-        "expected verify, gate, dns-verify, http-verify, mptcp-verify, ot-verify, hpack-verify, qpack-verify, quic-verify, layer-verify, s7-verify or a host command",
+        "expected verify, explore, gate, dns-verify, http-verify, mptcp-verify, ot-verify, hpack-verify, qpack-verify, quic-verify, layer-verify, s7-verify or a host command",
     )?;
     #[cfg(feature = "shibboleth")]
     if task == "shibboleth-infer" {
@@ -60,6 +61,9 @@ fn main() -> Result {
     }
     if task == "verify" {
         return verify::run(&args.collect::<Vec<_>>());
+    }
+    if task == "explore" {
+        return explore::run(&args.collect::<Vec<_>>());
     }
     if task == "gate" {
         return gate::run(&args.collect::<Vec<_>>());
