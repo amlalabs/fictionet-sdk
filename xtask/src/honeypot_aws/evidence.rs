@@ -95,12 +95,19 @@ impl Evidence {
                 {
                     return Err("observation loss or state limit".into());
                 }
-                Record::Lifecycle(Lifecycle::Health {
-                    writer,
-                    backend_statistics,
-                }) => {
-                    writer_health(writer)?;
-                    if let Some(BackendStatistics::AfXdp { xsk_statistics }) = backend_statistics {
+                Record::Lifecycle(lifecycle) => {
+                    if let Lifecycle::Health { writer, .. } = lifecycle {
+                        writer_health(writer)?;
+                    }
+                    if let Lifecycle::Health {
+                        backend_statistics: Some(BackendStatistics::AfXdp { xsk_statistics }),
+                        ..
+                    }
+                    | Lifecycle::Shutdown {
+                        backend_statistics: Some(BackendStatistics::AfXdp { xsk_statistics }),
+                        ..
+                    } = lifecycle
+                    {
                         xsk_health(xsk_statistics)?;
                     }
                 }
