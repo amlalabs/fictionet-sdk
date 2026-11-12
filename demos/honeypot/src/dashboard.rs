@@ -1112,6 +1112,7 @@ mod tests {
                 dst: SocketAddr::from(([203, 0, 113, 10], port)),
                 flags: Flags(0x02),
                 seq: 1,
+                ttl: Some(64),
                 ipv4_options: Vec::new(),
                 ipv4_options_raw: Hex(Vec::new()),
                 options: Vec::new(),
@@ -1189,7 +1190,7 @@ mod tests {
             source: crawler.ip(),
             first: crate::inference::LineRef::of(&fetch),
         };
-        let empty = crate::inference::Rules::default().inference(None);
+        let empty = crate::inference::Rules::default().inference(None, &Default::default());
         assert!(!empty.has_grounds());
         for (sequence, record) in [
             (

@@ -142,7 +142,7 @@ fn live_verdicts_equal_offline_inference() {
     let offline: BTreeMap<VisitorId, Inference> = visitors(&lines)
         .into_iter()
         .map(|visitor| {
-            let inference = infer(&visitor.events, Some(&enrollment));
+            let inference = infer(&visitor.events, &visitor.wire, Some(&enrollment));
             (visitor.id, inference)
         })
         .collect();

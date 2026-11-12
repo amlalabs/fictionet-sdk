@@ -125,10 +125,13 @@ evictions and incomplete closes are explicit. The original packet captures remai
 available for a fuller offline reconstruction. HTTP/2 and HTTP/3 serving are
 not implemented by these applications; TLS advertises HTTP/1.1 only.
 
-Attribution runs live: each trap record updates its visitor's model and
-harness verdict, which goes into the log next to the records behind it. See [INFERENCE.md](INFERENCE.md)
-for the rules, the visitor grouping, and fitting and enrolling n-gram
-templates (`--enrollment`). Synthetic scripted-client prose checks plumbing, not
+Attribution runs live: each trap and SSH record, and each end of a connection
+the visitor used, updates its visitor's verdict, which goes into the log next
+to the records behind it. Beside the model and harness, the verdict reads
+what only the honeypot's own TCP/IP stack sees: the client's kernel and
+network against what it claims, its keepalive timer, and its scan trail. See
+[INFERENCE.md](INFERENCE.md) for the rules, the packet readings, the visitor
+grouping, and fitting and enrolling n-gram templates (`--enrollment`). Synthetic scripted-client prose checks plumbing, not
 fingerprinting accuracy. Use separate labeled agent runs for enrollment and
 evaluation; no paper accuracy claim carries over automatically.
 
@@ -193,7 +196,8 @@ selection. Defaults are SSH on 22 and Caddy HTTP with MPTCP on 80. `--ssh` and
 list. Port zero remains closed and cannot be configured as a listener.
 `--http-profile nginx` selects ordinary TCP and the nginx response profile.
 
-MPTCP records retain ordered options, malformed option details, keys, tokens,
+SYN records keep the TTL or hop limit each SYN arrived with. MPTCP records
+retain ordered options, malformed option details, keys, tokens,
 handshake observations and payload presence. `ip_options_retransmit` correlates
 option-bearing SYNs using the attachment, tuple and initial sequence number.
 `mptcp_no_data` means no inbound payload was observed before close or the
@@ -405,6 +409,7 @@ systemd-run --user --scope -q --slice=fictionet-work.slice -p MemoryMax=8G -p Me
 | `tests/traps.rs` | The MCP, A2A and fleet gates, the 150-second retry hold, a client leaving a held answer, the trickled log, host-check counts, a full session table, input that is not HTTP, and the gate records read back from the log as typed values |
 | `tests/harness_clients.rs` | The MCP handshakes Claude Code, opencode, Hermes Agent and OpenClaw sent the live honeypot, replayed: each client reaches the tools over Streamable HTTP or HTTP+SSE and its verdict names its harness; a hand-written initialize still meets the model gate; a 2026-07-28 request is told to initialize |
 | `tests/attribution.rs` | A scripted agent's visit with live attribution on the writer: the verdicts it wrote equal the rules run offline over the same log, and the dashboard (in headless Chromium), fed the stored log, shows markup the visitor sent as text |
+| `tests/wire_clients.rs` | Ignored by default: real clients on this host's Linux stack, through a TAP device in a user and network namespace, each its own visitor. Clients that name no system or the right one draw no verdict, and Chrome on Windows over Linux and paramiko as Microsoft's OpenSSH do, on an EC2-sized and a PPPoE-sized link. curl, Node's `fetch`, Chromium, `urllib` and httpx hold the 150-second retry, and their keepalive probes name them; `urllib` under curl's `User-Agent` contradicts it. nmap's half-open and connect scans join the visitor that follows; a client that only fetched the page has no trail. Run with `-- --ignored` |
 | `tests/dashboard.rs` | Restricted SSH records and a segment payload: the writer's files are mode 0600 and the log keeps every byte; the dashboard, fed the stored log, shows each password, answer, command, environment value, input, output and payload, markup and script included, as text |
 
 Each test writes its evidence with the real writer into a temporary state

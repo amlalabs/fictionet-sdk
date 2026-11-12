@@ -88,6 +88,7 @@ pub mod record;
 pub mod services;
 pub mod ssh;
 pub mod traps;
+pub mod wire;
 
 pub mod raw;
 pub use raw::start_raw;
