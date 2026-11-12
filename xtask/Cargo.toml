@@ -16,6 +16,7 @@ host-tools = [
 shibboleth = ["dep:honeypot-world"]
 
 [dependencies]
+shlex = "2"
 honeypot-world = { path = "../demos/honeypot", optional = true }
 fictionet = { path = "..", optional = true }
 fictionet-demo = { path = "../demos/kit", optional = true }

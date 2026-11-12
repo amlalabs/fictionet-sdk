@@ -6773,6 +6773,7 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
+ "shlex 2.0.1",
  "syn 2.0.119",
  "tar",
  "tokio",

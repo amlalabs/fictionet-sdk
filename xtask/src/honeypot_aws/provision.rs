@@ -139,6 +139,9 @@ impl std::fmt::Display for LinkName {
 /// The systemd watchdog interval. The honeypot pings at half of it from a
 /// world task, so a stalled world is restarted.
 pub const WATCHDOG_SECS: u32 = 30;
+// Allow the crash check to inspect both tools and measure three seconds of
+// wire silence through SSH before systemd attaches the next process.
+pub const RESTART_SECS: u32 = 20;
 
 /// The honeypot service as systemd runs it.
 pub struct Service {
@@ -152,6 +155,24 @@ pub struct Service {
     /// The subnet's VPC router.
     pub gateway: Ipv4Addr,
     pub memory_max_mib: u32,
+    pub traps: TrapPorts,
+    pub restricted_evidence: bool,
+}
+
+pub struct TrapPorts {
+    pub mcp: u16,
+    pub a2a: u16,
+    pub fleet: u16,
+}
+
+impl Default for TrapPorts {
+    fn default() -> Self {
+        Self {
+            mcp: 8081,
+            a2a: 8082,
+            fleet: 8083,
+        }
+    }
 }
 
 impl Service {
@@ -168,9 +189,18 @@ impl Service {
             &self.address.to_string(),
             "--gateway",
             &self.gateway.to_string(),
+            "--mcp",
+            &self.traps.mcp.to_string(),
+            "--a2a",
+            &self.traps.a2a.to_string(),
+            "--fleet",
+            &self.traps.fleet.to_string(),
         ]
         .map(String::from)
         .to_vec();
+        if self.restricted_evidence {
+            command.push("--restricted-evidence".into());
+        }
         if let Some(public) = self.public_address {
             command.extend(["--public-address".into(), public.to_string()]);
         }
@@ -215,12 +245,13 @@ impl Service {
              Type=notify\n\
              NotifyAccess=main\n\
              WatchdogSec={WATCHDOG_SECS}\n\
+             TimeoutAbortSec=5\n\
              User={USER}\n\
              Group={USER}\n\
              ExecStartPre=+{link_up}\n\
              ExecStart={exec}\n\
              Restart=always\n\
-             RestartSec=5\n\
+             RestartSec={RESTART_SECS}\n\
              MemoryMax={memory}M\n\
              MemorySwapMax=0\n\
              LimitMEMLOCK=infinity\n\
@@ -354,6 +385,8 @@ mod tests {
             public_address: Some(Ipv4Addr::new(198, 51, 100, 20)),
             gateway: Ipv4Addr::new(172, 31, 16, 1),
             memory_max_mib: 4096,
+            traps: TrapPorts::default(),
+            restricted_evidence: true,
         }
     }
 
@@ -401,6 +434,24 @@ mod tests {
         assert_eq!(parsed.args.config.address, service.address);
         assert_eq!(parsed.args.config.gateway, service.gateway);
         assert_eq!(parsed.public_address, service.public_address);
+        assert_eq!(parsed.restricted_evidence, service.restricted_evidence);
+        for (port, trap) in [
+            (
+                service.traps.mcp,
+                honeypot_world::traps::Trap::of(honeypot_world::traps::Mcp),
+            ),
+            (
+                service.traps.a2a,
+                honeypot_world::traps::Trap::of(honeypot_world::traps::A2a),
+            ),
+            (
+                service.traps.fleet,
+                honeypot_world::traps::Trap::of(honeypot_world::traps::Fleet),
+            ),
+        ] {
+            assert!(parsed.args.config.ports.iter().any(|p| p.number == port
+                && p.service == honeypot_world::config::Service::Trap(trap.clone())));
+        }
         assert_eq!(parsed.state_dir, std::path::Path::new(STATE_DIR));
         let private = Service {
             public_address: None,
