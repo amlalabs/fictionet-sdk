@@ -3,10 +3,11 @@
 //! a host file, a socket destination or an operating-system terminal.
 //!
 //! What a shell shows before its prompt, and the prompt itself, are Ubuntu
-//! 24.04's ([`login`]). This module supplies the host's name, addresses and
-//! figures, and what each account did earlier in the run: an account's first
-//! session shows `/etc/legal`, and a terminal login after its first shows
-//! when and from where the one before it came.
+//! 24.04's on an EC2 instance ([`login`], [`Image::Ec2`]). This module
+//! supplies the host's name and addresses as EC2 sets them for the server's
+//! private address, its figures, and what each account did earlier in the
+//! run: an account's first session shows `/etc/legal`, and a terminal login
+//! after its first shows when and from where the one before it came.
 
 use std::collections::BTreeMap;
 use std::net::IpAddr;
@@ -22,7 +23,8 @@ use fictionet::stdlib::services::ssh;
 use fictionet::sync::Mutex;
 use fictionet::time::Instant;
 use fictionet_extras::ssh::login::{
-    Account, Bash, InterfaceAddress, LastLogin, Login, SystemInformation,
+    Account, Bash, EC2_INTERFACE, Image, InterfaceAddress, LastLogin, Login, SystemInformation,
+    ec2_hostname,
 };
 use fictionet_extras::ssh::{
     HostKeySeeds, Profile, authentication_delay, honeypot, moduli::OpenSshModuli,
@@ -33,16 +35,13 @@ use crate::Clock;
 use crate::config::{Config, SshAuth};
 use crate::observe::Observer;
 
-/// The host's name, as prompts show it.
-const HOSTNAME: &str = "server";
-/// The interface the server's addresses are on, named as an EC2 Nitro
-/// instance names its first network card.
-const INTERFACE: &str = "ens5";
 /// How long `landscape-sysinfo` keeps its figures before it takes them again.
 const FIGURES_KEPT: Duration = Duration::from_secs(60);
 /// The root file system of the Noble image on an 8 GiB volume, in MiB, and
-/// how much of it the image uses, both as `statvfs` read them from that
-/// image in QEMU.
+/// how much of it the image uses, both as `statvfs` read them from the
+/// generic image in QEMU; the size is the same there with the `-aws`
+/// kernel. What the EC2 AMI uses, with its own packages, waits on a real
+/// instance, as do the load, memory and process figures below.
 const DISK_TOTAL_MIB: u64 = 6_869;
 const DISK_USED_MIB: u64 = 1_625;
 
@@ -59,6 +58,8 @@ struct Host {
     /// Draws the figures `landscape-sysinfo` shows: the world's entropy.
     entropy: Arc<dyn Entropy>,
     clock: Clock,
+    /// The host's name, as prompts show it.
+    hostname: String,
     addresses: Vec<InterfaceAddress>,
     /// Every account that has had a session in this run, with its last
     /// login on a terminal. Accounts are any name a client logs in with.
@@ -156,7 +157,7 @@ pub fn server(
     let addresses = std::iter::once(config.address.into())
         .chain(config.address_v6.map(Into::into))
         .map(|address| InterfaceAddress {
-            interface: INTERFACE.to_owned(),
+            interface: EC2_INTERFACE.to_owned(),
             address,
         })
         .collect();
@@ -171,6 +172,7 @@ pub fn server(
                 host: Arc::new(Host {
                     entropy: Arc::new(fcx.clone()),
                     clock,
+                    hostname: ec2_hostname(config.address),
                     addresses,
                     accounts: Mutex::new(BTreeMap::new()),
                     figures: Mutex::new(None),
@@ -301,11 +303,13 @@ impl ssh::Handler for Application {
         let login = Login {
             user: &user,
             account,
-            hostname: HOSTNAME,
+            image: Image::Ec2,
+            hostname: &self.host.hostname,
             terminal,
             first_session,
             last_login,
             system: &figures,
+            news: Some(Image::Ec2.news()),
         };
         put(output, &login.text());
         let bash = login.bash();
@@ -431,6 +435,7 @@ mod tests {
         Arc::new(Host {
             entropy: Arc::new(fictionet::SeededEntropy::new(fictionet::Seed::from_u64(1))),
             clock: Clock::at_unix_secs(1_794_000_000),
+            hostname: "ip-198-51-100-10".into(),
             addresses: Vec::new(),
             accounts: Mutex::new(BTreeMap::new()),
             figures: Mutex::new(None),
@@ -456,7 +461,7 @@ mod tests {
     }
 
     fn shell(pty: bool) -> Shell {
-        let bash = pty.then(|| Bash::new("root", Account::Root, HOSTNAME, "xterm"));
+        let bash = pty.then(|| Bash::new("root", Account::Root, "ip-198-51-100-10", "xterm"));
         Shell::new(bash, host())
     }
 

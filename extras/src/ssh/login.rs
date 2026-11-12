@@ -1,19 +1,16 @@
-//! What Ubuntu 24.04's cloud image sends over SSH once a shell starts, up
-//! to and including bash's first prompt, and what that bash writes at the
-//! prompt when a line is entered or interrupted, or input ends.
+//! What Ubuntu 24.04 sends over SSH once a shell starts, up to and
+//! including bash's first prompt, and what that bash writes at the prompt
+//! when a line is entered or interrupted, or input ends.
 //!
 //! The parts arrive in this order:
 //!
 //! 1. The message of the day, which `pam_motd` makes by running
 //!    `/etc/update-motd.d`: the release and kernel (`00-header`), the help
 //!    links (`10-help-text`), the system information `landscape-sysinfo`
-//!    lays out (`50-landscape-sysinfo`), the empty news cache
-//!    (`50-motd-news`), the ESM and update counts (`90-updates-available`),
-//!    the note that the package lists are more than a week old, the new LTS
-//!    release (`91-release-upgrade`) and a blank line (`97-overlayroot`).
-//!    The text is the Noble cloud image's of 2026-11: Ubuntu 24.04.5 on
-//!    kernel 6.8.0-147-generic, with `openssh-server` 1:9.6p1-3ubuntu13.20
-//!    ([`Profile::ubuntu_24_04`](super::Profile::ubuntu_24_04)).
+//!    lays out (`50-landscape-sysinfo`), the news cache (`50-motd-news`),
+//!    the ESM and update counts (`90-updates-available`), the note that the
+//!    package lists are more than a week old, the new LTS release
+//!    (`91-release-upgrade`) and a blank line (`97-overlayroot`).
 //! 2. `/etc/legal`, which Ubuntu's `pam_motd` shows on an account's first
 //!    session.
 //! 3. With a terminal, sshd's `Last login: <ctime> from <address>`, once the
@@ -27,29 +24,33 @@
 //!
 //! A terminal's line discipline turns each `\n` into `\r\n`, so sshd's
 //! `\r\n` arrives as `\r\r\n`. Without a terminal the text keeps its bare
-//! `\n`s and no prompt follows. Every byte was compared with that image
-//! running in QEMU, logged in to by OpenSSH, paramiko and Go
-//! (`tests/ssh_diff.rs`).
+//! `\n`s and no prompt follows.
+//!
+//! Two images share all of this but their kernel ([`Image`]): Noble's
+//! generic cloud image, whose every byte was compared with it running in
+//! QEMU, logged in to by OpenSSH, paramiko and Go (`tests/ssh_diff.rs`); and
+//! Canonical's EC2 AMI, whose differences are taken from their sources
+//! and wait on the same comparison with a real instance
+//! (`cargo xtask-host honeypot-aws reference`).
 //!
 //! Nothing here reads the host: the world supplies the account, the host
-//! name, the times, the addresses and the system's figures.
+//! name, the times, the addresses, the news and the system's figures.
 
 use std::fmt::Write as _;
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv4Addr};
 
-/// `lsb_release`'s description, as `00-header` prints it.
+/// `lsb_release`'s description, as `00-header` prints it: `base-files`
+/// 13ubuntu10.5, the version in `noble-updates` and in both images.
 const RELEASE: &str = "Ubuntu 24.04.5 LTS";
-/// `uname -r`.
-const KERNEL: &str = "6.8.0-147-generic";
 
 /// `10-help-text`.
 const HELP: &str = "\n * Documentation:  https://help.ubuntu.com\n * Management:     https://landscape.canonical.com\n * Support:        https://ubuntu.com/pro\n";
 
-/// What follows the system information: `50-motd-news` with its empty
-/// cache, `90-updates-available` with the image's stamp and its note on
-/// lists more than a week old, `91-release-upgrade`, and `97-overlayroot`.
-const AFTER_SYSTEM: &str = concat!(
-    "\n",
+/// What follows the news: `90-updates-available` with the image's stamp
+/// and its note on lists more than a week old, `91-release-upgrade`, and
+/// `97-overlayroot`. These are a freshly started image's, before
+/// `apt-daily` refreshes the lists.
+const AFTER_NEWS: &str = concat!(
     "\nExpanded Security Maintenance for Applications is not enabled.\n",
     "\n0 updates can be applied immediately.\n",
     "\nEnable ESM Apps to receive additional future security updates.\n",
@@ -69,6 +70,97 @@ const LEGAL: &str = concat!(
     "\nUbuntu comes with ABSOLUTELY NO WARRANTY, to the extent permitted by\n",
     "applicable law.\n\n",
 );
+
+/// Which Noble image the server runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Image {
+    /// The generic cloud image of 2026-11 (`linux-image-virtual`), as it
+    /// runs in QEMU.
+    CloudImage,
+    /// Canonical's EC2 AMI, serial 20261023 (`ubuntu-noble-24.04-amd64-
+    /// server-20261023` in Canonical's AWS image stream), as it runs on a
+    /// Nitro instance.
+    Ec2,
+}
+
+impl Image {
+    /// `uname -r`, as `00-header` prints it.
+    ///
+    /// The cloud image's is read from it in QEMU. The EC2 AMI's is taken
+    /// from the archive, and waits on a real instance: Canonical's cloud
+    /// images run their cloud's rolling kernel (the Azure image of
+    /// 2026-10-17 lists `linux-azure` 7.0.0-1017), and on 2026-10-23
+    /// `linux-aws` in `noble-updates` was 7.0.0-1014.14~24.04.1
+    /// (Launchpad's publishing history of `linux-meta-aws-7.0`; 1017 came
+    /// on 2026-11-09). The `-aws` kernel boots in QEMU, where `uname -a`
+    /// reads `Linux <host> 7.0.0-1017-aws #18~24.04.1-Ubuntu SMP PREEMPT
+    /// <build time> x86_64 x86_64 x86_64 GNU/Linux`.
+    pub fn kernel_release(self) -> &'static str {
+        match self {
+            Image::CloudImage => "6.8.0-147-generic",
+            Image::Ec2 => "7.0.0-1014-aws",
+        }
+    }
+
+    /// What `50-motd-news` caches once its timer has fetched
+    /// `https://motd.ubuntu.com`, which tailors the news to the cloud the
+    /// request names. As served on 2026-11-12: to `cloud_id/aws` for the
+    /// EC2 AMI, and to `cloud_id/nocloud` for the cloud image in QEMU.
+    pub fn news(self) -> &'static str {
+        match self {
+            Image::CloudImage => concat!(
+                " * Canonical Workshop gives developers fast, composable, reproducible, and\n",
+                "   secure developer environments that are perfect for agentic workflows.\n",
+                "\n",
+                "   https://ubuntu.com/workshop\n",
+            ),
+            Image::Ec2 => concat!(
+                " * Ubuntu Pro delivers the most comprehensive open source security and\n",
+                "   compliance features.\n",
+                "\n",
+                "   https://ubuntu.com/aws/pro\n",
+            ),
+        }
+    }
+}
+
+/// The host name cloud-init gives an EC2 instance whose private address is
+/// `address`: the first label of the metadata's `local-hostname`, which
+/// for EC2's default hostname type, IP name, is
+/// `ip-<address with dashes>.<region>.compute.internal` (cloud-init 26.1,
+/// `DataSource.get_hostname`; the EC2 user guide's "Hostname types").
+pub fn ec2_hostname(address: Ipv4Addr) -> String {
+    format!("ip-{}", address.to_string().replace('.', "-"))
+}
+
+/// The name Ubuntu gives a Nitro instance's first network card: systemd's
+/// name for PCI slot 5, where the EC2 user guide shows the ENA
+/// (`bus-info: 0000:00:05.0`, "a name like `ens5`"). It waits on a real
+/// instance.
+pub const EC2_INTERFACE: &str = "ens5";
+
+/// What `50-motd-news` prints from its cache: a blank line, then at most
+/// ten lines, without control characters but newlines and carriage
+/// returns, each cut to 80 bytes. Nothing when there is no cache yet.
+fn news(cache: Option<&str>, text: &mut String) {
+    let Some(cache) = cache else {
+        return;
+    };
+    text.push('\n');
+    for line in cache.split_inclusive('\n').take(10) {
+        let line = line.strip_suffix('\n').unwrap_or(line);
+        let kept: String = line
+            .chars()
+            .filter(|c| !matches!(c, '\0'..='\t' | '\u{b}' | '\u{c}' | '\u{e}'..='\u{1f}'))
+            .collect();
+        let end = (0..=kept.len().min(80))
+            .rev()
+            .find(|&at| kept.is_char_boundary(at))
+            .unwrap_or(0);
+        text.push_str(&kept[..end]);
+        text.push('\n');
+    }
+}
 
 /// `/etc/bash.bashrc`'s hint to a member of `sudo`.
 const SUDO_HINT: &str = concat!(
@@ -256,6 +348,8 @@ impl SystemInformation {
 /// A shell's start, as the image shows it.
 #[derive(Clone, Copy, Debug)]
 pub struct Login<'a> {
+    /// The image the server runs.
+    pub image: Image,
     /// The account's name.
     pub user: &'a str,
     /// What the account is.
@@ -271,18 +365,26 @@ pub struct Login<'a> {
     pub last_login: Option<LastLogin>,
     /// What `landscape-sysinfo` shows.
     pub system: &'a SystemInformation,
+    /// What `50-motd-news` has cached, or `None` before it has a cache;
+    /// [`Image::news`] once its timer has fetched the news.
+    pub news: Option<&'a str>,
 }
 
 impl Login<'_> {
     /// Everything the server sends before the first prompt.
     pub fn text(&self) -> Vec<u8> {
-        let mut text = format!("Welcome to {RELEASE} (GNU/Linux {KERNEL} x86_64)\n{HELP}");
+        let mut text = format!(
+            "Welcome to {RELEASE} (GNU/Linux {} x86_64)\n{HELP}",
+            self.image.kernel_release()
+        );
         let _ = write!(
             text,
-            "\n System information as of {}\n\n{}\n{AFTER_SYSTEM}",
+            "\n System information as of {}\n\n{}\n",
             Time(self.system.at_unix_secs).date(),
             self.system.layout(),
         );
+        news(self.news, &mut text);
+        text.push_str(AFTER_NEWS);
         if self.first_session {
             text.push_str(LEGAL);
         }
