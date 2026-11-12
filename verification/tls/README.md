@@ -451,8 +451,8 @@ Each must violate its named invariant. The Share rule models ownership;
 these changes do not wire the QUIC listener's Share into rustls.
 
 This is not a whole-session bound. Crypto ownership is the next section;
-certificates, transcripts and encodings follow it, then tickets. Host
-outbound TLS and QUIC ownership require separate work.
+certificates, transcripts and encodings follow it, then tickets and host
+outbound TLS. QUIC ownership requires separate work.
 
 The production controls were run individually and restored:
 
@@ -679,4 +679,50 @@ What resumption still leaves outside: the server application's own
 resumption data (`set_resumption_data`), which it sets; and the copy of
 the server's transport parameters a resuming QUIC client takes from its
 ticket.
+
+SDK client configs get a paid store from `tls::client_session_store`,
+the client's counterpart of `session_store`: a `ClientSessionMemoryCache`
+for `SESSIONS` sessions, paid from its owner. `client_config_builder`
+still leaves rustls's own store in a config it builds; a config that
+resumes sets `resumption` from the helper. Test:
+`stdlib::services::tls::provider::tests::a_client_session_store_is_paid_from_its_owner`,
+and `world_tls_resumes_without_reusing_a_rotated_certificate`, which
+resumes TLS 1.2 and 1.3 through it and checks the kept sessions are on
+the store's budget.
+
+### Host outbound TLS
+
+`fictionet_host::Client` speaks TLS through this fork, not crates.io
+rustls: a small connector (`host/src/client/tls.rs`) drives a budgeted
+`ClientConnection` over the Tokio socket. `Client::new` takes a budget.
+Each connection charges its own view of it for its state and buffers;
+the client's session store is paid from it too
+(`tls::client_session_store`). A refused charge (making the connection,
+`read_tls`, `process_new_packets`, the writer, `send_close_notify`)
+leaves the bytes where they were and waits until memory frees, through
+the budget's `wake_when_freed`, as a runner in a world does. A charge past
+the whole budget fails the request. Callers without a budget of their
+own use `Client::TLS_BUDGET`.
+
+The host tests run real handshakes against a rustls server on loopback:
+
+| Test | What it checks |
+| --- | --- |
+| `a_tls_connection_waits_until_its_budget_has_room` | with the client's budget full, the exchange stays pending; once room is given back it is woken and finishes |
+| `a_tls_response_waits_until_its_budget_has_room` | the same, with the budget filled after the server has the request and before it answers |
+| `a_client_whose_budget_cannot_hold_its_session_store_is_not_made` | the store is paid from the client's budget |
+| `a_new_tls_connection_resumes_the_session_the_client_kept` | a second connection resumes from the paid store |
+
+Production mutations, each run alone in a scratch worktree and restored:
+
+| Mutation | Detector |
+| --- | --- |
+| The connection made without its budget | `a_tls_response_waits_until_its_budget_has_room` (the adapter's own charge still waits at the start) |
+| A refused `read_tls` fails the request instead of waiting | `a_tls_response_waits_until_its_budget_has_room` |
+| A waiting connection never asks to be woken | both wait tests |
+| The client keeps rustls's own unpaid store | `a_client_whose_budget_cannot_hold_its_session_store_is_not_made` |
+| `client_session_store` makes an unpaid cache | `a_client_session_store_is_paid_from_its_owner` and `world_tls_resumes_without_reusing_a_rotated_certificate` |
+
+Left out: hyper's own buffers and the connection's struct, which live on
+the host and are not charged.
 
