@@ -2,7 +2,8 @@
 \* RFC 4252 user authentication between the server as written and any
 \* client the RFC allows.
 \* Server source: src/stdlib/services/ssh.rs `packet` (SERVICE_REQUEST
-\* for ssh-userauth once; USERAUTH_REQUEST and INFO_RESPONSE only before
+\* for ssh-userauth granted each time before success, UNIMPLEMENTED after;
+\* the client here asks once; USERAUTH_REQUEST and INFO_RESPONSE only before
 \* success; a USERAUTH_REQUEST after success is dropped; connection
 \* messages only after success, UNIMPLEMENTED before), `authentication`
 \* (a request with a signature that does not verify; the handler's Accept,
@@ -67,7 +68,10 @@ ServerRecv ==
   /\ LET m == Head(c2s) IN
      /\ c2s' = Tail(c2s)
      /\ IF m = "svc" THEN
-          IF sService THEN Fault
+          IF sUser
+          THEN /\ s2c' = Append(s2c, "unimplemented")
+               /\ UNCHANGED <<sService, sUser, sSuccess, sFailure, sChallenge,
+                              sFault, delivered, forgedSuccess>>
           ELSE /\ sService' = TRUE /\ s2c' = Append(s2c, "accept_service")
                /\ UNCHANGED <<sUser, sSuccess, sFailure, sChallenge, sFault,
                               delivered, forgedSuccess>>

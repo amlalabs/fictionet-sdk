@@ -407,8 +407,18 @@ first; group requests out of order and one the fallback answers; and two
 clients silent past the login grace time. Every answer matched: the same
 lines of text, packet numbers, DISCONNECT reasons and texts, and closes. The
 same server with the core's own version rules and farewells is told apart
-(`a_server_without_the_persona_is_told_apart`). Each client also asks for a
-terminal and a shell, and types a command into it. What each exchange
+(`a_server_without_the_persona_is_told_apart`). After the key exchange,
+`tests/ssh_diff/paramiko/script.py` sends messages one at a time to both
+servers: `ssh-userauth` asked for a second and third time before
+authentication, around failed attempts and the client's EXT_INFO, and once
+after success. Both answer alike: SERVICE_ACCEPT each time before success,
+UNIMPLEMENTED after it, and UNIMPLEMENTED for a client EXT_INFO sent after
+a SERVICE_REQUEST
+(`services_asked_for_again_are_answered_as_the_noble_server_answers_them`).
+Before 2026-11-12 ours answered a second request UNIMPLEMENTED, which
+stalled paramiko's `auth_none` followed by `auth_password`
+(`paramiko_tries_none_then_passwords_on_one_connection`). Each client also
+asks for a terminal and a shell, and types a command into it. What each exchange
 allocates is held to the transport's stated scratch for every method, host
 key type and cipher family, and for a group exchange that falls back to a
 group larger than the request's largest (`tests/it/heap_measure.rs`); the
@@ -427,8 +437,9 @@ systemd-run --user --scope -q --slice=fictionet-work.slice -p MemoryMax=10G \
 ```
 
 and the real clients with `SSH_DIFF_PYTHON=<python with paramiko>
-SSH_DIFF_NOBLE=<host:port of a stock Noble server> cargo test --features
-tokio --test ssh_diff`.
+SSH_DIFF_NOBLE=<host:port of a stock Noble server>
+SSH_DIFF_NOBLE_KEY=<Ed25519 key its ubuntu account takes> cargo test
+--features tokio --test ssh_diff`.
 
 Not covered: `sk-*` security key signatures, which the persona names in
 `server-sig-algs` as Ubuntu does but the server does not verify; Kani on the
@@ -436,7 +447,13 @@ ciphers and MACs themselves, whose arithmetic is `aes`, `ring` and the UMAC
 code checked by its RFC vectors. Two version lines the Noble server takes
 are still refused, so they are not among the probes: one longer than RFC
 4253's 255 bytes (OpenSSH reads up to 8192), and one whose comments are not
-UTF-8.
+UTF-8. Three answers after the key exchange still differ, so they are not
+among the scripts: a SERVICE_REQUEST for another service, which the Noble
+server answers with DISCONNECT 2 "bad service request <name>" and ours by
+closing; a USERAUTH_REQUEST before any SERVICE_REQUEST, which the Noble
+server answers UNIMPLEMENTED and ours by closing; and the
+`hostkeys-00@openssh.com` request the Noble server sends after
+USERAUTH_SUCCESS, which ours does not send.
 
 ## Implementation corrections and tests
 
