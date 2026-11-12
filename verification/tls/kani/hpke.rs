@@ -31,7 +31,8 @@ impl BufferBudget for Room {
 counted_proof! {
     #[kani::unwind(24)]
     fn hpke_operation_refuses_before_callbacks_and_keeps_its_outputs_paid() {
-        let plaintext: [u8; 4] = kani::any();
+        // The plaintext's bytes do not change what is allocated.
+        let plaintext = [5u8; 4];
         let fail: bool = kani::any();
         let aad = [if fail { 255 } else { 0 }];
         let required = Provider.setup_size(0, 0).unwrap() + Provider.seal_size(aad.len(), plaintext.len()).unwrap();
@@ -42,7 +43,13 @@ counted_proof! {
         let ((), refused) = measure(|| {
             let mut operation = CryptoRoom::new(Some(handle.clone()));
             assert!(operation.reserve(required - 1));
-            assert!(matches!(Provider.seal(&[], &aad, &plaintext, &[], &mut operation), Err(Error::InvalidCryptoBudget)));
+            let Err(error) = Provider.seal(&[], &aad, &plaintext, &[], &mut operation) else {
+                panic!("sealed without room");
+            };
+            assert!(matches!(error, Error::InvalidCryptoBudget));
+            // This variant owns no heap; skipping its drop glue keeps
+            // CBMC from unwinding the error's other variants.
+            core::mem::forget(error);
             assert_eq!(STARTS.load(Ordering::Relaxed), 0);
             assert_eq!(SEALS.load(Ordering::Relaxed), 0);
         });
@@ -50,26 +57,32 @@ counted_proof! {
         assert_eq!(refused.peak, 0);
         assert_eq!(account.used.load(Ordering::Relaxed), 0);
         let ((), cost) = measure(|| {
-            let mut operation = CryptoRoom::new(Some(handle));
+            let mut operation = CryptoRoom::new(Some(handle.clone()));
             assert!(operation.reserve(required));
             let result = Provider.seal(&[], &aad, &plaintext, &[], &mut operation);
             assert_eq!(STARTS.load(Ordering::Relaxed), 1);
             assert_eq!(SEALS.load(Ordering::Relaxed), 1);
             drop(operation);
-            if fail {
-                assert!(matches!(result, Err(Error::InvalidCryptoBudget)));
+            match result {
+                Err(error) => {
+                assert!(fail);
+                assert!(matches!(error, Error::InvalidCryptoBudget));
+                core::mem::forget(error);
                 assert_eq!(account.used.load(Ordering::Relaxed), 0);
-            } else {
-                let outputs = result.unwrap();
+            }
+                Ok(outputs) => {
+                assert!(!fail);
                 assert_eq!(outputs.0.0.len(), ENCAPSULATED);
                 assert_eq!(outputs.1.len(), plaintext.len() + TAG);
                 assert_eq!(account.used.load(Ordering::Relaxed), ENCAPSULATED + plaintext.len() + TAG);
                 assert_eq!(so_far().live, ENCAPSULATED + plaintext.len() + TAG);
                 drop(outputs);
             }
+            }
             assert_eq!(account.used.load(Ordering::Relaxed), 0);
         });
         assert_eq!(cost.live, 0);
         assert!(cost.peak <= required);
+        core::mem::forget((handle, account));
     }
 }

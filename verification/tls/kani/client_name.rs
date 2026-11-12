@@ -1,16 +1,15 @@
 //! Retained client DNS names stay inline and preserve their original case.
+//! The 253-byte maximum is the runtime replay's (`client::common::name_costs`);
+//! here a short name takes the same path without unwinding 253 characters.
 
 use super::*;
 use crate::counting::{counted_proof, measure};
 
 counted_proof! {
-    #[kani::unwind(256)]
-    fn maximum_client_name_is_retained_without_allocating() {
-        let mut bytes = [b'A'; 253];
+    #[kani::unwind(12)]
+    fn client_name_is_retained_without_allocating() {
+        let mut bytes = *b"Ab.example";
         bytes[0] = if kani::any() { b'A' } else { b'a' };
-        bytes[63] = b'.';
-        bytes[127] = b'.';
-        bytes[191] = b'.';
         let text = core::str::from_utf8(&bytes).unwrap();
         let dns = pki_types::DnsName::try_from(text).unwrap();
         let ((), cost) = measure(|| {

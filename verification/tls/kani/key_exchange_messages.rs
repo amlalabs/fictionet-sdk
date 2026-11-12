@@ -43,7 +43,8 @@ counted_proof! {
     #[kani::unwind(80)]
     fn server_key_exchange_copies_are_admitted_before_allocation() {
         let public = Public(kani::any());
-        let randoms = ConnectionRandoms::new(Random(kani::any()), Random(kani::any()));
+        // The randoms' bytes do not change what is allocated.
+        let randoms = ConnectionRandoms::new(Random([1; 32]), Random([2; 32]));
         let fits: bool = kani::any();
         let expected = server_kx_sizes(public.group(), public.pub_key().len(), None).unwrap();
         let bytes = expected.0 + 64 + expected.1;
@@ -52,10 +53,19 @@ counted_proof! {
         let ((), cost) = measure(|| {
             let mut room = CryptoRoom::new(Some(handle.clone()));
             assert!(room.reserve(bytes - usize::from(!fits)));
-            let input = ServerKxInput::new(&public, expected, &randoms, &mut room);
-            assert_eq!(input.is_ok(), fits);
+            let input = match ServerKxInput::new(&public, expected, &randoms, &mut room) {
+                Ok(input) => Some(input),
+                Err(error) => {
+                    assert!(matches!(error, Error::InvalidCryptoBudget));
+                    // This variant owns no heap; skipping its drop glue
+                    // keeps CBMC from unwinding the error's ECH vectors.
+                    core::mem::forget(error);
+                    None
+                }
+            };
+            assert_eq!(input.is_some(), fits);
             drop(room);
-            if let Ok(input) = input {
+            if let Some(input) = input {
                 assert_eq!(&input.message()[..32], &randoms.client);
                 assert_eq!(&input.message()[32..64], &randoms.server);
                 assert_eq!(&input.message()[68..], public.pub_key());
