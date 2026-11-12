@@ -1,0 +1,25 @@
+[package]
+name = "honeypot-probe"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[features]
+client = ["dep:libc", "dep:reqwest", "dep:httparse"]
+
+[[bin]]
+name = "honeypot-probe"
+required-features = ["client"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+libc = { version = "0.2", optional = true }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "blocking"], optional = true }
+httparse = { version = "1", optional = true }
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "deny"
