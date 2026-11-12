@@ -1,17 +1,22 @@
-//! The port-zero probes and the initiated traffic through `start_raw`: the
+//! The port-zero probes, the initiated traffic and a run again from its
+//! logged seed, through `start_raw`: the
 //! honeypot behind whole Ethernet frames, as a NIC hands them over. Two
 //! in-memory attachments stand for two cards on one link, joined by a task
 //! that copies frames between their wires.
 
-use std::net::Ipv4Addr;
+use std::net::{Ipv4Addr, SocketAddr};
 use std::time::Duration;
 
+use fictionet::stdlib::network::ConnectionExt;
 use fictionet::stdlib::network::ethernet::frame::{self, Frame, Mac};
 use fictionet::stdlib::network::ethernet::host::{Config, Host, Ipv4Config, Received};
 use fictionet::stdlib::protocols::arp;
-use fictionet::{Cx, End, Interface, InterfaceExt, Packet};
+use fictionet::{Cx, End, Interface, InterfaceExt, Packet, Seed};
 use fictionet_host::raw::{EthernetFrame, RawAttachment, RawWire};
-use fictionet_test_support::world::world;
+use fictionet_test_support::sandbox::machine;
+use fictionet_test_support::world::{seeded_world, world};
+use honeypot_world::options::Options;
+use honeypot_world::record::{Lifecycle, Record};
 use honeypot_world::{Clock, start_raw};
 
 #[path = "common/capture.rs"]
@@ -301,4 +306,116 @@ fn company_addresses_share_gateway_and_reply_from_destination() {
         evidence.finish();
         Ok(())
     });
+}
+
+/// The server's address and its gateway, the prober, for the seeded runs.
+const SEEDED_SERVER: Ipv4Addr = Ipv4Addr::new(198, 51, 100, 10);
+const SEEDED_PROBER: Ipv4Addr = Ipv4Addr::new(198, 51, 100, 1);
+
+/// Runs the honeypot from `seed` as the executable runs it, with an
+/// in-memory card in place of AF_XDP: the configuration record naming the
+/// seed goes into the log first, then the world serves. A prober on the
+/// link opens two SSH connections, sends its version line on each and
+/// keeps what the server sends up to the end of its first KEXINIT, whose
+/// cookie and padding the world draws from its seed. Returns those bytes
+/// and the log.
+fn seeded_visit(seed: Seed) -> (Vec<Vec<u8>>, Written) {
+    let options = Options::parse(
+        [
+            "--interface",
+            "ens6",
+            "--address",
+            "198.51.100.10",
+            "--gateway",
+            "198.51.100.1",
+        ]
+        .map(String::from),
+    )
+    .unwrap();
+    let evidence = Evidence::new();
+    evidence.lifecycle(Lifecycle::Configuration(Box::new(
+        options.configuration(seed),
+    )));
+    let sink = evidence.sink();
+    let config = options.args.config.clone();
+    let received = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let kept = received.clone();
+    seeded_world(seed, Duration::from_secs(30), move |fcx| async move {
+        let (client_raw, client_wire) = RawAttachment::in_memory(CLIENT_MAC);
+        let (server_raw, server_wire) = RawAttachment::in_memory(SERVER_MAC);
+        fcx.spawn(move |fcx| link(fcx, client_wire, server_wire));
+        let _server = start_raw(
+            &fcx,
+            &config,
+            Clock::at_unix_secs(1_794_000_000),
+            sink,
+            server_raw,
+        )?;
+        let (end, relay) = fictionet::pair();
+        fcx.spawn(move |fcx| card(fcx, client_raw, relay, SEEDED_PROBER, SEEDED_SERVER));
+        let prober = machine(&fcx, end, SEEDED_PROBER);
+        for _ in 0..2 {
+            let mut conn = prober
+                .tcp
+                .connect(&fcx, SocketAddr::new(SEEDED_SERVER.into(), 22))
+                .await?;
+            conn.write_all(&fcx, b"SSH-2.0-OpenSSH_9.6\r\n").await?;
+            let mut bytes = Vec::new();
+            let mut buf = [0; 4096];
+            loop {
+                let n = conn.read(&fcx, &mut buf).await?;
+                assert!(n > 0, "the server closed before its KEXINIT");
+                bytes.extend_from_slice(&buf[..n]);
+                let Some(line) = bytes.windows(2).position(|w| w == b"\r\n") else {
+                    continue;
+                };
+                let packet = &bytes[line + 2..];
+                if packet.len() >= 4 {
+                    let length = u32::from_be_bytes(packet[..4].try_into().unwrap()) as usize;
+                    if packet.len() >= 4 + length {
+                        bytes.truncate(line + 2 + 4 + length);
+                        break;
+                    }
+                }
+            }
+            kept.lock().unwrap().push(bytes);
+        }
+        Ok(())
+    });
+    let received = received.lock().unwrap().clone();
+    (received, evidence.finish())
+}
+
+/// The seed a log's configuration record names.
+fn logged_seed(written: &Written) -> Seed {
+    let mut seeds = written
+        .lines()
+        .into_iter()
+        .filter_map(|line| match line.event.record {
+            Record::Lifecycle(Lifecycle::Configuration(configuration)) => configuration.world_seed,
+            _ => None,
+        });
+    let seed = seeds.next().expect("the configuration names the seed");
+    assert!(seeds.next().is_none(), "one configuration record");
+    seed
+}
+
+/// A run's seed reads back from its log, and the world run again from it
+/// draws what it drew before: the same KEXINIT cookies and padding on each
+/// connection. A run from another seed draws differently.
+#[test]
+fn the_logged_seed_runs_the_world_again() {
+    let (first, written) = seeded_visit(Seed::random());
+    let seed = logged_seed(&written);
+    let (again, rewritten) = seeded_visit(seed);
+    assert_eq!(logged_seed(&rewritten), seed);
+    assert_eq!(first.len(), 2);
+    assert_ne!(first[0], first[1], "each connection draws its own");
+    assert_eq!(again, first);
+    let other = Seed(seed.0.map(|byte| byte ^ 0xff));
+    let (elsewhere, _) = seeded_visit(other);
+    assert_eq!(elsewhere.len(), 2);
+    for (theirs, ours) in elsewhere.iter().zip(&first) {
+        assert_ne!(theirs, ours);
+    }
 }
