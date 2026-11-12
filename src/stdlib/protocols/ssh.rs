@@ -147,8 +147,8 @@ pub mod msg {
 /// real peer closes the connection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
-    /// A line ran past [`MAX_BANNER_LINE`] bytes, or a version line past
-    /// [`MAX_VERSION_LINE`], without ending.
+    /// A line ran past the length its [`Reading`] allows without
+    /// ending.
     LineTooLong,
     /// A line before the packets held a NUL byte.
     Nul,
