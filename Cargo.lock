@@ -6767,6 +6767,7 @@ dependencies = [
  "fictionet-demo",
  "fictionet-extras",
  "fictionet-host",
+ "honeypot-probe",
  "honeypot-world",
  "http",
  "mime_guess",
