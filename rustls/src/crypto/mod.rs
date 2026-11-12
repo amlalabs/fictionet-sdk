@@ -177,6 +177,77 @@ pub struct CryptoProvider {
 }
 
 impl CryptoProvider {
+    pub(crate) fn cipher_room(
+        &self,
+        encryptions: usize,
+        decryptions: usize,
+    ) -> Result<usize, Error> {
+        self.cipher_suites.iter().try_fold(0, |largest, suite| {
+            let bytes = match suite {
+                suites::SupportedCipherSuite::Tls13(suite) => suite
+                    .aead_alg
+                    .encrypter_size()
+                    .checked_mul(encryptions)
+                    .and_then(|bytes| {
+                        suite
+                            .aead_alg
+                            .decrypter_size()
+                            .checked_mul(decryptions)
+                            .and_then(|decrypt| bytes.checked_add(decrypt))
+                    }),
+                #[cfg(feature = "tls12")]
+                suites::SupportedCipherSuite::Tls12(suite) => suite.cipher_room(),
+            }
+            .ok_or(Error::InvalidCryptoBudget)?;
+            Ok(largest.max(bytes))
+        })
+    }
+
+    #[cfg(feature = "tls12")]
+    pub(crate) fn client_kx_room(&self) -> Result<usize, Error> {
+        self.kx_groups
+            .iter()
+            .filter(|group| group.usable_for_version(ProtocolVersion::TLSv1_2))
+            .try_fold(0, |largest, group| {
+                let encoded = crate::tls12::client_kx_len(group.name(), group.public_key_len())?;
+                let bytes = group
+                    .start_room()
+                    .checked_add(encoded)
+                    .ok_or(Error::InvalidCryptoBudget)?;
+                Ok(largest.max(bytes))
+            })
+    }
+
+    pub(crate) fn hash_room(&self, contexts: usize) -> Option<usize> {
+        self.cipher_suites
+            .iter()
+            .map(|suite| suite.hash_provider().start_size())
+            .max()
+            .unwrap_or(0)
+            .checked_mul(contexts)
+    }
+
+    pub(crate) fn kx_room(&self, copy_public: bool) -> Option<usize> {
+        self.kx_groups.iter().try_fold(0, |largest, group| {
+            let mut scratch = if copy_public {
+                group.public_key_len()
+            } else {
+                0
+            };
+            #[cfg(feature = "tls12")]
+            if copy_public && group.usable_for_version(ProtocolVersion::TLSv1_2) {
+                let (storage, encoded) = crate::tls12::server_kx_sizes(
+                    group.name(),
+                    group.public_key_len(),
+                    group.ffdhe_group(),
+                )
+                .ok()?;
+                scratch = scratch.max(storage.checked_add(64)?.checked_add(encoded)?);
+            }
+            let bytes = group.start_room().checked_add(scratch)?;
+            Some(largest.max(bytes))
+        })
+    }
     /// Returns `true` if this `CryptoProvider` is operating in FIPS mode.
     ///
     /// This covers only the cryptographic parts of FIPS approval.  There are
@@ -256,7 +327,21 @@ pub trait KeyProvider: Send + Sync + Debug {
 /// a function which produces a [`ActiveKeyExchange`].
 ///
 /// Compare with [`NamedGroup`], which carries solely a protocol identifier.
+///
+/// Every allocation made by an exchange must be admitted from the supplied
+/// operation room before it is made. Failure paths must return errors without
+/// allocating or retaining unpaid storage.
 pub trait SupportedKxGroup: Send + Sync + Debug {
+    /// Bytes admitted before starting this exchange: its concrete object,
+    /// any per-exchange storage, and its eventual shared-secret output.
+    /// This query must not allocate or invoke entropy, and its answer must
+    /// stay unchanged until the exchange has started.
+    fn start_room(&self) -> usize;
+
+    /// Maximum byte length of this group's public key. This allocation-free
+    /// query must remain stable across starting and completing an exchange.
+    fn public_key_len(&self) -> usize;
+
     /// Start a key exchange.
     ///
     /// This will prepare an ephemeral secret key in the supported group, and a corresponding
@@ -266,7 +351,7 @@ pub trait SupportedKxGroup: Send + Sync + Debug {
     /// # Errors
     ///
     /// This can fail if the random source fails during ephemeral key generation.
-    fn start(&self) -> Result<Box<dyn ActiveKeyExchange>, Error>;
+    fn start(&self, room: &mut crate::budget::crypto::CryptoRoom) -> Result<ActiveExchange, Error>;
 
     /// Start and complete a key exchange, in one operation.
     ///
@@ -277,12 +362,18 @@ pub trait SupportedKxGroup: Send + Sync + Debug {
     ///
     /// If there is such a data dependency (like key encapsulation mechanisms), this
     /// function should be implemented.
-    fn start_and_complete(&self, peer_pub_key: &[u8]) -> Result<CompletedKeyExchange, Error> {
-        let kx = self.start()?;
+    fn start_and_complete(
+        &self,
+        peer_pub_key: &[u8],
+        room: &mut crate::budget::crypto::CryptoRoom,
+    ) -> Result<CompletedKeyExchange, Error> {
+        let kx = self.start(room)?;
+        let mut pub_key = room.bytes(kx.pub_key().len())?.zeroed();
+        pub_key.copy_from_slice(kx.pub_key());
 
         Ok(CompletedKeyExchange {
             group: kx.group(),
-            pub_key: kx.pub_key().to_vec(),
+            pub_key,
             secret: kx.complete(peer_pub_key)?,
         })
     }
@@ -322,6 +413,11 @@ pub trait SupportedKxGroup: Send + Sync + Debug {
 }
 
 /// An in-progress key exchange originating from a [`SupportedKxGroup`].
+///
+/// Completion receives output payment but no new operation room. Any
+/// implementation scratch needed during completion must have been admitted
+/// at start, and its payment must remain held until that storage is freed.
+/// The group's allocation and error ownership contract also applies here.
 pub trait ActiveKeyExchange: Send + Sync {
     /// Completes the key exchange, given the peer's public key.
     ///
@@ -337,7 +433,11 @@ pub trait ActiveKeyExchange: Send + Sync {
     /// from a `&[u8]`.
     ///
     /// This consumes and so terminates the [`ActiveKeyExchange`].
-    fn complete(self: Box<Self>, peer_pub_key: &[u8]) -> Result<SharedSecret, Error>;
+    fn complete(
+        self: Box<Self>,
+        peer_pub_key: &[u8],
+        output: crate::budget::crypto::BytePayment,
+    ) -> Result<SharedSecret, Error>;
 
     /// Completes the key exchange for the given TLS version, given the peer's public key.
     ///
@@ -367,13 +467,14 @@ pub trait ActiveKeyExchange: Send + Sync {
         self: Box<Self>,
         peer_pub_key: &[u8],
         tls_version: &SupportedProtocolVersion,
+        output: crate::budget::crypto::BytePayment,
     ) -> Result<SharedSecret, Error> {
         if tls_version.version != ProtocolVersion::TLSv1_2 {
-            return self.complete(peer_pub_key);
+            return self.complete(peer_pub_key, output);
         }
 
         let group = self.group();
-        let mut complete_res = self.complete(peer_pub_key)?;
+        let mut complete_res = self.complete(peer_pub_key, output)?;
         if group.key_exchange_algorithm() == KeyExchangeAlgorithm::DHE {
             complete_res.strip_leading_zeros();
         }
@@ -457,6 +558,7 @@ pub trait ActiveKeyExchange: Send + Sync {
     fn complete_hybrid_component(
         self: Box<Self>,
         _peer_pub_key: &[u8],
+        _output: crate::budget::crypto::BytePayment,
     ) -> Result<SharedSecret, Error> {
         unreachable!("only called if `hybrid_component()` implemented")
     }
@@ -495,7 +597,7 @@ pub struct CompletedKeyExchange {
     pub group: NamedGroup,
 
     /// Our key share (sometimes a public key).
-    pub pub_key: Vec<u8>,
+    pub pub_key: crate::budget::crypto::CryptoBytes,
 
     /// The computed shared secret.
     pub secret: SharedSecret,
@@ -503,14 +605,29 @@ pub struct CompletedKeyExchange {
 
 /// The result from [`ActiveKeyExchange::complete`] or [`ActiveKeyExchange::complete_hybrid_component`].
 pub struct SharedSecret {
-    buf: Vec<u8>,
+    buf: crate::budget::crypto::CryptoBytes,
     offset: usize,
+    len: usize,
 }
 
 impl SharedSecret {
+    /// Copies the secret into storage admitted before consuming the exchange.
+    pub fn new(source: &[u8], output: crate::budget::crypto::BytePayment) -> Result<Self, Error> {
+        if source.len() > output.len() {
+            return Err(Error::InvalidCryptoBudget);
+        }
+        let mut buf = output.zeroed();
+        buf[..source.len()].copy_from_slice(source);
+        Ok(Self {
+            buf,
+            offset: 0,
+            len: source.len(),
+        })
+    }
+
     /// Returns the shared secret as a slice of bytes.
     pub fn secret_bytes(&self) -> &[u8] {
-        &self.buf[self.offset..]
+        &self.buf[self.offset..self.len]
     }
 
     /// Removes leading zeros from `secret_bytes()` by adjusting the `offset`.
@@ -534,20 +651,8 @@ impl Drop for SharedSecret {
     }
 }
 
-impl From<&[u8]> for SharedSecret {
-    fn from(source: &[u8]) -> Self {
-        Self {
-            buf: source.to_vec(),
-            offset: 0,
-        }
-    }
-}
-
-impl From<Vec<u8>> for SharedSecret {
-    fn from(buf: Vec<u8>) -> Self {
-        Self { buf, offset: 0 }
-    }
-}
+mod exchange;
+pub use exchange::ActiveExchange;
 
 #[cfg(test)]
 mod tests {
@@ -566,7 +671,9 @@ mod tests {
             (vec![], vec![]),
         ];
         for (buf, expected) in test_cases {
-            let mut secret = SharedSecret::from(&buf[..]);
+            let mut room = crate::budget::crypto::CryptoRoom::new(None);
+            assert!(room.reserve(buf.len()));
+            let mut secret = SharedSecret::new(&buf, room.bytes(buf.len()).unwrap()).unwrap();
             assert_eq!(secret.secret_bytes(), buf);
             secret.strip_leading_zeros();
             assert_eq!(secret.secret_bytes(), expected);

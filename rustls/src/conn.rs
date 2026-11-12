@@ -1,4 +1,3 @@
-use alloc::boxed::Box;
 use core::fmt::Debug;
 use core::mem;
 use core::ops::{Deref, DerefMut, Range};
@@ -7,7 +6,7 @@ use std::io;
 
 use kernel::KernelConnection;
 
-use crate::budget::{Account, BufferBudget, Paid};
+use crate::budget::Paid;
 use crate::common_state::{CommonState, Context, IoState, State, DEFAULT_BUFFER_LIMIT};
 use crate::enums::{AlertDescription, ContentType, ProtocolVersion};
 use crate::error::{Error, PeerMisbehaved};
@@ -20,12 +19,15 @@ use crate::msgs::handshake::Random;
 use crate::msgs::message::{InboundPlainMessage, Message, MessagePayload};
 use crate::record_layer::Decrypted;
 use crate::suites::ExtractedSecrets;
-use crate::sync::Arc;
 use crate::vecbuf::ChunkVecBuffer;
 
 // pub so that it can be re-exported from the crate root
 pub mod kernel;
+#[cfg(all(test, feature = "std", feature = "ring"))]
+mod key_update_costs;
+pub(crate) mod state;
 pub(crate) mod unbuffered;
+use state::StateBox;
 
 #[cfg(feature = "std")]
 mod connection {
@@ -775,7 +777,7 @@ impl<Data> ConnectionCommon<Data> {
         }
     }
 
-    pub(crate) fn replace_state(&mut self, new: Box<dyn State<Data>>) {
+    pub(crate) fn replace_state(&mut self, new: StateBox<Data>) {
         self.core.state = Ok(new);
     }
 
@@ -879,10 +881,14 @@ impl<T> DerefMut for ConnectionCommon<T> {
 
 impl<Data> From<ConnectionCore<Data>> for ConnectionCommon<Data> {
     fn from(core: ConnectionCore<Data>) -> Self {
+        let account = &core.common_state.account;
         Self {
+            deframer_buffer: DeframerVecBuffer::paid_with(Paid::open(account)),
+            sendable_plaintext: ChunkVecBuffer::paid_with(
+                Some(DEFAULT_BUFFER_LIMIT),
+                Paid::open(account),
+            ),
             core,
-            deframer_buffer: DeframerVecBuffer::default(),
-            sendable_plaintext: ChunkVecBuffer::new(Some(DEFAULT_BUFFER_LIMIT)),
         }
     }
 }
@@ -894,6 +900,7 @@ impl<Data> ConnectionCommon<Data> {
     pub(crate) fn buffers_accounted(&self) -> bool {
         let common = &self.core.common_state;
         self.deframer_buffer.accounted()
+            && self.core.hs_deframer.accounted()
             && self.sendable_plaintext.accounted()
             && common.received_plaintext.accounted()
             && common.sendable_tls.accounted()
@@ -904,9 +911,20 @@ impl<Data> ConnectionCommon<Data> {
     pub(crate) fn buffers_held(&self) -> usize {
         let common = &self.core.common_state;
         self.deframer_buffer.held()
+            + self.core.hs_deframer.held()
             + self.sendable_plaintext.held()
             + common.received_plaintext.held()
             + common.sendable_tls.held()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn state_held(&self) -> usize {
+        self.core.state.as_ref().map_or(0, |state| state.held())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn cipher_held(&self) -> usize {
+        self.core.common_state.record_layer.cipher_bytes()
     }
 
     /// Whether bytes it read are still buffered, unprocessed or in use.
@@ -925,17 +943,6 @@ impl<Data> ConnectionCommon<Data> {
         debug_assert!(self.deframer_buffer.filled().is_empty());
         debug_assert!(self.sendable_plaintext.is_empty());
         UnbufferedConnectionCommon::from(self.core)
-    }
-
-    /// Pays for every buffer of this connection from `budget`. The buffers
-    /// are still empty: this is part of making the connection.
-    pub(crate) fn pay_from(mut self, budget: Arc<dyn BufferBudget>) -> Self {
-        let account: Account = Some(budget);
-        self.deframer_buffer = DeframerVecBuffer::paid_with(Paid::open(&account));
-        self.sendable_plaintext =
-            ChunkVecBuffer::paid_with(Some(DEFAULT_BUFFER_LIMIT), Paid::open(&account));
-        self.core.common_state.pay_from(account);
-        self
     }
 }
 
@@ -983,7 +990,7 @@ impl<T> Deref for UnbufferedConnectionCommon<T> {
 }
 
 pub(crate) struct ConnectionCore<Data> {
-    pub(crate) state: Result<Box<dyn State<Data>>, Error>,
+    pub(crate) state: Result<StateBox<Data>, Error>,
     pub(crate) data: Data,
     pub(crate) common_state: CommonState,
     pub(crate) hs_deframer: HandshakeDeframer,
@@ -994,12 +1001,12 @@ pub(crate) struct ConnectionCore<Data> {
 }
 
 impl<Data> ConnectionCore<Data> {
-    pub(crate) fn new(state: Box<dyn State<Data>>, data: Data, common_state: CommonState) -> Self {
+    pub(crate) fn new(state: StateBox<Data>, data: Data, common_state: CommonState) -> Self {
         Self {
             state: Ok(state),
             data,
+            hs_deframer: HandshakeDeframer::paid_with(Paid::open(&common_state.account)),
             common_state,
-            hs_deframer: HandshakeDeframer::default(),
             seen_consecutive_empty_fragments: 0,
         }
     }
@@ -1034,7 +1041,23 @@ impl<Data> ConnectionCore<Data> {
             // be undone, never waits for the budget halfway.
             let unprocessed = self.hs_deframer.has_message_ready()
                 || deframer_buffer.filled().len() > buffer_progress.processed();
-            if unprocessed && !self.common_state.reserve_step() {
+            let crypto_room = if unprocessed {
+                match state.crypto_room() {
+                    Ok(bytes) => bytes,
+                    Err(error) => {
+                        self.state = Err(error.clone());
+                        deframer_buffer.discard(buffer_progress.take_discard());
+                        self.common_state.release_step();
+                        return Err(error);
+                    }
+                }
+            } else {
+                0.into()
+            };
+            if unprocessed
+                && (!self.common_state.reserve_step()
+                    || !self.common_state.reserve_crypto(crypto_room))
+            {
                 break;
             }
 
@@ -1213,6 +1236,19 @@ impl<Data> ConnectionCore<Data> {
                     _ => false,
                 };
 
+                // An encrypted record can contain a handshake message.
+                // Reserve its descriptors before decryption changes the
+                // sequence number or edits the input in place.
+                if (message.typ == ContentType::Handshake
+                    || self.common_state.record_layer.is_decrypting())
+                    && !self
+                        .common_state
+                        .reserve_handshake_spans(&mut self.hs_deframer)
+                {
+                    buffer_progress.skip(skipped);
+                    return Ok(None);
+                }
+
                 if allowed_plaintext && !self.hs_deframer.is_active() {
                     // Unprotected, so at most 2^14 bytes (RFC 8446 section
                     // 5.1), as decrypt_incoming checks for records before
@@ -1311,6 +1347,7 @@ impl<Data> ConnectionCore<Data> {
             let unborrowed = InboundUnborrowedMessage::unborrow(&locator, message);
 
             if unborrowed.typ != ContentType::Handshake {
+                self.hs_deframer.release_if_empty();
                 let message = unborrowed.reborrow(&Delocator::new(buffer));
                 buffer_progress.add_discard(processed);
                 return Ok(Some(message));
@@ -1367,9 +1404,9 @@ impl<Data> ConnectionCore<Data> {
     fn process_msg(
         &mut self,
         msg: InboundPlainMessage<'_>,
-        state: Box<dyn State<Data>>,
+        state: StateBox<Data>,
         sendable_plaintext: Option<&mut ChunkVecBuffer>,
-    ) -> Result<Box<dyn State<Data>>, Error> {
+    ) -> Result<StateBox<Data>, Error> {
         // Drop CCS messages during handshake in TLS1.3
         if msg.typ == ContentType::ChangeCipherSpec
             && !self.common_state.may_receive_application_data
@@ -1501,7 +1538,14 @@ impl<Data> ConnectionCore<Data> {
         {
             return Err(Error::BudgetExhausted);
         }
-        sent?;
+        if let Err(error) = sent {
+            if !matches!(error, Error::BudgetExhausted | Error::HandshakeNotComplete)
+                || self.common_state.output_paid().is_err()
+            {
+                self.state = Err(error.clone());
+            }
+            return Err(error);
+        }
         if let Err(e) = self.common_state.output_paid() {
             self.state = Err(e.clone());
             return Err(e);

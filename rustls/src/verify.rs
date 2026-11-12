@@ -136,7 +136,8 @@ pub trait ServerCertVerifier: Debug + Send + Sync {
     /// in `verify_tls12_signature` and `verify_tls13_signature` calls.
     ///
     /// This should be in priority order, with the most preferred first.
-    fn supported_verify_schemes(&self) -> Vec<SignatureScheme>;
+    /// The returned storage belongs to the verifier; this method must not allocate.
+    fn supported_verify_schemes(&self) -> &[SignatureScheme];
 
     /// Returns whether this verifier requires raw public keys as defined
     /// in [RFC 7250](https://tools.ietf.org/html/rfc7250).
@@ -265,7 +266,8 @@ pub trait ClientCertVerifier: Debug + Send + Sync {
     /// in `verify_tls12_signature` and `verify_tls13_signature` calls.
     ///
     /// This should be in priority order, with the most preferred first.
-    fn supported_verify_schemes(&self) -> Vec<SignatureScheme>;
+    /// The returned storage belongs to the verifier; this method must not allocate.
+    fn supported_verify_schemes(&self) -> &[SignatureScheme];
 
     /// Returns whether this verifier requires raw public keys as defined
     /// in [RFC 7250](https://tools.ietf.org/html/rfc7250).
@@ -319,7 +321,7 @@ impl ClientCertVerifier for NoClientAuth {
         unimplemented!();
     }
 
-    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+    fn supported_verify_schemes(&self) -> &[SignatureScheme] {
         unimplemented!();
     }
 }
@@ -338,6 +340,11 @@ impl DigitallySignedStruct {
             scheme,
             sig: PayloadU16::new(sig),
         }
+    }
+
+    #[cfg(feature = "tls12")]
+    pub(crate) fn signature_capacity(&self) -> usize {
+        self.sig.0.capacity()
     }
 
     /// Get the signature.

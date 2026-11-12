@@ -76,15 +76,22 @@ impl Verdict {
 fn pair(state: &str) -> (ServerConnection, ClientConnection) {
     let version = match state {
         "plain" => {
-            let server =
-                ServerConnection::with_budget(server_config(), Limit::new(1 << 20)).unwrap();
+            let server = ServerConnection::with_budget(
+                server_config(),
+                crate::budget::BudgetHandle::from_shared(Limit::new(1 << 20)),
+            )
+            .unwrap();
             return (server, client(&TLS13));
         }
         "tls12" => &TLS12,
         "tls13" => &TLS13,
         other => panic!("unknown state {other}"),
     };
-    let mut server = ServerConnection::with_budget(server_config(), Limit::new(1 << 20)).unwrap();
+    let mut server = ServerConnection::with_budget(
+        server_config(),
+        crate::budget::BudgetHandle::from_shared(Limit::new(1 << 20)),
+    )
+    .unwrap();
     let mut client = client(version);
     handshake(&mut server, &mut client);
     assert!(!server.is_handshaking());

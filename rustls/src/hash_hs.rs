@@ -1,12 +1,12 @@
-use alloc::boxed::Box;
 use alloc::vec::Vec;
-use core::mem;
 
+use crate::budget::crypto::{CryptoBox, CryptoRoom};
 use crate::crypto::hash;
 use crate::msgs::codec::Codec;
 use crate::msgs::enums::HashAlgorithm;
 use crate::msgs::handshake::HandshakeMessagePayload;
 use crate::msgs::message::{Message, MessagePayload};
+use crate::Error;
 
 /// Early stage buffering of handshake payloads.
 ///
@@ -53,24 +53,33 @@ impl HandshakeHashBuffer {
         provider: &'static dyn hash::Hash,
         extra: &[u8],
     ) -> hash::Output {
-        let mut ctx = provider.start();
-        ctx.update(&self.buffer);
-        ctx.update(extra);
-        ctx.finish()
+        provider.hash_concat(&[&self.buffer, extra])
+    }
+
+    pub(crate) fn into_hrr_buffer(self, provider: &'static dyn hash::Hash) -> Self {
+        let old_hash = provider.hash(&self.buffer);
+        Self {
+            client_auth_enabled: self.client_auth_enabled,
+            buffer: HandshakeMessagePayload::build_handshake_hash(old_hash.as_ref()).get_encoding(),
+        }
     }
 
     /// We now know what hash function the verify_data will use.
-    pub(crate) fn start_hash(self, provider: &'static dyn hash::Hash) -> HandshakeHash {
-        let mut ctx = provider.start();
+    pub(crate) fn start_hash(
+        self,
+        provider: &'static dyn hash::Hash,
+        room: &mut CryptoRoom,
+    ) -> Result<HandshakeHash, Error> {
+        let mut ctx = provider.start(room)?;
         ctx.update(&self.buffer);
-        HandshakeHash {
+        Ok(HandshakeHash {
             provider,
             ctx,
             client_auth: match self.client_auth_enabled {
                 true => Some(self.buffer),
                 false => None,
             },
-        }
+        })
     }
 }
 
@@ -83,7 +92,7 @@ impl HandshakeHashBuffer {
 /// This is disabled in cases where client auth is not possible.
 pub(crate) struct HandshakeHash {
     provider: &'static dyn hash::Hash,
-    ctx: Box<dyn hash::Context>,
+    ctx: CryptoBox<dyn hash::Context>,
 
     /// buffer for client-auth.
     client_auth: Option<Vec<u8>>,
@@ -124,30 +133,15 @@ impl HandshakeHash {
     /// Get the hash value if we were to hash `extra` too,
     /// using hash function `hash`.
     pub(crate) fn hash_given(&self, extra: &[u8]) -> hash::Output {
-        let mut ctx = self.ctx.fork();
-        ctx.update(extra);
-        ctx.finish()
-    }
-
-    pub(crate) fn into_hrr_buffer(self) -> HandshakeHashBuffer {
-        let old_hash = self.ctx.finish();
-        let old_handshake_hash_msg =
-            HandshakeMessagePayload::build_handshake_hash(old_hash.as_ref());
-
-        HandshakeHashBuffer {
-            client_auth_enabled: self.client_auth.is_some(),
-            buffer: old_handshake_hash_msg.get_encoding(),
-        }
+        self.ctx.fork_finish_given(extra)
     }
 
     /// Take the current hash value, and encapsulate it in a
     /// 'handshake_hash' handshake message.  Start this hash
     /// again, with that message at the front.
     pub(crate) fn rollup_for_hrr(&mut self) {
-        let ctx = &mut self.ctx;
-
-        let old_ctx = mem::replace(ctx, self.provider.start());
-        let old_hash = old_ctx.finish();
+        let old_hash = self.ctx.fork_finish();
+        self.ctx.reset();
         let old_handshake_hash_msg =
             HandshakeMessagePayload::build_handshake_hash(old_hash.as_ref());
 
@@ -173,13 +167,14 @@ impl HandshakeHash {
     }
 }
 
-impl Clone for HandshakeHash {
-    fn clone(&self) -> Self {
-        Self {
+impl HandshakeHash {
+    #[cfg(test)]
+    pub(crate) fn try_clone(&self, room: &mut CryptoRoom) -> Result<Self, Error> {
+        Ok(Self {
             provider: self.provider,
-            ctx: self.ctx.fork(),
+            ctx: self.ctx.fork(room)?,
             client_auth: self.client_auth.clone(),
-        }
+        })
     }
 }
 
@@ -193,12 +188,18 @@ mod tests {
     use crate::msgs::base::Payload;
     use crate::msgs::handshake::{HandshakeMessagePayload, HandshakePayload};
 
+    fn room() -> CryptoRoom {
+        let mut room = CryptoRoom::new(None);
+        assert!(room.reserve(2 * SHA256.start_size()));
+        room
+    }
+
     #[test]
     fn hashes_correctly() {
         let mut hhb = HandshakeHashBuffer::new();
         hhb.add_raw(b"hello");
         assert_eq!(hhb.buffer.len(), 5);
-        let mut hh = hhb.start_hash(&SHA256);
+        let mut hh = hhb.start_hash(&SHA256, &mut room()).unwrap();
         assert!(hh.client_auth.is_none());
         hh.add_raw(b"world");
         let h = hh.current_hash();
@@ -235,12 +236,17 @@ mod tests {
         hhb.add_message(&app_data_ignored);
         hhb.add_message(&end_of_early_data_flight);
         assert_eq!(
-            hhb.start_hash(&SHA256).current_hash().as_ref(),
+            hhb.start_hash(&SHA256, &mut room())
+                .unwrap()
+                .current_hash()
+                .as_ref(),
             SHA256.hash(b"\x0e\x00\x00\x00\x05\x00\x00\x00").as_ref()
         );
 
         // non-buffered mode
-        let mut hh = HandshakeHashBuffer::new().start_hash(&SHA256);
+        let mut hh = HandshakeHashBuffer::new()
+            .start_hash(&SHA256, &mut room())
+            .unwrap();
         hh.add_message(&server_hello_done_message);
         hh.add_message(&app_data_ignored);
         hh.add_message(&end_of_early_data_flight);
@@ -257,7 +263,7 @@ mod tests {
         hhb.set_client_auth_enabled();
         hhb.add_raw(b"hello");
         assert_eq!(hhb.buffer.len(), 5);
-        let mut hh = hhb.start_hash(&SHA256);
+        let mut hh = hhb.start_hash(&SHA256, &mut room()).unwrap();
         assert_eq!(hh.client_auth.as_ref().map(|buf| buf.len()), Some(5));
         hh.add_raw(b"world");
         assert_eq!(hh.client_auth.as_ref().map(|buf| buf.len()), Some(10));
@@ -277,7 +283,7 @@ mod tests {
         hhb.set_client_auth_enabled();
         hhb.add_raw(b"hello");
         assert_eq!(hhb.buffer.len(), 5);
-        let mut hh = hhb.start_hash(&SHA256);
+        let mut hh = hhb.start_hash(&SHA256, &mut room()).unwrap();
         assert_eq!(hh.client_auth.as_ref().map(|buf| buf.len()), Some(5));
         hh.abandon_client_auth();
         assert_eq!(hh.client_auth, None);
@@ -308,12 +314,12 @@ mod tests {
         assert_eq!(hhb_prime.buffer.len(), 10);
         assert_ne!(hhb.buffer, hhb_prime.buffer);
 
-        let hh = hhb.start_hash(&SHA256);
+        let hh = hhb.start_hash(&SHA256, &mut room()).unwrap();
         let hh_hash = hh.current_hash();
         let hh_hash = hh_hash.as_ref();
 
         // Cloning the HH should result in the same current hash.
-        let mut hh_prime = hh.clone();
+        let mut hh_prime = hh.try_clone(&mut room()).unwrap();
         let hh_prime_hash = hh_prime.current_hash();
         let hh_prime_hash = hh_prime_hash.as_ref();
         assert_eq!(hh_hash, hh_prime_hash);

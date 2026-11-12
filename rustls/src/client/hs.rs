@@ -16,23 +16,24 @@ use crate::client::client_conn::ClientConnectionData;
 use crate::client::common::ClientHelloDetails;
 use crate::client::ech::EchState;
 use crate::client::{tls13, ClientConfig, EchMode, EchStatus};
-use crate::common_state::{CommonState, HandshakeKind, KxState, State};
+use crate::common_state::{CommonState, HandshakeKind, KxState, Transition as State};
 use crate::conn::ConnectionRandoms;
-use crate::crypto::{ActiveKeyExchange, KeyExchangeAlgorithm};
+use crate::crypto::{ActiveExchange, KeyExchangeAlgorithm};
 use crate::enums::{
-    AlertDescription, CertificateType, CipherSuite, ContentType, HandshakeType, ProtocolVersion,
+    AlertDescription, CertificateCompressionAlgorithm, CertificateType, CipherSuite, ContentType,
+    HandshakeType, ProtocolVersion, SignatureScheme,
 };
 use crate::error::{Error, PeerIncompatible, PeerMisbehaved};
 use crate::hash_hs::HandshakeHashBuffer;
 use crate::log::{debug, trace};
-use crate::msgs::base::Payload;
-use crate::msgs::enums::{Compression, ExtensionType};
+use crate::msgs::base::{NonEmpty, Payload, PayloadU16};
+use crate::msgs::enums::{Compression, ExtensionType, NamedGroup};
 use crate::msgs::handshake::{
     CertificateStatusRequest, ClientExtensions, ClientExtensionsInput, ClientHelloPayload,
-    ClientSessionTicket, ClientTicketRequest, EncryptedClientHello, HandshakeMessagePayload,
-    HandshakePayload, HelloRetryRequest, KeyShareEntry, ProtocolName, PskKeyExchangeModes, Random,
-    ServerNamePayload, SessionId, SupportedEcPointFormats, SupportedProtocolVersions,
-    TransportParameters,
+    ClientSessionTicket, ClientTicketRequest, DistinguishedName, EncryptedClientHello,
+    HandshakeMessagePayload, HandshakePayload, HelloRetryRequest, KeyShareEntry, ProtocolName,
+    PskKeyExchangeModes, Random, ServerNamePayload, SessionId, SupportedEcPointFormats,
+    SupportedProtocolVersions, TransportParameters,
 };
 use crate::msgs::message::{Message, MessagePayload};
 use crate::msgs::persist;
@@ -41,11 +42,214 @@ use crate::tls13::key_schedule::KeyScheduleEarly;
 use crate::verify::ServerCertVerifier;
 use crate::SupportedCipherSuite;
 
-pub(super) type NextState<'a> = Box<dyn State<ClientConnectionData> + 'a>;
+pub(super) use super::state::NextState;
 pub(super) type NextStateOrError<'a> = Result<NextState<'a>, Error>;
+
+fn copy_retry_cookie(
+    cookie: &PayloadU16<NonEmpty>,
+    room: &mut crate::budget::crypto::CryptoRoom,
+) -> Result<crate::budget::crypto::PaidValue<PayloadU16<NonEmpty>>, Error> {
+    let payment = room.bytes(cookie.0.len())?;
+    Ok(payment.value(cookie.clone()))
+}
+
+fn maximum_retry_cookie(session_id: &SessionId) -> usize {
+    // HRR fixed body, echoed session id, supported version and cookie framing.
+    const FIXED: usize = 2 + 32 + 1 + 2 + 1 + 2 + (4 + 2) + (4 + 2);
+    crate::msgs::deframer::handshake::MAX_HANDSHAKE_SIZE - FIXED - session_id.as_ref().len()
+}
+
+#[cfg(kani)]
+#[path = "../../../verification/tls/kani/cookie.rs"]
+mod cookie_proofs;
+
+#[cfg(all(test, feature = "std"))]
+mod cookie_costs {
+    use super::*;
+    use crate::budget::costs::cost::{Charged, Costs, Linear};
+    use crate::budget::crypto::CryptoRoom;
+    use crate::budget::{testing::Limit, BudgetHandle};
+    use crate::msgs::codec::Codec;
+    use crate::msgs::deframer::buffers::Locator;
+    use crate::msgs::deframer::handshake::{HandshakeDeframer, MAX_HANDSHAKE_SIZE};
+    use crate::msgs::handshake::HelloRetryRequestExtensions;
+    use crate::msgs::message::InboundPlainMessage;
+
+    #[test]
+    fn maximum_parsed_retry_cookie_is_copied_with_exact_payment() {
+        let mut session = [0; 33];
+        session[0] = 32;
+        let session = SessionId::read_bytes(&session).unwrap();
+        for (confirmation, key_share) in [
+            (false, None),
+            (false, Some(NamedGroup::secp256r1)),
+            (true, None),
+            (true, Some(NamedGroup::secp256r1)),
+        ] {
+            let maximum = maximum_retry_cookie(&session)
+                - if confirmation { 4 + 8 } else { 0 }
+                - if key_share.is_some() { 4 + 2 } else { 0 };
+            for cookie_len in [1, maximum, maximum + 1] {
+                let retry = HelloRetryRequest {
+                    legacy_version: ProtocolVersion::TLSv1_2,
+                    session_id: session,
+                    cipher_suite: CipherSuite::TLS13_AES_128_GCM_SHA256,
+                    extensions: HelloRetryRequestExtensions {
+                        supported_versions: Some(ProtocolVersion::TLSv1_3),
+                        cookie: Some(PayloadU16::new(vec![0x63; cookie_len])),
+                        key_share,
+                        encrypted_client_hello: confirmation.then(|| Payload::new(vec![0xa5; 8])),
+                        ..Default::default()
+                    },
+                };
+                let mut wire = HandshakeMessagePayload(HandshakePayload::HelloRetryRequest(retry))
+                    .get_encoding();
+                if cookie_len >= maximum {
+                    assert_eq!(wire.len() - 4, MAX_HANDSHAKE_SIZE + cookie_len - maximum);
+                }
+                let mut deframer = HandshakeDeframer::default();
+                let locator = Locator::new(&wire);
+                for (index, chunk) in wire.chunks(16_384).enumerate() {
+                    deframer.input_message(
+                        InboundPlainMessage {
+                            typ: ContentType::Handshake,
+                            version: ProtocolVersion::TLSv1_2,
+                            payload: chunk,
+                        },
+                        &locator,
+                        index * 16_384 + chunk.len(),
+                    );
+                }
+                if cookie_len > maximum {
+                    assert!(matches!(
+                        deframer.coalesce(&mut wire),
+                        Err(crate::InvalidMessage::HandshakePayloadTooLarge)
+                    ));
+                    continue;
+                }
+                deframer.coalesce(&mut wire).unwrap();
+                assert_eq!(deframer.ready_len(), Some(wire.len()));
+                let (message, _) = deframer.iter(&wire).next().unwrap();
+                let parsed = Message::try_from(message).unwrap();
+                let MessagePayload::Handshake {
+                    parsed: HandshakeMessagePayload(HandshakePayload::HelloRetryRequest(retry)),
+                    ..
+                } = parsed.payload
+                else {
+                    panic!("expected a parsed hello retry request");
+                };
+                let cookie = retry.cookie.as_ref().unwrap();
+                assert_eq!(cookie.0.len(), cookie_len);
+                assert_eq!(retry.key_share, key_share);
+                // Transcript byte storage is a later component. Preallocate
+                // that output here so this replay isolates parsed-tree copies.
+                let mut encoded = Vec::with_capacity(wire.len());
+                let mut encoding_costs = Costs::new("borrowed retry confirmation encoding");
+                encoding_costs.step(
+                    wire.len(),
+                    0,
+                    Linear {
+                        num: 0,
+                        den: 1,
+                        fixed: 0,
+                    },
+                    || {
+                        retry.encode_confirmation(&mut encoded);
+                        assert_eq!(encoded.len(), wire.len());
+                        Charged::new((), 0)
+                    },
+                );
+                assert_eq!(encoding_costs.live(), 0);
+                encoding_costs.print();
+                let confirmation_message = Message::try_from(InboundPlainMessage {
+                    typ: ContentType::Handshake,
+                    version: ProtocolVersion::TLSv1_2,
+                    payload: &encoded,
+                })
+                .unwrap();
+                let MessagePayload::Handshake {
+                    parsed: HandshakeMessagePayload(HandshakePayload::HelloRetryRequest(decoded)),
+                    ..
+                } = confirmation_message.payload
+                else {
+                    panic!("expected encoded retry confirmation");
+                };
+                assert_eq!(decoded.cookie.as_ref().unwrap().0, cookie.0);
+                assert_eq!(decoded.key_share, key_share);
+                if confirmation {
+                    assert_eq!(
+                        retry.encrypted_client_hello.as_ref().unwrap().bytes(),
+                        [0xa5; 8]
+                    );
+                    assert_eq!(
+                        decoded.encrypted_client_hello.as_ref().unwrap().bytes(),
+                        [0; 8]
+                    );
+                }
+                let limit = Limit::new(cookie_len);
+                let mut costs = Costs::new("parsed retry cookie ownership");
+                costs.step(
+                    cookie_len,
+                    0,
+                    Linear {
+                        num: 0,
+                        den: 1,
+                        fixed: 0,
+                    },
+                    || {
+                        let mut room =
+                            CryptoRoom::new(Some(BudgetHandle::from_shared(limit.clone())));
+                        assert!(room.reserve(cookie_len - 1));
+                        assert!(matches!(
+                            copy_retry_cookie(cookie, &mut room),
+                            Err(Error::InvalidCryptoBudget)
+                        ));
+                        Charged::new((), 0)
+                    },
+                );
+                let copied = costs.step(
+                    cookie_len,
+                    0,
+                    Linear {
+                        num: 1,
+                        den: 1,
+                        fixed: 0,
+                    },
+                    || {
+                        let mut room =
+                            CryptoRoom::new(Some(BudgetHandle::from_shared(limit.clone())));
+                        assert!(room.reserve(cookie_len));
+                        let copied = copy_retry_cookie(cookie, &mut room).unwrap();
+                        drop(room);
+                        assert_eq!(copied.0, cookie.0);
+                        assert_eq!(limit.used(), cookie_len);
+                        Charged::new(copied, limit.used())
+                    },
+                );
+                assert_eq!(costs.live(), cookie_len);
+                costs.step(
+                    0,
+                    limit.used(),
+                    Linear {
+                        num: 0,
+                        den: 1,
+                        fixed: 0,
+                    },
+                    || {
+                        drop(copied);
+                        assert_eq!(limit.used(), 0);
+                        Charged::new((), 0)
+                    },
+                );
+                assert_eq!(costs.live(), 0);
+                costs.print();
+            }
+        }
+    }
+}
 pub(super) type ClientContext<'a> = crate::common_state::Context<'a, ClientConnectionData>;
 
-struct ExpectServerHello {
+pub(crate) struct ExpectServerHello {
     input: ClientHelloInput,
     transcript_buffer: HandshakeHashBuffer,
     // The key schedule for sending early data.
@@ -56,35 +260,117 @@ struct ExpectServerHello {
     //
     // If this is `None` then we do not support early data.
     early_data_key_schedule: Option<KeyScheduleEarly>,
-    offered_key_share: Option<Box<dyn ActiveKeyExchange>>,
+    offered_key_share: Option<ActiveExchange>,
     suite: Option<SupportedCipherSuite>,
     ech_state: Option<EchState>,
 }
 
-struct ExpectServerHelloOrHelloRetryRequest {
+pub(crate) struct ExpectServerHelloOrHelloRetryRequest {
     next: ExpectServerHello,
     extra_exts: ClientExtensionsInput<'static>,
 }
 
+/// The configuration's borrowed verifier lists are declared once. Later
+/// snapshots may shrink, but cannot consume unrelated cryptographic room.
+#[derive(Clone, Copy)]
+struct VerifierLimits {
+    signatures: usize,
+    authorities: usize,
+    authority_bytes: usize,
+}
+
+impl VerifierLimits {
+    fn new(
+        signatures: &[SignatureScheme],
+        authorities: &[DistinguishedName],
+    ) -> Result<Self, Error> {
+        let authority_bytes = authorities.iter().try_fold(0usize, |sum, name| {
+            sum.checked_add(name.as_ref().len())
+                .ok_or(Error::InvalidCryptoBudget)
+        })?;
+        Ok(Self {
+            signatures: signatures.len(),
+            authorities: authorities.len(),
+            authority_bytes,
+        })
+    }
+
+    fn covers(self, actual: Self) -> bool {
+        actual.signatures <= self.signatures
+            && actual.authorities <= self.authorities
+            && actual.authority_bytes <= self.authority_bytes
+    }
+}
+
+#[cfg(kani)]
+mod declaration_proofs {
+    use super::VerifierLimits;
+    use crate::counting::{counted_proof, measure};
+
+    // This proves the production declaration comparison. Runtime handshakes
+    // separately exercise taking snapshots and applying this guard before
+    // copying a verifier's borrowed lists.
+    counted_proof! {
+        #[kani::unwind(2)]
+        fn verifier_declarations_accept_shrinkage_and_reject_each_growth() {
+            let declared = VerifierLimits {
+                signatures: kani::any(),
+                authorities: kani::any(),
+                authority_bytes: kani::any(),
+            };
+            let smaller = VerifierLimits {
+                signatures: declared.signatures.min(kani::any()),
+                authorities: declared.authorities.min(kani::any()),
+                authority_bytes: declared.authority_bytes.min(kani::any()),
+            };
+            let growth: usize = kani::any();
+            let ((), cost) = measure(|| {
+                assert!(declared.covers(declared));
+                assert!(declared.covers(smaller));
+                if growth > declared.signatures {
+                    assert!(!declared.covers(VerifierLimits { signatures: growth, ..declared }));
+                }
+                if growth > declared.authorities {
+                    assert!(!declared.covers(VerifierLimits { authorities: growth, ..declared }));
+                }
+                if growth > declared.authority_bytes {
+                    assert!(!declared.covers(VerifierLimits { authority_bytes: growth, ..declared }));
+                }
+            });
+            assert_eq!(cost.peak, 0);
+            assert_eq!(cost.requested, 0);
+            assert_eq!(cost.live, 0);
+        }
+    }
+}
+
 pub(super) struct ClientHelloInput {
+    verifier_limits: VerifierLimits,
     pub(super) config: Arc<ClientConfig>,
     pub(super) resuming: Option<persist::Retrieved<ClientSessionValue>>,
     pub(super) random: Random,
     pub(super) sent_tls13_fake_ccs: bool,
     pub(super) hello: ClientHelloDetails,
     pub(super) session_id: SessionId,
-    pub(super) server_name: ServerName<'static>,
-    pub(super) prev_ech_ext: Option<EncryptedClientHello>,
+    pub(super) server_name: super::common::ClientName,
+    pub(super) prev_ech_ext: Option<crate::budget::crypto::PaidValue<EncryptedClientHello>>,
 }
 
 impl ClientHelloInput {
     pub(super) fn new(
         server_name: ServerName<'static>,
-        extra_exts: &ClientExtensionsInput<'_>,
+        extra_exts: &mut ClientExtensionsInput<'_>,
         cx: &mut ClientContext<'_>,
         config: Arc<ClientConfig>,
     ) -> Result<Self, Error> {
+        let verifier_limits = VerifierLimits::new(
+            config.verifier.supported_verify_schemes(),
+            config.verifier.root_hint_subjects().unwrap_or_default(),
+        )?;
         let mut resuming = ClientSessionValue::retrieve(&server_name, &config, cx);
+        let retained_name = super::common::ClientName::new(&server_name)?;
+        drop(server_name);
+        let server_name = retained_name;
         let session_id = match &mut resuming {
             Some(_resuming) => {
                 debug!("Resuming session");
@@ -120,12 +406,15 @@ impl ClientHelloInput {
             None => SessionId::random(config.provider.secure_random.as_ref())?,
         };
 
+        let extension_order_seed = crate::rand::random_u16(config.provider.secure_random.as_ref())?;
         let hello = ClientHelloDetails::new(
-            extra_exts.protocols.clone().unwrap_or_default(),
-            crate::rand::random_u16(config.provider.secure_random.as_ref())?,
+            extra_exts.protocols.take().unwrap_or_default(),
+            core::mem::take(&mut extra_exts.protocols_paid),
+            extension_order_seed,
         );
 
         Ok(Self {
+            verifier_limits,
             resuming,
             random: Random::new(config.provider.secure_random.as_ref())?,
             sent_tls13_fake_ccs: false,
@@ -137,11 +426,136 @@ impl ClientHelloInput {
         })
     }
 
+    /// Concrete outer-hello backing and an encoded-length upper bound,
+    /// before any of those fields are cloned. Key-share and HPKE outputs
+    /// have their own payments; their wire bytes still belong in the bound.
+    pub(super) fn hello_sizes(
+        &self,
+        extra: &ClientExtensionsInput<'_>,
+        cookie_len: usize,
+    ) -> Result<(usize, usize), Error> {
+        fn add(total: &mut usize, bytes: usize) -> Result<(), Error> {
+            *total = total.checked_add(bytes).ok_or(Error::InvalidCryptoBudget)?;
+            Ok(())
+        }
+        fn product(count: usize, width: usize) -> Result<usize, Error> {
+            count.checked_mul(width).ok_or(Error::InvalidCryptoBudget)
+        }
+        let config = &self.config;
+        let groups = config.provider.kx_groups.len();
+        let signatures = self.verifier_limits.signatures;
+        let suites = config
+            .provider
+            .cipher_suites
+            .len()
+            .checked_add(1)
+            .ok_or(Error::InvalidCryptoBudget)?;
+        let authorities = self.verifier_limits.authorities;
+        let mut storage = size_of::<ClientExtensions<'static>>()
+            + size_of::<Compression>()
+            + 253
+            + 2 * size_of::<CertificateType>();
+        for bytes in [
+            product(groups, size_of::<NamedGroup>())?,
+            product(signatures, size_of::<SignatureScheme>())?,
+            product(suites, size_of::<CipherSuite>())?,
+            product(
+                config.cert_decompressors.len(),
+                size_of::<CertificateCompressionAlgorithm>(),
+            )?,
+            product(self.hello.alpn_protocols.len(), size_of::<ProtocolName>())?,
+            product(authorities, size_of::<DistinguishedName>())?,
+            cookie_len,
+        ] {
+            add(&mut storage, bytes)?;
+        }
+        // Handshake header, legacy version/random/session id, cipher and
+        // compression list lengths, null compression and extension length.
+        const HELLO: usize = 4 + 2 + 32 + 1 + 32 + 2 + 1 + 1 + 2;
+        // Extension contents apart from variable vectors: SNI prefixes
+        // and its maximum name, OCSP request, group/signature/ALPN lengths,
+        // supported versions, PSK modes, cookie length, compression length,
+        // both raw-certificate type lists, EC point formats, ticket request,
+        // PSK identity/binder prefixes and the authority-list length.
+        const CONTENTS: usize = 5 + 253 + 5 + 2 + 2 + 2 + 5 + 3 + 2 + 1 + 2 + 2 + 2 + 2 + 11 + 2;
+        let mut wire = HELLO + 4 * ClientExtensions::ALL_EXTENSIONS.len() + CONTENTS;
+        for bytes in [
+            product(groups, 2)?,
+            product(signatures, 2)?,
+            product(suites, 2)?,
+            product(config.cert_decompressors.len(), 2)?,
+            cookie_len,
+        ] {
+            add(&mut wire, bytes)?;
+        }
+        for protocol in &self.hello.alpn_protocols {
+            add(&mut storage, protocol.as_ref().len())?;
+            add(
+                &mut wire,
+                protocol
+                    .as_ref()
+                    .len()
+                    .checked_add(1)
+                    .ok_or(Error::InvalidCryptoBudget)?,
+            )?;
+        }
+        add(&mut storage, self.verifier_limits.authority_bytes)?;
+        add(&mut wire, self.verifier_limits.authority_bytes)?;
+        add(&mut wire, product(authorities, 2)?)?;
+        if config.needs_key_share() {
+            let public = config
+                .provider
+                .kx_groups
+                .iter()
+                .map(|group| group.public_key_len())
+                .max()
+                .unwrap_or(0);
+            // At most the selected share and its advertised hybrid component.
+            add(
+                &mut wire,
+                2usize
+                    .checked_add(product(
+                        2,
+                        public.checked_add(4).ok_or(Error::InvalidCryptoBudget)?,
+                    )?)
+                    .ok_or(Error::InvalidCryptoBudget)?,
+            )?;
+        }
+        if let Some(params) = &extra.transport_parameters {
+            let value = match params {
+                TransportParameters::Quic(value) | TransportParameters::QuicDraft(value) => value,
+            };
+            add(&mut wire, value.bytes().len())?;
+            if let Payload::Owned(bytes) = value {
+                add(&mut storage, bytes.len())?;
+            }
+        }
+        if let Some(resuming) = &self.resuming {
+            add(&mut storage, resuming.ticket().len())?;
+            add(&mut wire, resuming.ticket().len())?;
+            if let Some(session) = resuming.tls13() {
+                let binder = session.suite().common.hash_provider.output_len();
+                add(
+                    &mut storage,
+                    size_of::<crate::msgs::handshake::PresharedKeyIdentity>()
+                        + size_of::<crate::msgs::handshake::PresharedKeyBinder>(),
+                )?;
+                add(&mut storage, binder)?;
+                add(&mut wire, binder)?;
+            }
+        }
+        Ok((storage, wire))
+    }
+
     pub(super) fn start_handshake(
         self,
         extra_exts: ClientExtensionsInput<'static>,
         cx: &mut ClientContext<'_>,
     ) -> NextStateOrError<'static> {
+        let room = self.hello_room(&extra_exts, 0, None, self.config.needs_key_share(), true)?;
+        if !cx.common.reserve_crypto(room.into()) {
+            return Err(Error::BudgetExhausted);
+        }
         let mut transcript_buffer = HandshakeHashBuffer::new();
         if self.config.client_auth_cert_resolver.has_certs() {
             transcript_buffer.set_client_auth_enabled();
@@ -150,17 +564,19 @@ impl ClientHelloInput {
         let key_share = if self.config.needs_key_share() {
             Some(tls13::initial_key_share(
                 &self.config,
-                &self.server_name,
-                &mut cx.common.kx_state,
+                &self.server_name.borrow(),
+                cx.common,
             )?)
         } else {
             None
         };
 
         let ech_state = match self.config.ech_mode.as_ref() {
-            Some(EchMode::Enable(ech_config)) => {
-                Some(ech_config.state(self.server_name.clone(), &self.config)?)
-            }
+            Some(EchMode::Enable(ech_config)) => Some(ech_config.state(
+                self.server_name,
+                &self.config,
+                &mut cx.common.crypto_room,
+            )?),
             _ => None,
         };
 
@@ -175,6 +591,65 @@ impl ClientHelloInput {
             ech_state,
         )
     }
+
+    fn hello_room(
+        &self,
+        extra: &ClientExtensionsInput<'_>,
+        cookie_len: usize,
+        retry_ech: Option<&EchState>,
+        new_exchange: bool,
+        initial: bool,
+    ) -> Result<usize, Error> {
+        let (tree, wire) = self.hello_sizes(extra, cookie_len)?;
+        let tree = tree
+            .checked_add(self.key_share_copy_room()?)
+            .ok_or(Error::InvalidCryptoBudget)?;
+        let exchange = if new_exchange {
+            self.config
+                .provider
+                .kx_room(false)
+                .ok_or(Error::InvalidCryptoBudget)?
+        } else {
+            0
+        };
+        let cipher = if initial && self.config.needs_key_share() && self.config.enable_early_data {
+            self.resuming
+                .as_ref()
+                .and_then(|session| session.tls13())
+                .filter(|session| session.max_early_data_size() > 0)
+                .map_or(0, |session| session.suite().aead_alg.encrypter_size())
+        } else {
+            0
+        };
+        let ech = match (retry_ech, self.config.ech_mode.as_ref()) {
+            (Some(state), _) => state.retry_size(tree, wire)?,
+            (None, Some(mode)) if initial => mode.initial_size(tree, wire)?,
+            _ => 0,
+        };
+        [tree, exchange, cipher, ech]
+            .into_iter()
+            .try_fold(0usize, |sum, next| {
+                sum.checked_add(next).ok_or(Error::InvalidCryptoBudget)
+            })
+    }
+
+    fn key_share_copy_room(&self) -> Result<usize, Error> {
+        if !self.config.needs_key_share() {
+            return Ok(0);
+        }
+        let public = self
+            .config
+            .provider
+            .kx_groups
+            .iter()
+            .map(|group| group.public_key_len())
+            .max()
+            .unwrap_or(0);
+        size_of::<KeyShareEntry>()
+            .checked_add(public)
+            .and_then(|one| one.checked_mul(2))
+            .ok_or(Error::InvalidCryptoBudget)
+    }
 }
 
 /// Emits the initial ClientHello or a ClientHello in response to
@@ -185,14 +660,33 @@ impl ClientHelloInput {
 fn emit_client_hello_for_retry(
     mut transcript_buffer: HandshakeHashBuffer,
     retryreq: Option<&HelloRetryRequest>,
-    key_share: Option<Box<dyn ActiveKeyExchange>>,
+    key_share: Option<ActiveExchange>,
     extra_exts: ClientExtensionsInput<'static>,
     suite: Option<SupportedCipherSuite>,
     mut input: ClientHelloInput,
     cx: &mut ClientContext<'_>,
     mut ech_state: Option<EchState>,
 ) -> NextStateOrError<'static> {
+    let cookie_len = retryreq
+        .and_then(|request| request.cookie.as_ref())
+        .map_or(0, |cookie| cookie.0.len());
     let config = &input.config;
+    let signature_schemes = config.verifier.supported_verify_schemes();
+    let authority_names = config.verifier.root_hint_subjects();
+    let actual = VerifierLimits::new(signature_schemes, authority_names.unwrap_or_default())?;
+    if !input.verifier_limits.covers(actual) {
+        return Err(Error::InvalidCryptoBudget);
+    }
+    let (tree, wire) = input.hello_sizes(&extra_exts, cookie_len)?;
+    let tree = tree
+        .checked_add(input.key_share_copy_room()?)
+        .ok_or(Error::InvalidCryptoBudget)?;
+    let tree_payment = cx.common.crypto_room.bytes(
+        tree.checked_sub(cookie_len)
+            .ok_or(Error::InvalidCryptoBudget)?,
+    )?;
+    let mut cookie_payment = None;
+    let hello_sizes = (tree, wire);
     // Defense in depth: the ECH state should be None if ECH is disabled based on config
     // builder semantics.
     let forbids_tls12 = cx.common.is_quic() || ech_state.is_some();
@@ -206,22 +700,29 @@ fn emit_client_hello_for_retry(
     // should be unreachable thanks to config builder
     assert!(supported_versions.any(|_| true));
 
+    let mut carried_ech_payment = None;
     let mut exts = Box::new(ClientExtensions {
         // offer groups which are usable for any offered version
-        named_groups: Some(
-            config
-                .provider
-                .kx_groups
-                .iter()
-                .filter(|skxg| supported_versions.any(|v| skxg.usable_for_version(v)))
-                .map(|skxg| skxg.name())
-                .collect(),
-        ),
+        named_groups: Some({
+            let mut groups = Vec::with_capacity(config.provider.kx_groups.len());
+            groups.extend(
+                config
+                    .provider
+                    .kx_groups
+                    .iter()
+                    .filter(|group| {
+                        supported_versions.any(|version| group.usable_for_version(version))
+                    })
+                    .map(|group| group.name()),
+            );
+            groups
+        }),
         supported_versions: Some(supported_versions),
-        signature_schemes: Some(config.verifier.supported_verify_schemes()),
+        signature_schemes: Some(signature_schemes.to_vec()),
         extended_master_secret_request: Some(()),
         certificate_status_request: Some(CertificateStatusRequest::build_ocsp()),
-        protocols: extra_exts.protocols.clone(),
+        protocols: (!input.hello.alpn_protocols.is_empty())
+            .then(|| input.hello.alpn_protocols.clone()),
         ..Default::default()
     });
 
@@ -243,7 +744,7 @@ fn emit_client_hello_for_retry(
     };
 
     if supported_versions.tls13 {
-        if let Some(cas_extension) = config.verifier.root_hint_subjects() {
+        if let Some(cas_extension) = authority_names {
             exts.certificate_authority_names = Some(cas_extension.to_owned());
         }
     }
@@ -263,11 +764,11 @@ fn emit_client_hello_for_retry(
         // as the SNI domain name. This happens unconditionally so we ignore the
         // `enable_sni` value. That will be used later to decide what to do for
         // the protected inner hello's SNI.
-        (Some(ech_state), _) => Some(ServerNamePayload::from(&ech_state.outer_name)),
+        (Some(ech_state), _) => Some(ServerNamePayload::from(&ech_state.outer_name.borrow())),
 
         // If we have no ECH state, and SNI is enabled, try to use the input server_name
         // for the SNI domain name.
-        (None, true) => match &input.server_name {
+        (None, true) => match &input.server_name.borrow() {
             ServerName::DnsName(dns_name) => Some(ServerNamePayload::from(dns_name)),
             _ => None,
         },
@@ -278,7 +779,18 @@ fn emit_client_hello_for_retry(
 
     if let Some(key_share) = &key_share {
         debug_assert!(supported_versions.tls13);
-        let mut shares = vec![KeyShareEntry::new(key_share.group(), key_share.pub_key())];
+        let public_bound = config
+            .provider
+            .kx_groups
+            .iter()
+            .map(|group| group.public_key_len())
+            .max()
+            .unwrap_or(0);
+        if key_share.pub_key().len() > public_bound {
+            return Err(Error::InvalidCryptoBudget);
+        }
+        let mut shares = Vec::with_capacity(2);
+        shares.push(KeyShareEntry::new(key_share.group(), key_share.pub_key()));
 
         if !retryreq
             .map(|rr| rr.key_share.is_some())
@@ -295,6 +807,9 @@ fn emit_client_hello_for_retry(
                         .is_some()
                 })
             {
+                if component_share.len() > public_bound {
+                    return Err(Error::InvalidCryptoBudget);
+                }
                 shares.push(KeyShareEntry::new(component_group, component_share));
             }
         }
@@ -303,7 +818,9 @@ fn emit_client_hello_for_retry(
     }
 
     if let Some(cookie) = retryreq.and_then(|hrr| hrr.cookie.as_ref()) {
-        exts.cookie = Some(cookie.clone());
+        let (cookie, payment) = copy_retry_cookie(cookie, &mut cx.common.crypto_room)?.into_parts();
+        exts.cookie = Some(cookie);
+        cookie_payment = Some(payment);
     }
 
     if supported_versions.tls13 {
@@ -349,7 +866,9 @@ fn emit_client_hello_for_retry(
     // exact same ECH extension we used in the first hello.
     if matches!(cx.data.ech_status, EchStatus::Rejected | EchStatus::Grease) & retryreq.is_some() {
         if let Some(prev_ech_ext) = input.prev_ech_ext.take() {
-            exts.encrypted_client_hello = Some(prev_ech_ext);
+            let (extension, paid) = prev_ech_ext.into_parts();
+            exts.encrypted_client_hello = Some(extension);
+            carried_ech_payment = Some(paid);
         }
     }
 
@@ -360,21 +879,22 @@ fn emit_client_hello_for_retry(
     // but they also need to keep the same order as the previous ClientHello
     exts.order_seed = input.hello.extension_order_seed;
 
-    let mut cipher_suites: Vec<_> = config
-        .provider
-        .cipher_suites
-        .iter()
-        .filter_map(|cs| match cs.usable_for_protocol(cx.common.protocol) {
-            true => Some(cs.suite()),
-            false => None,
-        })
-        .collect();
+    let mut cipher_suites = Vec::with_capacity(config.provider.cipher_suites.len() + 1);
+    cipher_suites.extend(
+        config
+            .provider
+            .cipher_suites
+            .iter()
+            .filter(|suite| suite.usable_for_protocol(cx.common.protocol))
+            .map(|suite| suite.suite()),
+    );
 
     if supported_versions.tls12 {
         // We don't do renegotiation at all, in fact.
         cipher_suites.push(CipherSuite::TLS_EMPTY_RENEGOTIATION_INFO_SCSV);
     }
 
+    let mut ech_payments = None;
     let mut chp_payload = ClientHelloPayload {
         client_version: ProtocolVersion::TLSv1_2,
         random: input.random,
@@ -384,44 +904,53 @@ fn emit_client_hello_for_retry(
         extensions: exts,
     };
 
-    let ech_grease_ext = config.ech_mode.as_ref().and_then(|mode| match mode {
-        EchMode::Grease(cfg) => Some(cfg.grease_ext(
-            config.provider.secure_random.clone(),
-            input.server_name.clone(),
-            &chp_payload,
-        )),
-        _ => None,
-    });
-
     match (cx.data.ech_status, &mut ech_state) {
         // If we haven't offered ECH, or have offered ECH but got a non-rejecting HRR, then
         // we need to replace the client hello payload with an ECH client hello payload.
         (EchStatus::NotOffered | EchStatus::Offered, Some(ech_state)) => {
             // Replace the client hello payload with an ECH client hello payload.
-            chp_payload = ech_state.ech_hello(chp_payload, retryreq, &tls13_session)?;
+            let (hello, payments) = ech_state.ech_hello(
+                chp_payload,
+                retryreq,
+                &tls13_session,
+                &mut cx.common.crypto_room,
+                hello_sizes,
+            )?;
+            chp_payload = hello;
+            ech_payments = Some(payments);
             cx.data.ech_status = EchStatus::Offered;
             // Store the ECH extension in case we need to carry it forward in a subsequent hello.
-            input.prev_ech_ext = chp_payload.encrypted_client_hello.clone();
+            input.prev_ech_ext = chp_payload
+                .encrypted_client_hello
+                .as_ref()
+                .map(|extension| extension.clone_paid(&mut cx.common.crypto_room))
+                .transpose()?;
         }
         // If we haven't offered ECH, and have no ECH state, then consider whether to use GREASE
         // ECH.
         (EchStatus::NotOffered, None) => {
-            if let Some(grease_ext) = ech_grease_ext {
+            if let Some(EchMode::Grease(cfg)) = config.ech_mode.as_ref() {
                 // Add the GREASE ECH extension.
-                let grease_ext = grease_ext?;
-                chp_payload.encrypted_client_hello = Some(grease_ext.clone());
+                let (grease_ext, payments) = cfg.grease_ext(
+                    config.provider.secure_random.clone(),
+                    input.server_name,
+                    &chp_payload,
+                    &mut cx.common.crypto_room,
+                    hello_sizes,
+                )?;
+                ech_payments = Some(payments);
+                input.prev_ech_ext = Some(grease_ext.clone_paid(&mut cx.common.crypto_room)?);
+                chp_payload.encrypted_client_hello = Some(grease_ext);
                 cx.data.ech_status = EchStatus::Grease;
                 // Store the GREASE ECH extension in case we need to carry it forward in a
                 // subsequent hello.
-                input.prev_ech_ext = Some(grease_ext);
             }
         }
         _ => {}
     }
 
     // Note what extensions we sent.
-    input.hello.sent_extensions = chp_payload.collect_used();
-    input.hello.offered_cipher_suites = chp_payload.cipher_suites.clone();
+    input.hello.sent_extensions = super::common::ExtensionSet::from_extensions(&chp_payload);
 
     let mut chp = HandshakeMessagePayload(HandshakePayload::ClientHello(chp_payload));
 
@@ -470,12 +999,16 @@ fn emit_client_hello_for_retry(
 
     transcript_buffer.add_message(&ch);
     cx.common.send_msg(ch, false);
+    drop(ech_payments);
+    drop(tree_payment);
+    drop(cookie_payment);
+    drop(carried_ech_payment);
 
     // Calculate the hash of ClientHello and use it to derive EarlyTrafficSecret
-    let early_data_key_schedule =
-        tls13_early_data_key_schedule.map(|(resuming_suite, schedule)| {
+    let early_data_key_schedule = tls13_early_data_key_schedule
+        .map(|(resuming_suite, schedule)| -> Result<_, Error> {
             if !cx.data.early_data.is_enabled() {
-                return schedule;
+                return Ok(schedule);
             }
 
             let (transcript_buffer, random) = match &ech_state {
@@ -496,9 +1029,10 @@ fn emit_client_hello_for_retry(
                 &mut input.sent_tls13_fake_ccs,
                 transcript_buffer,
                 random,
-            );
-            schedule
-        });
+            )?;
+            Ok(schedule)
+        })
+        .transpose()?;
 
     let next = ExpectServerHello {
         input,
@@ -510,12 +1044,12 @@ fn emit_client_hello_for_retry(
     };
 
     Ok(if supported_versions.tls13 && retryreq.is_none() {
-        Box::new(ExpectServerHelloOrHelloRetryRequest {
+        NextState::from(ExpectServerHelloOrHelloRetryRequest {
             next,
             extra_exts: extra_exts.into_owned(),
         })
     } else {
-        Box::new(next)
+        NextState::from(next)
     })
 }
 
@@ -592,10 +1126,16 @@ pub(super) fn process_alpn_protocol(
     selected: Option<&ProtocolName>,
     check_selected_offered: bool,
 ) -> Result<(), Error> {
-    common.alpn_protocol = selected.map(ToOwned::to_owned);
+    common.alpn_protocol = selected
+        .map(|protocol| crate::common_state::SelectedProtocol::new(protocol.as_ref()))
+        .transpose()?;
 
     if let Some(alpn_protocol) = &common.alpn_protocol {
-        if check_selected_offered && !offered_protocols.contains(alpn_protocol) {
+        if check_selected_offered
+            && !offered_protocols
+                .iter()
+                .any(|offered| offered.as_ref() == alpn_protocol.as_ref())
+        {
             return Err(common.send_fatal_alert(
                 AlertDescription::IllegalParameter,
                 PeerMisbehaved::SelectedUnofferedApplicationProtocol,
@@ -653,11 +1193,19 @@ pub(super) fn process_client_cert_type_extension(
 }
 
 impl State<ClientConnectionData> for ExpectServerHello {
-    fn handle<'m>(
-        mut self: Box<Self>,
-        cx: &mut ClientContext<'_>,
-        m: Message<'m>,
-    ) -> NextStateOrError<'m>
+    type Next<'a> = NextState<'a>;
+    fn crypto_room(&self) -> Result<crate::common_state::CryptoRequirements, Error> {
+        self.input
+            .config
+            .provider
+            .hash_room(if self.ech_state.is_some() { 2 } else { 1 })
+            .ok_or(Error::InvalidCryptoBudget)?
+            .checked_add(self.input.config.provider.cipher_room(1, 1)?)
+            .map(Into::into)
+            .ok_or(Error::InvalidCryptoBudget)
+    }
+
+    fn handle<'m>(mut self, cx: &mut ClientContext<'_>, m: Message<'m>) -> NextStateOrError<'m>
     where
         Self: 'm,
     {
@@ -752,12 +1300,9 @@ impl State<ClientConnectionData> for ExpectServerHello {
             }
         }
 
-        let Some(Some(suite)) = self
-            .input
-            .hello
-            .offered_cipher_suites
-            .contains(&server_hello.cipher_suite)
-            .then(|| config.find_cipher_suite(server_hello.cipher_suite, cx.common.protocol))
+        // The offer is exactly the provider's suites usable for this
+        // protocol, plus SCSV. SCSV is not a provider suite and is rejected.
+        let Some(suite) = config.find_cipher_suite(server_hello.cipher_suite, cx.common.protocol)
         else {
             return Err(cx.common.send_fatal_alert(
                 AlertDescription::HandshakeFailure,
@@ -791,7 +1336,9 @@ impl State<ClientConnectionData> for ExpectServerHello {
         }
 
         // Start our handshake hash, and input the server-hello.
-        let mut transcript = self.transcript_buffer.start_hash(suite.hash_provider());
+        let mut transcript = self
+            .transcript_buffer
+            .start_hash(suite.hash_provider(), &mut cx.common.crypto_room)?;
         transcript.add_message(&m);
 
         let randoms = ConnectionRandoms::new(self.input.random, server_hello.random);
@@ -823,14 +1370,14 @@ impl State<ClientConnectionData> for ExpectServerHello {
         }
     }
 
-    fn into_owned(self: Box<Self>) -> NextState<'static> {
-        self
+    fn into_owned(self) -> NextState<'static> {
+        self.into()
     }
 }
 
 impl ExpectServerHelloOrHelloRetryRequest {
     fn into_expect_server_hello(self) -> NextState<'static> {
-        Box::new(self.next)
+        NextState::from(self.next)
     }
 
     fn handle_hello_retry_request(
@@ -970,8 +1517,10 @@ impl ExpectServerHelloOrHelloRetryRequest {
         }
 
         // This is the draft19 change where the transcript became a tree
-        let transcript = self.next.transcript_buffer.start_hash(cs.hash_provider());
-        let mut transcript_buffer = transcript.into_hrr_buffer();
+        let mut transcript_buffer = self
+            .next
+            .transcript_buffer
+            .into_hrr_buffer(cs.hash_provider());
         transcript_buffer.add_message(&m);
 
         // If we offered ECH and the server accepted, we also need to update the separate
@@ -995,7 +1544,7 @@ impl ExpectServerHelloOrHelloRetryRequest {
                 };
 
                 cx.common.kx_state = KxState::Start(skxg.clone());
-                skxg.start()?
+                skxg.start(&mut cx.common.crypto_room)?
             }
             _ => offered_key_share,
         };
@@ -1014,11 +1563,44 @@ impl ExpectServerHelloOrHelloRetryRequest {
 }
 
 impl State<ClientConnectionData> for ExpectServerHelloOrHelloRetryRequest {
-    fn handle<'m>(
-        self: Box<Self>,
-        cx: &mut ClientContext<'_>,
-        m: Message<'m>,
-    ) -> NextStateOrError<'m>
+    type Next<'a> = NextState<'a>;
+    fn crypto_room(&self) -> Result<crate::common_state::CryptoRequirements, Error> {
+        // HRR's fixed body, echoed session id, supported version and cookie
+        // framing consume part of the deframer's body limit. Selecting a
+        // new group adds another six bytes, so its cookie maximum is smaller.
+        let cookie = maximum_retry_cookie(&self.next.input.session_id);
+        let unchanged = self
+            .next
+            .input
+            .hello_room(&self.extra_exts, cookie, None, false, false)?;
+        let replaced =
+            self.next
+                .input
+                .hello_room(&self.extra_exts, cookie - (4 + 2), None, true, false)?;
+        let mut hello = unchanged.max(replaced);
+        if let Some(ech) = &self.next.ech_state {
+            // Continuing ECH also requires the eight-byte confirmation
+            // extension. Without it the outer-only retry above is used.
+            let cookie = cookie - (4 + 8);
+            hello = hello.max(self.next.input.hello_room(
+                &self.extra_exts,
+                cookie,
+                Some(ech),
+                false,
+                false,
+            )?);
+            hello = hello.max(self.next.input.hello_room(
+                &self.extra_exts,
+                cookie - (4 + 2),
+                Some(ech),
+                true,
+                false,
+            )?);
+        }
+        Ok(hello.max(self.next.crypto_room()?.bytes).into())
+    }
+
+    fn handle<'m>(self, cx: &mut ClientContext<'_>, m: Message<'m>) -> NextStateOrError<'m>
     where
         Self: 'm,
     {
@@ -1039,8 +1621,8 @@ impl State<ClientConnectionData> for ExpectServerHelloOrHelloRetryRequest {
         }
     }
 
-    fn into_owned(self: Box<Self>) -> NextState<'static> {
-        self
+    fn into_owned(self) -> NextState<'static> {
+        self.into()
     }
 }
 

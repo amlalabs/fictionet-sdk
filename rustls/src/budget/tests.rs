@@ -56,7 +56,17 @@ pub(crate) fn server_config() -> Arc<ServerConfig> {
 /// The client trusts any server: these tests are about the server's
 /// buffers, not its certificate.
 #[derive(Debug)]
-pub(crate) struct TrustAnything;
+pub(crate) struct TrustAnything(Vec<SignatureScheme>);
+
+impl Default for TrustAnything {
+    fn default() -> Self {
+        Self(
+            default_provider()
+                .signature_verification_algorithms
+                .supported_schemes(),
+        )
+    }
+}
 
 impl ServerCertVerifier for TrustAnything {
     fn verify_server_cert(
@@ -88,10 +98,8 @@ impl ServerCertVerifier for TrustAnything {
         Ok(HandshakeSignatureValid::assertion())
     }
 
-    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        default_provider()
-            .signature_verification_algorithms
-            .supported_schemes()
+    fn supported_verify_schemes(&self) -> &[SignatureScheme] {
+        &self.0
     }
 }
 
@@ -100,7 +108,7 @@ pub(crate) fn client(version: &'static SupportedProtocolVersion) -> ClientConnec
         .with_protocol_versions(&[version])
         .unwrap()
         .dangerous()
-        .with_custom_certificate_verifier(Arc::new(TrustAnything))
+        .with_custom_certificate_verifier(Arc::new(TrustAnything::default()))
         .with_no_client_auth();
     ClientConnection::new(
         Arc::new(config),
@@ -121,7 +129,7 @@ pub(crate) fn from_client(client: &mut ClientConnection) -> Vec<u8> {
 /// Gives the server `wire` in pieces of `piece` bytes, processing after
 /// each, and checks after each that its buffers are charged what they hold.
 /// Returns the most they held after any step.
-fn to_server(server: &mut ServerConnection, wire: &[u8], piece: usize) -> usize {
+pub(crate) fn to_server(server: &mut ServerConnection, wire: &[u8], piece: usize) -> usize {
     let mut most = 0;
     for mut rest in wire.chunks(piece) {
         while !rest.is_empty() {
@@ -137,7 +145,7 @@ fn to_server(server: &mut ServerConnection, wire: &[u8], piece: usize) -> usize 
 }
 
 /// Gives the client what the server has to send.
-fn to_client(server: &mut ServerConnection, client: &mut ClientConnection) {
+pub(crate) fn to_client(server: &mut ServerConnection, client: &mut ClientConnection) {
     let mut wire = Vec::new();
     while server.wants_write() {
         server.write_tls(&mut wire).unwrap();
@@ -175,7 +183,11 @@ fn received(client: &mut ClientConnection) -> Vec<u8> {
 fn every_buffer_is_charged_what_it_holds_and_gives_it_back() {
     for version in [&TLS12, &TLS13] {
         let limit = Limit::new(1 << 20);
-        let mut server = ServerConnection::with_budget(server_config(), limit.clone()).unwrap();
+        let mut server = ServerConnection::with_budget(
+            server_config(),
+            crate::budget::BudgetHandle::from_shared(limit.clone()),
+        )
+        .unwrap();
         let mut client = client(version);
         assert!(
             handshake(&mut server, &mut client) > 0,
@@ -196,7 +208,10 @@ fn every_buffer_is_charged_what_it_holds_and_gives_it_back() {
                     assert!(server.buffers_accounted());
                     server.process_new_packets().unwrap();
                     assert!(server.buffers_accounted());
-                    assert_eq!(limit.used(), server.buffers_held());
+                    assert_eq!(
+                        limit.used(),
+                        server.buffers_held() + server.state_held() + server.cipher_held()
+                    );
                 }
                 let before = limit.used();
                 let mut plaintext = Vec::new();
@@ -211,14 +226,23 @@ fn every_buffer_is_charged_what_it_holds_and_gives_it_back() {
                 }
                 // Reading gives the plaintext's buffer back.
                 assert!(limit.used() <= before);
-                assert_eq!(limit.used(), server.buffers_held());
+                assert_eq!(
+                    limit.used(),
+                    server.buffers_held() + server.state_held() + server.cipher_held()
+                );
                 let written = server.writer().write(&plaintext).unwrap();
                 assert_eq!(written, plaintext.len());
                 assert!(server.buffers_accounted());
-                assert_eq!(limit.used(), server.buffers_held());
+                assert_eq!(
+                    limit.used(),
+                    server.buffers_held() + server.state_held() + server.cipher_held()
+                );
                 echoed.extend_from_slice(&plaintext);
                 to_client(&mut server, &mut client);
-                assert_eq!(limit.used(), server.buffers_held());
+                assert_eq!(
+                    limit.used(),
+                    server.buffers_held() + server.state_held() + server.cipher_held()
+                );
             }
             assert!(echoed == message, "{version:?}: round {round} echoed");
             assert!(
@@ -240,15 +264,19 @@ fn every_buffer_is_charged_what_it_holds_and_gives_it_back() {
 
 #[test]
 fn a_read_without_room_reads_nothing_until_there_is_room() {
-    let limit = Limit::new(0);
-    let mut server = ServerConnection::with_budget(server_config(), limit.clone()).unwrap();
+    let limit = Limit::new(crate::server::state::STATE_BYTES);
+    let mut server = ServerConnection::with_budget(
+        server_config(),
+        crate::budget::BudgetHandle::from_shared(limit.clone()),
+    )
+    .unwrap();
     let mut client = client(&TLS13);
     let hello = from_client(&mut client);
     let mut rest = &hello[..];
     let error = server.read_tls(&mut rest).unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::OutOfMemory);
     assert_eq!(rest.len(), hello.len());
-    assert_eq!(limit.used(), 0);
+    assert_eq!(limit.used(), server.state_held());
 
     limit.set_limit(1 << 20);
     to_server(&mut server, rest, 1000);
@@ -265,7 +293,11 @@ fn a_read_without_room_reads_nothing_until_there_is_room() {
 fn a_records_plaintext_stays_in_the_buffer_it_arrived_in() {
     for version in [&TLS12, &TLS13] {
         let limit = Limit::new(1 << 20);
-        let mut server = ServerConnection::with_budget(server_config(), limit.clone()).unwrap();
+        let mut server = ServerConnection::with_budget(
+            server_config(),
+            crate::budget::BudgetHandle::from_shared(limit.clone()),
+        )
+        .unwrap();
         let mut client = client(version);
         handshake(&mut server, &mut client);
 
@@ -310,12 +342,16 @@ fn a_records_plaintext_stays_in_the_buffer_it_arrived_in() {
 /// Once the handshake's flights are out, and again once an echo has gone
 /// both ways, the connection holds no buffer: the receive buffer, the
 /// queues and their places are freed, not just emptied. It is charged only
-/// the room kept for its final alert.
+/// the room kept for its final alert, protocol state and active cipher keys.
 #[test]
 fn an_idle_connection_holds_no_buffer() {
     for version in [&TLS12, &TLS13] {
         let limit = Limit::new(1 << 20);
-        let mut server = ServerConnection::with_budget(server_config(), limit.clone()).unwrap();
+        let mut server = ServerConnection::with_budget(
+            server_config(),
+            crate::budget::BudgetHandle::from_shared(limit.clone()),
+        )
+        .unwrap();
         let mut client = client(version);
         let most = handshake(&mut server, &mut client);
         std::eprintln!(
@@ -325,7 +361,10 @@ fn an_idle_connection_holds_no_buffer() {
         );
         assert_eq!(
             (server.buffers_held(), limit.used()),
-            (ALERT_ROOM, ALERT_ROOM),
+            (
+                ALERT_ROOM,
+                ALERT_ROOM + server.state_held() + server.cipher_held()
+            ),
             "{version:?}: after the handshake"
         );
 
@@ -341,7 +380,10 @@ fn an_idle_connection_holds_no_buffer() {
         assert!(received(&mut client) == message, "{version:?}");
         assert_eq!(
             (server.buffers_held(), limit.used()),
-            (ALERT_ROOM, ALERT_ROOM),
+            (
+                ALERT_ROOM,
+                ALERT_ROOM + server.state_held() + server.cipher_held()
+            ),
             "{version:?}: after an echo"
         );
     }
@@ -355,7 +397,11 @@ fn an_idle_connection_holds_no_buffer() {
 fn a_full_record_takes_one_buffer_of_its_size() {
     for version in [&TLS12, &TLS13] {
         let limit = Limit::new(1 << 20);
-        let mut server = ServerConnection::with_budget(server_config(), limit.clone()).unwrap();
+        let mut server = ServerConnection::with_budget(
+            server_config(),
+            crate::budget::BudgetHandle::from_shared(limit.clone()),
+        )
+        .unwrap();
         let mut client = client(version);
         handshake(&mut server, &mut client);
 
@@ -398,7 +444,11 @@ fn a_junk_header_grows_no_buffer_past_itself() {
     ];
     for header in junk {
         let limit = Limit::new(1 << 20);
-        let mut server = ServerConnection::with_budget(server_config(), limit.clone()).unwrap();
+        let mut server = ServerConnection::with_budget(
+            server_config(),
+            crate::budget::BudgetHandle::from_shared(limit.clone()),
+        )
+        .unwrap();
         let wire = [&header[..], &[0x42; 300]].concat();
         let mut rest = &wire[..];
         // The room for the final alert, which the first read pays for:
@@ -435,7 +485,11 @@ fn a_junk_header_grows_no_buffer_past_itself() {
 #[test]
 fn a_read_stops_at_the_end_of_the_record_arriving() {
     let limit = Limit::new(1 << 20);
-    let mut server = ServerConnection::with_budget(server_config(), limit.clone()).unwrap();
+    let mut server = ServerConnection::with_budget(
+        server_config(),
+        crate::budget::BudgetHandle::from_shared(limit.clone()),
+    )
+    .unwrap();
     let mut client = client(&TLS13);
     handshake(&mut server, &mut client);
 
@@ -463,7 +517,11 @@ fn a_read_stops_at_the_end_of_the_record_arriving() {
 #[test]
 fn a_write_takes_what_the_budget_pays_for() {
     let limit = Limit::new(1 << 20);
-    let mut server = ServerConnection::with_budget(server_config(), limit.clone()).unwrap();
+    let mut server = ServerConnection::with_budget(
+        server_config(),
+        crate::budget::BudgetHandle::from_shared(limit.clone()),
+    )
+    .unwrap();
     let mut client = client(&TLS13);
     handshake(&mut server, &mut client);
 
@@ -473,9 +531,15 @@ fn a_write_takes_what_the_budget_pays_for() {
     let written = server.writer().write(&message).unwrap();
     assert!(written > 0 && written <= 1 << 14, "wrote {written}");
     assert!(server.buffers_accounted());
-    assert_eq!(limit.used(), server.buffers_held());
+    assert_eq!(
+        limit.used(),
+        server.buffers_held() + server.state_held() + server.cipher_held()
+    );
     assert_eq!(server.writer().write(&message[written..]).unwrap(), 0);
-    assert_eq!(limit.used(), server.buffers_held());
+    assert_eq!(
+        limit.used(),
+        server.buffers_held() + server.state_held() + server.cipher_held()
+    );
 
     // What goes out frees room for the rest.
     to_client(&mut server, &mut client);
@@ -486,14 +550,53 @@ fn a_write_takes_what_the_budget_pays_for() {
 }
 
 #[test]
-fn a_flight_without_room_gives_the_hello_back_unchanged() {
+fn refusing_descriptors_does_not_decrypt_a_key_update_twice() {
+    let limit = Limit::new(1 << 20);
+    let mut server = ServerConnection::with_budget(
+        server_config(),
+        crate::budget::BudgetHandle::from_shared(limit.clone()),
+    )
+    .unwrap();
+    let mut client = client(&TLS13);
+    handshake(&mut server, &mut client);
+
+    client.refresh_traffic_keys().unwrap();
+    let wire = from_client(&mut client);
+    assert!(!wire.is_empty());
+    let mut input = &wire[..];
+    while !input.is_empty() {
+        assert!(server.read_tls(&mut input).unwrap() > 0);
+    }
+    // Pay for the possible reply, but leave no room for descriptors.
+    // That isolates refusal before decryption from output backpressure.
+    assert!(server.core.common_state.reserve_step());
+    limit.set_limit(limit.used());
+    server.process_new_packets().unwrap();
+    assert!(server.wants_budget());
+
+    limit.set_limit(1 << 20);
+    server.process_new_packets().unwrap();
+    assert!(!server.wants_budget());
+
+    // The retained record authenticated after retry, and the next record
+    // authenticates with the new traffic keys and sequence number.
+    client.writer().write_all(b"after the update").unwrap();
+    to_server(&mut server, &from_client(&mut client), 1000);
+    let mut plaintext = [0; 16];
+    let read = server.reader().read(&mut plaintext).unwrap();
+    assert_eq!(&plaintext[..read], b"after the update");
+}
+
+#[test]
+fn a_state_without_room_gives_the_hello_back_unchanged() {
     for version in [&TLS12, &TLS13] {
         let limit = Limit::new(1 << 20);
-        let mut acceptor = Acceptor::with_budget(limit.clone());
+        let mut acceptor =
+            Acceptor::with_budget(crate::budget::BudgetHandle::from_shared(limit.clone()));
         let mut client = client(version);
         let hello = from_client(&mut client);
         let mut rest = &hello[..];
-        let accepted = loop {
+        let mut accepted = loop {
             acceptor.read_tls(&mut rest).unwrap();
             if let Some(accepted) = acceptor.accept().unwrap() {
                 break accepted;
@@ -501,11 +604,26 @@ fn a_flight_without_room_gives_the_hello_back_unchanged() {
         };
         limit.set_limit(limit.used());
         let used = limit.used();
-        let accepted = match accepted.into_connection(server_config()) {
-            Err(IntoConnectionError::Unpaid(accepted)) => *accepted,
-            Ok(_) => panic!("{version:?}: the flight was sent without room"),
-            Err(IntoConnectionError::Failed(error, _)) => panic!("{version:?}: {error}"),
-        };
+        let config = server_config();
+        let mut costs = super::costs::cost::Costs::new("accepted state refusal");
+        costs.step(
+            0,
+            0,
+            super::costs::cost::Linear {
+                num: 0,
+                den: 1,
+                fixed: 0,
+            },
+            || {
+                match accepted.into_connection(config) {
+                    Err(IntoConnectionError::Unpaid) => {}
+                    Ok(_) => panic!("{version:?}: the state was allocated without room"),
+                    Err(IntoConnectionError::Failed(error)) => panic!("{version:?}: {error}"),
+                };
+                super::costs::cost::Charged::new((), 0)
+            },
+        );
+        costs.print();
         assert_eq!(limit.used(), used, "{version:?}");
 
         limit.set_limit(1 << 20);
@@ -518,13 +636,55 @@ fn a_flight_without_room_gives_the_hello_back_unchanged() {
     }
 }
 
+#[test]
+fn a_flight_without_room_keeps_the_state_admission_and_hello() {
+    for version in [&TLS12, &TLS13] {
+        let limit = Limit::new(1 << 20);
+        let mut acceptor =
+            Acceptor::with_budget(crate::budget::BudgetHandle::from_shared(limit.clone()));
+        let mut client = client(version);
+        let hello = from_client(&mut client);
+        let mut rest = &hello[..];
+        let mut accepted = loop {
+            acceptor.read_tls(&mut rest).unwrap();
+            if let Some(accepted) = acceptor.accept().unwrap() {
+                break accepted;
+            }
+        };
+        let before = limit.used();
+        limit.set_limit(before + super::SERVER_STATE_BYTES);
+        for _ in 0..2 {
+            match accepted.into_connection(server_config()) {
+                Err(IntoConnectionError::Unpaid) => {}
+                _ => panic!("the flight did not refuse"),
+            };
+            assert_eq!(limit.used(), before + super::SERVER_STATE_BYTES);
+            assert_eq!(
+                accepted.client_hello().server_name(),
+                Some("testserver.com")
+            );
+        }
+        limit.set_limit(1 << 20);
+        let mut server = accepted.into_connection(server_config()).unwrap();
+        to_client(&mut server, &mut client);
+        handshake(&mut server, &mut client);
+        assert!(!client.is_handshaking() && !server.is_handshaking());
+        drop(server);
+        assert_eq!(limit.used(), 0);
+    }
+}
+
 /// A `close_notify` goes out with the budget full: the room kept for the
 /// final alert pays for it, and the budget is charged no more for it.
 #[test]
 fn a_close_notify_goes_out_with_the_budget_full() {
     for version in [&TLS12, &TLS13] {
         let limit = Limit::new(1 << 20);
-        let mut server = ServerConnection::with_budget(server_config(), limit.clone()).unwrap();
+        let mut server = ServerConnection::with_budget(
+            server_config(),
+            crate::budget::BudgetHandle::from_shared(limit.clone()),
+        )
+        .unwrap();
         let mut client = client(version);
         handshake(&mut server, &mut client);
         let idle = limit.used();
@@ -546,7 +706,8 @@ fn a_close_notify_goes_out_with_the_budget_full() {
 #[test]
 fn a_fatal_alert_goes_out_with_the_budget_full() {
     let limit = Limit::new(1 << 20);
-    let mut acceptor = Acceptor::with_budget(limit.clone());
+    let mut acceptor =
+        Acceptor::with_budget(crate::budget::BudgetHandle::from_shared(limit.clone()));
     // A ClientHello whose body is one byte: a record that frames, and a
     // message that does not parse.
     let hello = [0x16, 0x03, 0x03, 0x00, 0x05, 0x01, 0x00, 0x00, 0x01, 0x00];
@@ -556,10 +717,24 @@ fn a_fatal_alert_goes_out_with_the_budget_full() {
     limit.set_limit(limit.used());
     assert!(acceptor.accept().unwrap().is_none());
     assert!(acceptor.wants_budget());
-    limit.set_limit(limit.used() + super::parse_room(hello.len() - HEADER_SIZE));
-    let Err((_, mut alert)) = acceptor.accept() else {
+    // The descriptor table and the parsed message coexist until the
+    // deframer hands the message out. Both now have an actual charge.
+    limit.set_limit(
+        limit.used()
+            + super::JOINING_SPANS
+            + super::parse_room(Side::Server, hello.len() - HEADER_SIZE),
+    );
+    let Err(_) = acceptor.accept() else {
         panic!("the hello was accepted");
     };
+    assert!(matches!(
+        acceptor.accept(),
+        Err(Error::HandshakeNotComplete)
+    ));
+    let mut unread = &hello[..];
+    assert!(acceptor.read_tls(&mut unread).is_err());
+    assert_eq!(unread, &hello[..]);
+    let mut alert = acceptor.take_alert().unwrap();
     assert!(!alert.is_empty(), "no alert was queued");
 
     let mut sent = Vec::new();
@@ -582,7 +757,7 @@ fn a_fatal_alert_goes_out_with_the_budget_full() {
 /// its certificate request is larger than a record. The client in these
 /// tests sends no certificate, so nothing is verified.
 #[derive(Debug)]
-struct ManyAuthorities(Vec<DistinguishedName>);
+struct ManyAuthorities(Vec<DistinguishedName>, Vec<SignatureScheme>);
 
 impl ClientCertVerifier for ManyAuthorities {
     fn client_auth_mandatory(&self) -> bool {
@@ -620,10 +795,8 @@ impl ClientCertVerifier for ManyAuthorities {
         Err(Error::General("the client sends no certificate".into()))
     }
 
-    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        default_provider()
-            .signature_verification_algorithms
-            .supported_schemes()
+    fn supported_verify_schemes(&self) -> &[SignatureScheme] {
+        &self.1
     }
 }
 
@@ -639,7 +812,20 @@ fn handshake_on_a_growing_budget(
     const STEP: usize = 512;
     let limit = Limit::new(start);
     let mut room = start;
-    let mut server = ServerConnection::with_budget(config.clone(), limit.clone())?;
+    let mut server = loop {
+        match ServerConnection::with_budget(
+            config.clone(),
+            crate::budget::BudgetHandle::from_shared(limit.clone()),
+        ) {
+            Ok(server) => break server,
+            Err(Error::BudgetExhausted) => {
+                assert_eq!(limit.used(), 0, "refused construction retained a charge");
+                room += STEP;
+                limit.set_limit(room);
+            }
+            Err(error) => return Err(error),
+        }
+    };
     let mut client = client(version);
     let mut wire = Vec::new();
     for _ in 0..10_000 {
@@ -693,7 +879,12 @@ fn a_bounded_config_never_fails_its_handshake_for_memory() {
             ServerConfig::builder_with_provider(Arc::new(default_provider()))
                 .with_safe_default_protocol_versions()
                 .unwrap()
-                .with_client_cert_verifier(Arc::new(ManyAuthorities(names)))
+                .with_client_cert_verifier(Arc::new(ManyAuthorities(
+                    names,
+                    default_provider()
+                        .signature_verification_algorithms
+                        .supported_schemes(),
+                )))
                 .with_single_cert(chain, key)
                 .unwrap(),
         )
@@ -734,7 +925,9 @@ fn a_bounded_config_never_fails_its_handshake_for_memory() {
 fn output_with_neither_room_nor_budget_fails_rather_than_overruns() {
     let limit = Limit::new(1 << 10);
     let mut common = CommonState::new(Side::Server);
-    common.pay_from(Some(limit.clone()));
+    common.pay_from(Some(crate::budget::BudgetHandle::from_shared(
+        limit.clone(),
+    )));
     limit.set_limit(0);
     let error = common.send_fatal_alert(AlertDescription::InternalError, Error::DecryptError);
     assert_eq!(error, Error::DecryptError);
@@ -745,7 +938,9 @@ fn output_with_neither_room_nor_budget_fails_rather_than_overruns() {
     // With room charged first, the same alert takes nothing more.
     let limit = Limit::new(1 << 10);
     let mut common = CommonState::new(Side::Server);
-    common.pay_from(Some(limit.clone()));
+    common.pay_from(Some(crate::budget::BudgetHandle::from_shared(
+        limit.clone(),
+    )));
     assert!(common.sendable_tls.reserve(64, 1));
     limit.set_limit(limit.used());
     common.send_fatal_alert(AlertDescription::InternalError, Error::DecryptError);
@@ -776,7 +971,11 @@ fn process_all(server: &mut ServerConnection, wire: &[u8]) -> Result<(), Error> 
 
 /// A server past the handshake of `version`.
 fn connected(version: &'static SupportedProtocolVersion) -> ServerConnection {
-    let mut server = ServerConnection::with_budget(server_config(), Limit::new(1 << 20)).unwrap();
+    let mut server = ServerConnection::with_budget(
+        server_config(),
+        crate::budget::BudgetHandle::from_shared(Limit::new(1 << 20)),
+    )
+    .unwrap();
     handshake(&mut server, &mut client(version));
     assert!(!server.is_handshaking());
     server
@@ -784,7 +983,11 @@ fn connected(version: &'static SupportedProtocolVersion) -> ServerConnection {
 
 #[test]
 fn an_unprotected_record_longer_than_2_14_is_a_record_overflow() {
-    let mut server = ServerConnection::with_budget(server_config(), Limit::new(1 << 20)).unwrap();
+    let mut server = ServerConnection::with_budget(
+        server_config(),
+        crate::budget::BudgetHandle::from_shared(Limit::new(1 << 20)),
+    )
+    .unwrap();
     let error = process_all(&mut server, &record(22, (1 << 14) + 1)).unwrap_err();
     assert_eq!(error, Error::PeerSentOversizedRecord);
     assert!(server.wants_write(), "no record_overflow alert queued");
@@ -824,8 +1027,11 @@ fn a_tls12_record_may_be_2_14_plus_2048_long_and_no_longer() {
 fn an_unknown_record_type_is_an_unexpected_message() {
     // An unassigned type, and heartbeat, which rustls does not implement.
     for typ in [99, 24] {
-        let mut server =
-            ServerConnection::with_budget(server_config(), Limit::new(1 << 20)).unwrap();
+        let mut server = ServerConnection::with_budget(
+            server_config(),
+            crate::budget::BudgetHandle::from_shared(Limit::new(1 << 20)),
+        )
+        .unwrap();
         process_all(&mut server, &record(typ, 1)).unwrap_err();
         let mut alert = Vec::new();
         while server.wants_write() {

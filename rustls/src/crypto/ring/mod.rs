@@ -196,11 +196,12 @@ mod ring_shim {
     pub(super) fn agree_ephemeral(
         priv_key: ring_like::agreement::EphemeralPrivateKey,
         peer_key: &ring_like::agreement::UnparsedPublicKey<&[u8]>,
-    ) -> Result<SharedSecret, ()> {
+        output: crate::budget::crypto::BytePayment,
+    ) -> Result<SharedSecret, crate::Error> {
         ring_like::agreement::agree_ephemeral(priv_key, peer_key, |secret| {
-            SharedSecret::from(secret)
+            SharedSecret::new(secret, output)
         })
-        .map_err(|_| ())
+        .map_err(|_| crate::Error::from(crate::PeerMisbehaved::InvalidKeyShare))?
     }
 }
 
