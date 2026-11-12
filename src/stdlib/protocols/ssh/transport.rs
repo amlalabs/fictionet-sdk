@@ -357,8 +357,9 @@ pub struct Transport {
     proposal: KexInit,
     /// Whether the client's first proposal asked for EXT_INFO.
     ext_info: bool,
-    /// Whether the client's own EXT_INFO has come; a server takes one.
-    client_ext_info: bool,
+    /// Whether the moment for the client's own EXT_INFO has passed: it
+    /// came (a server takes one), or the client asked for a service.
+    client_ext_info_closed: bool,
     auth_ext_info: AuthExtInfo,
     /// Whether the first user authentication request has been handed up.
     auth_requested: bool,
@@ -414,7 +415,7 @@ impl Transport {
             rng: None,
             proposal,
             ext_info: false,
-            client_ext_info: false,
+            client_ext_info_closed: false,
             auth_ext_info: AuthExtInfo::Unasked,
             auth_requested: false,
             authenticated: false,
@@ -902,6 +903,10 @@ impl Transport {
                 reader.finish()?;
                 Ok(None)
             }
+            super::msg::SERVICE_REQUEST => {
+                self.client_ext_info_closed = true;
+                Ok(Some(payload))
+            }
             USERAUTH_REQUEST => {
                 self.auth_requested = true;
                 Ok(Some(payload))
@@ -928,11 +933,14 @@ impl Transport {
     }
 
     /// Whether a client EXT_INFO is taken now: once, after the first
-    /// NEWKEYS, from a client this server told with `ext-info-s` that it
-    /// takes one. Another goes up to be answered UNIMPLEMENTED, as
-    /// OpenSSH's dispatch table answers it.
+    /// NEWKEYS and before the client's first SERVICE_REQUEST (RFC 8308
+    /// section 2.3 puts it first after NEWKEYS), from a client this server
+    /// told with `ext-info-s` that it takes one. Another, or one sent
+    /// after a SERVICE_REQUEST, goes up to be answered UNIMPLEMENTED, as
+    /// OpenSSH's dispatch table answers it once `input_service_request`
+    /// has run.
     fn ext_info_allowed(&self) -> bool {
-        !self.client_ext_info
+        !self.client_ext_info_closed
             && self
                 .proposal
                 .kex_algorithms
@@ -958,7 +966,7 @@ impl Transport {
             in_auth |= name == EXT_INFO_IN_AUTH && value == b"0";
         }
         reader.finish()?;
-        self.client_ext_info = true;
+        self.client_ext_info_closed = true;
         if in_auth && !self.auth_requested && self.auth_ext_info == AuthExtInfo::Unasked {
             self.auth_ext_info = AuthExtInfo::Owed;
         }
