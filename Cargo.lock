@@ -2316,6 +2316,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "honeypot-probe"
+version = "0.0.0"
+dependencies = [
+ "httparse",
+ "libc",
+ "reqwest",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "honeypot-world"
 version = "0.0.0"
 dependencies = [
