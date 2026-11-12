@@ -44,6 +44,7 @@ mod zlib;
 
 pub use algorithms::{Cipher, Compression, HostAlgorithm, Kex, Mac};
 pub use dh::{DhGroup, GroupRequest, Groups, MAX_GROUP_BITS, MIN_GROUP_BITS, Moduli};
+use host::Signature;
 pub use host::{Curve, HostKey, HostKeys};
 use packet::{Direction, KEY_BYTES, KEY_PACKETS};
 
@@ -73,7 +74,7 @@ const USERAUTH_SUCCESS: u8 = 52;
 const REQUEST_SUCCESS: u8 = 81;
 /// What an OpenSSH certificate's algorithm name adds to its key's
 /// (PROTOCOL.certkeys).
-const RSA_CERTIFICATE: &str = "-cert-v01@openssh.com";
+const CERTIFICATE_SUFFIX: &str = "-cert-v01@openssh.com";
 /// Key exchange messages (RFC 4253 section 8, RFC 4419 section 5, RFC
 /// 5656 section 7.1): a client's share, or a group exchange's request
 /// and value, and the server's replies.
@@ -420,9 +421,7 @@ impl Transport {
             extensions: Extensions::default(),
             identification,
             peer: None,
-            lines: Lines::reading(Reading::Client {
-                longest: Rfc4253.longest(),
-            }),
+            lines: Lines::reading(Reading::client(&Rfc4253)),
             rng: None,
             proposal,
             ext_info: false,
@@ -523,11 +522,10 @@ impl Transport {
         if self.started {
             return Err(TransportError::State);
         }
-        let longest = rules.longest();
-        if longest.saturating_add(2) > self.capacity() {
+        if rules.longest().saturating_add(2) > self.capacity() {
             return Err(Error::LineTooLong.into());
         }
-        self.lines = Lines::reading(Reading::Client { longest });
+        self.lines = Lines::reading(Reading::client(&*rules));
         self.version_rules = Some(rules);
         Ok(())
     }
@@ -1119,7 +1117,7 @@ impl Transport {
                 .find(|rsa| {
                     client.server_host_key_algorithms.iter().any(|name| {
                         name.strip_prefix(rsa.name())
-                            .is_some_and(|rest| rest.is_empty() || rest == RSA_CERTIFICATE)
+                            .is_some_and(|rest| rest.is_empty() || rest == CERTIFICATE_SUFFIX)
                     })
                 });
         }
@@ -1418,8 +1416,8 @@ impl Transport {
             let Some(key) = self.host_keys.iter().find(|key| key.public_key() == blob) else {
                 break;
             };
-            let algorithm = key.algorithms()[0];
-            reply = reply.saturating_add(4 + key.signature_len(algorithm));
+            let signature = self.proof_signature(key);
+            reply = reply.saturating_add(4 + key.signature_len(signature));
             let signed = 4
                 + super::connection::HOSTKEYS_PROVE.len()
                 + 4
@@ -1429,22 +1427,43 @@ impl Transport {
             one = one.max(
                 signed
                     + key.raw_signature_len()
-                    + key.signature_len(algorithm)
+                    + key.signature_len(signature)
                     + key.signer_scratch(),
             );
         }
         reply.saturating_add(one)
     }
 
+    /// The signature `key` proves itself with, as OpenSSH's
+    /// `server_input_hostkeys_prove` chooses it: an RSA key signs with the
+    /// exchange's algorithm when that was RSA, else with the strongest
+    /// SHA-2 RSA signature the client's first proposal names, else with
+    /// SHA-1; any other key with its one algorithm.
+    fn proof_signature(&self, key: &HostKey) -> Signature {
+        let exchanged = self.negotiated.as_ref().map(|algorithms| algorithms.host);
+        match key.algorithms() {
+            rsa @ [HostAlgorithm::RsaSha512, ..] => {
+                match exchanged
+                    .filter(|host| rsa.contains(host))
+                    .or(self.client_rsa)
+                {
+                    Some(algorithm) => Signature::Host(algorithm),
+                    None => Signature::RsaSha1,
+                }
+            }
+            algorithms => Signature::Host(algorithms[0]),
+        }
+    }
+
     /// Answers OpenSSH's `hostkeys-prove-00@openssh.com` global request
     /// (its PROTOCOL file, section 2.5), whose data `keys` is host key
     /// blobs, each a string. Appends a REQUEST_SUCCESS carrying, for each,
     /// a signature over the request's name, the session identifier and
-    /// the blob, all as strings. An RSA key signs with the exchange's
-    /// algorithm when that was RSA, else with the strongest RSA signature
-    /// the client's first proposal names. Gives `false`, appending
-    /// nothing, when a blob is not one of the server's host keys, an RSA
-    /// key has no signature the client named, or `keys` is not strings.
+    /// the blob, all as strings, made as
+    /// [`proof_signature`](Self::proof_signature) chooses. Gives `false`,
+    /// appending nothing, when a blob is not one of the server's host
+    /// keys, `keys` is not strings, or the signatures do not fit in a
+    /// payload; signing stops at the first that does not fit.
     pub fn prove_host_keys(
         &mut self,
         keys: &[u8],
@@ -1453,7 +1472,6 @@ impl Transport {
         if !self.established || self.is_rekeying() {
             return Err(TransportError::State);
         }
-        let exchanged = self.negotiated.as_ref().map(|algorithms| algorithms.host);
         let mut reply = vec![REQUEST_SUCCESS];
         let mut reader = Reader::new(keys);
         while !reader.remaining().is_empty() {
@@ -1463,29 +1481,17 @@ impl Transport {
             let Some(key) = self.host_keys.iter().find(|key| key.public_key() == blob) else {
                 return Ok(false);
             };
-            let algorithm = match key.algorithms() {
-                [HostAlgorithm::RsaSha512, ..] => {
-                    match exchanged.filter(|host| key.algorithms().contains(host)) {
-                        Some(host) => host,
-                        None => match self.client_rsa {
-                            Some(rsa) => rsa,
-                            None => return Ok(false),
-                        },
-                    }
-                }
-                [only, ..] => *only,
-                [] => return Ok(false),
-            };
             let mut signed = Vec::new();
             put_string(&mut signed, super::connection::HOSTKEYS_PROVE.as_bytes());
             put_string(&mut signed, &self.session_id);
             put_string(&mut signed, blob);
+            let kind = self.proof_signature(key);
             let rng = self.rng.as_mut().ok_or(TransportError::Unseeded)?;
-            let signature = key.sign(algorithm, &signed, rng)?;
+            let signature = key.sign(kind, &signed, rng)?;
             put_string(&mut reply, &signature);
-        }
-        if reply.len() > MAX_PAYLOAD {
-            return Ok(false);
+            if reply.len() > MAX_PAYLOAD {
+                return Ok(false);
+            }
         }
         self.send(&reply, out)?;
         Ok(true)
@@ -1544,6 +1550,7 @@ impl Decode for Transport {
     fn held(&self) -> usize {
         self.identification.heap()
             + self.peer.heap()
+            + self.lines.held()
             + self.proposal.heap()
             + self.extensions.heap()
             + self.session_id.capacity()
@@ -1573,7 +1580,8 @@ impl Decode for Transport {
                     Ok(Step::Item(TransportEvent::Version(id), used))
                 }
                 Step::Item(Line::Banner(_), _) => Err(malformed),
-                _ => Ok(Step::Need),
+                Step::Skip(used) => Ok(Step::Skip(used)),
+                Step::Need | Step::End => Ok(Step::Need),
             };
         }
         self.incoming.read(input)
@@ -1985,17 +1993,23 @@ mod tests {
 
         let peer = Identification::new("2.0", "client", None).unwrap();
         let bytes = peer.to_bytes().unwrap();
-        for end in 0..bytes.len() {
-            assert!(matches!(
-                transport.decode(&bytes[..end], false).unwrap(),
-                Step::Need
-            ));
+        // Byte by byte, as a stream hands them over: what the transport
+        // takes before the line ends is gone from what it is given next.
+        let mut unread = Vec::new();
+        for &byte in &bytes[..bytes.len() - 1] {
+            unread.push(byte);
+            match transport.decode(&unread, false).unwrap() {
+                Step::Need => {}
+                Step::Skip(taken) => drop(unread.drain(..taken)),
+                _ => panic!("an unended identification decoded"),
+            }
             assert!(output.is_empty());
         }
-        let Step::Item(event, used) = transport.decode(&bytes, false).unwrap() else {
+        unread.push(bytes[bytes.len() - 1]);
+        let Step::Item(event, used) = transport.decode(&unread, false).unwrap() else {
             panic!("complete identification did not decode");
         };
-        assert_eq!(used, bytes.len());
+        assert_eq!(used, unread.len());
         assert!(matches!(&event, TransportEvent::Version(id) if id == &peer));
         assert!(transport.handle(event, &mut output).unwrap().is_none());
         let packet = super::super::Packet::parse(&output).unwrap();

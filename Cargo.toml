@@ -80,6 +80,9 @@ x25519-dalek = { version = "3.0.0", features = ["static_secrets"] }
 p256 = { version = "0.14", features = ["ecdh", "ecdsa"] }
 p384 = { version = "0.14", features = ["ecdh", "ecdsa"] }
 rsa = { version = "0.9.10", features = ["sha2"] }
+# The one SHA-1 RSA signature OpenSSH still makes: a host key proof for a
+# client that names no SHA-2 RSA signature.
+sha1 = { version = "0.10.7", default-features = false, features = ["oid"] }
 p521 = { version = "0.14", features = ["ecdh", "ecdsa"] }
 # The SSH transport's finite-field Diffie-Hellman, in constant time.
 crypto-bigint = { version = "0.7", default-features = false, features = ["alloc"] }

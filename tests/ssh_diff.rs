@@ -835,8 +835,10 @@ fn services_asked_for_again_are_answered_as_the_noble_server_answers_them() {
 /// Requests a client makes out of turn are answered as the Noble server
 /// answers them: a service other than `ssh-userauth`, by any name,
 /// however long, in bytes that are not UTF-8 or with a NUL in it; an
-/// authentication request, or answers to a challenge never put, before
-/// `ssh-userauth` was granted.
+/// authentication request before `ssh-userauth` was granted; and answers
+/// to a challenge never put, or the end of a GSS-API exchange never
+/// begun (message 63), before any authentication request, after one, and
+/// after success.
 #[test]
 fn requests_out_of_turn_are_answered_as_the_noble_server_answers_them() {
     let noble = noble();
@@ -844,7 +846,8 @@ fn requests_out_of_turn_are_answered_as_the_noble_server_answers_them() {
     let ours = format!("127.0.0.1:{}", world.port);
     let service = "service:ssh-userauth";
     let long = format!("service-bytes:{}", "61".repeat(1100));
-    let scripts: [&[&str]; 9] = [
+    let login = format!("publickey:ubuntu:{}", noble_key().display());
+    let scripts: [&[&str]; 16] = [
         &["service:ssh-connection"],
         &["service:"],
         &["service:x-unknown@example.com"],
@@ -854,7 +857,54 @@ fn requests_out_of_turn_are_answered_as_the_noble_server_answers_them() {
         &[service, "service:ssh-connection"],
         &["none:ubuntu", service, "none:ubuntu"],
         &["info-response", service, "info-response", "none:ubuntu"],
+        &["bare:63", service, "bare:63", "none:ubuntu"],
+        &[service, "none:ubuntu", "info-response", "none:ubuntu"],
+        &[service, "password:ubuntu:wrong", "info-response"],
+        &[service, "none:ubuntu", "bare:63", "none:ubuntu"],
+        &[service, "none:ubuntu", "bare:60", "bare:62", "none:ubuntu"],
+        &[service, &login, "info-response", "bare:63"],
+        &[service, "none:ubuntu", &login, "info-response"],
     ];
+    let differences = script_differences(&noble, &ours, &scripts);
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+/// Once a client has authenticated, the server proves it holds the host
+/// keys the client names (`hostkeys-prove-00@openssh.com`) as the Noble
+/// server proves them: the same signature for each key, each one
+/// checked, and the same refusals for a key it does not hold, data that
+/// is not keys, a request before authentication and one wanting no
+/// reply. An RSA key signs with SHA-1 for a client that names no SHA-2
+/// RSA signature.
+#[test]
+fn host_key_proofs_are_answered_as_the_noble_server_answers_them() {
+    let noble = noble();
+    let world = World::start();
+    let ours = format!("127.0.0.1:{}", world.port);
+    let service = "service:ssh-userauth";
+    let login = format!("publickey:ubuntu:{}", noble_key().display());
+    let ed25519 = "host-keys:ssh-ed25519";
+    let ecdsa = "host-keys:ecdsa-sha2-nistp256";
+    let scripts: [&[&str]; 13] = [
+        &[service, &login, "prove:1:all"],
+        &[service, &login, "prove:0:all"],
+        &[service, &login, "prove:1:rsa"],
+        &[service, &login, "prove:1:padded"],
+        &[service, &login, "prove:1:broken"],
+        &[service, &login, "prove:1:trailing"],
+        &[service, &login, "prove:1:none"],
+        &[service, "prove:1:none"],
+        &["client:SSH-2.0-TTSSH/2.72", service, &login, "prove:1:none"],
+        &[ed25519, service, &login, "prove:1:rsa"],
+        &[ed25519, service, &login, "prove:1:all"],
+        &[ecdsa, service, &login, "prove:1:all"],
+        &["host-keys:rsa-sha2-256", service, &login, "prove:1:all"],
+    ];
+    let proved = script(&noble, scripts[10]);
+    assert!(
+        proved.contains("['ssh-rsa', True]"),
+        "the Noble server made no SHA-1 RSA proof:\n{proved}"
+    );
     let differences = script_differences(&noble, &ours, &scripts);
     assert!(differences.is_empty(), "{}", differences.join("\n"));
 }

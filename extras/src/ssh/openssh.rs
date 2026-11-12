@@ -1,9 +1,10 @@
 //! How OpenSSH 9.6's `sshd` meets a client that breaks its rules: which
-//! version lines it takes, what it says as it drops a connection, and
-//! whom it tells its host keys.
+//! version lines it takes, what it says as it drops a connection, what
+//! it does with messages out of turn, and whom it tells its host keys.
 //!
 //! [`OpenSsh`] reads a version line as `kex_exchange_identification` in
-//! [`kex.c`] does: up to 8192 bytes of any text but NUL, then
+//! [`kex.c`] does: up to 8192 bytes of any text but NUL, ended by any
+//! number of CRs and an LF, then
 //! `sscanf(line, "SSH-%d.%d-%[^\n]")`, so the software version may hold
 //! minus signs, spaces and bytes that are not UTF-8. It turns away the
 //! probes and scanners `compat_banner` in [`compat.c`] names. Its
@@ -13,7 +14,11 @@
 //! number 0 (`ssh_packet_read_poll2` in [`packet.c`]) and for a service
 //! other than `ssh-userauth` (`input_service_request` in [`auth2.c`]),
 //! and silence for a broken packet and for the end of the login grace
-//! time (`grace_alarm_handler` in [`sshd.c`]). Once a client has
+//! time (`grace_alarm_handler` in [`sshd.c`]). A message it does not
+//! expect gets UNIMPLEMENTED, except an answer to a challenge or a
+//! GSS-API exchange that nothing waits for once authentication requests
+//! have begun: the connection just closes (`input_userauth_request` in
+//! auth2.c). Once a client has
 //! authenticated it announces its host keys (`notify_hostkeys` in
 //! sshd.c), except to the clients compat.c marks as unable to take them.
 //! Each was checked against the Noble server running in QEMU
@@ -26,8 +31,12 @@
 //! [`sshd.c`]: https://github.com/openssh/openssh-portable/blob/V_9_6_P1/sshd.c
 
 use fictionet::stdlib::protocols::ssh::transport::StrictKex;
-use fictionet::stdlib::protocols::ssh::{DisconnectReason, Identification, Refusal, VersionRules};
-use fictionet::stdlib::services::ssh::{Announcement, Farewell, Farewells, Fault, HostKeyRotation};
+use fictionet::stdlib::protocols::ssh::{
+    CarriageReturns, DisconnectReason, Identification, Refusal, VersionRules,
+};
+use fictionet::stdlib::services::ssh::{
+    Announcement, Answer, Farewell, Farewells, Fault, HostKeyRotation, OutOfTurn, Stage, Unexpected,
+};
 
 /// OpenSSH 9.6's server, as it meets clients that break its rules.
 #[derive(Clone, Copy, Debug, Default)]
@@ -124,6 +133,12 @@ impl VersionRules for OpenSsh {
     fn longest(&self) -> usize {
         MAX_BANNER_LEN
     }
+
+    /// Every CR is dropped as it comes (`expect_nl = 1; continue`), so
+    /// CRs may repeat before the LF; any other byte after one is invalid.
+    fn carriage_returns(&self) -> CarriageReturns {
+        CarriageReturns::Any
+    }
 }
 
 impl HostKeyRotation for OpenSsh {
@@ -133,6 +148,26 @@ impl HostKeyRotation for OpenSsh {
         match scan(client.text()) {
             Some((.., software)) if quirk(software) == Quirk::NoHostKeys => Announcement::Nothing,
             _ => Announcement::HostKeys,
+        }
+    }
+}
+
+impl OutOfTurn for OpenSsh {
+    /// `do_authentication2` answers every message it has no handler for
+    /// with UNIMPLEMENTED (`dispatch_protocol_error` in dispatch.c), and so
+    /// does the server loop after authentication. But each authentication
+    /// request takes the handlers for messages 61 and 63 away
+    /// (`input_userauth_request` calls `auth2_challenge_stop`, and clears
+    /// the GSS-API token and exchange-complete handlers), so from the first
+    /// request until success either one, when nothing waits for it, drops
+    /// the connection (`ssh_dispatch_run`).
+    fn answer(&self, message: Unexpected) -> Answer {
+        match message {
+            Unexpected {
+                message: 61 | 63,
+                stage: Stage::Authenticating,
+            } => Answer::Drop,
+            _ => Answer::Unimplemented,
         }
     }
 }
@@ -169,6 +204,9 @@ impl Farewells for OpenSsh {
             Fault::StrictKex(StrictKex::Unexpected { .. }) | Fault::Framing | Fault::LoginGrace => {
                 Farewell::Silent
             }
+            // `ssh_dispatch_run` queues "protocol error: rcvd type %d", but
+            // `sshpkt_fatal` ends the process before it is written.
+            Fault::Unexpected(_) => Farewell::Silent,
             // `sshpkt_get_cstring` refuses a name holding NUL, and the
             // server closes without a word.
             Fault::Service(name) if name.contains(&0) => Farewell::Silent,
@@ -261,9 +299,7 @@ mod tests {
     /// Reads `line` as a server with these rules reads a client's, and
     /// checks it.
     fn check(line: &[u8]) -> Result<(), Refusal> {
-        let mut lines = Lines::reading(Reading::Client {
-            longest: OpenSsh.longest(),
-        });
+        let mut lines = Lines::reading(Reading::client(&OpenSsh));
         match lines.decode(line, true) {
             Ok(Step::Item(Line::Version(version), used)) if used == line.len() => {
                 OpenSsh.check(&version)
@@ -325,6 +361,25 @@ mod tests {
             line.extend_from_slice(b"\r\n");
             assert_eq!(check(&line), noble, "{text} bytes");
         }
+    }
+
+    /// Line endings as the Noble server read them (tests/ssh_diff
+    /// probes, 2026-11-12): CRs repeat before the LF, and a byte after a
+    /// CR that is neither refuses the line. RFC 4253's rules take one CR.
+    #[test]
+    fn line_endings_are_read_as_the_noble_server_read_them() {
+        use fictionet::stdlib::protocols::ssh::Rfc4253;
+        for (line, noble) in [
+            (&b"SSH-2.0-x\r\r\n"[..], Ok(())),
+            (b"SSH-2.0-x\r\r\r\r\n", Ok(())),
+            (b"SSH-2.0-x\n", Ok(())),
+            (b"SSH-2.0-x\r\rb\r\n", Err(Refusal::Malformed)),
+            (b"\r\nSSH-2.0-x\r\n", Err(Refusal::Malformed)),
+        ] {
+            assert_eq!(check(line), noble, "{line:?}");
+        }
+        let mut rfc = Lines::reading(Reading::client(&Rfc4253));
+        assert!(rfc.decode(b"SSH-2.0-x\r\r\n", true).is_err());
     }
 
     /// Deliberately wrong parts are caught: RFC 4253's rules, which a

@@ -109,9 +109,11 @@ pub struct Record {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum Fact {
-    /// The client's identification line, its parts as text with any
-    /// bytes that are not UTF-8 replaced.
+    /// The client's identification line: the bytes it sent, and its parts
+    /// as text with any bytes that are not UTF-8 replaced.
     Version {
+        /// The line as it came, without its line ending.
+        line: Vec<u8>,
         /// The protocol version, such as `2.0`.
         protocol: String,
         /// The software version.
@@ -555,6 +557,7 @@ impl Record {
         let kept = |bytes: &Vec<u8>| (!redacted).then(|| bytes.clone());
         let fact = match event {
             Event::Version(version) => Fact::Version {
+                line: version.text().to_vec(),
                 protocol: String::from_utf8_lossy(version.proto()).into_owned(),
                 software: String::from_utf8_lossy(version.software()).into_owned(),
                 comments: version

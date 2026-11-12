@@ -527,6 +527,49 @@ pub enum Fault<'a> {
     /// section 10): before authentication, anything but `ssh-userauth`.
     /// The name is as the client sent it, which need not be UTF-8.
     Service(&'a [u8]),
+    /// The client sent a message the server did not expect, and the
+    /// server's [`OutOfTurn`] drops the connection for it.
+    Unexpected(Unexpected),
+}
+
+/// A message that came where the server did not expect it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Unexpected {
+    /// Its message number.
+    pub message: u8,
+    /// How far authentication had gone when it came.
+    pub stage: Stage,
+}
+
+/// How far authentication (RFC 4252) has gone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stage {
+    /// The server has taken no authentication request yet.
+    Unasked,
+    /// The server has taken authentication requests, and none has
+    /// succeeded.
+    Authenticating,
+    /// The client has authenticated.
+    Authenticated,
+}
+
+/// What a server does with a message it did not expect.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Answer {
+    /// SSH_MSG_UNIMPLEMENTED with the message's sequence number, and the
+    /// connection goes on (RFC 4253 section 11.4).
+    Unimplemented,
+    /// The connection is dropped, with the farewell for
+    /// [`Fault::Unexpected`].
+    Drop,
+}
+
+/// What a server does with each message it did not expect. A world
+/// playing a particular server does what that server does; [`Plain`]
+/// answers each with UNIMPLEMENTED.
+pub trait OutOfTurn: Send + Sync + 'static {
+    /// The answer to `message`.
+    fn answer(&self, message: Unexpected) -> Answer;
 }
 
 /// What the server sends as it drops a connection for a [`Fault`].
@@ -557,9 +600,17 @@ pub trait Farewells: Send + Sync + 'static {
     fn farewell(&self, fault: Fault<'_>) -> Farewell;
 }
 
-/// A DISCONNECT for every fault, with the RFC 4253 reason that fits it.
+/// The standard's server: a DISCONNECT for every fault, with the RFC
+/// 4253 reason that fits it, and UNIMPLEMENTED for every message it did
+/// not expect.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Plain;
+
+impl OutOfTurn for Plain {
+    fn answer(&self, _: Unexpected) -> Answer {
+        Answer::Unimplemented
+    }
+}
 
 impl Farewells for Plain {
     fn farewell(&self, fault: Fault<'_>) -> Farewell {
@@ -586,6 +637,7 @@ impl Farewells for Plain {
                 ssh::DisconnectReason::ServiceNotAvailable,
                 "Service not available",
             ),
+            Fault::Unexpected(_) => (ssh::DisconnectReason::ProtocolError, "Unexpected message"),
         };
         Farewell::Disconnect {
             reason,
@@ -634,6 +686,8 @@ pub struct Config {
     pub version_rules: Arc<dyn ssh::VersionRules>,
     /// What the server says when it drops a connection for a fault.
     pub farewells: Arc<dyn Farewells>,
+    /// What the server does with a message it did not expect.
+    pub out_of_turn: Arc<dyn OutOfTurn>,
     /// OpenSSH's host key rotation, or `None` for RFC 4254's server,
     /// which announces nothing and hands `hostkeys-prove-00@openssh.com`
     /// to the handler like any global request.
@@ -651,7 +705,8 @@ pub struct Config {
 }
 impl Config {
     /// A protocol server with bounded channels and authentication
-    /// attempts, RFC 4253's version rules and [`Plain`] farewells.
+    /// attempts, RFC 4253's version rules, and [`Plain`] farewells and answers
+    /// to messages out of turn.
     pub fn new(host_keys: Arc<HostKeys>, identification: ssh::Identification) -> Self {
         Self {
             host_keys,
@@ -661,6 +716,7 @@ impl Config {
             extensions: None,
             version_rules: Arc::new(ssh::Rfc4253),
             farewells: Arc::new(Plain),
+            out_of_turn: Arc::new(Plain),
             host_key_rotation: None,
             login_grace: Duration::from_secs(120),
             max_attempts: 6,
@@ -1723,17 +1779,17 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
         }
         Ok(Handled::Done)
     }
+    /// Whether a global request named `name` asks for a host key proof
+    /// this server makes itself ([`HostKeyRotation`]).
+    fn proves(&self, name: &str) -> bool {
+        self.config.host_key_rotation.is_some() && name == wire::HOSTKEYS_PROVE
+    }
     /// Refuses the peer's channel `peer`, not yet confirmed, telling it
     /// `why` as RFC 4254 section 5.1 spells it: prohibited (1) past the
     /// channel limit or when the application says no or is done before
     /// taking it, resource shortage (4) when there is no memory for it
     /// now, and connect failed (2) when it was taken and failed before it
     /// could be confirmed.
-    /// Whether a global request named `name` asks for a host key proof
-    /// this server makes itself ([`HostKeyRotation`]).
-    fn proves(&self, name: &str) -> bool {
-        self.config.host_key_rotation.is_some() && name == wire::HOSTKEYS_PROVE
-    }
     fn refuse(&mut self, peer: u32, why: Closing) -> Result<(), Error> {
         let (reason, description) = match why {
             Closing::Prohibited | Closing::Done => (1, "Channel refused"),
@@ -1825,7 +1881,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
             // ask again before every method they try. Any other service
             // is one this server does not run: the client hears the
             // farewell for it and is disconnected. Once authenticated, the
-            // request falls through to UNIMPLEMENTED below.
+            // request is unexpected.
             5 if self.user.is_none() => {
                 let mut fields = ssh::Reader::new(&payload[1..]);
                 let service = fields.string()?;
@@ -1845,7 +1901,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
             }
             // Authentication requests wait for `ssh-userauth`, and the
             // answers to a challenge for the challenge; before then each is
-            // an unexpected message, answered UNIMPLEMENTED below.
+            // unexpected.
             50 if self.user.is_none() && self.service_requested => {
                 return self.authentication(payload, env);
             }
@@ -1854,7 +1910,29 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
             }
             50 if self.user.is_some() => {}
             80..=82 | 90..=100 if self.user.is_some() => return self.connection(payload, env),
-            _ => self.send(&ssh::Message::Unimplemented(sequence))?,
+            message => return self.unexpected(env, sequence, message),
+        }
+        Ok(Handled::Done)
+    }
+    /// Answers message number `message`, packet `sequence`, which came
+    /// where the server did not expect it, as its [`OutOfTurn`] says.
+    fn unexpected(
+        &mut self,
+        env: &mut Env<'_, Ended>,
+        sequence: u32,
+        message: u8,
+    ) -> Result<Handled, Error> {
+        let stage = if self.user.is_some() {
+            Stage::Authenticated
+        } else if self.auth_user.is_some() {
+            Stage::Authenticating
+        } else {
+            Stage::Unasked
+        };
+        let unexpected = Unexpected { message, stage };
+        match self.config.out_of_turn.answer(unexpected) {
+            Answer::Unimplemented => self.send(&ssh::Message::Unimplemented(sequence))?,
+            Answer::Drop => self.farewell(env, Fault::Unexpected(unexpected), Ended::Closed)?,
         }
         Ok(Handled::Done)
     }
@@ -2612,10 +2690,12 @@ mod tests {
             fn farewell(&self, fault: Fault<'_>) -> Farewell {
                 match fault {
                     Fault::Version(_) => Farewell::Line(format!("{fault:?}")),
-                    Fault::StrictKex(_) | Fault::Service(_) => Farewell::Disconnect {
-                        reason: ssh::DisconnectReason::ProtocolError,
-                        description: format!("{fault:?}").into_bytes(),
-                    },
+                    Fault::StrictKex(_) | Fault::Service(_) | Fault::Unexpected(_) => {
+                        Farewell::Disconnect {
+                            reason: ssh::DisconnectReason::ProtocolError,
+                            description: format!("{fault:?}").into_bytes(),
+                        }
+                    }
                     Fault::Framing | Fault::MessageZero | Fault::LoginGrace => Farewell::Silent,
                 }
             }

@@ -111,10 +111,9 @@ fn control_padding_with_the_wrong_length_rule_is_caught() {
 
 /// A version line is read into parts that give back its text exactly,
 /// as the exchange hash needs, for every text of up to three bytes after
-/// `SSH-`: the text the reader keeps is the line, and its parts put back
-/// together with the minus sign and the space between them are the line
-/// too, so the split loses, adds or moves no byte. Lines it takes, with
-/// and without comments, are reached.
+/// `SSH-`: its parts put back together with the minus sign and the space
+/// between them are the line, so the split loses, adds or moves no byte.
+/// Lines it takes, with and without comments, are reached.
 #[kani::proof]
 #[kani::unwind(9)]
 fn version_lines_read_back_as_their_text() {
@@ -125,7 +124,6 @@ fn version_lines_read_back_as_their_text() {
     let line = &line[..4 + len];
     if let Ok(version) = Identification::parse_text(line) {
         kani::cover!(version.comments().is_some());
-        assert!(version.text() == line);
         let mut text = b"SSH-"
             .iter()
             .chain(version.proto())
