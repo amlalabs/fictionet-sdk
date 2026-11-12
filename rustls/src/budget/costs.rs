@@ -20,6 +20,7 @@ mod adapter;
 mod hello;
 mod keep;
 mod sessions;
+mod tickets;
 
 use ::alloc::vec::Vec;
 
@@ -423,7 +424,7 @@ fn session_slots_are_paid_once_and_a_session_costs_at_most_its_copy() {
         costs.step(0, STORE + paid + SLOT_VALUE, SESSION, || {
             let handed = match operation {
                 0 => {
-                    store.put(key, value);
+                    store.put(&key, &value);
                     None
                 }
                 1 => store.get(&key),

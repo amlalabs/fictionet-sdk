@@ -6,6 +6,7 @@ use subtle::ConstantTimeEq;
 
 use super::client_conn::ClientConnectionData;
 use super::hs::{ClientContext, ClientHelloInput, ClientSessionValue};
+use crate::budget::keep::store_chain;
 use crate::check::inappropriate_handshake_message;
 use crate::client::common::{ClientAuthDetails, ClientHelloDetails, ServerCertDetails};
 use crate::client::ech::{self, EchState, EchStatus};
@@ -1387,7 +1388,7 @@ impl State<ClientConnectionData> for ExpectFinished {
         st.config
             .resumption
             .store
-            .set_kx_hint(st.server_name.to_owned(), st.kx_group);
+            .set_kx_hint(&st.server_name.borrow(), st.kx_group);
 
         /* We're now sure this server supports TLS1.3.  But if we run out of TLS1.3 tickets
          * when connecting to it again, we definitely don't want to attempt a TLS1.2 resumption. */
@@ -1460,34 +1461,46 @@ impl ExpectTraffic {
 
         let now = self.config.current_time()?;
 
-        let mut value = persist::Tls13ClientSessionValue::new(
-            self.suite,
-            nst.ticket.clone(),
-            secret.as_ref(),
-            cx.peer_certificates.cloned(),
-            &self.config.verifier,
-            &self.config.client_auth_cert_resolver,
-            now,
-            nst.lifetime,
-            nst.age_add,
-            nst.extensions.max_early_data_size.unwrap_or_default(),
-        );
-
         if cx.is_quic() {
             if let Some(sz) = nst.extensions.max_early_data_size {
                 if sz != 0 && sz != 0xffff_ffff {
                     return Err(PeerMisbehaved::InvalidMaxEarlyDataSize.into());
                 }
             }
-
-            if let Some(quic_params) = &cx.quic.params {
-                value.set_quic_params(quic_params);
-            }
-            value.set_quic_version(cx.quic.version);
         }
+        let quic = cx.is_quic().then(|| {
+            (
+                cx.quic.version,
+                cx.quic.params.as_deref().unwrap_or_default(),
+            )
+        });
+
+        // The ticket is built in storage paid from the store's own budget,
+        // its chain too: a ticket kept never holds this connection
+        // charged. Refusal keeps no ticket.
+        let account = self.session_storage.budget();
+        let Some(chain) = store_chain(cx.peer_certificates, &account) else {
+            return Ok(());
+        };
+        let Some(value) = persist::Tls13ClientSessionValue::new(
+            &account,
+            self.suite,
+            &nst.ticket.0,
+            secret.as_ref(),
+            chain,
+            &self.config.verifier,
+            &self.config.client_auth_cert_resolver,
+            now,
+            nst.lifetime,
+            nst.age_add,
+            nst.extensions.max_early_data_size.unwrap_or_default(),
+            quic,
+        ) else {
+            return Ok(());
+        };
 
         self.session_storage
-            .insert_tls13_ticket(self.server_name.to_owned(), value);
+            .insert_tls13_ticket(&self.server_name.borrow(), value);
         Ok(())
     }
 

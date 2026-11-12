@@ -10,8 +10,11 @@ use crate::{server, sign};
 pub struct NoServerSessionStorage {}
 
 impl server::StoresServerSessions for NoServerSessionStorage {
-    fn put(&self, _id: Vec<u8>, _sec: Vec<u8>) -> bool {
+    fn put(&self, _id: &[u8], _sec: &[u8]) -> bool {
         false
+    }
+    fn most_value(&self) -> usize {
+        0
     }
     fn get(&self, _id: &[u8]) -> Option<Vec<u8>> {
         None
@@ -28,6 +31,7 @@ impl server::StoresServerSessions for NoServerSessionStorage {
 mod cache {
     use alloc::vec::Vec;
     use core::fmt::{Debug, Formatter};
+    use core::sync::atomic::{AtomicUsize, Ordering};
 
     use crate::lock::Mutex;
     use crate::sync::Arc;
@@ -38,6 +42,8 @@ mod cache {
     /// to bound memory usage.
     pub struct ServerSessionMemoryCache {
         cache: Mutex<limited_cache::LimitedCache<Vec<u8>, Vec<u8>>>,
+        /// The longest value ever put, which is what a value found takes.
+        most_value: AtomicUsize,
     }
 
     impl ServerSessionMemoryCache {
@@ -48,6 +54,7 @@ mod cache {
         pub fn new(size: usize) -> Arc<Self> {
             Arc::new(Self {
                 cache: Mutex::new(limited_cache::LimitedCache::new(size)),
+                most_value: AtomicUsize::new(0),
             })
         }
 
@@ -58,14 +65,23 @@ mod cache {
         pub fn new<M: crate::lock::MakeMutex>(size: usize) -> Arc<Self> {
             Arc::new(Self {
                 cache: Mutex::new::<M>(limited_cache::LimitedCache::new(size)),
+                most_value: AtomicUsize::new(0),
             })
         }
     }
 
     impl server::StoresServerSessions for ServerSessionMemoryCache {
-        fn put(&self, key: Vec<u8>, value: Vec<u8>) -> bool {
-            self.cache.lock().unwrap().insert(key, value);
+        fn put(&self, key: &[u8], value: &[u8]) -> bool {
+            self.most_value.fetch_max(value.len(), Ordering::Relaxed);
+            self.cache
+                .lock()
+                .unwrap()
+                .insert(key.to_vec(), value.to_vec());
             true
+        }
+
+        fn most_value(&self) -> usize {
+            self.most_value.load(Ordering::Relaxed)
         }
 
         fn get(&self, key: &[u8]) -> Option<Vec<u8>> {
@@ -171,7 +187,7 @@ mod cache {
     }
 
     impl server::StoresServerSessions for ServerSessionSlots {
-        fn put(&self, key: Vec<u8>, value: Vec<u8>) -> bool {
+        fn put(&self, key: &[u8], value: &[u8]) -> bool {
             if key.len() > SLOT_KEY || value.len() > SLOT_VALUE {
                 return false;
             }
@@ -180,13 +196,13 @@ mod cache {
             let put = slots.clock;
             // The slot already under this key, a free slot, or the oldest.
             let Some(slot) = slots
-                .find(&key)
+                .find(key)
                 .or_else(|| (0..slots.held.len()).min_by_key(|&slot| slots.held[slot].put))
             else {
                 return false;
             };
-            slots.keys[slot][..key.len()].copy_from_slice(&key);
-            slots.values[slot][..value.len()].copy_from_slice(&value);
+            slots.keys[slot][..key.len()].copy_from_slice(key);
+            slots.values[slot][..value.len()].copy_from_slice(value);
             slots.held[slot] = Held {
                 key_len: key.len() as u8,
                 value_len: value.len() as u16,
@@ -199,6 +215,10 @@ mod cache {
             let slots = self.slots.lock().unwrap();
             let slot = slots.find(key)?;
             Some(slots.value(slot))
+        }
+
+        fn most_value(&self) -> usize {
+            SLOT_VALUE
         }
 
         fn take(&self, key: &[u8]) -> Option<Vec<u8>> {
@@ -269,7 +289,7 @@ mod cache {
                             _ => next(SLOT_VALUE as u64 + 1) as usize,
                         };
                         let value = vec![step as u8; len];
-                        let kept = store.put(key.clone(), value.clone());
+                        let kept = store.put(&key, &value);
                         assert_eq!(kept, len <= SLOT_VALUE, "step {step}");
                         if kept {
                             model.retain(|(k, _, _)| *k != key);
@@ -304,13 +324,13 @@ mod cache {
         #[test]
         fn test_serversessionmemorycache_accepts_put() {
             let c = ServerSessionMemoryCache::new(4);
-            assert!(c.put(vec![0x01], vec![0x02]));
+            assert!(c.put(&[0x01], &[0x02]));
         }
 
         #[test]
         fn test_serversessionmemorycache_persists_put() {
             let c = ServerSessionMemoryCache::new(4);
-            assert!(c.put(vec![0x01], vec![0x02]));
+            assert!(c.put(&[0x01], &[0x02]));
             assert_eq!(c.get(&[0x01]), Some(vec![0x02]));
             assert_eq!(c.get(&[0x01]), Some(vec![0x02]));
         }
@@ -318,8 +338,8 @@ mod cache {
         #[test]
         fn test_serversessionmemorycache_overwrites_put() {
             let c = ServerSessionMemoryCache::new(4);
-            assert!(c.put(vec![0x01], vec![0x02]));
-            assert!(c.put(vec![0x01], vec![0x04]));
+            assert!(c.put(&[0x01], &[0x02]));
+            assert!(c.put(&[0x01], &[0x04]));
             assert_eq!(c.get(&[0x01]), Some(vec![0x04]));
         }
 
@@ -328,11 +348,11 @@ mod cache {
         #[test]
         fn test_serversessionmemorycache_drops_to_maintain_size_invariant() {
             let c = ServerSessionMemoryCache::new(2);
-            assert!(c.put(vec![0x01], vec![0x02]));
-            assert!(c.put(vec![0x03], vec![0x04]));
-            assert!(c.put(vec![0x05], vec![0x06]));
-            assert!(c.put(vec![0x07], vec![0x08]));
-            assert!(c.put(vec![0x09], vec![0x0a]));
+            assert!(c.put(&[0x01], &[0x02]));
+            assert!(c.put(&[0x03], &[0x04]));
+            assert!(c.put(&[0x05], &[0x06]));
+            assert!(c.put(&[0x07], &[0x08]));
+            assert!(c.put(&[0x09], &[0x0a]));
 
             assert_eq!(c.get(&[0x01]), None);
             assert_eq!(c.get(&[0x03]), None);
@@ -346,10 +366,10 @@ mod cache {
         #[test]
         fn test_serversessionmemorycache_size_one_retains_session() {
             let c = ServerSessionMemoryCache::new(1);
-            assert!(c.put(vec![0x01], vec![0x02]));
+            assert!(c.put(&[0x01], &[0x02]));
             assert_eq!(c.get(&[0x01]), Some(vec![0x02]));
 
-            assert!(c.put(vec![0x03], vec![0x04]));
+            assert!(c.put(&[0x03], &[0x04]));
             assert_eq!(c.get(&[0x01]), None);
             assert_eq!(c.get(&[0x03]), Some(vec![0x04]));
         }
@@ -372,6 +392,9 @@ impl server::ProducesTickets for NeverProducesTickets {
     }
     fn encrypt(&self, _bytes: &[u8]) -> Option<Vec<u8>> {
         None
+    }
+    fn sealed_len(&self, _plain: usize) -> usize {
+        0
     }
     fn decrypt(&self, _bytes: &[u8]) -> Option<Vec<u8>> {
         None
@@ -544,21 +567,19 @@ pub use sni_resolver::ResolvesServerCertUsingSni;
 
 #[cfg(test)]
 mod tests {
-    use std::vec;
-
     use super::*;
     use crate::server::{ProducesTickets, StoresServerSessions};
 
     #[test]
     fn test_noserversessionstorage_drops_put() {
         let c = NoServerSessionStorage {};
-        assert!(!c.put(vec![0x01], vec![0x02]));
+        assert!(!c.put(&[0x01], &[0x02]));
     }
 
     #[test]
     fn test_noserversessionstorage_denies_gets() {
         let c = NoServerSessionStorage {};
-        c.put(vec![0x01], vec![0x02]);
+        c.put(&[0x01], &[0x02]);
         assert_eq!(c.get(&[]), None);
         assert_eq!(c.get(&[0x01]), None);
         assert_eq!(c.get(&[0x02]), None);

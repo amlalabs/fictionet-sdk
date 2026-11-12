@@ -319,6 +319,14 @@ impl CryptoBytes {
     }
 }
 
+impl core::fmt::Debug for CryptoBytes {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("CryptoBytes")
+            .field("len", &self.bytes.len())
+            .finish_non_exhaustive()
+    }
+}
+
 impl Deref for CryptoBytes {
     type Target = [u8];
 
@@ -441,6 +449,23 @@ impl<T> PaidShared<T> {
             .extend(core::alloc::Layout::new::<PaidValue<T>>())
             .map(|(layout, _)| layout.pad_to_align().size())
             .map_err(|_| Error::InvalidCryptoBudget)
+    }
+}
+
+impl<T> PaidShared<T> {
+    /// The budget this value is paid from.
+    pub(crate) fn account(&self) -> super::Account {
+        self.value
+            .as_ref()
+            .and_then(|value| value.paid.0.as_ref())
+            .map(|charge| charge.budget.clone())
+    }
+
+    /// Whether this value is paid from `account`.
+    pub(crate) fn same_account(&self, account: &super::Account) -> bool {
+        self.value
+            .as_ref()
+            .is_some_and(|value| value.paid.same_account(account))
     }
 }
 

@@ -395,7 +395,7 @@ impl ClientHelloInput {
                         // If we have a ticket, we use the sessionid as a signal that
                         // we're  doing an abbreviated handshake.  See section 3.4 in
                         // RFC5077.
-                        if !inner.ticket().0.is_empty() {
+                        if !inner.ticket().is_empty() {
                             inner.session_id =
                                 SessionId::random(config.provider.secure_random.as_ref())?;
                         }
@@ -1758,7 +1758,7 @@ impl ClientSessionValue {
 
         if let Some(resuming) = &found {
             if cx.common.is_quic() {
-                cx.common.quic.params = resuming.tls13().map(|v| v.quic_params());
+                cx.common.quic.params = resuming.tls13().map(|v| v.quic_params().to_vec());
             }
         }
 

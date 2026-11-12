@@ -394,13 +394,11 @@ mod tests {
             &secret,
             None,
             None,
-            vec![],
+            &[],
             config.current_time().unwrap(),
             0,
         );
-        assert!(config
-            .session_storage
-            .put(ticket.to_vec(), session.get_encoding()));
+        assert!(config.session_storage.put(ticket, &session.get_encoding()));
 
         let binder_len = suite.common.hash_provider.output_len();
         let mut identities = vec![PresharedKeyIdentity::new(b"unknown ticket".to_vec(), 0); index];
