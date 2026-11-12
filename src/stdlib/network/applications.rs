@@ -6,7 +6,7 @@ use std::task::Context;
 
 use fictionet::Cx;
 use fictionet::stdlib::layer::{
-    Admit, Budget, Children, CommandOf, Credited, Driver, EventOf, Layer, Port, Top,
+    Admit, Children, CommandOf, Credited, Driver, EventOf, Layer, Port, Top,
 };
 use fictionet::stdlib::services::stack::{Job, Jobs};
 use fictionet::time::Instant;
@@ -47,7 +47,12 @@ where
 {
     pub(crate) fn new(fcx: &Cx, layer: L) -> Self {
         // Routing has engine count limits; each application has its own byte budget.
-        let mut driver = Driver::new(layer, Arc::new(fcx.clone()), Budget::unlimited(), fcx.now());
+        let mut driver = Driver::new(
+            layer,
+            Arc::new(fcx.clone()),
+            fcx.unlimited_budget(),
+            fcx.now(),
+        );
         driver.keep_observations(0);
         Self {
             jobs: Jobs::new(driver.budget()),

@@ -21,6 +21,7 @@ use fictionet::stdlib::network::packet::{CheckedIpPacket, Factory, IpLayer};
 use fictionet::stdlib::network::{icmp, ip, tcp};
 use fictionet::sync::Mutex;
 use fictionet::{Cx, Packet};
+use fictionet_buf::Audit;
 
 /// The look of a device's TCP/IP stack.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -120,7 +121,7 @@ impl Stack {
 }
 
 /// Which ICMP a stack never sends.
-#[derive(Clone, Copy, Debug)]
+#[derive(Audit, Clone, Copy, Debug)]
 struct Quiet {
     ping: bool,
     udp_unreachable: bool,
@@ -129,6 +130,7 @@ struct Quiet {
 /// An IP layer's upper half for a stack that does not answer pings, or
 /// sends no port unreachable for a closed UDP port: echo requests never
 /// reach the host's ICMP, and its port unreachables never leave.
+#[derive(Audit)]
 struct Silence {
     quiet: Quiet,
     up: Option<PacketEvent<CheckedIpPacket>>,

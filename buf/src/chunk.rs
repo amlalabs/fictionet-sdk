@@ -1,6 +1,7 @@
 use std::ops::{Deref, Range};
 use std::sync::{Arc, Weak};
 
+use crate::audit::{Audit, Held};
 use crate::budget::{Budget, Charge};
 use crate::pool::PoolShared;
 
@@ -15,7 +16,7 @@ use crate::pool::PoolShared;
 ///
 /// The backing holds two independent things that are given back when its
 /// last piece is dropped: a reservation that pays for the allocation's
-/// memory (its capacity), and an optional [`Held`] value, such as a
+/// memory (its capacity), and an optional [`Lease`], such as a
 /// receive-credit lease, that the bytes keep until they are consumed.
 /// Bytes are paid for when they are made ([`copy_of`](Self::copy_of),
 /// [`paid`](Self::paid), [`Pool::take`](crate::Pool::take)) or when a
@@ -53,7 +54,7 @@ pub(crate) struct Backing {
     /// Memory: what pays for `bytes`' allocation, if anything does yet.
     pub(crate) reservation: Option<Reservation>,
     /// What the bytes keep until their last piece is dropped.
-    pub(crate) held: Option<Arc<dyn Held>>,
+    pub(crate) lease: Option<Arc<dyn Lease>>,
     /// The pool it goes back to, while that pool lives.
     pub(crate) pool: Option<Weak<PoolShared>>,
 }
@@ -77,7 +78,7 @@ impl Reservation {
 /// Something bytes keep until their last piece is dropped, such as a lease
 /// on a child's receive credit that returns the credit when dropped. It is
 /// separate from what pays for the memory.
-pub trait Held: Send + Sync + 'static {}
+pub trait Lease: Send + Sync + 'static {}
 
 impl Backing {
     /// A pooled backing of `slot` bytes, empty of any payment.
@@ -85,7 +86,7 @@ impl Backing {
         Backing {
             bytes: vec![0; slot],
             reservation: None,
-            held: None,
+            lease: None,
             pool: Some(pool),
         }
     }
@@ -179,14 +180,14 @@ impl Chunk {
     fn backed(
         bytes: Vec<u8>,
         reservation: Option<Reservation>,
-        held: Option<Arc<dyn Held>>,
+        lease: Option<Arc<dyn Lease>>,
     ) -> Chunk {
         let end = bytes.len();
         Chunk {
             backing: Some(Arc::new(Backing {
                 bytes,
                 reservation,
-                held,
+                lease,
                 pool: None,
             })),
             start: 0,
@@ -231,8 +232,8 @@ impl Chunk {
     /// holding `bytes`, a copy of them. The other pieces keep the old
     /// backing, with what pays for it. What the bytes held stays held.
     fn rebacked(&mut self, bytes: Vec<u8>, reservation: Reservation) {
-        let held = self.backing.as_ref().and_then(|b| b.held.clone());
-        *self = Self::backed(bytes, Some(reservation), held);
+        let lease = self.backing.as_ref().and_then(|b| b.lease.clone());
+        *self = Self::backed(bytes, Some(reservation), lease);
     }
 
     /// Puts the bytes in a receive window that `window` already pays for,
@@ -249,22 +250,22 @@ impl Chunk {
         if let Some(backing) = self.sole_whole() {
             backing.bytes.shrink_to_fit();
             backing.reservation = Some(Reservation::Shared(window));
-            backing.held = None;
+            backing.lease = None;
             return;
         }
         *self = Self::backed(exact(self), Some(Reservation::Shared(window)), None);
     }
 
-    /// Makes the bytes keep `held` until every piece of them is released,
+    /// Makes the bytes keep `lease` until every piece of them is released,
     /// in place of what they kept before. Hands it back when another piece
     /// shares the backing.
-    pub fn hold<H: Held>(&mut self, held: H) -> Result<(), H> {
+    pub fn hold<L: Lease>(&mut self, lease: L) -> Result<(), L> {
         match self.unique() {
             Some(backing) => {
-                backing.held = Some(Arc::new(held));
+                backing.lease = Some(Arc::new(lease));
                 Ok(())
             }
-            None => Err(held),
+            None => Err(lease),
         }
     }
 
@@ -483,7 +484,7 @@ impl Chunk {
         if self.backing.is_none() {
             return Vec::new();
         }
-        let free = self.backing().reservation.is_none() && self.backing().held.is_none();
+        let free = self.backing().reservation.is_none() && self.backing().lease.is_none();
         if self.whole() && free {
             let backing = self.backing.take().expect("a chunk holds its backing");
             return match Arc::try_unwrap(backing) {
@@ -546,6 +547,25 @@ impl Chunk {
     /// Whether the backing goes back to a pool.
     pub(crate) fn is_pooled(&self) -> bool {
         self.pooled_backing()
+    }
+}
+
+/// A chunk holds what pays for its backing, which every piece of the
+/// backing shares: a visit counts it at the first piece it reaches. A
+/// receive window that pays for many backings is counted once too.
+impl Audit for Chunk {
+    fn audit(&self, held: &mut Held) {
+        let Some(backing) = &self.backing else {
+            return;
+        };
+        if !held.first(Arc::as_ptr(backing)) {
+            return;
+        }
+        match &backing.reservation {
+            Some(Reservation::Own(charge)) => charge.audit(held),
+            Some(Reservation::Shared(window)) => window.audit(held),
+            None => {}
+        }
     }
 }
 

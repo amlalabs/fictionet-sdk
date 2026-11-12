@@ -310,9 +310,13 @@ fn no_budget_refuses_input_without_consuming_it() {
     assert!(server.layer().hello().is_none());
 }
 
-/// Takes all the room `budget` has left, as other connections on it would.
-fn fill(budget: &Budget) -> fictionet::stdlib::layer::Charge {
-    budget.charge(budget.limit() - budget.used()).unwrap()
+/// Takes all the room `budget` has left, as other connections on it would,
+/// held where `server`'s audit finds it.
+fn fill<L>(server: &mut Harness<L>, budget: &Budget) -> Arc<fictionet::stdlib::layer::Charge>
+where
+    L: fictionet::stdlib::layer::Layer<Lower = fictionet::stdlib::layer::ByteStream>,
+{
+    server.hold(budget.charge(budget.limit() - budget.used()).unwrap())
 }
 
 /// A whole hello the budget has no room to parse waits, parsed by nothing
@@ -339,7 +343,7 @@ fn a_hello_without_room_to_parse_waits_for_memory_and_then_goes() {
         assert!(server.work().is_none());
 
         // The last byte needs no more buffer, only the room to parse.
-        let others = fill(&budget);
+        let others = fill(&mut server, &budget);
         let refusals = server.driver().refusals();
         let ((), held) = crate::common::alloc::left_allocated(|| {
             server.push(&[*last]).unwrap();
@@ -394,7 +398,7 @@ fn a_flight_without_room_waits_for_memory_and_then_goes() {
         server.push(&client_output(&mut client))?;
         assert!(server.work().is_some());
 
-        let others = fill(&budget);
+        let others = fill(&mut server, &budget);
         let refusals = server.driver().refusals();
         let (completed, held) =
             crate::common::alloc::left_allocated(|| server.complete(Some(config)));
@@ -439,7 +443,7 @@ fn a_record_without_room_waits_and_its_plaintext_comes_when_memory_frees() {
         client.writer().write_all(&message)?;
         let wire = client_output(&mut client);
 
-        let others = fill(&budget);
+        let others = fill(&mut server, &budget);
         server.push(&wire)?;
         assert!(events(&mut server).is_empty(), "plaintext came unpaid");
         assert!(
@@ -478,7 +482,7 @@ fn a_write_without_room_waits_and_an_end_goes_with_the_budget_full() {
         let budget = Budget::new(256 << 10);
         let (mut server, mut client) = handshake_charging(config, client_config, 0, budget.clone());
 
-        let others = fill(&budget);
+        let others = fill(&mut server, &budget);
         let write = StreamCommand::Write(Chunk::unpaid(b"reply".to_vec()));
         let Admit::Blocked(write) = server.driver().command(write)? else {
             panic!("a write was taken without room for its record");
@@ -490,7 +494,7 @@ fn a_write_without_room_waits_and_an_end_goes_with_the_budget_full() {
         assert!(matches!(server.driver().command(write)?, Admit::Taken));
         server.settle()?;
         receive(&mut client, &server.take_output());
-        let _others = fill(&budget);
+        let _others = fill(&mut server, &budget);
         assert!(matches!(
             server.driver().command(StreamCommand::End)?,
             Admit::Taken
@@ -543,10 +547,13 @@ fn ciphertext_batches_and_completions_survive_key_updates_and_record_splits() {
                 assert!(chunk.len() <= RECORD);
                 chunks.push(chunk);
             }
+            // The test holds what it took as the transport would, until
+            // the end of the round.
+            let chunks = server.hold(chunks);
             let ciphertext_len: usize = chunks.iter().map(Chunk::len).sum();
             assert_eq!(chunks.len(), ciphertext_len.div_ceil(RECORD));
             assert!(events(&mut server).is_empty());
-            for chunk in &chunks {
+            for chunk in chunks.iter() {
                 receive(&mut client, chunk);
             }
             let mut decrypted = vec![0; size];

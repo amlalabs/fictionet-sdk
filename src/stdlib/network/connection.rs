@@ -72,6 +72,12 @@ pub struct ConnInfo {
     pub transport: Transport,
 }
 
+/// What is known of a connection is addresses and names, never bytes of a
+/// budget.
+impl fictionet_buf::Audit for ConnInfo {
+    fn audit(&self, _: &mut fictionet_buf::Held) {}
+}
+
 impl ConnInfo {
     /// A connection with this number between `local` and `peer`.
     pub fn new(id: u64, local: SocketAddr, peer: SocketAddr) -> ConnInfo {

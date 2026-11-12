@@ -15,6 +15,7 @@ use fictionet::stdlib::protocols::ntp::{self, Leap, Packet, ServerInfo, Timestam
 use fictionet::stdlib::world::net::Host;
 
 use crate::pages::Pages;
+use fictionet_buf::Audit;
 
 /// The name Ubuntu's clock asks for the time.
 pub const HOST: &str = "ntp.ubuntu.com";
@@ -38,7 +39,9 @@ fn serve(host: Host, clock: impl Fn() -> SystemTime + Clone + Send + Sync + 'sta
 
 /// An NTP server over UDP: one conversation for the socket's whole life,
 /// answering each client request with the time `clock` reads.
+#[derive(Audit)]
 struct TimeServer<C> {
+    #[audit(skip)]
     clock: C,
     /// The answer the socket has not taken yet.
     reply: Option<Datagram<SocketAddr>>,

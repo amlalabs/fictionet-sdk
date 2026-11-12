@@ -178,6 +178,7 @@ impl<E: std::error::Error + 'static> std::error::Error for LinedError<E> {
 /// A line application over a byte stream. The line buffer, as it may
 /// grow, is charged to the stack's budget before anything is read or
 /// written.
+#[derive(fictionet_buf::Audit)]
 pub(crate) struct Lined<A: LineApp> {
     app: A,
     stream: Stream<Lines>,
@@ -514,6 +515,7 @@ pub(crate) trait DatagramApp: Send + 'static {
 /// A line application over datagrams. Each datagram's lines are read with
 /// a fresh reader, and an answer goes back to the datagram's sender only
 /// when the application sends it.
+#[derive(fictionet_buf::Audit)]
 pub(crate) struct Datagrammed<A: DatagramApp> {
     app: A,
     local: Option<SocketAddr>,

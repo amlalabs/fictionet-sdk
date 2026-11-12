@@ -73,6 +73,7 @@
 #[cfg(test)]
 use fictionet::stdlib::codec::Frames;
 use fictionet::stdlib::codec::{Wire, be16};
+use fictionet_buf::Audit;
 
 /// The TCP port Modbus/TCP servers listen on.
 pub const PORT: u16 = 502;
@@ -114,7 +115,7 @@ pub const MAX_WRITE_REGISTERS: u16 = 123;
 /// One Modbus/TCP frame: the MBAP header's fields and the PDU it carries.
 /// The header's protocol identifier is always 0 and its length is worked
 /// out from the PDU, so neither is kept.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Audit, Clone, Debug, PartialEq, Eq)]
 pub struct Frame {
     /// Chosen by the client and copied into the reply, so it can match
     /// replies to requests.
@@ -132,7 +133,7 @@ pub struct Frame {
 /// specification, or a reader would read them back as something else.
 /// After an error from [`codec::Frames<Frame>`](fictionet::stdlib::codec::Frames) the connection holds no more frames a
 /// reader can find, and a real server closes it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
     /// A frame with an empty PDU, which has no function code.
     EmptyPdu,

@@ -17,6 +17,7 @@
 //! ```
 
 use fictionet::{Budget, Chunk};
+use fictionet_buf::Audit;
 
 /// The bytes a field takes in a block besides its name and value: the
 /// lengths of the two.
@@ -47,7 +48,7 @@ const LENGTH: u32 = SENSITIVE - 1;
 /// out, so its own state, such as an HPACK table, stays in step.
 ///
 /// Cloning shares the block; a write to a shared block copies it first.
-#[derive(Clone, Default)]
+#[derive(Audit, Clone, Default)]
 pub struct Fields {
     /// The records, from the chunk's cursor to its end, and room after
     /// them. `None` until the first field is written or a block is given.

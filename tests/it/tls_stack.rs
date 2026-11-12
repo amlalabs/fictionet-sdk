@@ -84,7 +84,10 @@ fn decrypt(client: &mut rustls::ClientConnection, mut bytes: &[u8]) -> Vec<u8> {
 /// `cuts`, so record and message boundaries fall anywhere.
 fn push_cut<L>(server: &mut Harness<L>, bytes: &[u8], cuts: &SeededEntropy)
 where
-    L: fictionet::stdlib::layer::Layer<Lower = fictionet::stdlib::layer::ByteStream>,
+    L: fictionet::stdlib::layer::Layer<Lower = fictionet::stdlib::layer::ByteStream>
+        + fictionet_buf::Audit,
+    fictionet::stdlib::layer::EventOf<L::Upper>: fictionet_buf::Audit,
+    L::Report: fictionet_buf::Audit,
     L::Error: std::fmt::Debug,
 {
     let mut at = 0;
@@ -568,7 +571,9 @@ fn ip_tcp_tls_and_http_run_in_the_pure_packet_harness() {
     use std::convert::Infallible;
     use std::sync::Mutex;
 
+    #[derive(fictionet_buf::Audit)]
     struct Client {
+        #[audit(skip)]
         tls: rustls::ClientConnection,
         response: Arc<Mutex<Vec<u8>>>,
     }

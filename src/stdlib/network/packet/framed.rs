@@ -6,6 +6,7 @@ use fictionet::stdlib::layer::{
     Admit, ByteStream, ChargedBytes, Chunk, Env, Layer, PacketCommand, PacketEvent, Packets,
     StreamCommand, StreamEvent,
 };
+use fictionet_buf::Audit;
 
 /// A stream tunnel's packet boundaries. It hands up raw packets for the
 /// tunnel's own endpoint, so the tunnel's network gets an IP layer of its
@@ -20,7 +21,7 @@ use fictionet::stdlib::layer::{
 /// allocation. A refused reservation returns the offered input or output
 /// unchanged as [`Admit::Blocked`]. Backpressure retains input ownership,
 /// including when a read contains several frames.
-#[derive(Default)]
+#[derive(Audit, Default)]
 pub struct Framed {
     prefix: [u8; 4],
     prefix_len: usize,
@@ -202,7 +203,7 @@ mod tests {
             ));
             let pointer = packet.as_ptr();
             let paid = budget.used();
-            let held = budget.charge(budget.limit() - paid).unwrap();
+            let held = stack.hold(budget.charge(budget.limit() - paid).unwrap());
             let mut command = PacketCommand::Send(packet);
             for _ in 0..3 {
                 let Admit::Blocked(PacketCommand::Send(packet)) =
@@ -213,8 +214,9 @@ mod tests {
                 assert_eq!(&*packet, expected);
                 assert_eq!(packet.as_ptr(), pointer);
                 assert_eq!(budget.used(), held.bytes() + paid);
-                command = PacketCommand::Send(packet);
+                let waiting = stack.hold(PacketCommand::Send(packet));
                 stack.settle().unwrap();
+                command = std::sync::Arc::into_inner(waiting).expect("only the test holds it");
                 assert!(stack.output().is_empty());
             }
             drop(held);
@@ -244,7 +246,7 @@ mod tests {
         for cut in 0..=4 {
             let budget = Budget::new(4096);
             let mut stack = Harness::with_budget(Seed::from_u64(1), Framed::new(), budget.clone());
-            let held = budget.charge(budget.limit()).unwrap();
+            let held = stack.hold(budget.charge(budget.limit()).unwrap());
             stack.push(&wire[..cut]).unwrap();
             stack.push(&wire[cut..]).unwrap();
             assert_eq!(budget.used(), held.bytes());

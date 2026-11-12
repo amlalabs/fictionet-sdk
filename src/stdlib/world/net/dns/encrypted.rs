@@ -74,8 +74,8 @@ use fictionet::Cx;
 use fictionet::stdlib::codec::Wire;
 use fictionet::stdlib::codec::base64::{self, Padding};
 use fictionet::stdlib::layer::{
-    Admit, Budget, Chain, Charge, Decoded, Env, Framed, Framing, Layer, MessageCommand,
-    MessageEvent, Owned, OwnedWork, Timers, Top, WorkOwner,
+    Admit, Chain, Charge, Decoded, Env, Framed, Framing, Layer, MessageCommand, MessageEvent,
+    Owned, OwnedWork, Timers, Top, WorkOwner,
 };
 use fictionet::stdlib::network::{ConnInfo, Transport};
 use fictionet::stdlib::protocols::dns::op::Message;
@@ -92,6 +92,7 @@ use fictionet::time::Instant;
 
 use super::super::{Application, Arrival, Host, Limits, Opening, Port, PortStack, Sni};
 use super::ResolverHandle;
+use fictionet_buf::Audit;
 
 /// The port of DNS over TLS (RFC 7858 §3.1).
 const DOT_PORT: u16 = 853;
@@ -404,7 +405,7 @@ impl Application for Dot {
         arrival: Arrival,
     ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
         let stack = self.queries(&arrival.info, &arrival.limits);
-        let budget = arrival.budget.unwrap_or_else(Budget::unlimited);
+        let budget = arrival.budget.unwrap_or_else(|| fcx.unlimited_budget());
         // The stack keeps its own idle time.
         let limits = StreamLimits {
             idle: None,
@@ -439,7 +440,7 @@ impl From<Dot> for Port {
 type QueryPort = Framing<Queries, StreamMessage>;
 
 /// The timer of a DNS over TLS connection with no query waiting.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq)]
 struct Quiet;
 
 /// One DNS over TLS connection's queries: each goes to the resolver as it
@@ -456,11 +457,15 @@ struct Quiet;
 /// time for DNS over TCP with no query waiting (RFC 7766 §6.2.3, RFC 7858
 /// §3.4), or once the client has ended its direction and every answer is
 /// written.
+#[derive(Audit)]
 struct Queried {
+    #[audit(skip)]
     front: Arc<Front>,
     /// Who the queries are from. `None` for a connection with no
     /// addresses, which no network made: its queries go nowhere.
+    #[audit(skip)]
     client: Option<Client>,
+    #[audit(skip)]
     idle: Duration,
     owner: WorkOwner,
     /// The next query's number. The work of a query is known by it, since
@@ -647,13 +652,17 @@ type Asking = QueryFuture;
 
 /// One query of a DNS over TLS connection, with the resolver until it
 /// answers. Run with no world, it is unanswered.
+#[derive(Audit)]
 struct Ask {
     generation: u64,
+    #[audit(skip)]
     resolver: Arc<dyn QueryService>,
+    #[audit(skip)]
     query: Option<(Client, Vec<u8>)>,
     /// What the query holds while the resolver has it, then what its
     /// answer holds.
     charge: Option<Charge>,
+    #[audit(skip)]
     asking: Option<Asking>,
 }
 
@@ -956,9 +965,11 @@ mod tests {
     use super::super::Recursive;
     use super::*;
     use fictionet::stdlib::codec::{Decode, Step};
+    use fictionet::stdlib::layer::Budget;
     use fictionet::stdlib::layer::{Harness, Side};
     use fictionet::stdlib::services::dns::WallClock;
     use fictionet::stdlib::services::dns::resolver::Config;
+    use fictionet::sync::Mutex;
     use fictionet::{Entropy, Seed, SeededEntropy};
 
     const IDLE: Duration = Duration::from_secs(10);
@@ -1022,22 +1033,28 @@ mod tests {
         messages
     }
 
+    /// Queries the test took from the stack. Each holds the stack's charge
+    /// for its query, so the harness audits them while the test keeps them.
+    type Asks = Arc<Mutex<Vec<OwnedWork<Ask>>>>;
+
     /// The queries the stack has handed the resolver since last asked.
-    fn asks(h: &mut Harness<DotStack>) -> Vec<OwnedWork<Ask>> {
+    fn asks(h: &mut Harness<DotStack>) -> Asks {
         let mut asks = Vec::new();
         while let Some(work) = h.work() {
             // The framing asks for no work.
             let Side::Upper(ask) = work;
             asks.push(ask);
         }
-        asks
+        h.hold(Mutex::new(asks))
     }
 
     fn query_of(ask: &OwnedWork<Ask>) -> &[u8] {
         &ask.work.query.as_ref().expect("not yet polled").1
     }
 
-    fn answered(ask: &OwnedWork<Ask>, answer: Vec<u8>) -> Side<Infallible, Answered> {
+    /// The answer `answer` to the `i`th of `asks`.
+    fn answered(asks: &Asks, i: usize, answer: Vec<u8>) -> Side<Infallible, Answered> {
+        let ask = &asks.lock()[i];
         let charge = Budget::unlimited().charge(answer.len()).unwrap();
         Side::Upper(Answered {
             generation: ask.work.generation,
@@ -1045,7 +1062,9 @@ mod tests {
         })
     }
 
-    fn unanswered(ask: &OwnedWork<Ask>) -> Side<Infallible, Answered> {
+    /// No answer to the `i`th of `asks`.
+    fn unanswered(asks: &Asks, i: usize) -> Side<Infallible, Answered> {
+        let ask = &asks.lock()[i];
         Side::Upper(Answered {
             generation: ask.work.generation,
             outcome: Outcome::Unanswered,
@@ -1091,16 +1110,21 @@ mod tests {
             );
             let queries = [message(1, 20), message(2, 25)];
             push_cut(&mut h, &framed(&queries), 21);
-            let mut work = asks(&mut h);
-            assert_eq!(work.len(), queries.len());
+            let work = asks(&mut h);
+            assert_eq!(work.lock().len(), queries.len());
             let mut expected = Vec::new();
-            for ask in work.iter_mut().rev() {
-                let mut answer = query_of(ask).to_vec();
-                answer.reverse();
-                expected.push(answer);
-                let mut cx = Context::from_waker(Waker::noop());
-                let Poll::Ready(done) = Job::poll(ask, Some(&fcx), &mut cx) else {
-                    panic!("the service answers immediately");
+            for i in (0..queries.len()).rev() {
+                let done = {
+                    let mut work = work.lock();
+                    let ask = &mut work[i];
+                    let mut answer = query_of(ask).to_vec();
+                    answer.reverse();
+                    expected.push(answer);
+                    let mut cx = Context::from_waker(Waker::noop());
+                    let Poll::Ready(done) = Job::poll(ask, Some(&fcx), &mut cx) else {
+                        panic!("the service answers immediately");
+                    };
+                    done
                 };
                 h.complete(Side::Upper(done)).unwrap();
             }
@@ -1117,21 +1141,21 @@ mod tests {
             let queries: Vec<_> = (0..3).map(|i| message(i * 40, 12 + i as usize)).collect();
             push_cut(&mut h, &framed(&queries), seed);
             let asks = asks(&mut h);
-            let asked: Vec<_> = asks.iter().map(|a| query_of(a).to_vec()).collect();
+            let asked: Vec<_> = asks.lock().iter().map(|a| query_of(a).to_vec()).collect();
             assert_eq!(asked, queries);
             assert!(h.output().is_empty());
             // The last is answered first, the first next, and the middle
             // one never.
             let (last, first) = (message(200, 30), message(100, 20));
-            h.complete(answered(&asks[2], last.clone())).unwrap();
-            h.complete(answered(&asks[0], first.clone())).unwrap();
-            h.complete(unanswered(&asks[1])).unwrap();
+            h.complete(answered(&asks, 2, last.clone())).unwrap();
+            h.complete(answered(&asks, 0, first.clone())).unwrap();
+            h.complete(unanswered(&asks, 1)).unwrap();
             assert_eq!(read(h.output()), [last, first.clone()]);
             // The connection goes on.
             push_cut(&mut h, &framed(&[message(7, 17)]), seed);
             let more = self::asks(&mut h);
-            assert_eq!(more.len(), 1);
-            h.complete(answered(&more[0], message(9, 40))).unwrap();
+            assert_eq!(more.lock().len(), 1);
+            h.complete(answered(&more, 0, message(9, 40))).unwrap();
             assert_eq!(read(h.output()).len(), 3);
             assert!(!h.ended());
         }
@@ -1143,12 +1167,12 @@ mod tests {
         let query = message(1, 20);
         h.push(&framed(&[query.clone(), query.clone()])).unwrap();
         let asks = asks(&mut h);
-        assert_eq!(asks.len(), 2);
+        assert_eq!(asks.lock().len(), 2);
         let (one, two) = (message(50, 25), message(90, 25));
-        h.complete(answered(&asks[1], two.clone())).unwrap();
+        h.complete(answered(&asks, 1, two.clone())).unwrap();
         // A result for a query already answered changes nothing.
-        h.complete(answered(&asks[1], message(3, 10))).unwrap();
-        h.complete(answered(&asks[0], one.clone())).unwrap();
+        h.complete(answered(&asks, 1, message(3, 10))).unwrap();
+        h.complete(answered(&asks, 0, one.clone())).unwrap();
         assert_eq!(read(h.output()), [two, one]);
     }
 
@@ -1159,23 +1183,27 @@ mod tests {
         let queries: Vec<_> = (0..QUERIES + extra).map(|i| message(i as u8, 12)).collect();
         h.push(&framed(&queries)).unwrap();
         let first = asks(&mut h);
-        assert_eq!(first.len(), QUERIES);
+        assert_eq!(first.lock().len(), QUERIES);
         // Answers the client does not read hold their places.
         h.withhold();
-        for ask in &first {
-            h.complete(answered(ask, query_of(ask).to_vec())).unwrap();
+        for i in 0..QUERIES {
+            let query = query_of(&first.lock()[i]).to_vec();
+            h.complete(answered(&first, i, query)).unwrap();
         }
         let mut pending = asks(&mut h);
-        assert!(pending.len() < extra, "{} more read", pending.len());
+        let mut more = pending.lock().len();
+        assert!(more < extra, "{more} more read");
         // Once it reads, the rest go to the resolver.
         h.allow_all().unwrap();
-        let mut total = first.len();
-        while !pending.is_empty() {
-            for ask in &pending {
-                h.complete(answered(ask, query_of(ask).to_vec())).unwrap();
+        let mut total = QUERIES;
+        while more != 0 {
+            for i in 0..more {
+                let query = query_of(&pending.lock()[i]).to_vec();
+                h.complete(answered(&pending, i, query)).unwrap();
             }
-            total += pending.len();
+            total += more;
             pending = asks(&mut h);
+            more = pending.lock().len();
         }
         assert_eq!(total, queries.len());
         let mut out = read(h.output());
@@ -1204,7 +1232,7 @@ mod tests {
         h.advance(IDLE * 3).unwrap();
         assert!(!h.ended());
         let answer = message(2, 30);
-        h.complete(answered(&asks[0], answer.clone())).unwrap();
+        h.complete(answered(&asks, 0, answer.clone())).unwrap();
         assert_eq!(read(h.output()), [answer]);
         // The idle time starts again from the answer.
         h.advance(IDLE - tick).unwrap();
@@ -1221,12 +1249,12 @@ mod tests {
         h.push(&framed(&[message(3, 12)])[..5]).unwrap();
         h.end().unwrap();
         let asks = asks(&mut h);
-        assert_eq!(asks.len(), 2);
+        assert_eq!(asks.lock().len(), 2);
         assert!(!h.ended());
         let answer = message(4, 30);
-        h.complete(answered(&asks[1], answer.clone())).unwrap();
+        h.complete(answered(&asks, 1, answer.clone())).unwrap();
         assert!(!h.ended());
-        h.complete(unanswered(&asks[0])).unwrap();
+        h.complete(unanswered(&asks, 0)).unwrap();
         assert!(h.ended());
         assert_eq!(read(h.output()), [answer]);
         assert!(h.layer().is_terminal());
@@ -1239,20 +1267,20 @@ mod tests {
         // A first query of the same size grows the decoder's buffer to hold
         // one, which the connection keeps paying for while it lasts.
         h.push(&framed(&[message(3, 300)])).unwrap();
-        let mut first = asks(&mut h);
-        let done = poll_answering(&mut first[0], Some(message(4, 900)));
+        let first = asks(&mut h);
+        let done = poll_answering(&mut first.lock()[0], Some(message(4, 900)));
         drop(first);
         h.complete(Side::Upper(done)).unwrap();
         let _ = h.take_output();
         let before = budget.used();
         let query = message(1, 300);
         h.push(&framed(std::slice::from_ref(&query))).unwrap();
-        let mut asks = asks(&mut h);
+        let asks = asks(&mut h);
         assert!(budget.used() >= before + query.len());
         // The answer takes the query's place in the budget until it is
         // written.
         let answer = message(2, 900);
-        let done = poll_answering(&mut asks[0], Some(answer.clone()));
+        let done = poll_answering(&mut asks.lock()[0], Some(answer.clone()));
         drop(asks);
         assert!(budget.used() >= before + answer.len());
         h.complete(Side::Upper(done)).unwrap();
@@ -1265,15 +1293,15 @@ mod tests {
         let budget = Budget::new(1 << 20);
         let mut h = harness(budget.clone());
         h.push(&framed(&[message(1, 12), message(2, 12)])).unwrap();
-        let mut asks = asks(&mut h);
+        let asks = asks(&mut h);
         // More than the budget has left once the query gives back its charge.
-        let room = budget.limit() - budget.used() + query_of(&asks[0]).len();
-        let done = poll_answering(&mut asks[0], Some(message(3, room + 1)));
+        let room = budget.limit() - budget.used() + query_of(&asks.lock()[0]).len();
+        let done = poll_answering(&mut asks.lock()[0], Some(message(3, room + 1)));
         assert!(matches!(done.outcome, Outcome::Budget));
         h.complete(Side::Upper(done)).unwrap();
-        assert!(asks[1].cancelled());
+        assert!(asks.lock()[1].cancelled());
         // The other query's answer, had it come, writes nothing.
-        h.complete(answered(&asks[1], message(4, 12))).unwrap();
+        h.complete(answered(&asks, 1, message(4, 12))).unwrap();
         assert!(h.output().is_empty());
         assert!(h.ended());
     }
@@ -1283,18 +1311,18 @@ mod tests {
         let mut h = harness(Budget::unlimited());
         h.push(&framed(&[message(1, 12)])).unwrap();
         let asks = asks(&mut h);
-        assert!(!asks[0].cancelled());
+        assert!(!asks.lock()[0].cancelled());
         drop(h);
-        assert!(asks[0].cancelled());
+        assert!(asks.lock()[0].cancelled());
     }
 
     #[test]
     fn a_query_with_no_world_is_unanswered() {
         let mut h = harness(Budget::unlimited());
         h.push(&framed(&[message(1, 12)])).unwrap();
-        let mut asks = asks(&mut h);
+        let asks = asks(&mut h);
         let mut cx = Context::from_waker(Waker::noop());
-        let Poll::Ready(done) = Job::poll(&mut asks[0], None, &mut cx) else {
+        let Poll::Ready(done) = Job::poll(&mut asks.lock()[0], None, &mut cx) else {
             panic!("a query with no world waits");
         };
         assert!(matches!(done.outcome, Outcome::Unanswered));

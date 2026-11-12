@@ -287,7 +287,7 @@ impl Https {
     }
 
     fn with_provider(
-        _fcx: &Cx,
+        fcx: &Cx,
         origin: http::Uri,
         provider: Provider,
         path: String,
@@ -299,9 +299,9 @@ impl Https {
                 .to_string(),
             provider,
             observer: Arc::default(),
-            client: Arc::new(fictionet_host::Client::new(&fictionet::Budget::new(
-                fictionet_host::Client::TLS_BUDGET,
-            ))?),
+            client: Arc::new(fictionet_host::Client::new(
+                &fcx.budget(fictionet_host::Client::TLS_BUDGET),
+            )?),
             origin,
             path,
         })

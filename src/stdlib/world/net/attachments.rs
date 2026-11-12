@@ -414,7 +414,7 @@ impl Attached {
     ) -> Attached {
         let name: Arc<str> = Arc::from(sandbox.name());
         let owner = context.bindings.new_owner();
-        let budget = Budget::new(context.sandbox_budget);
+        let budget = fcx.budget(context.sandbox_budget);
         sandbox.pay_from(&budget);
         context.hooks.attached.lock().insert(owner, Some(budget));
         context.hooks.attachment(

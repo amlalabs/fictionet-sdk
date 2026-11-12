@@ -4,7 +4,8 @@ use std::task::{Wake, Waker};
 
 use fictionet::Entropy;
 use fictionet::stdlib::layer::{
-    Admit, Budget, Charge, ChargedDeque, CommandOf, Env, EventOf, Layer, Observe, Refusals, Waiter,
+    Admit, Audit, Budget, Charge, ChargedDeque, CommandOf, Env, EventOf, Held, Layer, Observe,
+    Refusals, Waiter,
 };
 use fictionet::sync::Mutex;
 use fictionet::time::Instant;
@@ -64,6 +65,15 @@ impl<E> Observations<E> {
     /// How many reports came while there was no room.
     pub fn omitted(&self) -> u64 {
         self.omitted
+    }
+}
+
+/// The store holds the charges of its own budget, each kept report's and
+/// its places', and what its reports hold: a report may keep bytes another
+/// budget pays for, such as the head of a request it describes.
+impl<E: Audit> Audit for Observations<E> {
+    fn audit(&self, held: &mut Held) {
+        self.kept.audit(held);
     }
 }
 
@@ -141,6 +151,23 @@ impl Wake for StackWake {
         if let Some(task) = task {
             task.wake();
         }
+    }
+}
+
+/// A driver holds its stack, the output each way the carrier has not
+/// taken, and its store of reports.
+impl<L: Layer + Audit> Audit for Driver<L>
+where
+    CommandOf<L::Lower>: Audit,
+    EventOf<L::Upper>: Audit,
+    L::Report: Audit,
+{
+    fn audit(&self, held: &mut Held) {
+        self.layer.audit(held);
+        self.below.audit(held);
+        self.above.audit(held);
+        self.urgent.audit(held);
+        self.observed.audit(held);
     }
 }
 
@@ -478,6 +505,7 @@ mod tests {
         type Event = ();
         type Command = ();
     }
+    #[derive(fictionet_buf::Audit)]
     struct Productive {
         timers: usize,
         advances: usize,

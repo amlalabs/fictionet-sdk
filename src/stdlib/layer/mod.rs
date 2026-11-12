@@ -242,7 +242,9 @@ pub use charged::{
     BoundedMap, ChargedBytes, ChargedDeque, ChargedSegments, ChargedVec, FIRST_PLACES, IntoChunks,
     Owned, Place,
 };
-pub use fictionet_buf::{Budget, Charge, Chunk, Held, Pool, Refusals, Starved, Waiter};
+pub use fictionet_buf::{
+    Audit, Budget, Budgets, Charge, Chunk, Held, Lease, Pool, Refusals, Starved, Waiter,
+};
 pub use work::{OwnedWork, WorkOwner};
 
 /// Maximum supported composition depth, including erased layers.
@@ -338,7 +340,7 @@ impl<T> Admit<T> {
 /// Which part of a composed layer something belongs to: the lower part or
 /// the upper one. A [`Chain`] or a [`Switch`] keeps both parts' events,
 /// timers, work and errors apart with it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Side<L, U> {
     /// The lower part, or the first one of a switch.
     Lower(L),

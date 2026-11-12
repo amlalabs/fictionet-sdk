@@ -1,0 +1,21 @@
+# Derives for the traits in fictionet-buf. Build-time only: the code it
+# writes uses nothing but fictionet-buf.
+[package]
+name = "fictionet-derive"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "Derives for Fictionet's buffer traits."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+proc-macro = true
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+proc-macro2 = "1"
+quote = "1"
+syn = { version = "2", default-features = false, features = ["clone-impls", "derive", "extra-traits", "parsing", "printing", "proc-macro", "visit"] }

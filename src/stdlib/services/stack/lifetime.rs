@@ -1,6 +1,7 @@
 use fictionet::time::Instant;
 
 use super::StreamLimits;
+use fictionet_buf::Audit;
 
 /// When a stream gives up on its peer, and when it is done: the policy
 /// [`Session`](super::Session) and the stream adapter share. Each adapter
@@ -13,6 +14,7 @@ use super::StreamLimits;
 /// or written starts it again. The write limit counts while output is
 /// held, from the last byte that went out, whether or not the stream also
 /// waits for memory.
+#[derive(Audit)]
 pub(super) struct Lifetime {
     limits: StreamLimits,
     /// When the idle limit started counting, while the stream waits.

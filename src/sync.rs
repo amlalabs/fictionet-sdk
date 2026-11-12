@@ -37,6 +37,13 @@ impl<T: ?Sized> Mutex<T> {
     }
 }
 
+/// The lock is taken to visit what it guards.
+impl<T: ?Sized + fictionet_buf::Audit> fictionet_buf::Audit for Mutex<T> {
+    fn audit(&self, held: &mut fictionet_buf::Held) {
+        self.lock().audit(held);
+    }
+}
+
 impl<T: Default> Default for Mutex<T> {
     fn default() -> Self {
         Self::new(T::default())

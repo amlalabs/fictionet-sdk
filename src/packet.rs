@@ -1,6 +1,7 @@
 use std::ops::Deref;
 
 use crate::{Budget, Chunk};
+use fictionet_buf::Audit;
 
 /// One IPv4 or IPv6 packet, exactly the bytes on the wire.
 ///
@@ -13,7 +14,7 @@ use crate::{Budget, Chunk};
 /// is only through [`make_mut`](Self::make_mut), which copies a shared
 /// backing and clears what a stack verified ([`Checksums`]). Two packets
 /// are equal when their bytes are.
-#[derive(Clone)]
+#[derive(Audit, Clone)]
 pub struct Packet {
     bytes: Chunk,
     checksums: Checksums,
@@ -26,7 +27,7 @@ pub struct Packet {
 /// code ([`Packet::new`]), from a chunk ([`Packet::from_chunk`]) or from an
 /// attached sandbox carries neither. A receiving stack may skip checking a
 /// sum that is flagged, and nothing else changes.
-#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+#[derive(Audit, Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub struct Checksums {
     /// The IPv4 header checksum is right.
     pub ip_header: bool,

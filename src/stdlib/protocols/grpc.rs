@@ -74,6 +74,7 @@ use std::fmt;
 use std::time::Duration;
 
 use fictionet::stdlib::codec::{self, Wire};
+use fictionet_buf::Audit;
 
 /// The TCP port gRPC servers most often listen on without TLS. With TLS
 /// they usually use 443.
@@ -114,7 +115,7 @@ pub const METHOD_NOT_ALLOWED: u16 = 405;
 // ---------------------------------------------------------------------
 
 /// One length-prefixed message from a call's DATA frames.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Audit, Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Message {
     /// Whether the body is compressed with the call's `grpc-encoding`.
     pub compressed: bool,
@@ -944,7 +945,7 @@ impl Timeout {
 
 /// A gRPC content-type: `application/grpc`, maybe with a subtype that
 /// names how messages are written, such as `proto` or `json`.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Default)]
+#[derive(Audit, Clone, Debug, PartialEq, Eq, Hash, Default)]
 pub struct ContentType {
     subtype: Option<String>,
 }

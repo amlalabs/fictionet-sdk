@@ -11,6 +11,7 @@ fictionet-extras = { path = "../../../extras" }
 fictionet-host = { path = "../../../host", features = ["filesystem"] }
 bytes = "1"
 fictionet = { path = "../../..", features = ["web-proxy"] }
+fictionet-buf = { path = "../../../buf" }
 http = "1"
 libc = "0.2"
 percent-encoding = "2"

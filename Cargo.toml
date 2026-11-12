@@ -17,6 +17,7 @@ members = [
     "demos/honeypot/probe",
     "demos/rapid-reset",
     "buf",
+    "derive",
     "smoltcp",
     "rustls",
     "quinn-proto",

@@ -38,6 +38,11 @@ use std::sync::Arc;
 #[derive(Clone)]
 pub struct Error(Arc<dyn std::error::Error + Send + Sync + 'static>);
 
+/// An error is a cause, never bytes of a budget.
+impl fictionet_buf::Audit for Error {
+    fn audit(&self, _: &mut fictionet_buf::Held) {}
+}
+
 impl Error {
     /// A message as an error.
     pub fn msg<M: Display + Debug + Send + Sync + 'static>(message: M) -> Error {

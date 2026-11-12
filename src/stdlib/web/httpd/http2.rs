@@ -26,6 +26,7 @@ use fictionet::time::Instant;
 
 use super::Limits;
 use super::response::Dates;
+use fictionet_buf::Audit;
 
 mod exchange;
 mod grpc;
@@ -49,10 +50,10 @@ pub enum Timer {
 }
 
 /// What [`Http2`] reports about its connection.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Report {
     /// The connection failed and sent GOAWAY with this error.
-    Failed(wire::Error),
+    Failed(#[audit(skip)] wire::Error),
     /// The connection held more than its budget allows: GOAWAY with
     /// `ENHANCE_YOUR_CALM`, then the end.
     Budget,
@@ -150,8 +151,10 @@ const INPUT: usize = wire::HEADER_LEN + wire::DEFAULT_FRAME_SIZE;
 /// refused with `REFUSED_STREAM`, and a body without room overflows its
 /// own stream alone. Past the budget otherwise, the connection sends
 /// GOAWAY with `ENHANCE_YOUR_CALM` and ends.
+#[derive(Audit)]
 pub struct Http2 {
     scopes: ScopeSource,
+    #[audit(skip)]
     limits: Limits,
     phase: Phase,
     /// The chunk of input being read, all of one delivery.
@@ -178,6 +181,7 @@ pub struct Http2 {
     /// A budget with no room, for blocks decoded only to keep HPACK in
     /// step: whatever they hold is left out.
     nothing: Budget,
+    #[audit(skip)]
     encoder: hpack::Encoder,
     /// The open streams, each in a slot whose key is its child's id.
     streams: Slots<Stream>,
@@ -235,13 +239,24 @@ pub struct Http2 {
     last_words: Option<Charge>,
     /// The request an HTTP/1 `Upgrade: h2c` brought, for stream 1, with
     /// the whole body that came with it.
-    upgrade: Option<(Request<()>, Option<Chunk>)>,
+    upgrade: Option<Upgrade>,
     /// The `Date` headers of the responses: one made per second of the
     /// world's clock serves every stream framed in that second.
+    #[audit(skip)]
     dates: Dates,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The request an HTTP/1 `Upgrade: h2c` brought, waiting to open stream 1.
+#[derive(Audit)]
+struct Upgrade {
+    /// Its head, which holds no charge.
+    #[audit(skip)]
+    request: Request<()>,
+    /// The whole body that came with it, charged to the connection.
+    body: Option<Chunk>,
+}
+
+#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq)]
 enum Phase {
     Opening,
     Open,
@@ -253,7 +268,9 @@ enum Phase {
 /// The connection's input: the frame reader, header blocks split across
 /// frames or pieces kept in segments of their own, and the HPACK table,
 /// charged at its bound once. Nothing here holds a frame.
+#[derive(Audit)]
 struct InputState {
+    #[audit(skip)]
     reader: wire::FrameReader,
     headers: wire::HeaderBlocks<ChargedSegments>,
     /// What the HPACK table can hold: the server never raises its table
@@ -296,7 +313,7 @@ impl InputState {
 
 /// The frame being read, between its [`Read::Begin`] and its
 /// [`Read::End`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq)]
 enum Reading {
     /// No frame, or one whose content nothing takes.
     Idle,
@@ -310,6 +327,7 @@ enum Reading {
 }
 
 /// A header block being read.
+#[derive(Audit)]
 struct Block {
     stream: u32,
     /// END_STREAM on the HEADERS that opened it.
@@ -321,6 +339,7 @@ struct Block {
     whole: Option<Chunk>,
 }
 
+#[derive(Audit)]
 struct Stream {
     id: u32,
     /// A release has taken the stream in. A client reset of a stream not
@@ -333,6 +352,7 @@ struct Stream {
 
 /// The request as it comes off the wire, within the stream's receive
 /// window.
+#[derive(Audit)]
 struct Receive {
     /// Body bytes still promised by the validated request head.
     content_remaining: Option<u64>,
@@ -361,6 +381,7 @@ impl Receive {
 
 /// The request on its way up to the child, within the credit the child
 /// grants.
+#[derive(Audit)]
 struct Delivery {
     /// Body bytes that wait for the child's credit, in order. Behind them
     /// go the overflow, if any, and then the end.
@@ -384,6 +405,7 @@ struct Delivery {
 }
 
 /// Whether the connection could hold a request's body.
+#[derive(Audit)]
 enum Overflow {
     /// All of it so far.
     None,
@@ -395,6 +417,7 @@ enum Overflow {
 }
 
 /// A request's end on its way to the child.
+#[derive(Audit)]
 enum RequestEnd {
     /// The request goes on.
     Open,
@@ -406,6 +429,7 @@ enum RequestEnd {
 }
 
 /// The response on its way out, within the client's send windows.
+#[derive(Audit)]
 struct Response {
     /// The bytes the client lets the server send on the stream.
     window: i32,
@@ -450,15 +474,16 @@ impl Response {
     }
 }
 
+#[derive(Audit)]
 enum Reply {
     Waiting,
     Body,
-    Ending(Option<Box<HeaderMap>>),
+    Ending(#[audit(skip)] Option<Box<HeaderMap>>),
     Ended,
 }
 
 /// Where a stream waits to send.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Audit, Clone, Copy, PartialEq, Eq)]
 enum Turn {
     /// Nowhere: it has no frame it can send.
     Idle,
@@ -477,6 +502,7 @@ enum Sent {
 }
 
 /// Bytes for the transport, and what their completion means.
+#[derive(Audit)]
 struct Piece {
     /// The bytes, until the transport takes them.
     chunk: Option<Chunk>,
@@ -594,7 +620,7 @@ impl Http2 {
             let _ = h2.peer_setting(*setting);
         }
         h2.last_stream = 1;
-        h2.upgrade = Some((request, body));
+        h2.upgrade = Some(Upgrade { request, body });
         h2
     }
 
@@ -677,7 +703,7 @@ impl Http2 {
             return;
         }
         self.settings_deadline = Some(env.now() + self.limits.header_timeout);
-        if let Some((request, body)) = self.upgrade.take() {
+        if let Some(Upgrade { request, body }) = self.upgrade.take() {
             self.open_upgraded(env, &request, body);
         }
     }
@@ -3256,6 +3282,7 @@ mod tests {
 
     /// A child that takes every event but body bytes, which it reads only
     /// while `reads` is set, or from the time `from` on.
+    #[derive(fictionet_buf::Audit)]
     struct Sink {
         reads: bool,
         from: Option<Instant>,
@@ -3321,6 +3348,7 @@ mod tests {
     }
 
     /// A child that keeps every body piece it is given.
+    #[derive(fictionet_buf::Audit)]
     struct Keeper(Arc<Mutex<Vec<Chunk>>>);
 
     impl Layer for Keeper {
@@ -3403,11 +3431,11 @@ mod tests {
         );
         // Two deliveries, the second frame split between them.
         let cut = bytes.len() - 1000;
-        let deliveries = [
+        let deliveries = harness.hold([
             Chunk::copy_of(&budget, &bytes[..cut]).unwrap(),
             Chunk::copy_of(&budget, &bytes[cut..]).unwrap(),
-        ];
-        for delivery in &deliveries {
+        ]);
+        for delivery in deliveries.iter() {
             let taken = harness
                 .driver()
                 .deliver(StreamEvent::Data(delivery.clone()))
@@ -3448,7 +3476,7 @@ mod tests {
             harness.push(&client_preface()).unwrap();
             harness.push(&headers_without_end(1)).unwrap();
             harness.take_output();
-            let _rest = budget.charge(budget.limit() - budget.used()).unwrap();
+            let _rest = harness.hold(budget.charge(budget.limit() - budget.used()).unwrap());
             let mut input = Vec::new();
             write(
                 &wire::Data {
@@ -3497,7 +3525,7 @@ mod tests {
             Harness::with_budget(fictionet::Seed::from_u64(5), server, budget.clone());
         harness.push(&client_preface()).unwrap();
         harness.take_output();
-        let _rest = budget.charge(budget.limit() - budget.used()).unwrap();
+        let _rest = harness.hold(budget.charge(budget.limit() - budget.used()).unwrap());
         // POST / with one field longer than a pooled head block, not
         // indexed: decoding it needs a block the budget has no room for.
         let mut block = vec![0x83, 0x86, 0x84, 0x00, 5];
@@ -3805,6 +3833,7 @@ mod tests {
     }
 
     /// A child that fails on its first visit.
+    #[derive(fictionet_buf::Audit)]
     struct Fails;
 
     impl Layer for Fails {
@@ -3847,7 +3876,15 @@ mod tests {
 
     /// The code of the RST_STREAM that a request on stream 1 gets from
     /// `server`.
-    fn reset_code<L: Layer<Lower = ByteStream, Error: std::fmt::Debug>>(server: L) -> u32 {
+    fn reset_code<L>(server: L) -> u32
+    where
+        L: Layer<
+                Lower = ByteStream,
+                Upper = Top,
+                Error: std::fmt::Debug,
+                Report: fictionet_buf::Audit,
+            > + fictionet_buf::Audit,
+    {
         let mut harness = Harness::new(fictionet::Seed::from_u64(1), server);
         harness.push(&client_preface()).unwrap();
         harness.take_output();
@@ -3996,6 +4033,7 @@ mod tests {
     /// A stream's child installed in place of [`Respond`]: with a request
     /// for `/stuck` it never takes an event; otherwise it answers with
     /// [`BODY`] once the request ends.
+    #[derive(fictionet_buf::Audit)]
     struct Picky {
         stuck: bool,
         body: Vec<u8>,
@@ -4466,7 +4504,14 @@ mod tests {
         body: Vec<u8>,
         piece: usize,
         budget: Budget,
-    ) -> Harness<impl Layer<Lower = ByteStream, Error: std::fmt::Debug>> {
+    ) -> Harness<
+        impl Layer<
+            Lower = ByteStream,
+            Upper = Top,
+            Error: std::fmt::Debug,
+            Report: fictionet_buf::Audit,
+        > + fictionet_buf::Audit,
+    > {
         use fictionet::stdlib::layer::{Chain, Children};
         let server = Chain::new(
             Http2::new(&ScopeSource::default(), Limits::default()),
@@ -4593,7 +4638,7 @@ mod tests {
         // The budget runs out, and then the control reserve, while PINGs
         // wait for their answers: the answers past the reserve have no
         // room.
-        let _rest = budget.charge(budget.limit() - budget.used()).unwrap();
+        let _rest = harness.hold(budget.charge(budget.limit() - budget.used()).unwrap());
         let mut ping = Vec::new();
         for _ in 0..=CONTROL {
             write(
@@ -4777,7 +4822,7 @@ mod tests {
             &mut input,
         );
         let before = budget.used();
-        let rest = budget.charge(budget.limit() - before).unwrap();
+        let rest = harness.hold(budget.charge(budget.limit() - before).unwrap());
         harness.push(&input).unwrap();
         let resets = |output: &[u8]| {
             frames(output)
@@ -4837,7 +4882,7 @@ mod tests {
                 &mut input,
             );
         }
-        let rest = budget.charge(budget.limit() - budget.used()).unwrap();
+        let rest = harness.hold(budget.charge(budget.limit() - budget.used()).unwrap());
         harness.push(&input).unwrap();
         let output = frames(&harness.take_output());
         assert!(
@@ -5111,7 +5156,14 @@ mod tests {
     fn sending(
         server: Http2,
         commands: impl Fn() -> Vec<ExchangeCommand> + Send + 'static,
-    ) -> Harness<impl Layer<Lower = ByteStream, Error: std::fmt::Debug>> {
+    ) -> Harness<
+        impl Layer<
+            Lower = ByteStream,
+            Upper = Top,
+            Error: std::fmt::Debug,
+            Report: fictionet_buf::Audit,
+        > + fictionet_buf::Audit,
+    > {
         use fictionet::stdlib::layer::{Chain, Children};
         let server = Chain::new(
             server,
@@ -5457,7 +5509,7 @@ mod tests {
         assert_eq!(open, 12);
         // The budget runs out, and then the control reserve, while the
         // transport takes nothing and PINGs wait for their answers.
-        let _rest = budget.charge(budget.limit() - budget.used()).unwrap();
+        let _rest = harness.hold(budget.charge(budget.limit() - budget.used()).unwrap());
         let mut ping = Vec::new();
         let overfull = wire::Ping {
             flags: 0,
@@ -5501,7 +5553,7 @@ mod tests {
         }
         harness.push(&input).unwrap();
         harness.take_output();
-        let _rest = budget.charge(budget.limit() - budget.used()).unwrap();
+        let _rest = harness.hold(budget.charge(budget.limit() - budget.used()).unwrap());
         // The control reserve goes to PING answers the transport has not
         // taken, so the shutdown's first GOAWAY finds no room.
         let mut ping = Vec::new();

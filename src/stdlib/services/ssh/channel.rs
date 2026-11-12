@@ -7,15 +7,17 @@ use crate::stdlib::layer::{
     StreamEvent,
 };
 use crate::stdlib::protocols::ssh::connection as wire;
+use fictionet_buf::Audit;
 
 /// Context supplied once when a peer opens a channel.
-#[derive(Debug)]
+#[derive(Audit, Debug)]
 pub struct Opening {
     /// Authenticated account.
     pub user: String,
     /// Server's wire channel number.
     pub channel: u32,
     /// Session or forwarding destination requested by the peer.
+    #[audit(skip)]
     pub kind: wire::OpenKind,
 }
 
@@ -34,7 +36,7 @@ impl Port for ChannelPort {
 
 /// Events on one SSH channel. Data consumes byte credit; controls have bounded
 /// item slots and retain the reservation for their decoded fields.
-#[derive(Debug)]
+#[derive(Audit, Debug)]
 pub enum ChannelEvent {
     /// Ordinary channel bytes, write completion, EOF or transport reset.
     Stream(StreamEvent),
@@ -57,7 +59,7 @@ pub enum ChannelEvent {
 }
 
 /// Commands on one SSH channel.
-#[derive(Debug)]
+#[derive(Audit, Debug)]
 pub enum ChannelCommand {
     /// Accept or refuse the opening before sending anything else.
     Accept(bool),
@@ -178,7 +180,9 @@ impl Credited for ChannelCommand {
 /// explicit control policy. The policy receives requests, replies and extended
 /// data and can return a response. It may retain owned events and their credit.
 /// Compose this adapter with a byte-stream protocol inside `Children`.
+#[derive(Audit)]
 pub struct Ordinary<F> {
+    #[audit(skip)]
     control: F,
     up: Option<StreamEvent>,
     urgent: Option<StreamEvent>,

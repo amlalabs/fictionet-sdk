@@ -4,6 +4,7 @@ use super::{
 };
 use fictionet::stdlib::protocols::fields::record_size;
 use fictionet::{Budget, Chunk};
+use fictionet_buf::Audit;
 use http::StatusCode;
 use std::any::Any;
 use std::sync::Arc;
@@ -24,18 +25,23 @@ impl Facts {
 }
 
 /// A handler's response, with explicit protocol and observation metadata.
+#[derive(Audit)]
 pub struct Response {
     /// HTTP status.
+    #[audit(skip)]
     pub status: StatusCode,
     /// Ordered response fields.
     pub fields: Fields,
     /// The response body.
     pub body: Body,
     /// Work to run after handing the HTTP connection over.
+    #[audit(skip)]
     pub upgrade: Option<UpgradeHandler>,
     /// A virtual host's built-in answer, when routing generated the response.
+    #[audit(skip)]
     pub answer: Option<Answer>,
     /// World-owned facts retained for observation.
+    #[audit(skip)]
     pub facts: Option<Facts>,
 }
 

@@ -6,7 +6,7 @@ use std::sync::{Arc, Weak};
 use std::task::Waker;
 
 use super::children::ChildWake;
-use fictionet::stdlib::layer::{Budget, Charge, Chunk, CommandOf, EventOf, Held, Port};
+use fictionet::stdlib::layer::{Audit, Budget, Charge, Chunk, CommandOf, EventOf, Lease, Port};
 
 // ---------------------------------------------------------------------------
 // Credit
@@ -48,7 +48,7 @@ impl Drop for CreditLease {
     }
 }
 
-impl Held for CreditLease {}
+impl Lease for CreditLease {}
 
 /// What a value uses of a child's credit (see [`Mux`]).
 pub trait Credited {
@@ -141,7 +141,7 @@ impl<E: Copy> Port for ByteStream<E> {
 }
 
 /// What comes up a byte stream.
-#[derive(Debug)]
+#[derive(Audit, Debug)]
 pub enum StreamEvent<E = core::convert::Infallible> {
     /// The next bytes from the peer.
     Data(Chunk),
@@ -162,7 +162,7 @@ pub enum StreamEvent<E = core::convert::Infallible> {
 }
 
 /// What goes down a byte stream.
-#[derive(Debug)]
+#[derive(Audit, Debug)]
 pub enum StreamCommand<E = core::convert::Infallible> {
     /// Bytes to send, after the ones before.
     Write(Chunk),
@@ -270,7 +270,7 @@ impl<M> Port for Datagrams<M> {
 }
 
 /// One whole datagram and where it is from or going.
-#[derive(Debug)]
+#[derive(Audit, Debug)]
 pub struct Datagram<M> {
     payload: Chunk,
     meta: M,
@@ -323,7 +323,7 @@ impl<M> Datagram<M> {
 }
 
 /// What comes up a datagram port.
-#[derive(Debug)]
+#[derive(Audit, Debug)]
 pub enum DatagramEvent<M> {
     /// One datagram.
     Datagram(Datagram<M>),
@@ -336,7 +336,7 @@ pub enum DatagramEvent<M> {
 }
 
 /// What goes down a datagram port.
-#[derive(Debug)]
+#[derive(Audit, Debug)]
 pub enum DatagramCommand<M> {
     /// Send one datagram.
     Send(Datagram<M>),
@@ -384,7 +384,7 @@ impl<I, O> Port for Messages<I, O> {
 }
 
 /// What comes up a message port.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Audit, Debug, PartialEq, Eq)]
 pub enum MessageEvent<I> {
     /// One message.
     Message(I),
@@ -393,7 +393,7 @@ pub enum MessageEvent<I> {
 }
 
 /// What goes down a message port.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Audit, Debug, PartialEq, Eq)]
 pub enum MessageCommand<O> {
     /// Send one message.
     Send(O),
@@ -450,6 +450,7 @@ impl<C: Port, K: Port, O> Port for Mux<C, K, O> {
 }
 
 /// What comes up from a multiplexed connection.
+#[derive(Audit)]
 pub enum MuxEvent<C: Port, K: Port, O = ()> {
     /// A new child, opened by the peer or because the upper side asked.
     /// The handle is the only way to address it. The final value is the
@@ -469,9 +470,11 @@ pub enum MuxEvent<C: Port, K: Port, O = ()> {
 
 /// What goes down to a multiplexed connection. Commands for a child are
 /// made only from its [`Child`] handle; [`op`](Self::op) reads one.
+#[derive(Audit)]
 pub struct MuxCommand<C: Port, K: Port>(MuxOp<C, K>);
 
 /// What a [`MuxCommand`] asks for.
+#[derive(Audit)]
 pub enum MuxOp<C: Port, K: Port> {
     /// A command for one child, within the credit the mux granted.
     Child(ChildId, CommandOf<C>),
@@ -497,7 +500,7 @@ pub enum MuxOp<C: Port, K: Port> {
 }
 
 /// Why a child is closed, as the receiver decided it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Closing {
     /// The receiver is done with it.
     Done,
@@ -555,7 +558,7 @@ impl<C: Port, K: Port> core::fmt::Debug for MuxCommand<C, K> {
 /// its child harmlessly: the connection that reuses the slot gives the
 /// successor a new generation, and another connection's children have
 /// another scope.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ChildId {
     scope: ChildScope,
     slot: u32,
@@ -564,7 +567,7 @@ pub struct ChildId {
 
 /// The upper side's handle on one child. It is not `Clone`: each child has
 /// one owner, and [`close`](Self::close) consumes it.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Audit, Debug, PartialEq, Eq)]
 pub struct Child {
     id: ChildId,
 }
@@ -603,7 +606,7 @@ impl Child {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 struct ChildScope(u64);
 
 /// Numbers the muxes in one run, in construction order. Clones share the
@@ -612,7 +615,7 @@ struct ChildScope(u64);
 /// construction order gives the same child identities without drawing entropy.
 /// World stacks use [`Cx::child_scopes`](crate::Cx::child_scopes); a standalone
 /// composition owns a source and passes it to each protocol constructor.
-#[derive(Clone, Debug, Default)]
+#[derive(Audit, Clone, Debug, Default)]
 pub struct ScopeSource(Arc<AtomicU64>);
 
 impl ScopeSource {
@@ -636,6 +639,7 @@ impl ScopeSource {
 /// [`MuxEvent::Opened`]; it is the only way to make one. Every lookup checks
 /// the id's scope and generation, so a stale id finds nothing. The number of
 /// children is bounded. Iteration is in slot order, the same in every run.
+#[derive(Audit)]
 pub struct Slots<T> {
     scope: ChildScope,
     entries: Vec<(u64, Option<T>)>,

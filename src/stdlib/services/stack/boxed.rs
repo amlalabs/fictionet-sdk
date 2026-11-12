@@ -2,7 +2,9 @@ use std::any::Any;
 use std::task::{Context, Poll};
 
 use fictionet::Cx;
-use fictionet::stdlib::layer::{Admit, ByteStream, CommandOf, Env, EventOf, Layer, Port, Top};
+use fictionet::stdlib::layer::{
+    Admit, Audit, ByteStream, CommandOf, Env, EventOf, Layer, Port, Top,
+};
 use fictionet::time::Instant;
 
 use super::Job;
@@ -11,6 +13,13 @@ use super::Job;
 pub struct BoxReport {
     inner: Box<dyn core::fmt::Debug + Send>,
     bytes: Option<usize>,
+}
+
+/// A boxed report is opaque: the audit names it rather than see into it.
+impl Audit for BoxReport {
+    fn audit(&self, held: &mut fictionet::stdlib::layer::Held) {
+        held.unseen::<Self>();
+    }
 }
 
 impl core::fmt::Debug for BoxReport {
@@ -28,11 +37,20 @@ pub type BoxDone = Box<dyn Any + Send>;
 pub struct BoxWork(Option<Box<dyn ErasedJob>>);
 
 impl BoxWork {
-    pub(super) fn new<J: Job>(boxing: Boxing<J>) -> BoxWork
+    pub(super) fn new<J: Job + Audit>(boxing: Boxing<J>) -> BoxWork
     where
         J::Done: Send + 'static,
     {
         BoxWork(Some(Box::new(boxing)))
+    }
+}
+
+/// Boxed work holds what the job in it holds.
+impl Audit for BoxWork {
+    fn audit(&self, held: &mut fictionet::stdlib::layer::Held) {
+        if let Some(job) = &self.0 {
+            job.audit(held);
+        }
     }
 }
 
@@ -62,7 +80,7 @@ impl Job for BoxWork {
 }
 
 /// What [`BoxWork`] needs of a job.
-trait ErasedJob: Send {
+trait ErasedJob: Send + Audit {
     fn cancelled(&self) -> bool;
     /// Moves the work on. Once it is ready, its result waits inside.
     fn poll(&mut self, fcx: Option<&Cx>, cx: &mut Context<'_>) -> Poll<()>;
@@ -87,7 +105,16 @@ impl<J: Job> Boxing<J> {
     }
 }
 
-impl<J: Job> ErasedJob for Boxing<J>
+/// The job holds what it holds. Its result waits here only between the
+/// poll that made it and the claim right after, within one call of the
+/// runner, so no audit between calls finds one.
+impl<J: Job + Audit> Audit for Boxing<J> {
+    fn audit(&self, held: &mut fictionet::stdlib::layer::Held) {
+        self.job.audit(held);
+    }
+}
+
+impl<J: Job + Audit> ErasedJob for Boxing<J>
 where
     J::Done: Send + 'static,
 {
@@ -123,13 +150,20 @@ pub struct Boxed<Lo: Port = ByteStream, Up: Port = Top> {
     inner: Box<dyn Erased<Lo, Up>>,
 }
 
+/// A boxed stack holds what the stack in it holds.
+impl<Lo: Port, Up: Port> Audit for Boxed<Lo, Up> {
+    fn audit(&self, held: &mut fictionet::stdlib::layer::Held) {
+        self.inner.audit(held);
+    }
+}
+
 impl<Lo: Port, Up: Port> Boxed<Lo, Up> {
     /// `stack`, boxed.
     pub fn new<L>(stack: L) -> Boxed<Lo, Up>
     where
-        L: Layer<Lower = Lo, Upper = Up> + Send + 'static,
+        L: Layer<Lower = Lo, Upper = Up> + Audit + Send + 'static,
         L::Report: core::fmt::Debug + Send + 'static,
-        L::Work: Job<Done = L::Done>,
+        L::Work: Job<Done = L::Done> + Audit,
         L::Done: Send + 'static,
         L::Error: Into<BoxError> + Send + Sync + 'static,
     {
@@ -144,7 +178,7 @@ impl<Lo: Port, Up: Port> Boxed<Lo, Up> {
 }
 
 /// What [`Boxed`] needs of a stack, with its types boxed.
-trait Erased<Lo: Port, Up: Port>: Send {
+trait Erased<Lo: Port, Up: Port>: Send + Audit {
     fn depth(&self) -> usize;
     fn is_terminal(&self) -> bool;
     fn waits_for_memory(&self) -> bool;
@@ -186,9 +220,9 @@ fn error<E: Into<BoxError>>(e: E) -> BoxError {
 
 impl<L, Lo: Port, Up: Port> Erased<Lo, Up> for L
 where
-    L: Layer<Lower = Lo, Upper = Up> + Send,
+    L: Layer<Lower = Lo, Upper = Up> + Audit + Send,
     L::Report: core::fmt::Debug + Send + 'static,
-    L::Work: Job<Done = L::Done>,
+    L::Work: Job<Done = L::Done> + Audit,
     L::Done: Send + 'static,
     L::Error: Into<BoxError> + Send + Sync + 'static,
 {

@@ -13,6 +13,7 @@ use fictionet::time::Instant;
 use super::Servers;
 use super::http2::Http2Server;
 use super::native::{Http1, Upgraded};
+use fictionet_buf::Audit;
 
 /// What serves a connection once its version is known: HTTP/1, which may
 /// hand on to a tunnel or to HTTP/2, or HTTP/2 from the start.
@@ -102,12 +103,14 @@ where
 /// let http: Switch<_, Versions> = Switch::new(detect);
 /// # drop(http);
 /// ```
+#[derive(Audit)]
 pub struct Detect<S = Servers> {
     /// The first bytes, in room for the preface paid for before it was
     /// allocated.
     first: Option<ChargedBytes>,
     timeout: Option<Duration>,
     deadline: Option<Instant>,
+    #[audit(skip)]
     servers: Option<S>,
     chosen: Option<bool>,
     peer_ended: bool,

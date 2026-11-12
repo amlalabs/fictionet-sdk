@@ -3,7 +3,7 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Weak};
 
 use fictionet::Cx;
-use fictionet::stdlib::layer::{Budget, ByteStream, Layer, Side};
+use fictionet::stdlib::layer::{Audit, Budget, ByteStream, Layer, Side};
 use fictionet::stdlib::network::ConnInfo;
 use fictionet::stdlib::services::stack::{BoxError, Boxed, Job};
 use fictionet::time::Instant;
@@ -16,7 +16,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Authoritative negotiation state. Failure must remain failure even after
 /// an implementation has handed its error to the driver.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Handshake<'a> {
     /// No application may be constructed yet.
     Pending,
@@ -189,9 +189,9 @@ impl Factory {
     /// Uses `make` to construct a fresh replacement layer per connection.
     pub fn new<T>(make: impl Fn(Opening) -> T + Send + Sync + 'static) -> Self
     where
-        T: Negotiation + Send + 'static,
+        T: Negotiation + Audit + Send + 'static,
         T::Report: core::fmt::Debug + Send + 'static,
-        T::Work: Job<Done = T::Done>,
+        T::Work: Job<Done = T::Done> + Audit,
         T::Done: Send + 'static,
         T::Error: Into<BoxError> + core::fmt::Debug + core::fmt::Display + Send + Sync + 'static,
     {

@@ -1,7 +1,9 @@
 //! Layers chosen at run time: one of two made at the start, or one made
 //! once what it runs on has negotiated it.
 
-use fictionet::stdlib::layer::{Admit, CommandOf, Credited, Env, EventOf, Layer, Port, Side};
+use fictionet::stdlib::layer::{
+    Admit, Audit, CommandOf, Credited, Env, EventOf, Layer, Port, Side,
+};
 use fictionet::time::Instant;
 
 /// One of two layers with the same ports, chosen when the stack is made:
@@ -168,6 +170,7 @@ where
 /// nothing until set. Put it on top of the layer
 /// that decides with [`Chain`](super::Chain), and set it from whatever
 /// owns the chain, during one of its own calls.
+#[derive(Audit)]
 pub struct Later<U> {
     layer: Option<U>,
 }

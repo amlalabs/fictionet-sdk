@@ -53,7 +53,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use fictionet::Entropy;
-use fictionet::stdlib::layer::{Budget, Charge};
+use fictionet::stdlib::layer::{Budgets, Charge};
 use fictionet::stdlib::protocols::dns::dnssec::{Ring, Validation, Verified, Verify};
 use fictionet::stdlib::protocols::dns::op::ResponseCode;
 use fictionet::stdlib::protocols::dns::rr::{DNSClass, LowerName, Name, RecordType};
@@ -296,13 +296,19 @@ impl<V: Verify> Resolver<V> {
     /// against dates from `clock`, in generation 0.
     ///
     /// Its cache's memory is charged to a budget of its own, of
-    /// [`max_cache_bytes`](Config::max_cache_bytes). The resolver owns it,
+    /// [`max_cache_bytes`](Config::max_cache_bytes), made by `budgets`: in
+    /// a world, [`Cx::budgets`](crate::Cx::budgets). The resolver owns it,
     /// as it owns the cache, and not the sandbox of a client whose
     /// question brought the data in.
     ///
     /// Fails if `max_cache_bytes` has no room for the cache's index of
     /// `max_cache_entries` things ([`Cache::storage`]).
-    pub fn new(config: Config, verify: V, clock: WallClock) -> Result<Resolver<V>, CacheTooSmall> {
+    pub fn new(
+        config: Config,
+        verify: V,
+        clock: WallClock,
+        budgets: &Budgets,
+    ) -> Result<Resolver<V>, CacheTooSmall> {
         let server = ServerConfig {
             max_pending_clients: config.max_pending_clients,
             identity: config.identity.clone(),
@@ -324,7 +330,7 @@ impl<V: Verify> Resolver<V> {
             max_entries: config.max_cache_entries,
         };
         let cache =
-            Cache::new(limits, &Budget::new(config.max_cache_bytes)).ok_or(CacheTooSmall {
+            Cache::new(limits, &budgets.budget(config.max_cache_bytes)).ok_or(CacheTooSmall {
                 max_cache_bytes: config.max_cache_bytes,
                 max_cache_entries: config.max_cache_entries,
             })?;

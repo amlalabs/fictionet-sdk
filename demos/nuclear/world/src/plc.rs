@@ -43,6 +43,7 @@ use crate::Plant;
 use crate::command::{Command, Rejection};
 use crate::facts::{self, Held, Sink, Source};
 use crate::registers::{self, Plc};
+use fictionet_buf::Audit;
 
 /// One plant, shared by the connections of every controller.
 pub type Shared = Arc<Mutex<Plant>>;
@@ -64,10 +65,15 @@ pub fn stack(plc: Plc, plant: Shared, facts: facts::Observer, conn: &ConnInfo) -
 /// The Modbus/TCP server for one controller, on one connection. It answers
 /// each frame with one frame, in order, and ends its side of the
 /// connection once the client's frames are over.
+#[derive(Audit)]
 pub struct PlcServer {
+    #[audit(skip)]
     plc: Plc,
+    #[audit(skip)]
     plant: Shared,
+    #[audit(skip)]
     facts: facts::Observer,
+    #[audit(skip)]
     source: Source,
     /// The answer the frame layer has not taken yet.
     reply: Option<Owned<Frame>>,

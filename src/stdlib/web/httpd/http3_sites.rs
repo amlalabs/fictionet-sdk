@@ -161,7 +161,7 @@ fn connection_budget(limits: &Limits) -> usize {
 impl DatagramServer for Http3Sites {
     fn stack(&self, fcx: &Cx, info: &ConnInfo) -> (Boxed<Datagrams<SocketAddr>>, Budget) {
         let local = info.local.expect("a bound socket has an address");
-        let budget = Budget::new(
+        let budget = fcx.budget(
             HTTP3_CONNECTIONS
                 .saturating_mul(connection_budget(&self.limits))
                 .saturating_add(socket_extra()),
@@ -177,6 +177,7 @@ impl DatagramServer for Http3Sites {
         let handler: Arc<dyn Handler> = Arc::new(vhosts);
         let listener = Listener::new(
             fcx.child_scopes(),
+            fcx.budgets(),
             self.config(fcx, local, &budget),
             Epoch::now(),
             Some(local),

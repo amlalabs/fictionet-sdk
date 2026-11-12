@@ -36,6 +36,15 @@ use fictionet::{Cx, pair};
 use http_body::Frame;
 use http_body_util::{BodyExt, Full};
 
+/// What a handler's pending answer keeps of its request, as the test sees
+/// it: pieces of the same backings, which the harness's audit counts once.
+type Kept = Arc<std::sync::Mutex<Option<(fictionet::stdlib::web::Head, Option<fictionet::Chunk>)>>>;
+
+/// Keeps what `request` holds in `kept`.
+fn keep(kept: &Kept, request: &fictionet::stdlib::web::Request) {
+    *kept.lock().unwrap() = Some((request.head.clone(), request.body.bytes()));
+}
+
 fn idle_http2_budget(budget: &Budget, idle: usize) {
     assert_eq!(budget.used(), idle);
 }
@@ -127,6 +136,7 @@ fn serve_http(
 }
 
 /// Says `size` bytes on each line it gets, all at once.
+#[derive(fictionet_buf::Audit)]
 struct Loud {
     size: usize,
 }
@@ -647,21 +657,32 @@ fn http2_has_the_limits_budget_and_seed_of_http1() {
 
 #[test]
 fn pending_http1_requests_keep_their_body_charge() {
+    // The handler keeps only the body, as one that reads the head at once
+    // and waits with the bytes does, and shows the test what it keeps.
+    struct Pending(Arc<std::sync::Mutex<Option<fictionet::Chunk>>>);
+    impl Handler for Pending {
+        fn call(&self, request: fictionet::stdlib::web::Request, _: &mut Exchange<'_>) -> Reply {
+            let body = request.body.bytes().expect("the whole body came");
+            *self.0.lock().unwrap() = Some(body.clone());
+            Reply::Later(Box::new(move |fcx| {
+                Box::pin(async move {
+                    fcx.sleep(Duration::from_secs(1)).await?;
+                    assert_eq!(body.len(), 8192);
+                    Ok(fictionet::stdlib::web::Response::new(Body::empty()))
+                })
+            }))
+        }
+    }
     world(Duration::from_secs(10), |fcx| async move {
         let budget = Budget::new(1 << 20);
-        let router = fictionet_test_support::async_handler(
-            |fcx: fictionet::Cx, request: http::Request<bytes::Bytes>| async move {
-                fcx.sleep(Duration::from_secs(1)).await.unwrap();
-                assert_eq!(request.body().len(), 8192);
-                http::Response::new(Bytes::new())
-            },
-        );
+        let kept: Arc<std::sync::Mutex<Option<fictionet::Chunk>>> = Arc::default();
         let mut h = layer::Harness::with_budget(
             fictionet::Seed::from_u64(0),
-            Http1::new(router),
+            Http1::new(Pending(kept.clone())),
             budget.clone(),
         )
         .with_worker(Polling::in_world(fcx.clone()));
+        h.audit_also(kept.clone());
         h.settle().unwrap();
         let base = budget.used();
         h.push(b"POST / HTTP/1.1\r\nHost: a.test\r\nContent-Length: 8192\r\n\r\n")
@@ -672,6 +693,7 @@ fn pending_http1_requests_keep_their_body_charge() {
         fcx.sleep(Duration::from_secs(1)).await?;
         assert!(!poll(&mut h).is_empty());
         assert_eq!(h.jobs(), 0);
+        kept.lock().unwrap().take();
         assert_eq!(budget.used(), base);
         drop(h);
         assert_eq!(budget.used(), 0);
@@ -681,16 +703,20 @@ fn pending_http1_requests_keep_their_body_charge() {
 
 #[test]
 fn truncated_http1_requests_keep_their_body_charge() {
-    struct Partial;
+    // The handler leaves the body where the test sees it until its answer
+    // reads it.
+    type Waiting = Arc<std::sync::Mutex<Option<Body>>>;
+    struct Partial(Waiting);
     impl Handler for Partial {
         fn call(&self, request: fictionet::stdlib::web::Request, _: &mut Exchange<'_>) -> Reply {
-            let parts = request.head.to_http().expect("valid request head");
-            let request = http::Request::from_parts(parts, request.body);
+            *self.0.lock().unwrap() = Some(request.body);
+            let waiting = self.0.clone();
             Reply::Later(Box::new(move |fcx| {
                 Box::pin(async move {
                     fcx.sleep(Duration::from_secs(1)).await?;
+                    let body = waiting.lock().unwrap().take().expect("the body waits");
                     assert!(
-                        fictionet_extras::httpd::HttpBody(request.into_body())
+                        fictionet_extras::httpd::HttpBody(body)
                             .collect()
                             .await
                             .is_err()
@@ -702,12 +728,14 @@ fn truncated_http1_requests_keep_their_body_charge() {
     }
     world(Duration::from_secs(10), |fcx| async move {
         let budget = Budget::new(1 << 20);
+        let kept = Waiting::default();
         let mut h = layer::Harness::with_budget(
             fictionet::Seed::from_u64(0),
-            Http1::new(Partial),
+            Http1::new(Partial(kept.clone())),
             budget.clone(),
         )
         .with_worker(Polling::in_world(fcx.clone()));
+        h.audit_also(kept.clone());
         h.settle().unwrap();
         let base = budget.used();
         h.push(b"POST / HTTP/1.1\r\nHost: a.test\r\nContent-Length: 16384\r\n\r\n")
@@ -717,6 +745,7 @@ fn truncated_http1_requests_keep_their_body_charge() {
         assert_eq!(h.jobs(), 1);
         assert!(budget.used() >= base + 8192);
         drop(h);
+        kept.lock().unwrap().take();
         assert_eq!(budget.used(), 0);
         Ok(())
     });
@@ -726,13 +755,14 @@ fn truncated_http1_requests_keep_their_body_charge() {
 fn http1_charges_heads_while_reading_and_metadata_while_waiting() {
     world(Duration::from_secs(10), |fcx| async move {
         use std::sync::atomic::{AtomicUsize, Ordering};
-        struct Waiting(Arc<AtomicUsize>);
+        struct Waiting(Arc<AtomicUsize>, Kept);
         impl Handler for Waiting {
             fn call(
                 &self,
                 request: fictionet::stdlib::web::Request,
                 _: &mut Exchange<'_>,
             ) -> Reply {
+                keep(&self.1, &request);
                 self.0.store(
                     request.head.held() + request.body.bytes().unwrap().charged(),
                     Ordering::Relaxed,
@@ -749,12 +779,14 @@ fn http1_charges_heads_while_reading_and_metadata_while_waiting() {
         }
         let budget = Budget::new(1 << 20);
         let retained = Arc::new(AtomicUsize::new(0));
+        let kept = Kept::default();
         let mut h = layer::Harness::with_budget(
             fictionet::Seed::from_u64(0),
-            Http1::new(Waiting(retained.clone())),
+            Http1::new(Waiting(retained.clone(), kept.clone())),
             budget.clone(),
         )
         .with_worker(Polling::in_world(fcx.clone()));
+        h.audit_also(kept.clone());
         h.settle().unwrap();
         let base = budget.used();
         let head = format!(
@@ -773,6 +805,7 @@ fn http1_charges_heads_while_reading_and_metadata_while_waiting() {
         );
         fcx.sleep(Duration::from_secs(1)).await?;
         assert!(!poll(&mut h).is_empty());
+        kept.lock().unwrap().take();
         // The bounded large-head pool keeps the block for the next request.
         // The separate body backing is released when the handler finishes.
         let cache_places = 2 * std::mem::size_of::<Arc<()>>();
@@ -782,7 +815,7 @@ fn http1_charges_heads_while_reading_and_metadata_while_waiting() {
 
         let mut h = layer::Harness::with_budget(
             fictionet::Seed::from_u64(0),
-            Http1::new(Waiting(retained)),
+            Http1::new(Waiting(retained, Kept::default())),
             budget.clone(),
         )
         .with_worker(Polling::in_world(fcx.clone()));
@@ -790,9 +823,11 @@ fn http1_charges_heads_while_reading_and_metadata_while_waiting() {
         assert_eq!(budget.used(), base);
 
         // Admit the input, but leave too little room to build the head.
-        let other = budget
-            .charge(budget.limit() - base - head.len() - 3000)
-            .unwrap();
+        let other = h.hold(
+            budget
+                .charge(budget.limit() - base - head.len() - 3000)
+                .unwrap(),
+        );
         assert!(send(&mut h, head.as_bytes()).is_empty());
         assert_eq!(closing(&mut h), Some(Closing::Budget));
         h.push(b"x").unwrap();

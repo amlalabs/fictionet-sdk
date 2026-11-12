@@ -17,6 +17,7 @@ pub use crate::stdlib::protocols::ssh::transport::{Negotiated, TransportError};
 use crate::stdlib::protocols::ssh::{self, transport::TransportEvent};
 use crate::stdlib::services::stack;
 use crate::time::Instant;
+use fictionet_buf::Audit;
 
 /// What a transport factory receives for one accepted connection, before any
 /// input is admitted.
@@ -69,7 +70,7 @@ impl std::fmt::Display for Failure {
 impl std::error::Error for Failure {}
 
 /// An event after transport processing, never an unverified encrypted packet.
-#[derive(Debug)]
+#[derive(Audit, Debug)]
 pub enum Event {
     /// Both directions installed keys. Session identity remains stable on rekey.
     Established {
@@ -183,6 +184,21 @@ pub struct StandardTransport {
     /// and the charge for what it holds.
     held_back: Option<(TransportEvent, Charge)>,
 }
+
+/// The transport holds its input buffer and the charges that pay for its
+/// decoder's state, its input and an event it holds back. The event itself
+/// is what the charge beside it pays for.
+impl Audit for StandardTransport {
+    fn audit(&self, held: &mut fictionet_buf::Held) {
+        self.stream.audit(held);
+        self.input.audit(held);
+        self.state.audit(held);
+        if let Some((_, charge)) = &self.held_back {
+            charge.audit(held);
+        }
+    }
+}
+
 impl StandardTransport {
     /// Create the standard transport from server configuration.
     pub fn new(config: &Config) -> Self {

@@ -3,12 +3,13 @@ extern crate alloc;
 use alloc::vec::Vec;
 use core::{error::Error, fmt, ops::Range};
 use fictionet::stdlib::codec::{Buffer, Decode, Step, Storage};
+use fictionet_buf::Audit;
 
 /// Why a stream stopped.
 ///
 /// [`Stuck`](Self::Stuck) is a bug in the decoder. [`Refused`](Self::Refused)
 /// is the owner's limit, reached by a decoder that kept its contract.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Audit, Clone, Debug, PartialEq, Eq)]
 pub enum Fail<E> {
     /// A terminal decoder error. [`source`](Error::source) returns it.
     Protocol(E),
@@ -75,6 +76,18 @@ pub struct Stream<D: Decode, S = Vec<u8>> {
     done: bool,
     failed: Option<Fail<D::Error>>,
 }
+
+/// A stream holds what its buffer's storage holds. A decoder holds no
+/// charge: what it allocates is paid for by its owner, as [`Framed`]'s
+/// state charge pays for its decoder's.
+///
+/// [`Framed`]: fictionet::stdlib::layer::Framed
+impl<D: Decode, S: fictionet_buf::Audit> fictionet_buf::Audit for Stream<D, S> {
+    fn audit(&self, held: &mut fictionet_buf::Held) {
+        self.buf.audit(held);
+    }
+}
+
 impl<D: Decode> Stream<D> {
     /// Creates a buffer limited to `dec.capacity()`.
     pub fn new(dec: D) -> Self {
