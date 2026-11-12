@@ -471,7 +471,15 @@ confirm ownership of private host keys"); no `SSH_BUG_HOSTKEYS` (TeraTerm
 the unended 8192 bytes and 2000 bytes); text kept only when UTF-8 (both
 lines that are not); no refusal right after a stray CR (that unended
 line); the CR before the LF counted as text (the 8192 byte line); and
-other lines cut at 1024 bytes as before (the unended 2000 bytes). Each client also
+other lines cut at 1024 bytes as before (the unended 2000 bytes). The
+fixes that followed review were taken out the same way: `OpenSsh`
+answering UNIMPLEMENTED to a stray message 61 or 63 after the first
+authentication request (the three scripts that send one there); the
+SHA-1 RSA proof refused as before (the three scripts whose client names
+no SHA-2 RSA signature); `OpenSsh` taking one CR at most, as RFC 4253
+does (two CRs, 40000 CRs and the unended two CRs); and the reader keeping
+every CR until the LF instead of the line alone (40000 CRs, and
+`client_lines_end_as_their_rules_allow`). Each client also
 asks for a terminal and a shell, and types a command into it. What each exchange
 allocates is held to the transport's stated scratch for every method, host
 key type and cipher family, and for a group exchange that falls back to a
