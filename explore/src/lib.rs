@@ -1,0 +1,125 @@
+//! Exploring Fictionet's own code under every choice its environment may
+//! make.
+//!
+//! A [`Model`] says where a piece of the real code starts, what its
+//! environment may do next in any state (deliver a datagram, close a
+//! socket, let a lab take one more turn), and what must hold. [`explore`]
+//! walks every state reachable within its [`Bounds`] and returns a
+//! [`Report`]: how many states and transitions it saw, and a [`Verdict`].
+//! Two states with the same [key](StateKey::key) are one state, and are
+//! explored once.
+//!
+//! Safety is [`Model::check`], run on every new state. Liveness is checked
+//! on the graph once it is built:
+//!
+//! - a state that is not [settled](Model::settled) and has no choice is a
+//!   deadlock;
+//! - a cycle along which the [clock](StateKey::clock) never moves is a
+//!   cycle with the clock still: a lab in it never reaches its next
+//!   deadline;
+//! - a cycle among states that are not settled is a livelock.
+//!
+//! Every failure comes with the list of choices that leads to it from the
+//! start, and for a cycle the choices that go round it. [`replay`] runs such
+//! a list again, so a failing path is also an ordinary test. An exploration
+//! that reaches its ceiling has no verdict: it is not a pass.
+//!
+//! The explorer reaches a state by running its path again from the start.
+//! A lab is repeatable, so the same path gives the same state, and the
+//! explorer checks that it does: a model whose replay reaches another state
+//! is reported as [`Verdict::Nondeterministic`]. Exploring by replay is slow
+//! next to forking a state, and it needs no change to the code under test.
+//!
+//! Two explorations of the real code live here, and `cargo xtask explore`
+//! runs them:
+//!
+//! - [`runners`]: the real datagram and stream runners over a small family
+//!   of layers, some of which do nothing for a due timer. The property is
+//!   that no cycle keeps the clock still, that the lab never stalls while a
+//!   layer has a timer armed, and that a run ends the way its layer calls
+//!   for. A layer that never declares its timer is the control, and the
+//!   explorer must report it as a deadlock.
+//! - [`lab_clock`]: a lab with a task that wakes itself on every poll. A lab
+//!   cannot stop a task from spinning, so the explorer must report a cycle
+//!   with the clock still. That one is a control, and it fails for good.
+//!   Beside it, a task that waits for nothing must be reported as a
+//!   deadlock, and a task that sleeps must hold.
+
+pub mod lab;
+pub mod lab_clock;
+pub mod runners;
+mod search;
+
+pub use search::{Bounds, Ceiling, Report, Verdict, explore, replay};
+
+use std::fmt::Debug;
+use std::hash::Hash;
+
+/// What a state means, apart from when it is.
+pub trait StateKey {
+    /// Equal for two states that behave the same from here on. Every time
+    /// in it is taken relative to [`clock`](Self::clock), so two states
+    /// that differ only in the clock have one key.
+    type Key: Clone + Eq + Hash + Debug;
+    /// The clock the state runs on.
+    type Clock: Copy + Ord + Debug;
+
+    /// The state's key.
+    fn key(&self) -> Self::Key;
+
+    /// The time now, in this state.
+    fn clock(&self) -> Self::Clock;
+}
+
+/// A piece of the real code, and everything its environment may do to it.
+pub trait Model {
+    /// The real thing: a running lab, a harness, a stack.
+    type State: StateKey;
+    /// One thing the environment may do.
+    type Choice: Clone + Debug;
+    /// Why a state is wrong.
+    type Violation: Debug;
+
+    /// The state everything starts from. Each call makes a fresh one, and
+    /// the same choices from it reach the same state.
+    fn start(&self) -> Self::State;
+
+    /// What the environment may do in `state`, written to `out`, which is
+    /// empty.
+    fn choices(&self, state: &Self::State, out: &mut Vec<Self::Choice>);
+
+    /// Does `choice` to `state`.
+    fn apply(&self, state: &mut Self::State, choice: Self::Choice);
+
+    /// The safety property, checked on every state the explorer reaches.
+    fn check(&self, state: &Self::State) -> Result<(), Self::Violation>;
+
+    /// Whether `state` is an acceptable place to stop: waiting for the
+    /// environment, or finished.
+    fn settled(&self, state: &Self::State) -> bool;
+}
+
+/// What an exploration is expected to find.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Expect {
+    /// Every property holds on every state reached, and the exploration
+    /// finished within its bounds.
+    Holds,
+    /// A cycle with the clock still: the verdict of a control that must
+    /// fail.
+    ClockStill,
+    /// A deadlock: the verdict of a control that leaves a task waiting
+    /// with nothing due to wake it.
+    Deadlock,
+}
+
+impl Expect {
+    /// Whether `verdict` is what was expected.
+    pub fn met_by<C, V>(self, verdict: &Verdict<C, V>) -> bool {
+        match self {
+            Expect::Holds => matches!(verdict, Verdict::Holds),
+            Expect::ClockStill => matches!(verdict, Verdict::ClockStill { .. }),
+            Expect::Deadlock => matches!(verdict, Verdict::Deadlock { .. }),
+        }
+    }
+}

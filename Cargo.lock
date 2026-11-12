@@ -1694,6 +1694,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "fictionet-explore"
+version = "0.1.0"
+dependencies = [
+ "fictionet",
+]
+
+[[package]]
 name = "fictionet-extras"
 version = "0.1.0"
 dependencies = [
