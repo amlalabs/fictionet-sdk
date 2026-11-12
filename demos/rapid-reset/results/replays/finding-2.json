@@ -1,18 +1,18 @@
 {
-  "lasso": "(HEADERS+EH DATA[1024]+ES)*",
+  "lasso": "(HEADERS CONTINUATION+EH(field))*",
   "spec": {
     "lead": [],
     "body": [
       {
         "Headers": {
           "end_stream": false,
-          "end_headers": true
+          "end_headers": false
         }
       },
       {
-        "Data": {
-          "len": 1024,
-          "end_stream": true
+        "Continuation": {
+          "end_headers": true,
+          "field": true
         }
       }
     ]
@@ -25,8 +25,8 @@
     4194304
   ],
   "found_on": [
-    "go-xnet-v0.16.0",
-    "go-xnet-v0.22.0",
-    "go-xnet-v0.23.0"
+    "h2-v0.4.10",
+    "h2-v0.4.11",
+    "h2-v0.4.20"
   ]
 }

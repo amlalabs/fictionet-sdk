@@ -1,5 +1,5 @@
 {
-  "lasso": "HEADERS+EH (SETTINGS DATA[0])*",
+  "lasso": "HEADERS+EH (DATA[1024] WINDOW_UPDATE(Connection))*",
   "spec": {
     "lead": [
       {
@@ -10,11 +10,15 @@
       }
     ],
     "body": [
-      "Settings",
       {
         "Data": {
-          "len": 0,
+          "len": 1024,
           "end_stream": false
+        }
+      },
+      {
+        "WindowUpdate": {
+          "target": "Connection"
         }
       }
     ]
@@ -27,8 +31,6 @@
     4194304
   ],
   "found_on": [
-    "go-xnet-v0.22.0",
-    "go-xnet-v0.23.0",
     "go-xnet-v0.62.0"
   ]
 }
