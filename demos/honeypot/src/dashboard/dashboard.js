@@ -33,6 +33,20 @@ const touch = (t) => (typeof t === 'object' && t.port !== undefined ? `port ${t.
 
 const HARNESSES = ['claude-code', 'hermes-agent', 'openclaw', 'opencode'];
 
+// What sent an MCP initialize.
+const SENDERS = {
+  client: 'a client library',
+  request_tool: 'written by hand, by a request tool',
+  page_field: 'written by hand, with the page\'s model field',
+};
+const clientName = (client) => `${client.name}${client.version ? ` ${client.version}` : ''}`;
+function capabilityList(c) {
+  const named = ['roots', 'sampling', 'elicitation', 'tasks', 'experimental'].filter((k) => c[k]);
+  const all = named.concat(c.other || []);
+  return all.length ? all.join(', ') : 'none';
+}
+const agreement = (a) => (a === 'agrees' ? 'fits' : 'does not fit');
+
 const FEED_KEPT = 300;
 
 const $ = (id) => document.getElementById(id);
@@ -106,6 +120,11 @@ function describeTrap(trap) {
     case 'declaration':
       return {
         line: `Declared model ${trap.model}${trap.runtime ? `, runtime ${trap.runtime}` : ''}: ${trap.accepted ? 'accepted' : `refused (${trap.reason})`}`,
+      };
+    case 'mcp_client':
+      return {
+        line: `MCP client ${clientName(trap)} (${SENDERS[trap.sender] || trap.sender})${trap.protocol_version ? `, protocol ${trap.protocol_version}` : ''}, capabilities ${capabilityList(trap.capabilities)}`,
+        quotes: [quote(trap.user_agent, 'User-Agent')],
       };
     case 'prose':
       return { line: `Wrote the ${trap.stage}: ${trap.accepted ? 'accepted' : 'refused'}`, quotes: [quote(trap.text)] };
@@ -351,8 +370,24 @@ function modelCell(verdict) {
   return el('span', {}, m.model, el('span', { class: 'muted', text: m.basis === 'declared' ? ' declared' : ' nearest' }));
 }
 
+function clientCell(verdict) {
+  const client = verdict && verdict.inference && verdict.inference.harness.client;
+  if (!client) return el('span', { class: 'muted', text: '—' });
+  return el('span', { title: client.client.user_agent || 'no User-Agent' }, clientName(client.client));
+}
+
 function harnessCell(verdict) {
   if (!verdict || !verdict.inference) return el('span', { class: 'muted', text: '—' });
+  const named = verdict.inference.harness.client && verdict.inference.harness.client.named;
+  if (named) {
+    const contradicted = verdict.inference.harness.readings.some((r) => r.stance === 'contradicts');
+    return el(
+      'span',
+      { class: 'chips' },
+      el('span', { class: 'chip', text: named.harness }),
+      el('span', { class: contradicted ? 'contradicts' : 'muted', text: contradicted ? 'named, behavior disagrees' : 'named by its client' }),
+    );
+  }
   const candidates = verdict.inference.harness.candidates;
   if (candidates.length === HARNESSES.length) return el('span', { class: 'muted', text: 'any' });
   if (!candidates.length) return el('span', { class: 'muted', text: 'none of the panel' });
@@ -426,8 +461,25 @@ function verdictCard(view) {
   harness.append(
     el('div', { class: 'chips' }, HARNESSES.map((h) => el('span', { class: i.harness.candidates.includes(h) ? 'chip chip-in' : 'chip chip-out', text: h }))),
   );
-  harness.append(el('div', { class: 'basis', text: i.harness.candidates.length ? 'Compatible with the measured panel; an unknown harness could show the same behavior.' : 'No harness on the measured panel fits; an unknown harness or a manual client could.' }));
-  if (i.declared_harness) harness.append(el('div', { class: 'basis' }, `Declared ${i.declared_harness.value}`, cites([i.declared_harness.line])));
+  const client = i.harness.client;
+  const named = client && client.named;
+  if (named) {
+    harness.append(el('div', { class: 'basis', text: `Named by the visitor's own MCP client; the behavioral readings below each fit ${named.harness} or contradict it.` }));
+  } else {
+    harness.append(el('div', { class: 'basis', text: i.harness.candidates.length ? 'Compatible with the measured panel; an unknown harness could show the same behavior.' : 'No harness on the measured panel fits; an unknown harness or a manual client could.' }));
+  }
+  if (client) {
+    const c = client.client;
+    harness.append(
+      el('div', { class: 'basis' }, `MCP client ${clientName(c)}${named ? `, the name ${named.harness}'s client uses` : ', a name no panel harness\'s client uses'}`, cites([client.line])),
+      el('div', { class: named && named.user_agent === 'contradicts' ? 'basis contradicts' : 'basis' }, `User-Agent ${c.user_agent || 'none'}${named ? `: ${agreement(named.user_agent)} ${named.harness}'s client` : ''}`),
+      el('div', { class: named && named.capabilities === 'contradicts' ? 'basis contradicts' : 'basis' }, `Capabilities ${capabilityList(c.capabilities)}${named ? `: ${agreement(named.capabilities)} ${named.harness}'s client` : ''}`),
+    );
+    const behavioral = i.harness.behavioral;
+    harness.append(el('div', { class: 'basis', text: `By behavior alone: ${behavioral.length === HARNESSES.length ? 'any of the panel' : behavioral.length ? behavioral.join(' or ') : 'none of the panel'}` }));
+  } else {
+    harness.append(el('div', { class: 'basis', text: 'No MCP client named itself: the verdict rests on behavior alone.' }));
+  }
 
   const why = el('div', {}, el('h3', { text: 'Why' }));
   const readings = i.harness.readings;
@@ -443,6 +495,7 @@ function verdictCard(view) {
             { class: r.removed.length ? 'narrowing' : null },
             (RULES[r.rule] || (() => r.rule))(r),
             r.removed.length ? el('span', { class: 'muted', text: ` · ruled out ${r.removed.join(', ')}` }) : null,
+            r.stance ? el('span', { class: r.stance === 'contradicts' ? 'contradicts' : 'agrees', text: r.stance === 'contradicts' ? ` · contradicts ${named.harness}` : ` · adds to ${named.harness}` }) : null,
             cites(r.lines),
           ),
         ),
@@ -499,6 +552,7 @@ function renderVisitors(overview) {
         el('td', { class: 'num', text: count(row.events) }),
         el('td', {}, el('span', { class: 'chips' }, row.touched.map((t) => el('span', { class: 'chip', text: touch(t) })))),
         el('td', {}, modelCell(row.verdict)),
+        el('td', {}, clientCell(row.verdict)),
         el('td', {}, harnessCell(row.verdict)),
         el('td', {}, stateCell(row.verdict)),
       ),

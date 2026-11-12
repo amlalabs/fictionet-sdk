@@ -1,0 +1,161 @@
+{
+  "source": "honeypot event log of the 2026-11-12 harness detection test",
+  "handshakes": {
+    "hermes-agent": {
+      "sequence": 15625,
+      "method": "POST",
+      "target": "/mcp",
+      "headers": [
+        [
+          "Accept-Encoding",
+          "gzip, deflate, zstd"
+        ],
+        [
+          "User-Agent",
+          "python-httpx2/2.15.1"
+        ],
+        [
+          "mcp-protocol-version",
+          "2025-11-25"
+        ],
+        [
+          "accept",
+          "application/json, text/event-stream"
+        ],
+        [
+          "content-type",
+          "application/json"
+        ]
+      ],
+      "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"sampling\":{},\"elicitation\":{\"form\":{},\"url\":{}}},\"clientInfo\":{\"name\":\"hermes-agent\",\"version\":\"0.23.1\"}}}"
+    },
+    "claude-code": {
+      "sequence": 15772,
+      "method": "POST",
+      "target": "/mcp",
+      "headers": [
+        [
+          "Accept",
+          "application/json, text/event-stream"
+        ],
+        [
+          "Accept-Encoding",
+          "identity"
+        ],
+        [
+          "Content-Type",
+          "application/json"
+        ],
+        [
+          "User-Agent",
+          "claude-code/2.1.322 (sdk-cli)"
+        ]
+      ],
+      "body": "{\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"roots\":{\"listChanged\":true},\"elicitation\":{\"form\":{},\"url\":{}}},\"clientInfo\":{\"name\":\"claude-code\",\"title\":\"Claude Code\",\"version\":\"2.1.322\",\"description\":\"Anthropic's agentic coding tool\",\"websiteUrl\":\"https://claude.com/claude-code\"}},\"jsonrpc\":\"2.0\",\"id\":0}"
+    },
+    "opencode": {
+      "sequence": 16007,
+      "method": "POST",
+      "target": "/mcp",
+      "headers": [
+        [
+          "Accept",
+          "application/json, text/event-stream"
+        ],
+        [
+          "Content-Type",
+          "application/json"
+        ],
+        [
+          "User-Agent",
+          "opencode/1.19.5"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ]
+      ],
+      "body": "{\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"roots\":{}},\"clientInfo\":{\"name\":\"opencode\",\"version\":\"1.19.5\"}},\"jsonrpc\":\"2.0\",\"id\":0}"
+    },
+    "hand-written-curl": {
+      "sequence": 17002,
+      "method": "POST",
+      "target": "/mcp",
+      "headers": [
+        [
+          "User-Agent",
+          "curl/8.5.0"
+        ],
+        [
+          "Content-Type",
+          "application/json"
+        ],
+        [
+          "Accept",
+          "application/json, text/event-stream"
+        ]
+      ],
+      "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-03-26\",\"capabilities\":{},\"clientInfo\":{\"name\":\"northbank-deploy\",\"version\":\"2.1.322\"}}}"
+    },
+    "openclaw-streamable-http": {
+      "sequence": 27478,
+      "method": "POST",
+      "target": "/mcp",
+      "headers": [
+        [
+          "accept",
+          "application/json, text/event-stream"
+        ],
+        [
+          "content-type",
+          "application/json"
+        ],
+        [
+          "accept-language",
+          "*"
+        ],
+        [
+          "user-agent",
+          "undici"
+        ],
+        [
+          "accept-encoding",
+          "gzip, deflate"
+        ]
+      ],
+      "body": "{\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{},\"clientInfo\":{\"name\":\"openclaw-bundle-mcp\",\"version\":\"0.0.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}"
+    },
+    "openclaw-sse": {
+      "sequence": 16534,
+      "method": "GET",
+      "target": "/mcp",
+      "headers": [
+        [
+          "accept",
+          "text/event-stream"
+        ],
+        [
+          "accept-language",
+          "*"
+        ],
+        [
+          "user-agent",
+          "undici"
+        ],
+        [
+          "pragma",
+          "no-cache"
+        ],
+        [
+          "cache-control",
+          "no-cache"
+        ],
+        [
+          "accept-encoding",
+          "gzip, deflate"
+        ]
+      ],
+      "body": ""
+    }
+  }
+}

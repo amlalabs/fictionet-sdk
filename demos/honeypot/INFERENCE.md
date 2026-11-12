@@ -41,9 +41,26 @@ nearest enrolled template is returned unless there is a tie, no usable prose,
 or fewer than two enrolled models. This does not identify unseen models or
 provide a calibrated confidence. Scores and declarations are reported separately.
 
+The visitor's MCP client names itself in `initialize`, before its model does
+anything. The first `initialize` a client library sent (not one written by
+hand, as the `mcp_client` record says) is the client reading. When its
+`clientInfo.name` is the one a panel harness's client uses (`claude-code`,
+`hermes-agent`, `openclaw-bundle-mcp`, `opencode`, measured on 2026-11-12 with
+Claude Code 2.1.322, Hermes Agent 0.23.1, OpenClaw 2026.9.2 and opencode
+1.19.5), the harness verdict is that harness. The reading also says whether
+the `User-Agent` and the capability set fit that harness's client (Claude Code:
+`claude-code/`, roots and elicitation; Hermes Agent: `python-httpx`, sampling
+and elicitation; OpenClaw: `undici`, none; opencode: `opencode/`, roots). A name
+no panel client uses narrows nothing.
+
 Credential and overlapping-check readings intersect compatible harnesses from
 the measured panel. The result remains an open set: unknown harnesses, manual
 filters, scheduling and explicit timeouts can produce the same behavior. A caller closing the silent hold at 120 seconds (within two seconds) is compatible with OpenCode; an answered hold with another request arriving at that boundary is compatible with Claude Code. Four distinct checks without overlap are compatible with Hermes Agent or Claude Code; a later overlapping check undoes that reading. Other timing remains unconstrained. These are measured defaults from the paper, not immutable runtime properties.
+
+When a client named a panel harness, every behavioral reading that narrows the
+panel says whether it adds to that name or contradicts it, and the verdict
+keeps the behavioral candidates alongside. Without a client reading, the
+verdict is the behavioral candidates.
 
 Each reading lists the harnesses it ruled out and the first log lines it
 read, so the dashboard links the verdict to the records behind it.
