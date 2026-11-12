@@ -79,6 +79,7 @@ use core::convert::Infallible;
 #[cfg(test)]
 use fictionet::stdlib::codec::Frames;
 use fictionet::stdlib::codec::{Wire, le16, le32};
+use fictionet_buf::Audit;
 
 /// The TCP port EtherNet/IP devices listen on.
 pub const PORT: u16 = 44818;
@@ -183,9 +184,10 @@ impl Command {
 /// One EtherNet/IP packet: the encapsulation header's fields and the data
 /// it carries. The header's length is worked out from the data, so it is
 /// not kept.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Audit, Clone, Debug, PartialEq, Eq)]
 pub struct Packet {
     /// What the packet is for.
+    #[audit(skip)]
     pub command: Command,
     /// The session handle the server gave at registration, echoed on every
     /// later packet of the session.

@@ -94,6 +94,7 @@ use fictionet::stdlib::network::Transport;
 use fictionet::stdlib::network::ip::{self, Header, Intake, Reassembly, protocol};
 use fictionet::time::Instant;
 use fictionet::{Checksums, Packet};
+use fictionet_buf::Audit;
 
 mod factory;
 mod framed;
@@ -256,11 +257,14 @@ pub enum Origin {
 /// make one, so the header and sort always describe these bytes, and a
 /// transport given one need not check the IP header again. What follows
 /// the IP header is the transport's to check.
-#[derive(Debug)]
+#[derive(Audit, Debug)]
 pub struct CheckedIpPacket {
     bytes: Chunk,
+    #[audit(skip)]
     header: Header,
+    #[audit(skip)]
     sort: Sort,
+    #[audit(skip)]
     origin: Origin,
     /// What a stack in this process verified of the bytes: only of bytes
     /// that arrived as they are, never of ones put together here.
@@ -523,7 +527,7 @@ pub enum IpReport {
 /// layer keeps no charge of a packet it takes in: what it hands up is
 /// uncharged until a budgeted carrier above reserves it, as
 /// [`Packets`]' credit does.
-#[derive(Default)]
+#[derive(Audit, Default)]
 pub struct IpLayer {
     reassembly: Reassembly,
     up: Option<PacketEvent<CheckedIpPacket>>,

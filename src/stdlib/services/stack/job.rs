@@ -4,7 +4,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::{Context, Poll, Wake, Waker};
 
 use fictionet::stdlib::layer::{
-    Budget, ChargedDeque, ChildId, ChildWork, Driver, FIRST_PLACES, Layer, OwnedWork, Side, Worker,
+    Audit, Budget, ChargedDeque, ChildId, ChildWork, Driver, FIRST_PLACES, Layer, OwnedWork, Side,
+    Worker,
 };
 use fictionet::time::Instant;
 use fictionet::{Cx, Entropy};
@@ -52,7 +53,7 @@ pub trait Job: Send + 'static {
     /// is boxed already goes out as it is.
     fn erase(self) -> BoxWork
     where
-        Self: Sized,
+        Self: Sized + Audit,
         Self::Done: Send + 'static,
     {
         BoxWork::new(Boxing::new(self))
@@ -164,6 +165,7 @@ impl Job for Infallible {
 /// The table gives places back once it holds a quarter of them or fewer,
 /// keeping twice what it holds, so jobs that come and go one by one
 /// neither grow nor shrink it.
+#[derive(Audit)]
 pub(crate) struct Jobs<W> {
     running: ChargedDeque<Running<W>>,
     spare: Vec<Cx>,
@@ -173,6 +175,7 @@ pub(crate) struct Jobs<W> {
 const JOBS: usize = 64;
 const INTAKE: usize = 8;
 
+#[derive(Audit)]
 struct Running<W> {
     work: Option<W>,
     completed: bool,
@@ -334,6 +337,7 @@ impl<W: Job> Jobs<W> {
 /// as the live runners do, each time the harness runs the stack. Work that
 /// is not ready waits for the next call; work that wakes itself while it
 /// is polled is polled again at once.
+#[derive(Audit)]
 pub struct Polling<W> {
     /// Made at the first visit, charged to the stack's budget.
     jobs: Option<Jobs<W>>,
@@ -342,6 +346,7 @@ pub struct Polling<W> {
 }
 
 /// Set when polled work asks to be polled again.
+#[derive(Audit)]
 struct Flag(AtomicBool);
 
 impl Wake for Flag {
@@ -387,7 +392,7 @@ impl<W: Job> Default for Polling<W> {
 impl<L> Worker<L> for Polling<L::Work>
 where
     L: Layer,
-    L::Work: Job<Done = L::Done>,
+    L::Work: Job<Done = L::Done> + Audit,
 {
     fn work(&mut self, driver: &mut Driver<L>) -> Result<bool, L::Error> {
         let jobs = self.jobs.get_or_insert_with(|| Jobs::new(driver.budget()));

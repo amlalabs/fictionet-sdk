@@ -80,7 +80,7 @@ pub use provider::{
     maximum_signing_size, session_store,
 };
 
-pub use budget::TlsBudget;
+pub use budget::{Lent, TlsBudget};
 pub use factory::{
     CertifiedKey, Factory, Handshake, Negotiation, Opening, Selected, Selecting, Selection,
 };
@@ -91,7 +91,6 @@ use std::future::poll_fn;
 use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 
-use fictionet::stdlib::layer::Budget;
 use fictionet::stdlib::services::stack::{Halt, Opened, StackError, StreamEnd};
 use fictionet::sync::Mutex;
 
@@ -328,7 +327,7 @@ pub async fn server_detailed<C: Connection>(
             }
         })
     });
-    let mut tls = Opened::new(fcx, conn, layer, Budget::unlimited());
+    let mut tls = Opened::new(fcx, conn, layer, fcx.unlimited_budget());
     poll_fn(|cx| poll_handshake(&mut tls, fcx, cx, |tls| tls.hello().is_some())).await?;
     Ok(ClientHello { tls, answered })
 }

@@ -549,9 +549,9 @@ impl Model {
             web::forward(
                 cx,
                 origin,
-                Arc::new(fictionet_host::Client::new(&fictionet::Budget::new(
-                    fictionet_host::Client::TLS_BUDGET,
-                ))?),
+                Arc::new(fictionet_host::Client::new(
+                    &cx.budget(fictionet_host::Client::TLS_BUDGET),
+                )?),
             )?,
             authority,
         ))
@@ -576,9 +576,9 @@ impl Model {
             web::forward(
                 cx,
                 origin,
-                std::sync::Arc::new(fictionet_host::Client::new(&fictionet::Budget::new(
-                    fictionet_host::Client::TLS_BUDGET,
-                ))?),
+                std::sync::Arc::new(fictionet_host::Client::new(
+                    &cx.budget(fictionet_host::Client::TLS_BUDGET),
+                )?),
             )?,
             authority,
         ))
@@ -593,7 +593,7 @@ impl Model {
         Self {
             cx: cx.clone(),
             expanded_request_limit: 32 * 1024 * 1024,
-            request_budget: fictionet::Budget::unlimited(),
+            request_budget: cx.unlimited_budget(),
             connection: Default::default(),
             provider,
             credential,

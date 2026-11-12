@@ -17,6 +17,7 @@ use std::time::Duration;
 type Raw = Packets<Packet, Packet>;
 type ControlPort = Messages<TcpNotice, TcpControl>;
 
+#[derive(fictionet_buf::Audit)]
 struct Control(VecDeque<TcpControl>);
 impl Layer for Control {
     type Lower = ControlPort;
@@ -97,6 +98,7 @@ fn endpoint_to(
     ))
 }
 
+#[derive(fictionet_buf::Audit)]
 struct Client {
     request: Option<Chunk>,
     output: Arc<Mutex<Vec<u8>>>,
@@ -177,6 +179,7 @@ fn fragments(bytes: &[u8], serial: &mut u16) -> Vec<Vec<u8>> {
 }
 
 /// Disturbs the inner network before framing puts it on the outer stream.
+#[derive(fictionet_buf::Audit)]
 struct Fragmented {
     frames: packet::Framed,
     packets: VecDeque<Packet>,
@@ -558,6 +561,7 @@ fn a_custom_ip_stack_can_wait_for_a_timer_with_output_backpressured() {
     use std::net::{Ipv4Addr, SocketAddr};
     use std::sync::atomic::{AtomicBool, Ordering};
 
+    #[derive(fictionet_buf::Audit)]
     struct TimedDatagrams {
         at: Instant,
         fired: Arc<Mutex<Option<Instant>>>,
@@ -606,6 +610,7 @@ fn a_custom_ip_stack_can_wait_for_a_timer_with_output_backpressured() {
         }
     }
 
+    #[derive(fictionet_buf::Audit)]
     struct Gate {
         at: Instant,
         ready: bool,

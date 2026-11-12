@@ -19,6 +19,7 @@ use fictionet::stdlib::protocols::slmp::{
 };
 
 use super::{Answer, Outcome, Responder};
+use fictionet_buf::Audit;
 
 /// What a MELSEC station holds, as the server asks for it. Each method
 /// gets a command the codec has checked: a device in the table, a number
@@ -69,7 +70,9 @@ pub fn stack<S: Station>(station: S) -> Stack<S> {
 }
 
 /// The MELSEC half of a [`Responder`].
+#[derive(Audit)]
 pub struct Server<S> {
+    #[audit(skip)]
     station: S,
 }
 

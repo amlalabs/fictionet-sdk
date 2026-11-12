@@ -11,9 +11,11 @@ use fictionet::time::Instant;
 
 use super::lifetime::{Expiry, Lifetime, Outstanding};
 use super::{Job, StreamLimits};
+use fictionet_buf::Audit;
 
 /// Stream lifetime and timeouts for an application on a transport child.
 /// The transport remains responsible for closing and retiring its socket.
+#[derive(Audit)]
 pub struct Session<L> {
     layer: L,
     lifetime: Lifetime,
@@ -104,6 +106,7 @@ pub enum SessionTimer<T> {
 }
 
 /// Application work whose lifetime suspends the session's idle timer.
+#[derive(Audit)]
 pub struct SessionWork<W> {
     work: W,
     active: Option<Arc<AtomicUsize>>,
@@ -345,7 +348,7 @@ pub(super) mod tests {
     use fictionet::stdlib::layer::{Budget, Charge, Chunk, Harness};
     use std::time::Duration;
 
-    #[derive(Default)]
+    #[derive(fictionet_buf::Audit, Default)]
     struct Flush {
         write: Option<StreamCommand>,
         started: bool,
@@ -423,6 +426,7 @@ pub(super) mod tests {
 
     /// Takes the first bytes, then refuses input until its own timer goes
     /// off `pause` later. Notes when its input ended.
+    #[derive(fictionet_buf::Audit)]
     struct Refuses {
         pause: Duration,
         until: Option<Instant>,
@@ -517,6 +521,7 @@ pub(super) mod tests {
 
     /// Asks the budget for `want` bytes on each advance until it gets them
     /// (rule 9). Notes when its input ended.
+    #[derive(fictionet_buf::Audit)]
     struct Hungry {
         want: usize,
         held: Option<Charge>,
@@ -569,7 +574,6 @@ pub(super) mod tests {
     fn the_idle_clock_waits_while_the_application_waits_for_memory() {
         let idle = Duration::from_millis(300);
         let budget = Budget::new(1024);
-        let hog = budget.charge(budget.limit() - 100).unwrap();
         let mut session = Harness::with_budget(
             Seed::from_u64(1),
             Session::new(
@@ -586,6 +590,7 @@ pub(super) mod tests {
             ),
             budget.clone(),
         );
+        let hog = session.hold(budget.charge(budget.limit() - 100).unwrap());
         session.settle().unwrap();
         session.advance(idle * 10).unwrap();
         assert!(session.layer().layer.held.is_none(), "no room yet");
@@ -615,6 +620,7 @@ pub(super) mod tests {
     /// Asks for `want` bytes on each advance through a view of the budget
     /// of its own, as a child of a router does, and says it waits for
     /// memory while that view is refused. Notes when its input ended.
+    #[derive(fictionet_buf::Audit)]
     struct OwnView {
         want: usize,
         view: Option<Budget>,
@@ -673,7 +679,6 @@ pub(super) mod tests {
     fn the_idle_clock_waits_while_a_part_waits_on_its_own_view() {
         let idle = Duration::from_millis(300);
         let budget = Budget::new(1024);
-        let hog = budget.charge(budget.limit() - 100).unwrap();
         let mut session = Harness::with_budget(
             Seed::from_u64(2),
             Session::new(
@@ -691,6 +696,7 @@ pub(super) mod tests {
             ),
             budget.clone(),
         );
+        let hog = session.hold(budget.charge(budget.limit() - 100).unwrap());
         session.settle().unwrap();
         session.advance(idle * 10).unwrap();
         assert!(session.layer().layer.held.is_none(), "no room yet");
@@ -720,7 +726,7 @@ pub(super) mod tests {
     }
 
     /// Refuses input as closed and ends its own direction once input comes.
-    #[derive(Default)]
+    #[derive(fictionet_buf::Audit, Default)]
     pub(in super::super) struct Closes {
         closed: bool,
         end_sent: bool,
@@ -862,6 +868,7 @@ pub(super) mod tests {
     }
 
     /// Writes once, takes everything, and notes when it heard a reset.
+    #[derive(fictionet_buf::Audit)]
     struct Says {
         write: Option<StreamCommand>,
         reset_at: Option<Instant>,

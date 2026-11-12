@@ -1,10 +1,13 @@
 //! The lifetime of work a layer issues.
 
 use std::sync::Arc;
+
+use fictionet::stdlib::layer::Audit;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The lifetime of work issued by a layer. Dropping or cancelling it makes
 /// every outstanding lease invalid; the runner drops the work before polling.
+#[derive(Audit)]
 pub struct WorkOwner {
     live: Arc<AtomicBool>,
 }
@@ -53,6 +56,7 @@ impl Drop for WorkOwner {
 }
 
 /// Work carrying the lifetime of the layer that issued it.
+#[derive(Audit)]
 pub struct OwnedWork<W> {
     pub(crate) work: W,
     live: Arc<AtomicBool>,

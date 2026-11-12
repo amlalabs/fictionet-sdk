@@ -1218,6 +1218,11 @@ impl EventStream {
     }
 }
 
+/// It makes each line when polled and keeps nothing a budget pays for.
+impl fictionet::stdlib::layer::Audit for EventStream {
+    fn audit(&self, _: &mut fictionet::stdlib::layer::Held) {}
+}
+
 impl BodyStream for EventStream {
     fn poll_next(
         mut self: Pin<&mut Self>,
@@ -1326,6 +1331,11 @@ impl Trickle {
             done: false,
         }
     }
+}
+
+/// It makes each line when polled and keeps nothing a budget pays for.
+impl fictionet::stdlib::layer::Audit for Trickle {
+    fn audit(&self, _: &mut fictionet::stdlib::layer::Held) {}
 }
 
 impl BodyStream for Trickle {

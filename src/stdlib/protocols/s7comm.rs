@@ -87,6 +87,7 @@ use fictionet::stdlib::layer::{
     MessageCommand, MessageEvent, Messages, StreamCommand, StreamEvent, Top, WriteFailure,
 };
 use fictionet::stdlib::protocols::{cotp, tpkt};
+use fictionet_buf::Audit;
 
 /// The TCP port S7 PLCs listen on: ISO-on-TCP.
 pub const PORT: u16 = tpkt::PORT;
@@ -3472,18 +3473,18 @@ pub struct ConnectRequest {
 // A connection request comes once a connection and holds its selectors
 // inline, so it allocates nothing.
 #[allow(clippy::large_enum_variant)]
-#[derive(Debug)]
+#[derive(Audit, Debug)]
 pub enum TransportEvent {
     /// A connection request: answer it with [`TransportCommand::Accept`] or
     /// [`TransportCommand::Refuse`]. Nothing more is read until then.
-    Connect(ConnectRequest),
+    Connect(#[audit(skip)] ConnectRequest),
     /// One whole message, put back together from its data TPDUs, in
     /// storage charged to the connection's budget.
     Message(ChargedBytes),
 }
 
 /// What [`Transport`] takes from above.
-#[derive(Debug)]
+#[derive(Audit, Debug)]
 pub enum TransportCommand {
     /// Accept the connection request with a connection confirm.
     Accept,
@@ -3522,7 +3523,7 @@ impl Default for TransportSettings {
 }
 
 /// Where the COTP connection is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq)]
 enum Phase {
     /// Waiting for a connection request.
     Listening,
@@ -3558,7 +3559,9 @@ fn control_parse_bound(len: usize) -> usize {
 /// Its input, each message as it is put back together, and each answer
 /// it writes are charged to the connection's budget before they are
 /// allocated. With no room it reads nothing more, and waits.
+#[derive(Audit)]
 pub struct Transport {
+    #[audit(skip)]
     settings: TransportSettings,
     input: Buffer<ChargedBytes>,
     /// Whether the input has moved to the connection's budget.
@@ -4084,14 +4087,16 @@ fictionet::error_display!(ServerError, f, {
 });
 
 /// One thing to send down, and whether it answers a client's job.
-#[derive(Debug)]
+#[derive(Audit, Debug)]
 struct Outgoing {
     command: TransportCommand,
     answers_job: bool,
 }
 
 /// The rest of a fragmented answer.
+#[derive(Audit)]
 struct Continuation {
+    #[audit(skip)]
     listing: Listing,
     sequence: u8,
     unit: u8,
@@ -4100,8 +4105,10 @@ struct Continuation {
 }
 
 /// An upload under way.
+#[derive(Audit)]
 struct Upload {
     id: u32,
+    #[audit(skip)]
     block: Block,
     len: usize,
     sent: usize,
@@ -4109,7 +4116,9 @@ struct Upload {
 
 /// A download under way: the block coming in, and the job the PLC waits
 /// on.
+#[derive(Audit)]
 struct Download {
+    #[audit(skip)]
     file: BlockFile,
     expect: usize,
     bytes: ChargedBytes,
@@ -4148,14 +4157,14 @@ enum Handled {
 }
 
 /// Where the S7 connection is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq)]
 enum Stage {
     /// Waiting for the transport's connection request.
     Connecting,
     /// Connected; waiting for setup communication.
     Setup,
     /// Running with what was settled.
-    Ready(Setup),
+    Ready(#[audit(skip)] Setup),
 }
 
 /// The S7 connection of one client to one PLC, on [`Transport`]: setup
@@ -4167,8 +4176,11 @@ enum Stage {
 /// answers waiting to go out, the rest of a fragmented list and a
 /// download's block are charged to the connection's budget before they
 /// are allocated.
+#[derive(Audit)]
 pub struct Server<P> {
+    #[audit(skip)]
     plc: P,
+    #[audit(skip)]
     settings: Settings,
     stage: Stage,
     queue: Option<ChargedDeque<Outgoing>>,
@@ -6728,7 +6740,7 @@ mod tests {
         let (_, read) = s.client.job(&ReadRequest(&[db(1, 0, 150)]));
         // Room for the job and an acknowledgement, not the read's answer.
         let room = s.budget.limit() - s.budget.used();
-        let hold = s.budget.charge(room - 2 * read.len()).unwrap();
+        let hold = s.h.hold(s.budget.charge(room - 2 * read.len()).unwrap());
         let m = s.message(&read);
         assert_eq!(
             Reply::parse(&Message::parse(&m).unwrap()),
@@ -6782,7 +6794,7 @@ mod tests {
     fn a_budget_with_no_room_at_all_reads_nothing_until_memory_frees() {
         let mut s = Session::open(480, 1);
         let room = s.budget.limit() - s.budget.used();
-        let hold = s.budget.charge(room).unwrap();
+        let hold = s.h.hold(s.budget.charge(room).unwrap());
         let (_, write) = s.client.job(&WriteRequest(&[(db(1, 0, 2), b"ab")]));
         assert!(s.send(&write).is_empty());
         let before = Memory::new().dbs[&1][..2].to_vec();

@@ -213,6 +213,27 @@ pub enum TcpControl {
     },
 }
 
+/// A control command carries addresses, ports and handlers, never bytes of a
+/// budget, except what an item held for a connection holds, which the
+/// audit cannot see into.
+impl fictionet_buf::Audit for TcpControl {
+    fn audit(&self, held: &mut fictionet_buf::Held) {
+        if let TcpControl::Hold { .. } = self {
+            held.unseen::<Box<dyn Any + Send>>();
+        }
+    }
+}
+
+/// A notice is addresses and ports.
+impl fictionet_buf::Audit for TcpNotice {
+    fn audit(&self, _: &mut fictionet_buf::Held) {}
+}
+
+/// An opening is addresses and how the connection began.
+impl fictionet_buf::Audit for TcpOpening {
+    fn audit(&self, _: &mut fictionet_buf::Held) {}
+}
+
 impl fmt::Debug for TcpControl {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

@@ -3,7 +3,7 @@ use core::marker::PhantomData;
 
 use fictionet::stdlib::codec::{Decode, Fail, Stream, Wire};
 use fictionet::stdlib::layer::{
-    Admit, Budget, ByteStream, Charge, ChargedBytes, Chunk, Env, Layer, MessageCommand,
+    Admit, Audit, Budget, ByteStream, Charge, ChargedBytes, Chunk, Env, Layer, MessageCommand,
     MessageEvent, Messages, Owned, StreamCommand, StreamEvent,
 };
 
@@ -135,6 +135,7 @@ pub type Framing<D, O> = Messages<Decoded<D>, Owned<O>>;
 /// once memory frees. The decoder's state is charged when the first call
 /// names the budget, and each written value carries its own charge until
 /// the transport takes it.
+#[derive(Audit)]
 pub struct Framed<D: Decode, O> {
     stream: Stream<D, ChargedBytes>,
     /// What the decoder holds besides its input, charged to the
@@ -393,7 +394,7 @@ pub(crate) mod tests {
 
     /// Answers every frame with itself, one at a time, and ends its
     /// direction once its input is over.
-    #[derive(Default)]
+    #[derive(fictionet_buf::Audit, Default)]
     pub(crate) struct Echo {
         reply: Option<Owned<Frame>>,
         over: bool,
@@ -549,7 +550,7 @@ pub(crate) mod tests {
             let value = Owned::new(frame.clone(), budget.charge(frame.pdu.capacity()).unwrap());
             let pointer = value.pdu.as_ptr();
             let charged = value.charged();
-            let held = budget.charge(budget.limit() - budget.used()).unwrap();
+            let held = h.hold(budget.charge(budget.limit() - budget.used()).unwrap());
             let mut command = MessageCommand::Send(value);
             for _ in 0..3 {
                 let Admit::Blocked(MessageCommand::Send(value)) =
@@ -561,8 +562,9 @@ pub(crate) mod tests {
                 assert_eq!(value.pdu.as_ptr(), pointer);
                 assert_eq!(value.charged(), charged);
                 assert_eq!(budget.used(), held.bytes() + charged);
-                command = MessageCommand::Send(value);
+                let waiting = h.hold(MessageCommand::Send(value));
                 h.settle().unwrap();
+                command = std::sync::Arc::into_inner(waiting).expect("only the test holds it");
                 assert!(h.output().is_empty());
             }
             drop(held);
@@ -591,7 +593,7 @@ pub(crate) mod tests {
             pdu: vec![0x03; 9],
         };
         let reply = Owned::new(late.clone(), budget.charge(late.pdu.capacity()).unwrap());
-        let held = budget.charge(budget.limit() - budget.used()).unwrap();
+        let held = h.hold(budget.charge(budget.limit() - budget.used()).unwrap());
         // The stack charges through its driver's view of the budget.
         let mark = h.driver().refusals();
         h.driver().layer_mut().upper_mut().reply = Some(reply);
@@ -887,8 +889,8 @@ pub(crate) mod tests {
     #[test]
     fn a_budget_without_room_for_the_buffer_waits_for_memory() {
         let budget = Budget::new(1 << 16);
-        let held = budget.charge(budget.limit() - 2).unwrap();
         let mut h = Harness::with_budget(Seed::from_u64(5), stack(), budget.clone());
+        let held = h.hold(budget.charge(budget.limit() - 2).unwrap());
         let sent = frames(1);
         let input = wire(&sent);
         // The chain above the peer holds the refused bytes; the decoder's

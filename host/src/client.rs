@@ -604,6 +604,11 @@ struct Incoming {
     done: bool,
 }
 
+/// What it receives comes from outside the world and is paid by no budget.
+impl fictionet::stdlib::layer::Audit for Incoming {
+    fn audit(&self, _: &mut fictionet::stdlib::layer::Held) {}
+}
+
 impl fictionet::stdlib::web::httpd::BodyStream for Incoming {
     fn poll_next(
         self: Pin<&mut Self>,

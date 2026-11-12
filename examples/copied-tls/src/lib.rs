@@ -15,13 +15,15 @@ use fictionet::stdlib::layer::{
     Admit, ByteStream, Charge, ChargedBytes, Chunk, Env, Layer, StreamCommand, StreamEvent, Timers,
 };
 use fictionet::stdlib::services::stack::Job;
-use fictionet::stdlib::services::tls::{Handshake, HandshakeError, Negotiation, TlsBudget};
+use fictionet::stdlib::services::tls::{Handshake, HandshakeError, Lent, Negotiation, TlsBudget};
 use fictionet::time::Instant;
+use fictionet_buf::Audit;
 
 const CHUNK: usize = 16 * 1024;
 const UNRECOGNIZED_NAME: [u8; 7] = [21, 3, 3, 0, 2, 2, 112];
 
 /// The client's requested name and application protocols, before selection.
+#[derive(Audit)]
 pub struct Hello {
     server_name: Option<String>,
     alpn: Vec<Vec<u8>>,
@@ -44,12 +46,12 @@ impl Hello {
 pub type Picking = Pin<Box<dyn Future<Output = Option<Arc<ServerConfig>>> + Send>>;
 
 /// How a [`TlsLayer`] gets its config once it has read the client's hello.
-#[derive(Clone)]
+#[derive(Audit, Clone)]
 enum Select {
     /// Always this one.
-    Config(Arc<ServerConfig>),
+    Config(#[audit(skip)] Arc<ServerConfig>),
     /// What this picks for the hello, with the world's context.
-    With(Arc<dyn Fn(Cx, Arc<Hello>) -> Picking + Send + Sync>),
+    With(#[audit(skip)] Arc<dyn Fn(Cx, Arc<Hello>) -> Picking + Send + Sync>),
 }
 
 /// The work of a [`TlsLayer`]: picking the config for the client's
@@ -59,9 +61,11 @@ enum Select {
 /// Whatever runs the layer polls it as a [`Job`], or, in a
 /// [`Harness`](fictionet::stdlib::layer::Harness) that does not, the test
 /// reads the hello here and completes the work itself.
+#[derive(Audit)]
 pub struct Pick {
     hello: Arc<Hello>,
     select: Select,
+    #[audit(skip)]
     picking: Option<Picking>,
 }
 
@@ -110,21 +114,30 @@ impl Job for Pick {
 /// charged by the vendored rustls before they grow (`rustls::budget`), the
 /// hello snapshot, and the byte buffers it hands on, which are copies. A
 /// buffer the budget has no room for waits until memory frees.
+#[derive(Audit)]
 pub struct TlsLayer {
+    #[audit(skip)]
     acceptor: Option<Acceptor>,
+    #[audit(skip)]
     accepted: Option<Accepted>,
     /// The config picked for `accepted`, kept while the budget has no room
     /// for the server's flight.
+    #[audit(skip)]
     unpaid_config: Option<Arc<ServerConfig>>,
+    #[audit(skip)]
     tls: Option<ServerConnection>,
+    /// What rustls holds of the budget, from the first byte.
+    lent: Option<Lent>,
     hello: Option<Arc<Hello>>,
     select: Select,
     work: bool,
     deadline: Timers<()>,
     initialized: bool,
+    #[audit(skip)]
     alert: Option<AcceptedAlert>,
     reject: bool,
     first_byte: Option<u8>,
+    #[audit(skip)]
     failure: Option<HandshakeError>,
     failed: bool,
     input_ended: bool,
@@ -179,6 +192,7 @@ impl TlsLayer {
             work: false,
             deadline: Timers::new(),
             initialized: false,
+            lent: None,
             alert: None,
             reject: false,
             first_byte: None,
@@ -419,9 +433,10 @@ impl Layer for TlsLayer {
                     return Ok(Admit::Blocked(StreamEvent::Data(chunk)));
                 }
                 if !self.initialized {
-                    let Ok(budget) = TlsBudget::of(env.budget()) else {
+                    let Ok((budget, lent)) = TlsBudget::counted(env.budget()) else {
                         return Ok(Admit::Blocked(StreamEvent::Data(chunk)));
                     };
+                    self.lent = Some(lent);
                     self.acceptor = Some(Acceptor::with_budget(budget));
                     self.initialized = true;
                 }

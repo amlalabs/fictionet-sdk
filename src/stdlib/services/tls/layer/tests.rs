@@ -313,7 +313,9 @@ fn a_write_is_sealed_into_one_buffer_of_its_record() {
                         Ok(Admit::Taken)
                     ));
                 }
+                let waiting = h.hold(write.take());
                 h.settle().unwrap();
+                write = Arc::into_inner(waiting).expect("only the test holds it");
                 taken_up(&mut h);
             }
             assert!(
@@ -338,7 +340,7 @@ fn a_close_notify_goes_out_with_the_budget_full() {
         for version in [&rustls::version::TLS12, &rustls::version::TLS13] {
             let budget = Budget::new(1 << 20);
             let (mut client, mut h) = connected(&cx, version, &budget);
-            let _full = budget.charge(budget.limit() - budget.used()).unwrap();
+            let _full = h.hold(budget.charge(budget.limit() - budget.used()).unwrap());
             assert!(matches!(
                 h.driver().command(StreamCommand::End),
                 Ok(Admit::Taken)
@@ -383,7 +385,7 @@ fn a_refusal_goes_out_with_the_budget_full() {
         let mut h = Harness::with_budget(Seed::from_u64(8), layer, budget.clone());
         h.push(&from_client(&mut client)).unwrap();
         assert!(h.work().is_some());
-        let _full = budget.charge(budget.limit() - budget.used()).unwrap();
+        let _full = h.hold(budget.charge(budget.limit() - budget.used()).unwrap());
         let failure = h.complete(None).unwrap_err();
         assert!(matches!(failure, HandshakeError::Rejected), "{failure:?}");
         let out = h.take_output();

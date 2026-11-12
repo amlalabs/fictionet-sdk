@@ -636,6 +636,7 @@ fn net_serves_udp_services_and_trusted_sandboxes() {
     fictionet_test_support::world::world(Duration::from_secs(60), |fcx| async move {
         let counter = Arc::new(AtomicUsize::new(0));
         /// Counts datagrams.
+        #[derive(fictionet_buf::Audit)]
         struct Udp(Arc<AtomicUsize>);
         impl DatagramApp for Udp {
             type Timer = ();
@@ -707,6 +708,7 @@ fn net_serves_udp_services_and_trusted_sandboxes() {
 
 #[test]
 fn ephemeral_udp_service_reports_its_wire_endpoint() {
+    #[derive(fictionet_buf::Audit)]
     struct Announce {
         to: SocketAddr,
         reported: Arc<Mutex<Option<SocketAddr>>>,
@@ -802,6 +804,7 @@ const WIDE_LINE: usize = 10 << 10;
 /// Says hello, then takes lines up to [`WIDE_LINE`]: a line buffer that
 /// may grow to twice that, charged to the connection's budget with the
 /// runner's read buffer.
+#[derive(fictionet_buf::Audit)]
 struct Wide;
 
 impl LineApp for Wide {
@@ -1009,6 +1012,7 @@ fn net_refuses_a_host_it_cannot_serve() {
 #[test]
 fn hosts_and_members_share_a_lan_on_the_net() {
     /// Sends `tick` to a multicast group every 20 ms.
+    #[derive(fictionet_buf::Audit)]
     struct Feed(SocketAddr);
     impl DatagramApp for Feed {
         type Timer = ();

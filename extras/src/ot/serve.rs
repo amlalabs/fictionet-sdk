@@ -18,6 +18,7 @@ use fictionet::stdlib::layer::{
 };
 use fictionet::stdlib::web::Head;
 use fictionet::stdlib::world::net::Host;
+use fictionet_buf::Audit;
 
 /// What a device sends when a client connects to `port`, and nothing more.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -47,6 +48,7 @@ impl View for Greeting {
 
 /// One connection to a [`Greeting`]: the greeting, then the end of its
 /// side once the client ends theirs.
+#[derive(Audit)]
 struct Greet {
     /// What is left to send, last first; the end waits for the client's.
     out: Vec<StreamCommand>,
@@ -209,7 +211,9 @@ impl View for Web {
 
 /// One connection to a [`Web`]: the request head, then the answer and the
 /// end of the server's side.
+#[derive(Audit)]
 struct Serve {
+    #[audit(skip)]
     web: Arc<Web>,
     head: Vec<u8>,
     /// What is left to send, last first.

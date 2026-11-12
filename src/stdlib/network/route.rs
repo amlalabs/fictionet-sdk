@@ -26,7 +26,7 @@ use fictionet::stdlib::network::{
     ip,
     ports::{self, Ports},
 };
-use fictionet::{Budget, Cx, Error, Interface, Packet};
+use fictionet::{Cx, Error, Interface, Packet};
 
 /// An address prefix, such as `104.18.32.7/32` or `::/0`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -270,7 +270,7 @@ pub fn router<I: Interface>(fcx: &Cx, routes: Vec<(Prefix, I)>) -> Router<I> {
         // What a forwarded packet is charged to when its TTL changes and
         // another holder shares its bytes: the router keeps nothing, so
         // nothing limits it.
-        let budget = Budget::unlimited();
+        let budget = fcx.unlimited_budget();
         loop {
             let (edits, gone) = changes.drain();
             handles_gone = handles_gone || gone;

@@ -150,7 +150,7 @@ pub fn prepare_endpoint(
     let ip = super::packet::Factory::default().build(super::packet::Opening {
         cx: fcx.clone(),
         addr,
-        budget: Budget::unlimited(),
+        budget: fcx.unlimited_budget(),
     });
     let task = super::endpoint::drive(fcx.clone(), inner, None, Some(udp), None, ip);
     (endpoint, Prepared { task })
@@ -161,7 +161,7 @@ pub(crate) fn prepare_transport(fcx: &Cx, addr: IpAddr) -> (Endpoint, PacketDriv
     let mut driver = Driver::new(
         UdpLayer::new(fcx.child_scopes(), addr, fcx),
         Arc::new(fcx.clone()),
-        Budget::unlimited(),
+        fcx.unlimited_budget(),
         fcx.now(),
     );
     driver.keep_observations(0);
@@ -821,7 +821,8 @@ mod tests {
         use fictionet::stdlib::services::stack::Boxed;
         use std::convert::Infallible;
         use std::sync::atomic::{AtomicBool, Ordering};
-        struct Application(Arc<Shared>, Arc<AtomicBool>);
+        #[derive(fictionet_buf::Audit)]
+        struct Application(#[audit(skip)] Arc<Shared>, Arc<AtomicBool>);
         impl Drop for Application {
             fn drop(&mut self) {
                 assert!(self.0.inner.try_lock().is_some());

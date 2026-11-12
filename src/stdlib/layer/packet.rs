@@ -2,7 +2,7 @@
 
 use core::marker::PhantomData;
 
-use fictionet::stdlib::layer::{Budget, Chunk, Credited, Datagram, Port};
+use fictionet::stdlib::layer::{Audit, Budget, Chunk, Credited, Datagram, Port};
 
 /// Whole packets: `I` coming up, `O` going down. IP packets on an
 /// interface, the packets an IP layer hands its transports, or packets
@@ -35,7 +35,7 @@ impl<I, O> Port for Packets<I, O> {
 }
 
 /// What comes up a packet port.
-#[derive(Debug)]
+#[derive(Audit, Debug)]
 pub enum PacketEvent<I> {
     /// One whole packet.
     Packet(I),
@@ -44,7 +44,7 @@ pub enum PacketEvent<I> {
 }
 
 /// What goes down a packet port.
-#[derive(Debug)]
+#[derive(Audit, Debug)]
 pub enum PacketCommand<O> {
     /// Send one whole packet.
     Send(O),

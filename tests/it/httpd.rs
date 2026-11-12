@@ -638,6 +638,8 @@ fn virtual_hosts_preserve_urls_in_request_queries() {
     let sites = httpd::VirtualHosts::new();
     sites.insert("site.test", httpd::VHost::new(Capture(seen.clone())));
     let mut h = serve(Http1::new(sites));
+    // The handler keeps the head past the call: its holder is audited too.
+    h.audit_also(seen.clone());
     h.push(b"GET /login?next=https://example.com/a HTTP/1.1\r\nHost: site.test\r\n\r\n")
         .unwrap();
     let seen = seen.lock().unwrap();

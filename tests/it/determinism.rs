@@ -41,6 +41,7 @@ struct Trace {
     losses: [usize; 2],
 }
 /// Echoes each line.
+#[derive(fictionet_buf::Audit)]
 struct Echo;
 
 impl LineApp for Echo {

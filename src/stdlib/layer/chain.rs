@@ -1,4 +1,4 @@
-use fictionet::stdlib::layer::{Admit, CommandOf, Env, EventOf, Layer, MAX_DEPTH, Side};
+use fictionet::stdlib::layer::{Admit, Audit, CommandOf, Env, EventOf, Layer, MAX_DEPTH, Side};
 use fictionet::time::Instant;
 
 /// `B` stacked on `A`: `A`'s upper port is `B`'s lower port.
@@ -12,6 +12,7 @@ use fictionet::time::Instant;
 /// [`advance`](Layer::advance) moves those items in a loop, never by one
 /// part calling the other. Dispatch recurses through the composition, whose
 /// depth is bounded by [`MAX_DEPTH`].
+#[derive(Audit)]
 pub struct Chain<A: Layer, B: Layer<Lower = A::Upper>> {
     lower: A,
     upper: B,

@@ -1301,18 +1301,20 @@ pub mod tcp {
     }
 
     /// One FINS/TCP message.
-    #[derive(Clone, Debug, PartialEq, Eq)]
+    #[derive(fictionet_buf::Audit, Clone, Debug, PartialEq, Eq)]
     pub struct Message {
         /// The header's error code.
+        #[audit(skip)]
         pub error: ErrorCode,
         /// The command and what it carries.
+        #[audit(skip)]
         pub body: Body,
     }
 
     /// Why bytes are not a FINS/TCP message, or why a writer refused one.
     /// A server answers the first two with [`ErrorCode::NOT_FINS`] and
     /// [`ErrorCode::TOO_LONG`] and closes the connection.
-    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    #[derive(fictionet_buf::Audit, Clone, Copy, Debug, PartialEq, Eq)]
     pub enum Error {
         /// The message does not start with `FINS`.
         Magic,

@@ -86,7 +86,7 @@ use std::ops::Range;
 use std::sync::Arc;
 use std::task::Poll;
 
-use fictionet::stdlib::layer::{Admit, Budget, Chunk, Driver, PacketCommand, PacketEvent};
+use fictionet::stdlib::layer::{Admit, Chunk, Driver, PacketCommand, PacketEvent};
 use fictionet::stdlib::network::Transport;
 use fictionet::stdlib::network::packet::{IpLayer, Sort};
 use fictionet::stdlib::network::{
@@ -361,7 +361,7 @@ async fn split(
 /// other port has closed.
 async fn split_transports(fcx: Cx, mut ports: Ports<Box<dyn Interface>>) -> fictionet::Result {
     let entropy: Arc<dyn Entropy> = Arc::new(fcx.clone());
-    let mut ip = Driver::new(IpLayer::host(), entropy, Budget::unlimited(), fcx.now());
+    let mut ip = Driver::new(IpLayer::host(), entropy, fcx.unlimited_budget(), fcx.now());
     ip.keep_observations(0);
     loop {
         let admit = match ports.next(&fcx, ip.deadline(), |_| Poll::Pending).await? {
@@ -662,6 +662,16 @@ pub struct Reassembly {
     size: usize,
     /// [`MAX_WAITING`], or less in a proof.
     limit: usize,
+}
+
+/// Waiting fragments are held to the engine's own limit and not visited by
+/// the audit yet: it names them instead.
+impl fictionet_buf::Audit for Reassembly {
+    fn audit(&self, held: &mut fictionet_buf::Held) {
+        if !self.partial.is_empty() || !self.expired.is_empty() {
+            held.unseen::<Self>();
+        }
+    }
 }
 
 impl Default for Reassembly {
@@ -2676,7 +2686,7 @@ mod tests {
             bytes[15] = (id / 65_536) as u8 + 1;
             set_header_checksum(&mut bytes[..20]);
             let mut other = first.clone();
-            other.make_mut(&Budget::unlimited()).unwrap()[28] ^= 1;
+            other.make_mut(&fictionet::Budget::unlimited()).unwrap()[28] ^= 1;
             assert!(r.reassemble(first, at(0)).unwrap().is_none());
             assert!(r.reassemble(other, at(0)).is_err());
             if id % 4_000 == 0 {

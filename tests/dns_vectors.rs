@@ -3089,6 +3089,7 @@ fn vector_resolver(input: &Value, zones: &[Zone], queries: u16) -> Resolver {
         WallClock {
             start: time(1_750_000_000),
         },
+        &fictionet::Budgets::default(),
     )
     .unwrap()
 }

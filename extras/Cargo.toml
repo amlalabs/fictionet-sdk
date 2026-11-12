@@ -10,6 +10,7 @@ publish = false
 [dependencies]
 siphasher = "1"
 fictionet = { path = "..", default-features = false }
+fictionet-buf = { path = "../buf" }
 hyper = "1"
 bytes = "1"
 http = "1"

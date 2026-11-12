@@ -1100,7 +1100,7 @@ pub fn prepare_endpoint(
     let ip = super::packet::Factory::default().build(super::packet::Opening {
         cx: fcx.clone(),
         addr,
-        budget: Budget::unlimited(),
+        budget: fcx.unlimited_budget(),
     });
     let task = super::endpoint::drive(fcx, inner, Some(tcp), None, None, ip);
     (endpoint, Prepared { task })
@@ -1117,13 +1117,18 @@ pub(crate) fn prepare_transport(
         cx: fcx.clone(),
         addr,
         options,
-        budget: Budget::unlimited(),
+        budget: fcx.unlimited_budget(),
     });
     let shared = Arc::new(Shared {
         addr,
         state: Mutex::new(Host {
             fcx: fcx.clone(),
-            tcp: Driver::new(tcp, Arc::new(fcx.clone()), Budget::unlimited(), fcx.now()),
+            tcp: Driver::new(
+                tcp,
+                Arc::new(fcx.clone()),
+                fcx.unlimited_budget(),
+                fcx.now(),
+            ),
             routes: Routes::default(),
             controls: VecDeque::new(),
         }),

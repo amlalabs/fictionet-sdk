@@ -23,13 +23,14 @@ use fictionet::stdlib::services::stack::{
 use fictionet::{Cx, Seed};
 
 /// Counts the work and stacks dropped.
-#[derive(Default)]
+#[derive(fictionet_buf::Audit, Default)]
 struct Lifetime {
     work_dropped: AtomicUsize,
     stacks_dropped: AtomicUsize,
 }
 
 /// Work that never finishes.
+#[derive(fictionet_buf::Audit)]
 struct RetainedWork(Arc<Lifetime>);
 
 impl Job for RetainedWork {
@@ -47,6 +48,7 @@ impl Drop for RetainedWork {
 }
 
 /// Starts two pieces of work that never finish as soon as it opens.
+#[derive(fictionet_buf::Audit)]
 struct Retaining(Arc<Lifetime>);
 
 impl LineApp for Retaining {

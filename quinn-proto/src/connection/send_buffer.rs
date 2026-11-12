@@ -352,7 +352,7 @@ mod tests {
         };
 
         struct Lease(Arc<AtomicUsize>);
-        impl fictionet_buf::Held for Lease {}
+        impl fictionet_buf::Lease for Lease {}
         impl Drop for Lease {
             fn drop(&mut self) {
                 self.0.fetch_add(1, Ordering::SeqCst);

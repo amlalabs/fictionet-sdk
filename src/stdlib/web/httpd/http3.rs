@@ -20,6 +20,7 @@ use super::response::Dates;
 use super::{
     Ending, ExchangeCommand, ExchangeEvent, HttpExchange, Limits, Opening, RequestTrailers,
 };
+use fictionet_buf::Audit;
 use wire::error_code as code;
 
 type Input = MuxEvent<ByteStream<VarInt>, Control, Stream>;
@@ -108,7 +109,7 @@ pub enum Setting {
 }
 
 /// A unidirectional stream a [`Profile`] opens.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Local {
     /// The control stream, which starts with SETTINGS.
     Control,
@@ -332,8 +333,10 @@ fn reserved_id(entropy: &dyn fictionet::Entropy) -> u64 {
 /// Stream inputs, slots, response bytes and escaped request fields carry
 /// budget charges. The existing allocating codecs run with a conservative
 /// temporary reservation. This is not a whole-engine allocation proof.
+#[derive(Audit)]
 pub struct Http3 {
     scopes: ScopeSource,
+    #[audit(skip)]
     limits: Limits,
     channels: Slots<Channel>,
     exchanges: Slots<ChildId>,
@@ -342,8 +345,11 @@ pub struct Http3 {
     local_opened: u8,
     opening: bool,
     critical: Critical,
+    #[audit(skip)]
     decoder: qpack::Table,
+    #[audit(skip)]
     encoder: qpack::Encoder,
+    #[audit(skip)]
     profile: Checked,
     reserved_sent: bool,
     decoder_charge: Option<Charge>,
@@ -358,6 +364,7 @@ pub struct Http3 {
     cursor: Option<ChildId>,
     send_cursor: Option<ChildId>,
     scan: usize,
+    #[audit(skip)]
     dates: Dates,
     dates_charge: Option<Charge>,
     shutdown: Option<u64>,
@@ -365,7 +372,7 @@ pub struct Http3 {
     goaway_sent: bool,
 }
 
-#[derive(Default)]
+#[derive(Audit, Default)]
 struct Critical {
     control: bool,
     encoder: bool,
@@ -389,6 +396,7 @@ impl Critical {
     }
 }
 
+#[derive(Audit)]
 struct Sending {
     bytes: Chunk,
     flight: u64,
@@ -405,12 +413,14 @@ impl Sending {
     }
 }
 
+#[derive(Audit)]
 struct Channel {
     lower: Child,
     stream: u64,
     local: Option<Local>,
     critical: bool,
     input: Reader,
+    #[audit(skip)]
     request: Option<wire::RequestStream>,
     peer_encoder: bool,
     blocked: Option<(qpack::BlockedSection, Charge)>,

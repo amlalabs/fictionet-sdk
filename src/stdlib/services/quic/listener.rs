@@ -1,6 +1,7 @@
 use super::*;
-use crate::stdlib::layer::{Charge, ChargedVec, Child, CommandOf, Credited, EventOf, Top};
+use crate::stdlib::layer::{Budgets, Charge, ChargedVec, Child, CommandOf, Credited, EventOf, Top};
 use crate::stdlib::network::{ConnInfo, Transport};
+use fictionet_buf::Audit;
 
 /// Connections accepted on one datagram carrier. Each child is a complete
 /// QUIC mux, opened with its [`Accepted`] connection, suitable for
@@ -10,9 +11,10 @@ type ListenerEvent = EventOf<Connections>;
 type ListenerCommand = CommandOf<Connections>;
 
 /// One connection a [`Listener`] accepted, as its child opens.
-#[derive(Clone, Debug)]
+#[derive(Audit, Clone, Debug)]
 pub struct Accepted {
     /// Its addresses, and the name and protocol TLS settled.
+    #[audit(skip)]
     pub info: ConnInfo,
     /// What the connection holds is charged to: its stream slots, the
     /// datagrams routed to it after the first, reassembly, sends, and the
@@ -43,6 +45,7 @@ pub struct ListenerConfig {
     pub cancel: fn(Closing) -> VarInt,
 }
 
+#[derive(Audit)]
 struct Session {
     layer: QuicLayer,
     share: Share,
@@ -67,6 +70,7 @@ impl Session {
 /// One connection's share of the listener's budget: the budget everything
 /// the connection holds is charged to, and the listener's charge that
 /// pays for it.
+#[derive(Audit)]
 struct Share {
     budget: Budget,
     _paid: Charge,
@@ -81,7 +85,7 @@ impl Share {
 
 /// One tracked UDP send, either from the endpoint or from a connection.
 /// Keeping the owner until completion also prevents recycling its slot early.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq)]
 enum Transmission<T> {
     Idle,
     Endpoint,
@@ -121,7 +125,7 @@ impl<T: Copy> Transmission<T> {
 /// [`connections`](ListenerConfig::connections), so they never grow. Each
 /// admitted connection then gets a budget of its own,
 /// [`connection_budget`](ListenerConfig::connection_budget) bytes carved
-/// from the listener's: its stream slots, the datagrams routed to it after
+/// from the listener's and made by the listener's [`Budgets`]: its stream slots, the datagrams routed to it after
 /// the first, its reassembly and send storage, and the application above
 /// it are charged there, so a connection that fills its budget slows only
 /// itself. Its first datagram stays on the listener's budget. A new
@@ -138,13 +142,14 @@ impl<T: Copy> Transmission<T> {
 ///
 /// ```
 /// use fictionet::stdlib::{
-///     layer::{Chain, Children, ScopeSource},
+///     layer::{Budgets, Chain, Children, ScopeSource},
 ///     services::quic::{Accepted, Listener, ListenerConfig},
 ///     web::httpd::Responder,
 /// };
-/// # fn build(scopes: &ScopeSource, config: ListenerConfig, epoch: std::time::Instant,
-/// #          local: Option<std::net::SocketAddr>, responder: Responder) {
-/// let listener = Listener::new(scopes, config.clone(), epoch, local);
+/// # fn build(scopes: &ScopeSource, budgets: &Budgets, config: ListenerConfig,
+/// #          epoch: std::time::Instant, local: Option<std::net::SocketAddr>,
+/// #          responder: Responder) {
+/// let listener = Listener::new(scopes, budgets, config.clone(), epoch, local);
 /// let scopes = scopes.clone();
 /// let applications = Children::new(config.connections, 0, move |_, accepted: Accepted, _| {
 ///     Some(responder.clone().conn(accepted.info).http3(&scopes))
@@ -159,6 +164,8 @@ impl<T: Copy> Transmission<T> {
 /// `ConnInfo::local`. Configure the TLS server to negotiate `h3`.
 pub struct Listener {
     scopes: ScopeSource,
+    /// What makes each connection's budget.
+    budgets: Budgets,
     config: ListenerConfig,
     epoch: EngineInstant,
     local: Option<SocketAddr>,
@@ -178,16 +185,36 @@ pub struct Listener {
     ended: bool,
 }
 
+/// The listener's own queues and sessions are visited. quinn-proto keeps
+/// the endpoint's charges in state of its own, which the audit cannot
+/// visit yet: it names it instead.
+impl Audit for Listener {
+    fn audit(&self, held: &mut fictionet_buf::Held) {
+        if self.endpoint.is_some() {
+            held.unseen::<Endpoint>();
+        }
+        self.sessions.audit(held);
+        self.released.audit(held);
+        self.up.audit(held);
+        self.down.audit(held);
+        self.wire.audit(held);
+    }
+}
+
 impl Listener {
-    /// Make a listener for the supplied server configuration and socket.
+    /// Make a listener for the supplied server configuration and socket,
+    /// with each connection's budget made by `budgets`: in a world,
+    /// [`Cx::budgets`](crate::Cx::budgets).
     pub fn new(
         scopes: &ScopeSource,
+        budgets: &Budgets,
         config: ListenerConfig,
         epoch: EngineInstant,
         local: Option<SocketAddr>,
     ) -> Self {
         Self {
             scopes: scopes.clone(),
+            budgets: budgets.clone(),
             sessions: Slots::new(scopes, config.connections),
             released: None,
             config,
@@ -307,7 +334,7 @@ impl Listener {
             return None;
         }
         let paid = env.budget().charge(self.config.connection_budget)?;
-        let budget = Budget::new(self.config.connection_budget);
+        let budget = self.budgets.budget(self.config.connection_budget);
         let channels = Slots::with_budget(&self.scopes, self.config.streams, &budget)?;
         Some((
             Share {

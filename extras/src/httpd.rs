@@ -72,6 +72,15 @@ struct Incoming<B> {
     trailers: Option<Fields>,
     ended: bool,
 }
+
+/// The trailers are visited. The body it reads from is the server's own,
+/// which the audit cannot see into: it names it.
+impl<B> fictionet::stdlib::layer::Audit for Incoming<B> {
+    fn audit(&self, held: &mut fictionet::stdlib::layer::Held) {
+        held.unseen::<B>();
+        self.trailers.audit(held);
+    }
+}
 impl<B> BodyStream for Incoming<B>
 where
     B: http_body::Body + Send + 'static,

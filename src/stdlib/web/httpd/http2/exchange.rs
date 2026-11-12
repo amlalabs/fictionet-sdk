@@ -7,6 +7,7 @@ use fictionet::stdlib::layer::{Budget, Chunk, Credited, Port};
 use fictionet::stdlib::protocols::fields::Fields;
 use fictionet::stdlib::protocols::http2::ErrorCode;
 use fictionet::time::Instant;
+use fictionet_buf::Audit;
 
 /// One HTTP exchange on a multiplexed connection: the request comes up, the
 /// response goes down. An HTTP/2 stream is one; [`Http2`](super::Http2)
@@ -39,7 +40,7 @@ impl Port for HttpExchange {
 
 /// What opens an exchange: the request's head, as the connection read and
 /// checked it.
-#[derive(Debug)]
+#[derive(Audit, Debug)]
 pub struct Opening {
     /// The request without its body.
     pub head: RequestHead,
@@ -61,10 +62,11 @@ pub struct Opening {
 /// `:path`, any other method a `:scheme` and a `:path`; every regular
 /// field is in lower case and not connection-specific; and every
 /// `content-length` agrees.
-#[derive(Clone, Debug)]
+#[derive(Audit, Clone, Debug)]
 pub struct RequestHead {
     fields: Fields,
     content_length: Option<u64>,
+    #[audit(skip)]
     version: crate::stdlib::protocols::http1::Version,
 }
 
@@ -218,7 +220,7 @@ impl RequestHead {
 /// one block, which carries what pays for it, charged at the most the
 /// encoded block could hold before it was decoded. Whoever holds them
 /// holds the charge, and it goes back when they are dropped.
-#[derive(Clone, Debug)]
+#[derive(Audit, Clone, Debug)]
 pub struct RequestTrailers {
     fields: Fields,
 }
@@ -249,7 +251,7 @@ impl RequestTrailers {
 }
 
 /// What comes up an exchange.
-#[derive(Debug)]
+#[derive(Audit, Debug)]
 pub enum ExchangeEvent {
     /// The next bytes of the request's body. Each byte uses one unit of
     /// the child's credit.
@@ -276,13 +278,13 @@ pub enum ExchangeEvent {
 }
 
 /// How an exchange ended.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ending {
     /// Every byte of the response, its end included, was written.
     Done,
     /// The stream was reset, by the peer or by the connection, with this
     /// code.
-    Reset(ErrorCode),
+    Reset(#[audit(skip)] ErrorCode),
     /// An HTTP/3 application error code.
     ApplicationReset(u64),
     /// The connection is closing, or gone.
@@ -290,7 +292,7 @@ pub enum Ending {
 }
 
 /// What goes down an exchange.
-#[derive(Debug)]
+#[derive(Audit, Debug)]
 pub enum ExchangeCommand {
     /// The response's head. With `end`, the response has no body and is
     /// complete.
@@ -299,20 +301,22 @@ pub enum ExchangeCommand {
     /// the credit the connection granted.
     Data(Chunk),
     /// The response's trailers, which complete it.
-    Trailers(Box<HeaderMap>),
+    Trailers(#[audit(skip)] Box<HeaderMap>),
     /// The response is complete.
     End,
     /// Reset the stream with this code: the response stops where it is.
-    Reset(ErrorCode),
+    Reset(#[audit(skip)] ErrorCode),
 }
 
 /// A response's head as it goes on the wire: the status and the fields,
 /// with the framing fields the response policy chose.
-#[derive(Debug)]
+#[derive(Audit, Debug)]
 pub struct ResponseHead {
     /// The status.
+    #[audit(skip)]
     pub status: StatusCode,
     /// The fields. The connection drops fields HTTP/2 does not carry.
+    #[audit(skip)]
     pub headers: HeaderMap,
     /// Whether the response has no body.
     pub end: bool,
