@@ -1,21 +1,9 @@
 {
-  "lasso": "HEADERS (CONTINUATION(empty))*",
+  "lasso": "(PING)*",
   "spec": {
-    "lead": [
-      {
-        "Headers": {
-          "end_stream": false,
-          "end_headers": false
-        }
-      }
-    ],
+    "lead": [],
     "body": [
-      {
-        "Continuation": {
-          "end_headers": false,
-          "field": false
-        }
-      }
+      "Ping"
     ]
   },
   "sizes": [
@@ -27,6 +15,7 @@
   ],
   "found_on": [
     "go-xnet-v0.16.0",
+    "go-xnet-v0.22.0",
     "go-xnet-v0.23.0",
     "go-xnet-v0.62.0"
   ]

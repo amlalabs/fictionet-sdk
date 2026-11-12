@@ -1,5 +1,5 @@
 {
-  "lasso": "HEADERS+EH (SETTINGS PRIORITY(Current))*",
+  "lasso": "HEADERS+EH (PING DATA[0])*",
   "spec": {
     "lead": [
       {
@@ -10,10 +10,11 @@
       }
     ],
     "body": [
-      "Settings",
+      "Ping",
       {
-        "Priority": {
-          "target": "Current"
+        "Data": {
+          "len": 0,
+          "end_stream": false
         }
       }
     ]

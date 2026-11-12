@@ -1,19 +1,23 @@
 {
-  "lasso": "HEADERS+ES (CONTINUATION(empty))*",
+  "lasso": "HEADERS+EH (PRIORITY(NextIdle) WINDOW_UPDATE(Current))*",
   "spec": {
     "lead": [
       {
         "Headers": {
-          "end_stream": true,
-          "end_headers": false
+          "end_stream": false,
+          "end_headers": true
         }
       }
     ],
     "body": [
       {
-        "Continuation": {
-          "end_headers": false,
-          "field": false
+        "Priority": {
+          "target": "NextIdle"
+        }
+      },
+      {
+        "WindowUpdate": {
+          "target": "Current"
         }
       }
     ]

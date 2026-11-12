@@ -26,6 +26,7 @@ pub const SERVER_MEMORY_BYTES: u64 = 2 << 30;
 pub enum Family {
     Go,
     Nginx,
+    H2,
 }
 
 /// One server version.
@@ -75,6 +76,24 @@ pub const TARGETS: &[Target] = &[
         version: "nginx 1.31.8 (mainline)",
         advisories: "current mainline; has the 1.25.3 change",
     },
+    Target {
+        name: "h2-v0.4.10",
+        family: Family::H2,
+        version: "h2 0.4.10 (h2::server), tokio 1",
+        advisories: "before the MadeYouReset fix (CVE-2025-8671, fixed in 0.4.11)",
+    },
+    Target {
+        name: "h2-v0.4.11",
+        family: Family::H2,
+        version: "h2 0.4.11 (h2::server), tokio 1",
+        advisories: "has the MadeYouReset fix (CVE-2025-8671)",
+    },
+    Target {
+        name: "h2-v0.4.20",
+        family: Family::H2,
+        version: "h2 0.4.20 (h2::server), tokio 1",
+        advisories: "current release; has the MadeYouReset fix",
+    },
 ];
 
 pub fn target(name: &str) -> Option<&'static Target> {
@@ -93,7 +112,7 @@ pub struct Dirs {
 impl Dirs {
     pub fn server_command(&self, t: &Target) -> Vec<String> {
         match t.family {
-            Family::Go => vec![
+            Family::Go | Family::H2 => vec![
                 self.build.join("bin").join(t.name).display().to_string(),
                 "-listen".into(),
                 format!("{SANDBOX_ADDR}:{PORT}"),

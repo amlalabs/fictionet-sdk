@@ -1,11 +1,17 @@
 {
-  "lasso": "(PRIORITY(NextIdle))*",
+  "lasso": "(HEADERS+ES+EH RST_STREAM(8))*",
   "spec": {
     "lead": [],
     "body": [
       {
-        "Priority": {
-          "target": "NextIdle"
+        "Headers": {
+          "end_stream": true,
+          "end_headers": true
+        }
+      },
+      {
+        "Reset": {
+          "code": 8
         }
       }
     ]
@@ -18,9 +24,6 @@
     4194304
   ],
   "found_on": [
-    "go-xnet-v0.16.0",
-    "go-xnet-v0.22.0",
-    "go-xnet-v0.23.0",
-    "go-xnet-v0.62.0"
+    "go-xnet-v0.16.0"
   ]
 }

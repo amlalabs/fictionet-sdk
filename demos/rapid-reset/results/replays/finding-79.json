@@ -1,5 +1,5 @@
 {
-  "lasso": "HEADERS+EH (WINDOW_UPDATE(Current) WINDOW_UPDATE(Connection))*",
+  "lasso": "HEADERS+EH (PRIORITY(Current))*",
   "spec": {
     "lead": [
       {
@@ -11,13 +11,8 @@
     ],
     "body": [
       {
-        "WindowUpdate": {
+        "Priority": {
           "target": "Current"
-        }
-      },
-      {
-        "WindowUpdate": {
-          "target": "Connection"
         }
       }
     ]
@@ -31,7 +26,8 @@
   ],
   "found_on": [
     "go-xnet-v0.16.0",
-    "go-xnet-v0.22.0",
-    "go-xnet-v0.62.0"
+    "go-xnet-v0.23.0",
+    "go-xnet-v0.62.0",
+    "h2-v0.4.11"
   ]
 }

@@ -1,5 +1,5 @@
 {
-  "lasso": "HEADERS+EH (PRIORITY(Current) SETTINGS)*",
+  "lasso": "HEADERS+EH (DATA[0] PING)*",
   "spec": {
     "lead": [
       {
@@ -11,11 +11,12 @@
     ],
     "body": [
       {
-        "Priority": {
-          "target": "Current"
+        "Data": {
+          "len": 0,
+          "end_stream": false
         }
       },
-      "Settings"
+      "Ping"
     ]
   },
   "sizes": [
@@ -26,7 +27,6 @@
     4194304
   ],
   "found_on": [
-    "go-xnet-v0.16.0",
     "go-xnet-v0.22.0",
     "go-xnet-v0.62.0"
   ]

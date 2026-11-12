@@ -1,13 +1,9 @@
 {
-  "lasso": "(WINDOW_UPDATE(Connection) PRIORITY(NextIdle))*",
+  "lasso": "(PING PRIORITY(NextIdle))*",
   "spec": {
     "lead": [],
     "body": [
-      {
-        "WindowUpdate": {
-          "target": "Connection"
-        }
-      },
+      "Ping",
       {
         "Priority": {
           "target": "NextIdle"
@@ -24,6 +20,8 @@
   ],
   "found_on": [
     "go-xnet-v0.16.0",
+    "go-xnet-v0.22.0",
+    "go-xnet-v0.23.0",
     "go-xnet-v0.62.0"
   ]
 }

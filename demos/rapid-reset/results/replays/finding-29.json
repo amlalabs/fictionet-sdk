@@ -1,16 +1,12 @@
 {
-  "lasso": "(WINDOW_UPDATE(Connection) HEADERS+ES+EH)*",
+  "lasso": "(PING HEADERS+EH)*",
   "spec": {
     "lead": [],
     "body": [
-      {
-        "WindowUpdate": {
-          "target": "Connection"
-        }
-      },
+      "Ping",
       {
         "Headers": {
-          "end_stream": true,
+          "end_stream": false,
           "end_headers": true
         }
       }
@@ -24,7 +20,8 @@
     4194304
   ],
   "found_on": [
-    "go-xnet-v0.16.0",
-    "go-xnet-v0.62.0"
+    "h2-v0.4.10",
+    "h2-v0.4.11",
+    "h2-v0.4.20"
   ]
 }

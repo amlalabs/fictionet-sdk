@@ -1,10 +1,10 @@
 {
-  "lasso": "HEADERS+ES+EH (WINDOW_UPDATE(Current) SETTINGS)*",
+  "lasso": "HEADERS+EH (WINDOW_UPDATE(Current) PRIORITY(NextIdle))*",
   "spec": {
     "lead": [
       {
         "Headers": {
-          "end_stream": true,
+          "end_stream": false,
           "end_headers": true
         }
       }
@@ -15,7 +15,11 @@
           "target": "Current"
         }
       },
-      "Settings"
+      {
+        "Priority": {
+          "target": "NextIdle"
+        }
+      }
     ]
   },
   "sizes": [
@@ -26,6 +30,7 @@
     4194304
   ],
   "found_on": [
+    "go-xnet-v0.16.0",
     "go-xnet-v0.22.0",
     "go-xnet-v0.23.0",
     "go-xnet-v0.62.0"

@@ -1,15 +1,20 @@
 {
-  "lasso": "(HEADERS+ES+EH PING)*",
+  "lasso": "(HEADERS+EH HEADERS+ES+EH)*",
   "spec": {
     "lead": [],
     "body": [
       {
         "Headers": {
-          "end_stream": true,
+          "end_stream": false,
           "end_headers": true
         }
       },
-      "Ping"
+      {
+        "Headers": {
+          "end_stream": true,
+          "end_headers": true
+        }
+      }
     ]
   },
   "sizes": [
@@ -20,8 +25,8 @@
     4194304
   ],
   "found_on": [
-    "go-xnet-v0.16.0",
-    "go-xnet-v0.22.0",
-    "go-xnet-v0.23.0"
+    "h2-v0.4.10",
+    "h2-v0.4.11",
+    "h2-v0.4.20"
   ]
 }

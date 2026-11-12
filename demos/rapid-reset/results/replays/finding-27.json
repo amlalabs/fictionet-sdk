@@ -1,12 +1,17 @@
 {
-  "lasso": "(SETTINGS WINDOW_UPDATE(Connection))*",
+  "lasso": "(HEADERS+ES+EH WINDOW_UPDATE(Current))*",
   "spec": {
     "lead": [],
     "body": [
-      "Settings",
+      {
+        "Headers": {
+          "end_stream": true,
+          "end_headers": true
+        }
+      },
       {
         "WindowUpdate": {
-          "target": "Connection"
+          "target": "Current"
         }
       }
     ]
@@ -21,6 +26,9 @@
   "found_on": [
     "go-xnet-v0.16.0",
     "go-xnet-v0.23.0",
-    "go-xnet-v0.62.0"
+    "go-xnet-v0.62.0",
+    "h2-v0.4.10",
+    "h2-v0.4.11",
+    "h2-v0.4.20"
   ]
 }

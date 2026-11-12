@@ -1,0 +1,16 @@
+# The h2 target against h2 0.4.11. `rapid-reset build` copies this file to
+# Cargo.toml, Cargo.h2-v0.4.11.lock to Cargo.lock, and main.rs to src/, in
+# a directory of its own, and builds with --locked.
+[package]
+name = "h2server"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+h2 = "=0.4.11"
+http = "1"
+bytes = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "macros"] }
+
+[workspace]

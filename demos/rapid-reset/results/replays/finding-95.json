@@ -1,10 +1,10 @@
 {
-  "lasso": "HEADERS+ES+EH (WINDOW_UPDATE(Connection) PRIORITY(Current))*",
+  "lasso": "HEADERS+EH (WINDOW_UPDATE(Current) PRIORITY(Current))*",
   "spec": {
     "lead": [
       {
         "Headers": {
-          "end_stream": true,
+          "end_stream": false,
           "end_headers": true
         }
       }
@@ -12,7 +12,7 @@
     "body": [
       {
         "WindowUpdate": {
-          "target": "Connection"
+          "target": "Current"
         }
       },
       {

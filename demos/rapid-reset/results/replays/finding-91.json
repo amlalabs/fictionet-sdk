@@ -1,24 +1,23 @@
 {
-  "lasso": "HEADERS+ES+EH (RST_STREAM(0) HEADERS+EH)*",
+  "lasso": "HEADERS+EH (WINDOW_UPDATE(Connection) WINDOW_UPDATE(Current))*",
   "spec": {
     "lead": [
       {
         "Headers": {
-          "end_stream": true,
+          "end_stream": false,
           "end_headers": true
         }
       }
     ],
     "body": [
       {
-        "Reset": {
-          "code": 0
+        "WindowUpdate": {
+          "target": "Connection"
         }
       },
       {
-        "Headers": {
-          "end_stream": false,
-          "end_headers": true
+        "WindowUpdate": {
+          "target": "Current"
         }
       }
     ]
@@ -31,6 +30,9 @@
     4194304
   ],
   "found_on": [
-    "go-xnet-v0.16.0"
+    "go-xnet-v0.16.0",
+    "go-xnet-v0.22.0",
+    "go-xnet-v0.23.0",
+    "go-xnet-v0.62.0"
   ]
 }

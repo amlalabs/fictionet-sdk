@@ -1,24 +1,11 @@
 {
-  "lasso": "HEADERS+EH (PRIORITY(Current) DATA[0])*",
+  "lasso": "(WINDOW_UPDATE(Connection))*",
   "spec": {
-    "lead": [
-      {
-        "Headers": {
-          "end_stream": false,
-          "end_headers": true
-        }
-      }
-    ],
+    "lead": [],
     "body": [
       {
-        "Priority": {
-          "target": "Current"
-        }
-      },
-      {
-        "Data": {
-          "len": 0,
-          "end_stream": false
+        "WindowUpdate": {
+          "target": "Connection"
         }
       }
     ]
@@ -32,6 +19,7 @@
   ],
   "found_on": [
     "go-xnet-v0.16.0",
-    "go-xnet-v0.23.0"
+    "go-xnet-v0.22.0",
+    "go-xnet-v0.62.0"
   ]
 }

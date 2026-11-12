@@ -1,5 +1,5 @@
 {
-  "lasso": "(HEADERS+EH RST_STREAM(8))*",
+  "lasso": "(HEADERS+EH DATA[0]+ES)*",
   "spec": {
     "lead": [],
     "body": [
@@ -10,8 +10,9 @@
         }
       },
       {
-        "Reset": {
-          "code": 8
+        "Data": {
+          "len": 0,
+          "end_stream": true
         }
       }
     ]
@@ -24,6 +25,10 @@
     4194304
   ],
   "found_on": [
-    "go-xnet-v0.16.0"
+    "go-xnet-v0.16.0",
+    "go-xnet-v0.22.0",
+    "h2-v0.4.10",
+    "h2-v0.4.11",
+    "h2-v0.4.20"
   ]
 }

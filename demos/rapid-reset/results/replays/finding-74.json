@@ -1,5 +1,5 @@
 {
-  "lasso": "HEADERS+EH (WINDOW_UPDATE(Current) HEADERS+ES+EH)*",
+  "lasso": "HEADERS+EH (PRIORITY(Current) PING)*",
   "spec": {
     "lead": [
       {
@@ -11,16 +11,11 @@
     ],
     "body": [
       {
-        "WindowUpdate": {
+        "Priority": {
           "target": "Current"
         }
       },
-      {
-        "Headers": {
-          "end_stream": true,
-          "end_headers": true
-        }
-      }
+      "Ping"
     ]
   },
   "sizes": [

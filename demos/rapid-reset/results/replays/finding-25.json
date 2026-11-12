@@ -1,10 +1,15 @@
 {
-  "lasso": "(SETTINGS PING)*",
+  "lasso": "(HEADERS+ES+EH SETTINGS)*",
   "spec": {
     "lead": [],
     "body": [
-      "Settings",
-      "Ping"
+      {
+        "Headers": {
+          "end_stream": true,
+          "end_headers": true
+        }
+      },
+      "Settings"
     ]
   },
   "sizes": [
@@ -15,6 +20,8 @@
     4194304
   ],
   "found_on": [
-    "go-xnet-v0.23.0"
+    "h2-v0.4.10",
+    "h2-v0.4.11",
+    "h2-v0.4.20"
   ]
 }

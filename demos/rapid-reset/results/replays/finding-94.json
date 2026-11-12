@@ -1,21 +1,21 @@
 {
-  "lasso": "HEADERS+ES+EH (SETTINGS WINDOW_UPDATE(Current))*",
+  "lasso": "HEADERS+EH (WINDOW_UPDATE(Current) PING)*",
   "spec": {
     "lead": [
       {
         "Headers": {
-          "end_stream": true,
+          "end_stream": false,
           "end_headers": true
         }
       }
     ],
     "body": [
-      "Settings",
       {
         "WindowUpdate": {
           "target": "Current"
         }
-      }
+      },
+      "Ping"
     ]
   },
   "sizes": [
@@ -27,7 +27,6 @@
   ],
   "found_on": [
     "go-xnet-v0.16.0",
-    "go-xnet-v0.22.0",
-    "go-xnet-v0.23.0"
+    "go-xnet-v0.22.0"
   ]
 }

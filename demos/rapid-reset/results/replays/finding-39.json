@@ -1,24 +1,16 @@
 {
-  "lasso": "HEADERS+EH (DATA[0] PRIORITY(Current))*",
+  "lasso": "(PRIORITY(NextIdle) WINDOW_UPDATE(Connection))*",
   "spec": {
-    "lead": [
-      {
-        "Headers": {
-          "end_stream": false,
-          "end_headers": true
-        }
-      }
-    ],
+    "lead": [],
     "body": [
       {
-        "Data": {
-          "len": 0,
-          "end_stream": false
+        "Priority": {
+          "target": "NextIdle"
         }
       },
       {
-        "Priority": {
-          "target": "Current"
+        "WindowUpdate": {
+          "target": "Connection"
         }
       }
     ]

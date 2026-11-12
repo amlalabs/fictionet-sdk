@@ -1,21 +1,21 @@
 {
-  "lasso": "HEADERS+ES+EH (PRIORITY(Current) SETTINGS)*",
+  "lasso": "HEADERS+EH (SETTINGS WINDOW_UPDATE(Current))*",
   "spec": {
     "lead": [
       {
         "Headers": {
-          "end_stream": true,
+          "end_stream": false,
           "end_headers": true
         }
       }
     ],
     "body": [
+      "Settings",
       {
-        "Priority": {
+        "WindowUpdate": {
           "target": "Current"
         }
-      },
-      "Settings"
+      }
     ]
   },
   "sizes": [

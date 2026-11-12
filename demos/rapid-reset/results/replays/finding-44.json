@@ -1,19 +1,12 @@
 {
-  "lasso": "HEADERS+EH (DATA[0])*",
+  "lasso": "(SETTINGS PRIORITY(NextIdle))*",
   "spec": {
-    "lead": [
-      {
-        "Headers": {
-          "end_stream": false,
-          "end_headers": true
-        }
-      }
-    ],
+    "lead": [],
     "body": [
+      "Settings",
       {
-        "Data": {
-          "len": 0,
-          "end_stream": false
+        "Priority": {
+          "target": "NextIdle"
         }
       }
     ]
@@ -27,6 +20,7 @@
   ],
   "found_on": [
     "go-xnet-v0.16.0",
-    "go-xnet-v0.62.0"
+    "go-xnet-v0.22.0",
+    "go-xnet-v0.23.0"
   ]
 }

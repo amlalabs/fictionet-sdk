@@ -1,5 +1,6 @@
 //! Builds every target from pinned sources: the Go server once per x/net
-//! module file in `targets/go`, and nginx from release tarballs checked
+//! module file in `targets/go`, the h2 server once per Cargo manifest and
+//! lock file in `targets/h2`, and nginx from release tarballs checked
 //! against their published SHA-256.
 
 use std::fs;
@@ -46,6 +47,32 @@ pub fn build(out: &Path) -> io::Result<()> {
             c.arg(format!("-modfile={modfile}"));
         }
         run(c.arg("-o").arg(out.join("bin").join(t.name)).arg("."))?;
+        println!("built {}", t.name);
+    }
+    // The h2 server once per manifest and lock file in `targets/h2`, each in
+    // a directory of its own, with the lock file's versions and checksums.
+    let h2 = Path::new(env!("CARGO_MANIFEST_DIR")).join("targets/h2");
+    for t in TARGETS.iter().filter(|t| t.family == Family::H2) {
+        let dir = out.join("h2").join(t.name);
+        fs::create_dir_all(dir.join("src"))?;
+        fs::copy(
+            h2.join(format!("Cargo.{}.toml", t.name)),
+            dir.join("Cargo.toml"),
+        )?;
+        fs::copy(
+            h2.join(format!("Cargo.{}.lock", t.name)),
+            dir.join("Cargo.lock"),
+        )?;
+        fs::copy(h2.join("main.rs"), dir.join("src/main.rs"))?;
+        let target_dir = out.join("h2").join("target");
+        run(Command::new("cargo")
+            .current_dir(&dir)
+            .args(["build", "--release", "--locked", "--target-dir"])
+            .arg(&target_dir))?;
+        fs::copy(
+            target_dir.join("release/h2server"),
+            out.join("bin").join(t.name),
+        )?;
         println!("built {}", t.name);
     }
     let src = out.join("src");

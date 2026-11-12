@@ -1,24 +1,19 @@
 {
-  "lasso": "HEADERS+EH (PRIORITY(Current) DATA[1024])*",
+  "lasso": "HEADERS (CONTINUATION(empty))*",
   "spec": {
     "lead": [
       {
         "Headers": {
           "end_stream": false,
-          "end_headers": true
+          "end_headers": false
         }
       }
     ],
     "body": [
       {
-        "Priority": {
-          "target": "Current"
-        }
-      },
-      {
-        "Data": {
-          "len": 1024,
-          "end_stream": false
+        "Continuation": {
+          "end_headers": false,
+          "field": false
         }
       }
     ]
@@ -31,6 +26,8 @@
     4194304
   ],
   "found_on": [
-    "go-xnet-v0.16.0"
+    "go-xnet-v0.16.0",
+    "go-xnet-v0.23.0",
+    "go-xnet-v0.62.0"
   ]
 }

@@ -1,17 +1,17 @@
 {
-  "lasso": "(HEADERS+ES+EH RST_STREAM(8))*",
+  "lasso": "(HEADERS+EH RST_STREAM(0))*",
   "spec": {
     "lead": [],
     "body": [
       {
         "Headers": {
-          "end_stream": true,
+          "end_stream": false,
           "end_headers": true
         }
       },
       {
         "Reset": {
-          "code": 8
+          "code": 0
         }
       }
     ]

@@ -1,5 +1,5 @@
 {
-  "lasso": "HEADERS+EH (PRIORITY(Current) WINDOW_UPDATE(Connection))*",
+  "lasso": "HEADERS+EH (DATA[0] PRIORITY(Current))*",
   "spec": {
     "lead": [
       {
@@ -11,13 +11,14 @@
     ],
     "body": [
       {
-        "Priority": {
-          "target": "Current"
+        "Data": {
+          "len": 0,
+          "end_stream": false
         }
       },
       {
-        "WindowUpdate": {
-          "target": "Connection"
+        "Priority": {
+          "target": "Current"
         }
       }
     ]
