@@ -9,11 +9,13 @@
 //! IDs of everything `launch` creates go to a state file outside the
 //! repository, and every resource carries a tag with that launch's ID. Later
 //! commands act only on recorded resources, and only after reading that tag
-//! back from AWS.
+//! back from AWS. `expose` gives the data interface its own Elastic IP and
+//! opens its security group to the internet; `unexpose` undoes that.
 
 mod aws;
 mod check;
 mod evidence;
+mod exposure;
 mod prober;
 mod provision;
 
@@ -49,7 +51,7 @@ const MUSL: &str = "x86_64-unknown-linux-musl";
 /// for the C compiler.
 pub const MUSL_CC: &str = "FICTIONET_XTASK_MUSL_CC";
 
-const USAGE: &str = "expected honeypot-aws launch, deploy, status, dashboard, stop, start, terminate, check DIR, or probe launch|terminate";
+const USAGE: &str = "expected honeypot-aws launch, deploy, expose, unexpose, status, dashboard, stop, start, terminate, check DIR, or probe launch|terminate";
 
 pub fn run(args: &[String]) -> Result {
     let files = Files::locate()?;
@@ -73,6 +75,8 @@ pub fn run(args: &[String]) -> Result {
     match command.as_str() {
         "launch" => launch(&Aws::signed_in()?, &files),
         "deploy" => deploy(&Aws::signed_in()?, &files),
+        "expose" => exposure::expose(&Aws::signed_in()?, &files),
+        "unexpose" => exposure::unexpose(&Aws::signed_in()?, &files),
         "status" => status(&Aws::signed_in()?, &files),
         "dashboard" => dashboard(&Aws::signed_in()?, &files),
         "stop" => stop(&Aws::signed_in()?, &files),
@@ -141,6 +145,8 @@ struct State {
     data_attached: bool,
     deployed_commit: Option<String>,
     probe: Option<prober::Probe>,
+    /// The public address and open rules `expose` made.
+    exposure: Option<exposure::Exposure>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -561,6 +567,7 @@ fn launch(aws: &Aws, files: &Files) -> Result {
         data_attached: false,
         deployed_commit: None,
         probe: None,
+        exposure: None,
     };
     files.save(&state)?;
     println!(
@@ -849,10 +856,6 @@ fn deploy(aws: &Aws, files: &Files) -> Result {
     println!("Copying {} ({commit})", binary.display());
     ssh.copy(&binary, "honeypot.new")?;
     ssh.feed(
-        &format!("sudo tee {} >/dev/null", provision::UNIT),
-        service.unit().as_bytes(),
-    )?;
-    ssh.feed(
         &format!(
             "sudo install -D -m 0644 /dev/stdin {}",
             provision::COMMIT_FILE
@@ -860,14 +863,27 @@ fn deploy(aws: &Aws, files: &Files) -> Result {
         format!("{commit}\n").as_bytes(),
     )?;
     ssh.run(&format!(
-        "sudo install -m 0755 -o root -g root honeypot.new {binary} && rm honeypot.new && \
-         sudo systemctl daemon-reload && sudo systemctl enable --quiet honeypot && \
-         sudo systemctl restart honeypot",
+        "sudo install -m 0755 -o root -g root honeypot.new {binary} && rm honeypot.new",
         binary = provision::BINARY
     ))?;
+    restart_service(&ssh, &service)?;
     state.deployed_commit = Some(commit.clone());
     files.save(&state)?;
     println!("Deployed {commit}: {}", service.command().join(" "));
+    Ok(())
+}
+
+/// Writes the service's unit and restarts it. The unit is `Type=notify`, so
+/// this returns once the honeypot reports ready, or fails.
+fn restart_service(ssh: &Ssh, service: &Service) -> Result {
+    ssh.feed(
+        &format!("sudo tee {} >/dev/null", provision::UNIT),
+        service.unit().as_bytes(),
+    )?;
+    ssh.run(
+        "sudo systemctl daemon-reload && sudo systemctl enable --quiet honeypot && \
+         sudo systemctl restart honeypot",
+    )?;
     Ok(())
 }
 
@@ -985,6 +1001,13 @@ fn status(aws: &Aws, files: &Files) -> Result {
     if let Some(address) = &state.management_address {
         println!("  management Elastic IP {}", address.public_ip);
     }
+    match exposure::address(&state) {
+        Some(address) => println!(
+            "  public: honeypot Elastic IP {} (unexpose to undo)",
+            address.public_ip
+        ),
+        None => println!("  private: the data interface has no public address"),
+    }
     if !state.data_attached {
         println!("  data interface not attached");
     }
@@ -1083,27 +1106,16 @@ fn terminate(aws: &Aws, files: &Files) -> Result {
     state.data_attached = false;
     files.save(&state)?;
 
+    // The exposure's rules go with the data group below.
+    exposure::unmap(aws, files, &mut state)?;
+    if let Some(address) = exposure::address(&state) {
+        exposure::release_address(aws, &state, address)?;
+    }
+    state.exposure = None;
+    files.save(&state)?;
+
     if let Some(address) = &state.management_address {
-        let tagged: Option<aws::Addresses> = gone_if_missing(aws.read(&[
-            "ec2",
-            "describe-addresses",
-            "--allocation-ids",
-            address.allocation.as_str(),
-        ]))?;
-        if let Some(tagged) = tagged {
-            require_tag(
-                tagged.addresses.iter().map(|a| &a.tags[..]),
-                &state,
-                &address.allocation,
-            )?;
-            gone_if_missing(aws.act(&[
-                "ec2",
-                "release-address",
-                "--allocation-id",
-                address.allocation.as_str(),
-            ]))?;
-        }
-        println!("Elastic IP {} released", address.public_ip);
+        exposure::release_address(aws, &state, address)?;
     }
     state.management_address = None;
     files.save(&state)?;
