@@ -45,6 +45,11 @@ impl CryptoRoom {
         }
     }
 
+    /// The budget this reservation is paid from.
+    pub(crate) fn account(&self) -> super::Account {
+        self.paid.0.as_ref().map(|charge| charge.budget.clone())
+    }
+
     /// Admits enough unused storage for the next operation. Refusal does
     /// not change the reservation or run any part of the operation.
     pub fn reserve(&mut self, bytes: usize) -> bool {
@@ -234,6 +239,14 @@ pub struct BytePayment {
 }
 
 impl BytePayment {
+    /// Payment for `len` bytes moved out of a message's parse and keep room.
+    pub(crate) fn retained(paid: Option<super::BufferCharge>, len: usize) -> Self {
+        Self {
+            paid: Paid(paid),
+            len,
+        }
+    }
+
     /// The capacity admitted for the output.
     pub fn len(&self) -> usize {
         self.len

@@ -1,38 +1,32 @@
 use alloc::vec::Vec;
 
 use super::ResolvesClientCert;
-use crate::budget::crypto::{CryptoBox, CryptoRoom};
+use crate::budget::crypto::{CryptoBox, CryptoRoom, PaidValue};
+use crate::budget::keep::PeerChain;
 use crate::log::{debug, trace};
 use crate::msgs::enums::ExtensionType;
-use crate::msgs::handshake::{
-    CertificateChain, ClientExtensions, DistinguishedName, ProtocolName, ServerExtensions,
-};
+use crate::msgs::handshake::{ClientExtensions, DistinguishedName, ProtocolName, ServerExtensions};
 use crate::sync::Arc;
 use crate::{compress, sign, Error, SignatureScheme};
 
 #[derive(Debug)]
-pub(super) struct ServerCertDetails<'a> {
-    pub(super) cert_chain: CertificateChain<'a>,
-    pub(super) ocsp_response: Vec<u8>,
+/// The server's chain and stapled OCSP response, each copied once out of
+/// the message that brought it and paid from that message's keep room.
+pub(super) struct ServerCertDetails {
+    pub(super) cert_chain: PeerChain,
+    pub(super) ocsp_response: PaidValue<Vec<u8>>,
 }
 
-impl<'a> ServerCertDetails<'a> {
-    pub(super) fn new(cert_chain: CertificateChain<'a>, ocsp_response: Vec<u8>) -> Self {
+impl ServerCertDetails {
+    pub(super) fn new(cert_chain: PeerChain, ocsp_response: PaidValue<Vec<u8>>) -> Self {
         Self {
             cert_chain,
             ocsp_response,
         }
     }
 
-    pub(super) fn into_owned(self) -> ServerCertDetails<'static> {
-        let Self {
-            cert_chain,
-            ocsp_response,
-        } = self;
-        ServerCertDetails {
-            cert_chain: cert_chain.into_owned(),
-            ocsp_response,
-        }
+    pub(super) fn without_ocsp(cert_chain: PeerChain) -> Self {
+        Self::new(cert_chain, PaidValue::from_parsed(Vec::new(), None))
     }
 }
 

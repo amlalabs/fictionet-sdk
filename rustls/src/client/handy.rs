@@ -286,7 +286,6 @@ mod tests {
     use crate::client::{ClientSessionStore, ResolvesClientCert};
     use crate::msgs::base::PayloadU16;
     use crate::msgs::enums::NamedGroup;
-    use crate::msgs::handshake::CertificateChain;
     #[cfg(feature = "tls12")]
     use crate::msgs::handshake::SessionId;
     use crate::msgs::persist::Tls13ClientSessionValue;
@@ -322,7 +321,7 @@ mod tests {
                     SessionId::empty(),
                     Arc::new(PayloadU16::empty()),
                     &[],
-                    CertificateChain::default(),
+                    None,
                     &server_cert_verifier,
                     &resolves_client_cert,
                     now,
@@ -344,7 +343,7 @@ mod tests {
                 tls13_suite,
                 Arc::new(PayloadU16::empty()),
                 &[],
-                CertificateChain::default(),
+                None,
                 &server_cert_verifier,
                 &resolves_client_cert,
                 now,
@@ -375,7 +374,7 @@ mod tests {
                 SessionId::empty(),
                 Arc::new(PayloadU16::new(vec![5])),
                 &[0xa5; 48],
-                CertificateChain::default(),
+                None,
                 &server_cert_verifier,
                 &resolves_client_cert,
                 UnixTime::since_unix_epoch(Duration::from_secs(1)),
@@ -395,7 +394,7 @@ mod tests {
             tls13_suite,
             Arc::new(PayloadU16::new(vec![5])),
             &[0xa5; 32],
-            CertificateChain::default(),
+            None,
             &server_cert_verifier,
             &resolves_client_cert,
             UnixTime::since_unix_epoch(Duration::from_secs(1)),
@@ -459,7 +458,7 @@ mod tests {
             tls13_suite,
             Arc::new(PayloadU16::empty()),
             &[],
-            CertificateChain::default(),
+            None,
             &server_cert_verifier,
             &resolves_client_cert,
             now,

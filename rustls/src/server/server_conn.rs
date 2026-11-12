@@ -1305,7 +1305,11 @@ impl AcceptedInner {
                 Err(_) => return Err(IntoConnectionError::Unpaid),
             };
         }
-        let state = hs::ExpectClientHello::new(config, ServerExtensionsInput::default());
+        let state = hs::ExpectClientHello::new(
+            config,
+            ServerExtensionsInput::default(),
+            &self.connection.core.common_state.account,
+        );
         let mut cx = hs::ServerContext::from(&mut self.connection);
 
         let ch = Self::client_hello_payload(&self.message);
@@ -1493,7 +1497,11 @@ impl ConnectionCore<ServerConnectionData> {
         common.bound_handshake(config.handshake_room());
         Ok(Self::new(
             StateBox::new(
-                hs::NextState::from(hs::ExpectClientHello::new(config, extra_exts)),
+                hs::NextState::from(hs::ExpectClientHello::new(
+                    config,
+                    extra_exts,
+                    &common.account,
+                )),
                 paid,
             ),
             ServerConnectionData::default(),

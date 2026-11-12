@@ -120,6 +120,14 @@ macro_rules! protocol_states {
                 }
             }
 
+            fn admit(&mut self, common: &crate::common_state::CommonState, len: usize) -> bool {
+                use crate::common_state::Transition;
+                match self {
+                    Self::Empty(..) => true,
+                    $( $(#[$attr])* Self::$variant(state) => state.admit(common, len), )*
+                }
+            }
+
             fn kernel(&mut self) -> Option<&mut dyn crate::conn::kernel::KernelState> {
                 use crate::common_state::Transition;
                 match self {
@@ -136,6 +144,10 @@ macro_rules! protocol_states {
                     Self::Empty(..) => Ok(0.into()),
                     $( $(#[$attr])* Self::$variant(state) => state.crypto_room(), )*
                 }
+            }
+
+            fn admit(&mut self, common: &crate::common_state::CommonState, len: usize) -> bool {
+                NextState::admit(self, common, len)
             }
 
             fn handle(mut self: alloc::boxed::Box<Self>, cx: &mut crate::common_state::Context<'_, $data>, message: crate::msgs::message::Message<'_>) -> Result<alloc::boxed::Box<dyn crate::common_state::State<$data>>, crate::Error> {
@@ -435,8 +447,20 @@ mod tests {
                             .1,
                     )
                 };
+                // The client keeps the server's chain, paid by the
+                // connection that received it. A resumed connection shares
+                // the copy its ticket holds, which the first one paid for.
+                let chain = match kind {
+                    crate::HandshakeKind::Full => {
+                        crate::budget::keep::paid_for(&crate::budget::tests::server_chain())
+                    }
+                    _ => 0,
+                };
                 assert_eq!(server_room.used(), crate::budget::SERVER_STATE_BYTES);
-                assert_eq!(client_room.used(), crate::budget::CLIENT_STATE_BYTES);
+                assert_eq!(
+                    client_room.used(),
+                    crate::budget::CLIENT_STATE_BYTES + chain
+                );
                 assert_eq!(
                     server_kernel.update_tx_secret().is_ok(),
                     version == &crate::version::TLS13
@@ -447,7 +471,8 @@ mod tests {
                 );
                 drop((server_kernel, client_kernel));
                 assert_eq!(server_room.used(), 0);
-                assert_eq!(client_room.used(), 0);
+                // The session cache still holds the chain in its tickets.
+                assert_eq!(client_room.used(), chain);
             }
         }
     }

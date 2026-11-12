@@ -164,6 +164,15 @@ impl HandshakeDeframer {
             .map(|span| span.bounds.len())
     }
 
+    /// The message ready, header included, in `containing_buffer`, without
+    /// taking it: what its room is charged by.
+    pub(crate) fn ready_message<'b>(&self, containing_buffer: &'b [u8]) -> Option<&'b [u8]> {
+        self.spans
+            .first()
+            .filter(|span| span.is_complete())
+            .map(|span| Delocator::new(containing_buffer).slice_from_range(&span.bounds))
+    }
+
     /// Do we have any message data, partial or otherwise?
     pub(crate) fn is_active(&self) -> bool {
         !self.spans.is_empty()

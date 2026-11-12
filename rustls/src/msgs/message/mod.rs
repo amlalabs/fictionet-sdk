@@ -4,8 +4,8 @@ use crate::msgs::alert::AlertMessagePayload;
 use crate::msgs::base::Payload;
 use crate::msgs::ccs::ChangeCipherSpecPayload;
 use crate::msgs::codec::{Codec, Reader};
-use crate::msgs::enums::{AlertLevel, KeyUpdateRequest};
-use crate::msgs::handshake::{HandshakeMessagePayload, HandshakePayload};
+use crate::msgs::enums::AlertLevel;
+use crate::msgs::handshake::HandshakeMessagePayload;
 
 mod inbound;
 pub use inbound::{BorrowedPayload, InboundOpaqueMessage, InboundPlainMessage};
@@ -29,6 +29,10 @@ pub enum MessagePayload<'a> {
     ChangeCipherSpec(ChangeCipherSpecPayload),
     ApplicationData(Payload<'a>),
 }
+
+/// KeyUpdate (24) of length one: update_not_requested, update_requested.
+static KEY_UPDATE_NOT_REQUESTED: [u8; 5] = [24, 0, 0, 1, 0];
+static KEY_UPDATE_REQUESTED: [u8; 5] = [24, 0, 0, 1, 1];
 
 impl<'a> MessagePayload<'a> {
     pub fn encode(&self, bytes: &mut Vec<u8>) {
@@ -178,21 +182,20 @@ impl Message<'_> {
         }
     }
 
+    /// A KeyUpdate, encoded in place: control records allocate nothing to
+    /// encode.
     pub fn build_key_update_notify() -> Self {
-        Self {
-            version: ProtocolVersion::TLSv1_3,
-            payload: MessagePayload::handshake(HandshakeMessagePayload(
-                HandshakePayload::KeyUpdate(KeyUpdateRequest::UpdateNotRequested),
-            )),
-        }
+        Self::key_update(&KEY_UPDATE_NOT_REQUESTED)
     }
 
     pub fn build_key_update_request() -> Self {
+        Self::key_update(&KEY_UPDATE_REQUESTED)
+    }
+
+    fn key_update(encoded: &'static [u8; 5]) -> Self {
         Self {
             version: ProtocolVersion::TLSv1_3,
-            payload: MessagePayload::handshake(HandshakeMessagePayload(
-                HandshakePayload::KeyUpdate(KeyUpdateRequest::UpdateRequested),
-            )),
+            payload: MessagePayload::HandshakeFlight(Payload::Borrowed(encoded)),
         }
     }
 

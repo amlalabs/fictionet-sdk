@@ -35,6 +35,10 @@ const KANI_STATE: &[&str] = &[
     "budget::adapter_proofs::adapter_admission_and_final_owner_keep_the_header_paid",
 ];
 
+/// Kept handshake bytes: the TLS 1.2 client-authentication transcript.
+const KANI_KEEP: &[&str] =
+    &["hash_hs::resource_proofs::transcript_growth_is_admitted_paid_and_refunded_after_free"];
+
 /// Handshake descriptor admission.
 const KANI_SPANS: &[&str] =
     &["msgs::deframer::handshake::resource_proofs::span_growth_is_paid_and_refusal_keeps_input"];
@@ -163,6 +167,15 @@ const ADAPTER_REPLAY: Replay = Replay {
     filters: &["stdlib::services::tls::budget::tests"],
 };
 
+/// Peer chains, transcripts and encodings kept by real handshakes.
+const KEEP_REPLAY: Replay = Replay {
+    name: "costs-keep",
+    package: "fictionet-rustls",
+    features: &[],
+    targets: &[Target::Lib],
+    filters: &["budget::costs::keep"],
+};
+
 const BUFFER_REPLAY: Replay = Replay {
     name: "costs-fictionet-rustls",
     package: "fictionet-rustls",
@@ -182,6 +195,7 @@ const STATE_REPLAYS: &[&Replay] = &[
 /// The full suite includes each named component's replays.
 const REPLAYS: &[Replay] = &[
     STATE_REPLAY,
+    KEEP_REPLAY,
     CRYPTO_REPLAY,
     SDK_CRYPTO_REPLAY,
     ADAPTER_REPLAY,
@@ -225,6 +239,20 @@ pub fn run(args: &[String]) -> Result {
             report.print();
             report.result("tls-verify state")
         }
+        ["resources", "keep"] => {
+            let paths = Paths::new()?;
+            let mut report = resources::kani(
+                &paths.root,
+                &paths.out,
+                "fictionet-rustls",
+                &[KANI_COUNTER, KANI_KEEP].concat(),
+                Gib(14),
+            )?;
+            report.absorb(keep_models(&paths)?);
+            report.absorb(resources::replay(&paths.root, &paths.out, &KEEP_REPLAY)?);
+            report.print();
+            report.result("tls-verify keep")
+        }
         ["resources", "admission"] => {
             let paths = Paths::new()?;
             let mut report = resources::kani(
@@ -240,7 +268,7 @@ pub fn run(args: &[String]) -> Result {
             report.result("tls-verify admission")
         }
         _ => Err(
-            "expected tls-verify lean, vectors [seed], handshake-trace, record-trace or resources [admission|state]"
+            "expected tls-verify lean, vectors [seed], handshake-trace, record-trace or resources [admission|state|keep]"
                 .into(),
         ),
     }
@@ -259,6 +287,7 @@ fn resources_report(paths: &Paths) -> Result<Report> {
             KANI_CRYPTO,
             KANI_SPANS,
             KANI_BUFFERS,
+            KANI_KEEP,
         ]
         .concat(),
         Gib(14),
@@ -272,6 +301,7 @@ fn resources_report(paths: &Paths) -> Result<Report> {
     )?);
     report.absorb(span_models(paths)?);
     report.absorb(state_models(paths)?);
+    report.absorb(keep_models(paths)?);
     for replay in REPLAYS {
         report.absorb(resources::replay(&paths.root, &paths.out, replay)?);
     }
@@ -291,6 +321,22 @@ fn state_models(paths: &Paths) -> Result<Report> {
             "SessionState_without_exportcharge.cfg",
             "SessionState_without_shareowner.cfg",
             "SessionState_without_refusal.cfg",
+        ],
+    )
+}
+
+fn keep_models(paths: &Paths) -> Result<Report> {
+    resources::tlc(
+        &paths.root,
+        &paths.out,
+        &paths.root.join("verification/tls/tla"),
+        "Keep",
+        &[
+            "Keep_base.cfg",
+            "Keep_without_roomfirst.cfg",
+            "Keep_without_freefirst.cfg",
+            "Keep_without_lastowner.cfg",
+            "Keep_without_encodingroom.cfg",
         ],
     )
 }

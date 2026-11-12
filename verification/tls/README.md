@@ -83,6 +83,7 @@ fixed").
 ```sh
 cargo xtask tls-verify resources   # Kani, ownership models and costed replays
 cargo xtask tls-verify resources admission # charge arithmetic and handshake descriptors
+cargo xtask tls-verify resources keep      # peer chains, transcripts and encodings
 ```
 
 ### What a connection allocates, by who sets its size
@@ -109,15 +110,10 @@ deframer (`msgs/deframer/`), the record layer, the output queue
 | HKDF expanders of the TLS 1.3 and QUIC key schedules | none made: the pseudorandom key is a value in `Expander` | none needed |
 | A chunk's shared backing (`Chunk::HEADER`) | constant for a chunk | not charged, by design; at most two chunks each way in the layer |
 
-Two allocations a client sets are kept from one step to a later one with
-no charge. Both need a config that asks for client certificates, and each
-is at most one message, 64 KiB on the wire:
-
-- TLS 1.2 with client authentication keeps every handshake message, the
-  hello included, in `HandshakeHash`'s `client_auth` buffer until the
-  client's CertificateVerify.
-- TLS 1.3 keeps the client's certificate chain in
-  `ExpectCertificateVerify` until the next message.
+A peer's certificate chain, its OCSP response, a decompressed
+certificate message, the TLS 1.2 client-authentication transcript and the
+encodings of the handshake messages a step sends are paid too
+("Kept handshake bytes", below).
 
 rustls's QUIC path (`rustls/src/quic.rs`) has no budget: its read buffer
 is `DeframerVecBuffer::default()`, and `Quic::hs_queue` holds the server's
@@ -393,8 +389,6 @@ elements and 2 KiB of extensions.
 
 ### What the resource checks leave out
 
-- The two client-authentication allocations above, kept uncharged from
-  one step to the next.
 - rustls's QUIC path, which has no budget.
 - `parse_room`'s rate, 37.5 bytes a byte, is from the elements' sizes (a
   24-byte vector and its byte for two bytes on the wire, at most twice
@@ -455,9 +449,9 @@ export, return the Share while an owner lives, and advance on refusal.
 Each must violate its named invariant. The Share rule models ownership;
 these changes do not wire the QUIC listener's Share into rustls.
 
-This is not a whole-session bound. Crypto ownership is the next section.
-Retained certificates, transcripts, ticket caches, host outbound TLS and
-QUIC ownership require separate work.
+This is not a whole-session bound. Crypto ownership is the next section;
+certificates, transcripts and encodings follow it. Ticket caches, host
+outbound TLS and QUIC ownership require separate work.
 
 The production controls were run individually and restored:
 
@@ -474,3 +468,110 @@ The ownership controls use `cargo xtask tls-verify resources state`. Runtime con
 `conn::state::tests`, `budget::costs::adapter`, and
 `ccs_transition_reuses_paid_state_without_allocating`. No production
 mutation remains enabled.
+
+### Kept handshake bytes
+
+`cargo xtask tls-verify resources keep` checks what a handshake keeps of
+the messages it receives and sends. The full `resources` command
+includes it.
+
+**The keep room.** Before a handshake message is taken, the connection
+charges its parse room and its keep room together
+(`CommonState::reserve_message`, `budget::keep::keep_room`). The keep
+room is set by the message's type and, for a compressed certificate, the
+length it declares: a Certificate message's chain and OCSP response, a
+CertificateStatus's response, and a CompressedCertificate's decompressed
+message, its parse and its chain. Refusal leaves the message whole for a
+retry. Copies take their payment out of the room before they allocate
+and keep it until they are freed (`keep_chain`, `keep_bytes`,
+`keep_zeroed`). The chain room is tight: a TLS 1.2 message of empty
+entries fills it exactly, each 3-byte entry becoming a 24-byte
+descriptor.
+
+**One chain, shared.** The copy is a `PeerChain`, a `PaidShared` chain:
+the handshake state, the connection, a kernel connection and the
+client's tickets share it, and its payment returns only when the last of
+them frees it. No deep clone remains on these paths, so a client's ticket
+keeps the chain charged to the connection that received it until the
+session cache drops the ticket. A compressed certificate is parsed from
+its decompressed buffer, not copied into an owned message. A server
+resuming a session copies the client's chain into storage charged before
+it is allocated; a budget without room declines the resumption.
+
+**Transcripts.** `TranscriptBytes` holds handshake messages as bytes
+before the hash is chosen and, in TLS 1.2 with client authentication,
+until the CertificateVerify that signs them. TLS 1.3 frees them when the
+hash is chosen. Growth is admitted before the message that needs it is
+taken (`State::admit`, the server's `with_certified_key` for an accepted
+hello): the received message and the step's output room. The replacement
+and the old allocation are paid together, and the old payment returns
+after it is freed. Bytes past what was admitted are never allocated: the
+transcript is freed and lost, and client authentication fails. A client
+that picks a chain to authenticate with raises its flight room to cover
+it (`bound_chain`), and a server admits again once its own chain is
+known. A HelloRetryRequest restarts the transcript in its allocation.
+
+**Encodings.** A step that may send handshake messages charges an
+encoding room as large as its output room (`reserve_output`). Flights and
+single messages (`send_handshake`) encode into storage with that room as
+capacity and payment, freed after the records are made and only then
+given back. Certificate messages are encoded from the borrowed chain
+(`encode_certificate`); KeyUpdate is encoded in place. An encoding that
+outgrows its room, which only output a config does not bound can do, is
+charged the rest after it grew; if that is refused the connection fails.
+The ClientHello is encoded into storage paid from its crypto room for
+its encoded-length bound.
+
+`tla/Keep.tla` separates reserving the room, taking the message, the
+copy, the transcript's replacement, frees and refunds, the chain's
+owners, and encoding output:
+
+| Config | Result |
+| --- | --- |
+| `Keep_base` | passes |
+| `Keep_without_roomfirst` | the room charged after the message is taken: violates `RefusalKeepsMessage` |
+| `Keep_without_freefirst` | the old transcript and the parse refunded before they are freed: violates `KeepPaid` |
+| `Keep_without_lastowner` | the connection refunds the chain while a ticket holds it: violates `KeepPaid` |
+| `Keep_without_encodingroom` | output encoded with no room for the encoding: violates `KeepPaid` |
+
+`kani/transcript.rs` counts the production transcript storage: exact
+admission, one byte short refused with nothing changed, old and
+replacement live together within the charge, the refund checked at the
+refund instant, and bytes past admission never allocated.
+
+The replays (`rustls/src/budget/costs/keep.rs`) run real connections on
+budgets that check, at every charge and refund, that what the session
+holds is already paid:
+
+| Replay | What it reaches |
+| --- | --- |
+| `authenticated_handshakes_hold_only_what_they_paid_for` | mutually authenticated TLS 1.2 and TLS 1.3 handshakes, both ends checked: chains, transcripts, encodings, crypto and state |
+| `a_chain_of_empty_entries_reaches_its_keep_room` | the largest TLS 1.2 Certificate message of empty entries: the copy uses the whole keep room; one byte short, the message waits |
+| `a_compressed_chain_of_empty_entries_reaches_its_keep_room` | a CompressedCertificate declaring the largest TLS 1.3 message of empty entries: the decompressed buffer and the copy use the whole keep room; one byte short, the message waits |
+| `a_compressed_chain_at_its_largest_is_paid_before_decompression` | a real TLS 1.3 handshake whose server chain compresses to a message declaring 64 KiB, decompressed, parsed and kept by a checked client |
+| `a_client_with_a_large_chain_never_fails_its_handshake_for_memory` | a client authenticating with a chain larger than a message's room, its budget grown from nothing and cut back to what it holds after each step: it waits, and never fails |
+
+The authenticated replay gives the client a 20 KB certificate beside the
+test chain, so its flight and its TLS 1.2 transcript outgrow a message's
+own room.
+
+Production mutations, each run alone in a scratch worktree and restored:
+
+| Mutation | Detector |
+| --- | --- |
+| The chain room's descriptor term one byte an entry short | `a_chain_of_empty_entries_reaches_its_keep_room` |
+| The chain copy takes no payment from the keep room | `a_chain_of_empty_entries_reaches_its_keep_room` (the room is left over) |
+| A compressed message's keep room without the decompressed buffer | `a_compressed_chain_of_empty_entries_reaches_its_keep_room` |
+| The server admits no transcript growth | `authenticated_handshakes_hold_only_what_they_paid_for` (TLS 1.2 client authentication fails) |
+| TLS 1.2 client states admit the message but not their output | `authenticated_handshakes_hold_only_what_they_paid_for` |
+| A TLS 1.2 client does not raise its flight room for its chain | `a_client_with_a_large_chain_never_fails_its_handshake_for_memory` |
+| No encoding room charged with the output room | `a_bounded_config_never_fails_its_handshake_for_memory` (an encoding charged late is refused) |
+| The old transcript allocation refunded before it is freed | Kani `transcript_growth_is_admitted_paid_and_refunded_after_free` |
+| Transcript growth pays only the difference | the same harness |
+| A TLS 1.3 client does not raise its flight room for its chain | not detected: its oversized encoding and records are charged late, and in these replays the budget has room left from the step's crypto reservation |
+
+What is still outside: sending a compressed certificate (the config's
+compression cache and its probe encoding), ECH's inner-hello transcript
+encoding and PSK binder encoding, a server's tickets as it makes and
+decodes them (the resumed chain is copied out paid), and certificate
+verification inside rustls-webpki.
