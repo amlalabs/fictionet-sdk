@@ -180,6 +180,13 @@ name = "h2spec"
 test = false
 required-features = ["web-proxy", "tokio"]
 
+# The S7comm differential test needs python-snap7 and nmap, so it runs
+# when named, through cargo xtask s7-verify diff.
+[[test]]
+name = "s7_diff"
+test = false
+required-features = ["tokio"]
+
 # Lean emits these vectors through cargo xtask mptcp-verify.
 [[test]]
 name = "mptcp_vectors"
