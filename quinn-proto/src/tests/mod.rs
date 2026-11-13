@@ -9,9 +9,7 @@ use assert_matches::assert_matches;
 use bytes::{Bytes, BytesMut};
 use hex_literal::hex;
 use rand::Rng;
-#[cfg(feature = "ring")]
 use ring::hmac;
-#[cfg(feature = "rustls-ring")]
 use rustls::crypto::ring::default_provider;
 use rustls::{
     pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer},
@@ -31,6 +29,7 @@ use crate::{
 mod util;
 use util::*;
 
+mod fork;
 mod reserved;
 mod token;
 mod version;
@@ -1190,8 +1189,6 @@ fn alpn_success() {
         .client_conn_mut(client_ch)
         .crypto_session()
         .handshake_data()
-        .unwrap()
-        .downcast::<crate::crypto::rustls::HandshakeData>()
         .unwrap();
     assert_eq!(hd.protocol.unwrap(), &b"bar"[..]);
 }

@@ -16,12 +16,22 @@ use std::time::{Duration, Instant};
 
 use clap::{Parser, ValueEnum};
 
+use fictionet::stdlib::codec::Side;
 use fictionet_explore::arena::ArenaCalls;
+use fictionet_explore::codec::{DemuxModel, Reply};
 use fictionet_explore::lab_clock::{LabClock, Task};
+use fictionet_explore::qpack_storage::{
+    Boundary, Caller as StorageCaller, Storage, Violation as StorageViolation,
+};
+use fictionet_explore::qpack_sync::{Feedback, FeedbackViolation, Queue, Synchronization};
+use fictionet_explore::qpack_table::{Reservation, TableCalls, Violation as TableViolation};
 use fictionet_explore::runners::{Carrier, DatagramRunner, Kind, Runner, StreamRunner};
 use fictionet_explore::ssh_channel::{Adjust, Claim, Policy, Violation};
 use fictionet_explore::tcp_port_zero_binding::{Allocation, Exhaustion, Preparation};
 use fictionet_explore::tcp_port_zero_socket::{SocketLifecycle, Violation as SocketViolation};
+use fictionet_explore::websocket_assembly::{self, Assembly, Implementation};
+use fictionet_explore::websocket_echo::{self, Echo, Style};
+use fictionet_explore::websocket_messages::{self, Caller, Receive};
 use fictionet_explore::world_core::{self, Variant, WorldCore};
 use fictionet_explore::world_edge::{self, Adapter, Device, WorldEdge};
 use fictionet_explore::{Bounds, Expect, Model, Report, Verdict, explore};
@@ -29,7 +39,7 @@ use fictionet_explore::{http2_detect, http2_flow, http2_session, http2_session_s
 
 /// Far more than any exploration here needs; reaching it is no verdict.
 const BOUNDS: Bounds = Bounds {
-    states: 1_000_000,
+    states: 2_000_000,
     depth: 100_000,
 };
 
@@ -37,9 +47,6 @@ const BOUNDS: Bounds = Bounds {
 /// `world-core`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 enum Exploration {
-    /// Bounded HTTP/2 reader, directional session and detection checks.
-    /// The layer composition models remain until their replacements land.
-    Http2Layer,
     /// The real arena from empty through every order of seven inserts
     /// and removes, which must hold.
     Arena,
@@ -61,6 +68,24 @@ enum Exploration {
     TcpPortZero,
     /// Receive credit and adjustments on the production SSH channel.
     SshAdjust,
+    /// Message decoding, assembly allocation and the test echo handlers.
+    Websocket,
+    /// QPACK synchronization, feedback ownership and allocated table storage.
+    Qpack,
+    /// Demultiplexer accounting and scheduling, which must hold.
+    Codec,
+    /// Ordered bytes, holes and ends through the passive TCP observer,
+    /// which must hold, and its six controls.
+    Observer,
+    /// Stream framing and placement, HTTP pairing and passive HPACK
+    /// tables, which must hold, and their wrong public adapters.
+    Dissector,
+    /// Encrypted records through the passive TLS session, which must
+    /// hold, and its two controls.
+    DissectorTls,
+    /// Bounded HTTP/2 reader, directional session and detection checks.
+    /// The layer composition models remain until their replacements land.
+    Http2Layer,
 }
 
 impl Exploration {
@@ -68,6 +93,329 @@ impl Exploration {
     fn run(self) -> usize {
         match self {
             Exploration::Http2Layer => http2(),
+            Exploration::Dissector => dissectors(),
+            Exploration::DissectorTls => failed([
+                check(
+                    "TLS records with early and refused data",
+                    &fictionet_explore::dissector_tls::TlsRecords::new(true, 1, true),
+                    Expect::Holds,
+                ),
+                check(
+                    "TLS records through two key updates",
+                    &fictionet_explore::dissector_tls::TlsRecords::new(false, 2, false),
+                    Expect::Holds,
+                ),
+                breaks(
+                    "TLS inner protocol drops gaps (control)",
+                    &fictionet_explore::dissector_tls::TlsRecords::new(true, 1, true)
+                        .with_adapter(fictionet_explore::dissector_tls::Adapter::DropGaps),
+                    fictionet_explore::dissector_tls::Property::NoSilentHole,
+                    |violation| *violation,
+                ),
+                breaks(
+                    "TLS inner protocol treats truncated ends as clean (control)",
+                    &fictionet_explore::dissector_tls::TlsRecords::new(false, 1, false)
+                        .with_adapter(fictionet_explore::dissector_tls::Adapter::CleanEnds),
+                    fictionet_explore::dissector_tls::Property::InnerEndClean,
+                    |violation| *violation,
+                ),
+            ]),
+            Exploration::Observer => {
+                use fictionet_explore::observer::{Capture, Control, Expected, Violation, run};
+                let mut failed = 0;
+                let mut case = |bytes, segments, waiting, control, expected: Expected| {
+                    let began = Instant::now();
+                    let report = run(Capture {
+                        bytes,
+                        segments,
+                        packets: 2,
+                        waiting,
+                        control,
+                    });
+                    let met = expected.met_by(&report.verdict);
+                    failed += usize::from(!met);
+                    let mark = if met { "ok" } else { "FAILED" };
+                    println!(
+                        "{mark}: observer bytes={bytes}, segments={segments}, waiting={waiting}, {control:?}, expected {expected:?}, in {:.2?}, {report}",
+                        began.elapsed()
+                    );
+                };
+                for (bytes, segments, waiting) in
+                    [(3, 1, 1000), (3, 0, 1000), (4, 2, 1000), (3, 1, 0)]
+                {
+                    case(bytes, segments, waiting, Control::None, Expected::Holds);
+                }
+                for (control, expected) in [
+                    (
+                        Control::RepeatData,
+                        Expected::Violated(Violation::Contiguous),
+                    ),
+                    (
+                        Control::EarlyFin,
+                        Expected::Violated(Violation::FinIsReached),
+                    ),
+                    (
+                        Control::ForgetHoles,
+                        Expected::Violated(Violation::CutShortIncomplete),
+                    ),
+                    (Control::RepeatEnd, Expected::Violated(Violation::EndOnce)),
+                    (
+                        Control::OmitEvictionEnds,
+                        Expected::Violated(Violation::ClosedAfterEnds),
+                    ),
+                    (Control::OmitClosed, Expected::Deadlock),
+                ] {
+                    case(3, 1, 1000, control, expected);
+                }
+                failed
+            }
+            Exploration::Codec => (0..=2)
+                .map(|initial_held| {
+                    [Reply::Item, Reply::Need, Reply::End, Reply::Error]
+                        .into_iter()
+                        .map(|reply| {
+                            usize::from(!check(
+                                &format!("demultiplexer with {initial_held} held and {reply:?}"),
+                                &DemuxModel {
+                                    steps: 4,
+                                    initial_held,
+                                    reply,
+                                },
+                                Expect::Holds,
+                            ))
+                        })
+                        .sum::<usize>()
+                })
+                .sum(),
+            Exploration::Qpack => {
+                let mut failures = failed([
+                    check("QPACK encoder and decoder", &Synchronization, Expect::Holds),
+                    check(
+                        "QPACK ordered feedback",
+                        &Feedback {
+                            queue: Queue::Ordered,
+                        },
+                        Expect::Holds,
+                    ),
+                    check(
+                        "QPACK table storage",
+                        &TableCalls {
+                            inserts: 6,
+                            reservation: Reservation::Full,
+                        },
+                        Expect::Holds,
+                    ),
+                ]);
+                for (queue, property) in [
+                    (Queue::DropAcknowledgments, FeedbackViolation::Accounting),
+                    (Queue::Reversed, FeedbackViolation::Accounting),
+                    (Queue::Unbounded, FeedbackViolation::PendingBound),
+                ] {
+                    failures += usize::from(!breaks(
+                        &format!("QPACK feedback {queue:?} (control)"),
+                        &Feedback { queue },
+                        property,
+                        Clone::clone,
+                    ));
+                }
+                for reservation in [Reservation::None, Reservation::PayloadOnly] {
+                    failures += usize::from(!breaks(
+                        &format!("QPACK table {reservation:?} (control)"),
+                        &TableCalls {
+                            inserts: 6,
+                            reservation,
+                        },
+                        TableViolation::TablePaid,
+                        Clone::clone,
+                    ));
+                }
+                for boundary in [Boundary::Empty, Boundary::Bytes, Boundary::Sections] {
+                    let calls = if boundary == Boundary::Empty { 3 } else { 2 };
+                    failures += usize::from(!check(
+                        &format!("QPACK blocked storage {boundary:?}"),
+                        &Storage {
+                            caller: StorageCaller::Bounded,
+                            boundary,
+                            calls,
+                        },
+                        Expect::Holds,
+                    ));
+                }
+                for (caller, boundary, calls, property) in [
+                    (
+                        StorageCaller::LateReservation,
+                        Boundary::Empty,
+                        1,
+                        StorageViolation::StoragePaid,
+                    ),
+                    (
+                        StorageCaller::UnpaidSlots,
+                        Boundary::Empty,
+                        1,
+                        StorageViolation::StoragePaid,
+                    ),
+                    (
+                        StorageCaller::UnpaidCopy,
+                        Boundary::Empty,
+                        1,
+                        StorageViolation::StoragePaid,
+                    ),
+                    (
+                        StorageCaller::UnboundedBytes,
+                        Boundary::Bytes,
+                        1,
+                        StorageViolation::BodiesBounded,
+                    ),
+                    (
+                        StorageCaller::UnboundedSections,
+                        Boundary::Sections,
+                        1,
+                        StorageViolation::SectionsBounded,
+                    ),
+                    (
+                        StorageCaller::UnboundedStreams,
+                        Boundary::Empty,
+                        3,
+                        StorageViolation::StreamsBounded,
+                    ),
+                    (
+                        StorageCaller::UnboundedOutput,
+                        Boundary::Empty,
+                        3,
+                        StorageViolation::FeedbackBounded,
+                    ),
+                ] {
+                    failures += usize::from(!breaks(
+                        &format!("QPACK blocked storage {caller:?} (control)"),
+                        &Storage {
+                            caller,
+                            boundary,
+                            calls,
+                        },
+                        property,
+                        Clone::clone,
+                    ));
+                }
+                failures
+            }
+            Exploration::Websocket => {
+                let messages: usize = [Side::Client, Side::Server]
+                    .into_iter()
+                    .map(|receiver| {
+                        let model = |caller| Receive {
+                            receiver,
+                            frames: 4,
+                            limit: 2,
+                            caller,
+                        };
+                        let base = usize::from(!check(
+                            &format!("websocket messages received by {receiver:?}"),
+                            &model(Caller::Retain),
+                            Expect::Holds,
+                        ));
+                        let controls: usize = [
+                            (
+                                Caller::RepairFragmentOrder,
+                                websocket_messages::Violation::FragmentOrder,
+                            ),
+                            (
+                                Caller::AcceptMalformedControl,
+                                websocket_messages::Violation::ControlAtomic,
+                            ),
+                            (
+                                Caller::AcceptShortClose,
+                                websocket_messages::Violation::CloseBody,
+                            ),
+                            (
+                                Caller::ExcessiveLimit,
+                                websocket_messages::Violation::ChargedBeforeGrowth,
+                            ),
+                            (
+                                Caller::RestartAfterClose,
+                                websocket_messages::Violation::DiscardAfterClose,
+                            ),
+                            (
+                                Caller::RestartForRepeatedClose,
+                                websocket_messages::Violation::OneReceivedClose,
+                            ),
+                            (
+                                Caller::ResetAfterControl,
+                                websocket_messages::Violation::ControlPreservesPartial,
+                            ),
+                            (
+                                Caller::ChargeControl,
+                                websocket_messages::Violation::ValidControlAccepted,
+                            ),
+                        ]
+                        .into_iter()
+                        .map(|(caller, property)| {
+                            usize::from(!breaks(
+                                &format!(
+                                    "websocket messages {receiver:?} with {caller:?} (control)"
+                                ),
+                                &model(caller),
+                                property,
+                                |violation| *violation,
+                            ))
+                        })
+                        .sum();
+                        base + controls
+                    })
+                    .sum();
+                let assembly = usize::from(!check(
+                    "websocket assembly",
+                    &Assembly {
+                        implementation: Implementation::Production,
+                    },
+                    Expect::Holds,
+                ));
+                let controls: usize = [
+                    (
+                        Implementation::CopyBeforeAdmission,
+                        websocket_assembly::Violation::StepPaid,
+                    ),
+                    (
+                        Implementation::UnclampedGrowth,
+                        websocket_assembly::Violation::RetainedPaid,
+                    ),
+                    (
+                        Implementation::ReportLength,
+                        websocket_assembly::Violation::HeldTracks,
+                    ),
+                ]
+                .into_iter()
+                .map(|(implementation, property)| {
+                    usize::from(!breaks(
+                        &format!("websocket assembly with {implementation:?} (control)"),
+                        &Assembly { implementation },
+                        property,
+                        |violation| *violation,
+                    ))
+                })
+                .sum();
+                let echo: usize = [Style::Plain, Style::Prefixed]
+                    .into_iter()
+                    .map(|style| {
+                        usize::from(!check(
+                            &format!("websocket echo {style:?}"),
+                            &Echo { steps: 4, style },
+                            Expect::Holds,
+                        ))
+                    })
+                    .sum();
+                let echo_controls: usize = websocket_echo::controls::EXPECTED
+                    .into_iter()
+                    .map(|(wrong, property)| {
+                        usize::from(!breaks(
+                            &format!("websocket echo with {wrong:?} (control)"),
+                            &websocket_echo::controls::Control { wrong, property },
+                            property,
+                            |violation| *violation,
+                        ))
+                    })
+                    .sum();
+                messages + assembly + controls + echo + echo_controls
+            }
             Exploration::TcpPortZero => failed([
                 check("TCP port allocation", &Allocation, Expect::Holds),
                 check("TCP ephemeral range exhaustion", &Exhaustion, Expect::Holds),
@@ -218,6 +566,150 @@ impl Exploration {
     }
 }
 
+/// Runs the passive dissector cases and their wrong public adapters.
+fn dissectors() -> usize {
+    use fictionet_explore::dissector::{hpack, pairing, stream};
+    let mut failures = 0;
+    for blocks in [3, 4] {
+        failures += usize::from(!check(
+            &format!("passive HPACK through {blocks} blocks each way"),
+            &hpack::Hpack {
+                blocks,
+                directions: 2,
+                adapter: hpack::Adapter::Correct,
+            },
+            Expect::Holds,
+        ));
+    }
+    for adapter in [hpack::Adapter::OmitUnread, hpack::Adapter::OmitGap] {
+        failures += usize::from(!breaks(
+            &format!("passive HPACK {adapter:?} (control)"),
+            &hpack::Hpack {
+                blocks: 3,
+                directions: 1,
+                adapter,
+            },
+            hpack::Violation::InStep,
+            |violation| *violation,
+        ));
+    }
+    for prefill in [0, 63] {
+        for mask in 0..16 {
+            let requests = (0..4)
+                .map(|bit| {
+                    if mask & (1 << bit) == 0 {
+                        pairing::Method::Get
+                    } else {
+                        pairing::Method::Head
+                    }
+                })
+                .collect();
+            failures += usize::from(!check(
+                &format!("HTTP pairing methods {mask:04b}, prefill {prefill}"),
+                &pairing::Pairing {
+                    requests,
+                    gaps: 2,
+                    prefill,
+                    adapter: pairing::Adapter::Correct,
+                },
+                Expect::Holds,
+            ));
+        }
+    }
+    for adapter in [
+        pairing::Adapter::OmitRequestGap,
+        pairing::Adapter::OmitResponseGap,
+    ] {
+        failures += usize::from(!breaks(
+            &format!("HTTP pairing {adapter:?} (control)"),
+            &pairing::Pairing {
+                requests: vec![
+                    pairing::Method::Head,
+                    pairing::Method::Get,
+                    pairing::Method::Head,
+                ],
+                gaps: 1,
+                prefill: 0,
+                adapter,
+            },
+            pairing::Violation::FramedByItsRequest,
+            |violation| *violation,
+        ));
+    }
+    for kind in [stream::Kind::Stop, stream::Kind::Head, stream::Kind::Close] {
+        failures += usize::from(!check(
+            &format!("stream framing {kind:?}"),
+            &stream::Stream {
+                kind,
+                adapter: stream::Adapter::Correct,
+                property: None,
+            },
+            Expect::Holds,
+        ));
+    }
+    for (kind, adapter, property) in [
+        (
+            stream::Kind::Close,
+            stream::Adapter::DiscardFin,
+            stream::Violation::FinFinishesHeld,
+        ),
+        (
+            stream::Kind::Close,
+            stream::Adapter::FinishReset,
+            stream::Violation::OthersDiscardHeld,
+        ),
+        (
+            stream::Kind::Stop,
+            stream::Adapter::OmitGap,
+            stream::Violation::StopsAfterGap,
+        ),
+        (
+            stream::Kind::Stop,
+            stream::Adapter::KeepReading,
+            stream::Violation::ItemsAreMessages,
+        ),
+        (
+            stream::Kind::Head,
+            stream::Adapter::KeepAlignment,
+            stream::Violation::ItemsAreMessages,
+        ),
+        (
+            stream::Kind::Head,
+            stream::Adapter::KeepBuffer,
+            stream::Violation::NoJoinAcrossGap,
+        ),
+        (
+            stream::Kind::Close,
+            stream::Adapter::KeepPlacement,
+            stream::Violation::PointsOnlyIntoItsPacket,
+        ),
+        (
+            stream::Kind::Head,
+            stream::Adapter::LastPacket,
+            stream::Violation::PointsOnlyIntoItsPacket,
+        ),
+        (
+            stream::Kind::Close,
+            stream::Adapter::OmitEarlyEnd,
+            stream::Violation::FinFinishesHeld,
+        ),
+    ] {
+        failures += usize::from(!breaks(
+            &format!("stream {kind:?} {adapter:?} (control)"),
+            &stream::Stream {
+                kind,
+                adapter,
+                property: Some(property),
+            },
+            property,
+            |violation| *violation,
+        ));
+    }
+    failures
+}
+
+/// Runs the HTTP/2 detector, frame reader and session cases and their
+/// wrong callers.
 fn http2() -> usize {
     use http2_detect::{Adapter, Detection, Input, Property};
     use http2_flow::{Frames, Policy};
@@ -374,7 +866,7 @@ fn check<M: Model>(name: &str, model: &M, expect: Expect) -> bool {
 /// Explores `model`, prints the report, and says whether the first thing
 /// it found is a state that breaks `property`, which `of` reads from a
 /// violation.
-fn breaks<M: Model, P: Copy + Debug + PartialEq>(
+fn breaks<M: Model, P: Debug + PartialEq>(
     name: &str,
     model: &M,
     property: P,
