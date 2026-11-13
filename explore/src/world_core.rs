@@ -36,19 +36,39 @@
 //! - **ChildrenFirst.** A parent ends after its children: of the tree's
 //!   procs that are cancelled, each child's cancel comes before its
 //!   parent's, by the order they note them in the world's state.
+//! - **OuterIsWoken.** While a proc is ready, the deadline is now, so a
+//!   loop that waits for the deadline steps it.
+//! - **WakesInOrder.** Wakes that come with one advance ready their procs
+//!   by wake time, and at one time in the order of the steps that armed
+//!   them: a wake armed again counts from then.
+//! - **Monotonic.** The world's clock never moves back, not even when a
+//!   loop steps it at a time it read before the clock moved on.
+//! - **CancelSeen.** A proc of the tree that retires without finishing
+//!   was told it was cancelled, as it notes in the world's state.
+//! - **EndsClose.** No open end belongs to a proc that has retired.
+//!
+//! "Ready" is read from the ready queue itself, never from the flag the
+//! core keeps of it. NoLostWake also takes the ponger's own account of
+//! its wait to read, as RoomFits takes the allocator's.
 //!
 //! On the graph, **TimeMoves**: with a wake armed, no cycle keeps the
 //! clock still, and no state that has procs left has nothing to do.
 //!
+//! Besides stepping procs and moving time, the lab may answer the ask,
+//! read the clock once and step the world at that reading after the
+//! clock has moved on, and close either end of the watcher's link once
+//! the watcher's child waits at its end.
+//!
 //! Each [`Variant`] but [`Variant::Holds`] is a control: one wrong proc,
-//! or a wrong lab, that must break exactly the property it names.
+//! a wrong lab, or a core with one rule taken out
+//! ([`Variant::Without`]), that must break exactly the property it names.
 
 use std::task::Poll;
 use std::time::Duration;
 
 use fictionet::time::{Instant, ms};
 use fictionet::world::{
-    AskId, Basis, Charge, Charging, Closed, Elapsed, Env, LinkEnd, ProcId, Rebase, Recv,
+    AskId, Basis, Charge, Charging, Closed, Elapsed, Env, LinkEnd, Mutation, ProcId, Rebase, Recv,
     SendPacket, Sleep, Step, Timeout, View, World, charge, recv, send, sleep, timeout,
 };
 use fictionet::{PACKET_COST, Packet};
@@ -97,7 +117,71 @@ pub enum Variant {
     /// twig, as a program that announces its end before it has ended its
     /// children does. ChildrenFirst.
     EndsFirst,
+    /// The world as described, run by a core with one rule taken out: it
+    /// must break the property [`CONTROLS`] names for that rule.
+    Without(Mutation),
 }
+
+/// Each rule the core's [`Mutation`]s take out, with the property the
+/// world as described breaks without it, and the deleted model's control
+/// that took out the same rule.
+pub const CONTROLS: [(Mutation, Property, &str); 11] = [
+    (
+        Mutation::DeadlineIgnoresReady,
+        Property::OuterIsWoken,
+        "Executor without_morewake",
+    ),
+    (
+        Mutation::KeepsQueued,
+        Property::WakeOnce,
+        "Executor without_resetqueued",
+    ),
+    (
+        Mutation::KeepsArming,
+        Property::WakesInOrder,
+        "LabClock without_freshid",
+    ),
+    (
+        Mutation::MovesBack,
+        Property::Monotonic,
+        "LabClock without_max",
+    ),
+    (
+        Mutation::DropsCancelled,
+        Property::CancelSeen,
+        "Region without_cancelfirst",
+    ),
+    (
+        Mutation::EndsLeftOpen,
+        Property::EndsClose,
+        "Region without_donewake",
+    ),
+    (
+        Mutation::ParentFirst,
+        Property::ChildrenFirst,
+        "Region without_finishfirst",
+    ),
+    (
+        Mutation::CloseSkipsOwner,
+        Property::NoLostWake,
+        "Timers without_closenotify",
+    ),
+    (
+        Mutation::FireSkipsReady,
+        Property::WakeOnce,
+        "Timers without_notify",
+    ),
+    (
+        Mutation::CloseSkipsPeer,
+        Property::NoLostWake,
+        "Cable dropsilent",
+    ),
+    (
+        Mutation::RecvForgetsWait,
+        Property::NoLostWake,
+        "Cable norecheck",
+    ),
+];
 
 /// The world core with one [`Variant`] of the world.
 pub struct WorldCore {
@@ -121,6 +205,8 @@ pub struct Seen {
     /// The tree's procs that were cancelled, in the order their cancels
     /// came: the branch and the two twigs note theirs.
     pub ended: Vec<Role>,
+    /// Whether the ponger, by its own account, waits to read its end.
+    pub pong_waits: bool,
 }
 
 /// A proc of the tree, by where it is in it.
@@ -542,12 +628,18 @@ impl Step<Seen, Part> for Pong {
     fn step(&mut self, env: &mut Env<'_, Seen, Part>) -> Poll<()> {
         loop {
             match self.reading.step(env) {
-                Poll::Pending => return Poll::Pending,
+                Poll::Pending => {
+                    env.state().pong_waits = true;
+                    return Poll::Pending;
+                }
                 Poll::Ready(Ok(Ok(packet))) => {
                     env.state().read.push(packet[0]);
                     self.reading = timeout(PATIENCE, recv(self.end));
                 }
-                Poll::Ready(Ok(Err(Closed)) | Err(Elapsed)) => return Poll::Ready(()),
+                Poll::Ready(Ok(Err(Closed)) | Err(Elapsed)) => {
+                    env.state().pong_waits = false;
+                    return Poll::Ready(());
+                }
             }
         }
     }
@@ -727,6 +819,34 @@ pub enum Choice {
     Advance(Instant),
     /// Answers this ask.
     Answer(AskId),
+    /// Reads the world's clock, as a loop does before a turn, once in a
+    /// run.
+    Read,
+    /// Steps the world at the time read before, which the clock has
+    /// passed since: the turn of a loop whose reading went stale.
+    Late(Instant),
+    /// The outside closes an end of the watcher's link: the end the
+    /// watcher's child waits at, or the other, which the outside holds.
+    HangUp(LinkEnd),
+}
+
+/// The one clock reading the lab may take and use late.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Reading {
+    /// Not taken yet.
+    Unread,
+    /// Taken at this time, not used yet.
+    Read(Instant),
+    /// Used.
+    Used,
+}
+
+impl Rebase for Reading {
+    fn rebase(&mut self, basis: &mut Basis) {
+        if let Reading::Read(at) = self {
+            at.rebase(basis);
+        }
+    }
 }
 
 /// Which property a state breaks, and where.
@@ -787,6 +907,40 @@ pub enum Broken {
         /// Its child, cancelled after.
         child: Role,
     },
+    /// A proc is ready, and the deadline is not now: a loop that waits for
+    /// the deadline leaves it waiting.
+    OuterIsWoken {
+        /// The proc.
+        ready: ProcId,
+        /// The deadline.
+        deadline: Option<Instant>,
+    },
+    /// Two wakes due at one time readied their procs against the order
+    /// they were armed in.
+    WakesInOrder {
+        /// The proc whose wake was armed first, readied second.
+        armed_first: ProcId,
+        /// The proc readied first.
+        readied_first: ProcId,
+    },
+    /// The world's clock moved back.
+    Monotonic {
+        /// The time before.
+        from: Instant,
+        /// The time after.
+        to: Instant,
+    },
+    /// A proc of the tree retired without finishing and without being
+    /// told it was cancelled.
+    CancelSeen {
+        /// The proc.
+        role: Role,
+    },
+    /// An end is open whose owner has retired.
+    EndsClose {
+        /// The retired owner.
+        owner: ProcId,
+    },
 }
 
 /// The properties a state may break.
@@ -806,6 +960,16 @@ pub enum Property {
     CancelReaches,
     /// See the module.
     ChildrenFirst,
+    /// See the module.
+    OuterIsWoken,
+    /// See the module.
+    WakesInOrder,
+    /// See the module.
+    Monotonic,
+    /// See the module.
+    CancelSeen,
+    /// See the module.
+    EndsClose,
 }
 
 impl Broken {
@@ -819,6 +983,11 @@ impl Broken {
             Broken::RoomFits { .. } => Property::RoomFits,
             Broken::CancelReaches { .. } => Property::CancelReaches,
             Broken::ChildrenFirst { .. } => Property::ChildrenFirst,
+            Broken::OuterIsWoken { .. } => Property::OuterIsWoken,
+            Broken::WakesInOrder { .. } => Property::WakesInOrder,
+            Broken::Monotonic { .. } => Property::Monotonic,
+            Broken::CancelSeen { .. } => Property::CancelSeen,
+            Broken::EndsClose { .. } => Property::EndsClose,
         }
     }
 }
@@ -829,6 +998,16 @@ pub struct Lab {
     /// The wakes the last advance fired that have not been delivered: the
     /// proc, and the wake's time.
     fired: Vec<(ProcId, Instant)>,
+    /// The procs with a wake armed, in the order of the steps that armed
+    /// them: a step that arms a wake arms it anew.
+    armed: Vec<ProcId>,
+    /// The lab's one clock reading.
+    reading: Reading,
+    /// The watcher's end. The outside holds the other end of its link,
+    /// and may close either.
+    watched: LinkEnd,
+    /// The ponger's end.
+    pong: LinkEnd,
     /// What the last choice was seen to break, which the check reports.
     broken: Option<Broken>,
 }
@@ -850,6 +1029,8 @@ impl Lab {
 pub struct Key {
     world: Snapshot<Seen, Part>,
     fired: Vec<(ProcId, Instant)>,
+    armed: Vec<ProcId>,
+    reading: Reading,
     broken: bool,
 }
 
@@ -858,10 +1039,15 @@ impl StateKey for Lab {
     type Clock = Instant;
 
     fn key(&self) -> Key {
-        let (world, fired) = Snapshot::with(&self.world, self.fired.clone());
+        let (world, (fired, armed, reading)) = Snapshot::with(
+            &self.world,
+            (self.fired.clone(), self.armed.clone(), self.reading),
+        );
         Key {
             world,
             fired,
+            armed,
+            reading,
             broken: self.broken.is_some(),
         }
     }
@@ -887,9 +1073,41 @@ fn proc(view: &View<'_>, id: ProcId) -> Option<fictionet::world::ProcView> {
     view.procs().find(|proc| proc.id == id)
 }
 
-/// Whether `id` is in the ready queue.
+/// Whether `id` is in the ready queue: read from the queue itself, not
+/// from the flag the core keeps of it.
 fn queued(view: &View<'_>, id: ProcId) -> bool {
-    proc(view, id).is_some_and(|proc| proc.queued)
+    view.ready().any(|ready| ready == id)
+}
+
+/// After an advance, with `before` the procs that were ready before it:
+/// notes it if two procs the advance readied came in the wrong order,
+/// which is by wake time and then by the order their wakes were armed in,
+/// and takes the wakes that fired out of that order.
+fn note_order(lab: &mut Lab, before: &[ProcId]) {
+    let rank = |id: ProcId| {
+        let wake = lab.fired.iter().find(|&&(proc, _)| proc == id);
+        let armed = lab.armed.iter().position(|&proc| proc == id);
+        (wake.map(|&(_, wake)| wake), armed)
+    };
+    let readied: Vec<ProcId> = lab
+        .world
+        .view()
+        .ready()
+        .filter(|id| !before.contains(id))
+        .collect();
+    let wrong = readied
+        .windows(2)
+        .find(|pair| rank(pair[1]) < rank(pair[0]))
+        .map(|pair| Broken::WakesInOrder {
+            armed_first: pair[1],
+            readied_first: pair[0],
+        });
+    if let Some(wrong) = wrong {
+        lab.broken.get_or_insert(wrong);
+    }
+    let fired = &lab.fired;
+    lab.armed
+        .retain(|&proc| !fired.iter().any(|&(id, _)| id == proc));
 }
 
 impl Model for WorldCore {
@@ -899,6 +1117,9 @@ impl Model for WorldCore {
 
     fn start(&self) -> Lab {
         let mut world = World::new(Seen::default());
+        if let Variant::Without(mutation) = self.variant {
+            world.set_mutation(mutation);
+        }
         let (ping, pong) = world.link(Some(one_packet()));
         spawn_with(&mut world, ping, Part::Ping(Ping::new(ping)));
         spawn_with(
@@ -934,7 +1155,7 @@ impl Model for WorldCore {
                 gives_up: timeout(ms(3), Never),
             },
         );
-        let (watched, _unwritten) = world.link(None);
+        let (watched, _held_outside) = world.link(None);
         spawn_with(
             &mut world,
             watched,
@@ -965,7 +1186,8 @@ impl Model for WorldCore {
             | Variant::HastyLab
             | Variant::Polls
             | Variant::Strays
-            | Variant::EndsFirst => {}
+            | Variant::EndsFirst
+            | Variant::Without(_) => {}
         }
         let root = world.spawn(
             None,
@@ -981,6 +1203,10 @@ impl Model for WorldCore {
         Lab {
             world,
             fired: Vec::new(),
+            armed: Vec::new(),
+            reading: Reading::Unread,
+            watched,
+            pong,
             broken: None,
         }
     }
@@ -996,7 +1222,8 @@ impl Model for WorldCore {
             }
             return;
         }
-        if let Some(at) = lab.world.deadline() {
+        let deadline = lab.world.deadline();
+        if let Some(at) = deadline {
             out.push(Choice::Advance(at));
             out.push(Choice::Advance(at + ms(1)));
             out.push(Choice::Advance(at + ms(2)));
@@ -1006,6 +1233,23 @@ impl Model for WorldCore {
                 .filter(|ask| !ask.answered)
                 .map(|ask| Choice::Answer(ask.id)),
         );
+        match lab.reading {
+            Reading::Unread if deadline.is_some() => out.push(Choice::Read),
+            Reading::Read(at) if at < lab.world.now() => out.push(Choice::Late(at)),
+            Reading::Unread | Reading::Read(_) | Reading::Used => {}
+        }
+        // Once the watcher's child waits at its end with nothing to wake
+        // it but a packet or the close, the outside may close either end:
+        // the child's own, or the one the outside holds.
+        let waiting = view.links().any(|link| {
+            link.ends
+                .iter()
+                .any(|end| end.end == Some(lab.watched) && end.open && end.recv_wait)
+        });
+        if waiting {
+            out.push(Choice::HangUp(lab.watched));
+            out.push(Choice::HangUp(lab.watched.other()));
+        }
     }
 
     fn apply(&self, lab: &mut Lab, choice: Choice) {
@@ -1013,11 +1257,18 @@ impl Model for WorldCore {
             Choice::Next => {
                 if let Some(id) = lab.world.step_one() {
                     lab.fired.retain(|&(proc, _)| proc != id);
+                    // Its step took out the wake it had, and armed any it
+                    // has now.
+                    lab.armed.retain(|&proc| proc != id);
+                    if proc(&lab.world.view(), id).is_some_and(|proc| proc.wake.is_some()) {
+                        lab.armed.push(id);
+                    }
                 }
                 // A proc cancelled before it was stepped for its wake has
                 // retired with it.
                 let view = lab.world.view();
                 lab.fired.retain(|&(proc, _)| view.is_live(proc));
+                lab.armed.retain(|&proc| view.is_live(proc));
             }
             Choice::Advance(at) => {
                 if let Some(&(proc, wake)) = lab.fired.first() {
@@ -1032,11 +1283,26 @@ impl Model for WorldCore {
                     .procs()
                     .filter_map(|proc| Some((proc.id, proc.wake.filter(|&wake| wake <= at)?)))
                     .collect();
+                let before: Vec<ProcId> = view.ready().collect();
                 lab.world
                     .advance(at)
                     .expect("the lab's clock never moves back");
+                note_order(lab, &before);
             }
             Choice::Answer(id) => lab.world.answer(id),
+            Choice::Read => lab.reading = Reading::Read(lab.world.now()),
+            Choice::Late(at) => {
+                lab.reading = Reading::Used;
+                let from = lab.world.now();
+                // A world refuses a time earlier than its last step's.
+                if lab.world.advance(at).is_ok() && lab.world.now() < from {
+                    lab.broken.get_or_insert(Broken::Monotonic {
+                        from,
+                        to: lab.world.now(),
+                    });
+                }
+            }
+            Choice::HangUp(end) => lab.world.close(end),
         }
     }
 
@@ -1050,6 +1316,14 @@ impl Model for WorldCore {
             && let Some(deadline) = lab.world.deadline().filter(|&at| at <= now)
         {
             return Err(Broken::StepPost { now, deadline });
+        }
+        if let Some(ready) = view.ready().find(|&id| view.is_live(id))
+            && lab.world.deadline() != Some(now)
+        {
+            return Err(Broken::OuterIsWoken {
+                ready,
+                deadline: lab.world.deadline(),
+            });
         }
         for &(id, wake) in &lab.fired {
             if proc(&view, id).is_some_and(|proc| proc.wake.is_some()) {
@@ -1065,8 +1339,15 @@ impl Model for WorldCore {
                     return Err(Broken::NoStale { by: end.owner });
                 }
                 let Some(owner) = end.owner else { continue };
+                if end.open && !view.is_live(owner) {
+                    return Err(Broken::EndsClose { owner });
+                }
                 let has_news = end.queued > 0 || !end.open || !other.open;
-                if end.recv_wait && has_news && !queued(&view, owner) {
+                // The core's account of the wait, or for the ponger, its
+                // own.
+                let waits =
+                    end.recv_wait || (end.end == Some(lab.pong) && lab.world.state().pong_waits);
+                if waits && has_news && !queued(&view, owner) {
                     return Err(Broken::NoLostWake { reader: owner });
                 }
                 if let (Some(need), Some(from)) = (end.send_wait, end.end)
@@ -1086,7 +1367,7 @@ impl Model for WorldCore {
         for proc in view.procs() {
             if let Some(need) = proc.room
                 && view.room(proc.budget) >= need
-                && !proc.queued
+                && !queued(&view, proc.id)
             {
                 return Err(Broken::RoomFits {
                     waiter: proc.id,
@@ -1098,9 +1379,17 @@ impl Model for WorldCore {
         if let (Some(id), Some(need)) = (seen.wanter, seen.wants)
             && let Some(waiter) = proc(&view, id)
             && view.room(waiter.budget) >= need
-            && !waiter.queued
+            && !queued(&view, id)
         {
             return Err(Broken::RoomFits { waiter: id, need });
+        }
+        for role in [Role::Branch, Role::BranchTwig, Role::RootTwig] {
+            if let Some(id) = seen.tree[role.at()]
+                && !view.is_live(id)
+                && !seen.ended.contains(&role)
+            {
+                return Err(Broken::CancelSeen { role });
+            }
         }
         for child in [Role::Branch, Role::BranchTwig, Role::RootTwig] {
             let parent = child.parent().expect("only the root has no parent");

@@ -65,8 +65,10 @@ enum Exploration {
     /// beside one that waits for nothing, which must be a deadlock, and
     /// beside one that sleeps, which must hold.
     LabClock,
-    /// The world core one proc's step at a time, which must hold, and its
-    /// five controls, each of which must break the property it names.
+    /// The world core one proc's step at a time, which must hold, its
+    /// controls with a wrong proc or lab, and the same world on a core with
+    /// one rule taken out, for each rule; each control must break the
+    /// property it names.
     WorldCore,
     /// Two attachments' frames through the lanes, the edge and a world
     /// that may refuse, which must hold, and its two controls.
@@ -1213,58 +1215,73 @@ impl Exploration {
             Exploration::WorldCore => {
                 let core = |variant| WorldCore { variant };
                 let property = |broken: &world_core::Broken| broken.property();
-                failed([
-                    check("world core", &core(Variant::Holds), Expect::Holds),
-                    check(
-                        "world core with a proc that declares nothing (control)",
-                        &core(Variant::Silent),
-                        Expect::Deadlock,
-                    ),
-                    check(
-                        "world core with a proc that goes again for nothing (control)",
-                        &core(Variant::Spins),
-                        Expect::ClockStill,
-                    ),
-                    check(
-                        "world core with a proc that goes again and arms a wake each step (control)",
-                        &core(Variant::ArmsAndSpins),
-                        Expect::ClockStill,
-                    ),
-                    check(
-                        "world core with a proc that goes again and spawns a child each step (control)",
-                        &core(Variant::SpawnsAndSpins),
-                        Expect::ClockStill,
-                    ),
-                    check(
-                        "world core with two procs that wait for each other (control)",
-                        &core(Variant::Crossed),
-                        Expect::Deadlock,
-                    ),
-                    breaks(
-                        "world core under a lab that moves time with procs ready (control)",
-                        &core(Variant::HastyLab),
-                        world_core::Property::WakeOnce,
-                        property,
-                    ),
-                    breaks(
-                        "world core with an allocator that polls (control)",
-                        &core(Variant::Polls),
-                        world_core::Property::RoomFits,
-                        property,
-                    ),
-                    breaks(
-                        "world core with a root that says a twig under it is its branch's (control)",
-                        &core(Variant::Strays),
-                        world_core::Property::CancelReaches,
-                        property,
-                    ),
-                    breaks(
-                        "world core with a branch that notes its end before its twig's (control)",
-                        &core(Variant::EndsFirst),
-                        world_core::Property::ChildrenFirst,
-                        property,
-                    ),
-                ])
+                let without: usize = world_core::CONTROLS
+                    .into_iter()
+                    .map(|(mutation, broken, model)| {
+                        let name = format!(
+                            "world core without the rule {mutation:?} takes out, as {model} (control)"
+                        );
+                        usize::from(!breaks(
+                            &name,
+                            &core(Variant::Without(mutation)),
+                            broken,
+                            property,
+                        ))
+                    })
+                    .sum();
+                without
+                    + failed([
+                        check("world core", &core(Variant::Holds), Expect::Holds),
+                        check(
+                            "world core with a proc that declares nothing (control)",
+                            &core(Variant::Silent),
+                            Expect::Deadlock,
+                        ),
+                        check(
+                            "world core with a proc that goes again for nothing (control)",
+                            &core(Variant::Spins),
+                            Expect::ClockStill,
+                        ),
+                        check(
+                            "world core with a proc that goes again and arms a wake each step (control)",
+                            &core(Variant::ArmsAndSpins),
+                            Expect::ClockStill,
+                        ),
+                        check(
+                            "world core with a proc that goes again and spawns a child each step (control)",
+                            &core(Variant::SpawnsAndSpins),
+                            Expect::ClockStill,
+                        ),
+                        check(
+                            "world core with two procs that wait for each other (control)",
+                            &core(Variant::Crossed),
+                            Expect::Deadlock,
+                        ),
+                        breaks(
+                            "world core under a lab that moves time with procs ready (control)",
+                            &core(Variant::HastyLab),
+                            world_core::Property::WakeOnce,
+                            property,
+                        ),
+                        breaks(
+                            "world core with an allocator that polls (control)",
+                            &core(Variant::Polls),
+                            world_core::Property::RoomFits,
+                            property,
+                        ),
+                        breaks(
+                            "world core with a root that says a twig under it is its branch's (control)",
+                            &core(Variant::Strays),
+                            world_core::Property::CancelReaches,
+                            property,
+                        ),
+                        breaks(
+                            "world core with a branch that notes its end before its twig's (control)",
+                            &core(Variant::EndsFirst),
+                            world_core::Property::ChildrenFirst,
+                            property,
+                        ),
+                    ])
             }
             Exploration::WorldEdge => {
                 let property = |broken: &world_edge::Broken| broken.property();
