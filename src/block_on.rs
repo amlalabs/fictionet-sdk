@@ -100,6 +100,8 @@ pub(crate) fn deadline(
 /// The `setTimeout` that wakes a run in a page.
 #[cfg(target_arch = "wasm32")]
 mod browser {
+    use std::cell::{Cell, RefCell};
+    use std::collections::HashMap;
     use std::sync::Weak;
 
     use wasm_bindgen::prelude::*;
@@ -114,14 +116,31 @@ mod browser {
         fn clear_timeout(id: &JsValue);
     }
 
-    /// An armed `setTimeout`. Dropping it clears it.
-    pub(super) struct Timeout(JsValue);
+    /// A timeout's id, and the closure it calls.
+    type Armed = (JsValue, Closure<dyn FnMut()>);
+
+    thread_local! {
+        /// Each armed timeout's id and the closure it calls, by key. A
+        /// `Closure` cannot leave its thread, and a run's deadline must be
+        /// `Send`, so the deadline holds only the key. A page has one
+        /// thread.
+        static ARMED: RefCell<HashMap<u64, Armed>> =
+            RefCell::new(HashMap::new());
+        static NEXT: Cell<u64> = const { Cell::new(0) };
+    }
+
+    /// An armed `setTimeout`. Dropping it clears the timeout and frees its
+    /// closure, whether or not it was called.
+    pub(super) struct Timeout(u64);
 
     impl Timeout {
         /// Wakes the run waiting on `wait` after `left`, unless its
         /// deadline is cleared or replaced first.
         pub(super) fn arm(left: std::time::Duration, wait: Weak<Wait>) -> Timeout {
-            let fire = Closure::once_into_js(move || {
+            // The closure drops this `Timeout` with the deadline it takes
+            // out; wasm-bindgen frees a closure dropped during its own call
+            // once that call returns.
+            let fire = Closure::once(move || {
                 let Some(wait) = wait.upgrade() else {
                     return;
                 };
@@ -130,13 +149,23 @@ mod browser {
                     due.waker.wake_by_ref();
                 }
             });
-            Timeout(set_timeout(&fire, left.as_secs_f64() * 1000.0))
+            let id = set_timeout(fire.as_ref(), left.as_secs_f64() * 1000.0);
+            let key = NEXT.replace(NEXT.get() + 1);
+            ARMED.with_borrow_mut(|armed| armed.insert(key, (id, fire)));
+            Timeout(key)
         }
     }
 
     impl Drop for Timeout {
         fn drop(&mut self) {
-            clear_timeout(&self.0);
+            let armed = ARMED
+                .try_with(|armed| armed.borrow_mut().remove(&self.0))
+                .ok()
+                .flatten();
+            if let Some((id, fire)) = armed {
+                clear_timeout(&id);
+                drop(fire);
+            }
         }
     }
 }

@@ -552,6 +552,12 @@ impl<L: Layer> Driver<L> {
         self.below.is_some()
     }
 
+    /// The command held for the carrier, without taking it.
+    #[cfg(feature = "explore")]
+    pub fn held_command(&self) -> Option<&CommandOf<L::Lower>> {
+        self.below.as_ref()
+    }
+
     /// The next piece of work the stack asks for.
     pub fn take_work(&mut self) -> Option<L::Work> {
         self.layer.take_work()

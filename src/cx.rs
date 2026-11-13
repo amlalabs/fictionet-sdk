@@ -787,6 +787,18 @@ impl Timer {
         }
     }
 
+    /// The instant this timer wakes its task at, if it is set. It may be
+    /// earlier than the deadline last polled for. `None` outside the run's
+    /// tasks.
+    #[cfg(feature = "explore")]
+    pub fn registered_deadline(&self) -> Option<Instant> {
+        let (id, seq) = self.set?;
+        self.fcx
+            .run
+            .try_state(|state| state.timer_at(id, seq))
+            .flatten()
+    }
+
     /// Takes its deadline out, if it has one.
     fn clear(&mut self) {
         if let Some((id, seq)) = self.set.take() {

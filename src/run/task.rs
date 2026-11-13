@@ -167,6 +167,13 @@ impl AsyncState {
         }
     }
 
+    /// When timer `timer` wakes task `seq`, if it is set there.
+    #[cfg(feature = "explore")]
+    pub(crate) fn timer_at(&self, timer: u64, seq: u64) -> Option<Instant> {
+        let entry = self.tasks.live.get(&seq)?;
+        entry.timers.get(&timer).map(|&(at, _)| at)
+    }
+
     /// A fresh name for a timer.
     pub(crate) fn timer_id(&mut self) -> u64 {
         self.tasks.next_timer += 1;

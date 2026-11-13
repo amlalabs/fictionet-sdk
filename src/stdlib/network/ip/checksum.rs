@@ -2,20 +2,38 @@
 /// bytes at a time: since 2^16 is 1 modulo 2^16 - 1, a 32-bit word adds
 /// the same as its two halves once the sum is folded.
 /// Each slice starts on a word boundary and independently pads an odd last
-/// byte with zero. The caller must leave room in `acc` for at most
-/// `ceil(data.len() / 4) * u32::MAX`; accumulation must fit in `u64`.
+/// byte with zero. Every slice length and every initial accumulator are
+/// supported: the accumulator is folded to 33 bits before each [`BLOCK`] of
+/// bytes, which then cannot overflow it.
 #[inline]
-pub fn sum(mut acc: u64, data: &[u8]) -> u64 {
-    let (words, rest) = data.as_chunks::<4>();
-    for w in words {
+pub fn sum(mut acc: u64, mut data: &[u8]) -> u64 {
+    while data.len() > BLOCK {
+        let (block, rest) = data.split_at(BLOCK);
+        acc = words(acc, block);
+        data = rest;
+    }
+    acc = words(acc, data);
+    let rest = &data[data.len() / 4 * 4..];
+    if rest.len() >= 2 {
+        acc += u16::from_be_bytes([rest[0], rest[1]]) as u64;
+    }
+    if rest.len() % 2 == 1 {
+        acc += (rest[rest.len() - 1] as u64) << 8;
+    }
+    acc
+}
+
+/// The bytes [`sum`] adds between folds: 2^28 words, each below 2^32,
+/// added to an accumulator below 2^33, stay below 2^61.
+const BLOCK: usize = 4 << 28;
+
+/// Folds `acc` to at most 33 bits, keeping it modulo 2^16 - 1 since 2^32 is
+/// 1 there, then adds the whole 32-bit big-endian words of `data`.
+#[inline]
+fn words(acc: u64, data: &[u8]) -> u64 {
+    let mut acc = (acc & 0xffff_ffff) + (acc >> 32);
+    for w in data.as_chunks::<4>().0 {
         acc += u32::from_be_bytes(*w) as u64;
-    }
-    let (pairs, odd) = rest.as_chunks::<2>();
-    for p in pairs {
-        acc += u16::from_be_bytes(*p) as u64;
-    }
-    if let [last] = odd {
-        acc += (*last as u64) << 8;
     }
     acc
 }
@@ -41,4 +59,27 @@ pub fn checksum(data: &[u8]) -> u16 {
 #[inline]
 pub(super) fn update(hc: u16, old: u16, new: u16) -> u16 {
     fold(u64::from(!hc) + u64::from(!old) + u64::from(new))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{fold, sum};
+
+    #[test]
+    fn sums_near_overflow_match_wide_accumulation() {
+        let data = [0xff, 0xfe, 0x80, 0x01, 0, 0, 0xff, 0xff, 0x37];
+        for initial in [0, u64::MAX - u64::from(u32::MAX), u64::MAX - 1, u64::MAX] {
+            for len in 0..=data.len() {
+                let mut expected = u128::from(initial);
+                for pair in data[..len].chunks(2) {
+                    expected += u128::from(pair[0]) * 256;
+                    expected += u128::from(pair.get(1).copied().unwrap_or(0));
+                }
+                while expected > u128::from(u16::MAX) {
+                    expected = (expected & 0xffff) + (expected >> 16);
+                }
+                assert_eq!(fold(sum(initial, &data[..len])), !(expected as u16));
+            }
+        }
+    }
 }
