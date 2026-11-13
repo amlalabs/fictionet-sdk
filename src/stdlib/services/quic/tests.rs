@@ -23,14 +23,16 @@ impl quinn_proto::TimeSource for Calendar {
 /// entropy, the time `DATE` at the run's start, and rustls's in-memory
 /// session stores on both sides.
 pub(super) fn run_state(env: &Env<'_, ()>) -> rustls::RunState {
+    run_state_at(env.entropy(), env.now())
+}
+
+/// [`run_state`] from the run's `entropy` at the world's instant `now`, as
+/// a listener makes one for each connection it admits.
+pub(super) fn run_state_at(entropy: &dyn Entropy, now: Instant) -> rustls::RunState {
     rustls::RunState {
         server_sessions: Box::new(rustls::server::ServerSessionMemoryCache::new(256)),
         client_sessions: Box::new(rustls::client::ClientSessionMemoryCache::new(256)),
-        ..tls::run_state_from(
-            env.entropy(),
-            env.now(),
-            UNIX_EPOCH + Duration::from_secs(DATE),
-        )
+        ..tls::run_state_from(entropy, now, UNIX_EPOCH + Duration::from_secs(DATE))
     }
 }
 
@@ -38,7 +40,7 @@ pub(super) fn configs(datagrams: bool) -> (ClientConfig, ServerConfig, Arc<Endpo
     configs_with_protocol(datagrams, b"fictionet-test")
 }
 
-fn configs_with_protocol(
+pub(super) fn configs_with_protocol(
     datagrams: bool,
     protocol: &[u8],
 ) -> (ClientConfig, ServerConfig, Arc<EndpointConfig>) {
@@ -217,9 +219,16 @@ impl Pair {
         let make = |endpoint: Arc<EndpointConfig>, server, client: Option<ClientConfig>| {
             let budget = Budget::new(8 << 20);
             let mut observe = Observations::new(0);
-            let mut env = Env::new(Instant::ZERO, entropy.as_ref(), &budget, &mut observe);
+            let mut timers = Timetable::<()>::new();
+            let mut env = Env::new(
+                Instant::ZERO,
+                entropy.as_ref(),
+                &budget,
+                &mut observe,
+                &mut timers,
+            );
             let shared = run_state(&env);
-            let mut layer = QuicLayer::new(
+            let layer = QuicLayer::new(
                 &child_scopes,
                 &mut env,
                 endpoint,
@@ -231,12 +240,13 @@ impl Pair {
             )
             .unwrap()
             .with_address_validation(validation);
+            let mut driver = Driver::new(layer, entropy.clone(), budget, Instant::ZERO);
             if let Some(client) = client {
-                layer
-                    .connect(&mut env, client, address, "localhost")
+                driver
+                    .with_layer(|layer, env| layer.connect(env, client, address, "localhost"))
                     .unwrap();
             }
-            Driver::new(layer, entropy.clone(), budget, Instant::ZERO)
+            driver
         };
         Self {
             client: Peer {
@@ -677,15 +687,14 @@ fn exercise_queued_writes(datagrams: bool) {
         pair.server.driver.run().unwrap();
         assert!(Pair::transfer(&mut pair.server, &mut pair.client, false));
     }
-    let entropy = SeededEntropy::new(Seed::from_u64(8));
-    let budget = pair.client.driver.budget().clone();
-    let mut observed = Observations::new(0);
-    let mut env = Env::new(pair.client.driver.now(), &entropy, &budget, &mut observed);
     let mut written = 0;
     let mut read = false;
     let mut received_datagrams = 0;
     for _ in 0..10 {
-        pair.client.driver.layer_mut().advance(&mut env).unwrap();
+        pair.client
+            .driver
+            .with_layer(|layer, env| layer.advance(env))
+            .unwrap();
         while let Some(event) = pair.client.driver.layer_mut().take_event() {
             match event {
                 MuxEvent::Child(_, StreamEvent::Written(n)) => written += n,

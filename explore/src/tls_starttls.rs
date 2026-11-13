@@ -4,6 +4,7 @@
 //! the integration tests exercise the subsequent cryptographic handshake.
 
 use crate::{Bounds, Model, Report, StateKey, explore};
+use fictionet::Seed;
 use fictionet::stdlib::{
     layer::{
         Admit, ByteStream, Env, Handoff, Handover, Harness, Layer, StreamCommand, StreamEvent,
@@ -11,7 +12,6 @@ use fictionet::stdlib::{
     },
     network::ConnInfo,
 };
-use fictionet::{Seed, time::Instant};
 use std::{
     convert::Infallible,
     sync::{Arc, Mutex},
@@ -171,7 +171,7 @@ impl<const INHERIT: bool> Layer for Success<INHERIT> {
     type Error = <Secured as Layer>::Error;
     fn on_event(
         &mut self,
-        env: &mut Env<'_, Self::Report>,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
         event: StreamEvent,
     ) -> Result<Admit<StreamEvent>, Self::Error> {
         if let StreamEvent::Data(bytes) = &event
@@ -183,15 +183,21 @@ impl<const INHERIT: bool> Layer for Success<INHERIT> {
     }
     fn on_command(
         &mut self,
-        env: &mut Env<'_, Self::Report>,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
         command: Infallible,
     ) -> Result<Admit<Infallible>, Self::Error> {
         self.secure.on_command(env, command)
     }
-    fn advance(&mut self, env: &mut Env<'_, Self::Report>) -> Result<bool, Self::Error> {
+    fn advance(
+        &mut self,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
+    ) -> Result<bool, Self::Error> {
         self.secure.advance(env)
     }
-    fn take_command(&mut self, env: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
+    fn take_command(
+        &mut self,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<StreamCommand> {
         self.secure.take_command(env)
     }
     fn take_event(&mut self) -> Option<Infallible> {
@@ -202,20 +208,17 @@ impl<const INHERIT: bool> Layer for Success<INHERIT> {
     }
     fn on_done(
         &mut self,
-        env: &mut Env<'_, Self::Report>,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
         done: Self::Done,
     ) -> Result<(), Self::Error> {
         self.secure.on_done(env, done)
     }
     fn on_timer(
         &mut self,
-        env: &mut Env<'_, Self::Report>,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
         timer: Self::Timer,
-    ) -> Result<bool, Self::Error> {
+    ) -> Result<(), Self::Error> {
         self.secure.on_timer(env, timer)
-    }
-    fn deadline(&self) -> Option<(Instant, Self::Timer)> {
-        self.secure.deadline()
     }
     fn is_terminal(&self) -> bool {
         self.secure.is_terminal()

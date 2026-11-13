@@ -226,21 +226,24 @@ impl CryptoProvider {
 
     pub(crate) fn kx_room(&self, copy_public: bool) -> Option<usize> {
         self.kx_groups.iter().try_fold(0, |largest, group| {
-            let mut scratch = if copy_public {
+            let scratch = if copy_public {
                 group.public_key_len()
             } else {
                 0
             };
+            // A TLS 1.2 server also keeps the encoded ServerKeyExchange.
             #[cfg(feature = "tls12")]
-            if copy_public && group.usable_for_version(ProtocolVersion::TLSv1_2) {
+            let scratch = if copy_public && group.usable_for_version(ProtocolVersion::TLSv1_2) {
                 let (storage, encoded) = crate::tls12::server_kx_sizes(
                     group.name(),
                     group.public_key_len(),
                     group.ffdhe_group(),
                 )
                 .ok()?;
-                scratch = scratch.max(storage.checked_add(64)?.checked_add(encoded)?);
-            }
+                scratch.max(storage.checked_add(64)?.checked_add(encoded)?)
+            } else {
+                scratch
+            };
             let bytes = group.start_room().checked_add(scratch)?;
             Some(largest.max(bytes))
         })

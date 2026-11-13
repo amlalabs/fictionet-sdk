@@ -92,7 +92,7 @@ use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 use std::time::SystemTime;
 
-use fictionet::stdlib::layer::TimerFault;
+use fictionet::stdlib::layer::NotAfterNow;
 use fictionet::stdlib::services::stack::{Halt, Opened, StackError, StreamEnd};
 use fictionet::sync::Mutex;
 
@@ -166,14 +166,14 @@ pub enum HandshakeError {
     /// The connection underneath failed. Never [`ConnError::Cancelled`]:
     /// a cancel is [`HandshakeError::Cancelled`].
     Conn(ConnError),
-    /// A layer of the stack broke the deadline rule
-    /// ([`Layer::deadline`](fictionet::stdlib::layer::Layer::deadline)), and
-    /// the stack was ended.
+    /// A layer of the stack armed a timer for a time not later than now
+    /// ([`Env::arm`](fictionet::stdlib::layer::Env::arm)), and the stack
+    /// was ended.
     Timer {
-        /// The type name of the layer that broke the rule.
+        /// The type name of the layer that armed it.
         layer: &'static str,
-        /// How it broke it.
-        fault: TimerFault,
+        /// The time it asked for, and the time of its call.
+        refused: NotAfterNow,
     },
     /// The [region](fictionet::Cx#regions) of the `Cx` passed to the call was
     /// cancelled while it waited.
@@ -193,7 +193,7 @@ impl std::fmt::Display for HandshakeError {
             }
             HandshakeError::TimedOut => f.write_str("the handshake did not finish in time"),
             HandshakeError::Conn(_) => f.write_str("the connection failed during the handshake"),
-            HandshakeError::Timer { layer, fault } => write!(f, "{layer} {fault}"),
+            HandshakeError::Timer { layer, refused } => write!(f, "{layer} armed {refused}"),
             HandshakeError::Cancelled => f.write_str("the handshake stopped"),
         }
     }
@@ -243,7 +243,7 @@ impl From<StackError<HandshakeError>> for HandshakeError {
     fn from(e: StackError<HandshakeError>) -> HandshakeError {
         match e {
             StackError::Layer(e) => e,
-            StackError::Timer { layer, fault } => HandshakeError::Timer { layer, fault },
+            StackError::Timer { layer, refused } => HandshakeError::Timer { layer, refused },
             StackError::Cancelled => HandshakeError::Cancelled,
         }
     }

@@ -1837,7 +1837,7 @@ fn a_refused_flight_inside_the_connection_fails_it_silently() {
     )
     .unwrap();
     let before_output = fixture_limit.used();
-    assert!(fixture.core.common_state.reserve_step());
+    assert!(fixture.core.common_state.reserve_step(0.into()));
     let output = fixture_limit.used() - before_output;
     let crypto = fixture
         .core

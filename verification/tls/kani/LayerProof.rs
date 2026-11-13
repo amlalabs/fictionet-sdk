@@ -12,7 +12,7 @@
 
 use super::*;
 use fictionet::Entropy;
-use fictionet::stdlib::layer::{Budget, Observations};
+use fictionet::stdlib::layer::{Budget, Observations, Timetable};
 use fictionet::time::Instant;
 use std::mem::ManuallyDrop;
 
@@ -109,7 +109,15 @@ fn accounting() -> ManuallyDrop<TlsLayer> {
 fn a_completion_credits_the_pending_write_once_at_its_fence() {
     let budget = Budget::unlimited();
     let mut observed = Observations::new(0);
-    let mut env = Env::new(Instant::ZERO, &NoEntropy, &budget, &mut observed);
+    // The layer has one timer, its handshake's deadline, and none here.
+    let mut timers: Timetable<()> = Timetable::new();
+    let mut env = Env::new(
+        Instant::ZERO,
+        &NoEntropy,
+        &budget,
+        &mut observed,
+        &mut timers,
+    );
     let mut layer = accounting();
     let (emitted, completed) = (layer.ciphertext_emitted, layer.ciphertext_completed);
     let (waiting, end, credit) = (
@@ -169,7 +177,15 @@ fn a_completion_credits_the_pending_write_once_at_its_fence() {
 fn a_write_is_acknowledged_once_after_its_ciphertext_completes() {
     let budget = Budget::unlimited();
     let mut observed = Observations::new(0);
-    let mut env = Env::new(Instant::ZERO, &NoEntropy, &budget, &mut observed);
+    // The layer has one timer, its handshake's deadline, and none here.
+    let mut timers: Timetable<()> = Timetable::new();
+    let mut env = Env::new(
+        Instant::ZERO,
+        &NoEntropy,
+        &budget,
+        &mut observed,
+        &mut timers,
+    );
     let mut layer = fresh();
     let start: u64 = kani::any();
     let c: u64 = kani::any();
@@ -225,7 +241,15 @@ fn a_write_is_acknowledged_once_after_its_ciphertext_completes() {
 fn a_reset_drops_what_is_owed_and_sends_only_a_reset() {
     let budget = Budget::unlimited();
     let mut observed = Observations::new(0);
-    let mut env = Env::new(Instant::ZERO, &NoEntropy, &budget, &mut observed);
+    // The layer has one timer, its handshake's deadline, and none here.
+    let mut timers: Timetable<()> = Timetable::new();
+    let mut env = Env::new(
+        Instant::ZERO,
+        &NoEntropy,
+        &budget,
+        &mut observed,
+        &mut timers,
+    );
     let mut layer = accounting();
 
     assert!(matches!(

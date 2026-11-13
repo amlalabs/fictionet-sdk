@@ -73,6 +73,11 @@ plain!(
     Starved,
 );
 
+// In the browser (wasm32-unknown-unknown) the standard clocks panic, so
+// code there reads web-time's, which are their own types on that target.
+#[cfg(all(target_family = "wasm", target_os = "unknown"))]
+plain!(web_time::Instant, web_time::SystemTime);
+
 holds_nothing!(
     String,
     std::path::PathBuf,

@@ -120,7 +120,14 @@ fn exchange<P: httpd::Http3Profile + Copy + 'static>(streamed: bool, uni: u64, p
     let (_, server, endpoint) = configs_with_protocol(false, b"h3");
     let budget = Budget::new(32 << 20);
     let mut observations = Observations::new(0);
-    let mut env = Env::new(Instant::ZERO, entropy.as_ref(), &budget, &mut observations);
+    let mut timers = Timetable::<()>::new();
+    let mut env = Env::new(
+        Instant::ZERO,
+        entropy.as_ref(),
+        &budget,
+        &mut observations,
+        &mut timers,
+    );
     let shared = run_state(&env);
     let transport = QuicLayer::new(
         &child_scopes,
@@ -321,7 +328,8 @@ fn http3_connection_storage_is_reserved_before_growth() {
             let budget = Budget::new(limit);
             let entropy = SeededEntropy::new(Seed::from_u64(93));
             let mut reports = Observations::new(0);
-            let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports);
+            let mut timers = Timetable::<<httpd::Http3 as Layer>::Timer>::new();
+            let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports, &mut timers);
             let mut costs = Costs::new("HTTP/3 connection admission");
             // Construction and admission make only the two slot stores. Their
             // reservations are fixed by the stream limit, independent of input.
@@ -416,7 +424,14 @@ fn dynamic_request(case: DynamicRequest) {
     }
     let budget = Budget::new(32 << 20);
     let mut observations = Observations::new(0);
-    let mut env = Env::new(Instant::ZERO, entropy.as_ref(), &budget, &mut observations);
+    let mut timers = Timetable::<()>::new();
+    let mut env = Env::new(
+        Instant::ZERO,
+        entropy.as_ref(),
+        &budget,
+        &mut observations,
+        &mut timers,
+    );
     let shared = run_state(&env);
     let transport = QuicLayer::new(
         &child_scopes,

@@ -5,3 +5,5 @@
 **/*.olean
 **/*.ilean
 **/*.trace
+**/*_Template.lean
+/.aeneas-lean
