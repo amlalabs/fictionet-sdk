@@ -1,9 +1,11 @@
 use std::fmt::{Debug, Display, Formatter};
 
+use fictionet_buf::Fork;
+
 use super::min_max::MinMax;
 use crate::{Duration, Instant};
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Fork)]
 pub(crate) struct BandwidthEstimation {
     total_acked: u64,
     prev_total_acked: u64,

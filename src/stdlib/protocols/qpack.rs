@@ -695,7 +695,45 @@ pub struct Table {
     reported: core::cell::Cell<u64>,
 }
 
+/// Complete table state for exploring call orderings, including retained storage.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct TableSnapshot {
+    /// Entries from oldest to newest.
+    pub entries: Vec<(Vec<u8>, Vec<u8>)>,
+    /// Allocated entry slots, including unused slots.
+    pub entries_capacity: usize,
+    /// Current wire size.
+    pub size: u64,
+    /// Current wire capacity.
+    pub capacity: u64,
+    /// Enforced capacity maximum.
+    pub max_capacity: u64,
+    /// Advertised capacity used for insert count wrapping.
+    pub advertised: u64,
+    /// Total entries inserted, including evicted entries.
+    pub inserted: u64,
+    /// Insert count already accounted for by returned feedback.
+    pub reported: u64,
+}
+
 impl Table {
+    /// Copies all table state without changing its feedback bookkeeping.
+    pub fn snapshot(&self) -> TableSnapshot {
+        TableSnapshot {
+            entries: self
+                .entries
+                .iter()
+                .map(|(n, v)| (n.to_vec(), v.to_vec()))
+                .collect(),
+            entries_capacity: self.entries.capacity(),
+            size: self.size,
+            capacity: self.capacity,
+            max_capacity: self.max_capacity,
+            advertised: self.advertised,
+            inserted: self.inserted,
+            reported: self.reported.get(),
+        }
+    }
     /// An empty table with capacity 0, for a decoder that advertised
     /// `max_capacity` as its SETTINGS_QPACK_MAX_TABLE_CAPACITY. The
     /// capacity may grow to `max_capacity` lowered to
@@ -983,7 +1021,7 @@ impl EncoderInstruction {
 
 /// An instruction on the decoder stream, which tells the encoder what the
 /// decoder has seen.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum DecoderInstruction {
     /// The decoder has decoded a field section on this stream that refers
     /// to the dynamic table.
@@ -1485,7 +1523,36 @@ pub struct Encoder {
     outstanding: VecDeque<Outstanding>,
 }
 
+/// Complete encoder state, including the ordered outstanding sections.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct EncoderSnapshot {
+    /// Encoder dynamic table.
+    pub table: TableSnapshot,
+    /// Maximum decoded field section size.
+    pub field_limit: u64,
+    /// Insert count acknowledged by the decoder.
+    pub known_received: u64,
+    /// Stream, required insert count, and oldest referenced index for each section.
+    pub outstanding: Vec<(u64, u64, u64)>,
+    /// Allocated outstanding section slots.
+    pub outstanding_capacity: usize,
+}
+
 impl Encoder {
+    /// Copies all encoder state for comparison between call orderings.
+    pub fn snapshot(&self) -> EncoderSnapshot {
+        EncoderSnapshot {
+            table: self.table.snapshot(),
+            field_limit: self.field_limit,
+            known_received: self.known_received,
+            outstanding: self
+                .outstanding
+                .iter()
+                .map(|s| (s.stream, s.required, s.oldest))
+                .collect(),
+            outstanding_capacity: self.outstanding.capacity(),
+        }
+    }
     /// An encoder for a peer that advertised this
     /// SETTINGS_QPACK_MAX_TABLE_CAPACITY and
     /// SETTINGS_MAX_FIELD_SECTION_SIZE. Each is lowered to this module's
@@ -2126,6 +2193,23 @@ pub struct BlockedSection {
     field_limit: u64,
 }
 
+/// Complete state of a section waiting for inserts.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct BlockedSectionState {
+    /// Request stream.
+    pub stream: u64,
+    /// Required insert count retained from the original prefix.
+    pub required: u64,
+    /// Base retained from the original prefix.
+    pub base: u64,
+    /// Encoded field lines.
+    pub body: Vec<u8>,
+    /// Allocated body bytes.
+    pub body_capacity: usize,
+    /// Decoded field size limit.
+    pub field_limit: u64,
+}
+
 /// A blocked section holds bytes its holder pays for with a charge kept
 /// beside it.
 impl fictionet_buf::Audit for BlockedSection {
@@ -2133,6 +2217,17 @@ impl fictionet_buf::Audit for BlockedSection {
 }
 
 impl BlockedSection {
+    /// Copies all state, including retained body capacity.
+    pub fn state(&self) -> BlockedSectionState {
+        BlockedSectionState {
+            stream: self.stream,
+            required: self.prefix.required_insert_count,
+            base: self.prefix.base,
+            body: self.body.clone(),
+            body_capacity: self.body.capacity(),
+            field_limit: self.field_limit,
+        }
+    }
     /// The stream whose section is waiting.
     pub fn stream_id(&self) -> u64 {
         self.stream
@@ -2258,7 +2353,29 @@ pub struct BlockedSections {
     max_streams: usize,
 }
 
+/// Complete blocked queue state, including retained descriptor storage.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct BlockedSectionsState {
+    /// Sections in admission order.
+    pub sections: Vec<BlockedSectionState>,
+    /// Allocated descriptor slots.
+    pub capacity: usize,
+    /// Recorded body byte count.
+    pub bytes: usize,
+    /// Negotiated distinct stream bound.
+    pub max_streams: usize,
+}
+
 impl BlockedSections {
+    /// Copies every retained section and the queue's bookkeeping.
+    pub fn state(&self) -> BlockedSectionsState {
+        BlockedSectionsState {
+            sections: self.sections.iter().map(BlockedSection::state).collect(),
+            capacity: self.sections.capacity(),
+            bytes: self.bytes,
+            max_streams: self.max_streams,
+        }
+    }
     /// Creates empty storage with the negotiated blocked-stream limit.
     pub fn new(max_streams: usize) -> Self {
         Self {
