@@ -200,9 +200,9 @@ impl Interface for End {
         if fcx.is_cancelled() {
             return Poll::Ready(Err(RecvError::Cancelled));
         }
-        let run = fcx.run.clone();
+        let run = &fcx.run;
         let polled = run.lend.borrow(|env| {
-            let end = self.bind(&run, env);
+            let end = self.bind(run, env);
             env.take(end);
             let taken = env.recv(end);
             // The end belongs to no proc between uses: it moves with the

@@ -5,11 +5,11 @@ use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Weak};
+use std::sync::Arc;
 use std::task::{Context, Poll, Wake, Waker};
 
 use super::region::{Join, RegionId, Regions};
-use super::{RunProc, RunShared};
+use super::{Inbox, RunProc, RunShared};
 use crate::JoinError;
 use crate::cx::is_cancel;
 use crate::time::Instant;
@@ -40,10 +40,19 @@ pub struct AsyncState {
     /// A region was cancelled: every task is polled once more in the next
     /// turn, so that every wait sees it.
     pub(crate) wake_all: bool,
-    /// Wakers left at link ends by receives polled under a waker that is
-    /// not their task's own, woken by the next send to the end or its
-    /// close.
-    pub(crate) at_ends: BTreeMap<LinkEnd, Waker>,
+    /// The wakers left at link ends by receives that found nothing, woken
+    /// by the next send to the end or its close.
+    pub(crate) at_ends: BTreeMap<LinkEnd, Left>,
+}
+
+/// A waker left at a link end. It stays there once woken, disarmed, so
+/// the next receive at the end under the same waker, as a task makes over
+/// and over, arms it again without cloning it. It goes when the link
+/// closes.
+pub(crate) struct Left {
+    waker: Waker,
+    /// It waits for the next send: woken by it, then disarmed.
+    armed: bool,
 }
 
 /// The run's tasks, as its state keeps them.
@@ -183,23 +192,35 @@ impl AsyncState {
     /// Leaves `waker` at `end`, to be woken by the next packet sent to it
     /// or the link's close.
     pub(crate) fn wait_at(&mut self, end: LinkEnd, waker: &Waker) {
-        let left = self.at_ends.entry(end).or_insert_with(|| waker.clone());
-        if !left.will_wake(waker) {
-            *left = waker.clone();
+        let left = self.at_ends.entry(end).or_insert_with(|| Left {
+            waker: waker.clone(),
+            armed: true,
+        });
+        if !left.waker.will_wake(waker) {
+            left.waker = waker.clone();
         }
+        left.armed = true;
     }
 
     /// Wakes the waker left at `end`: a packet was sent to it.
     pub(crate) fn woke_at(&mut self, end: LinkEnd) {
-        if let Some(waker) = self.at_ends.remove(&end) {
-            waker.wake();
+        if let Some(left) = self.at_ends.get_mut(&end)
+            && std::mem::take(&mut left.armed)
+        {
+            left.waker.wake_by_ref();
         }
     }
 
-    /// Wakes the wakers left at both ends of `end`'s link: it closed.
+    /// Wakes the wakers left at both ends of `end`'s link, which go: it
+    /// closed.
     pub(crate) fn closed_at(&mut self, end: LinkEnd) {
-        self.woke_at(end);
-        self.woke_at(end.other());
+        for end in [end, end.other()] {
+            if let Some(left) = self.at_ends.remove(&end)
+                && left.armed
+            {
+                left.waker.wake();
+            }
+        }
     }
 
     /// Cancels `region`, and has every task polled once more.
@@ -219,8 +240,10 @@ impl AsyncState {
     /// that is polled only when its own waker is woken too.
     pub(crate) fn wake_everyone(&mut self) {
         self.wake_all = true;
-        for (_, waker) in std::mem::take(&mut self.at_ends) {
-            waker.wake();
+        for left in self.at_ends.values_mut() {
+            if std::mem::take(&mut left.armed) {
+                left.waker.wake_by_ref();
+            }
         }
     }
 }
@@ -254,7 +277,7 @@ impl Async {
         let wakeup = Arc::new(Wakeup {
             seq,
             queued: AtomicBool::new(true),
-            run: Arc::downgrade(run),
+            queue: run.queue.clone(),
         });
         Async {
             future: Some(future),
@@ -403,7 +426,8 @@ pub(super) struct Wakeup {
     /// The task's ask is to be answered already, or the task is about to
     /// be polled.
     queued: AtomicBool,
-    run: Weak<RunShared>,
+    /// The run's queue, for the next turn.
+    queue: Arc<Inbox>,
 }
 
 impl Wake for Wakeup {
@@ -412,10 +436,8 @@ impl Wake for Wakeup {
     }
 
     fn wake_by_ref(self: &Arc<Self>) {
-        if !self.queued.swap(true, Ordering::AcqRel)
-            && let Some(run) = self.run.upgrade()
-        {
-            run.schedule(self.seq);
+        if !self.queued.swap(true, Ordering::AcqRel) {
+            self.queue.schedule(self.seq);
         }
     }
 }
