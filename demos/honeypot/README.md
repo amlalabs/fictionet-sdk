@@ -342,10 +342,10 @@ IPv6 router advertisements, link-local addresses and IPv6 itself when it
 appears. `launch` attaches the data interface only after the first boot has
 finished, then reports its addresses, which should be none.
 
-The musl build compiles the crates with C in them (aws-lc, ring, OpenSSL, xz
-and zstd) with `zig cc`, which carries musl's headers and C library. The xtask
+The musl build compiles the crates with C in them (aws-lc, ring, xz and zstd)
+with `zig cc`, which carries musl's headers and C library. The xtask
 executable stands in for the C compiler and passes each call to `zig cc` with
-zig's name for the target. OpenSSL is built from source for musl builds.
+zig's name for the target.
 
 ### Private qualification
 
