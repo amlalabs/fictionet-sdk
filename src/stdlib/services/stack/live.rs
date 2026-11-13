@@ -81,6 +81,8 @@ pub(super) struct Live<L: Layer<Lower = ByteStream>, C> {
     memory: bool,
     /// How the run ended, once it has.
     stopped: Option<StreamEnd>,
+    #[cfg(feature = "explore")]
+    mutation: Option<super::StreamMutation>,
 }
 
 impl<L, C> Live<L, C>
@@ -114,7 +116,15 @@ where
             lifetime: Lifetime::new(limits),
             timer: None,
             memory: false,
+            #[cfg(feature = "explore")]
+            mutation: None,
         }
+    }
+
+    #[cfg(feature = "explore")]
+    pub(super) fn mutate(&mut self, mutation: Option<super::StreamMutation>) {
+        self.mutation = mutation;
+        self.lifetime.mutation = mutation;
     }
 
     pub(super) fn conn(&self) -> &C {
@@ -220,7 +230,9 @@ where
             // left behind.
             let mut read_failed = None;
             let mut moved = false;
-            if self.input.is_none() && !self.lifetime.input_over() {
+            if (self.input.is_none() || stream_mutation!(self.mutation, ReadWhileHeld))
+                && !self.lifetime.input_over()
+            {
                 // A read buffer that went to the stack is paid for again
                 // before the next read. Without room, the bytes stay in
                 // the connection, and the round's refusal gets the stack
@@ -244,7 +256,7 @@ where
                         Poll::Pending => {}
                     }
                 }
-                moved |= self.input.is_some();
+                moved |= self.input.is_some() && !stream_mutation!(self.mutation, ReadWhileHeld);
             }
             if self.driver.layer().is_terminal()
                 || (self.lifetime.input_over() && self.lifetime.output_over())
@@ -265,7 +277,9 @@ where
                     Admit::Blocked(_)
                 )
             {
-                self.unreported = 0;
+                if !stream_mutation!(self.mutation, KeepReported) {
+                    self.unreported = 0;
+                }
                 moved = true;
             }
             if let Some(event) = self.input.take() {
@@ -278,7 +292,9 @@ where
                         moved = true;
                     }
                     Admit::Partial(rest) => {
-                        self.input = Some(rest);
+                        if !stream_mutation!(self.mutation, DropPartial) {
+                            self.input = Some(rest);
+                        }
                         moved = true;
                     }
                     Admit::Blocked(event) => self.input = Some(event),
@@ -370,7 +386,9 @@ where
             // The one refusal that ends the run: a need no release can ever
             // meet, from the stack or from the runner's own read buffer or
             // table of work. Every other one waits for memory below.
-            if let Some(starved) = self.driver.budget().starved_since(refusals) {
+            if let Some(starved) = self.driver.budget().starved_since(refusals)
+                && !stream_mutation!(self.mutation, IgnoreStarvation)
+            {
                 return Poll::Ready(Ok(Halt::End(self.stop(StreamEnd::Budget(starved)))));
             }
             if moved {
@@ -381,7 +399,8 @@ where
             // stack wait for memory below, and that wait is not idle; nor
             // is a part's that waits on a view of its own, such as a child
             // of a multiplexed connection.
-            self.memory = self.driver.budget().refused_since(refusals)
+            self.memory = (self.driver.budget().refused_since(refusals)
+                && !stream_mutation!(self.mutation, IdleWhileMemory))
                 || self.driver.layer().waits_for_memory();
             self.lifetime.settle(now, self.outstanding());
             match self.lifetime.due(now) {
@@ -485,10 +504,12 @@ where
         self.lifetime.end_input();
         let end = self.stop(StreamEnd::Conn(e));
         // A stack that refuses the reset has already closed.
-        let _ = self
-            .driver
-            .deliver(StreamEvent::Reset)
-            .map_err(StackError::Layer)?;
+        if !stream_mutation!(self.mutation, OmitReset) {
+            let _ = self
+                .driver
+                .deliver(StreamEvent::Reset)
+                .map_err(StackError::Layer)?;
+        }
         for _ in 0..ROUNDS {
             let moved = self.driver.run()?;
             self.driver.observations().drain().for_each(&mut *report);

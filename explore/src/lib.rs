@@ -9,7 +9,7 @@
 //! Two states with the same [key](StateKey::key) are one state, and are
 //! explored once.
 //!
-//! Safety is [`Model::check`], run on every new state. Liveness is checked
+//! Safety is [`Model::check`], run on every arrival before merging. Liveness is checked
 //! on the graph once it is built:
 //!
 //! - a state that is not [settled](Model::settled) and has no choice is a
@@ -17,7 +17,21 @@
 //! - a cycle along which the [clock](StateKey::clock) never moves is a
 //!   cycle with the clock still: a lab in it never reaches its next
 //!   deadline;
-//! - a cycle among states that are not settled is a livelock.
+//! - a cycle among states that are not settled is a livelock;
+//! - every execution eventually reaches [`Model::eventually`]. Finite
+//!   executions end only where no choice remains. Infinite executions are
+//!   assumed to let time advance infinitely often. If the model selects
+//!   a group with [`Model::fair_choice`], that group is weakly fair: while
+//!   [`Model::fair_pending`] stays true it must run eventually. This does not promise
+//!   fairness between different choices in the group. A fair cycle avoiding
+//!   the predicate is a counterexample. Reaching the predicate once
+//!   discharges this obligation, even if it becomes false later.
+//! - [`Model::recurring`] must hold infinitely often on every fair infinite
+//!   execution, and at the end of every finite execution.
+//!
+//! Deadlocks, cycles with the clock still, and unsettled cycles are checked
+//! independently of eventuality. In particular, an unfair cycle with the
+//! clock still is still a failure, not silently discarded.
 //!
 //! Every failure comes with the list of choices that leads to it from the
 //! start, and for a cycle the choices that go round it. [`replay`] runs such
@@ -82,8 +96,9 @@
 //!   and free and a region that may be cancelled. Every byte read is taken
 //!   once and in order, writes are reported once, the end goes out after
 //!   them, the limits give up only after their whole time, every end has
-//!   its cause and every run ends. Five controls, each one wrong part in
-//!   the stack or the limits, must each find what they name.
+//!   its cause and every run ends. Wrong parts, limits and production
+//!   mutations must each find what they name. A stack rearming its timer
+//!   forever must fail eventuality even while it repeatedly becomes idle.
 //! - [`datagrams`]: the real datagram runner over a socket that queues and
 //!   may close, under a stack the shape of the Search time server. Every
 //!   datagram is taken in order once, what the stack sends goes out at
@@ -184,6 +199,9 @@ pub trait StateKey {
     /// Equal for two states that behave the same from here on. Every time
     /// in it is taken relative to [`clock`](Self::clock), so two states
     /// that differ only in the clock have one key.
+    /// Equal keys must preserve enabled choices, their successor keys and
+    /// clock movement, safety, settledness, temporal predicates and fairness.
+    /// A history of choices is not a substitute for the stored state.
     type Key: Clone + Eq + Hash + Debug;
     /// The clock the state runs on.
     type Clock: Copy + Ord + Debug;
@@ -191,7 +209,7 @@ pub trait StateKey {
     /// The state's key.
     fn key(&self) -> Self::Key;
 
-    /// The time now, in this state.
+    /// The time now, in this state. Applying a choice must not move it backwards.
     fn clock(&self) -> Self::Clock;
 }
 
@@ -221,6 +239,45 @@ pub trait Model {
     /// Whether `state` is an acceptable place to stop: waiting for the
     /// environment, or finished.
     fn settled(&self, state: &Self::State) -> bool;
+
+    /// The state that every execution must eventually reach, under the
+    /// time fairness described in the crate documentation. This predicate
+    /// is independent of being settled: waiting can be acceptable without
+    /// completing the run. Once true, the obligation stays discharged on
+    /// that execution. The default imposes no eventuality obligation.
+    /// Like safety and settledness, its value must agree for equal keys.
+    fn eventually(&self, _state: &Self::State) -> bool {
+        true
+    }
+
+    /// A predicate that must recur on every fair infinite execution and
+    /// hold at every terminal state. Unlike eventuality, satisfying it
+    /// does not discharge the obligation for the remainder of the run.
+    /// Its value must agree for equal keys.
+    fn recurring(&self, _state: &Self::State) -> bool {
+        true
+    }
+
+    /// Selects choices belonging to one weakly fair action group. While
+    /// `fair_pending` stays true, a selected choice must eventually run.
+    /// Individual choices within the group need not all
+    /// run. The default selects no group and imposes only time fairness.
+    /// Selection and enabledness must agree for equal keys.
+    fn fair_choice(&self, _state: &Self::State, _choice: &Self::Choice) -> bool {
+        false
+    }
+
+    /// Whether the fair action group owes progress. By default this means
+    /// some selected choice is enabled. A model with scheduler microsteps
+    /// can keep an environment obligation pending between opportunities
+    /// to execute it. This predicate must depend on stored state and agree
+    /// for equal keys, and a selected choice must discharge or advance the
+    /// obligation it describes.
+    fn fair_pending(&self, state: &Self::State) -> bool {
+        let mut choices = Vec::new();
+        self.choices(state, &mut choices);
+        choices.iter().any(|choice| self.fair_choice(state, choice))
+    }
 }
 
 /// What an exploration is expected to find.
@@ -238,6 +295,11 @@ pub enum Expect {
     /// A cycle among unsettled states: the verdict of a control that goes
     /// round for ever without getting where it should.
     Livelock,
+    /// A terminal state or time advancing cycle reached without ever
+    /// satisfying the eventuality predicate.
+    Eventually,
+    /// A terminal state or fair cycle that misses the recurring predicate.
+    Recurrence,
 }
 
 impl Expect {
@@ -248,6 +310,8 @@ impl Expect {
             Expect::ClockStill => matches!(verdict, Verdict::ClockStill { .. }),
             Expect::Deadlock => matches!(verdict, Verdict::Deadlock { .. }),
             Expect::Livelock => matches!(verdict, Verdict::Livelock { .. }),
+            Expect::Eventually => matches!(verdict, Verdict::Eventually { .. }),
+            Expect::Recurrence => matches!(verdict, Verdict::Recurrence { .. }),
         }
     }
 }

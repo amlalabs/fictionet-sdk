@@ -1,12 +1,11 @@
 //! Port ownership in the production TCP allocator.
 //!
-//! The finite environment issues four commands, with literal ports zero,
+//! The finite environment issues seven commands, with literal ports zero,
 //! one and both ends of the ephemeral range. Both boundary cursors start
-//! the real, uncompressed allocator. A replay identity keeps every history
-//! separate, including private sockets, entropy, queues and driver storage;
-//! the ownership projection is also keyed to detect differing observations
-//! on replay. No states are merged on this projection alone. Time remains
-//! fixed, and this exploration makes no fairness or liveness claim.
+//! the real, uncompressed allocator. State identity reads current ownership
+//! and the remaining environment commands. Time stays fixed, no packets
+//! arrive, and every output queue is drained before the next command.
+//! This exploration makes no fairness or liveness claim.
 //!
 //! Host preparation runs the public synchronous installation API in a real
 //! lab. A transparent TCP factory records actual retained listeners, the
@@ -32,7 +31,7 @@ use fictionet::time::Instant;
 use crate::{Model, StateKey};
 
 const PORTS: [u16; 4] = [0, 1, 49152, 65535];
-const COMMANDS: usize = 4;
+const COMMANDS: usize = 7;
 
 /// A finite command environment for the real allocator.
 pub struct Allocation;
@@ -60,7 +59,9 @@ pub enum Choice {
 /// The live driver and independent observations of API requests.
 pub struct AllocationState {
     driver: Option<Driver<TcpLayer>>,
-    history: Vec<Choice>,
+    commands: usize,
+    high_entropy: bool,
+    released: bool,
     children: BTreeMap<u16, Child>,
     violation: Option<Violation>,
 }
@@ -84,10 +85,12 @@ pub enum Violation {
     Release,
 }
 
-/// Complete replay identity, with independently observed production state.
+/// Allocation state at a drained command boundary in the fixed-time domain.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct AllocationKey {
-    history: Vec<Choice>,
+    commands: usize,
+    high_entropy: bool,
+    released: bool,
     bindings: Option<Bindings>,
     deadline: Option<Instant>,
     violation: Option<Violation>,
@@ -98,7 +101,9 @@ impl StateKey for AllocationState {
     type Clock = Instant;
     fn key(&self) -> AllocationKey {
         AllocationKey {
-            history: self.history.clone(),
+            commands: self.commands,
+            high_entropy: self.high_entropy,
+            released: self.released,
             bindings: self.driver.as_ref().map(|d| d.layer().bindings()),
             deadline: self.driver.as_ref().and_then(Driver::deadline),
             violation: self.violation,
@@ -154,7 +159,9 @@ impl Model for Allocation {
     fn start(&self) -> AllocationState {
         AllocationState {
             driver: None,
-            history: Vec::new(),
+            commands: 0,
+            high_entropy: false,
+            released: false,
             children: BTreeMap::new(),
             violation: None,
         }
@@ -164,7 +171,7 @@ impl Model for Allocation {
             out.extend([Choice::Start(false), Choice::Start(true)]);
             return;
         };
-        if state.history.len() > COMMANDS {
+        if state.commands > COMMANDS {
             return;
         }
         for port in PORTS {
@@ -181,8 +188,10 @@ impl Model for Allocation {
         out.extend(state.children.keys().copied().map(Choice::Remove));
     }
     fn apply(&self, state: &mut AllocationState, choice: Choice) {
-        state.history.push(choice);
+        state.commands += 1;
+        state.released = matches!(choice, Choice::Unlisten(_));
         if let Choice::Start(high) = choice {
+            state.high_entropy = high;
             let entropy = Arc::new(BoundaryEntropy(high));
             let layer = TcpLayer::new(
                 &ScopeSource::default(),
@@ -228,7 +237,7 @@ impl Model for Allocation {
             Choice::Connect(port) => command(
                 driver,
                 TcpControl::Connect {
-                    request: Request(state.history.len() as u64),
+                    request: Request(state.commands as u64),
                     remote: SocketAddr::new(Ipv4Addr::new(192, 0, 2, 2).into(), port),
                 },
             ),
@@ -327,16 +336,14 @@ impl Model for Exhaustion {
         Allocation.start()
     }
     fn choices(&self, state: &AllocationState, out: &mut Vec<Choice>) {
-        match state.history.len() {
+        match state.commands {
             0 => out.extend([Choice::Start(false), Choice::Start(true)]),
             1 => out.push(Choice::Fill),
             2 => {
                 out.extend(PORTS.map(Choice::Connect));
                 out.extend([Choice::Unlisten(49152), Choice::Unlisten(65535)]);
             }
-            3 if matches!(state.history.last(), Some(Choice::Unlisten(_))) => {
-                out.extend(PORTS.map(Choice::Connect))
-            }
+            3 if state.released => out.extend(PORTS.map(Choice::Connect)),
             _ => {}
         }
     }
@@ -424,13 +431,13 @@ pub struct PreparationState {
     run: LabRun,
     input: Arc<Mutex<PreparationInput>>,
     seen: Arc<Mutex<PreparationSeen>>,
-    history: Vec<PreparationChoice>,
+    commands: usize,
 }
 
-/// Replay identity and observations at every preparation boundary.
+/// Current ownership and environment state at every preparation boundary.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PreparationKey {
-    history: Vec<PreparationChoice>,
+    commands: usize,
     seen: PreparationSeen,
     lab: LabState,
     completed: usize,
@@ -441,7 +448,7 @@ impl StateKey for PreparationState {
     type Clock = Instant;
     fn key(&self) -> PreparationKey {
         PreparationKey {
-            history: self.history.clone(),
+            commands: self.commands,
             seen: self.seen.lock().unwrap().clone(),
             lab: self.run.state(),
             completed: self.input.lock().unwrap().completed,
@@ -682,11 +689,11 @@ impl Model for Preparation {
             run,
             input,
             seen,
-            history: Vec::new(),
+            commands: 0,
         }
     }
     fn choices(&self, state: &PreparationState, out: &mut Vec<PreparationChoice>) {
-        match state.history.len() {
+        match state.commands {
             0 => out.extend((0..16).map(PreparationChoice::Installed)),
             1 => {
                 for a in PORTS {
@@ -737,7 +744,7 @@ impl Model for Preparation {
         if matches!(choice, PreparationChoice::Retry) && state.seen.lock().unwrap().rejected {
             state.seen.lock().unwrap().violation = Some(PreparationViolation::Retry);
         }
-        state.history.push(choice);
+        state.commands += 1;
     }
     fn check(&self, state: &PreparationState) -> Result<(), PreparationViolation> {
         state.seen.lock().unwrap().violation.map_or(Ok(()), Err)
@@ -751,16 +758,39 @@ impl Model for Preparation {
 mod tests {
     use super::*;
     use crate::{Bounds, Verdict, explore};
+
+    #[test]
+    fn listener_order_merges_with_the_same_allocation_successors() {
+        let mut first = Allocation.start();
+        let mut second = Allocation.start();
+        for state in [&mut first, &mut second] {
+            Allocation.apply(state, Choice::Start(false));
+        }
+        Allocation.apply(&mut first, Choice::Listen(0));
+        Allocation.apply(&mut first, Choice::Listen(1));
+        Allocation.apply(&mut second, Choice::Listen(1));
+        Allocation.apply(&mut second, Choice::Listen(0));
+        assert_eq!(first.key(), second.key());
+        for state in [&mut first, &mut second] {
+            Allocation.apply(state, Choice::Connect(0));
+            assert_eq!(Allocation.check(state), Ok(()));
+        }
+        assert_eq!(first.key(), second.key());
+        let clients = first.driver.as_ref().unwrap().layer().bindings().clients;
+        assert!(clients.iter().any(|(_, remote)| remote.port() == 0));
+    }
+
     #[test]
     fn allocation_preserves_literal_ports_and_ownership() {
         let report = explore(
             &Allocation,
             Bounds {
-                states: 100_000,
+                states: 1_000_000,
                 depth: 8,
             },
         );
         assert!(matches!(report.verdict, Verdict::Holds), "{report}");
+        assert!(report.transitions > report.states - 1, "{report}");
     }
     #[test]
     fn the_full_ephemeral_ring_refuses_until_a_reservation_is_released() {
