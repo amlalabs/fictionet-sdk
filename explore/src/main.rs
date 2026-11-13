@@ -152,7 +152,7 @@ impl Exploration {
                         &Contract {
                             mode,
                             adapter: Adapter::Correct,
-                            mutation: None,
+                            mutation: DnsMutation::None,
                         },
                         Expect::Holds,
                     ));
@@ -181,7 +181,7 @@ impl Exploration {
                         &Contract {
                             mode,
                             adapter,
-                            mutation: None,
+                            mutation: DnsMutation::None,
                         },
                         expected,
                         |v| *v,
@@ -196,7 +196,7 @@ impl Exploration {
                         &Contract {
                             mode: Mode::Dot,
                             adapter: Adapter::Correct,
-                            mutation: Some(mutation),
+                            mutation,
                         },
                         expected,
                         |v| *v,
@@ -246,17 +246,17 @@ impl Exploration {
                 let mut failures = failed([
                     audited(
                         "opened stream, a stack that takes two bytes a write (Write_base)",
-                        &writes(2, true, None),
+                        &writes(2, true, WriteMutation::None),
                         Expect::Holds,
                     ),
                     audited(
                         "opened stream, a stack that takes one byte a write",
-                        &writes(1, true, None),
+                        &writes(1, true, WriteMutation::None),
                         Expect::Holds,
                     ),
                     breaks(
                         "opened stream with a carrier that loses wakes (control)",
-                        &writes(2, false, None),
+                        &writes(2, false, WriteMutation::None),
                         Violation::NoHang,
                         |v| *v,
                     ),
@@ -273,7 +273,7 @@ impl Exploration {
                 ] {
                     failures += usize::from(!breaks(
                         &format!("opened stream {mutation:?} (control)"),
-                        &writes(admission, true, Some(mutation)),
+                        &writes(admission, true, mutation),
                         expected,
                         |v| *v,
                     ));

@@ -382,6 +382,22 @@ mod log {
     pub(crate) use {_warn as warn, debug, error, trace};
 }
 
+/// Whether the connection runs without the rule `explore::Mutation::$rule`
+/// takes out: only ever in a build with the `explore` feature.
+#[cfg(feature = "explore")]
+macro_rules! without {
+    ($common:expr, $rule:ident) => {
+        $common.mutation == $crate::explore::Mutation::$rule
+    };
+}
+
+#[cfg(not(feature = "explore"))]
+macro_rules! without {
+    ($common:expr, $rule:ident) => {
+        false
+    };
+}
+
 #[cfg(test)]
 #[macro_use]
 mod test_macros;

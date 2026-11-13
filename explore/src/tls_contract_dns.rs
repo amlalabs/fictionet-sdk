@@ -183,7 +183,7 @@ pub struct Contract {
     pub mode: Mode,
     pub adapter: Adapter,
     /// The DNS over TLS rule broken in the fronts, if any.
-    pub mutation: Option<DnsMutation>,
+    pub mutation: DnsMutation,
 }
 
 fn frame(out: &mut Vec<u8>, kind: u8, flags: u8, stream: u32, payload: &[u8]) {
@@ -315,7 +315,7 @@ fn parse(mode: Mode, bytes: &[u8]) -> Seen {
     seen
 }
 
-fn episode(mode: Mode, adapter: Adapter, mutation: Option<DnsMutation>, case: Case) -> Seen {
+fn episode(mode: Mode, adapter: Adapter, mutation: DnsMutation, case: Case) -> Seen {
     let seen = Arc::new(Mutex::new(Seen::default()));
     let result = seen.clone();
     fictionet::block_on(fictionet::lab(Seed::from_u64(84), move |cx| async move {
@@ -552,7 +552,7 @@ mod tests {
                 &Contract {
                     mode,
                     adapter: Adapter::Correct,
-                    mutation: None,
+                    mutation: DnsMutation::None,
                 },
                 Bounds {
                     states: 20,
@@ -590,7 +590,7 @@ mod tests {
                 &Contract {
                     mode,
                     adapter,
-                    mutation: None,
+                    mutation: DnsMutation::None,
                 },
                 Bounds {
                     states: 20,

@@ -159,7 +159,7 @@ pub struct Fronts<Q = ResolverHandle> {
     date: Option<SystemTime>,
     fallback: Option<Arc<dyn Handler>>,
     #[cfg(feature = "explore")]
-    mutation: Option<DnsMutation>,
+    mutation: DnsMutation,
 }
 
 impl<Q> Clone for Fronts<Q> {
@@ -195,7 +195,7 @@ impl<Q: QueryService> Fronts<Q> {
             date: None,
             fallback: None,
             #[cfg(feature = "explore")]
-            mutation: None,
+            mutation: DnsMutation::None,
         }
     }
 
@@ -207,10 +207,10 @@ impl<Q: QueryService> Fronts<Q> {
         self
     }
 
-    /// Breaks `mutation` on purpose in every DNS over TLS connection, for
-    /// explorations.
+    /// Runs every DNS over TLS connection without the rule `mutation`
+    /// takes out, or with every rule for [`DnsMutation::None`].
     #[cfg(feature = "explore")]
-    pub fn mutate(mut self, mutation: Option<DnsMutation>) -> Self {
+    pub fn mutate(mut self, mutation: DnsMutation) -> Self {
         self.mutation = mutation;
         self
     }
@@ -364,33 +364,38 @@ struct Front {
     resolver: Arc<dyn QueryService>,
     at: Option<IpAddr>,
     #[cfg(feature = "explore")]
-    mutation: Option<DnsMutation>,
+    mutation: DnsMutation,
 }
 
-/// One rule of a DNS over TLS connection broken on purpose, for the
-/// explorations that show their checks fail without it.
+/// A rule of a DNS over TLS connection taken out, chosen at run time
+/// with [`Fronts::mutate`]. The explorer runs the fronts with each, and
+/// must find the property the rule keeps broken.
 #[cfg(feature = "explore")]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum DnsMutation {
+    /// Every rule kept.
+    #[default]
+    None,
     /// A query answered stays counted as with the resolver.
     KeepAsked,
     /// The newest answer goes down first.
     NewestFirst,
 }
 
-/// Whether an exploration broke the connection's rule `$variant` on
-/// purpose: always false in a build without the `explore` feature.
-macro_rules! dns_broken {
-    ($front:expr, $variant:ident) => {{
-        #[cfg(feature = "explore")]
-        {
-            $front.mutation == Some(DnsMutation::$variant)
-        }
-        #[cfg(not(feature = "explore"))]
-        {
-            false
-        }
-    }};
+/// Whether the connection runs without the rule [`DnsMutation::$rule`]
+/// takes out: only ever in a build with the `explore` feature.
+#[cfg(feature = "explore")]
+macro_rules! without {
+    ($front:expr, $rule:ident) => {
+        $front.mutation == DnsMutation::$rule
+    };
+}
+
+#[cfg(not(feature = "explore"))]
+macro_rules! without {
+    ($front:expr, $rule:ident) => {
+        false
+    };
 }
 
 impl Front {
@@ -650,7 +655,7 @@ impl Layer for Queried {
         let Some(at) = self.asking.iter().position(|g| *g == done.generation) else {
             return Ok(());
         };
-        if !dns_broken!(self.front, KeepAsked) {
+        if !without!(self.front, KeepAsked) {
             self.asking.swap_remove(at);
         }
         match done.outcome {
@@ -680,7 +685,7 @@ impl Layer for Queried {
         &mut self,
         _: &mut Env<'_, Self::Report, Quiet>,
     ) -> Option<MessageCommand<Owned<StreamMessage>>> {
-        let answer = match dns_broken!(self.front, NewestFirst) {
+        let answer = match without!(self.front, NewestFirst) {
             true => self.answers.pop_back(),
             false => self.answers.pop_front(),
         };

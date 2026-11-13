@@ -262,7 +262,7 @@ impl StateKey for State {
 pub struct Writes {
     pub admission: usize,
     pub wakes: bool,
-    pub mutation: Option<WriteMutation>,
+    pub mutation: WriteMutation,
 }
 
 fn context() -> (Cx, crate::lab::LabRun) {
