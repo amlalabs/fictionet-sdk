@@ -32,6 +32,7 @@ use fictionet::stdlib::protocols::http1::{
 use fictionet::stdlib::test_support::{chunks, decode_all, decode_chunks};
 
 use crate::input::Input;
+use crate::spec::{self, Spec};
 
 /// RFC 9112 message framing, as a recipient reads it. Each definition
 /// cites the text it follows, as `Rfc9112.lean` does.
@@ -509,7 +510,7 @@ struct Seen {
 
 /// The requests `RequestEvents` reads from `input`, given all of it and
 /// then its end, with the offsets of their events.
-fn events(input: &[u8]) -> Vec<Seen> {
+fn events(input: &[u8]) -> Result<Vec<Seen>, String> {
     let mut stream = Stream::new(RequestEvents::with_limits(limits()));
     let mut seen: Vec<Seen> = Vec::new();
     let mut start = 0;
@@ -525,26 +526,35 @@ fn events(input: &[u8]) -> Vec<Seen> {
             stream.end();
         }
         while let Some(next) = stream.next_span() {
-            most = most.checked_sub(1).expect("at most three events a byte");
-            let Ok((event, span)) = next else {
-                return seen;
+            let Some(left) = most.checked_sub(1) else {
+                fail!("at most three events a byte");
             };
-            let at = usize::try_from(span.end).expect("an offset within the input");
+            most = left;
+            let Ok((event, span)) = next else {
+                return Ok(seen);
+            };
+            let at =
+                usize::try_from(span.end).map_err(|_| "an offset within the input".to_string())?;
             match event {
                 Event::Head(head) => seen.push(Seen {
                     start,
-                    head_start: usize::try_from(span.start).expect("an offset within the input"),
+                    head_start: usize::try_from(span.start)
+                        .map_err(|_| "an offset within the input".to_string())?,
                     head_end: at,
                     method: head.method().as_bytes().to_vec(),
                     body: Vec::new(),
                     end: None,
                 }),
                 Event::Body(bytes) => {
-                    let current = seen.last_mut().expect("a body after a head");
+                    let Some(current) = seen.last_mut() else {
+                        fail!("a body after a head");
+                    };
                     current.body.extend_from_slice(&bytes);
                 }
                 Event::Done => {
-                    let current = seen.last_mut().expect("a done after a head");
+                    let Some(current) = seen.last_mut() else {
+                        fail!("a done after a head");
+                    };
                     current.end = Some(at);
                     start = at;
                 }
@@ -554,12 +564,12 @@ fn events(input: &[u8]) -> Vec<Seen> {
             break;
         }
     }
-    seen
+    Ok(seen)
 }
 
 /// The whole requests `Requests` reads from `input`: where each started,
 /// its method, its body, and where it ended.
-fn whole(input: &[u8]) -> Vec<Seen> {
+fn whole(input: &[u8]) -> Result<Vec<Seen>, String> {
     let mut stream = Stream::new(Requests::with_limits(limits()));
     let mut seen: Vec<Seen> = Vec::new();
     let mut start = 0;
@@ -573,14 +583,19 @@ fn whole(input: &[u8]) -> Vec<Seen> {
             stream.end();
         }
         while let Some(next) = stream.next_span() {
-            most = most.checked_sub(1).expect("at most one request a byte");
-            let Ok((request, span)) = next else {
-                return seen;
+            let Some(left) = most.checked_sub(1) else {
+                fail!("at most one request a byte");
             };
-            let at = usize::try_from(span.end).expect("an offset within the input");
+            most = left;
+            let Ok((request, span)) = next else {
+                return Ok(seen);
+            };
+            let at =
+                usize::try_from(span.end).map_err(|_| "an offset within the input".to_string())?;
             seen.push(Seen {
                 start,
-                head_start: usize::try_from(span.start).expect("an offset within the input"),
+                head_start: usize::try_from(span.start)
+                    .map_err(|_| "an offset within the input".to_string())?,
                 head_end: 0,
                 method: request.head.method().as_bytes().to_vec(),
                 body: request.body,
@@ -592,7 +607,7 @@ fn whole(input: &[u8]) -> Vec<Seen> {
             break;
         }
     }
-    seen
+    Ok(seen)
 }
 
 /// Whether a recipient may refuse a request the server accepts
@@ -603,93 +618,96 @@ fn may_refuse(c: rfc::Choices) -> bool {
 }
 
 /// `head_agrees`: the head the decoder read, as every recipient reads it.
-fn check_head(input: &[u8], seen: &Seen) {
+fn check_head(input: &[u8], seen: &Seen) -> Result<(), String> {
     let bytes = &input[seen.start..];
     for c in rfc::Choices::all(MAX_EMPTY_LINES) {
         let Some(head) = rfc::request_head(c, bytes) else {
-            // mutant: src/stdlib/protocols/http1.rs:2029 `if transfer && length {` -> `if false {`
+            // mutant: src/stdlib/protocols/http1.rs:2031 `if transfer && length {` -> `if false {`
             // input: seed-13
-            assert!(
+            ensure!(
                 may_refuse(c),
                 "a recipient refuses a request head the decoder accepted: {c:?}"
             );
             continue;
         };
-        // mutant: src/stdlib/protocols/http1.rs:1694 `return Ok(Some(self.scanned));` -> `return Ok(Some(self.scanned - 1));`
+        // mutant: src/stdlib/protocols/http1.rs:1696 `return Ok(Some(self.scanned));` -> `return Ok(Some(self.scanned - 1));`
         // input: seed-14
-        assert_eq!(
+        ensure_eq!(
             seen.start + head.end,
             seen.head_end,
             "where the head ends, for {c:?}"
         );
-        // mutant: src/stdlib/protocols/http1.rs:2366 `Span::at(0, method.len()),` -> `Span::at(0, method.len() - 1),`
+        // mutant: src/stdlib/protocols/http1.rs:2368 `Span::at(0, method.len()),` -> `Span::at(0, method.len() - 1),`
         // input: seed-14
-        assert_eq!(head.method, seen.method, "the method, for {c:?}");
+        ensure_eq!(head.method, seen.method, "the method, for {c:?}");
     }
+    Ok(())
 }
 
 /// `request_agrees` and `request_accepted`: the request the decoder read,
 /// as every recipient reads it.
-fn check_request(input: &[u8], seen: &Seen, end: usize) {
+fn check_request(input: &[u8], seen: &Seen, end: usize) -> Result<(), String> {
     let bytes = &input[seen.start..];
     for c in rfc::Choices::all(MAX_EMPTY_LINES) {
         let Some(request) = rfc::request(c, bytes) else {
-            // mutant: src/stdlib/protocols/http1.rs:1938 `number(b, 16, Error::ChunkSize)` -> `number(trim(b), 16, Error::ChunkSize)`
+            // mutant: src/stdlib/protocols/http1.rs:1940 `number(b, 16, Error::ChunkSize)` -> `number(trim(b), 16, Error::ChunkSize)`
             // input: seed-15
-            assert!(
+            ensure!(
                 may_refuse(c),
                 "a recipient refuses a request the decoder accepted: {c:?}"
             );
             continue;
         };
-        // mutant: src/stdlib/protocols/http1.rs:1720 `Framing::Length(n) => State::Length(n),` -> `Framing::Length(n) => State::Length(n + 1),`
+        // mutant: src/stdlib/protocols/http1.rs:1722 `Framing::Length(n) => State::Length(n),` -> `Framing::Length(n) => State::Length(n + 1),`
         // input: seed-14
-        assert_eq!(request.body, seen.body, "the body, for {c:?}");
-        // mutant: src/stdlib/protocols/http1.rs:1751 `Step::Item(BorrowedEvent::Done, 0)` -> `Step::Item(BorrowedEvent::Done, 1)`
+        ensure_eq!(request.body, seen.body, "the body, for {c:?}");
+        // mutant: src/stdlib/protocols/http1.rs:1753 `Step::Item(BorrowedEvent::Done, 0)` -> `Step::Item(BorrowedEvent::Done, 1)`
         // input: seed-14
-        assert_eq!(
+        ensure_eq!(
             seen.start + request.end,
             end,
             "where the message ends, for {c:?}"
         );
     }
+    Ok(())
 }
 
 /// The same for a whole request from `Requests`: `request_agrees` and
 /// `request_accepted` for its body and its end.
-fn check_whole(input: &[u8], seen: &Seen, end: usize) {
+fn check_whole(input: &[u8], seen: &Seen, end: usize) -> Result<(), String> {
     let bytes = &input[seen.start..];
     for c in rfc::Choices::all(MAX_EMPTY_LINES) {
         let Some(request) = rfc::request(c, bytes) else {
-            // mutant: src/stdlib/protocols/http1.rs:2029 `if transfer && length {` -> `if false {`
+            // mutant: src/stdlib/protocols/http1.rs:2031 `if transfer && length {` -> `if false {`
             // input: seed-4
-            // mutant: src/stdlib/protocols/http1.rs:2020 `if length.is_some_and(|old| old != n) {` -> `if false {`
+            // mutant: src/stdlib/protocols/http1.rs:2022 `if length.is_some_and(|old| old != n) {` -> `if false {`
             // input: seed-5
-            // mutant: src/stdlib/protocols/http1.rs:2051 `result.chunked = value.eq_ignore_ascii_case(b"chunked");` -> `result.chunked = true;`
+            // mutant: src/stdlib/protocols/http1.rs:2053 `result.chunked = value.eq_ignore_ascii_case(b"chunked");` -> `result.chunked = true;`
             // input: seed-6
-            // mutant: src/stdlib/protocols/http1.rs:2036 `if version == Version::Http10 {` -> `if false {`
+            // mutant: src/stdlib/protocols/http1.rs:2038 `if version == Version::Http10 {` -> `if false {`
             // input: seed-7
-            // mutant: src/stdlib/protocols/http1.rs:1143 `if self.empty_lines >= MAX_EMPTY_LINES {` -> `if self.empty_lines > MAX_EMPTY_LINES {`
+            // mutant: src/stdlib/protocols/http1.rs:1144 `if self.empty_lines >= MAX_EMPTY_LINES {` -> `if self.empty_lines > MAX_EMPTY_LINES {`
             // input: seed-8
-            // mutant: src/stdlib/protocols/http1.rs:1938 `number(b, 16, Error::ChunkSize)` -> `number(trim(b), 16, Error::ChunkSize)`
+            // mutant: src/stdlib/protocols/http1.rs:1940 `number(b, 16, Error::ChunkSize)` -> `number(trim(b), 16, Error::ChunkSize)`
             // input: seed-9
-            assert!(
+            ensure!(
                 may_refuse(c),
                 "a recipient refuses a whole request the decoder accepted: {c:?}"
             );
             continue;
         };
-        // mutant: src/stdlib/protocols/http1.rs:1720 `Framing::Length(n) => State::Length(n),` -> `Framing::Length(n) => State::Length(n + 1),`
+        // mutant: src/stdlib/protocols/http1.rs:1722 `Framing::Length(n) => State::Length(n),` -> `Framing::Length(n) => State::Length(n + 1),`
         // input: seed-2
-        assert_eq!(request.body, seen.body, "the whole body, for {c:?}");
-        // mutant: src/stdlib/protocols/http1.rs:1330 `return Ok(Step::Item((head, body), used));` -> `return Ok(Step::Item((head, body), used + 1));`
+        ensure_eq!(request.body, seen.body, "the whole body, for {c:?}");
+        // mutant: src/stdlib/protocols/http1.rs:1331 `return Ok(Step::Item((head, body), used));` -> `return Ok(Step::Item((head, body), used + 1));`
         // input: seed-1
-        assert_eq!(
+        ensure_eq!(
             seen.start + request.end,
             end,
             "where the whole message ends, for {c:?}"
         );
     }
+    Ok(())
 }
 
 /// Inputs that reach every check, in the raw form (a first byte with its
@@ -747,34 +765,26 @@ pub fn seeds() -> Vec<Vec<u8>> {
     ]
 }
 
-pub fn run(data: &[u8]) {
-    let mut input = Input::new(data);
-    let generated = input.bool();
-    let sizes = [
-        1 + usize::from(input.u8() % 64),
-        1 + usize::from(input.u8() % 64),
-        1 + usize::from(input.u8() % 64),
-    ];
-    let bytes = if generated {
-        generate(&mut input)
-    } else {
-        input.rest().to_vec()
-    };
-    let bytes = &bytes[..bytes.len().min(8192)];
-
+/// Every check, on the stream so far: each request either decoder reads,
+/// as every recipient reads it, and the same requests however the stream
+/// is split.
+fn check_stream(bytes: &[u8], sizes: &[usize]) -> Result<(), String> {
     // Every request either decoder reads, as every recipient reads it.
-    let whole = whole(bytes);
+    let whole = whole(bytes)?;
     for seen in &whole {
-        check_whole(bytes, seen, seen.end.expect("a whole request ends"));
+        let Some(end) = seen.end else {
+            fail!("a whole request ends");
+        };
+        check_whole(bytes, seen, end)?;
     }
-    let events = events(bytes);
+    let events = events(bytes)?;
     for seen in &events {
-        check_head(bytes, seen);
+        check_head(bytes, seen)?;
         if let Some(end) = seen.end {
-            check_request(bytes, seen, end);
+            check_request(bytes, seen, end)?;
         }
     }
-    check_complete(&events, &whole);
+    check_complete(&events, &whole)?;
 
     // The same requests however the input is split, within the stated
     // memory. `RequestEvents`: "Capacity is the larger of the head limit,
@@ -796,17 +806,17 @@ pub fn run(data: &[u8]) {
     same_split(
         || RequestEvents::with_limits(l),
         bytes,
-        &sizes,
+        sizes,
         l.head.max(l.body_chunk).max(130),
         snapshot,
-    );
+    )?;
     same_split(
         || Requests::with_limits(l),
         bytes,
-        &sizes,
+        sizes,
         l.message + 1,
         |outcome| outcome,
-    );
+    )
 }
 
 /// What a decoder gives for a whole input: its items, and how it stopped.
@@ -823,34 +833,49 @@ fn same_split<D: Decode>(
     sizes: &[usize],
     capacity: usize,
     normal: impl Fn(Outcome<D>) -> Outcome<D>,
-) where
+) -> Result<(), String>
+where
     D::Item: PartialEq + std::fmt::Debug,
     D::Error: Clone + PartialEq + std::fmt::Debug,
 {
+    let mut broke = None;
     let split = decode_chunks(&mut Stream::new(make()), chunks(bytes, sizes), |s| {
-        // mutant: src/stdlib/codec/mod.rs:379 `0` -> `1`
-        // input: seed-1
-        assert_eq!(s.held(), 0, "nothing held outside the buffer");
-        // mutant: src/stdlib/codec/buffer.rs:232 `.min(self.limit.saturating_mul(2))` -> `.min(self.limit.saturating_mul(2)).max(self.limit * 3)`
-        // input: seed-1
-        assert!(
-            s.allocated() <= 2 * capacity,
-            "the buffer within twice its limit"
-        );
+        if broke.is_none() {
+            broke = held(s.held(), s.allocated(), capacity).err();
+        }
     });
-    // mutant: src/stdlib/protocols/http1.rs:1876 `return Ok(None);` -> `return Err(error);`
+    if let Some(why) = broke {
+        return Err(why);
+    }
+    // mutant: src/stdlib/protocols/http1.rs:1878 `return Ok(None);` -> `return Err(error);`
     // input: seed-3
-    assert_eq!(
+    ensure_eq!(
         normal(split),
         normal(decode_all(make, bytes)),
         "the same items however the input is split"
     );
+    Ok(())
+}
+
+/// What a decoder holds between pushes: nothing outside its buffer, and a
+/// buffer within twice its limit.
+fn held(held: usize, allocated: usize, capacity: usize) -> Result<(), String> {
+    // mutant: src/stdlib/codec/mod.rs:379 `0` -> `1`
+    // input: seed-1
+    ensure_eq!(held, 0, "nothing held outside the buffer");
+    // mutant: src/stdlib/codec/buffer.rs:261 `.min(self.limit.saturating_mul(2))` -> `.min(self.limit.saturating_mul(2)).max(self.limit * 3)`
+    // input: seed-1
+    ensure!(
+        allocated <= 2 * capacity,
+        "the buffer within twice its limit"
+    );
+    Ok(())
 }
 
 /// `Requests` gives each message `RequestEvents` completes, with the same
 /// body and end, until one passes its documented limits: `Limits::body`
 /// body bytes, or `Limits::message` bytes on the wire.
-fn check_complete(events: &[Seen], whole: &[Seen]) {
+fn check_complete(events: &[Seen], whole: &[Seen]) -> Result<(), String> {
     let l = limits();
     let mut whole = whole.iter();
     for seen in events {
@@ -858,32 +883,179 @@ fn check_complete(events: &[Seen], whole: &[Seen]) {
             break;
         };
         if whole.next().is_none() {
-            // mutant: src/stdlib/protocols/http1.rs:1305 `self.head_bytes = Some(n);` -> `self.head_bytes = Some(n.saturating_sub(2));`
+            // mutant: src/stdlib/protocols/http1.rs:1306 `self.head_bytes = Some(n);` -> `self.head_bytes = Some(n.saturating_sub(2));`
             // input: seed-1
-            // mutant: src/stdlib/protocols/http1.rs:1378 `body.extend_from_slice(data);` -> `body.extend_from_slice(&data[1..]);`
+            // mutant: src/stdlib/protocols/http1.rs:1379 `body.extend_from_slice(data);` -> `body.extend_from_slice(&data[1..]);`
             // input: seed-2
-            // mutant: src/stdlib/protocols/http1.rs:1296 `let window = &input[..input.len().min(self.wire_limit)];` -> `let window = &input[..input.len().min(64)];`
+            // mutant: src/stdlib/protocols/http1.rs:1297 `let window = &input[..input.len().min(self.wire_limit)];` -> `let window = &input[..input.len().min(64)];`
             // input: seed-2
-            assert!(
+            ensure!(
                 seen.body.len() > l.body || end - seen.head_start > l.message,
                 "a whole request for each message within the limits"
             );
             break;
         }
     }
+    Ok(())
 }
 
-/// A pipeline of up to four requests built from the input, most of them
-/// well formed, each with a chance of one of the faults the RFC's framing
-/// rules are about, then up to 64 bytes of anything.
-fn generate(input: &mut Input) -> Vec<u8> {
-    let mut out = Vec::new();
-    let count = 1 + input.below(4);
-    for _ in 0..count {
-        request(input, &mut out);
+// ---------------------------------------------------------------------------
+// The specification as a transition system
+
+/// What the environment does next: how the stream is split, then the
+/// stream's bytes, a request or a run of any bytes at a time.
+#[derive(Clone, Debug)]
+pub enum Choice {
+    /// The sizes the stream is pushed in, for the split checks, and how
+    /// many requests the generated form builds before its trailing bytes;
+    /// `None` for the raw form, whose bytes come in one run.
+    Sizes {
+        sizes: [usize; 3],
+        requests: Option<usize>,
+    },
+    /// Bytes added to the stream.
+    Bytes(Vec<u8>),
+}
+
+/// The stream so far, and how it is split.
+pub struct State {
+    sizes: Option<[usize; 3]>,
+    /// The generated form's requests still to come, then up to 64 bytes
+    /// of anything after them; `None` for the raw form, which is one run.
+    /// Each request is most likely well formed, with a chance of each of
+    /// the faults the RFC's framing rules are about.
+    left: Option<usize>,
+    bytes: Vec<u8>,
+    done: bool,
+    verdict: Result<(), String>,
+}
+
+/// The longest stream the checks read.
+const MOST: usize = 8192;
+
+/// HTTP/1.1 request framing (RFC 9112).
+pub struct Framing;
+
+impl Spec for Framing {
+    type State = State;
+    type Choice = Choice;
+    /// The decoders start afresh on the stream in every check, so the
+    /// stream and its split are the whole state.
+    type Key = (
+        Option<[usize; 3]>,
+        Option<usize>,
+        Vec<u8>,
+        bool,
+        Result<(), String>,
+    );
+
+    fn start(&self) -> State {
+        State {
+            sizes: None,
+            left: None,
+            bytes: Vec::new(),
+            done: false,
+            verdict: Ok(()),
+        }
     }
-    out.extend_from_slice(input.bytes(64));
-    out
+
+    fn choices(&self, state: &State, out: &mut Vec<Choice>) {
+        if state.sizes.is_none() {
+            for sizes in [[1, 6, 64], [64, 64, 64]] {
+                out.push(Choice::Sizes {
+                    sizes,
+                    requests: Some(3),
+                });
+            }
+            return;
+        }
+        if state.done {
+            return;
+        }
+        for bytes in [
+            &b"GET / HTTP/1.1\r\nHost: a\r\n\r\n"[..],
+            b"POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 3\r\n\r\nabc",
+            b"POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n0\r\n\r\n",
+            b"POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 3\r\nTransfer-Encoding: chunked\r\n\r\n",
+            b"POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 2, 3\r\n\r\n",
+            b"POST / HTTP/1.0\r\nTransfer-Encoding: chunked\r\n\r\n",
+            b"\r\n",
+            b"GET / HTTP/1.1\nHost: a\n\n",
+            b"5\r\nhello\r\n",
+            b"G",
+        ] {
+            out.push(Choice::Bytes(bytes.to_vec()));
+        }
+    }
+
+    fn decode(&self, state: &State, input: &mut Input<'_>) -> Option<Choice> {
+        if state.done {
+            return None;
+        }
+        if state.sizes.is_none() {
+            // The form and the sizes read zeros from an input that has
+            // ended.
+            let generated = input.bool();
+            let sizes = [
+                1 + usize::from(input.u8() % 64),
+                1 + usize::from(input.u8() % 64),
+                1 + usize::from(input.u8() % 64),
+            ];
+            let requests = generated.then(|| 1 + input.below(4));
+            return Some(Choice::Sizes { sizes, requests });
+        }
+        Some(Choice::Bytes(match state.left {
+            None => input.rest().to_vec(),
+            Some(0) => input.bytes(64).to_vec(),
+            Some(_) => {
+                let mut out = Vec::new();
+                request(input, &mut out);
+                out
+            }
+        }))
+    }
+
+    fn apply(&self, state: &mut State, choice: Choice) {
+        match choice {
+            Choice::Sizes { sizes, requests } => {
+                state.sizes = Some(sizes);
+                state.left = requests;
+                state.verdict = Ok(());
+                return;
+            }
+            Choice::Bytes(bytes) => {
+                state.bytes.extend_from_slice(&bytes);
+                state.bytes.truncate(MOST);
+                state.left = match state.left {
+                    None | Some(0) => {
+                        state.done = true;
+                        state.left
+                    }
+                    Some(n) => Some(n - 1),
+                };
+            }
+        }
+        let sizes = state.sizes.unwrap_or([1, 1, 1]);
+        state.verdict = check_stream(&state.bytes, &sizes);
+    }
+
+    fn check(&self, state: &State) -> Result<(), String> {
+        state.verdict.clone()
+    }
+
+    fn key(&self, state: &State) -> Self::Key {
+        (
+            state.sizes,
+            state.left,
+            state.bytes.clone(),
+            state.done,
+            state.verdict.clone(),
+        )
+    }
+}
+
+pub fn run(data: &[u8]) {
+    spec::run(&Framing, data);
 }
 
 /// One in sixteen: whether to put a fault here.
