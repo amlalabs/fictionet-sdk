@@ -3,10 +3,14 @@
 //! Each panics when it is full.
 //!
 //! Every loop, iterators included, counts over the place numbers
-//! `0..FIXED_PLACES`, so none runs more than `FIXED_PLACES` times. Kani
-//! cannot always see where an iterator's loop ends, and then unrolls it to
-//! the harness's bound, so a harness over these containers keeps its bound
-//! a little above `FIXED_PLACES`.
+//! `0..FIXED_PLACES`, so none runs more than `FIXED_PLACES` times, and a
+//! place past the length is passed over by a test on the length. A loop
+//! that stops at the length instead was tried and cost more: Kani often
+//! cannot see what the length is, unrolls such a loop to the harness's
+//! bound, and keeps every turn. Over the arena's harnesses it doubled the
+//! formula of a one-call harness and took one that had passed past the
+//! 12 GiB cap. A harness over these containers keeps its bound a little
+//! above `FIXED_PLACES`.
 //!
 //! In each, the places below the length hold an item and the places from
 //! the length on are empty.

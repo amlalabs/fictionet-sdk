@@ -1,360 +1,333 @@
 //! Kani proofs over `Arena`. Compiled only under `cargo kani -p
 //! fictionet-buf`, as a child module of `buf/src/arena.rs`, so every
-//! harness calls the production arena through its API and can read its
-//! slots to check what the API says about them.
+//! harness calls the production arena through its API and can write and
+//! read its slots and free list.
 //!
-//! Each claim has two harnesses. One checks it after every order of
-//! three calls from an empty arena. The other checks it after every order
-//! of two calls following three inserts and then two removes, which leave
-//! the middle value and two free slots: the first and the last value
-//! removed in one order, and in the other. A call is an insert, a remove
-//! of a value that is in the arena, or a remove through an id that
-//! resolves to nothing: one whose value was removed, or one the arena
-//! never gave out. Which value a call removes, and which id it tries, are
-//! symbolic; the removes of the start are fixed. The value put in at the
-//! `n`th insert is `n`, so a value says which insert put it there.
+//! Each harness makes one call on any arena state the calls can reach,
+//! and checks what must hold after it. The state is written straight into
+//! the slots and the free list: up to `SLOTS` slots, each at any
+//! generation, each holding a value or empty. It is a state the arena can
+//! reach because it is built to the rules the arena keeps: an empty slot
+//! has had a value removed, so its generation is above zero; the free list
+//! holds every empty slot whose generation has not run out, and only empty
+//! slots, highest index first; and the count is the number of slots in
+//! use. An empty slot at the last generation may be on the free list or
+//! not: it is free if its value was removed at the generation before, and
+//! used up if it was removed at the last one. A slot's
+//! value in the start state is its own index, and an insert puts in
+//! `INSERTED`, so a value says which slot it was put in.
 //!
-//! Every insert, in the start and after it, checks that it took the
-//! lowest free slot, or a new slot when none was free, with the free
-//! slots read from the slots themselves. The start with two free slots is
-//! there because three calls from empty never leave two slots free, so
-//! that check would never have a choice to make, and whether an insert
-//! takes its slot off the free list would go unchecked. Two inserts after
-//! the start take both free slots. Covers show that an insert after the
-//! start chose among two free slots, and that an insert took a slot freed
-//! before the last one.
+//! The three claims, as each call keeps them:
 //!
-//! The kinds of call are run in every order, one order after another,
-//! and the choices inside them are left to the solver. That keeps the
-//! length of every vector in a run fixed. These forms did not fit the
-//! 12 GiB cap, each in one formula: the kind of each of four calls left
-//! to the solver; all 81 orders of four calls from empty; a start whose
-//! removes were chosen symbolically; and the empty start together with
-//! all six orders of removing two of three values. Each start alone takes
-//! about 300,000 steps of symbolic execution. The kind of each of three
-//! calls left to the solver, from empty and for the count claim, did fit:
-//! a review run passed it in 60 s with a 6.7 GiB peak. Those runs were
-//! over `Vec`.
+//! - A removed id never resolves. A remove leaves the slot's generation
+//!   higher than the removed id's, or leaves the slot off the free list; an
+//!   insert gives its id the slot's generation as it stands; and no call
+//!   lowers a generation. So an id, once removed, is below its slot's
+//!   generation for good, and no later value can be given it.
+//! - An id never resolves to another value's slot. A get finds a value
+//!   only through the id of the slot that holds it, and an insert or a
+//!   remove changes what no other id resolves to.
+//! - The count matches the slots in use. After every call the state is
+//!   again one the arena can reach, by the rules above.
 //!
-//! The arena's slots and free list are `Seq`s, which under Kani are
-//! arrays of `FIXED_PLACES` places, so no run here can have more than
-//! that many slots. Every loop, the ones inside the containers included,
-//! is unrolled to the harness's bound, which is kept at 7 for that reason.
+//! An insert also takes the lowest free slot, or a new one when none is
+//! free. A remove through an id that resolves to nothing changes nothing.
 //!
-//! Every run starts at generation zero, so none takes a slot through more
-//! than two removes, and none reaches the last generation.
-//! `a_removed_id_never_resolves_at_any_generation` covers that: one slot,
-//! started at any generation, has its value removed and the slot used
-//! again.
+//! The orderings, "after any sequence of calls", are the work of the
+//! exploration of the arena in `fictionet-explore`, which runs the real
+//! arena through every order of a few calls. These harnesses are the
+//! induction step for every state up to `SLOTS` slots, with no bound on
+//! the generations.
 //!
-//! The claims are checked after the last call. A get changes nothing, and
-//! neither does a remove through an id that resolves to nothing, so the
-//! orders that end in such calls cover the states fewer calls reach, and
-//! gets need no turn of their own.
+//! The arena's slots and free list are `Seq`s, which under Kani are arrays
+//! of `FIXED_PLACES` places, and every loop is unrolled to the harness's
+//! bound, which is kept at 7 for that reason.
 
 use super::*;
+use crate::FIXED_PLACES;
 
-/// The kinds of call: an insert, a remove of a value that is here, and a
-/// remove through an id that resolves to nothing.
-const KINDS: usize = 3;
+/// The most slots a start state has. An insert may add one more, so this
+/// is one less than the places a `Seq` has under Kani.
+const SLOTS: usize = FIXED_PLACES - 1;
 
-/// How many calls follow each start: three from empty, two after the
-/// inserts and removes that leave two slots free.
-const FROM_EMPTY: usize = 3;
-const AFTER_START: usize = 2;
+/// What an insert puts in. A start state's values are slot indices, all
+/// below this.
+const INSERTED: u32 = 100;
 
-/// The inserts of a start with two slots free.
-const START_INSERTS: usize = 3;
-
-/// The empty start.
-const EMPTY: [Option<[usize; 2]>; 1] = [None];
-
-/// The starts with two slots free: three inserts, then the first and the
-/// last value removed, in both orders.
-const TWO_FREE: [Option<[usize; 2]>; 2] = [Some([0, 2]), Some([2, 0])];
-
-/// The most inserts a run makes, and so the most slots.
-const MOST: usize = START_INSERTS + AFTER_START;
-
-/// An arena and what its callers know: the id each insert returned, by
-/// the value it put in, and whether that value has been taken out. It
-/// also notes, for the covers, whether an insert had two or more free
-/// slots to choose from, and whether an insert took a slot freed before
-/// the last one.
-struct Run {
-    arena: Arena<u32>,
-    given: [Id<u32>; MOST],
-    gone: [bool; MOST],
-    inserts: usize,
-    removes: usize,
-    last_freed: Option<u32>,
-    chose: bool,
-    older_reused: bool,
+/// Any arena state the calls can reach, with up to `SLOTS` slots.
+fn any_arena() -> Arena<u32> {
+    let mut arena = Arena::with_capacity(FIXED_PLACES);
+    let slots: usize = kani::any();
+    kani::assume(slots <= SLOTS);
+    for index in 0..SLOTS {
+        if index < slots {
+            let generation: u32 = kani::any();
+            let full: bool = kani::any();
+            // A slot is made by an insert, so an empty one has had its
+            // value removed, which moved its generation on.
+            kani::assume(full || generation > 0);
+            arena.slots.push(Slot {
+                generation,
+                value: full.then_some(index as u32),
+            });
+        }
+    }
+    for index in (0..SLOTS).rev() {
+        // An empty slot at the last generation is free if its value was
+        // removed at the generation before, and used up if it was removed
+        // at the last one; either can be.
+        let used_up: bool = kani::any();
+        if let Some(slot) = arena.slots.get(index)
+            && slot.value.is_none()
+            && (slot.generation < u32::MAX || !used_up)
+        {
+            arena.free.push(index as u32);
+        }
+    }
+    arena.live = in_use(&arena);
+    arena
 }
 
-impl Run {
-    /// Runs `start`, then the calls of order `order`, the kind of the
-    /// `n`th call being its `n`th digit in base `KINDS`. `None` if the
-    /// order removes a value when none is here.
-    fn of(start: Option<[usize; 2]>, order: usize) -> Option<Run> {
-        let mut run = Run {
-            arena: Arena::with_capacity(MOST),
-            given: [Id::new(0, 0); MOST],
-            gone: [false; MOST],
-            inserts: 0,
-            removes: 0,
-            last_freed: None,
-            chose: false,
-            older_reused: false,
-        };
-        let calls = match start {
-            Some(removes) => {
-                for _ in 0..START_INSERTS {
-                    run.insert();
-                }
-                for value in removes {
-                    run.remove(value);
-                }
-                AFTER_START
-            }
-            None => FROM_EMPTY,
-        };
-        let mut digits = order;
-        for _ in 0..calls {
-            match digits % KINDS {
-                0 => run.insert(),
-                1 => {
-                    if run.inserts == run.removes {
-                        return None;
-                    }
-                    let value = run.any_kept();
-                    run.remove(value);
-                }
-                _ => {
-                    let id = run.any_id();
-                    kani::assume(run.arena.get(id).is_none());
-                    assert!(run.arena.remove(id).is_none());
-                }
-            }
-            digits /= KINDS;
-        }
-        Some(run)
-    }
-
-    /// Inserts the next value, and checks that it took the lowest free
-    /// slot, or a new slot after the last when none was free. Which slots
-    /// are free is read from the slots themselves, not from the free list:
-    /// a slot is free when it holds no value and its generation has not
-    /// run out.
-    fn insert(&mut self) {
-        let slots = self.arena.slots.len();
-        let mut lowest = slots;
-        let mut free = 0;
-        for (index, slot) in self.arena.slots.iter().enumerate() {
-            if slot.value.is_none() && slot.generation < u32::MAX {
-                lowest = lowest.min(index);
-                free += 1;
-            }
-        }
-        let value = self.inserts as u32;
-        let id = self.arena.insert(value);
-        assert_eq!(
-            id.index as usize, lowest,
-            "an insert did not take the lowest free slot"
-        );
-        self.given[self.inserts] = id;
-        self.inserts += 1;
-        if free >= 2 {
-            self.chose = true;
-        }
-        if (id.index as usize) < slots && self.last_freed != Some(id.index) {
-            self.older_reused = true;
+/// How many slots hold a value.
+fn in_use(arena: &Arena<u32>) -> u32 {
+    let mut count = 0;
+    for index in 0..FIXED_PLACES {
+        if arena
+            .slots
+            .get(index)
+            .is_some_and(|slot| slot.value.is_some())
+        {
+            count += 1;
         }
     }
-
-    /// Removes `value`, which is here.
-    fn remove(&mut self, value: usize) {
-        let id = self.given[value];
-        assert_eq!(self.arena.remove(id), Some(value as u32));
-        self.gone[value] = true;
-        self.removes += 1;
-        self.last_freed = Some(id.index);
-    }
-
-    /// A value put in and not taken out, by the insert that put it in.
-    fn any_kept(&self) -> usize {
-        let value: usize = kani::any();
-        kani::assume(value < self.inserts && !self.gone[value]);
-        value
-    }
-
-    /// An id the arena gave out, or one it did not. A run makes at most
-    /// `MOST` slots, and every index past the last slot resolves to
-    /// nothing in the same way, so an id that was not given out has any
-    /// index up to `MOST` and any generation.
-    fn any_id(&self) -> Id<u32> {
-        if self.inserts > 0 && kani::any() {
-            let pick: usize = kani::any();
-            kani::assume(pick < self.inserts);
-            self.given[pick]
-        } else {
-            let index: u32 = kani::any();
-            kani::assume(index as usize <= MOST);
-            Id::new(index, kani::any())
-        }
-    }
+    count
 }
 
-/// Runs every order of calls after each of `starts`, and hands each run
-/// that keeps to its calls to `check`. After a start with two free slots,
-/// covers show that an insert in the calls that follow chose among two
-/// or more free slots, and that an insert took a slot freed before the
-/// last one.
-///
-/// The orders are walked one call at a time, a loop of `KINDS` turns per
-/// call, not as one loop over all 27 orders. Kani unrolls every loop of a
-/// harness to the same bound, the loops inside the arena's containers
-/// included, so the bound is kept to what a loop over the containers'
-/// places needs.
-fn every_run(starts: &[Option<[usize; 2]>], check: fn(Run)) {
-    const _: () = assert!(FROM_EMPTY == 3 && AFTER_START == 2);
-    for &start in starts {
-        let thirds = if start.is_some() { 1 } else { KINDS };
-        for third in 0..thirds {
-            for second in 0..KINDS {
-                for first in 0..KINDS {
-                    let order = first + KINDS * (second + KINDS * third);
-                    let Some(run) = Run::of(start, order) else {
-                        continue;
-                    };
-                    if start.is_some() {
-                        kani::cover!(run.chose, "an insert chose among two free slots");
-                        kani::cover!(
-                            run.older_reused,
-                            "an insert took a slot freed before the last one"
-                        );
-                    }
-                    check(run);
-                }
+/// Whether `index` is on the free list.
+fn listed_free(arena: &Arena<u32>, index: usize) -> bool {
+    arena.free.iter().any(|&free| free as usize == index)
+}
+
+/// Any id: one of a slot the arena has, or one past them, at any
+/// generation. Every index past the last slot resolves to nothing in the
+/// same way.
+fn any_id() -> Id<u32> {
+    let index: u32 = kani::any();
+    kani::assume(index as usize <= FIXED_PLACES);
+    Id::new(index, kani::any())
+}
+
+/// Checks that the state is one the arena can reach: every empty slot has
+/// a generation above zero; the free list holds every empty slot whose
+/// generation has not run out, and holds only empty slots, highest index
+/// first; and the count is the number of slots in use.
+fn assert_reachable(arena: &Arena<u32>) {
+    for index in 0..FIXED_PLACES {
+        if let Some(slot) = arena.slots.get(index)
+            && slot.value.is_none()
+        {
+            assert!(slot.generation > 0, "an empty slot at generation zero");
+            if slot.generation < u32::MAX {
+                assert!(
+                    listed_free(arena, index),
+                    "a free slot is not on the free list"
+                );
             }
         }
     }
-}
-
-/// Once a value is removed, the id it was given resolves to nothing:
-/// `get`, `get_mut` and `remove` through it all find nothing, whatever
-/// calls came after, including inserts that reuse its slot.
-fn a_removed_id_resolves_to_nothing(mut run: Run) {
-    if run.removes == 0 {
-        return;
+    for at in 0..FIXED_PLACES {
+        if let Some(&index) = arena.free.get(at) {
+            let empty = arena
+                .slots
+                .get(index as usize)
+                .is_some_and(|slot| slot.value.is_none());
+            assert!(empty, "the free list holds a slot that is not free");
+        }
     }
-    let removed: usize = kani::any();
-    kani::assume(removed < run.inserts && run.gone[removed]);
-    let id = run.given[removed];
-    let reused = run
-        .arena
-        .slots
-        .get(id.index as usize)
-        .is_some_and(|slot| slot.value.is_some());
-    kani::cover!(reused, "a removed id's slot holds a later value");
-    assert!(run.arena.get(id).is_none(), "a removed id resolved");
-    assert!(run.arena.get_mut(id).is_none());
-    assert!(run.arena.remove(id).is_none());
-}
-
-/// An id, given out or not, resolves only to the value whose insert
-/// returned that very id, and only while it is in the arena; and each
-/// value in the arena is reached by its own id.
-fn an_id_resolves_only_to_its_own_value(mut run: Run) {
-    let id = run.any_id();
-    if let Some(&value) = run.arena.get(id) {
-        kani::cover!(true, "an id resolved");
-        assert_eq!(run.given[value as usize], id);
-        assert!(!run.gone[value as usize]);
+    for at in 1..FIXED_PLACES {
+        if let (Some(higher), Some(lower)) = (arena.free.get(at - 1), arena.free.get(at)) {
+            assert!(higher > lower, "the free list is not highest index first");
+        }
     }
-    if let Some(&mut value) = run.arena.get_mut(id) {
-        kani::cover!(true, "an id resolved to change");
-        assert_eq!(run.given[value as usize], id);
-    }
-    if run.inserts > run.removes {
-        let kept = run.any_kept();
-        assert_eq!(
-            run.arena.get(run.given[kept]),
-            Some(&(kept as u32)),
-            "a value is not reached by its own id"
-        );
-    }
-}
-
-/// The arena's count of values is the number of slots that hold one, and
-/// the number of values put in and not taken out.
-fn the_count_is_the_slots_in_use(run: Run) {
-    let in_use = run
-        .arena
-        .slots
-        .iter()
-        .filter(|slot| slot.value.is_some())
-        .count();
     assert_eq!(
-        run.arena.live as usize, in_use,
+        arena.live,
+        in_use(arena),
         "the count is not the slots in use"
     );
-    assert_eq!(run.arena.len(), run.inserts - run.removes);
 }
 
-/// [`a_removed_id_resolves_to_nothing`], from empty.
+/// Checks that no slot's generation went down from `before`.
+fn assert_no_generation_lowered(before: &Arena<u32>, after: &Arena<u32>) {
+    for index in 0..FIXED_PLACES {
+        if let (Some(was), Some(is)) = (before.slots.get(index), after.slots.get(index)) {
+            assert!(is.generation >= was.generation, "a generation went down");
+        }
+    }
+}
+
+/// An insert, on any state the arena can reach: it takes the lowest free
+/// slot, or a new one when none is free; its id has that slot's generation
+/// and resolves to the value put in; every other id resolves as it did;
+/// and the state is again one the arena can reach.
 ///
-/// Control: without the generation bump in `remove`, the next insert into
-/// the slot makes the old id resolve to the new value, and the first
-/// assertion fails.
+/// Controls: with `insert` leaving the slot it takes on the free list, the
+/// state is no longer one the arena can reach.
 #[kani::proof]
 #[kani::unwind(7)]
-fn a_removed_id_never_resolves() {
-    every_run(&EMPTY, a_removed_id_resolves_to_nothing);
+fn an_insert_keeps_every_claim() {
+    let mut arena = any_arena();
+    let before = arena.fork();
+    let slots = before.slots.len();
+    // The free slots, read from the slots: an empty one below the last
+    // generation is free, and only the free list says whether an empty one
+    // at the last generation is.
+    let mut lowest = slots;
+    let mut free = 0;
+    for index in (0..SLOTS).rev() {
+        if let Some(slot) = before.slots.get(index)
+            && slot.value.is_none()
+            && (slot.generation < u32::MAX || listed_free(&before, index))
+        {
+            lowest = index;
+            free += 1;
+        }
+    }
+    kani::cover!(free >= 2, "the insert chose among two free slots");
+    kani::cover!(lowest == slots, "the insert made a new slot");
+
+    let id = arena.insert(INSERTED);
+    assert_eq!(
+        id.index as usize, lowest,
+        "an insert did not take the lowest free slot"
+    );
+    let generation = before.slots.get(lowest).map_or(0, |slot| slot.generation);
+    assert_eq!(
+        id.generation, generation,
+        "an insert gave its id another generation"
+    );
+    assert_eq!(arena.get(id), Some(&INSERTED));
+
+    let other = any_id();
+    if other != id {
+        assert_eq!(
+            arena.get(other),
+            before.get(other),
+            "an insert changed another id"
+        );
+    }
+    assert_no_generation_lowered(&before, &arena);
+    assert_reachable(&arena);
 }
 
-/// [`a_removed_id_resolves_to_nothing`], with two slots free.
+/// A remove of a value that is in the arena, on any state the arena can
+/// reach: it hands the value back; the removed id resolves to nothing; the
+/// slot's generation is then higher than the id's, or the slot is not
+/// free; every other id resolves as it did; and the state is again one the
+/// arena can reach.
 ///
-/// Control: the generation bump, as above.
+/// Controls: without the generation bump, the slot is free at the removed
+/// id's generation. With the free list kept unsorted, it is no longer
+/// highest index first.
 #[kani::proof]
 #[kani::unwind(7)]
-fn a_removed_id_never_resolves_with_two_free() {
-    every_run(&TWO_FREE, a_removed_id_resolves_to_nothing);
+fn a_remove_of_a_live_id_keeps_every_claim() {
+    let mut arena = any_arena();
+    let before = arena.fork();
+    let index: usize = kani::any();
+    kani::assume(index < SLOTS);
+    let generation = match arena.slots.get(index) {
+        Some(slot) if slot.value.is_some() => slot.generation,
+        _ => {
+            kani::assume(false);
+            return;
+        }
+    };
+    let id = Id::new(index as u32, generation);
+    kani::cover!(
+        generation == u32::MAX,
+        "the slot was at its last generation"
+    );
+    kani::cover!(arena.free.len() >= 2, "two other slots were free");
+
+    assert_eq!(arena.remove(id), Some(index as u32));
+    assert!(arena.get(id).is_none(), "a removed id resolved");
+    assert!(arena.get_mut(id).is_none());
+    let slot = arena.slots.get(index).map(|slot| slot.generation);
+    assert!(
+        slot.is_some_and(|after| after > generation) || !listed_free(&arena, index),
+        "a removed slot is free at a generation no higher than its old id's"
+    );
+
+    let other = any_id();
+    if other != id {
+        assert_eq!(
+            arena.get(other),
+            before.get(other),
+            "a remove changed another id"
+        );
+    }
+    assert_no_generation_lowered(&before, &arena);
+    assert_reachable(&arena);
+    assert!(arena.remove(id).is_none(), "a removed id removed something");
 }
 
-/// [`an_id_resolves_only_to_its_own_value`], from empty.
+/// A remove through an id that resolves to nothing, on any state the arena
+/// can reach: it hands nothing back and changes nothing.
 #[kani::proof]
 #[kani::unwind(7)]
-fn an_id_never_resolves_to_another_values_slot() {
-    every_run(&EMPTY, an_id_resolves_only_to_its_own_value);
+fn a_remove_through_a_dead_id_changes_nothing() {
+    let mut arena = any_arena();
+    let before = arena.fork();
+    let id = any_id();
+    kani::assume(arena.get(id).is_none());
+    kani::cover!(
+        (id.index as usize) < arena.slots.len(),
+        "the dead id names a slot the arena has"
+    );
+
+    assert!(arena.remove(id).is_none());
+    assert_eq!(arena.live, before.live, "a dead remove changed the count");
+    assert_eq!(arena.free.len(), before.free.len());
+    for at in 0..FIXED_PLACES {
+        assert_eq!(
+            arena.free.get(at),
+            before.free.get(at),
+            "a dead remove changed the free list"
+        );
+        let (is, was) = (arena.slots.get(at), before.slots.get(at));
+        assert_eq!(is.is_some(), was.is_some());
+        if let (Some(is), Some(was)) = (is, was) {
+            assert_eq!(
+                is.generation, was.generation,
+                "a dead remove changed a generation"
+            );
+            assert_eq!(is.value, was.value, "a dead remove changed a value");
+        }
+    }
 }
 
-/// [`an_id_resolves_only_to_its_own_value`], with two slots free.
-///
-/// Control: with `insert` leaving the slot it takes on the free list, the
-/// next insert puts its value in the same slot, and the value that was
-/// there is reached by its id no more.
+/// A get, on any state the arena can reach: an id finds a value only when
+/// its slot holds one at the id's generation, and then finds that slot's
+/// value. `get_mut` finds the same.
 #[kani::proof]
 #[kani::unwind(7)]
-fn an_id_never_resolves_to_another_values_slot_with_two_free() {
-    every_run(&TWO_FREE, an_id_resolves_only_to_its_own_value);
-}
-
-/// [`the_count_is_the_slots_in_use`], from empty.
-#[kani::proof]
-#[kani::unwind(7)]
-fn live_matches_the_slots_in_use() {
-    every_run(&EMPTY, the_count_is_the_slots_in_use);
-}
-
-/// [`the_count_is_the_slots_in_use`], with two slots free.
-///
-/// Control: the free list, as above. Two inserts count two values while
-/// one slot holds a value.
-#[kani::proof]
-#[kani::unwind(7)]
-fn live_matches_the_slots_in_use_with_two_free() {
-    every_run(&TWO_FREE, the_count_is_the_slots_in_use);
+fn a_get_finds_only_its_own_slots_value() {
+    let mut arena = any_arena();
+    let id = any_id();
+    let expected = match arena.slots.get(id.index as usize) {
+        Some(slot) if slot.generation == id.generation => slot.value,
+        _ => None,
+    };
+    kani::cover!(expected.is_some(), "the id resolves");
+    assert_eq!(
+        arena.get(id).copied(),
+        expected,
+        "a get found another value"
+    );
+    assert_eq!(arena.get_mut(id).copied(), expected);
+    if let Some(value) = expected {
+        assert_eq!(value, id.index, "an id resolved to another slot's value");
+    }
 }
 
 /// One slot, started at any generation, the last one included, has its
