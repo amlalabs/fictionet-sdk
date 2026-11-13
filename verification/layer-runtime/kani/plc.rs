@@ -6,7 +6,8 @@
 //! child module, so it drives the real `PlcServer` through a `Driver`, over
 //! a real `Plant`. It offers whole frames, as `Framed` hands them up: that
 //! `Framed` cuts bytes into frames in order, once each, is proved in
-//! `kani/framed.rs` and modeled in `tla/StreamRunner.tla`. Driving the
+//! `kani/framed.rs`, and the stream runner it runs under is explored in
+//! `explore/src/stream.rs`. Driving the
 //! whole `Chain` with Modbus bytes in one harness did not fit in 10 GiB.
 //!
 //! Each harness sends two requests with one function code and PDUs of one
