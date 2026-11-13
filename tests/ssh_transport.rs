@@ -12,6 +12,7 @@ use fictionet::stdlib::protocols::ssh::{
 use fictionet::stdlib::services::ssh::{self, transport::*};
 use fictionet::stdlib::world::net::{Application, Arrival};
 use fictionet::tokio::ConnectionTokioExt;
+use fictionet_extras::world_thread::WorldThread;
 
 #[derive(Default)]
 struct Exchanges {
@@ -173,7 +174,7 @@ async fn custom_transport_keeps_standard_public_key_authentication_channels_and_
         for refused in [false, true] {
             let exchanges = Arc::new(Mutex::new(Exchanges::default()));
             let observed = exchanges.clone();
-            fictionet::run(fictionet::Seed::from_u64(42), move |fcx| async move {
+            WorldThread::spawn(fictionet::Seed::from_u64(42), move |fcx| async move {
                 let (a, b) = fictionet::pair();
                 let (a, _, _, _) = ip::split_protocols(&fcx, a);
                 let (b, _, _, _) = ip::split_protocols(&fcx, b);
@@ -270,6 +271,7 @@ async fn custom_transport_keeps_standard_public_key_authentication_channels_and_
                 fcx.cancel();
                 Ok(())
             })
+            .unwrap()
             .await
             .unwrap();
             let exchanges = observed.lock().unwrap();

@@ -1,6 +1,6 @@
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
 use crate::stdlib::layer::ChargedDeque;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
 use crate::{Budget, Charge, Chunk};
 use crate::{PACKET_COST, Packet};
 
@@ -11,7 +11,7 @@ use crate::{PACKET_COST, Packet};
 /// packet the budget has no room for is refused whole; what to do with it
 /// is the caller's. A queue with no limit counts against a budget that
 /// never refuses.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
 pub struct PacketQueue {
     /// Each packet, with its charge.
     packets: ChargedDeque<(Packet, Charge)>,
@@ -28,19 +28,19 @@ pub(crate) fn cost(packet: &Packet) -> Option<usize> {
 /// What a packet keeps alive apart from its place in a queue: its
 /// backing's capacity and the backing's record ([`Chunk::HEADER`]).
 /// `None` past what a count can hold.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
 fn held(packet: &Packet) -> Option<usize> {
     packet.chunk().capacity().checked_add(Chunk::HEADER)
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
 impl Default for PacketQueue {
     fn default() -> Self {
         PacketQueue::new(None)
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
 impl PacketQueue {
     /// A queue whose packets and places hold at most `limit` bytes, or
     /// with no limit.
@@ -83,7 +83,7 @@ impl PacketQueue {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
 impl PacketQueue {
     /// What the queued packets hold apart from their places: each one's
     /// backing's capacity and record.
@@ -122,7 +122,7 @@ impl PacketQueue {
     }
 }
 
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(all(test, feature = "listen", not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
 

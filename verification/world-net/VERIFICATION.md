@@ -6,7 +6,7 @@ models were checked against `e2858ccc4` (`comp/fv-deep`) on November 9,
 attachment lifecycle (`src/stdlib/world/net/attachments.rs`) and the
 plumbing under it: the ready-slot scheduler (`src/stdlib/network/ports.rs`),
 the router's table (`src/stdlib/network/route.rs`), the packet queue
-(`src/packet_queue.rs`) and the cables (`src/cable.rs`). The models are
+(`src/packet_queue.rs`). The cables (`src/cable.rs`) are links of the run's world since M3 of the Step conversion, and the world core's explorations cover them. The models are
 under `verification/world-net/`; its README says how to run them.
 
 ## What was modeled and checked
@@ -62,22 +62,6 @@ an edit closes a port left with no prefix; `CountLengths` is whether
 | `Table_base` | `ByPortInverse`, `LengthsCount`, `RoutedPortsOpen`, `OpenPortsRouted`, `BestIsLongest` | passes: 875,839 states, 16,384 distinct, depth 5 |
 | `Table_keeporphans` | `OpenPortsRouted` | violated as expected, 384 states, 383 distinct |
 | `Table_nolengths` | `BestIsLongest` | violated as expected, 2 states |
-
-**`Cable.tla`**: a cable's two ends (`cable::pair`, `End::send`,
-`End::poll_recv`, `End::drop`), each direction a lock-free queue up to
-`MaxQueued` with the receiver's parked waker (`sync::Parked`). A send
-queues, then looks at the parked flag; a receiver that finds the queue
-empty parks, then looks once more before it returns Pending.
-`RecheckAfterPark` is whether it looks once more, and `DropWakesPeer`
-whether dropping an end wakes the other's parked receiver, as the code
-does. The model was rewritten for the lock-free cable on branch
-`comp/buf-locks` and has not been run with TLC yet.
-
-| Config | Checks | Result |
-|---|---|---|
-| `Cable_base` | `TypeOK`, `FlagHasWaker`, `WakeIsComing`, `ClosedAfterDrain`, `NoQueueForTheDropped`, `ClosedMeansDropped`; liveness `WakeAfterPark`, `LearnsClosed` | not run yet |
-| `Cable_norecheck` (`RecheckAfterPark = FALSE`) | `WakeIsComing`, `WakeAfterPark` | not run yet; expected to fail: a packet sent between the receiver's look and its park finds the flag down |
-| `Cable_dropsilent` (`DropWakesPeer = FALSE`) | `WakeIsComing`, `LearnsClosed` | not run yet; expected to fail: the parked receiver at the other end never hears the close |
 
 ### Kani (over the production code)
 
@@ -193,14 +177,6 @@ clippy with `-D warnings` and rustfmt are clean.
   `SlotWaker` keep between a word and its summary bit. The randomized
   test `every_waiting_port_is_served_within_one_turn_of_the_others` runs
   the real bitmap across a word and a summary word.
-- `Cable.tla` counts packets against `MaxQueued`. The code charges bytes
-  plus `PACKET_COST` against `Cable::limit` with an atomic counter
-  (`Direction::reserve`), and a `pair()` has no limit. The model's steps
-  are atomic and interleave in one order; the code gets that order from
-  the two `SeqCst` fences in `Parked::park` and `Parked::wake`, which TLC
-  does not check. The `std::sync::mpsc` queue is taken as a correct
-  lock-free FIFO. The name guard a cable carries for `Attacher` is outside
-  the model.
 - `Table.tla` has one address family. The code keys `lengths` by family
   and length, and `best` ranges over the destination's family only.
 - `src/stdlib/network/link.rs` (`delay`, `bottleneck`, `filter`, and

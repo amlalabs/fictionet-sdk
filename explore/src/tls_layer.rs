@@ -95,8 +95,16 @@ pub struct TlsLayerModel {
     version: &'static rustls::SupportedProtocolVersion,
     setup: Setup,
     mutation: Option<TlsMutation>,
-    certificate: Arc<tls::CertifiedKey>,
-    roots: rustls::RootCertStore,
+    /// The config the world answers with.
+    config: Arc<rustls::ServerConfig>,
+    /// A config with no protocol version in common with the client.
+    incompatible: Arc<rustls::ServerConfig>,
+    client: Arc<rustls::ClientConfig>,
+}
+
+/// The date the run states read.
+fn date() -> std::time::SystemTime {
+    UNIX_EPOCH + Duration::from_secs(1_800_000_000)
 }
 
 impl TlsLayerModel {
@@ -124,12 +132,35 @@ impl TlsLayerModel {
         }))
         .unwrap();
         let (certificate, roots) = material.lock().unwrap().take().unwrap();
+        let other = if version == &rustls::version::TLS13 {
+            &rustls::version::TLS12
+        } else {
+            &rustls::version::TLS13
+        };
+        let config = tls::Selected {
+            certificate: certificate.clone(),
+            alpn: Vec::new(),
+        }
+        .rustls_config()
+        .unwrap();
+        let incompatible = tls::config_builder()
+            .with_protocol_versions(&[other])
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(certificate.chain.clone(), certificate.key.clone_key())
+            .unwrap();
+        let client = tls::client_config_builder()
+            .with_protocol_versions(&[version])
+            .unwrap()
+            .with_root_certificates(roots)
+            .with_no_client_auth();
         Self {
             version,
             setup,
             mutation: None,
-            certificate,
-            roots,
+            config: Arc::new(config),
+            incompatible: Arc::new(incompatible),
+            client: Arc::new(client),
         }
     }
 
@@ -341,8 +372,8 @@ struct World {
 pub struct State {
     driver: Driver<tls::TlsLayer>,
     client: rustls::ClientConnection,
-    config: Arc<rustls::ServerConfig>,
-    incompatible: Arc<rustls::ServerConfig>,
+    /// The client's randomness, time and sessions.
+    client_state: rustls::RunState,
     pick: Option<tls::Pick>,
     world: World,
 }
@@ -777,7 +808,7 @@ impl State {
         while !rest.is_empty() && !self.world.client_failed {
             let failed = match self.client.read_tls(&mut rest) {
                 Ok(0) | Err(_) => true,
-                Ok(_) => self.client.process_new_packets().is_err(),
+                Ok(_) => self.client.process_new_packets(&mut self.client_state).is_err(),
             };
             // What the client decrypted before it failed is still its.
             self.client_reads();
@@ -831,66 +862,41 @@ impl Model for TlsLayerModel {
     type Violation = Property;
 
     fn start(&self) -> State {
-        let result = Arc::new(Mutex::new(None));
-        let output = result.clone();
-        let certificate = self.certificate.clone();
-        let roots = self.roots.clone();
-        let version = self.version;
-        let other = if version == &rustls::version::TLS13 {
-            &rustls::version::TLS12
-        } else {
-            &rustls::version::TLS13
-        };
-        let mutation = self.mutation;
-        fictionet::block_on(fictionet::lab(Seed::from_u64(47), move |cx| async move {
-            let date = UNIX_EPOCH + Duration::from_secs(1_800_000_000);
-            let config = Arc::new(
-                tls::Selected {
-                    certificate: certificate.clone(),
-                    alpn: Vec::new(),
-                }
-                .rustls_config(&cx, date, &Budget::unlimited())
-                .unwrap(),
-            );
-            let incompatible = Arc::new(
-                tls::config_builder(&cx, date)
-                    .with_protocol_versions(&[other])
-                    .unwrap()
-                    .with_no_client_auth()
-                    .with_single_cert(certificate.chain.clone(), certificate.key.clone_key())
-                    .unwrap(),
-            );
-            let client_config = tls::client_config_builder(&cx, date)
-                .with_protocol_versions(&[version])
-                .unwrap()
-                .with_root_certificates(roots)
-                .with_no_client_auth();
-            let client = rustls::ClientConnection::new(
-                Arc::new(client_config),
-                "layer.example".try_into().unwrap(),
-            )
-            .unwrap();
-            let layer = tls::TlsLayer::new(config.clone())
-                .handshake_by(Instant::ZERO + DEADLINE)
-                .mutate(mutation);
-            let driver = Driver::new(
-                layer,
-                Arc::new(SeededEntropy::new(Seed::from_u64(47))),
-                Budget::unlimited(),
-                Instant::ZERO,
-            );
-            *output.lock().unwrap() = Some(State {
-                driver,
-                client,
-                config,
-                incompatible,
-                pick: None,
-                world: World::default(),
-            });
-            Ok(())
-        }))
+        // Each side's run state draws its randomness from its own seed, so
+        // every start is the same start.
+        let mut client_state = tls::run_state_from(
+            &SeededEntropy::new(Seed::from_u64(46)),
+            Instant::ZERO,
+            date(),
+        );
+        let client = rustls::ClientConnection::new(
+            self.client.clone(),
+            "layer.example".try_into().unwrap(),
+            &mut client_state,
+        )
         .unwrap();
-        result.lock().unwrap().take().unwrap()
+        let mut server_state = tls::run_state_from(
+            &SeededEntropy::new(Seed::from_u64(47)),
+            Instant::ZERO,
+            date(),
+        );
+        server_state.server_sessions = Box::new(tls::session_store(&Budget::unlimited()).unwrap());
+        let layer = tls::TlsLayer::new(self.config.clone(), server_state)
+            .handshake_by(Instant::ZERO + DEADLINE)
+            .mutate(self.mutation);
+        let driver = Driver::new(
+            layer,
+            Arc::new(SeededEntropy::new(Seed::from_u64(48))),
+            Budget::unlimited(),
+            Instant::ZERO,
+        );
+        State {
+            driver,
+            client,
+            client_state,
+            pick: None,
+            world: World::default(),
+        }
     }
 
     fn choices(&self, state: &State, out: &mut Vec<Choice>) {
@@ -1007,8 +1013,8 @@ impl Model for TlsLayerModel {
             Choice::Answer(answer) => {
                 state.pick = None;
                 let config = match answer {
-                    Answer::Config => Some(state.config.clone()),
-                    Answer::Incompatible => Some(state.incompatible.clone()),
+                    Answer::Config => Some(self.config.clone().into()),
+                    Answer::Incompatible => Some(self.incompatible.clone().into()),
                     Answer::Reject => None,
                 };
                 if state.driver.complete(config).is_err() {

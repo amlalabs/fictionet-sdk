@@ -58,8 +58,8 @@ enum Exploration {
     /// and removes, which must hold.
     Arena,
     /// Both runners over the whole family of layers, every one of which
-    /// must hold, and over the layer that never declares its timer, which
-    /// must be a deadlock.
+    /// must hold, the one that does nothing for its timer included, and
+    /// over the layer that never arms its timer, which must be a deadlock.
     Runners,
     /// A lab beside a task that spins, which must keep the clock still,
     /// beside one that waits for nothing, which must be a deadlock, and
@@ -1269,6 +1269,18 @@ impl Exploration {
                         "world core with an allocator that polls (control)",
                         &core(Variant::Polls),
                         world_core::Property::RoomFits,
+                        property,
+                    ),
+                    breaks(
+                        "world core with a root that says a twig under it is its branch's (control)",
+                        &core(Variant::Strays),
+                        world_core::Property::CancelReaches,
+                        property,
+                    ),
+                    breaks(
+                        "world core with a branch that notes its end before its twig's (control)",
+                        &core(Variant::EndsFirst),
+                        world_core::Property::ChildrenFirst,
                         property,
                     ),
                 ])

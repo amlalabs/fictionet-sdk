@@ -25,6 +25,7 @@ mod target;
 
 use fictionet::stdlib::network::tcp;
 use fictionet::{Cx, Seed, WorldSocket};
+use fictionet_extras::world_thread::WorldThread;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -143,7 +144,7 @@ fn in_world(o: Options) -> Result<(), String> {
             .map_err(|e| format!("sandbox: {e}"))?;
         let outcome = std::sync::Arc::new(std::sync::Mutex::new(Ok(())));
         let out = outcome.clone();
-        fictionet::run(Seed::from_u64(SEED), move |fcx| async move {
+        WorldThread::spawn(Seed::from_u64(SEED), move |fcx| async move {
             let attachment = attachments.get(&fcx, "target").await?;
             let endpoint = tcp::endpoint(&fcx, attachment, target::WORLD_ADDR.parse()?);
             let mut w = World {
@@ -157,6 +158,7 @@ fn in_world(o: Options) -> Result<(), String> {
             fcx.cancel();
             Ok(())
         })
+        .map_err(|e| format!("world thread: {e}"))?
         .await
         .map_err(|e| e.to_string())?;
         outcome.lock().unwrap().clone()

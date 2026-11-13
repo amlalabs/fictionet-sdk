@@ -34,6 +34,12 @@ pub fn run(args: &[String]) -> Result {
             .ok_or("xtask lives in the repository")?;
         return crate::fv_breakages::run(root, &args[1..]);
     }
+    if args.first().map(String::as_str) == Some("findings") {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .ok_or("xtask lives in the repository")?;
+        return crate::fv_findings::run(root, &args[1..]);
+    }
     let mut random = "256".to_string();
     let mut only = Vec::new();
     let mut args = args.iter();
