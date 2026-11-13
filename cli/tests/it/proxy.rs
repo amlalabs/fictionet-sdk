@@ -6,11 +6,11 @@
 //! clients (wget, git, Python, Go, Node) and measures it.
 
 use crate::common::io;
+use fictionet_extras::world_thread::WorldThread;
 use fictionet_test_support::{certs, temp};
 
 use io::read_all;
 
-use fictionet::InterfaceExt;
 use std::collections::HashSet;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
@@ -73,8 +73,12 @@ struct Queries(Mutex<std::collections::HashMap<String, usize>>);
 struct World {
     dir: PathBuf,
     sock: String,
-    stop: Option<fictionet::End>,
-    thread: Option<std::thread::JoinHandle<()>>,
+    /// The run, taken when the world stops.
+    run: Option<WorldThread>,
+    /// The world's socket, closed once the run has ended.
+    listening: Option<fictionet::Listening>,
+    /// Runs the sites' tokio work while the world runs.
+    _runtime: tokio::runtime::Runtime,
     /// The source and destination IPv4 addresses of the packets a
     /// [`World::black_hole`] has taken in.
     seen: Arc<(Mutex<HashSet<[u8; 8]>>, Condvar)>,
@@ -91,100 +95,90 @@ impl World {
         let dir = temp::dir();
         let sock = dir.join("w.sock").to_str().unwrap().to_owned();
         let ca_path = dir.join("ca.pem");
-        let (stop, mut stopped) = fictionet::pair();
-        let sock2 = sock.clone();
         let queries: Arc<Queries> = Arc::default();
         let queries2 = queries.clone();
         let (ready_tx, ready_rx) = std::sync::mpsc::channel();
-        let thread = std::thread::spawn(move || {
-            let (attacher, attachments) = fictionet::attachments();
-            let listening = fictionet::listen(
-                fictionet::WorldSocket::UnixSocket(sock2.clone().into()),
-                attacher,
-            )
-            .unwrap();
-            // Axum runs WebSockets in tokio tasks.
-            let rt = tokio::runtime::Builder::new_multi_thread()
-                .worker_threads(2)
-                .enable_all()
-                .build()
-                .unwrap();
-            let _entered = rt.enter();
-            let _ = fictionet::block_on(fictionet::run(
-                fictionet::Seed::random(),
-                move |fcx| async move {
-                    let attachments = fictionet_test_support::sandbox::watch_dns(
-                        &fcx,
-                        attachments,
-                        move |name, kind| {
-                            if kind == fictionet::stdlib::protocols::dns::rr::RecordType::A {
-                                *queries2
-                                    .0
-                                    .lock()
-                                    .unwrap()
-                                    .entry(name.to_ascii().trim_end_matches('.').to_owned())
-                                    .or_default() += 1;
-                            }
-                        },
-                    );
-                    let (chain, key) = certs(&fcx, &ca_path);
-                    ready_tx.send(()).unwrap();
-                    let config = Arc::new(tls::CertifiedKey { chain, key });
-                    let app = axum::Router::new()
-                        .route("/", get(|| async { "plain site\n" }))
-                        .route("/mb", get(|| async { vec![b'x'; 1 << 20] }))
-                        .route("/upload", post(upload).layer(DefaultBodyLimit::disable()));
-                    let secure = axum::Router::new().route("/", get(|| async { "secure site\n" }));
+        let (attacher, attachments) = fictionet::attachments();
+        let listening = fictionet::listen(
+            fictionet::WorldSocket::UnixSocket(sock.clone().into()),
+            attacher,
+        )
+        .unwrap();
+        // Axum runs WebSockets in tokio tasks.
+        let runtime = runtime();
+        let run = WorldThread::spawn_on(
+            runtime.handle().clone(),
+            fictionet::Seed::random(),
+            move |fcx| async move {
+                let attachments = fictionet_test_support::sandbox::watch_dns(
+                    &fcx,
+                    attachments,
+                    move |name, kind| {
+                        if kind == fictionet::stdlib::protocols::dns::rr::RecordType::A {
+                            *queries2
+                                .0
+                                .lock()
+                                .unwrap()
+                                .entry(name.to_ascii().trim_end_matches('.').to_owned())
+                                .or_default() += 1;
+                        }
+                    },
+                );
+                let (chain, key) = certs(&fcx, &ca_path);
+                ready_tx.send(()).unwrap();
+                let config = Arc::new(tls::CertifiedKey { chain, key });
+                let app = axum::Router::new()
+                    .route("/", get(|| async { "plain site\n" }))
+                    .route("/mb", get(|| async { vec![b'x'; 1 << 20] }))
+                    .route("/upload", post(upload).layer(DefaultBodyLimit::disable()));
+                let secure = axum::Router::new().route("/", get(|| async { "secure site\n" }));
 
-                    let mut net = web::Sites::new(
-                        fictionet::stdlib::world::net::Pools {
-                            v4: Some("104.18.0.0/15".parse().unwrap()),
-                            v6: Some("2606:4700:100::/48".parse().unwrap()),
-                        },
-                        move |host: &str| match host {
-                            "plain.test" => Some(web::SiteConfig::handler(
-                                fictionet_extras::httpd::tower(app.clone()),
-                            )),
-                            "ws.test" => {
-                                Some(web::SiteConfig::handler(fictionet_test_support::EchoSocket))
-                            }
-                            "secure.test" => Some(
-                                web::SiteConfig::handler(fictionet_extras::httpd::tower(
-                                    secure.clone(),
-                                ))
-                                .at(SECURE)
-                                .tls(config.clone()),
-                            ),
-                            _ => None,
-                        },
-                    )
-                    .into_net();
-                    if let Some(raw) = raw {
-                        net = net.host("reset", |h| {
-                            h.at("203.0.113.20".parse::<Ipv4Addr>().unwrap())
-                                .port_server(80, Port::new(raw))
-                        });
-                    }
-                    net = net.host("zero", |h| {
-                        h.at(ZERO)
-                            .dns_name("zero.test")
-                            .port_server(0, Port::new(ZeroPort))
-                            .port_server(8080, Port::new(ZeroPort))
+                let mut net = web::Sites::new(
+                    fictionet::stdlib::world::net::Pools {
+                        v4: Some("104.18.0.0/15".parse().unwrap()),
+                        v6: Some("2606:4700:100::/48".parse().unwrap()),
+                    },
+                    move |host: &str| match host {
+                        "plain.test" => Some(web::SiteConfig::handler(
+                            fictionet_extras::httpd::tower(app.clone()),
+                        )),
+                        "ws.test" => {
+                            Some(web::SiteConfig::handler(fictionet_test_support::EchoSocket))
+                        }
+                        "secure.test" => Some(
+                            web::SiteConfig::handler(fictionet_extras::httpd::tower(
+                                secure.clone(),
+                            ))
+                            .at(SECURE)
+                            .tls(config.clone()),
+                        ),
+                        _ => None,
+                    },
+                )
+                .into_net();
+                if let Some(raw) = raw {
+                    net = net.host("reset", |h| {
+                        h.at("203.0.113.20".parse::<Ipv4Addr>().unwrap())
+                            .port_server(80, Port::new(raw))
                     });
-                    net.start(&fcx, attachments)?;
-                    assert_eq!(stopped.recv(&fcx).await, Err(fictionet::RecvError::Closed));
-                    // Ends the run: every attachment closes.
-                    Err::<(), fictionet::Error>(fictionet::Error::msg("stopped"))
-                },
-            ));
-            drop(listening);
-        });
+                }
+                net = net.host("zero", |h| {
+                    h.at(ZERO)
+                        .dns_name("zero.test")
+                        .port_server(0, Port::new(ZeroPort))
+                        .port_server(8080, Port::new(ZeroPort))
+                });
+                net.start(&fcx, attachments)
+            },
+        )
+        .unwrap();
         ready_rx.recv().unwrap();
         World {
             dir,
             sock,
-            stop: Some(stop),
-            thread: Some(thread),
+            run: Some(run),
+            listening: Some(listening),
+            _runtime: runtime,
             seen: Arc::default(),
             queries,
         }
@@ -205,53 +199,48 @@ impl World {
         let answer = Arc::new(answer);
         let dir = temp::dir();
         let sock = dir.join("w.sock").to_str().unwrap().to_owned();
-        let (stop, mut stopped) = fictionet::pair();
         let seen: Arc<(Mutex<HashSet<[u8; 8]>>, Condvar)> = Arc::default();
-        let (sock2, seen2) = (sock.clone(), seen.clone());
-        let (ready_tx, ready_rx) = std::sync::mpsc::channel();
-        let thread = std::thread::spawn(move || {
-            let (attacher, mut attachments) = fictionet::attachments();
-            let listening = fictionet::listen(
-                fictionet::WorldSocket::UnixSocket(sock2.clone().into()),
-                attacher,
-            )
-            .unwrap();
-            ready_tx.send(()).unwrap();
-            let _ = fictionet::block_on(fictionet::run(
-                fictionet::Seed::from_u64(1),
-                move |fcx| async move {
-                    fcx.spawn(move |fcx| async move {
-                        while let Ok(mut sandbox) = attachments.next(&fcx).await {
-                            let seen = seen2.clone();
-                            let answer = answer.clone();
-                            fcx.spawn(move |fcx| async move {
-                                while let Ok(p) = sandbox.recv(&fcx).await {
-                                    if let Some(addrs) = p.get(12..20) {
-                                        seen.0.lock().unwrap().insert(addrs.try_into().unwrap());
-                                        seen.1.notify_all();
-                                    }
-                                    for reply in answer(&p[..]) {
-                                        sandbox.send(reply);
-                                    }
+        let seen2 = seen.clone();
+        let (attacher, mut attachments) = fictionet::attachments();
+        let listening = fictionet::listen(
+            fictionet::WorldSocket::UnixSocket(sock.clone().into()),
+            attacher,
+        )
+        .unwrap();
+        let runtime = runtime();
+        let run = WorldThread::spawn_on(
+            runtime.handle().clone(),
+            fictionet::Seed::from_u64(1),
+            move |fcx| async move {
+                fcx.spawn(move |fcx| async move {
+                    while let Ok(mut sandbox) = attachments.next(&fcx).await {
+                        let seen = seen2.clone();
+                        let answer = answer.clone();
+                        fcx.spawn(move |fcx| async move {
+                            while let Ok(p) = sandbox.recv(&fcx).await {
+                                if let Some(addrs) = p.get(12..20) {
+                                    seen.0.lock().unwrap().insert(addrs.try_into().unwrap());
+                                    seen.1.notify_all();
                                 }
-                                Ok(())
-                            });
-                        }
-                        Ok(())
-                    });
-                    assert_eq!(stopped.recv(&fcx).await, Err(fictionet::RecvError::Closed));
-                    // Ends the run: every attachment closes.
-                    Err::<(), fictionet::Error>(fictionet::Error::msg("stopped"))
-                },
-            ));
-            drop(listening);
-        });
-        ready_rx.recv().unwrap();
+                                for reply in answer(&p[..]) {
+                                    sandbox.send(reply);
+                                }
+                            }
+                            Ok(())
+                        });
+                    }
+                    Ok(())
+                });
+                Ok(())
+            },
+        )
+        .unwrap();
         World {
             dir,
             sock,
-            stop: Some(stop),
-            thread: Some(thread),
+            run: Some(run),
+            listening: Some(listening),
+            _runtime: runtime,
             seen,
             queries: Arc::default(),
         }
@@ -263,11 +252,21 @@ impl World {
 
     /// Ends the world: attach reads its connection close.
     fn stop(&mut self) {
-        drop(self.stop.take());
-        if let Some(t) = self.thread.take() {
-            t.join().unwrap();
+        if let Some(run) = self.run.take() {
+            run.stop();
+            run.join().unwrap();
         }
+        drop(self.listening.take());
     }
+}
+
+/// The tokio runtime a test world's thread enters.
+fn runtime() -> tokio::runtime::Runtime {
+    tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .unwrap()
 }
 
 impl Drop for World {
@@ -1535,30 +1534,22 @@ mod upstream {
     use fictionet::stdlib::web;
     use fictionet::stdlib::web::httpd::{self, Body, VHost, VirtualHosts};
     use fictionet::{Cx, Seed};
+    use fictionet_extras::world_thread::WorldThread;
     use http::StatusCode;
     use std::net::SocketAddr;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-    /// Runs `work` as a real run on a thread of its own, under
-    /// `fictionet::block_on` with the test's runtime entered, and fails the
-    /// test if the run fails or panics.
+    /// Runs `work` as a real run on a thread of its own, with the test's
+    /// runtime entered, and fails the test if the run fails or panics.
     async fn run<F, Fut>(work: F)
     where
         F: FnOnce(Cx) -> Fut + Send + 'static,
         Fut: std::future::Future<Output = Result<(), fictionet::Error>> + Send + 'static,
     {
-        let handle = tokio::runtime::Handle::current();
-        let (sender, receiver) = tokio::sync::oneshot::channel();
-        let thread = std::thread::spawn(move || {
-            let _entered = handle.enter();
-            let result = fictionet::block_on(fictionet::run(Seed::from_u64(0), work));
-            let _ = sender.send(result);
-        });
-        let result = receiver.await;
-        if let Err(panic) = thread.join() {
-            std::panic::resume_unwind(panic);
-        }
-        result.unwrap().unwrap();
+        WorldThread::spawn(Seed::from_u64(0), work)
+            .unwrap()
+            .await
+            .unwrap();
     }
 
     async fn response(fcx: &Cx, reply: httpd::Reply) -> web::Response {

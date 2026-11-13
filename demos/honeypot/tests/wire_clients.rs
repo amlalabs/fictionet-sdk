@@ -34,6 +34,7 @@ use std::process::{Child, Command, Output, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
+use fictionet_extras::world_thread::WorldThread;
 use fictionet_host::raw::{EthernetFrame, MAX_FRAME, RawAttachment, RawWire};
 use honeypot_world::attribution::Engine;
 use honeypot_world::dashboard::{self, Dashboard};
@@ -229,35 +230,31 @@ fn honeypot(setup: &[&str], clients: impl FnOnce() + Send + 'static) -> Run {
         .enable_all()
         .build()
         .unwrap();
-    let handle = runtime.handle().clone();
-    let (done, finished) = tokio::sync::oneshot::channel();
-    let world = std::thread::spawn(move || {
-        let _guard = handle.enter();
-        let result =
-            fictionet::block_on(fictionet::run(fictionet::Seed::from_u64(1), move |fcx| {
-                let (raw, wire) = RawAttachment::in_memory(SERVER_MAC);
-                async move {
-                    let _honeypot = start_raw(&fcx, &config, Clock::starting_now(), sink, raw)?;
-                    fcx.spawn(move |fcx| pump(fcx, tap, wire));
-                    let (done, finished) = mpsc::channel();
-                    std::thread::spawn(move || {
-                        clients();
-                        let _ = done.send(());
-                    });
-                    while finished.try_recv().is_err() {
-                        fcx.sleep(Duration::from_millis(200)).await?;
-                    }
-                    // The last connections' closes reach the log.
-                    fcx.sleep(Duration::from_secs(2)).await?;
-                    fcx.cancel();
-                    Ok(())
+    let world = WorldThread::spawn_on(
+        runtime.handle().clone(),
+        fictionet::Seed::from_u64(1),
+        move |fcx| {
+            let (raw, wire) = RawAttachment::in_memory(SERVER_MAC);
+            async move {
+                let _honeypot = start_raw(&fcx, &config, Clock::starting_now(), sink, raw)?;
+                fcx.spawn(move |fcx| pump(fcx, tap, wire));
+                let (done, finished) = mpsc::channel();
+                std::thread::spawn(move || {
+                    clients();
+                    let _ = done.send(());
+                });
+                while finished.try_recv().is_err() {
+                    fcx.sleep(Duration::from_millis(200)).await?;
                 }
-            }));
-        let _ = done.send(result);
-    });
-    let result = runtime.block_on(finished);
-    world.join().unwrap();
-    result.unwrap().unwrap();
+                // The last connections' closes reach the log.
+                fcx.sleep(Duration::from_secs(2)).await?;
+                fcx.cancel();
+                Ok(())
+            }
+        },
+    )
+    .unwrap();
+    runtime.block_on(world).unwrap();
     let written = evidence.finish();
     let lines = written.lines();
     let mut verdicts = BTreeMap::new();

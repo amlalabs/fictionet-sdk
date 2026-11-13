@@ -41,55 +41,46 @@ async fn send(mirror: &Mirror<Upstream>, request: Request<Body>) -> Answer {
     hosts.insert("mirror.test", httpd::VHost::new(mirror.clone()));
     let output = Arc::new(Mutex::new(None));
     let result = output.clone();
-    let runtime = tokio::runtime::Handle::current();
-    let (done, receive) = tokio::sync::oneshot::channel();
-    let thread = std::thread::spawn(move || {
-        let _runtime = runtime.enter();
-        let outcome = fictionet::block_on(fictionet::run(
-            fictionet::Seed::from_u64(1),
-            |cx| async move {
-                let mut request = request;
-                request
-                    .headers_mut()
-                    .insert(header::HOST, http::HeaderValue::from_static("mirror.test"));
-                let (parts, body) = request.into_parts();
-                let head = web::Head::new(
-                    parts.method.as_str(),
-                    &parts.uri.to_string(),
-                    fictionet::stdlib::protocols::http1::Version::Http11,
-                    parts
-                        .headers
-                        .iter()
-                        .map(|(n, v)| (n.as_str(), v.as_bytes())),
-                );
-                let reply = hosts.call(
-                    web::Request {
-                        head,
-                        body,
-                        site: Site::connection(&Default::default()),
-                    },
-                    &mut httpd::Exchange::new(
-                        cx.now(),
-                        &cx,
-                        &Default::default(),
-                        fictionet::stdlib::web::httpd::Responses::new(
-                            &fictionet::Budget::unlimited(),
-                        ),
-                    ),
-                );
-                let response = match reply {
-                    httpd::Reply::Now(response) => Ok(response),
-                    httpd::Reply::Later(work) => work(cx.clone()).await,
-                };
-                *result.lock().unwrap() = Some(response);
-                Ok(())
-            },
-        ));
-        let _ = done.send(outcome);
-    });
-    let outcome = receive.await;
-    thread.join().unwrap();
-    outcome.unwrap()?;
+    fictionet_extras::world_thread::WorldThread::spawn(
+        fictionet::Seed::from_u64(1),
+        |cx| async move {
+            let mut request = request;
+            request
+                .headers_mut()
+                .insert(header::HOST, http::HeaderValue::from_static("mirror.test"));
+            let (parts, body) = request.into_parts();
+            let head = web::Head::new(
+                parts.method.as_str(),
+                &parts.uri.to_string(),
+                fictionet::stdlib::protocols::http1::Version::Http11,
+                parts
+                    .headers
+                    .iter()
+                    .map(|(n, v)| (n.as_str(), v.as_bytes())),
+            );
+            let reply = hosts.call(
+                web::Request {
+                    head,
+                    body,
+                    site: Site::connection(&Default::default()),
+                },
+                &mut httpd::Exchange::new(
+                    cx.now(),
+                    &cx,
+                    &Default::default(),
+                    fictionet::stdlib::web::httpd::Responses::new(&fictionet::Budget::unlimited()),
+                ),
+            );
+            let response = match reply {
+                httpd::Reply::Now(response) => Ok(response),
+                httpd::Reply::Later(work) => work(cx.clone()).await,
+            };
+            *result.lock().unwrap() = Some(response);
+            Ok(())
+        },
+    )
+    .unwrap()
+    .await?;
     output.lock().unwrap().take().unwrap()
 }
 async fn bytes(response: web::Response) -> Bytes {
