@@ -28,15 +28,20 @@
 
 pub mod budget;
 pub mod checksum;
+pub mod children;
+pub mod explored;
 pub mod hpack;
 pub mod http1_framing;
 pub mod input;
 pub mod ip_reassembly;
 pub mod mptcp;
+pub mod routing;
+pub mod runners;
 pub mod quic;
 pub mod sandbox;
 pub mod seed;
 pub mod spec;
+pub mod ssh;
 pub mod tcp_seq;
 pub mod tcp_stream;
 pub mod tls;
@@ -54,6 +59,26 @@ pub struct Target {
 
 /// Every fuzz target, as `fuzz_targets/` and `Cargo.toml` name them.
 pub const TARGETS: &[Target] = &[
+    Target {
+        name: "ssh",
+        run: ssh::run,
+        seeds: ssh::seeds,
+    },
+    Target {
+        name: "runners",
+        run: runners::run,
+        seeds: runners::seeds,
+    },
+    Target {
+        name: "routing",
+        run: routing::run,
+        seeds: routing::seeds,
+    },
+    Target {
+        name: "children",
+        run: children::run,
+        seeds: children::seeds,
+    },
     Target {
         name: "checksum",
         run: checksum::run,
