@@ -223,8 +223,8 @@ pub type Http3Listener = fictionet::stdlib::layer::Chain<
 
 use fictionet_buf::Audit;
 pub use native::{
-    Closing, Done as Http1Done, Http1, Next, Report as Http1Report, Timer as Http1Timer, Upgraded,
-    Work as Http1Work,
+    Closing, Done as Http1Done, FieldCase, FieldPosition, HeadFormat, Http1, Next,
+    Report as Http1Report, Timer as Http1Timer, Upgraded, Work as Http1Work,
 };
 use response::Dates;
 pub use response::{date_header, http_date};
