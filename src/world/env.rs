@@ -13,7 +13,7 @@ use vstd::prelude::*;
 /// A wake time that is not later than now:
 /// [`Env::wake_at`] refused it. The time has come.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
 pub struct NotAfterNow {
     /// The time asked for.
     pub at: Instant,
@@ -46,7 +46,7 @@ impl std::error::Error for NotAfterNow {}
 /// time, and the world readies the proc when what it waits for comes. So
 /// does [`wake_at`](Self::wake_at). What a step declared is forgotten the
 /// next time it is stepped.
-#[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
 pub struct Env<'w, S, P> {
     core: &'w mut Core,
     state: &'w mut S,

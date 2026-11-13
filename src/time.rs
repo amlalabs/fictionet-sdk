@@ -29,27 +29,56 @@
 //! server it runs. A world's date moves with the run's clock but can start
 //! anywhere.
 
+use std::cmp::Ordering;
+
 pub use std::time::Duration;
+
+#[cfg(all(verus_keep_ghost, verus_world))]
+use vstd::prelude::*;
 
 /// A point in time on the run's clock, counted from the start of the run.
 ///
 /// This is not [`std::time::Instant`], because that type always reads the
 /// system clock. An `Instant` here is a plain value measured from
 /// [`Instant::ZERO`], so a clock other than the system's can produce it.
-#[derive(
-    fictionet_buf::Audit,
-    fictionet_buf::Fork,
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    PartialOrd,
-    Ord,
-    Hash,
-)]
+///
+/// Instants compare and hash as their time since the start. The
+/// comparisons are written out, rather than derived, so that the world's
+/// proofs check them against their specification.
+#[derive(fictionet_buf::Audit, fictionet_buf::Fork, Clone, Copy, Debug)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
 pub struct Instant {
     since_start: Duration,
+}
+
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+impl PartialEq for Instant {
+    fn eq(&self, other: &Instant) -> bool {
+        self.since_start == other.since_start
+    }
+}
+
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+impl Eq for Instant {}
+
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+impl PartialOrd for Instant {
+    fn partial_cmp(&self, other: &Instant) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+impl Ord for Instant {
+    fn cmp(&self, other: &Instant) -> Ordering {
+        self.since_start.cmp(&other.since_start)
+    }
+}
+
+impl std::hash::Hash for Instant {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.since_start.hash(state);
+    }
 }
 
 impl Instant {
@@ -87,3 +116,7 @@ impl std::ops::Add<Duration> for Instant {
 pub fn ms(n: u64) -> Duration {
     Duration::from_millis(n)
 }
+
+#[cfg(all(verus_keep_ghost, verus_world))]
+#[path = "../verification/verus/time.rs"]
+mod verus_proofs;

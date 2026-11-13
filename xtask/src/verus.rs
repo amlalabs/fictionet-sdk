@@ -39,6 +39,22 @@ impl Subject {
         }
     }
 
+    /// Whether the selection verifies the containers it uses and imports
+    /// their proofs, instead of focusing on one module of one crate.
+    fn imports(self) -> bool {
+        matches!(self, Self::World | Self::Budget)
+    }
+
+    /// The other selections whose annotations this one rests on: the world
+    /// calls the budget tree, and both read the arena.
+    fn under(self) -> &'static [&'static str] {
+        match self {
+            Self::World => &["verus_arena", "verus_budget"],
+            Self::Budget => &["verus_arena"],
+            Self::Store | Self::Fixed | Self::Arena => &[],
+        }
+    }
+
     fn package(self) -> &'static str {
         match self {
             Self::Store | Self::Fixed | Self::Arena => "fictionet-buf",
@@ -114,19 +130,11 @@ pub fn run(args: &[String]) -> Result {
             .env("PATH", &path)
             .current_dir(root)
             .args([
-                if matches!(subject, Subject::Budget) {
-                    "verify"
-                } else {
-                    "focus"
-                },
+                if subject.imports() { "verify" } else { "focus" },
                 "-p",
                 subject.package(),
                 "--fwd-verus-args-to",
-                if matches!(subject, Subject::Budget) {
-                    "all"
-                } else {
-                    "roots"
-                },
+                if subject.imports() { "all" } else { "roots" },
                 "--lib",
                 "--",
             ])
@@ -145,8 +153,10 @@ pub fn run(args: &[String]) -> Result {
             .arg(format!("dependency={}", install.display()))
             .arg("--import")
             .arg(format!("vstd={}", install.join("vstd.vir").display()));
-        if matches!(subject, Subject::Budget) {
-            command.args(["--cfg", "verus_arena"]);
+        if subject.imports() {
+            for &cfg in subject.under() {
+                command.args(["--cfg", cfg]);
+            }
             let mut flags = match std::env::var("CARGO_ENCODED_RUSTFLAGS") {
                 Ok(flags) => flags
                     .split('\u{1f}')
