@@ -17,16 +17,16 @@ use std::time::{Duration, Instant};
 use clap::{Parser, ValueEnum};
 
 use fictionet::stdlib::codec::Side;
+use fictionet::stdlib::protocols::qpack::{SyncMutation, TableMutation};
 use fictionet_explore::arena::ArenaCalls;
 use fictionet_explore::children::{self, ChildrenOverMux};
 use fictionet_explore::codec::{DemuxModel, Reply};
 use fictionet_explore::datagrams::{self, DatagramRun};
 use fictionet_explore::lab_clock::{LabClock, Task};
-use fictionet_explore::qpack_storage::{
-    Boundary, Caller as StorageCaller, Storage, Violation as StorageViolation,
-};
-use fictionet_explore::qpack_sync::{Feedback, FeedbackViolation, Queue, Synchronization};
-use fictionet_explore::qpack_table::{Reservation, TableCalls, Violation as TableViolation};
+use fictionet_explore::qpack_feedback::{Feedback, FeedbackMutation};
+use fictionet_explore::qpack_storage::{Caller as StorageCaller, Storage};
+use fictionet_explore::qpack_sync::Synchronization;
+use fictionet_explore::qpack_table::TableCalls;
 use fictionet_explore::route::{
     self, ChainControl, ChainFlaw, Completion, Routing, Sends, SwitchControl, SwitchFlaw, Urgent,
 };
@@ -40,8 +40,9 @@ use fictionet_explore::websocket_echo::{self, Echo, Style};
 use fictionet_explore::websocket_messages::{self, Caller, Receive};
 use fictionet_explore::world_core::{self, Bound, Variant, WorldCore};
 use fictionet_explore::world_edge::{self, Adapter, Device, WorldEdge};
-use fictionet_explore::{Bounds, Expect, Model, Report, Verdict, explore, replay};
+use fictionet_explore::{Bounds, Expect, Model, Report, Verdict, audit, explore, replay};
 use fictionet_explore::{http2_detect, http2_flow, http2_session, http2_session_streams};
+use fictionet_explore::{qpack_feedback, qpack_storage, qpack_sync, qpack_table};
 
 /// Far more than any exploration here needs; reaching it is no verdict.
 const BOUNDS: Bounds = Bounds {
@@ -126,12 +127,264 @@ enum Exploration {
     QuicFlight,
     /// Production path credit and whole-segment transmit batch reservations.
     QuicAmplification,
+    /// TLS write cancellation and flush completion on the opened stream.
+    TlsWrite,
+    /// Deferred TLS application construction and ordered plaintext.
+    TlsContract,
+    /// The real TLS layer against a rustls client.
+    TlsLayer,
+    /// STARTTLS parsing, write fence and discarded plaintext through Switch.
+    TlsStarttls,
+    /// Encrypted DNS application framing and response identity.
+    TlsDns,
 }
 
 impl Exploration {
     /// Runs it; returns how many of its cases did not find what they should.
     fn run(self) -> usize {
         match self {
+            Exploration::TlsDns => {
+                use fictionet_explore::tls_contract_dns::{Adapter, Contract, Mode, Violation};
+                let mut failures = 0;
+                for mode in [Mode::Dot, Mode::HttpOne, Mode::HttpTwo] {
+                    failures += usize::from(!check(
+                        &format!("encrypted DNS {mode:?}"),
+                        &Contract {
+                            mode,
+                            adapter: Adapter::Correct,
+                        },
+                        Expect::Holds,
+                    ));
+                }
+                for (mode, adapter, expected) in [
+                    (
+                        Mode::Dot,
+                        Adapter::PrematureEstablished,
+                        Violation::EstablishedOnly,
+                    ),
+                    (
+                        Mode::HttpTwo,
+                        Adapter::WrongIdentity,
+                        Violation::ResponseIdentity,
+                    ),
+                    (Mode::HttpTwo, Adapter::ReverseAnswer, Violation::ByteOrder),
+                    (Mode::Dot, Adapter::RequestOrder, Violation::RequestOrder),
+                    (
+                        Mode::HttpTwo,
+                        Adapter::RequestOrder,
+                        Violation::RequestOrder,
+                    ),
+                ] {
+                    failures += usize::from(!breaks(
+                        &format!("encrypted DNS {mode:?} {adapter:?}"),
+                        &Contract { mode, adapter },
+                        expected,
+                        |v| *v,
+                    ));
+                }
+                failures
+            }
+            Exploration::TlsStarttls => {
+                use fictionet_explore::tls_starttls::{Part, Property, Starttls};
+                let mut failures = 0;
+                for part in [Part::Careful, Part::HandsOver, Part::Refuses] {
+                    failures += usize::from(!check(
+                        &format!("STARTTLS {part:?}"),
+                        &Starttls::<false>::new(part),
+                        Expect::Holds,
+                    ));
+                }
+                for (part, expected) in [
+                    (Part::KeepsParsing, Property::NoPlainPastBoundary),
+                    (Part::SwitchesEarly, Property::PlaintextFence),
+                ] {
+                    failures += usize::from(!breaks(
+                        &format!("STARTTLS {part:?} (control)"),
+                        &Starttls::<false>::new(part),
+                        expected,
+                        |v| *v,
+                    ));
+                }
+                for part in [Part::HandsOver, Part::Refuses] {
+                    failures += usize::from(!breaks(
+                        &format!("STARTTLS inherits old plaintext {part:?} (control)"),
+                        &Starttls::<true>::new(part),
+                        Property::NoPlaintextReplay,
+                        |v| *v,
+                    ));
+                }
+                failures
+            }
+            Exploration::TlsWrite => {
+                use fictionet_explore::tls_write::{Violation, Writes};
+                failed([
+                    check(
+                        "opened stream with partial admission",
+                        &Writes {
+                            admission: 1,
+                            wakes: true,
+                        },
+                        Expect::Holds,
+                    ),
+                    check(
+                        "opened stream with whole admission",
+                        &Writes {
+                            admission: 2,
+                            wakes: true,
+                        },
+                        Expect::Holds,
+                    ),
+                    breaks(
+                        "opened stream with a carrier that loses wakes (control)",
+                        &Writes {
+                            admission: 2,
+                            wakes: false,
+                        },
+                        Violation::NoHang,
+                        |v| *v,
+                    ),
+                ])
+            }
+            Exploration::TlsContract => {
+                use fictionet_explore::tls_contract_secure::{Adapter, Contract, Violation};
+                let mut failures = usize::from(!check(
+                    "secure application contract",
+                    &Contract {
+                        adapter: Adapter::Correct,
+                    },
+                    Expect::Holds,
+                ));
+                for (adapter, expected) in [
+                    (Adapter::ReverseBytes, Violation::InOrder),
+                    (Adapter::DuplicateData, Violation::ExactlyOnce),
+                    (Adapter::DropData, Violation::Progress),
+                    (Adapter::WrongProtocol, Violation::NegotiatedValue),
+                    (Adapter::DropControl, Violation::ControlProgress),
+                    (Adapter::PrematureEstablished, Violation::Deferred),
+                    (
+                        Adapter::ConcealFailure,
+                        Violation::NoPlaintextOutsideEstablished,
+                    ),
+                    (Adapter::ConcealEstablishment, Violation::FactoryProgress),
+                ] {
+                    failures += usize::from(!breaks(
+                        &format!("secure application {adapter:?} (control)"),
+                        &Contract { adapter },
+                        expected,
+                        |v| *v,
+                    ));
+                }
+                use fictionet_explore::tls_contract_listener as listener;
+                failures += usize::from(!check(
+                    "TLS listener selection",
+                    &listener::Contract {
+                        adapter: listener::Adapter::Correct,
+                    },
+                    Expect::Holds,
+                ));
+                for (adapter, expected) in [
+                    (
+                        listener::Adapter::WrongCertificate,
+                        listener::Violation::CertificateIsolation,
+                    ),
+                    (
+                        listener::Adapter::WrongProtocols,
+                        listener::Violation::ProtocolIsolation,
+                    ),
+                    (
+                        listener::Adapter::RequestedApplication,
+                        listener::Violation::NegotiatedApplication,
+                    ),
+                ] {
+                    failures += usize::from(!breaks(
+                        &format!("TLS listener {adapter:?} (control)"),
+                        &listener::Contract { adapter },
+                        expected,
+                        |v| *v,
+                    ));
+                }
+                failures
+            }
+            Exploration::TlsLayer => {
+                use fictionet_explore::tls_layer::{
+                    Consumer, HandshakeProperty, Property, TlsFailureSchedules,
+                    TlsHandshakeSchedules, TlsLayerSchedules,
+                };
+                let mut failures = usize::from(!check(
+                    "TLS handshake failure and late selection",
+                    &TlsHandshakeSchedules::default(),
+                    Expect::Holds,
+                ));
+                for version in [&rustls::version::TLS12, &rustls::version::TLS13] {
+                    failures += usize::from(!check(
+                        &format!("TLS fatal record {:?}", version.version),
+                        &TlsFailureSchedules::new(version),
+                        Expect::Holds,
+                    ));
+                    failures += usize::from(!check(
+                        &format!("TLS layer {:?}", version.version),
+                        &TlsLayerSchedules::new(version),
+                        Expect::Holds,
+                    ));
+                }
+                for (consumer, property) in [
+                    (Consumer::DuplicateCompletion, Property::ExactlyOnce),
+                    (Consumer::DropPlaintext, Property::PlaintextDelivered),
+                    (Consumer::PrematureCarrier, Property::CreditAfterDelivery),
+                    (Consumer::RepeatEnd, Property::OneEnd),
+                    (
+                        Consumer::AcceptClosingWrite,
+                        Property::NoPlaintextAfterClose,
+                    ),
+                    (Consumer::DropCompletion, Property::FlushedMeansCredited),
+                    (Consumer::EndBeforeDrain, Property::EndAfterDrainInv),
+                    (Consumer::WriteAfterEnd, Property::NoWriteAfterEnd),
+                    (Consumer::WriteAfterReset, Property::ResetStops),
+                    (Consumer::UntrackedWrite, Property::Conservation),
+                    (Consumer::SuppressWritten, Property::PendingResolves),
+                ] {
+                    failures += usize::from(!breaks(
+                        &format!("TLS layer {consumer:?} (control)"),
+                        &TlsLayerSchedules::new(&rustls::version::TLS13).with_consumer(consumer),
+                        property,
+                        |v| *v,
+                    ));
+                }
+                for (consumer, property) in [
+                    (
+                        Consumer::AcceptEarlyWrite,
+                        HandshakeProperty::NoWriteBeforeHandshake,
+                    ),
+                    (
+                        Consumer::EarlyPlaintext,
+                        HandshakeProperty::NoReadBeforeHandshake,
+                    ),
+                    (Consumer::IgnoreExcessCompletion, HandshakeProperty::Bounded),
+                    (
+                        Consumer::LateAnswer,
+                        HandshakeProperty::Boundary(Property::NoWriteAfterEnd),
+                    ),
+                ] {
+                    failures += usize::from(!breaks(
+                        &format!("TLS handshake {consumer:?} (control)"),
+                        &TlsHandshakeSchedules::default().with_consumer(consumer),
+                        property,
+                        |v| *v,
+                    ));
+                }
+                for (consumer, property) in [
+                    (Consumer::DropCiphertext, HandshakeProperty::FailureReported),
+                    (Consumer::DropEnd, HandshakeProperty::CloseCompletes),
+                ] {
+                    failures += usize::from(!breaks(
+                        &format!("TLS failure {consumer:?} (control)"),
+                        &TlsFailureSchedules::new(&rustls::version::TLS13).with_consumer(consumer),
+                        property,
+                        |v| *v,
+                    ));
+                }
+                failures
+            }
             Exploration::QuicAmplification => usize::from(!check(
                 "QUIC amplification reservations",
                 &fictionet_explore::quic_protocol_amplification::Amplification,
@@ -526,109 +779,63 @@ impl Exploration {
                 .sum(),
             Exploration::Qpack => {
                 let mut failures = failed([
-                    check("QPACK encoder and decoder", &Synchronization, Expect::Holds),
                     check(
-                        "QPACK ordered feedback",
+                        "QPACK encoder and decoder",
+                        &Synchronization {
+                            mutation: SyncMutation::None,
+                        },
+                        Expect::Holds,
+                    ),
+                    check(
+                        "QPACK server feedback",
                         &Feedback {
-                            queue: Queue::Ordered,
+                            mutation: FeedbackMutation::None,
                         },
                         Expect::Holds,
                     ),
                     check(
                         "QPACK table storage",
                         &TableCalls {
-                            inserts: 6,
-                            reservation: Reservation::Full,
+                            mutation: TableMutation::None,
                         },
                         Expect::Holds,
                     ),
                 ]);
-                for (queue, property) in [
-                    (Queue::DropAcknowledgments, FeedbackViolation::Accounting),
-                    (Queue::Reversed, FeedbackViolation::Accounting),
-                    (Queue::Unbounded, FeedbackViolation::PendingBound),
-                ] {
+                for (mutation, property) in qpack_sync::SYNC_CONTROLS {
                     failures += usize::from(!breaks(
-                        &format!("QPACK feedback {queue:?} (control)"),
-                        &Feedback { queue },
+                        &format!("QPACK synchronization {mutation:?} (control)"),
+                        &Synchronization { mutation },
                         property,
                         Clone::clone,
                     ));
                 }
-                for reservation in [Reservation::None, Reservation::PayloadOnly] {
+                for (mutation, property) in qpack_feedback::CONTROLS {
                     failures += usize::from(!breaks(
-                        &format!("QPACK table {reservation:?} (control)"),
-                        &TableCalls {
-                            inserts: 6,
-                            reservation,
-                        },
-                        TableViolation::TablePaid,
+                        &format!("QPACK feedback {mutation:?} (control)"),
+                        &Feedback { mutation },
+                        property,
                         Clone::clone,
                     ));
                 }
-                for boundary in [Boundary::Empty, Boundary::Bytes, Boundary::Sections] {
-                    let calls = if boundary == Boundary::Empty { 3 } else { 2 };
-                    failures += usize::from(!check(
-                        &format!("QPACK blocked storage {boundary:?}"),
-                        &Storage {
-                            caller: StorageCaller::Bounded,
-                            boundary,
-                            calls,
-                        },
-                        Expect::Holds,
+                for (mutation, property) in qpack_table::CONTROLS {
+                    failures += usize::from(!breaks(
+                        &format!("QPACK table {mutation:?} (control)"),
+                        &TableCalls { mutation },
+                        property,
+                        Clone::clone,
                     ));
                 }
-                for (caller, boundary, calls, property) in [
-                    (
-                        StorageCaller::LateReservation,
-                        Boundary::Empty,
-                        1,
-                        StorageViolation::StoragePaid,
-                    ),
-                    (
-                        StorageCaller::UnpaidSlots,
-                        Boundary::Empty,
-                        1,
-                        StorageViolation::StoragePaid,
-                    ),
-                    (
-                        StorageCaller::UnpaidCopy,
-                        Boundary::Empty,
-                        1,
-                        StorageViolation::StoragePaid,
-                    ),
-                    (
-                        StorageCaller::UnboundedBytes,
-                        Boundary::Bytes,
-                        1,
-                        StorageViolation::BodiesBounded,
-                    ),
-                    (
-                        StorageCaller::UnboundedSections,
-                        Boundary::Sections,
-                        1,
-                        StorageViolation::SectionsBounded,
-                    ),
-                    (
-                        StorageCaller::UnboundedStreams,
-                        Boundary::Empty,
-                        3,
-                        StorageViolation::StreamsBounded,
-                    ),
-                    (
-                        StorageCaller::UnboundedOutput,
-                        Boundary::Empty,
-                        3,
-                        StorageViolation::FeedbackBounded,
-                    ),
-                ] {
+                failures += usize::from(!check(
+                    "QPACK blocked storage",
+                    &Storage {
+                        caller: StorageCaller::Bounded,
+                    },
+                    Expect::Holds,
+                ));
+                for (caller, property) in qpack_storage::CONTROLS {
                     failures += usize::from(!breaks(
                         &format!("QPACK blocked storage {caller:?} (control)"),
-                        &Storage {
-                            caller,
-                            boundary,
-                            calls,
-                        },
+                        &Storage { caller },
                         property,
                         Clone::clone,
                     ));
@@ -757,7 +964,7 @@ impl Exploration {
                 check("TCP port allocation", &Allocation, Expect::Holds),
                 check("TCP ephemeral range exhaustion", &Exhaustion, Expect::Holds),
                 check("TCP host preparation", &Preparation, Expect::Holds),
-                check(
+                audited(
                     "TCP socket port identity and lifecycle",
                     &SocketLifecycle {
                         nonzero_reset: false,
@@ -801,19 +1008,20 @@ impl Exploration {
                 ])
             }
             Exploration::Stream => {
+                use fictionet::stdlib::services::stack::StreamMutation;
                 let property = |property: &stream::Property| *property;
-                failed([
-                    check(
+                let parts = failed([
+                    audited(
                         "the stream runner",
                         &Stream::new(stream::Setup::base()),
                         Expect::Holds,
                     ),
-                    check(
+                    audited(
                         "the stream runner with memory that runs out",
                         &Stream::new(stream::Setup::memory()),
                         Expect::Holds,
                     ),
-                    check(
+                    audited(
                         "the stream runner under a stack that speaks on its timer",
                         &Stream::new(stream::Setup::speaks()),
                         Expect::Holds,
@@ -830,12 +1038,12 @@ impl Exploration {
                         stream::Property::IdleNeedsQuiet,
                         property,
                     ),
-                    check(
+                    audited(
                         "the stream runner under a stack whose child has no waiter (control)",
                         &Stream::control(stream::Wrong::ChildNeverWakes),
                         Expect::Deadlock,
                     ),
-                    check(
+                    audited(
                         "the stream runner with no write limit (control)",
                         &Stream::control(stream::Wrong::NoWriteLimit),
                         Expect::Deadlock,
@@ -846,17 +1054,127 @@ impl Exploration {
                         stream::Property::FinishNeedsInput,
                         property,
                     ),
-                ])
+                    audited(
+                        "the stream runner under a stack that rearms its timer forever (control)",
+                        &Stream::control(stream::Wrong::RearmsForever),
+                        Expect::Eventually,
+                    ),
+                ]);
+                let mutations: usize = [
+                    (
+                        StreamMutation::ReadWhileHeld,
+                        stream::Property::ReadOnlyWhenTaken,
+                    ),
+                    (StreamMutation::KeepReported, stream::Property::WrittenOnce),
+                    (StreamMutation::DropPartial, stream::Property::InputKept),
+                    (
+                        StreamMutation::KeepWriteClock,
+                        stream::Property::StallNeedsNoProgress,
+                    ),
+                    (
+                        StreamMutation::KeepIdleOnRead,
+                        stream::Property::IdleNeedsQuiet,
+                    ),
+                    (
+                        StreamMutation::KeepIdleOnWrite,
+                        stream::Property::IdleNeedsQuiet,
+                    ),
+                    (
+                        StreamMutation::KeepIdleWhileBusy,
+                        stream::Property::IdleNeedsQuiet,
+                    ),
+                    (
+                        StreamMutation::IdleWhileMemory,
+                        stream::Property::IdleNeedsQuiet,
+                    ),
+                    (
+                        StreamMutation::OmitReset,
+                        stream::Property::ResetHeardOnBreak,
+                    ),
+                ]
+                .into_iter()
+                .map(|(mutation, expected)| {
+                    usize::from(!breaks(
+                        &format!("the stream runner with {mutation:?} (control)"),
+                        &Stream::control(stream::Wrong::Runner(mutation)),
+                        expected,
+                        property,
+                    ))
+                })
+                .sum();
+                parts
+                    + mutations
+                    + usize::from(!audited(
+                        "the stream runner ignoring starvation (control)",
+                        &Stream::control(stream::Wrong::Runner(StreamMutation::IgnoreStarvation)),
+                        Expect::Deadlock,
+                    ))
             }
             Exploration::Datagrams => {
-                let met = check(
+                use fictionet::stdlib::services::stack::DatagramMutation;
+                let base = check(
                     "the datagram runner",
-                    &DatagramRun {
-                        setup: datagrams::Setup::base(),
-                    },
+                    &DatagramRun::new(datagrams::Setup::base()),
                     Expect::Holds,
                 );
-                usize::from(!met)
+                let mutations: usize = [
+                    (
+                        DatagramMutation::EndOnRefusal,
+                        datagrams::Property::ReturnHasReason,
+                    ),
+                    (
+                        DatagramMutation::SendAfterEnd,
+                        datagrams::Property::NothingAfterEnd,
+                    ),
+                    (
+                        DatagramMutation::ReceiveWhileHeld,
+                        datagrams::Property::InOrderOnce,
+                    ),
+                    (DatagramMutation::DropSend, datagrams::Property::SentInOrder),
+                    (
+                        DatagramMutation::EndBeforeSettled,
+                        datagrams::Property::CloseFlushes,
+                    ),
+                ]
+                .into_iter()
+                .map(|(mutation, property)| {
+                    usize::from(!breaks(
+                        &format!("the datagram runner with {mutation:?} (control)"),
+                        &DatagramRun::control(datagrams::Wrong::Runner(mutation)),
+                        property,
+                        |property| *property,
+                    ))
+                })
+                .sum();
+                usize::from(!base)
+                    + mutations
+                    + usize::from(!breaks(
+                        "the datagram runner recreating its conversation (control)",
+                        &DatagramRun::control(datagrams::Wrong::FreshConversation),
+                        datagrams::Property::InOrderOnce,
+                        |property| *property,
+                    ))
+                    + failed([
+                        check(
+                            "the datagram runner ignoring close (control)",
+                            &DatagramRun::control(datagrams::Wrong::Runner(
+                                DatagramMutation::KeepClosed,
+                            )),
+                            Expect::Deadlock,
+                        ),
+                        check(
+                            "the datagram runner ignoring deadlines (control)",
+                            &DatagramRun::control(datagrams::Wrong::Runner(
+                                DatagramMutation::IgnoreDeadline,
+                            )),
+                            Expect::Deadlock,
+                        ),
+                        check(
+                            "the datagram runner under a stack that rearms its timer forever (control)",
+                            &DatagramRun::control(datagrams::Wrong::RearmsForever),
+                            Expect::Recurrence,
+                        ),
+                    ])
             }
             Exploration::Arena => {
                 let met = check(
@@ -871,7 +1189,9 @@ impl Exploration {
                     .into_iter()
                     .map(|kind| both(kind, Expect::Holds))
                     .sum();
-                family + both(Kind::Undeclared, Expect::Deadlock)
+                family
+                    + both(Kind::Undeclared, Expect::Deadlock)
+                    + both(Kind::RearmsForever, Expect::Recurrence)
             }
             Exploration::LabClock => {
                 let spins = check(
@@ -1460,6 +1780,21 @@ fn check<M: Model>(name: &str, model: &M, expect: Expect) -> bool {
     let met = expect.met_by(&report.verdict);
     let mark = if met { "ok" } else { "FAILED" };
     println!("{mark}: {name}, expected {expect:?}, in {took:.2?}, {report}");
+    met
+}
+
+/// As [`check`], with the key audited: every merge must step alike with
+/// the state it merged with ([`audit`]).
+fn audited<M: Model>(name: &str, model: &M, expect: Expect) -> bool
+where
+    M::Choice: PartialEq,
+{
+    let began = Instant::now();
+    let report = audit(model, BOUNDS);
+    let took = began.elapsed();
+    let met = expect.met_by(&report.verdict);
+    let mark = if met { "ok" } else { "FAILED" };
+    println!("{mark}: {name}, key audited, expected {expect:?}, in {took:.2?}, {report}");
     met
 }
 

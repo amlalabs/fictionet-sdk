@@ -1908,7 +1908,9 @@ fn check_datagram_extraction(command: Option<DatagramCommand<SocketAddr>>) {
             WaitingDatagrams,
             layer,
             Budget::unlimited(),
-            &mut report
+            &mut report,
+            #[cfg(feature = "explore")]
+            (None, None),
         ));
         poll_fn(|cx| {
             let result = running.as_mut().poll(cx);
