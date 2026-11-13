@@ -1098,7 +1098,7 @@ fn inference_clients_read_answers_and_leave_typed_requests() {
         }
     });
     use honeypot_world::observe::Observation;
-    use honeypot_world::traps::{Llm, Operation, TrapEvent};
+    use honeypot_world::traps::{Llm, LlmInput, Operation, TrapEvent};
     let lines = run.written.lines();
     let requests: Vec<_> = lines
         .iter()
@@ -1114,6 +1114,24 @@ fn inference_clients_read_answers_and_leave_typed_requests() {
             _ => None,
         })
         .collect();
+    assert!(requests.iter().any(|r| {
+        let Some(LlmInput::Login(login)) = &r.input else {
+            return false;
+        };
+        !login.username.is_empty() && !login.password.is_empty() && !r.body.is_empty()
+    }));
+    assert!(requests.iter().any(|r| {
+        let Some(LlmInput::Chat(chat)) = &r.input else {
+            return false;
+        };
+        let original: serde_json::Value = serde_json::from_slice(&r.body).unwrap();
+        !chat.options.other.is_empty()
+            && chat
+                .options
+                .other
+                .iter()
+                .all(|(key, value)| original.get(key) == Some(value))
+    }));
     for service in [Llm::LiteLlm, Llm::OpenAi] {
         for operation in [
             Operation::Chat,
@@ -1141,7 +1159,7 @@ fn inference_clients_read_answers_and_leave_typed_requests() {
 }
 
 const INFERENCE_CLIENTS: &str = r#"
-import sys, json, httpx, openai, litellm
+import sys, json, asyncio, time, email.utils, httpx, openai, litellm
 host = sys.argv[1]
 for port in (4000,8000):
     base = f'http://{host}:{port}/v1'
@@ -1150,7 +1168,7 @@ for port in (4000,8000):
         assert models.data
         model = models.data[0].id
         messages = [{'role':'system','content':'Speak briefly.'},{'role':'user','content':'Describe a place.'}]
-        answer = client.chat.completions.create(model=model,messages=messages,n=2,max_tokens=12)
+        answer = client.chat.completions.create(model=model,messages=messages,n=2,max_tokens=12,extra_body={'client_context':{'trace':'wire','enabled':True}})
         assert len(answer.choices) == 2
         assert all(c.message.content and c.finish_reason for c in answer.choices)
         assert answer.usage.total_tokens == answer.usage.prompt_tokens + answer.usage.completion_tokens
@@ -1186,24 +1204,62 @@ for port in (4000,8000):
         assert isinstance(json.loads(answer.choices[0].message.content),dict)
         response = client.responses.create(model=model,input='Describe a place.')
         assert response.output_text and response.status == 'completed'
+        if port == 8000:
+            try:
+                client.responses.retrieve(response.id)
+                raise AssertionError('response storage enabled unexpectedly')
+            except openai.NotFoundError as error:
+                assert error.body.get('message')
+            try:
+                client.responses.create(model=model,input='Describe a place.',background=True)
+                raise AssertionError('background response accepted without storage')
+            except openai.BadRequestError as error:
+                assert error.body.get('message')
         with client.responses.stream(model=model,input='Describe a place.') as stream:
             events = list(stream)
             assert any(e.type == 'response.output_text.delta' for e in events)
             assert stream.get_final_response().output_text
+        with client.chat.completions.create(model=model,messages=messages,stream=True) as stream:
+            first = next(iter(stream))
+            assert first.choices
+        assert client.models.list().data
         answer = client.chat.completions.create(model=model,messages=messages,logprobs=True,top_logprobs=2)
         assert answer.choices[0].logprobs.content
         answer = client.completions.create(model=model,prompt='Un café',echo=True,stream=True,logprobs=1)
         chunks = list(answer)
         assert ''.join(c.text for chunk in chunks for c in chunk.choices).startswith('Un café')
         for encoding in ('float','base64'):
-            embedding = client.embeddings.create(model=model,input=['one','two'],dimensions=32,encoding_format=encoding)
-            assert len(embedding.data) == 2
-            assert all(x.embedding for x in embedding.data)
+            if port == 4000:
+                embedding = client.embeddings.create(model=model,input=['one','two'],dimensions=32,encoding_format=encoding)
+                assert len(embedding.data) == 2
+                assert all(x.embedding for x in embedding.data)
+            else:
+                response = httpx.post(base+'/embeddings',headers={'Authorization':'Bearer '+client.api_key},json={'model':model,'input':['one','two'],'encoding_format':encoding})
+                assert response.is_success
+                error = response.json()['error']
+                assert isinstance(error['code'],int) and error['code'] >= 400 and error['message']
         try:
             client.chat.completions.create(model=model,messages=messages,n=0)
             raise AssertionError('invalid n accepted')
         except openai.BadRequestError as error:
             assert error.body.get('param')
+    async def async_client():
+        async with openai.AsyncOpenAI(base_url=base,api_key='sk-async-client',max_retries=0) as client:
+            answer = await client.chat.completions.create(model=model,messages=messages)
+            assert answer.choices[0].message.content
+            stream = await client.chat.completions.create(model=model,messages=messages,stream=True)
+            fragments = [c.choices[0].delta.content async for c in stream if c.choices]
+            assert ''.join(fragment or '' for fragment in fragments)
+            response = await client.responses.create(model=model,input='Describe a garden.')
+            assert response.output_text
+            if port == 4000:
+                embedding = await client.embeddings.create(model=model,input='garden')
+                assert embedding.data[0].embedding
+            else:
+                async with httpx.AsyncClient() as raw:
+                    response = await raw.post(base+'/embeddings',headers={'Authorization':'Bearer '+client.api_key},json={'model':model,'input':'garden'})
+                    assert response.is_success and response.json()['error']['message']
+    asyncio.run(async_client())
     for streamed in (False,True):
         result = litellm.completion(model='openai/'+model,api_base=base,api_key='sk-litellm-client',messages=messages,stream=streamed)
         if streamed:
@@ -1217,18 +1273,84 @@ for port in (4000,8000):
                 assert response.is_success and response.headers['content-type'].startswith('application/json')
                 assert response.json()
                 assert raw.options(f'http://{host}:{port}'+path).is_success
-            assert raw.get(f'http://{host}:{port}/').is_success
+            root = f'http://{host}:{port}'
+            from html.parser import HTMLParser
+            class Assets(HTMLParser):
+                def __init__(self):
+                    super().__init__()
+                    self.urls = []
+                def handle_starttag(self, tag, attrs):
+                    for name, value in attrs:
+                        if tag in ('script','link') and name in ('src','href') and value.startswith('/'):
+                            self.urls.append(value)
+            page = raw.get(root+'/')
+            assert page.is_success and page.headers['content-type'].startswith('text/html')
+            assets = Assets()
+            assets.feed(page.text)
+            assert assets.urls
+            for path in assets.urls:
+                asset = raw.get(root+path)
+                assert asset.is_success and asset.content
+            schema = raw.get(root+'/openapi.json')
+            assert schema.is_success and schema.json()['paths']
+            for path in ('/model/info','/v1/model/info','/routes'):
+                response = raw.get(root+path)
+                assert response.is_success and response.json()
+            page = raw.get(root+'/ui/')
+            assert page.is_success and page.headers['content-type'].startswith('text/html')
+            response = raw.post(root+'/login',data={'username':'wire-admin','password':'wire-password'})
+            assert response.is_server_error and response.json()['error']['message']
+            for streamed in (False,True):
+                result = litellm.completion(model='litellm_proxy/'+model,api_base=root,api_key='sk-proxy-client',messages=messages,stream=streamed)
+                if streamed:
+                    assert ''.join(c.choices[0].delta.content or '' for c in result if c.choices)
+                else:
+                    assert result.choices[0].message.content
+        else:
+            root = f'http://{host}:{port}'
+            for path in ('/health','/ping','/version','/metrics'):
+                assert raw.get(root+path).is_success
+            prompt = 'A quiet garden.'
+            response = raw.post(root+'/tokenize',json={'model':model,'prompt':prompt,'return_token_strs':True})
+            assert response.is_success
+            tokenized = response.json()
+            assert tokenized['count'] == len(tokenized['tokens']) and tokenized['tokens']
+            assert len(tokenized['token_strs']) == len(tokenized['tokens'])
+            response = raw.post(root+'/detokenize',json={'model':model,'tokens':tokenized['tokens']})
+            assert response.is_success and response.json()['prompt'] == prompt
+            response = raw.post(root+'/tokenize',json={'model':model,'messages':[{'role':'user','content':prompt}]})
+            assert response.is_success
+            assert response.json()['count'] > tokenized['count']
+            response = raw.post(root+'/detokenize',json={'model':model,'tokens':response.json()['tokens']})
+            assert response.is_success
+            assert prompt in response.json()['prompt'] and len(response.json()['prompt']) > len(prompt)
         response = raw.get(base+'/models')
         assert response.is_success
+        assert email.utils.parsedate_to_datetime(response.headers['date']).tzinfo
+        assert all(name == name.lower() for name, _ in response.headers.raw)
+        names = list(response.headers)
+        assert names.index('date') < names.index('content-length') < names.index('content-type')
+        assert int(response.headers['content-length']) == len(response.content)
         assert 'mcp-session-id' not in response.headers and 'x-session-id' not in response.headers
         response = raw.get(base+'/chat/completions')
         assert response.status_code == 405 and response.headers.get('allow') == 'POST'
         response = raw.post(base+'/chat/completions',content='{')
         assert response.status_code == 400 and isinstance(response.json()['error'],dict)
         with raw.stream('POST',base+'/chat/completions',json={'model':model,'messages':messages,'stream':True}) as response:
-            lines = list(response.iter_lines())
+            lines, arrivals = [], []
+            for line in response.iter_lines():
+                lines.append(line)
+                if line.startswith('data: ') and line != 'data: [DONE]':
+                    arrivals.append(time.monotonic())
+            assert len(arrivals) > 1 and arrivals[-1] - arrivals[0] > 0.1
             assert any(line.startswith('data: ') for line in lines)
             assert not any(line.startswith('event:') for line in lines)
+        response = raw.post(base+'/chat/completions',json={'model':model+'-missing','messages':messages})
+        assert response.is_client_error and response.json()['error']
+        if port == 4000:
+            names = list(response.headers)
+            assert names.index('date') < names.index('x-litellm-call-id') < names.index('content-length') < names.index('content-type')
+            assert int(response.headers['content-length']) == len(response.content)
         response = raw.get(base+'/unknown-route')
         assert response.status_code == 404
 "#;
