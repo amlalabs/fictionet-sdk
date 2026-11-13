@@ -223,8 +223,9 @@ pub struct Extensions {
 }
 
 /// When a server that names `ping@openssh.com` answers PING with PONG.
-/// It never answers while a key exchange is under way, and it reads every
-/// PING either way.
+/// It never answers while a key exchange is under way. It reads every
+/// PING and PONG either way, at any time but during a strict first
+/// exchange, which takes only its own messages.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pong {
     /// Once the first key exchange is done.
@@ -232,6 +233,82 @@ pub enum Pong {
     /// Only once user authentication has succeeded, as OpenSSH answers it
     /// since the fix for CVE-2025-26466 (9.9p2).
     AfterAuthentication,
+}
+
+/// What the transport does with the messages whose handling RFC 4253
+/// leaves to the server ([`Transport::set_dispatch`]). The default is
+/// RFC 4253's: the client may start a new exchange at any time, and a
+/// message out of place ends the connection.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Dispatch {
+    /// When a client's KEXINIT starts a new key exchange.
+    pub rekeying: Rekeying,
+    /// What becomes of a message out of place.
+    pub misplaced: Misplaced,
+}
+
+/// When a client's KEXINIT starts a new key exchange once the first one
+/// is done.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Rekeying {
+    /// At any time (RFC 4253 section 9).
+    #[default]
+    Always,
+    /// Only once user authentication has succeeded. Before then the
+    /// KEXINIT is a message out of place ([`Misplaced`]), as OpenSSH's
+    /// server takes it: `do_authentication2` in auth2.c hands every
+    /// message but the ones authentication runs on to
+    /// `dispatch_protocol_error`, and only the server loop's table takes
+    /// KEXINIT again.
+    AfterAuthentication,
+}
+
+/// What becomes of a message out of place: a transport message (5 to
+/// 49) during a key exchange that is not the one the exchange expects
+/// next, or a key exchange message (KEXINIT, NEWKEYS, or a method's)
+/// that no exchange expects. Neither applies during a strict first
+/// exchange, which ends the connection for any message it does not
+/// expect ([`StrictKex`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Misplaced {
+    /// The connection ends. An exchange under way takes only its own
+    /// messages and the generic ones (RFC 4253 section 7.1), and the
+    /// steps of an exchange come in their order. So does a message for
+    /// the layers above that comes during an exchange.
+    #[default]
+    Close,
+    /// It is answered with UNIMPLEMENTED and the connection goes on, as
+    /// OpenSSH answers it (`kex_protocol_error` in kex.c and
+    /// `dispatch_protocol_error` in dispatch.c). A message for the layers
+    /// above that comes during a later exchange goes up as at any other
+    /// time, as OpenSSH's packet layer hands every message to its
+    /// dispatch table; one during the first exchange, which no table
+    /// takes then, ends the connection.
+    Unimplemented,
+}
+
+/// The most the transport reads in one packet ([`Transport::set_limits`]).
+/// RFC 4253 section 6.1 has every implementation read packets of
+/// [`MAX_PACKET`] bytes with payloads of [`MAX_PAYLOAD`], and longer ones
+/// where they might be needed; these are the default.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limits {
+    /// The longest packet, counting its length field but not its MAC or
+    /// tag. A longer one ends the connection as soon as its length is
+    /// read.
+    pub packet: usize,
+    /// The longest payload, as the packet carries it or, once compression
+    /// starts, inflated.
+    pub payload: usize,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            packet: MAX_PACKET,
+            payload: MAX_PAYLOAD,
+        }
+    }
 }
 
 /// What answering `hostkeys-prove-00@openssh.com` takes
@@ -384,6 +461,8 @@ pub struct Transport {
     /// RFC 4253's without these.
     version_rules: Option<Arc<dyn VersionRules>>,
     extensions: Extensions,
+    dispatch: Dispatch,
+    limits: Limits,
     identification: Identification,
     peer: Option<Identification>,
     lines: Lines,
@@ -446,6 +525,8 @@ impl Transport {
             moduli: None,
             version_rules: None,
             extensions: Extensions::default(),
+            dispatch: Dispatch::default(),
+            limits: Limits::default(),
             identification,
             peer: None,
             lines: Lines::reading(Reading::client(&Rfc4253)),
@@ -579,6 +660,35 @@ impl Transport {
         Ok(())
     }
 
+    /// What the transport does with the messages RFC 4253 leaves to it,
+    /// before the transport starts. Without this, RFC 4253's.
+    pub fn set_dispatch(&mut self, dispatch: Dispatch) -> Result<(), TransportError> {
+        if self.started {
+            return Err(TransportError::State);
+        }
+        self.dispatch = dispatch;
+        Ok(())
+    }
+
+    /// The most the transport reads in one packet, before the transport
+    /// starts. Without this, RFC 4253's. Refuses less than RFC 4253 has
+    /// every implementation read, and a packet longer than its length
+    /// field can say ([`Error::PacketLength`]).
+    pub fn set_limits(&mut self, limits: Limits) -> Result<(), TransportError> {
+        if self.started {
+            return Err(TransportError::State);
+        }
+        let length = limits.packet.saturating_sub(4);
+        if limits.packet < MAX_PACKET
+            || limits.payload < MAX_PAYLOAD
+            || u32::try_from(length).is_err()
+        {
+            return Err(Error::PacketLength(length.min(u32::MAX as usize) as u32).into());
+        }
+        self.limits = limits;
+        Ok(())
+    }
+
     /// Algorithms installed by the latest exchange. Available once the server
     /// has sent NEWKEYS; use `is_established` and `is_rekeying` to check completion.
     pub fn negotiated(&self) -> Option<&Negotiated> {
@@ -626,7 +736,7 @@ impl Transport {
             + digest::MAX_OUTPUT_LEN
             + 2 * direction
             + (ours
-                + MAX_PAYLOAD
+                + self.limits.payload
                 + 2 * (dh::MAX_GROUP_BYTES + 1)
                 + dh::Exponent::most_held(MAX_GROUP_BITS))
             .max(std::mem::size_of::<Direction>() + direction)
@@ -654,11 +764,12 @@ impl Transport {
 
     /// What decoding the next packet allocates, at most, with `buffered`
     /// bytes in: a copy of the packet, and, once incoming payloads are
-    /// compressed, the payload inflated.
+    /// compressed, the payload inflated, in a vector that doubles as it
+    /// grows.
     pub fn decode_scratch(&self, buffered: usize) -> usize {
-        let copy = buffered.min(MAX_PACKET + 16);
+        let copy = buffered.min(self.capacity());
         if self.incoming.compresses() {
-            copy + 2 * MAX_PAYLOAD
+            copy + 2 * self.limits.payload
         } else {
             copy
         }
@@ -882,70 +993,65 @@ impl Transport {
             }));
         }
         match number {
-            super::msg::KEXINIT => {
-                self.negotiate(sequence, &payload, out)?;
-                return Ok(None);
-            }
-            KEX_INIT => {
-                self.exchange_share(&payload, out)?;
-                return Ok(None);
-            }
-            GEX_REQUEST => {
-                self.group_request(&payload, out)?;
-                return Ok(None);
-            }
-            GEX_INIT => {
-                self.group_init(&payload, out)?;
-                return Ok(None);
-            }
-            super::msg::NEWKEYS => {
-                if payload.len() != 1 {
-                    return Err(Error::Trailing.into());
-                }
-                let Exchange::NewKeys(mut incoming) =
-                    std::mem::replace(&mut self.exchange, Exchange::Idle)
-                else {
-                    return Err(TransportError::State);
-                };
-                incoming.sequence = if self.strict {
-                    0
-                } else {
-                    self.incoming.sequence
-                };
-                self.incoming = *incoming;
-                self.established = true;
-                return Ok(None);
-            }
             super::msg::DISCONNECT => {
                 Message::parse(&payload)?;
                 return Ok(Some(payload));
             }
+            2..=4 => {
+                read_ignored(&payload)?;
+                return Ok(None);
+            }
+            PING if self.extensions.ping.is_some() => {
+                self.ping(&payload, out)?;
+                return Ok(None);
+            }
+            // Its data is read, and what follows it is not looked at.
+            PONG if self.extensions.ping.is_some() => {
+                Reader::new(&payload[1..]).string()?;
+                return Ok(None);
+            }
             _ => {}
         }
-        if matches!(number, 2..=4) {
-            read_ignored(&payload)?;
+        if self.takes(number) {
+            match number {
+                super::msg::KEXINIT => self.negotiate(sequence, &payload, out)?,
+                KEX_INIT => self.exchange_share(&payload, out)?,
+                GEX_REQUEST => self.group_request(&payload, out)?,
+                GEX_INIT => self.group_init(&payload, out)?,
+                super::msg::NEWKEYS => self.new_keys(&payload)?,
+                _ => return Err(TransportError::State),
+            }
             return Ok(None);
         }
-        if !self.established
+        // During the first exchange, or a later one from the client's
+        // KEXINIT on.
+        let exchanging = !self.established
             || matches!(
                 self.exchange,
                 Exchange::Share { .. } | Exchange::Group { .. } | Exchange::NewKeys(_)
-            )
-        {
+            );
+        let key_exchange = matches!(
+            number,
+            super::msg::KEXINIT | super::msg::NEWKEYS | KEX_INIT | GEX_INIT | GEX_REQUEST
+        );
+        if key_exchange || (exchanging && number < USERAUTH_REQUEST) {
+            return match self.dispatch.misplaced {
+                Misplaced::Close => Err(TransportError::State),
+                Misplaced::Unimplemented => {
+                    self.send_with(5, out, |out| {
+                        out.push(super::msg::UNIMPLEMENTED);
+                        out.extend_from_slice(&sequence.to_be_bytes());
+                    })?;
+                    Ok(None)
+                }
+            };
+        }
+        if exchanging && (!self.established || self.dispatch.misplaced == Misplaced::Close) {
             return Err(TransportError::State);
         }
         match number {
             EXT_INFO if self.ext_info_allowed() => {
                 self.client_ext_info(&payload)?;
-                Ok(None)
-            }
-            PING if self.extensions.ping.is_some() => {
-                self.ping(&payload, out)?;
-                Ok(None)
-            }
-            // Its data is read, and what follows it is not looked at.
-            PONG if self.extensions.ping.is_some() => {
-                Reader::new(&payload[1..]).string()?;
                 Ok(None)
             }
             super::msg::SERVICE_REQUEST => {
@@ -958,6 +1064,48 @@ impl Transport {
             }
             _ => Ok(Some(payload)),
         }
+    }
+
+    /// A client's KEXINIT payload, read within the transport's
+    /// [`Limits`].
+    pub fn read_proposal(&self, payload: &[u8]) -> Result<KexInit, Error> {
+        KexInit::parse_within(payload, self.limits.payload)
+    }
+
+    /// Whether the transport takes key exchange message `number` now: the
+    /// one the exchange under way expects next, or, with none under way, a
+    /// client's KEXINIT that starts one when [`Rekeying`] allows it.
+    fn takes(&self, number: u8) -> bool {
+        match self.exchange {
+            Exchange::Idle => {
+                number == super::msg::KEXINIT
+                    && self.established
+                    && match self.dispatch.rekeying {
+                        Rekeying::Always => true,
+                        Rekeying::AfterAuthentication => self.authenticated,
+                    }
+            }
+            _ => self.expects(number),
+        }
+    }
+
+    /// The client's NEWKEYS: its keys take effect with its next packet.
+    fn new_keys(&mut self, payload: &[u8]) -> Result<(), TransportError> {
+        if payload.len() != 1 {
+            return Err(Error::Trailing.into());
+        }
+        let Exchange::NewKeys(mut incoming) = std::mem::replace(&mut self.exchange, Exchange::Idle)
+        else {
+            return Err(TransportError::State);
+        };
+        incoming.sequence = if self.strict {
+            0
+        } else {
+            self.incoming.sequence
+        };
+        self.incoming = *incoming;
+        self.established = true;
+        Ok(())
     }
 
     /// Whether the exchange under way expects message `number` next: the
@@ -1064,9 +1212,7 @@ impl Transport {
         payload: &[u8],
         out: &mut Vec<u8>,
     ) -> Result<(), TransportError> {
-        let Message::KexInit(client) = Message::parse(payload)? else {
-            return Err(TransportError::State);
-        };
+        let client = self.read_proposal(payload)?;
         if matches!(self.exchange, Exchange::Idle) {
             if !self.established {
                 return Err(TransportError::State);
@@ -1629,8 +1775,9 @@ impl Decode for Transport {
     type Item = TransportEvent;
     type Error = TransportError;
     const NAME: &'static str = "SSH transport";
+    /// The longest packet the limits allow, with the longest MAC.
     fn capacity(&self) -> usize {
-        MAX_PACKET + 16
+        self.limits.packet + mac::MAX_TAG
     }
     fn held(&self) -> usize {
         self.identification.heap()
@@ -1669,7 +1816,7 @@ impl Decode for Transport {
                 Step::Need | Step::End => Ok(Step::Need),
             };
         }
-        self.incoming.read(input)
+        self.incoming.read(input, &self.limits)
     }
 }
 

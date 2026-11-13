@@ -15,6 +15,11 @@ one message:
     info-response             USERAUTH_INFO_RESPONSE with no answers
     bare:NUMBER               a message with nothing but its NUMBER
     hex:HEX                   a message whose payload is the bytes in HEX
+    ignore:LENGTH             IGNORE carrying LENGTH zero bytes
+    kexinit                   paramiko's KEXINIT, which starts a key
+                              exchange paramiko runs if the server answers
+    kexinit-then:STEP         paramiko's KEXINIT, and STEP's message at
+                              once after it, before the server answers
     ext-info-in-auth          the client's EXT_INFO, naming
                               ext-info-in-auth@openssh.com version 0
     none:USER[:SERVICE]       USERAUTH_REQUEST, method "none", for
@@ -45,9 +50,12 @@ name, DISCONNECT's reason and text (bytes that are not UTF-8 escaped), a
 GLOBAL_REQUEST's name, whether it wants a reply, and the type of each host
 key a hostkeys-00@openssh.com request carries, and for a REQUEST_SUCCESS
 to a proof, the algorithm of each signature, whether it proves its key,
-and how many bytes are left after them. Then whether the server closed
-the connection. A step is answered once the server has been quiet for a
-second.
+and how many bytes are left after them. A KEXINIT step's line ends with
+whether the key exchange it started has finished. Then whether the
+server closed the connection. A step is answered once the server has
+been quiet for a second. While a key exchange the script started is
+unfinished, as when the server never answers it, steps go out at once,
+where paramiko would hold them until the exchange ends.
 """
 
 import socket
@@ -303,6 +311,8 @@ def message(transport, recorder, step):
         m = Message()
         m.add_bytes(bytes.fromhex(rest))
         return m
+    if kind == "ignore":
+        return string_message(2, bytes(int(rest)))
     if kind == "prove":
         reply, keys = rest.split(":", 1)
         return prove(recorder, reply, keys)
@@ -369,10 +379,24 @@ def main():
     recorder.sent()
     print("kex", recorder.settle())
     for step in steps:
+        kind, _, rest = step.partition(":")
         if transport.is_active():
-            transport._send_user_message(message(transport, recorder, step))
+            if kind == "kexinit":
+                transport._send_kex_init()
+            elif kind == "kexinit-then":
+                then = message(transport, recorder, rest)
+                transport._send_kex_init()
+                transport._send_message(then)
+            elif transport.clear_to_send.is_set():
+                transport._send_user_message(message(transport, recorder, step))
+            else:
+                transport._send_message(message(transport, recorder, step))
             recorder.sent()
-        print(step.split(":", 1)[0], recorder.settle())
+        replies = recorder.settle()
+        if kind in ("kexinit", "kexinit-then"):
+            print(kind, replies, "rekeyed", transport.clear_to_send.is_set())
+        else:
+            print(kind, replies)
     print("closed", not transport.is_active())
     transport.close()
 

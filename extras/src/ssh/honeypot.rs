@@ -147,7 +147,8 @@ pub enum Fact {
     },
     /// An authentication request.
     Authentication {
-        /// The account.
+        /// The user name as text, any bytes that are not UTF-8 replaced;
+        /// the request payload keeps them.
         user: String,
         /// The service asked for.
         service: String,
@@ -172,7 +173,7 @@ pub enum Fact {
     },
     /// Authentication completed.
     Authenticated {
-        /// The account.
+        /// The user name as text, any bytes that are not UTF-8 replaced.
         user: String,
         /// The method that completed it.
         method: String,
@@ -580,7 +581,7 @@ impl Record {
                 }
             }
             Event::Authentication { request, verified } => Fact::Authentication {
-                user: request.user.clone(),
+                user: String::from_utf8_lossy(&request.user).into_owned(),
                 service: request.service.clone(),
                 method: request.method.name().into(),
                 signature_verified: *verified,
@@ -626,7 +627,7 @@ impl Record {
                 responses: (!redacted).then(|| responses.clone()),
             },
             Event::Authenticated { user, method } => Fact::Authenticated {
-                user: user.clone(),
+                user: String::from_utf8_lossy(user).into_owned(),
                 method: method.clone(),
             },
             Event::AuthenticationDecision(decision) => Fact::AuthenticationDecision {

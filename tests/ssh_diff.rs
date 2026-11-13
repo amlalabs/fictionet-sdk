@@ -982,8 +982,10 @@ fn host_key_proofs_are_answered_as_the_noble_server_answers_them() {
 /// client asks for that names one host key hundreds of times, is sent as
 /// the Noble server sends it: one REQUEST_SUCCESS with every signature,
 /// each checked, compressed with `zlib@openssh.com` or not, and the
-/// connection goes on. 595 Ed25519 keys are the most one request to ours
-/// can name.
+/// connection goes on. A request for 1000 keys is longer than RFC 4253's
+/// 35000-byte packet, and is read as OpenSSH reads packets of up to 256
+/// KiB, as is an IGNORE of 40000 bytes. One of 262200 bytes, past 256
+/// KiB, ends the connection.
 #[test]
 fn long_host_key_proofs_are_answered_as_the_noble_server_answers_them() {
     let noble = noble();
@@ -992,9 +994,9 @@ fn long_host_key_proofs_are_answered_as_the_noble_server_answers_them() {
     let service = "service:ssh-userauth";
     let login = format!("publickey:ubuntu:{}", noble_key().display());
     let zlib = "compression:zlib";
-    let scripts: [&[&str]; 4] = [
+    let scripts: [&[&str]; 9] = [
         &[service, &login, "prove-many:400:ssh-ed25519"],
-        &[service, &login, "prove-many:595:ssh-ed25519", "prove:1:all"],
+        &[service, &login, "prove-many:1000:ssh-ed25519", "bare:254"],
         &[
             zlib,
             service,
@@ -1006,9 +1008,14 @@ fn long_host_key_proofs_are_answered_as_the_noble_server_answers_them() {
             zlib,
             service,
             &login,
-            "prove-many:595:ssh-ed25519",
+            "prove-many:1000:ssh-ed25519",
             "prove:1:all",
         ],
+        &["ignore:40000", "bare:254"],
+        &[service, "ignore:40000", "none:ubuntu"],
+        &[service, &login, "ignore:262000", "bare:254"],
+        &[zlib, service, &login, "ignore:262000", "bare:254"],
+        &[service, "ignore:262200", "bare:254"],
     ];
     let proved = script(&noble, scripts[0]);
     assert_eq!(
@@ -1020,12 +1027,28 @@ fn long_host_key_proofs_are_answered_as_the_noble_server_answers_them() {
     assert!(differences.is_empty(), "{}", differences.join("\n"));
 }
 
+/// A `hex:` step (paramiko/script.py) carrying a USERAUTH_REQUEST from
+/// the user name `user`, any bytes, for `ssh-connection` by `method`,
+/// with none of the method's own fields after it.
+fn request_without_fields(user: &[u8], method: &str) -> String {
+    let mut payload = vec![50];
+    for field in [user, b"ssh-connection", method.as_bytes()] {
+        payload.extend_from_slice(&(field.len() as u32).to_be_bytes());
+        payload.extend_from_slice(field);
+    }
+    let hex: String = payload.iter().map(|byte| format!("{byte:02x}")).collect();
+    format!("hex:{hex}")
+}
+
 /// Authentication requests after the first one name the same user and
 /// service, or the connection ends, as the Noble server ends it: a
 /// DISCONNECT 2 naming both, cut to OpenSSH's 1023 bytes for a long
 /// name. A first request for a service other than `ssh-connection` is
 /// answered with failure, again and again, until one names another user
-/// or service.
+/// or service. The user is the name up to a colon, where OpenSSH's
+/// authentication style begins, and any bytes, UTF-8 or not; a name may
+/// end in one NUL, and one with NUL elsewhere ends the connection. A
+/// request is checked for a change before its method's fields are read.
 #[test]
 fn changes_of_user_or_service_are_answered_as_the_noble_server_answers_them() {
     let noble = noble();
@@ -1033,7 +1056,17 @@ fn changes_of_user_or_service_are_answered_as_the_noble_server_answers_them() {
     let ours = format!("127.0.0.1:{}", world.port);
     let service = "service:ssh-userauth";
     let long = format!("none:{}", "a".repeat(1100));
-    let scripts: [&[&str]; 6] = [
+    let none = |user: &[u8]| request_without_fields(user, "none");
+    let style_a = none(b"ubuntu:a");
+    let style_b = none(b"ubuntu:b");
+    let no_style = none(b"ubuntu");
+    let root_style = none(b"root:a");
+    let root_password = request_without_fields(b"root", "password");
+    let latin1 = none(&[0xff]);
+    let delete = none(&[0x7f]);
+    let nul_last = none(b"ubuntu\0");
+    let nul_inside = none(b"ub\0untu");
+    let scripts: [&[&str]; 14] = [
         &[service, "none:ubuntu", "none:root"],
         &[service, "none:ubuntu", "password:root:wrong"],
         &[service, "none:ubuntu:x", "none:ubuntu"],
@@ -1045,7 +1078,51 @@ fn changes_of_user_or_service_are_answered_as_the_noble_server_answers_them() {
             "password:ubuntu:wrong",
         ],
         &[service, "none:ubuntu", &long],
+        &[service, &style_a, &style_b, "bare:254"],
+        &[service, &style_a, &no_style, "bare:254"],
+        &[service, &style_a, &root_style],
+        &[service, "none:ubuntu", &root_password],
+        &[service, &latin1, "bare:254"],
+        &[service, &delete, &latin1],
+        &[service, &nul_last, "none:ubuntu", "bare:254"],
+        &[service, &nul_inside, "bare:254"],
     ];
+    let differences = script_differences(&noble, &ours, &scripts);
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+/// A client's KEXINIT is answered as the Noble server answers it: before
+/// login with UNIMPLEMENTED and no new key exchange, as OpenSSH's
+/// authentication dispatch has it; after login with a new exchange, which
+/// reads PING (with no PONG, as Ubuntu's fix for CVE-2025-26466 has it),
+/// PONG and IGNORE as at any time and leaves the connection open, which
+/// message 254's UNIMPLEMENTED shows.
+#[test]
+fn key_exchanges_are_answered_as_the_noble_server_answers_them() {
+    let noble = noble();
+    let world = World::start();
+    let ours = format!("127.0.0.1:{}", world.port);
+    let service = "service:ssh-userauth";
+    let login = format!("publickey:ubuntu:{}", noble_key().display());
+    let scripts: [&[&str]; 7] = [
+        &["kexinit", "bare:254", service],
+        &[service, "kexinit", "bare:254", "none:ubuntu"],
+        &[service, "none:ubuntu", "kexinit", "bare:254"],
+        &[service, &login, "kexinit", "bare:254"],
+        &[
+            service,
+            &login,
+            "kexinit-then:hex:c000000003616263",
+            "bare:254",
+        ],
+        &[service, &login, "kexinit-then:hex:c10000000161", "bare:254"],
+        &[service, &login, "kexinit-then:ignore:10", "bare:254"],
+    ];
+    let rekeyed = script(&noble, scripts[3]);
+    assert!(
+        rekeyed.contains("rekeyed True"),
+        "the Noble server did not rekey after login:\n{rekeyed}"
+    );
     let differences = script_differences(&noble, &ours, &scripts);
     assert!(differences.is_empty(), "{}", differences.join("\n"));
 }

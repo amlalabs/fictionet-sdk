@@ -33,8 +33,9 @@ pub fn public_key_fingerprint(key: &[u8]) -> [u8; 32] {
 /// An authentication request, including the service the user wants to enter.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Request {
-    /// Account name.
-    pub user: String,
+    /// The user name, as the client sent it. RFC 4252 asks for UTF-8; a
+    /// server decides which names it takes.
+    pub user: Vec<u8>,
     /// Requested service, normally `ssh-connection`.
     pub service: String,
     /// Credentials or a method probe.
@@ -84,7 +85,7 @@ pub enum Method {
 impl std::fmt::Debug for Request {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Request")
-            .field("user", &self.user)
+            .field("user", &format_args!("{}", self.user.escape_ascii()))
             .field("service", &self.service)
             .field("method", &self.method.name())
             .finish_non_exhaustive()
@@ -146,14 +147,9 @@ impl Wire for Request {
     type WriteError = Error;
 
     fn parse(payload: &[u8]) -> Result<Self, Error> {
-        let mut r = reader(payload)?;
-        if r.byte()? != 50 {
-            return Err(Error::Unwritable);
-        }
-        let user = r.text(MAX_PAYLOAD)?;
-        let service = name(&mut r)?;
-        let method_name = name(&mut r)?;
-        let method = match method_name.as_str() {
+        let (head, mut r) = Head::read(payload)?;
+        let method_name = head.method;
+        let method = match method_name {
             "none" => Method::None,
             "password" => {
                 let change = r.boolean()?;
@@ -188,21 +184,21 @@ impl Wire for Request {
                 submethods: r.text(MAX_PAYLOAD)?,
             },
             _ => Method::Other {
-                name: method_name,
+                name: method_name.to_owned(),
                 data: rest(&mut r),
             },
         };
         r.finish()?;
         Ok(Self {
-            user,
-            service,
+            user: head.user.to_vec(),
+            service: head.service.to_owned(),
             method,
         })
     }
 
     fn write(&self, out: &mut Vec<u8>) -> Result<(), Error> {
         let mut w = Payload::new(out, 50)?;
-        w.string(self.user.as_bytes())?;
+        w.string(&self.user)?;
         w.name(&self.service)?;
         w.name(self.method.name())?;
         match &self.method {
@@ -252,6 +248,43 @@ impl Wire for Request {
         }
         w.finish();
         Ok(())
+    }
+}
+
+/// The fields an authentication request starts with, read before the
+/// method's own (RFC 4252 section 5): a server checks them first, as
+/// OpenSSH's `input_userauth_request` does, before it reads further.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Head<'a> {
+    /// The user name, as the client sent it.
+    pub user: &'a [u8],
+    /// The service the client would start once authenticated.
+    pub service: &'a str,
+    /// The method's name.
+    pub method: &'a str,
+}
+
+impl<'a> Head<'a> {
+    /// Reads the head of a USERAUTH_REQUEST payload, borrowing from it:
+    /// nothing is allocated. The service and the method must be names.
+    pub fn parse(payload: &'a [u8]) -> Result<Self, Error> {
+        Ok(Self::read(payload)?.0)
+    }
+
+    /// The head, and a reader at the method's fields. The payload is as
+    /// long as the transport that read it allows.
+    fn read(payload: &'a [u8]) -> Result<(Self, Reader<'a>), Error> {
+        let (&number, fields) = payload.split_first().ok_or(Error::Empty)?;
+        if number != 50 {
+            return Err(Error::Unwritable);
+        }
+        let mut r = Reader::new(fields);
+        let head = Self {
+            user: r.string()?,
+            service: name_in(&mut r)?,
+            method: name_in(&mut r)?,
+        };
+        Ok((head, r))
     }
 }
 
@@ -660,10 +693,9 @@ impl Wire for Message {
     }
 }
 
+/// A reader over a payload as long as the transport that read it allows
+/// ([`super::transport::Limits`]).
 pub(super) fn reader(payload: &[u8]) -> Result<Reader<'_>, Error> {
-    if payload.len() > MAX_PAYLOAD {
-        return Err(Error::FieldTooLong);
-    }
     if payload.is_empty() {
         return Err(Error::Empty);
     }
@@ -676,6 +708,18 @@ pub(super) fn name(r: &mut Reader<'_>) -> Result<String, Error> {
         return Err(Error::Name);
     }
     Ok(name)
+}
+
+/// [`name`], borrowed from the payload.
+fn name_in<'a>(r: &mut Reader<'a>) -> Result<&'a str, Error> {
+    let name = r.string()?;
+    if name.len() > MAX_NAME {
+        return Err(Error::FieldTooLong);
+    }
+    if !super::is_name(name) {
+        return Err(Error::Name);
+    }
+    std::str::from_utf8(name).map_err(|_| Error::Utf8)
 }
 
 pub(super) fn rest(r: &mut Reader<'_>) -> Vec<u8> {
@@ -824,7 +868,7 @@ mod tests {
                 },
             ] {
                 let request = Request {
-                    user: g.text(max),
+                    user: g.text(max).into(),
                     service: "ssh-connection".into(),
                     method,
                 };
@@ -919,7 +963,7 @@ mod tests {
             ];
             for method in methods {
                 let request = Request {
-                    user: g.text(200),
+                    user: g.text(200).into(),
                     service: "ssh-connection".into(),
                     method,
                 };
@@ -1127,7 +1171,7 @@ mod tests {
             });
             let session_id = g.bytes(64);
             let mut request = Request {
-                user: g.text(100),
+                user: g.text(100).into(),
                 service: "ssh-connection".into(),
                 method: Method::PublicKey {
                     algorithm: "ssh-ed25519".into(),
