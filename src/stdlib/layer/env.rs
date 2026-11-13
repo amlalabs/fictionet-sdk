@@ -158,6 +158,13 @@ impl<'a, E> Env<'a, E> {
         }
     }
 
+    /// Whether `layer`'s deadline is due at this call's time. A layer made
+    /// of parts answers [`on_timer`](Layer::on_timer) with what its part
+    /// did or with this, since its own deadline may be another part's.
+    pub(super) fn is_due<L: Layer>(&self, layer: &L) -> bool {
+        layer.deadline().is_some_and(|(at, _)| at <= self.now)
+    }
+
     /// Takes the part noted as breaking the deadline rule, if any.
     pub(super) fn take_stuck(&mut self) -> Option<Stuck> {
         self.stuck.take()
