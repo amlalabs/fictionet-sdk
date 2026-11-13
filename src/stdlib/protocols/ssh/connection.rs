@@ -430,10 +430,10 @@ impl SessionRequest {
                 }
             }
             "shell" => Self::Shell,
-            "exec" => Self::Exec(r.string()?.to_vec()),
+            "exec" => Self::Exec(r.string_as(strings)?.to_vec()),
             "env" => Self::Env {
-                name: r.string()?.to_vec(),
-                value: r.string()?.to_vec(),
+                name: r.string_as(strings)?.to_vec(),
+                value: r.string_as(strings)?.to_vec(),
             },
             "subsystem" => Self::Subsystem(r.text_as(strings)?),
             "window-change" => Self::WindowChange(Dimensions::read(r)?),
@@ -1060,6 +1060,28 @@ mod tests {
             pty(b"pty-req\0", b"xterm", &[0]),
             global,
         ];
+        // A name of one byte that is not UTF-8 holds no more than its
+        // bound.
+        let short = [vec![80], string(b"\xff"), vec![1]].concat();
+        let message = Message::parse_as(&short, Strings::Cstrings).unwrap();
+        assert!(message.heap() <= Message::most_heap_of(&short));
+        // A command and an environment variable are C strings: one NUL at
+        // the end is dropped, one inside is refused.
+        let request = |name: &[u8], fields: &[&[u8]]| {
+            let mut payload = [vec![98, 0, 0, 0, 0], string(name), vec![1]].concat();
+            for field in fields {
+                payload.extend(string(field));
+            }
+            Message::parse_as(&payload, Strings::Cstrings)
+        };
+        assert!(matches!(
+            request(b"exec", &[b"true\0"]),
+            Ok(Message::ChannelRequest { request: SessionRequest::Exec(ref command), .. })
+                if command == b"true"
+        ));
+        assert!(request(b"exec", &[b"tru\0e"]).is_err());
+        assert!(request(b"env", &[b"LA\0NG", b"C"]).is_err());
+        assert!(request(b"env", &[b"LANG", b"C\0.UTF-8"]).is_err());
         for payload in &odd {
             assert!(Message::parse_as(payload, Strings::Rfc4251).is_err());
         }

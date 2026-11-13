@@ -1668,14 +1668,13 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
             })?
             .map_err(Error::Protocol)?;
         }
-        // A host-bound signature names the host key the first exchange
-        // was signed with; another one ends the connection, as OpenSSH's
-        // `userauth_pubkey` ends it.
-        if let auth::Method::PublicKey {
-            host_key: Some(named),
-            ..
-        } = &request.method
-            && self.host_key() != Some(named.as_slice())
+        // A host-bound request names the host key the first exchange was
+        // signed with; another one ends the connection, as OpenSSH's
+        // `userauth_pubkey` ends it, before it looks at the algorithm, so
+        // also for a request whose key it does not check.
+        if self.config.methods.contains(&AuthMethod::PublicKey)
+            && let Some(named) = request.bound_host_key()
+            && self.host_key() != Some(named)
         {
             return Err(TransportError::Crypto.into());
         }

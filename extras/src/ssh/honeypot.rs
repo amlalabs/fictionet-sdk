@@ -607,6 +607,7 @@ impl Record {
                         key,
                         host_key,
                         signature,
+                        ..
                     } => Credential::PublicKey {
                         algorithm: algorithm.clone(),
                         key: key.clone(),
@@ -1018,12 +1019,14 @@ mod tests {
                 algorithm: "ssh-ed25519".into(),
                 key: bytes.clone(),
                 host_key: None,
+                flag: 0,
                 signature: None,
             }),
             authentication(auth::Method::PublicKey {
                 algorithm: "ssh-ed25519".into(),
                 key: bytes.clone(),
                 host_key: Some(bytes.clone()),
+                flag: 1,
                 signature: Some(bytes.clone()),
             }),
             authentication(auth::Method::KeyboardInteractive {

@@ -371,6 +371,7 @@ mod tests {
                     algorithm: "ssh-ed25519".into(),
                     key: vec![2],
                     host_key: None,
+                    flag: u8::from(signature.is_some()),
                     signature,
                 },
             };

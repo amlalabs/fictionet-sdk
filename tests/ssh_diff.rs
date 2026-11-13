@@ -1060,18 +1060,23 @@ enum Field<'a> {
 
 /// The hex of a payload: message `number`, then `fields`.
 fn payload_hex(number: u8, fields: &[Field<'_>]) -> String {
-    let mut payload = vec![number];
+    hex(&[vec![number], encoded(fields)].concat())
+}
+
+/// `fields`, one after another.
+fn encoded(fields: &[Field<'_>]) -> Vec<u8> {
+    let mut bytes = Vec::new();
     for field in fields {
         match field {
-            Field::S(bytes) => {
-                payload.extend_from_slice(&(bytes.len() as u32).to_be_bytes());
-                payload.extend_from_slice(bytes);
+            Field::S(string) => {
+                bytes.extend_from_slice(&(string.len() as u32).to_be_bytes());
+                bytes.extend_from_slice(string);
             }
-            Field::U(value) => payload.extend_from_slice(&value.to_be_bytes()),
-            Field::B(byte) => payload.push(*byte),
+            Field::U(value) => bytes.extend_from_slice(&value.to_be_bytes()),
+            Field::B(byte) => bytes.push(*byte),
         }
     }
-    payload.iter().map(|byte| format!("{byte:02x}")).collect()
+    bytes
 }
 
 /// The hex of `bytes`.
@@ -1116,7 +1121,11 @@ fn failures_up_to_the_limit_are_answered_as_the_noble_server_answers_them() {
 /// and a request whose algorithm the server does not take, or whose key
 /// is not a key of it, failed with what follows the key never read. A
 /// signature is checked over the user, service and algorithm as read, so
-/// a NUL at the end of one is not part of what was signed. Each script
+/// a NUL at the end of one is not part of what was signed, and over the
+/// byte that says a signature follows as sent. A host-bound request
+/// naming another host key closes the connection whatever its algorithm,
+/// as the host key is read and checked first, and a P-256 key whose
+/// point is not on the curve is no key. Each script
 /// ends with message 254, whose UNIMPLEMENTED shows the connection still
 /// open, or no answer, when it closed.
 #[test]
@@ -1149,9 +1158,49 @@ fn public_keys_are_read_as_the_noble_server_reads_them() {
             payload_hex(0, &[Field::S(b"junk")])[2..].to_owned() + &hex(after)
         )
     };
-    let signed = |sent: [&[u8]; 3], over: [&[u8]; 3]| {
-        let fields = |parts: [&[u8]; 3]| parts.map(hex).join(",");
+    let signed = |sent: &[&[u8]], over: &[&[u8]]| {
+        let fields = |parts: &[&[u8]]| {
+            parts
+                .iter()
+                .map(|part| hex(part))
+                .collect::<Vec<_>>()
+                .join(",")
+        };
         format!("signed:{}:{}:{key}", fields(sent), fields(over))
+    };
+    // A host-bound probe for `algorithm`, with the key file's key, naming
+    // `host_key`.
+    let bound = |algorithm: &[u8], host_key: &[u8]| {
+        let head = payload_hex(
+            50,
+            &[
+                Field::S(b"ubuntu"),
+                Field::S(b"ssh-connection"),
+                Field::S(b"publickey-hostbound-v00@openssh.com"),
+                Field::B(0),
+                Field::S(algorithm),
+            ],
+        );
+        format!(
+            "with-key:{head}:{key}:{}",
+            hex(&encoded(&[Field::S(host_key)]))
+        )
+    };
+    // A probe of a P-256 key whose point is (0, 0), not on the curve,
+    // with `after` after it.
+    let origin = [&[4][..], &[0; 64]].concat();
+    let off_curve = |after: &[u8]| {
+        let blob = encoded(&[
+            Field::S(b"ecdsa-sha2-nistp256"),
+            Field::S(b"nistp256"),
+            Field::S(&origin),
+        ]);
+        format!(
+            "hex:{}{}{}",
+            head(b"ecdsa-sha2-nistp256", 0),
+            hex(&encoded(&[Field::S(&blob)])),
+            hex(after)
+        )
     };
     let (user, user0) = (b"ubuntu".as_slice(), b"ubuntu\0".as_slice());
     let (conn, conn0) = (b"ssh-connection".as_slice(), b"ssh-connection\0".as_slice());
@@ -1171,13 +1220,19 @@ fn public_keys_are_read_as_the_noble_server_reads_them() {
         with_key(alg, 0, b"xyz"),
         junk(alg, 0, b"xyz"),
         junk(alg, 1, &[]),
-        signed([user, conn, alg], [user, conn, alg]),
-        signed([user0, conn, alg], [user0, conn, alg]),
-        signed([user0, conn, alg], [user, conn, alg]),
-        signed([user, conn0, alg], [user, conn0, alg]),
-        signed([user, conn0, alg], [user, conn, alg]),
-        signed([user, conn, alg0], [user, conn, alg0]),
-        signed([user, conn, alg0], [user, conn, alg]),
+        signed(&[user, conn, alg], &[user, conn, alg]),
+        signed(&[user0, conn, alg], &[user0, conn, alg]),
+        signed(&[user0, conn, alg], &[user, conn, alg]),
+        signed(&[user, conn0, alg], &[user, conn0, alg]),
+        signed(&[user, conn0, alg], &[user, conn, alg]),
+        signed(&[user, conn, alg0], &[user, conn, alg0]),
+        signed(&[user, conn, alg0], &[user, conn, alg]),
+        signed(&[user, conn, alg, &[2]], &[user, conn, alg, &[2]]),
+        signed(&[user, conn, alg, &[2]], &[user, conn, alg]),
+        bound(b"foo", b"junk"),
+        bound(b"ssh-rsa", b"junk"),
+        off_curve(&[]),
+        off_curve(b"xyz"),
     ];
     let scripts: Vec<[&str; 3]> = probes
         .iter()
@@ -1195,8 +1250,10 @@ fn public_keys_are_read_as_the_noble_server_reads_them() {
 /// OPEN_FAILURE, and one of type `session` with a NUL after it opens; a
 /// terminal request for `xterm` with the byte 0xff after it, one named
 /// `pty-req` with a NUL after it and one with 7000 modes each get
-/// CHANNEL_SUCCESS. Each script ends with message 254, whose
-/// UNIMPLEMENTED shows the connection still open.
+/// CHANNEL_SUCCESS; a command or an environment variable with a NUL inside
+/// closes the connection. Each script ends with message 254, whose
+/// UNIMPLEMENTED shows the connection still open, or no answer, when it
+/// closed.
 #[test]
 fn connection_strings_are_read_as_the_noble_server_reads_them() {
     let noble = noble();
@@ -1244,6 +1301,31 @@ fn connection_strings_are_read_as_the_noble_server_reads_them() {
         vec![session.clone(), pty(b"pty-req", b"xterm\xff", &[0])],
         vec![session.clone(), pty(b"pty-req\0", b"xterm", &[0])],
         vec![session.clone(), pty(b"pty-req", b"xterm", &many_modes)],
+        vec![
+            session.clone(),
+            step(
+                98,
+                &[
+                    Field::U(0),
+                    Field::S(b"exec"),
+                    Field::B(1),
+                    Field::S(b"tru\0e"),
+                ],
+            ),
+        ],
+        vec![
+            session.clone(),
+            step(
+                98,
+                &[
+                    Field::U(0),
+                    Field::S(b"env"),
+                    Field::B(1),
+                    Field::S(b"LA\0NG"),
+                    Field::S(b"C"),
+                ],
+            ),
+        ],
     ];
     let scripts: Vec<Vec<&str>> = steps
         .iter()
