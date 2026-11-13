@@ -30,11 +30,13 @@
 //!     let socket = fictionet::WorldSocket::UnixSocket("/run/fictionet/world.sock".into());
 //!     let _listening = fictionet::listen(socket, attacher)?;
 //!
-//!     // 3. The world, as one future. Nothing runs yet.
-//!     let world = fictionet::run(fictionet::Seed::random(), move |fcx| world(fcx, attachments));
+//!     std::thread::spawn(move || {
+//!         // 3. The world, as one future. Nothing runs yet.
+//!         let world = fictionet::run(fictionet::Seed::random(), move |fcx| world(fcx, attachments));
 //!
-//!     // 4. Poll that future on this thread until the world ends.
-//!     fictionet::block_on(world)
+//!         // 4. Drive the world and its timers on its own thread.
+//!         fictionet::block_on(world)
+//!     }).join().expect("the world thread panicked")
 //! }
 //! ```
 //!
@@ -65,11 +67,13 @@
 //!    [`Seed::random`](crate::Seed::random) picks a fresh one.
 //!    Every task the world starts
 //!    with [`Cx::spawn`](crate::Cx::spawn), and every stdlib task, is polled
-//!    inside this same future.
+//!    inside this same future. Polling the run never blocks.
 //! 4. **[`block_on`](crate::block_on)** polls the future on the current
-//!    thread. While the world has nothing to do, the run waits on that
-//!    thread for its next deadline, or for the listener's helper thread to
-//!    wake it when a packet arrives.
+//!    thread and drives its wall-clock timers. While the world has nothing
+//!    to do, this executor waits between polls for its next deadline, or for
+//!    the listener's helper thread to wake it when a packet arrives. Give it
+//!    its own thread as above. A real run that only waits for wakers can use
+//!    any executor.
 //!
 //! The world process has the host's real network, so world code can also
 //! reach the internet or a database. There is no central daemon: each world
@@ -177,8 +181,8 @@
 //! ```
 //!
 //! `tokio::select!` needs tokio's `macros` feature in your own
-//! `Cargo.toml`, and a tokio socket needs `run` polled on a tokio runtime
-//! (see [On tokio](#on-tokio)). Code that blocks the thread, such as a
+//! `Cargo.toml`, and a tokio socket needs a runtime handle entered on the
+//! run's thread (see [On tokio](#on-tokio)). Code that blocks the thread, such as a
 //! `std::net` read, cannot be raced at all: it stops every task in the run
 //! until it returns. Move it to a thread of its own with
 //! `std::thread::spawn`, send the result back over a channel, and race the
@@ -213,18 +217,17 @@
 //! # On tokio
 //!
 //! [`block_on`](crate::block_on) is not a tokio runtime. A world that uses
-//! a tokio-based library such as a database client polls `run` on a tokio
-//! runtime instead. Upstream requests with `web-proxy` work with either
-//! executor. A world runs on a tokio runtime without Fictionet's `tokio`
-//! feature. One that hands a connection to a library built on tokio's I/O
+//! a tokio-based library such as a database client enters a runtime handle
+//! on its own run thread, while an active runtime drives tokio's sockets
+//! and timers. Fictionet's `block_on` drives the world's wall-clock timers.
+//! A world can use tokio without Fictionet's `tokio` feature.
+//! One that hands a connection to a library built on tokio's I/O
 //! traits, such as hyper, enables that opt-in feature for
-//! [`into_tokio`](crate::tokio::ConnectionTokioExt::into_tokio). Steps
-//! 1 to 3 stay the same. A real run waits on the thread that polls it
-//! while its world has nothing to do, so use a multi-thread runtime: its
-//! workers drive tokio's sockets and timers, and their wakes reach the
-//! run. Work on tokio reaches the world by waking a task that awaits it;
-//! a `Cx` and the interfaces work only inside the run's own tasks. The
-//! `web_fixture` example does this:
+//! [`into_tokio`](crate::tokio::ConnectionTokioExt::into_tokio).
+//! Await the run thread's result through a channel so the caller remains
+//! free to drive tokio. Entering a handle alone does not drive its runtime.
+//! Work on tokio reaches the world by waking a task that awaits it;
+//! a `Cx` and the interfaces work only inside the run's own tasks. For example:
 //!
 //! ```no_run
 //! # use fictionet::{Attachments, Cx, Result};
@@ -232,7 +235,20 @@
 //! # fn main() -> Result {
 //! # let (_attacher, attachments) = fictionet::attachments();
 //! let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
-//! runtime.block_on(fictionet::run(fictionet::Seed::random(), move |fcx| world(fcx, attachments)))
+//! runtime.block_on(async {
+//!     let handle = tokio::runtime::Handle::current();
+//!     let (finished, result) = tokio::sync::oneshot::channel();
+//!     let thread = std::thread::spawn(move || {
+//!         let _entered = handle.enter();
+//!         let outcome = fictionet::block_on(fictionet::run(
+//!             fictionet::Seed::random(), move |fcx| world(fcx, attachments),
+//!         ));
+//!         let _ = finished.send(outcome);
+//!     });
+//!     let outcome = result.await?;
+//!     thread.join().expect("the world thread panicked");
+//!     outcome
+//! })
 //! # }
 //! ```
 //!

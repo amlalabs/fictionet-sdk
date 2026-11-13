@@ -143,7 +143,8 @@ fn serve(
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
-    runtime.block_on(fictionet::run(
+    let _entered = runtime.enter();
+    fictionet::block_on(fictionet::run(
         fictionet::Seed::random(),
         move |fcx| async move {
             let child_scopes = fcx.child_scopes().clone();

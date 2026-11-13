@@ -138,9 +138,11 @@ impl std::error::Error for ParseWorldSocketError {}
 ///
 #[doc = include_str!("../docs/diagrams/listen.svg")]
 ///
-/// The wall-clock timers behind [`Cx::sleep`](crate::Cx::sleep) need no
-/// thread: a real run waits on the thread that polls it until its world's
-/// next deadline, and the helper thread's wake ends that wait early.
+/// Polling a real run never blocks. For wall-clock timers behind
+/// [`Cx::sleep`](crate::Cx::sleep), drive it with [`block_on`](crate::block_on)
+/// on its own thread. That executor waits between polls until the next
+/// deadline, and the listener's helper thread can wake it early. A real run
+/// that only waits for wakers can use any executor.
 ///
 /// ```no_run
 /// # use fictionet::{Attachments, Cx, Result};
@@ -149,7 +151,9 @@ impl std::error::Error for ParseWorldSocketError {}
 /// let (attacher, attachments) = fictionet::attachments();
 /// let socket = fictionet::WorldSocket::UnixSocket("/run/fictionet/world.sock".into());
 /// let _listening = fictionet::listen(socket, attacher)?;
-/// fictionet::block_on(fictionet::run(fictionet::Seed::random(), |fcx| world(fcx, attachments)))
+/// std::thread::spawn(move || {
+///     fictionet::block_on(fictionet::run(fictionet::Seed::random(), |fcx| world(fcx, attachments)))
+/// }).join().expect("the world thread panicked")
 /// # }
 /// ```
 pub fn listen(socket: WorldSocket, attacher: Attacher) -> std::io::Result<Listening> {

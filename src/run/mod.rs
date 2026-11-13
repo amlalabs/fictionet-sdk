@@ -10,7 +10,7 @@
 use fictionet::sync::Mutex;
 use std::future::Future;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering, fence};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::task::{Context, Poll, Waker};
 
 use crate::time::{Duration, Instant};
@@ -52,7 +52,7 @@ pub enum RunMode {
 /// becomes the first task in it. Every task the world starts with
 /// [`Cx::spawn`] is a proc of one world, a `World<AsyncState, Async>`,
 /// stepped inside this same future, so `run` needs no executor of its own.
-/// Poll it with [`block_on`](crate::block_on).
+/// With timers, poll it with [`block_on`](crate::block_on) on its own thread; from tokio use `std::thread::spawn(|| fictionet::block_on(fictionet::run(..)))`.
 ///
 /// Time is the wall clock. That is what a run with a real sandbox needs,
 /// because the sandbox's kernel and programs time out on real time.
@@ -75,13 +75,12 @@ pub enum RunMode {
 /// Every stdlib task yields after at most 64 packets or messages in a row.
 /// Code that blocks the thread stops every task in the run.
 ///
-/// When no task is ready, the future waits on its own thread, inside its
-/// poll, until the world's next deadline or until something wakes one of
-/// its tasks. So it holds the thread that polls it for as long as the
-/// world runs: poll it with [`block_on`](crate::block_on), or on a thread
-/// of its own. One run uses one core. To use more cores, start more runs:
-/// one per sample. In a browser a thread cannot wait, and the future
-/// returns at once, to be polled again: poll it with `block_on`.
+/// When no task is ready, the future returns pending without waking
+/// itself. It reports its next deadline to [`block_on`](crate::block_on),
+/// which waits until that deadline or a task's waker wakes it. A run with
+/// a timer panics outside `block_on`; a run waiting only on wakers works
+/// on any executor. One run uses one core. In a browser `block_on` polls
+/// repeatedly because the thread cannot sleep.
 ///
 /// A [`Cx`], an interface from [`pair`](crate::pair) and the waits on
 /// them work only inside the run's own tasks, while the run polls them.
@@ -129,7 +128,7 @@ where
     F: FnOnce(Cx) -> Fut + Send,
     Fut: Future<Output = Result> + Send + 'static,
 {
-    run_with(seed, RunMode::Real, world)?.await
+    run_with(seed, RunMode::Real, world).await
 }
 
 /// Runs a closed world on simulated time, for tests.
@@ -163,20 +162,16 @@ where
     F: FnOnce(Cx) -> Fut + Send,
     Fut: Future<Output = Result> + Send + 'static,
 {
-    run_with(seed, RunMode::Lab, world)?.await
+    run_with(seed, RunMode::Lab, world).await
 }
 
 /// A run of `world` on the clock `mode` names, as one future.
-fn run_with<F, Fut>(
-    seed: Seed,
-    mode: RunMode,
-    world: F,
-) -> std::io::Result<impl Future<Output = Result> + Send>
+fn run_with<F, Fut>(seed: Seed, mode: RunMode, world: F) -> impl Future<Output = Result> + Send
 where
     F: FnOnce(Cx) -> Fut + Send,
     Fut: Future<Output = Result> + Send + 'static,
 {
-    let mut state = RunState::new(seed, mode)?;
+    let mut state = RunState::new(seed, mode);
     let root = state.world.state_mut().regions.add(None);
     let key = RegionKey::new(root, &state.world.state().regions, &state.shared);
     state.root = Some(key.clone());
@@ -192,7 +187,7 @@ where
         admitted.is_some(),
         "a new root region admits its first task"
     );
-    Ok(std::future::poll_fn(move |cx| state.poll(cx)))
+    std::future::poll_fn(move |cx| state.poll(cx))
 }
 
 /// The part of a run that wakers and every [`Cx`] share. Another thread
@@ -207,9 +202,6 @@ pub(crate) struct RunShared {
     /// step.
     lab_now: LabNow,
     queue: Mutex<Queue>,
-    /// What wakes a real run that waits on its thread.
-    #[cfg(not(target_arch = "wasm32"))]
-    bell: Option<crate::world::Bell>,
     /// The `Env` of the task being polled, lent to the steps it runs.
     pub(crate) lend: Lend<AsyncState, RunProc>,
 }
@@ -324,10 +316,6 @@ impl RunShared {
         };
         if let Some(outer) = outer {
             outer.wake();
-            #[cfg(not(target_arch = "wasm32"))]
-            if let Some(bell) = &self.bell {
-                bell.ring();
-            }
         }
     }
 }
@@ -335,6 +323,8 @@ impl RunShared {
 /// The state of a run that only the future returned by [`run`] touches:
 /// the world its tasks are procs of.
 struct RunState {
+    /// The deadline handed to the executor, cleared whenever this run polls.
+    wait: Arc<crate::block_on::Wait>,
     shared: Arc<RunShared>,
     world: RunWorld,
     /// The root region, which the world function runs in, held so that it
@@ -343,17 +333,11 @@ struct RunState {
     /// The run's world has no attachments: its tasks reach sandboxes
     /// through interfaces.
     edge: Edge,
-    /// A real run's wait for its deadline or its bell.
-    #[cfg(not(target_arch = "wasm32"))]
-    real: Option<crate::world::Real>,
     /// How many tasks the last idle point woke, until a turn steps more
     /// tasks than that: a turn that steps only those tasks, which then wait
     /// for the run to go idle again, found no work, and their new idle
     /// waits belong to the next idle point.
     idle_woken: Option<usize>,
-    /// A real run's last turn left nothing to do: the next poll waits for
-    /// the world's deadline or the bell before its turn.
-    wait_first: bool,
     /// The queue's contents, swapped out at the start of each turn, so
     /// neither allocates again once both have grown to what the run
     /// needs.
@@ -361,38 +345,24 @@ struct RunState {
 }
 
 impl RunState {
-    fn new(seed: Seed, mode: RunMode) -> std::io::Result<RunState> {
-        #[cfg(not(target_arch = "wasm32"))]
-        let real = match mode {
-            RunMode::Real => Some(crate::world::Real::new()?),
-            RunMode::Lab => None,
-        };
+    fn new(seed: Seed, mode: RunMode) -> RunState {
         let shared = Arc::new(RunShared {
             environment: crate::environment::RunEnvironment::new(seed, mode),
             mode,
-            #[cfg(not(target_arch = "wasm32"))]
-            real: real
-                .as_ref()
-                .map_or_else(crate::world::RealClock::new, crate::world::Real::clock),
-            #[cfg(target_arch = "wasm32")]
             real: crate::world::RealClock::new(),
             lab_now: LabNow::default(),
             queue: Mutex::new(Queue::default()),
-            #[cfg(not(target_arch = "wasm32"))]
-            bell: real.as_ref().map(crate::world::Real::bell),
             lend: Lend::new(),
         });
-        Ok(RunState {
+        RunState {
+            wait: Arc::default(),
             shared,
             world: World::new(AsyncState::default()),
             root: None,
             edge: Edge::new(),
-            #[cfg(not(target_arch = "wasm32"))]
-            real,
             idle_woken: None,
-            wait_first: false,
             taken: Queue::default(),
-        })
+        }
     }
 
     /// One turn: answers the asks of the tasks woken since the last turn,
@@ -400,20 +370,10 @@ impl RunState {
     /// the tasks spawned since procs, in the order they were spawned, and
     /// steps the world until no task is ready. Then either ends the run,
     /// comes back for another turn, wakes the idle waits, or waits for the
-    /// next deadline: a lab moves its clock there, and a real run waits on
-    /// its thread.
+    /// next deadline: a lab moves its clock there, and a real run reports
+    /// it to the executor.
     fn poll(&mut self, cx: &mut Context<'_>) -> Poll<Result> {
-        // A real run whose last turn left nothing to do waits on this
-        // thread until its world's deadline, or until a wake rings its
-        // bell, with the world's own wait.
-        if std::mem::take(&mut self.wait_first) {
-            #[cfg(not(target_arch = "wasm32"))]
-            if let Some(real) = &mut self.real
-                && let Err(error) = real.wait(&self.world, &self.edge)
-            {
-                return Poll::Ready(Err(error.into()));
-            }
-        }
+        self.wait.clear();
         let old = {
             let mut q = self.shared.queue.lock();
             let old = match &q.outer {
@@ -483,13 +443,21 @@ impl RunState {
                     )
                     .into()));
                 }
+                if at.since_start().as_nanos() > u128::from(u64::MAX) {
+                    return Poll::Ready(Err(std::io::Error::other(
+                        "lab time exceeds the unsigned nanosecond clock range",
+                    )
+                    .into()));
+                }
                 self.shared.lab_now.set(at.since_start());
+                cx.waker().wake_by_ref();
             }
-            // The next poll waits first, so this one returns once its turn
-            // is done.
-            RunMode::Real => self.wait_first = true,
+            RunMode::Real => {
+                if let Some(at) = self.world.deadline() {
+                    crate::block_on::deadline(&self.wait, self.shared.real, at, cx.waker());
+                }
+            }
         }
-        cx.waker().wake_by_ref();
         Poll::Pending
     }
 
@@ -587,42 +555,21 @@ impl Drop for RunState {
     }
 }
 
-/// A lab's time, readable without a lock. One writer, the run's own
-/// future, and any number of readers: a sequence lock over atomics. The
-/// sequence is odd while a write is under way, and a reader that saw it
-/// odd, or saw it change, reads again.
+/// A lab's elapsed nanoseconds, readable without a lock.
 #[derive(Default)]
-struct LabNow {
-    sequence: AtomicU64,
-    secs: AtomicU64,
-    nanos: AtomicU32,
-}
+struct LabNow(AtomicU64);
 
 impl LabNow {
     fn get(&self) -> Duration {
-        loop {
-            let before = self.sequence.load(Ordering::Acquire);
-            let secs = self.secs.load(Ordering::Relaxed);
-            let nanos = self.nanos.load(Ordering::Relaxed);
-            fence(Ordering::Acquire);
-            let after = self.sequence.load(Ordering::Relaxed);
-            if before == after && before.is_multiple_of(2) {
-                return Duration::new(secs, nanos);
-            }
-            std::hint::spin_loop();
-        }
+        Duration::from_nanos(self.0.load(Ordering::Relaxed))
     }
 
     /// Sets the time. Only the run's future writes it.
     fn set(&self, now: Duration) {
-        let sequence = self.sequence.load(Ordering::Relaxed);
-        self.sequence
-            .store(sequence.wrapping_add(1), Ordering::Relaxed);
-        fence(Ordering::Release);
-        self.secs.store(now.as_secs(), Ordering::Relaxed);
-        self.nanos.store(now.subsec_nanos(), Ordering::Relaxed);
-        self.sequence
-            .store(sequence.wrapping_add(2), Ordering::Release);
+        self.0.store(
+            u64::try_from(now.as_nanos()).expect("lab time fits its nanosecond clock"),
+            Ordering::Relaxed,
+        );
     }
 }
 
