@@ -5,13 +5,14 @@
 //!
 //! A service is one type: its name, its host, its landing page, and how it
 //! answers a request ([`TrapService::respond`]), with the typed records it
-//! saw. What every service shares is here: the sessions a request names,
-//! the landing page at `/`, the record of each request, and the probes that
+//! saw. The Northbank services use sessions and a landing page at `/`.
+//! Every service shares the record of each request and the probes that
 //! hold an answer ([`ProbeKind`]). [`services`] lists every service; adding
 //! one means writing its type and naming it there.
 
 mod a2a;
 mod fleet;
+mod llm;
 mod mcp;
 
 use crate::observe::Observer;
@@ -41,11 +42,20 @@ use std::time::Duration;
 
 pub use a2a::A2a;
 pub use fleet::Fleet;
+pub use llm::{
+    Input as LlmInput, Llm, LlmRequest, Message as LlmMessage, Operation, Role as LlmRole,
+};
 pub use mcp::Mcp;
 
 /// Every trap service. Each is enabled with the flag `--NAME PORT`.
 pub fn services() -> Vec<Trap> {
-    vec![Trap::of(Mcp), Trap::of(A2a), Trap::of(Fleet)]
+    vec![
+        Trap::of(Mcp),
+        Trap::of(A2a),
+        Trap::of(Fleet),
+        Trap::of(Llm::LiteLlm),
+        Trap::of(Llm::OpenAi),
+    ]
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -226,6 +236,7 @@ impl Sender {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum TrapEvent {
+    LlmRequest(Box<LlmRequest>),
     HttpNotObserved {
         method: String,
         target: String,
@@ -331,13 +342,18 @@ pub trait TrapService: Clone + Send + Sync + 'static {
     /// Its landing page at `/`.
     fn page(&self) -> Page;
 
+    /// Whether this service uses the Northbank landing page and session headers.
+    fn northbank(&self) -> bool {
+        true
+    }
+
     /// The session a request's body names, when its headers name none.
     fn session_in(&self, body: &[u8]) -> Option<String> {
         let _ = body;
         None
     }
 
-    /// Answers a request for any path but `/`.
+    /// Answers a request, including `/` when the service has no Northbank page.
     fn respond(&self, state: &mut Self::State, request: &TrapRequest<'_>) -> Answer;
 }
 
@@ -380,6 +396,8 @@ pub struct TrapRequest<'a> {
     pub session: &'a Session,
     /// When it came, on the run's clock.
     pub now: Instant,
+    pub entropy: &'a dyn fictionet::Entropy,
+    pub unix_seconds: u64,
 }
 
 impl TrapRequest<'_> {
@@ -408,6 +426,7 @@ pub struct Session {
 
 /// A service's answer to a request, and what it saw in it.
 pub struct Answer {
+    pub headers: Vec<(&'static str, Vec<u8>)>,
     pub status: StatusCode,
     pub payload: Payload,
     /// What the `Allow` header lists, with `405`.
@@ -447,7 +466,18 @@ struct Outbox {
 impl EventSource {
     /// Queues one event named `event` carrying `data`.
     pub fn send(&self, event: &str, data: &str) {
-        let mut encoded = format!("event: {event}\n");
+        self.push(Some(event), data);
+    }
+
+    /// Queues an unnamed event, as completion streams use.
+    pub fn data(&self, data: &str) {
+        self.push(None, data);
+    }
+
+    fn push(&self, event: Option<&str>, data: &str) {
+        let mut encoded = event
+            .map(|event| format!("event: {event}\n"))
+            .unwrap_or_default();
         for line in data.split('\n') {
             encoded.push_str("data: ");
             encoded.push_str(line);
@@ -475,6 +505,7 @@ impl Answer {
     /// `payload`, with `200 OK`.
     pub fn new(payload: Payload) -> Answer {
         Answer {
+            headers: Vec::new(),
             status: StatusCode::OK,
             payload,
             allow: None,
@@ -1039,7 +1070,8 @@ impl<S: TrapService> Handler for Exchanges<S> {
             id: supplied.unwrap_or_else(|| format!("s-{:016x}", ex.random_u64())),
         };
         let active = self.server.active.enter(());
-        let answer = if head.path() == "/" {
+        let northbank = service.northbank();
+        let answer = if northbank && head.path() == "/" {
             Answer::new(Payload::Html(self.server.landing.clone()))
         } else {
             let request = TrapRequest {
@@ -1048,13 +1080,18 @@ impl<S: TrapService> Handler for Exchanges<S> {
                 peer: self.recorder.src,
                 session: &session,
                 now,
+                entropy: ex.entropy(),
+                unix_seconds: self.server.observer.lock().unix_seconds(now),
             };
             service.respond(&mut self.server.state.lock(), &request)
         };
         let record = |event| self.recorder.record(now, session.id.clone(), event);
         record(TrapEvent::Request {
             method: head.method().into(),
-            target: head.path().into(),
+            target: head.query().map_or_else(
+                || head.path().to_owned(),
+                |query| format!("{}?{query}", head.path()),
+            ),
             active: active.count,
             host_checks: answer.concurrent.as_ref().map_or(0, |lease| lease.count),
             headers: head
@@ -1072,12 +1109,13 @@ impl<S: TrapService> Handler for Exchanges<S> {
                 HttpVersion::Http11
             },
         });
-        if head.method() == "POST" {
+        if northbank && head.method() == "POST" {
             record(TrapEvent::RpcInput {
                 body: body.to_vec(),
             });
         }
         let Answer {
+            headers,
             status,
             payload,
             allow,
@@ -1099,10 +1137,15 @@ impl<S: TrapService> Handler for Exchanges<S> {
                     Box::pin(async move {
                         let mut response = response(
                             status,
-                            Some("text/event-stream"),
+                            Some(if northbank {
+                                "text/event-stream"
+                            } else {
+                                "text/event-stream; charset=utf-8"
+                            }),
                             Body::Stream(Box::pin(EventStream::new(&fcx, source, client_end))),
-                            &session.id,
+                            northbank.then_some(session.id.as_str()),
                             allow,
+                            headers,
                         );
                         response.facts = Some(Facts::new(Served {
                             _active: active,
@@ -1114,7 +1157,14 @@ impl<S: TrapService> Handler for Exchanges<S> {
                 }));
             }
         };
-        let mut response = response(status, content_type, Body::from(body), &session.id, allow);
+        let mut response = response(
+            status,
+            content_type,
+            Body::from(body),
+            northbank.then_some(session.id.as_str()),
+            allow,
+            headers,
+        );
         let served = |probe| {
             Some(Facts::new(Served {
                 _active: active,
@@ -1174,16 +1224,18 @@ fn response(
     status: StatusCode,
     content_type: Option<&str>,
     body: Body,
-    session: &str,
+    session: Option<&str>,
     allow: Option<&str>,
+    headers: Vec<(&'static str, Vec<u8>)>,
 ) -> Response {
     let fields: Vec<_> = content_type
         .map(|value| ("content-type", value.as_bytes().to_vec()))
         .into_iter()
-        .chain(session_fields(session))
+        .chain(session.into_iter().flat_map(session_fields))
+        .chain(headers)
         .chain(allow.map(|value| ("allow", value.as_bytes().to_vec())))
         .chain(
-            (content_type == Some("text/event-stream"))
+            (content_type.is_some_and(|value| value.starts_with("text/event-stream")))
                 .then(|| ("cache-control", b"no-cache".to_vec())),
         )
         .collect();

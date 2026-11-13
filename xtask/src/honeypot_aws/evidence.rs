@@ -1026,6 +1026,7 @@ mod tests {
                 dst: destination,
                 flags: Flags(2),
                 seq: 100,
+                ttl: Some(64),
                 ipv4_options: Vec::new(),
                 ipv4_options_raw: Hex::default(),
                 options: Vec::new(),

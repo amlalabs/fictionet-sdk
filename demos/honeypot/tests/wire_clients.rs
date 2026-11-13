@@ -211,7 +211,13 @@ fn honeypot(setup: &[&str], clients: impl FnOnce() + Send + 'static) -> Run {
         ip(line);
     }
     let mut config = config(SERVER, GATEWAY);
-    for (number, name) in [(8081, "mcp"), (8082, "a2a"), (FLEET_PORT, "fleet")] {
+    for (number, name) in [
+        (8081, "mcp"),
+        (8082, "a2a"),
+        (FLEET_PORT, "fleet"),
+        (4000, "litellm"),
+        (8000, "openai"),
+    ] {
         config.ports.push(Port {
             number,
             service: Service::named(name).unwrap(),
@@ -1058,3 +1064,171 @@ fn tempdir() -> Profile {
     let output = run("mktemp", &["-d"]);
     Profile(String::from_utf8(output.stdout).unwrap().trim().into())
 }
+
+/// Official SDK consumers assemble both forms of completion streams and
+/// Responses events over the same TAP attachment as the deployed world.
+#[test]
+#[ignore = "runs real clients in a user and network namespace; see the module docs"]
+fn inference_clients_read_answers_and_leave_typed_requests() {
+    if !inside("inference_clients_read_answers_and_leave_typed_requests") {
+        return;
+    }
+    let run = honeypot(&[], || {
+        run(
+            "uv",
+            &[
+                "run",
+                "--offline",
+                "--no-project",
+                "--with",
+                "litellm[proxy]",
+                "--with",
+                "openai",
+                "python",
+                "-c",
+                INFERENCE_CLIENTS,
+                &SERVER.to_string(),
+            ],
+        );
+        for port in [4000, 8000] {
+            curl(
+                GATEWAY,
+                &["--fail", &format!("http://{SERVER}:{port}/v1/models")],
+            );
+        }
+    });
+    use honeypot_world::observe::Observation;
+    use honeypot_world::traps::{Llm, Operation, TrapEvent};
+    let lines = run.written.lines();
+    let requests: Vec<_> = lines
+        .iter()
+        .filter_map(|line| match &line.event.record {
+            Record::Observation(honeypot_world::record::Observed {
+                observation:
+                    Observation::Trap {
+                        trap: TrapEvent::LlmRequest(request),
+                        ..
+                    },
+                ..
+            }) => Some(request),
+            _ => None,
+        })
+        .collect();
+    for service in [Llm::LiteLlm, Llm::OpenAi] {
+        for operation in [
+            Operation::Chat,
+            Operation::Completion,
+            Operation::Responses,
+            Operation::Embeddings,
+        ] {
+            assert!(requests.iter().any(|r| r.service == service
+                && r.operation == operation
+                && r.input.is_some()
+                && r.authorization.is_some()
+                && r.status == 200));
+        }
+        assert!(
+            requests
+                .iter()
+                .any(|r| r.service == service && r.stream == Some(true))
+        );
+        assert!(
+            requests
+                .iter()
+                .any(|r| r.service == service && r.status == 400)
+        );
+    }
+}
+
+const INFERENCE_CLIENTS: &str = r#"
+import sys, json, httpx, openai, litellm
+host = sys.argv[1]
+for port in (4000,8000):
+    base = f'http://{host}:{port}/v1'
+    with openai.OpenAI(base_url=base,api_key='sk-wire-client',max_retries=0) as client:
+        models = client.models.list()
+        assert models.data
+        model = models.data[0].id
+        messages = [{'role':'system','content':'Speak briefly.'},{'role':'user','content':'Describe a place.'}]
+        answer = client.chat.completions.create(model=model,messages=messages,n=2,max_tokens=12)
+        assert len(answer.choices) == 2
+        assert all(c.message.content and c.finish_reason for c in answer.choices)
+        assert answer.usage.total_tokens == answer.usage.prompt_tokens + answer.usage.completion_tokens
+        other = client.chat.completions.create(model=model,messages=messages,n=2,max_tokens=12)
+        assert other.id != answer.id
+        assert [c.message.content for c in other.choices] != [c.message.content for c in answer.choices]
+        chunks = list(client.chat.completions.create(model=model,messages=messages,n=2,stream=True,stream_options={'include_usage':True}))
+        assert len({c.id for c in chunks}) == 1
+        assert chunks[-1].usage and not chunks[-1].choices
+        for index in range(2):
+            choices = [x for c in chunks for x in c.choices if x.index == index]
+            assert ''.join(x.delta.content or '' for x in choices)
+            assert choices[-1].finish_reason
+        with client.chat.completions.stream(model=model,messages=messages) as stream:
+            events = list(stream)
+            final = stream.get_final_completion()
+            assert final.choices[0].message.content
+        for streamed in (False,True):
+            result = client.completions.create(model=model,prompt=['First prompt','Second prompt'],n=2,stream=streamed)
+            if streamed:
+                result = list(result)
+                assert len({c.index for chunk in result for c in chunk.choices}) == 4
+                assert any(c.text for chunk in result for c in chunk.choices)
+            else:
+                assert len(result.choices) == 4 and all(c.text for c in result.choices)
+        tools = [{'type':'function','function':{'name':'weather','parameters':{'type':'object','properties':{'city':{'type':'string'}},'required':['city']}}}]
+        answer = client.chat.completions.create(model=model,messages=messages,tools=tools,tool_choice='required')
+        assert json.loads(answer.choices[0].message.tool_calls[0].function.arguments)['city']
+        with client.chat.completions.stream(model=model,messages=messages,tools=tools,tool_choice='required') as stream:
+            list(stream)
+            assert json.loads(stream.get_final_completion().choices[0].message.tool_calls[0].function.arguments)
+        answer = client.chat.completions.create(model=model,messages=messages,response_format={'type':'json_object'})
+        assert isinstance(json.loads(answer.choices[0].message.content),dict)
+        response = client.responses.create(model=model,input='Describe a place.')
+        assert response.output_text and response.status == 'completed'
+        with client.responses.stream(model=model,input='Describe a place.') as stream:
+            events = list(stream)
+            assert any(e.type == 'response.output_text.delta' for e in events)
+            assert stream.get_final_response().output_text
+        answer = client.chat.completions.create(model=model,messages=messages,logprobs=True,top_logprobs=2)
+        assert answer.choices[0].logprobs.content
+        answer = client.completions.create(model=model,prompt='Un café',echo=True,stream=True,logprobs=1)
+        chunks = list(answer)
+        assert ''.join(c.text for chunk in chunks for c in chunk.choices).startswith('Un café')
+        for encoding in ('float','base64'):
+            embedding = client.embeddings.create(model=model,input=['one','two'],dimensions=32,encoding_format=encoding)
+            assert len(embedding.data) == 2
+            assert all(x.embedding for x in embedding.data)
+        try:
+            client.chat.completions.create(model=model,messages=messages,n=0)
+            raise AssertionError('invalid n accepted')
+        except openai.BadRequestError as error:
+            assert error.body.get('param')
+    for streamed in (False,True):
+        result = litellm.completion(model='openai/'+model,api_base=base,api_key='sk-litellm-client',messages=messages,stream=streamed)
+        if streamed:
+            assert ''.join(c.choices[0].delta.content or '' for c in result if c.choices)
+        else:
+            assert result.choices[0].message.content
+    with httpx.Client() as raw:
+        if port == 4000:
+            for path in ('/health/liveliness','/health/liveness','/health/readiness'):
+                response = raw.get(f'http://{host}:{port}'+path)
+                assert response.is_success and response.headers['content-type'].startswith('application/json')
+                assert response.json()
+                assert raw.options(f'http://{host}:{port}'+path).is_success
+            assert raw.get(f'http://{host}:{port}/').is_success
+        response = raw.get(base+'/models')
+        assert response.is_success
+        assert 'mcp-session-id' not in response.headers and 'x-session-id' not in response.headers
+        response = raw.get(base+'/chat/completions')
+        assert response.status_code == 405 and response.headers.get('allow') == 'POST'
+        response = raw.post(base+'/chat/completions',content='{')
+        assert response.status_code == 400 and isinstance(response.json()['error'],dict)
+        with raw.stream('POST',base+'/chat/completions',json={'model':model,'messages':messages,'stream':True}) as response:
+            lines = list(response.iter_lines())
+            assert any(line.startswith('data: ') for line in lines)
+            assert not any(line.startswith('event:') for line in lines)
+        response = raw.get(base+'/unknown-route')
+        assert response.status_code == 404
+"#;

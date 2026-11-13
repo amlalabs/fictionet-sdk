@@ -2345,6 +2345,7 @@ dependencies = [
 name = "honeypot-world"
 version = "0.0.0"
 dependencies = [
+ "base64 0.22.1",
  "fictionet",
  "fictionet-extras",
  "fictionet-host",
