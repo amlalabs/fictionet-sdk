@@ -36,7 +36,18 @@ pub use std::time::Duration;
 /// This is not [`std::time::Instant`], because that type always reads the
 /// system clock. An `Instant` here is a plain value measured from
 /// [`Instant::ZERO`], so a clock other than the system's can produce it.
-#[derive(fictionet_buf::Audit, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(
+    fictionet_buf::Audit,
+    fictionet_buf::Fork,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+)]
 pub struct Instant {
     since_start: Duration,
 }
