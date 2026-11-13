@@ -14,5 +14,5 @@ publish = false
 unsafe_code = "forbid"
 
 [dependencies]
-fictionet = { path = ".." }
+fictionet = { path = "..", features = ["explore"] }
 fictionet-buf = { path = "../buf" }
