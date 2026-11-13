@@ -12,7 +12,7 @@ use rustls::server::{Accepted, AcceptedAlert, Acceptor, IntoConnectionError, Ser
 
 use fictionet::Cx;
 use fictionet::stdlib::layer::{
-    Admit, ByteStream, Charge, ChargedBytes, Chunk, Env, Layer, StreamCommand, StreamEvent, Timers,
+    Admit, ByteStream, Charge, ChargedBytes, Chunk, Env, Layer, StreamCommand, StreamEvent,
 };
 use fictionet::stdlib::services::stack::Job;
 use fictionet::stdlib::services::tls::{Handshake, HandshakeError, Lent, Negotiation, TlsBudget};
@@ -131,7 +131,9 @@ pub struct TlsLayer {
     hello: Option<Arc<Hello>>,
     select: Select,
     work: bool,
-    deadline: Timers<()>,
+    /// The handshake's deadline, and whether its timer is armed.
+    #[audit(skip)]
+    deadline: Deadline,
     initialized: bool,
     #[audit(skip)]
     alert: Option<AcceptedAlert>,
@@ -153,6 +155,20 @@ pub struct TlsLayer {
     pending_plaintext: usize,
     fence: Option<u64>,
     credit: u64,
+}
+
+/// Where the handshake's deadline ([`TlsLayer::handshake_by`]) stands.
+/// It holds a time and nothing on the heap.
+#[derive(Clone, Copy, Debug)]
+enum Deadline {
+    /// There is none, or none any more: the handshake finished, failed or
+    /// was reset, or its timer went off.
+    None,
+    /// Set, and armed in the layer's first call, which has an
+    /// environment to arm it with.
+    Set(Instant),
+    /// Armed: the layer's one timer goes off when the handshake is due.
+    Armed,
 }
 
 impl TlsLayer {
@@ -177,7 +193,7 @@ impl TlsLayer {
     /// Fails the handshake if it has not finished at `at`, picking
     /// included.
     pub fn handshake_by(mut self, at: Instant) -> Self {
-        self.deadline.set((), at);
+        self.deadline = Deadline::Set(at);
         self
     }
 
@@ -190,7 +206,7 @@ impl TlsLayer {
             hello: None,
             select,
             work: false,
-            deadline: Timers::new(),
+            deadline: Deadline::None,
             initialized: false,
             lent: None,
             alert: None,
@@ -256,6 +272,59 @@ impl TlsLayer {
         }
     }
 
+    /// Whether the handshake is still outstanding and may yet finish: not
+    /// failed and not reset.
+    fn awaits_handshake(&self) -> bool {
+        self.is_handshaking() && !self.failed && !self.reset
+    }
+
+    /// Fails a handshake that has not finished by its deadline. No alert:
+    /// the client hears the end of the stream.
+    fn time_out(&mut self) {
+        self.work = false;
+        self.accepted = None;
+        self.fail(HandshakeError::TimedOut);
+    }
+
+    /// Brings the handshake's timer in line with the handshake, around
+    /// every call. A deadline set and not yet armed is armed, or, if it
+    /// has already passed, fails the handshake as its timer would have.
+    /// Once the handshake is no longer outstanding the timer is disarmed
+    /// for good.
+    fn keep_deadline(&mut self, env: &mut Env<'_, ()>) {
+        match self.deadline {
+            Deadline::None => {}
+            _ if !self.awaits_handshake() => {
+                if matches!(self.deadline, Deadline::Armed) {
+                    env.disarm(&());
+                }
+                self.deadline = Deadline::None;
+            }
+            Deadline::Set(at) if at <= env.now() => {
+                self.deadline = Deadline::None;
+                self.time_out();
+            }
+            Deadline::Set(at) => {
+                self.deadline = Deadline::Armed;
+                // Later than now: the case above took the rest.
+                let _ = env.arm((), at);
+            }
+            Deadline::Armed => {}
+        }
+    }
+
+    /// Runs one of the layer's calls with its deadline kept around it.
+    fn timed<R>(
+        &mut self,
+        env: &mut Env<'_, ()>,
+        call: impl FnOnce(&mut Self, &mut Env<'_, ()>) -> R,
+    ) -> R {
+        self.keep_deadline(env);
+        let result = call(self, env);
+        self.keep_deadline(env);
+        result
+    }
+
     fn protocol_error(error: rustls::Error) -> HandshakeError {
         match error {
             rustls::Error::AlertReceived(alert) => HandshakeError::Alert(u8::from(alert)),
@@ -276,7 +345,6 @@ impl TlsLayer {
         self.input_ended = true;
         self.closing = true;
         self.work = false;
-        self.deadline = Timers::new();
         self.above = None;
         self.below = None;
         self.acceptor = None;
@@ -351,25 +419,10 @@ impl TlsLayer {
     }
 }
 
-impl Layer for TlsLayer {
-    type Lower = ByteStream;
-    type Upper = ByteStream;
-    type Report = ();
-    type Timer = ();
-    type Work = Pick;
-    type Done = Option<Arc<ServerConfig>>;
-    type Error = HandshakeError;
-
-    /// Terminal once its own direction is over below: its `close_notify`
-    /// and the end of the stream went down, or a reset did, and the
-    /// carrier took them, or the carrier was reset. What the peer still
-    /// sends is for the layer above, so a chain with this below it ends
-    /// when that layer does.
-    fn is_terminal(&self) -> bool {
-        (self.end_sent || self.reset_sent) && self.below.is_none()
-    }
-
-    fn on_event(
+/// The layer's calls, which [`Layer`] runs with the handshake's deadline
+/// kept around them ([`TlsLayer::timed`]).
+impl TlsLayer {
+    fn event(
         &mut self,
         env: &mut Env<'_, ()>,
         event: StreamEvent,
@@ -502,11 +555,7 @@ impl Layer for TlsLayer {
         }
     }
 
-    fn on_command(
-        &mut self,
-        _env: &mut Env<'_, ()>,
-        command: StreamCommand,
-    ) -> Result<Admit<StreamCommand>, HandshakeError> {
+    fn command(&mut self, command: StreamCommand) -> Result<Admit<StreamCommand>, HandshakeError> {
         if matches!(command, StreamCommand::Reset) && !self.reset {
             self.abort();
             return Ok(Admit::Taken);
@@ -552,11 +601,7 @@ impl Layer for TlsLayer {
         }
     }
 
-    fn on_done(
-        &mut self,
-        _env: &mut Env<'_, ()>,
-        config: Self::Done,
-    ) -> Result<(), HandshakeError> {
+    fn done(&mut self, config: Option<Arc<ServerConfig>>) -> Result<(), HandshakeError> {
         if self.failed || self.reset {
             // A pick that finished after the handshake gave up.
             return Ok(());
@@ -583,7 +628,7 @@ impl Layer for TlsLayer {
         Ok(())
     }
 
-    fn advance(&mut self, env: &mut Env<'_, ()>) -> Result<bool, HandshakeError> {
+    fn step(&mut self, env: &mut Env<'_, ()>) -> Result<bool, HandshakeError> {
         if self.reset {
             if self.below.is_none() && !self.reset_sent {
                 self.below = Some(StreamCommand::Reset);
@@ -704,6 +749,59 @@ impl Layer for TlsLayer {
         }
         Ok(moved)
     }
+}
+
+impl Layer for TlsLayer {
+    type Lower = ByteStream;
+    type Upper = ByteStream;
+    type Report = ();
+    /// The handshake's deadline, the one timer.
+    type Timer = ();
+    type Work = Pick;
+    type Done = Option<Arc<ServerConfig>>;
+    type Error = HandshakeError;
+
+    /// Terminal once its own direction is over below: its `close_notify`
+    /// and the end of the stream went down, or a reset did, and the
+    /// carrier took them, or the carrier was reset. What the peer still
+    /// sends is for the layer above, so a chain with this below it ends
+    /// when that layer does.
+    fn is_terminal(&self) -> bool {
+        (self.end_sent || self.reset_sent) && self.below.is_none()
+    }
+
+    fn on_event(
+        &mut self,
+        env: &mut Env<'_, ()>,
+        event: StreamEvent,
+    ) -> Result<Admit<StreamEvent>, HandshakeError> {
+        self.timed(env, |layer, env| layer.event(env, event))
+    }
+
+    fn on_command(
+        &mut self,
+        env: &mut Env<'_, ()>,
+        command: StreamCommand,
+    ) -> Result<Admit<StreamCommand>, HandshakeError> {
+        self.timed(env, |layer, _| layer.command(command))
+    }
+
+    fn on_done(&mut self, env: &mut Env<'_, ()>, config: Self::Done) -> Result<(), HandshakeError> {
+        self.timed(env, |layer, _| layer.done(config))
+    }
+
+    fn advance(&mut self, env: &mut Env<'_, ()>) -> Result<bool, HandshakeError> {
+        self.timed(env, Self::step)
+    }
+
+    /// The handshake is due: it fails if it is still outstanding.
+    fn on_timer(&mut self, _: &mut Env<'_, ()>, _: ()) -> Result<(), HandshakeError> {
+        self.deadline = Deadline::None;
+        if self.awaits_handshake() {
+            self.time_out();
+        }
+        Ok(())
+    }
 
     fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
         self.below.take()
@@ -729,23 +827,6 @@ impl Layer for TlsLayer {
             select: self.select.clone(),
             picking: None,
         })
-    }
-
-    fn on_timer(&mut self, env: &mut Env<'_, ()>, _: ()) -> Result<bool, HandshakeError> {
-        let fired = self.deadline.fire(&(), env.now());
-        if fired && self.is_handshaking() {
-            // No alert: the client hears the end of the stream.
-            self.work = false;
-            self.accepted = None;
-            self.fail(HandshakeError::TimedOut);
-        }
-        Ok(fired)
-    }
-
-    fn deadline(&self) -> Option<(Instant, ())> {
-        self.deadline
-            .next()
-            .filter(|_| self.is_handshaking() && !self.failed)
     }
 }
 
