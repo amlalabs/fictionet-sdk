@@ -13,6 +13,7 @@
 //! | `children` | the real `Children` in a `Driver` over a mux that keeps its children in the real `Slots`, with scripted child layers, in ten setups from the old model's configurations (slot reuse, the limit, a mux past its credit, stalled children, budget refusals, commands within and beyond the window, retained payload, overloaded children, a stuck child beside connection traffic) and one that fills the queue; then ten wrong parts | holds: stale ids, credit both ways, the reserve, bounded places and jobs on every state, and control, connection, command, completion and credit progress where each setup calls for it; the ten controls each break the property they name |
 //! | `websocket` | the message decoder, measured assembly allocations and the echo handlers used by the transport tests | the receive, storage and close properties hold; wrong decoders and handlers break their named properties |
 //! | `qpack` | the encoder and decoder pair, feedback queues, dynamic table allocation, and caller-owned blocked sections at production limits | agreement, ordered accounting, protected references, capacity bounds, and paid storage hold; wrong caller controls must violate their named ownership or bound property |
+//! | `http2-layer` | the HTTP/2 version detector under every fragmentation of a preface, an HTTP/1 prefix and a cut preface; the frame reader over every byte partition of fourteen frames; the directional session over bounded peer schedules and stream-rule witnesses | holds: input conserved through the handoff, frame errors scoped as specified, windows, SETTINGS and acknowledgments accounted, and the stream rules kept; each wrong caller breaks the property it names |
 //!
 //! `tcp-port-zero` checks socket lifecycle, port reservations and host
 //! preparation through production APIs. Its reset adapter control must
@@ -23,6 +24,12 @@
 //! returning child credit and advertising on the production channel.
 //! It expects the adjustment bound and credit properties to hold, coverage
 //! to reach the bound, and the per-release policy to exceed it.
+//!
+//! `codec` checks demultiplexer accounting and scheduling. `observer`
+//! checks ordered bytes, holes and ends. `dissector` checks stream framing,
+//! placement, HTTP pairing and passive HPACK tables. `dissector-tls`
+//! checks independently encrypted records through the passive TLS session.
+//! Their public adapters include wrong parts with named expected failures.
 //!
 //! With no names it runs them all. It prints each report, with its time
 //! and the path to anything found, and fails if any exploration found
@@ -41,6 +48,8 @@ pub fn run(args: &[String]) -> Result {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let status = Command::new(cargo)
         .current_dir(root)
+        // The test profile keeps assertions and overflow checks while
+        // avoiding unoptimized graph traversal on the larger captures.
         .args([
             "run",
             "--quiet",
