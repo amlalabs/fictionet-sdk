@@ -20,8 +20,121 @@ set_option maxRecDepth 2048
 
 namespace checksum
 
+/-- [checksum::checksum::words]: loop body 0:
+    Source: '../../../src/stdlib/network/ip/checksum.rs', lines 39:4-41:5 -/
+@[rust_loop_body]
+def checksum.words_loop.body
+  (iter : core.slice.iter.ChunksExact Std.U8) (acc : Std.U64) :
+  Result (ControlFlow ((core.slice.iter.ChunksExact Std.U8) × Std.U64)
+    Std.U64)
+  := do
+  let (o, iter1) ← core.slice.iter.IteratorChunksExact.next iter
+  match o with
+  | none => ok (done acc)
+  | some w =>
+    let i ← Slice.index_usize w 0#usize
+    let i1 ← Slice.index_usize w 1#usize
+    let i2 ← Slice.index_usize w 2#usize
+    let i3 ← Slice.index_usize w 3#usize
+    let i4 ←
+      lift (core.num.U32.from_be_bytes (Array.make 4#usize [ i, i1, i2, i3 ]))
+    let i5 ← lift (UScalar.cast .U64 i4)
+    let acc1 ← acc + i5
+    ok (cont (iter1, acc1))
+
+/-- [checksum::checksum::words]: loop 0:
+    Source: '../../../src/stdlib/network/ip/checksum.rs', lines 39:4-41:5 -/
+@[rust_loop]
+def checksum.words_loop
+  (iter : core.slice.iter.ChunksExact Std.U8) (acc : Std.U64) :
+  Result Std.U64
+  := do
+  loop
+    (fun (iter1, acc1) => checksum.words_loop.body iter1 acc1)
+    (iter, acc)
+
+/-- [checksum::checksum::words]:
+    Source: '../../../src/stdlib/network/ip/checksum.rs', lines 37:0-43:1 -/
+def checksum.words (acc : Std.U64) (data : Slice Std.U8) : Result Std.U64 := do
+  let i ← lift (acc &&& 4294967295#u64)
+  let i1 ← acc >>> 32#i32
+  let acc1 ← i + i1
+  let iter ← core.slice.Slice.chunks_exact data 4#usize
+  checksum.words_loop iter acc1
+
+/-- [checksum::checksum::BLOCK]
+    Source: '../../../src/stdlib/network/ip/checksum.rs', lines 28:0-28:29 -/
+@[global_simps, irreducible]
+def checksum.BLOCK : Result Std.Usize := 4#usize <<< 28#i32
+
+/-- [checksum::checksum::sum]: loop body 0:
+    Source: '../../../src/stdlib/network/ip/checksum.rs', lines 10:4-14:5
+    Visibility: public -/
+@[rust_loop_body]
+def checksum.sum_loop.body
+  (acc : Std.U64) (data : Slice Std.U8) :
+  Result (ControlFlow (Std.U64 × (Slice Std.U8)) (Std.U64 × (Slice Std.U8)))
+  := do
+  let i := Slice.len data
+  let i1 ← checksum.BLOCK
+  if i > i1
+  then
+    let (block, rest) ← core.slice.Slice.split_at data i1
+    let acc1 ← checksum.words acc block
+    ok (cont (acc1, rest))
+  else ok (done (acc, data))
+
+/-- [checksum::checksum::sum]: loop 0:
+    Source: '../../../src/stdlib/network/ip/checksum.rs', lines 10:4-14:5
+    Visibility: public -/
+@[rust_loop]
+def checksum.sum_loop
+  (acc : Std.U64) (data : Slice Std.U8) :
+  Result (Std.U64 × (Slice Std.U8))
+  := do
+  loop
+    (fun (acc1, data1) => checksum.sum_loop.body acc1 data1)
+    (acc, data)
+
+/-- [checksum::checksum::sum]:
+    Source: '../../../src/stdlib/network/ip/checksum.rs', lines 9:0-24:1
+    Visibility: public -/
+def checksum.sum (acc : Std.U64) (data : Slice Std.U8) : Result Std.U64 := do
+  let (acc1, data1) ← checksum.sum_loop acc data
+  let acc2 ← checksum.words acc1 data1
+  let i := Slice.len data1
+  let i1 ← i / 4#usize
+  let i2 ← i1 * 4#usize
+  let rest ←
+    core.slice.index.Slice.index
+      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) data1
+      { start := i2 }
+  let i3 := Slice.len rest
+  let acc3 ←
+    if i3 >= 2#usize
+    then
+      do
+      let i4 ← Slice.index_usize rest 0#usize
+      let i5 ← Slice.index_usize rest 1#usize
+      let i6 ←
+        lift (core.num.U16.from_be_bytes (Array.make 2#usize [ i4, i5 ]))
+      let i7 ← lift (UScalar.cast .U64 i6)
+      acc2 + i7
+    else ok acc2
+  let i4 := Slice.len rest
+  let i5 ← i4 % 2#usize
+  if i5 = 1#usize
+  then
+    let i6 := Slice.len rest
+    let i7 ← i6 - 1#usize
+    let i8 ← Slice.index_usize rest i7
+    let i9 ← lift (UScalar.cast .U64 i8)
+    let i10 ← i9 <<< 8#i32
+    acc3 + i10
+  else ok acc3
+
 /-- [checksum::checksum::fold]: loop body 0:
-    Source: '../../../src/stdlib/network/ip/checksum.rs', lines 26:4-28:5
+    Source: '../../../src/stdlib/network/ip/checksum.rs', lines 48:4-50:5
     Visibility: public -/
 @[rust_loop_body]
 def checksum.fold_loop.body
@@ -34,7 +147,7 @@ def checksum.fold_loop.body
   else ok (done acc)
 
 /-- [checksum::checksum::fold]: loop 0:
-    Source: '../../../src/stdlib/network/ip/checksum.rs', lines 26:4-28:5
+    Source: '../../../src/stdlib/network/ip/checksum.rs', lines 48:4-50:5
     Visibility: public -/
 @[rust_loop]
 def checksum.fold_loop (acc : Std.U64) : Result Std.U64 := do
@@ -43,15 +156,22 @@ def checksum.fold_loop (acc : Std.U64) : Result Std.U64 := do
     acc
 
 /-- [checksum::checksum::fold]:
-    Source: '../../../src/stdlib/network/ip/checksum.rs', lines 25:0-30:1
+    Source: '../../../src/stdlib/network/ip/checksum.rs', lines 47:0-52:1
     Visibility: public -/
 def checksum.fold (acc : Std.U64) : Result Std.U16 := do
   let acc1 ← checksum.fold_loop acc
   let i ← lift (UScalar.cast .U16 acc1)
   ok (~~~ i)
 
+/-- [checksum::checksum::checksum]:
+    Source: '../../../src/stdlib/network/ip/checksum.rs', lines 58:0-60:1
+    Visibility: public -/
+def checksum.checksum (data : Slice Std.U8) : Result Std.U16 := do
+  let i ← checksum.sum 0#u64 data
+  checksum.fold i
+
 /-- [checksum::checksum::update]:
-    Source: '../../../src/stdlib/network/ip/checksum.rs', lines 42:0-44:1 -/
+    Source: '../../../src/stdlib/network/ip/checksum.rs', lines 64:0-66:1 -/
 def checksum.update
   (hc : Std.U16) (old : Std.U16) (new : Std.U16) : Result Std.U16 := do
   let i ← lift (~~~ hc)
