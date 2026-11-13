@@ -176,6 +176,24 @@ fn control_requires_settings_and_forbids_repetition() {
     assert_eq!(t.closed(), Some(code::FRAME_UNEXPECTED));
 }
 
+/// RFC 9218 section 7.2: a PRIORITY_UPDATE for a push ID the server has
+/// not promised is a connection error of type H3_ID_ERROR. This server
+/// promises no push. One for a request stream is taken.
+#[test]
+fn a_priority_update_for_an_unpromised_push_is_an_id_error() {
+    // The control stream's type, an empty SETTINGS, then a PRIORITY_UPDATE
+    // of the given type (a four-byte varint) for element 0, value "u=1".
+    let control = |kind: u8| [0, 4, 0, 0x80, 0x0f, 0x07, kind, 4, 0, b'u', b'=', b'1'];
+    let mut t = Test::new();
+    let lower = t.open(2);
+    t.deliver(lower, &control(0x01), false);
+    assert_eq!(t.closed(), Some(code::ID_ERROR));
+    let mut t = Test::new();
+    let lower = t.open(2);
+    t.deliver(lower, &control(0x00), false);
+    assert_eq!(t.closed(), None);
+}
+
 #[test]
 fn zero_capacity_rejects_dynamic_qpack_and_push_streams() {
     let mut t = Test::with_profile(ControlOnly);
