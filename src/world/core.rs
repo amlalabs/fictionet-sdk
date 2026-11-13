@@ -1,22 +1,28 @@
 //! The core: everything in a world but its state and its procs' parts. It
 //! has no type parameter: it is ids, integers and packets.
 //!
-//! What the core looks up often it keeps in tables: the wakes in time
-//! order, the line of waits for room at each node with a limit, and who
-//! owns each link end, each child proc, each ask and each paid link. A
-//! table is a `BTreeMap` in a normal build and an array it scans under
-//! Kani, so no call walks every proc or every link in a normal build, and
-//! the code is the same text in both.
+//! Each fact is kept once, in the value it belongs to: a proc's wake and
+//! parent in its slot, an end's owner and a link's paying node in the
+//! link, an ask's proc in the ask, a node's parent in the node. What the
+//! core looks up the other way, the wakes in time order, a proc's
+//! children, ends and asks, a node's links, it asks of the arena that
+//! holds those values: an [`IndexedArena`], which finds its values by the
+//! keys they name. It keeps a tree of them in a normal build and scans
+//! its values under Kani, so no call walks every proc or every link in a
+//! normal build, and the core's code is the same text in both. The core
+//! keeps tables of its own only for what is a queue and nothing else: the
+//! line of waits for room at each node with a limit, the waits to send by
+//! node, and the waits to post to each inbox.
 
 use std::ops::RangeInclusive;
 
-use fictionet_buf::{Arena, Audit, Fifo, Fork, Id, Seq, Table};
+use fictionet_buf::{Arena, Audit, Fifo, Fork, Id, IndexedArena, IndexedTable, Keys, Seq, Table};
 
 use super::ask::{AskId, Asked};
 use super::attach::{AttachId, Attached, Input};
 use super::basis::{Basis, Lives};
 use super::budget::{BudgetId, Budgets};
-use super::link::{Link, LinkEnd, SendWait, Side, cost};
+use super::link::{Link, LinkEnd, LinkKey, SendWait, Side, cost};
 use crate::time::Instant;
 use crate::{AttachError, Packet};
 
@@ -60,9 +66,10 @@ const ENDS: usize = 2 * LINKS;
 /// limited node that refused it, and the room harness's waiter in one.
 const LINED: usize = PROCS;
 
-/// Makes `table` again with every entry read by `read`: for the indexes,
-/// whose keys change order when a basis reads them.
-pub(super) fn reread<K: Ord + Copy, V: Copy, const N: usize>(
+/// Makes `table` again with every entry read by `read`: for the queues
+/// keyed by node or link and age, whose keys change order when a basis
+/// reads them.
+fn reread<K: Ord + Copy, V: Copy, const N: usize>(
     table: &mut Table<K, V, N>,
     mut read: impl FnMut(&mut K, &mut V),
 ) {
@@ -98,22 +105,6 @@ impl ProcId {
     }
 }
 
-/// A place in a table keyed by an owner and what it owns: below
-/// everything the owner owns, at one thing, or above everything. A table
-/// so keyed lists what one owner owns as a range, from its `Low` to its
-/// `High`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Fork)]
-pub(super) enum Mark<T> {
-    Low,
-    At(T),
-    High,
-}
-
-/// Every key of `owner` in a table keyed by an owner and a [`Mark`].
-pub(super) fn of<A: Copy, T>(owner: A) -> RangeInclusive<(A, Mark<T>)> {
-    (owner, Mark::Low)..=(owner, Mark::High)
-}
-
 /// Every key of `node` in a line keyed by a node and an age.
 fn line_of(node: BudgetId) -> RangeInclusive<(BudgetId, u64)> {
     (node, 0)..=(node, u64::MAX)
@@ -136,6 +127,47 @@ pub(super) struct Room {
     armed: u64,
 }
 
+/// A proc's wait to post to an inbox, kept under the inbox and the age of
+/// the wait: who waits, and what its packet needs.
+#[derive(Clone, Copy, Fork, PartialEq, Eq, Hash)]
+pub(super) struct Poster {
+    pub(super) by: ProcId,
+    pub(super) need: usize,
+}
+
+/// A wait to post is found by the proc that waits.
+impl Keys for Poster {
+    type Key = ProcId;
+    type Keys = [Option<ProcId>; 1];
+
+    fn keys(&self) -> Self::Keys {
+        [Some(self.by)]
+    }
+}
+
+/// What a proc is found by: its wake, so that the procs' arena lists the
+/// wakes in time and then arming order ahead of every parent, or its
+/// parent.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum ProcKey {
+    Wake(Instant, u64),
+    Parent(ProcId),
+}
+
+/// A proc is found by its [`Proc::wake`] and its parent, which stay the
+/// one copy of each: a proc has one wake at most, as it has one slot.
+impl Keys for Proc {
+    type Key = ProcKey;
+    type Keys = [Option<ProcKey>; 2];
+
+    fn keys(&self) -> Self::Keys {
+        [
+            self.wake.map(|wake| ProcKey::Wake(wake.at, wake.arming)),
+            self.parent.map(ProcKey::Parent),
+        ]
+    }
+}
+
 /// What the core keeps of a proc: everything that belongs to it but its
 /// part, which the world keeps at the same index, and its link ends, each
 /// of which names it as its owner. Nothing in it is a list.
@@ -155,9 +187,6 @@ pub(super) struct Proc {
     on_links: bool,
     /// Whether it waits for the answer to one of its asks, which say so.
     on_asks: bool,
-    /// Whether it waits to post to an inbox, which its entries in the
-    /// posting table say.
-    on_posts: bool,
 }
 
 /// What a step declared, collected by its [`Env`](super::Env) and handed
@@ -193,7 +222,7 @@ pub(super) enum Taken {
 
 /// Everything in a world but its state and its parts: the clock, the
 /// procs, the ready queue, links, budgets, attachments, the asks in
-/// flight, and the tables that find what the core looks up.
+/// flight, and the queues of waits for room.
 #[derive(Fork, PartialEq, Eq, Hash)]
 pub(super) struct Core {
     /// The time of the current or last step.
@@ -201,17 +230,18 @@ pub(super) struct Core {
     /// Counts the waits armed, to order wakes at one time and waits for
     /// room.
     arming: u64,
-    pub(super) procs: Arena<Proc, PROCS>,
+    /// The procs, found by wake and by parent.
+    pub(super) procs: IndexedArena<Proc, PROCS>,
     /// Procs to step, each at most once.
     pub(super) ready: Fifo<ProcId, PROCS>,
-    pub(super) links: Arena<Link, LINKS>,
+    /// The links, found by the owners of their ends and by paying node.
+    pub(super) links: IndexedArena<Link, LINKS>,
     pub(super) budgets: Budgets,
     /// The root of the budget tree, which never refuses.
     root: BudgetId,
     pub(super) attachments: Arena<Attached, ATTACHMENTS>,
-    pub(super) asks: Arena<Asked, ASKS>,
-    /// Every proc's wake, by time and then arming: the earliest first.
-    pub(super) wakes: Table<(Instant, u64), ProcId, PROCS>,
+    /// The asks, found by the proc that asked.
+    pub(super) asks: IndexedArena<Asked, ASKS>,
     /// The line of procs waiting for room at each node with a limit, by
     /// node and then age: a proc waits in the line of each limited node
     /// that refused it, for want of room or behind an older wait there.
@@ -221,25 +251,15 @@ pub(super) struct Core {
     /// waits, the end it sends from, and what its packet needs.
     sends: Table<(BudgetId, u64), (ProcId, LinkEnd, usize), { ENDS + PROCS }>,
     /// The procs waiting to post to each inbox, by inbox and then age,
-    /// with what each one's packet needs.
-    pub(super) posts: Table<(Id<Link>, u64), (ProcId, usize), PROCS>,
-    /// The posts each proc waits to make, by proc and age: the inbox's
-    /// end it posts through.
-    posting: Table<(ProcId, Mark<u64>), LinkEnd, PROCS>,
-    /// The link ends each proc owns.
-    owned: Table<(ProcId, Mark<LinkEnd>), (), ENDS>,
-    /// Each proc's children.
-    children: Table<(ProcId, Mark<ProcId>), (), PROCS>,
-    /// Each proc's asks.
-    asked: Table<(ProcId, Mark<AskId>), (), ASKS>,
-    /// The links each budget node pays for.
-    paid: Table<(BudgetId, Mark<Id<Link>>), (), LINKS>,
+    /// with what each one's packet needs, found also by the proc that
+    /// waits.
+    pub(super) posts: IndexedTable<(Id<Link>, u64), Poster, PROCS>,
 }
 
 /// Puts `id` on the ready queue, unless it is there already or gone.
-fn ready_in(procs: &mut Arena<Proc, PROCS>, ready: &mut Fifo<ProcId, PROCS>, id: ProcId) {
-    if let Some(proc) = procs.get_mut(id.0)
-        && !proc.queued
+fn ready_in(procs: &mut IndexedArena<Proc, PROCS>, ready: &mut Fifo<ProcId, PROCS>, id: ProcId) {
+    if procs.get(id.0).is_some_and(|proc| !proc.queued)
+        && let Some(mut proc) = procs.get_mut(id.0)
     {
         proc.queued = true;
         ready.push_back(id);
@@ -252,22 +272,16 @@ impl Core {
         Core {
             now: Instant::ZERO,
             arming: 0,
-            procs: Arena::new(),
+            procs: IndexedArena::new(),
             ready: Fifo::new(),
-            links: Arena::new(),
+            links: IndexedArena::new(),
             budgets,
             root,
             attachments: Arena::new(),
-            asks: Arena::new(),
-            wakes: Table::new(),
+            asks: IndexedArena::new(),
             lines: Table::new(),
             sends: Table::new(),
-            posts: Table::new(),
-            posting: Table::new(),
-            owned: Table::new(),
-            children: Table::new(),
-            asked: Table::new(),
-            paid: Table::new(),
+            posts: IndexedTable::new(),
         }
     }
 
@@ -299,7 +313,7 @@ impl Core {
         };
         let budget = self.budgets.add(Some(above), usize::MAX);
         self.budgets.hold(budget, true);
-        let id = ProcId(self.procs.insert(Proc {
+        ProcId(self.procs.insert(Proc {
             parent,
             budget,
             queued: false,
@@ -307,12 +321,7 @@ impl Core {
             room: None,
             on_links: false,
             on_asks: false,
-            on_posts: false,
-        }));
-        if let Some(parent) = parent {
-            self.children.insert((parent, Mark::At(id)), ());
-        }
-        id
+        }))
     }
 
     /// Whether `id` names a proc that has not retired.
@@ -334,10 +343,8 @@ impl Core {
     /// `id`'s children, in the order of their ids.
     pub(super) fn children(&self, id: ProcId) -> Seq<ProcId, PROCS> {
         let mut children = Seq::new();
-        for (&(_, child), ()) in self.children.range(of(id)) {
-            if let Mark::At(child) = child {
-                children.push(child);
-            }
+        for (child, _) in self.procs.matching(ProcKey::Parent(id)) {
+            children.push(ProcId(child));
         }
         children
     }
@@ -351,7 +358,7 @@ impl Core {
     pub(super) fn next_ready(&mut self) -> Option<ProcId> {
         for _ in 0..self.ready.len() {
             let id = self.ready.pop_front()?;
-            if let Some(proc) = self.procs.get_mut(id.0) {
+            if let Some(mut proc) = self.procs.get_mut(id.0) {
                 proc.queued = false;
                 return Some(id);
             }
@@ -362,24 +369,24 @@ impl Core {
     /// Readies every proc whose wake time is at or before `now`, in time
     /// and then arming order, taking each wake out.
     pub(super) fn fire(&mut self, now: Instant) {
-        for _ in 0..self.wakes.len() {
-            let Some((&(at, _), _)) = self.wakes.first() else {
+        for _ in 0..self.procs.len() {
+            let Some((ProcKey::Wake(at, _), id, _)) = self.procs.first() else {
                 break;
             };
             if at > now {
                 break;
             }
-            let (_, id) = self.wakes.pop_first().expect("looked at above");
-            if let Some(proc) = self.procs.get_mut(id.0) {
-                proc.wake = None;
-            }
-            self.ready(id);
+            self.procs.get_mut(id).expect("found above").wake = None;
+            self.ready(ProcId(id));
         }
     }
 
     /// The earliest wake time of any proc.
     pub(super) fn first_wake(&self) -> Option<Instant> {
-        self.wakes.first().map(|(&(at, _), _)| at)
+        match self.procs.first() {
+            Some((ProcKey::Wake(at, _), _, _)) => Some(at),
+            _ => None,
+        }
     }
 
     /// Readies whoever waits for room that the release of bytes at `node`
@@ -496,7 +503,7 @@ impl Core {
 
     /// Takes `id` out of the lines it waits in for room. True if it waited.
     fn leave_line(&mut self, id: ProcId) -> bool {
-        let Some(proc) = self.procs.get_mut(id.0) else {
+        let Some(mut proc) = self.procs.get_mut(id.0) else {
             return false;
         };
         let Some(room) = proc.room.take() else {
@@ -526,8 +533,7 @@ impl Core {
             let line = *refusing.get(at).expect("within the length");
             self.lines.insert((line, room.armed), id);
         }
-        let proc = self.procs.get_mut(id.0).expect("looked up above");
-        proc.room = Some(room);
+        self.procs.get_mut(id.0).expect("looked up above").room = Some(room);
     }
 
     /// Forgets what `id` waits for at its ends and for answers, and its
@@ -535,58 +541,66 @@ impl Core {
     /// keeps, so it keeps its place in line, until it gets its charge or a
     /// step of it ends without asking for one.
     pub(super) fn clear_waits(&mut self, id: ProcId) {
-        let Some(proc) = self.procs.get_mut(id.0) else {
+        let Some(proc) = self.procs.get(id.0) else {
             return;
         };
-        let wake = proc.wake.take();
-        let on_links = std::mem::take(&mut proc.on_links);
-        let on_asks = std::mem::take(&mut proc.on_asks);
-        let on_posts = std::mem::take(&mut proc.on_posts);
-        if let Some(wake) = wake {
-            self.wakes.remove(&(wake.at, wake.arming));
+        let (on_links, on_asks) = (proc.on_links, proc.on_asks);
+        if proc.wake.is_some() || on_links || on_asks {
+            let mut proc = self.procs.get_mut(id.0).expect("looked up above");
+            proc.wake = None;
+            proc.on_links = false;
+            proc.on_asks = false;
         }
-        if on_posts {
-            let mut mine: Seq<(u64, LinkEnd), PROCS> = Seq::new();
-            for (&(_, armed), &end) in self.posting.range(of(id)) {
-                if let Mark::At(armed) = armed {
-                    mine.push((armed, end));
-                }
-            }
-            for at in 0..mine.len() {
-                let (armed, end) = *mine.get(at).expect("within the length");
-                self.unpost(id, armed, end);
-            }
+        let mut posts: Seq<(Id<Link>, u64), PROCS> = Seq::new();
+        for (at, _) in self.posts.matching(id) {
+            posts.push(at);
+        }
+        for at in 0..posts.len() {
+            let (link, armed) = *posts.get(at).expect("within the length");
+            self.unpost(link, armed);
         }
         if on_links {
-            let mut mine: Seq<LinkEnd, ENDS> = Seq::new();
-            for (&(_, end), ()) in self.owned.range(of(id)) {
-                if let Mark::At(end) = end {
-                    mine.push(end);
-                }
-            }
+            let mine = self.owned(id);
             for at in 0..mine.len() {
                 self.unwait_at(*mine.get(at).expect("within the length"));
             }
         }
         if on_asks {
-            let mut mine: Seq<AskId, ASKS> = Seq::new();
-            for (&(_, ask), ()) in self.asked.range(of(id)) {
-                if let Mark::At(ask) = ask {
-                    mine.push(ask);
-                }
+            let mut mine: Seq<Id<Asked>, ASKS> = Seq::new();
+            for (ask, _) in self.asks.matching(id) {
+                mine.push(ask);
             }
             for at in 0..mine.len() {
                 let ask = *mine.get(at).expect("within the length");
-                if let Some(ask) = self.asks.get_mut(ask.0) {
-                    ask.waited = false;
-                }
+                self.asks.get_mut(ask).expect("found above").waited = false;
             }
         }
     }
 
+    /// The link ends `id` owns, found by each end's owner.
+    fn owned(&self, id: ProcId) -> Seq<LinkEnd, ENDS> {
+        let mut owned = Seq::new();
+        for (link, of) in self.links.matching(LinkKey::Owner(id)) {
+            for side in [Side::Inside, Side::Outside] {
+                if of.end(side).owner == Some(id) {
+                    owned.push(LinkEnd { link, side });
+                }
+            }
+        }
+        owned
+    }
+
     /// Forgets what the owner of `end` waits for there.
     fn unwait_at(&mut self, end: LinkEnd) {
-        let Some(link) = self.links.get_mut(end.link) else {
+        // Most ends a proc owns have no wait: those are only read.
+        if !self
+            .links
+            .get(end.link)
+            .is_some_and(|link| link.end(end.side).waited())
+        {
+            return;
+        }
+        let Some(mut link) = self.links.get_mut(end.link) else {
             return;
         };
         let payer = link.payer;
@@ -612,9 +626,7 @@ impl Core {
                 at,
                 arming: self.next_arming(),
             };
-            self.wakes.insert((wake.at, wake.arming), id);
-            let proc = self.procs.get_mut(id.0).expect("checked above");
-            proc.wake = Some(wake);
+            self.procs.get_mut(id.0).expect("checked above").wake = Some(wake);
         }
         // A proc that asked for no charge this step leaves the line.
         let left = !declared.room && self.leave_line(id);
@@ -629,10 +641,10 @@ impl Core {
 
     /// Notes that `id`, which found `end` empty, waits for a packet there.
     pub(super) fn wait_recv(&mut self, id: ProcId, end: LinkEnd) {
-        if let Some(link) = self.links.get_mut(end.link) {
+        if let Some(mut link) = self.links.get_mut(end.link) {
             link.end_mut(end.side).recv_wait = true;
         }
-        if let Some(proc) = self.procs.get_mut(id.0) {
+        if let Some(mut proc) = self.procs.get_mut(id.0) {
             proc.on_links = true;
         }
     }
@@ -643,17 +655,18 @@ impl Core {
     pub(super) fn wait_send(&mut self, id: ProcId, end: LinkEnd, need: usize) {
         self.unwait_at(end);
         let armed = self.next_arming();
-        let Some(link) = self.links.get_mut(end.link) else {
+        let Some(mut link) = self.links.get_mut(end.link) else {
             return;
         };
         let payer = link.payer;
         link.end_mut(end.side).send_wait = Some(SendWait { need, armed });
+        drop(link);
         let limited = self.budgets.limited(payer);
         for at in 0..limited.len() {
             let line = *limited.get(at).expect("within the length");
             self.sends.insert((line, armed), (id, end, need));
         }
-        if let Some(proc) = self.procs.get_mut(id.0) {
+        if let Some(mut proc) = self.procs.get_mut(id.0) {
             proc.on_links = true;
         }
     }
@@ -668,23 +681,19 @@ impl Core {
             return;
         };
         let payer = link.payer;
-        self.posts.insert((end.link, armed), (id, need));
-        self.posting.insert((id, Mark::At(armed)), end);
+        self.posts
+            .insert((end.link, armed), Poster { by: id, need });
         let limited = self.budgets.limited(payer);
         for at in 0..limited.len() {
             let line = *limited.get(at).expect("within the length");
             self.sends.insert((line, armed), (id, end, need));
         }
-        if let Some(proc) = self.procs.get_mut(id.0) {
-            proc.on_posts = true;
-        }
     }
 
-    /// Forgets the post `id` waited to make since `armed`, through `end`.
-    fn unpost(&mut self, id: ProcId, armed: u64, end: LinkEnd) {
-        self.posting.remove(&(id, Mark::At(armed)));
-        self.posts.remove(&(end.link, armed));
-        if let Some(link) = self.links.get(end.link) {
+    /// Forgets the wait to post to the inbox `link` armed at `armed`.
+    fn unpost(&mut self, link: Id<Link>, armed: u64) {
+        self.posts.remove(&(link, armed));
+        if let Some(link) = self.links.get(link) {
             let limited = self.budgets.limited(link.payer);
             for at in 0..limited.len() {
                 let line = *limited.get(at).expect("within the length");
@@ -706,12 +715,12 @@ impl Core {
             .map_or(usize::MAX, |limit| limit.saturating_sub(held))
             .min(self.budgets.room(of.payer));
         let mut fit: Seq<ProcId, PROCS> = Seq::new();
-        for (_, &(who, need)) in self.posts.range((link, 0)..=(link, u64::MAX)) {
-            if need > left {
+        for (_, poster) in self.posts.range((link, 0)..=(link, u64::MAX)) {
+            if poster.need > left {
                 break;
             }
-            left -= need;
-            fit.push(who);
+            left -= poster.need;
+            fit.push(poster.by);
         }
         for at in 0..fit.len() {
             self.ready(*fit.get(at).expect("within the length"));
@@ -736,17 +745,16 @@ impl Core {
             Some(room) => room.armed,
             None => self.next_arming(),
         };
-        let proc = self.procs.get_mut(id.0).expect("looked up above");
-        proc.room = Some(Room { need, armed });
+        self.procs.get_mut(id.0).expect("looked up above").room = Some(Room { need, armed });
         self.line_up(id);
     }
 
     /// Notes that `id` waits for the answer to `ask`.
     pub(super) fn wait_answer(&mut self, id: ProcId, ask: AskId) {
-        if let Some(ask) = self.asks.get_mut(ask.0) {
+        if let Some(mut ask) = self.asks.get_mut(ask.0) {
             ask.waited = true;
         }
-        if let Some(proc) = self.procs.get_mut(id.0) {
+        if let Some(mut proc) = self.procs.get_mut(id.0) {
             proc.on_asks = true;
         }
     }
@@ -761,32 +769,18 @@ impl Core {
         let Some(proc) = self.procs.remove(id.0) else {
             return;
         };
-        if let Some(parent) = proc.parent {
-            self.children.remove(&(parent, Mark::At(id)));
-        }
-        let mut owned: Seq<LinkEnd, ENDS> = Seq::new();
-        for (&(_, end), ()) in self.owned.range(of(id)) {
-            if let Mark::At(end) = end {
-                owned.push(end);
-            }
-        }
+        let owned = self.owned(id);
         for at in 0..owned.len() {
-            let end = *owned.get(at).expect("within the length");
-            self.close(end);
-            self.owned.remove(&(id, Mark::At(end)));
+            self.close(*owned.get(at).expect("within the length"));
         }
         self.budgets.hold(proc.budget, false);
         self.retire_budget(proc.budget);
-        let mut asked: Seq<AskId, ASKS> = Seq::new();
-        for (&(_, ask), ()) in self.asked.range(of(id)) {
-            if let Mark::At(ask) = ask {
-                asked.push(ask);
-            }
+        let mut asked: Seq<Id<Asked>, ASKS> = Seq::new();
+        for (ask, _) in self.asks.matching(id) {
+            asked.push(ask);
         }
         for at in 0..asked.len() {
-            let ask = *asked.get(at).expect("within the length");
-            self.asks.remove(ask.0);
-            self.asked.remove(&(id, Mark::At(ask)));
+            self.asks.remove(*asked.get(at).expect("within the length"));
         }
     }
 
@@ -812,8 +806,9 @@ impl Core {
     /// Reads every time and id in the core by `basis`, and renumbers the
     /// arming numbers on wakes and waits for room and to post to their
     /// order, so that how many waits were armed before them is forgotten
-    /// and only which came first is kept. The indexes are read the same
-    /// way, entry by entry.
+    /// and only which came first is kept. The queues of waits are read the
+    /// same way, entry by entry. The arenas find their values by what the
+    /// values say once read, with nothing more to do here.
     pub(super) fn rebase(&mut self, basis: &mut Basis) {
         basis.time(&mut self.now);
         let mut order: Seq<u64, { 2 * PROCS + ENDS }> = Seq::new();
@@ -850,7 +845,7 @@ impl Core {
         }
         for at in 0..procs.len() {
             let id = *procs.get(at).expect("within the length");
-            let proc = self.procs.get_mut(id).expect("listed above");
+            let mut proc = self.procs.get_mut(id).expect("listed above");
             if let Some(parent) = &mut proc.parent {
                 basis.proc(parent);
             }
@@ -875,7 +870,7 @@ impl Core {
         }
         for at in 0..links.len() {
             let id = *links.get(at).expect("within the length");
-            let link = self.links.get_mut(id).expect("listed above");
+            let mut link = self.links.get_mut(id).expect("listed above");
             basis.budget(&mut link.payer);
             if let Some(attachment) = &mut link.attachment {
                 basis.attachment(attachment);
@@ -910,15 +905,10 @@ impl Core {
         }
         for at in 0..asks.len() {
             let id = *asks.get(at).expect("within the length");
-            let ask = self.asks.get_mut(id).expect("listed above");
+            let mut ask = self.asks.get_mut(id).expect("listed above");
             basis.proc(&mut ask.by);
         }
 
-        reread(&mut self.wakes, |(at, arming), proc| {
-            basis.time(at);
-            *arming = rank(*arming);
-            basis.proc(proc);
-        });
         reread(&mut self.lines, |(node, armed), proc| {
             basis.budget(node);
             *armed = rank(*armed);
@@ -930,42 +920,16 @@ impl Core {
             basis.proc(proc);
             basis.end(end);
         });
-        reread(&mut self.posts, |(link, armed), (proc, _)| {
-            basis.link(link);
-            *armed = rank(*armed);
-            basis.proc(proc);
-        });
-        reread(&mut self.posting, |(proc, armed), end| {
-            basis.proc(proc);
-            if let Mark::At(armed) = armed {
-                *armed = rank(*armed);
-            }
-            basis.end(end);
-        });
-        reread(&mut self.owned, |(proc, end), ()| {
-            basis.proc(proc);
-            if let Mark::At(end) = end {
-                basis.end(end);
-            }
-        });
-        reread(&mut self.children, |(parent, child), ()| {
-            basis.proc(parent);
-            if let Mark::At(child) = child {
-                basis.proc(child);
-            }
-        });
-        reread(&mut self.asked, |(proc, ask), ()| {
-            basis.proc(proc);
-            if let Mark::At(ask) = ask {
-                basis.ask(ask);
-            }
-        });
-        reread(&mut self.paid, |(node, link), ()| {
-            basis.budget(node);
-            if let Mark::At(link) = link {
-                basis.link(link);
-            }
-        });
+        let mut posts: Seq<((Id<Link>, u64), Poster), PROCS> = Seq::new();
+        while let Some(post) = self.posts.pop_first() {
+            posts.push(post);
+        }
+        for at in 0..posts.len() {
+            let ((mut link, armed), mut poster) = *posts.get(at).expect("within the length");
+            basis.link(&mut link);
+            basis.proc(&mut poster.by);
+            self.posts.insert((link, rank(armed)), poster);
+        }
     }
 
     /// Sets the generations of every arena to zero, once every id into
@@ -990,7 +954,6 @@ impl Core {
     ) -> (LinkEnd, LinkEnd) {
         let payer = payer.unwrap_or(self.root);
         let link = self.links.insert(Link::new(limit, payer, false));
-        self.paid.insert((payer, Mark::At(link)), ());
         (
             LinkEnd {
                 link,
@@ -1009,7 +972,6 @@ impl Core {
     /// `payer`, the reader's node.
     pub(super) fn inbox(&mut self, limit: Option<usize>, payer: BudgetId) -> (LinkEnd, LinkEnd) {
         let link = self.links.insert(Link::new(limit, payer, true));
-        self.paid.insert((payer, Mark::At(link)), ());
         (
             LinkEnd {
                 link,
@@ -1045,12 +1007,8 @@ impl Core {
         }
         // What the last owner waited for here is its own.
         self.unwait_at(end);
-        if let Some(link) = self.links.get_mut(end.link) {
-            let at = link.end_mut(end.side);
-            if let Some(before) = at.owner.replace(to) {
-                self.owned.remove(&(before, Mark::At(end)));
-            }
-            self.owned.insert((to, Mark::At(end)), ());
+        if let Some(mut link) = self.links.get_mut(end.link) {
+            link.end_mut(end.side).owner = Some(to);
         }
     }
 
@@ -1065,7 +1023,7 @@ impl Core {
     /// The next packet sent to `at`. It no longer counts against the link
     /// or its paying node.
     pub(super) fn take(&mut self, at: LinkEnd) -> Taken {
-        let Some(link) = self.links.get_mut(at.link) else {
+        let Some(mut link) = self.links.get_mut(at.link) else {
             return Taken::Closed;
         };
         let (open, payer, inbox) = (link.open(), link.payer, link.inbox);
@@ -1075,6 +1033,7 @@ impl Core {
         };
         let held = cost(&packet).expect("a queued packet was counted");
         end.held -= held;
+        drop(link);
         let freed = self.budgets.uncount_held(payer, held);
         if inbox {
             self.ready_posters(at.link);
@@ -1150,7 +1109,7 @@ impl Core {
             ready,
             ..
         } = self;
-        let Some(link) = links.get_mut(to.link) else {
+        let Some(mut link) = links.get_mut(to.link) else {
             return;
         };
         let end = link.end_mut(to.side);
@@ -1184,7 +1143,7 @@ impl Core {
     ///
     /// [`Closed`]: super::Closed
     pub(super) fn close(&mut self, end: LinkEnd) -> bool {
-        let Some(link) = self.links.get_mut(end.link) else {
+        let Some(mut link) = self.links.get_mut(end.link) else {
             return false;
         };
         let payer = link.payer;
@@ -1207,7 +1166,9 @@ impl Core {
             link: end.link,
             side: Side::Outside,
         });
-        if !link.end(end.side.other()).open {
+        let both = !link.end(end.side.other()).open;
+        drop(link);
+        if both {
             self.remove_link(end.link);
         }
         for owner in waiting.into_iter().flatten() {
@@ -1222,24 +1183,14 @@ impl Core {
         true
     }
 
-    /// Takes out a link both of whose ends are closed, with its entries
-    /// in the tables: who owns its ends, what waits there to send, and
-    /// which node pays for it.
+    /// Takes out a link both of whose ends are closed, with the waits to
+    /// send on it.
     fn remove_link(&mut self, id: Id<Link>) {
         // Whoever waited to send on it, at an end or to post to an inbox,
         // is readied, to find it gone.
         let mut waiting: Seq<ProcId, { ENDS + PROCS }> = Seq::new();
         self.forget_sends(id, &mut waiting);
-        for side in [Side::Inside, Side::Outside] {
-            let end = LinkEnd { link: id, side };
-            let owner = self.links.get(id).and_then(|link| link.end(side).owner);
-            if let Some(owner) = owner {
-                self.owned.remove(&(owner, Mark::At(end)));
-            }
-        }
-        if let Some(link) = self.links.remove(id) {
-            self.paid.remove(&(link.payer, Mark::At(id)));
-        }
+        self.links.remove(id);
         for at in 0..waiting.len() {
             self.ready(*waiting.get(at).expect("within the length"));
         }
@@ -1280,15 +1231,7 @@ impl Core {
         let mut moved: Seq<Id<Link>, LINKS> = Seq::new();
         for at in 0..gone.len() {
             let gone = *gone.get(at).expect("within the length");
-            let mut paid: Seq<Id<Link>, LINKS> = Seq::new();
-            for (&(_, link), ()) in self.paid.range(of(gone)) {
-                if let Mark::At(link) = link {
-                    paid.push(link);
-                }
-            }
-            for at in 0..paid.len() {
-                let link = *paid.get(at).expect("within the length");
-                self.paid.remove(&(gone, Mark::At(link)));
+            for (link, _) in self.links.matching(LinkKey::Payer(gone)) {
                 moved.push(link);
             }
         }
@@ -1301,13 +1244,13 @@ impl Core {
         let root = self.root;
         for at in 0..moved.len() {
             let id = *moved.get(at).expect("within the length");
-            let Some(link) = self.links.get_mut(id) else {
+            let Some(mut link) = self.links.get_mut(id) else {
                 continue;
             };
             link.payer = root;
             let held = link.end(Side::Inside).held + link.end(Side::Outside).held;
+            drop(link);
             self.budgets.count_at_root(root, held);
-            self.paid.insert((root, Mark::At(id)), ());
         }
         for at in 0..waiting.len() {
             self.ready(*waiting.get(at).expect("within the length"));
@@ -1331,16 +1274,12 @@ impl Core {
             self.unwait_at(end);
         }
         let mut posters: Seq<(u64, ProcId), PROCS> = Seq::new();
-        for (&(_, armed), &(who, _)) in self.posts.range((link, 0)..=(link, u64::MAX)) {
-            posters.push((armed, who));
+        for (&(_, armed), poster) in self.posts.range((link, 0)..=(link, u64::MAX)) {
+            posters.push((armed, poster.by));
         }
-        let end = LinkEnd {
-            link,
-            side: Side::Outside,
-        };
         for at in 0..posters.len() {
             let (armed, who) = *posters.get(at).expect("within the length");
-            self.unpost(who, armed, end);
+            self.unpost(link, armed);
             waiting.push(who);
         }
     }
@@ -1368,7 +1307,6 @@ impl Core {
             return Err(AttachError::Taken);
         }
         let link = self.links.insert(Link::new(None, payer, false));
-        self.paid.insert((payer, Mark::At(link)), ());
         let id = AttachId(self.attachments.insert(Attached {
             name: name.to_owned(),
             mtu,
@@ -1395,7 +1333,7 @@ impl Core {
             link,
             side: Side::Outside,
         });
-        if let Some(link) = self.links.get_mut(link) {
+        if let Some(mut link) = self.links.get_mut(link) {
             link.attachment = None;
         }
         self.attachments.remove(id.0);
@@ -1500,13 +1438,11 @@ impl Core {
     // Asks.
 
     pub(super) fn ask(&mut self, by: ProcId) -> AskId {
-        let id = AskId(self.asks.insert(Asked {
+        AskId(self.asks.insert(Asked {
             by,
             answered: false,
             waited: false,
-        }));
-        self.asked.insert((by, Mark::At(id)), ());
-        id
+        }))
     }
 
     /// The asks whose answers have not come, in the order of their slots.
@@ -1519,15 +1455,16 @@ impl Core {
 
     /// Notes that ask `id` was answered, and readies its proc if it waits.
     pub(super) fn answer(&mut self, id: AskId) {
-        let Some(ask) = self.asks.get_mut(id.0) else {
+        let Some(mut ask) = self.asks.get_mut(id.0) else {
             return;
         };
         if ask.answered {
             return;
         }
         ask.answered = true;
-        if ask.waited {
-            let by = ask.by;
+        let (waited, by) = (ask.waited, ask.by);
+        drop(ask);
+        if waited {
             self.ready(by);
         }
     }
@@ -1535,11 +1472,9 @@ impl Core {
     /// Whether ask `id` was answered, taking it out if it was. `None` if
     /// the core keeps no such ask.
     pub(super) fn answered(&mut self, id: AskId) -> Option<bool> {
-        let ask = self.asks.get(id.0)?;
-        let (answered, by) = (ask.answered, ask.by);
+        let answered = self.asks.get(id.0)?.answered;
         if answered {
             self.asks.remove(id.0);
-            self.asked.remove(&(by, Mark::At(id)));
         }
         Some(answered)
     }

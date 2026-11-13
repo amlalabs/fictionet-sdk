@@ -25,7 +25,7 @@ pub struct Id<T> {
 }
 
 impl<T> Id<T> {
-    const fn new(index: u32, generation: u32) -> Id<T> {
+    pub(crate) const fn new(index: u32, generation: u32) -> Id<T> {
         Id {
             index,
             generation,

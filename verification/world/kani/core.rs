@@ -81,7 +81,7 @@ impl Step<(), Chosen> for Chosen {
 /// than the time of the step. The proc retired if it was done, and
 /// otherwise its deadline is the time it asked for if that was later.
 #[kani::proof]
-#[kani::unwind(4)]
+#[kani::unwind(5)]
 fn one_step_of_one_proc_keeps_the_step_guarantee() {
     let wake = if kani::any() {
         Some(any_instant())
