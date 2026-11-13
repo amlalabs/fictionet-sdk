@@ -454,7 +454,6 @@ fn a_timer_whose_connection_went_steps_and_arms_nothing() {
         let mut timers: Timetable<()> = Timetable::new();
         let mut env = Env::new(fcx.now(), &fcx, &budget, &mut observations, &mut timers);
         st.step(&mut env);
-        drop(env);
         let at = timers.next().expect("the keepalive is armed");
         assert!(at > fcx.now());
         st.remove_conn(h);
@@ -463,7 +462,6 @@ fn a_timer_whose_connection_went_steps_and_arms_nothing() {
         let mut env = Env::new(at, &fcx, &budget, &mut observations, &mut timers);
         st.on_timer(&mut env, ()).unwrap();
         assert!(st.advance(&mut env).unwrap());
-        drop(env);
         assert!(st.sockets.len() == 0);
         assert!(st.next_expiry().is_none());
         assert!(timers.is_empty());
@@ -1273,7 +1271,6 @@ fn a_pending_ack_passes_data_waiting_for_packet_memory() {
     assert_eq!(acknowledged, 101 + incoming.len() as u32);
     assert_eq!(layer.get(h).send_queue(), outgoing.len());
     // The data waiting for memory keeps no time that has come.
-    drop(env);
     assert!(timers.take_refused().is_none());
     assert!(timers.next().is_none_or(|at| at > Instant::ZERO));
     let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observed, &mut timers);
