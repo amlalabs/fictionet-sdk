@@ -151,8 +151,9 @@ impl<S, P> Lend<S, P> {
     }
 }
 
-/// The lend's tests, which Miri runs too, with Tree Borrows:
-/// `MIRIFLAGS=-Zmiri-tree-borrows cargo +nightly miri test --lib run::lend`.
+/// The lend's tests, which Miri runs too, under Stacked Borrows and Tree
+/// Borrows: `cargo +nightly miri test --lib run::lend`, and again with
+/// `MIRIFLAGS=-Zmiri-tree-borrows`.
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
