@@ -367,6 +367,26 @@ fn a_proc_waits_for_room_in_its_node_and_at_its_end_and_loses_neither() {
 }
 
 #[test]
+fn a_frame_larger_than_its_payers_whole_limit_is_dropped_and_counted() {
+    let mut world = logged();
+    let attachment = attach(&mut world, "sandbox", 2000);
+    sink(&mut world, attachment, 0);
+    let ingress = Lane::default();
+    // Four kilobytes of room behind one byte: it could never fit.
+    let mut huge = Vec::with_capacity(4096);
+    huge.push(1);
+    ingress.push(Packet::new(huge)).unwrap();
+    ingress.push(frame(2, 60)).unwrap();
+    let mut edge = Edge::new();
+    edge.add(attachment, ingress.clone(), Lane::default());
+    // The sink waits for more when the lane is empty.
+    assert_eq!(lab(&mut world, &mut edge), Err(LabError::Stalled));
+    assert!(ingress.is_empty());
+    assert_eq!(world.dropped(attachment), Some(1));
+    assert_eq!(world.state().tags(), [2]);
+}
+
+#[test]
 fn input_to_an_attachment_whose_world_end_closed_is_refused() {
     let mut world = logged();
     let attachment = attach(&mut world, "sandbox", usize::MAX);

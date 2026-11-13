@@ -13,6 +13,7 @@ use std::time::Duration;
 use fictionet::stdlib::codec::le32;
 use fictionet::stdlib::world::net::Endpoints;
 use honeypot_world::evidence::{EventSink, Line, RecordConsumer, Writer, WriterConfig};
+use honeypot_world::record::Lifecycle;
 use honeypot_world::{Config, Honeypot};
 use serde_json::Value;
 
@@ -68,6 +69,11 @@ impl Evidence {
     /// The sink the world hands its records and packets to.
     pub fn sink(&self) -> EventSink {
         self.sink.clone()
+    }
+
+    /// Writes a lifecycle record, as the executable does.
+    pub fn lifecycle(&self, lifecycle: Lifecycle) {
+        self.writer.lifecycle(lifecycle).unwrap();
     }
 
     /// Drains the writer and reads what it wrote. Nothing may have been lost.

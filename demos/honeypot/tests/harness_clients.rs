@@ -77,7 +77,8 @@ where
     let lines = evidence.finish().lines();
     let mut found = visitors(&lines);
     assert_eq!(found.len(), 1);
-    infer(&found.remove(0).events, None).harness
+    let visitor = found.remove(0);
+    infer(&visitor.events, &visitor.wire, None).harness
 }
 
 /// Asserts that the verdict is `harness`, named by its client, whose

@@ -9,9 +9,8 @@
 
 use std::net::SocketAddr;
 
-use fictionet::stdlib::codec::Wire;
 use fictionet::stdlib::network::ConnError;
-use fictionet::stdlib::protocols::ssh::{self as protocol, auth, connection};
+use fictionet::stdlib::protocols::ssh::{auth, connection};
 use fictionet::stdlib::services::ssh::{
     AuthAttempt, AuthDecision, Context, Ended, Event, Handler, Output, SessionRequest,
 };
@@ -88,6 +87,9 @@ impl<H: Handler, O: Observer> Handler for Observed<H, O> {
 /// bytes. [`Record::new`] keeps the exact bytes for restricted evidence. Its
 /// `wire_payload` fields can be decoded with the corresponding protocol
 /// codec; they are reconstructed payloads, not encrypted packets or padding.
+/// An authentication request's is written as the server read it
+/// ([`auth::Request::read_payload`]), so one the standard's codec would
+/// refuse, such as a service that is not a name, is kept too.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Record {
     /// Microseconds from the origin the record was made with.
@@ -109,8 +111,13 @@ pub struct Record {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum Fact {
-    /// The client's identification line.
+    /// The client's identification line: the bytes it sent, and its parts
+    /// as text with any bytes that are not UTF-8 replaced.
     Version {
+        /// The line as it came, without its line ending. Records written
+        /// before it was kept read back with none.
+        #[serde(default)]
+        line: Vec<u8>,
         /// The protocol version, such as `2.0`.
         protocol: String,
         /// The software version.
@@ -144,11 +151,14 @@ pub enum Fact {
     },
     /// An authentication request.
     Authentication {
-        /// The account.
+        /// The user name as text, any bytes that are not UTF-8 replaced;
+        /// the request payload keeps them.
         user: String,
-        /// The service asked for.
+        /// The service asked for, as the server read it, any bytes that
+        /// are not UTF-8 replaced.
         service: String,
-        /// The method's name.
+        /// The method's name, as the server read it, any bytes that are
+        /// not UTF-8 replaced.
         method: String,
         /// Whether a signature proved possession of the key.
         signature_verified: bool,
@@ -169,7 +179,7 @@ pub enum Fact {
     },
     /// Authentication completed.
     Authenticated {
-        /// The account.
+        /// The user name as text, any bytes that are not UTF-8 replaced.
         user: String,
         /// The method that completed it.
         method: String,
@@ -554,12 +564,18 @@ impl Record {
         let kept = |bytes: &Vec<u8>| (!redacted).then(|| bytes.clone());
         let fact = match event {
             Event::Version(version) => Fact::Version {
-                protocol: version.proto().into(),
-                software: version.software().into(),
-                comments: version.comments().map(Into::into),
+                line: version.text().to_vec(),
+                protocol: String::from_utf8_lossy(version.proto()).into_owned(),
+                software: String::from_utf8_lossy(version.software()).into_owned(),
+                comments: version
+                    .comments()
+                    .map(|comments| String::from_utf8_lossy(comments).into_owned()),
             },
             Event::KexInit(proposal) => {
-                let payload = wire(&protocol::Message::KexInit(proposal.clone()))?;
+                // Written back whole, as the transport read it within its
+                // limits and by its strings, which may allow more than RFC
+                // 4253 and RFC 4251 do.
+                let payload = proposal.read_payload().map_err(|_| Unwritable)?;
                 Fact::KexInit {
                     kex: proposal.kex_algorithms.clone(),
                     host_keys: proposal.server_host_key_algorithms.clone(),
@@ -574,9 +590,9 @@ impl Record {
                 }
             }
             Event::Authentication { request, verified } => Fact::Authentication {
-                user: request.user.clone(),
-                service: request.service.clone(),
-                method: request.method.name().into(),
+                user: String::from_utf8_lossy(&request.user).into_owned(),
+                service: String::from_utf8_lossy(&request.service).into_owned(),
+                method: String::from_utf8_lossy(request.method.name()).into_owned(),
                 signature_verified: *verified,
                 credential: match &request.method {
                     auth::Method::Password {
@@ -593,6 +609,7 @@ impl Record {
                         key,
                         host_key,
                         signature,
+                        ..
                     } => Credential::PublicKey {
                         algorithm: algorithm.clone(),
                         key: key.clone(),
@@ -613,14 +630,16 @@ impl Record {
                     },
                     auth::Method::None => Credential::None {},
                 },
-                wire_payload: (!redacted).then(|| wire(request)).transpose()?,
+                wire_payload: (!redacted)
+                    .then(|| request.read_payload().map_err(|_| Unwritable))
+                    .transpose()?,
             },
             Event::AuthenticationResponses(responses) => Fact::AuthenticationResponses {
                 response_bytes: responses.iter().map(Vec::len).collect(),
                 responses: (!redacted).then(|| responses.clone()),
             },
             Event::Authenticated { user, method } => Fact::Authenticated {
-                user: user.clone(),
+                user: String::from_utf8_lossy(user).into_owned(),
                 method: method.clone(),
             },
             Event::AuthenticationDecision(decision) => Fact::AuthenticationDecision {
@@ -648,7 +667,9 @@ impl Record {
             },
             Event::Connection(message) => Fact::Connection {
                 message: Message::new(message, redacted),
-                wire_payload: (!redacted).then(|| wire(message)).transpose()?,
+                wire_payload: (!redacted)
+                    .then(|| message.read_payload().map_err(|_| Unwritable))
+                    .transpose()?,
             },
             Event::Input { channel, data } => Fact::Input {
                 channel: *channel,
@@ -816,14 +837,12 @@ impl Request {
     }
 }
 
-fn wire<W: Wire>(message: &W) -> Result<Vec<u8>, Unwritable> {
-    message.to_bytes().map_err(|_| Unwritable)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use fictionet::stdlib::codec::Wire;
     use fictionet::stdlib::network::ConnInfo;
+    use fictionet::stdlib::protocols::ssh as protocol;
 
     #[test]
     fn redacted_evidence_omits_credentials_and_nested_application_bytes() {
@@ -1002,12 +1021,14 @@ mod tests {
                 algorithm: "ssh-ed25519".into(),
                 key: bytes.clone(),
                 host_key: None,
+                flag: 0,
                 signature: None,
             }),
             authentication(auth::Method::PublicKey {
                 algorithm: "ssh-ed25519".into(),
                 key: bytes.clone(),
                 host_key: Some(bytes.clone()),
+                flag: 1,
                 signature: Some(bytes.clone()),
             }),
             authentication(auth::Method::KeyboardInteractive {
@@ -1095,6 +1116,124 @@ mod tests {
                     record,
                     "{event:?}"
                 );
+            }
+        }
+    }
+
+    /// What a server reading longer packets than RFC 4253's, or names
+    /// that are not names as OpenSSH does, takes is recorded whole: a
+    /// KEXINIT, an authentication request and connection messages over
+    /// 32768 bytes, a service that is not a name and a method the server
+    /// does not run, held unread. Each record's payload is what the event
+    /// holds, read back.
+    #[test]
+    fn what_a_server_reads_is_recorded_whole() {
+        let connection = ConnInfo::default();
+        let context = Context {
+            connection: &connection,
+            now: Instant::ZERO,
+        };
+        let long = vec![b'a'; 40_000];
+        let kexinit = protocol::KexInit {
+            kex_algorithms: (0..3000)
+                .map(|i| format!("kex-{i}@example.com"))
+                .chain(["a b".into()])
+                .collect(),
+            ..Default::default()
+        };
+        let request = |service: &[u8], method| auth::Request {
+            user: b"ubuntu".to_vec(),
+            service: service.to_vec(),
+            method,
+        };
+        let requests = [
+            request(
+                b"ssh-connection",
+                auth::Method::Password {
+                    password: long.clone(),
+                    new_password: None,
+                },
+            ),
+            request(b"ssh connection", auth::Method::None),
+            request(
+                b"ssh-connection",
+                auth::Method::Other {
+                    name: b"keyboard-interactive".to_vec(),
+                    data: vec![0xff; 3],
+                },
+            ),
+        ];
+        let messages = [
+            connection::Message::ChannelRequest {
+                recipient: 0,
+                want_reply: true,
+                request: connection::SessionRequest::Exec(long.clone()),
+            },
+            connection::Message::Data {
+                recipient: 0,
+                data: long.clone(),
+            },
+            connection::Message::ChannelRequest {
+                recipient: 0,
+                want_reply: true,
+                request: connection::SessionRequest::Pty {
+                    terminal: "xterm".into(),
+                    dimensions: connection::Dimensions {
+                        columns: 80,
+                        rows: 24,
+                        pixel_width: 0,
+                        pixel_height: 0,
+                    },
+                    modes: vec![
+                        connection::TerminalMode {
+                            opcode: 128,
+                            value: 38400
+                        };
+                        7000
+                    ],
+                },
+            },
+        ];
+        let mut events = vec![Event::KexInit(kexinit.clone())];
+        events.extend(requests.iter().map(|request| Event::Authentication {
+            request: request.clone(),
+            verified: false,
+        }));
+        events.extend(messages.iter().cloned().map(Event::Connection));
+        for event in &events {
+            Record::redacted(&context, event, Instant::ZERO)
+                .unwrap_or_else(|_| panic!("{event:?}"));
+            let record = Record::new(&context, event, Instant::ZERO).unwrap();
+            match (&record.fact, event) {
+                (Fact::KexInit { wire_payload, .. }, Event::KexInit(proposal)) => {
+                    let payload = wire_payload.as_deref().unwrap();
+                    assert_eq!(
+                        &protocol::KexInit::parse_within(
+                            payload,
+                            usize::MAX,
+                            protocol::Strings::Cstrings
+                        )
+                        .unwrap(),
+                        proposal
+                    );
+                }
+                (
+                    Fact::Authentication { wire_payload, .. },
+                    Event::Authentication { request, .. },
+                ) => {
+                    let payload = wire_payload.as_deref().unwrap();
+                    let (head, fields) = auth::Head::split(payload).unwrap();
+                    let runs = !matches!(request.method, auth::Method::Other { .. });
+                    assert_eq!(
+                        &auth::Request::read(head, fields, runs, protocol::Strings::Rfc4251)
+                            .unwrap(),
+                        request
+                    );
+                }
+                (Fact::Connection { wire_payload, .. }, Event::Connection(message)) => {
+                    assert!(wire_payload.as_ref().unwrap().len() > 32_768, "{message:?}");
+                }
+                _ => panic!("a record of another kind: {event:?}"),
             }
         }
     }

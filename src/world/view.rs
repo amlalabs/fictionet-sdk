@@ -1,6 +1,6 @@
 //! [`View`]: what a world's core holds, read from outside the world.
 
-use super::core::Core;
+use super::core::{Core, PROCS};
 use super::link::Side;
 use fictionet_buf::{Fork, Seq};
 
@@ -91,7 +91,7 @@ impl<S: Fork + Rebase, P: Fork + Rebase> World<S, P> {
         let now = self.core.now;
         let mut world = self.fork();
         world.core.now = Instant::ZERO;
-        let mut procs = Seq::new();
+        let mut procs: Seq<_, PROCS> = Seq::new();
         for (id, _) in world.core.procs.iter() {
             procs.push(id);
         }
@@ -185,8 +185,10 @@ impl<'w> View<'w> {
         self.core.fits(from, need)
     }
 
-    /// The budget node that pays for attachment `id`'s frames.
+    /// The budget node that pays for attachment `id`'s frames: its link's
+    /// paying node.
     pub fn payer(&self, id: AttachId) -> Option<BudgetId> {
-        Some(self.core.attachments.get(id.0)?.payer)
+        let attached = self.core.attachments.get(id.0)?;
+        Some(self.core.links.get(attached.link)?.payer)
     }
 }

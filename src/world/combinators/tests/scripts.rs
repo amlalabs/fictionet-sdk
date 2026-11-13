@@ -186,7 +186,7 @@ fn cancelling_at_the_start_and_each_wait_returns_both_carried_and_active_charges
         );
         world.step(at(0)).unwrap();
         let mut spawned =
-            fictionet_buf::Fifo::<(ProcId, super::super::super::tests::Proc<Log>)>::new();
+            fictionet_buf::Fifo::<(ProcId, super::super::super::tests::Proc<Log>), _>::new();
         let mut program = {
             let mut env = Env::new(&mut world.core, &mut world.state, &mut spawned, id, false);
             Some(Resources::new(env.charge(11).unwrap()))

@@ -10,18 +10,18 @@
 //! payload's capacity and `scratch()` before the packet is handled.
 //!
 //! The step. `Direction::read` on a packet before keys are installed: it
-//! copies the payload and the padding out of the input and keeps the
-//! payload. Packets under keys are opened with ring's ChaCha20-Poly1305 or
-//! AES-GCM, which these harnesses do not run; the replay of the
-//! coverage traces costs those (transport/replay.rs).
+//! copies the packet out of the input and keeps the payload in that
+//! copy, the rest dropped. Packets under keys are opened with ring's
+//! ChaCha20-Poly1305 or AES-GCM, which these harnesses do not run; the
+//! replay of the coverage traces costs those (transport/replay.rs).
 //!
 //! The bounds:
 //!
 //! - **Within the charge**: the most bytes live at any moment of the step
 //!   are at most the packet's bytes, the copy the layer charged.
 //! - **What is kept**: after the step, the bytes live are the payload's
-//!   capacity, at most its length plus nothing: the packet's padding is
-//!   gone.
+//!   capacity, the packet's copy, which the layer charges as the
+//!   payload's capacity: nothing else is left.
 //! - **Linear copying**: the step asks for at most the packet's bytes.
 
 use super::*;
@@ -40,7 +40,7 @@ fn read_plain<const N: usize, const PAD: usize>() {
     let ((), cost) = measure(|| {
         let mut direction = Direction::plain();
         let before = so_far();
-        let step = direction.read(&bytes);
+        let step = direction.read(&bytes, &Limits::default());
         let after = so_far();
         let Ok(Step::Item(TransportEvent::Packet { payload, .. }, used)) = step else {
             panic!("a whole plain packet decodes");

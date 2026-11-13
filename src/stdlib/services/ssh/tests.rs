@@ -73,10 +73,28 @@ impl PacketTransport for Packets {
     fn authentication_requested(&mut self, _: &mut Vec<u8>) -> Result<(), TransportError> {
         Ok(())
     }
+    fn proof_cost(
+        &self,
+        _: &[u8],
+        _: &dyn Fn(&[u8]) -> Option<PublicKey<'_>>,
+    ) -> transport::ProofCost {
+        transport::ProofCost {
+            scratch: 0,
+            packet: 0,
+        }
+    }
+    fn prove_host_keys(
+        &mut self,
+        _: &[u8],
+        _: &dyn Fn(&[u8]) -> Option<PublicKey<'_>>,
+        _: &mut Vec<u8>,
+    ) -> Result<bool, TransportError> {
+        Ok(false)
+    }
     fn disconnect(
         &mut self,
         _: ssh::DisconnectReason,
-        _: &str,
+        _: &[u8],
         out: &mut Vec<u8>,
     ) -> Result<(), TransportError> {
         out.push(1);
@@ -128,8 +146,8 @@ fn take(
 }
 
 /// An authenticated account name, charged on `budget`.
-fn guest(budget: &Budget) -> Owned<String> {
-    Owned::new("guest".to_owned(), budget.charge("guest".len()).unwrap())
+fn guest(budget: &Budget) -> Owned<Vec<u8>> {
+    Owned::new(b"guest".to_vec(), budget.charge("guest".len()).unwrap())
 }
 
 #[test]
@@ -460,7 +478,7 @@ fn a_channel_without_memory_is_refused_and_the_connection_goes_on() {
     let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observations);
     assert!(layer.reserve(&budget) && layer.room(&budget));
     layer.started = true;
-    let user = "u".repeat(1000);
+    let user = b"u".repeat(1000);
     let name = budget.charge(user.len()).unwrap();
     layer.user = Some(Owned::new(user, name));
     // Room for the packet's parse; everything else is held elsewhere.
@@ -785,9 +803,13 @@ fn service_request() -> Vec<u8> {
 }
 
 fn userauth(user: &str, method: auth::Method) -> Vec<u8> {
+    userauth_for(user, "ssh-connection", method)
+}
+
+fn userauth_for(user: &str, service: &str, method: auth::Method) -> Vec<u8> {
     auth::Request {
         user: user.into(),
-        service: "ssh-connection".into(),
+        service: service.into(),
         method,
     }
     .to_bytes()
@@ -806,7 +828,8 @@ fn password(user: &str) -> Vec<u8> {
 
 /// What authenticating keeps is charged for what it holds, and nothing
 /// else stays charged: while the client authenticates, the account name
-/// it gave; once it has, the authenticated name alone. Every packet's
+/// it gave and the service it named; once it has, the authenticated name
+/// alone. Every packet's
 /// parse and copies were given back.
 #[test]
 fn authenticating_keeps_only_the_account_name_charged() {
@@ -829,10 +852,16 @@ fn authenticating_keeps_only_the_account_name_charged() {
     )
     .unwrap();
     let pending = layer.auth_user.as_ref().expect("the name the client gave");
+    let service = layer.auth_service.as_ref().expect("the service it named");
     assert_eq!(pending.charged(), Heap::heap(&**pending));
-    assert_eq!(budget.used(), before + Heap::heap(&**pending));
+    assert_eq!(service.charged(), Heap::heap(&**service));
+    assert_eq!(
+        budget.used(),
+        before + Heap::heap(&**pending) + Heap::heap(&**service)
+    );
     paid(&mut layer, 2, &password(&user), &mut env).unwrap();
-    assert!(layer.auth_user.is_none() && layer.challenge.is_none());
+    assert!(layer.auth_user.is_none() && layer.auth_service.is_none());
+    assert!(layer.challenge.is_none());
     let signed_in = layer.user.as_ref().expect("authenticated");
     assert_eq!(signed_in.charged(), Heap::heap(&**signed_in));
     assert_eq!(budget.used(), before + Heap::heap(&**signed_in));
@@ -1052,7 +1081,8 @@ fn a_challenge_keeps_its_request_charged_until_answered() {
     let (request, count) = layer.challenge.as_ref().expect("challenged");
     assert_eq!(*count, 1);
     assert_eq!(request.charged(), Heap::heap(&**request));
-    let names = Heap::heap(&**layer.auth_user.as_ref().unwrap());
+    let names = Heap::heap(&**layer.auth_user.as_ref().unwrap())
+        + Heap::heap(&**layer.auth_service.as_ref().unwrap());
     assert_eq!(budget.used(), before + request.charged() + names);
     let answers = auth::Message::InfoResponse(vec![b"secret".to_vec()])
         .to_bytes()
@@ -1382,6 +1412,7 @@ fn a_signature_that_does_not_verify_is_answered_with_failure() {
             algorithm: "ssh-ed25519".into(),
             key: string(&[b"ssh-ed25519", &[1; 32]]),
             host_key: None,
+            flag: 1,
             signature: Some(string(&[b"ssh-ed25519", &[2; 64]])),
         },
     );
@@ -1423,6 +1454,7 @@ fn signed_hostbound(host_key: &[u8]) -> Vec<u8> {
             algorithm: "ssh-ed25519".into(),
             key: string(&[b"ssh-ed25519", pair.public_key().as_ref()]),
             host_key: Some(host_key.to_vec()),
+            flag: 1,
             signature: Some(Vec::new()),
         },
     };
@@ -1472,4 +1504,548 @@ fn a_hostbound_signature_for_another_host_key_ends_the_connection() {
         assert_eq!(answered.is_ok(), logs_in, "{named:?}");
         assert_eq!(layer.user.is_some(), logs_in, "{named:?}");
     }
+}
+
+/// Takes passwords for `ssh-connection` only, as a server must (RFC 4252
+/// section 5), and keeps whether each attempt was for it.
+struct ConnectionOnly(std::sync::Mutex<Vec<bool>>);
+impl Handler for ConnectionOnly {
+    type Session = tests::NoSession;
+    fn authenticate(&self, _: &Context<'_>, attempt: &AuthAttempt<'_>) -> AuthDecision {
+        self.0.lock().unwrap().push(attempt.service_available);
+        if attempt.service_available
+            && matches!(attempt.request.method, auth::Method::Password { .. })
+        {
+            return AuthDecision::Accept;
+        }
+        AuthDecision::Reject {
+            methods: vec![AuthMethod::Password],
+            partial_success: false,
+            delay: Duration::ZERO,
+        }
+    }
+    fn open(&self, _: &Context<'_>, _: &SessionRequest, _: &mut Output) -> Option<Self::Session> {
+        None
+    }
+}
+
+/// The farewells a server said, each fault's users and services kept.
+#[derive(Default)]
+struct Said(std::sync::Mutex<Vec<[Vec<u8>; 4]>>);
+impl Farewells for Said {
+    fn farewell(&self, fault: Fault<'_>) -> Farewell {
+        let Fault::Changed { from, to } = fault else {
+            panic!("only a change is said farewell to here: {fault:?}");
+        };
+        self.0
+            .lock()
+            .unwrap()
+            .push([from.user, from.service, to.user, to.service].map(<[u8]>::to_vec));
+        Plain.farewell(fault)
+    }
+}
+
+/// Feeds `payloads` to a fresh layer with `handler` and `farewells`, one
+/// step each, and gives the message number of each reply, the error that
+/// ended the connection if one did, and whether it ended.
+fn authenticate<H: Handler>(
+    handler: Arc<H>,
+    farewells: Arc<Said>,
+    user_names: Arc<dyn UserNames>,
+    payloads: &[Vec<u8>],
+) -> (Vec<u8>, Option<Error>, bool) {
+    authenticate_with(
+        handler,
+        farewells,
+        |config| config.user_names = user_names,
+        payloads,
+    )
+}
+
+/// [`authenticate`], with `configure` run on the server's configuration.
+fn authenticate_with<H: Handler>(
+    handler: Arc<H>,
+    farewells: Arc<Said>,
+    configure: impl FnOnce(&mut Config),
+    payloads: &[Vec<u8>],
+) -> (Vec<u8>, Option<Error>, bool) {
+    let mut config = Config::new(
+        Arc::new(HostKeys::from(HostKey::ed25519_from_seed([7; 32]).unwrap())),
+        ssh::Identification::new("2.0", "test", None).unwrap(),
+    );
+    config.farewells = farewells;
+    configure(&mut config);
+    let mut layer = Ssh::with_transport(
+        &ScopeSource::default(),
+        Arc::new(config),
+        handler,
+        Arc::new(ConnInfo::default()),
+        Packets {
+            negotiated: negotiated(),
+            rekeying: false,
+            events: Default::default(),
+        },
+    );
+    let budget = Budget::new(4 << 20);
+    let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
+    let mut observations = Observations::new(8);
+    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observations);
+    assert!(layer.reserve(&budget));
+    layer.started = true;
+    let mut replies = Vec::new();
+    for (sequence, payload) in payloads.iter().enumerate() {
+        assert!(layer.room(&budget));
+        match layer.packet(sequence as u32, payload, &mut env) {
+            Ok(Handled::Done) => {}
+            Ok(Handled::Waiting) => panic!("the budget has room for the packet"),
+            Err(error) => return (replies, Some(error), true),
+        }
+        while let Some(StreamCommand::Write(bytes)) = layer.take_command(&mut env) {
+            replies.push(bytes[0]);
+        }
+        if layer.ended {
+            break;
+        }
+    }
+    (replies, None, layer.ended)
+}
+
+/// RFC 4252 section 5: every authentication request must name the user
+/// and service the first one named. A request that names another ends
+/// the connection with the farewell for the change, which names both;
+/// the same request again is answered as before.
+#[test]
+fn a_change_of_user_or_service_ends_the_connection_with_its_farewell() {
+    let none = || auth::Method::None;
+    for (second, change) in [
+        (userauth("ubuntu", none()), None),
+        (
+            userauth("root", none()),
+            Some(["ubuntu", "ssh-connection", "root", "ssh-connection"]),
+        ),
+        (
+            userauth_for("ubuntu", "x", none()),
+            Some(["ubuntu", "ssh-connection", "ubuntu", "x"]),
+        ),
+    ] {
+        let said = Arc::new(Said::default());
+        let handler = Arc::new(ConnectionOnly(Default::default()));
+        let payloads = [service_request(), userauth("ubuntu", none()), second];
+        let (replies, error, ended) =
+            authenticate(handler, said.clone(), Arc::new(Plain), &payloads);
+        assert!(error.is_none(), "{error:?}");
+        let said = said.0.lock().unwrap().clone();
+        match change {
+            None => {
+                assert_eq!(replies, [ssh::msg::SERVICE_ACCEPT, 51, 51]);
+                assert!(said.is_empty() && !ended);
+            }
+            Some(change) => {
+                // The stand-in transport writes a DISCONNECT as its number.
+                assert_eq!(
+                    replies,
+                    [ssh::msg::SERVICE_ACCEPT, 51, ssh::msg::DISCONNECT]
+                );
+                assert_eq!(said, [change.map(|part| part.as_bytes().to_vec())]);
+                assert!(ended);
+            }
+        }
+    }
+}
+
+/// The account a request is for is what the server's [`UserNames`] reads
+/// from its user name, any bytes as C strings are read
+/// ([`ssh::Strings::Cstrings`]), and a change of account is found from
+/// the fields a request starts with, before its method's are read: a
+/// request for another account that stops after its method's name gets
+/// the change's farewell, and one for the same account that does is
+/// refused. A name the reader refuses ends the connection.
+#[test]
+fn a_change_is_found_by_account_before_the_method_is_read() {
+    /// The account ends at a colon.
+    struct Styled;
+    impl UserNames for Styled {
+        fn account<'a>(&self, name: &'a [u8]) -> Option<&'a [u8]> {
+            Some(name.split(|&byte| byte == b':').next().unwrap_or(name))
+        }
+    }
+    let styled = |config: &mut Config| {
+        config.strings = ssh::Strings::Cstrings;
+        config.user_names = Arc::new(Styled);
+    };
+    /// A request from `user` by `method`, with none of its fields.
+    fn bare(user: &[u8], method: &str) -> Vec<u8> {
+        let mut payload = vec![50];
+        for field in [user, b"ssh-connection", method.as_bytes()] {
+            payload.extend_from_slice(&(field.len() as u32).to_be_bytes());
+            payload.extend_from_slice(field);
+        }
+        payload
+    }
+    let connection = b"ssh-connection".as_slice();
+    let failure = 51;
+    for (first, second, change) in [
+        (bare(b"ubuntu:a", "none"), bare(b"ubuntu:b", "none"), None),
+        (bare(b"ubuntu:a", "none"), bare(b"ubuntu", "none"), None),
+        (
+            bare(b"ubuntu:a", "none"),
+            bare(b"root:a", "none"),
+            Some([b"ubuntu".as_slice(), connection, b"root", connection]),
+        ),
+        (
+            bare(b"ubuntu", "none"),
+            bare(b"root", "password"),
+            Some([b"ubuntu".as_slice(), connection, b"root", connection]),
+        ),
+        (
+            bare(&[0xff], "none"),
+            bare(&[0x7f], "none"),
+            Some([[0xff].as_slice(), connection, &[0x7f], connection]),
+        ),
+    ] {
+        let said = Arc::new(Said::default());
+        let handler = Arc::new(ConnectionOnly(Default::default()));
+        let payloads = [service_request(), first, second];
+        let (replies, error, ended) = authenticate_with(handler, said.clone(), styled, &payloads);
+        assert!(error.is_none(), "{error:?}");
+        let said = said.0.lock().unwrap().clone();
+        match change {
+            None => {
+                assert_eq!(replies, [ssh::msg::SERVICE_ACCEPT, failure, failure]);
+                assert!(said.is_empty() && !ended);
+            }
+            Some(change) => {
+                // The stand-in transport writes a DISCONNECT as its number.
+                assert_eq!(
+                    replies,
+                    [ssh::msg::SERVICE_ACCEPT, failure, ssh::msg::DISCONNECT]
+                );
+                assert_eq!(said, [change.map(<[u8]>::to_vec)]);
+                assert!(ended);
+            }
+        }
+    }
+    for payloads in [
+        [
+            service_request(),
+            bare(b"ubuntu", "none"),
+            bare(b"ubuntu", "password"),
+        ],
+        [
+            service_request(),
+            bare(b"ubuntu", "none"),
+            bare(b"ub\0untu", "none"),
+        ],
+    ] {
+        let said = Arc::new(Said::default());
+        let handler = Arc::new(ConnectionOnly(Default::default()));
+        let (_, error, ended) = authenticate_with(handler, said.clone(), styled, &payloads);
+        assert!(error.is_some() && ended);
+        assert!(said.0.lock().unwrap().is_empty());
+    }
+    let handler = Arc::new(ConnectionOnly(Default::default()));
+    let payloads = [service_request(), bare(&[0xff], "none")];
+    let (_, error, _) = authenticate(handler, Arc::default(), Arc::new(Plain), &payloads);
+    assert!(error.is_some(), "Plain takes only UTF-8 names");
+}
+
+/// A request's head as the client sent it: `user`, `service` and
+/// `method`, with nothing after them.
+fn head_only(user: &[u8], service: &[u8], method: &[u8]) -> Vec<u8> {
+    let mut payload = vec![50];
+    for field in [user, service, method] {
+        payload.extend_from_slice(&(field.len() as u32).to_be_bytes());
+        payload.extend_from_slice(field);
+    }
+    payload
+}
+
+/// The service and method names are read by the server's
+/// [`Strings`](ssh::Strings), before anything else is looked at: read as
+/// C strings, which drop a NUL at the end and take any other bytes
+/// without NUL, they read
+/// `ssh-connection` with a NUL after it as `ssh-connection`, so a second
+/// request that names it is no change, and takes a service that is not a
+/// name, a method name with a NUL after it and an empty one, each failed
+/// and the connection going on. [`Plain`] reads them as names, and ends
+/// the connection for each.
+#[test]
+fn service_and_method_names_are_read_by_the_servers_names() {
+    let connection = b"ssh-connection".as_slice();
+    for request in [
+        head_only(b"ubuntu", b"ssh-connection\0", b"none"),
+        head_only(b"ubuntu", connection, b"none\0"),
+        head_only(b"ubuntu", connection, b""),
+        head_only(b"ubuntu", b"ssh connection", b"none"),
+    ] {
+        let payloads = [
+            service_request(),
+            request.clone(),
+            head_only(b"ubuntu", connection, b"none"),
+        ];
+        let said = Arc::new(Said::default());
+        let handler = Arc::new(ConnectionOnly(Default::default()));
+        let (replies, error, ended) = authenticate_with(
+            handler,
+            said.clone(),
+            |config| config.strings = ssh::Strings::Cstrings,
+            &payloads,
+        );
+        assert!(error.is_none(), "{error:?}");
+        let space = request.windows(14).any(|w| w == b"ssh connection");
+        if space {
+            // A service that is not `ssh-connection` is a change from it.
+            assert_eq!(
+                replies,
+                [ssh::msg::SERVICE_ACCEPT, 51, ssh::msg::DISCONNECT]
+            );
+            assert!(ended);
+        } else {
+            assert_eq!(replies, [ssh::msg::SERVICE_ACCEPT, 51, 51]);
+            assert!(said.0.lock().unwrap().is_empty() && !ended);
+        }
+
+        let handler = Arc::new(ConnectionOnly(Default::default()));
+        let (_, error, ended) =
+            authenticate(handler, Arc::default(), Arc::new(Plain), &payloads[..2]);
+        assert!(error.is_some() && ended, "Plain takes only names");
+    }
+}
+
+/// RFC 4252 section 5 lets a server fail a method it does not support.
+/// One the server does not run ([`Config::methods`]) is handed to the
+/// handler as [`auth::Method::Other`], its fields never read, so a
+/// request that stops after the method's name, or whose fields are ones
+/// the method would refuse, is failed and the connection goes on. One
+/// the server runs is read by its fields, and such a request ends it.
+#[test]
+fn a_method_the_server_does_not_run_is_failed_unread() {
+    let connection = b"ssh-connection".as_slice();
+    let mut odd = head_only(b"ubuntu", connection, b"keyboard-interactive");
+    for field in [b"".as_slice(), &[0xff]] {
+        odd.extend_from_slice(&(field.len() as u32).to_be_bytes());
+        odd.extend_from_slice(field);
+    }
+    let requests = [
+        head_only(b"ubuntu", connection, b"keyboard-interactive"),
+        odd,
+        head_only(b"ubuntu", connection, b"password"),
+    ];
+    for request in requests {
+        let named = request.windows(8).any(|w| w == b"password");
+        let runs = if named {
+            AuthMethod::Password
+        } else {
+            AuthMethod::KeyboardInteractive
+        };
+        let payloads = [service_request(), request.clone()];
+        let observed = Arc::new(tests::Observed(Default::default()));
+        let (replies, error, ended) = authenticate_with(
+            observed.clone(),
+            Arc::default(),
+            |config| config.methods.retain(|method| *method != runs),
+            &payloads,
+        );
+        assert!(error.is_none(), "{error:?}");
+        assert_eq!(replies, [ssh::msg::SERVICE_ACCEPT, 51]);
+        assert!(!ended);
+        let (_, fields) = auth::Head::split(&request).unwrap();
+        assert!(observed.0.lock().unwrap().iter().any(|event| matches!(
+            event,
+            Event::Authentication {
+                request: auth::Request {
+                    method: auth::Method::Other { name, data },
+                    ..
+                },
+                ..
+            } if name.as_slice() == runs.name().as_bytes() && data.as_slice() == fields
+        )));
+
+        let handler = Arc::new(ConnectionOnly(Default::default()));
+        let (_, error, ended) = authenticate_with(handler, Arc::default(), |_| {}, &payloads);
+        assert!(error.is_some() && ended, "a method the server runs is read");
+    }
+}
+
+/// The failure that reaches [`Config::max_attempts`] is answered with the
+/// farewell for [`Fault::Attempts`] in place of its USERAUTH_FAILURE; the
+/// first `none` does not count.
+#[test]
+fn the_failure_that_reaches_the_limit_gets_the_farewell() {
+    let none = || head_only(b"ubuntu", b"ssh-connection", b"none");
+    let plain = |config: &mut Config| config.farewells = Arc::new(Plain);
+    for (count, ends) in [(7, true), (6, false)] {
+        let payloads = [vec![service_request()], vec![none(); count]].concat();
+        let handler = Arc::new(ConnectionOnly(Default::default()));
+        let (replies, error, ended) = authenticate_with(handler, Arc::default(), plain, &payloads);
+        assert!(error.is_none(), "{error:?}");
+        let mut expected = vec![ssh::msg::SERVICE_ACCEPT];
+        expected.extend([51].repeat(6));
+        if ends {
+            expected.push(ssh::msg::DISCONNECT);
+        }
+        assert_eq!(replies, expected);
+        assert_eq!(ended, ends);
+    }
+}
+
+/// Under [`NoneMethod::Once`] the server runs `none` only the first time:
+/// a later `none` request is for a method it does not run, failed with
+/// its fields never read, so one with bytes after its name is failed and
+/// the connection goes on. The first is read, and with bytes after its
+/// name ends the connection, as under [`NoneMethod::Always`] every one
+/// does.
+#[test]
+fn none_runs_as_often_as_the_server_says() {
+    let connection = b"ssh-connection".as_slice();
+    let none = head_only(b"ubuntu", connection, b"none");
+    let trailing = [&none[..], &[0]].concat();
+    for (runs, payloads, read) in [
+        (
+            NoneMethod::Once,
+            [service_request(), none.clone(), trailing.clone()],
+            true,
+        ),
+        (
+            NoneMethod::Always,
+            [service_request(), none.clone(), trailing.clone()],
+            false,
+        ),
+        (
+            NoneMethod::Once,
+            [service_request(), trailing.clone(), none.clone()],
+            false,
+        ),
+    ] {
+        let handler = Arc::new(ConnectionOnly(Default::default()));
+        let (replies, error, ended) = authenticate_with(
+            handler,
+            Arc::default(),
+            |config| config.none = runs,
+            &payloads,
+        );
+        if read {
+            assert!(error.is_none(), "{error:?}");
+            assert_eq!(replies, [ssh::msg::SERVICE_ACCEPT, 51, 51]);
+            assert!(!ended);
+        } else {
+            assert!(error.is_some() && ended, "{runs:?}");
+        }
+    }
+}
+
+/// RFC 4252 section 5: a first request for a service the server does not
+/// run is answered like any other, the handler told it cannot succeed,
+/// and a later one for `ssh-connection` is a change that ends the
+/// connection. A handler that accepts a request for another service
+/// anyway is never obeyed: the connection ends without success.
+#[test]
+fn a_request_for_another_service_never_succeeds() {
+    let password = || auth::Method::Password {
+        password: b"secret".to_vec(),
+        new_password: None,
+    };
+    let said = Arc::new(Said::default());
+    let handler = Arc::new(ConnectionOnly(Default::default()));
+    let payloads = [
+        service_request(),
+        userauth_for("ubuntu", "x", password()),
+        userauth_for("ubuntu", "x", password()),
+        userauth("ubuntu", password()),
+    ];
+    let (replies, error, ended) =
+        authenticate(handler.clone(), said.clone(), Arc::new(Plain), &payloads);
+    assert!(error.is_none(), "{error:?}");
+    assert_eq!(
+        replies,
+        [ssh::msg::SERVICE_ACCEPT, 51, 51, ssh::msg::DISCONNECT]
+    );
+    assert_eq!(*handler.0.lock().unwrap(), [false, false]);
+    assert_eq!(
+        *said.0.lock().unwrap(),
+        [["ubuntu", "x", "ubuntu", "ssh-connection"].map(|part| part.as_bytes().to_vec())]
+    );
+    assert!(ended);
+
+    let observed = Arc::new(tests::Observed(Default::default()));
+    let payloads = [service_request(), userauth_for("ubuntu", "x", password())];
+    let (replies, error, ended) =
+        authenticate(observed, Arc::default(), Arc::new(Plain), &payloads);
+    assert_eq!(replies, [ssh::msg::SERVICE_ACCEPT]);
+    assert!(error.is_some() && ended);
+}
+
+/// With a failure the handler delays, as the honeypot's are, the failure
+/// that reaches [`Config::max_attempts`] is answered with the farewell for
+/// [`Fault::Attempts`] once its delay has passed, in place of its
+/// USERAUTH_FAILURE, and the request queued after it is never read.
+#[test]
+fn a_delayed_failure_that_reaches_the_limit_gets_the_farewell() {
+    let mut config = Config::new(
+        Arc::new(HostKeys::from(HostKey::ed25519_from_seed([7; 32]).unwrap())),
+        ssh::Identification::new("2.0", "test", None).unwrap(),
+    );
+    config.max_attempts = 2;
+    config.farewells = Arc::new(Plain);
+    let mut layer = Ssh::with_transport(
+        &ScopeSource::default(),
+        Arc::new(config),
+        Arc::new(Slow),
+        Arc::new(ConnInfo::default()),
+        Packets {
+            negotiated: negotiated(),
+            rekeying: false,
+            events: Default::default(),
+        },
+    );
+    let budget = Budget::new(4 << 20);
+    let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
+    let mut observations = Observations::new(8);
+    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observations);
+    assert!(layer.reserve(&budget) && layer.room(&budget));
+    layer.started = true;
+    for (sequence, payload) in [
+        service_request(),
+        password("guest"),
+        password("guest"),
+        password("guest"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let decoded = Owned::new(payload.clone(), budget.charge(payload.capacity()).unwrap());
+        assert!(
+            layer
+                .pending_packets
+                .push_back((sequence as u32, decoded))
+                .is_ok()
+        );
+    }
+    let mut replies = Vec::new();
+    let mut step = |layer: &mut Ssh<Slow, Packets>, env: &mut Env<'_, Ended>| {
+        let progressed = layer.advance(env).expect("the connection goes on");
+        while let Some(StreamCommand::Write(bytes)) = layer.take_command(env) {
+            replies.push(bytes[0]);
+        }
+        progressed
+    };
+    while step(&mut layer, &mut env) {}
+    for second in 1..=3 {
+        if layer.ended {
+            break;
+        }
+        let mut later = Env::new(
+            Instant::ZERO + Duration::from_secs(second),
+            &entropy,
+            &budget,
+            &mut observations,
+        );
+        let _ = layer.on_timer(&mut later, Timer::Failure);
+        while !layer.ended && step(&mut layer, &mut later) {}
+    }
+    assert_eq!(
+        replies,
+        [ssh::msg::SERVICE_ACCEPT, 51, ssh::msg::DISCONNECT]
+    );
+    assert!(layer.ended);
 }

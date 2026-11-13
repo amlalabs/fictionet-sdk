@@ -56,7 +56,7 @@ const INSERTED: u32 = 100;
 
 /// Any arena state the calls can reach, with up to `SLOTS` slots.
 fn any_arena() -> Arena<u32> {
-    let mut arena = Arena::with_capacity(FIXED_PLACES);
+    let mut arena = Arena::<_>::with_capacity(FIXED_PLACES);
     let slots: usize = kani::any();
     kani::assume(slots <= SLOTS);
     for index in 0..SLOTS {

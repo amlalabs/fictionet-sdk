@@ -10,6 +10,39 @@ use super::link::{Link, LinkEnd, SendWait, Side, cost};
 use crate::time::Instant;
 use crate::{AttachError, Packet};
 
+// Proof sizes. Each container in the core is an array of a fixed number of
+// places under Kani and grows as it needs in every other build, where these
+// numbers mean nothing. Each is the fewest places the core's own harnesses
+// fill: one proc stepped once, which is the claim they check, with the root
+// node and the proc's own. A harness that needs more fails loudly when a
+// container fills, and raises the number here. A list the core makes while
+// it works is as long as what it lists can be.
+
+/// Procs: the step and `wake_at` harnesses run one. Each proc's part, its
+/// place in the ready queue, and the procs a scan lists are bounded by it.
+pub(super) const PROCS: usize = 1;
+
+/// Budget nodes: the root and the one proc's own node.
+pub(super) const NODES: usize = 2;
+
+/// Links: neither harness makes one, and one keeps the type usable.
+pub(super) const LINKS: usize = 1;
+
+/// Packets queued at one end of a link: neither harness queues one.
+pub(super) const QUEUED: usize = 1;
+
+/// Attachments: neither harness attaches a sandbox.
+pub(super) const ATTACHMENTS: usize = 1;
+
+/// Asks in flight: neither harness asks.
+pub(super) const ASKS: usize = 1;
+
+/// Procs one step spawns: the harnesses' proc spawns none.
+pub(super) const SPAWNED: usize = 1;
+
+/// Link ends, two to a link.
+const ENDS: usize = 2 * LINKS;
+
 /// The name of a proc: a part a world runs, spawned with
 /// [`World::spawn`](super::World::spawn) or [`Env::spawn`](super::Env::spawn).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Audit, Fork)]
@@ -67,6 +100,8 @@ pub(super) struct Proc {
 pub(super) struct Declared {
     /// The earliest wake time asked for.
     pub(super) wake: Option<Instant>,
+    /// A charge was refused, so the proc waits for room.
+    pub(super) room: bool,
     /// [`Env::again`](super::Env::again) was called.
     pub(super) again: bool,
     /// The step changed something in the world.
@@ -99,19 +134,19 @@ pub(super) struct Core {
     /// Counts the waits armed, to order wakes at one time and waits for
     /// room.
     arming: u64,
-    pub(super) procs: Arena<Proc>,
+    pub(super) procs: Arena<Proc, PROCS>,
     /// Procs to step, each at most once.
-    pub(super) ready: Fifo<ProcId>,
-    pub(super) links: Arena<Link>,
+    pub(super) ready: Fifo<ProcId, PROCS>,
+    pub(super) links: Arena<Link, LINKS>,
     pub(super) budgets: Budgets,
     /// The root of the budget tree, which never refuses.
     root: BudgetId,
-    pub(super) attachments: Arena<Attached>,
-    pub(super) asks: Arena<Asked>,
+    pub(super) attachments: Arena<Attached, ATTACHMENTS>,
+    pub(super) asks: Arena<Asked, ASKS>,
 }
 
 /// Puts `id` on the ready queue, unless it is there already or gone.
-fn ready_in(procs: &mut Arena<Proc>, ready: &mut Fifo<ProcId>, id: ProcId) {
+fn ready_in(procs: &mut Arena<Proc, PROCS>, ready: &mut Fifo<ProcId, PROCS>, id: ProcId) {
     if let Some(proc) = procs.get_mut(id.0)
         && !proc.queued
     {
@@ -193,7 +228,7 @@ impl Core {
     }
 
     /// `id`'s children, in the order of their slots.
-    pub(super) fn children(&self, id: ProcId) -> Seq<ProcId> {
+    pub(super) fn children(&self, id: ProcId) -> Seq<ProcId, PROCS> {
         let mut children = Seq::new();
         for (child, proc) in self.procs.iter() {
             if proc.parent == Some(id) {
@@ -223,7 +258,7 @@ impl Core {
     /// Readies every proc whose wake time is at or before `now`, in time
     /// and then arming order, taking each wake out.
     pub(super) fn fire(&mut self, now: Instant) {
-        let mut due: Seq<(Instant, u64, ProcId)> = Seq::new();
+        let mut due: Seq<(Instant, u64, ProcId), PROCS> = Seq::new();
         for (id, proc) in self.procs.iter() {
             if let Some(Wake { at, arming }) = proc.wake
                 && at <= now
@@ -254,44 +289,98 @@ impl Core {
     /// node has room for it, and the owner of an attachment's world end
     /// refused a send, when the node that pays for the attachment has.
     fn rooms_freed(&mut self) {
-        let mut fit: Seq<(u64, ProcId)> = Seq::new();
+        // Procs waiting to charge, oldest first. Each is readied only if
+        // its charge fits and no older one it competes with waits: room in
+        // a node goes to the procs waiting for it in the order they came.
+        let mut waiting: Seq<(u64, ProcId, BudgetId, usize), PROCS> = Seq::new();
         for (id, proc) in self.procs.iter() {
-            if let Some(Room { need, armed }) = proc.room
-                && self.budgets.room(proc.budget) >= need
-            {
-                let place = fit.partition_point(|&(before, _)| before < armed);
-                fit.insert(place, (armed, ProcId(id)));
+            if let Some(Room { need, armed }) = proc.room {
+                let place = waiting.partition_point(|&(before, ..)| before < armed);
+                waiting.insert(place, (armed, ProcId(id), proc.budget, need));
             }
         }
-        for (_, attached) in self.attachments.iter() {
-            let Some(link) = self.links.get(attached.link) else {
-                continue;
-            };
-            let end = link.end(Side::Inside);
-            if let (Some(owner), Some(SendWait { need, armed })) = (end.owner, end.send_wait)
-                && self.budgets.room(attached.payer) >= need
-            {
-                let place = fit.partition_point(|&(before, _)| before < armed);
-                fit.insert(place, (armed, owner));
+        let mut fit: Seq<ProcId, { PROCS + ENDS }> = Seq::new();
+        for place in 0..waiting.len() {
+            let (_, id, node, need) = *waiting.get(place).expect("within the length");
+            let first = (0..place).all(|before| {
+                let &(_, _, other, other_need) = waiting.get(before).expect("within the length");
+                !self.blocks(other, other_need, node)
+            });
+            if first && self.budgets.room(node) >= need {
+                fit.push(id);
+            }
+        }
+        // Owners of ends refused room to send, whose packets fit now.
+        for (link, of) in self.links.iter() {
+            for side in [Side::Inside, Side::Outside] {
+                let end = of.end(side);
+                if let (Some(owner), Some(SendWait { need, .. })) = (end.owner, end.send_wait)
+                    && self.fits(LinkEnd { link, side }, need)
+                {
+                    fit.push(owner);
+                }
             }
         }
         for place in 0..fit.len() {
-            let (_, id) = *fit.get(place).expect("within the length");
-            self.ready(id);
+            self.ready(*fit.get(place).expect("within the length"));
         }
     }
 
-    /// Forgets what `id` waits for: it is about to be stepped, or retired.
+    /// Whether a proc that waits for `need` bytes in node `waits` holds a
+    /// charge to `node` back: the two compete for room, and its charge can
+    /// fit at all. A charge larger than the whole limit waits, but holds no
+    /// one back.
+    fn blocks(&self, waits: BudgetId, need: usize, node: BudgetId) -> bool {
+        need <= self.budgets.whole(waits) && self.budgets.compete(waits, node)
+    }
+
+    /// Whether `id` must wait behind an older proc for room: one that
+    /// waits for room it competes for, and that has waited longer than
+    /// `id`, if `id` waits too.
+    fn behind(&self, id: ProcId) -> bool {
+        let Some(me) = self.procs.get(id.0) else {
+            return false;
+        };
+        let mine = me.room.map(|room| room.armed);
+        self.procs.iter().any(|(other, proc)| {
+            ProcId(other) != id
+                && proc.room.is_some_and(|room| {
+                    mine.is_none_or(|mine| room.armed < mine)
+                        && self.blocks(proc.budget, room.need, me.budget)
+                })
+        })
+    }
+
+    /// A charge of `bytes` to `id`'s own node, if it has room and no older
+    /// proc waits for that room. A proc that waited and gets its charge
+    /// waits no more, and the next in line is readied if its charge fits.
+    pub(super) fn charge(&mut self, id: ProcId, bytes: usize) -> Option<super::Charge> {
+        if self.behind(id) {
+            return None;
+        }
+        let proc = self.procs.get(id.0)?;
+        let charge = self.budgets.charge(proc.budget, bytes)?;
+        if let Some(proc) = self.procs.get_mut(id.0)
+            && proc.room.take().is_some()
+        {
+            self.rooms_freed();
+        }
+        Some(charge)
+    }
+
+    /// Forgets what `id` waits for at its ends and for answers: it is
+    /// about to be stepped, or retired. Its wait for room it keeps, so it
+    /// keeps its place in line, until it gets its charge or a step of it
+    /// ends without asking for one.
     pub(super) fn clear_waits(&mut self, id: ProcId) {
         let Some(proc) = self.procs.get_mut(id.0) else {
             return;
         };
         proc.wake = None;
-        proc.room = None;
         let on_links = std::mem::take(&mut proc.on_links);
         let on_asks = std::mem::take(&mut proc.on_asks);
         if on_links {
-            let mut mine = Seq::new();
+            let mut mine: Seq<LinkEnd, ENDS> = Seq::new();
             for (link, of) in self.links.iter() {
                 for side in [Side::Inside, Side::Outside] {
                     if of.end(side).owner == Some(id) && of.end(side).waited() {
@@ -305,7 +394,7 @@ impl Core {
             }
         }
         if on_asks {
-            let mut mine = Seq::new();
+            let mut mine: Seq<_, ASKS> = Seq::new();
             for (ask, of) in self.asks.iter() {
                 if of.by == id && of.waited {
                     mine.push(ask);
@@ -341,8 +430,13 @@ impl Core {
         });
         let proc = self.procs.get_mut(id.0).expect("checked above");
         proc.wake = wake;
+        // A proc that asked for no charge this step leaves the line.
+        let left = !declared.room && proc.room.take().is_some();
         if declared.again {
             self.ready(id);
+        }
+        if left {
+            self.rooms_freed();
         }
     }
 
@@ -369,12 +463,17 @@ impl Core {
     }
 
     /// Notes that `id`, refused a charge of `need` bytes, waits for that
-    /// room in its node. Refused twice in one step, it waits for the
-    /// smaller, and is readied when that fits.
-    pub(super) fn wait_room(&mut self, id: ProcId, need: usize) {
+    /// room in its node, in its place in line if it waited already.
+    /// Refused twice in one step, it waits for the smaller, and is readied
+    /// when that fits. `again` is whether it was refused before in this
+    /// step.
+    pub(super) fn wait_room(&mut self, id: ProcId, need: usize, again: bool) {
         let armed = self.next_arming();
         if let Some(proc) = self.procs.get_mut(id.0) {
-            let need = proc.room.map_or(need, |room| room.need.min(need));
+            let need = match proc.room {
+                Some(room) if again => room.need.min(need),
+                _ => need,
+            };
             let armed = proc.room.map_or(armed, |room| room.armed);
             proc.room = Some(Room { need, armed });
         }
@@ -398,7 +497,7 @@ impl Core {
         let Some(proc) = self.procs.remove(id.0) else {
             return;
         };
-        let mut owned = Seq::new();
+        let mut owned: Seq<LinkEnd, ENDS> = Seq::new();
         for (link, of) in self.links.iter() {
             for side in [Side::Inside, Side::Outside] {
                 if of.end(side).owner == Some(id) {
@@ -410,7 +509,7 @@ impl Core {
             self.close(*owned.get(at).expect("within the length"));
         }
         self.retire_budget(proc.budget);
-        let mut asked = Seq::new();
+        let mut asked: Seq<_, ASKS> = Seq::new();
         for (ask, of) in self.asks.iter() {
             if of.by == id {
                 asked.push(ask);
@@ -428,12 +527,16 @@ impl Core {
 
     // Links.
 
+    /// A new link, each of whose queues holds at most `limit` bytes if
+    /// there is a limit, and whose queued packets count against `payer`,
+    /// or the root.
     pub(super) fn link(
         &mut self,
         limit: Option<usize>,
-        attachment: Option<AttachId>,
+        payer: Option<BudgetId>,
     ) -> (LinkEnd, LinkEnd) {
-        let link = self.links.insert(Link::new(limit, attachment));
+        let payer = payer.unwrap_or(self.root);
+        let link = self.links.insert(Link::new(limit, payer, None));
         (
             LinkEnd {
                 link,
@@ -479,33 +582,20 @@ impl Core {
             .is_none_or(|link| link.end(end.side).owner == Some(id))
     }
 
-    /// The budget node that pays for what the queues of `link` hold, for
-    /// an attachment's link.
-    fn payer(&self, link: Id<Link>) -> Option<BudgetId> {
-        let attachment = self.links.get(link)?.attachment?;
-        Some(self.attachments.get(attachment.0)?.payer)
-    }
-
-    /// The next packet sent to `at`.
+    /// The next packet sent to `at`. It no longer counts against the link
+    /// or its paying node.
     pub(super) fn take(&mut self, at: LinkEnd) -> Taken {
-        let payer = self.payer(at.link);
         let Some(link) = self.links.get_mut(at.link) else {
             return Taken::Closed;
         };
-        let open = link.open();
-        let counts = link.counts();
+        let (open, payer) = (link.open(), link.payer);
         let end = link.end_mut(at.side);
         let Some(packet) = end.inbox.pop_front() else {
             return if open { Taken::Empty } else { Taken::Closed };
         };
-        let mut freed = false;
-        if counts {
-            let held = cost(&packet).expect("a queued packet was counted");
-            end.held -= held;
-            if let Some(payer) = payer {
-                freed = self.budgets.uncount_held(payer, held);
-            }
-        }
+        let held = cost(&packet).expect("a queued packet was counted");
+        end.held -= held;
+        let freed = self.budgets.uncount_held(payer, held);
         self.ready_sender(at);
         if freed {
             self.rooms_freed();
@@ -534,11 +624,9 @@ impl Core {
     /// Sends `packet` from `from` to the other end of its link. It is
     /// dropped if the link is closed, or if it is larger than the link's
     /// whole limit. It is handed back, with what it needs, if the other
-    /// end's queue has no room for it now: on a link with a limit, room
-    /// under the limit, and toward an attachment, room in the budget node
-    /// that pays for the attachment's frames.
+    /// end's queue has no room for it now: room under the link's limit, if
+    /// it has one, and room in the link's paying node.
     pub(super) fn put(&mut self, from: LinkEnd, packet: Packet) -> Result<Put, (Packet, usize)> {
-        let payer = self.payer(from.link);
         let Some(link) = self.links.get(from.link) else {
             return Ok(Put::Dropped);
         };
@@ -549,23 +637,23 @@ impl Core {
             link: from.link,
             side: from.side.other(),
         };
-        let mut counted = 0;
-        if let Some(payer) = payer {
-            let need = cost(&packet).unwrap_or(usize::MAX);
-            if !self.budgets.count_held(payer, need) {
-                return Err((packet, need));
+        let need = cost(&packet);
+        let need = match link.limit {
+            Some(limit) => {
+                let Some(need) = need.filter(|&need| need <= limit) else {
+                    return Ok(Put::Dropped);
+                };
+                if link.end(to.side).held + need > limit {
+                    return Err((packet, need));
+                }
+                need
             }
-            counted = need;
-        } else if let Some(limit) = link.limit {
-            let Some(need) = cost(&packet).filter(|&need| need <= limit) else {
-                return Ok(Put::Dropped);
-            };
-            if link.end(to.side).held + need > limit {
-                return Err((packet, need));
-            }
-            counted = need;
+            None => need.unwrap_or(usize::MAX),
+        };
+        if !self.budgets.count_held(link.payer, need) {
+            return Err((packet, need));
         }
-        self.queue(to, packet, counted);
+        self.queue(to, packet, need);
         Ok(Put::Queued)
     }
 
@@ -598,11 +686,9 @@ impl Core {
         if !link.open() {
             return true;
         }
-        if let Some(payer) = self.payer(from.link) {
-            return self.budgets.room(payer) >= need;
-        }
         link.limit
             .is_none_or(|limit| link.end(from.side.other()).held + need <= limit)
+            && self.budgets.room(link.payer) >= need
     }
 
     /// Closes `end`, and with it the link both ways. The packets queued
@@ -613,10 +699,10 @@ impl Core {
     ///
     /// [`Closed`]: super::Closed
     pub(super) fn close(&mut self, end: LinkEnd) -> bool {
-        let payer = self.payer(end.link);
         let Some(link) = self.links.get_mut(end.link) else {
             return false;
         };
+        let payer = link.payer;
         let at = link.end_mut(end.side);
         if !at.open {
             return false;
@@ -636,7 +722,7 @@ impl Core {
         for owner in waiting.into_iter().flatten() {
             self.ready(owner);
         }
-        if payer.is_some_and(|payer| self.budgets.uncount_held(payer, held)) {
+        if self.budgets.uncount_held(payer, held) {
             self.rooms_freed();
         }
         true
@@ -644,16 +730,15 @@ impl Core {
 
     // Budgets.
 
-    /// A charge of `bytes` to `node`, if it has room.
-    pub(super) fn charge(&mut self, node: BudgetId, bytes: usize) -> Option<super::Charge> {
-        self.budgets.charge(node, bytes)
-    }
-
-    /// Gives `charge` back, and readies whoever waits for the room.
-    pub(super) fn release(&mut self, charge: super::Charge) {
-        if self.budgets.release(charge) {
+    /// Gives `charge` back, and readies whoever waits for the room. True if
+    /// that freed room: false for a charge of nothing, or one whose node
+    /// has retired.
+    pub(super) fn release(&mut self, charge: super::Charge) -> bool {
+        let freed = self.budgets.release(charge);
+        if freed {
             self.rooms_freed();
         }
+        freed
     }
 
     /// A new budget node of at most `limit` bytes under `parent`, or under
@@ -662,31 +747,29 @@ impl Core {
         self.budgets.add(Some(parent.unwrap_or(self.root)), limit)
     }
 
-    /// Retires `node` and every node under it. An attachment paid by one
-    /// of them is paid by the root from now on, which takes on what its
-    /// queues hold. No proc waits for room in one of them: a proc waits
-    /// only in its own node, which retires with it.
+    /// Retires `node` and every node under it. A link paid for by one of
+    /// them, an attachment's included, is paid for by the root from now
+    /// on, which takes on what its queues hold. No proc waits for room in
+    /// one of them: a proc waits only in its own node, which retires with
+    /// it.
     pub(super) fn retire_budget(&mut self, node: BudgetId) {
         let gone = self.budgets.retire(node);
         if gone.is_empty() {
             return;
         }
-        let was_gone = |node: BudgetId| gone.iter().any(|&gone| gone == node);
-        let mut moved = Seq::new();
-        for (id, attached) in self.attachments.iter() {
-            if was_gone(attached.payer) {
+        let mut moved: Seq<_, LINKS> = Seq::new();
+        for (id, link) in self.links.iter() {
+            if gone.iter().any(|&gone| gone == link.payer) {
                 moved.push(id);
             }
         }
         for at in 0..moved.len() {
             let id = *moved.get(at).expect("within the length");
-            let Some(attached) = self.attachments.get_mut(id) else {
+            let Some(link) = self.links.get_mut(id) else {
                 continue;
             };
-            attached.payer = self.root;
-            let held = self.links.get(attached.link).map_or(0, |link| {
-                link.end(Side::Inside).held + link.end(Side::Outside).held
-            });
+            link.payer = self.root;
+            let held = link.end(Side::Inside).held + link.end(Side::Outside).held;
             self.budgets.count_at_root(self.root, held);
         }
         self.rooms_freed();
@@ -714,13 +797,13 @@ impl Core {
         {
             return Err(AttachError::Taken);
         }
-        let link = self.links.insert(Link::new(None, None));
+        let link = self.links.insert(Link::new(None, payer, None));
         let id = AttachId(self.attachments.insert(Attached {
             name: name.to_owned(),
             mtu,
             link,
-            payer,
             refused: None,
+            dropped: 0,
         }));
         self.links
             .get_mut(link)
@@ -733,20 +816,16 @@ impl Core {
         let Some(attached) = self.attachments.get(id.0) else {
             return;
         };
-        let (link, payer) = (attached.link, attached.payer);
-        // Frames for the outside are lost, and give back their room.
+        let link = attached.link;
+        // Frames for the outside are lost, and give back their room. The
+        // frames that came in stay for world code to read, counted against
+        // the node that paid for them until they are read.
         self.close(LinkEnd {
             link,
             side: Side::Outside,
         });
-        // Frames that came in stay for world code to read, and no longer
-        // count against the node that paid for them.
         if let Some(link) = self.links.get_mut(link) {
             link.attachment = None;
-            let held = std::mem::take(&mut link.end_mut(Side::Inside).held);
-            if self.budgets.uncount_held(payer, held) {
-                self.rooms_freed();
-            }
         }
         self.attachments.remove(id.0);
     }
@@ -769,10 +848,13 @@ impl Core {
         let Some(attached) = self.attachments.get(attachment.0) else {
             return Ok(());
         };
-        let (payer, refused) = (attached.payer, attached.refused);
+        let refused = attached.refused;
         let inside = LinkEnd {
             link: attached.link,
             side: Side::Inside,
+        };
+        let Some(payer) = self.links.get(inside.link).map(|link| link.payer) else {
+            return Err(Input::Packet { attachment, frame });
         };
         if !self.is_open(inside) {
             return Err(Input::Packet { attachment, frame });
@@ -781,11 +863,18 @@ impl Core {
             return Err(Input::Packet { attachment, frame });
         }
         let need = cost(&frame).unwrap_or(usize::MAX);
-        let fits = self.budgets.count_held(payer, need);
+        let whole = self.budgets.whole(payer);
+        let fits = need <= whole && self.budgets.count_held(payer, need);
         let attached = self
             .attachments
             .get_mut(attachment.0)
             .expect("looked up above");
+        if need > whole {
+            // It could never fit: dropped and counted, as a link drops a
+            // packet larger than its limit, so the frames behind it go on.
+            attached.dropped += 1;
+            return Ok(());
+        }
         if !fits {
             attached.refused = Some(need);
             return Err(Input::Packet { attachment, frame });
@@ -803,10 +892,19 @@ impl Core {
             link: attached.link,
             side: Side::Inside,
         };
+        let Some(link) = self.links.get(attached.link) else {
+            return false;
+        };
         self.is_open(inside)
             && attached
                 .refused
-                .is_none_or(|need| self.budgets.room(attached.payer) >= need)
+                .is_none_or(|need| self.budgets.room(link.payer) >= need)
+    }
+
+    /// How many frames attachment `id` sent in that were larger than the
+    /// whole limit of the node that pays for them, and were dropped.
+    pub(super) fn dropped(&self, id: AttachId) -> Option<u64> {
+        Some(self.attachments.get(id.0)?.dropped)
     }
 
     pub(super) fn egress(&mut self, id: AttachId) -> Option<Packet> {
@@ -836,6 +934,14 @@ impl Core {
             answered: false,
             waited: false,
         }))
+    }
+
+    /// The asks whose answers have not come, in the order of their slots.
+    pub(super) fn asks_in_flight(&self) -> impl Iterator<Item = AskId> + '_ {
+        self.asks
+            .iter()
+            .filter(|(_, ask)| !ask.answered)
+            .map(|(id, _)| AskId(id))
     }
 
     /// Notes that ask `id` was answered, and readies its proc if it waits.
