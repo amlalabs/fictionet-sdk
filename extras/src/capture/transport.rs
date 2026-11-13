@@ -139,7 +139,6 @@ pub async fn client(url: &Url) -> io::Result<reqwest::Client> {
         return Ok(client.clone());
     }
     let client = reqwest::Client::builder()
-        .use_native_tls()
         .user_agent(BROWSER)
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
