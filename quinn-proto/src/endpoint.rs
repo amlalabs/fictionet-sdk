@@ -507,8 +507,7 @@ impl Endpoint {
             return Err(ConnectError::UnsupportedVersion);
         }
 
-        let Some(initial_keys_charge) = self.budget.charge(config.crypto.initial_keys_room())
-        else {
+        let Some(initial_keys_charge) = self.budget.charge(Keys::INITIAL_ROOM) else {
             return Err(ConnectError::Budget);
         };
 
@@ -706,7 +705,7 @@ impl Endpoint {
             )));
         }
 
-        let packet = match event.first_decode.finish(Some(&*crypto.header.remote)) {
+        let packet = match event.first_decode.finish(Some(&crypto.header.remote)) {
             Ok(packet) => packet,
             Err(e) => {
                 trace!("unable to decode initial packet: {}", e);
@@ -826,9 +825,7 @@ impl Endpoint {
             });
         }
 
-        let Some(initial_keys_charge) = budget
-            .unwrap_or(&self.budget)
-            .charge(server_config.crypto.initial_keys_room())
+        let Some(initial_keys_charge) = budget.unwrap_or(&self.budget).charge(Keys::INITIAL_ROOM)
         else {
             debug!("no budget for the connection's Initial keys");
             self.index.remove_initial(dst_cid);
@@ -851,7 +848,7 @@ impl Endpoint {
             .packet
             .payload
             .decrypt(
-                &*incoming.crypto.packet.remote,
+                &incoming.crypto.packet.remote,
                 packet_number,
                 &incoming.packet.header_data,
             )
@@ -1057,7 +1054,7 @@ impl Endpoint {
             |buf| {
                 let encode = header.encode(buf);
                 token.encode_into(token_key, version, buf);
-                encode.finish(buf, &*incoming.crypto.header.local, None);
+                encode.finish(buf, &incoming.crypto.header.local, None);
             },
             |pseudo| server_config.crypto.retry_tag(version, pseudo),
         );
@@ -1178,7 +1175,7 @@ impl Endpoint {
             INITIAL_MTU as usize - partial_encode.header_len - crypto.packet.local.tag_len();
         frame::Close::from(reason).encode(buf, max_len);
         buf.resize(buf.len() + crypto.packet.local.tag_len(), 0);
-        partial_encode.finish(buf, &*crypto.header.local, Some((0, &*crypto.packet.local)));
+        partial_encode.finish(buf, &crypto.header.local, Some((0, &crypto.packet.local)));
         Transmit {
             destination: addresses.remote,
             ecn: None,

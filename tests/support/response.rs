@@ -171,36 +171,13 @@ impl Handler for EchoSocket {
         response
             .extensions_mut()
             .insert(fictionet::stdlib::web::httpd::UpgradeHandler::new(
-                |cx, mut conn| async move {
-                    use fictionet::stdlib::codec::{Side, Stream, Wire};
-                    use fictionet::stdlib::network::ConnectionExt;
-                    let mut stream = Stream::new(ws::Messages::for_receiver(Side::Server));
-                    let mut buf = [0; 4096];
-                    loop {
-                        while let Some(message) = stream.next() {
-                            let reply = match message {
-                                Ok(ws::Message::Text(text)) => {
-                                    ws::Message::Text(format!("echo: {text}"))
-                                }
-                                Ok(ws::Message::Close(close)) => ws::Message::Close(close),
-                                Ok(ws::Message::Ping(payload)) => ws::Message::Pong(payload),
-                                Ok(ws::Message::Pong(_)) => continue,
-                                _ => return,
-                            };
-                            let closing = matches!(reply, ws::Message::Close(_));
-                            let reply = reply.to_frame(None).unwrap().to_bytes().unwrap();
-                            if conn.write_all(&cx, &reply).await.is_err() || closing {
-                                return;
-                            }
-                        }
-                        let Ok(n) = conn.read(&cx, &mut buf).await else {
-                            return;
-                        };
-                        if n == 0 {
-                            return;
-                        }
-                        assert_eq!(stream.push(&buf[..n]), n);
-                    }
+                |cx, conn| async move {
+                    let _ = crate::websocket_echo::echo(
+                        &cx,
+                        conn,
+                        crate::websocket_echo::Style::Prefixed,
+                    )
+                    .await;
                 },
             ));
         Reply::Now(fictionet::stdlib::web::Response::from_http(response))

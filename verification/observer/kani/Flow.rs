@@ -1,6 +1,6 @@
 // Kani harnesses over the observer's reassembly of one direction, `Flow`,
 // included into `flow.rs` under `cfg(kani)`. They run the real `push` and
-// `finish` on symbolic captures, for what Observer.tla leaves out: the
+// `finish` on symbolic captures, extending bounded Rust exploration to the
 // wire's 32-bit sequence wrap and the byte values themselves.
 //
 // The sender sends `N` symbolic bytes after its SYN, then its FIN, from a
@@ -11,7 +11,7 @@
 //
 // The flow holds nothing out of order (`Limits::segments` zero): a segment
 // ahead of a hole is dropped. With a segment held, CBMC's symbolic
-// execution of `BTreeMap` ran out of 10 GB; holding is Observer.tla's, and
+// execution of `BTreeMap` ran out of 10 GB; holding is covered by exploration and
 // the randomized test `random_segments_keep_the_stream_rules`'.
 //
 // `run` checks every step the flow gives up against what the sender sent.

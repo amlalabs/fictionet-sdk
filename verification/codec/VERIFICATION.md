@@ -1,5 +1,10 @@
 # Codec layer verification
 
+This is the historical report. The Demux model and configurations have
+since been replaced by bounded exploration on the real Rust owner.
+The current bounds, properties, unavailable controls and results are in
+[`README.md`](README.md). The Kani harnesses remain unchanged.
+
 This pass checks `src/stdlib/codec/` on branch `fv-codec`, off `8ccf47fae`:
 `stream.rs`, `buffer.rs`, `frames.rs`, `reader.rs`, `bounded.rs`,
 `leb128.rs`, `base64.rs`, `ber.rs`, `demux.rs`, `head_body.rs`,
@@ -97,7 +102,7 @@ bytes in `offset() + buffered()`, or yield anything after a terminal error.
 
 ### TLC, on the Demux budget
 
-`verification/codec/tla/Demux.tla` models the cached charge
+The retired Demux model checked the cached charge
 `Demux::total` keeps for every live stream's input allocation and
 decoder-held bytes across `push_with_budget`, `end`, `remove`, `get_mut`,
 `shrink` and one iteration of `next`. Three keys, two stream slots, a

@@ -60,19 +60,73 @@
 //!   none may be lost, and what a device and the world hold must stay
 //!   bounded. An adapter with one shared queue must break the order, and a
 //!   device that pulls into a full lane must break the bound.
+//! - [`route`]: the real `Chain`, `Switch` and `Driver` carrying tokens
+//!   both ways between scripted parts that take what the explorer lets
+//!   them, across a handover. Every token must be in exactly one place and
+//!   in order, the handover must happen once, and a run must end with
+//!   nothing moving. Beside it, a write completion must pass data that
+//!   waits for it. Eight wrong parts, and parts that send the completion
+//!   behind their data, must each break the property they name.
+//! - [`children`]: the real `Children` over a mux that keeps its children
+//!   in the real `Slots`, with scripted child layers. Stale ids, credit
+//!   both ways, the reserve for control, bounded places and jobs must hold
+//!   on every state, and control, connection, command, completion and
+//!   credit progress where each setup calls for it. Ten wrong parts must
+//!   each break the property they name.
 //! - [`ssh_channel`]: every interleaving of receiving a full channel window,
 //!   returning child credit and advertising on the production SSH channel.
 //!   The adjustment count and receive credit properties hold; coverage
 //!   reaches the bound, and a per-release policy exceeds it.
+//! - [`websocket_messages`], [`websocket_assembly`] and [`websocket_echo`]:
+//!   receive rules on the message decoder, measured assembly allocations,
+//!   and the asynchronous echo handlers used by the transport tests.
+//! - [`qpack_sync`], [`qpack_table`] and [`qpack_storage`]: encoder and
+//!   decoder agreement, feedback ownership, and storage allocation through
+//!   the public QPACK API, including deliberately wrong callers.
+//! - [`codec`]: bounded owner calls on the production demultiplexer. Its
+//!   accounting, scheduling and ownership of excess bytes must hold.
+//! - [`observer`]: bounded captures through the production passive TCP
+//!   observer. Bytes must come once and in order with holes marked, FIN in
+//!   order, incomplete ends reported, and every child closed once capture
+//!   ends. Wrong event adapters must each break the property they name.
+//! - [`dissector`]: stream framing and placement, HTTP request pairing and
+//!   passive HPACK tables, on production drivers and readers. Wrong public
+//!   adapters must each break the property they name.
+//! - [`dissector_tls`]: independently encrypted records through the
+//!   production passive TLS session, with early and refused data and key
+//!   updates. Wrong inner protocols must break the property they name.
+//! - [`http2_detect`], [`http2_flow`], [`http2_session`] and
+//!   [`http2_session_streams`]: the production HTTP/2 version detector,
+//!   frame reader and directional session, under every fragmentation of
+//!   bounded inputs. Wrong callers must each break the property they name.
 
+#[allow(unsafe_code)]
+#[path = "../../verification/resources/alloc.rs"]
+mod alloc;
 pub mod arena;
+pub mod children;
+pub mod codec;
+pub mod dissector;
+pub mod dissector_tls;
+pub mod http2_detect;
+pub mod http2_flow;
+pub mod http2_session;
+pub mod http2_session_streams;
 pub mod lab;
 pub mod lab_clock;
+pub mod observer;
+pub mod qpack_storage;
+pub mod qpack_sync;
+pub mod qpack_table;
+pub mod route;
 pub mod runners;
 mod search;
 pub mod ssh_channel;
 pub mod tcp_port_zero_binding;
 pub mod tcp_port_zero_socket;
+pub mod websocket_assembly;
+pub mod websocket_echo;
+pub mod websocket_messages;
 pub mod world;
 pub mod world_core;
 pub mod world_edge;
@@ -138,6 +192,9 @@ pub enum Expect {
     /// A deadlock: the verdict of a control that leaves a task waiting
     /// with nothing due to wake it.
     Deadlock,
+    /// A cycle among unsettled states: the verdict of a control that goes
+    /// round for ever without getting where it should.
+    Livelock,
 }
 
 impl Expect {
@@ -147,6 +204,7 @@ impl Expect {
             Expect::Holds => matches!(verdict, Verdict::Holds),
             Expect::ClockStill => matches!(verdict, Verdict::ClockStill { .. }),
             Expect::Deadlock => matches!(verdict, Verdict::Deadlock { .. }),
+            Expect::Livelock => matches!(verdict, Verdict::Livelock { .. }),
         }
     }
 }

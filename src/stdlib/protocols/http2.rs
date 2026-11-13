@@ -58,6 +58,7 @@ pub const MAX_WINDOW: u32 = 0x7fff_ffff;
 /// An RFC 9113 connection error code.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
+#[cfg_attr(feature = "explore", derive(Hash))]
 pub enum ErrorCode {
     /// No error occurred.
     NoError = 0,
@@ -114,6 +115,7 @@ impl ErrorCode {
 
 /// A terminal error, including the code to put in GOAWAY.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "explore", derive(Hash))]
 pub struct Error {
     /// RFC 9113 error code.
     pub code: ErrorCode,
@@ -146,6 +148,7 @@ fn u32_at(bytes: &[u8], at: usize) -> Result<u32, Error> {
 
 /// The nine-byte header. Reserved stream bits are ignored when reading.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "explore", derive(Hash))]
 pub struct FrameHeader {
     /// Payload length, excluding this header.
     pub length: usize,
@@ -866,6 +869,7 @@ frame_wire!(
 
 /// The scope of a malformed frame before connection state is considered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "explore", derive(Hash))]
 pub enum ErrorScope {
     /// The connection cannot continue under the endpoint protocol rules.
     Connection,
@@ -895,6 +899,7 @@ pub enum Input {
 /// A bounded frame decoder. Use [`Stream`] to own its unread bytes.
 /// Frame refusals are partition invariant and retain their frame header.
 /// Callers decide whether to stop or continue after a refusal.
+#[cfg_attr(feature = "explore", derive(Clone, Debug, PartialEq, Eq, Hash))]
 pub struct Inputs {
     limit: usize,
     preface: bool,
@@ -1127,6 +1132,7 @@ impl Begin {
 
 /// Where a [`FrameReader`] is in its input.
 #[derive(Clone, Copy, Debug)]
+#[cfg_attr(feature = "explore", derive(PartialEq, Eq, Hash))]
 enum Phase {
     /// This many bytes of the client preface matched.
     Preface(usize),
@@ -1164,6 +1170,7 @@ enum Phase {
 /// A frame whose fixed fields are malformed is refused once they are read;
 /// a SETTINGS entry, when it is reached, after the entries before it.
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "explore", derive(PartialEq, Eq, Hash))]
 pub struct FrameReader {
     limit: usize,
     phase: Phase,
@@ -1476,6 +1483,7 @@ impl FrameReader {
 /// bounds. DATA bodies belong in a caller-owned [`codec::Demux`](fictionet::stdlib::codec::Demux),
 /// with one byte budget for all streams and both directions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "explore", derive(Hash))]
 pub struct Limits {
     /// Local payload ceiling, independent of the peer's negotiated limit.
     pub frame: usize,
@@ -1510,6 +1518,7 @@ impl Limits {
 /// The last known values announced by one endpoint. Unknown settings still
 /// appear in [`Event::Settings`], without allocating a map of unknown IDs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "explore", derive(Hash))]
 pub struct SettingsState {
     /// SETTINGS_HEADER_TABLE_SIZE.
     pub header_table_size: u32,
@@ -1654,6 +1663,7 @@ pub enum Credit {
 /// said. Its fragments so far, when they could not be read where they
 /// lay, are in the assembly segments.
 #[derive(Clone, Copy)]
+#[cfg_attr(feature = "explore", derive(Debug, PartialEq, Eq, Hash))]
 struct Pending {
     stream: u32,
     end: bool,
@@ -1690,6 +1700,7 @@ pub struct BlockRead {
 /// its header, [`join`](Self::join) each piece of its fragment, then
 /// [`end_frame`](Self::end_frame), and, for a block it completes,
 /// [`decode`](Self::decode) with the caller's choice of fields.
+#[cfg_attr(feature = "explore", derive(Clone, Debug, PartialEq, Eq, Hash))]
 pub struct HeaderBlocks<S = Vec<u8>> {
     table: hpack::Table,
     /// The block being read, from its first frame's header to its last.
@@ -1975,6 +1986,7 @@ impl<S: Assembly> HeaderBlocks<S> {
         Ok(read)
     }
 }
+#[cfg_attr(feature = "explore", derive(Clone, Debug, PartialEq, Eq, Hash))]
 struct StreamState {
     window: i64,
     headers: bool,
@@ -1982,6 +1994,7 @@ struct StreamState {
     reset_by_peer: bool,
 }
 
+#[cfg_attr(feature = "explore", derive(Clone, Debug, PartialEq, Eq, Hash))]
 struct SettingsUpdate {
     table_min: Option<usize>,
     table_final: usize,
@@ -2035,7 +2048,68 @@ pub struct Session {
     initial_window: u32,
     frame_size: u32,
 }
+
+/// The complete directional state used to distinguish exploration states.
+/// Allocation capacities accompany their contents because they affect growth.
+/// The private budget is unlimited and never registers waiters. Its outstanding
+/// charge count includes decoded fields that the caller has not released yet.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct SessionKey {
+    frames: Stream<Inputs>,
+    blocks: HeaderBlocks,
+    allocations: [usize; 4],
+    budget: (usize, usize),
+    limits: Limits,
+    settings: SettingsState,
+    peer: SettingsState,
+    streams: BTreeMap<u32, StreamState>,
+    retired_before: [u32; 2],
+    peer_resets: BTreeSet<u32>,
+    reset_before: [u32; 2],
+    window: i64,
+    first: bool,
+    side: Side,
+    stopped: bool,
+    failed: Option<Error>,
+    settings_updates: std::collections::VecDeque<SettingsUpdate>,
+    table_limit: usize,
+    initial_window: u32,
+    frame_size: u32,
+}
+
 impl Session {
+    /// Captures all retained parser, compression, stream and negotiation state.
+    #[cfg(feature = "explore")]
+    pub fn exploration_key(&self) -> SessionKey {
+        SessionKey {
+            frames: self.frames.clone(),
+            blocks: self.blocks.clone(),
+            allocations: [
+                self.frames.allocated(),
+                self.blocks.assembly.capacity(),
+                self.blocks.table.held(),
+                self.settings_updates.capacity(),
+            ],
+            budget: (self.budget.used(), self.budget.limit()),
+            limits: self.limits,
+            settings: self.settings,
+            peer: self.peer,
+            streams: self.streams.clone(),
+            retired_before: self.retired_before,
+            peer_resets: self.peer_resets.clone(),
+            reset_before: self.reset_before,
+            window: self.window,
+            first: self.first,
+            side: self.side,
+            stopped: self.stopped,
+            failed: self.failed,
+            settings_updates: self.settings_updates.clone(),
+            table_limit: self.table_limit,
+            initial_window: self.initial_window,
+            frame_size: self.frame_size,
+        }
+    }
     /// Starts a client-to-server direction requiring the client preface.
     pub fn client_side(limits: Limits) -> Self {
         Self::new(limits, Side::Client)

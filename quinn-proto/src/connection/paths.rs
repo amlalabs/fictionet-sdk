@@ -19,7 +19,7 @@ pub(super) struct PathData {
     /// Whether we're enabling ECN on outgoing packets
     pub(super) sending_ecn: bool,
     /// Congestion controller state
-    pub(super) congestion: Box<dyn congestion::Controller>,
+    pub(super) congestion: congestion::Controller,
     /// Pacing state
     pub(super) pacing: Pacer,
     pub(super) challenge: Option<u64>,
@@ -64,11 +64,9 @@ impl PathData {
         config: &TransportConfig,
         rng: &mut dyn rand::Rng,
     ) -> Self {
-        let congestion =
-            config
-                .congestion_controller_factory
-                .clone()
-                .build(now, config.get_initial_mtu(), rng);
+        let congestion = config
+            .congestion_controller
+            .build(now, config.get_initial_mtu(), rng);
         Self {
             remote,
             rtt: RttEstimator::new(config.initial_rtt),
@@ -115,7 +113,7 @@ impl PathData {
         generation: u64,
         now: Instant,
     ) -> Self {
-        let congestion = prev.congestion.clone_box();
+        let congestion = prev.congestion.clone();
         let smoothed_rtt = prev.rtt.get();
         Self {
             remote,
@@ -148,11 +146,9 @@ impl PathData {
         rng: &mut dyn rand::Rng,
     ) {
         self.rtt = RttEstimator::new(config.initial_rtt);
-        self.congestion =
-            config
-                .congestion_controller_factory
-                .clone()
-                .build(now, config.get_initial_mtu(), rng);
+        self.congestion = config
+            .congestion_controller
+            .build(now, config.get_initial_mtu(), rng);
         self.mtud.reset(config.get_initial_mtu(), config.min_mtu);
         self.pacing = Pacer::new(
             self.rtt.get(),
@@ -487,24 +483,12 @@ mod tests {
     #[test]
     fn new_paths_and_resets_use_the_connection_entropy() {
         use rand::{Rng, SeedableRng};
-        use std::sync::{Arc, Mutex};
+        use std::sync::Arc;
 
-        struct Factory(Arc<Mutex<Vec<u64>>>);
-        impl congestion::ControllerFactory for Factory {
-            fn build(
-                self: Arc<Self>,
-                now: Instant,
-                mtu: u16,
-                rng: &mut dyn Rng,
-            ) -> Box<dyn congestion::Controller> {
-                self.0.lock().unwrap().push(rng.next_u64());
-                Arc::new(congestion::CubicConfig::default()).build(now, mtu, rng)
-            }
-        }
-
-        let draws = Arc::new(Mutex::new(Vec::new()));
+        // BBR seeds its pacing cycles from the entropy it is built with.
+        let bbr = Arc::new(congestion::BbrConfig::default());
         let mut config = TransportConfig::default();
-        config.congestion_controller_factory(Arc::new(Factory(draws.clone())));
+        config.congestion_controller(congestion::ControllerConfig::Bbr(bbr.clone()));
         let mut rng = rand::rngs::StdRng::from_seed([1; 32]);
         let mut expected = rand::rngs::StdRng::from_seed([1; 32]);
         let now = Instant::now();
@@ -512,10 +496,12 @@ mod tests {
         let mut path = PathData::new(remote, true, None, 0, now, &config, &mut rng);
         path.reset(now, &config, &mut rng);
         let _rebound = PathData::from_previous(remote, &path, 1, now);
-        assert_eq!(
-            *draws.lock().unwrap(),
-            [expected.next_u64(), expected.next_u64()]
-        );
+        // A new path and a reset each drew one controller's seed from the
+        // connection's entropy, and a path rebound from another drew none.
+        let mtu = config.get_initial_mtu();
+        for _ in 0..2 {
+            let _ = congestion::Bbr::new(bbr.clone(), mtu, &mut expected);
+        }
         assert_eq!(rng.next_u64(), expected.next_u64());
     }
 
