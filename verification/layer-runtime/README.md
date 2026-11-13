@@ -327,12 +327,10 @@ The bench's client half (hyper, h2, the sandbox `TlsClient` over
 packet driver and its connection stacks are about 50.
 
 The mutexes are one lock per packet or per poll, spread over the sandbox
-transports (`Ports`, the cable, the connection table in `Host`), the
-timer wheel, the region's cancel registration and the run queue. None is
-contended; the cost is the atomic read-modify-write on each side. The
-cable is a single-producer, single-consumer queue per direction and could
-be lock-free; `register_cancel` locks the region on every pending poll to
-compare wakers. Neither was changed in this pass.
+transports (`Ports`, the connection table in `Host`) and, since M3 of the
+Step conversion, the lend of each task's `Env` and the run's queue of
+wakes. None is contended; the cost is the atomic read-modify-write on
+each side.
 
 ### Packet buffers: Linux's design and what pays here
 

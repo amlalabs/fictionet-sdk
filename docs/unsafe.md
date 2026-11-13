@@ -252,6 +252,11 @@ They identify new unsafe blocks separately from the removed or moved sites above
 | `src/world/poll.rs:59` | New: epoll_ctl gets a complete initialized event whose lifetime covers the call; its token is an integer, not a pointer. |
 | `src/world/poll.rs:87` | New: epoll_wait gets one initialized output entry and a count of one, so the kernel writes only inside it. |
 | `src/world/poll.rs:109`, `src/world/poll.rs:118` | New: the bell's eventfd write reads one live u64 and its read writes one exclusive u64; the Arc keeps the descriptor open while any handle lives. |
+| `src/run/lend.rs:138` | New, the lend: a task's `Env`, lent to the code its poll runs, through a cell of three atomics: the thread that lent it, its task's waker, and the pointer. The pointer was made from an `&mut Env` whose borrow lasts until `Lend::lend` returns, and `lend` empties the cell before it returns, a panic included, so a pointer found in the cell points at a live `Env`. Only the thread that lent it follows it, and `lend` waits further up that thread's stack without touching the `Env`. A borrow takes the pointer out of the cell and puts it back after, so one borrow at a time holds it. The `Env`'s lifetime is erased, and the borrowing closure is generic over it, so nothing borrowed from the `Env` outlives the call. Miri runs the lend's tests (`MIRIFLAGS=-Zmiri-tree-borrows cargo +nightly miri test -p fictionet --lib run::lend`; the test binary's counting allocator, `verification/resources/alloc.rs`, reads its header through the pointer it handed out, which Stacked Borrows refuses). |
+
+The runtime sites in `src/timer.rs` and `src/cx/timer.rs` above are gone with
+M3 of the Step conversion: a real run waits on the world's own wait
+(`src/world/poll.rs`), and a run's timers are its world's wakes.
 
 ## Validation
 

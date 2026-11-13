@@ -7,7 +7,6 @@ use std::task::{Context, Poll, Waker};
 #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
 use crate::Budget;
 use crate::cable::pair_with_guard;
-use crate::cx::CancelWait;
 #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
 use crate::listen::SocketLink;
 use crate::{Cancelled, Cx, End, Interface, Packet, RecvError};
@@ -349,8 +348,7 @@ impl Attachments {
     /// Returns early with [`Cancelled`] if `fcx`'s [region](Cx#regions) is
     /// cancelled.
     pub async fn get(&mut self, fcx: &Cx, name: &str) -> Result<Attachment, Cancelled> {
-        let mut wait = CancelWait::default();
-        poll_fn(|cx| self.poll_take(fcx, cx, &mut wait, |a| a.name() == name)).await
+        poll_fn(|cx| self.poll_take(fcx, cx, |a| a.name() == name)).await
     }
 
     /// Waits for the next sandbox that has not been handed out yet, in the
@@ -359,8 +357,7 @@ impl Attachments {
     /// Returns early with [`Cancelled`] if `fcx`'s [region](Cx#regions) is
     /// cancelled.
     pub async fn next(&mut self, fcx: &Cx) -> Result<Attachment, Cancelled> {
-        let mut wait = CancelWait::default();
-        poll_fn(|cx| self.poll_take(fcx, cx, &mut wait, |_| true)).await
+        poll_fn(|cx| self.poll_take(fcx, cx, |_| true)).await
     }
 
     /// Takes the first pending attachment that `wanted` picks.
@@ -368,7 +365,6 @@ impl Attachments {
         &mut self,
         fcx: &Cx,
         cx: &mut Context<'_>,
-        wait: &mut CancelWait,
         wanted: impl Fn(&Attachment) -> bool,
     ) -> Poll<Result<Attachment, Cancelled>> {
         if fcx.is_cancelled() {
@@ -397,9 +393,6 @@ impl Attachments {
         // Dropped outside the lock: closing them frees their names, which
         // takes the lock.
         drop(gone);
-        if fcx.register_cancel(cx.waker(), wait) {
-            return Poll::Ready(Err(Cancelled));
-        }
         Poll::Pending
     }
 }

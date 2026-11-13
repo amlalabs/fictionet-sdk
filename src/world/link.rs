@@ -28,6 +28,16 @@ pub struct LinkEnd {
     pub(super) side: Side,
 }
 
+impl LinkEnd {
+    /// The other end of its link.
+    pub fn other(self) -> LinkEnd {
+        LinkEnd {
+            link: self.link,
+            side: self.side.other(),
+        }
+    }
+}
+
 /// Which end of a link: the two are alike, apart from an attachment's
 /// link, whose [`Side::Outside`] end is the attachment's and is never
 /// handed to world code.
