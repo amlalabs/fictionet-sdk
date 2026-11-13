@@ -6,6 +6,12 @@ use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::{Arc, RwLock};
 use std::time::{SystemTime, UNIX_EPOCH};
+// quinn-proto reads the time of day as `std::time::SystemTime` on a host and
+// as `web_time::SystemTime` in the browser, where the std clock panics.
+#[cfg(not(all(target_family = "wasm", target_os = "unknown")))]
+use std::time::SystemTime as EngineTime;
+#[cfg(all(target_family = "wasm", target_os = "unknown"))]
+use web_time::SystemTime as EngineTime;
 
 use rustls::server::{ClientHello, ResolvesServerCert};
 
@@ -274,7 +280,10 @@ struct WorldTime {
 }
 
 impl quinn_proto::TimeSource for WorldTime {
-    fn now(&self) -> SystemTime {
-        self.start + self.fcx.now().since_start()
+    /// The world's date on the engine's clock. A date before 1970 reads as
+    /// 1970, which is also how quinn-proto writes such a date into a token.
+    fn now(&self) -> EngineTime {
+        let date = self.start + self.fcx.now().since_start();
+        EngineTime::UNIX_EPOCH + date.duration_since(UNIX_EPOCH).unwrap_or_default()
     }
 }
