@@ -125,10 +125,13 @@ evictions and incomplete closes are explicit. The original packet captures remai
 available for a fuller offline reconstruction. HTTP/2 and HTTP/3 serving are
 not implemented by these applications; TLS advertises HTTP/1.1 only.
 
-Attribution runs live: each trap record updates its visitor's model and
-harness verdict, which goes into the log next to the records behind it. See [INFERENCE.md](INFERENCE.md)
-for the rules, the visitor grouping, and fitting and enrolling n-gram
-templates (`--enrollment`). Synthetic scripted-client prose checks plumbing, not
+Attribution runs live: each trap and SSH record, and each end of a connection
+the visitor used, updates its visitor's verdict, which goes into the log next
+to the records behind it. Beside the model and harness, the verdict reads
+what only the honeypot's own TCP/IP stack sees: the client's kernel and
+network against what it claims, its keepalive timer, and its scan trail. See
+[INFERENCE.md](INFERENCE.md) for the rules, the packet readings, the visitor
+grouping, and fitting and enrolling n-gram templates (`--enrollment`). Synthetic scripted-client prose checks plumbing, not
 fingerprinting accuracy. Use separate labeled agent runs for enrollment and
 evaluation; no paper accuracy claim carries over automatically.
 
@@ -139,21 +142,30 @@ its own; `cargo xtask-host honeypot-aws dashboard` reaches it over an SSH
 tunnel. It answers only requests addressed to that loopback address. One page
 shows:
 
-- sensor health: backend (interface, driver, XDP and AF_XDP mode, queue,
-  MTU), packet loss (the NIC receive drops from the frame records, and the
-  AF_XDP socket's `XDP_STATISTICS` counters from a health record written
-  every five seconds), the event writer's queue, losses and last sync, and
-  uptime;
-- counts per kind of event over the last hour, the last day and in all;
-- visitors, one row per source address: first and last seen, what it
-  touched, its model and harness verdict, and whether its visitor is open;
-- a live feed of events, filtered by kind;
+- sensor health: whether it runs and anything was lost, in the bar, and on
+  request its address and uptime, the backend (interface, driver, XDP and
+  AF_XDP mode, queue, MTU), packet loss (the NIC receive drops from the
+  frame records, and the AF_XDP socket's `XDP_STATISTICS` counters from a
+  health record written every five seconds), and the event writer's queue,
+  losses and last sync, each figure with a line on what it counts;
+- a key, on request, that says what each list, trap, verdict term and
+  kind of event means;
+- visitors, one row per source address, listed as the most recent, every
+  engaged one, or every one with a verdict: last seen, the services it
+  touched (traps first and marked), how many other ports, and its model
+  and harness verdict with what the verdict stands on;
+- a live feed of events, filtered by kind, each kind with its count over
+  the last day (the hour and all in its tooltip);
 - one visitor's page: each verdict with the rules behind it, every rule
-  linked to the log lines it read, and the visitor's timeline. With
-  restricted evidence, as deployed, each step of the timeline quotes what
-  the visitor sent: passwords and keyboard-interactive answers, commands,
-  environment values, the input it typed and the output it got, and segment
-  payloads, as text with control bytes written out (`\r`, `\x1b`).
+  linked to the log lines it read, and the visitor's timeline, its SSH
+  events grouped by connection, with each session's protocol steps
+  (version, key exchange, channel setup) behind a click. With restricted
+  evidence, as deployed, each step of the timeline quotes what the visitor
+  sent: passwords and keyboard-interactive answers, commands, environment
+  values, and segment payloads, as text with control bytes written out
+  (`\r`, `\x1b`). What it typed and was shown on a session's channels
+  reads as one terminal, typed bytes marked. Each step opens to its raw
+  record and the hex of its bytes.
 
 The page polls once a second. Visitors write much of what it shows, so the
 script sets every string as text, never as HTML, and the content security
@@ -171,6 +183,14 @@ cargo build --release -p honeypot-world --bin honeypot
 The executable needs no Rust toolchain, `fictionet` CLI or helper process
 where it runs. Dynamic system library dependencies still follow the chosen
 build target. `--version` prints the build version.
+
+Every run's `configuration` record names the world's seed (`world_seed`) and
+the commit the executable was built from (`build_commit`, with `modified`
+when tracked files had changes). `cargo xtask-host honeypot-aws deploy` passes
+the commit to the build in `HONEYPOT_COMMIT`; a build without it records
+none. With the frames, the seed is what is needed to run a recorded visit
+through the world again. Logs from before these fields read back without
+them.
 
 The primary command is `honeypot run --interface NAME`, configured on the
 command line only. `--help` lists options; unknown options fail. `--address`, `--address-v6`,
@@ -193,7 +213,8 @@ selection. Defaults are SSH on 22 and Caddy HTTP with MPTCP on 80. `--ssh` and
 list. Port zero remains closed and cannot be configured as a listener.
 `--http-profile nginx` selects ordinary TCP and the nginx response profile.
 
-MPTCP records retain ordered options, malformed option details, keys, tokens,
+SYN records keep the TTL or hop limit each SYN arrived with. MPTCP records
+retain ordered options, malformed option details, keys, tokens,
 handshake observations and payload presence. `ip_options_retransmit` correlates
 option-bearing SYNs using the attachment, tuple and initial sequence number.
 `mptcp_no_data` means no inbound payload was observed before close or the
@@ -202,7 +223,20 @@ MPTCP negotiation. Joined subflows are accepted and logged but do not form a
 complete multipath application data path. Bursts remain configurable heuristics.
 
 SSH implements real encrypted negotiation, authentication, channel requests,
-a simulated prompt and first-command disconnect. The default accepts supplied
+a simulated prompt and first-command disconnect. From login to that prompt
+it sends what Ubuntu 24.04 sends (`fictionet_extras::ssh::login`): the
+message of the day with the host's figures, `/etc/legal` on an account's
+first session, the previous terminal login after that, and bash's prompt
+with bracketed paste turned on. The honeypot shows it as Canonical's EC2 AMI
+shows it (`Image::Ec2`): the host name EC2 gives the `--address`
+(`ip-172-31-22-221` for 172.31.22.221), the address on `ens5`, kernel
+7.0.0-1014-aws, the news Canonical serves to AWS, and among the figures the
+AMI's disk use and the -273.1 C a Nitro instance's sensor reports. Every
+byte of a login matched a t3.nano launched from that AMI on 2026-11-12 by
+`cargo xtask-host honeypot-aws reference`, which compares the logins and
+deletes the instance; the same comparison against the generic cloud image
+in QEMU matches too. Memory use and load depend on the instance and the
+moment, and are the world's picks. The default accepts supplied
 passwords and correctly signed public keys; `none` is refused. `--ssh-auth
 reject` rejects credentials, and `password:VALUE` requires that password or a
 correctly signed public key. An actual authenticated transition is distinct
@@ -328,6 +362,7 @@ it stops and says to run `aws login`.
 | `dashboard` | Forwards `127.0.0.1:8700` here to the same port on the instance over SSH, until Ctrl-C. |
 | `stop`, `start` | Stops or starts the instance. Both addresses stay. |
 | `terminate` | Terminates the instance and deletes the data interface, both security groups, the key pair (in AWS and here) and both Elastic IPs. |
+| `reference` | Launches a t3.nano from Canonical's current Ubuntu 24.04 AMI, with its own key pair and a security group that admits SSH from this workstation only, all tagged `Name=fictionet-honeypot-reference` and `Purpose=honeypot-ssh-login-comparison`. Saves what it runs (`uname -a`, the message-of-the-day scripts and output, package versions) and the output of `tests/ssh_diff/login.rs` run against it with `SSH_DIFF_NOBLE_IMAGE=ec2` beside the state file, then terminates it, deletes the group and the key pair, and checks AWS no longer has them. Needs `SSH_DIFF_PYTHON`. `reference clean` finishes the deletions for a run that was cut short. It never touches the honeypot's own resources. |
 
 `launch` records the ID of each resource it creates in
 `~/.local/state/fictionet/honeypot-aws/state.json` (or under
@@ -401,10 +436,11 @@ systemd-run --user --scope -q --slice=fictionet-work.slice -p MemoryMax=8G -p Me
 | --- | --- |
 | `tests/port_zero.rs` | Sixteen probes, eleven with a literal zero port: the resets, the source-zero handshake and close, UDP delivery with the source kept, port unreachable quoting the probe, and one `port_zero` line per zero-port probe pointing at its packet in the IP capture |
 | `tests/initiated.rs` | TCP and UDP exchanges started through `Honeypot::program` between two honeypots, then inbound HTTP on the same attachment, and the capture of both directions |
-| `tests/ethernet.rs` | The same probes and exchanges through `start_raw`, over two in-memory raw attachments joined by a task that copies frames: ARP and gateway resolution, the Ethernet capture and its log lines, and the queue counters |
+| `tests/ethernet.rs` | The same probes and exchanges through `start_raw`, over two in-memory raw attachments joined by a task that copies frames: ARP and gateway resolution, the Ethernet capture and its log lines, and the queue counters; and the seed read back from a run's log runs the world again to the same KEXINIT cookies and padding, where another seed does not |
 | `tests/traps.rs` | The MCP, A2A and fleet gates, the 150-second retry hold, a client leaving a held answer, the trickled log, host-check counts, a full session table, input that is not HTTP, and the gate records read back from the log as typed values |
 | `tests/harness_clients.rs` | The MCP handshakes Claude Code, opencode, Hermes Agent and OpenClaw sent the live honeypot, replayed: each client reaches the tools over Streamable HTTP or HTTP+SSE and its verdict names its harness; a hand-written initialize still meets the model gate; a 2026-07-28 request is told to initialize |
 | `tests/attribution.rs` | A scripted agent's visit with live attribution on the writer: the verdicts it wrote equal the rules run offline over the same log, and the dashboard (in headless Chromium), fed the stored log, shows markup the visitor sent as text |
+| `tests/wire_clients.rs` | Ignored by default: real clients on this host's Linux stack, through a TAP device in a user and network namespace, each its own visitor. Clients that name no system or the right one draw no verdict, and Chrome on Windows over Linux and paramiko as Microsoft's OpenSSH do, on an EC2-sized and a PPPoE-sized link. curl, Node's `fetch`, Chromium, `urllib` and httpx hold the 150-second retry, and their keepalive probes name them; `urllib` under Node's `User-Agent` contradicts it. With nftables dropping each connection's first probe and the answer to the next, curl, Node's `fetch` and Chromium still read as themselves. The dashboard serves each verdict's readings in its visitor JSON. nmap's half-open and connect scans join the visitor that follows; a client that only fetched the page has no trail. Run with `-- --ignored` |
 | `tests/dashboard.rs` | Restricted SSH records and a segment payload: the writer's files are mode 0600 and the log keeps every byte; the dashboard, fed the stored log, shows each password, answer, command, environment value, input, output and payload, markup and script included, as text |
 
 Each test writes its evidence with the real writer into a temporary state

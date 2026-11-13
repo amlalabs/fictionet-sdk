@@ -11,9 +11,37 @@ use ring::{
 };
 use rsa::traits::PublicKeyParts;
 
-use super::super::{Mpint, put_string};
+use super::super::{Mpint, Reader, put_string};
 use super::{HostAlgorithm, TransportError};
 use fictionet::stdlib::codec::Wire;
+
+/// A signature a host key makes: one a key exchange can negotiate, or
+/// RSA with SHA-1, which none here negotiates.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Signature {
+    /// A host key algorithm's signature.
+    Host(HostAlgorithm),
+    /// `ssh-rsa`, RSA with SHA-1 (RFC 4253 section 6.6), which OpenSSH
+    /// still makes to prove an RSA host key to a client that named no
+    /// SHA-2 RSA signature (`server_input_hostkeys_prove` in serverloop.c).
+    RsaSha1,
+}
+
+impl Signature {
+    /// The name a signature blob starts with.
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Signature::Host(algorithm) => algorithm.name(),
+            Signature::RsaSha1 => "ssh-rsa",
+        }
+    }
+}
+
+impl From<HostAlgorithm> for Signature {
+    fn from(algorithm: HostAlgorithm) -> Self {
+        Signature::Host(algorithm)
+    }
+}
 
 /// A NIST curve an ECDSA host key lies on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,7 +56,7 @@ pub enum Curve {
 
 impl Curve {
     /// The curve's name in a key blob (RFC 5656 section 6.1).
-    fn identifier(self) -> &'static [u8] {
+    pub fn identifier(self) -> &'static [u8] {
         match self {
             Curve::P256 => b"nistp256",
             Curve::P384 => b"nistp384",
@@ -57,6 +85,31 @@ impl Curve {
             Curve::P521 => HostAlgorithm::EcdsaP521,
         }
     }
+}
+
+/// A public key as a value, whatever bytes named it: two blobs that
+/// encode one key differently, where a reader allows that, give the same
+/// value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PublicKey<'a> {
+    /// An Ed25519 key's 32 bytes (RFC 8709 section 4).
+    Ed25519(&'a [u8]),
+    /// An RSA key (RFC 4253 section 6.6): its exponent and modulus,
+    /// big-endian, with no leading zero bytes.
+    Rsa {
+        /// The public exponent.
+        e: &'a [u8],
+        /// The modulus.
+        n: &'a [u8],
+    },
+    /// An ECDSA key (RFC 5656 section 3.1): its curve and its point, as
+    /// SEC1 section 2.3.3 encodes it.
+    Ecdsa {
+        /// The curve.
+        curve: Curve,
+        /// The point.
+        point: &'a [u8],
+    },
 }
 
 /// A private host signing key. Debug output never contains key material.
@@ -174,6 +227,35 @@ impl HostKey {
         &self.public
     }
 
+    /// The public key as a value, read from [`public_key`](Self::public_key).
+    pub fn public(&self) -> PublicKey<'_> {
+        let mut fields = Reader::new(&self.public);
+        // The blob was written by the constructors above, so each field
+        // is there; its name comes first.
+        let mut field = || fields.string().unwrap_or_default();
+        field();
+        let curve = match &self.key {
+            HostSecret::Ed25519(_) => return PublicKey::Ed25519(field()),
+            HostSecret::Rsa(_) => {
+                // An mpint has a leading zero when its top bit is set.
+                let e = field();
+                let n = field();
+                return PublicKey::Rsa {
+                    e: e.strip_prefix(&[0]).unwrap_or(e),
+                    n: n.strip_prefix(&[0]).unwrap_or(n),
+                };
+            }
+            HostSecret::P256(_) => Curve::P256,
+            HostSecret::P384(_) => Curve::P384,
+            HostSecret::P521(_) => Curve::P521,
+        };
+        field();
+        PublicKey::Ecdsa {
+            curve,
+            point: field(),
+        }
+    }
+
     /// Signature algorithms this key supports, in server preference order.
     pub fn algorithms(&self) -> &'static [HostAlgorithm] {
         match self.key {
@@ -199,10 +281,10 @@ impl HostKey {
         }
     }
 
-    /// The most bytes a signature blob for `algorithm` takes: the
-    /// algorithm's name and the raw signature, each as a string.
-    pub(super) fn signature_len(&self, algorithm: HostAlgorithm) -> usize {
-        4 + algorithm.name().len() + 4 + self.raw_signature_len()
+    /// The most bytes a signature blob for `signature` takes: its name
+    /// and the raw signature, each as a string.
+    pub(super) fn signature_len(&self, signature: impl Into<Signature>) -> usize {
+        4 + signature.into().name().len() + 4 + self.raw_signature_len()
     }
 
     /// Signs `message` as a blob of at most
@@ -212,47 +294,57 @@ impl HostKey {
     /// `rsa` crate's, which [`signer_scratch`](Self::signer_scratch) bounds.
     pub(super) fn sign(
         &self,
-        algorithm: HostAlgorithm,
+        signature: impl Into<Signature>,
         message: &[u8],
         rng: &mut ChaCha20Rng,
     ) -> Result<Vec<u8>, TransportError> {
-        let signature = match (&self.key, algorithm) {
-            (HostSecret::Ed25519(key), HostAlgorithm::Ed25519) => {
+        let kind = signature.into();
+        let pkcs1 = |key: &rsa::RsaPrivateKey, rng: &mut ChaCha20Rng, scheme, hash| {
+            key.sign_with_rng(
+                &mut RsaRandom(rng),
+                scheme,
+                digest::digest(hash, message).as_ref(),
+            )
+            .map_err(|_| TransportError::Crypto)
+        };
+        let signature = match (&self.key, kind) {
+            (HostSecret::Ed25519(key), Signature::Host(HostAlgorithm::Ed25519)) => {
                 key.sign(message).as_ref().to_vec()
             }
-            (HostSecret::Rsa(key), HostAlgorithm::RsaSha256 | HostAlgorithm::RsaSha512) => {
-                let mut rng = RsaRandom(rng);
-                if algorithm == HostAlgorithm::RsaSha256 {
-                    key.sign_with_rng(
-                        &mut rng,
-                        rsa::Pkcs1v15Sign::new::<rsa::sha2::Sha256>(),
-                        digest::digest(&digest::SHA256, message).as_ref(),
-                    )
-                } else {
-                    key.sign_with_rng(
-                        &mut rng,
-                        rsa::Pkcs1v15Sign::new::<rsa::sha2::Sha512>(),
-                        digest::digest(&digest::SHA512, message).as_ref(),
-                    )
-                }
-                .map_err(|_| TransportError::Crypto)?
-            }
-            (HostSecret::P256(key), HostAlgorithm::EcdsaP256) => {
+            (HostSecret::Rsa(key), Signature::Host(HostAlgorithm::RsaSha512)) => pkcs1(
+                key,
+                rng,
+                rsa::Pkcs1v15Sign::new::<rsa::sha2::Sha512>(),
+                &digest::SHA512,
+            )?,
+            (HostSecret::Rsa(key), Signature::Host(HostAlgorithm::RsaSha256)) => pkcs1(
+                key,
+                rng,
+                rsa::Pkcs1v15Sign::new::<rsa::sha2::Sha256>(),
+                &digest::SHA256,
+            )?,
+            (HostSecret::Rsa(key), Signature::RsaSha1) => pkcs1(
+                key,
+                rng,
+                rsa::Pkcs1v15Sign::new::<sha1::Sha1>(),
+                &digest::SHA1_FOR_LEGACY_USE_ONLY,
+            )?,
+            (HostSecret::P256(key), Signature::Host(HostAlgorithm::EcdsaP256)) => {
                 let signature: p256::ecdsa::Signature = signature_of(key, message)?;
                 ecdsa_blob(&signature.r().to_bytes(), &signature.s().to_bytes())?
             }
-            (HostSecret::P384(key), HostAlgorithm::EcdsaP384) => {
+            (HostSecret::P384(key), Signature::Host(HostAlgorithm::EcdsaP384)) => {
                 let signature: p384::ecdsa::Signature = signature_of(key, message)?;
                 ecdsa_blob(&signature.r().to_bytes(), &signature.s().to_bytes())?
             }
-            (HostSecret::P521(key), HostAlgorithm::EcdsaP521) => {
+            (HostSecret::P521(key), Signature::Host(HostAlgorithm::EcdsaP521)) => {
                 let signature: p521::ecdsa::Signature = signature_of(&**key, message)?;
                 ecdsa_blob(&signature.r().to_bytes(), &signature.s().to_bytes())?
             }
             _ => return Err(TransportError::Algorithm),
         };
-        let mut out = Vec::with_capacity(4 + algorithm.name().len() + 4 + signature.len());
-        put_string(&mut out, algorithm.name().as_bytes());
+        let mut out = Vec::with_capacity(4 + kind.name().len() + 4 + signature.len());
+        put_string(&mut out, kind.name().as_bytes());
         put_string(&mut out, &signature);
         Ok(out)
     }
@@ -318,6 +410,11 @@ impl HostKeys {
         Ok(Self { keys })
     }
 
+    /// The key equal to `key` as a value.
+    pub fn find(&self, key: PublicKey<'_>) -> Option<&HostKey> {
+        self.keys.iter().find(|held| held.public() == key)
+    }
+
     /// Every signature algorithm the keys offer, in order.
     pub fn algorithms(&self) -> impl Iterator<Item = HostAlgorithm> + '_ {
         self.keys
@@ -359,5 +456,44 @@ impl rsa::rand_core::RngCore for RsaRandom<'_> {
     fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), rsa::rand_core::Error> {
         self.fill_bytes(dest);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each key's value is its public half as the signing libraries give
+    /// it, and the keys are found by it; a value none of them has finds
+    /// none.
+    #[test]
+    fn keys_are_found_by_their_value() {
+        let keys = HostKeys::new(vec![
+            HostKey::ed25519_from_seed([2; 32]).unwrap(),
+            HostKey::rsa_from_seed([1; 32], 2048).unwrap(),
+            HostKey::ecdsa_from_seed(Curve::P384, [3; 32]).unwrap(),
+        ])
+        .unwrap();
+        for key in keys.iter() {
+            let (e, n, point);
+            let value = match &key.key {
+                HostSecret::Ed25519(pair) => PublicKey::Ed25519(pair.public_key().as_ref()),
+                HostSecret::Rsa(rsa) => {
+                    e = rsa.e().to_bytes_be();
+                    n = rsa.n().to_bytes_be();
+                    PublicKey::Rsa { e: &e, n: &n }
+                }
+                HostSecret::P384(secret) => {
+                    point = secret.verifying_key().to_sec1_point(false);
+                    PublicKey::Ecdsa {
+                        curve: Curve::P384,
+                        point: point.as_bytes(),
+                    }
+                }
+                _ => unreachable!("no other keys were made"),
+            };
+            assert!(std::ptr::eq(keys.find(value).unwrap(), key));
+        }
+        assert!(keys.find(PublicKey::Ed25519(&[0; 32])).is_none());
     }
 }
