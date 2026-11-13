@@ -4,11 +4,13 @@ use std::future::poll_fn;
 use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 
+#[cfg(not(target_arch = "wasm32"))]
+use crate::Budget;
 use crate::cable::pair_with_guard;
 use crate::cx::CancelWait;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::listen::SocketLink;
-use crate::{Budget, Cancelled, Cx, End, Interface, Packet, RecvError};
+use crate::{Cancelled, Cx, End, Interface, Packet, RecvError};
 
 /// One attached sandbox: its name, and the [`Interface`] that carries its
 /// packets.
@@ -68,11 +70,12 @@ impl Attachment {
     /// and so every piece of them a stack keeps. When it has no room, the
     /// connection reads nothing until memory frees. An interface from
     /// [`Attacher::attach`] carries packets as their sender made them, and
-    /// whoever keeps one pays for it.
+    /// whoever keeps one pays for it. The browser build has no connections
+    /// from attach, so it has nothing to pay and no such method.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn pay_from(&mut self, budget: &Budget) {
         match &mut self.link {
             Link::Cable(_) => {}
-            #[cfg(not(target_arch = "wasm32"))]
             Link::Socket(link) => link.pay_from(budget),
         }
     }
