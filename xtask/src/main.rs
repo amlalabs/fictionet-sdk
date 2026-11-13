@@ -9,6 +9,8 @@ mod aeneas;
 mod capture;
 mod dns_verify;
 mod explore;
+mod fv;
+mod fv_breakages;
 mod gate;
 #[cfg(feature = "host-tools")]
 mod honeypot_aws;
@@ -34,6 +36,7 @@ mod tls_verify;
 mod tls_verify_handshake;
 mod tls_verify_record;
 mod verify;
+mod verus;
 #[cfg(feature = "host-tools")]
 mod web;
 mod work_slice;
@@ -52,7 +55,7 @@ fn main() -> Result {
     }
     let mut args = std::env::args().skip(1);
     let task = args.next().ok_or(
-        "expected aeneas, verify, explore, gate, dns-verify, http-verify, mptcp-verify, ot-verify, hpack-verify, qpack-verify, quic-verify, layer-verify, s7-verify or a host command",
+        "expected aeneas, verify, verus, explore, fv, gate, dns-verify, http-verify, mptcp-verify, ot-verify, hpack-verify, qpack-verify, quic-verify, layer-verify, s7-verify or a host command",
     )?;
     if task == "aeneas" {
         return aeneas::run(&args.collect::<Vec<_>>());
@@ -67,8 +70,14 @@ fn main() -> Result {
     if task == "verify" {
         return verify::run(&args.collect::<Vec<_>>());
     }
+    if task == "verus" {
+        return verus::run(&args.collect::<Vec<_>>());
+    }
     if task == "explore" {
         return explore::run(&args.collect::<Vec<_>>());
+    }
+    if task == "fv" {
+        return fv::run(&args.collect::<Vec<_>>());
     }
     if task == "gate" {
         return gate::run(&args.collect::<Vec<_>>());

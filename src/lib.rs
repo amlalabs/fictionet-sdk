@@ -1,3 +1,5 @@
+#![cfg_attr(verus_keep_ghost, feature(proc_macro_hygiene))]
+
 //! Fictionet: a simulated internet for AI agent evals and RL environments.
 //!
 //! Fictionet lets you decide what an AI agent sees when it uses the network.
