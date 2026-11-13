@@ -131,6 +131,9 @@ pub struct CommonState {
     pub(crate) refresh_traffic_keys_pending: bool,
     pub(crate) fips: bool,
     pub(crate) tls13_tickets_received: u32,
+    /// The rule an exploration broke on purpose, if any.
+    #[cfg(feature = "explore")]
+    pub(crate) mutation: crate::explore::Mutation,
 }
 
 /// A fork of a connection's common state is a fork of each part. Its account
@@ -179,6 +182,8 @@ impl fictionet_buf::Fork for CommonState {
             refresh_traffic_keys_pending: self.refresh_traffic_keys_pending,
             fips: self.fips,
             tls13_tickets_received: self.tls13_tickets_received,
+            #[cfg(feature = "explore")]
+            mutation: self.mutation,
         }
     }
 }
@@ -226,7 +231,60 @@ impl CommonState {
             refresh_traffic_keys_pending: false,
             fips: false,
             tls13_tickets_received: 0,
+            #[cfg(feature = "explore")]
+            mutation: crate::explore::Mutation::None,
         }
+    }
+
+    /// The common state's flags and the bytes it keeps, for explorations.
+    #[cfg(feature = "explore")]
+    pub(crate) fn snapshot(&self) -> crate::explore::Common {
+        let TemperCounters {
+            allowed_warning_alerts,
+            allowed_renegotiation_requests,
+            allowed_key_update_requests,
+            allowed_middlebox_ccs,
+        } = self.temper_counters;
+        crate::explore::Common {
+            flags: crate::explore::Flags {
+                aligned_handshake: self.aligned_handshake,
+                may_send_application_data: self.may_send_application_data,
+                may_receive_application_data: self.may_receive_application_data,
+                early_traffic: self.early_traffic,
+                sending_closed: self.sending_closed,
+                has_sent_close_notify: self.has_sent_close_notify,
+                has_received_close_notify: self.has_received_close_notify,
+                #[cfg(feature = "std")]
+                has_seen_eof: self.has_seen_eof,
+                #[cfg(not(feature = "std"))]
+                has_seen_eof: false,
+                plaintext_kept: self.plaintext_kept,
+                wants_budget: self.wants_budget,
+                output_unpaid: self.output_unpaid,
+                refresh_traffic_keys_pending: self.refresh_traffic_keys_pending,
+            },
+            sendable: self.sendable_tls.explore_bytes(),
+            received: self.received_plaintext.explore_bytes(),
+            key_update: self
+                .queued_key_update_message
+                .as_ref()
+                .map(|(message, _)| message.clone()),
+            temper: [
+                allowed_warning_alerts,
+                allowed_renegotiation_requests,
+                allowed_key_update_requests,
+                allowed_middlebox_ccs,
+            ],
+            tickets_received: self.tls13_tickets_received,
+            mutation: self.mutation,
+        }
+    }
+
+    /// Whether a final alert already went: this side sent its
+    /// `close_notify` or a fatal alert, or received a fatal alert, and
+    /// queues no alert after it.
+    fn alerts_closed(&self) -> bool {
+        self.sending_closed && !without!(self, LoudAfterClose)
     }
 
     /// Returns true if the caller should call [`Connection::write_tls`] as soon as possible.
@@ -1120,7 +1178,7 @@ impl CommonState {
     }
 
     fn send_warning_alert(&mut self, desc: AlertDescription) {
-        if self.sending_closed {
+        if self.alerts_closed() {
             return;
         }
         warn!("Sending warning alert {desc:?}");
@@ -1191,7 +1249,7 @@ impl CommonState {
         err: impl Into<Error>,
     ) -> Error {
         // After close_notify the peer may still send; nothing more goes out.
-        if self.sending_closed {
+        if self.alerts_closed() {
             return err.into();
         }
         self.send_final_alert(AlertLevel::Fatal, desc);

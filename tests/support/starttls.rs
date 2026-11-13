@@ -45,7 +45,7 @@ pub(super) struct Mail {
     /// STARTTLS is refused.
     #[audit(skip)]
     starttls: Option<(Arc<rustls::ServerConfig>, rustls::RunState, Duration)>,
-    input: Vec<u8>,
+    pub(super) input: Vec<u8>,
     pub(super) out: VecDeque<Vec<u8>>,
     pub(super) produced: u64,
     pub(super) written: u64,
@@ -54,14 +54,14 @@ pub(super) struct Mail {
     /// What came from below after STARTTLS for TLS to hear: the end of
     /// input or a reset.
     pub(super) below: Vec<StreamEvent>,
-    input_over: bool,
-    end_sent: bool,
+    pub(super) input_over: bool,
+    pub(super) end_sent: bool,
     /// Where `SUB` subscribes the session to fills.
     book: Book,
     /// The session's fills once it subscribed, carried across STARTTLS.
     inbox: Option<Inbox>,
     /// Whether work waits on the inbox.
-    waiting: bool,
+    pub(super) waiting: bool,
     /// What a careless session does with plaintext pipelined after
     /// STARTTLS, instead of dropping it.
     pub(super) careless: Option<Careless>,

@@ -9,16 +9,17 @@ use fictionet::stdlib::layer::{Admit, ByteStream, Env, Layer, StreamCommand, Str
 use fictionet::stdlib::network::{ConnectionExt, ip, tcp};
 use fictionet::stdlib::protocols::dns::op::{Message, MessageType};
 use fictionet::stdlib::services::tls::{self, Handshake};
-use fictionet::stdlib::world::net::dns::encrypted::Fronts;
+use fictionet::stdlib::world::net::dns::encrypted::{DnsMutation, Fronts};
 use fictionet::stdlib::world::net::{Host, Net, Pools};
 use fictionet::{Cx, Seed};
 use fictionet_buf::Audit;
 use std::collections::{BTreeMap, VecDeque};
 use std::convert::Infallible;
-use std::future::poll_fn;
+use std::future::{Future, poll_fn};
 use std::net::Ipv4Addr;
 use std::sync::{Arc, Mutex};
 use std::task::{Poll, Waker};
+use std::time::Duration;
 
 const IDS: [u16; 2] = [0x1234, 0x5678];
 
@@ -56,6 +57,9 @@ struct Seen {
     received: Vec<(u32, u16)>,
     timing: bool,
     malformed: bool,
+    /// The server ended the connection within a second of its last
+    /// answer, the client having ended its side.
+    ended: bool,
     finished: bool,
 }
 
@@ -178,6 +182,8 @@ pub enum Violation {
 pub struct Contract {
     pub mode: Mode,
     pub adapter: Adapter,
+    /// The DNS over TLS rule broken in the fronts, if any.
+    pub mutation: DnsMutation,
 }
 
 fn frame(out: &mut Vec<u8>, kind: u8, flags: u8, stream: u32, payload: &[u8]) {
@@ -309,7 +315,7 @@ fn parse(mode: Mode, bytes: &[u8]) -> Seen {
     seen
 }
 
-fn episode(mode: Mode, adapter: Adapter, case: Case) -> Seen {
+fn episode(mode: Mode, adapter: Adapter, mutation: DnsMutation, case: Case) -> Seen {
     let seen = Arc::new(Mutex::new(Seen::default()));
     let result = seen.clone();
     fictionet::block_on(fictionet::lab(Seed::from_u64(84), move |cx| async move {
@@ -371,7 +377,8 @@ fn episode(mode: Mode, adapter: Adapter, case: Case) -> Seen {
         let fronts = Fronts::new(service, |_| {
             panic!("the replacement negotiator does not request a certificate")
         })
-        .tls_layer(factory);
+        .tls_layer(factory)
+        .mutate(mutation);
         let host = Host::new("dns")
             .ipv4_only()
             .at(Ipv4Addr::new(192, 0, 2, 10));
@@ -396,6 +403,11 @@ fn episode(mode: Mode, adapter: Adapter, case: Case) -> Seen {
         if cut < request.len() {
             let _ = conn.write_all(&cx, &request[cut..]).await;
         }
+        // Over DNS over TLS the client sends nothing more, and the server
+        // ends the connection once it has answered.
+        if mode == Mode::Dot {
+            let _ = conn.shutdown(&cx).await;
+        }
         let mut wire = Vec::new();
         let mut decoded = Seen::default();
         loop {
@@ -409,15 +421,36 @@ fn episode(mode: Mode, adapter: Adapter, case: Case) -> Seen {
                 break;
             }
         }
+        // The server's end, within a second of its last answer: a connection
+        // whose queries are all answered and whose client is done ends.
+        let ended = mode != Mode::Dot
+            || loop {
+                let mut bytes = [0; 37];
+                let mut read = std::pin::pin!(conn.read(&cx, &mut bytes));
+                let mut wait = std::pin::pin!(cx.sleep(Duration::from_secs(1)));
+                let read = poll_fn(|task| match read.as_mut().poll(task) {
+                    Poll::Ready(read) => Poll::Ready(Some(read)),
+                    Poll::Pending => wait.as_mut().poll(task).map(|_| None),
+                })
+                .await;
+                match read {
+                    Some(Ok(0)) => break true,
+                    Some(Ok(_)) => {}
+                    Some(Err(_)) | None => break false,
+                }
+            };
         let mut seen = seen.lock().unwrap();
         seen.received = decoded.received;
         seen.malformed = decoded.malformed;
+        seen.ended = ended;
         seen.finished = true;
         drop(seen);
         cx.cancel();
         Ok(())
     }))
-    .unwrap_or_else(|error| panic!("{error}: {:?}", result.lock().unwrap()));
+    // A lab that stops with work left (a deadlock) leaves the episode
+    // unfinished, which the check reads as no progress.
+    .unwrap_or(());
     result.lock().unwrap().clone()
 }
 
@@ -445,7 +478,7 @@ impl Model for Contract {
         }
     }
     fn apply(&self, state: &mut State, case: Case) {
-        state.seen = episode(self.mode, self.adapter, case);
+        state.seen = episode(self.mode, self.adapter, self.mutation, case);
         state.case = Some(case);
     }
     fn check(&self, state: &State) -> Result<(), Violation> {
@@ -470,7 +503,7 @@ impl Model for Contract {
         if case.failed {
             return Ok(());
         }
-        if !seen.finished || seen.received.len() != 2 || seen.completed.len() != 2 {
+        if !seen.finished || !seen.ended || seen.received.len() != 2 || seen.completed.len() != 2 {
             return Err(Violation::Progress);
         }
         let ids: Vec<_> = seen.received.iter().map(|(_, id)| *id).collect();
@@ -515,6 +548,7 @@ mod tests {
                 &Contract {
                     mode,
                     adapter: Adapter::Correct,
+                    mutation: DnsMutation::None,
                 },
                 Bounds {
                     states: 20,
@@ -549,7 +583,11 @@ mod tests {
             ),
         ] {
             let report = explore(
-                &Contract { mode, adapter },
+                &Contract {
+                    mode,
+                    adapter,
+                    mutation: DnsMutation::None,
+                },
                 Bounds {
                     states: 20,
                     depth: 2,

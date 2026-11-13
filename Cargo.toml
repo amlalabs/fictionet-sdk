@@ -64,7 +64,7 @@ default = ["listen"]
 # `fictionet::listen`: worlds that `fictionet attach` reaches over a Unix
 # socket. Without it no socket system call is linked in.
 listen = []
-explore =["fictionet-buf/explore", "smoltcp/explore"]
+explore = ["fictionet-buf/explore", "rustls/explore", "smoltcp/explore"]
 tokio = ["dep:tokio"]
 web-proxy = []
 page = ["tokio", "dep:axum", "dep:serde", "dep:tokio-stream"]

@@ -1,16 +1,21 @@
-//! Deferred application construction through the production secure layer.
+//! Deferred application construction through the production secure layer,
+//! as the old `Secure.tla` checked it.
 //!
-//! The environment replaces negotiation through its public trait and schedules
-//! early bytes, completion, failure and application backpressure independently.
-//! Each harness call drains runnable work. Terminal checks therefore establish
-//! bounded progress after backpressure is released, not unbounded fairness.
+//! The environment replaces negotiation through its public trait and
+//! schedules early bytes, completion, failure, a transport notification and
+//! application backpressure independently; each harness call runs the stack
+//! until nothing moves. The key is the state the code holds: the secure
+//! layer's snapshot, the replacement negotiation's fields and the
+//! application's observations. The leads-to properties are a recurring
+//! predicate ([`owed`]): the application releasing its backpressure is the
+//! fair choice, and the environment may go quiet at any point.
 
 use crate::{Model, StateKey};
 use fictionet::Seed;
 use fictionet::stdlib::layer::{
     Admit, ByteStream, Env, Harness, Layer, Side, StreamCommand, StreamEvent, Top,
 };
-use fictionet::stdlib::services::tls::{Handshake, Negotiation, Secure};
+use fictionet::stdlib::services::tls::{Handshake, Negotiation, Secure, SecureSnapshot, TlsHeld};
 use fictionet_buf::Audit;
 use std::collections::VecDeque;
 use std::convert::Infallible;
@@ -47,7 +52,8 @@ pub enum Choice {
     Fail,
     Release,
     Control(Control),
-    Finish,
+    /// The peer, the negotiation and the transport do nothing more.
+    Quiet,
 }
 
 /// Transport notifications survive a failed negotiation after construction.
@@ -218,32 +224,56 @@ impl Layer for Application {
 type Factory = Box<dyn FnOnce(&Transport) -> Option<Application>>;
 type Stack = Secure<Application, Factory, Transport>;
 
+/// How many chunks the peer sends (`Bound`).
+const CHUNKS: usize = 3;
+/// The bytes of one chunk.
+const CHUNK: usize = 2;
+
 /// A live production stack and its environment observations.
 pub struct State {
     harness: Harness<Stack>,
     seen: Arc<Mutex<Seen>>,
-    history: Vec<Choice>,
+    /// The protocol the negotiation settled on, once it did.
+    negotiated: Option<bool>,
     input: Vec<u8>,
     control: Option<Control>,
-    finished: bool,
+    /// The peer, the negotiation and the transport do nothing more.
+    quiet: bool,
 }
 
-/// Replay preserves the full schedule and independently observed behavior.
+/// What two states must share to be one: the stack's own state, the
+/// replacement negotiation's, and the application's observations.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Key {
-    history: Vec<Choice>,
+    secure: SecureSnapshot,
+    transport: (Phase, Option<bool>, Vec<TlsHeld>),
     seen: Seen,
+    negotiated: Option<bool>,
     unread: usize,
+    input: usize,
+    control: Option<Control>,
+    quiet: bool,
 }
 
 impl StateKey for State {
     type Key = Key;
     type Clock = u8;
     fn key(&self) -> Key {
+        let secure = self.harness.layer();
+        let transport = secure.tls();
         Key {
-            history: self.history.clone(),
+            secure: secure.snapshot(),
+            transport: (
+                transport.phase,
+                transport.established,
+                transport.events.iter().map(TlsHeld::event).collect(),
+            ),
             seen: self.seen.lock().unwrap().clone(),
+            negotiated: self.negotiated,
             unread: self.harness.unread(),
+            input: self.input.len(),
+            control: self.control,
+            quiet: self.quiet,
         }
     }
     fn clock(&self) -> u8 {
@@ -251,9 +281,108 @@ impl StateKey for State {
     }
 }
 
-/// Two distinct chunks, one establishment, optional failure and one control.
+/// Three chunks, one establishment, optional failure and one control, with
+/// a component replaced, or the factory kept after it is used.
 pub struct Contract {
     pub adapter: Adapter,
+    pub keeps_factory: bool,
+}
+
+impl Contract {
+    /// The secure layer as it is, with `adapter` in place.
+    pub fn new(adapter: Adapter) -> Self {
+        Self {
+            adapter,
+            keeps_factory: false,
+        }
+    }
+}
+
+/// A factory that records what it was built from.
+fn factory(seen: &Arc<Mutex<Seen>>, adapter: Adapter) -> Factory {
+    let seen = seen.clone();
+    Box::new(move |tls| {
+        {
+            let mut seen = seen.lock().unwrap();
+            seen.early_build |= !matches!(seen.phase, Phase::Established(_));
+        }
+        let negotiated = match tls.handshake() {
+            Handshake::Established { alpn, .. } => Phase::Established(alpn.is_some()),
+            Handshake::Pending => Phase::Pending,
+            Handshake::Failed => Phase::Failed,
+        };
+        seen.lock()
+            .unwrap()
+            .builds
+            .push(if adapter == Adapter::WrongProtocol {
+                match negotiated {
+                    Phase::Established(p) => Phase::Established(!p),
+                    other => other,
+                }
+            } else {
+                negotiated
+            });
+        Some(Application { seen, adapter })
+    })
+}
+
+/// The safety properties of the old `Secure.tla`, on every state.
+pub fn check(state: &State) -> Result<(), Violation> {
+    let seen = state.seen.lock().unwrap();
+    if seen.early_build {
+        return Err(Violation::Deferred);
+    }
+    if seen
+        .builds
+        .iter()
+        .any(|p| !matches!(p, Phase::Established(_)))
+    {
+        return Err(Violation::Deferred);
+    }
+    if seen.builds.len() > 1 {
+        return Err(Violation::FactoryOnce);
+    }
+    if let Some(actual) = seen.builds.first()
+        && Some(*actual) != state.negotiated.map(Phase::Established)
+    {
+        return Err(Violation::NegotiatedValue);
+    }
+    if seen.bad_delivery {
+        return Err(Violation::NoPlaintextOutsideEstablished);
+    }
+    if seen
+        .received
+        .iter()
+        .enumerate()
+        .any(|(i, byte)| seen.received[..i].contains(byte))
+    {
+        return Err(Violation::ExactlyOnce);
+    }
+    if !state.input.starts_with(&seen.received) {
+        return Err(Violation::InOrder);
+    }
+    Ok(())
+}
+
+/// The leads-to properties of the old `Secure_live.cfg` still owed in
+/// `state`: each `P ~> Q` there has `P` stable until `Q`, so it holds when
+/// `~P \/ Q` recurs.
+pub fn owed(state: &State) -> Vec<Violation> {
+    let seen = state.seen.lock().unwrap();
+    let established = matches!(seen.phase, Phase::Established(_));
+    let mut owed = Vec::new();
+    if established && seen.received != state.input {
+        owed.push(Violation::Progress);
+    }
+    if established && seen.builds.is_empty() {
+        owed.push(Violation::FactoryProgress);
+    }
+    if let Some(control) = state.control
+        && seen.controls != [control]
+    {
+        owed.push(Violation::ControlProgress);
+    }
+    owed
 }
 
 impl Model for Contract {
@@ -263,57 +392,36 @@ impl Model for Contract {
 
     fn start(&self) -> State {
         let seen = Arc::new(Mutex::new(Seen::default()));
-        let factory_seen = seen.clone();
-        let adapter = self.adapter;
-        let factory: Factory = Box::new(move |tls| {
-            {
-                let mut seen = factory_seen.lock().unwrap();
-                seen.early_build |= !matches!(seen.phase, Phase::Established(_));
-            }
-            let negotiated = match tls.handshake() {
-                Handshake::Established { alpn, .. } => Phase::Established(alpn.is_some()),
-                Handshake::Pending => Phase::Pending,
-                Handshake::Failed => Phase::Failed,
-            };
-            factory_seen
-                .lock()
-                .unwrap()
-                .builds
-                .push(if adapter == Adapter::WrongProtocol {
-                    match negotiated {
-                        Phase::Established(p) => Phase::Established(!p),
-                        other => other,
-                    }
-                } else {
-                    negotiated
-                });
-            Some(Application {
-                seen: factory_seen,
-                adapter,
-            })
-        });
         let transport = Transport {
             phase: Phase::Pending,
             established: None,
             events: VecDeque::new(),
-            adapter,
+            adapter: self.adapter,
         };
+        let mut secure = Secure::new(transport, factory(&seen, self.adapter));
+        if self.keeps_factory {
+            secure = secure.keep_factory(factory(&seen, self.adapter));
+        }
         State {
-            harness: Harness::new(Seed::from_u64(17), Secure::new(transport, factory)),
+            harness: Harness::new(Seed::from_u64(17), secure),
             seen,
-            history: Vec::new(),
+            negotiated: None,
             input: Vec::new(),
             control: None,
-            finished: false,
+            quiet: false,
         }
     }
 
     fn choices(&self, state: &State, out: &mut Vec<Choice>) {
-        if state.finished {
+        let seen = state.seen.lock().unwrap();
+        // The application takes its input in the end: the fair choice.
+        if !seen.ready {
+            out.push(Choice::Release);
+        }
+        if state.quiet {
             return;
         }
-        let seen = state.seen.lock().unwrap();
-        if state.input.len() < 4 && seen.phase != Phase::Failed {
+        if state.input.len() < CHUNKS * CHUNK && seen.phase != Phase::Failed {
             out.push(Choice::Bytes);
         }
         match seen.phase {
@@ -325,19 +433,10 @@ impl Model for Contract {
             Phase::Established(_) => out.push(Choice::Fail),
             Phase::Failed => {}
         }
-        if !seen.ready {
-            out.push(Choice::Release);
-        }
         if !seen.builds.is_empty() && state.control.is_none() {
             out.extend([Control::Ended, Control::Reset, Control::Written].map(Choice::Control));
         }
-        if seen.ready
-            && seen.phase != Phase::Pending
-            && (state.input.len() == 4 || seen.phase == Phase::Failed)
-            && (seen.builds.is_empty() || state.control.is_some())
-        {
-            out.push(Choice::Finish);
-        }
+        out.push(Choice::Quiet);
     }
 
     fn apply(&self, state: &mut State, choice: Choice) {
@@ -349,6 +448,7 @@ impl Model for Contract {
                 state.harness.push(&bytes).unwrap();
             }
             Choice::Establish(protocol) => {
+                state.negotiated = Some(protocol);
                 state.seen.lock().unwrap().phase = Phase::Established(protocol);
                 state
                     .harness
@@ -376,119 +476,23 @@ impl Model for Contract {
                 ));
                 state.harness.settle().unwrap();
             }
-            Choice::Finish => {
-                state.harness.settle().unwrap();
-                state.finished = true;
-            }
+            Choice::Quiet => state.quiet = true,
         }
-        state.history.push(choice);
     }
 
     fn check(&self, state: &State) -> Result<(), Violation> {
-        let seen = state.seen.lock().unwrap();
-        if seen.early_build {
-            return Err(Violation::Deferred);
-        }
-        if seen
-            .builds
-            .iter()
-            .any(|p| !matches!(p, Phase::Established(_)))
-        {
-            return Err(Violation::Deferred);
-        }
-        if seen.builds.len() > 1 {
-            return Err(Violation::FactoryOnce);
-        }
-        if let Some(actual) = seen.builds.first() {
-            let expected = state.history.iter().find_map(|c| match c {
-                Choice::Establish(p) => Some(Phase::Established(*p)),
-                _ => None,
-            });
-            if Some(*actual) != expected {
-                return Err(Violation::NegotiatedValue);
-            }
-        }
-        if seen.bad_delivery {
-            return Err(Violation::NoPlaintextOutsideEstablished);
-        }
-        if seen
-            .received
-            .iter()
-            .enumerate()
-            .any(|(i, byte)| seen.received[..i].contains(byte))
-        {
-            return Err(Violation::ExactlyOnce);
-        }
-        if !state.input.starts_with(&seen.received) {
-            return Err(Violation::InOrder);
-        }
-        if state.finished {
-            if matches!(seen.phase, Phase::Established(_)) {
-                if seen.builds.len() != 1 {
-                    return Err(Violation::FactoryProgress);
-                }
-                if seen.received != state.input {
-                    return Err(Violation::Progress);
-                }
-            }
-            if let Some(control) = state.control
-                && seen.controls != [control]
-            {
-                return Err(Violation::ControlProgress);
-            }
-        }
-        Ok(())
-    }
-    fn settled(&self, state: &State) -> bool {
-        state.finished
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{Bounds, Verdict, explore};
-
-    #[test]
-    fn secure_defers_and_drains_under_every_schedule() {
-        let report = explore(
-            &Contract {
-                adapter: Adapter::Correct,
-            },
-            Bounds {
-                states: 100_000,
-                depth: 12,
-            },
-        );
-        assert!(matches!(report.verdict, Verdict::Holds), "{report}");
+        check(state)
     }
 
-    #[test]
-    fn wrong_public_components_break_their_contracts() {
-        for (adapter, expected) in [
-            (Adapter::ReverseBytes, Violation::InOrder),
-            (Adapter::DuplicateData, Violation::ExactlyOnce),
-            (Adapter::PrematureEstablished, Violation::Deferred),
-            (
-                Adapter::ConcealFailure,
-                Violation::NoPlaintextOutsideEstablished,
-            ),
-            (Adapter::ConcealEstablishment, Violation::FactoryProgress),
-            (Adapter::DropData, Violation::Progress),
-            (Adapter::WrongProtocol, Violation::NegotiatedValue),
-            (Adapter::DropControl, Violation::ControlProgress),
-        ] {
-            let report = explore(
-                &Contract { adapter },
-                Bounds {
-                    states: 100_000,
-                    depth: 12,
-                },
-            );
-            assert!(
-                matches!(report.verdict, Verdict::Violated { ref violation, .. } if *violation == expected),
-                "{report}"
-            );
-        }
+    fn settled(&self, _: &State) -> bool {
+        true
+    }
+
+    fn recurring(&self, state: &State) -> bool {
+        owed(state).is_empty()
+    }
+
+    fn fair_choice(&self, _: &State, choice: &Choice) -> bool {
+        *choice == Choice::Release
     }
 }
