@@ -1,6 +1,7 @@
 //! Regions and joins: the run's groups of tasks, and what a task leaves
 //! for whoever waits for it, as plain data in [`AsyncState`].
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
 use std::task::Waker;
 
@@ -19,7 +20,9 @@ pub(crate) struct Region {
     parent: Option<RegionId>,
     /// The regions made in it that are still there.
     children: Vec<RegionId>,
-    cancelled: bool,
+    /// Whether it was cancelled, shared with every context of it, which
+    /// reads it from anywhere.
+    cancelled: Arc<AtomicBool>,
     /// Cancelled by [`Cx::cancel`](crate::Cx::cancel): errors from then on
     /// are not kept.
     stopped: bool,
@@ -38,20 +41,29 @@ pub(crate) struct Region {
     released: bool,
 }
 
-/// What every [`Cx`](crate::Cx) of one region shares: the region's name.
-/// When the last clone goes, the run hears of it and lets the region go
-/// once its tasks have ended.
+/// What every [`Cx`](crate::Cx) of one region shares: the region's name,
+/// and whether it was cancelled, which reads the same from anywhere. When
+/// the last clone goes, the run hears of it and lets the region go once
+/// its tasks have ended.
 pub(crate) struct RegionKey {
     pub(crate) id: RegionId,
+    cancelled: Arc<AtomicBool>,
     run: Weak<RunShared>,
 }
 
 impl RegionKey {
-    pub(crate) fn new(id: RegionId, run: &Arc<RunShared>) -> Arc<RegionKey> {
+    /// The key of region `id` of `regions`, in run `run`.
+    pub(crate) fn new(id: RegionId, regions: &Regions, run: &Arc<RunShared>) -> Arc<RegionKey> {
         Arc::new(RegionKey {
             id,
+            cancelled: regions.get(id).cancelled.clone(),
             run: Arc::downgrade(run),
         })
+    }
+
+    /// Whether the region was cancelled.
+    pub(crate) fn is_cancelled(&self) -> bool {
+        self.cancelled.load(Ordering::Acquire)
     }
 }
 
@@ -86,7 +98,7 @@ impl Regions {
         let id = self.regions.insert(Region {
             parent,
             children: Vec::new(),
-            cancelled,
+            cancelled: Arc::new(AtomicBool::new(cancelled)),
             stopped: false,
             error: None,
             cancel_ended: false,
@@ -114,7 +126,7 @@ impl Regions {
     }
 
     pub(crate) fn is_cancelled(&self, id: RegionId) -> bool {
-        self.get(id).cancelled
+        self.get(id).cancelled.load(Ordering::Acquire)
     }
 
     /// The tasks of `id` and of the regions in it that have not ended.
@@ -128,10 +140,10 @@ impl Regions {
         let Some(region) = self.regions.get_mut(id) else {
             return false;
         };
-        if region.cancelled {
+        if region.cancelled.load(Ordering::Acquire) {
             return false;
         }
-        region.cancelled = true;
+        region.cancelled.store(true, Ordering::Release);
         let children = region.children.clone();
         for child in children {
             self.cancel(child);
@@ -174,7 +186,7 @@ impl Regions {
     /// some of its work ended with the cancel.
     pub(crate) fn cut_short(&self, id: RegionId) -> bool {
         let region = self.get(id);
-        region.cancelled && !region.stopped && region.cancel_ended
+        region.cancelled.load(Ordering::Acquire) && !region.stopped && region.cancel_ended
     }
 
     pub(crate) fn take_error(&mut self, id: RegionId) -> Option<crate::Error> {
@@ -274,7 +286,7 @@ impl Regions {
             return false;
         }
         let old = std::mem::take(&mut region.children);
-        region.cancelled = cancelled;
+        region.cancelled.store(cancelled, Ordering::Release);
         region.stopped = false;
         region.error = None;
         region.cancel_ended = false;

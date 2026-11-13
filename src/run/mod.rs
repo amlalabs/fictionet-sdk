@@ -174,7 +174,7 @@ where
 {
     let mut state = RunState::new(seed, mode)?;
     let root = state.world.state_mut().regions.add(None);
-    let key = RegionKey::new(root, &state.shared);
+    let key = RegionKey::new(root, &state.world.state().regions, &state.shared);
     state.root = Some(key.clone());
     let shared = state.shared.clone();
     let cx = Cx {

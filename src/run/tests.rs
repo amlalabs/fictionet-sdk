@@ -267,7 +267,7 @@ fn a_cx_used_outside_its_run_says_so() {
     }))
     .unwrap();
     let fcx = rx.recv().unwrap();
-    let message = panic_of(|| assert!(!fcx.is_cancelled())).expect("it panics");
+    let message = panic_of(|| drop(fcx.spawn(|_| async { Ok(()) }))).expect("it panics");
     assert!(
         message.contains("only inside the tasks of their run"),
         "{message}"
