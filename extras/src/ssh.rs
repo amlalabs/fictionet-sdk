@@ -196,6 +196,7 @@ impl Profile {
         config.farewells = Arc::new(openssh::OpenSsh);
         config.out_of_turn = Arc::new(openssh::OpenSsh);
         config.host_key_rotation = Some(Arc::new(openssh::OpenSsh));
+        config.keys = Arc::new(openssh::OpenSsh);
         config.login_grace = self.login_grace;
         config.max_attempts = self.max_attempts;
         config.banner = self.banner.clone();

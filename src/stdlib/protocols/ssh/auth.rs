@@ -4,6 +4,7 @@
 //! module. Parsing is bounded by the transport payload limit. Message sixty
 //! depends on the active method; use [`Message::parse_with_method`] to decode it.
 
+use super::transport::{Curve, KeyBlobs, PublicKey, UserSignature};
 use super::{Error, MAX_NAME, MAX_PAYLOAD, Reader, Strings};
 use fictionet::stdlib::codec::{Heap, HeapBound, Wire, most_list_places};
 
@@ -165,7 +166,7 @@ impl Wire for Request {
         if !is_name_field(head.service) || !is_name_field(head.method) {
             return Err(Error::Name);
         }
-        Self::read_with(head, fields, true, Strings::Rfc4251, Keys::All)
+        Self::read_with(head, fields, true, Strings::Rfc4251, None)
     }
 
     /// The request as RFC 4252 writes it. A service or method name that
@@ -187,16 +188,6 @@ impl Wire for Request {
         w.finish();
         Ok(())
     }
-}
-
-/// Which `publickey` requests [`Request::read_with`] reads whole.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Keys {
-    /// Every one, as the codec reads them.
-    All,
-    /// Those whose algorithm is one of [`SIGNATURE_ALGORITHMS`] with a
-    /// key of it, as a server that checks them reads them.
-    Checked,
 }
 
 /// Whether `name` is a method this module reads by its fields.
@@ -221,27 +212,28 @@ impl Request {
     /// fields kept as they came and never read, as RFC 4252 section 5
     /// lets a server fail a method it does not support. So is a
     /// `publickey` request whose algorithm, read as `strings` reads names,
-    /// is not one of [`SIGNATURE_ALGORITHMS`], or whose key is not a key
-    /// of that algorithm: RFC 4252 section 7 has the server simply reject
-    /// it, and it is read no further than the key (and the host key, for
-    /// one bound to it).
+    /// is not one of [`SIGNATURE_ALGORITHMS`], or whose key the server's
+    /// `keys` do not read as a key of that algorithm: RFC 4252 section 7
+    /// has the server simply reject it, and it is read no further than the
+    /// key (and the host key, for one bound to it).
     pub fn read(
         head: Head<'_>,
         fields: &[u8],
         runs: bool,
         strings: Strings,
+        keys: &dyn KeyBlobs,
     ) -> Result<Self, Error> {
-        Self::read_with(head, fields, runs, strings, Keys::Checked)
+        Self::read_with(head, fields, runs, strings, Some(keys))
     }
 
-    /// [`read`](Self::read), with the `publickey` requests `keys` says
-    /// read whole.
+    /// [`read`](Self::read), or with no `keys` every `publickey` request
+    /// read whole, as the codec reads them.
     fn read_with(
         head: Head<'_>,
         fields: &[u8],
         runs: bool,
         strings: Strings,
-        keys: Keys,
+        keys: Option<&dyn KeyBlobs>,
     ) -> Result<Self, Error> {
         let mut r = Reader::new(fields);
         let method_name = head.method;
@@ -328,13 +320,13 @@ impl Request {
     }
 
     /// What a `publickey` request's signature is over (RFC 4252 section
-    /// 7): the session identifier, then the request's fields as the server
-    /// read them, up to the signature, with the flag that says one
-    /// follows as sent. For a request read as RFC 4251 has strings, these are the
-    /// bytes the client sent; for one whose strings were read as C
-    /// strings, they are the fields without the NULs dropped, as OpenSSH's
-    /// `userauth_pubkey` puts them back together.
-    fn signed_data(&self, session_id: &[u8]) -> Result<Vec<u8>, Error> {
+    /// 7): the session identifier, then `user`, then the request's other
+    /// fields as the server read them, up to the signature, with the flag
+    /// that says one follows as sent. For a request read as RFC 4251 has
+    /// strings, these are the bytes the client sent; for one whose strings
+    /// were read as C strings, they are the fields without the NULs
+    /// dropped, as OpenSSH's `userauth_pubkey` puts them back together.
+    fn signed_data(&self, session_id: &[u8], user: &[u8]) -> Result<Vec<u8>, Error> {
         let Method::PublicKey {
             algorithm,
             key,
@@ -349,7 +341,7 @@ impl Request {
         out.extend_from_slice(&(session_id.len() as u32).to_be_bytes());
         out.extend_from_slice(session_id);
         let mut w = Payload::read_back(&mut out, 50)?;
-        w.string(&self.user)?;
+        w.string(user)?;
         w.string(&self.service)?;
         w.string(self.method.name())?;
         w.byte(*flag)?;
@@ -411,13 +403,13 @@ impl Request {
 
 /// A `publickey` request's fields, with the host key for one bound to it,
 /// its algorithm read as `strings` reads names; `None` once the key is
-/// read, for an algorithm this module does not check or a key that is not
-/// one of it ([`Request::read`]).
+/// read, for an algorithm this module does not check or a key `keys` do
+/// not read as one of it ([`Request::read`]).
 fn public_key(
     r: &mut Reader<'_>,
     hostbound: bool,
     strings: Strings,
-    keys: Keys,
+    keys: Option<&dyn KeyBlobs>,
 ) -> Result<Option<Method>, Error> {
     let flag = r.byte()?;
     let algorithm = r.name_as(strings)?;
@@ -427,8 +419,8 @@ fn public_key(
     } else {
         None
     };
-    if keys == Keys::Checked
-        && (!SIGNATURE_ALGORITHMS.contains(&algorithm.as_str()) || !key_fits(&algorithm, key))
+    if let Some(keys) = keys
+        && (!SIGNATURE_ALGORITHMS.contains(&algorithm.as_str()) || !fits(&algorithm, keys.key(key)))
     {
         return Ok(None);
     }
@@ -445,62 +437,16 @@ fn public_key(
     }))
 }
 
-/// Whether `key` is a public key of the type `algorithm` signs with, as
-/// OpenSSH's `sshkey_from_blob` reads one: an Ed25519 key of 32 bytes
-/// (RFC 8709 section 4); an uncompressed point on the named curve (RFC
-/// 5656 section 3.1); or an RSA key (RFC 4253 section 6.6), named
-/// `ssh-rsa` or by an RSA signature, whose exponent and modulus are
-/// bignums as [`bignum`] reads them and whose modulus has 1024 to 16384
-/// bits (`SSH_RSA_MINIMUM_MODULUS_SIZE`, `SSHBUF_MAX_BIGNUM`).
-fn key_fits(algorithm: &str, key: &[u8]) -> bool {
-    let mut r = Reader::new(key);
-    let fits = (|| -> Result<bool, Error> {
-        let name = r.string()?;
-        Ok(match algorithm {
-            "ssh-ed25519" => name == b"ssh-ed25519" && r.string()?.len() == 32,
-            "rsa-sha2-256" | "rsa-sha2-512" => {
-                bignum(&mut r)?;
-                let modulus = bignum(&mut r)?;
-                let bits = modulus
-                    .first()
-                    .map_or(0, |&top| modulus.len() * 8 - top.leading_zeros() as usize);
-                matches!(name, b"ssh-rsa" | b"rsa-sha2-256" | b"rsa-sha2-512")
-                    && (1024..=16384).contains(&bits)
-            }
-            _ => {
-                let Some(curve) = algorithm.strip_prefix("ecdsa-sha2-") else {
-                    return Ok(false);
-                };
-                if name != algorithm.as_bytes() || r.string()? != curve.as_bytes() {
-                    return Ok(false);
-                }
-                let point = r.string()?;
-                point.first() == Some(&4)
-                    && match curve {
-                        "nistp256" => p256::ecdsa::VerifyingKey::from_sec1_bytes(point).is_ok(),
-                        "nistp384" => p384::ecdsa::VerifyingKey::from_sec1_bytes(point).is_ok(),
-                        "nistp521" => p521::ecdsa::VerifyingKey::from_sec1_bytes(point).is_ok(),
-                        _ => false,
-                    }
-            }
-        })
-    })();
-    fits.unwrap_or(false) && r.finish().is_ok()
-}
-
-/// A bignum as OpenSSH's `sshbuf_get_bignum2` reads one: an `mpint` that
-/// is not negative, of at most 2049 bytes with a leading zero (2048
-/// without), its leading zeros dropped.
-fn bignum<'a>(r: &mut Reader<'a>) -> Result<&'a [u8], Error> {
-    let mpint = r.string()?;
-    if mpint.first().is_some_and(|&byte| byte & 0x80 != 0) {
-        return Err(Error::Mpint);
+/// Whether `key` is a key of the type `algorithm` signs with.
+fn fits(algorithm: &str, key: Option<PublicKey<'_>>) -> bool {
+    match key {
+        Some(PublicKey::Ed25519(_)) => algorithm == "ssh-ed25519",
+        Some(PublicKey::Rsa { .. }) => matches!(algorithm, "rsa-sha2-256" | "rsa-sha2-512"),
+        Some(PublicKey::Ecdsa { curve, .. }) => algorithm
+            .strip_prefix("ecdsa-sha2-")
+            .is_some_and(|name| name.as_bytes() == curve.identifier()),
+        None => false,
     }
-    if mpint.len() > 2049 || (mpint.len() == 2049 && mpint[0] != 0) {
-        return Err(Error::FieldTooLong);
-    }
-    let zeros = mpint.iter().take_while(|&&byte| byte == 0).count();
-    Ok(&mpint[zeros..])
 }
 
 /// The fields an authentication request starts with, read before the
@@ -551,14 +497,22 @@ impl Request {
     }
 
     /// Verify a proof by one of [`SIGNATURE_ALGORITHMS`] over the session
-    /// identifier and the request's fields as the server read them, up to
-    /// the signature ([`signed_data`](Self::signed_data)), which for a
-    /// host-bound request include the host key. A probe, unsupported
-    /// algorithm or invalid signature returns false.
-    /// Malformed key or signature encodings return an error. Whether a
+    /// identifier, `user` and the request's other fields as the server
+    /// read them, up to the signature ([`signed_data`](Self::signed_data)),
+    /// which for a host-bound request include the host key. The user is
+    /// the one the server holds the client to: the first request's, as
+    /// OpenSSH's `userauth_pubkey` signs over the user and style the first
+    /// request gave. The key and the signature are read as `keys` read
+    /// them. A probe, an unsupported algorithm, a key or signature blob
+    /// `keys` refuse, or an invalid signature returns false. Whether a
     /// host-bound request names the right host key, and authorization,
     /// remain the caller's decisions.
-    pub fn verify_public_key(&self, session_id: &[u8]) -> Result<bool, Error> {
+    pub fn verify_public_key(
+        &self,
+        session_id: &[u8],
+        user: &[u8],
+        keys: &dyn KeyBlobs,
+    ) -> Result<bool, Error> {
         let Method::PublicKey {
             algorithm,
             key,
@@ -571,92 +525,52 @@ impl Request {
         if !SIGNATURE_ALGORITHMS.contains(&algorithm.as_str()) {
             return Ok(false);
         }
-        let mut signature_reader = Reader::new(signature);
-        if signature_reader.string()? != algorithm.as_bytes() {
+        let (Some(key), Some(signature)) = (keys.key(key), keys.signature(signature, algorithm))
+        else {
             return Ok(false);
-        }
-        let signature_bytes = signature_reader.string()?;
-        signature_reader.finish()?;
-        if session_id.len() > MAX_PAYLOAD {
-            return Err(Error::FieldTooLong);
-        }
-        let signed = self.signed_data(session_id)?;
-        let mut key_reader = Reader::new(key);
-        let key_algorithm = key_reader.string()?;
-        if algorithm == "ssh-ed25519" {
-            if key_algorithm != b"ssh-ed25519" {
-                return Ok(false);
-            }
-            let public_key = key_reader.string()?;
-            key_reader.finish()?;
-            return Ok(ring::signature::UnparsedPublicKey::new(
-                &ring::signature::ED25519,
-                public_key,
-            )
-            .verify(&signed, signature_bytes)
-            .is_ok());
-        }
-        if let Some(curve) = algorithm.strip_prefix("ecdsa-sha2-") {
-            if key_algorithm != algorithm.as_bytes() || key_reader.string()? != curve.as_bytes() {
-                return Ok(false);
-            }
-            let point = key_reader.string()?;
-            key_reader.finish()?;
-            let mut scalars = Reader::new(signature_bytes);
-            let r = scalars.mpint()?;
-            let s = scalars.mpint()?;
-            scalars.finish()?;
-            return Ok(verify_ecdsa(
-                curve,
-                point,
-                r.as_bytes(),
-                s.as_bytes(),
-                &signed,
-            ));
-        }
-        if !matches!(
-            key_algorithm,
-            b"ssh-rsa" | b"rsa-sha2-256" | b"rsa-sha2-512"
-        ) {
-            return Ok(false);
-        }
-        let exponent = bignum(&mut key_reader)?;
-        let modulus = bignum(&mut key_reader)?;
-        key_reader.finish()?;
-        if exponent.is_empty() || modulus.is_empty() {
-            return Ok(false);
-        }
-        let parameters = if algorithm == "rsa-sha2-256" {
-            &ring::signature::RSA_PKCS1_2048_8192_SHA256
-        } else {
-            &ring::signature::RSA_PKCS1_2048_8192_SHA512
         };
-        if signature_bytes.len() > modulus.len() {
+        if !fits(algorithm, Some(key)) || session_id.len() > MAX_PAYLOAD {
             return Ok(false);
         }
-        let mut padded_signature = vec![0; modulus.len()];
-        padded_signature[modulus.len() - signature_bytes.len()..].copy_from_slice(signature_bytes);
-        Ok(ring::signature::RsaPublicKeyComponents {
-            n: modulus,
-            e: exponent,
-        }
-        .verify(parameters, &signed, &padded_signature)
-        .is_ok())
+        let signed = self.signed_data(session_id, user)?;
+        Ok(match (key, signature) {
+            (PublicKey::Ed25519(key), UserSignature::Ed25519(signature)) => {
+                ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, key)
+                    .verify(&signed, signature)
+                    .is_ok()
+            }
+            (PublicKey::Ecdsa { curve, point }, UserSignature::Ecdsa { r, s }) => {
+                verify_ecdsa(curve, point, r, s, &signed)
+            }
+            (PublicKey::Rsa { e, n }, UserSignature::Rsa(signature)) => {
+                let parameters = if algorithm == "rsa-sha2-256" {
+                    &ring::signature::RSA_PKCS1_2048_8192_SHA256
+                } else {
+                    &ring::signature::RSA_PKCS1_2048_8192_SHA512
+                };
+                if e.is_empty() || signature.len() > n.len() {
+                    return Ok(false);
+                }
+                let mut padded = vec![0; n.len()];
+                padded[n.len() - signature.len()..].copy_from_slice(signature);
+                ring::signature::RsaPublicKeyComponents { n, e }
+                    .verify(parameters, &signed, &padded)
+                    .is_ok()
+            }
+            _ => false,
+        })
     }
 }
 
-/// Whether `r` and `s`, mpints, are an ECDSA signature of `signed` by the
-/// point `point` on the NIST curve named `curve` (RFC 5656 section 3.1.2),
-/// each curve with its own hash: SHA-256, SHA-384 or SHA-512.
-fn verify_ecdsa(curve: &str, point: &[u8], r: &[u8], s: &[u8], signed: &[u8]) -> bool {
+/// Whether `r` and `s`, integers with no leading zero bytes, are an
+/// ECDSA signature of `signed` by the point `point` on `curve` (RFC 5656
+/// section 3.1.2), each curve with its own hash: SHA-256, SHA-384 or
+/// SHA-512.
+fn verify_ecdsa(curve: Curve, point: &[u8], r: &[u8], s: &[u8], signed: &[u8]) -> bool {
     use p256::ecdsa::signature::Verifier;
-    /// A scalar as `len` big-endian bytes: no sign byte, no more bytes
-    /// than the curve's.
+    /// A scalar as `len` big-endian bytes: no more bytes than the
+    /// curve's.
     fn scalar(bytes: &[u8], len: usize, out: &mut [u8]) -> bool {
-        if bytes.first().is_some_and(|&b| b >= 0x80) {
-            return false;
-        }
-        let bytes = bytes.strip_prefix(&[0]).unwrap_or(bytes);
         if bytes.len() > len {
             return false;
         }
@@ -679,10 +593,9 @@ fn verify_ecdsa(curve: &str, point: &[u8], r: &[u8], s: &[u8], signed: &[u8]) ->
         }};
     }
     match curve {
-        "nistp256" => verify!(p256, 32),
-        "nistp384" => verify!(p384, 48),
-        "nistp521" => verify!(p521, 66),
-        _ => false,
+        Curve::P256 => verify!(p256, 32),
+        Curve::P384 => verify!(p384, 48),
+        Curve::P521 => verify!(p521, 66),
     }
 }
 
@@ -1074,6 +987,7 @@ impl<'a> Payload<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::stdlib::protocols::ssh::transport::Rfc4253Keys;
     use fictionet::stdlib::{
         codec::{Lcg, assert_heap_bound},
         test_support::{mutate, rounds},
@@ -1337,9 +1251,9 @@ mod tests {
         use p256::ecdsa::signature::{Signer, hazmat::PrehashSigner};
         let session_id = b"session identifier";
         let check = |bytes: &[u8]| {
-            Request::parse(bytes)
-                .unwrap()
-                .verify_public_key(session_id)
+            let request = Request::parse(bytes).unwrap();
+            request
+                .verify_public_key(session_id, &request.user, &Rfc4253Keys)
                 .unwrap()
         };
         for host_key in [None, Some(b"host key".to_vec())] {
@@ -1397,7 +1311,7 @@ mod tests {
                 changed[at] ^= 1;
                 assert!(
                     !Request::parse(&changed)
-                        .and_then(|r| r.verify_public_key(session_id))
+                        .and_then(|r| r.verify_public_key(session_id, &r.user, &Rfc4253Keys))
                         .unwrap_or(false),
                     "a change at byte {at} verified"
                 );
@@ -1445,14 +1359,20 @@ mod tests {
             let bytes = request.to_bytes().unwrap();
             let parsed = Request::parse(&bytes).unwrap();
             assert_eq!(parsed, request);
-            assert!(parsed.verify_public_key(&session_id).unwrap());
+            assert!(
+                parsed
+                    .verify_public_key(&session_id, &parsed.user, &Rfc4253Keys)
+                    .unwrap()
+            );
         }
     }
     /// A server holds a `publickey` request for an algorithm it does not
-    /// check, or with a key that is not a key of its algorithm as
-    /// OpenSSH reads keys, as [`Method::Other`] with all its fields, never
-    /// read past the key, so one that stops there or has bytes after it
-    /// is read; the codec reads each of them whole. Read as C strings, an
+    /// check, or with a key that is not a key of its algorithm as the
+    /// server reads keys (here as RFC 4253 does), as [`Method::Other`]
+    /// with all its fields, never read past the key, so one that stops
+    /// there or has bytes after it is read; the codec reads each of them
+    /// whole. Keys RFC 4253 reads that OpenSSH would not, and the other
+    /// way round, are told apart. Read as C strings, an
     /// algorithm with a NUL at its end is the algorithm. A signature is
     /// checked over the fields as read: over the user without the NUL the
     /// client sent after it, not over the bytes sent, and over the flag
@@ -1478,7 +1398,7 @@ mod tests {
                 user: strings.text(head.user).unwrap(),
                 ..head
             };
-            Request::read(head, fields, true, strings)
+            Request::read(head, fields, true, strings, &Rfc4253Keys)
         };
         // A modulus of `bits` bits, its top bit set, with `zeros` zero
         // bytes before it.
@@ -1509,8 +1429,12 @@ mod tests {
             (b"ssh-ed25519", string(b"junk"), b"xyz"),
             (b"ssh-ed25519", blob[..blob.len() - 1].to_vec(), b""),
             (b"ecdsa-sha2-nistp256", p256(&origin), b""),
-            (b"rsa-sha2-256", rsa(&[3], modulus(1023, 1)), b""),
-            (b"rsa-sha2-256", rsa(&[3], modulus(16392, 1)), b""),
+            (
+                b"ssh-ed25519",
+                [string(b"ED25519"), string(pair.public_key().as_ref())].concat(),
+                b"",
+            ),
+            (b"rsa-sha2-256", rsa(&[0, 3], modulus(2048, 1)), b""),
         ] {
             let fields = [&[1][..], &string(algorithm), &string(&key), after].concat();
             let payload = [head(b"ubuntu"), fields.clone()].concat();
@@ -1558,12 +1482,9 @@ mod tests {
             read(&probe, Strings::Cstrings).unwrap().method,
             Method::PublicKey { ref algorithm, signature: None, .. } if algorithm == "ssh-ed25519"
         ));
-        // Keys OpenSSH reads: an RSA exponent of 0, and bignums with
-        // leading zeros.
-        for key in [
-            rsa(&[], modulus(1024, 1)),
-            rsa(&[0, 0, 3], modulus(2048, 3)),
-        ] {
+        // Keys RFC 4253 reads: an RSA key named `ssh-rsa`, its integers
+        // positive mpints in their shortest form, of any size.
+        for key in [rsa(&[3], modulus(1023, 0)), rsa(&[3], modulus(16392, 1))] {
             let payload = [
                 head(b"ubuntu"),
                 vec![0],
@@ -1588,7 +1509,8 @@ mod tests {
             ]
             .concat();
             let (head, fields) = Head::split(&payload).unwrap();
-            Request::read(head, fields, true, Strings::Cstrings).map(|request| request.method)
+            Request::read(head, fields, true, Strings::Cstrings, &Rfc4253Keys)
+                .map(|request| request.method)
         };
         assert!(matches!(
             password(b"secret\0"),
@@ -1619,9 +1541,9 @@ mod tests {
         let signed =
             |user_sent: &[u8], user_signed: &[u8]| signed_with(user_sent, user_signed, 1, 1);
         let verified = |payload: &[u8], strings| {
-            read(payload, strings)
-                .unwrap()
-                .verify_public_key(session_id)
+            let request = read(payload, strings).unwrap();
+            request
+                .verify_public_key(session_id, &request.user, &Rfc4253Keys)
                 .unwrap()
         };
         assert!(verified(&signed(b"ubuntu", b"ubuntu"), Strings::Rfc4251));

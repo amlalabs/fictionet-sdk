@@ -1225,8 +1225,14 @@ mod tests {
                     let (head, fields) = auth::Head::split(payload).unwrap();
                     let runs = !matches!(request.method, auth::Method::Other { .. });
                     assert_eq!(
-                        &auth::Request::read(head, fields, runs, protocol::Strings::Rfc4251)
-                            .unwrap(),
+                        &auth::Request::read(
+                            head,
+                            fields,
+                            runs,
+                            protocol::Strings::Rfc4251,
+                            &protocol::transport::Rfc4253Keys
+                        )
+                        .unwrap(),
                         request
                     );
                 }
