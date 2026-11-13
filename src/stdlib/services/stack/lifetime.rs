@@ -162,11 +162,20 @@ impl Lifetime {
     /// Whether the stream is done: the application ended its direction,
     /// its input is over or it declares itself `terminal`, and nothing is
     /// outstanding but input it will never take.
-    pub(super) fn finished(&self, terminal: bool, outstanding: Outstanding) -> bool {
-        self.output_over
-            && (self.input_over || terminal)
-            && !outstanding.output
-            && !outstanding.work
+    ///
+    /// `terminal` and `outstanding` walk the application, so they are asked
+    /// only once its direction has ended: a session asks this each time its
+    /// deadline is read.
+    pub(super) fn finished(
+        &self,
+        terminal: impl FnOnce() -> bool,
+        outstanding: impl FnOnce() -> Outstanding,
+    ) -> bool {
+        if !(self.output_over && (self.input_over || terminal())) {
+            return false;
+        }
+        let outstanding = outstanding();
+        !outstanding.output && !outstanding.work
     }
 }
 
