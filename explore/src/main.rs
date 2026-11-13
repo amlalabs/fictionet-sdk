@@ -16,12 +16,16 @@ use std::time::{Duration, Instant};
 
 use clap::{Parser, ValueEnum};
 
+use fictionet::stdlib::codec::Side;
 use fictionet_explore::arena::ArenaCalls;
 use fictionet_explore::lab_clock::{LabClock, Task};
 use fictionet_explore::runners::{Carrier, DatagramRunner, Kind, Runner, StreamRunner};
 use fictionet_explore::ssh_channel::{Adjust, Claim, Policy, Violation};
 use fictionet_explore::tcp_port_zero_binding::{Allocation, Exhaustion, Preparation};
 use fictionet_explore::tcp_port_zero_socket::{SocketLifecycle, Violation as SocketViolation};
+use fictionet_explore::websocket_assembly::{self, Assembly, Implementation};
+use fictionet_explore::websocket_echo::{self, Echo, Style};
+use fictionet_explore::websocket_messages::{self, Caller, Receive};
 use fictionet_explore::world_core::{self, Variant, WorldCore};
 use fictionet_explore::world_edge::{self, Adapter, Device, WorldEdge};
 use fictionet_explore::{Bounds, Expect, Model, Report, Verdict, explore};
@@ -57,12 +61,132 @@ enum Exploration {
     TcpPortZero,
     /// Receive credit and adjustments on the production SSH channel.
     SshAdjust,
+    /// Message decoding, assembly allocation and the test echo handlers.
+    Websocket,
 }
 
 impl Exploration {
     /// Runs it; returns how many of its cases did not find what they should.
     fn run(self) -> usize {
         match self {
+            Exploration::Websocket => {
+                let messages: usize = [Side::Client, Side::Server]
+                    .into_iter()
+                    .map(|receiver| {
+                        let model = |caller| Receive {
+                            receiver,
+                            frames: 4,
+                            limit: 2,
+                            caller,
+                        };
+                        let base = usize::from(!check(
+                            &format!("websocket messages received by {receiver:?}"),
+                            &model(Caller::Retain),
+                            Expect::Holds,
+                        ));
+                        let controls: usize = [
+                            (
+                                Caller::RepairFragmentOrder,
+                                websocket_messages::Violation::FragmentOrder,
+                            ),
+                            (
+                                Caller::AcceptMalformedControl,
+                                websocket_messages::Violation::ControlAtomic,
+                            ),
+                            (
+                                Caller::AcceptShortClose,
+                                websocket_messages::Violation::CloseBody,
+                            ),
+                            (
+                                Caller::ExcessiveLimit,
+                                websocket_messages::Violation::ChargedBeforeGrowth,
+                            ),
+                            (
+                                Caller::RestartAfterClose,
+                                websocket_messages::Violation::DiscardAfterClose,
+                            ),
+                            (
+                                Caller::RestartForRepeatedClose,
+                                websocket_messages::Violation::OneReceivedClose,
+                            ),
+                            (
+                                Caller::ResetAfterControl,
+                                websocket_messages::Violation::ControlPreservesPartial,
+                            ),
+                            (
+                                Caller::ChargeControl,
+                                websocket_messages::Violation::ValidControlAccepted,
+                            ),
+                        ]
+                        .into_iter()
+                        .map(|(caller, property)| {
+                            usize::from(!breaks(
+                                &format!(
+                                    "websocket messages {receiver:?} with {caller:?} (control)"
+                                ),
+                                &model(caller),
+                                property,
+                                |violation| *violation,
+                            ))
+                        })
+                        .sum();
+                        base + controls
+                    })
+                    .sum();
+                let assembly = usize::from(!check(
+                    "websocket assembly",
+                    &Assembly {
+                        implementation: Implementation::Production,
+                    },
+                    Expect::Holds,
+                ));
+                let controls: usize = [
+                    (
+                        Implementation::CopyBeforeAdmission,
+                        websocket_assembly::Violation::StepPaid,
+                    ),
+                    (
+                        Implementation::UnclampedGrowth,
+                        websocket_assembly::Violation::RetainedPaid,
+                    ),
+                    (
+                        Implementation::ReportLength,
+                        websocket_assembly::Violation::HeldTracks,
+                    ),
+                ]
+                .into_iter()
+                .map(|(implementation, property)| {
+                    usize::from(!breaks(
+                        &format!("websocket assembly with {implementation:?} (control)"),
+                        &Assembly { implementation },
+                        property,
+                        |violation| *violation,
+                    ))
+                })
+                .sum();
+                let echo: usize = [Style::Plain, Style::Prefixed]
+                    .into_iter()
+                    .map(|style| {
+                        usize::from(!check(
+                            &format!("websocket echo {style:?}"),
+                            &Echo { steps: 4, style },
+                            Expect::Holds,
+                        ))
+                    })
+                    .sum();
+                let echo_controls: usize = websocket_echo::controls::EXPECTED
+                    .into_iter()
+                    .map(|(wrong, property)| {
+                        usize::from(!breaks(
+                            &format!("websocket echo with {wrong:?} (control)"),
+                            &websocket_echo::controls::Control { wrong, property },
+                            property,
+                            |violation| *violation,
+                        ))
+                    })
+                    .sum();
+                messages + assembly + controls + echo + echo_controls
+            }
             Exploration::TcpPortZero => failed([
                 check("TCP port allocation", &Allocation, Expect::Holds),
                 check("TCP ephemeral range exhaustion", &Exhaustion, Expect::Holds),
