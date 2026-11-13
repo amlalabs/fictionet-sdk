@@ -310,18 +310,23 @@ struct Node<C> {
     eventually: bool,
     recurring: bool,
     fair_pending: bool,
-    /// The state it was first reached from, and the index of the choice.
-    parent: Option<(usize, usize)>,
+    /// The state it was first reached from, and the choice taken there.
+    parent: Option<(usize, C)>,
     depth: usize,
-    /// Its choices, once it has been expanded.
+    /// It was expanded and had no choice.
+    stuck: bool,
+    /// Its choices while it is being expanded, and for good when the
+    /// audit needs them.
     choices: Option<Vec<C>>,
 }
 
 /// One transition between distinct states.
-struct Edge {
+struct Edge<C> {
     from: usize,
     /// The index of the choice in `from`'s choices.
     choice: usize,
+    /// That choice.
+    label: C,
     to: usize,
     /// The clock did not move.
     still: bool,
@@ -342,7 +347,7 @@ struct Search<'m, M: Model> {
     model: &'m M,
     nodes: Vec<Node<M::Choice>>,
     index: HashMap<Fingerprint, usize>,
-    edges: Vec<Edge>,
+    edges: Vec<Edge<M::Choice>>,
     /// The edges that led to a state already kept, for the audit.
     merges: Vec<usize>,
     transitions: usize,
@@ -384,6 +389,7 @@ impl<M: Model> Search<'_, M> {
             }
             if next == self.choices(node).len() {
                 stack.pop();
+                self.retire(node);
                 continue;
             }
             if let Some(top) = stack.last_mut() {
@@ -429,6 +435,7 @@ impl<M: Model> Search<'_, M> {
                     queue.push_back(to);
                 }
             }
+            self.retire(node);
         }
         Ok(())
     }
@@ -437,7 +444,17 @@ impl<M: Model> Search<'_, M> {
     fn expand(&mut self, node: usize, state: &M::State) {
         let mut choices = Vec::new();
         self.model.choices(state, &mut choices);
+        self.nodes[node].stuck = choices.is_empty();
         self.nodes[node].choices = Some(choices);
+    }
+
+    /// Lets go of `node`'s choices once every one has been taken, unless
+    /// the audit compares them later. Paths and kept transitions carry the
+    /// choices they need.
+    fn retire(&mut self, node: usize) {
+        if !self.every_edge {
+            self.nodes[node].choices = None;
+        }
     }
 
     /// Applies `node`'s choice `next` to `state`, which is `node`'s state,
@@ -453,18 +470,19 @@ impl<M: Model> Search<'_, M> {
         let choice = self.choices(node)[next].clone();
         let fair = self.model.fair_choice(state, &choice);
         let before = state.clock();
-        self.model.apply(state, choice);
+        self.model.apply(state, choice.clone());
         self.transitions += 1;
         let still = state.clock() == before;
         let print = fingerprint(&state.key());
         if let Err(violation) = self.model.check(state) {
             let mut path = self.path(node);
-            path.push(self.choices(node)[next].clone());
+            path.push(choice);
             return Err(Verdict::Violated { path, violation });
         }
-        let edge = |to| Edge {
+        let edge = |to, label| Edge {
             from: node,
             choice: next,
+            label,
             to,
             still,
             fair,
@@ -472,10 +490,10 @@ impl<M: Model> Search<'_, M> {
         if let Some(&to) = self.index.get(&print) {
             if !self.agrees(state, to) {
                 let mut path = self.path(node);
-                path.push(self.choices(node)[next].clone());
+                path.push(choice);
                 return Err(Verdict::Nondeterministic { path });
             }
-            if self.link(edge(to)) {
+            if self.link(edge(to, choice)) {
                 self.merges.push(self.edges.len() - 1);
             }
             return Ok(Reached::Known(to));
@@ -495,8 +513,8 @@ impl<M: Model> Search<'_, M> {
             }
             return Ok(Reached::Cut);
         }
-        let to = self.add(state, print, Some((node, next)), depth);
-        self.link(edge(to));
+        let to = self.add(state, print, Some((node, choice.clone())), depth);
+        self.link(edge(to, choice));
         Ok(Reached::New(to))
     }
 
@@ -514,7 +532,7 @@ impl<M: Model> Search<'_, M> {
     /// unsettled states, a path that has not yet met the eventuality, or a
     /// cycle where the recurring predicate is false. Fairness only narrows
     /// those cycles. Any other transition is in none of them.
-    fn link(&mut self, edge: Edge) -> bool {
+    fn link(&mut self, edge: Edge<M::Choice>) -> bool {
         let (from, to) = (&self.nodes[edge.from], &self.nodes[edge.to]);
         let read = edge.still
             || (!from.settled && !to.settled)
@@ -530,7 +548,7 @@ impl<M: Model> Search<'_, M> {
         &mut self,
         state: &M::State,
         print: Fingerprint,
-        parent: Option<(usize, usize)>,
+        parent: Option<(usize, M::Choice)>,
         depth: usize,
     ) -> usize {
         let id = self.nodes.len();
@@ -543,6 +561,7 @@ impl<M: Model> Search<'_, M> {
             fair_pending: self.model.fair_pending(state),
             parent,
             depth,
+            stuck: false,
             choices: None,
         });
         id
@@ -559,9 +578,9 @@ impl<M: Model> Search<'_, M> {
     fn path(&self, node: usize) -> Vec<M::Choice> {
         let mut path = Vec::with_capacity(self.nodes[node].depth);
         let mut at = node;
-        while let Some((parent, choice)) = self.nodes[at].parent {
-            path.push(self.choices(parent)[choice].clone());
-            at = parent;
+        while let Some((parent, choice)) = &self.nodes[at].parent {
+            path.push(choice.clone());
+            at = *parent;
         }
         path.reverse();
         path
@@ -583,7 +602,7 @@ impl<M: Model> Search<'_, M> {
         let deadlock = self
             .nodes
             .iter()
-            .position(|node| !node.settled && node.choices.as_ref().is_some_and(|c| c.is_empty()));
+            .position(|node| !node.settled && node.stuck);
         if let Some(node) = deadlock {
             return Verdict::Deadlock {
                 path: self.path(node),
@@ -596,7 +615,7 @@ impl<M: Model> Search<'_, M> {
             };
         }
         let unsettled =
-            |edge: &Edge| !self.nodes[edge.from].settled && !self.nodes[edge.to].settled;
+            |edge: &Edge<M::Choice>| !self.nodes[edge.from].settled && !self.nodes[edge.to].settled;
         if let Some((entry, cycle)) = self.cycle(unsettled, false) {
             return Verdict::Livelock {
                 path: self.path(entry),
@@ -606,13 +625,11 @@ impl<M: Model> Search<'_, M> {
         if let Some(verdict) = self.eventuality() {
             return verdict;
         }
-        if let Some(node) = self.nodes.iter().position(|node| {
-            !node.recurring
-                && node
-                    .choices
-                    .as_ref()
-                    .is_some_and(|choices| choices.is_empty())
-        }) {
+        if let Some(node) = self
+            .nodes
+            .iter()
+            .position(|node| !node.recurring && node.stuck)
+        {
             return Verdict::Recurrence {
                 path: self.path(node),
                 cycle: Vec::new(),
@@ -663,7 +680,7 @@ impl<M: Model> Search<'_, M> {
             let mut path = Vec::new();
             while let Some(id) = parents[node] {
                 let edge = &self.edges[id];
-                path.push(self.choices(edge.from)[edge.choice].clone());
+                path.push(edge.label.clone());
                 node = edge.from;
             }
             path.reverse();
@@ -672,7 +689,7 @@ impl<M: Model> Search<'_, M> {
         if let Some(node) = reached
             .iter()
             .enumerate()
-            .position(|(node, &reached)| reached && self.choices(node).is_empty())
+            .position(|(node, &reached)| reached && self.nodes[node].stuck)
         {
             return Some(Verdict::Eventually {
                 path: path(node),
@@ -692,7 +709,11 @@ impl<M: Model> Search<'_, M> {
     /// cycle must either take a selected choice or visit a state where
     /// the obligation is not pending. Including such an edge in the witness ensures
     /// that repeating the witness satisfies the fairness assumption.
-    fn cycle(&self, keep: impl Fn(&Edge) -> bool, fair: bool) -> Option<(usize, Vec<M::Choice>)> {
+    fn cycle(
+        &self,
+        keep: impl Fn(&Edge<M::Choice>) -> bool,
+        fair: bool,
+    ) -> Option<(usize, Vec<M::Choice>)> {
         let mut out: Vec<Vec<usize>> = vec![Vec::new(); self.nodes.len()];
         let mut incoming = vec![Vec::new(); self.nodes.len()];
         for (i, edge) in self.edges.iter().enumerate() {
@@ -766,10 +787,10 @@ impl<M: Model> Search<'_, M> {
         while at != edge.to {
             let id = parents[at].expect("every return path node has a parent");
             let next = &self.edges[id];
-            cycle.push(self.choices(next.from)[next.choice].clone());
+            cycle.push(next.label.clone());
             at = next.from;
         }
-        cycle.push(self.choices(edge.from)[self.edges[id].choice].clone());
+        cycle.push(self.edges[id].label.clone());
         cycle.reverse();
         Some((edge.from, cycle))
     }
@@ -794,7 +815,7 @@ where
         for &id in &self.merges {
             let edge = &self.edges[id];
             let mut path = self.path(edge.from);
-            path.push(self.choices(edge.from)[edge.choice].clone());
+            path.push(edge.label.clone());
             let other = self.path(edge.to);
             let merged = replay(self.model, &path);
             let mut offered = Vec::new();

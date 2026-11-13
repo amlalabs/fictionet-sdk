@@ -92,16 +92,17 @@ enum Exploration {
     Websocket,
     /// QPACK synchronization, feedback ownership and allocated table storage.
     Qpack,
-    /// Demultiplexer accounting and scheduling, which must hold.
+    /// Demultiplexer accounting and scheduling through every order of
+    /// eleven owner calls, which must hold, and its three controls.
     Codec,
-    /// Ordered bytes, holes and ends through the passive TCP observer,
-    /// which must hold, and its six controls.
+    /// Ordered bytes, holes and ends through the passive TCP observer in
+    /// five setups, which must hold, and its nine controls.
     Observer,
     /// Stream framing and placement, HTTP pairing and passive HPACK
-    /// tables, which must hold, and their wrong public adapters.
+    /// tables, which must hold, and their twenty controls.
     Dissector,
     /// Encrypted records through the passive TLS session, which must
-    /// hold, and its two controls.
+    /// hold, and its eight controls.
     DissectorTls,
     /// Bounded HTTP/2 reader, directional session and detection checks.
     /// The layer composition models remain until their replacements land.
