@@ -38,7 +38,7 @@ pub struct Charge {
 }
 
 /// One node: plain integers.
-#[derive(Fork)]
+#[derive(Fork, PartialEq, Eq, Hash)]
 pub(super) struct Node {
     /// The most it holds.
     limit: usize,
@@ -49,7 +49,7 @@ pub(super) struct Node {
 }
 
 /// Every budget node of a world.
-#[derive(Fork)]
+#[derive(Fork, PartialEq, Eq, Hash)]
 pub(super) struct Budgets {
     nodes: Arena<Node>,
 }

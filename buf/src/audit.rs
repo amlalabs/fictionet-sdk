@@ -4,7 +4,7 @@ use std::borrow::Cow;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap, HashSet, LinkedList, VecDeque};
 use std::marker::PhantomData;
-use std::ops::{Deref, Range, RangeInclusive};
+use std::ops::{ControlFlow, Deref, Range, RangeInclusive};
 use std::pin::Pin;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, OnceLock, RwLock, Weak};
@@ -292,6 +292,15 @@ impl<T: Audit, E: Audit> Audit for Result<T, E> {
         match self {
             Ok(value) => value.audit(held),
             Err(error) => error.audit(held),
+        }
+    }
+}
+
+impl<B: Audit, C: Audit> Audit for ControlFlow<B, C> {
+    fn audit(&self, held: &mut Held) {
+        match self {
+            ControlFlow::Continue(value) => value.audit(held),
+            ControlFlow::Break(value) => value.audit(held),
         }
     }
 }

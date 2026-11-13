@@ -68,7 +68,7 @@ impl std::fmt::Display for Closed {
 impl std::error::Error for Closed {}
 
 /// A link: one queue toward each end, and who waits on each.
-#[derive(Fork)]
+#[derive(Fork, PartialEq, Eq, Hash)]
 pub(super) struct Link {
     /// The most each queue may hold, counted as [`cost`] of each packet.
     pub(super) limit: Option<usize>,
@@ -82,7 +82,7 @@ pub(super) struct Link {
 /// One end of a link: the packets sent toward it, the proc it belongs to,
 /// and what that proc waits for here. Only the owner uses an end, so the
 /// end needs no list of who waits.
-#[derive(Fork)]
+#[derive(Fork, PartialEq, Eq, Hash)]
 pub(super) struct End {
     /// Packets sent to this end, oldest first.
     pub(super) inbox: Fifo<Packet>,
@@ -103,7 +103,7 @@ pub(super) struct End {
 /// What an end's owner waits for to send: room for a packet that needs
 /// `need` bytes, armed after `armed` other waits, so that of the waits for
 /// room in one budget node, the oldest is readied first.
-#[derive(Clone, Copy, Fork)]
+#[derive(Clone, Copy, Fork, PartialEq, Eq, Hash)]
 pub(super) struct SendWait {
     pub(super) need: usize,
     pub(super) armed: u64,

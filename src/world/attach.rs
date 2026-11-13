@@ -39,7 +39,7 @@ pub enum Input {
 }
 
 /// What the world keeps of an attachment.
-#[derive(Fork)]
+#[derive(Fork, PartialEq, Eq, Hash)]
 pub(super) struct Attached {
     pub(super) name: String,
     pub(super) mtu: u16,

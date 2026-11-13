@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, LinkedList, VecDeque};
 use std::marker::PhantomData;
-use std::ops::{Range, RangeInclusive};
+use std::ops::{ControlFlow, Range, RangeInclusive};
 use std::task::Poll;
 
 /// A value that can be copied into a fork of the world it is part of. The
@@ -204,6 +204,15 @@ impl<T: Fork, E: Fork> Fork for Result<T, E> {
         match self {
             Ok(value) => Ok(value.fork()),
             Err(error) => Err(error.fork()),
+        }
+    }
+}
+
+impl<B: Fork, C: Fork> Fork for ControlFlow<B, C> {
+    fn fork(&self) -> ControlFlow<B, C> {
+        match self {
+            ControlFlow::Continue(value) => ControlFlow::Continue(value.fork()),
+            ControlFlow::Break(value) => ControlFlow::Break(value.fork()),
         }
     }
 }
