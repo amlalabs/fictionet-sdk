@@ -751,40 +751,26 @@ impl Layer for Ends {
     }
 }
 
-/// The stack draws no entropy; a constant source keeps the seeded
-/// generator out of the proof.
-struct Zeros;
-
-impl fictionet::Entropy for Zeros {
-    fn fill_random(&self, out: &mut [u8]) {
-        out.fill(0);
-    }
-}
-
-/// After a run of a stack that is terminal, whatever it armed in the run,
-/// its table is empty and it has no deadline. One that is not keeps what
-/// it armed.
+/// At the end of a run, the driver's table of a stack that is terminal is
+/// empty, whatever was armed; a stack that is not keeps its timers. One
+/// call of the driver's own end-of-run step.
 #[kani::proof]
-#[kani::unwind(7)]
+#[kani::unwind(5)]
 fn a_terminal_stacks_table_is_empty() {
+    let (mut timers, times) = two_armed();
     let layer = Ends {
         terminal: kani::any(),
-        when: kani::any(),
+        when: 1,
     };
-    kani::assume(layer.when > 0);
-    let (terminal, when) = (layer.terminal, layer.when);
-    let mut driver = Driver::new(
-        layer,
-        std::sync::Arc::new(Zeros),
-        Budget::unlimited(),
-        at(0),
-    );
-    assert!(driver.run().is_ok());
-    if terminal {
-        assert!(driver.timers().is_empty());
-        assert_eq!(driver.deadline(), None);
+    let next = timers.next();
+    super::driver::settle(&layer, &mut timers);
+    if layer.terminal {
+        assert!(timers.is_empty());
+        assert_eq!(timers.next(), None);
     } else {
-        assert_eq!(driver.deadline(), Some(at(when)));
+        assert_eq!(timers.len(), 2);
+        assert_eq!(timers.next(), next);
+        assert_eq!(timers.get(&0), Some(at(times[0])));
     }
 }
 

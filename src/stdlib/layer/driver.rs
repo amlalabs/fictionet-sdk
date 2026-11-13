@@ -447,9 +447,7 @@ impl<L: Layer> Driver<L> {
             }
             moved = true;
         }
-        if self.layer.is_terminal() {
-            self.timers.clear();
-        }
+        settle(&self.layer, &mut self.timers);
         Ok(moved)
     }
 
@@ -525,6 +523,13 @@ impl<L: Layer> Driver<L> {
     /// When the stack next needs time: its earliest armed timer.
     pub fn deadline(&self) -> Option<Instant> {
         self.timers.next()
+    }
+}
+
+/// The end of a run: a stack that is terminal has no timers (T4).
+pub(super) fn settle<L: Layer, const N: usize>(layer: &L, timers: &mut Timetable<L::Timer, N>) {
+    if layer.is_terminal() {
+        timers.clear();
     }
 }
 
