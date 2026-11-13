@@ -479,9 +479,13 @@ where
             }
         }
         // A closed socket still gets what the stack has left, so only a
-        // settled stack is done with it.
+        // settled stack is done with it, and one that waits for memory to
+        // send what it has is not settled.
+        let waits_for_memory =
+            driver.budget().refused_since(refusals) || driver.layer().waits_for_memory();
         if ended
             || (settled
+                && !waits_for_memory
                 && socket_closed
                 && input.is_none()
                 && completion.is_none()

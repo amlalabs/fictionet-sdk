@@ -1084,6 +1084,7 @@ pub enum Timer {
 type SshEnv<'e> = Env<'e, Ended, Timer>;
 
 #[derive(Audit)]
+#[cfg_attr(feature = "explore", derive(Clone, Debug, PartialEq, Eq, Hash))]
 struct Channel {
     wire: u32,
     peer: u32,
@@ -1099,6 +1100,18 @@ struct Channel {
     closed: bool,
 }
 impl Channel {
+    fn return_receive(&mut self, units: u64) -> Result<(), TransportError> {
+        self.receive = self
+            .receive
+            .checked_add(units)
+            .filter(|n| *n <= u32::MAX as u64)
+            .ok_or(TransportError::State)?;
+        Ok(())
+    }
+
+    fn advertise(&mut self, bytes: u32) {
+        self.advertised += bytes;
+    }
     fn consume_receive(&mut self, bytes: usize) -> Result<(), TransportError> {
         if !self.confirmed
             || self.eof
@@ -1137,6 +1150,66 @@ impl Channel {
         let owed = self.receive.saturating_sub(u64::from(self.advertised));
         let owed = owed.min(u64::from(u32::MAX - self.advertised)) as u32;
         (owed > 0 && owed >= self.advertised).then_some(owed)
+    }
+}
+
+/// Direct access to channel arithmetic for finite exploration.
+#[cfg(feature = "explore")]
+pub mod channel_explore {
+    use super::{Channel, TransportError};
+
+    /// A real channel, including every field that can affect later calls.
+    #[derive(Clone, Debug, PartialEq, Eq, Hash)]
+    pub struct State(Channel);
+
+    impl State {
+        /// Begin with an accepted, confirmed channel and lent receive backing.
+        pub fn confirmed(window: u32) -> Self {
+            Self(Channel {
+                wire: 0,
+                peer: 0,
+                window,
+                max_packet: super::PACKET,
+                granted: 0,
+                receive: window.into(),
+                advertised: window,
+                accepted: true,
+                confirmed: true,
+                eof: false,
+                sent_eof: false,
+                closed: false,
+            })
+        }
+
+        /// Debit bytes received from the peer through the production method.
+        pub fn consume(&mut self, bytes: usize) -> Result<(), TransportError> {
+            self.0.consume_receive(bytes)
+        }
+
+        /// Return backing after a child releases its input.
+        pub fn release(&mut self, bytes: u64) -> Result<(), TransportError> {
+            self.0.return_receive(bytes)
+        }
+
+        /// The production adjustment policy's next advertisement.
+        pub fn adjustment(&self) -> Option<u32> {
+            self.0.adjustment()
+        }
+
+        /// Publish a policy's advertisement through the production update.
+        pub fn advertise(&mut self, bytes: u32) {
+            self.0.advertise(bytes);
+        }
+
+        /// Receive backing still lent to this channel.
+        pub fn receive(&self) -> u64 {
+            self.0.receive
+        }
+
+        /// Bytes the peer has permission to send.
+        pub fn advertised(&self) -> u32 {
+            self.0.advertised
+        }
     }
 }
 
@@ -2335,7 +2408,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
                         data: Vec::new(),
                     })?;
                 } else if let Some(bytes) = channel.adjustment() {
-                    channel.advertised += bytes;
+                    channel.advertise(bytes);
                     self.send(&wire::Message::WindowAdjust {
                         recipient: peer,
                         bytes,
@@ -2525,11 +2598,7 @@ impl<H: Handler, T: PacketTransport> Layer for Ssh<H, T> {
             MuxOp::Control(never) => match never {},
             MuxOp::Credit(id, units) | MuxOp::Window(id, units, _) => {
                 if let Some(channel) = self.channels.get_mut(id) {
-                    channel.receive = channel
-                        .receive
-                        .checked_add(units)
-                        .filter(|n| *n <= u32::MAX as u64)
-                        .ok_or(TransportError::State)?;
+                    channel.return_receive(units)?;
                 }
             }
             MuxOp::Close(id, why) => {

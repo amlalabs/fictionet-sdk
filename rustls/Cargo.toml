@@ -34,7 +34,7 @@ rustdoc-args = [
 default = ["ring", "logging", "std", "tls12"]
 logging = ["log"]
 read_buf = ["rustversion", "std"]
-ring = ["dep:ring", "webpki/ring"]
+ring = ["dep:ring", "webpki/ring", "dep:x25519-dalek", "dep:p256", "dep:p384"]
 std = ["webpki/std", "pki-types/std"]
 tls12 = []
 
@@ -47,6 +47,10 @@ name = "benchmarks"
 path = "benches/benchmarks.rs"
 harness = false
 required-features = ["ring"]
+
+# Fork, so a connection can be copied into a fork of the world it runs in.
+[dependencies.fictionet-buf]
+path = "../buf"
 
 [dependencies.hashbrown]
 version = "0.15"
@@ -68,6 +72,23 @@ package = "rustls-pki-types"
 
 [dependencies.ring]
 version = "0.17"
+optional = true
+
+# The key-exchange groups: their secrets are values, so a connection that
+# holds one forks with it.
+[dependencies.x25519-dalek]
+version = "3.0.0"
+features = ["static_secrets"]
+optional = true
+
+[dependencies.p256]
+version = "0.14"
+features = ["ecdh"]
+optional = true
+
+[dependencies.p384]
+version = "0.14"
+features = ["ecdh"]
 optional = true
 
 [dependencies.subtle]

@@ -1823,6 +1823,11 @@ pub(super) struct Machine {
 }
 
 impl Machine {
+    /// Whether a TCP service has been committed on this machine.
+    pub(super) fn tcp_served(&self, port: u16) -> bool {
+        self.ports.lock().contains_key(&port)
+    }
+
     /// Whether a socket is open on UDP port `port`.
     pub(super) fn udp_bound(&self, port: u16) -> bool {
         self.udp.is_bound(port)

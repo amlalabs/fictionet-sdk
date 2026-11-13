@@ -10,7 +10,10 @@ use super::core::NODES;
 /// A node is a limit and a count of bytes, under a parent. A charge to a
 /// node counts in it and in every node above it, and fits only while each
 /// of them has room for it, so a node holds no more than its limit and
-/// what its children hold counts against it. The root never refuses.
+/// what its children hold counts against it. The root's limit is
+/// `usize::MAX`, and every charge counts at the root too. So the root
+/// refuses a charge only when the charge and the bytes the whole tree
+/// holds would together pass `usize::MAX`.
 ///
 /// Every proc has a node of its own, with no limit, under the node it was
 /// spawned into ([`Env::spawn_in`](super::Env::spawn_in)), its parent
@@ -20,7 +23,7 @@ use super::core::NODES;
 /// the node and every node under it, and gives what they held back to
 /// the nodes above.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Audit, Fork)]
-pub struct BudgetId(Id<Node>);
+pub struct BudgetId(pub(super) Id<Node>);
 
 /// Bytes counted against a budget node, made by
 /// [`Env::charge`](super::Env::charge) or the [`charge`](super::charge)
@@ -60,8 +63,40 @@ pub(super) struct Budgets {
     nodes: Arena<Node, NODES>,
 }
 
+/// A charge names the node it counts against.
+impl super::Rebase for Charge {
+    fn rebase(&mut self, basis: &mut super::Basis) {
+        basis.budget(&mut self.node);
+    }
+}
+
 impl Budgets {
-    /// The tree with only its root, which never refuses.
+    /// The slots of the nodes' arena, for a [`Basis`](super::Basis).
+    pub(super) fn lives(&self) -> super::basis::Lives {
+        super::basis::Lives::of(self.nodes.iter().map(|(id, _)| id))
+    }
+
+    /// Renumbers the parent of every node, as `basis` reads ids.
+    pub(super) fn rebase(&mut self, basis: &mut super::Basis) {
+        let mut ids: Seq<Id<Node>, NODES> = Seq::new();
+        for (id, _) in self.nodes.iter() {
+            ids.push(id);
+        }
+        for at in 0..ids.len() {
+            let id = *ids.get(at).expect("within the length");
+            if let Some(parent) = self.nodes.get_mut(id).and_then(|node| node.parent.as_mut()) {
+                basis.budget(parent);
+            }
+        }
+    }
+
+    /// Sets the generations of the nodes' arena to zero, once every id of
+    /// a node has been renumbered.
+    pub(super) fn renumber(&mut self) {
+        self.nodes.renumber();
+    }
+
+    /// The tree with only its root, whose limit is `usize::MAX`.
     pub(super) fn new() -> (Budgets, BudgetId) {
         let mut budgets = Budgets {
             nodes: Arena::new(),

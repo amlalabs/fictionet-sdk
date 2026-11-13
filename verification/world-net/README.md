@@ -41,7 +41,8 @@ sandbox before allocating the application; reset and retained guards use the
 public transport boundary. `Attachments` still models connections by peer and
 attachment lifetime, independently of application children. It does not model
 packet dispatch or the construction of protocol stacks. Transactional listener
-staging is covered separately by `tcp-port-zero/Binding_preparation.cfg`.
+staging is covered separately by the host preparation exploration in
+[`tcp-port-zero`](../tcp-port-zero/README.md).
 
 The attachment model was rerun on November 8, 2026 with two TLC workers
 and a 2 GiB Java heap: 11,046,773 generated states, 1,329,160 distinct

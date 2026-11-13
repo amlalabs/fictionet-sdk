@@ -5,6 +5,7 @@ use fictionet_buf::{Arena, Audit, Fifo, Fork, Id, Seq};
 
 use super::ask::{AskId, Asked};
 use super::attach::{AttachId, Attached, Input};
+use super::basis::{Basis, Lives};
 use super::budget::{BudgetId, Budgets};
 use super::link::{Link, LinkEnd, SendWait, Side, cost};
 use crate::time::Instant;
@@ -139,7 +140,7 @@ pub(super) struct Core {
     pub(super) ready: Fifo<ProcId, PROCS>,
     pub(super) links: Arena<Link, LINKS>,
     pub(super) budgets: Budgets,
-    /// The root of the budget tree, which never refuses.
+    /// The root of the budget tree, whose limit is `usize::MAX`.
     root: BudgetId,
     pub(super) attachments: Arena<Attached, ATTACHMENTS>,
     pub(super) asks: Arena<Asked, ASKS>,
@@ -523,6 +524,132 @@ impl Core {
     /// The number of procs that have not retired.
     pub(super) fn live(&self) -> usize {
         self.procs.len()
+    }
+
+    // Keys.
+
+    /// The basis to read this core's times and ids by.
+    pub(super) fn basis(&self) -> Basis {
+        Basis::new(
+            self.now,
+            Lives::of(self.procs.iter().map(|(id, _)| id)),
+            Lives::of(self.links.iter().map(|(id, _)| id)),
+            self.budgets.lives(),
+            Lives::of(self.attachments.iter().map(|(id, _)| id)),
+            Lives::of(self.asks.iter().map(|(id, _)| id)),
+        )
+    }
+
+    /// Reads every time and id in the core by `basis`, and renumbers the
+    /// arming numbers on wakes and waits for room to their order, so that
+    /// how many waits were armed before them is forgotten and only which
+    /// came first is kept.
+    pub(super) fn rebase(&mut self, basis: &mut Basis) {
+        basis.time(&mut self.now);
+        let mut order: Seq<u64, { PROCS + ENDS }> = Seq::new();
+        let note = |order: &mut Seq<u64, { PROCS + ENDS }>, arming: u64| {
+            let at = order.partition_point(|&before| before < arming);
+            if order.get(at) != Some(&arming) {
+                order.insert(at, arming);
+            }
+        };
+        for (_, proc) in self.procs.iter() {
+            if let Some(wake) = proc.wake {
+                note(&mut order, wake.arming);
+            }
+            if let Some(room) = proc.room {
+                note(&mut order, room.armed);
+            }
+        }
+        for (_, link) in self.links.iter() {
+            for side in [Side::Inside, Side::Outside] {
+                if let Some(wait) = link.end(side).send_wait {
+                    note(&mut order, wait.armed);
+                }
+            }
+        }
+        let rank = |arming: u64| order.partition_point(|&before| before < arming) as u64;
+        self.arming = order.len() as u64;
+
+        let mut procs: Seq<Id<Proc>, PROCS> = Seq::new();
+        for (id, _) in self.procs.iter() {
+            procs.push(id);
+        }
+        for at in 0..procs.len() {
+            let id = *procs.get(at).expect("within the length");
+            let proc = self.procs.get_mut(id).expect("listed above");
+            if let Some(parent) = &mut proc.parent {
+                basis.proc(parent);
+            }
+            basis.budget(&mut proc.budget);
+            if let Some(wake) = &mut proc.wake {
+                basis.time(&mut wake.at);
+                wake.arming = rank(wake.arming);
+            }
+            if let Some(room) = &mut proc.room {
+                room.armed = rank(room.armed);
+            }
+        }
+        for _ in 0..self.ready.len() {
+            let mut id = self.ready.pop_front().expect("within the length");
+            basis.proc(&mut id);
+            self.ready.push_back(id);
+        }
+
+        let mut links: Seq<Id<Link>, LINKS> = Seq::new();
+        for (id, _) in self.links.iter() {
+            links.push(id);
+        }
+        for at in 0..links.len() {
+            let id = *links.get(at).expect("within the length");
+            let link = self.links.get_mut(id).expect("listed above");
+            basis.budget(&mut link.payer);
+            if let Some(attachment) = &mut link.attachment {
+                basis.attachment(attachment);
+            }
+            for side in [Side::Inside, Side::Outside] {
+                let end = link.end_mut(side);
+                if let Some(owner) = &mut end.owner {
+                    basis.proc(owner);
+                }
+                if let Some(wait) = &mut end.send_wait {
+                    wait.armed = rank(wait.armed);
+                }
+            }
+        }
+
+        self.budgets.rebase(basis);
+        basis.budget(&mut self.root);
+
+        let mut attachments: Seq<Id<Attached>, ATTACHMENTS> = Seq::new();
+        for (id, _) in self.attachments.iter() {
+            attachments.push(id);
+        }
+        for at in 0..attachments.len() {
+            let id = *attachments.get(at).expect("within the length");
+            let attached = self.attachments.get_mut(id).expect("listed above");
+            basis.link(&mut attached.link);
+        }
+
+        let mut asks: Seq<Id<Asked>, ASKS> = Seq::new();
+        for (id, _) in self.asks.iter() {
+            asks.push(id);
+        }
+        for at in 0..asks.len() {
+            let id = *asks.get(at).expect("within the length");
+            let ask = self.asks.get_mut(id).expect("listed above");
+            basis.proc(&mut ask.by);
+        }
+    }
+
+    /// Sets the generations of every arena to zero, once every id into
+    /// them has been read by a [`Basis`].
+    pub(super) fn renumber(&mut self) {
+        self.procs.renumber();
+        self.links.renumber();
+        self.budgets.renumber();
+        self.attachments.renumber();
+        self.asks.renumber();
     }
 
     // Links.

@@ -30,6 +30,7 @@ impl std::error::Error for InvalidCryptoBudget {}
 
 /// An operation's reservation. Providers take concrete layouts from it
 /// before allocating; the resulting owners retain those payments.
+#[derive(fictionet_buf::Fork)]
 pub struct CryptoRoom {
     paid: Paid,
     remaining: usize,
@@ -175,10 +176,6 @@ macro_rules! erasable {
 }
 
 erasable!(
-    crate::crypto::ActiveKeyExchange,
-    crate::crypto::cipher::MessageDecrypter,
-    crate::crypto::cipher::MessageEncrypter,
-    crate::crypto::hash::Context,
     crate::crypto::hpke::HpkeSealer,
     crate::crypto::signer::Signer,
 );
@@ -218,6 +215,40 @@ impl<T: ?Sized> CryptoBox<T> {
     }
 }
 
+/// A fork of a box is a box of its own holding a fork of the value. Its
+/// payment is a fork of the original's (see [`Paid`]).
+impl<T: fictionet_buf::Fork> fictionet_buf::Fork for CryptoBox<T> {
+    fn fork(&self) -> Self {
+        Self {
+            inner: self.inner.fork(),
+            paid: self.paid.fork(),
+        }
+    }
+}
+
+/// A chosen signer is fixed: its fork is the signer's own copy of itself
+/// ([`Signer::fork`](crate::sign::Signer::fork)), paid as a fork pays.
+impl fictionet_buf::Fork for CryptoBox<dyn crate::crypto::signer::Signer> {
+    fn fork(&self) -> Self {
+        Self {
+            inner: crate::crypto::signer::Signer::fork(&*self.inner),
+            paid: fictionet_buf::Fork::fork(&self.paid),
+        }
+    }
+}
+
+/// An HPKE context forks as its provider copies it
+/// ([`HpkeSealer::fork`](crate::crypto::hpke::HpkeSealer::fork)), paid as a
+/// fork pays.
+impl fictionet_buf::Fork for CryptoBox<dyn crate::crypto::hpke::HpkeSealer> {
+    fn fork(&self) -> Self {
+        Self {
+            inner: crate::crypto::hpke::HpkeSealer::fork(&*self.inner),
+            paid: fictionet_buf::Fork::fork(&self.paid),
+        }
+    }
+}
+
 impl<T: ?Sized> Deref for CryptoBox<T> {
     type Target = T;
 
@@ -236,6 +267,17 @@ impl<T: ?Sized> DerefMut for CryptoBox<T> {
 pub struct BytePayment {
     paid: Paid,
     len: usize,
+}
+
+/// A fork of an admitted output admits the same length, paid as a fork pays
+/// (see [`Paid`]).
+impl fictionet_buf::Fork for BytePayment {
+    fn fork(&self) -> Self {
+        Self {
+            paid: self.paid.fork(),
+            len: self.len,
+        }
+    }
 }
 
 impl BytePayment {
@@ -316,6 +358,17 @@ impl CryptoBytes {
 
     pub(crate) fn into_parts(self) -> (Vec<u8>, Paid) {
         (self.bytes, self._paid)
+    }
+}
+
+/// A fork of cryptographic bytes is a copy of them with the same capacity,
+/// paid as a fork pays (see [`Paid`]).
+impl fictionet_buf::Fork for CryptoBytes {
+    fn fork(&self) -> Self {
+        Self {
+            bytes: self.bytes.fork(),
+            _paid: self._paid.fork(),
+        }
     }
 }
 
@@ -421,6 +474,17 @@ impl<T> PaidValue<T> {
     }
 }
 
+/// A fork of a paid value is a fork of the value, paid as a fork pays (see
+/// [`Paid`]).
+impl<T: fictionet_buf::Fork> fictionet_buf::Fork for PaidValue<T> {
+    fn fork(&self) -> Self {
+        Self {
+            value: self.value.fork(),
+            paid: self.paid.fork(),
+        }
+    }
+}
+
 impl<T> Deref for PaidValue<T> {
     type Target = T;
 
@@ -466,6 +530,22 @@ impl<T> PaidShared<T> {
         self.value
             .as_ref()
             .is_some_and(|value| value.paid.same_account(account))
+    }
+}
+
+/// A fork of a shared value is a new allocation holding a fork of the value,
+/// paid as a fork pays (see [`Paid`]): it charges nothing. Sharing the
+/// original's allocation would keep the original's budget charged until the
+/// last owner in either branch dropped it, so what one branch did would decide
+/// what the other's budget has free.
+impl<T: fictionet_buf::Fork> fictionet_buf::Fork for PaidShared<T> {
+    fn fork(&self) -> Self {
+        Self {
+            value: self
+                .value
+                .as_ref()
+                .map(|value| Arc::new(PaidValue::fork(value))),
+        }
     }
 }
 

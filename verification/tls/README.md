@@ -1,75 +1,134 @@
 # TLS layer
 
-The TLA+ models of the server TLS layer (`tla/Layer.tla`, for
-`src/stdlib/services/tls/layer.rs` as `Driver` and `Harness` drive it) and
-of write cancellation in the live connection (`tla/Write.tla`, for
-`Opened::poll_write` in `src/stdlib/services/stack/open.rs`), the Kani
-proofs over the layer's write accounting (`kani/LayerProof.rs`), and the
-tests that the crypto provider draws only from the entropy it was given
-(`entropy.rs`). What each covers, what it leaves out, and the two bugs it
-found are in [VERIFICATION.md](VERIFICATION.md).
+Run `cargo xtask explore tls-layer tls-write`. The Rust checks execute the
+production `TlsLayer`, `Driver`, `Harness` and `Opened`, with a real rustls
+client for TLS. Baselines must finish with `Holds`; wrong public parts must
+fail their named property. A ceiling has no verdict.
 
-Each `.tla` has configs of the code as it is (`*_base.cfg`) and configs
-that drop one rule and name the one property TLC must then violate
-(`*_without_<flag>.cfg`):
+The existing Kani harnesses and `entropy.rs` are unchanged. They were not
+rerun here. No real-peer integration or rustls source was changed.
+[VERIFICATION.md](VERIFICATION.md) records the historical model work;
+[the contract area](../tls-contract/README.md) covers Secure, STARTTLS, listener
+selection and encrypted DNS.
 
-| Config | Checks |
+## TLS behavior
+
+`explore/src/tls_layer.rs` explores four environment turns on established
+TLS 1.2 and TLS 1.3 connections, followed by mandatory draining. Choices include
+application writes, peer data split across a record header, refused or partial
+carrier writes, refused plaintext delivery, local and peer close, reset, and
+TLS 1.3 key updates. Separate three-turn searches cover pending selection,
+deadline expiry, late answers, excess completions, unauthenticated input, and
+corrupt authenticated records before or after close.
+
+Keys retain complete typed histories and observable wire/plaintext ledgers.
+No distinct histories are merged. Each replay constructs fresh seeded
+endpoints. Handshake time choices are relative durations and the state reports
+the driver's clock. Other searches keep the clock fixed. This explores finite
+schedules with a fair draining suffix, not arbitrary scheduler starvation.
+
+| Former property | Check on Rust |
 | --- | --- |
-| `Layer_base.cfg` | every invariant of `Layer`, four peer inputs and three commands |
-| `Layer_live_base.cfg` | every invariant and the four liveness properties, three peer inputs and two commands |
-| `Layer_repeat_base.cfg` | a carrier that reports a byte it never took: completions still never pass what was produced |
-| `Layer_without_quietafterclose.cfg` | rustls before fix 1: violates `NoWriteAfterEnd` |
-| `Layer_without_droplatedone.cfg` | `on_done` before fix 2: violates `NoWriteAfterEnd` |
-| `Layer_without_checkwritten.cfg` | no bound on `Written`, with the broken carrier: violates `Bounded` |
-| `Layer_without_countproduced.cfg` | alert bytes not counted in `produced`: violates `Conservation` |
-| `Layer_without_fence.cfg` | credit without the fence: violates `CreditAfterDelivery` |
-| `Layer_without_takecredit.cfg` | `take_event` keeps the credit it hands up: violates `ExactlyOnce` |
-| `Layer_without_checkhandshake.cfg` | writes taken while handshaking: violates `NoWriteBeforeHandshake` |
-| `Layer_without_rustlsholdsearlydata.cfg` | rustls's reader yields plaintext mid-handshake: violates `NoReadBeforeHandshake` |
-| `Layer_without_checkclosing.cfg` | writes taken after close_notify: violates `NoPlaintextAfterClose` |
-| `Layer_without_endafterdrain.cfg` | End before the ciphertext is complete: violates `EndAfterDrainInv` |
-| `Layer_without_endonce.cfg` | no `end_sent`: violates `OneEnd` |
-| `Layer_without_abortclears.cfg` | `abort` keeps queued output: violates `ResetStops` |
-| `Layer_without_creditonwritten_flush.cfg` | `Written` never credits: violates `FlushedMeansCredited` |
-| `Layer_without_creditonwritten.cfg` | the same: violates `PendingResolves` |
-| `Layer_without_clearalert.cfg` | a written alert is never dropped: violates `FailureReported` |
-| `Layer_without_clearalert_close.cfg` | the same: violates `CloseCompletes` |
-| `Layer_without_readafterclose.cfg` | no reading after close_notify is queued: violates `PlaintextDelivered` |
-| `Write_base.cfg` | every invariant of `Write` |
-| `Write_without_matchcontent.cfg` | a retry credited whatever its bytes: violates `ConfirmedIsTheCallers` |
-| `Write_without_takepending.cfg` | the earlier write kept after it is settled: violates `ConfirmedOnce` |
-| `Write_without_rememberwrite.cfg` | no `pending_write`: violates `NoDuplicate` |
-| `Write_without_pumpfirst.cfg` | `poll_write` looks at the earlier write before it runs the stack: violates `NoHang` |
+| `TypeOK` | Typed commands, events, states and arithmetic. |
+| `Conservation`, `Bounded` | Emitted/completed ciphertext, actual carrier output, pending output and excess-completion rejection agree. |
+| `ExactlyOnce` | Credit never exceeds accepted plaintext and equals it after draining, unless reset. |
+| `CreditAfterDelivery` | Credit cannot precede plaintext decrypted by the actual client. |
+| `NoWriteBeforeHandshake`, `NoReadBeforeHandshake` | Pending negotiation refuses writes and emits no plaintext, including adversarial clear application records. |
+| `NoPlaintextAfterClose` | No application write is admitted after close. |
+| `NoWriteAfterEnd`, `EndAfterDrainInv`, `OneEnd` | A public Layer observer records command order, end count, and outstanding ciphertext. |
+| `ResetStops` | No data, write or completion follows reset; the reset command itself is allowed. |
+| `FlushedMeansCredited`, `PendingResolves` | Mandatory draining completes every accepted write or reports the connection's failure. |
+| `CloseCompletes`, `FailureReported` | Close, timeout, rejection and fatal records drain and report their terminal outcome. |
+| `PlaintextDelivered` | All peer plaintext is delivered in order after refusal is released, including local half-close. |
 
-Run one with TLC (Java 11 or later and `tla2tools.jar`):
+The controls are wrong public adapters around the same production layer and
+peer. They do not mutate private fields or test a copied TLS state machine.
 
-```sh
-cd verification/tls/tla
-java -Xmx6g -cp "$TLA2TOOLS" tlc2.TLC -workers 4 -config Layer_base.cfg Layer.tla
-java -Xmx6g -cp "$TLA2TOOLS" tlc2.TLC -workers 4 -config Layer_live_base.cfg Layer.tla
-java -Xmx2g -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config Write_base.cfg Write.tla
-```
+| Former control | Wrong part and expected violation |
+| --- | --- |
+| `without_quietafterclose` | Adapter emits ciphertext after end: `NoWriteAfterEnd`. |
+| `without_droplatedone` | Late selection emits ciphertext after end: `NoWriteAfterEnd`. |
+| `without_checkwritten` | Adapter accepts an excess completion: `Bounded`. |
+| `without_countproduced` | Adapter emits an untracked write: `Conservation`. |
+| `without_fence` | Carrier reports ciphertext before delivering it: `CreditAfterDelivery`. |
+| `without_takecredit` | Consumer repeats completion credit: `ExactlyOnce`. |
+| `without_checkhandshake` | Adapter admits a pending-handshake write: `NoWriteBeforeHandshake`. |
+| `without_rustlsholdsearlydata` | Adapter emits early plaintext: `NoReadBeforeHandshake`. |
+| `without_checkclosing` | Adapter admits a post-close write: `NoPlaintextAfterClose`. |
+| `without_endafterdrain` | Adapter replaces pending output with end: `EndAfterDrainInv`. |
+| `without_endonce` | Adapter repeats end: `OneEnd`. |
+| `without_abortclears` | Adapter writes after reset: `ResetStops`. |
+| `without_creditonwritten` | Adapter suppresses Written delivery: `PendingResolves`. |
+| `without_creditonwritten_flush` | Consumer loses completion credit: `FlushedMeansCredited`. |
+| `without_clearalert` | Adapter discards alert output before completion: `FailureReported`. |
+| `without_clearalert_close` | Adapter discards end: `CloseCompletes`. |
+| `without_readafterclose` | Consumer discards plaintext: `PlaintextDelivered`. |
 
-`CHECK_DEADLOCK FALSE` is set because a behavior ends when its inputs and
-commands run out, or when the layer returns an error.
+The two credit controls and two alert controls check their separate public
+obligations. They are different wrong adapters, rather than flags in an abstract
+model. The repeated-carrier baseline supplies excess Written directly and
+requires its rejection.
 
-The Kani harnesses are compiled into `tls::layer` under `cfg(kani)` and
-call the real `on_event`, `on_command`, `advance`, `take_command` and
-`take_event`:
+## Write cancellation
 
-```sh
-cargo kani -p fictionet --harness a_completion_credits_the_pending_write_once_at_its_fence
-cargo kani -p fictionet --harness a_write_is_acknowledged_once_after_its_ciphertext_completes
-cargo kani -p fictionet --harness a_reset_drops_what_is_owed_and_sends_only_a_reset
-```
+`explore/src/tls_write.rs` uses the real `Opened` with a byte-preserving layer
+and a carrier that independently limits writes. Three calls may write either of
+two byte values in one- or two-byte messages, replace a pending call's bytes, or
+flush. Two carrier-room grants can occur in any order. A final drain must finish.
+Both one-byte and whole-message admission are explored. The running lab is
+owned by the state so its context remains live during every poll.
 
-The entropy tests are compiled into `tests/it` as a child of `tls.rs`:
+`ConfirmedOnce` compares accepted prefixes with confirmed bytes.
+`ConfirmedIsTheCallers` checks each successful call against the actual prefix
+accepted during that call. `NoDuplicate` checks that a pending call accepts
+nothing and that carrier bytes remain a prefix of confirmed input.
+`NoHang` checks wake registration when the carrier blocks. `FlushFence`
+requires a successful flush to mean all confirmed bytes reached the carrier.
 
-```sh
-cargo test -p fictionet --test it tls::entropy
-```
+The former Write model described an older implementation that retained a
+pending write and confirmed it on a later poll. Today's implementation confirms
+at admission and retains only an unwritten-byte count. There is no pending
+payload or delayed confirmation to mismatch, retain twice or forget:
+`without_matchcontent`, `without_takepending` and `without_rememberwrite`
+cannot be installed through the current public API. A wrong carrier that
+discards wake registration must fail `NoHang`, replacing the public obligation
+of `without_pumpfirst`.
 
-The November 9 rerun of all three TLS accounting harnesses was interrupted before any completed result; it remains incomplete after the requested proof stop.
+## Retained ownership models
+
+The plan explicitly keeps TLS memory models until the Verus ownership
+replacement lands. Their files, controls, Kani harnesses and resource command
+remain unchanged.
+
+| Model | Properties still carried by the model |
+| --- | --- |
+| `Join` | `BufferPaid`, `ParsePaid`, `BufferWithinLimit`, `ParseWithinLimit`, `StoresTrack`, `ChargesHeld`, `Linear`, and type invariants. |
+| `Keep` | `KeepPaid`, `KeepWithinLimit`, `KeepTracks`, `RefusalKeepsMessage`, and type invariants. |
+| `SessionState` | `StatePaid`, `StateWithinLimit`, `StateTracks`, `RefusalPreservesState`, `ShareWaitsForOwners`. |
+| `Spans` | `StoragePaid`, `StorageWithinLimit`, `StorageTracks`, `RefusalPreservesKeys`, and type invariants. |
+| `Tickets` | `ConnPaid`, `CachePaid`, `ServerPaid`, `ClosedHoldsNothing`, `ConnTracks`, `CacheTracks`, `ServerTracks`, and type invariants. |
+
+These ownership properties have not been replaced by the behavioral searches.
+
+## Rust results
+
+The command completed every case without reaching a ceiling. All seventeen
+TLS adapters and the write-wake control reported their named violations.
+Times below exclude compilation and certificate-fixture construction.
+
+| Baseline | States | Time |
+| --- | ---: | ---: |
+| TLS 1.2 established | 1,909 | 677 ms |
+| TLS 1.3 established | 3,382 | 1.31 s |
+| Pending handshake | 322 | 70 ms |
+| TLS 1.2 fatal records | 74 | 24 ms |
+| TLS 1.3 fatal records | 74 | 26 ms |
+| Opened with one-byte admission | 13,984 | 87 ms |
+| Opened with whole admission | 13,984 | 56 ms |
+
+The behavioral models and their configs were deleted with these checks.
+There was no trace emitter or xtask subcommand used only by those models;
+the resource command remains for the retained ownership models.
 
 ## Resource properties
 
@@ -222,7 +281,11 @@ scheme. Some claims are replays only, because CBMC does not finish them in
 10 GiB: an error made from a handshake message, encoding a retry request
 for its ECH confirmation, a TLS 1.2 client keeping the server's exchange
 and signature past the parsing reservation, and ECH retry descriptor
-growth against `parse_room`.
+growth against `parse_room`. One more is a replay only because its
+harness passed 4 GiB, the limit a harness must finish in, even with the
+real groups left out of the exchange: a shared secret outlives the
+exchange that made it and refunds its payment after it is freed
+(`crypto::ring::kx::costs`). That claim is open for Kani.
 
 The SDK's RSA scratch bound (`rsa_signing_storage`) is derived from the
 rsa crate's working set, not measured. At 4096 bits it charges about

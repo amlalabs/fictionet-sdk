@@ -48,6 +48,8 @@ mod cid_state;
 use cid_state::CidState;
 
 mod datagrams;
+#[cfg(feature = "explore")]
+pub use datagrams::receive_exploration;
 use datagrams::DatagramState;
 pub use datagrams::{Datagrams, SendDatagramError};
 
@@ -65,6 +67,8 @@ use negotiation::{Admission, Reaction};
 pub(crate) use negotiation::{ClientNegotiation, Negotiation, OtherInitial};
 
 mod paths;
+#[cfg(feature = "explore")]
+pub use paths::amplification;
 pub use paths::RttEstimator;
 use paths::{PathData, PathResponses};
 
@@ -72,6 +76,8 @@ pub(crate) mod qlog;
 
 mod places;
 mod send_buffer;
+#[cfg(feature = "explore")]
+pub use send_buffer::explore as send_storage_explore;
 
 mod spaces;
 #[cfg(fuzzing)]
@@ -84,6 +90,8 @@ mod stats;
 pub use stats::{ConnectionStats, FrameStats, PathStats, UdpStats};
 
 mod streams;
+#[cfg(feature = "explore")]
+pub use streams::final_size_exploration;
 #[cfg(fuzzing)]
 pub use streams::StreamsState;
 #[cfg(not(fuzzing))]
@@ -142,8 +150,12 @@ pub struct Connection {
     /// Pays for what the connection buffers and copies: reassembly, send
     /// descriptors, received datagrams, Initial keys and Retry copies
     budget: fictionet_buf::Budget,
+    /// The connection's entropy: the data of its path challenges, the
+    /// packet numbers it skips, the nonces of the tokens it sends, and the
+    /// seed of each BBR controller it makes. A fork of the connection needs
+    /// a fork of it that draws what the original would.
     rng: StdRng,
-    crypto: Box<dyn crypto::Session>,
+    crypto: crypto::rustls::TlsSession,
     /// The CID we initially chose, for use during the handshake
     handshake_cid: ConnectionId,
     /// The CID the peer initially chose, for use during the handshake
@@ -193,7 +205,7 @@ pub struct Connection {
     ///
     /// These are generated in advance to prevent timing attacks and/or DoS by third-party attackers
     /// spoofing key updates.
-    next_crypto: Option<KeyPair<Box<dyn PacketKey>>>,
+    next_crypto: Option<KeyPair<PacketKey>>,
     accepted_0rtt: bool,
     /// Whether the idle timer should be reset the next time an ack-eliciting packet is transmitted.
     permit_idle_reset: bool,
@@ -275,7 +287,7 @@ pub(crate) struct OpeningCids {
 /// A connection's cryptography as it opens
 pub(crate) struct InitialCrypto {
     /// The TLS session
-    pub(crate) session: Box<dyn crypto::Session>,
+    pub(crate) session: crypto::rustls::TlsSession,
     /// The version of the first flight
     pub(crate) version: u32,
     /// The Initial keys of that version
@@ -562,7 +574,7 @@ impl Connection {
             return Some(challenge);
         }
 
-        if !self.path.validated {
+        if !self.path.amplification.validated() {
             segment_size = (segment_size as u64).min(self.path.amplification_budget()) as usize;
             if segment_size < self.predict_1rtt_overhead(None) + 32 {
                 return None;
@@ -609,7 +621,7 @@ impl Connection {
         // Reserving capacity can provide more capacity than we asked for. However, we are not
         // allowed to write more than `segment_size`. Therefore the maximum capacity is tracked
         // separately.
-        let mut buf_capacity = 0;
+        let mut batch = self.path.amplification.batch();
 
         let mut coalesce = true;
         let mut builder_storage: Option<PacketBuilder> = None;
@@ -679,7 +691,7 @@ impl Connection {
                 } else {
                     MIN_PACKET_SPACE
                 };
-            if !coalesce || buf_capacity - buf_end < min_packet_space + tag_len {
+            if !coalesce || batch.capacity() - buf_end < min_packet_space + tag_len {
                 // We need to send 1 more datagram and extend the buffer for that.
 
                 // Is 1 more datagram allowed?
@@ -688,13 +700,10 @@ impl Connection {
                     break;
                 }
 
-                // Anti-amplification is only based on `total_sent`, which gets
+                // Anti-amplification is only based on sent bytes, which get
                 // updated at the end of this method. Include every datagram
                 // already built and the full next segment, including padding.
-                if self
-                    .path
-                    .anti_amplification_blocked(buf_capacity as u64 + segment_size as u64)
-                {
+                if !batch.can_reserve(segment_size) {
                     trace!("blocked by anti-amplification");
                     break;
                 }
@@ -704,7 +713,7 @@ impl Connection {
                 if ack_eliciting && self.spaces[space_id].loss_probes == 0 {
                     // Assume the current packet will get padded to fill the segment
                     let untracked_bytes = if let Some(builder) = &builder_storage {
-                        buf_capacity - builder.partial_encode.start
+                        batch.capacity() - builder.partial_encode.start
                     } else {
                         0
                     } as u64;
@@ -756,14 +765,14 @@ impl Connection {
                         // larger than `min_mtu`, then padding it to `segment_size` to continue
                         // the GSO batch would risk failure to recover from a reduction in path
                         // MTU. Loss probes are the only packets for which we might grow
-                        // `buf_capacity` by less than `segment_size`.
+                        // the batch capacity by less than `segment_size`.
                         const MAX_PADDING: usize = 16;
                         let packet_len_unpadded = cmp::max(builder.min_size, buf.len())
                             - datagram_start
                             + builder.tag_len;
                         if (packet_len_unpadded + MAX_PADDING < segment_size
                             && !pad_datagram_to_mtu)
-                            || datagram_start + segment_size > buf_capacity
+                            || datagram_start + segment_size > batch.capacity()
                         {
                             trace!(
                                 "GSO truncated by demand for {} padding bytes or loss probe",
@@ -790,7 +799,7 @@ impl Connection {
                         segment_size = buf.len();
                         // Clip the unused capacity out of the buffer so future packets don't
                         // overrun
-                        buf_capacity = buf.len();
+                        batch.clip(buf.len());
 
                         // Check whether the data we planned to send will fit in the reduced segment
                         // size. If not, bail out and leave it for the next GSO batch so we don't
@@ -819,8 +828,8 @@ impl Connection {
                         std::cmp::min(segment_size, usize::from(min_mtu))
                     }
                 };
-                buf_capacity += next_datagram_size_limit;
-                if buf.capacity() < buf_capacity {
+                assert!(batch.reserve(next_datagram_size_limit));
+                if buf.capacity() < batch.capacity() {
                     // We reserve the maximum space for sending `max_datagrams` upfront
                     // to avoid any reallocations if more datagrams have to be appended later on.
                     // Benchmarks have shown shown a 5-10% throughput improvement
@@ -850,7 +859,7 @@ impl Connection {
                 }
             }
 
-            debug_assert!(buf_capacity - buf.len() >= min_packet_space);
+            debug_assert!(batch.capacity() - buf.len() >= min_packet_space);
 
             //
             // From here on, we've determined that a packet will definitely be sent.
@@ -878,7 +887,7 @@ impl Connection {
                 space_id,
                 self.rem_cids.active(),
                 buf,
-                buf_capacity,
+                batch.capacity(),
                 datagram_start,
                 ack_eliciting,
                 self,
@@ -994,7 +1003,8 @@ impl Connection {
                 !(sent.is_ack_only(&self.streams)
                     && !can_send.acks
                     && can_send.other
-                    && (buf_capacity - builder.datagram_start) == self.path.current_mtu() as usize
+                    && (batch.capacity() - builder.datagram_start)
+                        == self.path.current_mtu() as usize
                     && self.datagrams.is_send_empty()),
                 "SendableFrames was {can_send:?}, but only ACKs have been written"
             );
@@ -1022,9 +1032,9 @@ impl Connection {
             // If this datagram is a loss probe and `segment_size` is larger than `min_mtu`,
             // then padding it to `segment_size` would risk failure to recover from a reduction in
             // path MTU.
-            // Loss probes are the only packets for which we might grow `buf_capacity`
+            // Loss probes are the only packets for which we might grow the batch capacity
             // by less than `segment_size`.
-            if pad_datagram_to_mtu && buf_capacity >= datagram_start + segment_size {
+            if pad_datagram_to_mtu && batch.capacity() >= datagram_start + segment_size {
                 builder.pad_to(segment_size as u16);
             }
 
@@ -1045,7 +1055,7 @@ impl Connection {
         self.app_limited = buf.is_empty() && !congestion_blocked;
 
         // Send MTU probe if necessary
-        if buf.is_empty() && self.state.is_established() && self.path.validated {
+        if buf.is_empty() && self.state.is_established() && self.path.amplification.validated() {
             let space_id = SpaceId::Data;
             let probe_size = self
                 .path
@@ -1053,6 +1063,7 @@ impl Connection {
                 .poll_transmit(now, self.packet_number_filter.peek(&self.spaces[space_id]))?;
 
             let buf_capacity = probe_size as usize;
+            assert!(batch.reserve(buf_capacity));
             buf.reserve(buf_capacity);
 
             let mut builder = PacketBuilder::new(
@@ -1094,7 +1105,7 @@ impl Connection {
         }
 
         trace!("sending {} bytes in {} datagrams", buf.len(), num_datagrams);
-        self.path.total_sent = self.path.total_sent.saturating_add(buf.len() as u64);
+        self.path.amplification.transmit(batch, buf.len());
 
         self.stats.udp_tx.on_sent(num_datagrams as u64, buf.len());
 
@@ -1242,7 +1253,7 @@ impl Connection {
                 // since the packet could have triggered a migration. Make sure
                 // the data received is accounted for the most recent path by accessing
                 // `path` after `handle_decode`.
-                self.path.total_recvd = self.path.total_recvd.saturating_add(data_len as u64);
+                self.path.amplification.receive(data_len as u64);
 
                 if let Some(data) = remaining {
                     self.stats.udp_rx.bytes += data.len() as u64;
@@ -1426,8 +1437,8 @@ impl Connection {
     }
 
     /// Get a session reference
-    pub fn crypto_session(&self) -> &dyn crypto::Session {
-        &*self.crypto
+    pub fn crypto_session(&self) -> &crypto::rustls::TlsSession {
+        &self.crypto
     }
 
     /// Whether the connection is in the process of being established
@@ -1508,8 +1519,8 @@ impl Connection {
     }
 
     /// Current state of this connection's congestion controller, for debugging purposes
-    pub fn congestion_state(&self) -> &dyn Controller {
-        self.path.congestion.as_ref()
+    pub fn congestion_state(&self) -> &Controller {
+        &self.path.congestion
     }
 
     /// Resets path-specific settings.
@@ -2120,7 +2131,9 @@ impl Connection {
         let span = trace_span!("first recv");
         let _guard = span.enter();
         debug_assert!(self.side.is_server());
-        self.path.total_recvd = first_packet_len as u64;
+        self.path
+            .amplification
+            .set_received(first_packet_len as u64);
 
         match self.state {
             State::Handshake(ref mut state) => {
@@ -2356,7 +2369,7 @@ impl Connection {
         ecn: Option<EcnCodepoint>,
         data: PacketBuffer,
     ) {
-        self.path.total_recvd = self.path.total_recvd.saturating_add(data.len() as u64);
+        self.path.amplification.receive(data.len() as u64);
         let mut remaining = Some(data);
         while let Some(data) = remaining {
             let versions = self.negotiation.decodable(self.version);
@@ -3167,7 +3180,7 @@ impl Connection {
                         trace!("new path validated");
                         self.timers.stop(Timer::PathValidation);
                         self.path.challenge = None;
-                        self.path.validated = true;
+                        self.path.amplification.validate();
                         if let Some((_, ref mut prev_path)) = self.prev_path {
                             prev_path.challenge = None;
                             prev_path.challenge_pending = false;
@@ -4023,7 +4036,7 @@ impl Connection {
     /// The number of received bytes in the current path
     #[cfg(test)]
     pub(crate) fn total_recvd(&self) -> u64 {
-        self.path.total_recvd
+        self.path.amplification.received()
     }
 
     #[cfg(test)]
@@ -4050,6 +4063,33 @@ impl Connection {
     #[cfg(test)]
     pub(crate) fn path_mtu(&self) -> u16 {
         self.path.current_mtu()
+    }
+
+    /// Puts a fork in place of each part of the connection that has `Fork`
+    /// so far: the congestion controllers of its paths, its TLS session and
+    /// every key it holds. The connection then runs on with the forks.
+    #[cfg(test)]
+    pub(crate) fn fork_parts_in_place(&mut self) {
+        use fictionet_buf::Fork;
+        self.crypto = self.crypto.fork();
+        self.path.congestion = self.path.congestion.fork();
+        if let Some((_, prev)) = &mut self.prev_path {
+            prev.congestion = prev.congestion.fork();
+        }
+        for space in &mut self.spaces {
+            space.crypto = space.crypto.fork();
+        }
+        self.zero_rtt_crypto = self.zero_rtt_crypto.fork();
+        self.prev_crypto = self.prev_crypto.fork();
+        self.next_crypto = self.next_crypto.fork();
+        self.negotiation = self.negotiation.fork();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn negotiation_key_addresses(&self) -> Option<[*const (); 4]> {
+        self.negotiation
+            .keys_for(negotiation::Admission::Other)
+            .map(crypto::Keys::key_addresses)
     }
 
     /// Whether we have 1-RTT data to send
@@ -4117,8 +4157,8 @@ impl Connection {
 
     fn tag_len_1rtt(&self) -> usize {
         let key = match self.spaces[SpaceId::Data].crypto.as_ref() {
-            Some(crypto) => Some(&*crypto.packet.local),
-            None => self.zero_rtt_crypto.as_ref().map(|x| &*x.packet),
+            Some(crypto) => Some(&crypto.packet.local),
+            None => self.zero_rtt_crypto.as_ref().map(|x| &x.packet),
         };
         // If neither Data nor 0-RTT keys are available, make a reasonable tag length guess. As of
         // this writing, all QUIC cipher suites use 16-byte tags. We could return `None` instead,
@@ -4128,7 +4168,7 @@ impl Connection {
 
     /// Mark the path as validated, and enqueue NEW_TOKEN frames to be sent as appropriate
     fn on_path_validated(&mut self) {
-        self.path.validated = true;
+        self.path.amplification.validate();
         let ConnectionSide::Server { server_config } = &self.side else {
             return;
         };
@@ -4156,7 +4196,7 @@ enum ConnectionSide {
         token_store: Arc<dyn TokenStore>,
         server_name: String,
         /// The crypto configuration, to start again in another version
-        crypto: Arc<dyn crypto::ClientConfig>,
+        crypto: Arc<crypto::rustls::QuicClientConfig>,
     },
     Server {
         server_config: Arc<ServerConfig>,
@@ -4211,7 +4251,7 @@ pub(crate) enum SideArgs {
     Client {
         token_store: Arc<dyn TokenStore>,
         server_name: String,
-        crypto: Arc<dyn crypto::ClientConfig>,
+        crypto: Arc<crypto::rustls::QuicClientConfig>,
     },
     Server {
         server_config: Arc<ServerConfig>,
@@ -4470,7 +4510,6 @@ fn negotiate_max_idle_timeout(x: Option<VarInt>, y: Option<VarInt>) -> Option<Du
 mod tests {
     use super::*;
 
-    #[cfg(feature = "rustls-ring")]
     #[test]
     fn large_initial_token_leaves_room_for_close() {
         let cert = rcgen::generate_simple_self_signed(vec!["localhost".into()]).unwrap();
@@ -4527,11 +4566,11 @@ mod tests {
             )
             .unwrap();
             assert!(rest.is_none());
-            let mut packet = packet.finish(Some(&*keys.header.remote)).unwrap();
+            let mut packet = packet.finish(Some(&keys.header.remote)).unwrap();
             assert_eq!(packet.header_data.len(), 40 + token_len);
             packet
                 .payload
-                .decrypt(&*keys.packet.remote, 0, &packet.header_data)
+                .decrypt(&keys.packet.remote, 0, &packet.header_data)
                 .unwrap();
             let mut frames = frame::Iter::new(packet.payload.freeze())
                 .unwrap()

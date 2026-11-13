@@ -20,7 +20,7 @@ use crate::msgs::handshake::DistinguishedName;
 // for their `assertion` constructors.
 
 /// Zero-sized marker type representing verification of a signature.
-#[derive(Debug)]
+#[derive(Debug, fictionet_buf::Fork)]
 pub struct HandshakeSignatureValid(());
 
 impl HandshakeSignatureValid {
@@ -30,7 +30,7 @@ impl HandshakeSignatureValid {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, fictionet_buf::Fork)]
 pub(crate) struct FinishedMessageVerified(());
 
 impl FinishedMessageVerified {
@@ -41,7 +41,7 @@ impl FinishedMessageVerified {
 
 /// Zero-sized marker type representing verification of a server cert chain.
 #[allow(unreachable_pub)]
-#[derive(Debug)]
+#[derive(Debug, fictionet_buf::Fork)]
 pub struct ServerCertVerified(());
 
 #[allow(unreachable_pub)]

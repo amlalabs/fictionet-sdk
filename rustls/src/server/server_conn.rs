@@ -1,4 +1,3 @@
-use alloc::boxed::Box;
 use alloc::vec::Vec;
 use core::fmt;
 use core::fmt::{Debug, Formatter};
@@ -13,7 +12,6 @@ use super::hs;
 use crate::budget::{Account, Paid};
 use crate::builder::ConfigBuilder;
 #[cfg(feature = "std")]
-use crate::common_state::State;
 use crate::common_state::{CommonState, Protocol, Side};
 use crate::conn::state::StateBox;
 use crate::conn::{ConnectionCommon, ConnectionCore, UnbufferedConnectionCommon};
@@ -654,8 +652,7 @@ mod connection {
     use std::io;
 
     use super::{
-        Accepted, Accepting, EarlyDataState, ServerConfig, ServerConnectionData,
-        ServerExtensionsInput,
+        Accepted, EarlyDataState, ServerConfig, ServerConnectionData, ServerExtensionsInput,
     };
     use crate::common_state::{CommonState, Context, Side};
     use crate::conn::{ConnectionCommon, ConnectionCore};
@@ -695,6 +692,7 @@ mod connection {
     ///
     /// Send TLS-protected data to the peer using the `io::Write` trait implementation.
     /// Read data from the peer using the `io::Read` trait implementation.
+    #[derive(fictionet_buf::Fork)]
     pub struct ServerConnection {
         pub(crate) inner: ConnectionCommon<ServerConnectionData>,
     }
@@ -884,6 +882,7 @@ mod connection {
     /// # }
     /// # }
     /// ```
+    #[derive(fictionet_buf::Fork)]
     pub struct Acceptor {
         inner: Option<ConnectionCommon<ServerConnectionData>>,
         failed: bool,
@@ -895,11 +894,7 @@ mod connection {
             Self {
                 failed: false,
                 inner: Some(
-                    ConnectionCore::new(
-                        crate::conn::state::StateBox::new(
-                            Accepting,
-                            crate::budget::Paid::default(),
-                        ),
+                    ConnectionCore::without_state(
                         ServerConnectionData::default(),
                         CommonState::new(Side::Server),
                     )
@@ -919,15 +914,7 @@ mod connection {
             Self {
                 failed: false,
                 inner: Some(
-                    ConnectionCore::new(
-                        crate::conn::state::StateBox::new(
-                            Accepting,
-                            crate::budget::Paid::default(),
-                        ),
-                        ServerConnectionData::default(),
-                        common,
-                    )
-                    .into(),
+                    ConnectionCore::without_state(ServerConnectionData::default(), common).into(),
                 ),
             }
         }
@@ -1020,6 +1007,7 @@ mod connection {
     /// moves the queued output into this value for [`AcceptedAlert::write()`].
     ///
     /// Taking the queue from its owner allocates nothing.
+    #[derive(fictionet_buf::Fork)]
     pub struct AcceptedAlert(ChunkVecBuffer);
 
     impl AcceptedAlert {
@@ -1069,6 +1057,7 @@ pub use connection::{AcceptedAlert, Acceptor, ReadEarlyData, ServerConnection};
 /// Unbuffered version of `ServerConnection`
 ///
 /// See the [`crate::unbuffered`] module docs for more details
+#[derive(fictionet_buf::Fork)]
 pub struct UnbufferedServerConnection {
     inner: UnbufferedConnectionCommon<ServerConnectionData>,
 }
@@ -1152,6 +1141,7 @@ impl UnbufferedConnectionCommon<ServerConnectionData> {
 /// Represents a `ClientHello` message received through the [`Acceptor`].
 ///
 /// Contains the state required to resume the connection through [`Accepted::into_connection()`].
+#[derive(fictionet_buf::Fork)]
 pub struct Accepted {
     inner: Option<AcceptedInner>,
     failed: bool,
@@ -1163,6 +1153,31 @@ struct AcceptedInner {
     message: Message<'static>,
     connection: ConnectionCommon<ServerConnectionData>,
     state_paid: Option<Paid>,
+}
+
+impl fictionet_buf::Fork for AcceptedInner {
+    fn fork(&self) -> Self {
+        use crate::msgs::message::MessagePayload;
+
+        let MessagePayload::Handshake { encoded, .. } = &self.message.payload else {
+            unreachable!("accepted message is a ClientHello");
+        };
+        let payload = MessagePayload::new(
+            crate::enums::ContentType::Handshake,
+            self.message.version,
+            encoded.bytes(),
+        )
+        .expect("accepted ClientHello has already been parsed")
+        .into_owned();
+        Self {
+            message: Message {
+                version: self.message.version,
+                payload,
+            },
+            connection: self.connection.fork(),
+            state_paid: self.state_paid.fork(),
+        }
+    }
 }
 
 impl Accepted {
@@ -1251,7 +1266,7 @@ impl Accepted {
         } = self.inner.take().unwrap();
         drop(message);
         connection.core.common_state.release_step();
-        connection.replace_state(StateBox::new(
+        connection.replace_state(StateBox::<ServerConnectionData>::new(
             new,
             state_paid.expect("state admitted before dispatch"),
         ));
@@ -1300,10 +1315,9 @@ impl AcceptedInner {
         self.connection.bound_handshake(config.handshake_room());
 
         if self.state_paid.is_none() {
-            self.state_paid = match StateBox::<ServerConnectionData>::reserve::<
-                hs::NextState<'static>,
-            >(&self.connection.core.common_state.account)
-            {
+            self.state_paid = match StateBox::<ServerConnectionData>::reserve(
+                &self.connection.core.common_state.account,
+            ) {
                 Ok(paid) => Some(paid),
                 Err(_) => return Err(IntoConnectionError::Unpaid),
             };
@@ -1370,21 +1384,7 @@ pub enum IntoConnectionError {
     Unpaid,
 }
 
-#[cfg(feature = "std")]
-struct Accepting;
-
-#[cfg(feature = "std")]
-impl State<ServerConnectionData> for Accepting {
-    fn handle(
-        self: Box<Self>,
-        _cx: &mut hs::ServerContext<'_>,
-        _m: Message<'_>,
-    ) -> Result<Box<dyn State<ServerConnectionData>>, Error> {
-        Err(Error::General("unreachable state".into()))
-    }
-}
-
-#[derive(Default)]
+#[derive(Default, fictionet_buf::Fork)]
 pub(super) enum EarlyDataState {
     #[default]
     New,
@@ -1491,7 +1491,7 @@ impl ConnectionCore<ServerConnectionData> {
         extra_exts: ServerExtensionsInput<'static>,
         account: Account,
     ) -> Result<Self, Error> {
-        let paid = StateBox::<ServerConnectionData>::reserve::<hs::NextState<'static>>(&account)?;
+        let paid = StateBox::<ServerConnectionData>::reserve(&account)?;
         let mut common = CommonState::new(Side::Server);
         common.pay_from(account);
         common.set_max_fragment_size(config.max_fragment_size)?;
@@ -1499,7 +1499,7 @@ impl ConnectionCore<ServerConnectionData> {
         common.fips = config.fips();
         common.bound_handshake(config.handshake_room());
         Ok(Self::new(
-            StateBox::new(
+            StateBox::<ServerConnectionData>::new(
                 hs::NextState::from(hs::ExpectClientHello::new(
                     config,
                     extra_exts,
@@ -1528,7 +1528,7 @@ impl ConnectionCore<ServerConnectionData> {
 }
 
 /// A validated DNS name retained without a second heap allocation.
-#[derive(Debug)]
+#[derive(Debug, fictionet_buf::Fork)]
 pub(super) struct NormalizedServerName {
     bytes: [u8; 253],
     len: u8,
@@ -1557,7 +1557,7 @@ impl NormalizedServerName {
 }
 
 /// State associated with a server connection.
-#[derive(Default, Debug)]
+#[derive(Default, Debug, fictionet_buf::Fork)]
 pub struct ServerConnectionData {
     pub(super) sni: Option<NormalizedServerName>,
     /// A copy charged to the connection's budget.
@@ -1573,6 +1573,10 @@ impl ServerConnectionData {
 }
 
 impl crate::conn::SideData for ServerConnectionData {}
+
+impl crate::conn::sealed::Side for ServerConnectionData {
+    type State = super::state::NextState<'static>;
+}
 
 #[cfg(feature = "std")]
 #[cfg(test)]

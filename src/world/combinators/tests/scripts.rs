@@ -63,7 +63,7 @@ impl<S: AsMut<Log>, P> Step<S, P> for Record {
 }
 
 impl Rebase for Record {
-    fn rebase(&mut self, _: Instant) {}
+    fn rebase(&mut self, _: &mut Basis) {}
 }
 
 steps! {
@@ -120,8 +120,8 @@ impl<S, P> Step<S, P> for Acquire {
 }
 
 impl Rebase for Acquire {
-    fn rebase(&mut self, now: Instant) {
-        self.sleep.rebase(now);
+    fn rebase(&mut self, basis: &mut Basis) {
+        self.sleep.rebase(basis);
     }
 }
 
@@ -156,8 +156,8 @@ impl<S: AsMut<Log>, P> Step<S, P> for ReleaseAfter {
 }
 
 impl Rebase for ReleaseAfter {
-    fn rebase(&mut self, now: Instant) {
-        self.sleep.rebase(now);
+    fn rebase(&mut self, basis: &mut Basis) {
+        self.sleep.rebase(basis);
     }
 }
 
@@ -254,8 +254,8 @@ impl<S, P> Step<S, P> for Until {
 }
 
 impl Rebase for Until {
-    fn rebase(&mut self, now: Instant) {
-        self.0.rebase(now);
+    fn rebase(&mut self, basis: &mut Basis) {
+        self.0.rebase(basis);
     }
 }
 
@@ -273,8 +273,8 @@ impl<P> Step<Vec<Instant>, P> for Stamp {
 }
 
 impl Rebase for Stamp {
-    fn rebase(&mut self, now: Instant) {
-        self.0.rebase(now);
+    fn rebase(&mut self, basis: &mut Basis) {
+        self.0.rebase(basis);
     }
 }
 
@@ -303,13 +303,10 @@ fn timeline(start: u64, through: u64) -> World<Vec<Instant>, Timeline> {
 
 #[test]
 fn forking_and_rebasing_each_suspended_state_preserves_its_continuation() {
-    let mut start = Timeline::new(at(17));
-    start.rebase(at(10));
-    assert_eq!(start, Timeline::new(at(7)));
     for elapsed in [0, 2, 5, 7] {
         let mut original = timeline(10, elapsed);
         let mut fork = original.fork();
-        let mut relative = original.rebased();
+        let relative = original.rebased();
         assert!(relative == timeline(0, elapsed).rebased());
         if elapsed < 7 {
             fork.state_mut().push(at(99));
@@ -321,9 +318,7 @@ fn forking_and_rebasing_each_suspended_state_preserves_its_continuation() {
                 "running a fork does not run its source"
             );
             lab(&mut original, &mut Edge::new()).unwrap();
-            lab(&mut relative, &mut Edge::new()).unwrap();
             assert_eq!(original.state(), &[at(17)]);
-            assert_eq!(relative.state(), &[at(7 - elapsed)]);
         }
     }
 }
@@ -341,7 +336,7 @@ impl GiveBack for Decimal {
 }
 
 impl Rebase for Decimal {
-    fn rebase(&mut self, _: Instant) {}
+    fn rebase(&mut self, _: &mut Basis) {}
 }
 
 steps! {

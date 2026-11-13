@@ -2,9 +2,8 @@
 //!
 //! The `TransportParameters` type is used to represent the transport parameters
 //! negotiated by peers while establishing a QUIC connection. This process
-//! happens as part of the establishment of the TLS session. As such, the types
-//! contained in this modules should generally only be referred to by custom
-//! implementations of the `crypto::Session` trait.
+//! happens as part of the establishment of the TLS session, which reads and
+//! writes them (`crypto::rustls::TlsSession`).
 
 use std::{
     convert::TryFrom,
@@ -68,7 +67,7 @@ macro_rules! apply_params {
 macro_rules! make_struct {
     {$($(#[$doc:meta])* $name:ident ($id:ident) = $default:expr,)*} => {
         /// Transport parameters used to negotiate connection-level preferences between peers
-        #[derive(Debug, Copy, Clone, Eq, PartialEq)]
+        #[derive(fictionet_buf::Fork, Debug, Copy, Clone, Eq, PartialEq)]
         pub struct TransportParameters {
             $($(#[$doc])* pub(crate) $name : VarInt,)*
 
@@ -222,7 +221,7 @@ impl TransportParameters {
 /// A server's preferred address
 ///
 /// This is communicated as a transport parameter during TLS session establishment.
-#[derive(Debug, Copy, Clone, Eq, PartialEq)]
+#[derive(fictionet_buf::Fork, Debug, Copy, Clone, Eq, PartialEq)]
 pub(crate) struct PreferredAddress {
     pub(crate) address_v4: Option<SocketAddrV4>,
     pub(crate) address_v6: Option<SocketAddrV6>,
@@ -436,11 +435,7 @@ impl TransportParameters {
     /// A server passes the version of the client's first flight; a client
     /// passes the negotiated version. The peer's list is reduced to the known
     /// versions it names, so retaining it does not allocate.
-    pub(crate) fn read_for_version<R: Buf>(
-        side: Side,
-        version: u32,
-        r: &mut R,
-    ) -> Result<Self, Error> {
+    pub fn read_for_version<R: Buf>(side: Side, version: u32, r: &mut R) -> Result<Self, Error> {
         Self::read_inner(side, Some(version), r)
     }
 
@@ -635,7 +630,7 @@ mod version_information_proofs;
 /// It may be included in transport parameters sent to the peer, and should be ignored when received.
 ///
 /// See spec: <https://www.rfc-editor.org/rfc/rfc9000.html#section-18.1>
-#[derive(Debug, Copy, Clone, Eq, PartialEq)]
+#[derive(fictionet_buf::Fork, Debug, Copy, Clone, Eq, PartialEq)]
 pub(crate) struct ReservedTransportParameter {
     /// The reserved identifier of the transport parameter
     id: VarInt,
