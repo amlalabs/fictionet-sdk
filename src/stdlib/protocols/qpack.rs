@@ -704,6 +704,9 @@ pub enum TableMutation {
     /// Keep every production rule enabled.
     #[default]
     None,
+    /// The HTTP/3 server charges nothing for this table's lifetime
+    /// reservation.
+    Unreserved,
     /// Omit deque slots from the lifetime reservation.
     SlotTerm,
     /// Insert before making room for the entry.
@@ -743,6 +746,11 @@ impl Table {
     #[cfg(feature = "explore")]
     pub fn set_mutation(&mut self, mutation: TableMutation) {
         self.mutation = mutation;
+    }
+    /// The disabled rule selected for exploration.
+    #[cfg(feature = "explore")]
+    pub fn mutation(&self) -> TableMutation {
+        self.mutation
     }
     /// Copies all table state without changing its feedback bookkeeping.
     pub fn snapshot(&self) -> TableSnapshot {

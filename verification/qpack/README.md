@@ -29,9 +29,9 @@ fuzz driver must make its calls through the same `Model::apply`.
 | QpackSync | UnreceivedRetained | First retained index does not exceed the known received count. |
 | QpackSync | AcknowledgmentsOrdered | Acknowledgment removes the oldest section of its stream and preserves the rest in order. |
 | QpackSync | CancellationPreservesCount | Cancellation removes the stream's sections without changing the known count. |
-| QpackFeedback | FeedbackAccounts | Applying queued acknowledgments and increments to the peer count yields the decoder's reported count. |
+| QpackFeedback | FeedbackAccounts | The waiting instruction, delivered to an independent peer, brings its count to the decoder's reported count. |
 | QpackFeedback | KnownBound | Peer count does not exceed received inserts. |
-| QpackFeedback | PendingBound | At most two feedback values remain queued. |
+| QpackFeedback | PendingBound | The server never makes a second decoder instruction while one waits. |
 | QpackTable | TablePaid | Every allocation peak fits the lifetime reservation plus input scratch. |
 | QpackTable | TableTracked | Measured retained allocations equal production held storage. |
 | QpackTable | HeldBound | Retained storage fits the published lifetime bound. |
@@ -53,12 +53,27 @@ reallocation. Snapshots and search bookkeeping are outside measurements.
 
 The config suffixes below name the deleted controls. Where the rule is in
 `src/stdlib/protocols/qpack.rs`, the control disables it there, through
-`SyncMutation`, `TableMutation` or `BlockedAdmission`, which exist only
-with the `explore` Cargo feature and are off in every normal build. Where
-the old model gave the rule to the caller (HTTP/3 charging the table, or
-a user of `BlockedSections` charging for what it holds and bounding its
-feedback queue), the public API can express the wrong caller, and the
-control is that caller in the exploration.
+`SyncMutation`, `TableMutation` or `BlockedAdmission`. Where the rule is
+in the HTTP/3 server (`src/stdlib/web/httpd/http3.rs`), the control
+disables it there: `TableMutation::Unreserved` makes the server's
+`reserve_table` charge nothing, and `FeedbackMutation` opens the gates of
+the server's decoder feedback slot. All of these exist only with the
+`explore` Cargo feature and are off in every normal build.
+
+The server holds one decoder instruction at a time where the old model
+had a caller queue of two, and the server's design changes two of the
+old feedback controls. A server that makes a second instruction while one
+waits would stop on the slot's assertion, so both slot controls fail with
+`PendingBound`, recorded at the call that would make it. The order
+control has no production rule left to break: a slot of one cannot send
+out of order.
+
+`BlockedSections` has no caller in the SDK; it is the store the library
+offers its users. The storage model's caller rules (charging for
+descriptors before allocating them, charging for the retained copy
+before scratch is released, and bounding the feedback queue) are rules
+for that user, so those four controls remain a wrong user written in the
+exploration.
 
 | Model | Config suffix | Rule broken | Required verdict |
 | --- | --- | --- | --- |
@@ -68,10 +83,10 @@ control is that caller in the exploration.
 | Sync | without_incrementbound | Encoder accepts an increment beyond inserts. | Count |
 | Sync | without_ackorder | Encoder acknowledges the newest section first. | AcknowledgmentsOrdered |
 | Sync | without_cancelcount | Encoder advances count on cancellation. | CancellationPreservesCount |
-| Feedback | without_preserveack | Caller discards an acknowledgment it owns. | Accounting |
-| Feedback | without_order | Caller sends newest feedback first. | Accounting |
-| Feedback | without_queuebound | Caller admits a third feedback value. | PendingBound |
-| Table | without_reservation | Caller omits the lifetime reservation. | TablePaid |
+| Feedback | without_preserveack | Server sends a reset stream's cancellation while an acknowledgment waits. | PendingBound |
+| Feedback | without_order | None: the server's slot holds one instruction, so order cannot be broken. | None |
+| Feedback | without_queuebound | Server keeps reading streams while an instruction waits. | PendingBound |
+| Table | without_reservation | Server's `reserve_table` charges nothing. | TablePaid |
 | Table | without_slotterm | Production lifetime bound omits slot storage. | TablePaid |
 | Table | without_evictfirst | Production insertion omits eviction. | WireBound |
 | Table | without_sizecheck | Production insertion accepts an oversized entry. | WireBound |
@@ -94,7 +109,7 @@ disabled deadlock checking. These checks make no QUIC scheduling claim.
 | Model | TLC domain and states | Rust domain and states |
 | --- | --- | --- |
 | QpackSync | Four inserts, two resident entries, two streams, three outstanding sections; 320 states. | Same limits, every ordering, plus invalid increments and real codec and table state; 381 states, 3058 transitions. |
-| QpackFeedback | Three inserts, two pending values; 130 states. | Same limits and every ordering through the real decoder; 130 states, 275 transitions. |
+| QpackFeedback | Three inserts, two pending values; 130 states. | Three inserts, two request streams with up to two sections and one reset each, the server's one-instruction slot, every ordering through the real decoder; 307 states, 462 transitions. |
 | QpackTable | Six capacity units, payloads zero through two units, capacities zero through seven units, at most eight resident entries; 392 states. | Units are 32 bytes; same domain plus capacity 193; 611 states, 7332 transitions. |
 | QpackStorage | Three section slots, four body units, bodies zero through two, streams zero, four and eight with two admitted, two output units; 3328 states. | Same domain through the production store; 2296 states, 32144 transitions. |
 

@@ -23,9 +23,10 @@ use fictionet_explore::children::{self, ChildrenOverMux};
 use fictionet_explore::codec::{DemuxModel, Reply};
 use fictionet_explore::datagrams::{self, DatagramRun};
 use fictionet_explore::lab_clock::{LabClock, Task};
+use fictionet_explore::qpack_feedback::{Feedback, FeedbackMutation};
 use fictionet_explore::qpack_storage::{Caller as StorageCaller, Storage};
-use fictionet_explore::qpack_sync::{Feedback, Queue, Synchronization};
-use fictionet_explore::qpack_table::{Reservation, TableCalls};
+use fictionet_explore::qpack_sync::Synchronization;
+use fictionet_explore::qpack_table::TableCalls;
 use fictionet_explore::route::{
     self, ChainControl, ChainFlaw, Completion, Routing, Sends, SwitchControl, SwitchFlaw, Urgent,
 };
@@ -41,7 +42,7 @@ use fictionet_explore::world_core::{self, Variant, WorldCore};
 use fictionet_explore::world_edge::{self, Adapter, Device, WorldEdge};
 use fictionet_explore::{Bounds, Expect, Model, Report, Verdict, explore, replay};
 use fictionet_explore::{http2_detect, http2_flow, http2_session, http2_session_streams};
-use fictionet_explore::{qpack_storage, qpack_sync, qpack_table};
+use fictionet_explore::{qpack_feedback, qpack_storage, qpack_sync, qpack_table};
 
 /// Far more than any exploration here needs; reaching it is no verdict.
 const BOUNDS: Bounds = Bounds {
@@ -785,9 +786,9 @@ impl Exploration {
                         Expect::Holds,
                     ),
                     check(
-                        "QPACK ordered feedback",
+                        "QPACK server feedback",
                         &Feedback {
-                            queue: Queue::Ordered,
+                            mutation: FeedbackMutation::None,
                         },
                         Expect::Holds,
                     ),
@@ -795,7 +796,6 @@ impl Exploration {
                         "QPACK table storage",
                         &TableCalls {
                             mutation: TableMutation::None,
-                            reservation: Reservation::Charged,
                         },
                         Expect::Holds,
                     ),
@@ -808,21 +808,18 @@ impl Exploration {
                         Clone::clone,
                     ));
                 }
-                for (queue, property) in qpack_sync::FEEDBACK_CONTROLS {
+                for (mutation, property) in qpack_feedback::CONTROLS {
                     failures += usize::from(!breaks(
-                        &format!("QPACK feedback {queue:?} (control)"),
-                        &Feedback { queue },
+                        &format!("QPACK feedback {mutation:?} (control)"),
+                        &Feedback { mutation },
                         property,
                         Clone::clone,
                     ));
                 }
-                for (mutation, reservation, property) in qpack_table::CONTROLS {
+                for (mutation, property) in qpack_table::CONTROLS {
                     failures += usize::from(!breaks(
-                        &format!("QPACK table {mutation:?}, reservation {reservation:?} (control)"),
-                        &TableCalls {
-                            mutation,
-                            reservation,
-                        },
+                        &format!("QPACK table {mutation:?} (control)"),
+                        &TableCalls { mutation },
                         property,
                         Clone::clone,
                     ));

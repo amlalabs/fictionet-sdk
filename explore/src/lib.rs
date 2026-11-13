@@ -143,6 +143,7 @@ pub mod lab;
 pub mod lab_clock;
 pub mod observer;
 pub mod qpack;
+pub mod qpack_feedback;
 pub mod qpack_storage;
 pub mod qpack_sync;
 pub mod qpack_table;
