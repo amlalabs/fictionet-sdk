@@ -292,10 +292,14 @@ fn world_udp_host_serves_several_http3_connections_on_one_socket() {
         Net::new(Pools::NONE)
             .ipv4_only()
             .host("http3", move |host| {
-                host.at(local.ip())
-                    .udp_stack(443, Budget::new(64 << 20), fictionet::stdlib::layer::Discard, move |info| {
+                host.at(local.ip()).udp_stack(
+                    443,
+                    Budget::new(64 << 20),
+                    fictionet::stdlib::layer::Discard,
+                    move |info| {
                         listener_stack(entropy.clone(), info.local.unwrap(), 3, observed.clone())
-                    })
+                    },
+                )
             })
             .start(&fcx, attachments)?;
         let client = machine(&fcx, attacher.attach("client")?, remote.ip());
@@ -349,8 +353,11 @@ fn world_http3_transfers_recover_from_bidirectional_handshake_and_packet_loss() 
                 Net::new(Pools::NONE)
                     .ipv4_only()
                     .host("http3", move |host| {
-                        host.at(local.ip())
-                            .udp_stack(443, Budget::new(64 << 20), fictionet::stdlib::layer::Discard, move |info| {
+                        host.at(local.ip()).udp_stack(
+                            443,
+                            Budget::new(64 << 20),
+                            fictionet::stdlib::layer::Discard,
+                            move |info| {
                                 listener_stack_with_controller(
                                     entropy.clone(),
                                     info.local.unwrap(),
@@ -358,7 +365,8 @@ fn world_http3_transfers_recover_from_bidirectional_handshake_and_packet_loss() 
                                     observed.clone(),
                                     Arc::new(quinn_proto::congestion::BbrConfig::default()),
                                 )
-                            })
+                            },
+                        )
                     })
                     .start(&fcx, attachments)?;
                 let dropped = Arc::new([AtomicUsize::new(0), AtomicUsize::new(0)]);
@@ -456,7 +464,14 @@ fn refused_listener_admission_allocates_nothing() {
         let (_, server, endpoint) = configs_with_protocol(entropy.clone(), false, b"h3");
         let budget = Budget::new(0);
         let mut reports = Observations::new(0);
-        let mut env = Env::new(Instant::ZERO, entropy.as_ref(), &budget, &mut reports);
+        let mut timers = Timetable::<<Listener as Layer>::Timer>::new();
+        let mut env = Env::new(
+            Instant::ZERO,
+            entropy.as_ref(),
+            &budget,
+            &mut reports,
+            &mut timers,
+        );
         let config = ListenerConfig {
             endpoint,
             server: Arc::new(server),
