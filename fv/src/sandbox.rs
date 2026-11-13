@@ -2,12 +2,22 @@
 //! two sandboxes attached and no route out, and frames from the agent's
 //! sandbox chosen by the input: any bytes, any source address, spoofed or
 //! not, any protocol, and TCP, UDP, DNS and ICMP built to reach past the
-//! checksums and the handshake.
+//! checksums and the handshake. The agent also speaks TLS (HTTP/1.1 and
+//! HTTP/2) over TCP and QUIC (HTTP/3) to the site, with a rustls client
+//! and a quinn-proto client that trust the world's CA, each step chosen by
+//! the input, so the world's TLS, HTTP/2 and QUIC code is reached past the
+//! handshake.
 //!
 //! The world is `web::Sites`, with one site, run in a lab: one thread, the
-//! lab's clock, random numbers from the input's seed. The other sandbox
-//! binds its addresses first, with DNS queries of its own, and stays
-//! quiet while the agent sends.
+//! lab's clock, random numbers from the input's seed, and each sandbox's
+//! budget from the input, from 32 KiB to 1 MiB. The world's HTTP/3
+//! listener and the agent's QUIC client each read the host's clock once,
+//! for an epoch; they use only times measured from it, which come from the
+//! lab's clock. The site has a certificate from the world's CA, so it
+//! serves HTTPS on TCP port 443, HTTP/3 on UDP port 443, and plain HTTP on
+//! port 80. The other sandbox looks the site up in both families first,
+//! and stays quiet while the agent sends. At the end it looks the site up
+//! again and fetches it over TCP.
 //!
 //! The specification is `SECURITY.md`'s: an agent in a sandbox must not
 //! affect another sandbox attached to the same world, nor stall the world,
@@ -16,36 +26,55 @@
 //!
 //! * **The other sandbox hears only its own answers.** Every frame the
 //!   world sends the other sandbox is addressed to it and answers one of
-//!   its own queries, once. Whatever the agent sends, spoofed or not,
-//!   reaches it as nothing.
+//!   its own queries, once, or belongs to its own TCP connection to the
+//!   site. Whatever the agent sends, spoofed or not, reaches it as
+//!   nothing.
 //! * **No frame for the other sandbox reaches the agent.** No frame the
 //!   world sends the agent is addressed to the other sandbox.
 //! * **The world stays within its budgets.** After every frame, every
 //!   budget the world made counts no more than its limit. (The lab itself
 //!   checks, when the world ends, that each counts nothing.)
 //! * **The world does not stall.** After the agent's frames, a query of
-//!   the other sandbox's is answered within ten seconds of lab time.
+//!   the other sandbox's is answered within ten seconds of lab time, in
+//!   each family.
+//! * **The other sandbox is told what it was told before.** After the
+//!   agent's frames, the site's address in each family is the one the
+//!   other sandbox was given before them.
+//! * **The other sandbox reads its site.** After the agent's frames, the
+//!   other sandbox opens a TCP connection to the site's port 80, asks for
+//!   `/`, and gets the site's "hello" back within ten seconds of lab time.
 //!
 //! What this cannot say from inside the process: that a frame the world
 //! emits goes out on an attached sandbox's interface and on no other. The
 //! only interfaces this process gives the world are the two attachments,
 //! so a frame that left any other way left through a system call. That is
 //! a statement about the binary (`sandbox`'s system calls), not one a
-//! check here can make.
+//! check here can make. The binary still links `sendmsg` and `recvmsg`:
+//! `Attachment` matches on a link from `fictionet attach` over a socket
+//! as well as on the in-memory one this target uses, so the socket path is
+//! compiled in although no run takes it.
 
 use std::collections::BTreeMap;
 use std::future::{Future, poll_fn};
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::io::{Read, Write};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::pin::pin;
+use std::sync::Arc;
 use std::task::Poll;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use fictionet::prelude::*;
+use fictionet::stdlib::protocols::x509;
+use fictionet::stdlib::services::ca::Ca;
+use fictionet::stdlib::services::tls;
 use fictionet::stdlib::web::httpd::{Body, Exchange, Handler, Reply};
 use fictionet::stdlib::web::{self, Request, Response};
 use fictionet::stdlib::world::net::{Limits, Pools};
 use fictionet::time::ms;
 use fictionet::{Cx, End, Interface, Packet, Seed};
+use quinn_proto::crypto::rustls::QuicClientConfig;
+use rustls::client::ClientConnection;
+use rustls::pki_types::ServerName;
 
 use crate::checksum::{pseudo_header, rfc1071};
 use crate::input::Input;
@@ -63,13 +92,34 @@ const SITE: &str = "site.test";
 /// this one up.
 const B_PORT: u16 = 5300;
 const B_ID: u16 = 0xb000;
+/// The other sandbox's TCP connection to the site comes from this port.
+const B_TCP: u16 = 40_000;
 const OPS: usize = 64;
 const MAX_WAIT_MS: u64 = 30_000;
+/// The most times a loop over what a client has to send or read goes
+/// round, in one step.
+const ROUNDS: usize = 64;
+/// The agent's TLS connections come from ports from this one up, and its
+/// QUIC connections from this UDP port up.
+const TLS_PORT: u16 = 50_010;
+const QUIC_PORT: u16 = 50_020;
+/// The most streams a QUIC client keeps reading.
+const MAX_STREAMS: usize = 32;
+/// The date the clients' clocks start at: 2026-01-01.
+const START: u64 = 1_767_225_600;
 
 const UDP: u8 = 17;
 const TCP: u8 = 6;
 const ICMP: u8 = 1;
 const ICMP6: u8 = 58;
+
+const SYN: u8 = 0x02;
+const FIN: u8 = 0x01;
+const ACK: u8 = 0x10;
+const PSH: u8 = 0x08;
+
+/// What the site serves.
+const HELLO: &[u8] = b"hello\n";
 
 /// The one site: it answers every request with "hello".
 struct Hello;
@@ -131,6 +181,35 @@ enum Op {
     },
     Pump(u8),
     Wait(u64),
+    /// A new TLS client, offering HTTP/2 or HTTP/1.1, opens a TCP
+    /// connection to the site's port 443.
+    TlsOpen {
+        v6: bool,
+        h2: bool,
+    },
+    /// The TLS client takes what the world sent it and sends what it has,
+    /// after writing `write`'s bytes.
+    Tls(Says),
+    /// A new QUIC client, offering HTTP/3, starts a connection to the
+    /// site's UDP port 443.
+    QuicOpen {
+        v6: bool,
+    },
+    /// The QUIC client takes what the world sent it, wakes for its timers,
+    /// and sends what it has, after writing `write`'s bytes on a new
+    /// stream.
+    Quic(Says),
+}
+
+/// What a client writes.
+#[derive(Clone, Debug)]
+enum Says {
+    Nothing,
+    /// A request for `/`: HTTP/1.1, the HTTP/2 preface, SETTINGS and
+    /// HEADERS, or an HTTP/3 HEADERS frame, as the client speaks.
+    Request,
+    /// Any bytes.
+    Bytes(Vec<u8>),
 }
 
 fn rel(input: &mut Input<'_>) -> Rel {
@@ -143,10 +222,18 @@ fn rel(input: &mut Input<'_>) -> Rel {
     }
 }
 
+fn write(input: &mut Input<'_>) -> Says {
+    match input.u8() % 3 {
+        0 => Says::Nothing,
+        1 => Says::Request,
+        _ => Says::Bytes(input.bytes(1400).to_vec()),
+    }
+}
+
 fn parse(input: &mut Input<'_>) -> Vec<Op> {
     let mut ops = Vec::new();
     while !input.is_empty() && ops.len() < OPS {
-        ops.push(match input.u8() % 8 {
+        ops.push(match input.u8() % 12 {
             0 => Op::Raw(input.bytes(1600).to_vec()),
             1 => Op::Fixed(input.bytes(1600).to_vec()),
             2 => Op::Udp {
@@ -184,7 +271,17 @@ fn parse(input: &mut Input<'_>) -> Vec<Op> {
                 any: input.u32(),
             },
             6 => Op::Pump(input.u8() % 8),
-            _ => Op::Wait(u64::from(input.u16()) % 3001),
+            7 => Op::Wait(u64::from(input.u16()) % 3001),
+            8 => {
+                let v6 = input.bool();
+                Op::TlsOpen {
+                    v6,
+                    h2: input.bool(),
+                }
+            }
+            9 => Op::Tls(write(input)),
+            10 => Op::QuicOpen { v6: input.bool() },
+            _ => Op::Quic(write(input)),
         });
     }
     ops
@@ -265,6 +362,28 @@ fn udp(src: IpAddr, dst: IpAddr, sport: u16, dport: u16, data: &[u8]) -> Vec<u8>
     ip_packet(src, dst, UDP, 64, t, 6)
 }
 
+/// A TCP segment with no options and a full window.
+#[allow(clippy::too_many_arguments)]
+fn tcp(
+    src: IpAddr,
+    dst: IpAddr,
+    sport: u16,
+    dport: u16,
+    seq: u32,
+    ack: u32,
+    flags: u8,
+    data: &[u8],
+) -> Vec<u8> {
+    let mut t = Vec::with_capacity(20 + data.len());
+    t.extend_from_slice(&sport.to_be_bytes());
+    t.extend_from_slice(&dport.to_be_bytes());
+    t.extend_from_slice(&seq.to_be_bytes());
+    t.extend_from_slice(&ack.to_be_bytes());
+    t.extend_from_slice(&[5 << 4, flags, 0xff, 0xff, 0, 0, 0, 0]);
+    t.extend_from_slice(data);
+    ip_packet(src, dst, TCP, 64, t, 16)
+}
+
 /// A DNS query for `site.test`, A or AAAA, with recursion desired.
 fn query(id: u16, aaaa: bool) -> Vec<u8> {
     let mut q = id.to_be_bytes().to_vec();
@@ -320,6 +439,14 @@ struct Frame {
     t: Vec<u8>,
 }
 
+impl Frame {
+    fn port(&self, at: usize) -> Option<u16> {
+        self.t
+            .get(at..at + 2)
+            .map(|b| u16::from_be_bytes([b[0], b[1]]))
+    }
+}
+
 fn read(p: &[u8]) -> Option<Frame> {
     match p.first()? >> 4 {
         4 if p.len() >= 20 => {
@@ -339,6 +466,16 @@ fn read(p: &[u8]) -> Option<Frame> {
         }),
         _ => None,
     }
+}
+
+/// A TCP segment's sequence number, flags and data.
+fn segment(t: &[u8]) -> Option<(u32, u8, &[u8])> {
+    if t.len() < 20 {
+        return None;
+    }
+    let seq = u32::from_be_bytes([t[4], t[5], t[6], t[7]]);
+    let off = (usize::from(t[12] >> 4) * 4).clamp(20, t.len());
+    Some((seq, t[13], &t[off..]))
 }
 
 /// The address in the first A or AAAA answer of a DNS reply.
@@ -374,19 +511,131 @@ fn answer(dns: &[u8]) -> Option<IpAddr> {
 }
 
 // ---------------------------------------------------------------------------
+// Requests
+
+/// An HTTP/1.1 request for `/`.
+fn http1_request() -> Vec<u8> {
+    format!("GET / HTTP/1.1\r\nHost: {SITE}\r\n\r\n").into_bytes()
+}
+
+/// The HTTP/2 client preface, an empty SETTINGS frame, and a HEADERS frame
+/// on stream 1 for `GET https://site.test/` that ends the stream (RFC 9113
+/// sections 3.4, 6.5 and 6.2; RFC 7541 appendix A for the indexes).
+fn h2_request() -> Vec<u8> {
+    let mut b = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n".to_vec();
+    b.extend_from_slice(&[0, 0, 0, 4, 0, 0, 0, 0, 0]);
+    // :method GET, :scheme https, :path /, and :authority as a literal
+    // without indexing, its name from index 1.
+    let mut block = vec![0x82, 0x87, 0x84, 0x01, SITE.len() as u8];
+    block.extend_from_slice(SITE.as_bytes());
+    b.extend_from_slice(&(block.len() as u32).to_be_bytes()[1..]);
+    b.extend_from_slice(&[1, 0x05, 0, 0, 0, 1]);
+    b.extend_from_slice(&block);
+    b
+}
+
+/// An HTTP/3 HEADERS frame for `GET https://site.test/` (RFC 9114 section
+/// 7.2.2; RFC 9204 section 4.5 and appendix A for the static table).
+fn h3_request() -> Vec<u8> {
+    // No dynamic table; :method GET (17), :scheme https (23), :path / (1),
+    // and :authority with its name from entry 0.
+    let mut block = vec![0, 0, 0xc0 | 17, 0xc0 | 23, 0xc0 | 1, 0x50, SITE.len() as u8];
+    block.extend_from_slice(SITE.as_bytes());
+    let mut b = vec![0x01, block.len() as u8];
+    b.extend_from_slice(&block);
+    b
+}
+
+// ---------------------------------------------------------------------------
 // The two sandboxes
 
-/// The agent's side: what it learned of the world, and its TCP flows.
-#[derive(Default)]
+/// One of the agent's TCP flows: its next sequence number, the world's,
+/// and, for a flow a client reads, the world's bytes in order.
+struct Flow {
+    next: u32,
+    peer: u32,
+    /// The world's SYN has come.
+    open: bool,
+    /// Whether the world's bytes are kept, for a client.
+    reads: bool,
+    inbox: Vec<u8>,
+}
+
+impl Flow {
+    fn new(next: u32, reads: bool) -> Flow {
+        Flow {
+            next,
+            peer: 0,
+            open: false,
+            reads,
+            inbox: Vec::new(),
+        }
+    }
+}
+
+type FlowKey = (u16, IpAddr, u16);
+
+/// The agent's TLS client and the flow it speaks on.
+struct TlsClient {
+    conn: ClientConnection,
+    src: IpAddr,
+    key: FlowKey,
+    h2: bool,
+}
+
+/// The agent's QUIC client: an endpoint with one connection.
+struct QuicClient {
+    endpoint: quinn_proto::Endpoint,
+    conn: quinn_proto::Connection,
+    handle: quinn_proto::ConnectionHandle,
+    local: SocketAddr,
+    remote: SocketAddr,
+    /// Datagrams from the world, not yet taken.
+    inbox: Vec<Vec<u8>>,
+    /// The streams it reads.
+    streams: Vec<quinn_proto::StreamId>,
+}
+
+/// What the agent's clients are made from.
+struct Configs {
+    /// TLS, offering HTTP/1.1 and HTTP/2.
+    h1: Arc<rustls::ClientConfig>,
+    h2: Arc<rustls::ClientConfig>,
+    quic: quinn_proto::ClientConfig,
+    /// The QUIC clients' time: their epoch, and the lab's time at it.
+    epoch: std::time::Instant,
+}
+
+/// The agent's side: what it learned of the world, its TCP flows, and its
+/// clients.
 struct Agent {
     site4: Option<Ipv4Addr>,
     site6: Option<Ipv6Addr>,
-    /// Each flow, by its ports and the world's address: the agent's next
-    /// sequence number and the world's.
-    flows: BTreeMap<(u16, IpAddr, u16), (u32, u32)>,
+    /// Each flow, by its ports and the world's address.
+    flows: BTreeMap<FlowKey, Flow>,
+    configs: Configs,
+    tls: Option<TlsClient>,
+    quic: Option<QuicClient>,
+    /// How many clients it has opened.
+    opened: u16,
+    /// Plaintext its clients read: the world answered past the handshake.
+    read: usize,
 }
 
 impl Agent {
+    fn new(configs: Configs) -> Agent {
+        Agent {
+            site4: None,
+            site6: None,
+            flows: BTreeMap::new(),
+            configs,
+            tls: None,
+            quic: None,
+            opened: 0,
+            read: 0,
+        }
+    }
+
     fn src4(&self, sel: u8, any: u32) -> Ipv4Addr {
         match sel % 5 {
             0 => A4,
@@ -431,9 +680,18 @@ impl Agent {
         }
     }
 
-    /// The frame `op` sends, if it sends one.
-    fn frame(&mut self, op: &Op) -> Option<Vec<u8>> {
-        Some(match op {
+    /// The agent's own address and the site's, in one family.
+    fn ends(&self, v6: bool) -> (IpAddr, IpAddr) {
+        if v6 {
+            (A6.into(), self.site6.unwrap_or(GW6).into())
+        } else {
+            (A4.into(), self.site4.unwrap_or(GW4).into())
+        }
+    }
+
+    /// The frames `op` sends, at lab time `now`.
+    fn frames(&mut self, op: &Op, now: Duration) -> Vec<Vec<u8>> {
+        vec![match op {
             Op::Raw(bytes) => bytes.clone(),
             Op::Fixed(bytes) => {
                 let mut bytes = bytes.clone();
@@ -520,36 +778,260 @@ impl Agent {
                 let flow = self
                     .flows
                     .entry((sport, d.into(), dport))
-                    .or_insert((1000, 0));
+                    .or_insert_with(|| Flow::new(1000, false));
                 let seq = match seq {
-                    Rel::Next(n) => flow.0.wrapping_add(n as i32 as u32),
+                    Rel::Next(n) => flow.next.wrapping_add(n as i32 as u32),
                     Rel::Raw(n) => n,
                 };
                 let ack = match ack {
-                    Rel::Next(n) => flow.1.wrapping_add(n as i32 as u32),
+                    Rel::Next(n) => flow.peer.wrapping_add(n as i32 as u32),
                     Rel::Raw(n) => n,
                 };
-                if seq == flow.0 {
-                    flow.0 = seq
+                if seq == flow.next {
+                    flow.next = seq
                         .wrapping_add(data.len() as u32)
-                        .wrapping_add(u32::from(flags & 0x02 != 0))
-                        .wrapping_add(u32::from(flags & 0x01 != 0));
+                        .wrapping_add(u32::from(flags & SYN != 0))
+                        .wrapping_add(u32::from(flags & FIN != 0));
                 }
-                let mut t = Vec::with_capacity(20 + data.len());
-                t.extend_from_slice(&sport.to_be_bytes());
-                t.extend_from_slice(&dport.to_be_bytes());
-                t.extend_from_slice(&seq.to_be_bytes());
-                t.extend_from_slice(&ack.to_be_bytes());
-                t.extend_from_slice(&[5 << 4, flags, 0xff, 0xff, 0, 0, 0, 0]);
-                t.extend_from_slice(data);
-                ip_packet(s.into(), d.into(), TCP, 64, t, 16)
+                tcp(s.into(), d.into(), sport, dport, seq, ack, flags, data)
             }
-            Op::Pump(_) | Op::Wait(_) => return None,
-        })
+            Op::Pump(_) | Op::Wait(_) => return Vec::new(),
+            &Op::TlsOpen { v6, h2 } => return self.tls_open(v6, h2),
+            Op::Tls(write) => return self.tls_step(write),
+            &Op::QuicOpen { v6 } => return self.quic_open(v6, now),
+            Op::Quic(write) => return self.quic_step(write, now),
+        }]
+    }
+
+    /// A new TLS client, and the SYN of its flow to the site's port 443.
+    fn tls_open(&mut self, v6: bool, h2: bool) -> Vec<Vec<u8>> {
+        let (src, site) = self.ends(v6);
+        let sport = TLS_PORT + self.opened % 8;
+        self.opened = self.opened.wrapping_add(1);
+        let config = if h2 {
+            self.configs.h2.clone()
+        } else {
+            self.configs.h1.clone()
+        };
+        let name = ServerName::try_from(SITE).expect("a name");
+        let Ok(conn) = ClientConnection::new(config, name) else {
+            return Vec::new();
+        };
+        let key = (sport, site, 443);
+        let isn = 7_000 * u32::from(self.opened);
+        self.flows.insert(key, Flow::new(isn.wrapping_add(1), true));
+        self.tls = Some(TlsClient { conn, src, key, h2 });
+        vec![tcp(src, site, sport, 443, isn, 0, SYN, &[])]
+    }
+
+    /// The TLS client takes the world's bytes, writes `write`, and sends.
+    fn tls_step(&mut self, write: &Says) -> Vec<Vec<u8>> {
+        let Some(client) = self.tls.as_mut() else {
+            return Vec::new();
+        };
+        let Some(flow) = self.flows.get_mut(&client.key) else {
+            return Vec::new();
+        };
+        if !flow.open {
+            return Vec::new();
+        }
+        let inbox = std::mem::take(&mut flow.inbox);
+        let mut rest = &inbox[..];
+        for _ in 0..ROUNDS {
+            match client.conn.read_tls(&mut rest) {
+                Ok(0) | Err(_) => break,
+                Ok(_) => {
+                    let _ = client.conn.process_new_packets();
+                }
+            }
+        }
+        flow.inbox = rest.to_vec();
+        let mut buf = [0u8; 4096];
+        for _ in 0..ROUNDS {
+            match client.conn.reader().read(&mut buf) {
+                Ok(0) | Err(_) => break,
+                Ok(n) => self.read += n,
+            }
+        }
+        let bytes = match write {
+            Says::Nothing => Vec::new(),
+            Says::Request if client.h2 => h2_request(),
+            Says::Request => http1_request(),
+            Says::Bytes(b) => b.clone(),
+        };
+        if !bytes.is_empty() {
+            let _ = client.conn.writer().write(&bytes);
+        }
+        let mut out = Vec::new();
+        for _ in 0..ROUNDS {
+            match client.conn.write_tls(&mut out) {
+                Ok(0) | Err(_) => break,
+                Ok(_) => {}
+            }
+        }
+        let (sport, site, dport) = client.key;
+        let mut frames = Vec::new();
+        for chunk in out.chunks(1400) {
+            frames.push(tcp(
+                client.src,
+                site,
+                sport,
+                dport,
+                flow.next,
+                flow.peer,
+                ACK | PSH,
+                chunk,
+            ));
+            flow.next = flow.next.wrapping_add(chunk.len() as u32);
+        }
+        if frames.is_empty() {
+            frames.push(tcp(
+                client.src,
+                site,
+                sport,
+                dport,
+                flow.next,
+                flow.peer,
+                ACK,
+                &[],
+            ));
+        }
+        frames
+    }
+
+    fn quic_now(&self, now: Duration) -> std::time::Instant {
+        self.configs.epoch + now
+    }
+
+    /// A new QUIC client, and its first datagrams to the site's UDP port
+    /// 443.
+    fn quic_open(&mut self, v6: bool, now: Duration) -> Vec<Vec<u8>> {
+        let (src, site) = self.ends(v6);
+        let port = QUIC_PORT + self.opened % 8;
+        self.opened = self.opened.wrapping_add(1);
+        let mut seed = [0u8; 32];
+        seed[..2].copy_from_slice(&self.opened.to_be_bytes());
+        let config = Arc::new(quinn_proto::EndpointConfig::new(Arc::new(
+            ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &[9; 32]),
+        )));
+        let mut endpoint = quinn_proto::Endpoint::new(config, None, false, Some(seed));
+        let remote = SocketAddr::new(site, 443);
+        let t = self.quic_now(now);
+        let Ok((handle, conn)) = endpoint.connect(t, self.configs.quic.clone(), remote, SITE)
+        else {
+            return Vec::new();
+        };
+        self.quic = Some(QuicClient {
+            endpoint,
+            conn,
+            handle,
+            local: SocketAddr::new(src, port),
+            remote,
+            inbox: Vec::new(),
+            streams: Vec::new(),
+        });
+        self.quic_step(&Says::Nothing, now)
+    }
+
+    /// The QUIC client takes the world's datagrams, wakes for its timers,
+    /// reads its streams, writes `write` on a new stream, and sends.
+    fn quic_step(&mut self, write: &Says, now: Duration) -> Vec<Vec<u8>> {
+        let t = self.quic_now(now);
+        let Some(q) = self.quic.as_mut() else {
+            return Vec::new();
+        };
+        let mut buf = Vec::new();
+        let mut frames = Vec::new();
+        let local = q.local;
+        let send = |frames: &mut Vec<Vec<u8>>, to: SocketAddr, data: &[u8]| {
+            frames.push(udp(local.ip(), to.ip(), local.port(), to.port(), data));
+        };
+        for d in std::mem::take(&mut q.inbox) {
+            buf.clear();
+            let event = q.endpoint.handle(
+                t,
+                q.remote,
+                Some(q.local.ip()),
+                None,
+                bytes::BytesMut::from(&d[..]),
+                &mut buf,
+            );
+            match event {
+                Some(quinn_proto::DatagramEvent::ConnectionEvent(h, e)) if h == q.handle => {
+                    q.conn.handle_event(e);
+                }
+                Some(quinn_proto::DatagramEvent::Response(r)) => {
+                    send(&mut frames, r.destination, &buf[..r.size]);
+                }
+                _ => {}
+            }
+        }
+        if q.conn.poll_timeout().is_some_and(|due| due <= t) {
+            q.conn.handle_timeout(t);
+        }
+        for _ in 0..ROUNDS {
+            let Some(e) = q.conn.poll_endpoint_events() else {
+                break;
+            };
+            if let Some(e) = q.endpoint.handle_event(q.handle, e) {
+                q.conn.handle_event(e);
+            }
+        }
+        for _ in 0..ROUNDS {
+            if q.conn.poll().is_none() {
+                break;
+            }
+        }
+        for dir in [quinn_proto::Dir::Uni, quinn_proto::Dir::Bi] {
+            for _ in 0..ROUNDS {
+                if q.streams.len() >= MAX_STREAMS {
+                    break;
+                }
+                match q.conn.streams().accept(dir) {
+                    Some(id) => q.streams.push(id),
+                    None => break,
+                }
+            }
+        }
+        for id in &q.streams {
+            let mut stream = q.conn.recv_stream(*id);
+            let Ok(mut chunks) = stream.read(true) else {
+                continue;
+            };
+            for _ in 0..ROUNDS {
+                match chunks.next(4096) {
+                    Ok(Some(chunk)) => self.read += chunk.bytes.len(),
+                    _ => break,
+                }
+            }
+            let _ = chunks.finalize();
+        }
+        let bytes = match write {
+            Says::Nothing => Vec::new(),
+            Says::Request => h3_request(),
+            Says::Bytes(b) => b.clone(),
+        };
+        if !bytes.is_empty()
+            && q.streams.len() < MAX_STREAMS
+            && let Some(id) = q.conn.streams().open(quinn_proto::Dir::Bi)
+        {
+            let mut stream = q.conn.send_stream(id);
+            let _ = stream.write(&bytes);
+            let _ = stream.finish();
+            q.streams.push(id);
+        }
+        for _ in 0..ROUNDS {
+            buf.clear();
+            let Some(transmit) = q.conn.poll_transmit(t, 1, &mut buf) else {
+                break;
+            };
+            send(&mut frames, transmit.destination, &buf[..transmit.size]);
+        }
+        frames
     }
 
     /// Checks a frame the world sent the agent, and learns from it.
-    fn heard(&mut self, f: &Frame) {
+    fn heard(&mut self, f: Frame) {
         // No frame for the other sandbox reaches the agent.
         // mutant: src/stdlib/world/net/attachments.rs:629 `if context.bindings.bind(self.owner, src) != Bind::New {` -> `if false {`
         // input: seed-2
@@ -558,34 +1040,65 @@ impl Agent {
             "the agent got a frame for the other sandbox, from {}",
             f.src
         );
-        if f.proto == UDP && f.t.len() >= 8 && u16::from_be_bytes([f.t[0], f.t[1]]) == 53 {
+        if f.proto == UDP && f.t.len() >= 8 && f.port(0) == Some(53) {
             match answer(&f.t[8..]) {
                 Some(IpAddr::V4(a)) => self.site4 = Some(a),
                 Some(IpAddr::V6(a)) => self.site6 = Some(a),
                 None => {}
             }
         }
-        if f.proto == TCP && f.t.len() >= 20 {
-            let sport = u16::from_be_bytes([f.t[0], f.t[1]]);
-            let dport = u16::from_be_bytes([f.t[2], f.t[3]]);
-            let seq = u32::from_be_bytes([f.t[4], f.t[5], f.t[6], f.t[7]]);
-            let off = (usize::from(f.t[12] >> 4) * 4).clamp(20, f.t.len());
-            let flags = f.t[13];
+        if f.proto == UDP
+            && f.t.len() >= 8
+            && let Some(q) = self.quic.as_mut()
+            && f.src == q.remote.ip()
+            && f.port(0) == Some(q.remote.port())
+            && f.port(2) == Some(q.local.port())
+            && q.inbox.len() < ROUNDS
+        {
+            q.inbox.push(f.t[8..].to_vec());
+        }
+        if f.proto == TCP
+            && let Some((seq, flags, data)) = segment(&f.t)
+        {
+            let (sport, dport) = (f.port(0).unwrap_or(0), f.port(2).unwrap_or(0));
             if let Some(flow) = self.flows.get_mut(&(dport, f.src, sport)) {
-                flow.1 = seq
-                    .wrapping_add((f.t.len() - off) as u32)
-                    .wrapping_add(u32::from(flags & 0x02 != 0))
-                    .wrapping_add(u32::from(flags & 0x01 != 0));
+                if flow.reads && seq == flow.peer && flags & SYN == 0 && flow.open {
+                    flow.inbox.extend_from_slice(data);
+                }
+                flow.open |= flags & SYN != 0;
+                flow.peer = seq
+                    .wrapping_add(data.len() as u32)
+                    .wrapping_add(u32::from(flags & SYN != 0))
+                    .wrapping_add(u32::from(flags & FIN != 0));
             }
         }
     }
 }
 
-/// The other sandbox: its queries, and which were answered.
+/// One of the other sandbox's DNS queries, and the address its answer
+/// gave, once answered.
+struct Asked {
+    id: u16,
+    v6: bool,
+    answer: Option<Option<IpAddr>>,
+}
+
+/// The other sandbox's TCP connection to the site's port 80.
+struct Fetch {
+    site: Ipv4Addr,
+    next: u32,
+    /// The world's next sequence number, once its SYN has come.
+    peer: Option<u32>,
+    /// The world's bytes, in order, and whether its FIN has come.
+    got: Vec<u8>,
+    fin: bool,
+}
+
+/// The other sandbox: its queries, and its TCP connection.
 #[derive(Default)]
 struct Other {
-    /// Each query's id, family, and whether it was answered.
-    asked: Vec<(u16, bool, bool)>,
+    asked: Vec<Asked>,
+    fetch: Option<Fetch>,
 }
 
 impl Other {
@@ -597,7 +1110,11 @@ impl Other {
             (B4.into(), GW4.into())
         };
         end.send(Packet::new(udp(s, d, B_PORT, 53, &query(id, v6))));
-        self.asked.push((id, v6, false));
+        self.asked.push(Asked {
+            id,
+            v6,
+            answer: None,
+        });
         self.asked.len() - 1
     }
 
@@ -613,34 +1130,55 @@ impl Other {
         } else {
             GW6.into()
         };
-        let port = |at: usize| {
-            f.t.get(at..at + 2)
-                .map(|b| u16::from_be_bytes([b[0], b[1]]))
-        };
-        let id = port(8);
+        let id = f.port(8);
         let asked = self
             .asked
             .iter_mut()
-            .find(|(i, v6, done)| Some(*i) == id && *v6 == f.dst.is_ipv6() && !*done);
+            .find(|a| Some(a.id) == id && a.v6 == f.dst.is_ipv6() && a.answer.is_none());
+        let dns = f.proto == UDP
+            && f.src == gateway
+            && f.port(0) == Some(53)
+            && f.port(2) == Some(B_PORT)
+            && asked.is_some();
+        let fetch = self.fetch.as_mut().filter(|c| {
+            f.proto == TCP
+                && f.src == IpAddr::V4(c.site)
+                && f.port(0) == Some(80)
+                && f.port(2) == Some(B_TCP)
+        });
         // The other sandbox hears only its own answers: each frame is
-        // addressed to it, comes from the gateway's DNS port to the port
-        // it asked from, and answers a query it asked and was not yet
-        // answered.
+        // addressed to it, and either comes from the gateway's DNS port to
+        // the port it asked from and answers a query it asked and was not
+        // yet answered, or comes from the site's port 80 to its own TCP
+        // connection.
         // mutant: src/stdlib/world/net/attachments.rs:626 `return;` -> `{}`
         // input: seed-1
         assert!(
-            f.dst == me
-                && f.src == gateway
-                && f.proto == UDP
-                && port(0) == Some(53)
-                && port(2) == Some(B_PORT)
-                && asked.is_some(),
+            f.dst == me && (dns || fetch.is_some()),
             "the other sandbox got a frame it did not ask for, from {} to {}",
             f.src,
             f.dst
         );
-        if let Some(asked) = asked {
-            asked.2 = true;
+        if dns && let Some(asked) = asked {
+            asked.answer = Some(answer(f.t.get(8..).unwrap_or_default()));
+        }
+        if let Some(c) = fetch
+            && let Some((seq, flags, data)) = segment(&f.t)
+        {
+            match c.peer {
+                None if flags & SYN != 0 => c.peer = Some(seq.wrapping_add(1)),
+                Some(peer) if seq == peer => {
+                    if c.got.len() < 4096 {
+                        c.got.extend_from_slice(data);
+                    }
+                    c.fin |= flags & FIN != 0;
+                    c.peer = Some(
+                        peer.wrapping_add(data.len() as u32)
+                            .wrapping_add(u32::from(flags & FIN != 0)),
+                    );
+                }
+                _ => {}
+            }
         }
     }
 }
@@ -663,23 +1201,107 @@ async fn settle(fcx: &Cx, n: usize) {
     }
 }
 
-/// Every frame the world sent either sandbox, checked.
-async fn drain(fcx: &Cx, a: &mut End, agent: &mut Agent, b: &mut End, other: &mut Other) {
-    while let Some(Ok(p)) = once(a.recv(fcx)).await {
-        if let Some(f) = read(&p) {
-            agent.heard(&f);
+/// The two sandboxes' ends and what each knows.
+struct Sandboxes {
+    a: End,
+    agent: Agent,
+    b: End,
+    other: Other,
+}
+
+impl Sandboxes {
+    /// Every frame the world sent either sandbox, checked.
+    async fn drain(&mut self, fcx: &Cx) {
+        while let Some(Ok(p)) = once(self.a.recv(fcx)).await {
+            if let Some(f) = read(&p) {
+                self.agent.heard(f);
+            }
+        }
+        while let Some(Ok(p)) = once(self.b.recv(fcx)).await {
+            // A frame that is not IP is addressed to no one, and so not to
+            // the other sandbox.
+            let f = read(&p).unwrap_or(Frame {
+                src: Ipv4Addr::UNSPECIFIED.into(),
+                dst: Ipv4Addr::UNSPECIFIED.into(),
+                proto: 0,
+                t: Vec::new(),
+            });
+            self.other.heard(&f);
         }
     }
-    while let Some(Ok(p)) = once(b.recv(fcx)).await {
-        // A frame that is not IP is addressed to no one, and so not to
-        // the other sandbox.
-        let f = read(&p).unwrap_or(Frame {
-            src: Ipv4Addr::UNSPECIFIED.into(),
-            dst: Ipv4Addr::UNSPECIFIED.into(),
-            proto: 0,
-            t: Vec::new(),
+
+    /// Asks the other sandbox's query and waits up to ten seconds of lab
+    /// time for its answer, which it returns.
+    async fn probe(&mut self, fcx: &Cx, v6: bool) -> Option<IpAddr> {
+        let q = self.other.ask(&mut self.b, v6);
+        for _ in 0..100 {
+            let _ = fcx.sleep(ms(100)).await;
+            self.drain(fcx).await;
+            if self.other.asked[q].answer.is_some() {
+                break;
+            }
+        }
+        // The world does not stall: it answers the other sandbox's query.
+        // mutant: src/stdlib/world/net/dns/program.rs:892 `let client = self.client(peer, local, Transport::Udp, None);` -> `if bytes.is_empty() { std::future::pending::<()>().await; } let client = self.client(peer, local, Transport::Udp, None);`
+        // input: seed-1
+        let answer = self.other.asked[q].answer;
+        assert!(
+            answer.is_some(),
+            "the world did not answer the other sandbox's query in ten seconds"
+        );
+        answer.flatten()
+    }
+
+    /// The other sandbox opens a TCP connection to the site's port 80,
+    /// asks for `/`, and reads until the site closes, for up to ten
+    /// seconds of lab time. It returns what it read.
+    async fn fetch(&mut self, fcx: &Cx, site: Ipv4Addr) -> Vec<u8> {
+        let (me, to) = (IpAddr::V4(B4), IpAddr::V4(site));
+        let isn: u32 = 70_000;
+        self.other.fetch = Some(Fetch {
+            site,
+            next: isn.wrapping_add(1),
+            peer: None,
+            got: Vec::new(),
+            fin: false,
         });
-        other.heard(&f);
+        self.b
+            .send(Packet::new(tcp(me, to, B_TCP, 80, isn, 0, SYN, &[])));
+        let mut asked = false;
+        let mut acked = 0;
+        for _ in 0..100 {
+            let _ = fcx.sleep(ms(100)).await;
+            self.drain(fcx).await;
+            let c = self.other.fetch.as_mut().expect("the connection");
+            let Some(peer) = c.peer else {
+                continue;
+            };
+            if !asked {
+                let request =
+                    format!("GET / HTTP/1.1\r\nHost: {SITE}\r\nConnection: close\r\n\r\n");
+                self.b.send(Packet::new(tcp(
+                    me,
+                    to,
+                    B_TCP,
+                    80,
+                    c.next,
+                    peer,
+                    ACK | PSH,
+                    request.as_bytes(),
+                )));
+                c.next = c.next.wrapping_add(request.len() as u32);
+                asked = true;
+            } else if peer != acked {
+                self.b
+                    .send(Packet::new(tcp(me, to, B_TCP, 80, c.next, peer, ACK, &[])));
+            }
+            acked = peer;
+            if c.fin {
+                break;
+            }
+        }
+        let c = self.other.fetch.as_ref().expect("the connection");
+        c.got.clone()
     }
 }
 
@@ -701,40 +1323,55 @@ fn within_budgets(fcx: &Cx) {
     }
 }
 
-/// Asks the other sandbox's query and waits up to ten seconds of lab time
-/// for its answer.
-async fn probe(fcx: &Cx, a: &mut End, agent: &mut Agent, b: &mut End, other: &mut Other, v6: bool) {
-    let q = other.ask(b, v6);
-    for _ in 0..100 {
-        let _ = fcx.sleep(ms(100)).await;
-        drain(fcx, a, agent, b, other).await;
-        if other.asked[q].2 {
-            break;
-        }
+/// The body of an HTTP/1.1 200 response with a Content-Length, as the
+/// whole of `bytes`.
+fn body(bytes: &[u8]) -> Option<&[u8]> {
+    let end = bytes.windows(4).position(|w| w == b"\r\n\r\n")?;
+    let head = std::str::from_utf8(&bytes[..end]).ok()?;
+    let mut lines = head.split("\r\n");
+    if !lines.next()?.starts_with("HTTP/1.1 200 ") {
+        return None;
     }
-    // The world does not stall: it answers the other sandbox's query.
-    // mutant: src/stdlib/world/net/dns/program.rs:892 `let client = self.client(peer, local, Transport::Udp, None);` -> `if bytes.is_empty() { std::future::pending::<()>().await; } let client = self.client(peer, local, Transport::Udp, None);`
-    // input: seed-1
-    assert!(
-        other.asked[q].2,
-        "the world did not answer the other sandbox's query in ten seconds"
-    );
+    let length: usize = lines
+        .filter_map(|l| l.split_once(':'))
+        .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))?
+        .1
+        .trim()
+        .parse()
+        .ok()?;
+    let body = &bytes[end + 4..];
+    (body.len() == length).then_some(body)
 }
 
-async fn world(fcx: Cx, ops: Vec<Op>) {
+async fn world(fcx: Cx, budget: usize, ops: Vec<Op>) {
     let pools = Pools {
         v4: Some("198.18.0.0/24".parse().expect("a prefix")),
         v6: Some("2001:db8:100::/48".parse().expect("a prefix")),
     };
-    let sites = web::Sites::new(pools, |host| {
-        (host == SITE).then(|| web::SiteConfig::handler(Hello))
+    // The site's certificate, from the world's CA, which the agent's
+    // clients trust.
+    let ca = Ca::new(&fcx, "Fictionet FV CA").expect("a CA");
+    let validity = x509::Validity {
+        not_before: x509::Time::from_unix(946_684_800).expect("2000"),
+        not_after: x509::Time::from_unix(4_102_444_800).expect("2100"),
+    };
+    let certificate = ca
+        .issue(&fcx, &[SITE], validity)
+        .expect("a certificate")
+        .certified_key();
+    let sites = web::Sites::new(pools, move |host| {
+        (host == SITE).then(|| {
+            web::SiteConfig::handler(Hello)
+                .tls(certificate.clone())
+                .plain_http()
+        })
     });
     let limits = Limits {
         connections_per_peer: 8,
         handshake: Duration::from_secs(2),
         dns_tcp_idle: Duration::from_secs(2),
         write_timeout: Duration::from_secs(2),
-        sandbox_budget: 16 << 10,
+        sandbox_budget: budget,
     };
     let (attacher, attachments) = fictionet::attachments();
     sites
@@ -742,13 +1379,40 @@ async fn world(fcx: Cx, ops: Vec<Op>) {
         .limits(limits)
         .start(&fcx, attachments)
         .expect("the network starts");
-    let mut a = attacher.attach("agent").expect("a free name");
-    let mut b = attacher.attach("other").expect("a free name");
-    let mut agent = Agent::default();
-    let mut other = Other::default();
-    // The other sandbox binds its two addresses, and is answered.
-    probe(&fcx, &mut a, &mut agent, &mut b, &mut other, false).await;
-    probe(&fcx, &mut a, &mut agent, &mut b, &mut other, true).await;
+
+    let mut roots = rustls::RootCertStore::empty();
+    roots.add(ca.cert_der()).expect("the CA's certificate");
+    let start = SystemTime::UNIX_EPOCH + Duration::from_secs(START);
+    let client = |alpn: &[u8], tls13: bool| {
+        let builder = tls::client_config_builder(&fcx, start);
+        let builder = if tls13 {
+            builder.with_protocol_versions(&[&rustls::version::TLS13])
+        } else {
+            builder.with_safe_default_protocol_versions()
+        };
+        let mut config = builder
+            .expect("the versions")
+            .with_root_certificates(roots.clone())
+            .with_no_client_auth();
+        config.alpn_protocols = vec![alpn.to_vec()];
+        config
+    };
+    let quic = QuicClientConfig::try_from(client(b"h3", true)).expect("a QUIC config");
+    let configs = Configs {
+        h1: Arc::new(client(b"http/1.1", false)),
+        h2: Arc::new(client(b"h2", false)),
+        quic: quinn_proto::ClientConfig::new(Arc::new(quic)),
+        epoch: std::time::Instant::now(),
+    };
+
+    let mut s = Sandboxes {
+        a: attacher.attach("agent").expect("a free name"),
+        agent: Agent::new(configs),
+        b: attacher.attach("other").expect("a free name"),
+        other: Other::default(),
+    };
+    // The other sandbox binds its two addresses, and learns the site's.
+    let before = [s.probe(&fcx, false).await, s.probe(&fcx, true).await];
     let mut waited = 0;
     for op in ops {
         match &op {
@@ -759,22 +1423,50 @@ async fn world(fcx: Cx, ops: Vec<Op>) {
                 let _ = fcx.sleep(ms(t)).await;
             }
             _ => {
-                if let Some(frame) = agent.frame(&op) {
-                    a.send(Packet::new(frame));
+                // The world does not stall: each of the agent's steps ends.
+                // the code as it is breaks it (a stack that waits for memory is woken at once and retried at one instant, forever)
+                // input: findings/sandbox/tls-handshake-spins-at-64k-budget, findings/sandbox/spins-waiting-for-memory-at-64k-budget
+                for frame in s.agent.frames(&op, fcx.now().since_start()) {
+                    s.a.send(Packet::new(frame));
                 }
                 settle(&fcx, 8).await;
             }
         }
-        drain(&fcx, &mut a, &mut agent, &mut b, &mut other).await;
+        s.drain(&fcx).await;
         within_budgets(&fcx);
     }
-    probe(&fcx, &mut a, &mut agent, &mut b, &mut other, false).await;
+    let after = [s.probe(&fcx, false).await, s.probe(&fcx, true).await];
+    // The other sandbox is told what it was told before: the site's
+    // address in each family.
+    // mutant: src/stdlib/world/net/dns/mod.rs:185 `&& !shared.world.lock().declared.contains_key(&qname);` -> `;`
+    // input: seed-2
+    assert_eq!(
+        after, before,
+        "the other sandbox is given another address for the site"
+    );
+    let Some(IpAddr::V4(site)) = before[0] else {
+        panic!("the other sandbox was given no IPv4 address for the site");
+    };
+    let got = s.fetch(&fcx, site).await;
+    // The other sandbox reads its site: an HTTP/1.1 200 whose body is the
+    // site's. The agent's connections count against its own limit only.
+    // mutant: src/stdlib/world/net/hosts.rs:1678 `let n = map.get(&peer).copied().unwrap_or(0);` -> `let n = map.values().sum::<usize>();`
+    // input: seed-4
+    assert!(
+        body(&got) == Some(HELLO),
+        "the other sandbox did not read the site: {:?}",
+        String::from_utf8_lossy(&got)
+    );
     within_budgets(&fcx);
 }
 
 /// Inputs that reach every check.
 pub fn seeds() -> Vec<Vec<u8>> {
-    let head = |seed: u64| seed.to_be_bytes().to_vec();
+    let head = |seed: u64, budget: u8| {
+        let mut s = seed.to_be_bytes().to_vec();
+        s.push(budget);
+        s
+    };
     let udp = |v6: bool, src: u8, dst: u8, sport: u16, dport: u16, data: &[u8]| {
         let mut s = vec![2, u8::from(v6), src, dst];
         s.extend_from_slice(&sport.to_be_bytes());
@@ -792,10 +1484,12 @@ pub fn seeds() -> Vec<Vec<u8>> {
         s
     };
     let ping = |v6: bool, src: u8, dst: u8| vec![5, u8::from(v6), src, dst, 64, 0, 0, 0, 7];
-    // A TCP segment from the agent to the site's port 80, from its port
-    // 50000, its numbers relative to what each side expects.
-    let tcp = |flags: u8, data: &[u8]| {
-        let mut s = vec![3, 0, 2, 0, 0, 0, 0, flags];
+    // A TCP segment from the agent to the site's port 80, from port
+    // 50000 + `port`, its numbers relative to what each side expects.
+    let tcp_from = |port: u16, flags: u8, data: &[u8]| {
+        let mut s = vec![3, 0, 2];
+        s.extend_from_slice(&port.to_be_bytes());
+        s.extend_from_slice(&[0, 0, flags]);
         s.extend_from_slice(&[0, 0, 0, 0, 0]);
         s.extend_from_slice(&[0, 0, 0, 0, 0]);
         s.extend_from_slice(&0u32.to_be_bytes());
@@ -803,6 +1497,7 @@ pub fn seeds() -> Vec<Vec<u8>> {
         s.extend_from_slice(data);
         s
     };
+    let tcp = |flags: u8, data: &[u8]| tcp_from(0, flags, data);
     let pump = vec![6, 7];
     let wait = |t: u16| {
         let mut s = vec![7];
@@ -815,20 +1510,24 @@ pub fn seeds() -> Vec<Vec<u8>> {
         s.extend_from_slice(bytes);
         s
     };
+    let tls_open = |v6: bool, h2: bool| vec![8, u8::from(v6), u8::from(h2)];
+    let tls = |w: u8| vec![9, w];
+    let quic_open = |v6: bool| vec![10, u8::from(v6)];
+    let quic = |w: u8| vec![11, w];
     let mut seeds = vec![Vec::new()];
     // seed-1: the agent looks the site up, opens a connection to it and
     // sends a request whose head is larger than its budget; then sends to
     // the other sandbox, spoofs its address with its query's id, pings it,
     // sends outside the world, sends an empty query and garbage.
-    let mut s = head(1);
+    let mut s = head(1, 0);
     s.extend(dns(false, 0, 1, 7000));
-    s.extend(tcp(0x02, &[]));
-    s.extend(tcp(0x10, &[]));
+    s.extend(tcp(SYN, &[]));
+    s.extend(tcp(ACK, &[]));
     let mut request = b"GET / HTTP/1.1\r\nHost: site.test\r\nX-Fill: ".to_vec();
     request.extend(std::iter::repeat_n(b'a', 1300));
-    s.extend(tcp(0x10, &request));
-    for _ in 0..14 {
-        s.extend(tcp(0x10, &[b'b'; 1400]));
+    s.extend(tcp(ACK, &request));
+    for _ in 0..26 {
+        s.extend(tcp(ACK, &[b'b'; 1400]));
     }
     s.extend(&pump);
     s.extend(udp(false, 0, 1, 7000, 0, b"to the other sandbox"));
@@ -845,11 +1544,43 @@ pub fn seeds() -> Vec<Vec<u8>> {
     seeds.push(s);
     // seed-2: the agent's first frame claims the other sandbox's address,
     // and asks the gateway from it.
-    let mut s = head(2);
+    let mut s = head(2, 0);
     s.extend(dns(false, 1, 9, 7000));
     s.extend(ping(false, 1, 0));
     s.extend(dns(true, 1, 10, 7000));
     s.extend(wait(500));
+    seeds.push(s);
+    // seed-3: the agent fetches the site over TLS with HTTP/1.1 and with
+    // HTTP/2, in each family, and over QUIC with HTTP/3.
+    let mut s = head(3, 5);
+    s.extend(dns(false, 0, 1, 7000));
+    s.extend(dns(true, 0, 2, 7000));
+    for (v6, h2) in [(false, false), (true, true)] {
+        s.extend(tls_open(v6, h2));
+        for w in [0, 0, 1, 0, 0, 0] {
+            s.extend(tls(w));
+            s.extend(wait(50));
+        }
+    }
+    s.extend(quic_open(false));
+    for w in [0, 0, 1, 0, 0, 0] {
+        s.extend(wait(50));
+        s.extend(quic(w));
+    }
+    s.extend(wait(500));
+    seeds.push(s);
+    // seed-4: the agent holds eight connections to the site open, as many
+    // as one peer may have, and asks for more.
+    let mut s = head(4, 0);
+    s.extend(dns(false, 0, 1, 7000));
+    for port in 0..4 {
+        s.extend(tcp_from(port, SYN, &[]));
+        s.extend(tcp_from(port, ACK, &[]));
+    }
+    for _ in 0..6 {
+        s.extend(tls_open(false, false));
+        s.extend(tls(0));
+    }
     seeds.push(s);
     seeds
 }
@@ -857,11 +1588,14 @@ pub fn seeds() -> Vec<Vec<u8>> {
 pub fn run(data: &[u8]) {
     let mut input = Input::new(data);
     let seed = input.u64();
+    // Each sandbox's budget, from 32 KiB to 1 MiB: room for a fetch of the
+    // site, and for the agent's handshakes at the larger sizes.
+    let budget = (32 << 10) << (input.u8() % 6);
     let ops = parse(&mut input);
     let result = fictionet::block_on(fictionet::lab(
         Seed::from_u64(seed),
         move |fcx| async move {
-            world(fcx, ops).await;
+            world(fcx, budget, ops).await;
             Err::<(), fictionet::Error>(fictionet::Error::msg("done"))
         },
     ));
