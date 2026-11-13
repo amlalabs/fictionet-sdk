@@ -11,6 +11,9 @@
 //!
 //! An [`Arena`] keeps values that one part of a world names by [`Id`]
 //! from another, and [`Fork`] copies a value into a fork of its world.
+//! [`Seq`], [`Fifo`] and [`Table`] are the containers a world keeps its
+//! state in: the standard ones in a normal build, and small arrays under
+//! Kani, so a proof checks the world's logic and not the standard library.
 //!
 //! The crate depends on nothing but the standard library and its own
 //! derives, so the TCP stack Fictionet vendors can hold chunks too.
@@ -28,6 +31,7 @@ mod chunk;
 mod fork;
 mod plain;
 mod pool;
+mod store;
 mod sync;
 
 pub use arena::{Arena, Id};
@@ -38,6 +42,7 @@ pub use chunk::{Chunk, Lease};
 pub use fictionet_derive::{Audit, Fork};
 pub use fork::Fork;
 pub use pool::Pool;
+pub use store::{Fifo, Seq, Table};
 
 #[cfg(test)]
 mod tests;

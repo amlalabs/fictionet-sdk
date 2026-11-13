@@ -411,9 +411,7 @@ mod tests {
 
     /// Runs `driver` from deadline to deadline until 100 ms, or until it
     /// ends the stack.
-    fn run_to_100ms(
-        driver: &mut Driver<Chain<Tick, Tick>>,
-    ) -> Result<(), DriverError<Side<Infallible, Infallible>>> {
+    fn run_to_100ms<L: Layer>(driver: &mut Driver<L>) -> Result<(), DriverError<L::Error>> {
         let until = Instant::ZERO + std::time::Duration::from_millis(100);
         for _ in 0..1000 {
             driver.run()?;
@@ -458,6 +456,56 @@ mod tests {
         }
     }
 
+    /// A part stuck two chains deep, on either side of the outer chain,
+    /// ends the stack with an error that names it, at the time it was due:
+    /// the note made in the inner chain's call reaches the driver through
+    /// the outer chain's. Until then the other parts' timers fire at their
+    /// times.
+    #[test]
+    fn a_part_stuck_two_chains_deep_ends_the_stack_with_its_name() {
+        let ms = |n: u64| Instant::ZERO + std::time::Duration::from_millis(n);
+        let inner = || Chain::new(Tick::new(3, Fire::Stalls), Tick::new(1, Fire::Acts));
+        // A live part fired at each millisecond before the fault, and none
+        // after it.
+        let live_until_3ms = |fired: &Vec<Instant>| {
+            assert_eq!(fired[..2], [ms(1), ms(2)]);
+            assert!(fired.iter().all(|at| *at <= ms(3)), "{fired:?}");
+        };
+        /// Runs `chain` until it ends, which must be for a stuck `Tick`
+        /// at 3 ms.
+        fn ends_stuck_at_3ms<L: Layer>(chain: L) -> Driver<L> {
+            let mut driver = Driver::new(
+                chain,
+                Arc::new(SeededEntropy::new(Seed::from_u64(95))),
+                Budget::new(1000),
+                Instant::ZERO,
+            );
+            match run_to_100ms(&mut driver) {
+                Err(DriverError::Timer { layer, fault }) => {
+                    assert!(layer.ends_with("::Tick"), "the part is named: {layer}");
+                    assert_eq!(fault, TimerFault::DueAndIdle);
+                }
+                Err(DriverError::Layer(_)) => panic!("a layer failed"),
+                Ok(()) => panic!("the stuck part did not end the stack"),
+            }
+            assert_eq!(
+                driver.now(),
+                Instant::ZERO + std::time::Duration::from_millis(3)
+            );
+            driver
+        }
+
+        let above = ends_stuck_at_3ms(Chain::new(Tick::new(1, Fire::Acts), inner()));
+        let chain = above.layer();
+        live_until_3ms(&chain.lower().fired);
+        live_until_3ms(&chain.upper().upper().fired);
+
+        let below = ends_stuck_at_3ms(Chain::new(inner(), Tick::new(1, Fire::Acts)));
+        let chain = below.layer();
+        live_until_3ms(&chain.upper().fired);
+        live_until_3ms(&chain.lower().upper().fired);
+    }
+
     /// Without a stuck part, both parts' timers fire at their times.
     #[test]
     fn both_parts_timers_fire_at_their_times() {
@@ -498,8 +546,9 @@ mod tests {
                 assert_eq!(matches!(timer, Side::Lower(())), lapses_below);
                 let mut observer = crate::stdlib::layer::Discard;
                 let mut env = Env::new(ms(5), &entropy, &budget, &mut observer);
-                let answer = chain.on_timer(&mut env, timer).unwrap();
-                assert!(env.take_stuck().is_none());
+                let (answer, stuck) = env.noted(|env| chain.on_timer(env, timer));
+                assert!(stuck.is_none());
+                let answer = answer.unwrap();
                 assert_eq!(answer, other_due, "other part due at {other_ms} ms");
                 assert_eq!(
                     chain.deadline().is_some_and(|(at, _)| at <= ms(5)),
