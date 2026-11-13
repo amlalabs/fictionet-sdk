@@ -1365,6 +1365,44 @@ fn the_timetable_fires_in_time_then_arming_order_and_refuses_now() {
 }
 
 #[test]
+fn an_armed_timer_fires_no_later_than_asked_and_is_armed_only_when_it_must_be() {
+    let ms = |n: u64| Instant::ZERO + Duration::from_millis(n);
+    let entropy = SeededEntropy::new(Seed::from_u64(0));
+    let budget = Budget::unlimited();
+    let mut reports = Observations::<()>::new(0);
+    let mut timers = Timetable::<()>::new();
+    let mut armed = Armed::default();
+    {
+        let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports, &mut timers);
+        armed.by(&mut env, (), ms(10)).unwrap();
+        // Later: the timer stays armed for the earlier time.
+        armed.by(&mut env, (), ms(20)).unwrap();
+        assert_eq!(armed.at(), Some(ms(10)));
+        // Earlier: the timer moves.
+        armed.by(&mut env, (), ms(5)).unwrap();
+        assert_eq!(armed.at(), Some(ms(5)));
+        // Not later than now: refused, and nothing changes.
+        assert!(armed.by(&mut env, (), Instant::ZERO).is_err());
+        assert_eq!(armed.at(), Some(ms(5)));
+    }
+    assert_eq!(timers.get(&()), Some(ms(5)));
+    // When the timer fires, the next time asked for is armed.
+    assert_eq!(timers.take_due(ms(5)), Some(()));
+    armed.fired();
+    {
+        let mut env = Env::new(ms(5), &entropy, &budget, &mut reports, &mut timers);
+        armed.by(&mut env, (), ms(20)).unwrap();
+    }
+    assert_eq!(timers.get(&()), Some(ms(20)));
+    {
+        let mut env = Env::new(ms(5), &entropy, &budget, &mut reports, &mut timers);
+        armed.disarm(&mut env, &());
+    }
+    assert!(timers.is_empty());
+    assert_eq!(armed.at(), None);
+}
+
+#[test]
 fn reports_are_bounded_and_never_hold_up_the_protocol() {
     let input = b"a\nbb\nccc\ndddd\neeeee\n";
     let mut h = Harness::new(Seed::from_u64(5), Echo::new(64));
