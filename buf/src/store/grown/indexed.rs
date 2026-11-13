@@ -53,11 +53,9 @@ impl<K: Ord + Copy, I: Ord + Copy> Index<K, I> {
     /// Moves `id` from the keys it named `before` to those it names
     /// `after`: out from under each key it no longer names, and in under
     /// each it names anew. A value names few keys, so each is looked for
-    /// in the other list by a walk of it.
-    fn rekey<J: Copy + Eq + IntoIterator<Item = Option<K>>>(&mut self, before: J, after: J, id: I) {
-        if before == after {
-            return;
-        }
+    /// in the other list by a walk of it. Only for keys that changed.
+    #[cold]
+    fn rekey<J: Copy + IntoIterator<Item = Option<K>>>(&mut self, before: J, after: J, id: I) {
         for key in before.into_iter().flatten() {
             if !after.into_iter().flatten().any(|kept| kept == key) {
                 self.pairs.remove(&(key, Edge::At(id)));
@@ -153,7 +151,13 @@ impl<V: Keys, I: Ord + Copy> DerefMut for Changing<'_, V, I> {
 
 impl<V: Keys, I: Ord + Copy> Drop for Changing<'_, V, I> {
     fn drop(&mut self) {
-        self.index.rekey(self.before, self.value.keys(), self.id);
+        // Most changes name the same keys as before: then the tree is not
+        // touched, and the keys taken when the guard opened are compared
+        // where they lie, not copied out first.
+        let after = self.value.keys();
+        if self.before != after {
+            self.index.rekey(self.before, after, self.id);
+        }
     }
 }
 
