@@ -131,8 +131,8 @@ impl Client {
             .to_bytes()
             .unwrap();
         let mut transcript = Vec::new();
-        put_string(&mut transcript, &version_text(&self.id).unwrap());
-        put_string(&mut transcript, &version_text(&self.server_id).unwrap());
+        put_string(&mut transcript, self.id.text());
+        put_string(&mut transcript, self.server_id.text());
         put_string(&mut transcript, &self.ours);
         put_string(&mut transcript, &self.theirs);
         put_string(&mut transcript, host);
@@ -195,7 +195,7 @@ impl Client {
         }
         let Step::Item(TransportEvent::Packet { payload, .. }, used) = self
             .inc
-            .read(&self.buffer)
+            .read(&self.buffer, &Limits::default())
             .expect("the packet opens under our sequence number and key")
         else {
             panic!("the server's next packet is incomplete");
@@ -337,7 +337,7 @@ fn replay(trace: &str, strict: bool, ext: bool, costs: &mut Costs) -> bool {
                 let (bytes, sent) = client.wire.pop_front().expect("a client packet to read");
                 // The layer charges the copy decoding makes before it
                 // decodes.
-                let copy = bytes.len().min(MAX_PACKET + 16);
+                let copy = bytes.len().min(MAX_PACKET + mac::MAX_TAG);
                 let decoded = costed(costs, &mut server, bytes.len(), copy, |server| {
                     server.decode(&bytes, false)
                 });
@@ -347,7 +347,7 @@ fn replay(trace: &str, strict: bool, ext: bool, costs: &mut Costs) -> bool {
                         // Then what the packet holds and what handling it
                         // takes, before it is handled.
                         let need = match &event {
-                            TransportEvent::Version(_) => 2 * MAX_VERSION_LINE,
+                            TransportEvent::Version(version) => 2 * version.heap(),
                             TransportEvent::Packet { payload, .. } => {
                                 payload.capacity() + server.scratch(payload)
                             }
@@ -491,11 +491,22 @@ fn deliver(
 /// A server and a client past the first exchange, strict and with
 /// EXT_INFO, the client's EXT_INFO from the server read.
 fn established() -> (Transport, Client) {
+    established_with(|_| {})
+}
+
+/// [`established`], with `configure` run on the server before it starts.
+fn established_with(configure: impl FnOnce(&mut Transport)) -> (Transport, Client) {
+    established_as(true, configure)
+}
+
+/// [`established_with`], the client asking for strict KEX or not.
+fn established_as(strict: bool, configure: impl FnOnce(&mut Transport)) -> (Transport, Client) {
     let host = Arc::new(HostKeys::from(HostKey::ed25519_from_seed([7; 32]).unwrap()));
     let server_id = Identification::new("2.0", "server", None).unwrap();
     let mut server = Transport::new(host, server_id.clone());
+    configure(&mut server);
     server.seed([19; 32]).unwrap();
-    let mut client = Client::new(server_id, true, true);
+    let mut client = Client::new(server_id, strict, true);
     let mut out = Vec::new();
     server.start(&mut out).unwrap();
     let mut s2c = std::mem::take(&mut out);
@@ -522,7 +533,8 @@ fn established() -> (Transport, Client) {
 
 /// Opens the server's next packet with the client's keys.
 fn opened(client: &mut Client, out: &mut Vec<u8>) -> Vec<u8> {
-    let Step::Item(TransportEvent::Packet { payload, .. }, used) = client.inc.read(out).unwrap()
+    let Step::Item(TransportEvent::Packet { payload, .. }, used) =
+        client.inc.read(out, &Limits::default()).unwrap()
     else {
         panic!("a whole packet from the server");
     };
@@ -589,4 +601,325 @@ fn client_extensions_and_ping_after_the_exchange() {
         deliver(&mut server, &bytes, &mut out),
         Err(TransportError::State)
     );
+}
+
+/// Sends `payload` from the client and hands it to the server.
+fn sent(
+    server: &mut Transport,
+    client: &mut Client,
+    payload: &[u8],
+    out: &mut Vec<u8>,
+) -> Result<Option<Vec<u8>>, TransportError> {
+    client.send(payload, Sent::Proper);
+    let (bytes, _) = client.wire.pop_front().unwrap();
+    deliver(server, &bytes, out)
+}
+
+/// IGNORE, UNIMPLEMENTED, DEBUG, PING and PONG are read as far as the
+/// fields they are defined with, and no further: IGNORE without its
+/// string, and each of them with bytes after its fields, is taken and the
+/// connection goes on, a PING answered with its own data. One that lacks
+/// a field it is defined with is refused.
+#[test]
+fn transport_messages_are_read_only_as_far_as_their_fields() {
+    let (mut server, mut client) = established();
+    let mut out = Vec::new();
+    for taken in [
+        &[2][..],
+        &[2, 0, 0, 0, 0, 0xff],
+        &[3, 0, 0, 0, 1, 0xff],
+        &[4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff],
+        &[193, 0, 0, 0, 1, b'a', 0xff],
+    ] {
+        assert_eq!(
+            sent(&mut server, &mut client, taken, &mut out),
+            Ok(None),
+            "{taken:?}"
+        );
+        assert!(out.is_empty(), "{taken:?}");
+    }
+    let ping = [192, 0, 0, 0, 4, b'a', b'b', b'c', b'd', 0xff];
+    assert_eq!(sent(&mut server, &mut client, &ping, &mut out), Ok(None));
+    let mut pong = opened(&mut client, &mut out);
+    assert_eq!(pong.remove(0), PONG);
+    assert_eq!(pong, ping[1..ping.len() - 1]);
+    for refused in [
+        &[3][..],
+        &[3, 0, 0, 0],
+        &[4],
+        &[4, 1, 0, 0, 0, 1, b'a'],
+        &[192],
+        &[193, 0, 0, 0, 2, b'a'],
+    ] {
+        let (mut server, mut client) = established();
+        assert!(
+            sent(&mut server, &mut client, refused, &mut out).is_err(),
+            "{refused:?}"
+        );
+    }
+}
+
+/// With [`Pong::AfterAuthentication`] a PING is read and dropped until
+/// USERAUTH_SUCCESS goes out, and answered after it; with
+/// [`Pong::Always`] it is answered as soon as the exchange is done.
+#[test]
+fn pong_after_authentication_waits_for_login() {
+    let ping = [192, 0, 0, 0, 3, b'a', b'b', b'c'];
+    let mut out = Vec::new();
+    for (pong, before) in [(Pong::AfterAuthentication, false), (Pong::Always, true)] {
+        let (mut server, mut client) = established_with(|server| {
+            server
+                .set_extensions(Extensions {
+                    ping: Some(pong),
+                    ..Extensions::default()
+                })
+                .unwrap();
+        });
+        assert_eq!(sent(&mut server, &mut client, &ping, &mut out), Ok(None));
+        assert_eq!(!out.is_empty(), before, "{pong:?}");
+        if before {
+            assert_eq!(opened(&mut client, &mut out)[0], PONG);
+        }
+        server.write_packet(&[USERAUTH_SUCCESS], &mut out).unwrap();
+        assert_eq!(opened(&mut client, &mut out), [USERAUTH_SUCCESS]);
+        assert_eq!(sent(&mut server, &mut client, &ping, &mut out), Ok(None));
+        let mut pong = opened(&mut client, &mut out);
+        assert_eq!(pong.remove(0), PONG);
+        assert_eq!(pong, ping[1..]);
+    }
+}
+
+/// A host key proof longer than a payload RFC 4253 has every peer read,
+/// as a client naming one key hundreds of times asks for, is made in
+/// one packet, which fits the room [`Transport::proof_cost`] gives it;
+/// a proof naming a key the server does not hold costs and makes
+/// nothing.
+#[test]
+fn a_proof_longer_than_a_payload_goes_in_one_packet() {
+    /// An Ed25519 key blob, read as the server writes them.
+    fn read(blob: &[u8]) -> Option<PublicKey<'_>> {
+        let key = blob.strip_prefix(b"\0\0\0\x0bssh-ed25519\0\0\0\x20")?;
+        (key.len() == 32).then_some(PublicKey::Ed25519(key))
+    }
+    let (mut server, _client) = established();
+    let key = HostKey::ed25519_from_seed([7; 32]).unwrap();
+    let mut keys = Vec::new();
+    for _ in 0..400 {
+        put_string(&mut keys, key.public_key());
+    }
+    let cost = server.proof_cost(&keys, &read);
+    let mut out = Vec::new();
+    assert_eq!(server.prove_host_keys(&keys, &read, &mut out), Ok(true));
+    assert!(out.len() > MAX_PAYLOAD && out.len() <= cost.packet);
+
+    let mut other = Vec::new();
+    put_string(
+        &mut other,
+        &[&b"\0\0\0\x0bssh-ed25519\0\0\0\x20"[..], &[1u8; 32]].concat(),
+    );
+    let refused = server.proof_cost(&other, &read);
+    assert_eq!((refused.scratch, refused.packet), (0, 0));
+    out.clear();
+    assert_eq!(server.prove_host_keys(&other, &read, &mut out), Ok(false));
+    assert!(out.is_empty());
+}
+
+/// The UNIMPLEMENTED the server sent next, and the sequence number it
+/// names.
+fn unimplemented(client: &mut Client, out: &mut Vec<u8>) -> u32 {
+    let reply = opened(client, out);
+    let mut reader = Reader::new(&reply);
+    assert_eq!(reader.byte().unwrap(), super::super::msg::UNIMPLEMENTED);
+    let sequence = reader.uint32().unwrap();
+    reader.finish().unwrap();
+    sequence
+}
+
+/// The client's KEXINIT, handed to the server.
+fn client_kexinit(
+    server: &mut Transport,
+    client: &mut Client,
+    out: &mut Vec<u8>,
+) -> Result<Option<Vec<u8>>, TransportError> {
+    client.kexinit(None);
+    let (bytes, _) = client.wire.pop_front().unwrap();
+    deliver(server, &bytes, out)
+}
+
+/// A key exchange message that no exchange expects ends the connection
+/// under RFC 4253's dispatch. Under [`Misplaced::Unimplemented`] it is
+/// answered with UNIMPLEMENTED naming its sequence number (RFC 4253
+/// section 11.4), and the connection goes on. Under strict KEX a NEWKEYS
+/// out of place still sets the incoming sequence number back to zero:
+/// the client's next packet is read only if the client counts from zero
+/// too, with the keys it had.
+#[test]
+fn messages_out_of_place_are_answered_as_the_dispatch_says() {
+    let mut share = vec![KEX_INIT];
+    put_string(&mut share, &[9; 32]);
+    let newkeys = vec![super::super::msg::NEWKEYS];
+    let unimplemented_dispatch = |server: &mut Transport| {
+        server
+            .set_dispatch(Dispatch {
+                misplaced: Misplaced::Unimplemented,
+                ..Dispatch::default()
+            })
+            .unwrap();
+    };
+    let mut out = Vec::new();
+    for strict in [true, false] {
+        for message in [&share, &newkeys] {
+            let (mut server, mut client) = established_as(strict, |_| {});
+            assert_eq!(
+                sent(&mut server, &mut client, message, &mut out),
+                Err(TransportError::State)
+            );
+
+            // The client goes on counting, as one that does not know the
+            // NEWKEYS was out of place.
+            let (mut server, mut client) = established_as(strict, unimplemented_dispatch);
+            let sequence = client.out.sequence;
+            assert_eq!(sent(&mut server, &mut client, message, &mut out), Ok(None));
+            assert_eq!(unimplemented(&mut client, &mut out), sequence);
+            assert!(out.is_empty() && !server.is_rekeying());
+            client.send(&[2], Sent::Proper);
+            let (bytes, _) = client.wire.pop_front().unwrap();
+            let read = matches!(
+                server.decode(&bytes, false),
+                Ok(Step::Item(TransportEvent::Packet { .. }, _))
+            );
+            assert_eq!(read, !(strict && *message == newkeys), "strict {strict}");
+
+            // The client counts from zero after it.
+            if strict && *message == newkeys {
+                let (mut server, mut client) = established_as(strict, unimplemented_dispatch);
+                assert_eq!(sent(&mut server, &mut client, message, &mut out), Ok(None));
+                unimplemented(&mut client, &mut out);
+                client.out.sequence = 0;
+                assert_eq!(sent(&mut server, &mut client, &[2], &mut out), Ok(None));
+            }
+        }
+    }
+}
+
+/// Under [`Rekeying::AfterAuthentication`] a client's KEXINIT before
+/// USERAUTH_SUCCESS goes out starts no exchange: it is a message out of
+/// place, answered here with UNIMPLEMENTED. After it, and at any time
+/// under [`Rekeying::Always`], it starts one, and the server answers with
+/// its own KEXINIT.
+#[test]
+fn a_client_starts_an_exchange_when_rekeying_allows_it() {
+    let mut out = Vec::new();
+    for rekeying in [Rekeying::Always, Rekeying::AfterAuthentication] {
+        let (mut server, mut client) = established_with(|server| {
+            server
+                .set_dispatch(Dispatch {
+                    rekeying,
+                    misplaced: Misplaced::Unimplemented,
+                })
+                .unwrap();
+        });
+        if rekeying == Rekeying::AfterAuthentication {
+            let sequence = client.out.sequence;
+            assert_eq!(client_kexinit(&mut server, &mut client, &mut out), Ok(None));
+            assert!(!server.is_rekeying());
+            assert_eq!(unimplemented(&mut client, &mut out), sequence);
+            server.write_packet(&[USERAUTH_SUCCESS], &mut out).unwrap();
+            assert_eq!(opened(&mut client, &mut out), [USERAUTH_SUCCESS]);
+        }
+        assert_eq!(client_kexinit(&mut server, &mut client, &mut out), Ok(None));
+        assert!(server.is_rekeying(), "{rekeying:?}");
+        assert_eq!(opened(&mut client, &mut out)[0], super::super::msg::KEXINIT);
+    }
+}
+
+/// PING, PONG and IGNORE are read during an exchange after the first as
+/// at any other time, under either dispatch, and no PONG goes out while
+/// the exchange is under way.
+#[test]
+fn transport_messages_are_read_during_a_later_exchange() {
+    let mut out = Vec::new();
+    for misplaced in [Misplaced::Close, Misplaced::Unimplemented] {
+        let (mut server, mut client) = established_with(|server| {
+            server
+                .set_extensions(Extensions {
+                    ping: Some(Pong::Always),
+                    ..Extensions::default()
+                })
+                .unwrap();
+            server
+                .set_dispatch(Dispatch {
+                    misplaced,
+                    ..Dispatch::default()
+                })
+                .unwrap();
+        });
+        assert_eq!(client_kexinit(&mut server, &mut client, &mut out), Ok(None));
+        assert_eq!(opened(&mut client, &mut out)[0], super::super::msg::KEXINIT);
+        for message in [
+            &[PING, 0, 0, 0, 3, b'a', b'b', b'c'][..],
+            &[PONG, 0, 0, 0, 1, b'a'],
+            &[2],
+        ] {
+            assert_eq!(
+                sent(&mut server, &mut client, message, &mut out),
+                Ok(None),
+                "{misplaced:?} {message:?}"
+            );
+            assert!(out.is_empty() && server.is_rekeying(), "{misplaced:?}");
+        }
+    }
+}
+
+/// RFC 4253's packet of 35000 bytes is the longest read by default. With
+/// longer [`Limits`] a longer packet is read, and one past them is
+/// refused. Limits below RFC 4253's, or set once the transport has
+/// started, are refused.
+#[test]
+fn packets_are_read_within_the_limits() {
+    let ignore = |len: usize| {
+        let mut payload = vec![2];
+        put_string(&mut payload, &vec![0; len]);
+        payload
+    };
+    let sealed = |client: &mut Client, payload: &[u8]| {
+        let mut bytes = Vec::new();
+        client
+            .out
+            .write_long(payload, &mut client.rng, &mut bytes)
+            .unwrap();
+        bytes
+    };
+    let longer = Limits {
+        packet: 256 * 1024 + 4,
+        payload: 256 * 1024,
+    };
+    let mut out = Vec::new();
+
+    let (mut server, mut client) = established();
+    let bytes = sealed(&mut client, &ignore(40_000));
+    assert!(server.decode(&bytes, false).is_err());
+
+    let (mut server, mut client) = established_with(|server| {
+        for short in [
+            Limits {
+                packet: MAX_PACKET - 1,
+                ..Limits::default()
+            },
+            Limits {
+                payload: MAX_PAYLOAD - 1,
+                ..Limits::default()
+            },
+        ] {
+            assert!(server.set_limits(short).is_err(), "{short:?}");
+        }
+        server.set_limits(longer).unwrap();
+    });
+    assert_eq!(server.set_limits(longer), Err(TransportError::State));
+    for len in [40_000, 262_000] {
+        let bytes = sealed(&mut client, &ignore(len));
+        assert_eq!(deliver(&mut server, &bytes, &mut out), Ok(None), "{len}");
+    }
+    let bytes = sealed(&mut client, &ignore(262_200));
+    assert!(server.decode(&bytes, false).is_err());
 }

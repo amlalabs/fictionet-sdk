@@ -1556,6 +1556,7 @@ dependencies = [
  "rustls-pki-types",
  "serde",
  "serde_json",
+ "sha1 0.10.7",
  "slab",
  "smoltcp",
  "sntrup761",

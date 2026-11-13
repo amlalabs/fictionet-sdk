@@ -88,31 +88,44 @@ impl ssh::Handler for Application {
         context: &ssh::Context<'_>,
         attempt: &ssh::AuthAttempt<'_>,
     ) -> ssh::AuthDecision {
-        let accepted = match (&self.policy, &attempt.request.method) {
-            (
-                SshAuth::AnyCredentials,
-                auth::Method::Password {
-                    new_password: None, ..
-                }
-                | auth::Method::PublicKey { .. },
-            ) => true,
-            (
-                SshAuth::PasswordOrPublicKey(password),
-                auth::Method::Password {
-                    password: offered,
-                    new_password: None,
-                },
-            ) => offered == password,
-            (SshAuth::PasswordOrPublicKey(_), auth::Method::PublicKey { .. }) => true,
-            _ => false,
-        };
+        // A request for another service than `ssh-connection` fails like a
+        // wrong password, as OpenSSH fails it.
+        let accepted = attempt.service_available
+            && match (&self.policy, &attempt.request.method) {
+                (
+                    SshAuth::AnyCredentials,
+                    auth::Method::Password {
+                        new_password: None, ..
+                    }
+                    | auth::Method::PublicKey { .. },
+                ) => true,
+                (
+                    SshAuth::PasswordOrPublicKey(password),
+                    auth::Method::Password {
+                        password: offered,
+                        new_password: None,
+                    },
+                ) => offered == password,
+                (SshAuth::PasswordOrPublicKey(_), auth::Method::PublicKey { .. }) => true,
+                _ => false,
+            }
+            // A signature that does not check fails like a wrong password,
+            // as OpenSSH fails it; a probe of any key is answered.
+            && match &attempt.request.method {
+                auth::Method::PublicKey {
+                    signature: Some(_), ..
+                } => attempt.signature_verified,
+                _ => true,
+            };
         if accepted {
             ssh::AuthDecision::Accept
         } else {
             ssh::AuthDecision::Reject {
                 methods: self.profile.authentication_methods.clone(),
                 partial_success: false,
-                delay: if matches!(attempt.request.method, auth::Method::None) {
+                // OpenSSH waits after every failure but one by the name
+                // `none`, run or not (`input_userauth_request` in auth2.c).
+                delay: if attempt.request.method.name() == b"none" {
                     Duration::ZERO
                 } else if matches!(
                     &attempt.request.method,
@@ -125,16 +138,12 @@ impl ssh::Handler for Application {
                         .wrapping_add(context.now.since_start().as_secs() as u32);
                     password_failure_delay(
                         self.delay_secret,
-                        attempt.request.user.as_bytes(),
+                        &attempt.request.user,
                         pam_seed,
                         Duration::ZERO,
                     )
                 } else {
-                    authentication_delay(
-                        self.delay_secret,
-                        attempt.request.user.as_bytes(),
-                        Duration::ZERO,
-                    )
+                    authentication_delay(self.delay_secret, &attempt.request.user, Duration::ZERO)
                 },
             }
         }
@@ -161,8 +170,9 @@ impl ssh::Handler for Application {
     ) -> Option<Shell> {
         let user: String = request
             .user
-            .chars()
-            .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
+            .iter()
+            .filter(|&&c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
+            .map(|&c| char::from(c))
             .take(32)
             .collect();
         let user = if user.is_empty() {
@@ -327,6 +337,57 @@ mod tests {
             }
             shell.input(&context, b"id\r\n", &mut output);
             assert!(output.write(&[]).is_err());
+        }
+    }
+
+    /// Any key is taken, as the policy says, but only with a signature
+    /// that checks: one that does not fails like a wrong password, as
+    /// OpenSSH fails it, and a probe of any key is answered.
+    #[test]
+    fn a_signature_that_does_not_check_fails() {
+        let application = Application {
+            policy: SshAuth::AnyCredentials,
+            profile: Profile::ubuntu_24_04(),
+            delay_secret: 0,
+        };
+        let connection = ConnInfo::new(
+            1,
+            "127.0.0.1:22".parse().unwrap(),
+            "127.0.0.2:30000".parse().unwrap(),
+        );
+        let context = ssh::Context {
+            connection: &connection,
+            now: fictionet::time::Instant::ZERO,
+        };
+        for (signature, verified, accepted) in [
+            (None, false, true),
+            (Some(vec![1]), true, true),
+            (Some(vec![1]), false, false),
+        ] {
+            let request = auth::Request {
+                user: b"root".to_vec(),
+                service: b"ssh-connection".to_vec(),
+                method: auth::Method::PublicKey {
+                    algorithm: "ssh-ed25519".into(),
+                    key: vec![2],
+                    host_key: None,
+                    flag: u8::from(signature.is_some()),
+                    signature,
+                },
+            };
+            let attempt = ssh::AuthAttempt {
+                request: &request,
+                signature_verified: verified,
+                responses: None,
+                service_available: true,
+            };
+            assert_eq!(
+                matches!(
+                    application.authenticate(&context, &attempt),
+                    ssh::AuthDecision::Accept
+                ),
+                accepted
+            );
         }
     }
 

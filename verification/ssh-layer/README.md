@@ -281,7 +281,7 @@ it has no room for waits, held back with its charge.
 
 | Bound | Constant | Why |
 | --- | --- | --- |
-| a decoding step holds at most what the transport holds (`held()`) plus the copy it is charged, and asks for at most the copy | `min(buffered, MAX_PACKET + 16)` | a packet is opened in the one vector it is copied into; a packet before keys copies its payload and padding and keeps the payload |
+| a decoding step holds at most what the transport holds (`held()`) plus the copy it is charged, and asks for at most the copy | `min(buffered, capacity())`, the longest packet the transport's `Limits` take plus the longest MAC | a packet is opened in the one vector it is copied into; a packet before keys copies its payload and padding and keeps the payload |
 | a handling step holds at most `held()` before it, plus the payload's capacity and `scratch(payload)`, plus what the transport keeps after it beyond `held()` before | `scratch()` | what a KEXINIT's lists, an ECDH_INIT's exchange or a transport message's strings take, each freed before `handle` returns |
 | a step asks for at most that, plus `held()` before it | `held()` | an exchange replaces the state it held: new keys for old, a proposal for none |
 | `held()` never passes `most_held()` | `most_held()` | what the layer charges for the state |
@@ -357,7 +357,7 @@ with deliberately wrong parts, and real clients.
 | `dh::proofs::public_values_are_checked_as_integers` | The range check on a peer's Diffie-Hellman value is `1 < v < p - 1` as integers. | Values and odd primes up to 3 bytes. |
 | `dh::proofs::the_closest_size_is_chosen` | `best_size` picks the smallest size at least the one asked for, else the largest. | Three sizes, any `u32`. |
 | `dh::proofs::exponents_are_twice_the_key_material_and_below_the_prime` | The private exponent has at least 512 bits, twice the key material's, and fewer than the prime's. | Every group size the transport takes; up to 64 KiB of material. |
-| `transport_proofs::version_lines_read_back_as_their_text` | A version line the reader takes is split into parts whose `text()` is the line, byte for byte, as the exchange hash needs. | Every text of up to 3 bytes after `SSH-`; 154 s. Six bytes did not finish in 25 minutes. |
+| `transport_proofs::version_lines_read_back_as_their_text` | A version line the reader takes is split into parts that, put back together with the minus sign and the space, are the line, byte for byte, as the exchange hash needs. | Every text of up to 3 bytes after `SSH-`; 15 s. Six bytes did not finish in 25 minutes before the line was kept as bytes, and were not tried again. |
 
 Controls, each marked `should_panic` and failing as it must:
 `transport_proofs::control_padding_with_the_wrong_length_rule_is_caught`
@@ -367,7 +367,11 @@ encrypt-then-MAC and MAC-then-encrypt would) and
 with ties broken the wrong way). All nine finished in under seven seconds
 each with Kani 0.68.0 and CBMC 6.11.0. The version line harness and its
 control, `transport_proofs::control_text_without_the_space_is_caught` (the
-text put back without the space before the comments), took about 150 s each.
+text put back without the space before the comments), took 15 s and 9 s
+once the line was kept as bytes (2026-11-12); about 150 s each before.
+Rerun after the harness stopped checking `text()` against the line,
+which held by construction, they took 37 s and 26 s counting the build,
+and passed and failed as before.
 
 Rust tests with a deliberately wrong part, each shown to fail it: UMAC with
 its NH reading message words big-endian misses RFC 4418's vectors
@@ -400,8 +404,15 @@ exchange answers (sizes, refusals, fallbacks) and EXT_INFO were compared with
 `openssh-server` 1:9.6p1-3ubuntu13.20 running in QEMU from the Noble cloud
 image, and agreed. With `SSH_DIFF_NOBLE` naming that server, ssh_diff sends
 odd input to it and to ours and compares what comes back (`tests/ssh_diff/probe.rs`):
-32 version lines from scanners, brute-force clients and malformed senders;
-packets with broken lengths, padding or blocks, and input cut short;
+34 version lines from scanners, brute-force clients and malformed senders,
+two of them not UTF-8; lines of 300, 8192 and 8193 bytes of text (OpenSSH
+reads up to 8192, RFC 4253 allows 253); eleven lines that have not ended, to
+see whether the server answers before the LF or waits for it: version
+lines and other lines of 2000 to 8193 bytes, lines ending in one or two
+CRs with or without a byte after them, and a NUL; seven ways a line ends or what comes before it (two CRs, 40000 CRs, more
+than a packet holds, LF alone, an empty line first, two version lines,
+`SSH-` alone, a tab before the software); packets with broken lengths,
+padding or blocks, and input cut short;
 message 0; messages strict key exchange does not allow, and KEXINIT not
 first; group requests out of order and one the fallback answers; and two
 clients silent past the login grace time. Every answer matched: the same
@@ -417,7 +428,266 @@ a SERVICE_REQUEST
 (`services_asked_for_again_are_answered_as_the_noble_server_answers_them`).
 Before 2026-11-12 ours answered a second request UNIMPLEMENTED, which
 stalled paramiko's `auth_none` followed by `auth_password`
-(`paramiko_tries_none_then_passwords_on_one_connection`). Each client also
+(`paramiko_tries_none_then_passwords_on_one_connection`). Requests out of
+turn are answered alike too
+(`requests_out_of_turn_are_answered_as_the_noble_server_answers_them`): a
+SERVICE_REQUEST for another service, by a name that is empty, 1100 bytes
+long, not UTF-8 or holding NUL, gets DISCONNECT 2 "bad service request
+<name>" (nothing for the NUL); a USERAUTH_REQUEST before `ssh-userauth`
+gets UNIMPLEMENTED and the connection goes on. An INFO_RESPONSE with no
+challenge out, or message 63 (the end of a GSS-API exchange) with none
+begun, gets UNIMPLEMENTED before the first authentication request and
+after success; between them both servers close without a word, because
+OpenSSH's `input_userauth_request` takes the handlers for 61 and 63 away
+(`OutOfTurn` in the core, which answers UNIMPLEMENTED; `OpenSsh` drops the
+connection). An authentication request after success, whole or bare,
+gets UNIMPLEMENTED from both, as OpenSSH's server loop has no handler for
+it (the core's `Plain` ignores it, as RFC 4252 section 5.1 asks). Message
+255 closes the connection without a word on both, before authentication,
+during it and after it, as `ssh_dispatch_run` has no table entry for it;
+messages 194 and 254 get UNIMPLEMENTED. After USERAUTH_SUCCESS both send
+`hostkeys-00@openssh.com` with the RSA, ECDSA and Ed25519 keys in that
+order, and neither sends it to a client whose version line names TeraTerm
+2.72 or Cisco 1.25 (`SSH_BUG_HOSTKEYS` in compat.c)
+(`host_keys_are_announced_as_the_noble_server_announces_them`). OpenSSH
+10.5's `ssh`, trusting one key, takes the announcement, asks each server
+to prove the keys it does not know (`hostkeys-prove-00@openssh.com`),
+checks the signatures and writes all three keys down, from either server,
+with SHA-512 or SHA-256 for the RSA key's proof
+(`openssh_learns_every_host_key_as_from_the_noble_server`). paramiko asks
+both for proofs directly, and both give the same signatures, each checked
+against its key, and the same refusals: for every key, the RSA key alone,
+a key blob with a byte after it, data that is not strings, a key followed
+by a stray byte, no keys, a request wanting no reply, one before login,
+and one from TeraTerm 2.72. A client that names no SHA-2 RSA signature,
+offering only Ed25519 as its host key algorithm, gets an `ssh-rsa` (SHA-1)
+proof for the RSA key from both, as `server_input_hostkeys_prove` makes it
+(`host_key_proofs_are_answered_as_the_noble_server_answers_them`). Both
+read the key blobs a proof is asked for as `sshkey_from_blob` does and
+find the key by value, signing over the key as announced: an RSA key
+named `rsa-sha2-256` or `rSa`, with a NUL after its name, or with leading
+zeros in its bignums up to 2049 bytes; an Ed25519 key named `ED25519` or
+`ed25519`; and an ECDSA key whose curve name ends in NUL are proved. Two
+NULs, a 2050-byte bignum, a modulus without its sign byte, a 31-byte
+Ed25519 key, the name `ECDSA` and a compressed point are refused
+(`host_key_blobs_are_read_as_the_noble_server_reads_them`). Before
+2026-11-12 ours closed the connection on every request out of turn, sent
+no announcement, and refused the 300 and 8192 byte lines and the lines
+that are not UTF-8. Each of these fixes was taken out again, one at a time,
+and its comparison failed at the cases it covers: the old silent close for
+another service (six of the scripts; the name with NUL closes silently on
+both); the old close for early authentication requests (both scripts);
+no host key rotation (the announcement and OpenSSH's learning); a proof
+always refused (OpenSSH writes down one key and prints "Server failed to
+confirm ownership of private host keys"); no `SSH_BUG_HOSTKEYS` (TeraTerm
+2.72 and Cisco); RFC 4253's 253 bytes (the 300 and 8192 byte lines, and
+the unended 8192 bytes and 2000 bytes); text kept only when UTF-8 (both
+lines that are not); no refusal right after a stray CR (that unended
+line); the CR before the LF counted as text (the 8192 byte line); and
+other lines cut at 1024 bytes as before (the unended 2000 bytes). The
+fixes that followed review were taken out the same way: `OpenSsh`
+answering UNIMPLEMENTED to a stray message 61 or 63 after the first
+authentication request (the three scripts that send one there); the
+SHA-1 RSA proof refused as before (the three scripts whose client names
+no SHA-2 RSA signature); `OpenSsh` taking one CR at most, as RFC 4253
+does (two CRs, 40000 CRs and the unended two CRs); and the reader keeping
+every CR until the LF instead of the line alone (40000 CRs, and
+`client_lines_end_as_their_rules_allow`). So were the fixes of the
+second review: proof blobs matched byte for byte (the blob script, where
+ours refused every key written another way); an authentication request
+after success ignored (its script); and `OpenSsh` answering message 255
+with UNIMPLEMENTED (the three scripts that send it). After the third
+review four more comparisons agree. A proof for one Ed25519 key named
+400 times, and 1000 times, comes back from both as one REQUEST_SUCCESS
+of 400 or 1000 signatures that check, with `zlib@openssh.com` on or off
+(`long_host_key_proofs_are_answered_as_the_noble_server_answers_them`).
+A second authentication request for another user, or for the same user
+and another service, gets DISCONNECT 2 "Change of username or service
+not allowed: (ubuntu,ssh-connection) -> (root,ssh-connection)" from
+both, cut to 1023 bytes for a 1100-byte name; a first request for
+service `x` gets USERAUTH_FAILURE, again for the same, and the change
+DISCONNECT once a request names `ssh-connection` or another user
+(`changes_of_user_or_service_are_answered_as_the_noble_server_answers_them`).
+Both take a bare IGNORE, and IGNORE, UNIMPLEMENTED, DEBUG, PING and PONG
+with a byte after their fields, and answer the message 254 that follows
+with UNIMPLEMENTED; both close on UNIMPLEMENTED or DEBUG without their
+fields and on a bare PONG. Neither answers PING before login, after a
+failed attempt either, as Ubuntu's `CVE-2025-26466.patch` has it, and
+both answer it after login
+(`transport_messages_are_read_as_the_noble_server_reads_them`). Each fix
+was taken out again: the 32768-byte limit on a proof (all four proof
+scripts, and `a_proof_longer_than_a_payload_goes_in_one_packet`); the
+old silent close on a change (all six change scripts and both unit
+tests in `services/ssh/tests.rs`); the old silent close on another
+service (the two scripts that name `x`, and both unit tests); a handler
+obeyed when it accepts another service
+(`a_request_for_another_service_never_succeeds`); the strict reading of
+messages 2, 3, 4, 192 and 193 (the seven scripts that send extra bytes
+or a bare IGNORE, and `transport_messages_are_read_only_as_far_as_their_fields`);
+and PONG before login (the three scripts that ping before login, the
+one with a byte after PING's data, and
+`pong_after_authentication_waits_for_login`). With a fixed 64 bytes of
+deflate growth for any length, a compressed payload of eight times 32768
+bytes ran out of room (`long_payloads_deflate_within_their_bound`).
+After the fourth review the last four differences were closed. During
+the first exchange, without strict KEX, both read PING and PONG and
+answer a transport message out of place (a SERVICE_REQUEST, EXT_INFO, a
+second KEXINIT, NEWKEYS, message 49, message 30 during a group
+exchange) with UNIMPLEMENTED, as `kex_protocol_error` does; a PING
+before a strict KEXINIT gets DISCONNECT 2 "strict KEX violation: KEXINIT
+was not the first packet" from both (`odd_input_is_answered_as_the_noble_server_answers_it`).
+Before login both answer a client's KEXINIT with UNIMPLEMENTED and start
+no exchange, as auth2.c's dispatch has it; after login both rekey, and
+read a PING, a PONG or an IGNORE sent right after the client's KEXINIT
+without a PONG and with the connection left open
+(`key_exchanges_are_answered_as_the_noble_server_answers_them`). Both
+read packets of up to OpenSSH's 256 KiB: an IGNORE of 40000 or 262000
+bytes, before keys and after, compressed or not, a KEXINIT of 42000
+bytes, and a proof asked for 1000 keys, about 55 KB; one of 262200 bytes
+closes both (`long_host_key_proofs_are_answered_as_the_noble_server_answers_them`).
+User names are any bytes, and the account is the name up to a colon:
+"ubuntu:a" then "ubuntu:b" or "ubuntu" gets USERAUTH_FAILURE twice and
+the connection goes on, "ubuntu:a" then "root:a" gets the change
+DISCONNECT naming ubuntu and root, a name of the byte 0xff gets
+USERAUTH_FAILURE, 0x7f then 0xff gets the change DISCONNECT with those
+bytes, a name ending in NUL is the name without it, and NUL inside closes
+both without a word. A request for another user is a change even when
+its method's fields are missing, since both look before reading them
+(`changes_of_user_or_service_are_answered_as_the_noble_server_answers_them`).
+The Noble VM refuses passwords (`PasswordAuthentication no`), so a
+password request without its fields for the same user, which it fails
+without reading them, was not compared. Each fix was taken out again:
+PING and PONG read only outside an exchange (the four PING and PONG
+probes, the two scripts that send them during a rekey, and
+`transport_messages_are_read_during_a_later_exchange`); RFC 4253's
+dispatch for the persona (the seven probes of messages out of place
+during the first exchange and the three scripts that send KEXINIT
+before login); `Misplaced::Unimplemented` closing
+(`messages_out_of_place_are_answered_as_the_dispatch_says`); a KEXINIT
+before login taken (`a_client_starts_an_exchange_when_rekeying_allows_it`);
+RFC 4253's limits for the persona (the four probes of long packets and
+six of the nine scripts, all but the 400-key proofs and the 262200-byte
+IGNORE); the transport reading RFC 4253's packet whatever its limits
+(`packets_are_read_within_the_limits`); connection and authentication
+messages refused past 32768 bytes (the two 1000-key proofs); the whole
+name as the account (the three scripts with a style); the change
+compared on whole names or after the method's fields are read
+(`a_change_is_found_by_account_before_the_method_is_read`, and for the
+latter the script that stops after `password`); and only UTF-8 names
+taken (the two scripts with 0xff).
+
+After the fifth review three more differences were closed. Under strict
+KEX a NEWKEYS out of place gets UNIMPLEMENTED from both, before login
+and after, and the client's next packet closes both without a word:
+every NEWKEYS read sets the incoming sequence number back to zero, as
+`ssh_packet_read_poll2` does, and the keys stay, so the client's MAC no
+longer checks (`transport_messages_are_read_as_the_noble_server_reads_them`).
+A method the server does not run is failed with its fields never read:
+keyboard-interactive, which stock Ubuntu does not run, with no fields,
+with an empty language and the submethods 0xff, or with three stray
+bytes, and `none` after its first request with a byte after its name, as
+OpenSSH's `userauth_none` turns itself off; a first `none` with that byte
+closes both (`authentication_requests_are_read_as_the_noble_server_reads_them`).
+The sixth and seventh reviews found that OpenSSH reads every string a
+client sends as a name, text, a command or a password as a C string
+(`sshbuf_get_cstring`: any bytes, one NUL at the end dropped, one
+elsewhere refused); the persona now reads them so (`Strings::Cstrings`),
+and the core keeps RFC 4251's names, UTF-8 text and strings of any
+bytes. In an authentication request a service or method ending in NUL is
+the name without it, an empty method and the service `ssh connection`
+are taken and failed, a later request for `ssh-connection` after the one
+ending in NUL is no change, `ssh connection` or a service with the byte
+0xff followed by `ssh-connection` gets the change DISCONNECT naming both
+as read, and NUL inside a service or method closes both without a word
+(`authentication_requests_are_read_as_the_noble_server_reads_them`). A
+`publickey` request's algorithm is read the same way, and one whose
+algorithm the server does not take or whose key is not a key of it, as
+`sshkey_from_blob` reads keys, is failed with what follows the key
+unread: `ssh-ed25519` with a NUL after it gets PK_OK from both; `foo
+bar`, 80 bytes, 0xff, an empty name, `foo` signed without a signature or
+with bytes after the key, `ssh-rsa` (SHA-1, which Ubuntu does not take),
+a key blob of `junk` with bytes after it or signed without a signature,
+and a P-256 key whose point (0, 0) is not on the curve, alone or with
+bytes after it, get USERAUTH_FAILURE; a NUL inside the algorithm closes
+both. A host-bound request naming another host key closes both whatever
+its algorithm, as `userauth_pubkey` checks the host key first. A
+signature is checked over the user, service and algorithm as read and
+the flag byte as sent, as `userauth_pubkey` puts them back together, so
+a user, service or algorithm sent with a NUL after it logs in when the
+client signed it without the NUL and fails when it signed the NUL, and a
+flag of 2 logs in when it was signed as 2 and fails when it was signed
+as 1 (`public_keys_are_read_as_the_noble_server_reads_them`). A
+KEXINIT's name-lists are read as C strings split at their commas, up to
+the first empty entry, as `match_list` reads them: a list ending in a
+comma, with an empty entry inside, with a space, 70 bytes, 0xff or two
+`@` in a name, or ending in NUL is answered with the server's KEXINIT
+and the exchange goes on; a list starting with a comma matches nothing,
+and one with NUL inside is refused, closing both
+(`odd_input_is_answered_as_the_noble_server_answers_it`). After login a
+global request named `foo bar` or with 80 bytes gets REQUEST_FAILURE, a
+channel of type `x y` gets OPEN_FAILURE and one of type `session` with a
+NUL after it opens, a terminal request for `xterm` with 0xff after it,
+one named `pty-req` with a NUL after it and one with 7000 modes each get
+CHANNEL_SUCCESS, and a command or an environment variable with a NUL
+inside closes both (`connection_strings_are_read_as_the_noble_server_reads_them`).
+The failure that reaches `MaxAuthTries` gets DISCONNECT 2 "Too many
+authentication failures" from both, with no USERAUTH_FAILURE before it,
+as `auth_maxtries_exceeded` sends it: seven `none` requests, six of
+keyboard-interactive and six of an unknown method; one short of the limit
+the connection stays open
+(`failures_up_to_the_limit_are_answered_as_the_noble_server_answers_them`).
+The honeypot records an authentication request, a connection message and
+a KEXINIT as the server read them, whole, so one longer than 32768 bytes,
+which the persona reads, a terminal request with 7000 modes, or one with
+names RFC 4251 does not allow is no longer counted lost
+(`what_a_server_reads_is_recorded_whole` in extras), and it fails a
+public key signature that does not check, as OpenSSH does, rather than
+accept one the core never obeys. A name that is not UTF-8 is held with
+`?` for its other bytes in exactly its own length, so it stays within the
+heap bound its parse was charged.
+Each of these fixes was taken out again, one at a time: the stray
+NEWKEYS no longer resetting the sequence number (the two scripts that
+send one, and `messages_out_of_place_are_answered_as_the_dispatch_says`);
+methods the persona does not run read as if it ran them, and `none` run
+every time (the three keyboard-interactive scripts and the three that
+send `none` with a byte after it, and
+`a_method_the_server_does_not_run_is_failed_unread` and
+`none_runs_as_often_as_the_server_says`); KEXINIT lists read as RFC 4251
+names (the eight list probes the exchange goes on for), and read past an
+empty entry (the list starting with a comma, and
+`kexinit_lists_are_read_as_the_strings_say`); the service and method,
+and the algorithm, read as RFC 4251 names (the eight scripts with odd
+names, the five with odd algorithms and the two signed over an
+algorithm with a NUL, and `service_and_method_names_are_read_by_the_servers_names`
+and `public_keys_are_read_no_further_than_the_server_needs`); every
+`publickey` request read whole (the ten whose key the server cannot use);
+the user kept as sent, NUL and all (the two scripts signed over a user
+with a NUL); the flag signed as 1 whatever was sent (the two scripts
+with a flag of 2); a P-256 point not checked against its curve (the two
+off-curve scripts); only a request read whole having its host key
+checked (both host-bound scripts); connection messages read as RFC 4251
+has them (the six scripts with odd names, and `names_and_text_are_read_as_the_strings_say`),
+and a command read as any bytes (the command with a NUL inside); the
+codec holding unusable keys unread, an RSA exponent of 0 refused and
+passwords read as any bytes (`public_keys_are_read_no_further_than_the_server_needs`);
+terminal modes held to 32768 bytes again (that test and
+`what_a_server_reads_is_recorded_whole`); held strings grown as `collect`
+grows them (the one-byte name's heap bound); the last failure sent
+before the farewell, delayed or not (the three scripts that reach the
+limit, `the_failure_that_reaches_the_limit_gets_the_farewell` and
+`a_delayed_failure_that_reaches_the_limit_gets_the_farewell`); the
+persona's farewell given RFC 4253's reason 14 (those three scripts); and
+the honeypot accepting a signature that does not check
+(`a_signature_that_does_not_check_fails`). Not compared: `sk-*` and
+certificate algorithms, which OpenSSH reads to the end of the request
+before it fails them and the server holds unread; a key a client
+already failed with (`auth2_key_already_used`); the 1025th request,
+which both answered with DISCONNECT 2 "Too many authentication
+failures" when sent by hand but no `ssh_diff` script sends; and
+passwords with a NUL, which the Noble VM
+does not read.
+
+Each client also
 asks for a terminal and a shell, and types a command into it. What each exchange
 allocates is held to the transport's stated scratch for every method, host
 key type and cipher family, and for a group exchange that falls back to a
@@ -444,16 +714,10 @@ SSH_DIFF_NOBLE_KEY=<Ed25519 key its ubuntu account takes> cargo test
 Not covered: `sk-*` security key signatures, which the persona names in
 `server-sig-algs` as Ubuntu does but the server does not verify; Kani on the
 ciphers and MACs themselves, whose arithmetic is `aes`, `ring` and the UMAC
-code checked by its RFC vectors. Two version lines the Noble server takes
-are still refused, so they are not among the probes: one longer than RFC
-4253's 255 bytes (OpenSSH reads up to 8192), and one whose comments are not
-UTF-8. Three answers after the key exchange still differ, so they are not
-among the scripts: a SERVICE_REQUEST for another service, which the Noble
-server answers with DISCONNECT 2 "bad service request <name>" and ours by
-closing; a USERAUTH_REQUEST before any SERVICE_REQUEST, which the Noble
-server answers UNIMPLEMENTED and ours by closing; and the
-`hostkeys-00@openssh.com` request the Noble server sends after
-USERAUTH_SUCCESS, which ours does not send.
+code checked by its RFC vectors. The group
+exchange limits compat.c sets for Cisco 1.x clients (`SSH_BUG_DHGEX_LARGE`)
+and for old PuTTY, FuTTY and WinSCP (`SSH_OLD_DHGEX`) are not followed and
+were not compared.
 
 ## Implementation corrections and tests
 

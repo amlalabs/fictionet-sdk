@@ -9,11 +9,13 @@
 //! acknowledge delivery itself.
 
 use super::Config;
-use crate::stdlib::codec::{Stream, Wire};
+use crate::stdlib::codec::{Heap, Stream};
 use crate::stdlib::layer::{Budget, Charge, Owned};
 use crate::stdlib::network::ConnInfo;
 use crate::stdlib::protocols::ssh::transport::Transport;
-pub use crate::stdlib::protocols::ssh::transport::{Negotiated, TransportError};
+pub use crate::stdlib::protocols::ssh::transport::{
+    Negotiated, ProofCost, PublicKey, TransportError,
+};
 use crate::stdlib::protocols::ssh::{self, transport::TransportEvent};
 use crate::stdlib::services::stack;
 use crate::time::Instant;
@@ -162,11 +164,25 @@ pub trait PacketTransport: Send + 'static {
     /// banner sent: what the transport owes then (the standard one, a
     /// second EXT_INFO to a client that asked for it) goes out now.
     fn authentication_requested(&mut self, out: &mut Vec<u8>) -> Result<(), TransportError>;
-    /// Encode a terminal disconnect, including during key exchange.
+    /// What [`prove_host_keys`](Self::prove_host_keys) takes for `keys`,
+    /// read with `read`, at most ([`Transport::proof_cost`]).
+    fn proof_cost(&self, keys: &[u8], read: &dyn Fn(&[u8]) -> Option<PublicKey<'_>>) -> ProofCost;
+    /// Encode the answer to OpenSSH's `hostkeys-prove-00@openssh.com`
+    /// for the host key blobs `keys`, each read with `read`
+    /// ([`Transport::prove_host_keys`]): `false`, with nothing encoded,
+    /// when the server cannot prove them.
+    fn prove_host_keys(
+        &mut self,
+        keys: &[u8],
+        read: &dyn Fn(&[u8]) -> Option<PublicKey<'_>>,
+        out: &mut Vec<u8>,
+    ) -> Result<bool, TransportError>;
+    /// Encode a terminal disconnect, including during key exchange. The
+    /// text goes as the bytes given; RFC 4253 asks for UTF-8.
     fn disconnect(
         &mut self,
         reason: ssh::DisconnectReason,
-        description: &str,
+        description: &[u8],
         out: &mut Vec<u8>,
     ) -> Result<(), TransportError>;
 }
@@ -210,6 +226,15 @@ impl StandardTransport {
         }
         transport
             .set_version_rules(config.version_rules.clone())
+            .expect("a transport not yet started");
+        transport
+            .set_dispatch(config.dispatch)
+            .expect("a transport not yet started");
+        transport
+            .set_limits(config.limits)
+            .expect("limits of at least RFC 4253's");
+        transport
+            .set_strings(config.strings)
             .expect("a transport not yet started");
         if let Some(extensions) = &config.extensions {
             transport
@@ -304,10 +329,21 @@ impl PacketTransport for StandardTransport {
     fn authentication_requested(&mut self, out: &mut Vec<u8>) -> Result<(), TransportError> {
         self.stream.decoder().authentication_requested(out)
     }
+    fn proof_cost(&self, keys: &[u8], read: &dyn Fn(&[u8]) -> Option<PublicKey<'_>>) -> ProofCost {
+        self.stream.get_ref().proof_cost(keys, read)
+    }
+    fn prove_host_keys(
+        &mut self,
+        keys: &[u8],
+        read: &dyn Fn(&[u8]) -> Option<PublicKey<'_>>,
+        out: &mut Vec<u8>,
+    ) -> Result<bool, TransportError> {
+        self.stream.decoder().prove_host_keys(keys, read, out)
+    }
     fn disconnect(
         &mut self,
         reason: ssh::DisconnectReason,
-        description: &str,
+        description: &[u8],
         out: &mut Vec<u8>,
     ) -> Result<(), TransportError> {
         self.stream.decoder().disconnect(reason, description, out)
@@ -366,7 +402,7 @@ impl PacketTransport for StandardTransport {
         // anything is parsed or changed. Refused, the packet waits.
         let need = match &event {
             // The line, and the observer's copy.
-            TransportEvent::Version(_) => 2 * ssh::MAX_VERSION_LINE,
+            TransportEvent::Version(version) => 2 * version.heap(),
             TransportEvent::Packet { payload, .. } => {
                 payload.capacity() + self.stream.get_ref().scratch(payload)
             }
@@ -378,14 +414,14 @@ impl PacketTransport for StandardTransport {
         charge.shrink_to(need);
         match &event {
             TransportEvent::Version(version) => observe(Observation::Version(version.clone())),
-            // The observer's parse is gone before negotiation parses again.
+            // The observer's parse is gone before negotiation parses
+            // again. A KEXINIT that does not parse is not observed: the
+            // transport refuses it, or answers it as a message out of
+            // place without reading it.
             TransportEvent::Packet { payload, .. } if payload.first() == Some(&20) => {
-                let ssh::Message::KexInit(proposal) =
-                    ssh::Message::parse(payload).map_err(TransportError::from)?
-                else {
-                    return Err(TransportError::State.into());
-                };
-                observe(Observation::Proposal(Box::new(proposal)));
+                if let Ok(proposal) = self.stream.get_ref().read_proposal(payload) {
+                    observe(Observation::Proposal(Box::new(proposal)));
+                }
             }
             TransportEvent::Packet { .. } => {}
         }
@@ -418,6 +454,7 @@ impl PacketTransport for StandardTransport {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::stdlib::codec::Wire;
     use crate::stdlib::protocols::ssh::transport::{HostKey, HostKeys};
     use std::sync::Arc;
 

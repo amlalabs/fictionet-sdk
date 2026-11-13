@@ -154,22 +154,22 @@ fn string(bytes: &[u8]) -> Vec<u8> {
 }
 
 /// A KEXINIT offering `kex` with algorithms the server has for the rest.
-fn kexinit(kex: &str) -> Vec<u8> {
+fn kexinit(kex: impl AsRef<[u8]>) -> Vec<u8> {
     let mut payload = vec![20];
     payload.extend_from_slice(&[0x11; 16]);
     for list in [
-        kex,
-        "ssh-ed25519",
-        "aes128-ctr",
-        "aes128-ctr",
-        "hmac-sha2-256",
-        "hmac-sha2-256",
-        "none",
-        "none",
-        "",
-        "",
+        kex.as_ref(),
+        b"ssh-ed25519",
+        b"aes128-ctr",
+        b"aes128-ctr",
+        b"hmac-sha2-256",
+        b"hmac-sha2-256",
+        b"none",
+        b"none",
+        b"",
+        b"",
     ] {
-        payload.extend(string(list.as_bytes()));
+        payload.extend(string(list));
     }
     payload.extend_from_slice(&[0, 0, 0, 0, 0]);
     framed(&payload, None)
@@ -218,11 +218,70 @@ pub fn probes() -> Vec<Probe> {
         b"SSH-2.0-x_SSH_Version_Mapper",
         b"SSH-2.0-x\rb",
         b"SSH-2.0-x\0",
+        b"SSH-2.0-x \xff\xfe",
+        b"SSH-2.0-\xff",
     ] {
         probes.push(Probe::new(
             format!("version {:?}", String::from_utf8_lossy(line)),
             [line, b"\r\n"].concat(),
         ));
+    }
+    // Longer than RFC 4253's 255 bytes; up to 8192 bytes of text, the
+    // most OpenSSH reads, and one byte past it.
+    for text in [300, 8192, 8193] {
+        let mut line = b"SSH-2.0-".to_vec();
+        line.resize(text, b'x');
+        probes.push(Probe::new(
+            format!("version of {text} bytes"),
+            [&line[..], b"\r\n"].concat(),
+        ));
+    }
+    // Lines that have not ended: whether the server answers before the
+    // LF comes, or waits for it.
+    let unended = |text: usize, start: &[u8]| {
+        let mut line = start.to_vec();
+        line.resize(text, b'x');
+        line
+    };
+    for (name, input) in [
+        ("8192 bytes of a version line", unended(8192, b"SSH-2.0-")),
+        ("8193 bytes of a version line", unended(8193, b"SSH-2.0-")),
+        ("2000 bytes of a line that is not one", unended(2000, b"")),
+        ("8193 bytes of a line that is not one", unended(8193, b"")),
+        (
+            "a version line with CR, then a byte",
+            b"SSH-2.0-x\rb".to_vec(),
+        ),
+        ("a version line with CR", b"SSH-2.0-x\r".to_vec()),
+        (
+            "a version line with two CRs, then a byte",
+            b"SSH-2.0-x\r\rb".to_vec(),
+        ),
+        ("a version line with two CRs", b"SSH-2.0-x\r\r".to_vec()),
+        (
+            "8192 bytes of a version line with CR",
+            [&unended(8192, b"SSH-2.0-")[..], b"\r"].concat(),
+        ),
+        (
+            "a line that is not one with CR, then a byte",
+            b"hello\rx".to_vec(),
+        ),
+        ("a line that is not one with NUL", b"hel\0lo".to_vec()),
+    ] {
+        probes.push(Probe::new(format!("unended: {name}"), input));
+    }
+    // How a line may end, and what may come before the version line.
+    let crs = [&b"SSH-2.0-x"[..], &[b'\r'; 40_000], b"\n"].concat();
+    for (name, input) in [
+        ("two CRs", b"SSH-2.0-x\r\r\n".to_vec()),
+        ("40000 CRs, more than a packet", crs),
+        ("LF alone", b"SSH-2.0-OpenSSH_9.6\n".to_vec()),
+        ("an empty line first", b"\r\nSSH-2.0-x\r\n".to_vec()),
+        ("two version lines", b"SSH-2.0-a\r\nSSH-2.0-b\r\n".to_vec()),
+        ("SSH- alone", b"SSH-\r\n".to_vec()),
+        ("a tab before the software", b"SSH-2.0-\tx\r\n".to_vec()),
+    ] {
+        probes.push(Probe::new(format!("ending: {name}"), input));
     }
     let after_version = |input: &[u8]| [VERSION, input].concat();
     for (name, input) in [
@@ -297,6 +356,118 @@ pub fn probes() -> Vec<Probe> {
             [kexinit("curve25519-sha256"), framed(&[200], None)].concat(),
         ),
         ("no key exchange in common", kexinit("none-such")),
+    ] {
+        probes.push(Probe::new(name, after_version(&input)));
+    }
+    // Messages out of place during the first exchange, and PING and PONG,
+    // which the server reads at any time but during a strict exchange.
+    let not_strict = || kexinit("curve25519-sha256");
+    let ping = framed(&[&[192][..], &string(b"abc")].concat(), None);
+    let pong = framed(&[&[193][..], &string(b"abc")].concat(), None);
+    let service = framed(&[&[5][..], &string(b"ssh-userauth")].concat(), None);
+    for (name, input) in [
+        (
+            "not strict, then PING",
+            [not_strict(), ping.clone()].concat(),
+        ),
+        ("not strict, then PONG", [not_strict(), pong].concat()),
+        (
+            "PING, then not strict",
+            [ping.clone(), not_strict()].concat(),
+        ),
+        ("PING, then strict", [ping, kexinit(STRICT)].concat()),
+        (
+            "not strict, then PING without its data",
+            [not_strict(), framed(&[192], None)].concat(),
+        ),
+        (
+            "not strict, then a service request",
+            [not_strict(), service.clone()].concat(),
+        ),
+        (
+            "a service request, then not strict",
+            [service, not_strict()].concat(),
+        ),
+        (
+            "not strict, then EXT_INFO",
+            [not_strict(), framed(&[7, 0, 0, 0, 0], None)].concat(),
+        ),
+        (
+            "not strict, then KEXINIT again",
+            [not_strict(), not_strict()].concat(),
+        ),
+        (
+            "not strict, then a KEXINIT with no fields",
+            [not_strict(), framed(&[20], None)].concat(),
+        ),
+        (
+            "not strict, then NEWKEYS",
+            [not_strict(), framed(&[21], None)].concat(),
+        ),
+        (
+            "not strict, then message 49",
+            [not_strict(), framed(&[49], None)].concat(),
+        ),
+        (
+            "group exchange, then message 30",
+            [
+                kexinit(GEX),
+                framed(&[&[30][..], &2048u32.to_be_bytes()].concat(), None),
+            ]
+            .concat(),
+        ),
+    ] {
+        probes.push(Probe::new(name, after_version(&input)));
+    }
+    // Packets longer than RFC 4253's 35000 bytes, up to OpenSSH's
+    // PACKET_MAX_SIZE of 256 KiB, and one past it.
+    let ignore = |len: usize| framed(&[&[2][..], &string(&vec![0; len])].concat(), None);
+    let names = (0..6000).map(|i| format!("x{i:05}")).collect::<Vec<_>>();
+    for (name, input) in [
+        ("an IGNORE of 40000 bytes", ignore(40_000)),
+        ("an IGNORE of 262000 bytes", ignore(262_000)),
+        (
+            "not strict, then an IGNORE of 40000 bytes",
+            [not_strict(), ignore(40_000)].concat(),
+        ),
+        (
+            "a KEXINIT of 42000 bytes",
+            kexinit(format!("curve25519-sha256,{}", names.join(","))),
+        ),
+        // OpenSSH reads each name-list as a C string and splits it at
+        // the commas, up to the first empty entry (`match_list`), so
+        // entries that are not RFC 4251 names match nothing and the
+        // exchange goes on, but a list that starts with a comma matches
+        // nothing at all.
+        ("a list ending in a comma", kexinit("curve25519-sha256,")),
+        (
+            "a list ending in ext-info-c and a comma",
+            kexinit("curve25519-sha256,ext-info-c,"),
+        ),
+        (
+            "a list starting with a comma",
+            kexinit(",curve25519-sha256"),
+        ),
+        ("empty names in a list", kexinit("curve25519-sha256,,x")),
+        ("a name with a space", kexinit("curve25519-sha256,a b")),
+        (
+            "a name of 70 bytes",
+            kexinit(format!("curve25519-sha256,{}", "a".repeat(70))),
+        ),
+        (
+            "a name that is not UTF-8",
+            kexinit(&b"curve25519-sha256,\xff"[..]),
+        ),
+        ("a name with two @", kexinit("curve25519-sha256,a@b@c")),
+        ("a list ending in NUL", kexinit(&b"curve25519-sha256\0"[..])),
+        (
+            "a list with NUL inside",
+            kexinit(&b"curve25519-sha256\0,x"[..]),
+        ),
+        (
+            "length 262148",
+            [&262_148u32.to_be_bytes()[..], &[0; 12]].concat(),
+        ),
     ] {
         probes.push(Probe::new(name, after_version(&input)));
     }

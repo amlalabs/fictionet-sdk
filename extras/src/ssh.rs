@@ -32,10 +32,10 @@ use std::time::Duration;
 use std::sync::Arc;
 
 use fictionet::stdlib::protocols::ssh::transport::{
-    Curve, Extensions, HostKey, HostKeys, Moduli, Transport, TransportError,
+    Curve, Extensions, HostKey, HostKeys, Moduli, Pong, Transport, TransportError,
 };
 use fictionet::stdlib::protocols::ssh::{Identification, KexInit};
-use fictionet::stdlib::services::ssh::{AuthMethod, Config};
+use fictionet::stdlib::services::ssh::{AuthMethod, Config, NoneMethod};
 
 pub mod honeypot;
 pub mod moduli;
@@ -159,31 +159,46 @@ impl Profile {
     /// What EXT_INFO names (`kex_compose_ext_info_server` in kex.c):
     /// `server-sig-algs`, which sshd lists from its accepted public key
     /// algorithms, security keys among them; `publickey-hostbound` and
-    /// `ping`, each version 0.
+    /// `ping`, each version 0. PING is answered only after login: Ubuntu
+    /// carries the fix for CVE-2025-26466
+    /// (`debian/patches/CVE-2025-26466.patch`, "don't reply to PING in
+    /// preauth or in KEX"), and the Noble server sends no PONG before it.
     pub fn extensions(&self) -> Extensions {
         Extensions {
             server_sig_algs: names(
                 "ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,sk-ssh-ed25519@openssh.com,sk-ecdsa-sha2-nistp256@openssh.com,rsa-sha2-512,rsa-sha2-256",
             ),
             publickey_hostbound: true,
-            ping: true,
+            ping: Some(Pong::AfterAuthentication),
         }
     }
 
     /// A server that looks like this installation: its identification,
     /// its ordered algorithms with `host_keys`', the group exchange over
     /// `moduli` (normally [`moduli::OpenSshModuli::ubuntu_24_04`], made
-    /// once and shared), its EXT_INFO, the version lines it takes and what
-    /// it says as it drops a connection ([`openssh::OpenSsh`]), and its
-    /// authentication limits and banner.
+    /// once and shared), its EXT_INFO, how its transport dispatches
+    /// messages and how long a packet it reads, the version lines it takes
+    /// and how it reads the user, service and method names authentication
+    /// requests start with, what it says as it drops a connection, what it
+    /// does with messages out of turn and how it announces and proves its
+    /// host keys ([`openssh::OpenSsh`]), the authentication methods it runs
+    /// (`none` only once), and its authentication limits and banner.
     pub fn server_config(&self, host_keys: Arc<HostKeys>, moduli: Arc<dyn Moduli>) -> Config {
         let supported = Transport::new(host_keys.clone(), self.identification.clone());
         let mut config = Config::new(host_keys, self.identification.clone());
         config.proposal = Some(self.proposal(supported.proposal(), [0; 16]));
         config.moduli = Some(moduli);
         config.extensions = Some(self.extensions());
+        config.dispatch = openssh::OpenSsh::DISPATCH;
+        config.limits = openssh::OpenSsh::LIMITS;
         config.version_rules = Arc::new(openssh::OpenSsh);
+        config.strings = openssh::OpenSsh::STRINGS;
+        config.user_names = Arc::new(openssh::OpenSsh);
+        config.methods = self.authentication_methods.clone();
+        config.none = NoneMethod::Once;
         config.farewells = Arc::new(openssh::OpenSsh);
+        config.out_of_turn = Arc::new(openssh::OpenSsh);
+        config.host_key_rotation = Some(Arc::new(openssh::OpenSsh));
         config.login_grace = self.login_grace;
         config.max_attempts = self.max_attempts;
         config.banner = self.banner.clone();
