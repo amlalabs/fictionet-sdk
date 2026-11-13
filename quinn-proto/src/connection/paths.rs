@@ -9,6 +9,108 @@ use super::{
 };
 use crate::{congestion, packet::SpaceId, Duration, Instant, TransportConfig, TIMER_GRANULARITY};
 
+/// Path credit and the whole segments reserved by one transmit call.
+#[cfg_attr(not(feature = "explore"), allow(unreachable_pub))]
+pub mod amplification {
+    /// Amplification accounting for one network path.
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Hash)]
+    pub struct Credit {
+        received: u64,
+        sent: u64,
+        validated: bool,
+    }
+
+    /// Capacity reserved by one transmit call, including unsent padding.
+    #[derive(Clone, Debug, Eq, PartialEq, Hash)]
+    pub struct Batch {
+        allowance: Option<u64>,
+        capacity: usize,
+    }
+
+    impl Credit {
+        /// Account for a received UDP payload.
+        pub fn receive(&mut self, bytes: u64) {
+            self.received = self.received.saturating_add(bytes);
+        }
+
+        /// Initialize accounting from the endpoint's first packet.
+        pub(crate) fn set_received(&mut self, bytes: u64) {
+            self.received = bytes;
+        }
+
+        /// Bytes received on this path.
+        pub fn received(&self) -> u64 {
+            self.received
+        }
+
+        /// Bytes already handed to the network.
+        #[cfg(feature = "explore")]
+        pub fn sent(&self) -> u64 {
+            self.sent
+        }
+
+        /// Complete address validation for this path.
+        pub fn validate(&mut self) {
+            self.validated = true;
+        }
+
+        /// Whether address validation has removed the credit restriction.
+        pub fn validated(&self) -> bool {
+            self.validated
+        }
+
+        /// Unused credit, with saturation at the counter limit.
+        pub fn available(&self) -> u64 {
+            super::amplification_budget(self.received(), self.sent)
+        }
+
+        /// Start reserving the next group of UDP datagrams.
+        pub fn batch(&self) -> Batch {
+            Batch {
+                allowance: (!self.validated).then(|| self.available()),
+                capacity: 0,
+            }
+        }
+
+        /// Account for the actual payload sent from a reserved batch.
+        pub fn transmit(&mut self, batch: Batch, bytes: usize) {
+            assert!(bytes <= batch.capacity);
+            assert!(self.validated || bytes as u64 <= self.available());
+            self.sent = self.sent.saturating_add(bytes as u64);
+        }
+    }
+
+    impl Batch {
+        /// The total capacity available to packet builders.
+        pub fn capacity(&self) -> usize {
+            self.capacity
+        }
+
+        /// Whether the full next segment, including padding, fits.
+        pub fn can_reserve(&self, bytes: usize) -> bool {
+            self.capacity.checked_add(bytes).is_some_and(|total| {
+                self.allowance
+                    .is_none_or(|allowance| total as u64 <= allowance)
+            })
+        }
+
+        /// Reserve the full next segment, leaving the batch unchanged on refusal.
+        pub fn reserve(&mut self, bytes: usize) -> bool {
+            if !self.can_reserve(bytes) {
+                return false;
+            }
+            self.capacity += bytes;
+            true
+        }
+
+        /// Remove unused capacity after the first datagram establishes GSO size.
+        pub fn clip(&mut self, bytes: usize) {
+            assert!(bytes <= self.capacity);
+            self.capacity = bytes;
+        }
+    }
+}
+
 #[cfg(feature = "qlog")]
 use qlog::events::quic::MetricsUpdated;
 
@@ -28,11 +130,7 @@ pub(super) struct PathData {
     ///
     /// Initially equal to `use_stateless_retry` for servers, and becomes false again on every
     /// migration. Always true for clients.
-    pub(super) validated: bool,
-    /// Total size of all UDP datagrams sent on this path
-    pub(super) total_sent: u64,
-    /// Total size of all UDP datagrams received on this path
-    pub(super) total_recvd: u64,
+    pub(super) amplification: amplification::Credit,
     /// The state of the MTU discovery process
     pub(super) mtud: MtuDiscovery,
     /// Packet number of the first packet sent after an RTT sample was collected on this path
@@ -80,9 +178,7 @@ impl PathData {
             congestion,
             challenge: None,
             challenge_pending: false,
-            validated: false,
-            total_sent: 0,
-            total_recvd: 0,
+            amplification: amplification::Credit::default(),
             mtud: config
                 .mtu_discovery_config
                 .as_ref()
@@ -123,9 +219,7 @@ impl PathData {
             congestion,
             challenge: None,
             challenge_pending: false,
-            validated: false,
-            total_sent: 0,
-            total_recvd: 0,
+            amplification: amplification::Credit::default(),
             mtud: prev.mtud.clone(),
             first_packet_after_rtt_sample: prev.first_packet_after_rtt_sample,
             in_flight: InFlight::new(),
@@ -161,11 +255,11 @@ impl PathData {
     /// Indicates whether we're a server that hasn't validated the peer's address and hasn't
     /// received enough data from the peer to permit sending `bytes_to_send` additional bytes
     pub(super) fn anti_amplification_blocked(&self, bytes_to_send: u64) -> bool {
-        !self.validated && bytes_to_send > self.amplification_budget()
+        !self.amplification.validated() && bytes_to_send > self.amplification_budget()
     }
 
     pub(super) fn amplification_budget(&self) -> u64 {
-        amplification_budget(self.total_recvd, self.total_sent)
+        self.amplification.available()
     }
 
     /// Returns the path's current MTU
