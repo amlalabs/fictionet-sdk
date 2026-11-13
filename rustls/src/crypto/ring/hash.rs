@@ -16,15 +16,13 @@ impl crypto::hash::Hash for Hash {
     fn start(
         &self,
         room: &mut CryptoRoom,
-    ) -> Result<CryptoBox<dyn crypto::hash::Context>, InvalidCryptoBudget> {
-        let payment = room.boxed::<Context>()?;
-        Ok(payment
-            .build(Context(digest::Context::new(self.0)))
-            .erase::<dyn crypto::hash::Context>())
+    ) -> Result<CryptoBox<crypto::hash::HashContext>, InvalidCryptoBudget> {
+        let payment = room.boxed::<crypto::hash::HashContext>()?;
+        Ok(payment.build(Context(digest::Context::new(self.0)).into()))
     }
 
     fn start_size(&self) -> usize {
-        size_of::<Context>()
+        size_of::<crypto::hash::HashContext>()
     }
 
     fn hash_concat(&self, bytes: &[&[u8]]) -> crypto::hash::Output {
@@ -48,7 +46,20 @@ impl crypto::hash::Hash for Hash {
     }
 }
 
-struct Context(digest::Context);
+pub(crate) struct Context(digest::Context);
+
+/// A fork carries on from a copy of the same state: ring's contexts are values.
+impl fictionet_buf::Fork for Context {
+    fn fork(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
+
+impl Context {
+    pub(crate) fn finish_value(self) -> crypto::hash::Output {
+        convert(self.0.finish())
+    }
+}
 
 impl crypto::hash::Context for Context {
     fn fork_finish(&self) -> crypto::hash::Output {
@@ -58,11 +69,9 @@ impl crypto::hash::Context for Context {
     fn fork(
         &self,
         room: &mut CryptoRoom,
-    ) -> Result<CryptoBox<dyn crypto::hash::Context>, InvalidCryptoBudget> {
-        let payment = room.boxed::<Self>()?;
-        Ok(payment
-            .build(Self(self.0.clone()))
-            .erase::<dyn crypto::hash::Context>())
+    ) -> Result<CryptoBox<crypto::hash::HashContext>, InvalidCryptoBudget> {
+        let payment = room.boxed::<crypto::hash::HashContext>()?;
+        Ok(payment.build(Self(self.0.clone()).into()))
     }
 
     fn fork_finish_given(&self, extra: &[u8]) -> crypto::hash::Output {
@@ -76,7 +85,7 @@ impl crypto::hash::Context for Context {
     }
 
     fn finish(self: Box<Self>) -> crypto::hash::Output {
-        convert(self.0.finish())
+        (*self).finish_value()
     }
 
     fn update(&mut self, data: &[u8]) {
@@ -98,6 +107,7 @@ mod costs {
     use crate::budget::costs::cost::{Charged, Costs, Linear};
     use crate::budget::testing::Limit;
     use crate::budget::BudgetHandle;
+    use crate::crypto::hash::Context as _;
     use crate::crypto::hash::Hash as _;
 
     const NO_REQUESTS: Linear = Linear {

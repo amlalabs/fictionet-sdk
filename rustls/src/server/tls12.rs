@@ -1,5 +1,6 @@
 use alloc::vec;
 use alloc::vec::Vec;
+use fictionet_buf::Fork;
 
 pub(super) use client_hello::CompleteClientHelloHandling;
 use pki_types::UnixTime;
@@ -87,7 +88,7 @@ fn ccs_transition_reuses_paid_state_without_allocating() {
     let state = costs.step(0, 0, linear, || {
         let paid = StateBox::<ServerConnectionData>::reserve(&account).unwrap();
         Charged::new(
-            StateBox::<ServerConnectionData>::new(state.into(), paid),
+            StateBox::<ServerConnectionData>::new(state, paid),
             room.used(),
         )
     });
@@ -323,6 +324,7 @@ mod client_hello {
                 server_key.get_key(),
                 &self.randoms,
                 &mut cx.common.crypto_room,
+                &*self.config.provider.secure_random,
             )?;
             let doing_client_auth = emit_certificate_req(&mut flight, &self.config)?;
             emit_server_hello_done(&mut flight);
@@ -480,13 +482,14 @@ mod client_hello {
         signing_key: &dyn sign::SigningKey,
         randoms: &ConnectionRandoms,
         room: &mut crate::budget::crypto::CryptoRoom,
+        random: &dyn crate::crypto::SecureRandom,
     ) -> Result<ActiveExchange, Error> {
         let declared = tls12::server_kx_sizes(
             selected_group.name(),
             selected_group.public_key_len(),
             selected_group.ffdhe_group(),
         )?;
-        let kx = selected_group.start(room)?;
+        let kx = selected_group.start(room, random)?;
         if kx.group() != selected_group.name() {
             return Err(Error::InvalidCryptoBudget);
         }
@@ -542,7 +545,9 @@ mod client_hello {
 }
 
 // --- Process client's Certificate for client auth ---
+#[derive(Fork)]
 pub(crate) struct ExpectCertificate {
+    #[fork(share)]
     config: Arc<ServerConfig>,
     transcript: HandshakeHash,
     randoms: ConnectionRandoms,
@@ -620,7 +625,9 @@ impl State<ServerConnectionData> for ExpectCertificate {
 }
 
 // --- Process client's KeyExchange ---
+#[derive(Fork)]
 pub(crate) struct ExpectClientKx {
+    #[fork(share)]
     config: Arc<ServerConfig>,
     transcript: HandshakeHash,
     randoms: ConnectionRandoms,
@@ -713,7 +720,9 @@ impl State<ServerConnectionData> for ExpectClientKx {
 }
 
 // --- Process client's certificate proof ---
+#[derive(Fork)]
 pub(crate) struct ExpectCertificateVerify {
+    #[fork(share)]
     config: Arc<ServerConfig>,
     secrets: ConnectionSecrets,
     transcript: HandshakeHash,
@@ -787,7 +796,9 @@ impl State<ServerConnectionData> for ExpectCertificateVerify {
 }
 
 // --- Process client's ChangeCipherSpec ---
+#[derive(Fork)]
 pub(crate) struct ExpectCcs {
+    #[fork(share)]
     config: Arc<ServerConfig>,
     secrets: ConnectionSecrets,
     transcript: HandshakeHash,
@@ -931,7 +942,9 @@ fn emit_finished(
     );
 }
 
+#[derive(Fork)]
 pub(crate) struct ExpectFinished {
+    #[fork(share)]
     config: Arc<ServerConfig>,
     secrets: ConnectionSecrets,
     transcript: HandshakeHash,
@@ -1017,6 +1030,7 @@ impl State<ServerConnectionData> for ExpectFinished {
 }
 
 // --- Process traffic ---
+#[derive(Fork)]
 pub(crate) struct ExpectTraffic {
     secrets: ConnectionSecrets,
     _fin_verified: verify::FinishedMessageVerified,

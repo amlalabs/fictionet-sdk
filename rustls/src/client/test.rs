@@ -693,7 +693,7 @@ mod tests {
 
         fn server_handshake_encrypter(
             &self,
-        ) -> crate::budget::crypto::CryptoBox<dyn MessageEncrypter> {
+        ) -> crate::budget::crypto::CryptoBox<crate::crypto::cipher::RecordEncrypter> {
             let cipher_suite = super::provider::cipher_suite::TLS13_AES_128_GCM_SHA256
                 .tls13()
                 .unwrap();

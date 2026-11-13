@@ -1,6 +1,7 @@
 use alloc::borrow::ToOwned;
 use alloc::boxed::Box;
 use alloc::vec::Vec;
+use fictionet_buf::Fork;
 
 use super::server_conn::{NormalizedServerName, ServerConnectionData};
 #[cfg(feature = "tls12")]
@@ -311,7 +312,9 @@ impl ExtensionProcessing {
     }
 }
 
+#[derive(Fork)]
 pub(crate) struct ExpectClientHello {
+    #[fork(share)]
     pub(super) config: Arc<ServerConfig>,
     pub(super) extra_exts: ServerExtensionsInput<'static>,
     pub(super) transcript: HandshakeHashOrBuffer,
@@ -765,6 +768,7 @@ impl ExpectClientHello {
     }
 }
 
+#[derive(Fork)]
 pub(super) struct PreviousClientHello {
     pub(super) offered_psk: bool,
     pub(super) suite: CipherSuite,
@@ -926,6 +930,7 @@ pub(super) fn process_client_hello<'m>(
     Ok((client_hello, sig_schemes.as_slice()))
 }
 
+#[derive(Fork)]
 pub(crate) enum HandshakeHashOrBuffer {
     Buffer(HandshakeHashBuffer),
     Hash(HandshakeHash),

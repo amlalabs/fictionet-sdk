@@ -44,6 +44,7 @@ impl Hkdf for HkdfUsingHmac {
 
 /// `HKDF-Expand` with its pseudorandom key held inline, beside the provider
 /// that expands it. Making and using one allocates nothing.
+#[derive(fictionet_buf::Fork)]
 pub struct Expander {
     hkdf: &'static dyn Hkdf,
     prk: OkmBlock,
@@ -199,7 +200,7 @@ where
 }
 
 /// Output key material from HKDF, as a value type.
-#[derive(Clone)]
+#[derive(Clone, fictionet_buf::Fork)]
 pub struct OkmBlock {
     buf: [u8; Self::MAX_LEN],
     used: usize,

@@ -407,6 +407,13 @@ impl Paid {
     }
 }
 
+/// A buffer's charge, made elsewhere.
+impl From<Option<BufferCharge>> for Paid {
+    fn from(charge: Option<BufferCharge>) -> Self {
+        Self(charge)
+    }
+}
+
 /// A fork of a charge charges nothing, and the fork of a connection pays
 /// for nothing: it is a connection without a budget ([`Account`] `None`),
 /// whose buffers every growth fits.

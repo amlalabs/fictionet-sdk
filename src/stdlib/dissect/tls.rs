@@ -8,7 +8,7 @@ use fictionet::stdlib::dissect::{
 use fictionet::stdlib::layer::Termination;
 use fictionet::stdlib::network::Transport;
 use rustls::budget::crypto::{CryptoBox, CryptoRoom};
-use rustls::crypto::cipher::{InboundOpaqueMessage, MessageDecrypter};
+use rustls::crypto::cipher::{InboundOpaqueMessage, MessageDecrypter, RecordDecrypter};
 use rustls::crypto::tls13::OkmBlock;
 use rustls::internal::msgs::codec::Reader;
 use rustls::internal::msgs::enums::KeyUpdateRequest;
@@ -270,7 +270,7 @@ enum TrafficPhase {
 struct DirKeys {
     suite: &'static Tls13CipherSuite,
     phase: TrafficPhase,
-    key: CryptoBox<dyn MessageDecrypter>,
+    key: CryptoBox<RecordDecrypter>,
     seq: u64,
     secret: OkmBlock,
 }
@@ -285,10 +285,7 @@ fn suite(cipher: u16) -> Option<&'static Tls13CipherSuite> {
 
 /// Opens records protected with the key and IV of traffic secret
 /// `secret`.
-fn decrypter(
-    suite: &'static Tls13CipherSuite,
-    secret: &OkmBlock,
-) -> CryptoBox<dyn MessageDecrypter> {
+fn decrypter(suite: &'static Tls13CipherSuite, secret: &OkmBlock) -> CryptoBox<RecordDecrypter> {
     let mut room = CryptoRoom::new(None);
     assert!(room.reserve(suite.aead_alg.decrypter_size()));
     let expander = suite.hkdf_provider.expander_for_okm(secret);
@@ -304,7 +301,7 @@ fn decrypter(
 
 /// Decrypts one TLS 1.3 record body at sequence number `seq`: the inner
 /// content type and the plaintext.
-fn open_with(key: &mut dyn MessageDecrypter, seq: u64, body: &[u8]) -> Option<(u8, Vec<u8>)> {
+fn open_with(key: &mut RecordDecrypter, seq: u64, body: &[u8]) -> Option<(u8, Vec<u8>)> {
     let mut buf = body.to_vec();
     let message = InboundOpaqueMessage::new(
         ContentType::ApplicationData,
@@ -339,7 +336,7 @@ impl DirKeys {
     }
 
     fn open(&mut self, body: &[u8]) -> Option<(u8, Vec<u8>, bool)> {
-        let (kind, plain) = open_with(&mut *self.key, self.seq, body)?;
+        let (kind, plain) = open_with(&mut self.key, self.seq, body)?;
         self.seq = self.seq.checked_add(1)?;
         Some((kind, plain, self.phase == TrafficPhase::Application))
     }
