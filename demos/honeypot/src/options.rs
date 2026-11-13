@@ -6,12 +6,13 @@ use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
 use std::path::PathBuf;
 
+use fictionet::Seed;
 use fictionet_host::xdp::InterfaceName;
 
 use crate::Args;
 use crate::config::{Flag, SshAuth};
 use crate::record::{
-    CompanyHost, Configuration, Listener, ObservationKind, Persona, SshAuthPolicy,
+    BuildCommit, CompanyHost, Configuration, Listener, ObservationKind, Persona, SshAuthPolicy,
 };
 
 pub const HELP: &str = "honeypot run --interface NAME [OPTIONS]\n\
@@ -146,11 +147,14 @@ impl Options {
         })
     }
 
-    /// This run's configuration, as the log records it, without the SSH password.
-    pub fn configuration(&self) -> Configuration {
+    /// This run's configuration, as the log records it, without the SSH
+    /// password. `world_seed` is the seed the world runs with.
+    pub fn configuration(&self, world_seed: Seed) -> Configuration {
         let config = &self.args.config;
         Configuration {
             build: env!("CARGO_PKG_VERSION").into(),
+            build_commit: BuildCommit::THIS_BUILD,
+            world_seed: Some(world_seed),
             interface: self.interface.clone(),
             public_address: config.public_address,
             address: config.address,
@@ -259,7 +263,7 @@ mod tests {
         let parsed =
             options("run --interface ens6 --address 10.0.2.20 --public-address 203.0.113.9")
                 .unwrap();
-        let configuration = parsed.configuration();
+        let configuration = parsed.configuration(Seed::from_u64(1));
         assert_eq!(configuration.address, Ipv4Addr::new(10, 0, 2, 20));
         assert_eq!(
             configuration.public_address,
@@ -275,7 +279,9 @@ mod tests {
         for (index, service) in services.iter().enumerate() {
             arguments.extend([format!("--{}", service.name()), (8081 + index).to_string()]);
         }
-        let configuration = Options::parse(arguments).unwrap().configuration();
+        let configuration = Options::parse(arguments)
+            .unwrap()
+            .configuration(Seed::from_u64(1));
         assert_eq!(configuration.company_hosts.len(), services.len());
         for service in services {
             let host = service.host();
@@ -309,7 +315,8 @@ mod tests {
             "password:private-value".into(),
         ])
         .unwrap();
-        let configuration = serde_json::to_string(&options.configuration()).unwrap();
+        let configuration =
+            serde_json::to_string(&options.configuration(Seed::from_u64(1))).unwrap();
         assert!(!configuration.contains("private-value"));
         assert!(!state.exists());
     }

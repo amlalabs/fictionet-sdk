@@ -343,7 +343,7 @@ fn ssh_choice_and_disconnect_allocate_nothing() {
     transport.start_identification(&mut out).unwrap();
     let before = out.len();
     let (written, stats) =
-        measuring(|| transport.disconnect(DisconnectReason::ByApplication, "done", &mut out));
+        measuring(|| transport.disconnect(DisconnectReason::ByApplication, b"done", &mut out));
     written.unwrap();
     assert!(out.len() > before, "the disconnect went out");
     assert_eq!(

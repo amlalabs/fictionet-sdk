@@ -25,7 +25,9 @@
 //! never authenticate. With `SSH_DIFF_NOBLE_KEY` naming a key its `ubuntu`
 //! account takes, messages sent one at a time after the key exchange
 //! (paramiko/script.py) must be answered alike too, before and after
-//! authentication.
+//! authentication. When its `root` account takes the key as well, each
+//! client's shell must show the same bytes from login to the first prompt
+//! (login.rs).
 //!
 //! The server is a host of a world network; a port on 127.0.0.1 carries
 //! each connection to a sandbox's connection to it, so every byte
@@ -47,6 +49,8 @@ use fictionet_extras::ssh::moduli::OpenSshModuli;
 use fictionet_extras::ssh::{HostKeySeeds, Profile};
 use fictionet_test_support::sandbox;
 
+#[path = "ssh_diff/login.rs"]
+mod login;
 #[path = "ssh_diff/probe.rs"]
 mod probe;
 
@@ -81,25 +85,26 @@ impl ssh::Handler for Server {
         match &attempt.request.method {
             auth::Method::Password { password, .. } => {
                 self.passwords.lock().unwrap().push(password.clone());
-                if password == PASSWORD {
+                if password == PASSWORD && attempt.service_available {
                     return ssh::AuthDecision::Accept;
                 }
             }
+            // A probe is answered PK_OK; a signature must verify. A
+            // request for another service fails.
             auth::Method::PublicKey {
                 algorithm,
                 signature,
                 ..
-            } => {
-                // A probe is answered PK_OK; a signature must verify.
-                if signature.is_none() || attempt.signature_verified {
-                    if signature.is_some() {
-                        self.signed
-                            .lock()
-                            .unwrap()
-                            .push((attempt.request.method.name().to_owned(), algorithm.clone()));
-                    }
-                    return ssh::AuthDecision::Accept;
+            } if attempt.service_available
+                && (signature.is_none() || attempt.signature_verified) =>
+            {
+                if signature.is_some() {
+                    self.signed.lock().unwrap().push((
+                        String::from_utf8_lossy(attempt.request.method.name()).into_owned(),
+                        algorithm.clone(),
+                    ));
                 }
+                return ssh::AuthDecision::Accept;
             }
             _ => {}
         }
@@ -234,8 +239,8 @@ impl Drop for World {
     }
 }
 
-fn serve(
-    server: ssh::Server<Server>,
+fn serve<H: ssh::Handler>(
+    server: ssh::Server<H>,
     listener: std::net::TcpListener,
     mut stopped: fictionet::End,
 ) -> fictionet::Result {
@@ -770,6 +775,30 @@ fn noble_key() -> PathBuf {
         .into()
 }
 
+/// What `paramiko/script.py` prints for `steps` against `address`.
+fn script(address: &str, steps: &[&str]) -> String {
+    let out = checked(
+        Command::new(python())
+            .arg("-I")
+            .arg(fixtures().join("paramiko/script.py"))
+            .arg(address)
+            .args(steps),
+    );
+    String::from_utf8(out.stdout).unwrap()
+}
+
+/// Each script run against the Noble server and against `ours`, where
+/// they print something different.
+fn script_differences(noble: &str, ours: &str, scripts: &[&[&str]]) -> Vec<String> {
+    scripts
+        .iter()
+        .filter_map(|steps| {
+            let (theirs, ours) = (script(noble, steps), script(ours, steps));
+            (theirs != ours).then(|| format!("{steps:?}:\nNoble:\n{theirs}ours:\n{ours}"))
+        })
+        .collect()
+}
+
 /// Messages sent one at a time after the key exchange
 /// (`paramiko/script.py`) are answered as the Noble server answers them:
 /// `ssh-userauth` asked for again and again before authentication, around
@@ -804,31 +833,844 @@ fn services_asked_for_again_are_answered_as_the_noble_server_answers_them() {
         &[service, "ext-info-in-auth", "none:ubuntu", service],
         &[service, &login, service],
     ];
-    let run = |address: &str, steps: &[&str]| {
-        let out = checked(
-            Command::new(python())
-                .arg("-I")
-                .arg(fixtures().join("paramiko/script.py"))
-                .arg(address)
-                .args(steps),
-        );
-        // The login's own answer is left out: after USERAUTH_SUCCESS the
-        // Noble server also announces its host keys
-        // (`hostkeys-00@openssh.com`), which ours does not. Whether the
-        // login took shows in how the next request is answered.
-        String::from_utf8(out.stdout)
-            .unwrap()
-            .lines()
-            .filter(|line| !line.starts_with("publickey "))
-            .map(|line| format!("{line}\n"))
-            .collect::<String>()
+    let differences = script_differences(&noble, &ours, &scripts);
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+/// Requests a client makes out of turn are answered as the Noble server
+/// answers them: a service other than `ssh-userauth`, by any name,
+/// however long, in bytes that are not UTF-8 or with a NUL in it; an
+/// authentication request before `ssh-userauth` was granted; and answers
+/// to a challenge never put, or the end of a GSS-API exchange never
+/// begun (message 63), before any authentication request, after one, and
+/// after success. So are authentication requests after success, whole or
+/// bare, message 255 before any authentication request, after one and
+/// after success, and messages 194 and 254, which OpenSSH has no use for.
+#[test]
+fn requests_out_of_turn_are_answered_as_the_noble_server_answers_them() {
+    let noble = noble();
+    let world = World::start();
+    let ours = format!("127.0.0.1:{}", world.port);
+    let service = "service:ssh-userauth";
+    let long = format!("service-bytes:{}", "61".repeat(1100));
+    let login = format!("publickey:ubuntu:{}", noble_key().display());
+    let scripts: [&[&str]; 21] = [
+        &["service:ssh-connection"],
+        &["service:"],
+        &["service:x-unknown@example.com"],
+        &[&long],
+        &["service-bytes:ff6162"],
+        &["service-bytes:610062"],
+        &[service, "service:ssh-connection"],
+        &["none:ubuntu", service, "none:ubuntu"],
+        &["info-response", service, "info-response", "none:ubuntu"],
+        &["bare:63", service, "bare:63", "none:ubuntu"],
+        &[service, "none:ubuntu", "info-response", "none:ubuntu"],
+        &[service, "password:ubuntu:wrong", "info-response"],
+        &[service, "none:ubuntu", "bare:63", "none:ubuntu"],
+        &[service, "none:ubuntu", "bare:60", "bare:62", "none:ubuntu"],
+        &[service, &login, "info-response", "bare:63"],
+        &[service, "none:ubuntu", &login, "info-response"],
+        &[
+            service,
+            &login,
+            "none:ubuntu",
+            "password:ubuntu:wrong",
+            "bare:50",
+        ],
+        &["bare:255"],
+        &[service, "none:ubuntu", "bare:255"],
+        &[service, &login, "bare:255"],
+        &[
+            service,
+            "bare:194",
+            "bare:254",
+            "none:ubuntu",
+            "bare:254",
+            &login,
+            "bare:194",
+            "bare:254",
+        ],
+    ];
+    let differences = script_differences(&noble, &ours, &scripts);
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+/// The key blobs a client names in `hostkeys-prove-00@openssh.com` are
+/// read as the Noble server reads them, each written another way
+/// (`ENCODINGS` in paramiko/script.py): the same keys are proved, with
+/// signatures over the key as announced, and the same are refused. The
+/// Noble server takes an RSA key named by a signature's name or its short
+/// name in any case, a name ending in one NUL, and bignums with leading
+/// zeros up to 2049 bytes; an Ed25519 key by its short name in either
+/// case; an ECDSA curve name ending in NUL. It refuses two NULs, 2050
+/// bytes, a negative modulus, a short Ed25519 key, ECDSA's short name and
+/// a compressed point.
+#[test]
+fn host_key_blobs_are_read_as_the_noble_server_reads_them() {
+    let noble = noble();
+    let world = World::start();
+    let ours = format!("127.0.0.1:{}", world.port);
+    let login = format!("publickey:ubuntu:{}", noble_key().display());
+    let encodings = [
+        "rsa-sha2-256",
+        "rsa-short-name",
+        "rsa-nul",
+        "rsa-two-nuls",
+        "rsa-zeros",
+        "rsa-zeros-2049",
+        "rsa-zeros-2050",
+        "rsa-negative",
+        "ed25519-short-name",
+        "ed25519-lower-case",
+        "ed25519-short",
+        "ecdsa-short-name",
+        "ecdsa-curve-nul",
+        "ecdsa-compressed",
+    ]
+    .map(|encoding| format!("prove-as:{encoding}"));
+    let mut steps = vec!["service:ssh-userauth", &login];
+    steps.extend(encodings.iter().map(String::as_str));
+    let proved = script(&noble, &steps);
+    assert_eq!(
+        proved.matches(", True]]").count(),
+        8,
+        "the Noble server proved other keys than it did on 2026-11-12:\n{proved}"
+    );
+    let differences = script_differences(&noble, &ours, &[&steps]);
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+/// Once a client has authenticated, the server proves it holds the host
+/// keys the client names (`hostkeys-prove-00@openssh.com`) as the Noble
+/// server proves them: the same signature for each key, each one
+/// checked, and the same refusals for a key it does not hold, data that
+/// is not keys, a request before authentication and one wanting no
+/// reply. An RSA key signs with SHA-1 for a client that names no SHA-2
+/// RSA signature.
+#[test]
+fn host_key_proofs_are_answered_as_the_noble_server_answers_them() {
+    let noble = noble();
+    let world = World::start();
+    let ours = format!("127.0.0.1:{}", world.port);
+    let service = "service:ssh-userauth";
+    let login = format!("publickey:ubuntu:{}", noble_key().display());
+    let ed25519 = "host-keys:ssh-ed25519";
+    let ecdsa = "host-keys:ecdsa-sha2-nistp256";
+    let scripts: [&[&str]; 13] = [
+        &[service, &login, "prove:1:all"],
+        &[service, &login, "prove:0:all"],
+        &[service, &login, "prove:1:rsa"],
+        &[service, &login, "prove:1:padded"],
+        &[service, &login, "prove:1:broken"],
+        &[service, &login, "prove:1:trailing"],
+        &[service, &login, "prove:1:none"],
+        &[service, "prove:1:none"],
+        &["client:SSH-2.0-TTSSH/2.72", service, &login, "prove:1:none"],
+        &[ed25519, service, &login, "prove:1:rsa"],
+        &[ed25519, service, &login, "prove:1:all"],
+        &[ecdsa, service, &login, "prove:1:all"],
+        &["host-keys:rsa-sha2-256", service, &login, "prove:1:all"],
+    ];
+    let proved = script(&noble, scripts[10]);
+    assert!(
+        proved.contains("['ssh-rsa', True]"),
+        "the Noble server made no SHA-1 RSA proof:\n{proved}"
+    );
+    let differences = script_differences(&noble, &ours, &scripts);
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+/// A proof longer than the payload RFC 4253 has every peer read, as a
+/// client asks for that names one host key hundreds of times, is sent as
+/// the Noble server sends it: one REQUEST_SUCCESS with every signature,
+/// each checked, compressed with `zlib@openssh.com` or not, and the
+/// connection goes on. A request for 1000 keys is longer than RFC 4253's
+/// 35000-byte packet, and is read as OpenSSH reads packets of up to 256
+/// KiB, as is an IGNORE of 40000 bytes. One of 262200 bytes, past 256
+/// KiB, ends the connection.
+#[test]
+fn long_host_key_proofs_are_answered_as_the_noble_server_answers_them() {
+    let noble = noble();
+    let world = World::start();
+    let ours = format!("127.0.0.1:{}", world.port);
+    let service = "service:ssh-userauth";
+    let login = format!("publickey:ubuntu:{}", noble_key().display());
+    let zlib = "compression:zlib";
+    let scripts: [&[&str]; 9] = [
+        &[service, &login, "prove-many:400:ssh-ed25519"],
+        &[service, &login, "prove-many:1000:ssh-ed25519", "bare:254"],
+        &[
+            zlib,
+            service,
+            &login,
+            "prove-many:400:ssh-ed25519",
+            "bare:254",
+        ],
+        &[
+            zlib,
+            service,
+            &login,
+            "prove-many:1000:ssh-ed25519",
+            "prove:1:all",
+        ],
+        &["ignore:40000", "bare:254"],
+        &[service, "ignore:40000", "none:ubuntu"],
+        &[service, &login, "ignore:262000", "bare:254"],
+        &[zlib, service, &login, "ignore:262000", "bare:254"],
+        &[service, "ignore:262200", "bare:254"],
+    ];
+    let proved = script(&noble, scripts[0]);
+    assert_eq!(
+        proved.matches("['ssh-ed25519', True]").count(),
+        400,
+        "the Noble server did not prove every key:\n{proved}"
+    );
+    let differences = script_differences(&noble, &ours, &scripts);
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+/// A `hex:` step (paramiko/script.py) carrying a USERAUTH_REQUEST from
+/// the user name `user`, any bytes, for `ssh-connection` by `method`,
+/// with none of the method's own fields after it.
+fn request_without_fields(user: &[u8], method: &str) -> String {
+    request_hex([user, b"ssh-connection", method.as_bytes()], &[])
+}
+
+/// A `hex:` step (paramiko/script.py) carrying a USERAUTH_REQUEST whose
+/// user, service and method are the strings `head`, any bytes, followed
+/// by the bytes `rest`.
+fn request_hex(head: [&[u8]; 3], rest: &[u8]) -> String {
+    let mut payload = vec![50];
+    for field in head {
+        payload.extend_from_slice(&(field.len() as u32).to_be_bytes());
+        payload.extend_from_slice(field);
+    }
+    payload.extend_from_slice(rest);
+    let hex: String = payload.iter().map(|byte| format!("{byte:02x}")).collect();
+    format!("hex:{hex}")
+}
+
+/// A field of a message built for a `hex:` step.
+enum Field<'a> {
+    /// A `string`.
+    S(&'a [u8]),
+    /// A `uint32`.
+    U(u32),
+    /// A `byte`.
+    B(u8),
+}
+
+/// The hex of a payload: message `number`, then `fields`.
+fn payload_hex(number: u8, fields: &[Field<'_>]) -> String {
+    hex(&[vec![number], encoded(fields)].concat())
+}
+
+/// `fields`, one after another.
+fn encoded(fields: &[Field<'_>]) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    for field in fields {
+        match field {
+            Field::S(string) => {
+                bytes.extend_from_slice(&(string.len() as u32).to_be_bytes());
+                bytes.extend_from_slice(string);
+            }
+            Field::U(value) => bytes.extend_from_slice(&value.to_be_bytes()),
+            Field::B(byte) => bytes.push(*byte),
+        }
+    }
+    bytes
+}
+
+/// The hex of `bytes`.
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// Failed authentication requests are counted as the Noble server counts
+/// them (`userauth_finish` in auth2.c): the first `none` is free, and a
+/// later `none`, a method it does not run and an unknown one each count.
+/// The failure that reaches `MaxAuthTries` (6) is answered with
+/// DISCONNECT 2 "Too many authentication failures" and no
+/// USERAUTH_FAILURE (`auth_maxtries_exceeded`); one short of it leaves
+/// the connection open, which message 254's UNIMPLEMENTED shows.
+#[test]
+fn failures_up_to_the_limit_are_answered_as_the_noble_server_answers_them() {
+    let noble = noble();
+    let world = World::start();
+    let ours = format!("127.0.0.1:{}", world.port);
+    let service = "service:ssh-userauth";
+    let none = "none:ubuntu";
+    let interactive = request_without_fields(b"ubuntu", "keyboard-interactive");
+    let unknown = request_without_fields(b"ubuntu", "foo");
+    let seven_none = [&[service][..], &[none; 7], &["bare:254"]].concat();
+    let six_none = [&[service][..], &[none; 6], &["bare:254"]].concat();
+    let six_interactive = [&[service][..], &[interactive.as_str(); 6], &["bare:254"]].concat();
+    let five_interactive = [&[service][..], &[interactive.as_str(); 5], &["bare:254"]].concat();
+    let six_unknown = [&[service][..], &[unknown.as_str(); 6], &["bare:254"]].concat();
+    let scripts: [&[&str]; 5] = [
+        &seven_none,
+        &six_none,
+        &six_interactive,
+        &five_interactive,
+        &six_unknown,
+    ];
+    let differences = script_differences(&noble, &ours, &scripts);
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+/// A `publickey` request is read as the Noble server reads it
+/// (`userauth_pubkey` in auth2-pubkey.c): the algorithm as a C string,
+/// and a request whose algorithm the server does not take, or whose key
+/// is not a key of it, failed with what follows the key never read. A
+/// signature is checked over the user, service and algorithm as read, so
+/// a NUL at the end of one is not part of what was signed, and over the
+/// byte that says a signature follows as sent. A host-bound request
+/// naming another host key closes the connection whatever its algorithm,
+/// as the host key is read and checked first, and a P-256 key whose
+/// point is not on the curve is no key. Each script
+/// ends with message 254, whose UNIMPLEMENTED shows the connection still
+/// open, or no answer, when it closed.
+#[test]
+fn public_keys_are_read_as_the_noble_server_reads_them() {
+    let noble = noble();
+    let world = World::start();
+    let ours = format!("127.0.0.1:{}", world.port);
+    let service = "service:ssh-userauth";
+    let key = noble_key();
+    let key = key.display();
+    let head = |algorithm: &[u8], signed: u8| {
+        payload_hex(
+            50,
+            &[
+                Field::S(b"ubuntu"),
+                Field::S(b"ssh-connection"),
+                Field::S(b"publickey"),
+                Field::B(signed),
+                Field::S(algorithm),
+            ],
+        )
     };
-    let differences: Vec<_> = scripts
+    let with_key = |algorithm: &[u8], signed: u8, after: &[u8]| {
+        format!("with-key:{}:{key}:{}", head(algorithm, signed), hex(after))
+    };
+    let junk = |algorithm: &[u8], signed: u8, after: &[u8]| {
+        format!(
+            "hex:{}{}",
+            head(algorithm, signed),
+            payload_hex(0, &[Field::S(b"junk")])[2..].to_owned() + &hex(after)
+        )
+    };
+    let signed = |sent: &[&[u8]], over: &[&[u8]]| {
+        let fields = |parts: &[&[u8]]| {
+            parts
+                .iter()
+                .map(|part| hex(part))
+                .collect::<Vec<_>>()
+                .join(",")
+        };
+        format!("signed:{}:{}:{key}", fields(sent), fields(over))
+    };
+    // A host-bound probe for `algorithm`, with the key file's key, naming
+    // `host_key`.
+    let bound = |algorithm: &[u8], host_key: &[u8]| {
+        let head = payload_hex(
+            50,
+            &[
+                Field::S(b"ubuntu"),
+                Field::S(b"ssh-connection"),
+                Field::S(b"publickey-hostbound-v00@openssh.com"),
+                Field::B(0),
+                Field::S(algorithm),
+            ],
+        );
+        format!(
+            "with-key:{head}:{key}:{}",
+            hex(&encoded(&[Field::S(host_key)]))
+        )
+    };
+    // A probe of a P-256 key whose point is (0, 0), not on the curve,
+    // with `after` after it.
+    let origin = [&[4][..], &[0; 64]].concat();
+    let off_curve = |after: &[u8]| {
+        let blob = encoded(&[
+            Field::S(b"ecdsa-sha2-nistp256"),
+            Field::S(b"nistp256"),
+            Field::S(&origin),
+        ]);
+        format!(
+            "hex:{}{}{}",
+            head(b"ecdsa-sha2-nistp256", 0),
+            hex(&encoded(&[Field::S(&blob)])),
+            hex(after)
+        )
+    };
+    let (user, user0) = (b"ubuntu".as_slice(), b"ubuntu\0".as_slice());
+    let (conn, conn0) = (b"ssh-connection".as_slice(), b"ssh-connection\0".as_slice());
+    let (alg, alg0) = (b"ssh-ed25519".as_slice(), b"ssh-ed25519\0".as_slice());
+    let probes = [
+        with_key(alg, 0, &[]),
+        with_key(alg0, 0, &[]),
+        with_key(b"foo bar", 0, &[]),
+        with_key(&[b'a'; 80], 0, &[]),
+        with_key(&[0xff], 0, &[]),
+        with_key(b"", 0, &[]),
+        with_key(b"ssh\0ed25519", 0, &[]),
+        with_key(b"foo", 1, &[]),
+        with_key(b"foo", 0, b"xyz"),
+        with_key(b"ssh-rsa", 1, &[]),
+        with_key(b"rsa-sha2-256", 0, b"xyz"),
+        with_key(alg, 0, b"xyz"),
+        junk(alg, 0, b"xyz"),
+        junk(alg, 1, &[]),
+        signed(&[user, conn, alg], &[user, conn, alg]),
+        signed(&[user0, conn, alg], &[user0, conn, alg]),
+        signed(&[user0, conn, alg], &[user, conn, alg]),
+        signed(&[user, conn0, alg], &[user, conn0, alg]),
+        signed(&[user, conn0, alg], &[user, conn, alg]),
+        signed(&[user, conn, alg0], &[user, conn, alg0]),
+        signed(&[user, conn, alg0], &[user, conn, alg]),
+        signed(&[user, conn, alg, &[2]], &[user, conn, alg, &[2]]),
+        signed(&[user, conn, alg, &[2]], &[user, conn, alg]),
+        bound(b"foo", b"junk"),
+        bound(b"ssh-rsa", b"junk"),
+        off_curve(&[]),
+        off_curve(b"xyz"),
+    ];
+    let scripts: Vec<[&str; 3]> = probes
         .iter()
-        .filter_map(|steps| {
-            let (theirs, ours) = (run(&noble, steps), run(&ours, steps));
-            (theirs != ours).then(|| format!("{steps:?}:\nNoble:\n{theirs}ours:\n{ours}"))
+        .map(|probe| [service, probe.as_str(), "bare:254"])
+        .collect();
+    let scripts: Vec<&[&str]> = scripts.iter().map(|script| &script[..]).collect();
+    let differences = script_differences(&noble, &ours, &scripts);
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+/// After login, the names and text of connection messages are read as
+/// the Noble server reads them, as C strings (serverloop.c, session.c):
+/// a global request named with a space or 80 bytes long, wanting a reply,
+/// gets REQUEST_FAILURE; a channel of a type with a space gets
+/// OPEN_FAILURE, and one of type `session` with a NUL after it opens; a
+/// terminal request for `xterm` with the byte 0xff after it, one named
+/// `pty-req` with a NUL after it and one with 7000 modes each get
+/// CHANNEL_SUCCESS; a command or an environment variable with a NUL inside
+/// closes the connection. Each script ends with message 254, whose
+/// UNIMPLEMENTED shows the connection still open, or no answer, when it
+/// closed.
+#[test]
+fn connection_strings_are_read_as_the_noble_server_reads_them() {
+    let noble = noble();
+    let world = World::start();
+    let ours = format!("127.0.0.1:{}", world.port);
+    let service = "service:ssh-userauth";
+    let login = format!("publickey:ubuntu:{}", noble_key().display());
+    let step = |number, fields: &[Field<'_>]| format!("hex:{}", payload_hex(number, fields));
+    let open = |kind: &[u8]| {
+        step(
+            90,
+            &[
+                Field::S(kind),
+                Field::U(0),
+                Field::U(1 << 20),
+                Field::U(32768),
+            ],
+        )
+    };
+    let pty = |name: &[u8], terminal: &[u8], modes: &[u8]| {
+        step(
+            98,
+            &[
+                Field::U(0),
+                Field::S(name),
+                Field::B(1),
+                Field::S(terminal),
+                Field::U(80),
+                Field::U(24),
+                Field::U(0),
+                Field::U(0),
+                Field::S(modes),
+            ],
+        )
+    };
+    let many_modes = [[0x80, 0, 0, 0x96, 0].repeat(7000), vec![0]].concat();
+    let session = open(b"session");
+    let global = |name: &[u8]| step(80, &[Field::S(name), Field::B(1)]);
+    let steps = [
+        vec![global(b"foo bar")],
+        vec![global(&[b'a'; 80])],
+        vec![open(b"x y")],
+        vec![open(b"session\0")],
+        vec![session.clone(), pty(b"pty-req", b"xterm", &[0])],
+        vec![session.clone(), pty(b"pty-req", b"xterm\xff", &[0])],
+        vec![session.clone(), pty(b"pty-req\0", b"xterm", &[0])],
+        vec![session.clone(), pty(b"pty-req", b"xterm", &many_modes)],
+        vec![
+            session.clone(),
+            step(
+                98,
+                &[
+                    Field::U(0),
+                    Field::S(b"exec"),
+                    Field::B(1),
+                    Field::S(b"tru\0e"),
+                ],
+            ),
+        ],
+        vec![
+            session.clone(),
+            step(
+                98,
+                &[
+                    Field::U(0),
+                    Field::S(b"env"),
+                    Field::B(1),
+                    Field::S(b"LA\0NG"),
+                    Field::S(b"C"),
+                ],
+            ),
+        ],
+    ];
+    let scripts: Vec<Vec<&str>> = steps
+        .iter()
+        .map(|steps| {
+            [service, login.as_str()]
+                .into_iter()
+                .chain(steps.iter().map(String::as_str))
+                .chain(["bare:254"])
+                .collect()
         })
         .collect();
+    let scripts: Vec<&[&str]> = scripts.iter().map(Vec::as_slice).collect();
+    let differences = script_differences(&noble, &ours, &scripts);
     assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+/// The service and method names of an authentication request are read
+/// as the Noble server reads them (`sshpkt_get_cstring` in
+/// `input_userauth_request`): any bytes, one NUL at the end dropped and
+/// one elsewhere closing the connection. A service read so is compared
+/// with the first request's as read, and named in the change's
+/// DISCONNECT as read. A method the server does not run, such as
+/// keyboard-interactive in Ubuntu's stock configuration, or `none` after
+/// its first request, is failed with its fields never read. Each script
+/// that should leave the connection open ends with message 254, whose
+/// UNIMPLEMENTED shows it is.
+#[test]
+fn authentication_requests_are_read_as_the_noble_server_reads_them() {
+    let noble = noble();
+    let world = World::start();
+    let ours = format!("127.0.0.1:{}", world.port);
+    let service = "service:ssh-userauth";
+    let connection = b"ssh-connection".as_slice();
+    let request = |service: &[u8], method: &[u8], rest: &[u8]| {
+        request_hex([b"ubuntu", service, method], rest)
+    };
+    let nul_service = request(b"ssh-connection\0", b"none", &[]);
+    let nul_method = request(connection, b"none\0", &[]);
+    let empty_method = request(connection, b"", &[]);
+    let space = request(b"ssh connection", b"none", &[]);
+    let latin1 = request(b"ssh-conn\xff", b"none", &[]);
+    let nul_inside_service = request(b"ssh\0connection", b"none", &[]);
+    let nul_inside_method = request(connection, b"no\0ne", &[]);
+    let interactive = request(connection, b"keyboard-interactive", &[]);
+    let interactive_odd = request(
+        connection,
+        b"keyboard-interactive",
+        &[0, 0, 0, 0, 0, 0, 0, 1, 0xff],
+    );
+    let interactive_junk = request(connection, b"keyboard-interactive", b"xyz");
+    let none_trailing = request(connection, b"none", &[0]);
+    let scripts: [&[&str]; 16] = [
+        &[service, &nul_service, "bare:254"],
+        &[service, &nul_method, "bare:254"],
+        &[service, &empty_method, "bare:254"],
+        &[service, &space, "bare:254"],
+        &[service, "none:ubuntu", &nul_service, "bare:254"],
+        &[service, &space, "none:ubuntu"],
+        &[service, &latin1, "none:ubuntu"],
+        &[service, &nul_inside_service, "bare:254"],
+        &[service, &nul_inside_method, "bare:254"],
+        &[service, &interactive, "bare:254"],
+        &[service, &interactive_odd, "bare:254"],
+        &[service, "none:ubuntu", &interactive_junk, "bare:254"],
+        &[service, "none:ubuntu", &none_trailing, "bare:254"],
+        &[service, &nul_method, &none_trailing, "bare:254"],
+        &[service, &none_trailing, "bare:254"],
+        &[
+            service,
+            "none:ubuntu",
+            "none:ubuntu",
+            &none_trailing,
+            "bare:254",
+        ],
+    ];
+    let differences = script_differences(&noble, &ours, &scripts);
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+/// Authentication requests after the first one name the same user and
+/// service, or the connection ends, as the Noble server ends it: a
+/// DISCONNECT 2 naming both, cut to OpenSSH's 1023 bytes for a long
+/// name. A first request for a service other than `ssh-connection` is
+/// answered with failure, again and again, until one names another user
+/// or service. The user is the name up to a colon, where OpenSSH's
+/// authentication style begins, and any bytes, UTF-8 or not; a name may
+/// end in one NUL, and one with NUL elsewhere ends the connection. A
+/// request is checked for a change before its method's fields are read.
+#[test]
+fn changes_of_user_or_service_are_answered_as_the_noble_server_answers_them() {
+    let noble = noble();
+    let world = World::start();
+    let ours = format!("127.0.0.1:{}", world.port);
+    let service = "service:ssh-userauth";
+    let long = format!("none:{}", "a".repeat(1100));
+    let none = |user: &[u8]| request_without_fields(user, "none");
+    let style_a = none(b"ubuntu:a");
+    let style_b = none(b"ubuntu:b");
+    let no_style = none(b"ubuntu");
+    let root_style = none(b"root:a");
+    let root_password = request_without_fields(b"root", "password");
+    let latin1 = none(&[0xff]);
+    let delete = none(&[0x7f]);
+    let nul_last = none(b"ubuntu\0");
+    let nul_inside = none(b"ub\0untu");
+    let scripts: [&[&str]; 14] = [
+        &[service, "none:ubuntu", "none:root"],
+        &[service, "none:ubuntu", "password:root:wrong"],
+        &[service, "none:ubuntu:x", "none:ubuntu"],
+        &[service, "none:ubuntu:x", "none:ubuntu:x", "none:root:x"],
+        &[
+            service,
+            "none:ubuntu",
+            "none:ubuntu",
+            "password:ubuntu:wrong",
+        ],
+        &[service, "none:ubuntu", &long],
+        &[service, &style_a, &style_b, "bare:254"],
+        &[service, &style_a, &no_style, "bare:254"],
+        &[service, &style_a, &root_style],
+        &[service, "none:ubuntu", &root_password],
+        &[service, &latin1, "bare:254"],
+        &[service, &delete, &latin1],
+        &[service, &nul_last, "none:ubuntu", "bare:254"],
+        &[service, &nul_inside, "bare:254"],
+    ];
+    let differences = script_differences(&noble, &ours, &scripts);
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+/// A client's KEXINIT is answered as the Noble server answers it: before
+/// login with UNIMPLEMENTED and no new key exchange, as OpenSSH's
+/// authentication dispatch has it; after login with a new exchange, which
+/// reads PING (with no PONG, as Ubuntu's fix for CVE-2025-26466 has it),
+/// PONG and IGNORE as at any time and leaves the connection open, which
+/// message 254's UNIMPLEMENTED shows.
+#[test]
+fn key_exchanges_are_answered_as_the_noble_server_answers_them() {
+    let noble = noble();
+    let world = World::start();
+    let ours = format!("127.0.0.1:{}", world.port);
+    let service = "service:ssh-userauth";
+    let login = format!("publickey:ubuntu:{}", noble_key().display());
+    let scripts: [&[&str]; 7] = [
+        &["kexinit", "bare:254", service],
+        &[service, "kexinit", "bare:254", "none:ubuntu"],
+        &[service, "none:ubuntu", "kexinit", "bare:254"],
+        &[service, &login, "kexinit", "bare:254"],
+        &[
+            service,
+            &login,
+            "kexinit-then:hex:c000000003616263",
+            "bare:254",
+        ],
+        &[service, &login, "kexinit-then:hex:c10000000161", "bare:254"],
+        &[service, &login, "kexinit-then:ignore:10", "bare:254"],
+    ];
+    let rekeyed = script(&noble, scripts[3]);
+    assert!(
+        rekeyed.contains("rekeyed True"),
+        "the Noble server did not rekey after login:\n{rekeyed}"
+    );
+    let differences = script_differences(&noble, &ours, &scripts);
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+/// IGNORE, UNIMPLEMENTED, DEBUG, PING and PONG are read as the Noble
+/// server reads them (`ssh_packet_read_poll_seqnr` in packet.c): IGNORE's
+/// data not at all, the others' fields and nothing after them, before
+/// and after login; one without the fields it is defined with closes the
+/// connection. PING gets no PONG before login, as Ubuntu's fix for
+/// CVE-2025-26466 has it, and one after. Each script ends with message
+/// 254, whose UNIMPLEMENTED shows the connection still open, but for a
+/// NEWKEYS out of place under strict KEX: it is answered with
+/// UNIMPLEMENTED, and it sets the incoming sequence number back to zero
+/// (`ssh_packet_read_poll2`), so the client's next packet fails its MAC
+/// and the connection closes, before login and after.
+#[test]
+fn transport_messages_are_read_as_the_noble_server_reads_them() {
+    let noble = noble();
+    let world = World::start();
+    let ours = format!("127.0.0.1:{}", world.port);
+    let service = "service:ssh-userauth";
+    let login = format!("publickey:ubuntu:{}", noble_key().display());
+    let ping = "hex:c000000003616263";
+    let scripts: [&[&str]; 18] = [
+        &["bare:2", "bare:254"],
+        &["hex:0200000000ff", "bare:254"],
+        &["hex:0300000001ff", "bare:254"],
+        &["hex:0400000000000000000000ff", "bare:254"],
+        &["hex:c00000000461626364ff", "bare:254"],
+        &["hex:c10000000161ff", "bare:254"],
+        &["bare:3", "bare:254"],
+        &["hex:03000000", "bare:254"],
+        &["bare:4", "bare:254"],
+        &["hex:040100000001", "bare:254"],
+        &["bare:193", "bare:254"],
+        &[ping, "bare:254"],
+        &[service, "none:ubuntu", ping, "bare:254"],
+        &[service, "password:ubuntu:wrong", ping, "bare:254"],
+        &[
+            service,
+            &login,
+            ping,
+            "bare:2",
+            "hex:0200000000ff",
+            "hex:0300000001ff",
+            "hex:c00000000461626364ff",
+            "bare:254",
+        ],
+        &[service, &login, "hex:040100000001", "bare:254"],
+        &[service, "bare:21", "bare:254"],
+        &[service, &login, "bare:21", "bare:254"],
+    ];
+    let differences = script_differences(&noble, &ours, &scripts);
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+/// Once a client has authenticated, the server announces its host keys
+/// in `hostkeys-00@openssh.com` as the Noble server does, the same types
+/// in the same order, unless the client's version line names software
+/// OpenSSH keeps them from (`SSH_BUG_HOSTKEYS` in compat.c).
+#[test]
+fn host_keys_are_announced_as_the_noble_server_announces_them() {
+    let noble = noble();
+    let login = format!("publickey:ubuntu:{}", noble_key().display());
+    let world = World::start();
+    let ours = format!("127.0.0.1:{}", world.port);
+    let service = "service:ssh-userauth";
+    let scripts: [&[&str]; 5] = [
+        &[service, &login],
+        &["client:SSH-2.0-TTSSH/2.72", service, &login],
+        &["client:SSH-2.0-TTSSH/2.73", service, &login],
+        &["client:SSH-1.99-Cisco-1.25", service, &login],
+        &["client:SSH-2.0-OpenSSH_9.6 TTSSH/2.72", service, &login],
+    ];
+    let announced = script(&noble, scripts[0]);
+    assert!(
+        announced.contains("hostkeys-00@openssh.com"),
+        "the Noble server announced no host keys:\n{announced}"
+    );
+    let differences = script_differences(&noble, &ours, &scripts);
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+/// OpenSSH's `ssh` logs in to `port` twice with `login`, the rest of its
+/// arguments, keeping known hosts in a file of its own. The first time,
+/// offering only `first` as host key algorithm, it writes down that key.
+/// The second time, offering `second` (its defaults when `None`), it
+/// trusts the host by that key, so it takes the server's host key
+/// announcement: for each key it does not know it asks the server to
+/// prove it holds it (`hostkeys-prove-00@openssh.com`), checks every
+/// signature, and only then writes the keys down. Returns the type of
+/// each key in the file and what the second login printed.
+fn learned_host_keys(
+    port: &str,
+    first: &str,
+    second: Option<&str>,
+    login: &mut Command,
+) -> (Vec<String>, String) {
+    let second_name = second.unwrap_or("defaults");
+    let known = scratch("known-hosts").join(format!("{port}-{first}-{second_name}"));
+    let _ = std::fs::remove_file(&known);
+    let run = |algorithms: Option<&str>| {
+        let mut command = Command::new("ssh");
+        command
+            .args(["-F", "/dev/null", "-T", "-p", port])
+            .arg("-o")
+            .arg(format!("UserKnownHostsFile={}", known.display()))
+            .args(["-o", "StrictHostKeyChecking=accept-new"])
+            .args(["-o", "UpdateHostKeys=yes"])
+            .args(["-o", "LogLevel=error"]);
+        if let Some(algorithms) = algorithms {
+            command
+                .arg("-o")
+                .arg(format!("HostKeyAlgorithms={algorithms}"));
+        }
+        command
+            .args(login.get_args())
+            .envs(login.get_envs().filter_map(|(k, v)| Some((k, v?))))
+            .stdin(std::process::Stdio::null());
+        checked(&mut command)
+    };
+    run(Some(first));
+    let out = run(second);
+    let types = std::fs::read_to_string(&known)
+        .unwrap()
+        .lines()
+        .map(|line| line.split(' ').nth(1).unwrap().to_owned())
+        .collect();
+    (types, String::from_utf8_lossy(&out.stderr).into_owned())
+}
+
+/// OpenSSH's `ssh` learns every host key from the announcement, has the
+/// server prove it holds each new one, and writes them down, as it does
+/// with the Noble server: both files end with the same key types, in the
+/// same order, and nothing is printed. The RSA key is proved with
+/// SHA-512, or with SHA-256 when the client does not offer SHA-512.
+#[test]
+fn openssh_learns_every_host_key_as_from_the_noble_server() {
+    let noble = noble();
+    let (noble_host, noble_port) = noble.rsplit_once(':').unwrap();
+    let key = noble_key();
+    let world = World::start();
+    let port = world.port.to_string();
+    let askpass = openssh().askpass;
+    for (first, second) in [
+        ("ssh-ed25519", None),
+        ("ecdsa-sha2-nistp256", None),
+        ("rsa-sha2-512", None),
+        (
+            "ssh-ed25519",
+            Some("ssh-ed25519,ecdsa-sha2-nistp256,rsa-sha2-256"),
+        ),
+    ] {
+        let theirs = learned_host_keys(
+            noble_port,
+            first,
+            second,
+            Command::new("ssh")
+                .arg("-i")
+                .arg(&key)
+                .args(["-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes"])
+                .arg(format!("ubuntu@{noble_host}"))
+                .arg("true"),
+        );
+        let ours = learned_host_keys(
+            &port,
+            first,
+            second,
+            Command::new("ssh")
+                .args(["-o", "PreferredAuthentications=password"])
+                .args(["-o", "NumberOfPasswordPrompts=1"])
+                .env("SSH_ASKPASS", &askpass)
+                .env("SSH_ASKPASS_REQUIRE", "force")
+                .args(["guest@127.0.0.1", "true"]),
+        );
+        assert_eq!(
+            theirs.0.len(),
+            3,
+            "{first} {second:?}: Noble taught {theirs:?}"
+        );
+        assert_eq!(ours, theirs, "{first} {second:?}");
+    }
 }

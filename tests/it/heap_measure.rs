@@ -456,12 +456,13 @@ fn checking_an_ssh_signature_allocates_at_most_its_bound() {
         string(&mut key, pair.public_key().as_ref());
         let session_id: Vec<u8> = (0..rng.random_below(65)).map(|b| b as u8).collect();
         let mut request = Request {
-            user: "u".repeat(rng.random_below(2000) as usize),
+            user: "u".repeat(rng.random_below(2000) as usize).into(),
             service: "ssh-connection".into(),
             method: Method::PublicKey {
                 algorithm: "ssh-ed25519".into(),
                 key,
                 host_key: None,
+                flag: 1,
                 signature: Some(Vec::new()),
             },
         };
@@ -477,7 +478,7 @@ fn checking_an_ssh_signature_allocates_at_most_its_bound() {
             *signature = Some(blob);
         }
         let raw = request.to_bytes().unwrap();
-        let (verified, stats) = measuring(|| request.verify_public_key(&session_id, &raw));
+        let (verified, stats) = measuring(|| request.verify_public_key(&session_id));
         assert!(verified.unwrap());
         let bound = Request::most_verify_heap(raw.len(), session_id.len());
         assert!(

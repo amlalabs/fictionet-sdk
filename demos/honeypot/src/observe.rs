@@ -14,7 +14,8 @@
 //! dropped, and its line names that address. For packets from the sandbox
 //! side it records:
 //!
-//! - every SYN ([`Observation::Syn`]): source and destination, flags, all its TCP
+//! - every SYN ([`Observation::Syn`]): source and destination, flags, the TTL
+//!   it arrived with, all its TCP
 //!   options in order, why the options could not all be read, the MPTCP
 //!   options decoded, its payload, and the time since the same source's
 //!   previous SYN when that SYN was within the burst window;
@@ -192,6 +193,10 @@ pub enum Observation {
         flags: Flags,
         /// Its initial sequence number.
         seq: u32,
+        /// Its IPv4 time to live or IPv6 hop limit, as it arrived. Lines
+        /// written before the honeypot kept it have none.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ttl: Option<u8>,
         /// Its IPv4 options in wire order, including unknown or malformed data.
         ipv4_options: Vec<Ipv4Opt>,
         /// Its complete IPv4 option bytes, including padding after End of List.
@@ -1590,6 +1595,11 @@ impl Observer {
                 dst,
                 flags: Flags(flags),
                 seq,
+                ttl: Some(if header.src.is_ipv4() {
+                    packet[8]
+                } else {
+                    packet[7]
+                }),
                 ipv4_options: ipv4_options.into_iter().map(Ipv4Opt::from).collect(),
                 ipv4_options_raw: Hex(if header.src.is_ipv4() {
                     packet[20..header.payload.start].to_vec()
@@ -2133,6 +2143,47 @@ mod tests {
                 assert_eq!(line["payload_bytes"], 10);
                 assert!(line.get("payload").is_none());
             }
+        }
+    }
+
+    /// The SYN record keeps the IPv4 TTL or the IPv6 hop limit the packet
+    /// arrived with.
+    #[test]
+    fn a_syn_keeps_the_ttl_it_arrived_with() {
+        for (v6, ttl) in [(false, 47), (true, 113)] {
+            let (from, to): (IpAddr, IpAddr) = if v6 {
+                (
+                    "2001:db8::1".parse().unwrap(),
+                    "2001:db8::2".parse().unwrap(),
+                )
+            } else {
+                ("192.0.2.1".parse().unwrap(), "192.0.2.2".parse().unwrap())
+            };
+            let mut segment = vec![0; 20];
+            segment[..2].copy_from_slice(&40000u16.to_be_bytes());
+            segment[2..4].copy_from_slice(&80u16.to_be_bytes());
+            segment[4..8].copy_from_slice(&7u32.to_be_bytes());
+            segment[12] = 5 << 4;
+            segment[13] = SYN;
+            segment[14..16].copy_from_slice(&64240u16.to_be_bytes());
+            let sum = ip::transport_checksum(from, to, protocol::TCP, &segment);
+            segment[16..18].copy_from_slice(&sum.to_be_bytes());
+            let fields = ip::Fields {
+                ttl,
+                ..ip::Fields::default()
+            };
+            let packet = ip::packet_with(from, to, protocol::TCP, fields, &segment).into_vec();
+            let observations = observer().observe(
+                &Arc::from("internet"),
+                Direction::In,
+                &packet,
+                Instant::ZERO,
+                Some(true),
+            );
+            assert!(
+                matches!(observations.first(), Some(Observation::Syn { ttl: seen, .. }) if *seen == Some(ttl)),
+                "{observations:?}"
+            );
         }
     }
 
