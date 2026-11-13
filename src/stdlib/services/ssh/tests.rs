@@ -1,6 +1,7 @@
 use super::*;
 use crate::stdlib::codec::HeapBound;
 use crate::stdlib::layer::{ChildReport, Observations};
+use crate::stdlib::protocols::ssh::transport::PublicKey;
 use fictionet::stdlib::layer::ScopeSource;
 
 // A packet boundary with completed negotiation, for connection-layer tests.
@@ -23,6 +24,18 @@ fn negotiated() -> transport::Negotiated {
         outgoing_compression: Compression::None,
     }
 }
+
+/// The blob of the Ed25519 host key from `seed`.
+fn host_blob(seed: u8) -> Vec<u8> {
+    HostKey::ed25519_from_seed([seed; 32])
+        .unwrap()
+        .public_key()
+        .to_vec()
+}
+
+/// The host key the stand-in transport's exchange was signed with: the
+/// tests' host key, from seed 7.
+static HOST: std::sync::LazyLock<Vec<u8>> = std::sync::LazyLock::new(|| host_blob(7));
 
 impl PacketTransport for Packets {
     fn start(&mut self, _: [u8; 32], _: &mut Vec<u8>) -> Result<(), TransportError> {
@@ -51,12 +64,12 @@ impl PacketTransport for Packets {
         if self.rekeying {
             return TransportState::Rekeying {
                 session_id: b"session",
-                host_key: b"host",
+                host_key: &HOST,
             };
         }
         TransportState::Established {
             session_id: b"session",
-            host_key: b"host",
+            host_key: &HOST,
             negotiated: &self.negotiated,
         }
     }
@@ -827,10 +840,10 @@ fn password(user: &str) -> Vec<u8> {
 }
 
 /// What authenticating keeps is charged for what it holds, and nothing
-/// else stays charged: while the client authenticates, the account name
-/// it gave and the service it named; once it has, the authenticated name
-/// alone. Every packet's
-/// parse and copies were given back.
+/// else stays charged: while the client authenticates, the user name it
+/// gave and the service it named; once it has, the account it
+/// authenticated as alone, in the room the name was charged. Every
+/// packet's parse and copies were given back.
 #[test]
 fn authenticating_keeps_only_the_account_name_charged() {
     let mut layer = layer();
@@ -1469,11 +1482,16 @@ fn signed_hostbound(host_key: &[u8]) -> Vec<u8> {
 
 /// A host-bound signature counts only for the host key the exchange was
 /// signed with: one that names it logs in, and one that names another
-/// host's key ends the connection though its signature verifies, so a
-/// signature a client made for another server is never taken here.
+/// host's key, or a blob that is no key, ends the connection though its
+/// signature verifies, so a signature a client made for another server is
+/// never taken here.
 #[test]
 fn a_hostbound_signature_for_another_host_key_ends_the_connection() {
-    for (named, logs_in) in [(&b"host"[..], true), (b"another host", false)] {
+    for (named, logs_in) in [
+        (host_blob(7), true),
+        (host_blob(8), false),
+        (b"host".to_vec(), false),
+    ] {
         let mut layer = Ssh::with_transport(
             &ScopeSource::default(),
             Arc::new(Config::new(
@@ -1500,7 +1518,7 @@ fn a_hostbound_signature_for_another_host_key_ends_the_connection() {
         ));
         while layer.take_command(&mut env).is_some() {}
         assert!(layer.room(&budget));
-        let answered = layer.packet(1, &signed_hostbound(named), &mut env);
+        let answered = layer.packet(1, &signed_hostbound(&named), &mut env);
         assert_eq!(answered.is_ok(), logs_in, "{named:?}");
         assert_eq!(layer.user.is_some(), logs_in, "{named:?}");
     }

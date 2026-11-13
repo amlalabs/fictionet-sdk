@@ -43,7 +43,7 @@
 
 use fictionet::stdlib::protocols::ssh::Reader;
 use fictionet::stdlib::protocols::ssh::transport::{
-    Curve, Dispatch, Limits, Misplaced, PublicKey, Rekeying, StrictKex,
+    Curve, Dispatch, KeyBlobs, Limits, Misplaced, PublicKey, Rekeying, StrictKex, UserSignature,
 };
 use fictionet::stdlib::protocols::ssh::{
     CarriageReturns, DisconnectReason, Identification, Refusal, Strings, VersionRules,
@@ -165,12 +165,69 @@ impl HostKeyRotation for OpenSsh {
             _ => Announcement::HostKeys,
         }
     }
+}
 
-    /// `server_input_hostkeys_prove` reads each blob with
-    /// `sshkey_from_blob` and looks the key up by value (`sshkey_equal`).
+impl KeyBlobs for OpenSsh {
+    /// `sshkey_from_blob`, as `userauth_pubkey` reads a user key and the
+    /// host key a bound request names, and `server_input_hostkeys_prove`
+    /// each key a proof is asked for, looking it up by value
+    /// (`sshkey_equal`).
     fn key<'a>(&self, blob: &'a [u8]) -> Option<PublicKey<'a>> {
         key_from_blob(blob)
     }
+
+    /// How `ssh_ed25519_verify`, `ssh_rsa_verify` and `ssh_ecdsa_verify`
+    /// in sshkey.c's key types read a signature blob: its algorithm's name
+    /// as a C string, which must be the algorithm's own (`ssh-ed25519`, the
+    /// RSA signature's, or the ECDSA key type's), then the signature, and
+    /// nothing after it. An Ed25519 signature is at most 64 bytes; an
+    /// ECDSA signature's r and s are bignums with nothing after them.
+    fn signature<'a>(&self, blob: &'a [u8], algorithm: &str) -> Option<UserSignature<'a>> {
+        let mut fields = Reader::new(blob);
+        if cstring(fields.string().ok()?)? != algorithm.as_bytes() {
+            return None;
+        }
+        let bytes = fields.string().ok()?;
+        fields.finish().ok()?;
+        Some(match algorithm {
+            "ssh-ed25519" => (bytes.len() <= 64).then_some(UserSignature::Ed25519(bytes))?,
+            "rsa-sha2-256" | "rsa-sha2-512" => UserSignature::Rsa(bytes),
+            _ => {
+                let mut scalars = Reader::new(bytes);
+                let r = bignum(&mut scalars)?;
+                let s = bignum(&mut scalars)?;
+                scalars.finish().ok()?;
+                UserSignature::Ecdsa { r, s }
+            }
+        })
+    }
+}
+
+/// How many bits `magnitude`, big-endian with no leading zero bytes,
+/// takes (`BN_num_bits`).
+fn bits(magnitude: &[u8]) -> usize {
+    magnitude
+        .first()
+        .map_or(0, |&top| magnitude.len() * 8 - top.leading_zeros() as usize)
+}
+
+/// `sshkey_ec_validate_public` for an uncompressed point: on the curve
+/// and not at infinity, each coordinate with more bits than half the
+/// order's, and below the order less one.
+fn valid(curve: Curve, point: &[u8]) -> bool {
+    if !curve.holds(point) {
+        return false;
+    }
+    let order = curve.order();
+    let mut below = order.to_vec();
+    // Each NIST order is odd, so less one is its last byte less one.
+    *below.last_mut().unwrap() -= 1;
+    let (x, y) = point[1..].split_at(order.len());
+    let half = bits(order) / 2;
+    [x, y].into_iter().all(|coordinate| {
+        let zeros = coordinate.iter().take_while(|&&byte| byte == 0).count();
+        bits(&coordinate[zeros..]) > half && coordinate < below.as_slice()
+    })
 }
 
 /// `SSHBUF_MAX_BIGNUM` in sshbuf.h: the most bytes of a bignum, not
@@ -195,10 +252,11 @@ enum KeyType {
 /// (`ed25519`, `RSA`), as `sshkey_type_from_name` finds it. An Ed25519
 /// key is 32 bytes. An RSA key's exponent and modulus are bignums. An
 /// ECDSA key's curve is named again, as a C string, and its point is
-/// uncompressed (`sshbuf_get_eckey`). What OpenSSH checks beyond the
-/// encoding (an RSA modulus of 1024 to 16384 bits, a point on its curve)
-/// refuses only keys no host key here equals, so finding the key by value
-/// does it.
+/// uncompressed (`sshbuf_get_eckey`). Beyond the encoding, an RSA
+/// modulus has 1024 to 16384 bits (`sshkey_check_rsa_length`), and an
+/// ECDSA point is on its curve, neither coordinate has half the order's
+/// bits or fewer, and each is below the order less one
+/// (`sshkey_ec_validate_public`).
 fn key_from_blob(blob: &[u8]) -> Option<PublicKey<'_>> {
     let mut fields = Reader::new(blob);
     let name = cstring(fields.string().ok()?)?;
@@ -212,10 +270,11 @@ fn key_from_blob(blob: &[u8]) -> Option<PublicKey<'_>> {
         }
         KeyType::Rsa => {
             let e = bignum(&mut fields)?;
-            PublicKey::Rsa {
-                e,
-                n: bignum(&mut fields)?,
+            let n = bignum(&mut fields)?;
+            if !(1024..=16384).contains(&bits(n)) {
+                return None;
             }
+            PublicKey::Rsa { e, n }
         }
         KeyType::Ecdsa(curve) => {
             if cstring(fields.string().ok()?)? != curve.identifier() {
@@ -223,7 +282,7 @@ fn key_from_blob(blob: &[u8]) -> Option<PublicKey<'_>> {
             }
             let point = fields.string().ok()?;
             // POINT_CONVERSION_UNCOMPRESSED.
-            if point.len() > MAX_ECPOINT || point.first() != Some(&4) {
+            if point.len() > MAX_ECPOINT || point.first() != Some(&4) || !valid(curve, point) {
                 return None;
             }
             PublicKey::Ecdsa { curve, point }
@@ -727,5 +786,88 @@ mod tests {
             let read = OpenSsh.key(&written);
             assert_eq!(read == Some(key.public()), proved, "encoding {index}");
         }
+    }
+    /// User keys and signatures as `sshkey_from_blob` and the key types'
+    /// verifiers read them: a key type named in any case or with a NUL at
+    /// the end, RSA bignums with leading zeros and an exponent of 0, a
+    /// modulus of 1024 to 16384 bits, an ECDSA point on its curve whose
+    /// coordinates are neither small nor at the order, and a signature
+    /// whose name ends in NUL and whose ECDSA integers have leading zeros.
+    #[test]
+    fn keys_and_signatures_are_read_as_openssh_reads_them() {
+        use fictionet::stdlib::protocols::ssh::transport::{HostKey, KeyBlobs, UserSignature};
+        let string = |bytes: &[u8]| [&(bytes.len() as u32).to_be_bytes()[..], bytes].concat();
+        let ed25519 = HostKey::ed25519_from_seed([1; 32]).unwrap();
+        let fields = ed25519.public_key()[15..].to_vec();
+        for name in [
+            &b"ssh-ed25519"[..],
+            b"ED25519",
+            b"ed25519",
+            b"ssh-ed25519\0",
+        ] {
+            let blob = [string(name), fields.clone()].concat();
+            assert_eq!(OpenSsh.key(&blob), Some(ed25519.public()), "{name:?}");
+        }
+        let modulus = |bits: usize, zeros: usize| {
+            let mut modulus = vec![0; zeros + bits.div_ceil(8)];
+            modulus[zeros] = 1 << ((bits - 1) % 8);
+            *modulus.last_mut().unwrap() |= 1;
+            string(&modulus)
+        };
+        let rsa = |name: &[u8], e: &[u8], n: Vec<u8>| [string(name), string(e), n].concat();
+        for (blob, read) in [
+            (rsa(b"ssh-rsa", &[], modulus(1024, 1)), true),
+            (rsa(b"RSA", &[0, 0, 3], modulus(2048, 3)), true),
+            (rsa(b"rsa-sha2-512", &[3], modulus(16384, 1)), true),
+            (rsa(b"ssh-rsa", &[3], modulus(1023, 1)), false),
+            (rsa(b"ssh-rsa", &[3], modulus(16385, 1)), false),
+        ] {
+            assert_eq!(OpenSsh.key(&blob).is_some(), read, "{blob:?}");
+        }
+        let p256 = |point: Vec<u8>| {
+            [
+                string(b"ecdsa-sha2-nistp256"),
+                string(b"nistp256"),
+                string(&point),
+            ]
+            .concat()
+        };
+        let generator = HostKey::ecdsa_from_seed(Curve::P256, [2; 32]).unwrap();
+        assert_eq!(
+            OpenSsh.key(generator.public_key()),
+            Some(generator.public())
+        );
+        // The point (5, y) is on P-256, but x has far fewer than 128 bits.
+        let small = [
+            &[4][..],
+            &[0; 31],
+            &[5],
+            &[
+                0x45, 0x92, 0x43, 0xb9, 0xaa, 0x58, 0x18, 0x06, 0xfe, 0x91, 0x3b, 0xce, 0x99, 0x81,
+                0x7a, 0xde, 0x11, 0xca, 0x50, 0x3c, 0x64, 0xd9, 0xa3, 0xc5, 0x33, 0x41, 0x5c, 0x08,
+                0x32, 0x48, 0xfb, 0xcc,
+            ],
+        ]
+        .concat();
+        assert!(Curve::P256.holds(&small));
+        assert_eq!(OpenSsh.key(&p256(small)), None);
+
+        let named = |name: &[u8], bytes: &[u8]| [string(name), string(bytes)].concat();
+        assert_eq!(
+            OpenSsh.signature(&named(b"ssh-ed25519\0", &[9; 64]), "ssh-ed25519"),
+            Some(UserSignature::Ed25519(&[9; 64]))
+        );
+        assert_eq!(
+            OpenSsh.signature(&named(b"ssh-ed25519", &[9; 65]), "ssh-ed25519"),
+            None
+        );
+        let scalars = [string(&[0, 0, 1]), string(&[0, 2])].concat();
+        assert_eq!(
+            OpenSsh.signature(
+                &named(b"ecdsa-sha2-nistp256", &scalars),
+                "ecdsa-sha2-nistp256"
+            ),
+            Some(UserSignature::Ecdsa { r: &[1], s: &[2] })
+        );
     }
 }

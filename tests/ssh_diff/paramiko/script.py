@@ -32,6 +32,17 @@ one message:
     password:USER:PASSWORD    USERAUTH_REQUEST, method "password"
     publickey:USER:KEYFILE    USERAUTH_REQUEST, method "publickey", signed
                               with the Ed25519 key in KEYFILE
+    named-key:NAME:KEYFILE:AFTER
+                              a publickey probe for ubuntu by ssh-ed25519
+                              with the key in KEYFILE, its blob naming its
+                              type as the hex NAME, then the bytes in hex
+                              AFTER
+    bound-as:NAME:KEYFILE     a host-bound probe for ubuntu with the key in
+                              KEYFILE, naming the server's host key with
+                              its type named as the hex NAME
+    sig-name:NAME:KEYFILE     a signed publickey request for ubuntu whose
+                              signature blob names its algorithm as the hex
+                              NAME
     signed:SENT:SIGNED:KEYFILE
                               the same, but with the user, service and
                               algorithm in SENT, and a signature over
@@ -354,6 +365,58 @@ def message(transport, recorder, step):
         m.add_bytes(bytes.fromhex(before))
         m.add_string(blob)
         m.add_bytes(bytes.fromhex(after))
+        return m
+    if kind == "named-key":
+        name, path, after = rest.split(":", 2)
+        blob = Message(paramiko.Ed25519Key.from_private_key_file(path).asbytes())
+        blob.get_binary()
+        renamed = Message()
+        renamed.add_string(bytes.fromhex(name))
+        renamed.add_bytes(blob.get_remainder())
+        m = string_message(
+            50, b"ubuntu", b"ssh-connection", b"publickey", False, b"ssh-ed25519"
+        )
+        m.add_string(renamed.asbytes())
+        m.add_bytes(bytes.fromhex(after))
+        return m
+    if kind == "bound-as":
+        name, path = rest.split(":", 1)
+        blob = paramiko.Ed25519Key.from_private_key_file(path).asbytes()
+        host = Message(transport.get_remote_server_key().asbytes())
+        host.get_binary()
+        renamed = Message()
+        renamed.add_string(bytes.fromhex(name))
+        renamed.add_bytes(host.get_remainder())
+        m = string_message(
+            50,
+            b"ubuntu",
+            b"ssh-connection",
+            b"publickey-hostbound-v00@openssh.com",
+            False,
+            b"ssh-ed25519",
+        )
+        m.add_string(blob)
+        m.add_string(renamed.asbytes())
+        return m
+    if kind == "sig-name":
+        name, path = rest.split(":", 1)
+        fields = (b"ubuntu", b"ssh-connection", b"ssh-ed25519")
+        m = signed_request(transport, fields, fields, path)
+        request = Message(m.asbytes())
+        request.get_byte()
+        parts = [request.get_binary() for _ in range(3)]
+        flag = request.get_byte()
+        algorithm, blob, signature = (request.get_binary() for _ in range(3))
+        signature = Message(signature)
+        signature.get_binary()
+        renamed = Message()
+        renamed.add_string(bytes.fromhex(name))
+        renamed.add_string(signature.get_binary())
+        m = string_message(50, *parts)
+        m.add_byte(flag)
+        m.add_string(algorithm)
+        m.add_string(blob)
+        m.add_string(renamed.asbytes())
         return m
     if kind == "ignore":
         return string_message(2, bytes(int(rest)))
