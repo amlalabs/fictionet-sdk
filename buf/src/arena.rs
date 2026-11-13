@@ -6,7 +6,7 @@ use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::marker::PhantomData;
 
-use crate::{Audit, Fork, Held};
+use crate::{Audit, Fork, Held, Seq};
 
 /// The name of a value in an [`Arena`]: the slot it sits in, and which of
 /// the values that slot has held.
@@ -107,9 +107,13 @@ impl<T> Audit for Id<T> {
 /// A slot whose generation has reached `u32::MAX` is not used again once
 /// its value is removed: a generation never repeats, so an id taken from
 /// a slot never resolves again after its value has gone.
+///
+/// The slots and the free list are [`Seq`]s, so under Kani an arena holds
+/// at most [`FIXED_PLACES`](crate::FIXED_PLACES) slots, and panics past
+/// that.
 pub struct Arena<T> {
-    slots: Vec<Slot<T>>,
-    free: Vec<u32>,
+    slots: Seq<Slot<T>>,
+    free: Seq<u32>,
     live: u32,
 }
 
@@ -125,8 +129,8 @@ impl<T> Arena<T> {
     /// An arena with nothing in it.
     pub const fn new() -> Arena<T> {
         Arena {
-            slots: Vec::new(),
-            free: Vec::new(),
+            slots: Seq::new(),
+            free: Seq::new(),
             live: 0,
         }
     }
@@ -135,8 +139,8 @@ impl<T> Arena<T> {
     /// it allocates again.
     pub fn with_capacity(capacity: usize) -> Arena<T> {
         Arena {
-            slots: Vec::with_capacity(capacity),
-            free: Vec::with_capacity(capacity),
+            slots: Seq::with_capacity(capacity),
+            free: Seq::with_capacity(capacity),
             live: 0,
         }
     }
@@ -163,7 +167,10 @@ impl<T> Arena<T> {
                 index
             }
         };
-        let slot = &mut self.slots[index as usize];
+        let slot = self
+            .slots
+            .get_mut(index as usize)
+            .expect("a free index or a new one names a slot");
         slot.value = Some(value);
         self.live += 1;
         Id::new(index, slot.generation)

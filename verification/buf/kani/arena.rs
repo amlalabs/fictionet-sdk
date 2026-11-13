@@ -33,7 +33,13 @@
 //! all six orders of removing two of three values. Each start alone takes
 //! about 300,000 steps of symbolic execution. The kind of each of three
 //! calls left to the solver, from empty and for the count claim, did fit:
-//! a review run passed it in 60 s with a 6.7 GiB peak.
+//! a review run passed it in 60 s with a 6.7 GiB peak. Those runs were
+//! over `Vec`.
+//!
+//! The arena's slots and free list are `Seq`s, which under Kani are
+//! arrays of `FIXED_PLACES` places, so no run here can have more than
+//! that many slots. Every loop, the ones inside the containers included,
+//! is unrolled to the harness's bound, which is kept at 7 for that reason.
 //!
 //! Every run starts at generation zero, so none takes a slot through more
 //! than two removes, and none reaches the last generation.
@@ -204,25 +210,33 @@ impl Run {
 /// covers show that an insert in the calls that follow chose among two
 /// or more free slots, and that an insert took a slot freed before the
 /// last one.
+///
+/// The orders are walked one call at a time, a loop of `KINDS` turns per
+/// call, not as one loop over all 27 orders. Kani unrolls every loop of a
+/// harness to the same bound, the loops inside the arena's containers
+/// included, so the bound is kept to what a loop over the containers'
+/// places needs.
 fn every_run(starts: &[Option<[usize; 2]>], check: fn(Run)) {
+    const _: () = assert!(FROM_EMPTY == 3 && AFTER_START == 2);
     for &start in starts {
-        let calls = if start.is_some() {
-            AFTER_START
-        } else {
-            FROM_EMPTY
-        };
-        for order in 0..KINDS.pow(calls as u32) {
-            let Some(run) = Run::of(start, order) else {
-                continue;
-            };
-            if start.is_some() {
-                kani::cover!(run.chose, "an insert chose among two free slots");
-                kani::cover!(
-                    run.older_reused,
-                    "an insert took a slot freed before the last one"
-                );
+        let thirds = if start.is_some() { 1 } else { KINDS };
+        for third in 0..thirds {
+            for second in 0..KINDS {
+                for first in 0..KINDS {
+                    let order = first + KINDS * (second + KINDS * third);
+                    let Some(run) = Run::of(start, order) else {
+                        continue;
+                    };
+                    if start.is_some() {
+                        kani::cover!(run.chose, "an insert chose among two free slots");
+                        kani::cover!(
+                            run.older_reused,
+                            "an insert took a slot freed before the last one"
+                        );
+                    }
+                    check(run);
+                }
             }
-            check(run);
         }
     }
 }
@@ -237,7 +251,11 @@ fn a_removed_id_resolves_to_nothing(mut run: Run) {
     let removed: usize = kani::any();
     kani::assume(removed < run.inserts && run.gone[removed]);
     let id = run.given[removed];
-    let reused = run.arena.slots[id.index as usize].value.is_some();
+    let reused = run
+        .arena
+        .slots
+        .get(id.index as usize)
+        .is_some_and(|slot| slot.value.is_some());
     kani::cover!(reused, "a removed id's slot holds a later value");
     assert!(run.arena.get(id).is_none(), "a removed id resolved");
     assert!(run.arena.get_mut(id).is_none());
@@ -290,7 +308,7 @@ fn the_count_is_the_slots_in_use(run: Run) {
 /// the slot makes the old id resolve to the new value, and the first
 /// assertion fails.
 #[kani::proof]
-#[kani::unwind(28)]
+#[kani::unwind(7)]
 fn a_removed_id_never_resolves() {
     every_run(&EMPTY, a_removed_id_resolves_to_nothing);
 }
@@ -299,14 +317,14 @@ fn a_removed_id_never_resolves() {
 ///
 /// Control: the generation bump, as above.
 #[kani::proof]
-#[kani::unwind(28)]
+#[kani::unwind(7)]
 fn a_removed_id_never_resolves_with_two_free() {
     every_run(&TWO_FREE, a_removed_id_resolves_to_nothing);
 }
 
 /// [`an_id_resolves_only_to_its_own_value`], from empty.
 #[kani::proof]
-#[kani::unwind(28)]
+#[kani::unwind(7)]
 fn an_id_never_resolves_to_another_values_slot() {
     every_run(&EMPTY, an_id_resolves_only_to_its_own_value);
 }
@@ -317,14 +335,14 @@ fn an_id_never_resolves_to_another_values_slot() {
 /// next insert puts its value in the same slot, and the value that was
 /// there is reached by its id no more.
 #[kani::proof]
-#[kani::unwind(28)]
+#[kani::unwind(7)]
 fn an_id_never_resolves_to_another_values_slot_with_two_free() {
     every_run(&TWO_FREE, an_id_resolves_only_to_its_own_value);
 }
 
 /// [`the_count_is_the_slots_in_use`], from empty.
 #[kani::proof]
-#[kani::unwind(28)]
+#[kani::unwind(7)]
 fn live_matches_the_slots_in_use() {
     every_run(&EMPTY, the_count_is_the_slots_in_use);
 }
@@ -334,7 +352,7 @@ fn live_matches_the_slots_in_use() {
 /// Control: the free list, as above. Two inserts count two values while
 /// one slot holds a value.
 #[kani::proof]
-#[kani::unwind(28)]
+#[kani::unwind(7)]
 fn live_matches_the_slots_in_use_with_two_free() {
     every_run(&TWO_FREE, the_count_is_the_slots_in_use);
 }
@@ -359,12 +377,13 @@ fn a_removed_id_never_resolves_at_any_generation() {
     let mut arena: Arena<u32> = Arena::with_capacity(2);
     arena.insert(0);
     let generation: u32 = kani::any();
-    arena.slots[0].generation = generation;
+    arena.slots.get_mut(0).unwrap().generation = generation;
     let old = Id::new(0, generation);
     assert_eq!(arena.get(old), Some(&0));
     assert_eq!(arena.remove(old), Some(0));
     assert!(
-        arena.slots[0].generation > generation || !arena.free.contains(&0),
+        arena.slots.get(0).unwrap().generation > generation
+            || !arena.free.iter().any(|&free| free == 0),
         "a removed slot is free at a generation no higher than its old id's"
     );
     let new = arena.insert(1);
