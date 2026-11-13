@@ -7,7 +7,8 @@ use core::sync::atomic::{AtomicUsize, Ordering};
 use super::*;
 use crate::budget::BufferBudget;
 use crate::counting::{counted_proof, measure, so_far};
-use crate::crypto::{ActiveExchange, ActiveKeyExchange, SharedSecret};
+use crate::crypto::exchange::fakes::FakeExchange;
+use crate::crypto::{ActiveExchange, SharedSecret};
 use crate::sync::Arc;
 
 struct Room {
@@ -78,29 +79,22 @@ counted_proof! {
     }
 }
 
-impl ActiveKeyExchange for Concrete {
-    fn complete(self: Box<Self>, peer: &[u8], output: BytePayment) -> Result<SharedSecret, Error> {
-        if peer[0] == 0 {
-            return Err(Error::PeerMisbehaved(
-                crate::PeerMisbehaved::InvalidKeyShare,
-            ));
-        }
-        SharedSecret::new(&self.0, output)
-    }
-
-    fn pub_key(&self) -> &[u8] {
-        &self.0
-    }
-
-    fn group(&self) -> crate::NamedGroup {
-        self.1
-    }
+/// The exchange below is the fake one, so completing a real group's never
+/// runs. Its arithmetic is no part of what this proves, so it is stubbed
+/// with this, which fails the proof if it is ever reached.
+fn no_group_exchange(
+    _: crate::crypto::ring::kx::KeyExchange,
+    _: &[u8],
+    _: BytePayment,
+) -> Result<SharedSecret, Error> {
+    unreachable!("the harness completes only its fake exchange")
 }
 
 counted_proof! {
     #[kani::unwind(10)]
+    #[kani::stub(crate::crypto::ring::kx::KeyExchange::complete_value, no_group_exchange)]
     fn exchange_output_outlives_its_consumed_owner_and_refunds_after_free() {
-        let size = size_of::<Concrete>();
+        let size = size_of::<crate::crypto::KeyExchange>();
         let room = Arc::new(Room { used: AtomicUsize::new(0), limit: size + 8 });
         let handle = BudgetHandle::from_shared(room.clone());
         let input: [u8; 8] = kani::any();
@@ -108,8 +102,9 @@ counted_proof! {
         let ((), cost) = measure(|| {
             let mut operation = CryptoRoom::new(Some(handle.clone()));
             assert!(operation.reserve(size + 8));
-            let object = operation.boxed::<Concrete>().unwrap().build(Concrete(input, crate::NamedGroup::X25519))
-                .erase::<dyn ActiveKeyExchange>();
+            let object = operation.boxed::<crate::crypto::KeyExchange>().unwrap().build(
+                FakeExchange { secret: input, public: &[], group: crate::NamedGroup::X25519 }.into(),
+            );
             let exchange = ActiveExchange::new(object, operation.bytes(8).unwrap());
             drop(operation);
             assert_eq!(room.used.load(Ordering::Relaxed), size + 8);

@@ -1,17 +1,14 @@
-//! `cargo xtask layer-verify`: the layer foundation's routing code checked
-//! against its TLA+ model, `verification/layer/tla/Route.tla`, and the
-//! resource properties of the runtime and layer machinery, SSH and
-//! WebSocket (verification/README.md, "Resource properties").
-//!
-//! | Command | Does |
-//! | --- | --- |
-//! | `layer-verify trace` | runs `route_trace` in the library's tests, which logs every step the real `Chain`, `Switch` and `Driver` take under abstract layers for each seed, then replays each log against the model with `RouteTrace.tla` |
-//! | `layer-verify resources` | the Kani harnesses in [`KANI_RESOURCES`] with every allocation counted, TLC on the configs in [`TLC_RESOURCES`], and the costed replays: the SSH coverage traces and the tests in [`REPLAYS`] |
+//! `cargo xtask layer-verify resources`: the resource properties of the
+//! runtime and layer machinery, SSH and WebSocket (verification/README.md,
+//! "Resource properties"): the Kani harnesses in [`KANI_RESOURCES`] with
+//! every allocation counted, TLC on the configs in [`TLC_RESOURCES`], and
+//! the costed replays: the SSH coverage traces and the tests in
+//! [`REPLAYS`]. The routing combinators and `Children` are explored on the
+//! real code instead (`cargo xtask explore route children`).
 //!
 //! Everything is written under a fresh run directory in `layer-verify/`
-//! in Cargo's target directory
-//! (`CARGO_TARGET_DIR`, or `target/`): the logs and the specs in `traces/`,
-//! TLC's output in `tlc/`, and its state files in `states/`.
+//! in Cargo's target directory (`CARGO_TARGET_DIR`, or `target/`): TLC's
+//! output in `tlc/`, and its state files in `states/`.
 //!
 //! TLC runs as `$JAVA -Xmx2g -cp $TLA2TOOLS tlc2.TLC -workers 2` (4 GiB for
 //! the resource configs). `TLA2TOOLS` names `tla2tools.jar`, and `JAVA` a
@@ -19,10 +16,9 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Instant;
 
 use crate::Result;
-use crate::report::{Report, logged};
+use crate::report::Report;
 use crate::resources::{self, Replay, Target};
 use crate::work_slice::Gib;
 
@@ -46,7 +42,7 @@ const KANI_RESOURCES: [&str; 11] = [
 /// The resource models, each with its directory, module and configs: the
 /// code, and a control for each property that the code before its fix, or
 /// with a check removed, must violate.
-const TLC_RESOURCES: [(&str, &str, &[&str]); 4] = [
+const TLC_RESOURCES: [(&str, &str, &[&str]); 3] = [
     (
         "verification/layer/tla",
         "Growth",
@@ -65,16 +61,6 @@ const TLC_RESOURCES: [(&str, &str, &[&str]); 4] = [
             "Memory_without_recordcost.cfg",
             "Memory_agentonpair.cfg",
             "Memory_without_chargereportfirst.cfg",
-        ],
-    ),
-    (
-        "verification/websocket/tla",
-        "Assembly",
-        &[
-            "Assembly_base.cfg",
-            "Assembly_without_clamp.cfg",
-            "Assembly_without_checkfirst.cfg",
-            "Assembly_without_heldiscapacity.cfg",
         ],
     ),
     (
@@ -114,9 +100,8 @@ const REPLAYS: [Replay; 2] = [
 pub fn run(args: &[String]) -> Result {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args.as_slice() {
-        ["trace"] => trace(),
         ["resources"] => resources(),
-        _ => Err("expected layer-verify trace or resources".into()),
+        _ => Err("expected layer-verify resources".into()),
     }
 }
 
@@ -157,7 +142,6 @@ fn resources() -> Result {
 /// Where the sources are and where the results go.
 struct Paths {
     root: PathBuf,
-    tla: PathBuf,
     out: PathBuf,
 }
 
@@ -169,7 +153,6 @@ impl Paths {
             .to_path_buf();
         let target = crate::target_dir(&root);
         Ok(Paths {
-            tla: root.join("verification").join("layer").join("tla"),
             out: crate::verification_run(&target.join("layer-verify"))?,
             root,
         })
@@ -209,81 +192,4 @@ pub fn tlc(root: &Path, dir: &Path, config: &Path, module: &Path, out: &Path) ->
         status: output.status,
         text,
     })
-}
-
-/// The logs of every seed, then each replayed by TLC.
-fn trace() -> Result {
-    let paths = Paths::new()?;
-    let traces = paths.out.join("traces");
-    let temp = paths.out.join("temp");
-    std::fs::create_dir_all(&temp)?;
-    std::fs::create_dir_all(&traces)?;
-    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-    let (text, ok) = logged(
-        Command::new(cargo)
-            .args(["test", "-p", "fictionet", "--lib", "route_trace"])
-            .env("FICTIONET_ROUTE_TRACE_DIR", &traces)
-            .current_dir(&paths.root),
-        &paths.out.join("route_trace.out"),
-    )?;
-    if !ok {
-        return Err(format!("the route_trace test failed:\n{text}").into());
-    }
-    for spec in ["Route.tla", "RouteTrace.tla"] {
-        std::fs::copy(paths.tla.join(spec), traces.join(spec))?;
-    }
-    let mut logs: Vec<PathBuf> = std::fs::read_dir(&traces)?
-        .filter_map(|entry| entry.ok().map(|e| e.path()))
-        .filter(|path| {
-            path.extension().is_some_and(|e| e == "cfg")
-                && path
-                    .file_stem()
-                    .is_some_and(|s| s.to_string_lossy().starts_with("RouteLog_"))
-        })
-        .collect();
-    logs.sort();
-    if logs.is_empty() {
-        return Err("the route_trace test wrote no logs".into());
-    }
-    let mut failures = 0;
-    for config in &logs {
-        let name = config
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .ok_or("a log name is UTF-8")?;
-        let entries = std::fs::read_to_string(traces.join(format!("{name}.tla")))?
-            .lines()
-            .filter(|line| line.trim_start().starts_with("[a |->"))
-            .count();
-        let started = Instant::now();
-        let checked = tlc(
-            &paths.root,
-            &traces,
-            config,
-            &traces.join(format!("{name}.tla")),
-            &paths.out.join("tlc").join(name),
-        )?;
-        let seconds = started.elapsed().as_secs();
-        if checked.status.success() {
-            println!("{name}: {entries} entries replayed, {seconds} s");
-        } else {
-            failures += 1;
-            let error = checked
-                .text
-                .lines()
-                .find(|line| line.starts_with("Error:"))
-                .unwrap_or("TLC did not finish");
-            println!("FAILED: {name}: {error}");
-        }
-    }
-    if failures == 0 {
-        println!("trace: passed, {} logs", logs.len());
-        Ok(())
-    } else {
-        Err(format!(
-            "layer-verify trace: {failures} of {} logs failed",
-            logs.len()
-        )
-        .into())
-    }
 }

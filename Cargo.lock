@@ -1815,8 +1815,12 @@ dependencies = [
 name = "fictionet-explore"
 version = "0.1.0"
 dependencies = [
+ "bytes",
+ "clap",
  "fictionet",
  "fictionet-buf",
+ "fictionet-quinn-proto",
+ "ring",
  "smoltcp",
 ]
 
@@ -1951,16 +1955,20 @@ name = "fictionet-rustls"
 version = "0.23.46"
 dependencies = [
  "bencher",
+ "fictionet-buf",
  "hashbrown 0.15.5",
  "hex",
  "log",
  "macro_rules_attribute",
+ "p256",
+ "p384",
  "ring",
  "rustls-pki-types",
  "rustls-webpki",
  "rustversion",
  "subtle",
  "webpki-roots",
+ "x25519-dalek",
  "x509-parser 0.17.0",
  "zeroize",
 ]

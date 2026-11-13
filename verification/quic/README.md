@@ -3,6 +3,11 @@
 What is proved about Fictionet's QUIC, how to run it, and what is not
 covered.
 
+This replacement lane is partial: eight of the original twenty TLA+ modules
+and twenty-three configs have been replaced and deleted. Twelve modules and
+their sixty-nine configs remain for the claims listed below. The existing
+Kani harnesses and interoperability tests are unchanged.
+
 The engine is the vendored `quinn-proto` (package `fictionet-quinn-proto`),
 over the workspace's rustls fork. The SDK puts it behind two layers on the
 world's datagram carrier: `services::quic::QuicLayer`, one connection, and
@@ -10,7 +15,12 @@ world's datagram carrier: `services::quic::QuicLayer`, one connection, and
 (`web::httpd::Http3`) runs over either. The engine is sans-I/O: time,
 entropy and datagrams come from the caller.
 
-Three kinds of check appear, as in the rest of `verification/`:
+Four kinds of check appear, as in the rest of `verification/`:
+
+- **Rust exploration** in `fictionet-explore` runs the production code over
+  bounded choices and requires a completed graph verdict. State keys retain
+  production state and caller observations; opaque connection state is not
+  replaced with an output-only key.
 
 - **Kani** harnesses in `kani/`, compiled into the production module
   under `cfg(kani)`, so they call the production functions. Counted
@@ -24,6 +34,170 @@ Three kinds of check appear, as in the rest of `verification/`:
 - **Tests and replays**: the engine's tests, costed replays that hold real
   runs to the same allocation bounds, and interoperability runs against
   quiche and ngtcp2.
+
+## Rust protocol explorations
+
+Run the cases with `cargo xtask explore quic-amplification quic-completions
+quic-flight quic-final-size quic-receive quic-tokens quic-versions
+quic-version-information quic-http3 quic-send-storage`.
+
+| Case | Production state and property |
+| --- | --- |
+| `quic-amplification` | The path's `Credit` and the transmit loop's `Batch`, including received, sent, validation, allowance and reserved capacity. `WithinCredit` includes every pending whole segment; `Refines` compares admission and sent accounting with the RFC allowance; refusal changes no reservation. Receipts and segments range through four units and sent bytes through twenty-four, with validation, clipping and partial sends. |
+| `quic-completions` | One actual `UdpLayer` socket, three tracked or untracked sends, successful encoding or local drop, and every order of admission, handoff and urgent extraction with no receive credit. `AfterHandoff` checks retired send identities; `OnceInOrder` checks the notified prefix and uniqueness; `Bounded` checks pending work. The graph checks completion progress. |
+| `quic-flight` | The actual prepared datagram and `Flight::take` gate used by `QuicLayer::take_command`. Four preparations can interleave with attempted handoff, retirement and completion. `OneOutstanding` and `Ownership` check the handoff count and payload; completion uses the production datagram port's urgency rule. A refused handoff must preserve the complete gate state. |
+| `quic-final-size` | The actual `Recv::ingest`, `reset` and `stop` state, including assembler state and budget counters. Empty STREAM frames carry every offset through four; FIN and RESET declarations can arrive in any order. `WithinFinal` bounds received data; `Refines` checks RFC acceptance, immutable declarations and unchanged state on rejection. `NoFinal` is a declaration witness. |
+| `quic-receive` | The actual QUIC receive ring, including head, contents, capacities, payload accounting, charge and budget state. Three frames range over payload and wire-limit boundaries with header widths one through three; reads interleave anywhere. `WireAdmission` distinguishes encoded length from storage cost, `WithinWindow` bounds retention, and an independent queue checks oldest-first eviction and delivery. `NoDelivery` is a witness. |
+| `quic-versions` | Production version selection and downgrade functions over every preference order on version one, version two and one draft. The checks cover `ServerChoosesOffered`, `NoDowngrade` and `NoFalseRefusal` decisions. Full packet negotiation and authenticated transcript binding remain with `VersionNegotiation.tla`. |
+| `quic-version-information` | Production transport parameter parsing of zero, known and unknown versions, lists through two entries, malformed lengths and duplicate parameters. `Decision` checks exact acceptance/error classification; `NoAcceptance` is a witness. The copying-caller control checks retained storage, while transient parser allocation remains the existing counted Kani harness's claim. |
+| `quic-http3` | Production `Critical::accept` and `Sending::complete` guards over four calls and a two-byte flight. `OneOfEach` and `CompletionOwned` hold. Critical-stream closure and connection allocation remain with `Http3Critical.tla`; these guard checks do not replace that model. |
+
+The completion controls deliver at admission (`AfterHandoff`), repeat an
+already delivered batch (`OnceInOrder`), or withhold urgent completion behind
+receive credit (deadlock). The flight controls return ownership before
+retirement (`OneOutstanding`) or withhold urgent completion (deadlock).
+The receive controls pass payload length as encoded length or reject according
+to storage cost; both must violate `WireAdmission`.
+
+Version callers that ignore the offered list, skip downgrade validation, or
+also judge the negotiated version after validating the attempt must violate
+`ServerChoosesOffered`, `NoDowngrade`, and `NoFalseRefusal`, respectively.
+The parser callers that omit the connection version or copy the peer's list
+must violate `Decision` and `PaidStorage`. HTTP/3 callers that forget the
+uniqueness guard or overreport accepted completion bytes must violate
+`OneOfEach` and `CompletionOwned`.
+
+The public receive API cannot bypass the final-size guards. The public parser
+cannot disable zero-version, chosen-version, duplicate or trailing-entry
+validation. Those internal mutations have no Rust control through these APIs.
+The reservation API cannot skip pending or whole-segment accounting; it checks
+each reservation before admitting it. No production guard is disabled for a
+control.
+
+Besides the storage models below, these broader models remain:
+
+| Retained model | Unreplaced properties |
+| --- | --- |
+| `DatagramSend` | `PaidBacking`, `Bounded`, `TracksStorage`, `AfterRetirement`, `Once`, and report reachability across actual engine packet retirement and backing lifetimes. |
+| `Http3Critical` | `CriticalOpen` and `PaidStorage` on the complete HTTP/3 layer; the guard checks cover only `OneOfEach` and `CompletionOwned`. |
+| `Listener` | `Bounded`, `RoutesCurrent`, `CompletionOwned`, `PaidStorage`, and `WithinBudget` on endpoint routes, draining connections and retained sends. |
+| `ReceiveAdmission` | `AckAfterProcessing`, `ReliableFramesRetained`, `StoragePaid`, `StorageTracked`, and completion reachability across authenticated packet processing. |
+| `VersionNegotiation` | `Agreement`, `ClientRunsOffered`, `SettlesOnChoice`, `ClientSingleVersion`, `ServerSingleVersion`, authenticated downgrade validation, and completion/upgrade/restart reachability. |
+| `VersionInformation` | The parser decision and retained-copy checks run in Rust, but `PaidStorage` also requires a completed transient allocation check. The single Kani attempt with a sixty-second, four-GiB limit failed during dependency compilation because rustls's cipher harnesses reference its disabled `tls12` module. It has no verdict; the model and all controls remain. |
+
+These need complete production connection observations or allocation-peak
+checks. Their configurations and controls still run through `verify quic`;
+partial function checks are not claimed as their replacements.
+
+### Completed exploration runs
+
+The following run completed every case with its expected verdict. No search
+hit its state or depth ceiling. Times are exploration time, excluding builds.
+Counts describe this run and are not assertions in the checks.
+
+| Production case | States | Transitions | Time |
+| --- | ---: | ---: | ---: |
+| Amplification | 2,185 | 34,851 | 43.70 ms |
+| UDP completions | 616 | 1,317 | 4.68 ms |
+| Layer flight | 29 | 40 | 30.97 us |
+| Final sizes | 115 | 1,280 | 338.22 us |
+| Datagram receive | 893 | 6,443 | 6.47 ms |
+| Address tokens | 605 | 1,512 | 7.03 ms |
+| Version decisions | 8,449 | 8,448 | 17.97 ms |
+| Version Information | 2,017 | 2,016 | 4.86 ms |
+| HTTP/3 guards | 68 | 308 | 90.34 us |
+| Send storage, zero descriptor units | 36 | 84 | 107.04 us |
+| Send storage, four descriptor units | 196 | 668 | 1.22 ms |
+| Send storage, eight descriptor units | 196 | 668 | 987.84 us |
+| Send storage, twelve descriptor units | 195 | 685 | 2.75 ms |
+
+| Control or reachability witness | Expected verdict | States | Transitions | Time |
+| --- | --- | ---: | ---: | ---: |
+| Completion at admission | `AfterHandoff` | 13 | 14 | 30.85 us |
+| Repeated completion | `OnceInOrder` | 12 | 13 | 23.40 us |
+| Completion behind receive credit | Deadlock | 416 | 878 | 1.99 ms |
+| Reopened flight gate | `OneOutstanding` | 4 | 4 | 1.80 us |
+| Flight completion behind receive credit | Deadlock | 11 | 14 | 5.36 us |
+| Final declaration witness | `NoFinal` | 1 | 2 | 1.41 us |
+| Payload length passed as wire length | `WireAdmission` | 53 | 65 | 98.18 us |
+| Storage cost used for wire admission | `WireAdmission` | 44 | 54 | 72.32 us |
+| Datagram delivery witness | `NoDelivery` | 1 | 1 | 1.96 us |
+| Token client version omitted | `ClientVersion` | 6 | 8 | 41.33 us |
+| Taken token reinserted | `TakenOnce` | 68 | 152 | 906.03 us |
+| Token server version omitted | `ServerVersion` | 7 | 9 | 42.43 us |
+| Token validation witness | `NoValidation` | 5 | 5 | 19.65 us |
+| Client offer ignored | `ServerChoosesOffered` | 37 | 37 | 2.20 ms |
+| Downgrade check omitted | `NoDowngrade` | 1 | 1 | 962.39 us |
+| Negotiated version also judged | `NoFalseRefusal` | 37 | 37 | 997.04 us |
+| Connection version unchecked | `Decision` | 253 | 253 | 7.80 ms |
+| Peer version list copied | `PaidStorage` | 1 | 1 | 126.58 us |
+| Parameter acceptance witness | `NoAcceptance` | 127 | 127 | 247.83 us |
+| Critical stream identity forgotten | `OneOfEach` | 2 | 2 | 1.45 us |
+| Completion bytes overreported | `CompletionOwned` | 9 | 10 | 4.49 us |
+
+All nine QUIC explorer unit tests, 407 engine unit tests and 63 SDK QUIC unit
+tests passed. Clippy passed
+with warnings denied on every changed crate, and the documentation build and
+format check passed. The one bounded Kani attempt has no verdict for the
+dependency compilation reason above. No independent peers were run by this
+lane. There were no trace emitters or commands exclusive to the deleted models;
+the mixed Kani/TLA commands remain for the retained models.
+
+## Rust storage explorations
+
+`cargo xtask explore quic-tokens` replaces `TokenVersions.tla` and its five
+configs. It explores four calls, three distinct issued tokens, wire versions
+one and two, and both Retry and NEW_TOKEN payloads. The peer may present any
+issued token under either version. Calls use the production `TokenMemoryCache`
+and the production token encoder and decoder. Authentication is checked here;
+token expiry and the connection's address-validation policy are outside this
+exploration.
+
+The key includes all issued tokens and their versions, tokens already taken,
+the cache's lookup and occupied slots, token queues, capacities, and the LRU
+and free-slot orders. There are no mutable clocks. The fixed key material and
+token issuance time are configuration, and no abstract copy of the cache or
+codec runs alongside the production code.
+
+| Property | Rust check |
+| --- | --- |
+| `ClientVersion` | A token returned by `TokenStore::take` was issued under the requested wire version. |
+| `ServerVersion` | A token accepted by the production decoder was issued under the receiving wire version. |
+| `TakenOnce` | No distinct issued token is returned from the cache more than once. |
+| `BoundedCount` | Tokens for both versions together occupy at most two entries for the server. |
+| `NoValidation` | This reachability check is expected to fail when an issued token authenticates. |
+
+The controls are wrong implementations of existing public interfaces, supplied
+to the same calls and checks. A `TokenStore` that maps both versions into one
+namespace must violate `ClientVersion`. A `TokenStore` that puts a taken token
+back must violate `TakenOnce`. A `HandshakeTokenKey` that omits the version
+from authenticated data must violate `ServerVersion`. Each expected violation,
+including the validation witness, is retained in `cargo xtask explore`.
+
+`cargo xtask explore quic-send-storage` additionally explores seven calls to the
+production `SendBuffer`, with limits of zero, four, eight and twelve descriptor
+units. The environment writes, acknowledges any written prefix, and discards.
+The key includes every buffer field, retained segments, range sets, allocation
+capacity, and all budget counters. At call boundaries it checks that capacity
+is paid and tracked within the limit, acknowledgement preserves reusable
+capacity and its charge, refusal preserves the buffer, discard releases its
+storage, and payload counts and offsets match the calls. Five consecutive
+writes reach descriptor growth; the following calls cover acknowledgement and
+reuse. These checks do not observe allocator peaks inside a call.
+
+The following storage models remain. Their replacement needs observations of
+transient allocations as well as call-boundary state. Existing counted Kani
+harnesses and allocation tests remain unchanged; a harness previously without
+a verdict does not become proved by adding these explorations.
+
+| Retained model | Properties and controls still requiring replacement |
+| --- | --- |
+| `DatagramStorage` | `PaidStorage`, `Bounded`, `TracksStorage`, and `FitsRing`, plus delivery reachability. Controls omit reservation, omit old storage while growing, or copy payloads on push; each must violate `PaidStorage`. Full replacement needs the old and new ring allocations observed during growth. |
+| `PacketStorage` | `TypeOK`, `StoragePaid`, `StorageBounded`, `StorageTracked`, and `SplitReserved`. Missing copy reservation and release before the last view must violate `StoragePaid`; missing split reservation must violate `SplitReserved`. Full replacement needs backing and frozen-owner lifetimes through every split, freeze, slice and drop, including allocation peaks. |
+| `ReassemblyStorage` | `TypeOK`, `StoragePaid`, `StorageBounded`, and `StorageTracked`. Controls omit descriptor reservation, moving storage or copy reservation, or release before the last slice; each must violate `StoragePaid`. Full replacement needs descriptor growth, compaction and shared output lifetime observations. |
+| `SendBacking` | `TypeOK`, `BackingPaid`, `BackingBounded`, and `BackingTracked`. Copying on admission and releasing on a prefix acknowledgement must each violate `BackingPaid`. Full replacement needs actual send-source admission and shared backing lifetimes through acknowledgement, reset and source drop. |
+| `SendDescriptors` | `TypeOK`, `DescriptorsPaid`, `DescriptorsBounded`, and `DescriptorsTracked`. Controls omit growth reservation, omit old storage while moving, or release capacity's payment on acknowledgement; each must violate `DescriptorsPaid`. The Rust exploration checks call boundaries; transient growth allocations still need observation. |
+| `VersionResources` | `AllPaid`, `WithinLimits`, `ClientTracks`, and `ServerTracks`, plus refusal, upgrade and Retry-after-restart reachability. Controls omit opening or Retry-copy reservation, omit derivation or second-key-set room, retain tried keys during replacement, release before freeing, or ignore refusal. All but refusal must violate `AllPaid`; ignoring refusal must violate `WithinLimits`. Full replacement needs actual connection key and Retry lifetimes, complete connection snapshots and transient derivation allocation observations. |
 
 ## Running
 
@@ -225,17 +399,17 @@ Negotiation packets in its send buffer.
 
 | Path | Storage | Charge |
 | --- | --- | --- |
-| A connection opens (`Endpoint::connect`, `Endpoint::accept`) | its Initial keys, another version's beside them, and one set while it is derived | `initial_keys_room`, taken before the first keys are derived and held until the Initial keys are dropped (`Connection::drop_initial_keys`) |
+| A connection opens (`Endpoint::connect`, `Endpoint::accept`) | its Initial keys, another version's beside them, and one set while it is derived | `Keys::INITIAL_ROOM`, taken before the first keys are derived and held until the Initial keys are dropped (`Connection::drop_initial_keys`) |
 | A client tries an offered version, a server switches, a client restarts or follows a Retry | one more key set beside the current one | within the charge at opening: tried keys are freed before a restart or Retry derives new ones |
 | A client follows a Retry | the Retry Pseudo-Packet its tag covers (`packet/retry.rs`, `PseudoPacket`) | the copy's length; a refusal discards that Retry |
 | A server sends a Retry (`Endpoint::retry`) | the token and the Pseudo-Packet | none: both are built in the send buffer |
 | A server sends Version Negotiation | the packet | none: it is written in the send buffer |
 | Version Information, version choice | none | none |
 
-`initial_keys_room` is two key sets as rustls derives them. The fork
-exports the bound for one derivation, `quic::Suite::keys_room`: the four
-keys. Its HKDF expanders are inline values. The engine adds the boxes
-it puts each key in. A budget without that room refuses the connection:
+`Keys::INITIAL_ROOM` is two key sets. rustls returns its keys as values,
+and the engine puts each in a box, so a set is its four keys' sizes
+(`Keys::HEAP`). A derivation allocates nothing else: its HKDF expanders
+are inline values. A budget without that room refuses the connection:
 `connect` returns `ConnectError::Budget`, and `accept` answers
 `CONNECTION_REFUSED`.
 
@@ -465,24 +639,24 @@ These cover the engine and its SDK layers. `quic-verify` does not run
 them; run them as in [Running](#running). Harnesses marked *no verdict*
 have never finished within the memory cap; their assertions stay in place.
 
-| Area | Kani (`kani/`) | TLA+ (`tla/`) |
+| Area | Kani (`kani/`) | Rust exploration or retained TLA+ |
 | --- | --- | --- |
-| Amplification limit (RFC 9000 section 8.1): a segment is bounded before it is built, and the whole batch is checked | `amplification.rs`: admission within received credit, and none once it is exhausted, over arbitrary 64-bit counters | `Amplification.tla` refines `RfcAmplification.tla`; controls drop whole-segment and pending-batch accounting |
-| Stream final sizes (RFC 9000 sections 4.5 and 20.1): a FIN cannot end before received data or change a known size | `final_size.rs`: the guard over arbitrary ends and sizes; `a_short_final_frame_leaves_receive_state_unchanged`, the full receive path, has no verdict (Kani's compiler fails on it) | `FinalSize.tla` refines `RfcFinalSize.tla` |
+| Amplification limit (RFC 9000 section 8.1): a segment is bounded before it is built, and the whole batch is checked | `amplification.rs`: admission within received credit, and none once it is exhausted, over arbitrary 64-bit counters | `quic-amplification` explores the production path credit and transmit batch reservations; the former amplification models and configs are deleted |
+| Stream final sizes (RFC 9000 sections 4.5 and 20.1): a FIN cannot end before received data or change a known size | `final_size.rs`: the guard over arbitrary ends and sizes; `a_short_final_frame_leaves_receive_state_unchanged`, the full receive path, has no verdict (Kani's compiler fails on it) | Replaced by `cargo xtask explore quic-final-size`, checking the actual receiver, RFC transition acceptance, immutable declarations, accounting and rejection stuttering. |
 | Connection IDs come from the endpoint's entropy | `connection_ids.rs`: random IDs use the supplied bytes; keyed IDs validate with their key and reject other lengths | |
-| Datagrams: wire admission against the advertised limit, charged sends in one inline slot, a charged receive ring, and completion after the lower carrier retires a send | `datagrams.rs`: wire limits independent of storage, and the receive ring's reservation, growth and refusal; `a_paid_datagram_moves_into_its_slot_without_allocating` and `received_datagrams_allocate_only_the_reserved_ring` have no verdict | `DatagramReceive.tla`, `DatagramSend.tla`, `DatagramStorage.tla`, `DatagramCompletion.tla` |
+| Datagrams: wire admission against the advertised limit, charged sends in one inline slot, a charged receive ring, and completion after the lower carrier retires a send | `datagrams.rs`: wire limits independent of storage, and the receive ring's reservation, growth and refusal; `a_paid_datagram_moves_into_its_slot_without_allocating` and `received_datagrams_allocate_only_the_reserved_ring` have no verdict | `quic-receive` replaces the receive model; `quic-completions` checks completion. `DatagramSend.tla` and `DatagramStorage.tla` retain the allocation and engine-retirement claims |
 | Wire backings: `PacketBuffer` charges its payload, shared metadata and owner before copying, and keeps the charge through splits and frozen slices | `packet_storage.rs`: refusal, copy, prefix and suffix splits with freezing, and refused splits | `PacketStorage.tla` |
 | Send backings: `SendStream::write_chunk` keeps a paid backing, repays others, and refuses without taking bytes | `send_source.rs`: all five harnesses have no verdict | `SendBacking.tla` |
-| Address tokens bound to the wire version, in Retry and NEW_TOKEN protection and the client's cache | `token_cache.rs`: `token_queue_removes_only_the_first_matching_version`; the other two have no verdict | `TokenVersions.tla` |
+| Address tokens bound to the wire version, in Retry and NEW_TOKEN protection and the client's cache | `token_cache.rs`: `token_queue_removes_only_the_first_matching_version`; the other two have no verdict | Replaced by `cargo xtask explore quic-tokens`, with the three wrong-interface controls and the validation witness described above. |
 | Version Information decoding | | `VersionInformation.tla` |
-| The layer's completion gate, application datagram completion, and its deadline (`QuicLayer`, package `fictionet`): a due deadline is acted on or moves, and an ended carrier holds none | `layer.rs` | `LayerFlight.tla` |
+| The layer's completion gate, application datagram completion, and its deadline (`QuicLayer`, package `fictionet`): a due deadline is acted on or moves, and an ended carrier holds none | `layer.rs` | `quic-flight` replaces the handoff and completion model; deadline claims remain in the existing Kani harnesses |
 | The listener's send ownership, admission and routing (`Listener`) | `listener.rs` | `Listener.tla` |
 | HTTP/3 critical streams and write completion | `http3.rs`: critical-type uniqueness and completion; `http3_refuses_connection_storage_before_allocating` has no verdict | `Http3Critical.tla` |
 
 Each model's header names the code it follows, and each config's first
 line says whether it must pass or which property it must violate.
-`DatagramCompletion.tla` and `LayerFlight.tla` also check progress under
-weak fairness; their progress controls violate temporal properties.
+The Rust completion and handoff explorations check progress on their graphs;
+their receive-blocked controls must deadlock.
 
 ## Interoperability
 
@@ -600,11 +774,10 @@ The SDK's version selection and early acknowledgments remain unchanged.
   not shares, and no harness covers `PacketBuffer::transfer`.
 - **TLS sessions in the opening charge.** A restart after Version
   Negotiation starts a new TLS session beside the old one; rustls exports
-  no bound for a QUIC session. `quic::Suite::keys_room` is the bound for
-  the provider's types, and that at most two expanders are alive comes
-  from reading rustls' `Keys::initial`; the replay confirms it for ring.
-- **The models are not refinements of the code.** Apart from
-  `Amplification` and `FinalSize`, which refine RFC models, each TLA+ model
+  no bound for a QUIC session. That a derivation allocates only the keys
+  comes from reading rustls' `Keys::initial`; the replay confirms it for
+  ring.
+- **The models are not refinements of the code.** Each remaining TLA+ model
   is hand-written to the code's shape and abstracts cryptography, parsing
   and byte sizes. None replays production traces.
 - **Kani is bounded.** Lists of two or three versions, four-byte inputs,

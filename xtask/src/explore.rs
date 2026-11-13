@@ -1,6 +1,6 @@
-//! `cargo xtask explore [arena | runners | lab-clock | world-core |
-//! world-edge | tcp-port-zero]...`: the explorations of the real code in
-//! `fictionet-explore`, each with the verdict it expects.
+//! `cargo xtask explore [EXPLORATION]...`: the explorations of the real
+//! code in `fictionet-explore`, each with the verdict it expects. `cargo
+//! xtask explore --help` lists them.
 //!
 //! | Exploration | Explores | Expects |
 //! | --- | --- | --- |
@@ -9,12 +9,39 @@
 //! | `lab-clock` | a lab beside a task that wakes itself on every poll, beside one that waits for nothing, and beside one that sleeps | the first keeps the clock still and the second is a deadlock (both controls), the third holds |
 //! | `world-core` | the world core one proc's step at a time, with a pinger, a ponger on a link with room for one packet, a napper, an asker, two allocators that share a node with room for one, and a proc that is done while its child waits, under a lab that may move time to the deadline or past it and answer the ask; then the same world with a proc that declares nothing, a proc that goes again for nothing, two procs that each wait for the other, a lab that moves time with procs ready, and an allocator that sleeps and retries | holds: the step guarantee, no lost wake, a fired wake delivered once, no stale wait, a proc waiting for room readied once its bytes fit, and no cycle with the clock still; the controls are a deadlock, a cycle with the clock still, a deadlock, a broken WakeOnce and a broken RoomFits |
 //! | `world-edge` | two attachments' frames from their devices through the lanes and the core's edge to a world that echoes them and may refuse, and back | holds: in order, none lost, and bounded; an adapter with one shared queue that skips a refused frame breaks the order, and a device that pulls into a full lane breaks the bound (both controls) |
+//! | `stream` | the real stream runner over a connection that may refuse, split, close and reset, under an echo stack that may pause, end early, reset, starve or have a child wait for memory, with a budget others fill and free and a region that may be cancelled, in three setups; then five controls | holds: reads only while the stack took what it read, input kept in order, writes reported once, the end after every write, the idle and write limits only after their whole time, one reset on a break, every end earned, a finish only with input over, a cancelled run ends cancelled, and every run ends; a stack that ends before it writes breaks the end after writes, one that hides its child's wait breaks the idle rule, one whose child has no waiter and no write limit are deadlocks, and one terminal while it reads breaks the finish (controls) |
+//! | `datagrams` | the real datagram runner over a socket that queues and may close, under a time-server stack that answers, waits on its timer, closes, and owes more replies than one turn's rounds, with a budget others fill and free and a region that may be cancelled | holds: every datagram taken in order once unless dropped, every return with its reason, what the stack hands down sent at once in order, nothing after its close, everything sent before a closed socket returns, a cancelled run ends cancelled, every timer fires and a closed socket ends the run |
+//! | `route` | the real `Chain<L, Switch<A, B>>` and `Driver` carrying three tokens up and two down between scripted parts that take, refuse or close as the explorer lets them, across `A`'s handover to `B`; then the same with a wrong part in each of eight places; and a write completion from a lower part to the owner past data that waits for it | holds: every token in exactly one place and in order, one handover, every run ending with nothing moving; the eight controls each break the property they name; the completion arrives, and parts that send it behind their data are a deadlock (a control) |
+//! | `children` | the real `Children` in a `Driver` over a mux that keeps its children in the real `Slots`, with scripted child layers, in ten setups from the old model's configurations (slot reuse, the limit, a mux past its credit, stalled children, budget refusals, commands within and beyond the window, retained payload, overloaded children, a stuck child beside connection traffic) and one that fills the queue; then ten wrong parts | holds: stale ids, credit both ways, the reserve, bounded places and jobs on every state, and control, connection, command, completion and credit progress where each setup calls for it; the ten controls each break the property they name |
+//! | `websocket` | the message decoder, measured assembly allocations and the echo handlers used by the transport tests | the receive, storage and close properties hold; wrong decoders and handlers break their named properties |
+//! | `qpack` | the encoder and decoder pair, feedback queues, dynamic table allocation, and caller-owned blocked sections at production limits | agreement, ordered accounting, protected references, capacity bounds, and paid storage hold; wrong caller controls must violate their named ownership or bound property |
+//! | `http2-layer` | the HTTP/2 version detector under every fragmentation of a preface, an HTTP/1 prefix and a cut preface; the frame reader over every byte partition of fourteen frames; the directional session over bounded peer schedules and stream-rule witnesses | holds: input conserved through the handoff, frame errors scoped as specified, windows, SETTINGS and acknowledgments accounted, and the stream rules kept; each wrong caller breaks the property it names |
 //!
 //! `tcp-port-zero` checks socket lifecycle, port reservations and host
 //! preparation through production APIs. Its reset adapter control must
 //! break passive listener restoration.
 //!
 //! The test profile runs the checks with the same optimization as tests.
+//! `ssh-adjust` explores every order of receiving one full SSH window,
+//! returning child credit and advertising on the production channel.
+//! It expects the adjustment bound and credit properties to hold, coverage
+//! to reach the bound, and the per-release policy to exceed it.
+//!
+//! The QUIC cases are `quic-amplification`, `quic-completions`, `quic-flight`,
+//! `quic-final-size`, `quic-receive`, `quic-tokens`, `quic-versions`,
+//! `quic-version-information`, `quic-http3` and `quic-send-storage`.
+//! They run production amplification accounting, UDP completion,
+//! stream receive, token cache and token authentication code, and the version
+//! and HTTP/3 decision guards. Each wrong adapter must break its named property;
+//! the adapter withholding urgent completion must deadlock. The QUIC README
+//! distinguishes complete model replacements from checks of individual guards.
+//!
+//! `codec` checks demultiplexer accounting and scheduling. `observer`
+//! checks ordered bytes, holes and ends. `dissector` checks stream framing,
+//! placement, HTTP pairing and passive HPACK tables. `dissector-tls`
+//! checks independently encrypted records through the passive TLS session.
+//! Their public adapters include wrong parts with named expected failures.
+//!
 //! With no names it runs them all. It prints each report, with its time
 //! and the path to anything found, and fails if any exploration found
 //! other than what it expects. A failing path is a list of choices that
@@ -32,6 +59,8 @@ pub fn run(args: &[String]) -> Result {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let status = Command::new(cargo)
         .current_dir(root)
+        // The test profile keeps assertions and overflow checks while
+        // avoiding unoptimized graph traversal on the larger captures.
         .args([
             "run",
             "--quiet",

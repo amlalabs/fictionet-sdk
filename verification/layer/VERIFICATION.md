@@ -13,6 +13,13 @@ unchanged large-command scenario passes. The updated child model also covers
 bounded empty events, retained receive credit, urgent completion and cancelled
 work. Historical merged-branch results below remain identified separately.
 
+On November 13, 2026, explorations of the real code replaced
+`Route.tla`, `RouteTrace.tla` with `route_trace.rs`, and `Children.tla`,
+each control carried over as a wrong part that must break the same
+property ([README](README.md), "Routing" and "Children"). The sections
+below on those models record what they covered and found while they
+lived; the files are gone.
+
 ## Historical run on the merged foundation
 
 The pass was written on `comp/v-layer` and merged into `comp/foundation`

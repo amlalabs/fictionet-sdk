@@ -1,5 +1,11 @@
 # Layer runtime: what was modeled, proved and found
 
+On November 13, 2026 the TLA+ models of the two runners,
+`StreamRunner.tla` and `DatagramRunner.tla` with their configurations,
+were deleted, and explorations of the real runners took their place (the
+two sections on the runners below). The dated records further down name
+those models and their configurations as they were when each run was made.
+
 This pass covers the code of branch `comp/b3-ports`: `layer::Framed`
 (`src/stdlib/layer/framed.rs`), the runners `services::stack::stream` and
 `services::stack::datagrams` (then `src/stdlib/services/stack.rs`) behind
@@ -21,7 +27,7 @@ tables below now record a subsequent rerun with explicit whole-layer
 completion and bounded datagram input retention in `090aba987`. The historical
 reproductions remain below. The buffer fix merged as it was.
 
-Five bugs were found, each confirmed by a test that failed on the code
+Six bugs were found, each confirmed by a test that failed on the code
 before its fix:
 
 1. `Framed` charged its decoder buffer less than the buffer grows to.
@@ -32,6 +38,9 @@ before its fix:
    below).
 5. A cancel that landed while the stack ran lost to how it ended (found
    later, below).
+6. `datagrams` returned on a closed socket while the stack waited for
+   memory to send what it still had (found by the datagram exploration,
+   below).
 
 ## Bug 1: `Framed` charged half its buffer
 
@@ -130,241 +139,195 @@ rounds, settled or not, and the test failed again (64 sent, not 200).
 The port (commit `33fd898e0`) adds `settled` to that condition
 (now `stack/mod.rs:408`); the test passes.
 
-## The stream runner: `StreamRunner.tla`
+## The stream runner, explored: `explore/src/stream.rs`
 
-[`tla/StreamRunner.tla`](tla/StreamRunner.tla) is one connection under
-`stream` (`src/stdlib/services/stack/mod.rs`) and `Live`
-(`src/stdlib/services/stack/live.rs`), one round at a time. It was
-rewritten for the split runner: `Live::step` reads first, offers the
-stack its input, runs it and writes in the same round, and checks the
-limits only when a round moved nothing; `stream` returns when `step` waits
-and the run is finished, or the peer is gone.
+The stream runner was modeled in TLA+ (`StreamRunner.tla`) until November
+13, 2026. The model is gone; this exploration checks its properties on the
+real code. `cargo xtask explore stream` runs it.
 
-| Model | Rust (`src/stdlib/services/stack/live.rs` unless named) |
+A lab runs `stack::stream` in a region of its own over a connection the
+explorer drives, with an echo stack on top. Whenever every task waits, the
+explorer tries each thing that may happen next:
+
+| The world | Choices |
 | --- | --- |
-| `Round` | one round of `Live::step`: read, deliver `Written`, offer held input, call `Driver::run`, and send output; reset or transport failure ends the run |
-| `SendLoop` | `Live::step`'s `send_below` sink: failed or partial writes retain their suffix; shutdown follows prior writes |
-| `Check` | the settled part of `Live::step`: write timeout, idle timing and sleep; `stream` then checks `Live::finished` and `poll_gone` |
-| `EndBroken` | `Live::broken` offers a reset and drains remaining upward events |
-| `Tick`, `PeerReset`, `Gone` | time passing while the runner waits; peer reset; `stream` noticing `poll_gone` |
+| The peer | send one byte or both, end its direction, read one or two of the bytes waiting to be written, reset the connection |
+| The stack | end its direction early, reset the connection, refuse input until a 3 ms timer of its own fires, ask for more than the budget's whole limit, start a child that waits for memory on a view of its own |
+| The budget | other connections fill it, before the runner's first turn or later, and give it back |
+| The run | its region is cancelled |
+| Time | a millisecond passes, or nothing happens until the next deadline |
 
-A round from the wait runs only if something can move then: the peer
-sent, the transport takes a write, the peer is gone, or the sleep is due.
+The connection refuses (a read or a write is `Pending`), splits (a read
+returns what has arrived, a write takes what the peer has read), closes (a
+read returns the end) and resets (every call fails, `poll_gone` is ready).
+The stack has the shape of `Chain<Framed, PlcServer>`: it takes one byte
+at a time and pays for it, writes it back when it runs, writes before it
+resets or ends, and ends its direction once it heard the end of its input,
+after its child has the memory it waits for.
 
-The model's line references were written against commit `df01d0a5f` and
-now name the lines of `e2858ccc4`; the code they stand for is unchanged
-except where this file says so. After the `090aba987` reruns the runner
-gained, in `f51fa312c` and `00e3c371b`, a `jobs.close_completed()` call
-at the top of each round (`live.rs:226-228`) and the cancel-wins checks
-of `stream` (`mod.rs:274-276`, `281-283`). The modeled stack asks for no
-work, and cancellation is outside the model, so neither changes a modeled
-round; the read, report, offer, run, send and limit steps of `Live::step`
-are the same code at new line numbers. `Live::finished` also requires
-`unreported == 0` (`live.rs:146`), which the model does not state: its
-stack is `Framed`, which always takes a `Written` (`framed.rs:185`), so a
-settled round has nothing unreported. A stack that blocks a `Written`
-(none of the stacks here do) would keep `unreported` across a settled
-round, and the model does not explore that.
+Each property of the model is a check on every state:
 
-The stack is abstract: an echo with room for one byte, which moves input to
-output when it runs, asks to end its direction when it heard the end of
-its input or early, refuses input for three ticks on a timer of its own,
-and may ask for a reset. Its commands come out writes first, then reset or
-end, as `Framed::take_command` (`framed.rs:251-263`) orders them; its
-output after its End is refused, as `Framed::on_command` does. It asks for
-no work, so the runner's `jobs` stay empty. The peer sends up to two
-bytes, may end its direction, may reset, and may stop reading for good; a
-write the transport is ready for takes at least one byte. A read's charge
-may not fit the budget. Idle and write limits are two ticks each.
-
-Properties:
-
-- `ReadOnlyWhenTaken`: the runner reads only while the stack has taken all
-  it read before, and its input is not over.
-- `InputKept`: every byte read is taken by the stack, held for it, or
-  refused by it as closed.
-- `WrittenOnce`: each byte the transport took is reported once as
-  `StreamEvent::Written`.
-- `EndAfterWrites`: the shutdown goes out after every byte the stack wrote.
-- `IdleNeedsQuiet`: the idle limit ends input only after the peer had the
-  whole idle time while the runner waited for it with nothing to write.
-- `StallNeedsNoProgress`: the write limit gives up only after the runner
-  held output the transport took nothing of for the whole limit.
-- `ResetHeardOnBreak`: a broken connection (failed read, write, shutdown,
-  peer reset, budget) is offered to the stack as one `StreamEvent::Reset`;
-  any other end offers none.
-- `EndsAreEarned`: `Finished` and `Idle` mean the stack ended its
-  direction, `Idle` only after the idle limit fired, `Reset` only after
-  the stack's reset.
-- `FinishNeedsInput`: for the modeled layer, which does not declare its
-  whole lifetime terminal, `Finished` and `Idle` also mean input ended.
-- `Terminates`: with both limits set, every connection ends.
-
-| Config | Rule turned off | Generated | Distinct | Result |
-| --- | --- | ---: | ---: | --- |
-| `StreamRunner_base.cfg` | none | 27,865,057 | 185,569 | all invariants and `Terminates` hold, 7 min 6 s |
-| `StreamRunner_halfclose.cfg` | none | 27,865,057 | 185,569 | `FinishNeedsInput` holds, 4 min 18 s |
-| `StreamRunner_without_finishinput.cfg` | finish after write shutdown alone | 55,335 | 898 | `FinishNeedsInput` violated |
-| `_without_readonlywhentaken` | read without `input.is_none()` | 53,515 | 885 | `ReadOnlyWhenTaken` violated |
-| `_without_keeppartialrest` | a `Partial` rest dropped | 5,736 | 156 | `InputKept` violated |
-| `_without_reportonce` | `unreported` not cleared once reported | 15,304 | 393 | `WrittenOnce` violated |
-| `_without_writebeforeend` | the stack's End before its writes | 3,416 | 78 | `EndAfterWrites` violated |
-| `_without_idleresetonread` | no `idle_from = now` on a read | 2,789,495 | 19,980 | `IdleNeedsQuiet` violated |
-| `_without_restartidleonwait` | no restart when waiting begins | 2,549,268 | 18,646 | `IdleNeedsQuiet` violated |
-| `_without_stallresetonprogress` | no `stalled_since = None` on bytes written | 3,806,460 | 27,185 | `StallNeedsNoProgress` violated |
-| `_without_resetonbreak` | `broken` offers no reset | 528 | 26 | `ResetHeardOnBreak` violated |
-| `_without_writetimeout` | `write_timeout: None` | 3,032,080 | 23,081 | `Terminates` violated: a peer that stopped reading holds the runner forever |
-
-Each was rerun with `-workers 4 -Xmx6g` using the JDK in
-`~/.cache/adorably-fv/jdk`, under an 8 GiB systemd memory cap and no
-swap. State directories were on the home volume. TLC
-stops at the first violation, so the state counts of a violated
-configuration vary with the worker schedule between runs. On November 9,
-2026, at `e2858ccc4` (the model's comments pointed at that commit's
-lines, with no change to any action, property or configuration), the six
-short mutations were rerun with `-workers 2 -Xmx2g` and each violated the
-property its row names: `_without_finishinput` (61,160 generated, 976
-distinct), `_without_readonlywhentaken` (52,869, 862),
-`_without_keeppartialrest` (5,730, 150), `_without_reportonce` (15,043,
-359), `_without_writebeforeend` (3,358, 65), `_without_resetonbreak`
-(456, 20). The same day's run of the whole tree on `main` at that commit
-reproduced `_without_idleresetonread` (`IdleNeedsQuiet`, 2,842,492
-generated, 20,179 distinct), `_without_restartidleonwait`
-(`IdleNeedsQuiet`, 2,772,001, 19,658) and `_without_stallresetonprogress`
-(`StallNeedsNoProgress`, 3,815,554, 26,903); `StreamRunner_base.cfg`,
-`StreamRunner_halfclose.cfg` and `_without_writetimeout.cfg` were still
-running when this was written. The `_without_restartidleonwait` trace is
-the one of Bug 2: the stack ends its direction at once, the shutdown pends
-for two ticks while the runner holds the End, it completes with no byte
-written, and the next check ends the input with `idle_from` still at zero.
-
-The former half-close counterexample is now a passing base configuration.
-`Live::finished` requires input to finish or the layer to declare its whole
-lifetime terminal, in addition to write shutdown, drained output, delivered
-write completions and no running jobs. Ending writes by itself is not a
-terminal declaration. The model's abstract stack never declares itself
-terminal, so `FinishNeedsInputOver = TRUE` corresponds to production.
-`StreamRunner_without_finishinput.cfg` keeps the old failing behavior as
-a mutation, replacing the former proposed-fix configuration.
-
-`ending_writes_keeps_reading_the_peers_response` exercises the actual
-runner over simulated TCP: the peer waits for EOF, then sends its response
-and ends input; the layer must receive that complete response. HTTP's
-closed phase and a tunnel application's released connection explicitly
-mark the whole application terminal. Those application-specific states
-are not modeled here. TLS and composition wrappers forward terminal
-state while the runner still requires their output to drain.
-
-At `f51fa312c`, completed jobs retain their ownership lease while spawned
-producer tasks remain active; returning a streamed response must not cancel
-its producer. Whole-stack termination or owner invalidation cancels them.
-`b0fb45ee2` makes enclosing regions count descendant tasks, so dropping an
-opened stack initiates cancellation without blocking its destructor and the
-enclosing region joins the work before returning. The 19 stack tests pass,
-including pending-job cancellation with a live sibling, producer survival
-after job completion, dropped-opened-stack joining, and a real async HTTP
-child over TCP with a two-byte command window. Region interleavings and the
-unsupported direct Mutex Kani attempt are recorded in
-[`verification/runtime/VERIFICATION.md`](../runtime/VERIFICATION.md).
-
-What it leaves out: bytes are counts and the stack's room is one byte, so
-chunk boundaries and data values are not modeled (`Framed`'s Kani proofs
-cover those). The stack's work, cancellation of the region, the panic
-note, the first charge of the read buffer, and the `ROUNDS` yield (which
-only lets other tasks run) are not modeled. A read that fails while the
-peer has not reset is one case with the peer's reset. Time moves only
-while the runner waits, so a stack that keeps moving for ever without
-settling is outside it. The stack is well behaved; a stack that never
-ends its direction after its input ended is not modeled, and `Terminates`
-would not hold for it. `Opened`, which runs `Live` with no limits under a
-`Connection`, is covered by `verification/tls/tla/Write.tla` for its
-writes, not here.
-
-## The datagram runner: `DatagramRunner.tla`
-
-[`tla/DatagramRunner.tla`](tla/DatagramRunner.tla) is one socket under
-`datagrams` (`run_datagrams` in `src/stdlib/services/stack/mod.rs`).
-On the merged foundation a round runs the stack before it sends, where the
-old `settle` sent first; the model's round follows the new order.
-
-| Model | Rust (`src/stdlib/services/stack/mod.rs`) |
+| Model property | Rust check |
 | --- | --- |
-| `SettleRound` | one `run_datagrams` round: offer held input, call `Driver::run`, then `send_below` |
-| `Drain` | the `send_below` sink: send complete datagrams, accept End, refuse later output |
-| `AfterSettle` | return on End or on a closed socket only after settling; otherwise yield and continue |
-| `Wait` | receive only with no held input; drop a refused backing reservation and continue; wake for the next layer deadline |
-| `Arrive`, `Close`, `Tick` | the environment |
+| `ReadOnlyWhenTaken` | a read that brings bytes or the end comes only while every byte read before is taken or refused by the stack, and its input is not over |
+| `InputKept` | the stack takes the bytes in the order they were read, each once; when every task waits, the runner holds bytes only that the stack refused, and holds no end of input |
+| `WrittenOnce` | the bytes reported to the stack as written never pass what the connection took, and equal it when every task waits |
+| `EndAfterWrites` | once the connection is shut, it took every byte the stack wrote |
+| `IdleNeedsQuiet` | when the idle limit ends the stack's input (an end the peer did not send, or a second one), the connection had been quiet for the whole limit at every point where every task waited: no byte moved, nothing was held either way, and neither the runner, the stack nor its child waited for memory |
+| `StallNeedsNoProgress` | when the write limit gives up, output had been held for the whole limit with no byte of it taken |
+| `ResetHeardOnBreak` | a run that ends because the connection broke offered the stack one reset; any other end offered none |
+| `EndsAreEarned` | a finished or idle run has the connection shut, an idle end came from the idle limit, a reset end from the stack's reset, a budget end from a need past the whole limit |
+| `FinishNeedsInput` | a finished or idle run has the stack's input over |
+| `Terminates` | on the graph: a lab that stops with the run still going is a deadlock, unless the others hold the memory it waits for; no cycle keeps the clock still |
+| (new) `CancelEnds` | a run whose region is cancelled ends with `StackError::Cancelled` before every task waits again |
 
-The stack has the shape of `TimeServer`: at most one reply per datagram it
-takes; and also a timer that sends one datagram when it fires (and may
-hold input refused until then), a choice to close the socket itself with
-one more datagram queued after the End, and a backlog of three replies it
-sends one per step after the socket closes. It asks for no work, so `jobs`
-stay empty. Three datagrams arrive; `Fair` is 2. Each receive may fail its
-backing reservation; that input joins `dropped`, and the same conversation
-continues. `TimeServer` also
-refuses the next datagram while a reply waits to be taken, and the model
-writes that rule down, but under this runner it never applies: the sink
-takes every `Send` at once (`mod.rs:405-409`), so the stack's output
-queue is empty whenever a round starts. The only refusal TLC explores is
-the pause; the refusal while a reply waits is proved on the real server
-by the Kani harness `one_conversation_answers_each_request_in_turn`.
+The configurations became three setups. The base: two bytes, idle and
+write limits of 2 ms, a stack that may pause, reset and end early, a peer
+that may reset, and cancellation. Memory: the same with a budget the
+others may fill once, a stack that may starve and a child that may wait
+for memory, and no resets or pause. Speaks: a stack that writes a byte of
+its own when its 1 ms timer fires. `StreamRunner_halfclose.cfg` checked
+`FinishNeedsInput` alone on the base configuration, which the base setup
+checks with the rest.
 
-The model's line references were written against `df01d0a5f`, pointed
-at `e2858ccc4`, and now name the lines after the review fixes' budget
-drop. Since the `090aba987` reruns the loop gained
-`jobs.close_completed()` calls (`mod.rs:379`, `428`, `452`) and the
-cancel-wins check before a return (`mod.rs:430-432`); with no work and
-no cancellation in the model, the rounds it describes are unchanged.
+The key is everything the stack, the connection, the peer and the budget
+hold, the times the properties measure from, and the moves of the last
+3 ms with how long ago they were made; the module's documentation says why
+that fixes the runner's own state.
 
-Properties: `InOrderOnce` (one conversation took every datagram the socket
-got, in order, each once, besides budget drops, the one held and those queued);
-`SentInOrder` (each datagram the stack hands down goes out at once, once,
-in order); `NothingAfterEnd`; `CloseFlushes` (when the socket closes the
-stack hears `Ended` and sends all it has before the runner returns);
-`TimerFires` (a timer goes off with no datagram coming); `CloseEnds` (a
-closed socket ends the run); `ReturnHasReason` (only an application end or
-socket close returns from the conversation).
+## The datagram runner, explored: `explore/src/datagrams.rs`
 
-| Config | Rule turned off | Generated | Distinct | Result |
-| --- | --- | ---: | ---: | --- |
-| `DatagramRunner_base.cfg` | none | 56,180 | 9,828 | every property holds |
-| `_without_receiveonlywhentaken` | receive while a datagram is held | 6,038 | 1,198 | `InOrderOnce` violated |
-| `_without_oneconversation` | a fresh stack per datagram | 1,593 | 322 | `InOrderOnce` violated |
-| `_without_sendeachdatagram` | a send taken without `send_to` | 64 | 28 | `SentInOrder` violated |
-| `_without_endclosesoutput` | output after End still sent | 179 | 48 | `NothingAfterEnd` violated |
-| `_without_settlebeforeclose` | returning before settling | 1,164 | 221 | `CloseFlushes` violated |
-| `_without_deadlineinwait` | the wait ignores the stack's deadline | 46,426 | 8,650 | `TimerFires` violated |
-| `_without_returnonclose` | no return on a closed socket | 58,988 | 10,332 | `CloseEnds` violated |
-| `_without_droponbudgetmiss` | a budget miss returns while the socket is open | 87 | 22 | `ReturnHasReason` violated |
+The datagram runner was modeled in TLA+ (`DatagramRunner.tla`) until
+November 13, 2026. `cargo xtask explore datagrams` now checks its
+properties on the real `stack::datagrams`.
 
-The table's counts are for the model with the budget drop. Before that
-action was added, the eight earlier configurations were rerun on
-November 9, 2026, at `e2858ccc4`, after the model's comments were pointed
-at that commit's lines (no action, property or configuration changed),
-with `-workers 2 -Xmx2g`: the base configuration passed with 32,196
-generated and 5,787 distinct states, `_without_deadlineinwait` and
-`_without_returnonclose` violated their temporal properties (25,674/4,957
-and 33,678/6,053), and the five
-invariant mutations violated the invariant their row names (at counts
-that vary with the worker schedule: 4,350/834, 1,385/274, 43/24, 147/43
-and 1,133/210). The run of the whole tree on `main` at the same commit
-gave the same verdicts.
+A lab runs the runner in a region of its own over a socket the explorer
+drives. Whenever every task waits, a datagram may reach the socket (three
+in all), the socket may close, other connections may fill the budget once
+and give it back, so that a datagram received meanwhile is dropped, the
+run's region may be cancelled, a millisecond may pass, or nothing happens
+until the next deadline. The socket queues what arrives, hands it over in
+order, and says it closed once its queue is empty. Each datagram carries a
+plan for the stack, which has the shape of the Search time server: answer
+it, say nothing, refuse datagrams until a 2 ms timer fires and then send
+one of its own, or close the socket with one more datagram queued after
+the close. When it hears the socket close it owes 65 replies, one more
+than the rounds the runner makes before it lets the world run, and sends
+them one per round through one slot.
 
-What it leaves out: datagram contents and addresses (each datagram is its
-number; that answers go to the address the stack names is a Kani property
-of the time server below), the socket dropping datagrams it cannot queue,
-the stack's work, and cancellation. The runner now takes an explicit
-budget and charges the full capacity of each transport-owned receive
-allocation before retaining it; socket allocations themselves remain the
-transport's responsibility. The model covers the refusal decision, not
-byte arithmetic or reporting. The Rust test
-`an_oversized_datagram_is_dropped_without_ending_the_conversation` checks
-full-capacity charging, a drop report, subsequent delivery to the same
-conversation, independent peers, and release of every charge. Work is polled
-even while continuous output prevents settling; `a_productive_datagram_layer_does_not_starve_its_pending_work`
-checks this in bounded visits. Results go directly to the driver rather
-than through an additional completion vector.
+| Model property | Rust check |
+| --- | --- |
+| `InOrderOnce` | the stack takes the datagrams the socket handed over, less those dropped, in order, each once; a receive that brings a datagram or the close comes only while the runner holds no datagram the stack has not taken; when every task waits it holds one only that the stack refused, and has given the stack the close |
+| `ReturnHasReason` | a finished run had the stack close the socket or hear it close |
+| `SentInOrder` | what went out before the stack's close is exactly what the stack handed down, in order; when every task waits the stack has nothing left to hand down unless it waits for memory |
+| `NothingAfterEnd` | nothing goes out after the stack handed down its close |
+| `CloseFlushes` | a run that finished because the socket closed has the stack owing nothing and holding nothing |
+| `TimerFires`, `CloseEnds` | on the graph: a lab that stops with the run still going is a deadlock, unless the socket is open with no timer armed, or the others hold the memory the run waits for |
+| (new) `CancelEnds` | a run whose region is cancelled ends with `StackError::Cancelled` before every task waits again |
+
+The runner keeps no clock of its own, so the key is what the stack, the
+socket, the peer and the budget hold, with the stack's timer relative to
+now.
+
+## Bug 6: a closed socket returned while the stack waited for memory
+
+`datagrams` promises that when the socket closes the stack hears it "and
+sends what it still has". The loop returned once a round settled with the
+socket closed and no input held. A stack whose copy of what it still had
+to send was refused by the budget settles too, waiting for memory, and the
+runner returned and dropped it.
+
+The datagram exploration found it on its first run, as a violation of
+`CloseFlushes` with twelve choices: three datagrams to answer, the others
+fill the budget, the socket closes, and the run finishes with every reply
+the stack owes unsent. The model never had it: its budget refused only
+the receive.
+
+Reproduction: `a_closed_socket_waits_for_memory_the_stack_needs_to_send`
+in `src/stdlib/services/stack/tests.rs`: a stack that copies one goodbye
+onto its budget when its socket closes, with the budget full until 1 ms.
+Before the fix the run finished at once with nothing sent.
+
+Fix (November 13, 2026): a closed socket ends the run only once the round
+that settled had no refusal and the stack waits for no memory of a view of
+its own (`Layer::waits_for_memory`); otherwise the runner waits for the
+release, as it does on an open socket.
+
+## The runners' results, November 13, 2026
+
+`cargo xtask explore stream datagrams`, release build, on the workstation
+under load:
+
+| Exploration | Expected | States | Transitions | Time |
+| --- | --- | ---: | ---: | ---: |
+| stream, base | holds | 254,144 | 293,061 | 5.0 s |
+| stream, memory | holds | 172,595 | 216,978 | 3.5 s |
+| stream, speaks | holds | 63,502 | 78,947 | 0.8 s |
+| stream, the stack hands its End before its writes (control) | breaks `EndAfterWrites` | 12 | 12 | 0.2 ms |
+| stream, the stack's child waits for memory and the stack does not say so (control) | breaks `IdleNeedsQuiet` | 2,310 | 2,676 | 13 ms |
+| stream, the stack's child waits for memory with no waiter (control) | deadlock (`Terminates`) | 177,324 | 222,277 | 1.9 s |
+| stream, no write limit (control) | deadlock (`Terminates`) | 616,861 | 711,638 | 8.0 s |
+| stream, the stack says it is terminal once its End went out (control) | breaks `FinishNeedsInput` | 800 | 859 | 5 ms |
+| datagrams | holds | 4,680 | 5,773 | 33 ms |
+
+Each control is one wrong part outside the runner: in the stack, through
+the `Layer` trait, or in the limits. The deadline rule's exploration
+(`cargo xtask explore runners`) keeps the datagram model's
+`_without_deadlineinwait` control: a layer that never declares its timer
+is a deadlock under both runners.
+
+The other controls of the two models turned off a rule inside the
+runners' own code (`live.rs`, `lifetime.rs`, `run_datagrams`). No wrong
+part outside the runner can break those: the stack, the connection, the
+socket and the budget reach the runner only through `Layer`,
+`Connection`, `DatagramSocket` and `Budget`, and none of them can make the
+runner read while it holds input or forget a report. So each rule was
+turned off once in the runner itself, by hand, the exploration of its
+setup was run, and the change was not kept:
+
+| Model control | Rule turned off in the runner | Setup | Found | States | Path |
+| --- | --- | --- | --- | ---: | ---: |
+| `_without_readonlywhentaken` | read while input is held | stream base | `ReadOnlyWhenTaken` | 43,334 | 18 |
+| `_without_reportonce` | `unreported` kept once reported | stream base | `WrittenOnce` | 10 | 10 |
+| `_without_keeppartialrest` | the rest of a `Partial` dropped | stream base | `InputKept` | 142,855 | 4 |
+| `_without_stallresetonprogress` | a byte written does not restart the write limit | stream base | `StallNeedsNoProgress` | 161 | 18 |
+| `_without_idleresetonread` | a byte read does not restart the idle limit | stream base | `IdleNeedsQuiet` | 43,545 | 20 |
+| `_without_idleresetonwrite` | a byte written does not restart the idle limit | stream speaks | `IdleNeedsQuiet` | 1,818 | 16 |
+| `_without_restartidleonwait` | the idle limit keeps counting while the runner is busy | stream base | `IdleNeedsQuiet` | 1,229 | 22 |
+| `_without_memorystopsidle` | the runner's own refusals do not stop the idle limit | stream memory | `IdleNeedsQuiet` | 163,337 | 14 |
+| `_without_resetonbreak` | `broken` offers no reset | stream base | `ResetHeardOnBreak` | 20 | 14 |
+| `_without_starvedends` | a need past the whole limit does not end the run | stream memory | deadlock (`Terminates`) | 488,451 | 21 |
+| `_without_droponbudgetmiss` | a refused receive ends the run | datagrams | `ReturnHasReason` | 225 | 10 |
+| `_without_endclosesoutput` | output after the stack's close still sent | datagrams | `NothingAfterEnd` | 216 | 8 |
+| `_without_receiveonlywhentaken` | receive while a datagram is held | datagrams | `InOrderOnce` | 580 | 10 |
+| `_without_returnonclose` | no return on a closed socket | datagrams | deadlock (`CloseEnds`) | 6,293 | 16 |
+| `_without_sendeachdatagram` | a send taken without `send_to` | datagrams | `SentInOrder` | 4 | 4 |
+| `_without_settlebeforeclose` | return on a closed socket before settling | datagrams | `CloseFlushes` | 10 | 10 |
+| `_without_deadlineinwait` | the wait ignores the stack's deadline | datagrams | deadlock (`TimerFires`) | 4,874 | 13 |
+
+Turning off the first rule alone also makes the runner count a read that
+waits as movement while it holds input, so it never waits and the peer
+never acts again; the run above turned off the rule and kept a waiting
+read from counting, which is what the model's control did.
+
+`_without_oneconversation` has no Rust control: `datagrams` takes its
+stack by value and has no way to make another, so a fresh stack per
+datagram cannot be written against it.
+
+The first runs found two gaps in the explorations, both fixed before the
+table above. Without a move that lets a millisecond pass, the peer could
+act only at deadlines, and the write limit's and the idle limit's rules
+about bytes that move partway through went unchecked
+(`_without_stallresetonprogress`, `_without_restartidleonwait` and
+`_without_memorystopsidle` held). And without a budget already full
+before the runner's first turn, the runner never lacked its read buffer
+with everything else quiet.
+
+What the explorations leave out: the stack's work (`Job`), the panic note,
+and the `ROUNDS` and `FAIR` yields, which only let the world run.
+Bytes are a few and the stack's room is one byte, so large reads and
+writes are not explored; `Framed`'s Kani proofs cover its byte handling.
+`Opened`, which runs `Live` under a `Connection`, is not explored here.
 
 ## Bugs 4 and 5: found by porting the serving engine's tests
 
@@ -391,12 +354,11 @@ runners as they were, and both were fixed at the root:
    runners now return `StackError::Cancelled` for a cancel that landed while
    the stack ran, unless the stack itself gave up.
 
-Neither runner model covers region cancellation or the work's own region
-(see what each leaves out below), so these are covered by the ported tests,
-not by TLC. The runner code changed for them, so both runner models were
-rerun on it: `StreamRunner_base.cfg`, `StreamRunner_halfclose.cfg` and
-`DatagramRunner_base.cfg` pass with the state counts recorded in their
-tables above.
+The runner models of the time left region cancellation and the work's own
+region out, so these were covered by the ported tests alone. The
+explorations that replaced the models cancel the run's region at every
+point where every task waits, and check that the run then ends cancelled
+(`CancelEnds`); the work's own region is still covered by the tests only.
 
 ## Kani over the connection count: `kani/admission.rs`
 
@@ -525,7 +487,8 @@ taken whole: offering the bytes a push handed back again ran out of
 units after it come up in order is the test
 `every_cut_of_the_input_gets_every_frame_back_in_order` (every cut of
 three Modbus frames, by execution) and the byte counting of
-`StreamRunner.tla` (`InputKept`), not a proof. The capacity term of Bug
+the stream exploration (`InputKept`, `explore/src/stream.rs`), not a
+proof. The capacity term of Bug
 1's fix is shown by its unit test only: `Units` has a fixed capacity, and
 `Steps` (whose capacity is fixed too) does not exercise the charge.
 The framing adapter now requires `BoundedDecode`: decoding cannot grow

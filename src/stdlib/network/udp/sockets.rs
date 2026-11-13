@@ -115,6 +115,85 @@ struct Pending {
     completion: bool,
 }
 
+/// The complete varying state of a single bound socket's send-only episode.
+/// The snapshot rejects receive queues, socket creation and closure events,
+/// and custom ICMP policy; those need a broader exploration.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct CompletionState {
+    addr: IpAddr,
+    ip_id: u16,
+    next_port: u16,
+    ports: Vec<(u16, ChildId)>,
+    ready: Vec<ChildId>,
+    capacities: [usize; 4],
+    socket: (ChildId, u16, u64, u64, u64, u64, bool),
+    down: Vec<CompletionPending>,
+    has_completions: bool,
+}
+
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct CompletionPending {
+    packet: Option<(Vec<u8>, usize)>,
+    sender: Option<ChildId>,
+    completion: bool,
+}
+
+#[cfg(feature = "explore")]
+impl UdpLayer {
+    /// Snapshots a send-only episode after binding exactly one socket.
+    /// All fields omitted from the key are fixed by these domain assertions
+    /// or by construction: the slot is never inserted or removed again.
+    pub fn completion_state(&self) -> CompletionState {
+        assert_eq!(self.sockets.len(), 1);
+        assert!(self.up.is_empty() && self.closed.is_empty());
+        assert!(self.groups.is_empty() && !self.input_ended);
+        assert!(!self.icmp.echo_nonzero_code && self.icmp.ipv4_fields.is_none());
+        assert_eq!(self.settings.port_zero, Settings::default().port_zero);
+        let id = self.sockets.ids().next().unwrap();
+        let socket = self.sockets.get(id).unwrap();
+        assert!(socket.queue.is_empty());
+        assert_eq!(socket.bytes, 0);
+        assert!(!socket.ending && !socket.ended);
+        CompletionState {
+            addr: self.addr,
+            ip_id: self.ip_id,
+            next_port: self.next_port,
+            ports: self.ports.iter().map(|(&port, &id)| (port, id)).collect(),
+            ready: self.ready.iter().copied().collect(),
+            capacities: [
+                self.ready.capacity(),
+                self.up.capacity(),
+                self.closed.capacity(),
+                self.down.capacity(),
+            ],
+            socket: (
+                id,
+                socket.port,
+                socket.granted,
+                socket.credit,
+                socket.owed,
+                socket.completed,
+                socket.queued,
+            ),
+            down: self
+                .down
+                .iter()
+                .map(|pending| CompletionPending {
+                    packet: pending
+                        .packet
+                        .as_ref()
+                        .map(|packet| (packet.to_vec(), packet.capacity())),
+                    sender: pending.sender,
+                    completion: pending.completion,
+                })
+                .collect(),
+            has_completions: self.has_completions,
+        }
+    }
+}
+
 /// One bound socket.
 struct Socket {
     port: u16,

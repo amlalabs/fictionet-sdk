@@ -388,11 +388,11 @@ fn first_flight_offers_a_ticket(pair: &mut Pair, version: u32) -> bool {
     };
     let keys =
         crate::crypto::rustls::initial_keys(tls_version, *decode.dst_cid(), Side::Server, &suite);
-    let mut packet = decode.finish(Some(&*keys.header.remote)).unwrap();
+    let mut packet = decode.finish(Some(&keys.header.remote)).unwrap();
     let number = packet.header.number().unwrap().expand(0);
     packet
         .payload
-        .decrypt(&*keys.packet.remote, number, &packet.header_data)
+        .decrypt(&keys.packet.remote, number, &packet.header_data)
         .unwrap();
     let mut frames = &packet.payload[..];
     // The first flight opens with the ClientHello's CRYPTO frame.
@@ -555,8 +555,7 @@ fn a_server_refuses_a_ticket_from_another_version() {
     crypto.resumption = rustls::client::Resumption::store(Arc::new(Relabel(
         rustls::client::ClientSessionMemoryCache::new(8),
     )));
-    let crypto: Arc<dyn crypto::ClientConfig> =
-        Arc::new(QuicClientConfig::try_from(crypto).unwrap());
+    let crypto: Arc<QuicClientConfig> = Arc::new(QuicClientConfig::try_from(crypto).unwrap());
     let config = |version| {
         let mut config = client_in(version, &[version]);
         config.crypto = crypto.clone();
@@ -605,11 +604,11 @@ fn initial_acks(datagram: &[u8], dcid: ConnectionId) -> Vec<RangeInclusive<u64>>
         crate::crypto::rustls::initial_suite_from_provider(&Arc::new(default_provider())).unwrap();
     let keys =
         crate::crypto::rustls::initial_keys(rustls::quic::Version::V1, dcid, Side::Client, &suite);
-    let mut packet = decode.finish(Some(&*keys.header.remote)).unwrap();
+    let mut packet = decode.finish(Some(&keys.header.remote)).unwrap();
     let number = packet.header.number().unwrap().expand(0);
     packet
         .payload
-        .decrypt(&*keys.packet.remote, number, &packet.header_data)
+        .decrypt(&keys.packet.remote, number, &packet.header_data)
         .unwrap();
     frame::Iter::new(packet.payload.freeze())
         .unwrap()
@@ -670,8 +669,8 @@ fn check_initial_connection_id_admission(genuine: u64) {
         packet.resize(usize::from(MIN_INITIAL_SIZE), 0);
         encode.finish(
             &mut packet,
-            &*keys.header.local,
-            Some((number, &*keys.packet.local)),
+            &keys.header.local,
+            Some((number, &keys.packet.local)),
         );
         BytesMut::from(&packet[..])
     };
@@ -714,11 +713,11 @@ fn client_crypto_frames(datagram: &[u8], dcid: ConnectionId) -> Vec<frame::Crypt
     )
     .unwrap();
     let keys = client_initial_keys(dcid);
-    let mut packet = decode.finish(Some(&*keys.header.local)).unwrap();
+    let mut packet = decode.finish(Some(&keys.header.local)).unwrap();
     let number = packet.header.number().unwrap().expand(0);
     packet
         .payload
-        .decrypt(&*keys.packet.local, number, &packet.header_data)
+        .decrypt(&keys.packet.local, number, &packet.header_data)
         .unwrap();
     frame::Iter::new(packet.payload.freeze())
         .unwrap()
@@ -751,8 +750,8 @@ fn forged_client_initial(
     packet.resize(usize::from(MIN_INITIAL_SIZE), 0);
     encode.finish(
         &mut packet,
-        &*keys.header.local,
-        Some((number, &*keys.packet.local)),
+        &keys.header.local,
+        Some((number, &keys.packet.local)),
     );
     packet
 }

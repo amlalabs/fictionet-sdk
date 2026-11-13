@@ -14,11 +14,15 @@ use rustls::{
     ServerConnection, SupportedProtocolVersion,
 };
 
-/// Starts an exchange in an unbudgeted room of the size the group declares.
-fn start(group: &dyn rustls::crypto::SupportedKxGroup) -> rustls::crypto::ActiveExchange {
+/// Starts an exchange in an unbudgeted room of the size the group declares,
+/// drawing its secret from `provider`'s random source.
+fn start(
+    provider: &rustls::crypto::CryptoProvider,
+    group: &dyn rustls::crypto::SupportedKxGroup,
+) -> rustls::crypto::ActiveExchange {
     let mut room = CryptoRoom::new(None);
     assert!(room.reserve(group.start_room()));
-    group.start(&mut room).unwrap()
+    group.start(&mut room, &*provider.secure_random).unwrap()
 }
 
 /// Picks a signer in an unbudgeted room of the size the key declares.
@@ -331,7 +335,8 @@ fn provider_preserves_ring_preferences() {
 #[test]
 fn invalid_key_shares() {
     block_on(fictionet::lab(Seed::from_u64(42), |cx| async move {
-        for group in tls::crypto_provider(Arc::new(cx.clone())).kx_groups {
+        let provider = tls::crypto_provider(Arc::new(cx.clone()));
+        for group in &provider.kx_groups {
             let len = match group.name() {
                 NamedGroup::X25519 => 32,
                 NamedGroup::secp256r1 => 65,
@@ -339,20 +344,20 @@ fn invalid_key_shares() {
                 _ => unreachable!(),
             };
             for invalid in [vec![], vec![0; len - 1], vec![0; len], vec![0; len + 1]] {
-                assert!(start(&*group).complete(&invalid).is_err());
+                assert!(start(&provider, &**group).complete(&invalid).is_err());
             }
             if group.name() == NamedGroup::X25519 {
                 let mut low_order = [0; 32];
                 low_order[0] = 1;
-                assert!(start(&*group).complete(&low_order).is_err());
+                assert!(start(&provider, &**group).complete(&low_order).is_err());
             } else {
                 let mut off_curve = vec![0; len];
                 off_curve[0] = 4;
-                assert!(start(&*group).complete(&off_curve).is_err());
-                let public = start(&*group).pub_key().to_vec();
+                assert!(start(&provider, &**group).complete(&off_curve).is_err());
+                let public = start(&provider, &**group).pub_key().to_vec();
                 let mut compressed = public[..=(len - 1) / 2].to_vec();
                 compressed[0] = 2;
-                assert!(start(&*group).complete(&compressed).is_err());
+                assert!(start(&provider, &**group).complete(&compressed).is_err());
             }
         }
         Ok(())
@@ -393,7 +398,7 @@ fn providers_keep_their_entropy_when_interleaved_and_moved_between_threads() {
         provider.secure_random.fill(&mut random).unwrap();
         let mut output = vec![random];
         for group in &provider.kx_groups {
-            output.push(start(&**group).pub_key().to_vec());
+            output.push(start(provider, &**group).pub_key().to_vec());
         }
         let key = provider
             .key_provider

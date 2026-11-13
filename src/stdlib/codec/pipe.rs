@@ -12,7 +12,7 @@ pub const DEFAULT_SPANS: usize = 256;
 /// outer range, which covers the whole outer unit that carried them,
 /// framing and earlier fragments included. Equal lengths do not mean a
 /// byte-for-byte copy.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Span {
     /// Bytes in the inner stream.
     pub inner: Range<u64>,
@@ -22,7 +22,7 @@ pub struct Span {
     pub exact: bool,
 }
 /// A bounded ring of provenance spans. Offsets saturate at `u64::MAX`.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Spans {
     ring: VecDeque<Span>,
     keep: usize,

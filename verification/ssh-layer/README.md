@@ -1,5 +1,88 @@
 # SSH as a layer
 
+The Rust replacement lane is incomplete. `cargo xtask explore ssh-adjust`
+explores the production channel's receive accounting. The transport,
+authentication, whole-channel lifecycle and honeypot models remain because
+their complete Rust replacements have not landed. The Lean file and real-peer
+tests are unchanged.
+
+## Rust exploration
+
+`explore/src/ssh_channel.rs` schedules every receive, child credit return and
+advertisement for one 64 KiB window in 64 packets of 1 KiB. It calls the same
+channel methods used by the service. Its key contains every field of the real
+`Channel`, plus consumed packets, held input and the adjustment count. This
+component has no clock or timers. The bound is one million states and the
+runner rejects an unfinished search.
+
+| Property | Check on Rust | Expected verdict |
+| --- | --- | --- |
+| `Few` | Adjustments never exceed floor(log2 64) + 1. | Holds. |
+| `NeverDry` | With no advertised bytes and credit available, an adjustment is due. | Holds. |
+| `WithinCredit` | Advertised bytes never exceed receive backing. | Holds. |
+| Credit conservation | Receive backing plus input held by the child equals the initial window. | Holds. |
+| `BelowBound` coverage | Require fewer than seven adjustments in every state. | Violated by `BoundReached`. |
+| Per-packet control | A caller advertises every credit return through the same channel API. | Violated by `Few`. |
+
+The coverage case is a reachability check, not a broken implementation. The
+per-packet caller is the wrong part. Neither bypasses the real receive debit or
+credit return. This is a safety exploration; it makes no claim that a peer
+eventually sends or a child eventually releases its input.
+
+The lane run of `cargo xtask explore ssh-adjust` finished every case without
+reaching a ceiling:
+
+| Case | States | Transitions | Time | Verdict |
+| --- | ---: | ---: | ---: | --- |
+| Production policy | 51,907 | 106,086 | 435.29 ms | Holds. |
+| Bound coverage | 9,555 | 13,032 | 38.00 ms | `BoundReached`, as expected. |
+| Per-release control | 248 | 304 | 1.20 ms | `Few`, as expected. |
+
+The explorer test also replays both violation paths and checks the same
+property again. The thirty SSH boundary regressions passed after extracting
+the channel methods. Formatting and all-target clippy passed for the changed
+crates. Documentation also passed with warnings denied after correcting three
+existing documentation links. Commands used the lane target directory, eight build jobs and the
+16 GiB systemd scope.
+
+## Remaining replacement work
+
+The following properties still have no complete Rust exploration. Existing
+regressions and encrypted trace replays are useful evidence, but do not explore
+all schedules. Their models and controls remain runnable.
+
+| Model | Properties still needing exploration | Required production state |
+| --- | --- | --- |
+| Transport | `NoServerFault`, `SequenceAgreement`, `KeyAgreement`, `NoApplicationInExchange`, `ExchangeOrder`, `ExtInfoPlacement`, `StrictEnforced`, `ExchangeEnds`, `Established`, and full-run coverage. | Both directions' cipher, MAC and compression state, exchange state, queues and peer state. |
+| Auth | `NoServerFault`, `AnsweredInOrder`, `NoServiceBeforeSuccess`, `NoSuccessWithoutProof`, `RequestsAnswered`, and pipelined-success coverage. | Real service authorization, challenge, delayed-failure timer, queues, handler decisions and client requests. |
+| Boundary | `Authenticated`, `Negotiated`, `FactoryAfterOpen`. | Service and transport state together with the actual child factory. |
+| Channel | `ReservedBeforeConfirmation`, `ReceiveWindow`, `AdvertisedCapacity`, `SendWindow`, `DirectionalEof`, `EofOnce`, `Retired`, `NoTimer`, `NoWork`. | Service channel slots and queues, receive reservation, child ownership, timers and work. |
+| Close | `NoServerFault`, `OneOpenReply`, `ReasonCode`, `NothingAfterClose`, `NoDataAfterEof`, `RepliesSolicited`, `CloseAnswered`, and late-arrival coverage. | Real service, session and children, both FIFO links and client state. |
+| Completion | `Fence`, `Exact`, `WireConservation`. | Flights and output ownership, queued notifications, live and retired children, and notification consumption. |
+| Epoch | `EpochOrder`, `OutgoingOrder`. | Incoming key installation between decodes and outgoing encrypted flights. |
+| Honeypot | `NeverExecute`, `StopInput`. | The actual demo application and shell, terminal editing, session callbacks and connection draining. |
+| TransportMemory | `StatePaid`, `PacketPaid`, `BudgetWithinLimit`, `StateWithinLimit`, `StateTracks`, `PacketTracks`, `Shape`. | Transport storage and budget state, with allocation peaks inside decoding and handling. |
+| Window | `ReceiveWindow`, `WindowAccounting`, `AdvertisedWithinCredit`, `AllClosed`. | Actual echo sessions and channels, both wire queues and the client's bounded queues. |
+
+Transport keys cannot currently expose the opaque ring keys, expanded AES and
+compression state. Counters or replay history would not be a snapshot of that
+stored state. A substitute packet transport can exercise the service boundary,
+but cannot replace checks on the standard transport. Whole-service snapshots
+must also include charged queues, slots, scopes, child lifecycle and timers
+relative to the clock; the adjustment key is not a substitute for them.
+
+Many retained controls alter hardcoded service paths rather than a replaceable
+public component. A bad handler cannot bypass the service's authentication
+gate, and a malformed completion amount changes the carrier premise rather
+than implementing the completion model's wrong accounting. These are not
+implemented Rust controls. In particular, both transport memory controls,
+`without_chargecopyfirst` and `without_chargescratch`, still need checks of
+actual allocation peaks and remain in TLA+.
+
+Kani was not run for this lane: `cargo xtask kani` currently launches its own
+12 GiB scope, so an enclosing 4 GiB scope cannot enforce the requested limit.
+No harness was changed, and no result within 60 seconds and 4 GiB is claimed.
+
 These finite TLA+ models check the transport/authentication boundary, ordered
 key changes, completion ownership, channel lifecycle and the honeypot policy.
 The positive Kani harnesses call production Rust arithmetic in
@@ -10,8 +93,8 @@ of all Rust code or a cryptographic proof of SSH.
 ## Conformance with the RFCs (2026-11-10)
 
 Four models put the server as written against any client the RFCs allow,
-over FIFO links, and check what the RFCs require of both sides. A fifth
-counts window adjustments at full scale. Each header names the RFC sections
+over FIFO links, and check what the RFCs require of both sides. The Rust
+exploration above counts window adjustments at full scale. Each header names the RFC sections
 and the source functions it follows.
 
 | Model | What it checks | Bounds and why |
@@ -20,7 +103,6 @@ and the source functions it follows.
 | `Auth.tla` | RFC 4252 sections 5, 5.1, 5.3, 7; RFC 4256 section 3. Pipelined requests of every kind, partial success, delayed failure, probes, signatures that do not verify, keyboard-interactive, connection messages before and after success. `AnsweredInOrder`, `NoServiceBeforeSuccess`, `NoSuccessWithoutProof`, `NoServerFault`; `RequestsAnswered`. | Three requests, below `max_attempts`; user and service names fixed (a change is a disconnect the RFC allows). |
 | `Close.tla` | RFC 4254 sections 5.1, 5.3, 5.4, 6.10. One OPEN_CONFIRMATION or OPEN_FAILURE per open with the cause's reason code (limit, declined or refused: 1; failed before confirmation: 2; no memory for the opening or the child: 4); data, requests with and without want_reply, EOF and CLOSE from both sides, including what the client sent before it had the server's CLOSE. `OneOpenReply`, `ReasonCode`, `NothingAfterClose`, `NoDataAfterEof`, `RepliesSolicited`, `NoServerFault`; `CloseAnswered`. | One channel; two data packets and two requests from the client, two data from the server. Windows are `Channel.tla`'s and `Window.tla`'s subject. |
 | `Window.tla` | RFC 4254 section 5.2 on echo channels against russh 0.64: one loop that pushes every channel message into a queue of `channel_buffer_size` places and sends nothing while a push waits. The client of `full_windows_on_open_channels_finish_with_an_adjustment_per_half_window` (all channels open, then each sends a full window and EOF before it reads) and one that reads while it sends. `ReceiveWindow`, `WindowAccounting` (what the peer may send equals what it was told, less data on the way, plus adjustments on the way), `AdvertisedWithinCredit`; `AllClosed` (no stall) under fairness. | Batch: 2 channels, window 4, 4 one-unit packets each, queue 8. Reads: 1 channel, window 2, 4 packets (so adjustments are needed), queue 2; two channels did not finish in 24 minutes. The queue is scaled with the window; see Adjust. |
-| `Adjust.tla` | The adjustments one channel sends while its peer sends one full window, over every order of consuming, the child taking (with any lag) and adjusting. `Few` (at most floor(log2 W) + 1), `NeverDry` (at zero room left, any room owed is due), `WithinCredit`. | Full scale: W = 64 units of 1 KiB, the server's 64 KiB window and the test's packets. |
 
 So the half-window policy (df905b036) sends at most 7 adjustments per 64 KiB
 window whatever the child's timing, and some order reaches 7. With the exec
@@ -44,7 +126,6 @@ policy; that is outside what any server can promise.
 | `Close_base` | 892,058 | 261,598 |
 | `Window_batch` | 700,230 | 239,048 |
 | `Window_reads` | 46,275 | 16,477 |
-| `Adjust_base` | 106,087 | 51,907 |
 
 Controls. Each must fail the named property and did:
 
@@ -69,14 +150,13 @@ Controls. Each must fail the named property and did:
 | `Window_tight` | queue 7 | `AllClosed` |
 | `Window_never` | no adjustments | `AllClosed` |
 | `Window_over` | advertise one unit more than owed | `AdvertisedWithinCredit` |
-| `Adjust_perpacket` | the per-packet adjustment policy | `Few` |
 
 Coverage configurations must fail their predicate, which shows the runs the
 baselines rely on exist: `Transport_coverage`, `_coverage_strict` and
 `_coverage_wrong` (a quiet end after a rekey started by each side, all data
 both ways, a right or a wrong guess, an IGNORE), `Auth_coverage` (success
 after three pipelined requests), `Close_coverage` (data and a request with
-want_reply arrive after the server's CLOSE), `Adjust_coverage` (7 is reached).
+want_reply arrive after the server's CLOSE).
 All did.
 
 `Transport_pending` models the former fixed holding cap as a failure.
@@ -95,11 +175,9 @@ waits when that budget refuses a charge; the model still describes the old cap.
   strict KEX the sequence numbers start at `u32::MAX - 1` and wrap. The
   `inject` trace must be refused at the injected IGNORE. With the incoming
   sequence number reset at every NEWKEYS the replay fails at step 18.
-* `a_full_window_brings_at_most_seven_adjustments_in_any_order`
-  (`src/stdlib/services/ssh/tests.rs`) is `Adjust.tla` on the production
-  `Channel`: an exhaustive search of every order, with `consume_receive`,
-  `adjustment` and the credit `on_command` adds, gives at most 7 and reaches 7,
-  never owes room to a peer with none, and never advertises past the credit.
+* `cargo xtask explore ssh-adjust` replaces the adjustment model and its
+  three configurations, together with the old bespoke search in the service
+  tests. The properties, control and complete key are described above.
 * `lean/Adjust.lean` proves, for every u32 and u64 value, the facts the
   bounded models rely on: consuming and crediting keep advertised within
   receive, an adjustment tells exactly the credit and never overflows, a peer
@@ -155,8 +233,8 @@ by the real `needs_rekey` limits, user or service name changes, the
 `exit-signal`, server send windows smaller than the echo (the output limit
 and the client's window are taken as never binding in `Window.tla`), and two
 channels in the reading-client configuration. The models are hand-written
-from the code; only `Transport.tla` (by replay) and `Adjust.tla` (by the
-exhaustive test) are run against it.
+from the code; `Transport.tla` is tied to it by replay. The adjustment
+exploration runs on the production channel directly.
 
 Rerun one configuration as below (from `tla/`), one at a time:
 

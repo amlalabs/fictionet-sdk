@@ -11,9 +11,13 @@ license = "MIT OR Apache-2.0"
 publish = false
 
 [lints.rust]
-unsafe_code = "forbid"
+unsafe_code = "deny"
 
 [dependencies]
-fictionet = { path = ".." }
+bytes = "1"
+clap = { version = "4", features = ["derive"] }
+fictionet = { path = "..", features = ["explore"] }
 fictionet-buf = { path = "../buf" }
+quinn-proto = { package = "fictionet-quinn-proto", path = "../quinn-proto", default-features = false, features = ["explore"] }
+ring = "0.17"
 smoltcp = { path = "../smoltcp" }

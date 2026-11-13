@@ -3,6 +3,7 @@ use std::io::{Read, Write};
 use crate::budget::costs::cost::{Charged, Costs, Linear};
 use crate::budget::testing::Limit;
 use crate::budget::tests::{client, from_client, server_config, to_client, to_server};
+use crate::common_state::State;
 use crate::{ClientConnection, Error, ServerConnection};
 
 fn connected() -> (ServerConnection, ClientConnection, crate::sync::Arc<Limit>) {
@@ -21,7 +22,7 @@ fn connected() -> (ServerConnection, ClientConnection, crate::sync::Arc<Limit>) 
 }
 
 fn state_address(server: &ServerConnection) -> *const () {
-    let state: *const dyn crate::common_state::State<crate::server::ServerConnectionData> =
+    let state: *const crate::server::state::NextState<'static> =
         &**server.core.state.as_ref().unwrap();
     state.cast()
 }
@@ -172,7 +173,7 @@ fn requested_key_update_refuses_crypto_without_advancing_the_old_key() {
 fn understated_cipher_storage_is_a_terminal_provider_error() {
     use crate::budget::crypto::{CryptoBox, CryptoRoom, InvalidCryptoBudget};
     use crate::crypto::cipher::{
-        AeadKey, Iv, MessageDecrypter, MessageEncrypter, Tls13AeadAlgorithm,
+        AeadKey, Iv, RecordDecrypter, RecordEncrypter, Tls13AeadAlgorithm,
         UnsupportedOperationError,
     };
     use crate::sync::Arc;
@@ -204,7 +205,7 @@ fn understated_cipher_storage_is_a_terminal_provider_error() {
             key: AeadKey,
             iv: Iv,
             room: &mut CryptoRoom,
-        ) -> Result<CryptoBox<dyn MessageEncrypter>, InvalidCryptoBudget> {
+        ) -> Result<CryptoBox<RecordEncrypter>, InvalidCryptoBudget> {
             self.inner.encrypter(key, iv, room)
         }
         fn decrypter(
@@ -212,7 +213,7 @@ fn understated_cipher_storage_is_a_terminal_provider_error() {
             key: AeadKey,
             iv: Iv,
             room: &mut CryptoRoom,
-        ) -> Result<CryptoBox<dyn MessageDecrypter>, InvalidCryptoBudget> {
+        ) -> Result<CryptoBox<RecordDecrypter>, InvalidCryptoBudget> {
             self.inner.decrypter(key, iv, room)
         }
         fn key_len(&self) -> usize {
