@@ -152,7 +152,8 @@ impl<'a, E> Env<'a, E> {
     /// deadline due, is noted, unless a part was noted already in this call.
     /// The driver ends the stack for it, naming the part, and
     /// [`Children`](super::Children) ends only the child it belongs to.
-    pub(super) fn check_timer<P: Layer>(&mut self, part: &P, fired: bool) {
+    /// Every layer made of parts calls this for the part it fired.
+    pub fn check_timer<P: Layer>(&mut self, part: &P, fired: bool) {
         if self.stuck.is_none() {
             self.stuck = Stuck::check(part, self.now, !fired);
         }
@@ -160,8 +161,9 @@ impl<'a, E> Env<'a, E> {
 
     /// Whether `layer`'s deadline is due at this call's time. A layer made
     /// of parts answers [`on_timer`](Layer::on_timer) with what its part
-    /// did or with this, since its own deadline may be another part's.
-    pub(super) fn is_due<L: Layer>(&self, layer: &L) -> bool {
+    /// did or with this, since its own deadline may be another part's or
+    /// its own.
+    pub fn is_due<L: Layer>(&self, layer: &L) -> bool {
         layer.deadline().is_some_and(|(at, _)| at <= self.now)
     }
 
