@@ -208,3 +208,101 @@ fn plain_values_fork_to_equal_values() {
     assert_eq!((1u8, 'c', true, String::from("s")).fork().3, "s");
     assert_eq!([3u16; 4].fork(), [3; 4]);
 }
+
+/// Whether each of `steps` calls of `grow` made `value` allocate again,
+/// read from its capacity before and after the call.
+fn growth<T>(
+    value: &mut T,
+    steps: usize,
+    capacity: impl Fn(&T) -> usize,
+    grow: impl Fn(&mut T),
+) -> Vec<bool> {
+    (0..steps)
+        .map(|_| {
+            let before = capacity(value);
+            grow(value);
+            capacity(value) != before
+        })
+        .collect()
+}
+
+/// A vector, a deque, a string and a path with room beyond their length
+/// fork into the same room, and the fork, given the same calls, allocates
+/// again exactly when the original does.
+#[test]
+fn a_fork_keeps_its_originals_room_and_grows_when_it_would() {
+    let mut bytes: Vec<u8> = Vec::with_capacity(64);
+    bytes.extend(0..40);
+    let mut fork = bytes.fork();
+    assert_eq!(fork.capacity(), bytes.capacity());
+    let push = |v: &mut Vec<u8>| v.push(1);
+    assert_eq!(
+        growth(&mut fork, 100, Vec::capacity, push),
+        growth(&mut bytes, 100, Vec::capacity, push)
+    );
+
+    let mut queue: VecDeque<u16> = VecDeque::with_capacity(32);
+    queue.extend(0..20);
+    queue.pop_front();
+    let mut fork = queue.fork();
+    assert_eq!(fork.capacity(), queue.capacity());
+    let push = |q: &mut VecDeque<u16>| q.push_back(1);
+    assert_eq!(
+        growth(&mut fork, 60, VecDeque::capacity, push),
+        growth(&mut queue, 60, VecDeque::capacity, push)
+    );
+
+    let mut text = String::with_capacity(64);
+    text.push_str("hello");
+    let mut fork = text.fork();
+    assert_eq!(fork.capacity(), text.capacity());
+    assert_eq!(fork, text);
+    let push = |s: &mut String| s.push('x');
+    assert_eq!(
+        growth(&mut fork, 100, String::capacity, push),
+        growth(&mut text, 100, String::capacity, push)
+    );
+
+    let mut path = std::path::PathBuf::with_capacity(64);
+    path.push("/srv/zone");
+    let mut fork = path.fork();
+    assert_eq!(fork.capacity(), path.capacity());
+    assert_eq!(fork, path);
+    let push = |p: &mut std::path::PathBuf| p.push("a");
+    assert_eq!(
+        growth(&mut fork, 40, std::path::PathBuf::capacity, push),
+        growth(&mut path, 40, std::path::PathBuf::capacity, push)
+    );
+}
+
+/// A container of containers keeps the room at every level.
+#[test]
+fn nested_containers_keep_their_room() {
+    let mut rows: Vec<Vec<u8>> = Vec::with_capacity(8);
+    rows.push(Vec::with_capacity(16));
+    rows[0].push(1);
+    let fork = rows.fork();
+    assert_eq!(fork.capacity(), rows.capacity());
+    assert_eq!(fork[0].capacity(), rows[0].capacity());
+}
+
+/// `'static` strings and bytes fork to the same reference, so a type
+/// that names things with them derives `Fork`.
+#[test]
+fn static_strings_and_bytes_fork_to_the_same_reference() {
+    #[derive(Fork)]
+    struct Named {
+        protocol: &'static str,
+        magic: &'static [u8],
+        seen: u32,
+    }
+    let named = Named {
+        protocol: "dns",
+        magic: b"\x00\x01",
+        seen: 2,
+    };
+    let fork = named.fork();
+    assert!(std::ptr::eq(fork.protocol, named.protocol));
+    assert!(std::ptr::eq(fork.magic, named.magic));
+    assert_eq!(fork.seen, named.seen);
+}

@@ -19,10 +19,12 @@ macro_rules! plain {
     };
 }
 
-/// Values that hold no charge but have no fork: an unsized string, which
-/// no fork can return by value, and types that are there to be shared,
-/// across threads or with a budget, so that a clone would be another
-/// handle to the same thing.
+/// Values that hold no charge and whose fork is not a clone. A `String`
+/// and a `PathBuf` have room beyond their length, which a clone drops, so
+/// their forks are written below. The rest have no fork: an unsized
+/// string, which no fork can return by value, and types that are there to
+/// be shared, across threads or with a budget, so that a clone would be
+/// another handle to the same thing.
 macro_rules! holds_nothing {
     ($($ty:ty),* $(,)?) => {
         $(impl Audit for $ty {
@@ -49,7 +51,6 @@ plain!(
     isize,
     f32,
     f64,
-    String,
     std::num::NonZeroU8,
     std::num::NonZeroU16,
     std::num::NonZeroU32,
@@ -66,7 +67,6 @@ plain!(
     std::net::SocketAddr,
     std::net::SocketAddrV4,
     std::net::SocketAddrV6,
-    std::path::PathBuf,
     std::any::TypeId,
     std::panic::Location<'static>,
     Refusals,
@@ -74,6 +74,8 @@ plain!(
 );
 
 holds_nothing!(
+    String,
+    std::path::PathBuf,
     str,
     std::sync::atomic::AtomicBool,
     std::sync::atomic::AtomicU8,
@@ -85,3 +87,21 @@ holds_nothing!(
     std::task::Waker,
     Waiter,
 );
+
+/// A string forks into storage with the original's capacity.
+impl Fork for String {
+    fn fork(&self) -> String {
+        let mut forked = String::with_capacity(self.capacity());
+        forked.push_str(self);
+        forked
+    }
+}
+
+/// A path forks into storage with the original's capacity.
+impl Fork for std::path::PathBuf {
+    fn fork(&self) -> std::path::PathBuf {
+        let mut forked = std::path::PathBuf::with_capacity(self.capacity());
+        forked.as_mut_os_string().push(self.as_os_str());
+        forked
+    }
+}
