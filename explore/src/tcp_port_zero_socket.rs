@@ -1,10 +1,12 @@
 //! Finite TCP connection episodes through the public socket and packet APIs.
 //!
-//! Every episode opens once, explores the progressing handshake and teardown
-//! choices, and reuses the closed socket once. Empty segments and immediate
-//! dispatch keep this domain finite without a search depth cutoff. Keys read
-//! the actual socket state and retain the current peer, binding and episode
-//! state. Different paths that reach the same state share their successors.
+//! A socket that is not open may listen or connect again on any endpoint,
+//! any number of times, and a listener a reset restored may take another
+//! passive handshake, as the closed TLA+ model allowed. Each connection
+//! starts from fixed initial sequence numbers, and time moves a moment on
+//! every move. Keys read the actual socket state with its instants relative
+//! to now, so the graph closes without a depth cutoff: different paths
+//! that reach the same state share their successors.
 
 use fictionet::stdlib::network::ip::{checksum, transport_checksum};
 use fictionet_buf::{Budget, Chunk, Pool};
@@ -18,6 +20,12 @@ use std::net::{IpAddr, Ipv4Addr};
 use crate::{Model, StateKey};
 
 const PORTS: [u16; 3] = [0, 1, u16::MAX];
+/// The socket's initial sequence number, the same for every connection.
+const OWN_ISN: u32 = 100;
+/// The peer's initial sequence number, the same for every connection.
+const PEER_ISN: u32 = 200;
+/// How long passes between two moves of the environment.
+const STEP: smoltcp::time::Duration = smoltcp::time::Duration::from_millis(1);
 
 /// Whether a reset restores a listener whose port is zero.
 pub struct SocketLifecycle {
@@ -51,7 +59,6 @@ pub enum Choice {
     Close,
     Abort,
     Expire,
-    Reuse,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
@@ -62,14 +69,11 @@ pub enum Violation {
     Admission,
     PassiveResetRestores,
     ActiveResetCloses,
-    Reuse,
 }
 
 pub struct Connection {
     socket: Socket,
     cx: Context,
-    opened: bool,
-    restored: bool,
     origin: Origin,
     local: IpEndpoint,
     remote: IpEndpoint,
@@ -77,26 +81,22 @@ pub struct Connection {
     own_ack: u32,
     now: Instant,
     expected: State,
-    reused: bool,
     syn_pending: bool,
     violation: Option<Violation>,
 }
 
-/// Socket state, current bindings, and the peer and episode state that
-/// determine future inputs. No path of choices is retained.
+/// Socket state with its instants relative to now, the requested bindings,
+/// and the peer state that determines future inputs. No path of choices or
+/// absolute time is retained.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Key {
     socket: EmptySocketState,
-    opened: bool,
-    restored: bool,
     origin: Origin,
     local: IpEndpoint,
     remote: IpEndpoint,
     peer_seq: u32,
     own_ack: u32,
-    now: Instant,
     expected: State,
-    reused: bool,
     syn_pending: bool,
     violation: Option<Violation>,
 }
@@ -104,16 +104,12 @@ pub struct Key {
 impl Hash for Key {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.socket.hash(state);
-        self.opened.hash(state);
-        self.restored.hash(state);
         self.origin.hash(state);
         self.local.hash(state);
         self.remote.hash(state);
         self.peer_seq.hash(state);
         self.own_ack.hash(state);
-        self.now.total_micros().hash(state);
         std::mem::discriminant(&self.expected).hash(state);
-        self.reused.hash(state);
         self.syn_pending.hash(state);
         self.violation.hash(state);
     }
@@ -135,7 +131,7 @@ fn context() -> Context {
     Context::new(
         Config {
             ip_addr: addr(1),
-            initial_seq: Box::new(|_, _, _| 100),
+            initial_seq: Box::new(|_, _, _| OWN_ISN),
         },
         1500,
         Instant::from_micros(0),
@@ -211,17 +207,13 @@ impl StateKey for Connection {
     type Clock = Instant;
     fn key(&self) -> Self::Key {
         Key {
-            socket: self.socket.empty_state(),
-            opened: self.opened,
-            restored: self.restored,
+            socket: self.socket.empty_state(self.now),
             origin: self.origin,
             local: self.local,
             remote: self.remote,
             peer_seq: self.peer_seq,
             own_ack: self.own_ack,
-            now: self.now,
             expected: self.expected,
-            reused: self.reused,
             syn_pending: self.syn_pending,
             violation: self.violation,
         }
@@ -247,26 +239,22 @@ impl Model for SocketLifecycle {
         Connection {
             socket,
             cx: context(),
-            opened: false,
-            restored: false,
             origin: Origin::Active,
             local: (addr(1), 0).into(),
             remote: (addr(2), 0).into(),
-            peer_seq: 200,
-            own_ack: 101,
+            peer_seq: PEER_ISN,
+            own_ack: OWN_ISN + 1,
             now: Instant::from_micros(0),
             expected: State::Closed,
-            reused: false,
             syn_pending: false,
             violation: None,
         }
     }
 
     fn choices(&self, s: &Connection, out: &mut Vec<Choice>) {
-        if s.reused {
-            return;
-        }
-        if !s.opened {
+        // A socket that is not open may listen or connect again, any
+        // number of times, as the closed model's Listen and Connect may.
+        if matches!(s.expected, State::Closed | State::TimeWait) {
             for origin in [Origin::Active, Origin::Specific, Origin::Wildcard] {
                 for local in PORTS {
                     for remote in PORTS {
@@ -284,11 +272,9 @@ impl Model for SocketLifecycle {
                     }
                 }
             }
-            return;
         }
         match s.expected {
-            State::Closed => out.push(Choice::Reuse),
-            State::Listen if s.restored => out.push(Choice::Reuse),
+            State::Closed => {}
             State::Listen => out.extend([Choice::Syn { ack: false }, Choice::Close, Choice::Abort]),
             State::SynSent => out.extend([
                 Choice::Syn { ack: false },
@@ -325,14 +311,18 @@ impl Model for SocketLifecycle {
                 out.extend([Choice::Ack, Choice::Reset, Choice::Abort])
             }
             State::CloseWait => out.extend([Choice::Close, Choice::Reset, Choice::Abort]),
-            State::TimeWait => {
-                out.extend([Choice::Expire, Choice::Reset, Choice::Abort, Choice::Reuse])
-            }
+            State::TimeWait => out.extend([Choice::Expire, Choice::Reset, Choice::Abort]),
         }
     }
 
     fn apply(&self, s: &mut Connection, choice: Choice) {
         let phase = s.expected;
+        // Each move of the environment comes a moment after the last, so
+        // time moves on every step and the socket sees it move.
+        if choice != Choice::Expire {
+            s.now = s.now + STEP;
+            s.cx.set_now(s.now);
+        }
         match choice {
             Choice::Open {
                 origin,
@@ -341,7 +331,11 @@ impl Model for SocketLifecycle {
                 address,
                 peer,
             } => {
-                s.opened = true;
+                // A new connection: the peer's and the socket's sequence
+                // numbers start again from their initial ones.
+                s.peer_seq = PEER_ISN;
+                s.own_ack = OWN_ISN + 1;
+                s.syn_pending = false;
                 s.origin = origin;
                 s.local = (addr(address), local).into();
                 s.remote = (addr(peer), remote).into();
@@ -393,7 +387,6 @@ impl Model for SocketLifecycle {
             Choice::Reset => {
                 s.receive(if phase == State::SynSent { 20 } else { 4 }, s.own_ack);
                 let passive = phase == State::SynReceived && s.origin != Origin::Active;
-                s.restored = passive;
                 s.expected = if passive {
                     State::Listen
                 } else {
@@ -436,17 +429,14 @@ impl Model for SocketLifecycle {
                 s.dispatch();
                 s.expected = State::Closed;
             }
-            Choice::Reuse => {
-                s.socket.close();
-                s.socket.listen(s.remote).unwrap();
-                s.local = s.remote;
-                s.origin = Origin::Specific;
-                s.expected = State::Listen;
-                s.reused = true;
-                if s.socket.local_endpoint().is_some() || s.socket.remote_endpoint().is_some() {
-                    s.violation = Some(Violation::Reuse);
-                }
-            }
+        }
+        if matches!(s.expected, State::Closed | State::Listen) {
+            // No connection: the next one starts the peer's and the
+            // socket's sequence numbers again, so what the last one
+            // counted to is no part of the state.
+            s.peer_seq = PEER_ISN;
+            s.own_ack = OWN_ISN + 1;
+            s.syn_pending = false;
         }
     }
 
@@ -525,8 +515,10 @@ impl Model for SocketLifecycle {
         Ok(())
     }
 
-    fn settled(&self, s: &Connection) -> bool {
-        s.reused
+    /// The socket may stop anywhere: like the closed model, this makes no
+    /// liveness claim, and a socket that is not open may always open again.
+    fn settled(&self, _: &Connection) -> bool {
+        true
     }
 }
 
@@ -545,29 +537,70 @@ mod tests {
         }
     }
 
+    /// A listener a reset restored is the listener it was before the SYN:
+    /// the two keys are equal, and every move from either leads to equal
+    /// keys again, so the passive handshake can repeat for ever.
     #[test]
-    fn closed_listener_paths_merge_before_reuse() {
+    fn a_restored_listener_merges_with_the_fresh_one() {
         let model = SocketLifecycle {
             nonzero_reset: false,
         };
-        let mut closed = model.start();
-        let mut aborted = model.start();
-        model.apply(&mut closed, open(Origin::Specific));
-        model.apply(&mut aborted, open(Origin::Specific));
-        model.apply(&mut closed, Choice::Close);
-        model.apply(&mut aborted, Choice::Abort);
-        assert_eq!(closed.key(), aborted.key());
-        assert!(!model.settled(&closed));
+        let fresh = [open(Origin::Wildcard)];
+        let restored = [
+            open(Origin::Wildcard),
+            Choice::Syn { ack: false },
+            Choice::Reset,
+            Choice::Syn { ack: false },
+            Choice::Reset,
+        ];
+        let reach = |moves: &[Choice]| {
+            let mut s = model.start();
+            for &choice in moves {
+                model.apply(&mut s, choice);
+                assert_eq!(model.check(&s), Ok(()), "{choice:?}");
+            }
+            s
+        };
+        assert_eq!(reach(&fresh).key(), reach(&restored).key());
+        assert_eq!(reach(&restored).socket.state(), State::Listen);
         let mut choices = Vec::new();
-        model.choices(&closed, &mut choices);
-        assert!(choices.contains(&Choice::Reuse));
+        model.choices(&reach(&fresh), &mut choices);
+        assert!(choices.contains(&Choice::Syn { ack: false }));
         for choice in choices {
-            model.apply(&mut closed, choice);
-            model.apply(&mut aborted, choice);
-            assert_eq!(closed.key(), aborted.key());
-            assert_eq!(model.check(&closed), Ok(()));
-            assert_eq!(model.check(&aborted), Ok(()));
+            let mut a = reach(&fresh);
+            let mut b = reach(&restored);
+            model.apply(&mut a, choice);
+            model.apply(&mut b, choice);
+            assert_eq!(a.key(), b.key(), "{choice:?}");
+            assert_eq!(model.check(&a), model.check(&b));
         }
+    }
+
+    /// After a connection ends, the socket listens and connects again: a
+    /// second open from a closed or TIME-WAIT socket is a choice.
+    #[test]
+    fn a_closed_socket_opens_again() {
+        let model = SocketLifecycle {
+            nonzero_reset: false,
+        };
+        let mut s = model.start();
+        for choice in [
+            open(Origin::Active),
+            Choice::Syn { ack: true },
+            Choice::Close,
+            Choice::Ack,
+            Choice::Fin { ack: true },
+        ] {
+            model.apply(&mut s, choice);
+            assert_eq!(model.check(&s), Ok(()), "{choice:?}");
+        }
+        assert_eq!(s.socket.state(), State::TimeWait);
+        let mut choices = Vec::new();
+        model.choices(&s, &mut choices);
+        assert!(choices.contains(&open(Origin::Specific)));
+        model.apply(&mut s, open(Origin::Specific));
+        assert_eq!(model.check(&s), Ok(()));
+        assert_eq!(s.socket.state(), State::Listen);
     }
 
     #[test]
@@ -606,8 +639,8 @@ mod tests {
                 nonzero_reset: false,
             },
             Bounds {
-                states: 100_000,
-                depth: 100,
+                states: 1_000_000,
+                depth: 100_000,
             },
         );
         assert!(matches!(report.verdict, Verdict::Holds), "{report}");
@@ -621,8 +654,8 @@ mod tests {
                 nonzero_reset: true,
             },
             Bounds {
-                states: 100_000,
-                depth: 100,
+                states: 1_000_000,
+                depth: 100_000,
             },
         );
         assert!(

@@ -7,6 +7,8 @@ use fictionet::stdlib::layer::{
     StreamEvent,
 };
 use fictionet::stdlib::network::{ConnError, Connection, Read};
+#[cfg(feature = "explore")]
+use fictionet::time::Instant;
 use fictionet::{Cx, Timer};
 
 use super::job::Jobs;
@@ -20,6 +22,97 @@ pub(super) const READ: usize = 16 * 1024;
 /// How many rounds one poll makes before it lets the rest of the world
 /// run.
 const ROUNDS: usize = 64;
+
+/// The stream runner's own state as its last poll left it, read for
+/// explorations. Every instant is microseconds from the time the snapshot
+/// is read, negative for one in the past.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StreamSnapshot {
+    /// Read and not yet taken by the stack.
+    input: Option<HeldStream>,
+    /// Handed down by the stack and not yet taken by the connection.
+    output: Option<HeldStream>,
+    /// The size of the read buffer the runner holds, paid for.
+    buffer: Option<usize>,
+    unflushed: u64,
+    unreported: u64,
+    /// When the idle limit started counting, and when output stalled.
+    idle_from: Option<i64>,
+    stalled_since: Option<i64>,
+    input_over: bool,
+    output_over: bool,
+    idled: bool,
+    memory: bool,
+    stopped: Option<super::StreamEnd>,
+    jobs: usize,
+    exhausted: bool,
+    /// The instant the runner's timer is registered to wake it at.
+    wake: Option<i64>,
+}
+
+/// Hashes every field but how the run stopped, which only says whether it
+/// has: equal snapshots still hash equally.
+#[cfg(feature = "explore")]
+impl std::hash::Hash for StreamSnapshot {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        (
+            &self.input,
+            &self.output,
+            self.buffer,
+            self.unflushed,
+            self.unreported,
+        )
+            .hash(state);
+        (self.idle_from, self.stalled_since, self.wake).hash(state);
+        (self.input_over, self.output_over, self.idled, self.memory).hash(state);
+        (self.stopped.is_some(), self.jobs, self.exhausted).hash(state);
+    }
+}
+
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+enum HeldStream {
+    Bytes(Vec<u8>),
+    Written(u64),
+    End,
+    Reset,
+}
+
+/// Where the runner leaves a [`StreamSnapshot`] after each poll.
+#[cfg(feature = "explore")]
+#[derive(Clone, Default)]
+pub struct StreamProbe(Arc<std::sync::Mutex<Option<StreamSnapshot>>>);
+
+#[cfg(feature = "explore")]
+impl StreamProbe {
+    /// The last snapshot, with its instants taken from `now`; `None` before
+    /// the runner's first poll. A limit's clock that started more than
+    /// `horizon` ago reads as `horizon` ago. The runner only asks whether a
+    /// limit has run out, so with no limit longer than `horizon` the two
+    /// behave the same.
+    pub fn snapshot(&self, now: Instant, horizon: std::time::Duration) -> Option<StreamSnapshot> {
+        let mut snapshot = self.0.lock().expect("stream snapshot lock").clone()?;
+        let now = micros(now);
+        let horizon = i64::try_from(horizon.as_micros()).expect("a short horizon");
+        for at in [&mut snapshot.idle_from, &mut snapshot.stalled_since]
+            .into_iter()
+            .flatten()
+        {
+            *at = (*at - now).max(-horizon);
+        }
+        if let Some(at) = &mut snapshot.wake {
+            *at -= now;
+        }
+        Some(snapshot)
+    }
+}
+
+/// `at` in microseconds from the start of the run.
+#[cfg(feature = "explore")]
+fn micros(at: Instant) -> i64 {
+    i64::try_from(at.since_start().as_micros()).expect("an explored run is short")
+}
 
 /// Why [`Live::poll`] stopped before it had to wait.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -91,6 +184,46 @@ where
     L::Work: Job<Done = L::Done>,
     C: Connection,
 {
+    /// Leaves a copy of the runner's state in `probe`.
+    #[cfg(feature = "explore")]
+    pub(super) fn observe(&self, probe: &StreamProbe) {
+        let held = |event: &StreamEvent| match event {
+            StreamEvent::Data(bytes) => HeldStream::Bytes(bytes.to_vec()),
+            StreamEvent::Written(n) => HeldStream::Written(*n),
+            StreamEvent::Ended => HeldStream::End,
+            StreamEvent::Reset => HeldStream::Reset,
+            StreamEvent::ReceiveReset(never) | StreamEvent::SendStopped(never) => match *never {},
+        };
+        let output = self.driver.held_command().map(|command| match command {
+            StreamCommand::Write(bytes) => HeldStream::Bytes(bytes.to_vec()),
+            StreamCommand::End => HeldStream::End,
+            StreamCommand::Reset => HeldStream::Reset,
+            StreamCommand::ResetSend(never) | StreamCommand::StopReceive(never) => match *never {},
+        });
+        let (idle_from, stalled_since) = self.lifetime.clocks();
+        *probe.0.lock().expect("stream snapshot lock") = Some(StreamSnapshot {
+            input: self.input.as_ref().map(held),
+            output,
+            buffer: self.buf.as_ref().map(ChargedBytes::capacity),
+            unflushed: self.unflushed,
+            unreported: self.unreported,
+            idle_from: idle_from.map(micros),
+            stalled_since: stalled_since.map(micros),
+            input_over: self.lifetime.input_over(),
+            output_over: self.lifetime.output_over(),
+            idled: self.lifetime.idled(),
+            memory: self.memory,
+            stopped: self.stopped,
+            jobs: self.jobs.len(),
+            exhausted: self.driver.exhausted(),
+            wake: self
+                .timer
+                .as_ref()
+                .and_then(Timer::registered_deadline)
+                .map(micros),
+        });
+    }
+
     /// Runs `stack` over `conn` in the world of `fcx`, charging `budget`.
     /// Nothing is charged yet: the first poll pays for the read buffer, or
     /// waits for memory to, as every later poll does.

@@ -55,23 +55,24 @@
 //!
 //! # The key
 //!
-//! The runner is a future, so its state cannot be read. The key is what
-//! fixes it: everything the stack, the connection, the peer and the
-//! budget hold, the times the properties measure from, and the moves made
-//! within the last [`Setup::horizon`], each instant's moves as a set with
-//! how long ago they were made. `Live`'s own state follows from these.
-//! What it holds of the input, of the output and of the reports is what
-//! the connection handed over less what the stack took, refused or heard;
-//! its read buffer is what the budget counts less what the others and the
-//! stack hold; its idle and write clocks hold the time of a turn since the
-//! last byte moved or the last turn it was busy, which is never further
-//! back than the horizon, since a limit that runs out is acted on in that
-//! turn; and its memory flag is recomputed in every turn. Every turn
-//! within one instant reads the same time, and what an order of moves
-//! within it leaves behind shows in the rest of the key. Time passing
-//! moves nothing but the clock, so it is no move. The number of turns
-//! since the last move fixes the states between two points where every
-//! task waits.
+//! The key is the state the code holds, with every time relative to now:
+//! everything the stack, the connection, the peer and the budget hold, the
+//! times the properties measure from, and the runner's own state, which the
+//! production runner leaves in a [`StreamProbe`] after each poll behind the
+//! `explore` feature: the input and output it holds, its read buffer, what
+//! it has not flushed or reported, its idle and write clocks, the ends of
+//! both directions, its memory flag, its work, how it stopped and the
+//! instant its timer is registered to wake it. The runner changes only
+//! while it is polled, so the last snapshot is its state.
+//!
+//! One part of the state cannot be read: which tasks the lab has woken and
+//! not yet polled. At a point where every task waits there are none, and
+//! the key holds no move. Between two such points, the states follow from
+//! the point the last move left, the move, and the number of turns since,
+//! so there the key holds those three. The command runs these
+//! explorations with [`audit`](crate::audit), which replays every merge
+//! and requires it to step like the state it merged with under every
+//! choice.
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -82,7 +83,9 @@ use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, Charge, Chunk, Env, Layer, StreamCommand, StreamEvent, Top, Waiter,
 };
 use fictionet::stdlib::network::{ConnError, ConnInfo, Connection};
-use fictionet::stdlib::services::stack::{self, StackError, StreamEnd, StreamLimits};
+use fictionet::stdlib::services::stack::{
+    self, StackError, StreamEnd, StreamLimits, StreamProbe, StreamSnapshot,
+};
 use fictionet::time::{Instant, ms};
 use fictionet::{Cx, Seed};
 
@@ -523,8 +526,6 @@ struct RunState {
     region: Option<Cx>,
     /// Turns since the last move.
     turns: u32,
-    /// Recent moves: each with the time it was made.
-    moves: Vec<(Choice, Instant)>,
 }
 
 /// What the properties about time measure the runner against, kept at
@@ -909,7 +910,7 @@ impl Connection for Pipe {
 }
 
 /// Runs the real runner over the pipe and the echo, and keeps how it ended.
-async fn run(fcx: Cx, shared: Arc<Mutex<Shared>>, echo: Echo, setup: Setup) {
+async fn run(fcx: Cx, shared: Arc<Mutex<Shared>>, echo: Echo, setup: Setup, probe: StreamProbe) {
     let budget = lock(&shared)
         .memory
         .as_ref()
@@ -917,29 +918,20 @@ async fn run(fcx: Cx, shared: Arc<Mutex<Shared>>, echo: Echo, setup: Setup) {
     let pipe = Pipe {
         shared: shared.clone(),
     };
-    let result = if let Some(Wrong::Runner(mutation)) = echo.wrong {
-        stack::stream_mutated(
-            &fcx,
-            pipe,
-            &ConnInfo::default(),
-            echo,
-            budget,
-            (setup.limits, mutation),
-            |()| {},
-        )
-        .await
-    } else {
-        stack::stream(
-            &fcx,
-            pipe,
-            &ConnInfo::default(),
-            echo,
-            budget,
-            setup.limits,
-            |()| {},
-        )
-        .await
+    let mutation = match echo.wrong {
+        Some(Wrong::Runner(mutation)) => Some(mutation),
+        _ => None,
     };
+    let result = stack::stream_explored(
+        &fcx,
+        pipe,
+        &ConnInfo::default(),
+        echo,
+        budget,
+        (setup.limits, mutation, probe),
+        |()| {},
+    )
+    .await;
     let ending = match result {
         Ok(StreamEnd::Finished) => Ending::Finished,
         Ok(StreamEnd::Idle) => Ending::Idle,
@@ -969,6 +961,11 @@ pub struct World {
     shared: Arc<Mutex<Shared>>,
     idle: IdlePoint,
     horizon: Duration,
+    /// Where the runner leaves its state after each poll.
+    probe: StreamProbe,
+    /// The key of the point where every task waited that the last move
+    /// left, and the move, until every task waits again.
+    left: Option<Box<(Key, Choice)>>,
 }
 
 impl World {
@@ -986,7 +983,12 @@ pub struct Key {
     ending: Option<Ending>,
     cancelled: bool,
     turns: u32,
-    moves: Vec<(Duration, Choice)>,
+    /// Between two points where every task waits: the key of the point
+    /// the last move left and the move. Which tasks the lab has woken
+    /// decides the states in between, and no part can report it.
+    left: Option<Box<(Key, Choice)>>,
+    /// The runner's own state, as its last poll left it.
+    runner: Option<StreamSnapshot>,
     conn: ConnKey,
     echo: EchoKey,
     memory: Option<(usize, usize, u8)>,
@@ -1026,7 +1028,7 @@ struct EchoKey {
     wrote: Vec<u8>,
     end: Handing,
     reset: Handing,
-    flags: [bool; 11],
+    flags: [bool; 13],
     resets: u8,
     reported: u64,
     timer: Option<Duration>,
@@ -1051,23 +1053,14 @@ impl StateKey for World {
         let shared = lock(&self.shared);
         let now = shared.now();
         let (conn, echo, truth) = (&shared.conn, &shared.echo, &shared.truth);
-        // The moves of each instant as a set: within one instant every
-        // turn of the runner reads the same time, and what an order of
-        // moves leaves behind shows in the rest of the key.
-        let mut moves: Vec<(Duration, Choice)> = shared
-            .run
-            .moves
-            .iter()
-            .map(|&(choice, at)| (since(at, now), choice))
-            .collect();
-        moves.sort_unstable();
         Key {
             lab: self.run.state(),
             idle: self.idle.reached(),
             ending: shared.run.ending,
             cancelled: shared.run.cancelled,
             turns: shared.run.turns,
-            moves,
+            left: self.left.clone(),
+            runner: self.probe.snapshot(now, self.horizon),
             conn: ConnKey {
                 left: conn.left,
                 inbox: conn.inbox.len(),
@@ -1106,6 +1099,8 @@ impl StateKey for World {
                     echo.waits,
                     echo.child.begin,
                     echo.child.waiting,
+                    echo.child.view.is_some(),
+                    echo.child.waiter.is_some(),
                 ],
                 resets: echo.resets,
                 reported: echo.reported,
@@ -1163,6 +1158,7 @@ impl Model for Stream {
             next: None,
         }));
         let idle = IdlePoint::default();
+        let probe = StreamProbe::default();
         let echo = Echo {
             shared: shared.clone(),
             wrong: self.wrong,
@@ -1170,17 +1166,18 @@ impl Model for Stream {
             idle: setup.limits.idle,
         };
         let world = {
-            let (shared, idle) = (shared.clone(), idle.clone());
+            let (shared, idle, probe) = (shared.clone(), idle.clone(), probe.clone());
             move |fcx: Cx| async move {
                 lock(&shared).run.world = Some(fcx.clone());
                 let runner = shared.clone();
+                let runner_probe = probe.clone();
                 fcx.spawn(move |fcx| async move {
                     // A region of its own, so that cancelling it stops the
                     // run and nothing else.
                     let _ = fcx
                         .region(|region| async move {
                             lock(&runner).run.region = Some(region.clone());
-                            run(region, runner, echo, setup).await;
+                            run(region, runner, echo, setup, runner_probe).await;
                             Ok(())
                         })
                         .await;
@@ -1214,6 +1211,8 @@ impl Model for Stream {
             shared,
             idle,
             horizon: setup.horizon(),
+            probe,
+            left: None,
         }
     }
 
@@ -1294,19 +1293,16 @@ impl Model for Stream {
     }
 
     fn apply(&self, world: &mut World, choice: Choice) {
+        if choice != Choice::Turn {
+            world.left = Some(Box::new((world.key(), choice)));
+        }
         {
             let mut shared = lock(&world.shared);
-            let now = shared.now();
             let run = &mut shared.run;
             if choice == Choice::Turn {
                 run.turns += 1;
             } else {
                 run.turns = 0;
-                // Time passing is no move of the runner's: it shows in how
-                // long ago the moves were.
-                if !matches!(choice, Choice::Wait | Choice::Tick) {
-                    run.moves.push((choice, now));
-                }
                 if shared.run.world.is_none() {
                     // Before the lab's first turn there is no peer task yet,
                     // and a charge wakes nothing.
@@ -1319,11 +1315,12 @@ impl Model for Stream {
         world.idle.clear();
         world.run.turn();
         let mut shared = lock(&world.shared);
-        let now = shared.now();
-        let horizon = world.horizon;
-        shared.run.moves.retain(|&(_, at)| now < at + horizon);
         if world.idle.reached() && shared.run.ending.is_none() {
             shared.settle();
+        }
+        drop(shared);
+        if world.waits() {
+            world.left = None;
         }
     }
 

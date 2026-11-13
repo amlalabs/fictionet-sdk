@@ -84,6 +84,19 @@ pub enum Verdict<C, V> {
         /// The choices from the start.
         path: Vec<C>,
     },
+    /// `path` and `other` reach two states with one key, but the two do
+    /// not step alike: they offer different choices (`after` is empty),
+    /// or taking `after` from each reaches states with different keys or
+    /// verdicts. The key merges states with different futures, so what
+    /// the exploration found cannot be trusted. Only [`audit`] looks.
+    KeyMerges {
+        /// The choices that reach the merged state.
+        path: Vec<C>,
+        /// The choices that first reached the state it merged with.
+        other: Vec<C>,
+        /// The choice after which the two differ, if any.
+        after: Vec<C>,
+    },
     /// The exploration reached a bound with nothing found. No verdict.
     Unfinished {
         /// The bound it reached.
@@ -154,6 +167,12 @@ impl<C: fmt::Debug, V: fmt::Debug> fmt::Display for Report<C, V> {
                 writeln!(f, "not repeatable: {counts}")?;
                 steps(f, "path", path)
             }
+            Verdict::KeyMerges { path, other, after } => {
+                writeln!(f, "one key for states that step apart: {counts}")?;
+                steps(f, "path", path)?;
+                steps(f, "other", other)?;
+                steps(f, "after", after)
+            }
             Verdict::Unfinished { ceiling } => {
                 writeln!(f, "no verdict, reached the {ceiling:?} bound: {counts}")
             }
@@ -172,16 +191,39 @@ pub fn replay<M: Model>(model: &M, path: &[M::Choice]) -> M::State {
 
 /// Explores `model` within `bounds`.
 pub fn explore<M: Model>(model: &M, bounds: Bounds) -> Report<M::Choice, M::Violation> {
+    search(model, bounds, |_| None)
+}
+
+/// Explores `model` within `bounds` as [`explore`] does, and checks its
+/// key as well: wherever a state merged with one already kept, the two
+/// must offer the same choices, and each choice must take both to states
+/// with one key and the same verdicts. A key that merges states with
+/// different futures is [`Verdict::KeyMerges`]. Each merge is replayed
+/// once for every choice, so this costs more than [`explore`].
+pub fn audit<M: Model>(model: &M, bounds: Bounds) -> Report<M::Choice, M::Violation>
+where
+    M::Choice: PartialEq,
+{
+    search(model, bounds, |search| search.audit())
+}
+
+/// Builds the graph, then looks with `more` before reading it for liveness.
+fn search<M: Model>(
+    model: &M,
+    bounds: Bounds,
+    more: impl FnOnce(&Search<'_, M>) -> Option<Found<M>>,
+) -> Report<M::Choice, M::Violation> {
     let mut search = Search {
         model,
         nodes: Vec::new(),
         index: HashMap::new(),
         edges: Vec::new(),
+        merges: Vec::new(),
         transitions: 0,
         ceiling: None,
     };
     let verdict = match search.walk(bounds) {
-        Ok(()) => search.liveness(),
+        Ok(()) => more(&search).unwrap_or_else(|| search.liveness()),
         Err(verdict) => verdict,
     };
     Report {
@@ -221,6 +263,8 @@ struct Search<'m, M: Model> {
     nodes: Vec<Node<<M::State as StateKey>::Key, M::Choice>>,
     index: HashMap<<M::State as StateKey>::Key, usize>,
     edges: Vec<Edge>,
+    /// The edges that led to a state already kept.
+    merges: Vec<usize>,
     transitions: usize,
     ceiling: Option<Ceiling>,
 }
@@ -284,6 +328,7 @@ impl<M: Model> Search<'_, M> {
                     path.push(self.choices(node)[next].clone());
                     return Err(Verdict::Nondeterministic { path });
                 }
+                self.merges.push(self.edges.len());
                 self.edges.push(Edge {
                     from: node,
                     choice: next,
@@ -573,6 +618,63 @@ impl<M: Model> Search<'_, M> {
         cycle.push(self.choices(edge.from)[self.edges[id].choice].clone());
         cycle.reverse();
         Some((edge.from, cycle))
+    }
+}
+
+impl<M: Model> Search<'_, M>
+where
+    M::Choice: PartialEq,
+{
+    /// Replays each merge and steps it beside the state it merged with:
+    /// the first pair that offers other choices, or reaches another key or
+    /// verdict under one choice, is returned.
+    fn audit(&self) -> Option<Found<M>> {
+        let mut next = HashMap::new();
+        for edge in &self.edges {
+            next.insert((edge.from, edge.choice), edge.to);
+        }
+        // Every kept state passed the check; its other verdicts are kept.
+        let agrees = |state: &M::State, node: &Node<_, _>| {
+            self.model.check(state).is_ok()
+                && self.model.settled(state) == node.settled
+                && self.model.eventually(state) == node.eventually
+                && self.model.recurring(state) == node.recurring
+                && self.model.fair_pending(state) == node.fair_pending
+        };
+        for &id in &self.merges {
+            let edge = &self.edges[id];
+            let mut path = self.path(edge.from);
+            path.push(self.choices(edge.from)[edge.choice].clone());
+            let other = self.path(edge.to);
+            let merged = replay(self.model, &path);
+            let mut offered = Vec::new();
+            self.model.choices(&merged, &mut offered);
+            let choices = self.choices(edge.to);
+            if offered != choices {
+                return Some(Verdict::KeyMerges {
+                    path,
+                    other,
+                    after: Vec::new(),
+                });
+            }
+            for (index, choice) in choices.iter().enumerate() {
+                // A step past a bound reached no kept state to compare.
+                let Some(&to) = next.get(&(edge.to, index)) else {
+                    continue;
+                };
+                let mut stepped = replay(self.model, &path);
+                self.model.apply(&mut stepped, choice.clone());
+                let node = &self.nodes[to];
+                if stepped.key() != node.key || !agrees(&stepped, node) {
+                    return Some(Verdict::KeyMerges {
+                        path,
+                        other,
+                        after: vec![choice.clone()],
+                    });
+                }
+            }
+        }
+        None
     }
 }
 
@@ -1106,5 +1208,94 @@ mod tests {
             panic!("{report}");
         };
         misses(&model, path, cycle, false);
+    }
+
+    /// Two ways to state 1, which remembers the way in a bit its key
+    /// leaves out, or not, and then goes to 2 or 3 by that bit.
+    struct Forgetful {
+        /// Whether the key holds the bit.
+        keyed: bool,
+    }
+
+    #[derive(Debug)]
+    struct Remembers {
+        node: u8,
+        bit: bool,
+        keyed: bool,
+        clock: u32,
+    }
+
+    impl StateKey for Remembers {
+        type Key = (u8, Option<bool>);
+        type Clock = u32;
+        fn key(&self) -> (u8, Option<bool>) {
+            (self.node, self.keyed.then_some(self.bit))
+        }
+        fn clock(&self) -> u32 {
+            self.clock
+        }
+    }
+
+    impl Model for Forgetful {
+        type State = Remembers;
+        type Choice = bool;
+        type Violation = Bad;
+        fn start(&self) -> Remembers {
+            Remembers {
+                node: 0,
+                bit: false,
+                keyed: self.keyed,
+                clock: 0,
+            }
+        }
+        fn choices(&self, state: &Remembers, out: &mut Vec<bool>) {
+            match state.node {
+                0 => out.extend([false, true]),
+                1 => out.push(false),
+                _ => {}
+            }
+        }
+        fn apply(&self, state: &mut Remembers, choice: bool) {
+            state.clock += 1;
+            state.node = match state.node {
+                0 => {
+                    state.bit = choice;
+                    1
+                }
+                _ if state.bit => 2,
+                _ => 3,
+            };
+        }
+        fn check(&self, _: &Remembers) -> Result<(), Bad> {
+            Ok(())
+        }
+        fn settled(&self, _: &Remembers) -> bool {
+            true
+        }
+    }
+
+    #[test]
+    fn the_audit_finds_a_key_that_merges_different_futures() {
+        let model = Forgetful { keyed: false };
+        let report = explore(&model, WIDE);
+        assert!(matches!(report.verdict, Verdict::Holds), "{report}");
+        let report = audit(&model, WIDE);
+        let Verdict::KeyMerges { path, other, after } = &report.verdict else {
+            panic!("{report}");
+        };
+        let mut merged = replay(&model, path);
+        let mut kept = replay(&model, other);
+        assert_eq!(merged.key(), kept.key());
+        for &choice in after {
+            model.apply(&mut merged, choice);
+            model.apply(&mut kept, choice);
+        }
+        assert_ne!(merged.key(), kept.key());
+    }
+
+    #[test]
+    fn the_audit_passes_a_key_that_holds_the_state() {
+        let report = audit(&Forgetful { keyed: true }, WIDE);
+        assert!(matches!(report.verdict, Verdict::Holds), "{report}");
     }
 }

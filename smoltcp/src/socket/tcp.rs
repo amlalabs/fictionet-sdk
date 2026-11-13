@@ -701,19 +701,53 @@ impl Socket {
         self.nonzero_listener_reset = true;
     }
 
-    /// Read the actual private state of an empty socket. This projection is
-    /// restricted to callers that never install wakers, timestamp clocks or
-    /// segment callbacks and never enqueue or receive payload.
-    pub fn empty_state(&self) -> EmptySocketState {
+    /// Read the actual private state of an empty socket, with every instant
+    /// it holds taken relative to `now`. The socket only compares its
+    /// instants with each other and with the time it is given, so two
+    /// sockets whose states differ by a shift of time behave the same. The
+    /// one exception is the challenge ACK limit, which is only compared
+    /// with now: any instant at or before now reads as now. Keep-alive and
+    /// the zero window probe also arm at the instant zero to mean "at
+    /// once", which a shift would change; neither runs without a keep-alive
+    /// interval and payload. This projection is restricted to callers that
+    /// set no keep-alive, never install wakers, timestamp clocks or segment
+    /// callbacks and never enqueue or receive payload.
+    pub fn empty_state(&self, now: Instant) -> EmptySocketState {
         assert!(self.rx.is_empty() && self.rx.descriptors() == 0);
         assert!(self.tx.is_empty() && self.tx.held() == 0);
         assert!(self.assembler.is_empty());
         assert!(self.tsval_generator.is_none() && self.segment_options.is_none());
+        assert!(self.keep_alive.is_none());
+        let shift = |at: Instant| Instant::from_micros(at.total_micros() - now.total_micros());
+        let timer = match self.timer {
+            Timer::Idle { keep_alive_at } => Timer::Idle {
+                keep_alive_at: keep_alive_at.map(shift),
+            },
+            Timer::Retransmit { expires_at } => Timer::Retransmit {
+                expires_at: shift(expires_at),
+            },
+            Timer::FastRetransmit => Timer::FastRetransmit,
+            Timer::ZeroWindowProbe { expires_at, delay } => Timer::ZeroWindowProbe {
+                expires_at: shift(expires_at),
+                delay,
+            },
+            Timer::Close { expires_at } => Timer::Close {
+                expires_at: shift(expires_at),
+            },
+        };
+        let rtte = RttEstimator {
+            timestamp: self.rtte.timestamp.map(|(at, seq)| (shift(at), seq)),
+            ..self.rtte
+        };
+        let ack_delay_timer = match self.ack_delay_timer {
+            AckDelayTimer::Waiting(at) => AckDelayTimer::Waiting(shift(at)),
+            other => other,
+        };
         EmptySocketState {
             nonzero_listener_reset: self.nonzero_listener_reset,
             state: self.state,
-            timer: self.timer,
-            rtte: self.rtte,
+            timer,
+            rtte,
             rx_capacity: self.rx.capacity(),
             tx_capacity: self.tx.capacity(),
             rx_fin_received: self.rx_fin_received,
@@ -736,15 +770,15 @@ impl Socket {
             remote_win_scale: self.remote_win_scale,
             remote_has_sack: self.remote_has_sack,
             remote_mss: self.remote_mss,
-            remote_last_ts: self.remote_last_ts,
+            remote_last_ts: self.remote_last_ts.map(shift),
             local_rx_last_seq: self.local_rx_last_seq,
             local_rx_last_ack: self.local_rx_last_ack,
             local_rx_dup_acks: self.local_rx_dup_acks,
             pending_fast_retransmit: self.pending_fast_retransmit,
             closed_before_syn_ack: self.closed_before_syn_ack,
             ack_delay: self.ack_delay,
-            ack_delay_timer: self.ack_delay_timer,
-            challenge_ack_timer: self.challenge_ack_timer,
+            ack_delay_timer,
+            challenge_ack_timer: shift(self.challenge_ack_timer.max(now)),
             nagle: self.nagle,
             congestion_controller: self.congestion_controller.clone(),
             timestamps_enabled: self.timestamps_enabled,

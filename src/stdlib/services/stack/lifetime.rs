@@ -56,6 +56,12 @@ pub(super) enum Expiry {
 }
 
 impl Lifetime {
+    /// When the idle limit started counting and when output stalled.
+    #[cfg(feature = "explore")]
+    pub(super) fn clocks(&self) -> (Option<Instant>, Option<Instant>) {
+        (self.idle_from, self.stalled_since)
+    }
+
     pub(super) fn new(limits: StreamLimits) -> Lifetime {
         Lifetime {
             limits,

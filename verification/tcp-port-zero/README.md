@@ -7,10 +7,15 @@ The socket and wire Kani harnesses remain beside this document.
 ## Socket lifecycle
 
 [`tcp_port_zero_socket.rs`](../../explore/src/tcp_port_zero_socket.rs)
-explores finite connection episodes with ports zero, one and 65535,
+explores the socket's whole closed graph over ports zero, one and 65535,
 specific and wildcard listeners, and active opens. Packets pass through
 the real parser, admission and processing paths. Handshake, reset, close,
-abort, TIME-WAIT expiry and socket reuse exercise the eleven TCP states.
+abort and TIME-WAIT expiry exercise the eleven TCP states. As in the closed
+model, a socket that is not open listens or connects again on any
+endpoint, any number of times, and a listener a reset restored takes
+another passive handshake. Each connection starts from the same initial
+sequence numbers, and time moves a millisecond on every move, so the
+graph closes without a depth cutoff.
 
 | Former property | Rust check |
 | --- | --- |
@@ -59,9 +64,12 @@ claiming closure of the much larger production allocator graph.
 
 A separate exhaustion exploration fills all 16,384 ephemeral ports using
 real listener commands, checks refused connects, then frees each boundary
-port and checks successful allocation. Preparation explores each of the
-16 installed subsets and every declaration sequence of length one through
-three over the four ports, followed by a retry after rejection. A transparent
+port and checks successful allocation. Preparation starts, as the model
+did, with no services, and makes four installations one after another on
+the same machine: each is any declaration sequence of length one through
+three over the four ports, or a retry of a rejected one's fresh ports.
+Every installed subset is reached, and every declaration is tried after
+it, rejected or committed. A transparent
 TCP layer wrapper observes actual listener ownership. Public preparation
 and commit callbacks observe whether publication precedes completion and
 whether rejection releases temporary listeners on the same live machine.
@@ -88,16 +96,24 @@ pool. Buffer capacities are retained, while empty allocation identity is
 irrelevant to its future calls. This projection is not a general socket
 snapshot for payload workloads. The mutation setting is retained too. The
 context's address, MTU and initial sequence function are fixed for every
-state; its only changing value is the time retained in the key.
+state; its only changing value is the time.
+
+Every instant the socket holds is read relative to now: its timers, its RTT
+sample, the peer's last timestamp and its delayed ACK. The socket compares
+its instants only with each other and with the time it is given, so a shift
+of time changes nothing it does. The challenge ACK limit is only compared
+with now, so one at or before now reads as now. Keep-alive and the zero
+window probe arm at the instant zero to mean "at once"; the projection
+asserts that keep-alive is off, and the probe needs payload.
 
 The remaining socket key fields are the current requested bindings, origin,
-peer sequence and acknowledgement, time, expected phase, and whether the
-episode has opened, restored a passive listener, reused the socket or closed
-before its SYN was acknowledged. They determine the available next choices
-and independently checked contract. No input path is in the socket key.
-Equal keys can therefore merge different histories and explore their common
-successors once. The exploration test requires more transitions than a tree
-with the same number of states.
+the peer's sequence number and the acknowledgement it sends, the expected
+phase, and whether the socket closed before its SYN was acknowledged.
+While no connection is open these are reset to their initial values, as
+the next connection starts them again. No input path and no absolute time
+is in the socket key, so equal keys merge different histories, including
+a listener restored by a reset with the listener it was. A test checks
+that those two step alike under every choice.
 
 The allocation key retains actual bindings and deadline, the fixed entropy
 selection, a command counter and whether the last command released a
@@ -119,14 +135,15 @@ is nevertheless retained because it determines the initial cursor and
 sequence source.
 
 Preparation likewise keys the current observed ownership, declaration and
-publication state, lab state and completed command counters rather than
-the path of earlier requests. Calls finish synchronously before another
-choice, and installed sharing callbacks always refuse subsequent sharing.
-There are no arriving connections or packets. The allocation clock stays
-at zero; socket time advances only through the explicit expiry action.
+publication state, the lab state and how many installations are left,
+rather than the path of earlier requests. Calls finish synchronously
+before another choice, and installed sharing callbacks always refuse
+subsequent sharing. There are no arriving connections or packets. The
+allocation clock stays at zero.
 
-These are bounded safety checks. They do not establish liveness, arbitrary
-payload behavior, every traffic sequence or behavior against real peers.
+These are safety checks. Like the model, they make no liveness claim, and
+they do not establish arbitrary payload behavior, every traffic sequence
+or behavior against real peers.
 The search must finish with its expected verdict; reaching its state or
 depth ceiling fails the command. The finite environments replace abstract
 model closure with checks on executable code, so their bounds matter.
@@ -156,22 +173,20 @@ origin and requested endpoint fields. `Listen` and `Connect` map to
 `Choice::Open`; `PassiveSyn` and `ActiveSyn` to `Choice::Syn`;
 `ReceiveAck`, `ReceiveFin` and `ReceiveReset` to `Ack`, `Fin` and `Reset`;
 `Close`, `Abort` and `Expire` to the corresponding choices. Reset dispatch
-is performed immediately inside an action. `Reuse` relistens on the prior
-remote endpoint after closing. The table above maps every invariant and
-action property, including the one negative configuration.
+is performed immediately inside an action. `Listen` and `Connect` are
+offered again whenever the socket is closed or in TIME-WAIT, as the
+model's `~Open` guard offers them, so rebinding after every close and
+repeated passive handshakes after a reset are in the graph. The table
+above maps every invariant and action property, including the one
+negative configuration.
 
-This remains a finite episode environment, rather than the old closed
-graph of arbitrarily repeated opens. It omits arbitrary rebinding after
-each close, repeated passive handshakes after reset, separate pending reset
-dispatch, and nonprogressing ACK and close actions. The old model admitted
-those behaviors. The Rust exploration instead checks actual packet parsing,
-sequence validation and dispatch for empty packets with fixed initial
-sequence numbers and 64-byte buffers. State merging does not remove these
-scope differences or establish refinement of the old model.
-An active open, simultaneous SYN, local close, SYN acknowledgement, FIN
-acknowledgement, peer FIN, TIME-WAIT expiry and reuse form an eight-action
-socket path. Thus socket episodes reach beyond the former reported depth
-of seven while retaining the scope differences above.
+Like the model's, the socket graph is closed: the search ends because
+every state it reaches was reached before, not at a depth. Two of the
+model's actions have no separate Rust step. Reset dispatch happens inside
+the action that queues it, and the model's ACK and close actions that
+leave the phase unchanged are not offered. The Rust exploration instead
+checks actual packet parsing, sequence validation and dispatch for empty
+packets with fixed initial sequence numbers and 64-byte buffers.
 
 In `Binding.tla`, `listening`, `clients`, `reserved` and `cursor` map to
 `Bindings::listeners`, `clients`, `reservations` and `next_port`.
@@ -182,10 +197,11 @@ replace closure over the model's two-port ring. `installed`, `held`,
 `pending`, `request`, `position`, `phase` and `before` map to service and
 listener observations, preparation callbacks and the current declaration
 sequence. `Begin`, `Prepare`, `Commit` and `Finish` run inside synchronous
-host installation. All installed subsets and declaration sequences remain
-covered, but intermediate publication is observed through callbacks rather
-than separate environment steps, and arbitrary successive installations are
-not explored. No negative binding configuration existed.
+host installation, one after another on the same machine, as the model's
+`Begin` follows `Finish`. Four installations reach every installed subset
+and try every declaration sequence after it; intermediate publication is
+observed through callbacks rather than separate environment steps. No
+negative binding configuration existed.
 
 ## Kani
 
@@ -234,16 +250,29 @@ per path. None reached a ceiling.
 
 | Exploration | States | Transitions | Time | Verdict |
 | --- | ---: | ---: | ---: | --- |
-| Allocation, seven commands | 207,263 | 626,164 | 20.1 s | Holds |
-| Full ephemeral range | 27 | 32 | 1.03 s | Holds |
-| Host preparation | 1,432 | 2,576 | 1.20 s | Holds |
-| Socket lifecycle | 2,785 | 6,300 | 0.243 s | Holds |
-| Nonzero reset guard control | 1,072 | 2,460 | 0.266 s | Expected `PassiveResetRestores` violation |
+| Allocation, seven commands | 207,263 | 626,164 | 15.0 s | Holds |
+| Full ephemeral range | 27 | 32 | 0.461 s | Holds |
+| Host preparation, four installations | 4,062 | 229,444 | 182 s | Holds |
+| Socket lifecycle, closed graph, key audited | 4,105 | 286,704 | 313 s | Holds |
+| Nonzero reset guard control | 1,297 | 59,066 | 20.0 s | Expected `PassiveResetRestores` violation |
 
 Every exploration now has more transitions than states: paths that reach
 the same state share its successors. Before the keys read state, each
 had one transition fewer than its states, an enumeration of scripts. The
 allocation count grew because it now runs seven commands instead of four.
+The socket graph closed with 4,105 states against the model's 1,072:
+the Rust states hold the real sequence numbers, timers and dispatch the
+model abstracted. The socket exploration runs with `audit`, which replays
+every state that merged with a kept one and requires the same choices,
+and the same key and verdicts after each of them.
+
+Host preparation reaches 4,062 states against the model's 9,986 because
+one Rust step is a whole installation, where the model took one step to
+begin, one per declaration prepared, one to commit and one to finish.
+Every model state lies within three installations: at most two build any
+installed set, since one installs up to three ports, and the third is
+the one under way, whose steps the callbacks observe. The Rust
+exploration runs four, so it reaches past the model's depth of 14.
 The control's path is a specific listener on port zero, a passive SYN,
 then a reset. Counts and timings describe this run; tests assert behavior
 and verdicts, not these numbers.

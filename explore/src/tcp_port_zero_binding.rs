@@ -12,9 +12,11 @@
 //! network handle reads committed services, and sharing callbacks observe
 //! preparation and publication. The network lock makes installation atomic
 //! to handle queries; intermediate publication is observed through the
-//! commit callbacks, not by reading private maps during the call. Every
-//! installed subset and every declaration sequence of length one through
-//! three is tried, followed by reuse after a rejected preparation.
+//! commit callbacks, not by reading private maps during the call. From no
+//! services, four installations follow one another on the same machine,
+//! each any declaration sequence of length one through three, or a retry
+//! of a rejected one's fresh ports, so every installed subset is reached
+//! before every later declaration.
 
 use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -32,6 +34,9 @@ use crate::{Model, StateKey};
 
 const PORTS: [u16; 4] = [0, 1, 49152, 65535];
 const COMMANDS: usize = 7;
+/// How many host installations the preparation environment makes, one
+/// after another on the same machine, retries included.
+const INSTALLATIONS: usize = 4;
 
 /// A finite command environment for the real allocator.
 pub struct Allocation;
@@ -373,16 +378,15 @@ use std::pin::Pin;
 use std::sync::Mutex;
 use std::task::{Poll, Waker};
 
-/// All declarations of one through three ports, after each possible
-/// installed subset. A failed preparation is followed by a retry of its
-/// distinct, previously uninstalled ports on the same live machine.
+/// Successive installations on one live machine, from no services: each
+/// of [`INSTALLATIONS`] commands declares one through three ports, and a
+/// failed preparation may be followed by a retry of its distinct,
+/// previously uninstalled ports.
 pub struct Preparation;
 
 /// Environment input to real host installation.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum PreparationChoice {
-    /// Install this subset before testing the next declarations.
-    Installed(u8),
     /// Try one sequence of literal declarations.
     Declare(Vec<u16>),
     /// Retry fresh ports after rollback.
@@ -440,7 +444,6 @@ pub struct PreparationKey {
     commands: usize,
     seen: PreparationSeen,
     lab: LabState,
-    completed: usize,
 }
 
 impl StateKey for PreparationState {
@@ -451,7 +454,6 @@ impl StateKey for PreparationState {
             commands: self.commands,
             seen: self.seen.lock().unwrap().clone(),
             lab: self.run.state(),
-            completed: self.input.lock().unwrap().completed,
         }
     }
     fn clock(&self) -> Instant {
@@ -693,30 +695,24 @@ impl Model for Preparation {
         }
     }
     fn choices(&self, state: &PreparationState, out: &mut Vec<PreparationChoice>) {
-        match state.commands {
-            0 => out.extend((0..16).map(PreparationChoice::Installed)),
-            1 => {
-                for a in PORTS {
-                    out.push(PreparationChoice::Declare(vec![a]));
-                    for b in PORTS {
-                        out.push(PreparationChoice::Declare(vec![a, b]));
-                        for c in PORTS {
-                            out.push(PreparationChoice::Declare(vec![a, b, c]));
-                        }
-                    }
+        if state.commands >= INSTALLATIONS {
+            return;
+        }
+        for a in PORTS {
+            out.push(PreparationChoice::Declare(vec![a]));
+            for b in PORTS {
+                out.push(PreparationChoice::Declare(vec![a, b]));
+                for c in PORTS {
+                    out.push(PreparationChoice::Declare(vec![a, b, c]));
                 }
             }
-            2 if state.seen.lock().unwrap().rejected => out.push(PreparationChoice::Retry),
-            _ => {}
+        }
+        if state.seen.lock().unwrap().rejected {
+            out.push(PreparationChoice::Retry);
         }
     }
     fn apply(&self, state: &mut PreparationState, choice: PreparationChoice) {
         let ports = match &choice {
-            PreparationChoice::Installed(mask) => PORTS
-                .into_iter()
-                .enumerate()
-                .filter_map(|(i, p)| (mask & (1 << i) != 0).then_some(p))
-                .collect(),
             PreparationChoice::Declare(ports) => ports.clone(),
             PreparationChoice::Retry => {
                 let seen = state.seen.lock().unwrap();
@@ -808,10 +804,29 @@ mod tests {
         let report = explore(
             &Preparation,
             Bounds {
-                states: 5_000,
-                depth: 8,
+                states: 1_000_000,
+                depth: 100_000,
             },
         );
         assert!(matches!(report.verdict, Verdict::Holds), "{report}");
+        assert!(report.transitions > report.states - 1, "{report}");
+    }
+
+    /// Installations add up on the one machine, and a later declaration
+    /// of a port an earlier one installed rejects without touching them.
+    #[test]
+    fn successive_installations_add_up_and_reject_what_is_taken() {
+        let mut state = Preparation.start();
+        for ports in [vec![0], vec![1, 49152], vec![65535]] {
+            Preparation.apply(&mut state, PreparationChoice::Declare(ports));
+            assert_eq!(Preparation.check(&state), Ok(()));
+        }
+        let all: BTreeSet<u16> = PORTS.into_iter().collect();
+        assert_eq!(state.seen.lock().unwrap().installed, all);
+        Preparation.apply(&mut state, PreparationChoice::Declare(vec![1]));
+        assert_eq!(Preparation.check(&state), Ok(()));
+        let seen = state.seen.lock().unwrap();
+        assert!(seen.rejected);
+        assert_eq!(seen.installed, all);
     }
 }
