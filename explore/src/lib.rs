@@ -7,7 +7,11 @@
 //! walks every state reachable within its [`Bounds`] and returns a
 //! [`Report`]: how many states and transitions it saw, and a [`Verdict`].
 //! Two states with the same [key](StateKey::key) are one state, and are
-//! explored once.
+//! explored once. The search keeps a 128-bit fingerprint of each key, as
+//! TLC does, so a large real state costs it a few bytes. Where the state
+//! has no end, [`explore_to_depth`] bounds the walk by the number of
+//! choices from the start instead, and explores each state from its
+//! shortest distance so that none within that number is missed.
 //!
 //! Safety is [`Model::check`], run on every new state. Liveness is checked
 //! on the graph once it is built:
@@ -174,7 +178,7 @@ pub mod world;
 pub mod world_core;
 pub mod world_edge;
 
-pub use search::{Bounds, Ceiling, Report, Verdict, explore, replay};
+pub use search::{Bounds, Ceiling, Report, Verdict, explore, explore_to_depth, replay};
 
 use std::fmt::Debug;
 use std::hash::Hash;
@@ -249,5 +253,45 @@ impl Expect {
             Expect::Deadlock => matches!(verdict, Verdict::Deadlock { .. }),
             Expect::Livelock => matches!(verdict, Verdict::Livelock { .. }),
         }
+    }
+}
+
+/// A model whose check names every property a state breaks, explored for
+/// one of them only. A state that breaks other properties is explored on,
+/// so the search answers whether `property` can be broken at all, as a TLC
+/// configuration that lists one invariant does. The model's own check
+/// decides; this only reads its answer.
+pub struct Watch<'m, M, P> {
+    /// The model.
+    pub model: &'m M,
+    /// The one property the search looks for.
+    pub property: P,
+}
+
+impl<M, P> Model for Watch<'_, M, P>
+where
+    M: Model<Violation = Vec<P>>,
+    P: Clone + Debug + PartialEq,
+{
+    type State = M::State;
+    type Choice = M::Choice;
+    type Violation = P;
+    fn start(&self) -> M::State {
+        self.model.start()
+    }
+    fn choices(&self, state: &M::State, out: &mut Vec<M::Choice>) {
+        self.model.choices(state, out);
+    }
+    fn apply(&self, state: &mut M::State, choice: M::Choice) {
+        self.model.apply(state, choice);
+    }
+    fn check(&self, state: &M::State) -> Result<(), P> {
+        match self.model.check(state) {
+            Err(broken) if broken.contains(&self.property) => Err(self.property.clone()),
+            _ => Ok(()),
+        }
+    }
+    fn settled(&self, state: &M::State) -> bool {
+        self.model.settled(state)
     }
 }
