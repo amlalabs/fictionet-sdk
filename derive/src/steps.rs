@@ -14,6 +14,7 @@ use std::collections::BTreeSet;
 
 use proc_macro2::{Span, TokenStream as Tokens, TokenTree};
 use quote::{format_ident, quote, quote_spanned};
+use syn::ext::IdentExt;
 use syn::parse::{Parse, ParseStream};
 use syn::punctuated::Punctuated;
 use syn::spanned::Spanned;
@@ -251,9 +252,48 @@ impl Parse for Script {
 /// script are their own code, and are not looked into.
 struct Refused {
     errors: Vec<syn::Error>,
+    loops: usize,
 }
 
 impl<'ast> Visit<'ast> for Refused {
+    fn visit_expr_break(&mut self, node: &'ast syn::ExprBreak) {
+        if self.loops == 0 && node.label.is_none() {
+            self.errors.push(syn::Error::new_spanned(
+                node,
+                "a script's `break` must target a loop or labelled block written in the script",
+            ));
+        }
+        syn::visit::visit_expr_break(self, node);
+    }
+
+    fn visit_expr_continue(&mut self, node: &'ast syn::ExprContinue) {
+        if self.loops == 0 && node.label.is_none() {
+            self.errors.push(syn::Error::new_spanned(
+                node,
+                "a script's `continue` must target a loop written in the script",
+            ));
+        }
+    }
+
+    fn visit_expr_loop(&mut self, node: &'ast syn::ExprLoop) {
+        self.loops += 1;
+        syn::visit::visit_expr_loop(self, node);
+        self.loops -= 1;
+    }
+
+    fn visit_expr_while(&mut self, node: &'ast syn::ExprWhile) {
+        self.loops += 1;
+        syn::visit::visit_expr_while(self, node);
+        self.loops -= 1;
+    }
+
+    fn visit_expr_for_loop(&mut self, node: &'ast syn::ExprForLoop) {
+        self.visit_expr(&node.expr);
+        self.loops += 1;
+        self.visit_block(&node.body);
+        self.loops -= 1;
+    }
+
     fn visit_expr_return(&mut self, node: &'ast syn::ExprReturn) {
         self.errors.push(syn::Error::new(
             node.return_token.span,
@@ -316,14 +356,35 @@ fn nested_wait(tokens: Tokens, nested: bool) -> Option<Span> {
 #[derive(Default)]
 struct Uses {
     names: BTreeSet<String>,
+    bound: BTreeSet<String>,
 }
 
 impl Uses {
+    fn name(&mut self, name: String) {
+        if !self.bound.contains(&name) {
+            self.names.insert(name);
+        }
+    }
+
+    fn bind(&mut self, pat: &Pat) {
+        self.bound.extend(
+            bound_by(pat, None, None)
+                .into_iter()
+                .map(|binding| binding.name.unraw().to_string()),
+        );
+    }
+
+    fn scope(&mut self, visit: impl FnOnce(&mut Self)) {
+        let outer = self.bound.clone();
+        visit(self);
+        self.bound = outer;
+    }
+
     fn tokens(&mut self, tokens: Tokens) {
         for tree in tokens {
             match tree {
                 TokenTree::Ident(ident) => {
-                    self.names.insert(ident.to_string());
+                    self.name(ident.unraw().to_string());
                 }
                 TokenTree::Group(group) => self.tokens(group.stream()),
                 TokenTree::Literal(literal) => self.format_string(&literal.to_string()),
@@ -332,17 +393,40 @@ impl Uses {
         }
     }
 
-    /// The names in `{name}` and `{name:...}` in a string literal.
+    /// Captures and named widths and precisions in a format string.
     fn format_string(&mut self, literal: &str) {
-        let mut rest = literal;
+        let Ok(literal) = syn::parse_str::<syn::LitStr>(literal) else {
+            return;
+        };
+        let value = literal.value();
+        let mut rest = value.as_str();
         while let Some(open) = rest.find('{') {
             rest = &rest[open + 1..];
-            let name: String = rest
-                .chars()
-                .take_while(|c| c.is_alphanumeric() || *c == '_')
-                .collect();
-            if !name.is_empty() {
-                self.names.insert(name);
+            if let Some(escaped) = rest.strip_prefix('{') {
+                rest = escaped;
+                continue;
+            }
+            let Some(close) = rest.find('}') else {
+                break;
+            };
+            let field = &rest[..close];
+            rest = &rest[close + 1..];
+            let (argument, format) = field.split_once(':').unwrap_or((field, ""));
+            if let Ok(name) = syn::parse_str::<Ident>(&format!("r#{}", argument.trim())) {
+                self.name(name.unraw().to_string());
+            }
+            for before in format.split('$').take(format.matches('$').count()) {
+                let name: String = before
+                    .chars()
+                    .rev()
+                    .take_while(|c| c.is_alphanumeric() || *c == '_')
+                    .collect::<String>()
+                    .chars()
+                    .rev()
+                    .collect();
+                if !name.is_empty() {
+                    self.name(name);
+                }
             }
         }
     }
@@ -353,7 +437,7 @@ impl<'ast> Visit<'ast> for Uses {
         if node.qself.is_none()
             && let Some(name) = node.path.get_ident()
         {
-            self.names.insert(name.to_string());
+            self.name(name.unraw().to_string());
         }
         syn::visit::visit_expr_path(self, node);
     }
@@ -361,6 +445,73 @@ impl<'ast> Visit<'ast> for Uses {
     fn visit_macro(&mut self, node: &'ast syn::Macro) {
         self.tokens(node.tokens.clone());
     }
+
+    fn visit_block(&mut self, node: &'ast syn::Block) {
+        self.scope(|uses| syn::visit::visit_block(uses, node));
+    }
+
+    fn visit_local(&mut self, node: &'ast syn::Local) {
+        if let Some(init) = &node.init {
+            self.visit_expr(&init.expr);
+            if let Some((_, diverge)) = &init.diverge {
+                self.visit_expr(diverge);
+            }
+        }
+        self.bind(&node.pat);
+    }
+
+    fn visit_expr_closure(&mut self, node: &'ast syn::ExprClosure) {
+        self.scope(|uses| {
+            for pat in &node.inputs {
+                uses.bind(pat);
+            }
+            uses.visit_expr(&node.body);
+        });
+    }
+
+    fn visit_arm(&mut self, node: &'ast syn::Arm) {
+        self.scope(|uses| {
+            uses.bind(&node.pat);
+            if let Some((_, guard)) = &node.guard {
+                uses.visit_expr(guard);
+            }
+            uses.visit_expr(&node.body);
+        });
+    }
+
+    fn visit_expr_for_loop(&mut self, node: &'ast syn::ExprForLoop) {
+        self.visit_expr(&node.expr);
+        self.scope(|uses| {
+            uses.bind(&node.pat);
+            uses.visit_block(&node.body);
+        });
+    }
+
+    fn visit_expr_let(&mut self, node: &'ast syn::ExprLet) {
+        self.visit_expr(&node.expr);
+        self.bind(&node.pat);
+    }
+
+    fn visit_expr_if(&mut self, node: &'ast syn::ExprIf) {
+        self.scope(|uses| {
+            uses.visit_expr(&node.cond);
+            uses.visit_block(&node.then_branch);
+        });
+        if let Some((_, otherwise)) = &node.else_branch {
+            self.visit_expr(otherwise);
+        }
+    }
+
+    fn visit_expr_while(&mut self, node: &'ast syn::ExprWhile) {
+        self.scope(|uses| {
+            uses.visit_expr(&node.cond);
+            uses.visit_block(&node.body);
+        });
+    }
+
+    fn visit_item(&mut self, _: &'ast syn::Item) {}
+
+    fn visit_expr_const(&mut self, _: &'ast syn::ExprConst) {}
 }
 
 /// The names `code` uses.
@@ -422,7 +573,21 @@ struct Crossing<'s> {
 impl Script {
     /// Every error the script's code makes against the limits.
     fn refused(&self) -> Vec<syn::Error> {
-        let mut refused = Refused { errors: Vec::new() };
+        let mut refused = Refused {
+            errors: Vec::new(),
+            loops: 0,
+        };
+        for lifetime in self.generics.lifetimes() {
+            refused.errors.push(syn::Error::new_spanned(
+                lifetime,
+                "a script has no lifetime parameters: it owns the values kept across waits",
+            ));
+        }
+        for input in &self.inputs {
+            if let Err(error) = owned(&input.ty, &input.name) {
+                refused.errors.push(error);
+            }
+        }
         for part in &self.parts {
             match part {
                 Part::Plain(stmt) => refused.visit_stmt(stmt),
@@ -465,7 +630,7 @@ impl Script {
                     let used = self.used_after(at);
                     let mut kept = Vec::new();
                     for binding in &bound {
-                        if !used.contains(&binding.name.to_string()) {
+                        if !used.contains(&binding.name.unraw().to_string()) {
                             continue;
                         }
                         if binding.ty.is_none() {
@@ -490,6 +655,7 @@ impl Script {
                             error.combine(syn::Error::new(*span, "the wait it crosses"));
                             return Err(error);
                         }
+                        owned(binding.ty.as_ref().expect("checked above"), &binding.name)?;
                         kept.push(binding.clone());
                     }
                     crossings.push(Crossing {
@@ -518,6 +684,15 @@ impl Script {
     fn used_after(&self, at: usize) -> BTreeSet<String> {
         let mut used = BTreeSet::new();
         let mut rebound = BTreeSet::new();
+        if let Part::Wait(part) = &self.parts[at]
+            && let Some(pat) = &part.pat
+        {
+            rebound.extend(
+                bound_by(pat, None, None)
+                    .into_iter()
+                    .map(|binding| binding.name.unraw().to_string()),
+            );
+        }
         let mut note = |names: BTreeSet<String>, rebound: &BTreeSet<String>| {
             used.extend(names.into_iter().filter(|name| !rebound.contains(name)));
         };
@@ -527,13 +702,13 @@ impl Script {
                 Part::Let(part) => {
                     note(uses_of(|uses| uses.visit_expr(&part.init)), &rebound);
                     for binding in bound_by(&part.pat, None, None) {
-                        rebound.insert(binding.name.to_string());
+                        rebound.insert(binding.name.unraw().to_string());
                     }
                 }
                 Part::Wait(part) => {
                     note(uses_of(|uses| uses.visit_expr(&part.step)), &rebound);
                     for binding in part.pat.iter().flat_map(|pat| bound_by(pat, None, None)) {
-                        rebound.insert(binding.name.to_string());
+                        rebound.insert(binding.name.unraw().to_string());
                     }
                 }
             }
@@ -545,10 +720,35 @@ impl Script {
     }
 }
 
+/// Stored values cannot contain a reference. Function signatures do not
+/// store the values they borrow when called.
+fn owned(ty: &Type, name: &Ident) -> syn::Result<()> {
+    struct References(bool);
+    impl<'ast> Visit<'ast> for References {
+        fn visit_type_reference(&mut self, _: &'ast syn::TypeReference) {
+            self.0 = true;
+        }
+
+        fn visit_type_bare_fn(&mut self, _: &'ast syn::TypeBareFn) {}
+    }
+    let mut references = References(false);
+    references.visit_type(ty);
+    if references.0 {
+        Err(syn::Error::new_spanned(
+            name,
+            format!(
+                "`{name}` contains a borrow: a script owns its inputs and the values kept across waits"
+            ),
+        ))
+    } else {
+        Ok(())
+    }
+}
+
 /// Adds `new` to what is bound, a name bound again replacing the old.
 fn bind(bound: &mut Vec<Binding>, new: Vec<Binding>) {
     for binding in new {
-        bound.retain(|old| old.name != binding.name);
+        bound.retain(|old| old.name.unraw() != binding.name.unraw());
         bound.push(binding);
     }
 }
@@ -597,13 +797,6 @@ pub(crate) fn expand(script: Script) -> syn::Result<Tokens> {
         .where_clause
         .iter()
         .flat_map(|clause| clause.predicates.iter().map(|p| quote!(#p)))
-        .collect();
-    let step_bounds: Vec<Tokens> = crossings
-        .iter()
-        .map(|crossing| {
-            let ty = crossing.step_ty;
-            quote_spanned!(ty.span()=> #ty: #world::Step<#state, #procs>)
-        })
         .collect();
     let input_types: Vec<&Type> = inputs.iter().map(|input| &input.ty).collect();
     let input_names: Vec<&Ident> = inputs.iter().map(|input| &input.name).collect();
@@ -656,6 +849,7 @@ pub(crate) fn expand(script: Script) -> syn::Result<Tokens> {
     // The code from one wait, or the start, to the next.
     let segment = |from: usize, to: usize| -> Tokens {
         let statements = parts[from..to].iter().map(|part| match part {
+            Part::Plain(stmt) if matches!(&**stmt, Stmt::Item(_)) => quote!(),
             Part::Plain(stmt) => quote!(#stmt),
             Part::Let(part) => {
                 let Let { pat, ty, init } = &**part;
@@ -740,11 +934,15 @@ pub(crate) fn expand(script: Script) -> syn::Result<Tokens> {
     });
     let new_doc = "Makes the script from its inputs. Its first step runs the script up to \
                    its first wait.";
+    let items = parts.iter().filter_map(|part| match part {
+        Part::Plain(stmt) if matches!(&**stmt, Stmt::Item(_)) => Some(stmt),
+        _ => None,
+    });
 
     Ok(quote! {
         #(#attrs)*
         #vis enum #name #generics
-        where #(#user_where,)* #(#step_bounds,)*
+        where #(#user_where,)*
         {
             /// Not stepped yet: the script's inputs.
             Start(#(#input_types),*),
@@ -754,7 +952,7 @@ pub(crate) fn expand(script: Script) -> syn::Result<Tokens> {
         }
 
         impl #impl_generics #name #type_generics
-        where #(#user_where,)* #(#step_bounds,)*
+        where #(#user_where,)*
         {
             #[doc = #new_doc]
             #[allow(clippy::too_many_arguments, reason = "one argument for each input of the script")]
@@ -764,7 +962,7 @@ pub(crate) fn expand(script: Script) -> syn::Result<Tokens> {
         }
 
         impl #impl_generics #world::Step<#state, #procs> for #name #type_generics
-        where #(#user_where,)* #(#step_bounds,)* #(#give_back_bounds,)*
+        where #(#user_where,)* #(#give_back_bounds,)*
         {
             type Output = #output;
 
@@ -772,6 +970,7 @@ pub(crate) fn expand(script: Script) -> syn::Result<Tokens> {
                 &mut self,
                 #env: &mut #world::Env<'_, #state, #procs>,
             ) -> ::core::task::Poll<#output> {
+                #(#items)*
                 loop {
                     match ::core::mem::replace(self, #name::Done(::core::marker::PhantomData)) {
                         #name::Start(#(#input_binders),*) => {
@@ -795,7 +994,7 @@ pub(crate) fn expand(script: Script) -> syn::Result<Tokens> {
         }
 
         impl #impl_generics #world::Rebase for #name #type_generics
-        where #(#user_where,)* #(#step_bounds,)* #(#rebase_bounds,)*
+        where #(#user_where,)* #(#rebase_bounds,)*
         {
             fn rebase(&mut self, #now: ::fictionet::time::Instant) {
                 match self {
@@ -818,3 +1017,6 @@ fn wait_positions(parts: &[Part]) -> impl Iterator<Item = usize> + '_ {
         .filter(|(_, part)| matches!(part, Part::Wait(_)))
         .map(|(at, _)| at)
 }
+
+#[cfg(test)]
+mod tests;
