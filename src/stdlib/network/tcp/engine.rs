@@ -729,6 +729,20 @@ pub struct TcpLayer {
     storage: Option<Charge>,
 }
 
+/// The local port owners and the allocator's next candidate.
+/// This is an ownership projection, not a snapshot of the TCP machine.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Bindings {
+    /// Ports owned by listeners, in ascending order.
+    pub listeners: Vec<u16>,
+    /// Outgoing connection endpoints, in ascending order.
+    pub clients: Vec<(SocketAddr, SocketAddr)>,
+    /// Reservation counts, in ascending port order.
+    pub reservations: Vec<(u16, usize)>,
+    /// The next ephemeral candidate.
+    pub next_port: u16,
+}
+
 /// One listening port.
 #[derive(Default)]
 pub(super) struct Listen {
@@ -928,6 +942,25 @@ impl fictionet_buf::Audit for TcpLayer {
 }
 
 impl TcpLayer {
+    /// Reads port ownership without driving the layer or consuming events.
+    pub fn bindings(&self) -> Bindings {
+        let mut clients: Vec<_> = self
+            .sockets
+            .conns()
+            .filter(|(_, c)| c.side == Side::Client)
+            .map(|(_, c)| (c.local, c.remote))
+            .collect();
+        clients.sort_unstable();
+        let mut reservations: Vec<_> = self.ports.iter().map(|(&p, &n)| (p, n)).collect();
+        reservations.sort_unstable();
+        Bindings {
+            listeners: self.listeners.keys().copied().collect(),
+            clients,
+            reservations,
+            next_port: self.next_port,
+        }
+    }
+
     /// TCP for a machine with address `addr` and `options`, made at `now`.
     /// Draws its keys and first ephemeral port from `entropy`.
     pub fn new(

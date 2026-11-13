@@ -30,7 +30,7 @@
 //! is reported as [`Verdict::Nondeterministic`]. Exploring by replay is slow
 //! next to forking a state, and it needs no change to the code under test.
 //!
-//! Five explorations of the real code live here, and `cargo xtask explore`
+//! Explorations of the real code live here, and `cargo xtask explore`
 //! runs them:
 //!
 //! - [`arena`]: the real `Arena` from empty through every order of a few
@@ -66,6 +66,8 @@ pub mod lab;
 pub mod lab_clock;
 pub mod runners;
 mod search;
+pub mod tcp_port_zero_binding;
+pub mod tcp_port_zero_socket;
 pub mod world;
 pub mod world_core;
 pub mod world_edge;
