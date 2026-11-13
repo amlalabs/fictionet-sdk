@@ -1,4 +1,5 @@
-# Fictionet's bytes and budgets: Chunk, Budget, Charge, Waiter and Pool.
+# Fictionet's bytes and budgets: Chunk, Budget, Charge, Waiter and Pool;
+# ids and arenas; and the Audit and Fork traits.
 # Standard library and its own derives only, so the vendored smoltcp can
 # hold chunks.
 [package]

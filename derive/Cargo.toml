@@ -1,5 +1,5 @@
-# Derives for the traits in fictionet-buf. Build-time only: the code it
-# writes uses nothing but fictionet-buf.
+# Derives for the traits in fictionet-buf: Audit and Fork. Build-time
+# only: the code it writes uses nothing but fictionet-buf.
 [package]
 name = "fictionet-derive"
 version.workspace = true
