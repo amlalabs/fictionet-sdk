@@ -33,6 +33,11 @@ pub struct Session<L> {
     /// The budget refused a charge the application made, and it has not
     /// moved since: it waits for memory, which is not waiting for the peer.
     memory: bool,
+    /// The limit the session's timer is armed for, and when, as it last
+    /// armed it: the session calls its environment only when this changes.
+    /// Firing takes the timer out, and so clears this.
+    #[audit(skip)]
+    armed: Option<(Instant, Expiry)>,
 }
 
 impl<L: Layer> Session<L> {
@@ -52,6 +57,7 @@ impl<L: Layer> Session<L> {
             command: None,
             jobs: Arc::new(AtomicUsize::new(0)),
             memory: false,
+            armed: None,
         }
     }
 }
@@ -110,25 +116,27 @@ where
         } else {
             self.lifetime.deadline()
         };
-        let (armed, other) = match next {
-            Some((at, expiry)) if at > self.now => {
-                let (timer, other) = match expiry {
-                    Expiry::Idle => (SessionTimer::Idle, SessionTimer::Write),
-                    Expiry::Stalled => (SessionTimer::Write, SessionTimer::Idle),
-                };
-                (Some((timer, at)), other)
-            }
-            _ => (None, SessionTimer::Write),
-        };
-        match armed {
-            Some((timer, at)) => {
-                let _ = env.arm(timer, at);
-            }
-            None => {
-                env.disarm(&SessionTimer::Idle);
-            }
+        // A limit that has run out by now is left to the next advance.
+        let wanted = next.filter(|(at, _)| *at > self.now);
+        if wanted == self.armed {
+            return;
         }
-        env.disarm(&other);
+        if let Some((_, expiry)) = self.armed.take() {
+            env.disarm(&Self::timer(expiry));
+        }
+        if let Some((at, expiry)) = wanted {
+            // Later than now, so never refused.
+            let _ = env.arm(Self::timer(expiry), at);
+            self.armed = wanted;
+        }
+    }
+
+    /// The session's timer for a limit.
+    fn timer(expiry: Expiry) -> SessionTimer<L::Timer> {
+        match expiry {
+            Expiry::Idle => SessionTimer::Idle,
+            Expiry::Stalled => SessionTimer::Write,
+        }
     }
 
     /// Acts on the limit that has run out by now, if one has: an idle
@@ -309,6 +317,8 @@ where
                 self.part(env, |layer, env| layer.on_timer(env, timer), |_| true)?;
             }
             SessionTimer::Idle | SessionTimer::Write => {
+                // The driver took the timer out to fire it.
+                self.armed = None;
                 self.expire(env)?;
             }
         }
