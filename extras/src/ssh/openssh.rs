@@ -308,8 +308,9 @@ impl OpenSsh {
     /// `PACKET_MAX_SIZE` in packet.c: `ssh_packet_read_poll2` reads a
     /// packet whose length field says up to 256 KiB, before keys and
     /// after, and holds a payload to no limit of its own. An inflated
-    /// payload is held to the same 256 KiB here, where OpenSSH's
-    /// `uncompress_buffer` lets one grow to `SSHBUF_SIZE_MAX`.
+    /// payload is held to the same 256 KiB: with `zlib@openssh.com`, the
+    /// Noble server read an IGNORE of 262138 bytes and closed on one of
+    /// 262140.
     pub const LIMITS: Limits = Limits {
         packet: PACKET_MAX_SIZE + 4,
         payload: PACKET_MAX_SIZE,
