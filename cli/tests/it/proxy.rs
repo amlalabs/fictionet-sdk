@@ -103,14 +103,14 @@ impl World {
                 attacher,
             )
             .unwrap();
-            // A tokio runtime polls the world: axum runs WebSockets in tokio
-            // tasks.
+            // Axum runs WebSockets in tokio tasks.
             let rt = tokio::runtime::Builder::new_multi_thread()
                 .worker_threads(2)
                 .enable_all()
                 .build()
                 .unwrap();
-            let _ = rt.block_on(fictionet::run(
+            let _entered = rt.enter();
+            let _ = fictionet::block_on(fictionet::run(
                 fictionet::Seed::random(),
                 move |fcx| async move {
                     let attachments = fictionet_test_support::sandbox::watch_dns(
@@ -1535,16 +1535,46 @@ mod upstream {
     use fictionet::stdlib::web;
     use fictionet::stdlib::web::httpd::{self, Body, VHost, VirtualHosts};
     use fictionet::{Cx, Seed};
-    use http::{Response, StatusCode};
-    use http_body_util::BodyExt;
+    use http::StatusCode;
     use std::net::SocketAddr;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-    async fn response(fcx: &Cx, reply: httpd::Reply) -> Response<Body> {
+    /// Runs `work` as a real run on a thread of its own, under
+    /// `fictionet::block_on` with the test's runtime entered, and fails the
+    /// test if the run fails or panics.
+    async fn run<F, Fut>(work: F)
+    where
+        F: FnOnce(Cx) -> Fut + Send + 'static,
+        Fut: std::future::Future<Output = Result<(), fictionet::Error>> + Send + 'static,
+    {
+        let handle = tokio::runtime::Handle::current();
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        let thread = std::thread::spawn(move || {
+            let _entered = handle.enter();
+            let result = fictionet::block_on(fictionet::run(Seed::from_u64(0), work));
+            let _ = sender.send(result);
+        });
+        let result = receiver.await;
+        if let Err(panic) = thread.join() {
+            std::panic::resume_unwind(panic);
+        }
+        result.unwrap().unwrap();
+    }
+
+    async fn response(fcx: &Cx, reply: httpd::Reply) -> web::Response {
         match reply {
             httpd::Reply::Now(response) => response,
             httpd::Reply::Later(work) => work(fcx.clone()).await.unwrap(),
         }
+    }
+
+    /// Reads `body` to its end.
+    async fn bytes(mut body: Body) -> Result<Vec<u8>, fictionet::Error> {
+        let mut bytes = Vec::new();
+        while let Some(chunk) = std::future::poll_fn(|cx| body.poll_next(cx)).await {
+            bytes.extend_from_slice(&chunk?);
+        }
+        Ok(bytes)
     }
 
     async fn origin() -> (SocketAddr, tokio::task::JoinHandle<String>) {
@@ -1571,7 +1601,7 @@ mod upstream {
     async fn proxy_rejects_fallback_hosts_before_upstream_io() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
-        fictionet::run(Seed::from_u64(0), |fcx| async move {
+        run(move |fcx| async move {
             let site = VHost::new(web::proxy(
                 &fcx,
                 std::sync::Arc::new(
@@ -1598,18 +1628,17 @@ mod upstream {
                     polled
                 })
                 .await;
-                assert_eq!(response.status(), StatusCode::MISDIRECTED_REQUEST);
+                assert_eq!(response.status, StatusCode::MISDIRECTED_REQUEST);
             }
             Ok(())
         })
-        .await
-        .unwrap();
+        .await;
     }
 
     #[tokio::test]
     async fn proxy_forwards_exact_hosts_even_when_the_site_is_default() {
         let (address, server) = origin().await;
-        fictionet::run(Seed::from_u64(0), |fcx| async move {
+        run(move |fcx| async move {
             let site = VHost::new(web::proxy(
                 &fcx,
                 std::sync::Arc::new(
@@ -1621,12 +1650,11 @@ mod upstream {
             vhosts.set_default(site);
             let reply = route(&vhosts, request("/page?q=1", "127.0.0.1:1"), address.port());
             let response = response(&fcx, reply).await;
-            assert_eq!(response.status(), StatusCode::OK);
-            assert_eq!(response.into_body().collect().await?.to_bytes(), "ok");
+            assert_eq!(response.status, StatusCode::OK);
+            assert_eq!(bytes(response.body).await?, b"ok");
             Ok(())
         })
-        .await
-        .unwrap();
+        .await;
         let received = server.await.unwrap().to_ascii_lowercase();
         assert!(received.starts_with("get /page?q=1 http/1.1\r\n"));
         assert!(received.contains(&format!("host: {address}\r\n")));
@@ -1635,7 +1663,7 @@ mod upstream {
     #[tokio::test]
     async fn forward_accepts_fallback_hosts_at_its_fixed_origin() {
         let (address, server) = origin().await;
-        fictionet::run(Seed::from_u64(0), |fcx| async move {
+        run(move |fcx| async move {
             let site = VHost::new(web::forward(
                 &fcx,
                 format!("http://{address}").parse()?,
@@ -1648,12 +1676,11 @@ mod upstream {
             vhosts.set_default(site);
             let reply = route(&vhosts, request("/page?q=1", "unknown.test"), 80);
             let response = response(&fcx, reply).await;
-            assert_eq!(response.status(), StatusCode::OK);
-            assert_eq!(response.into_body().collect().await?.to_bytes(), "ok");
+            assert_eq!(response.status, StatusCode::OK);
+            assert_eq!(bytes(response.body).await?, b"ok");
             Ok(())
         })
-        .await
-        .unwrap();
+        .await;
         let received = server.await.unwrap().to_ascii_lowercase();
         assert!(received.starts_with("get /page?q=1 http/1.1\r\n"));
         assert!(received.contains("host: unknown.test\r\n"));
