@@ -14,7 +14,7 @@ path = "src/main.rs"
 fictionet = { path = "../..", features = ["tokio"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["rt", "time", "io-util", "macros"] }
+tokio = { version = "1", features = ["rt", "time", "io-util", "macros", "sync"] }
 
 [lints.rust]
 unsafe_code = "forbid"
