@@ -25,9 +25,13 @@ pub(crate) use self::lend::Lend;
 pub(crate) use self::region::{RegionId, RegionKey};
 pub use self::task::{Async, AsyncState};
 
-/// The world a run's tasks are procs of. Its proc type is named here and
-/// nowhere else.
-pub(crate) type RunWorld = World<AsyncState, Async>;
+/// The proc type of the run's world, named here and nowhere else:
+/// [`RunStep`](crate::RunStep), the public bound, is a step of a world
+/// with this proc type.
+pub(crate) type RunProc = Async;
+
+/// The world a run's tasks are procs of.
+pub(crate) type RunWorld = World<AsyncState, RunProc>;
 
 /// What a [`Cx`], an interface or a wait used outside its run says.
 pub(crate) const OUTSIDE: &str = "a Cx, and the interfaces and waits made with it, work only \
@@ -207,7 +211,7 @@ pub(crate) struct RunShared {
     #[cfg(not(target_arch = "wasm32"))]
     bell: Option<crate::world::Bell>,
     /// The `Env` of the task being polled, lent to the steps it runs.
-    pub(crate) lend: Lend<AsyncState, Async>,
+    pub(crate) lend: Lend<AsyncState, RunProc>,
 }
 
 /// What reaches a run from outside its tasks' steps, for its next turn.
@@ -266,7 +270,7 @@ impl RunShared {
     pub(crate) fn step_in<R>(
         &self,
         cx: &Context<'_>,
-        step: impl for<'a, 'w> FnOnce(&'a mut Env<'w, AsyncState, Async>) -> Poll<R>,
+        step: impl for<'a, 'w> FnOnce(&'a mut Env<'w, AsyncState, RunProc>) -> Poll<R>,
     ) -> Poll<R> {
         let own = self.lend.is_polling(cx.waker());
         let polled = self.lend.borrow(|env| {
