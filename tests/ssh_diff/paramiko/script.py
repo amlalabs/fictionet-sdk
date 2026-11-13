@@ -1,19 +1,24 @@
 """Sends SSH messages one at a time after the key exchange, for
 tests/ssh_diff.rs, and prints what the server sent back after each.
 
-script.py HOST:PORT [client:VERSION] [host-keys:ALGORITHMS] STEP...
+script.py HOST:PORT [client:VERSION] [host-keys:ALGORITHMS] [compression:zlib]
+          STEP...
 
-paramiko runs the key exchange, with VERSION as its version line and
-offering only the comma-separated host key ALGORITHMS, when the first
-steps name them; after it, each STEP is one message:
+paramiko runs the key exchange, with VERSION as its version line,
+offering only the comma-separated host key ALGORITHMS, and offering
+zlib@openssh.com first, which compresses everything after
+USERAUTH_SUCCESS, when the first steps name them; after it, each STEP is
+one message:
 
     service:NAME              SERVICE_REQUEST for NAME
     service-bytes:HEX         SERVICE_REQUEST for the name in HEX
     info-response             USERAUTH_INFO_RESPONSE with no answers
     bare:NUMBER               a message with nothing but its NUMBER
+    hex:HEX                   a message whose payload is the bytes in HEX
     ext-info-in-auth          the client's EXT_INFO, naming
                               ext-info-in-auth@openssh.com version 0
-    none:USER                 USERAUTH_REQUEST, method "none"
+    none:USER[:SERVICE]       USERAUTH_REQUEST, method "none", for
+                              SERVICE (ssh-connection when not named)
     password:USER:PASSWORD    USERAUTH_REQUEST, method "password"
     publickey:USER:KEYFILE    USERAUTH_REQUEST, method "publickey", signed
                               with the Ed25519 key in KEYFILE
@@ -25,6 +30,9 @@ steps name them; after it, each STEP is one message:
                               "trailing" (the Ed25519 key, then a byte
                               that is no string) or "broken" (two bytes
                               that are no string)
+    prove-many:COUNT:TYPE     GLOBAL_REQUEST hostkeys-prove-00@openssh.com,
+                              wanting a reply, for the announced key of
+                              TYPE named COUNT times
     prove-as:ENCODING         GLOBAL_REQUEST hostkeys-prove-00@openssh.com,
                               wanting a reply, for one announced key
                               written another way, as ENCODINGS names it;
@@ -145,7 +153,7 @@ def request_success(m, transport, recorder):
     return [81, signatures, len(m.get_remainder())]
 
 
-def connect(address, recorder, version, host_keys):
+def connect(address, recorder, version, host_keys, compression):
     host, port = address.rsplit(":", 1)
     sock = socket.create_connection((host, int(port)), timeout=60)
     transport = paramiko.Transport(sock)
@@ -153,11 +161,18 @@ def connect(address, recorder, version, host_keys):
         transport.local_version = version
     if host_keys is not None:
         transport.get_security_options().key_types = tuple(host_keys.split(","))
+    if compression is not None:
+        transport.use_compression(True)
 
     def record(number):
         def handler(m):
             if number == 6:
                 recorder.add([number, text(m)])
+            elif number == 52 and compression is not None:
+                # What paramiko's own authentication does on success:
+                # zlib@openssh.com starts after it.
+                transport._auth_trigger()
+                recorder.add([number])
             elif number == 80:
                 recorder.add(global_request(m, recorder))
             elif number == 81:
@@ -284,11 +299,22 @@ def message(transport, recorder, step):
         return m
     if kind == "bare":
         return string_message(int(rest))
+    if kind == "hex":
+        m = Message()
+        m.add_bytes(bytes.fromhex(rest))
+        return m
     if kind == "prove":
         reply, keys = rest.split(":", 1)
         return prove(recorder, reply, keys)
     if kind == "prove-as":
         return prove_as(recorder, rest)
+    if kind == "prove-many":
+        count, kind = rest.split(":", 1)
+        recorder.proving = [announced(recorder, kind)] * int(count)
+        m = string_message(80, "hostkeys-prove-00@openssh.com", True)
+        for blob in recorder.proving:
+            m.add_string(blob)
+        return m
     if kind == "ext-info-in-auth":
         m = Message()
         m.add_byte(bytes([7]))
@@ -297,7 +323,8 @@ def message(transport, recorder, step):
         m.add_string("0")
         return m
     if kind == "none":
-        return string_message(50, rest, "ssh-connection", "none")
+        user, _, service = rest.partition(":")
+        return string_message(50, user, service or "ssh-connection", "none")
     if kind == "password":
         user, password = rest.split(":", 1)
         return string_message(
@@ -329,11 +356,15 @@ def main():
     recorder = Recorder()
     steps = sys.argv[2:]
     options = {}
-    while steps and steps[0].split(":", 1)[0] in ("client", "host-keys"):
+    while steps and steps[0].split(":", 1)[0] in ("client", "host-keys", "compression"):
         name, value = steps.pop(0).split(":", 1)
         options[name] = value
     transport = connect(
-        sys.argv[1], recorder, options.get("client"), options.get("host-keys")
+        sys.argv[1],
+        recorder,
+        options.get("client"),
+        options.get("host-keys"),
+        options.get("compression"),
     )
     recorder.sent()
     print("kex", recorder.settle())

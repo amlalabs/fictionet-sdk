@@ -11,9 +11,10 @@
 //! farewells are the server's: a line of text for a version line it
 //! refuses, a DISCONNECT for a broken strict key exchange
 //! (`kex_protocol_error` and `kex_input_kexinit` in kex.c), for message
-//! number 0 (`ssh_packet_read_poll2` in [`packet.c`]) and for a service
-//! other than `ssh-userauth` (`input_service_request` in [`auth2.c`]),
-//! and silence for a broken packet and for the end of the login grace
+//! number 0 (`ssh_packet_read_poll2` in [`packet.c`]), for a service
+//! other than `ssh-userauth` (`input_service_request` in [`auth2.c`]) and
+//! for an authentication request whose user or service is not the first
+//! one's (`input_userauth_request` in auth2.c), and silence for a broken packet and for the end of the login grace
 //! time (`grace_alarm_handler` in [`sshd.c`]). A message it does not
 //! expect gets UNIMPLEMENTED, an authentication request after success
 //! among them, except message 255, which no dispatch table has room for
@@ -331,6 +332,27 @@ impl Farewells for OpenSsh {
             Fault::Service(name) => {
                 let mut description = b"bad service request ".to_vec();
                 description.extend_from_slice(name);
+                description.truncate(DISCONNECT_TEXT - 1);
+                Farewell::Disconnect {
+                    reason: DisconnectReason::ProtocolError,
+                    description,
+                }
+            }
+            // `input_userauth_request`'s `ssh_packet_disconnect`, formatted
+            // into its room. It names each user up to a colon, where
+            // OpenSSH's authentication style begins.
+            Fault::Changed { from, to } => {
+                fn user(name: &str) -> &str {
+                    name.split_once(':').map_or(name, |(user, _)| user)
+                }
+                let mut description = format!(
+                    "Change of username or service not allowed: ({},{}) -> ({},{})",
+                    user(from.user),
+                    from.service,
+                    user(to.user),
+                    to.service
+                )
+                .into_bytes();
                 description.truncate(DISCONNECT_TEXT - 1);
                 Farewell::Disconnect {
                     reason: DisconnectReason::ProtocolError,

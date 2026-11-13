@@ -73,8 +73,15 @@ impl PacketTransport for Packets {
     fn authentication_requested(&mut self, _: &mut Vec<u8>) -> Result<(), TransportError> {
         Ok(())
     }
-    fn proof_scratch(&self, _: &[u8], _: &dyn Fn(&[u8]) -> Option<PublicKey<'_>>) -> usize {
-        0
+    fn proof_cost(
+        &self,
+        _: &[u8],
+        _: &dyn Fn(&[u8]) -> Option<PublicKey<'_>>,
+    ) -> transport::ProofCost {
+        transport::ProofCost {
+            scratch: 0,
+            packet: 0,
+        }
     }
     fn prove_host_keys(
         &mut self,
@@ -796,9 +803,13 @@ fn service_request() -> Vec<u8> {
 }
 
 fn userauth(user: &str, method: auth::Method) -> Vec<u8> {
+    userauth_for(user, "ssh-connection", method)
+}
+
+fn userauth_for(user: &str, service: &str, method: auth::Method) -> Vec<u8> {
     auth::Request {
         user: user.into(),
-        service: "ssh-connection".into(),
+        service: service.into(),
         method,
     }
     .to_bytes()
@@ -817,7 +828,8 @@ fn password(user: &str) -> Vec<u8> {
 
 /// What authenticating keeps is charged for what it holds, and nothing
 /// else stays charged: while the client authenticates, the account name
-/// it gave; once it has, the authenticated name alone. Every packet's
+/// it gave and the service it named; once it has, the authenticated name
+/// alone. Every packet's
 /// parse and copies were given back.
 #[test]
 fn authenticating_keeps_only_the_account_name_charged() {
@@ -840,10 +852,16 @@ fn authenticating_keeps_only_the_account_name_charged() {
     )
     .unwrap();
     let pending = layer.auth_user.as_ref().expect("the name the client gave");
+    let service = layer.auth_service.as_ref().expect("the service it named");
     assert_eq!(pending.charged(), Heap::heap(&**pending));
-    assert_eq!(budget.used(), before + Heap::heap(&**pending));
+    assert_eq!(service.charged(), Heap::heap(&**service));
+    assert_eq!(
+        budget.used(),
+        before + Heap::heap(&**pending) + Heap::heap(&**service)
+    );
     paid(&mut layer, 2, &password(&user), &mut env).unwrap();
-    assert!(layer.auth_user.is_none() && layer.challenge.is_none());
+    assert!(layer.auth_user.is_none() && layer.auth_service.is_none());
+    assert!(layer.challenge.is_none());
     let signed_in = layer.user.as_ref().expect("authenticated");
     assert_eq!(signed_in.charged(), Heap::heap(&**signed_in));
     assert_eq!(budget.used(), before + Heap::heap(&**signed_in));
@@ -1063,7 +1081,8 @@ fn a_challenge_keeps_its_request_charged_until_answered() {
     let (request, count) = layer.challenge.as_ref().expect("challenged");
     assert_eq!(*count, 1);
     assert_eq!(request.charged(), Heap::heap(&**request));
-    let names = Heap::heap(&**layer.auth_user.as_ref().unwrap());
+    let names = Heap::heap(&**layer.auth_user.as_ref().unwrap())
+        + Heap::heap(&**layer.auth_service.as_ref().unwrap());
     assert_eq!(budget.used(), before + request.charged() + names);
     let answers = auth::Message::InfoResponse(vec![b"secret".to_vec()])
         .to_bytes()
@@ -1483,4 +1502,175 @@ fn a_hostbound_signature_for_another_host_key_ends_the_connection() {
         assert_eq!(answered.is_ok(), logs_in, "{named:?}");
         assert_eq!(layer.user.is_some(), logs_in, "{named:?}");
     }
+}
+
+/// Takes passwords for `ssh-connection` only, as a server must (RFC 4252
+/// section 5), and keeps whether each attempt was for it.
+struct ConnectionOnly(std::sync::Mutex<Vec<bool>>);
+impl Handler for ConnectionOnly {
+    type Session = tests::NoSession;
+    fn authenticate(&self, _: &Context<'_>, attempt: &AuthAttempt<'_>) -> AuthDecision {
+        self.0.lock().unwrap().push(attempt.service_available);
+        if attempt.service_available
+            && matches!(attempt.request.method, auth::Method::Password { .. })
+        {
+            return AuthDecision::Accept;
+        }
+        AuthDecision::Reject {
+            methods: vec![AuthMethod::Password],
+            partial_success: false,
+            delay: Duration::ZERO,
+        }
+    }
+    fn open(&self, _: &Context<'_>, _: &SessionRequest, _: &mut Output) -> Option<Self::Session> {
+        None
+    }
+}
+
+/// The farewells a server said, each fault's users and services kept.
+#[derive(Default)]
+struct Said(std::sync::Mutex<Vec<(String, String, String, String)>>);
+impl Farewells for Said {
+    fn farewell(&self, fault: Fault<'_>) -> Farewell {
+        let Fault::Changed { from, to } = fault else {
+            panic!("only a change is said farewell to here: {fault:?}");
+        };
+        self.0.lock().unwrap().push(
+            [from.user, from.service, to.user, to.service]
+                .map(str::to_owned)
+                .into(),
+        );
+        Plain.farewell(fault)
+    }
+}
+
+/// Feeds `payloads` to a fresh layer with `handler` and `farewells`, one
+/// step each, and gives the message number of each reply, the error that
+/// ended the connection if one did, and whether it ended.
+fn authenticate<H: Handler>(
+    handler: Arc<H>,
+    farewells: Arc<Said>,
+    payloads: &[Vec<u8>],
+) -> (Vec<u8>, Option<Error>, bool) {
+    let mut config = Config::new(
+        Arc::new(HostKeys::from(HostKey::ed25519_from_seed([7; 32]).unwrap())),
+        ssh::Identification::new("2.0", "test", None).unwrap(),
+    );
+    config.farewells = farewells;
+    let mut layer = Ssh::with_transport(
+        &ScopeSource::default(),
+        Arc::new(config),
+        handler,
+        Arc::new(ConnInfo::default()),
+        Packets {
+            negotiated: negotiated(),
+            rekeying: false,
+            events: Default::default(),
+        },
+    );
+    let budget = Budget::new(4 << 20);
+    let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
+    let mut observations = Observations::new(8);
+    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observations);
+    assert!(layer.reserve(&budget));
+    layer.started = true;
+    let mut replies = Vec::new();
+    for (sequence, payload) in payloads.iter().enumerate() {
+        assert!(layer.room(&budget));
+        match layer.packet(sequence as u32, payload, &mut env) {
+            Ok(Handled::Done) => {}
+            Ok(Handled::Waiting) => panic!("the budget has room for the packet"),
+            Err(error) => return (replies, Some(error), true),
+        }
+        while let Some(StreamCommand::Write(bytes)) = layer.take_command(&mut env) {
+            replies.push(bytes[0]);
+        }
+        if layer.ended {
+            break;
+        }
+    }
+    (replies, None, layer.ended)
+}
+
+/// RFC 4252 section 5: every authentication request must name the user
+/// and service the first one named. A request that names another ends
+/// the connection with the farewell for the change, which names both;
+/// the same request again is answered as before.
+#[test]
+fn a_change_of_user_or_service_ends_the_connection_with_its_farewell() {
+    let none = || auth::Method::None;
+    for (second, change) in [
+        (userauth("ubuntu", none()), None),
+        (
+            userauth("root", none()),
+            Some(["ubuntu", "ssh-connection", "root", "ssh-connection"]),
+        ),
+        (
+            userauth_for("ubuntu", "x", none()),
+            Some(["ubuntu", "ssh-connection", "ubuntu", "x"]),
+        ),
+    ] {
+        let said = Arc::new(Said::default());
+        let handler = Arc::new(ConnectionOnly(Default::default()));
+        let payloads = [service_request(), userauth("ubuntu", none()), second];
+        let (replies, error, ended) = authenticate(handler, said.clone(), &payloads);
+        assert!(error.is_none(), "{error:?}");
+        let said = said.0.lock().unwrap().clone();
+        match change {
+            None => {
+                assert_eq!(replies, [ssh::msg::SERVICE_ACCEPT, 51, 51]);
+                assert!(said.is_empty() && !ended);
+            }
+            Some(change) => {
+                // The stand-in transport writes a DISCONNECT as its number.
+                assert_eq!(
+                    replies,
+                    [ssh::msg::SERVICE_ACCEPT, 51, ssh::msg::DISCONNECT]
+                );
+                assert_eq!(said, [change.map(str::to_owned).into()]);
+                assert!(ended);
+            }
+        }
+    }
+}
+
+/// RFC 4252 section 5: a first request for a service the server does not
+/// run is answered like any other, the handler told it cannot succeed,
+/// and a later one for `ssh-connection` is a change that ends the
+/// connection. A handler that accepts a request for another service
+/// anyway is never obeyed: the connection ends without success.
+#[test]
+fn a_request_for_another_service_never_succeeds() {
+    let password = || auth::Method::Password {
+        password: b"secret".to_vec(),
+        new_password: None,
+    };
+    let said = Arc::new(Said::default());
+    let handler = Arc::new(ConnectionOnly(Default::default()));
+    let payloads = [
+        service_request(),
+        userauth_for("ubuntu", "x", password()),
+        userauth_for("ubuntu", "x", password()),
+        userauth("ubuntu", password()),
+    ];
+    let (replies, error, ended) = authenticate(handler.clone(), said.clone(), &payloads);
+    assert!(error.is_none(), "{error:?}");
+    assert_eq!(
+        replies,
+        [ssh::msg::SERVICE_ACCEPT, 51, 51, ssh::msg::DISCONNECT]
+    );
+    assert_eq!(*handler.0.lock().unwrap(), [false, false]);
+    assert_eq!(
+        *said.0.lock().unwrap(),
+        [["ubuntu", "x", "ubuntu", "ssh-connection"]
+            .map(str::to_owned)
+            .into()]
+    );
+    assert!(ended);
+
+    let observed = Arc::new(tests::Observed(Default::default()));
+    let payloads = [service_request(), userauth_for("ubuntu", "x", password())];
+    let (replies, error, ended) = authenticate(observed, Arc::default(), &payloads);
+    assert_eq!(replies, [ssh::msg::SERVICE_ACCEPT]);
+    assert!(error.is_some() && ended);
 }

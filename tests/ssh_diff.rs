@@ -81,7 +81,7 @@ impl ssh::Handler for Server {
         match &attempt.request.method {
             auth::Method::Password { password, .. } => {
                 self.passwords.lock().unwrap().push(password.clone());
-                if password == PASSWORD {
+                if password == PASSWORD && attempt.service_available {
                     return ssh::AuthDecision::Accept;
                 }
             }
@@ -90,8 +90,10 @@ impl ssh::Handler for Server {
                 signature,
                 ..
             } => {
-                // A probe is answered PK_OK; a signature must verify.
-                if signature.is_none() || attempt.signature_verified {
+                // A probe is answered PK_OK; a signature must verify. A
+                // request for another service fails.
+                if attempt.service_available && (signature.is_none() || attempt.signature_verified)
+                {
                     if signature.is_some() {
                         self.signed
                             .lock()
@@ -972,6 +974,124 @@ fn host_key_proofs_are_answered_as_the_noble_server_answers_them() {
         proved.contains("['ssh-rsa', True]"),
         "the Noble server made no SHA-1 RSA proof:\n{proved}"
     );
+    let differences = script_differences(&noble, &ours, &scripts);
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+/// A proof longer than the payload RFC 4253 has every peer read, as a
+/// client asks for that names one host key hundreds of times, is sent as
+/// the Noble server sends it: one REQUEST_SUCCESS with every signature,
+/// each checked, compressed with `zlib@openssh.com` or not, and the
+/// connection goes on. 595 Ed25519 keys are the most one request to ours
+/// can name.
+#[test]
+fn long_host_key_proofs_are_answered_as_the_noble_server_answers_them() {
+    let noble = noble();
+    let world = World::start();
+    let ours = format!("127.0.0.1:{}", world.port);
+    let service = "service:ssh-userauth";
+    let login = format!("publickey:ubuntu:{}", noble_key().display());
+    let zlib = "compression:zlib";
+    let scripts: [&[&str]; 4] = [
+        &[service, &login, "prove-many:400:ssh-ed25519"],
+        &[service, &login, "prove-many:595:ssh-ed25519", "prove:1:all"],
+        &[
+            zlib,
+            service,
+            &login,
+            "prove-many:400:ssh-ed25519",
+            "bare:254",
+        ],
+        &[
+            zlib,
+            service,
+            &login,
+            "prove-many:595:ssh-ed25519",
+            "prove:1:all",
+        ],
+    ];
+    let proved = script(&noble, scripts[0]);
+    assert_eq!(
+        proved.matches("['ssh-ed25519', True]").count(),
+        400,
+        "the Noble server did not prove every key:\n{proved}"
+    );
+    let differences = script_differences(&noble, &ours, &scripts);
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+/// Authentication requests after the first one name the same user and
+/// service, or the connection ends, as the Noble server ends it: a
+/// DISCONNECT 2 naming both, cut to OpenSSH's 1023 bytes for a long
+/// name. A first request for a service other than `ssh-connection` is
+/// answered with failure, again and again, until one names another user
+/// or service.
+#[test]
+fn changes_of_user_or_service_are_answered_as_the_noble_server_answers_them() {
+    let noble = noble();
+    let world = World::start();
+    let ours = format!("127.0.0.1:{}", world.port);
+    let service = "service:ssh-userauth";
+    let long = format!("none:{}", "a".repeat(1100));
+    let scripts: [&[&str]; 6] = [
+        &[service, "none:ubuntu", "none:root"],
+        &[service, "none:ubuntu", "password:root:wrong"],
+        &[service, "none:ubuntu:x", "none:ubuntu"],
+        &[service, "none:ubuntu:x", "none:ubuntu:x", "none:root:x"],
+        &[
+            service,
+            "none:ubuntu",
+            "none:ubuntu",
+            "password:ubuntu:wrong",
+        ],
+        &[service, "none:ubuntu", &long],
+    ];
+    let differences = script_differences(&noble, &ours, &scripts);
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+/// IGNORE, UNIMPLEMENTED, DEBUG, PING and PONG are read as the Noble
+/// server reads them (`ssh_packet_read_poll_seqnr` in packet.c): IGNORE's
+/// data not at all, the others' fields and nothing after them, before
+/// and after login; one without the fields it is defined with closes the
+/// connection. PING gets no PONG before login, as Ubuntu's fix for
+/// CVE-2025-26466 has it, and one after. Each script ends with message
+/// 254, whose UNIMPLEMENTED shows the connection still open.
+#[test]
+fn transport_messages_are_read_as_the_noble_server_reads_them() {
+    let noble = noble();
+    let world = World::start();
+    let ours = format!("127.0.0.1:{}", world.port);
+    let service = "service:ssh-userauth";
+    let login = format!("publickey:ubuntu:{}", noble_key().display());
+    let ping = "hex:c000000003616263";
+    let scripts: [&[&str]; 16] = [
+        &["bare:2", "bare:254"],
+        &["hex:0200000000ff", "bare:254"],
+        &["hex:0300000001ff", "bare:254"],
+        &["hex:0400000000000000000000ff", "bare:254"],
+        &["hex:c00000000461626364ff", "bare:254"],
+        &["hex:c10000000161ff", "bare:254"],
+        &["bare:3", "bare:254"],
+        &["hex:03000000", "bare:254"],
+        &["bare:4", "bare:254"],
+        &["hex:040100000001", "bare:254"],
+        &["bare:193", "bare:254"],
+        &[ping, "bare:254"],
+        &[service, "none:ubuntu", ping, "bare:254"],
+        &[service, "password:ubuntu:wrong", ping, "bare:254"],
+        &[
+            service,
+            &login,
+            ping,
+            "bare:2",
+            "hex:0200000000ff",
+            "hex:0300000001ff",
+            "hex:c00000000461626364ff",
+            "bare:254",
+        ],
+        &[service, &login, "hex:040100000001", "bare:254"],
+    ];
     let differences = script_differences(&noble, &ours, &scripts);
     assert!(differences.is_empty(), "{}", differences.join("\n"));
 }

@@ -13,7 +13,9 @@ use crate::stdlib::codec::{Heap, Stream, Wire};
 use crate::stdlib::layer::{Budget, Charge, Owned};
 use crate::stdlib::network::ConnInfo;
 use crate::stdlib::protocols::ssh::transport::Transport;
-pub use crate::stdlib::protocols::ssh::transport::{Negotiated, PublicKey, TransportError};
+pub use crate::stdlib::protocols::ssh::transport::{
+    Negotiated, ProofCost, PublicKey, TransportError,
+};
 use crate::stdlib::protocols::ssh::{self, transport::TransportEvent};
 use crate::stdlib::services::stack;
 use crate::time::Instant;
@@ -161,9 +163,9 @@ pub trait PacketTransport: Send + 'static {
     /// banner sent: what the transport owes then (the standard one, a
     /// second EXT_INFO to a client that asked for it) goes out now.
     fn authentication_requested(&mut self, out: &mut Vec<u8>) -> Result<(), TransportError>;
-    /// What [`prove_host_keys`](Self::prove_host_keys) allocates for
-    /// `keys`, read with `read`, at most, all freed before it returns.
-    fn proof_scratch(&self, keys: &[u8], read: &dyn Fn(&[u8]) -> Option<PublicKey<'_>>) -> usize;
+    /// What [`prove_host_keys`](Self::prove_host_keys) takes for `keys`,
+    /// read with `read`, at most ([`Transport::proof_cost`]).
+    fn proof_cost(&self, keys: &[u8], read: &dyn Fn(&[u8]) -> Option<PublicKey<'_>>) -> ProofCost;
     /// Encode the answer to OpenSSH's `hostkeys-prove-00@openssh.com`
     /// for the host key blobs `keys`, each read with `read`
     /// ([`Transport::prove_host_keys`]): `false`, with nothing encoded,
@@ -302,8 +304,8 @@ impl PacketTransport for StandardTransport {
     fn authentication_requested(&mut self, out: &mut Vec<u8>) -> Result<(), TransportError> {
         self.stream.decoder().authentication_requested(out)
     }
-    fn proof_scratch(&self, keys: &[u8], read: &dyn Fn(&[u8]) -> Option<PublicKey<'_>>) -> usize {
-        self.stream.get_ref().proof_scratch(keys, read)
+    fn proof_cost(&self, keys: &[u8], read: &dyn Fn(&[u8]) -> Option<PublicKey<'_>>) -> ProofCost {
+        self.stream.get_ref().proof_cost(keys, read)
     }
     fn prove_host_keys(
         &mut self,
