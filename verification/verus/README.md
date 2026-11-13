@@ -42,6 +42,42 @@ are erased from ordinary builds. `verus_store`, `verus_fixed`, and
 alongside the normal module without selecting Kani. The SDK remains on
 Rust 1.99.0 and needs no new runtime dependency.
 
+## Where the proofs live
+
+The proofs sit in this directory, one file beside each production file it
+proves, and each is a child module of that file, compiled only under its
+Verus selection, the way the Kani proofs are included:
+
+| Production file | Proof module |
+| --- | --- |
+| `buf/src/store/grown.rs` | [`buf/store/grown.rs`](buf/store/grown.rs) |
+| `buf/src/store/fixed.rs` | [`buf/store/fixed.rs`](buf/store/fixed.rs) |
+| `buf/src/arena.rs` | [`buf/arena.rs`](buf/arena.rs) |
+| `src/world/budget.rs` | [`world/budget.rs`](world/budget.rs) |
+| `src/world/mod.rs` and `src/world/env.rs` | [`world/world.rs`](world/world.rs) |
+
+Each proof module holds the views, the specification functions, the
+invariants, the lemmas and the trusted standard-library contracts. The
+production files keep only what Verus reads on the item itself:
+
+- the `verus_verify` and `verifier` attributes that select an item;
+- each function's `requires` and `ensures`, and the contract of a closure
+  passed to `and_then`;
+- each loop's invariant, written with predicates from the proof module
+  where it was long;
+- a ghost copy of the state where a lemma must compare the state before
+  and after a step of a loop (`let before`, `current`, `changed` and
+  `refunded`);
+- one-line `proof!` calls of the lemmas that prove a step.
+
+All of these are under `cfg(verus_keep_ghost)` and the selection's cfg, so
+ordinary builds see none of them. A specification function keeps the body
+visibility it had: one that was `closed` in the production module is now
+`open(super)`, so its body is visible to the production module and to its
+proof module and hidden everywhere else. `--verify-module` selects a module
+together with its child modules, so the runner needs no list of proof
+modules.
+
 ## Measured results
 
 Times are measured for complete module proof runs, not estimated per-method
@@ -50,24 +86,27 @@ The solver time is Verus's aggregate SMT time.
 
 | Selection | Runner wall time | Verus time | SMT time | Result |
 | --- | ---: | ---: | ---: | --- |
-| Normal containers | 4.393 s | 2.959 s | 0.099 s | Verus reports 32 verified, no errors. |
-| Array containers | 7.430 s | 5.965 s | 2.516 s | Verus reports 33 verified, no errors; partial method coverage. |
-| Arena | 7.133 s | 5.658 s | 2.448 s | Verus reports 36 verified, no errors. |
-| Numeric budget updates | 58.391 s | 49.110 s | 1.735 s | Verus reports 52 verified, no errors, over verified container dependencies. |
+| Normal containers | 11.547 s | 2.138 s | 0.129 s | Verus reports 32 verified, no errors. |
+| Array containers | 14.584 s | 4.398 s | 2.353 s | Verus reports 45 verified, no errors; partial method coverage. |
+| Arena | 13.301 s | 3.543 s | 2.089 s | Verus reports 41 verified, no errors. |
+| Numeric budget updates | 82.813 s | 48.678 s | 1.376 s | Verus reports 72 verified, no errors, over verified container dependencies. |
 
-These final runs rebuilt the selected proof crates rather than replaying
-cached diagnostics. The budget row's Verus and SMT times describe the ledger
-crate; its runner time also includes the dependency proof. That combined
-normal-container and Arena dependency run reported 68 verified, no errors,
-with 5.327 s Verus time and 2.427 s SMT time.
+These runs started from empty build directories, so they rebuilt the
+selected proof crates rather than replaying cached diagnostics. The budget
+row's Verus and SMT times describe the ledger crate; its runner time also
+includes the dependency proof. That combined normal-container and Arena
+dependency run reported 73 verified, no errors, with 5.419 s Verus time
+and 3.599 s SMT time. The counts include the lemmas, so they rose when the
+proof steps that were inline became lemmas in the proof modules.
 
 The count is a diagnostic, not a measure of correctness coverage. The
 contracts and exclusions below define what was checked.
 
 ## Normal containers
 
-`buf/src/store/grown.rs` defines the specification views directly from the
-bundled vstd views of the wrapped standard collections.
+The proof module of `buf/src/store/grown.rs` defines the specification
+views directly from the bundled vstd views of the wrapped standard
+collections.
 
 For `Seq`, the verified methods are `new`, `with_capacity`, `default`,
 `len`, `is_empty`, `capacity`, `push`, `pop`, `get`, `get_mut`, `insert`, and
@@ -165,11 +204,11 @@ have exact map contracts. Insertion proves both replacing an existing key
 and shifting entries for a new key. The internal search and removal loops
 are verified, as are preservation of other entries and key order. Comparison
 contracts require both comparison laws and concrete key equality.
-The minimum operations cover zero capacity too. Verification exposed a real
-bug in the existing fixed implementation: both operations indexed an empty
-array. They now return `None` when empty, and a regression test checks the
-zero-capacity behavior. This was fixed in the code rather than excluded by
-a positive-capacity precondition.
+The minimum operations cover zero capacity too, without a positive-capacity
+precondition. They test the length before they read the first place, and
+return `None` when it is empty. The slice calls they replaced returned
+`None` for an empty array as well, and a test checks the zero-capacity
+behavior.
 
 Fixed constructors remain open because this Verus release does not support
 the existing non-`Copy` array expression `[const { None }; N]`. They have no

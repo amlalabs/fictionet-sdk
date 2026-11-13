@@ -185,17 +185,6 @@ use crate::time::Instant;
 #[cfg(all(verus_keep_ghost, verus_world))]
 use vstd::prelude::*;
 
-#[cfg(all(verus_keep_ghost, verus_world))]
-vstd::prelude::verus! {
-    /// A successful step leaves no ready proc and no due deadline.
-    spec fn step_guarantee<S, P>(world: &World<S, P>, now: Instant) -> bool {
-        world.core.ready.is_empty() && match world.deadline() {
-            None => true,
-            Some(at) => at > now,
-        }
-    }
-}
-
 /// A whole world in one value: its state `S`, its procs, each a `P`, and
 /// the [core](self) they share.
 ///
@@ -430,7 +419,7 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
     ///
     /// Refuses a `now` earlier than the last step's.
     #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(result =>
-        ensures result.is_ok() ==> step_guarantee(final(self), now),
+        ensures result.is_ok() ==> verus_proofs::step_guarantee(final(self), now),
     ))]
     pub fn step(&mut self, now: Instant) -> Result<(), WorldError> {
         self.advance(now)?;
@@ -553,3 +542,7 @@ mod tests;
 #[cfg(kani)]
 #[path = "../../verification/world/kani/core.rs"]
 mod proofs;
+
+#[cfg(all(verus_keep_ghost, verus_world))]
+#[path = "../../verification/verus/world/world.rs"]
+mod verus_proofs;

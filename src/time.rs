@@ -31,12 +31,6 @@
 
 pub use std::time::Duration;
 
-#[cfg(all(verus_keep_ghost, verus_world))]
-use vstd::prelude::*;
-
-#[cfg(all(verus_keep_ghost, verus_world))]
-use vstd::std_specs::cmp::PartialOrdSpec;
-
 /// A point in time on the run's clock, counted from the start of the run.
 ///
 /// This is not [`std::time::Instant`], because that type always reads the
@@ -56,27 +50,6 @@ use vstd::std_specs::cmp::PartialOrdSpec;
 )]
 pub struct Instant {
     since_start: Duration,
-}
-
-#[cfg(all(verus_keep_ghost, verus_world))]
-verus! {
-    impl SpecOrd for Instant {
-        open spec fn spec_lt(self, rhs: Self) -> bool {
-            self.partial_cmp_spec(&rhs) == Some(std::cmp::Ordering::Less)
-        }
-
-        open spec fn spec_le(self, rhs: Self) -> bool {
-            matches!(self.partial_cmp_spec(&rhs), Some(std::cmp::Ordering::Less | std::cmp::Ordering::Equal))
-        }
-
-        open spec fn spec_gt(self, rhs: Self) -> bool {
-            self.partial_cmp_spec(&rhs) == Some(std::cmp::Ordering::Greater)
-        }
-
-        open spec fn spec_ge(self, rhs: Self) -> bool {
-            matches!(self.partial_cmp_spec(&rhs), Some(std::cmp::Ordering::Greater | std::cmp::Ordering::Equal))
-        }
-    }
 }
 
 impl Instant {
