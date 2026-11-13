@@ -53,6 +53,16 @@ impl<S, P> Step<S, P> for Sleep {
     }
 }
 
+/// A sleep that has started holds the time it waits for; one that has
+/// not holds only its duration.
+impl super::Rebase for Sleep {
+    fn rebase(&mut self, now: Instant) {
+        if let Until::Time(at) = &mut self.until {
+            super::Rebase::rebase(at, now);
+        }
+    }
+}
+
 /// Waits for the next packet sent to `end`, or for the link to close.
 pub fn recv(end: LinkEnd) -> Recv {
     Recv { end }

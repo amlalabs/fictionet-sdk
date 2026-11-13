@@ -137,6 +137,7 @@ mod budget;
 mod combinators;
 mod core;
 mod env;
+mod held;
 mod lab;
 mod lane;
 mod link;
@@ -161,6 +162,7 @@ pub use self::combinators::{
 };
 pub use self::core::ProcId;
 pub use self::env::{Env, NotAfterNow};
+pub use self::held::{GiveBack, Rebase};
 pub use self::lab::{LabError, lab};
 pub use self::lane::{Edge, LANE, Lane, Popped, Pushed, TURN};
 pub use self::link::{Closed, LinkEnd};

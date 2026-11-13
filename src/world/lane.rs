@@ -117,6 +117,12 @@ impl Lane {
     pub fn capacity(&self) -> usize {
         self.capacity
     }
+
+    /// A copy of the frames it holds, front first, for a checker that
+    /// reads the lane from outside, such as the explorer.
+    pub fn frames(&self) -> Vec<Frame> {
+        self.ring.lock().iter().cloned().collect()
+    }
 }
 
 impl Default for Lane {
@@ -186,6 +192,13 @@ impl Edge {
     /// Stops moving `attachment`'s frames. Its lanes keep what they hold.
     pub fn remove(&mut self, attachment: AttachId) {
         self.ports.remove(&attachment);
+    }
+
+    /// Whether the edge skips `attachment`, since the world refused its
+    /// last frame, until [`World::wants`] it again; `None` if the edge does
+    /// not move its frames. For a checker that reads the edge from outside.
+    pub fn skips(&self, attachment: AttachId) -> Option<bool> {
+        Some(self.ports.get(&attachment)?.skipping)
     }
 
     /// Offers the world each attachment's frames, front first, at most
