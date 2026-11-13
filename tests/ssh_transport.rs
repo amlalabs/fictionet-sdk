@@ -173,105 +173,127 @@ async fn custom_transport_keeps_standard_public_key_authentication_channels_and_
         for refused in [false, true] {
             let exchanges = Arc::new(Mutex::new(Exchanges::default()));
             let observed = exchanges.clone();
-            fictionet::run(fictionet::Seed::from_u64(42), move |fcx| async move {
-                let (a, b) = fictionet::pair();
-                let (a, _, _, _) = ip::split_protocols(&fcx, a);
-                let (b, _, _, _) = ip::split_protocols(&fcx, b);
-                let server = tcp::endpoint(&fcx, a, "10.0.0.1".parse().unwrap());
-                let client = tcp::endpoint(&fcx, b, "10.0.0.2".parse().unwrap());
-                let mut listener = server.listen(22)?;
-                let budget = Budget::new(32 << 20);
-                let server_budget = budget.clone();
-                let task = fcx.spawn(move |fcx| async move {
-                    let connection = listener.accept(&fcx).await?;
-                    let arrival = Arrival {
-                        info: ConnInfo::new(1, connection.local_addr(), connection.peer_addr()),
-                        socket: Arc::new(connection.gone_watch()),
-                        conn: Box::new(connection),
-                        budget: Some(server_budget),
-                        limits: Default::default(),
-                    };
-                    let server = ssh::Server {
-                        config: Arc::new(ssh::Config::new(
-                            Arc::new(HostKeys::from(HostKey::ed25519_from_seed([7; 32]).unwrap())),
-                            wire::Identification::new("2.0", "test", None).unwrap(),
-                        )),
-                        handler: Arc::new(Echo),
-                        limits: Default::default(),
-                        budget: None,
-                        backlog: None,
-                    }
-                    .with_transport(move |opening| {
-                        assert_eq!(opening.info.local.unwrap().port(), 22);
-                        assert!(opening.login_deadline > opening.now);
-                        RestrictedTransport {
-                            inner: StandardTransport::new(opening.config),
-                            exchanges: exchanges.clone(),
-                        }
-                    });
-                    server.serve_connection(fcx, arrival).await;
-                    Ok(())
-                });
-                let connection = client.connect(&fcx, "10.0.0.1:22".parse().unwrap()).await?;
-                let mut config = russh::client::Config::default();
-                config.preferred.kex = std::borrow::Cow::Owned(vec![if refused {
-                    russh::kex::ECDH_SHA2_NISTP384
-                } else {
-                    russh::kex::CURVE25519
-                }]);
-                let result = russh::client::connect_stream(
-                    Arc::new(config),
-                    connection.into_tokio(&fcx),
-                    Client,
-                )
-                .await;
-                if refused {
-                    assert!(result.is_err());
-                } else {
-                    let mut client = result?;
-                    let key = russh::keys::PrivateKey::from(
-                        russh::keys::ssh_key::private::Ed25519Keypair::from_seed(&[9; 32]),
-                    );
-                    assert!(
-                        client
-                            .authenticate_publickey(
-                                "guest",
-                                russh::keys::PrivateKeyWithHashAlg::new(Arc::new(key), None)
-                            )
-                            .await?
-                            .success()
-                    );
-                    let mut channel = client.channel_open_session().await?;
-                    channel.exec(true, b"echo".to_vec()).await?;
-                    client.rekey_soon().await?;
-                    channel.data(&b"transport replacement"[..]).await?;
-                    channel.eof().await?;
-                    let mut received = Vec::new();
-                    let mut status = None;
-                    while let Some(message) = channel.wait().await {
-                        match message {
-                            russh::ChannelMsg::Data { data } => received.extend_from_slice(&data),
-                            russh::ChannelMsg::ExitStatus { exit_status } => {
-                                status = Some(exit_status)
+            let (done, completed) = tokio::sync::oneshot::channel();
+            let runtime = tokio::runtime::Handle::current();
+            let thread = std::thread::spawn(move || {
+                let _entered = runtime.enter();
+                let result = fictionet::block_on(fictionet::run(
+                    fictionet::Seed::from_u64(42),
+                    move |fcx| async move {
+                        let (a, b) = fictionet::pair();
+                        let (a, _, _, _) = ip::split_protocols(&fcx, a);
+                        let (b, _, _, _) = ip::split_protocols(&fcx, b);
+                        let server = tcp::endpoint(&fcx, a, "10.0.0.1".parse().unwrap());
+                        let client = tcp::endpoint(&fcx, b, "10.0.0.2".parse().unwrap());
+                        let mut listener = server.listen(22)?;
+                        let budget = Budget::new(32 << 20);
+                        let server_budget = budget.clone();
+                        let task = fcx.spawn(move |fcx| async move {
+                            let connection = listener.accept(&fcx).await?;
+                            let arrival = Arrival {
+                                info: ConnInfo::new(
+                                    1,
+                                    connection.local_addr(),
+                                    connection.peer_addr(),
+                                ),
+                                socket: Arc::new(connection.gone_watch()),
+                                conn: Box::new(connection),
+                                budget: Some(server_budget),
+                                limits: Default::default(),
+                            };
+                            let server = ssh::Server {
+                                config: Arc::new(ssh::Config::new(
+                                    Arc::new(HostKeys::from(
+                                        HostKey::ed25519_from_seed([7; 32]).unwrap(),
+                                    )),
+                                    wire::Identification::new("2.0", "test", None).unwrap(),
+                                )),
+                                handler: Arc::new(Echo),
+                                limits: Default::default(),
+                                budget: None,
+                                backlog: None,
                             }
-                            russh::ChannelMsg::Close => break,
-                            _ => {}
+                            .with_transport(move |opening| {
+                                assert_eq!(opening.info.local.unwrap().port(), 22);
+                                assert!(opening.login_deadline > opening.now);
+                                RestrictedTransport {
+                                    inner: StandardTransport::new(opening.config),
+                                    exchanges: exchanges.clone(),
+                                }
+                            });
+                            server.serve_connection(fcx, arrival).await;
+                            Ok(())
+                        });
+                        let connection =
+                            client.connect(&fcx, "10.0.0.1:22".parse().unwrap()).await?;
+                        let mut config = russh::client::Config::default();
+                        config.preferred.kex = std::borrow::Cow::Owned(vec![if refused {
+                            russh::kex::ECDH_SHA2_NISTP384
+                        } else {
+                            russh::kex::CURVE25519
+                        }]);
+                        let result = russh::client::connect_stream(
+                            Arc::new(config),
+                            connection.into_tokio(&fcx),
+                            Client,
+                        )
+                        .await;
+                        if refused {
+                            assert!(result.is_err());
+                        } else {
+                            let mut client = result?;
+                            let key = russh::keys::PrivateKey::from(
+                                russh::keys::ssh_key::private::Ed25519Keypair::from_seed(&[9; 32]),
+                            );
+                            assert!(
+                                client
+                                    .authenticate_publickey(
+                                        "guest",
+                                        russh::keys::PrivateKeyWithHashAlg::new(
+                                            Arc::new(key),
+                                            None
+                                        )
+                                    )
+                                    .await?
+                                    .success()
+                            );
+                            let mut channel = client.channel_open_session().await?;
+                            channel.exec(true, b"echo".to_vec()).await?;
+                            client.rekey_soon().await?;
+                            channel.data(&b"transport replacement"[..]).await?;
+                            channel.eof().await?;
+                            let mut received = Vec::new();
+                            let mut status = None;
+                            while let Some(message) = channel.wait().await {
+                                match message {
+                                    russh::ChannelMsg::Data { data } => {
+                                        received.extend_from_slice(&data)
+                                    }
+                                    russh::ChannelMsg::ExitStatus { exit_status } => {
+                                        status = Some(exit_status)
+                                    }
+                                    russh::ChannelMsg::Close => break,
+                                    _ => {}
+                                }
+                            }
+                            assert_eq!(received, b"transport replacement");
+                            assert_eq!(status, Some(0));
+                            client
+                                .disconnect(russh::Disconnect::ByApplication, "done", "")
+                                .await?;
+                            drop(client);
                         }
-                    }
-                    assert_eq!(received, b"transport replacement");
-                    assert_eq!(status, Some(0));
-                    client
-                        .disconnect(russh::Disconnect::ByApplication, "done", "")
-                        .await?;
-                    drop(client);
-                }
-                task.join(&fcx).await?;
-                assert_eq!(budget.used(), 0);
-                fcx.cancel();
-                Ok(())
-            })
-            .await
-            .unwrap();
+                        task.join(&fcx).await?;
+                        assert_eq!(budget.used(), 0);
+                        fcx.cancel();
+                        Ok(())
+                    },
+                ));
+                let _ = done.send(result);
+            });
+            let result = completed.await.expect("the world thread stopped");
+            thread.join().unwrap();
+            result.unwrap();
             let exchanges = observed.lock().unwrap();
             assert_eq!(exchanges.refused, usize::from(refused));
             if !refused {

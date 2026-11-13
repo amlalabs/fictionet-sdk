@@ -847,7 +847,8 @@ mod clients {
                     .enable_all()
                     .build()
                     .unwrap();
-                runtime.block_on(fictionet::run(Seed::from_u64(20), move |cx| async move {
+                let _entered = runtime.enter();
+                fictionet::block_on(fictionet::run(Seed::from_u64(20), move |cx| async move {
                     let (ca, leaf) = fictionet_test_support::certs::issue(&cx, "HTTP test CA", &["localhost"])?;
                     std::fs::write(ca_path, ca.cert_pem())?;
                     let config = Arc::new(tls::CertifiedKey { chain: leaf.chain, key: leaf.key });

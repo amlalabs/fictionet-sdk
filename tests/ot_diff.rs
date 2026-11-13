@@ -101,7 +101,8 @@ fn serve(
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
-    runtime.block_on(fictionet::run(
+    let _entered = runtime.enter();
+    fictionet::block_on(fictionet::run(
         fictionet::Seed::from_u64(1),
         move |fcx| async move {
             let (attacher, attachments) = fictionet::attachments();

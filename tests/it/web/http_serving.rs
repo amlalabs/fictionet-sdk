@@ -316,9 +316,7 @@ fn an_unknown_tls_name_is_rejected_with_unrecognized_name() {
 // The proxy (feature tokio)
 
 #[cfg(feature = "web-proxy")]
-// A real run waits on the thread that polls it while its world has nothing
-// to do, so the upstream server runs on the runtime's workers.
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn the_proxy_uses_its_target_and_removes_connection_headers() {
     use fictionet::stdlib::web::httpd::{self, Handler, VHost, VirtualHosts};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -337,78 +335,91 @@ async fn the_proxy_uses_its_target_and_removes_connection_headers() {
         conn.write_all(b"HTTP/1.1 201 Created\r\nContent-Length: 5\r\nConnection: close, x-private\r\nConnection: x-other\r\nX-Private: secret\r\nX-Other: secret\r\nUpgrade: websocket\r\nX-Public: kept\r\n\r\nworld").await.unwrap();
         String::from_utf8(received).unwrap()
     });
-    run(fictionet::Seed::from_u64(1), move |fcx| async move {
-        let vhosts = VirtualHosts::new();
-        vhosts.insert(
-            "127.0.0.1",
-            VHost::new(web::proxy(
-                &fcx,
-                std::sync::Arc::new(fictionet_host::Client::new(&fictionet::Budget::unlimited())?),
-            )?),
-        );
-        let conn = fictionet::stdlib::network::ConnInfo::new(1, address, "10.0.0.2:5000".parse()?);
-        let entropy = fictionet::SeededEntropy::new(fictionet::Seed::from_u64(1));
-        let mut ex = httpd::Exchange::new(
-            fictionet::time::Instant::ZERO,
-            &entropy,
-            &conn,
-            fictionet::stdlib::web::httpd::Responses::new(&fictionet::Budget::unlimited()),
-        );
-        let request = web::Request {
-            head: web::Head::new(
-                "POST",
-                "https://127.0.0.1:443/path?q=1",
-                fictionet::stdlib::protocols::http1::Version::Http2,
-                [
-                    ("host", "127.0.0.1"),
-                    ("connection", "x-private"),
-                    ("connection", "x-other, upgrade"),
-                    ("x-private", "secret"),
-                    ("x-other", "secret"),
-                    ("upgrade", "websocket"),
-                    ("proxy-authorization", "Basic secret"),
-                    ("x-public", "kept"),
-                ],
-            ),
-            body: web::Body::from("hello"),
-            site: web::Site::connection(&conn),
-        };
-        let reply = vhosts.call(request, &mut ex);
-        let httpd::Reply::Later(work) = reply else {
-            panic!("the proxy dispatches upstream");
-        };
-        let response = work(fcx.clone()).await?;
-        assert_eq!(response.status, 201);
-        assert_eq!(response.fields.get(b"x-public"), Some(b"kept".as_slice()));
-        for name in ["connection", "x-private", "x-other", "upgrade"] {
-            assert!(response.fields.get(name.as_bytes()).is_none());
-        }
-        assert_eq!(
-            fictionet_extras::httpd::HttpBody(response.body)
-                .collect()
-                .await?
-                .to_bytes(),
-            "world"
-        );
-        let request = server.await.unwrap().to_ascii_lowercase();
-        assert!(request.starts_with("post /path?q=1 http/1.1\r\n"));
-        assert!(request.contains(&format!("host: {address}\r\n")));
-        assert!(request.contains("x-public: kept\r\n"));
-        for name in ["x-private", "x-other", "upgrade", "proxy-authorization"] {
-            assert!(!request.contains(name));
-        }
-        Ok(())
-    })
-    .await
-    .unwrap();
+    let (done, completed) = tokio::sync::oneshot::channel();
+    let runtime = tokio::runtime::Handle::current();
+    let thread = std::thread::spawn(move || {
+        let _entered = runtime.enter();
+        let result =
+            fictionet::block_on(run(fictionet::Seed::from_u64(1), move |fcx| async move {
+                let vhosts = VirtualHosts::new();
+                vhosts.insert(
+                    "127.0.0.1",
+                    VHost::new(web::proxy(
+                        &fcx,
+                        std::sync::Arc::new(fictionet_host::Client::new(
+                            &fictionet::Budget::unlimited(),
+                        )?),
+                    )?),
+                );
+                let conn =
+                    fictionet::stdlib::network::ConnInfo::new(1, address, "10.0.0.2:5000".parse()?);
+                let entropy = fictionet::SeededEntropy::new(fictionet::Seed::from_u64(1));
+                let mut ex = httpd::Exchange::new(
+                    fictionet::time::Instant::ZERO,
+                    &entropy,
+                    &conn,
+                    fictionet::stdlib::web::httpd::Responses::new(&fictionet::Budget::unlimited()),
+                );
+                let request = web::Request {
+                    head: web::Head::new(
+                        "POST",
+                        "https://127.0.0.1:443/path?q=1",
+                        fictionet::stdlib::protocols::http1::Version::Http2,
+                        [
+                            ("host", "127.0.0.1"),
+                            ("connection", "x-private"),
+                            ("connection", "x-other, upgrade"),
+                            ("x-private", "secret"),
+                            ("x-other", "secret"),
+                            ("upgrade", "websocket"),
+                            ("proxy-authorization", "Basic secret"),
+                            ("x-public", "kept"),
+                        ],
+                    ),
+                    body: web::Body::from("hello"),
+                    site: web::Site::connection(&conn),
+                };
+                let reply = vhosts.call(request, &mut ex);
+                let httpd::Reply::Later(work) = reply else {
+                    panic!("the proxy dispatches upstream");
+                };
+                let response = work(fcx.clone()).await?;
+                assert_eq!(response.status, 201);
+                assert_eq!(response.fields.get(b"x-public"), Some(b"kept".as_slice()));
+                for name in ["connection", "x-private", "x-other", "upgrade"] {
+                    assert!(response.fields.get(name.as_bytes()).is_none());
+                }
+                assert_eq!(
+                    fictionet_extras::httpd::HttpBody(response.body)
+                        .collect()
+                        .await?
+                        .to_bytes(),
+                    "world"
+                );
+                let request = server.await.unwrap().to_ascii_lowercase();
+                assert!(request.starts_with("post /path?q=1 http/1.1\r\n"));
+                assert!(request.contains(&format!("host: {address}\r\n")));
+                assert!(request.contains("x-public: kept\r\n"));
+                for name in ["x-private", "x-other", "upgrade", "proxy-authorization"] {
+                    assert!(!request.contains(name));
+                }
+                Ok(())
+            }));
+        let _ = done.send(result);
+    });
+    let result = completed.await.expect("the world thread stopped");
+    thread.join().unwrap();
+    result.unwrap();
 }
 
 #[cfg(feature = "web-proxy")]
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn the_proxy_answers_502_when_the_real_site_cannot_be_reached() {
-    let result = tokio::time::timeout(
-        Duration::from_secs(30),
-        run(fictionet::Seed::random(), |fcx| async move {
+    let (done, completed) = tokio::sync::oneshot::channel();
+    let runtime = tokio::runtime::Handle::current();
+    let thread = std::thread::spawn(move || {
+        let _entered = runtime.enter();
+        let result = fictionet::block_on(run(fictionet::Seed::random(), |fcx| async move {
             let (attacher, attachments) = fictionet::attachments();
             let upstream = web::proxy(
                 &fcx,
@@ -425,10 +436,14 @@ async fn the_proxy_answers_502_when_the_real_site_cannot_be_reached() {
             assert_eq!(got.status, StatusCode::BAD_GATEWAY, "{}", got.body);
             assert!(got.body.contains("nowhere.invalid"), "{}", got.body);
             Err(fictionet::Error::from(Done))
-        }),
-    )
-    .await
-    .expect("timed out");
+        }));
+        let _ = done.send(result);
+    });
+    let result = tokio::time::timeout(Duration::from_secs(30), completed)
+        .await
+        .expect("timed out")
+        .expect("the world thread stopped");
+    thread.join().unwrap();
     assert!(result.unwrap_err().downcast_ref::<Done>().is_some());
 }
 
@@ -482,15 +497,17 @@ async fn test_upstream(listener: tokio::net::TcpListener, seen: mpsc::Sender<Str
 /// Hosts that reach it by default get 421 before any upstream I/O; the test
 /// upstream sees only the requests for allowed.test.
 #[cfg(feature = "web-proxy")]
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn the_proxy_refuses_hosts_routed_by_default_host() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let (seen_tx, seen) = mpsc::channel();
     let server = tokio::spawn(test_upstream(listener, seen_tx));
-    let result = tokio::time::timeout(
-        Duration::from_secs(30),
-        run(fictionet::Seed::random(), move |fcx| async move {
+    let (done, completed) = tokio::sync::oneshot::channel();
+    let runtime = tokio::runtime::Handle::current();
+    let thread = std::thread::spawn(move || {
+        let _entered = runtime.enter();
+        let result = fictionet::block_on(run(fictionet::Seed::random(), move |fcx| async move {
             let (attacher, attachments) = fictionet::attachments();
             let proxy = web::proxy(
                 &fcx,
@@ -537,10 +554,14 @@ async fn the_proxy_refuses_hosts_routed_by_default_host() {
                 assert_eq!(seen.try_recv(), Err(mpsc::TryRecvError::Empty));
             }
             Err(fictionet::Error::from(Done))
-        }),
-    )
-    .await
-    .expect("timed out");
+        }));
+        let _ = done.send(result);
+    });
+    let result = tokio::time::timeout(Duration::from_secs(30), completed)
+        .await
+        .expect("timed out")
+        .expect("the world thread stopped");
+    thread.join().unwrap();
     server.abort();
     assert!(result.unwrap_err().downcast_ref::<Done>().is_some());
 }
@@ -610,11 +631,13 @@ async fn websocket_echo<C: Connection>(
 /// A native WebSocket handler on `web::Sites`: the handshake, then
 /// messages both ways.
 #[cfg(feature = "tokio")]
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn websockets_work_through_sites() {
-    let result = tokio::time::timeout(
-        Duration::from_secs(30),
-        run(fictionet::Seed::random(), |fcx| async move {
+    let (done, completed) = tokio::sync::oneshot::channel();
+    let runtime = tokio::runtime::Handle::current();
+    let thread = std::thread::spawn(move || {
+        let _entered = runtime.enter();
+        let result = fictionet::block_on(run(fictionet::Seed::random(), |fcx| async move {
             let (attacher, attachments) = fictionet::attachments();
             web::Sites::new(fictionet_extras::network::cdn_pools(), |h| {
                 (h == "ws.test").then(|| web::SiteConfig::handler(echo_socket()))
@@ -695,10 +718,14 @@ async fn websockets_work_through_sites() {
                 "bytes after the close reply"
             );
             Err(fictionet::Error::from(Done))
-        }),
-    )
-    .await
-    .expect("timed out");
+        }));
+        let _ = done.send(result);
+    });
+    let result = tokio::time::timeout(Duration::from_secs(30), completed)
+        .await
+        .expect("timed out")
+        .expect("the world thread stopped");
+    thread.join().unwrap();
     assert!(result.unwrap_err().downcast_ref::<Done>().is_some());
 }
 
@@ -1082,7 +1109,7 @@ fn eager_sites_send_the_world_date_without_a_lookup() {
 }
 
 #[cfg(feature = "web-proxy")]
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn forwarding_bypasses_a_world_host_at_the_upstream_address() {
     let route = std::net::UdpSocket::bind("0.0.0.0:0").unwrap();
     route.connect("192.0.2.1:9").unwrap();
@@ -1095,9 +1122,11 @@ async fn forwarding_bypasses_a_world_host_at_the_upstream_address() {
         .unwrap();
     let (seen_tx, seen) = mpsc::channel();
     let server = tokio::spawn(test_upstream(listener, seen_tx));
-    let result = tokio::time::timeout(
-        Duration::from_secs(30),
-        run(fictionet::Seed::random(), move |fcx| async move {
+    let (done, completed) = tokio::sync::oneshot::channel();
+    let runtime = tokio::runtime::Handle::current();
+    let thread = std::thread::spawn(move || {
+        let _entered = runtime.enter();
+        let result = fictionet::block_on(run(fictionet::Seed::random(), move |fcx| async move {
             let (attacher, attachments) = fictionet::attachments();
             let forward = web::forward(
                 &fcx,
@@ -1137,10 +1166,14 @@ async fn forwarding_bypasses_a_world_host_at_the_upstream_address() {
             assert_eq!(seen.try_recv(), Err(mpsc::TryRecvError::Empty));
             fcx.cancel();
             Ok(())
-        }),
-    )
-    .await
-    .expect("timed out");
+        }));
+        let _ = done.send(result);
+    });
+    let result = tokio::time::timeout(Duration::from_secs(30), completed)
+        .await
+        .expect("timed out")
+        .expect("the world thread stopped");
+    thread.join().unwrap();
     server.abort();
     result.unwrap();
 }
