@@ -159,7 +159,8 @@ fn ids_are_plain_data_for_any_type() {
     assert_eq!(set.len(), 2);
     let hashed: std::collections::HashSet<Id<Opaque>> = [a, b, copy].into_iter().collect();
     assert_eq!(hashed.len(), 2);
-    assert!(!format!("{a:?}").is_empty());
+    assert_eq!(format!("{a:?}"), format!("{copy:?}"));
+    assert_ne!(format!("{a:?}"), format!("{b:?}"));
 }
 
 /// A forked arena resolves every id as the original does, to a value of

@@ -98,10 +98,11 @@ impl<T> Audit for Id<T> {
 /// slot with the lowest index, or a new slot after the last one when none
 /// is free. [`iter`](Self::iter) goes in index order.
 ///
-/// To reuse the lowest index first, `insert` looks through the free
-/// indices for the lowest and takes it out, moving the last free index
-/// into its place. So `insert` costs one comparison for each free slot,
-/// and `remove` costs nothing more than adding its index to the list.
+/// To reuse the lowest index first, the free indices are kept sorted,
+/// highest first, so `insert` takes the lowest from the end at no extra
+/// cost. `remove` finds its index's place by binary search and moves the
+/// free indices lower than it up by one place, so it costs one move for
+/// each free slot with a lower index.
 ///
 /// A slot whose generation has reached `u32::MAX` is not used again once
 /// its value is removed: a generation never repeats, so an id taken from
@@ -148,9 +149,8 @@ impl<T> Arena<T> {
     /// If every one of the `u32::MAX` slots an arena can have is in use or
     /// used up.
     pub fn insert(&mut self, value: T) -> Id<T> {
-        let lowest = (0..self.free.len()).min_by_key(|&at| self.free[at]);
-        let index = match lowest {
-            Some(at) => self.free.swap_remove(at),
+        let index = match self.free.pop() {
+            Some(index) => index,
             None => {
                 let index = u32::try_from(self.slots.len())
                     .ok()
@@ -201,7 +201,8 @@ impl<T> Arena<T> {
         self.live -= 1;
         if let Some(next) = slot.generation.checked_add(1) {
             slot.generation = next;
-            self.free.push(id.index);
+            let at = self.free.partition_point(|&free| free > id.index);
+            self.free.insert(at, id.index);
         }
         Some(value)
     }

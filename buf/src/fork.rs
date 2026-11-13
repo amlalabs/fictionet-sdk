@@ -1,6 +1,5 @@
 //! Forking: copying a value into a world that then goes its own way.
 
-use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, LinkedList, VecDeque};
 use std::marker::PhantomData;
 use std::ops::{Range, RangeInclusive};
@@ -26,12 +25,16 @@ use std::task::Poll;
 /// Plain data has it, through the same list that gives it
 /// [`Audit`](crate::Audit). Types made to be shared between threads, such
 /// as atomics and locks, do not: a world steps on one thread, and state
-/// that holds one is shared state. The standard containers fork their
-/// items, keeping their order. Hash maps and sets, and binary heaps, have
-/// no `Fork`: a copy of one need not iterate or pop equal items in the
-/// same order as the original, so a fork and a straight run could part.
-/// World state keeps its tables in an [`Arena`](crate::Arena) or a
-/// `BTreeMap`.
+/// that holds one is shared state. Cells do not either: world state
+/// changes only through the `&mut` its holder is given, never behind a
+/// shared reference.
+///
+/// The standard containers fork their items, keeping their order. Hash
+/// maps and sets have no `Fork`: a map built from the forked entries need
+/// not iterate in the same order as the original, since the order depends
+/// on the table's history, so a fork and a straight run could part. World
+/// state keeps its tables in an [`Arena`](crate::Arena) or a `BTreeMap`.
+/// Binary heaps have none only because nothing has needed one yet.
 ///
 /// # The derive
 ///
@@ -63,8 +66,14 @@ use std::task::Poll;
 /// The attribute is a promise that what the `Arc` points to is never
 /// written, through a lock, a cell or anything else, since both forks
 /// would then see the write. The compiler cannot check that promise, so
-/// it is allowed only on a field that is itself an `Arc`, and anything
-/// else marked with it does not compile:
+/// the mark is allowed only on a field that is itself an `Arc`. The
+/// derive sees only how the field's type is written, not what it names:
+/// it accepts a path that ends in `Arc` with one type argument, such as
+/// `Arc<T>` or `std::sync::Arc<T>`, and refuses anything else, an alias
+/// for an `Arc` included. A type that is written that way but is not
+/// std's `Arc` fails to compile at the clone of the pointer the derive
+/// writes. So a field marked `#[fork(share)]` that is not an `Arc` does
+/// not compile:
 ///
 /// ```compile_fail
 /// use fictionet_buf::Fork;
@@ -82,7 +91,9 @@ use std::task::Poll;
 /// then both write, and copying what it points to would split one shared
 /// value into two inside a single fork. Either the value is never
 /// written, and the field says so with `#[fork(share)]`, or it is state,
-/// and it belongs in the world by value or in an arena by id:
+/// and it belongs in the world by value or in an arena by id. A field
+/// written as an `Arc` gets an error from the derive that says this; one
+/// written through an alias fails where the derive asks for its `Fork`:
 ///
 /// ```compile_fail
 /// use std::sync::Arc;
@@ -108,27 +119,6 @@ impl<T: ?Sized> Fork for PhantomData<T> {
 impl<T: Fork> Fork for Box<T> {
     fn fork(&self) -> Box<T> {
         Box::new((**self).fork())
-    }
-}
-
-impl<T: Fork + Copy> Fork for Cell<T> {
-    fn fork(&self) -> Cell<T> {
-        Cell::new(self.get().fork())
-    }
-}
-
-impl<T: Fork> Fork for RefCell<T> {
-    fn fork(&self) -> RefCell<T> {
-        RefCell::new(self.borrow().fork())
-    }
-}
-
-impl<T: Fork> Fork for OnceCell<T> {
-    fn fork(&self) -> OnceCell<T> {
-        match self.get() {
-            Some(value) => OnceCell::from(value.fork()),
-            None => OnceCell::new(),
-        }
     }
 }
 
@@ -162,9 +152,12 @@ impl<T: Fork> Fork for Range<T> {
     }
 }
 
-impl<T: Fork> Fork for RangeInclusive<T> {
+/// An inclusive range also keeps whether it has been run to its end, which
+/// rebuilding it from its bounds would lose, so it is copied whole. Its
+/// bounds are plain values.
+impl<T: Fork + Copy> Fork for RangeInclusive<T> {
     fn fork(&self) -> RangeInclusive<T> {
-        self.start().fork()..=self.end().fork()
+        self.clone()
     }
 }
 
