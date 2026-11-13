@@ -1116,6 +1116,10 @@ pub struct Observer {
 }
 
 impl Observer {
+    pub(crate) fn unix_seconds(&self, at: Instant) -> u64 {
+        self.clock.unix_secs(at)
+    }
+
     /// An observer that hands what it sees to `events`. `tokens` says which
     /// MP_JOIN tokens name an open connection, and `child_scopes` is the
     /// run's source of child scopes.

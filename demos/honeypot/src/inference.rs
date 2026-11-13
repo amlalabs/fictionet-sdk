@@ -1012,7 +1012,8 @@ impl Rules {
                     }
                 }
             }
-            TrapEvent::HttpNotObserved { .. }
+            TrapEvent::LlmRequest(_)
+            | TrapEvent::HttpNotObserved { .. }
             | TrapEvent::RejectedInput { .. }
             | TrapEvent::RpcInput { .. }
             | TrapEvent::Payout { .. } => {}
