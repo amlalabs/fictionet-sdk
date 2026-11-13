@@ -727,14 +727,44 @@ impl Http3 {
     }
 
     /// Arms `timer` for `timeout` from now, unless the connection is
-    /// closing.
-    fn arm(&self, env: &mut Http3Env<'_>, timer: Timer, timeout: std::time::Duration) {
+    /// closing. A timeout that has already elapsed acts immediately.
+    fn arm(&mut self, env: &mut Http3Env<'_>, timer: Timer, timeout: std::time::Duration) {
         if !self.closing {
             let at = env.now() + timeout;
+            if at <= env.now() {
+                let Ok(()) = self.on_timer(env, timer);
+                return;
+            }
             // A refused time is noted in the environment, which ends the
             // stack.
             let _ = env.arm(timer, at);
         }
+    }
+
+    /// The next command a cancellation owes: the connection's close, or,
+    /// for channel `id` once reset, its stop, its reset, and its retirement
+    /// in that order.
+    fn take_cancelled(&mut self, id: Option<ChildId>) -> Option<Output> {
+        if let Some(code) = self.close.take() {
+            return Some(MuxCommand::control(ControlCommand::Close(
+                VarInt::from_u64(code).unwrap(),
+            )));
+        }
+        let channel = self.channels.get_mut(id?)?;
+        let code = VarInt::from_u64(channel.reset?).unwrap();
+        if !channel.stop_sent {
+            channel.stop_sent = true;
+            return Some(channel.lower.send(StreamCommand::StopReceive(code)));
+        }
+        if !channel.reset_sent && channel.request.is_some() {
+            channel.reset_sent = true;
+            return Some(channel.lower.send(StreamCommand::ResetSend(code)));
+        }
+        channel.retiring = true;
+        Some(MuxCommand::from_op(MuxOp::Close(
+            channel.lower.id(),
+            Closing::Done,
+        )))
     }
 
     fn channel(&self, lower: ChildId) -> Option<ChildId> {
@@ -1201,6 +1231,142 @@ impl Http3 {
         self.reserved_sent |= status.is_some();
         Some(bytes)
     }
+
+    /// Takes an event from the connection below, in whole, in part, or
+    /// not at all.
+    fn admit_event(&mut self, env: &mut Http3Env<'_>, event: Input) -> Admit<Input> {
+        if !self.init(env.budget()) {
+            return Admit::Blocked(event);
+        }
+        match event {
+            MuxEvent::Control(ControlEvent::Connected) => self.connected = true,
+            MuxEvent::Control(ControlEvent::Unopened(_)) => {
+                self.local_opened += 1;
+                self.opening = false;
+            }
+            MuxEvent::Control(ControlEvent::Lost(_)) | MuxEvent::Control(ControlEvent::Ended) => {
+                self.close(env);
+                self.gone = true;
+            }
+            MuxEvent::Control(_) => {}
+            MuxEvent::Opened(lower, stream, atomic) => {
+                if self.closing {
+                    return Admit::Closed(MuxEvent::Opened(lower, stream, atomic));
+                }
+                if stream.local && (stream.id.dir() != Dir::Uni || !self.opening) {
+                    self.fail(env, code::STREAM_CREATION_ERROR);
+                    return Admit::Taken;
+                }
+                if !stream.local && stream.id.dir() == Dir::Bi && u64::from(stream.id) % 4 != 0 {
+                    self.fail(env, code::STREAM_CREATION_ERROR);
+                    return Admit::Taken;
+                }
+                let local = stream
+                    .local
+                    .then(|| self.profile.profile().streams()[usize::from(self.local_opened)]);
+                let channel = Channel::new(lower, stream, local, env.budget(), self.field_limit());
+                let request = channel.request.is_some();
+                let Ok(child) = self.channels.insert(channel) else {
+                    self.fail(env, code::EXCESSIVE_LOAD);
+                    return Admit::Taken;
+                };
+                if request {
+                    self.arm(env, Timer::Head(child.id()), self.limits.header_timeout);
+                }
+                if stream.local {
+                    self.local_opened += 1;
+                    self.opening = false;
+                }
+            }
+            MuxEvent::Credit(lower, amount) => {
+                if let Some(id) = self.channel(lower) {
+                    self.channels.get_mut(id).unwrap().send_credit = self
+                        .channels
+                        .get(id)
+                        .unwrap()
+                        .send_credit
+                        .saturating_add(amount);
+                }
+            }
+            MuxEvent::Closed(lower) => {
+                if let Some(id) = self.channel(lower) {
+                    let channel = self.channels.get_mut(id).unwrap();
+                    if channel.critical && !self.closing {
+                        self.fail(env, code::CLOSED_CRITICAL_STREAM);
+                    } else {
+                        channel.lost = true;
+                        env.disarm(&Timer::Head(id));
+                        env.disarm(&Timer::Write(id));
+                    }
+                }
+            }
+            MuxEvent::Child(lower, event) => {
+                if let Some(id) = self.channel(lower) {
+                    let channel = self.channels.get_mut(id).unwrap();
+                    match event {
+                        StreamEvent::Data(mut bytes) => {
+                            if channel.input_done || channel.reset.is_some() {
+                                return Admit::Taken;
+                            }
+                            // A QUIC delivery can contain the stream type and
+                            // several instructions. Let the codec consume one
+                            // item and change its input limit before admitting
+                            // the charged remainder through the carrier again.
+                            let n = channel.input.push(&bytes);
+                            if n == 0 && !bytes.is_empty() {
+                                return Admit::Blocked(MuxEvent::Child(
+                                    lower,
+                                    StreamEvent::Data(bytes),
+                                ));
+                            }
+                            bytes.advance(n);
+                            if !bytes.is_empty() {
+                                return Admit::Partial(MuxEvent::Child(
+                                    lower,
+                                    StreamEvent::Data(bytes),
+                                ));
+                            }
+                        }
+                        StreamEvent::Ended => channel.input.end(),
+                        StreamEvent::Written(bytes) => {
+                            if channel.reset.is_none() {
+                                let result = channel.sending.as_mut().map(|s| s.complete(bytes));
+                                match result {
+                                    Some(Ok(true)) => {
+                                        let sent = channel.sending.take().unwrap();
+                                        channel.written += sent.body;
+                                        channel.report_written |= sent.body != 0;
+                                        channel.app_due += sent.body;
+                                        env.disarm(&Timer::Write(id));
+                                    }
+                                    Some(Ok(false)) => {
+                                        if bytes != 0 {
+                                            self.arm(
+                                                env,
+                                                Timer::Write(id),
+                                                self.limits.write_timeout,
+                                            );
+                                        }
+                                    }
+                                    _ => self.fail(env, code::INTERNAL_ERROR),
+                                }
+                            }
+                        }
+                        StreamEvent::ReceiveReset(_)
+                        | StreamEvent::SendStopped(_)
+                        | StreamEvent::Reset => {
+                            if channel.critical {
+                                self.fail(env, code::CLOSED_CRITICAL_STREAM);
+                            } else {
+                                channel.cancel(env, id, code::REQUEST_CANCELLED);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Admit::Taken
+    }
 }
 
 /// Writes at most `bound` bytes into a charged chunk.
@@ -1249,136 +1415,14 @@ impl Layer for Http3 {
         env: &mut Http3Env<'_>,
         event: Input,
     ) -> Result<Admit<Input>, Infallible> {
-        if !self.init(env.budget()) {
-            return Ok(Admit::Blocked(event));
+        let admitted = self.admit_event(env, event);
+        // An event taken, even in part, can make any stream ready again.
+        // One refused changes nothing, and it is offered again, so it must
+        // not keep the scan going.
+        if !matches!(admitted, Admit::Blocked(_)) {
+            self.scan = self.channels.len() + 1;
         }
-        self.scan = self.channels.len() + 1;
-        match event {
-            MuxEvent::Control(ControlEvent::Connected) => self.connected = true,
-            MuxEvent::Control(ControlEvent::Unopened(_)) => {
-                self.local_opened += 1;
-                self.opening = false;
-            }
-            MuxEvent::Control(ControlEvent::Lost(_)) | MuxEvent::Control(ControlEvent::Ended) => {
-                self.close(env);
-                self.gone = true;
-            }
-            MuxEvent::Control(_) => {}
-            MuxEvent::Opened(lower, stream, atomic) => {
-                if self.closing {
-                    return Ok(Admit::Closed(MuxEvent::Opened(lower, stream, atomic)));
-                }
-                if stream.local && (stream.id.dir() != Dir::Uni || !self.opening) {
-                    self.fail(env, code::STREAM_CREATION_ERROR);
-                    return Ok(Admit::Taken);
-                }
-                if !stream.local && stream.id.dir() == Dir::Bi && u64::from(stream.id) % 4 != 0 {
-                    self.fail(env, code::STREAM_CREATION_ERROR);
-                    return Ok(Admit::Taken);
-                }
-                let local = stream
-                    .local
-                    .then(|| self.profile.profile().streams()[usize::from(self.local_opened)]);
-                let channel = Channel::new(lower, stream, local, env.budget(), self.field_limit());
-                let request = channel.request.is_some();
-                let Ok(child) = self.channels.insert(channel) else {
-                    self.fail(env, code::EXCESSIVE_LOAD);
-                    return Ok(Admit::Taken);
-                };
-                if request {
-                    self.arm(env, Timer::Head(child.id()), self.limits.header_timeout);
-                }
-                if stream.local {
-                    self.local_opened += 1;
-                    self.opening = false;
-                }
-            }
-            MuxEvent::Credit(lower, amount) => {
-                if let Some(id) = self.channel(lower) {
-                    self.channels.get_mut(id).unwrap().send_credit = self
-                        .channels
-                        .get(id)
-                        .unwrap()
-                        .send_credit
-                        .saturating_add(amount);
-                }
-            }
-            MuxEvent::Closed(lower) => {
-                if let Some(id) = self.channel(lower) {
-                    let channel = self.channels.get_mut(id).unwrap();
-                    if channel.critical && !self.closing {
-                        self.fail(env, code::CLOSED_CRITICAL_STREAM);
-                    } else {
-                        channel.lost = true;
-                    }
-                }
-            }
-            MuxEvent::Child(lower, event) => {
-                if let Some(id) = self.channel(lower) {
-                    let channel = self.channels.get_mut(id).unwrap();
-                    match event {
-                        StreamEvent::Data(mut bytes) => {
-                            if channel.input_done || channel.reset.is_some() {
-                                return Ok(Admit::Taken);
-                            }
-                            // A QUIC delivery can contain the stream type and
-                            // several instructions. Let the codec consume one
-                            // item and change its input limit before admitting
-                            // the charged remainder through the carrier again.
-                            let n = channel.input.push(&bytes);
-                            if n == 0 && !bytes.is_empty() {
-                                return Ok(Admit::Blocked(MuxEvent::Child(
-                                    lower,
-                                    StreamEvent::Data(bytes),
-                                )));
-                            }
-                            bytes.advance(n);
-                            if !bytes.is_empty() {
-                                return Ok(Admit::Partial(MuxEvent::Child(
-                                    lower,
-                                    StreamEvent::Data(bytes),
-                                )));
-                            }
-                        }
-                        StreamEvent::Ended => channel.input.end(),
-                        StreamEvent::Written(bytes) => {
-                            if channel.reset.is_none() {
-                                let result = channel.sending.as_mut().map(|s| s.complete(bytes));
-                                match result {
-                                    Some(Ok(true)) => {
-                                        let sent = channel.sending.take().unwrap();
-                                        channel.written += sent.body;
-                                        channel.report_written |= sent.body != 0;
-                                        channel.app_due += sent.body;
-                                        env.disarm(&Timer::Write(id));
-                                    }
-                                    Some(Ok(false)) => {
-                                        if bytes != 0 {
-                                            self.arm(
-                                                env,
-                                                Timer::Write(id),
-                                                self.limits.write_timeout,
-                                            );
-                                        }
-                                    }
-                                    _ => self.fail(env, code::INTERNAL_ERROR),
-                                }
-                            }
-                        }
-                        StreamEvent::ReceiveReset(_)
-                        | StreamEvent::SendStopped(_)
-                        | StreamEvent::Reset => {
-                            if channel.critical {
-                                self.fail(env, code::CLOSED_CRITICAL_STREAM);
-                            } else {
-                                channel.cancel(env, id, code::REQUEST_CANCELLED);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        Ok(Admit::Taken)
+        Ok(admitted)
     }
 
     fn on_command(
@@ -1603,10 +1647,8 @@ impl Layer for Http3 {
     }
 
     fn take_command(&mut self, env: &mut Http3Env<'_>) -> Option<Output> {
-        if let Some(code) = self.close.take() {
-            return Some(MuxCommand::control(ControlCommand::Close(
-                VarInt::from_u64(code).unwrap(),
-            )));
+        if let Some(command) = self.take_cancelled(None) {
+            return Some(command);
         }
         if self.closing {
             return None;
@@ -1657,23 +1699,10 @@ impl Layer for Http3 {
             .find(|id| self.send_cursor.is_none_or(|cursor| *id > cursor) && ready(*id))
             .or_else(|| self.channels.ids().find(|id| ready(*id)))?;
         self.send_cursor = Some(id);
-        let channel = self.channels.get_mut(id).unwrap();
-        if let Some(code) = channel.reset {
-            let code = VarInt::from_u64(code).unwrap();
-            if !channel.stop_sent {
-                channel.stop_sent = true;
-                return Some(channel.lower.send(StreamCommand::StopReceive(code)));
-            }
-            if !channel.reset_sent && channel.request.is_some() {
-                channel.reset_sent = true;
-                return Some(channel.lower.send(StreamCommand::ResetSend(code)));
-            }
-            channel.retiring = true;
-            return Some(MuxCommand::from_op(MuxOp::Close(
-                channel.lower.id(),
-                Closing::Done,
-            )));
+        if let Some(command) = self.take_cancelled(Some(id)) {
+            return Some(command);
         }
+        let channel = self.channels.get_mut(id).unwrap();
         if channel.receive_due > 0 {
             return Some(
                 channel
@@ -1740,6 +1769,9 @@ impl Layer for Http3 {
                 body: 0,
             });
             self.arm(env, Timer::Write(id), self.limits.write_timeout);
+            if let Some(command) = self.take_cancelled(Some(id)) {
+                return Some(command);
+            }
         }
         let channel = self.channels.get_mut(id).unwrap();
         if channel.sending.is_none() {
@@ -1755,6 +1787,9 @@ impl Layer for Http3 {
                     body: 0,
                 });
                 self.arm(env, Timer::Write(id), self.limits.write_timeout);
+                if let Some(command) = self.take_cancelled(Some(id)) {
+                    return Some(command);
+                }
                 self.scan = self.channels.len();
             }
         }
@@ -1772,6 +1807,9 @@ impl Layer for Http3 {
             });
             self.goaway_sent = true;
             self.arm(env, Timer::Write(id), self.limits.write_timeout);
+            if let Some(command) = self.take_cancelled(Some(id)) {
+                return Some(command);
+            }
         }
         let channel = self.channels.get_mut(id).unwrap();
         if let Some(sending) = &mut channel.sending {
@@ -1827,13 +1865,26 @@ impl Layer for Http3 {
     }
 
     /// A stream's head or write deadline passed: the stream is reset, and
-    /// a critical stream closes the connection. Deadlines go when what they
-    /// waited for arrives, so one that fires is still the stream's.
+    /// a critical stream closes the connection. A timer whose purpose has
+    /// gone does nothing: the head arrived, the write completed, the stream
+    /// was reset or lost, or the connection is closing.
     fn on_timer(&mut self, env: &mut Http3Env<'_>, timer: Timer) -> Result<(), Infallible> {
+        if self.closing {
+            return Ok(());
+        }
         let id = timer.channel();
         let Some(channel) = self.channels.get_mut(id) else {
             return Ok(());
         };
+        if channel.reset.is_some()
+            || channel.lost
+            || match timer {
+                Timer::Head(_) => channel.request.is_none() || channel.exchange.is_some(),
+                Timer::Write(_) => channel.sending.is_none(),
+            }
+        {
+            return Ok(());
+        }
         channel.cancel(env, id, code::REQUEST_CANCELLED);
         if channel.critical {
             self.fail(env, code::EXCESSIVE_LOAD);

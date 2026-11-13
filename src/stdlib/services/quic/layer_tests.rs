@@ -8,6 +8,66 @@ use crate::stdlib::layer::{CommandOf, Driver, EventOf, Lower, Side, Timetable};
 use crate::stdlib::services::quic::tests::Pair;
 
 #[test]
+fn a_stuck_engine_timeout_refuses_an_already_armed_timer() {
+    let entropy: Arc<dyn crate::Entropy> =
+        Arc::new(crate::SeededEntropy::new(crate::Seed::from_u64(7)));
+    let (mut config, _, endpoint) =
+        crate::stdlib::services::quic::tests::configs(entropy.clone(), false);
+    let mut transport = quinn_proto::TransportConfig::default();
+    transport.max_idle_timeout(None);
+    config.transport_config(Arc::new(transport));
+    let budget = Budget::new(8 << 20);
+    let mut observer = crate::stdlib::layer::Discard;
+    let mut timers = Timetable::new();
+    let mut env = Env::new(
+        Instant::ZERO,
+        entropy.as_ref(),
+        &budget,
+        &mut observer,
+        &mut timers,
+    );
+    let layer = QuicLayer::new(
+        &ScopeSource::default(),
+        &mut env,
+        endpoint,
+        None,
+        EngineInstant::now(),
+        1,
+        |_| 0u32.into(),
+    )
+    .unwrap();
+    let mut driver = Driver::new(layer, entropy, budget, Instant::ZERO);
+    driver
+        .with_layer(|layer, env| {
+            layer.connect(env, config, "127.0.0.1:4433".parse().unwrap(), "localhost")
+        })
+        .unwrap();
+    assert!(matches!(
+        driver.take_command(),
+        Some(DatagramCommand::Send(_))
+    ));
+    // The carrier holds its send completion. With no idle timeout, PTO
+    // backoff eventually reaches its cap without another packet leaving.
+    // Service time through another layer call while its timer remains armed.
+    for _ in 0..64 {
+        let Some(at) = driver.deadline() else {
+            break;
+        };
+        assert!(at > driver.now());
+        driver.set_now(at);
+        driver.with_layer(|layer, env| {
+            let now = layer.now(env).unwrap();
+            assert!(layer.schedule(env, now));
+        });
+    }
+    assert_eq!(driver.deadline(), None);
+    assert!(matches!(
+        driver.run(),
+        Err(crate::stdlib::layer::DriverError::Timer { .. })
+    ));
+}
+
+#[test]
 fn a_layer_that_ended_its_carrier_reports_no_deadline() {
     let mut pair = Pair::new();
     pair.handshake();
@@ -496,8 +556,9 @@ impl Browser {
 /// by its driver, with time moved from one deadline or arrival to the
 /// next. Returns when both ends have ended their carriers. Panics, naming
 /// the seed, when nothing is due and the exchange is not over, or when it
-/// takes more rounds than any exchange of a page needs.
-fn page(seed: u64) {
+/// takes more rounds than any exchange of a page needs. Reports whether
+/// the client ended its carrier with an engine timeout still armed.
+fn page(seed: u64) -> bool {
     const ROUNDS: usize = 100_000;
     let entropy: Arc<dyn crate::Entropy> =
         Arc::new(crate::SeededEntropy::new(crate::Seed::from_u64(seed)));
@@ -556,27 +617,17 @@ fn page(seed: u64) {
     let (mut up, mut down) = (Way::default(), Way::default());
     let (mut client_ended, mut server_ended) = (false, false);
     let mut closing = false;
-    for round in 0..ROUNDS {
-        let a = up.deliver(&mut server, client_at);
-        let b = down.deliver(&mut client, server_at);
-        let c = client.run().unwrap();
-        let d = server.run().unwrap();
-        let e = crate::stdlib::layer::Worker::work(&mut worker, &mut server).unwrap();
-        let f = browser.events(seed, &mut client);
-        let g = up.take(&mut client, &mut client_ended);
-        let h = down.take(&mut server, &mut server_ended);
-        let mut moved = a | b | c | d | e | f | g | h;
-        if round > ROUNDS - 5 {
-            eprintln!(
-                "DEBUG {round} {:?} {a}{b}{c}{d}{e}{f}{g}{h} woken {} {} received {:?} closing {closing} ended {client_ended} {server_ended} deadlines {:?} {:?}",
-                client.now(),
-                client.woken(),
-                server.woken(),
-                browser.received,
-                client.deadline(),
-                server.deadline()
-            );
-        }
+    let mut ended_with_timeout = false;
+    for _ in 0..ROUNDS {
+        let was_ended = client_ended;
+        let mut moved = up.deliver(&mut server, client_at)
+            | down.deliver(&mut client, server_at)
+            | client.run().unwrap()
+            | server.run().unwrap()
+            | crate::stdlib::layer::Worker::work(&mut worker, &mut server).unwrap()
+            | browser.events(seed, &mut client)
+            | up.take(&mut client, &mut client_ended)
+            | down.take(&mut server, &mut server_ended);
         if browser.done() && !closing {
             closing = true;
             moved = true;
@@ -585,18 +636,17 @@ fn page(seed: u64) {
                 MuxCommand::control(ControlCommand::Close(0x100u32.into())),
             );
         }
-        if g && client_ended {
-            let pending = client
+        if client_ended && !was_ended {
+            ended_with_timeout = client
                 .layer_mut()
                 .connection
                 .as_mut()
-                .map(|(_, c)| c.poll_timeout());
-            eprintln!("DEBUG seed {seed} client ended at {:?} engine timer {pending:?} round {round}", client.now());
+                .is_some_and(|(_, c)| c.poll_timeout().is_some());
+            assert_eq!(client.deadline(), None, "seed {seed}: the carrier ended");
         }
         if client_ended && server_ended {
-            eprintln!("DEBUG seed {seed} done at {:?} round {round}", client.now());
             assert!(browser.done(), "seed {seed}: the page is incomplete");
-            return;
+            return ended_with_timeout;
         }
         if moved || client.woken() || server.woken() {
             continue;
@@ -617,10 +667,15 @@ fn page(seed: u64) {
 /// A page and its resources over QUIC and HTTP/3, with a 20 ms round trip
 /// and no loss, ends with both carriers ended for every seed from 0 to 99.
 /// Some seeds update keys near the close, which left a timer the closed
-/// layer would not serve.
+/// layer would not serve. The test checks that at least one seed still
+/// ends its carrier with the engine's timeout armed, so it keeps covering
+/// that case.
 #[test]
 fn a_page_over_http3_completes_for_every_seed() {
-    for seed in 0..100 {
-        page(seed);
-    }
+    let ended_with_timeout = (0..100).filter(|&seed| page(seed)).count();
+    assert!(
+        ended_with_timeout > 0,
+        "no seed ended its carrier with an engine timeout still armed"
+    );
+    eprintln!("{ended_with_timeout} seeds ended their carriers with an engine timeout still armed");
 }

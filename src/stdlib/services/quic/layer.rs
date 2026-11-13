@@ -504,6 +504,11 @@ impl QuicLayer {
                 return ran.is_some();
             };
             if at > now || ran == Some(at) {
+                if at <= now {
+                    // An unchanged arm is allowed even when due. Remove
+                    // it so a timeout the engine did not serve is refused.
+                    env.disarm(&());
+                }
                 let at = Instant::from_since_start(at.saturating_duration_since(self.epoch));
                 // A refused time is noted in the environment, which ends
                 // the stack.
@@ -907,7 +912,12 @@ impl Layer for QuicLayer {
                 };
                 match result {
                     Ok(true) => self.datagram_send = DatagramSend::Queued(tracked),
-                    Ok(false) => return Ok(refused(restore(data))),
+                    Ok(false) => {
+                        if self.schedule(env, now) {
+                            env.waker().wake_by_ref();
+                        }
+                        return Ok(refused(restore(data)));
+                    }
                     Err(quinn_proto::SendDatagramError::TooLarge) => {
                         if tracked {
                             self.datagram_send = DatagramSend::Ready;
