@@ -1815,6 +1815,7 @@ dependencies = [
 name = "fictionet-explore"
 version = "0.1.0"
 dependencies = [
+ "clap",
  "fictionet",
  "fictionet-buf",
  "smoltcp",
