@@ -20,6 +20,7 @@ use axum::{
     routing::{get, post},
 };
 use fictionet::{Cx, Seed};
+use fictionet_extras::world_thread::WorldThread;
 use nuclear_world::command::{Applied, Command, FaultCommand, Rejected};
 use nuclear_world::driver::Driver;
 use nuclear_world::facts::{self, Fact, Source};
@@ -194,62 +195,50 @@ async fn main() -> Result<(), Box<dyn StdError>> {
     let app = router(snapshots, commands);
     let mut server = tokio::spawn(async move { axum::serve(listener, app).await });
     let (story_done, mut story_result) = oneshot::channel();
-    let (shutdown, stopping) = oneshot::channel();
-    let (finished, mut run) = oneshot::channel();
-    let runtime = tokio::runtime::Handle::current();
-    let world = std::thread::spawn(move || {
-        let _runtime = runtime.enter();
-        let result = fictionet::block_on(fictionet::run(Seed::from_u64(1), move |cx| async move {
-            cx.spawn(move |cx| async move {
-                let _ = cx.race(None, stopping).await?;
-                cx.cancel();
+    let mut world = WorldThread::spawn(Seed::from_u64(1), move |cx| async move {
+        let pace = Arc::new(fictionet::sync::Mutex::new(Pace::default()));
+        let generation = driver.generation();
+        let operator = story::start_network(&cx, &driver)?;
+        let clock_driver = driver.clone();
+        let clock_pace = pace.clone();
+        let clock_logs = logs.clone();
+        let publisher = state.clone();
+        cx.spawn(move |cx| async move {
+            story::clock(&cx, &clock_driver, &clock_pace, move |snapshot| {
+                publish(&publisher, snapshot, &clock_logs);
                 Ok(())
-            });
-            let pace = Arc::new(fictionet::sync::Mutex::new(Pace::default()));
-            let generation = driver.generation();
-            let operator = story::start_network(&cx, &driver)?;
-            let clock_driver = driver.clone();
-            let clock_pace = pace.clone();
-            let clock_logs = logs.clone();
-            let publisher = state.clone();
-            cx.spawn(move |cx| async move {
-                story::clock(&cx, &clock_driver, &clock_pace, move |snapshot| {
-                    publish(&publisher, snapshot, &clock_logs);
-                    Ok(())
-                })
-                .await
-            });
-            let control_driver = driver.clone();
-            let control_logs = logs.clone();
-            cx.spawn(move |cx| async move {
-                while let Some(command) = cx.race(None, incoming.recv()).await? {
-                    apply_control(&cx, &control_driver, &pace, command);
-                    publish(&state, &control_driver.snapshot(), &control_logs);
-                }
-                Ok(())
-            });
-            cx.spawn(move |cx| async move {
-                if driver.generation() != generation {
-                    let _ = story_done.send(Ok(None));
-                    return Ok(());
-                }
-                let report = story::run(&cx, &driver, &operator, |line| {
-                    println!("scripted: {} {}", line.time, line.text);
-                    logs.lock().unwrap().1.push(line);
-                })
-                .await;
-                let _ = story_done.send(report.map_err(|error| error.to_string()));
-                Ok(())
-            });
+            })
+            .await
+        });
+        let control_driver = driver.clone();
+        let control_logs = logs.clone();
+        cx.spawn(move |cx| async move {
+            while let Some(command) = cx.race(None, incoming.recv()).await? {
+                apply_control(&cx, &control_driver, &pace, command);
+                publish(&state, &control_driver.snapshot(), &control_logs);
+            }
             Ok(())
-        }));
-        let _ = finished.send(result);
-    });
+        });
+        cx.spawn(move |cx| async move {
+            if driver.generation() != generation {
+                let _ = story_done.send(Ok(None));
+                return Ok(());
+            }
+            let report = story::run(&cx, &driver, &operator, |line| {
+                println!("scripted: {} {}", line.time, line.text);
+                logs.lock().unwrap().1.push(line);
+            })
+            .await;
+            let _ = story_done.send(report.map_err(|error| error.to_string()));
+            Ok(())
+        });
+        Ok(())
+    })?;
 
     let result: Result<(), Box<dyn StdError>> = async {
         let finished = tokio::select! {
             result = &mut story_result => result.map_err(|_| "the story stopped without a result")?,
-            ended = &mut run => return Err(format!("the world ended: {ended:?}").into()),
+            ended = &mut world => return Err(format!("the world ended: {ended:?}").into()),
             ended = &mut server => return Err(format!("the page server ended: {ended:?}").into()),
             signal = tokio::signal::ctrl_c() => {
                 signal?;
@@ -269,19 +258,17 @@ async fn main() -> Result<(), Box<dyn StdError>> {
         }
         tokio::select! {
             result = tokio::signal::ctrl_c() => result?,
-            ended = &mut run => return Err(format!("the world ended: {ended:?}").into()),
+            ended = &mut world => return Err(format!("the world ended: {ended:?}").into()),
             ended = &mut server => return Err(format!("the page server ended: {ended:?}").into()),
         }
         Ok(())
     }
     .await;
-    let _ = shutdown.send(());
-    if !run.is_terminated() {
-        let _ = run.await;
+    if !world.is_terminated() {
+        world.stop();
+        let _ = world.await;
     }
-    let joined = world.join();
     server.abort();
-    joined.map_err(|_| "the world thread panicked")?;
     result
 }
 
@@ -322,22 +309,16 @@ mod tests {
         });
         let (commands, mut incoming) = mpsc::unbounded_channel();
         let mut app = router(snapshots.clone(), commands);
-        let (finished, result) = oneshot::channel();
-        let runtime = tokio::runtime::Handle::current();
-        let world = std::thread::spawn(move || {
-            let _runtime = runtime.enter();
-            let result =
-                fictionet::block_on(fictionet::run(Seed::from_u64(1), move |cx| async move {
-                    let pace = fictionet::sync::Mutex::new(Pace::default());
-                    let logs = Arc::default();
-                    while let Some(command) = incoming.recv().await {
-                        apply_control(&cx, &driver, &pace, command);
-                        publish(&state, &driver.snapshot(), &logs);
-                    }
-                    Ok(())
-                }));
-            let _ = finished.send(result);
-        });
+        let world = WorldThread::spawn(Seed::from_u64(1), move |cx| async move {
+            let pace = fictionet::sync::Mutex::new(Pace::default());
+            let logs = Arc::default();
+            while let Some(command) = incoming.recv().await {
+                apply_control(&cx, &driver, &pace, command);
+                publish(&state, &driver.snapshot(), &logs);
+            }
+            Ok(())
+        })
+        .unwrap();
         let applied: Reply =
             post_command(&mut app, "/api/command/plant", &Command::ManualTrip).await;
         assert!(applied.is_ok());
@@ -370,8 +351,7 @@ mod tests {
         snapshots.changed().await.unwrap();
         assert!(snapshots.borrow().plant.truth.reactor.trip.is_none());
         drop(app);
-        result.await.unwrap().unwrap();
-        world.join().unwrap();
+        world.await.unwrap();
     }
 
     #[tokio::test]
