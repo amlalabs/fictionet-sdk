@@ -29,15 +29,24 @@
 //!   or the inbox has closed (PostLost).
 //! - **WakeOnce.** A wake that fires is taken out of its proc's slot at
 //!   once, and the proc is stepped for it before time moves again.
-//! - **NoStale.** No wait at a link end or to post, and no ask, names a
-//!   proc that has retired.
-//! - **RoomFits.** A proc waiting for room is ready once the core says
-//!   its charge fits ([`View::room_fits`]), and one waiting to send is
-//!   ready once the core says its packet fits ([`View::fits`]); and so is
-//!   a proc that says in the world's state what it waits for.
+//! - **NoStale.** No wait at a link end, to post or for room, and no ask,
+//!   names a proc that has retired.
+//! - **RoomFits.** A proc waiting for room, for a charge or for a packet
+//!   its link's paying node had no room for, is ready once the core says
+//!   its bytes go through ([`View::rooms`]), by the core's own rule
+//!   with its reservations; one waiting to send on a full link is ready
+//!   once the core says its packet fits ([`View::fits`]); and so is a
+//!   proc that says in the world's state what it waits for.
+//! - **NoStarvation.** In the shared node's variants, the large wait is
+//!   served, or ended by its own timer, within [`SERVED_WITHIN`] ms. Its
+//!   timer is [`LARGE_PATIENCE`] ms, so on a path where small charges
+//!   keep passing it the check finds it still waiting.
 //!
 //! On the graph, **TimeMoves**: with a wake armed, no cycle keeps the
-//! clock still, and no state that has procs left has nothing to do.
+//! clock still, and no state that has procs left has nothing to do. In
+//! the shared node's variants every path also ends with both of the pair
+//! served or timed out, since the world settles only once every proc has
+//! ended, and the sharer ends only once both have.
 //!
 //! Each [`Variant`] but [`Variant::Holds`] is a control: one wrong proc
 //! beside the free ones, whose steps are fixed, or a wrong lab, that must
@@ -47,8 +56,8 @@ use std::task::Poll;
 
 use fictionet::time::{Instant, ms};
 use fictionet::world::{
-    AskId, Basis, Charge, Charging, Env, LinkEnd, ProcId, Rebase, Recv, Sleep, Step, View, World,
-    charge, recv, sleep,
+    AskId, Basis, Charge, Charging, Elapsed, Env, LinkEnd, ProcId, Rebase, Recv, Sleep, Step,
+    Timeout, View, World, charge, recv, sleep, timeout,
 };
 use fictionet::{PACKET_COST, Packet};
 use fictionet_buf::Fork;
@@ -126,6 +135,45 @@ pub enum Variant {
     /// and tries again instead of waiting for room with the `charge`
     /// step, and says what it waits for: RoomFits.
     Polls,
+    /// A waiter at a shared node and a second proc that must charge to
+    /// give back what it holds, in a world whose skip bound is 0: the
+    /// large wait holds the node's reservation at once, the small proc's
+    /// charge is refused, and the small proc's own timer is the only way
+    /// out. Every property holds, NoStarvation included.
+    SharedRoom,
+    /// The same pair, the small proc charging again every millisecond, in
+    /// a world whose skip bound is 3: the large wait is passed over three
+    /// times, then holds the reservation, and is served. Every property
+    /// holds.
+    SharedTraffic,
+    /// [`Variant::SharedTraffic`] with the skip bound past the
+    /// exploration's depth, so the large wait never holds the reservation
+    /// and the small proc keeps passing it: NoStarvation.
+    Starves,
+}
+
+/// The skip bound of a world that never reserves in the shared node's
+/// variants: more passes than the small proc's rounds can make.
+pub const NEVER_RESERVES: usize = 1_000_000;
+
+/// How long the large wait of the shared node may wait before it is
+/// served or its own timer ends it, in the NoStarvation check: well short
+/// of that timer, [`LARGE_PATIENCE`], so steady small charges cannot hide
+/// a wait that would last until it.
+pub const SERVED_WITHIN: u64 = 32;
+
+/// The large wait's own timer, in milliseconds.
+pub const LARGE_PATIENCE: u64 = 100;
+
+/// How a wait of the shared node pair ended, if it has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Fork)]
+pub enum Outcome {
+    /// It has not ended.
+    Waiting,
+    /// Its charge went through.
+    Served,
+    /// Its own timer ended it.
+    TimedOut,
 }
 
 /// The world core with one [`Variant`] of the world, in a [`Bound`].
@@ -151,6 +199,12 @@ pub struct Seen {
     pub wanter: Option<ProcId>,
     /// The bytes it waits to charge, by its own account, while it waits.
     pub wants: Option<usize>,
+    /// How the shared node's large wait and small proc ended, once
+    /// spawned.
+    pub shared: Option<[Outcome; 2]>,
+    /// Whether the small proc's charge went through while the large wait
+    /// waited.
+    pub passed: bool,
 }
 
 /// What each fixed allocator takes: only one fits in [`ROOM`] at a time.
@@ -181,6 +235,14 @@ pub enum Part {
     Allocator(Allocator),
     /// The allocator that polls.
     Poller(Poller),
+    /// Makes the shared node and spawns the pair into it, then waits
+    /// until both have ended.
+    Sharer(Sharer),
+    /// Waits, with its own timer, for the whole shared node.
+    Large(Timeout<Charging>),
+    /// Holds a byte of the shared node and must charge another before it
+    /// gives the first back.
+    Small(Small),
 }
 
 impl Step<Seen, Part> for Part {
@@ -214,6 +276,24 @@ impl Step<Seen, Part> for Part {
             Part::Budgeter(budgeter) => budgeter.step(env),
             Part::Allocator(allocator) => allocator.step(env),
             Part::Poller(poller) => poller.step(env),
+            Part::Sharer(sharer) => sharer.step(env),
+            Part::Large(charging) => match charging.step(env) {
+                Poll::Pending => Poll::Pending,
+                Poll::Ready(result) => {
+                    let outcome = match result {
+                        Ok(charge) => {
+                            env.release(charge);
+                            Outcome::Served
+                        }
+                        Err(Elapsed) => Outcome::TimedOut,
+                    };
+                    if let Some(shared) = &mut env.state().shared {
+                        shared[0] = outcome;
+                    }
+                    Poll::Ready(())
+                }
+            },
+            Part::Small(small) => small.step(env),
         }
     }
 }
@@ -242,6 +322,13 @@ impl Rebase for Part {
                     nap.rebase(basis);
                 }
             },
+            Part::Sharer(sharer) => sharer.until.rebase(basis),
+            Part::Large(charging) => charging.rebase(basis),
+            Part::Small(small) => {
+                small.held.rebase(basis);
+                small.nap.rebase(basis);
+                small.charging.rebase(basis);
+            }
             Part::Silent | Part::Spins | Part::ArmsAndSpins | Part::SpawnsAndSpins | Part::Ends => {
             }
         }
@@ -386,6 +473,111 @@ impl Step<Seen, Part> for Poller {
     }
 }
 
+/// Makes a node of [`ROOM`] bytes and spawns into it a [`Small`] proc and
+/// then a [`Part::Large`] wait for the whole node, and ends once both
+/// have, waking for that every 50 ms.
+#[derive(Debug, PartialEq, Eq, Hash, Fork)]
+pub struct Sharer {
+    /// The rounds of charges the small proc makes, or `None` once
+    /// spawned.
+    rounds: Option<u8>,
+    until: Sleep,
+}
+
+impl Step<Seen, Part> for Sharer {
+    type Output = ();
+
+    fn step(&mut self, env: &mut Env<'_, Seen, Part>) -> Poll<()> {
+        if let Some(rounds) = self.rounds.take() {
+            let node = env.child_budget(ROOM);
+            env.spawn_in(
+                node,
+                Part::Small(Small {
+                    held: None,
+                    nap: Some(sleep(ms(1))),
+                    charging: timeout(ms(2), charge(1)),
+                    rounds,
+                }),
+            );
+            env.spawn_in(node, Part::Large(timeout(ms(LARGE_PATIENCE), charge(ROOM))));
+            env.state().shared = Some([Outcome::Waiting; 2]);
+        }
+        loop {
+            if env
+                .state()
+                .shared
+                .is_some_and(|shared| !shared.contains(&Outcome::Waiting))
+            {
+                return Poll::Ready(());
+            }
+            if self.until.step(env).is_pending() {
+                return Poll::Pending;
+            }
+            self.until = sleep(ms(50));
+        }
+    }
+}
+
+/// Charges a byte and holds it, then, a millisecond on, charges another
+/// before it gives the first back, `rounds` times; its next charge done,
+/// it gives both back and ends. A charge refused waits for room with a
+/// timer of 2 ms, and when the timer ends the wait, it gives back what
+/// it holds and ends.
+#[derive(Debug, PartialEq, Eq, Hash, Fork)]
+pub struct Small {
+    held: Option<Charge>,
+    nap: Option<Sleep>,
+    charging: Timeout<Charging>,
+    rounds: u8,
+}
+
+impl Step<Seen, Part> for Small {
+    type Output = ();
+
+    fn step(&mut self, env: &mut Env<'_, Seen, Part>) -> Poll<()> {
+        if self.held.is_none() {
+            // Its first step comes before the large wait's, in a node
+            // with nothing in it.
+            self.held = Some(env.charge(1).expect("the shared node starts empty"));
+        }
+        loop {
+            if let Some(nap) = &mut self.nap {
+                if nap.step(env).is_pending() {
+                    return Poll::Pending;
+                }
+                self.nap = None;
+            }
+            let ended = match self.charging.step(env) {
+                Poll::Pending => return Poll::Pending,
+                Poll::Ready(Ok(next)) => {
+                    let seen = env.state();
+                    seen.passed |= seen
+                        .shared
+                        .is_some_and(|shared| shared[0] == Outcome::Waiting);
+                    env.release(self.held.take().expect("it holds a byte"));
+                    if self.rounds > 0 {
+                        self.rounds -= 1;
+                        self.held = Some(next);
+                        self.charging = timeout(ms(2), charge(1));
+                        self.nap = Some(sleep(ms(1)));
+                        continue;
+                    }
+                    env.release(next);
+                    Outcome::Served
+                }
+                Poll::Ready(Err(Elapsed)) => {
+                    env.release(self.held.take().expect("it holds a byte"));
+                    Outcome::TimedOut
+                }
+            };
+            if let Some(shared) = &mut env.state().shared {
+                shared[1] = ended;
+            }
+            return Poll::Ready(());
+        }
+    }
+}
+
 /// What the environment does next.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Choice {
@@ -450,6 +642,12 @@ pub enum Broken {
         /// The bytes it waits for.
         need: usize,
     },
+    /// The shared node's large wait has waited [`SERVED_WITHIN`] ms and
+    /// is neither served nor ended by its timer.
+    Starved {
+        /// The world's time.
+        now: Instant,
+    },
 }
 
 /// The properties a state may break.
@@ -465,6 +663,8 @@ pub enum Property {
     NoStale,
     /// See the module.
     RoomFits,
+    /// See the module.
+    NoStarvation,
 }
 
 impl Broken {
@@ -476,6 +676,7 @@ impl Broken {
             Broken::WakeKept { .. } | Broken::WakeNotDelivered { .. } => Property::WakeOnce,
             Broken::NoStale { .. } => Property::NoStale,
             Broken::RoomFits { .. } => Property::RoomFits,
+            Broken::Starved { .. } => Property::NoStarvation,
         }
     }
 }
@@ -580,6 +781,19 @@ impl WorldCore {
                     }),
                 );
             }
+            Variant::SharedRoom => spawn_sharer(world, 0),
+            Variant::SharedTraffic | Variant::Starves => spawn_sharer(world, SHARED_ROUNDS),
+        }
+    }
+
+    /// The room skip bound the variant's world is built with: the world's
+    /// own unless the variant is about the reservation.
+    fn skip_bound(&self) -> usize {
+        match self.variant {
+            Variant::SharedRoom => 0,
+            Variant::SharedTraffic => 3,
+            Variant::Starves => NEVER_RESERVES,
+            _ => fictionet::world::ROOM_SKIP_BOUND,
         }
     }
 
@@ -604,7 +818,8 @@ impl Model for WorldCore {
             spawns_left: spawns,
             steps_left: steps,
             ..Seen::default()
-        });
+        })
+        .with_room_skip_bound(self.skip_bound());
         let (one, other) = world.link(Some(one_packet()));
         for at in 0..procs {
             let end = [one, other].get(usize::from(at)).copied();
@@ -696,7 +911,8 @@ impl Model for WorldCore {
         links(&view)?;
         posts(&view)?;
         asks(&view)?;
-        room_fits(lab, &view)
+        room_fits(lab, &view)?;
+        no_starvation(lab)
     }
 
     /// Every proc of every variant ends, but for the controls' own: a
@@ -809,17 +1025,63 @@ fn asks(view: &View<'_>) -> Result<(), Broken> {
     }
 }
 
-/// RoomFits for charges: a proc waiting for room, by the core's account
-/// or by its own in the world's state, is ready once the core says its
-/// charge fits.
+/// The rounds of charges the small proc of the shared node makes while it
+/// is not refused: past [`SERVED_WITHIN`] ms of them, so that a large
+/// wait never reserved is still waiting when the check looks.
+const SHARED_ROUNDS: u8 = 40;
+
+/// Spawns the shared node's [`Sharer`], whose small proc charges `rounds`
+/// times after its first.
+fn spawn_sharer(world: &mut World<Seen, Part>, rounds: u8) {
+    world.spawn(
+        None,
+        Part::Sharer(Sharer {
+            rounds: Some(rounds),
+            until: sleep(ms(50)),
+        }),
+    );
+}
+
+/// NoStarvation, for the shared node's large wait: by [`SERVED_WITHIN`] ms
+/// it is served or its own timer has ended it. Its timer is longer, so on
+/// a path where small charges keep passing it, it is still waiting then.
+fn no_starvation(lab: &Lab) -> Result<(), Broken> {
+    let now = lab.world.now();
+    if lab
+        .world
+        .state()
+        .shared
+        .is_some_and(|shared| shared[0] == Outcome::Waiting)
+        && now >= Instant::ZERO + ms(SERVED_WITHIN)
+    {
+        return Err(Broken::Starved { now });
+    }
+    Ok(())
+}
+
+/// RoomFits for room: a proc waiting for room by the core's account, for
+/// a charge or for a packet it sends, is ready once the core says its
+/// bytes go through ([`View::rooms`]); and a proc that says in the
+/// world's state what charge it waits for is ready once the core says
+/// that charge would go through ([`View::room_fits`]).
 fn room_fits(lab: &Lab, view: &View<'_>) -> Result<(), Broken> {
-    let seen = lab.world.state();
-    let said = seen.wanter.zip(seen.wants);
-    let waits = view.procs().filter_map(|proc| Some((proc.id, proc.room?)));
-    for (waiter, need) in waits.chain(said) {
-        if view.room_fits(waiter, need) && !queued(view, waiter) {
-            return Err(Broken::RoomFits { waiter, need });
+    for room in view.rooms() {
+        if !view.is_live(room.by) {
+            return Err(Broken::NoStale { by: Some(room.by) });
         }
+        if room.goes && !queued(view, room.by) {
+            return Err(Broken::RoomFits {
+                waiter: room.by,
+                need: room.need,
+            });
+        }
+    }
+    let seen = lab.world.state();
+    if let Some((waiter, need)) = seen.wanter.zip(seen.wants)
+        && view.room_fits(waiter, need)
+        && !queued(view, waiter)
+    {
+        return Err(Broken::RoomFits { waiter, need });
     }
     Ok(())
 }

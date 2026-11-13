@@ -295,3 +295,82 @@ fn an_allocator_that_polls_breaks_room_fits() {
         "it no longer waits by the core's account"
     );
 }
+
+/// The shared node's variant with no free procs beside it.
+fn shared(variant: Variant) -> WorldCore {
+    WorldCore {
+        variant,
+        bound: Bound {
+            procs: 0,
+            spawns: 0,
+            steps: 0,
+        },
+    }
+}
+
+/// Runs `model` on the first choice of every state until it settles,
+/// checking every state on the way, and returns where it ends.
+fn first_path(model: &WorldCore) -> Lab {
+    let mut lab = model.start();
+    for _ in 0..10_000 {
+        if model.settled(&lab) {
+            return lab;
+        }
+        let choice = *choices(model, &lab)
+            .first()
+            .expect("an unsettled state has a choice");
+        take(model, &mut lab, choice);
+    }
+    panic!("the world settles");
+}
+
+/// With the skip bound at 0 the large wait holds the node's reservation
+/// as soon as it waits, so the small proc's next charge is refused and
+/// only its own timer frees the byte it holds; then the large wait is
+/// served. Every property holds in every state.
+#[test]
+fn a_reserved_wait_is_served_once_the_small_procs_timer_ends_it() {
+    let model = shared(Variant::SharedRoom);
+    let report = explore(&model, BOUNDS);
+    assert!(matches!(report.verdict, Verdict::Holds), "{report}");
+    let lab = first_path(&model);
+    let seen = lab.world().state();
+    assert_eq!(seen.shared, Some([Outcome::Served, Outcome::TimedOut]));
+    assert!(!seen.passed, "no small charge went through while it waited");
+}
+
+/// With the skip bound at 3 small charges pass the large wait, then it
+/// holds the reservation and is served, before the small proc's rounds
+/// run out. Every property holds in every state.
+#[test]
+fn a_wait_passed_over_up_to_the_bound_reserves_and_is_served() {
+    let model = shared(Variant::SharedTraffic);
+    let report = explore(&model, BOUNDS);
+    assert!(matches!(report.verdict, Verdict::Holds), "{report}");
+    let lab = first_path(&model);
+    let seen = lab.world().state();
+    assert!(seen.passed);
+    assert_eq!(seen.shared, Some([Outcome::Served, Outcome::TimedOut]));
+}
+
+/// With a skip bound no path reaches, small charges keep passing the
+/// large wait, and it is still waiting when the NoStarvation check looks,
+/// before its own timer would end it.
+#[test]
+fn a_wait_that_never_reserves_breaks_no_starvation() {
+    let model = shared(Variant::Starves);
+    let report = explore(&model, BOUNDS);
+    let Verdict::Violated {
+        path,
+        violation: Broken::Starved { now },
+    } = &report.verdict
+    else {
+        panic!("{report}");
+    };
+    let lab = replay(&model, path);
+    let seen = lab.world().state();
+    assert!(seen.passed);
+    assert_eq!(seen.shared.map(|shared| shared[0]), Some(Outcome::Waiting));
+    assert!(*now >= Instant::ZERO + ms(SERVED_WITHIN));
+    assert!(*now < Instant::ZERO + ms(LARGE_PATIENCE));
+}

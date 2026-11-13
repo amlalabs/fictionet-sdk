@@ -1,9 +1,10 @@
-//! Budget nodes: the world's tree of byte counts, and the charges made
-//! against them.
+//! Budget nodes: the world's tree of byte counts, the charges made
+//! against them, and the waits for room in them.
 
-use fictionet_buf::{Audit, Fork, Id, IndexedArena, Keys, Seq};
+use fictionet_buf::{Audit, Fork, Id, IndexedArena, IndexedTable, Keys, Seq, Table};
 
-use super::core::NODES;
+use super::core::{NODES, ProcId, WAITS};
+use super::link::{Link, LinkEnd};
 
 /// A node in the world's tree of budgets.
 ///
@@ -43,7 +44,7 @@ pub struct Charge {
     bytes: usize,
 }
 
-/// One node: plain integers.
+/// One node: plain integers, and what it knows of its waits for room.
 #[derive(Fork, PartialEq, Eq, Hash)]
 pub(super) struct Node {
     /// The most it holds.
@@ -55,6 +56,34 @@ pub(super) struct Node {
     /// How many procs that have not retired have their own node here or
     /// under here: while any has, the node is charged and does not retire.
     held_by: usize,
+    /// For a node with a limit: how often the oldest wait under it that
+    /// it has no room for has been passed over, or that this wait holds
+    /// the node's one reservation.
+    watch: Watch,
+}
+
+/// What a node with a limit knows of the oldest wait under it that it has
+/// no room for, which it names by the wait's age.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Fork)]
+pub(super) enum Watch {
+    /// No such wait has been passed over.
+    Clear,
+    /// The wait armed at `armed` has seen bytes of other procs go through
+    /// the node `times` times while it waited.
+    Passed { armed: u64, times: usize },
+    /// The wait armed at `armed` holds the node's reservation: no bytes of
+    /// another proc may go through the node into the room it needs.
+    Reserved { armed: u64 },
+}
+
+impl Watch {
+    /// The age of the wait it names, if any.
+    fn armed(self) -> Option<u64> {
+        match self {
+            Watch::Clear => None,
+            Watch::Passed { armed, .. } | Watch::Reserved { armed } => Some(armed),
+        }
+    }
 }
 
 /// A node is found by its parent: `parent` is the one copy of where it
@@ -69,10 +98,110 @@ impl Keys for Node {
     }
 }
 
-/// Every budget node of a world, each found by its parent.
+/// What a proc waits for room for: the call that was refused, which ends
+/// the wait when it goes through.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Fork)]
+pub(super) enum Want {
+    /// A charge to its own node.
+    Charge,
+    /// A packet sent from this end of a link, counted against the link's
+    /// paying node.
+    Send(LinkEnd),
+    /// A packet posted to this inbox, counted against the inbox's paying
+    /// node.
+    Post(Id<Link>),
+}
+
+impl Want {
+    /// The link the packet goes on, for a send or a post.
+    pub(super) fn link(self) -> Option<Id<Link>> {
+        match self {
+            Want::Charge => None,
+            Want::Send(end) => Some(end.link),
+            Want::Post(link) => Some(link),
+        }
+    }
+}
+
+/// A wait for room, kept once, in [`Budgets`] under its age: the proc that
+/// waits, what for, the node its bytes count against, and the bytes it
+/// was refused. A proc has one wait for each thing it wants.
+#[derive(Clone, Copy, Debug, Fork, PartialEq, Eq, Hash)]
+pub(super) struct Wait {
+    pub(super) by: ProcId,
+    pub(super) want: Want,
+    /// The proc's own node for a charge, the link's paying node for a
+    /// packet. It is that node for as long as the wait lasts: a proc keeps
+    /// its node, and a wait ends when the node it names retires.
+    pub(super) through: BudgetId,
+    pub(super) need: usize,
+    /// Whether the step of its proc now running was refused it again, or
+    /// made it. False between steps: a step that ends without asking for
+    /// it again ends it ([`settle`](Budgets::settle)).
+    pub(super) asked: bool,
+}
+
+/// What a wait for room is found by: the proc that waits, that proc and
+/// what it wants, the node its bytes count against, or the link its
+/// packet goes on.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum WaitKey {
+    By(ProcId),
+    For(ProcId, Want),
+    Through(BudgetId),
+    On(Id<Link>),
+}
+
+/// A wait for room is found by its proc, by its proc and what it wants,
+/// by its node and by its link, each read from the wait itself.
+impl Keys for Wait {
+    type Key = WaitKey;
+    type Keys = [Option<WaitKey>; 4];
+
+    fn keys(&self) -> Self::Keys {
+        [
+            Some(WaitKey::By(self.by)),
+            Some(WaitKey::For(self.by, self.want)),
+            Some(WaitKey::Through(self.through)),
+            self.want.link().map(WaitKey::On),
+        ]
+    }
+}
+
+/// What retiring a node ended: the procs whose waits for room named one
+/// of the nodes that went, and the nodes above them whose reservation one
+/// of those waits held.
+pub(super) struct Retired {
+    pub(super) waiters: Seq<ProcId, WAITS>,
+    pub(super) freed: Seq<BudgetId, NODES>,
+}
+
+/// Every budget node of a world, each found by its parent, and every wait
+/// for room in them.
+///
+/// The waits are one queue, by age, and the queue is the one place a wait
+/// is kept: [`wait`](Self::wait) puts one in, [`renew`](Self::renew)
+/// changes what it needs, and [`unwait`](Self::unwait), or the retirement
+/// of its node, takes it out. A release at a node asks it for the waits
+/// that room may serve ([`waiting`](Self::waiting)). It answers that from
+/// an index of its own, the age of each wait under each node with a limit
+/// at or above the wait's node, which those calls alone change.
+///
+/// A wait whose bytes could never fit, more than the least limit at or
+/// above its node, is in the queue but under no node: it holds no one
+/// back, and its proc's own timer ends it.
 #[derive(Fork, PartialEq, Eq, Hash)]
 pub(super) struct Budgets {
     nodes: IndexedArena<Node, NODES>,
+    /// Every wait for room, by age.
+    waits: IndexedTable<u64, Wait, WAITS>,
+    /// The index of the waits under each node with a limit: the node and
+    /// the wait's age.
+    under: Table<(BudgetId, u64), (), WAITS>,
+    /// How many times bytes of other procs may go through a node past the
+    /// oldest wait it has no room for before that wait holds its
+    /// reservation. See [`World::with_room_skip_bound`](super::World::with_room_skip_bound).
+    skips: usize,
 }
 
 /// A charge names the node it counts against.
@@ -88,8 +217,9 @@ impl Budgets {
         super::basis::Lives::of(self.nodes.iter().map(|(id, _)| id))
     }
 
-    /// Renumbers the parent of every node as `basis` reads ids.
-    pub(super) fn rebase(&mut self, basis: &mut super::Basis) {
+    /// Renumbers every id in the nodes and the waits as `basis` reads ids,
+    /// and the ages of the waits by `rank`.
+    pub(super) fn rebase(&mut self, basis: &mut super::Basis, rank: impl Fn(u64) -> u64) {
         let mut ids: Seq<Id<Node>, NODES> = Seq::new();
         for (id, _) in self.nodes.iter() {
             ids.push(id);
@@ -100,6 +230,38 @@ impl Budgets {
             if let Some(parent) = &mut node.parent {
                 basis.budget(parent);
             }
+            node.watch = match node.watch {
+                Watch::Clear => Watch::Clear,
+                Watch::Passed { armed, times } => Watch::Passed {
+                    armed: rank(armed),
+                    times,
+                },
+                Watch::Reserved { armed } => Watch::Reserved { armed: rank(armed) },
+            };
+        }
+        let mut waits: Seq<(u64, Wait), WAITS> = Seq::new();
+        while let Some(wait) = self.waits.pop_first() {
+            waits.push(wait);
+        }
+        for at in 0..waits.len() {
+            let (armed, mut wait) = *waits.get(at).expect("within the length");
+            basis.proc(&mut wait.by);
+            basis.budget(&mut wait.through);
+            match &mut wait.want {
+                Want::Charge => {}
+                Want::Send(end) => basis.end(end),
+                Want::Post(link) => basis.link(link),
+            }
+            self.waits.insert(rank(armed), wait);
+        }
+        let mut under: Seq<(BudgetId, u64), WAITS> = Seq::new();
+        while let Some((entry, ())) = self.under.pop_first() {
+            under.push(entry);
+        }
+        for at in 0..under.len() {
+            let (mut node, armed) = *under.get(at).expect("within the length");
+            basis.budget(&mut node);
+            self.under.insert((node, rank(armed)), ());
         }
     }
 
@@ -109,13 +271,22 @@ impl Budgets {
         self.nodes.renumber();
     }
 
-    /// The tree with only its root, which never refuses.
-    pub(super) fn new() -> (Budgets, BudgetId) {
+    /// The tree with only its root, which never refuses, and `skips` as
+    /// the skip bound for waits for room.
+    pub(super) fn new(skips: usize) -> (Budgets, BudgetId) {
         let mut budgets = Budgets {
             nodes: IndexedArena::new(),
+            waits: IndexedTable::new(),
+            under: Table::new(),
+            skips,
         };
         let root = budgets.add(None, usize::MAX);
         (budgets, root)
+    }
+
+    /// Sets the skip bound for waits for room.
+    pub(super) fn set_skips(&mut self, skips: usize) {
+        self.skips = skips;
     }
 
     /// A new node of at most `limit` bytes, under `parent`.
@@ -125,6 +296,7 @@ impl Budgets {
             used: 0,
             parent,
             held_by: 0,
+            watch: Watch::Clear,
         }))
     }
 
@@ -169,7 +341,7 @@ impl Budgets {
 
     /// Whether `id` itself, apart from the nodes above it, has room for
     /// `bytes` more.
-    pub(super) fn has_room(&self, id: BudgetId, bytes: usize) -> bool {
+    fn has_room(&self, id: BudgetId, bytes: usize) -> bool {
         self.nodes
             .get(id.0)
             .is_some_and(|node| node.limit - node.used >= bytes)
@@ -290,13 +462,38 @@ impl Budgets {
         self.nodes.get(id.0).is_some_and(|node| node.held_by > 0)
     }
 
-    /// Retires `id` and every node under it: what `id` held is given back
-    /// to the nodes above it, and the nodes are taken out. Returns the
-    /// nodes taken out.
-    pub(super) fn retire(&mut self, id: BudgetId) -> Seq<BudgetId, NODES> {
+    /// Retires `id` and every node under it: every wait for room that names
+    /// one of them ends, what `id` held is given back to the nodes above
+    /// it, and the nodes are taken out. Returns the nodes taken out, and
+    /// what the waits that ended leave to do.
+    pub(super) fn retire(&mut self, id: BudgetId) -> (Seq<BudgetId, NODES>, Retired) {
         let gone = self.under(id);
+        let mut retired = Retired {
+            waiters: Seq::new(),
+            freed: Seq::new(),
+        };
+        // The waits end while their nodes are there to find their places
+        // in the index by.
+        let mut ended: Seq<u64, WAITS> = Seq::new();
+        for at in 0..gone.len() {
+            let node = *gone.get(at).expect("within the length");
+            for (armed, _) in self.waits.matching(WaitKey::Through(node)) {
+                ended.push(armed);
+            }
+        }
+        for at in 0..ended.len() {
+            let armed = *ended.get(at).expect("within the length");
+            if let Some((wait, freed)) = self.unwait(armed) {
+                retired.waiters.push(wait.by);
+                for at in 0..freed.len() {
+                    retired
+                        .freed
+                        .push(*freed.get(at).expect("within the length"));
+                }
+            }
+        }
         let Some(&Node { parent, used, .. }) = self.nodes.get(id.0) else {
-            return gone;
+            return (gone, retired);
         };
         if let Some(parent) = parent {
             self.uncount(parent, used);
@@ -305,7 +502,7 @@ impl Budgets {
             let node = *gone.get(at).expect("within the length");
             self.nodes.remove(node.0);
         }
-        gone
+        (gone, retired)
     }
 
     /// `id` and every node under it, found through each node's children:
@@ -353,5 +550,299 @@ impl Budgets {
         }
         self.count(id, bytes);
         true
+    }
+
+    // The waits for room.
+    //
+    // Bytes counted against a node go through when every node at or above
+    // it has room for them, unless one of those nodes holds a reservation
+    // for another proc's wait and the bytes would eat into the room that
+    // wait needs there. Each node with a limit watches the oldest wait
+    // under it that it has no room for, and counts the times bytes of
+    // other procs, none of whose waits is older, go through it while that
+    // wait waits: once the count reaches the skip bound, that wait holds
+    // the node's one reservation, until it ends.
+
+    /// Whether `bytes` more counted against `through` by `me`, or by no
+    /// proc, would go through now: every node at or above `through` has
+    /// room for them, and no node there holds a reservation for a wait of
+    /// another proc whose room they would eat into. A node that has
+    /// retired admits anything: a wait that named it ended, and its proc
+    /// tries again against the root.
+    pub(super) fn admits(&self, me: Option<ProcId>, through: BudgetId, bytes: usize) -> bool {
+        if !self.contains(through) {
+            return true;
+        }
+        let mut at = Some(through);
+        for _ in 0..self.nodes.len() {
+            let Some(node) = at.and_then(|id| self.nodes.get(id.0)) else {
+                break;
+            };
+            let room = node.limit - node.used;
+            if room < bytes {
+                return false;
+            }
+            // Nothing eats into a reservation's room but bytes.
+            if bytes > 0
+                && let Watch::Reserved { armed } = node.watch
+                && let Some(held) = self.waits.get(&armed)
+                && Some(held.by) != me
+                && bytes.checked_add(held.need).is_none_or(|both| room < both)
+            {
+                return false;
+            }
+            at = node.parent;
+        }
+        true
+    }
+
+    /// The proc whose wait holds `node`'s reservation, if one does.
+    pub(super) fn reservation(&self, node: BudgetId) -> Option<ProcId> {
+        let Watch::Reserved { armed } = self.nodes.get(node.0)?.watch else {
+            return None;
+        };
+        Some(self.waits.get(&armed)?.by)
+    }
+
+    /// The wait for room armed at `armed`.
+    pub(super) fn wait_at(&self, armed: u64) -> Option<&Wait> {
+        self.waits.get(&armed)
+    }
+
+    /// Every wait for room, oldest first.
+    pub(super) fn waits(&self) -> impl Iterator<Item = (u64, &Wait)> {
+        self.waits.iter().map(|(&armed, wait)| (armed, wait))
+    }
+
+    /// `by`'s waits for room, oldest first.
+    pub(super) fn waits_of(&self, by: ProcId) -> impl Iterator<Item = (u64, &Wait)> {
+        self.waits.matching(WaitKey::By(by))
+    }
+
+    /// `by`'s wait for room for `want`, if it waits for it.
+    pub(super) fn wait_for(&self, by: ProcId, want: Want) -> Option<(u64, &Wait)> {
+        self.waits.matching(WaitKey::For(by, want)).next()
+    }
+
+    /// The waits for room to send or post on `link`, oldest first.
+    pub(super) fn waits_on(&self, link: Id<Link>) -> impl Iterator<Item = (u64, &Wait)> {
+        self.waits.matching(WaitKey::On(link))
+    }
+
+    /// Whether `wait`'s bytes could ever go through: they are no more than
+    /// the least limit at or above its node.
+    fn could_fit(&self, wait: &Wait) -> bool {
+        wait.need <= self.whole(wait.through)
+    }
+
+    /// Puts `wait`, armed at `armed`, in the queue, under each node with a
+    /// limit at or above its node unless it could never fit there, and
+    /// brings those nodes' watches up to date.
+    pub(super) fn wait(&mut self, armed: u64, wait: Wait) {
+        let fits = self.could_fit(&wait);
+        self.waits.insert(armed, wait);
+        if fits {
+            self.place(wait.through, armed);
+        }
+        self.watch_above(wait.through, None);
+    }
+
+    /// Notes that the step of the proc of the wait armed at `armed` asked
+    /// for it again, and sets what it needs to `need`. It keeps its age,
+    /// and its reservations while it could still fit. Returns the nodes
+    /// whose reservation it gave up.
+    pub(super) fn renew(&mut self, armed: u64, need: usize) -> Seq<BudgetId, NODES> {
+        let Some(mut changing) = self.waits.get_mut(&armed) else {
+            return Seq::new();
+        };
+        changing.need = need;
+        changing.asked = true;
+        let wait = *changing;
+        drop(changing);
+        let freed = if self.could_fit(&wait) {
+            self.place(wait.through, armed);
+            Seq::new()
+        } else {
+            self.unplace(wait.through, armed)
+        };
+        self.watch_above(wait.through, None);
+        freed
+    }
+
+    /// Ends the step of `by` for its waits for room: each wait the step
+    /// asked for stays, and the others end. Returns the nodes whose
+    /// reservation one of those held.
+    pub(super) fn settle(&mut self, by: ProcId) -> Seq<BudgetId, NODES> {
+        let mut mine: Seq<(u64, bool), WAITS> = Seq::new();
+        for (armed, wait) in self.waits_of(by) {
+            mine.push((armed, wait.asked));
+        }
+        let mut freed: Seq<BudgetId, NODES> = Seq::new();
+        for at in 0..mine.len() {
+            let (armed, asked) = *mine.get(at).expect("within the length");
+            if asked {
+                if let Some(mut wait) = self.waits.get_mut(&armed) {
+                    wait.asked = false;
+                }
+            } else if let Some((_, left)) = self.unwait(armed) {
+                for at in 0..left.len() {
+                    freed.push(*left.get(at).expect("within the length"));
+                }
+            }
+        }
+        freed
+    }
+
+    /// Takes the wait armed at `armed` out of the queue, and returns it
+    /// with the nodes whose reservation it held, whose watches now name the
+    /// next wait.
+    pub(super) fn unwait(&mut self, armed: u64) -> Option<(Wait, Seq<BudgetId, NODES>)> {
+        let wait = self.waits.remove(&armed)?;
+        let freed = self.unplace(wait.through, armed);
+        Some((wait, freed))
+    }
+
+    /// Puts the wait armed at `armed` under each node with a limit at or
+    /// above `through`.
+    fn place(&mut self, through: BudgetId, armed: u64) {
+        let limited = self.limited(through);
+        for at in 0..limited.len() {
+            let node = *limited.get(at).expect("within the length");
+            self.under.insert((node, armed), ());
+        }
+    }
+
+    /// Takes the wait armed at `armed` from under each node with a limit
+    /// at or above `through`, and out of each of their watches that names
+    /// it, which then name the next wait. Returns the nodes whose
+    /// reservation it held.
+    fn unplace(&mut self, through: BudgetId, armed: u64) -> Seq<BudgetId, NODES> {
+        let mut freed = Seq::new();
+        let limited = self.limited(through);
+        for at in 0..limited.len() {
+            let node = *limited.get(at).expect("within the length");
+            self.under.remove(&(node, armed));
+            let watch = self.watch(node);
+            if watch.armed() == Some(armed) {
+                if let Watch::Reserved { .. } = watch {
+                    freed.push(node);
+                }
+                self.set_watch(node, Watch::Clear);
+                self.note(node, None, false);
+            }
+        }
+        freed
+    }
+
+    /// The ages of every wait under a node with a limit at or above
+    /// `node`, each once, oldest first: the waits that room freed at `node`
+    /// may serve.
+    pub(super) fn waiting(&self, node: BudgetId) -> Seq<u64, WAITS> {
+        let mut waiting: Seq<u64, WAITS> = Seq::new();
+        let limited = self.limited(node);
+        for at in 0..limited.len() {
+            let line = *limited.get(at).expect("within the length");
+            for (&(_, armed), ()) in self.under.range((line, 0)..=(line, u64::MAX)) {
+                let place = waiting.partition_point(|&before| before < armed);
+                if waiting.get(place) != Some(&armed) {
+                    waiting.insert(place, armed);
+                }
+            }
+        }
+        waiting
+    }
+
+    /// What `node` knows of its oldest wait it has no room for.
+    fn watch(&self, node: BudgetId) -> Watch {
+        self.nodes
+            .get(node.0)
+            .map_or(Watch::Clear, |node| node.watch)
+    }
+
+    fn set_watch(&mut self, node: BudgetId, watch: Watch) {
+        if let Some(mut node) = self.nodes.get_mut(node.0)
+            && node.watch != watch
+        {
+            node.watch = watch;
+        }
+    }
+
+    /// The age of the oldest wait under `node` that `node` itself has no
+    /// room for, other than `me`'s.
+    fn oldest_short(&self, node: BudgetId, me: Option<ProcId>) -> Option<u64> {
+        for (&(_, armed), ()) in self.under.range((node, 0)..=(node, u64::MAX)) {
+            if let Some(wait) = self.waits.get(&armed)
+                && Some(wait.by) != me
+                && !self.has_room(node, wait.need)
+            {
+                return Some(armed);
+            }
+        }
+        None
+    }
+
+    /// Brings the watch of each node with a limit at or above `through` up
+    /// to date.
+    fn watch_above(&mut self, through: BudgetId, me: Option<ProcId>) {
+        let limited = self.limited(through);
+        for at in 0..limited.len() {
+            self.note(*limited.get(at).expect("within the length"), me, false);
+        }
+    }
+
+    /// Brings `node`'s watch up to date: it names the oldest wait under it
+    /// that it has no room for, other than `me`'s, counting one more pass
+    /// if `passed`, and a wait passed over as many times as the skip bound
+    /// takes the node's reservation. A reservation stands until its wait
+    /// ends.
+    fn note(&mut self, node: BudgetId, me: Option<ProcId>, passed: bool) {
+        let watch = self.watch(node);
+        if let Watch::Reserved { .. } = watch {
+            return;
+        }
+        let Some(armed) = self.oldest_short(node, me) else {
+            self.set_watch(node, Watch::Clear);
+            return;
+        };
+        let before = match watch {
+            Watch::Passed { armed: was, times } if was == armed => times,
+            _ => 0,
+        };
+        let times = before + usize::from(passed);
+        let watch = if times >= self.skips {
+            Watch::Reserved { armed }
+        } else {
+            Watch::Passed { armed, times }
+        };
+        self.set_watch(node, watch);
+    }
+
+    /// Notes that bytes `me` counted against `through` went through: each
+    /// node with a limit at or above it whose oldest wait it has no room
+    /// for is older than every wait of `me`'s has seen that wait passed
+    /// over once more.
+    pub(super) fn passed(&mut self, me: ProcId, through: BudgetId) {
+        // The age of `me`'s oldest wait, looked up once, and only for a
+        // node that has a wait to pass.
+        let mut mine: Option<Option<u64>> = None;
+        let mut at = Some(through);
+        for _ in 0..self.nodes.len() {
+            let Some(node) = at.and_then(|id| self.nodes.get(id.0)) else {
+                break;
+            };
+            let (here, limited, parent) = (
+                at.expect("found above"),
+                node.limit < usize::MAX,
+                node.parent,
+            );
+            if limited && let Some(armed) = self.oldest_short(here, Some(me)) {
+                let mine =
+                    *mine.get_or_insert_with(|| self.waits_of(me).next().map(|(armed, _)| armed));
+                if mine.is_none_or(|mine| armed < mine) {
+                    self.note(here, Some(me), true);
+                }
+            }
+            at = parent;
+        }
     }
 }

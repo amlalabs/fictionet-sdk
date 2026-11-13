@@ -920,10 +920,11 @@ fn a_release_too_small_wakes_nothing_and_waiters_go_oldest_first() {
     // Thirty bytes free: none of the three fits, so none is stepped.
     world.step(at(10)).unwrap();
     assert_eq!(world.state().tags(), [11, 12, 13]);
-    // A hundred: the oldest is stepped and takes 50, then the next, whose
-    // 50 fit in what is left. The third, whose 80 do not, is not stepped.
+    // A hundred: each wait fits by itself, so each is readied, oldest
+    // first. The first two take 50 each, and the third, stepped after
+    // them, finds no room and waits again.
     world.step(at(20)).unwrap();
-    assert_eq!(world.state().tags(), [11, 12, 13, 11, 1, 12, 2]);
+    assert_eq!(world.state().tags(), [11, 12, 13, 11, 1, 12, 2, 13]);
 }
 
 #[test]
@@ -998,11 +999,12 @@ fn what_a_link_queues_counts_against_the_node_of_the_proc_that_made_it() {
     assert_eq!(world.state().tags(), [3, 0]);
 }
 
-#[test]
-fn a_large_waiter_gets_its_room_before_smaller_procs_that_came_later() {
-    let mut world = logged();
-    // Holds 50 for 10 ms (11 for the second), gives it back and charges
-    // again, until 200.
+/// Two procs that each hold 50 of a node of 100 for 10 ms (11 for the
+/// second), give it back and charge again, until 200, beside one that
+/// waits for 80 from the start: the times it got them, in a world whose
+/// skip bound is `skips`.
+fn large_under_small_traffic(skips: usize) -> Vec<Instant> {
+    let mut world = logged().with_room_skip_bound(skips);
     let small = |slower: u64| {
         let mut held: Option<Charge> = None;
         script(move |env| {
@@ -1032,10 +1034,19 @@ fn a_large_waiter_gets_its_room_before_smaller_procs_that_came_later() {
     while let Some(now) = world.deadline().filter(|&now| now < at(200)) {
         world.step(now).unwrap();
     }
-    // The two small procs held all 100 when it came, and it got its 80 as
-    // soon as they had given them back, ahead of their next charges.
-    assert_eq!(world.state().tags(), [80]);
-    assert!(world.state().0[0].1 <= at(11));
+    world.state().0.iter().map(|&(_, when)| when).collect()
+}
+
+#[test]
+fn a_reservation_collects_room_for_a_large_wait_under_small_traffic() {
+    // The small charges at 10 and 11 pass the wait, which then holds the
+    // reservation: the first small one's charge at 20 would eat into its
+    // 80, and waits, and at 22 the second gives its 50 back and the large
+    // wait has the whole node.
+    assert_eq!(large_under_small_traffic(2), [at(22)]);
+    // With a bound the traffic never reaches, the small charges take the
+    // room back each time it frees, and the large wait gets none.
+    assert_eq!(large_under_small_traffic(1000), []);
 }
 
 /// Asks the outside once, and counts the answer.
@@ -1510,7 +1521,7 @@ fn a_fork_and_its_original_go_their_own_ways() {
     assert_eq!(fork.state(), world.state());
 }
 
-// The line for room, inboxes, and who pays for a link.
+// Room reservations, inboxes, and who pays for a link.
 
 #[test]
 fn a_full_node_does_not_hold_back_a_sibling_while_their_parent_has_room() {
@@ -1555,21 +1566,319 @@ fn a_full_node_does_not_hold_back_a_sibling_while_their_parent_has_room() {
 }
 
 #[test]
-fn a_wait_for_room_in_the_shared_parent_still_goes_first() {
+fn a_small_charge_passes_a_large_waiter_at_the_shared_parent() {
     let mut world = logged();
     // Under a parent of 100: one holds 60 until 10, one waits for 60,
-    // and one that comes after waits for 30, which would fit beside the
-    // first but goes behind the older wait in the parent's line.
+    // and one that comes after takes 30, which fits beside the first.
     let parts = vec![
         in_budget(1000, vec![charger(1, 60, at(10))]),
         in_budget(1000, vec![charger(2, 60, at(20))]),
-        in_budget(1000, vec![charger(3, 30, at(20))]),
+        in_budget(1000, vec![charger(3, 30, at(30))]),
     ];
     world.spawn(None, in_budget(100, parts));
     world.step(at(0)).unwrap();
-    assert_eq!(world.state().0, [(1, at(0))]);
+    assert_eq!(world.state().0, [(1, at(0)), (3, at(0))]);
     world.step(at(10)).unwrap();
-    assert_eq!(world.state().0, [(1, at(0)), (2, at(10)), (3, at(10))]);
+    assert_eq!(world.state().0, [(1, at(0)), (3, at(0)), (2, at(10))]);
+}
+
+/// Runs `body` as one step of `who`, as the world steps a proc: what it
+/// waited for at its ends, for answers and for its wake is forgotten
+/// first, and what the step declared is installed after.
+fn in_step<T>(
+    core: &mut super::core::Core,
+    who: ProcId,
+    body: impl FnOnce(&mut Env<'_, (), ()>) -> T,
+) -> T {
+    core.clear_waits(who);
+    let mut state = ();
+    let mut spawned = fictionet_buf::Fifo::<(ProcId, ()), { super::core::SPAWNED }>::new();
+    let mut env = Env::new(core, &mut state, &mut spawned, who, false);
+    let out = body(&mut env);
+    let declared = env.finish();
+    core.install(who, declared);
+    out
+}
+
+/// A step of `who` that charges `bytes`.
+fn charge_in(core: &mut super::core::Core, who: ProcId, bytes: usize) -> Option<Charge> {
+    in_step(core, who, |env| env.charge(bytes))
+}
+
+/// A step of `who` that sends `packet` from `end`.
+fn send_in(
+    core: &mut super::core::Core,
+    who: ProcId,
+    end: LinkEnd,
+    packet: Packet,
+) -> Result<(), Packet> {
+    in_step(core, who, |env| env.send(end, packet))
+}
+
+/// The procs in the ready queue, front first, taken off it.
+fn readied(core: &mut super::core::Core) -> Vec<ProcId> {
+    std::iter::from_fn(|| core.next_ready()).collect()
+}
+
+/// A core whose skip bound is `skips`, with a node of `limit` bytes and
+/// `procs` procs under it, each with its own node there.
+fn shared(skips: usize, limit: usize, procs: usize) -> (super::core::Core, BudgetId, Vec<ProcId>) {
+    let mut core = logged().with_room_skip_bound(skips).core;
+    let node = core.add_budget(None, limit);
+    let procs = (0..procs)
+        .map(|_| core.add_proc(None, Some(node)))
+        .collect();
+    (core, node, procs)
+}
+
+#[test]
+fn a_release_readies_the_waits_that_now_fit_oldest_first() {
+    let (mut core, _, procs) = shared(8, 100, 4);
+    let [holder, large, first, second] = procs[..] else {
+        unreachable!()
+    };
+    let kept = core.charge(holder, 60).unwrap();
+    let given = core.charge(holder, 40).unwrap();
+    for (who, need) in [(large, 80), (first, 20), (second, 20)] {
+        assert!(charge_in(&mut core, who, need).is_none());
+    }
+    // Forty free: the two small waits fit, in the order they came; the
+    // large one, older than both, does not.
+    core.release(given);
+    assert_eq!(readied(&mut core), [first, second]);
+    let first_charge = charge_in(&mut core, first, 20).unwrap();
+    let second_charge = charge_in(&mut core, second, 20).unwrap();
+    core.release(kept);
+    assert_eq!(readied(&mut core), [], "sixty free is not eighty");
+    core.release(first_charge);
+    assert_eq!(readied(&mut core), [large]);
+    assert!(charge_in(&mut core, large, 80).is_some());
+    core.release(second_charge);
+}
+
+#[test]
+fn a_wait_passed_over_as_often_as_the_bound_holds_the_reservation_until_served() {
+    let (mut core, node, procs) = shared(2, 100, 3);
+    let [holder, waiter, younger] = procs[..] else {
+        unreachable!()
+    };
+    let held = core.charge(holder, 60).unwrap();
+    assert!(charge_in(&mut core, waiter, 80).is_none());
+    // Two charges pass the wait, which then holds the reservation: a
+    // charge that would eat into its eighty is refused.
+    let first = charge_in(&mut core, younger, 10).unwrap();
+    assert_eq!(core.budgets.reservation(node), None);
+    let second = charge_in(&mut core, younger, 10).unwrap();
+    assert_eq!(core.budgets.reservation(node), Some(waiter));
+    assert!(charge_in(&mut core, younger, 1).is_none());
+    core.release(first);
+    core.release(second);
+    assert!(charge_in(&mut core, younger, 1).is_none());
+    // A hundred free: twenty may go to another proc, which leaves the
+    // eighty, and twenty-one may not.
+    core.release(held);
+    assert!(charge_in(&mut core, younger, 21).is_none());
+    let beside = charge_in(&mut core, younger, 20).unwrap();
+    let served = charge_in(&mut core, waiter, 80).unwrap();
+    assert_eq!(core.budgets.reservation(node), None);
+    core.release(beside);
+    assert!(charge_in(&mut core, younger, 20).is_some());
+    core.release(served);
+}
+
+#[test]
+fn a_reserved_wait_gets_the_room_released_and_a_younger_wait_does_not() {
+    let (mut core, node, procs) = shared(0, 100, 3);
+    let [holder, waiter, younger] = procs[..] else {
+        unreachable!()
+    };
+    let held = core.charge(holder, 60).unwrap();
+    // With the bound at 0 the wait holds the reservation at once.
+    assert!(charge_in(&mut core, waiter, 80).is_none());
+    assert_eq!(core.budgets.reservation(node), Some(waiter));
+    assert!(charge_in(&mut core, younger, 30).is_none());
+    // A hundred free: thirty for the younger wait would eat into the
+    // eighty, so only the reserved wait is readied.
+    core.release(held);
+    assert_eq!(readied(&mut core), [waiter]);
+    let served = charge_in(&mut core, waiter, 80).unwrap();
+    assert_eq!(readied(&mut core), [], "twenty is not thirty");
+    core.release(served);
+    assert_eq!(readied(&mut core), [younger]);
+    assert!(charge_in(&mut core, younger, 30).is_some());
+}
+
+#[test]
+fn a_reservation_goes_when_its_wait_ends_or_its_proc_retires() {
+    for retires in [false, true] {
+        let (mut core, node, procs) = shared(0, 100, 3);
+        let [holder, waiter, younger] = procs[..] else {
+            unreachable!()
+        };
+        let held = core.charge(holder, 60).unwrap();
+        assert!(charge_in(&mut core, waiter, 80).is_none());
+        assert!(charge_in(&mut core, younger, 30).is_none());
+        if retires {
+            core.retire_proc(waiter);
+        } else {
+            // A step that does not ask for the room again ends the wait.
+            in_step(&mut core, waiter, |_| ());
+        }
+        assert_eq!(core.budgets.reservation(node), None);
+        assert_eq!(readied(&mut core), [younger]);
+        assert!(charge_in(&mut core, younger, 30).is_some());
+        core.release(held);
+    }
+}
+
+#[test]
+fn a_wait_asked_for_again_keeps_its_age_and_reservation() {
+    let (mut core, node, procs) = shared(0, 100, 3);
+    let [holder, waiter, younger] = procs[..] else {
+        unreachable!()
+    };
+    let held = core.charge(holder, 60).unwrap();
+    assert!(charge_in(&mut core, waiter, 80).is_none());
+    // Woken for something else, it asks again, and still holds the node.
+    assert!(charge_in(&mut core, waiter, 80).is_none());
+    assert_eq!(core.budgets.reservation(node), Some(waiter));
+    assert!(charge_in(&mut core, younger, 1).is_none());
+    core.release(held);
+    assert!(charge_in(&mut core, waiter, 80).is_some());
+}
+
+#[test]
+fn a_reservation_at_a_full_child_holds_nothing_in_a_roomy_parent() {
+    let mut core = logged().with_room_skip_bound(0).core;
+    let parent = core.add_budget(None, 1000);
+    let child = core.add_budget(Some(parent), 100);
+    let waiter = core.add_proc(None, Some(child));
+    let sibling = core.add_proc(None, Some(parent));
+    let held = core.charge(waiter, 100).unwrap();
+    assert!(charge_in(&mut core, waiter, 1).is_none());
+    assert_eq!(core.budgets.reservation(child), Some(waiter));
+    assert_eq!(core.budgets.reservation(parent), None);
+    let beside = charge_in(&mut core, sibling, 900).unwrap();
+    core.release(beside);
+    core.release(held);
+}
+
+#[test]
+fn a_reservation_lets_a_charge_of_nothing_through() {
+    let (mut core, _, procs) = shared(0, 100, 2);
+    let [waiter, younger] = procs[..] else {
+        unreachable!()
+    };
+    let held = core.charge(younger, 60).unwrap();
+    assert!(charge_in(&mut core, waiter, 80).is_none());
+    let nothing = charge_in(&mut core, younger, 0).unwrap();
+    assert!(charge_in(&mut core, younger, 1).is_none());
+    core.release(nothing);
+    core.release(held);
+}
+
+/// A link paid for by `node`, of which `sender` sends from one end and
+/// `reader` reads the other, or an inbox `reader` reads, which `sender`
+/// posts to.
+fn paid_link(
+    core: &mut super::core::Core,
+    node: BudgetId,
+    inbox: bool,
+    reader: ProcId,
+    sender: ProcId,
+) -> (LinkEnd, LinkEnd) {
+    let (read, send) = if inbox {
+        core.inbox(None, node)
+    } else {
+        core.link(None, Some(node))
+    };
+    core.give(read, reader);
+    if !inbox {
+        core.give(send, sender);
+    }
+    (read, send)
+}
+
+/// What a packet counts against a link's paying node.
+fn counted(packet: &Packet) -> usize {
+    super::link::cost(packet).expect("a small packet has a cost")
+}
+
+#[test]
+fn sends_and_posts_leave_the_room_a_charge_has_reserved() {
+    for inbox in [false, true] {
+        let each = counted(&Packet::new([1]));
+        let (mut core, node, procs) = shared(1, 4 * each, 3);
+        let [holder, waiter, sender] = procs[..] else {
+            unreachable!()
+        };
+        let (read, send) = paid_link(&mut core, node, inbox, holder, sender);
+        let held = core.charge(holder, 3 * each).unwrap();
+        assert!(charge_in(&mut core, waiter, 2 * each).is_none());
+        // One packet passes the wait, which then holds the reservation.
+        assert!(send_in(&mut core, sender, send, Packet::new([1])).is_ok());
+        assert!(matches!(core.take(read), super::core::Taken::Packet(_)));
+        assert!(send_in(&mut core, sender, send, Packet::new([2])).is_err());
+        core.release(held);
+        assert!(send_in(&mut core, sender, send, Packet::new([2])).is_ok());
+        assert!(charge_in(&mut core, waiter, 2 * each).is_some());
+    }
+}
+
+#[test]
+fn a_waiting_send_or_post_holds_a_reservation_until_it_is_served_or_retires() {
+    for retires in [false, true] {
+        for inbox in [false, true] {
+            let need = counted(&Packet::new([1, 2]));
+            let (mut core, node, procs) = shared(1, 2 * need, 3);
+            let [holder, sender, younger] = procs[..] else {
+                unreachable!()
+            };
+            let (_, send) = paid_link(&mut core, node, inbox, holder, sender);
+            let held = core.charge(holder, need + 1).unwrap();
+            let packet = send_in(&mut core, sender, send, Packet::new([1, 2]))
+                .expect_err("the packet needs more than the room left");
+            let passing = charge_in(&mut core, younger, 1).unwrap();
+            assert_eq!(core.budgets.reservation(node), Some(sender));
+            assert!(charge_in(&mut core, younger, 1).is_none());
+            if retires {
+                core.retire_proc(sender);
+                assert_eq!(core.budgets.reservation(node), None);
+                assert!(charge_in(&mut core, younger, need - 2).is_some());
+            } else {
+                // Asked for again in a later step, the wait keeps it.
+                let packet =
+                    send_in(&mut core, sender, send, packet).expect_err("the room is still short");
+                assert!(charge_in(&mut core, younger, 1).is_none());
+                core.release(held);
+                assert!(send_in(&mut core, sender, send, packet).is_ok());
+                assert_eq!(core.budgets.reservation(node), None);
+                assert!(charge_in(&mut core, younger, need - 1).is_some());
+            }
+            core.release(passing);
+        }
+    }
+}
+
+#[test]
+fn a_wait_for_room_to_send_on_a_link_that_closes_is_readied() {
+    for inbox in [false, true] {
+        let need = counted(&Packet::new([1, 2]));
+        let (mut core, node, procs) = shared(8, need, 2);
+        let [reader, sender] = procs[..] else {
+            unreachable!()
+        };
+        let (read, send) = paid_link(&mut core, node, inbox, reader, sender);
+        let held = core.charge(reader, 1).unwrap();
+        assert!(send_in(&mut core, sender, send, Packet::new([1, 2])).is_err());
+        assert_eq!(readied(&mut core), []);
+        // The link closes: the packet would be dropped now, which is a send
+        // that goes through, so the sender is readied to make it.
+        core.close(read);
+        assert_eq!(readied(&mut core), [sender]);
+        assert!(send_in(&mut core, sender, send, Packet::new([1, 2])).is_ok());
+        core.release(held);
+    }
 }
 
 #[test]

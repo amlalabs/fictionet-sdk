@@ -3,8 +3,10 @@
 //! dispatcher proc over a link of its own. A connection charges for each
 //! packet it takes, holds the charge until a retransmit-like timer gives
 //! it back, parks when its node is full, and ends after a while, when the
-//! dispatcher opens a new connection in its place. A second bench runs
-//! procs that do nothing but sleep and wake.
+//! dispatcher opens a new connection in its place. Another puts every
+//! connection under one shared node with room for half of them, where
+//! charges of one to three packets' worth wait for each other's room. A
+//! last bench runs procs that do nothing but sleep and wake.
 
 use std::collections::VecDeque;
 use std::task::Poll;
@@ -13,7 +15,7 @@ use divan::Bencher;
 use divan::counter::ItemsCount;
 use fictionet::Packet;
 use fictionet::time::{Instant, ms};
-use fictionet::world::{Charge, Edge, Env, LinkEnd, Step, World, lab};
+use fictionet::world::{BudgetId, Charge, Edge, Env, LinkEnd, Step, World, lab};
 
 fn main() {
     divan::main();
@@ -43,6 +45,10 @@ struct Dispatcher {
     total: u64,
     opened: u64,
     ends: Vec<Option<LinkEnd>>,
+    /// The limit of the one node every connection is spawned into, if
+    /// they share one, and that node, once made.
+    shared_limit: Option<usize>,
+    shared: Option<BudgetId>,
     /// With replies: its inbox's read and post ends, once made. Each link
     /// is then paid for by its connection's node, and each connection
     /// posts a reply to the inbox for every packet it takes.
@@ -55,6 +61,8 @@ struct Dispatcher {
 /// after `life` packets.
 struct Connection {
     end: LinkEnd,
+    /// What it charges for each packet it holds.
+    bytes: usize,
     period: u64,
     life: u64,
     taken: u64,
@@ -70,7 +78,9 @@ impl Dispatcher {
     fn open(&mut self, env: &mut Env<'_, (), Part>) -> LinkEnd {
         let n = self.opened;
         self.opened += 1;
-        let node = env.child_budget(ROOM * HOLDS);
+        let node = self
+            .shared
+            .unwrap_or_else(|| env.child_budget(ROOM * HOLDS));
         let post = self.replies.flatten().map(|(_, post)| post);
         let (mine, theirs) = match post {
             Some(_) => env.link_in(node, None),
@@ -80,6 +90,11 @@ impl Dispatcher {
             node,
             Part::Connection(Connection {
                 end: theirs,
+                bytes: if self.shared.is_some() {
+                    HOLDS * (1 + (n % ROOM as u64) as usize)
+                } else {
+                    HOLDS
+                },
                 period: 1 + n % 7,
                 life: 1 + n % ROUNDS,
                 taken: 0,
@@ -94,6 +109,11 @@ impl Dispatcher {
     }
 
     fn step(&mut self, env: &mut Env<'_, (), Part>) -> Poll<()> {
+        if self.shared.is_none()
+            && let Some(limit) = self.shared_limit
+        {
+            self.shared = Some(env.child_budget(limit));
+        }
         if let Some(None) = self.replies {
             self.replies = Some(Some(env.inbox(None)));
         }
@@ -148,7 +168,7 @@ impl Connection {
                 self.gives_back = (!self.held.is_empty()).then(|| now + ms(self.period));
             }
             if self.in_hand {
-                let Some(charge) = env.charge(HOLDS) else {
+                let Some(charge) = env.charge(self.bytes) else {
                     return self.wait(env);
                 };
                 self.held.push_back(charge);
@@ -211,7 +231,7 @@ fn run(mut world: World<(), Part>) {
 
 /// A world of `live` connections at once, two connections' worth opened
 /// in all, with replies or without.
-fn dispatched(live: usize, replies: bool) -> World<(), Part> {
+fn dispatched(live: usize, replies: bool, shared_limit: Option<usize>) -> World<(), Part> {
     let mut world = World::new(());
     world.spawn(
         None,
@@ -220,6 +240,8 @@ fn dispatched(live: usize, replies: bool) -> World<(), Part> {
             total: 2 * live as u64,
             opened: 0,
             ends: Vec::new(),
+            shared_limit,
+            shared: None,
             replies: replies.then_some(None),
         }),
     );
@@ -232,7 +254,7 @@ fn dispatched(live: usize, replies: bool) -> World<(), Part> {
 fn connections(bencher: Bencher, live: usize) {
     bencher
         .counter(ItemsCount::new(2 * live as u64))
-        .with_inputs(|| dispatched(live, false))
+        .with_inputs(|| dispatched(live, false, None))
         .bench_local_values(run);
 }
 
@@ -242,7 +264,17 @@ fn connections(bencher: Bencher, live: usize) {
 fn connections_with_replies(bencher: Bencher, live: usize) {
     bencher
         .counter(ItemsCount::new(2 * live as u64))
-        .with_inputs(|| dispatched(live, true))
+        .with_inputs(|| dispatched(live, true, None))
+        .bench_local_values(run);
+}
+
+/// Connections of different charge sizes fill one shared node. Their
+/// release timers keep running while other connections wait for room.
+#[divan::bench(args = [1000, 4000], sample_count = 3, sample_size = 1)]
+fn connections_with_shared_room(bencher: Bencher, live: usize) {
+    bencher
+        .counter(ItemsCount::new(2 * live as u64))
+        .with_inputs(|| dispatched(live, false, Some(live * HOLDS / 2)))
         .bench_local_values(run);
 }
 

@@ -107,17 +107,11 @@ pub(super) struct End {
     pub(super) owner: Option<ProcId>,
     /// The owner found `inbox` empty and waits for a packet.
     pub(super) recv_wait: bool,
-    /// The owner was refused room at the other end, and waits for it.
-    pub(super) send_wait: Option<SendWait>,
-}
-
-/// What an end's owner waits for to send: room for a packet that needs
-/// `need` bytes, armed after `armed` other waits, so that of the waits for
-/// room in one budget node, the oldest is readied first.
-#[derive(Clone, Copy, Fork, PartialEq, Eq, Hash)]
-pub(super) struct SendWait {
-    pub(super) need: usize,
-    pub(super) armed: u64,
+    /// The bytes of a packet the owner was refused because the queue at
+    /// the other end is full to the link's limit: it waits for that room.
+    /// Room in the link's paying node it waits for as a charge does, in the
+    /// queue of waits for room.
+    pub(super) send_wait: Option<usize>,
 }
 
 impl End {

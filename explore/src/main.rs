@@ -939,6 +939,22 @@ impl Exploration {
                         world_core::Property::RoomFits,
                         property,
                     ),
+                    check(
+                        "world core with a wait at a shared node that only a timer frees",
+                        &core(Variant::SharedRoom),
+                        Expect::Holds,
+                    ),
+                    check(
+                        "world core with small charges passing a wait until it reserves",
+                        &core(Variant::SharedTraffic),
+                        Expect::Holds,
+                    ),
+                    breaks(
+                        "world core with small charges passing a wait that never reserves (control)",
+                        &core(Variant::Starves),
+                        world_core::Property::NoStarvation,
+                        property,
+                    ),
                 ])
             }
             Exploration::WorldEdge => {
