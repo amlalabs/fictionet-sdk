@@ -50,16 +50,16 @@ completion must be in exactly one place (`UrgentConserved`) and everything
 must arrive (`UrgentProgress`: a state that has not got there and has
 nothing left to do is a deadlock).
 
-Results of `cargo xtask explore route` on November 13, 2026, in the
-development profile:
+Results of `cargo xtask explore route` on November 13, 2026, in the test
+profile:
 
 | Exploration | Verdict | States | Transitions | Time |
 | --- | --- | --- | --- | --- |
-| three tokens up and two down | holds | 297,848 | 1,272,999 | 36.6 s |
-| the urgent edge | holds | 8 | 9 | 0.3 ms |
+| three tokens up and two down | holds | 297,848 | 1,272,999 | 13.9 s |
+| the urgent edge | holds | 8 | 9 | 0.05 ms |
 
 The same with three tokens each way held too, with 2,208,221 states and
-10,645,782 transitions, in 462 s (82 s in a release build). It is left
+10,645,782 transitions, in 462 s in the development profile. It is left
 out of the command for its time.
 
 Each control is a wrong part written in the exploration, kept with the
@@ -71,15 +71,15 @@ sinks.
 
 | Control | Replaces | Must break | Broke it, after |
 | --- | --- | --- | --- |
-| a part that drops what the switch refuses | `Route_without_keepblocked` | `UpConserved` | 7 states, 0.5 ms |
-| a part that hands back the whole of what the switch took part of | `Route_without_keeprest` | `UpConserved` | 260,355 states, 91 s |
-| a part that counts a refusal as progress | `Route_without_blockedisstill` | `RunEnds` | 7 states, 0.9 ms |
-| a switch that lets new input pass the leftovers | `Route_without_leftoversfirst` | `UpConserved` | 34,280 states, 10.7 s |
-| a switch that puts a rest behind the other leftovers | `Route_without_restfirst` | `UpConserved` | 3,173 states, 0.4 s |
-| a switch that drops the handover's commands | `Route_without_moveabove` | `DownConserved` | 52 states, 2.5 ms |
-| a switch that keeps running `A` after the handover | `Route_without_switchonce` | `HandoverOnce` | 27 states, 1.3 ms |
-| a carrier side that says `Taken` for a rest and drops it | `Route_without_driverkeepsrest` | `UpConserved` | 542 states, 45 ms |
-| parts that hand the completion behind their data | `Route_without_urgent` | `UrgentProgress`, as a deadlock | 6 states, 0.05 ms |
+| a part that drops what the switch refuses | `Route_without_keepblocked` | `UpConserved` | 7 states, 0.1 ms |
+| a part that hands back the whole of what the switch took part of | `Route_without_keeprest` | `UpConserved` | 260,355 states, 12.8 s |
+| a part that counts a refusal as progress | `Route_without_blockedisstill` | `RunEnds` | 7 states, 0.2 ms |
+| a switch that lets new input pass the leftovers | `Route_without_leftoversfirst` | `UpConserved` | 34,280 states, 1.7 s |
+| a switch that puts a rest behind the other leftovers | `Route_without_restfirst` | `UpConserved` | 3,173 states, 84 ms |
+| a switch that drops the handover's commands | `Route_without_moveabove` | `DownConserved` | 52 states, 0.5 ms |
+| a switch that keeps running `A` after the handover | `Route_without_switchonce` | `HandoverOnce` | 27 states, 0.2 ms |
+| a carrier side that says `Taken` for a rest and drops it | `Route_without_driverkeepsrest` | `UpConserved` | 542 states, 12 ms |
+| parts that hand the completion behind their data | `Route_without_urgent` | `UrgentProgress`, as a deadlock | 6 states, 0.01 ms |
 
 The replay of the code against the model that the exploration also
 replaces (`RouteTrace.tla` and `route_trace.rs`) is gone with the model:
@@ -128,24 +128,39 @@ the queue read, `Children` holds nothing in its lists or queues and the
 key is that record alone. Anywhere else it is the record at the last
 such state with the moves made since.
 
-CHILDREN_RESULTS
+Results of `cargo xtask explore children` on November 13, 2026, in the
+test profile. Each setup holds:
+
+| Setup | Replaces | States | Transitions | Time |
+| --- | --- | --- | --- | --- |
+| `Ids` | `Children_base` | 115,525 | 391,920 | 14.9 s |
+| `Refuse` | `Children_refuse_base` | 34,032 | 114,524 | 1.5 s |
+| `Budget` | `Children_budget` | 20,483 | 46,604 | 0.6 s |
+| `Stalled` | `Children_stalled_base` | 10,105 | 32,004 | 0.4 s |
+| `BudgetStalled` | `Children_budget_stalled` | 40,635 | 85,746 | 1.2 s |
+| `Commands` | `Children_commands_base` | 339 | 754 | 6 ms |
+| `LargeCommand` | `Children_large_command` | 178 | 366 | 2 ms |
+| `Readiness` | `Children_readiness` | 15,587 | 52,415 | 1.0 s |
+| `RefuseFull` | `Children_refuse_full` | 96 | 175 | 2 ms |
+| `Isolation` | `Children_isolation` | 298 | 711 | 17 ms |
+| `Queue` | the full queue, new | 57 | 56 | 0.4 ms |
 
 Each control is a wrong part written against the public traits, kept
 with the verdict it must give.
 
-| Replaces | Wrong part | Must break |
-| --- | --- | --- |
-| `Children_without_muxchecksgeneration` | a mux that finds a child by its slot alone | `NoStaleDelivery` |
-| `Children_without_keybywholeid` | a runner that routes late results by slot | `NoStaleDelivery` |
-| `Children_without_checkcommandcredit` | writes that say they cost no credit | `CommandCredit` |
-| `Children_without_checkoverrun` | a mux that sends past credit with data that says it is free | `EventCredit` |
-| `Children_without_wakeoncredit` | a runner that does not run after a `Credit` event | `CommandsGo`, as a deadlock |
-| `Children_without_keepwaiting` | a runner that does not run after the mux reads the queue | `CommandsGo`, as a deadlock |
-| `Children_without_wakeonrelease` | a runner that ignores the wake from released payload | `CreditReturns`, as a deadlock |
-| `Children_without_urgent` | completions not marked urgent | `CompletionProgress`, as a deadlock |
-| `Children_without_workownership` | a runtime that polls work without checking `cancelled()` | `NoCancelledPoll` |
-| `Children_without_joblimit` | a runtime that does not count cancelled jobs still running | `BoundedJobs` |
-| `Children_without_isolate` | a holder that takes a stuck child's budget room for good | `ConnectionProgress`, as a deadlock |
+| Replaces | Wrong part | Must break | Broke it, after |
+| --- | --- | --- | --- |
+| `Children_without_muxchecksgeneration` | a mux that finds a child by its slot alone | `NoStaleDelivery` | 199 states, 6 ms |
+| `Children_without_keybywholeid` | a runner that routes late results by slot | `NoStaleDelivery` | 205 states, 6 ms |
+| `Children_without_checkcommandcredit` | writes that say they cost no credit | `CommandCredit` | 12 states, 0.1 ms |
+| `Children_without_checkoverrun` | a mux that sends past credit with data that says it is free | `EventCredit` | 4 states, 0.1 ms |
+| `Children_without_wakeoncredit` | a runner that does not run after a `Credit` event | `CommandsGo`, as a deadlock | 567 states, 8 ms |
+| `Children_without_keepwaiting` | a runner that does not run after the mux reads the queue | `CommandsGo`, as a deadlock | 41 states, 0.3 ms |
+| `Children_without_wakeonrelease` | a runner that ignores the wake from released payload | `CreditReturns`, as a deadlock | 17,213 states, 1.1 s |
+| `Children_without_urgent` | completions not marked urgent | `CompletionProgress`, as a deadlock | 18,621 states, 0.8 s |
+| `Children_without_workownership` | a runtime that polls work without checking `cancelled()` | `NoCancelledPoll` | 1,364 states, 52 ms |
+| `Children_without_joblimit` | a runtime that does not count cancelled jobs still running | `BoundedJobs` | 1,363 states, 57 ms |
+| `Children_without_isolate` | a holder that takes a stuck child's budget room for good | `ConnectionProgress`, as a deadlock | 1,002 states, 56 ms |
 
 `Children_without_reserveforcontrol` has no control: the reserve is a
 constant inside `Children`, and a child's command reaches the queue only
