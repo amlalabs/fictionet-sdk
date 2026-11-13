@@ -704,12 +704,17 @@ impl Core {
         }
     }
 
-    /// Makes `end` belong to `to`, which has not retired, from whichever
-    /// proc it belonged to, if any, open or closed. What the last owner
-    /// waited for there is forgotten.
+    /// Makes `end`, which belongs to no proc or to `to` already, belong to
+    /// `to`. What `to` waited for there is forgotten. A closed end stays
+    /// closed. Panics on an end another proc owns: only an end's owner
+    /// uses it.
     pub(super) fn adopt(&mut self, end: LinkEnd, to: ProcId) {
         if let Some(link) = self.links.get_mut(end.link) {
             let at = link.end_mut(end.side);
+            assert!(
+                at.owner.is_none() || at.owner == Some(to),
+                "a proc takes only an end that belongs to no proc or to it"
+            );
             at.recv_wait = false;
             at.send_wait = None;
             at.owner = Some(to);
