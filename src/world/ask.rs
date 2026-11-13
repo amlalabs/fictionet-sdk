@@ -1,6 +1,6 @@
 //! Asks: requests a world makes of the outside.
 
-use fictionet_buf::{Audit, Fork, Id};
+use fictionet_buf::{Audit, Fork, Id, Keys};
 
 use super::ProcId;
 
@@ -33,4 +33,15 @@ pub(super) struct Asked {
     pub(super) answered: bool,
     /// Whether the proc waits for it.
     pub(super) waited: bool,
+}
+
+/// An ask is found by the proc that asked: `by` is the one copy of whose
+/// it is.
+impl Keys for Asked {
+    type Key = ProcId;
+    type Keys = [Option<ProcId>; 1];
+
+    fn keys(&self) -> Self::Keys {
+        [Some(self.by)]
+    }
 }
