@@ -1,0 +1,7 @@
+**/.lake/
+**/target/
+**/Cargo.lock
+**/lake-manifest.json
+**/*.olean
+**/*.ilean
+**/*.trace
