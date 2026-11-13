@@ -1,6 +1,6 @@
-//! `cargo xtask explore [arena | runners | lab-clock | world-core |
-//! world-edge | tcp-port-zero]...`: the explorations of the real code in
-//! `fictionet-explore`, each with the verdict it expects.
+//! `cargo xtask explore [EXPLORATION]...`: the explorations of the real
+//! code in `fictionet-explore`, each with the verdict it expects. `cargo
+//! xtask explore --help` lists them.
 //!
 //! | Exploration | Explores | Expects |
 //! | --- | --- | --- |
@@ -15,6 +15,11 @@
 //! break passive listener restoration.
 //!
 //! The test profile runs the checks with the same optimization as tests.
+//! `ssh-adjust` explores every order of receiving one full SSH window,
+//! returning child credit and advertising on the production channel.
+//! It expects the adjustment bound and credit properties to hold, coverage
+//! to reach the bound, and the per-release policy to exceed it.
+//!
 //! With no names it runs them all. It prints each report, with its time
 //! and the path to anything found, and fails if any exploration found
 //! other than what it expects. A failing path is a list of choices that
