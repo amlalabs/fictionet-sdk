@@ -31,7 +31,6 @@
 //! next to forking a state, and it needs no change to the code under test.
 //!
 //! Explorations of the real code live here, and `cargo xtask explore`
-//! Explorations of the real code live here, and `cargo xtask explore`
 //! runs them:
 //!
 //! - [`arena`]: the real `Arena` from empty through every order of a few
