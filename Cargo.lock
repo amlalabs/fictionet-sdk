@@ -1691,6 +1691,7 @@ name = "fictionet-buf"
 version = "0.1.0"
 dependencies = [
  "fictionet-derive",
+ "web-time",
 ]
 
 [[package]]
@@ -1820,6 +1821,7 @@ dependencies = [
  "fictionet",
  "fictionet-buf",
  "fictionet-quinn-proto",
+ "fictionet-rustls",
  "ring",
  "smoltcp",
 ]

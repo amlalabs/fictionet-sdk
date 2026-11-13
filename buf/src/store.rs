@@ -34,6 +34,9 @@
 //! `Vec`'s, and a fork keeps it. Claims about when storage grows are about
 //! the standard form, and are checked on it, not under Kani.
 
+#[cfg(all(verus_keep_ghost, any(verus_store, verus_arena)))]
+use vstd::prelude::*;
+
 #[cfg(not(kani))]
 pub use grown::indexed::Changing;
 #[cfg(not(kani))]
@@ -49,12 +52,16 @@ pub use indexed::Keys;
 /// How many items a container holds under Kani when its declaration names
 /// no other proof size. The arena's harnesses need five slots, so this is
 /// five.
+#[cfg_attr(
+    all(verus_keep_ghost, any(verus_store, verus_arena)),
+    vstd::prelude::verus_verify
+)]
 pub const FIXED_PLACES: usize = 5;
 
 #[cfg(not(kani))]
 mod grown;
 
-#[cfg(any(kani, test))]
+#[cfg(any(kani, test, all(verus_keep_ghost, verus_fixed)))]
 mod fixed;
 
 mod indexed;

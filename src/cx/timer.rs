@@ -37,6 +37,13 @@ struct Entry {
 }
 
 impl Timer {
+    /// The instant this timer's entry wakes its task at, if it has one.
+    /// It may be earlier than the deadline last polled for.
+    #[cfg(feature = "explore")]
+    pub fn registered_deadline(&self) -> Option<Instant> {
+        self.entry.as_ref().map(|entry| entry.at)
+    }
+
     /// Creates an inactive timer owned by this context's run and region.
     pub fn new(fcx: &Cx) -> Self {
         Self {

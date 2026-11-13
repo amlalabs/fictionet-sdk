@@ -18,8 +18,14 @@
 //! | `http2-layer` | the HTTP/2 version detector under every fragmentation of a preface, an HTTP/1 prefix and a cut preface; the frame reader over every byte partition of fourteen frames; the directional session over bounded peer schedules and stream-rule witnesses | holds: input conserved through the handoff, frame errors scoped as specified, windows, SETTINGS and acknowledgments accounted, and the stream rules kept; each wrong caller breaks the property it names |
 //!
 //! `tcp-port-zero` checks socket lifecycle, port reservations and host
-//! preparation through production APIs. Its reset adapter control must
+//! preparation through production APIs. Its production reset guard control must
 //! break passive listener restoration.
+//! Stream and datagram cases also run standing mutations of the production
+//! runners. Each must violate its named safety or temporal property. The
+//! stream case with a layer rearming its timer forever must fail eventuality,
+//! despite repeatedly reaching idle points as time advances. The datagram
+//! and `runners` cases each run a layer that rearms its timer forever, which
+//! must fail their recurring target.
 //!
 //! The test profile runs the checks with the same optimization as tests.
 //! `ssh-adjust` explores every order of receiving one full SSH window,
@@ -41,6 +47,14 @@
 //! placement, HTTP pairing and passive HPACK tables. `dissector-tls`
 //! checks independently encrypted records through the passive TLS session.
 //! Their public adapters include wrong parts with named expected failures.
+//!
+//! `tls-layer` runs the real TLS layer against a rustls client: handshake,
+//! accounting, close, failure and cancellation. `tls-write` checks write
+//! cancellation and flush completion on the opened stream, `tls-contract`
+//! deferred secure application construction and listener selection,
+//! `tls-starttls` the mail session's STARTTLS handoff, and `tls-dns`
+//! encrypted DNS framing and response identity. Wrong public parts must
+//! break the properties they name.
 //!
 //! With no names it runs them all. It prints each report, with its time
 //! and the path to anything found, and fails if any exploration found

@@ -192,6 +192,18 @@ fn the_array_table_answers_as_a_btree_map_does() {
 }
 
 #[test]
+fn a_zero_capacity_table_has_no_first_entry() {
+    let mut table = fixed::Table::<u32, u32, 0>::new();
+    assert_eq!(table.len(), 0);
+    assert!(table.is_empty());
+    assert_eq!(table.first(), None);
+    assert_eq!(table.pop_first(), None);
+    assert_eq!(table.first(), None);
+    assert_eq!(table.len(), 0);
+    assert!(table.is_empty());
+}
+
+#[test]
 fn a_zero_capacity_table_answers_as_an_empty_btree_map_does() {
     let mut table = fixed::Table::<u32, u32, 0>::new();
     assert_eq!(table.len(), 0);

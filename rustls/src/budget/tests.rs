@@ -37,6 +37,44 @@ pub(crate) fn server_chain() -> Vec<CertificateDer<'static>> {
     ]
 }
 
+#[test]
+fn shared_chain_forks_release_the_original_budget_independently() {
+    use fictionet_buf::Fork;
+
+    for original_first in [true, false] {
+        let certs = server_chain();
+        let bytes = super::keep::paid_for(&certs);
+        let limit = Limit::new(bytes);
+        let account = Some(super::BudgetHandle::from_shared(limit.clone()));
+        let original =
+            super::keep::copy_chain(&account, certs.iter().map(|cert| cert.as_ref())).unwrap();
+        let shared = original.clone();
+        let fork = original.fork();
+        assert_eq!(limit.used(), bytes);
+        assert!(original.same_account(&account));
+        assert!(fork.account().is_none());
+        assert_eq!(fork.as_ref(), original.as_ref());
+
+        drop(original);
+        assert_eq!(limit.used(), bytes);
+        if original_first {
+            drop(shared);
+            assert_eq!(limit.used(), 0);
+            assert_eq!(fork.as_ref(), certs.as_slice());
+            let replacement =
+                super::keep::copy_chain(&account, certs.iter().map(|cert| cert.as_ref())).unwrap();
+            drop(fork);
+            assert_eq!(limit.used(), bytes);
+            drop(replacement);
+        } else {
+            drop(fork);
+            assert_eq!(limit.used(), bytes);
+            drop(shared);
+        }
+        assert_eq!(limit.used(), 0);
+    }
+}
+
 /// The test CA's RSA server chain and its key.
 fn chain_and_key() -> (Vec<CertificateDer<'static>>, PrivateKeyDer<'static>) {
     let chain = server_chain();
@@ -165,7 +203,7 @@ pub(crate) fn to_client(server: &mut ServerConnection, client: &mut ClientConnec
 
 /// Runs the handshake, returning the most the server's buffers held after
 /// any step of it.
-fn handshake(server: &mut ServerConnection, client: &mut ClientConnection) -> usize {
+pub(crate) fn handshake(server: &mut ServerConnection, client: &mut ClientConnection) -> usize {
     let mut most = 0;
     while client.is_handshaking() || server.is_handshaking() || server.wants_write() {
         let wire = from_client(client);
