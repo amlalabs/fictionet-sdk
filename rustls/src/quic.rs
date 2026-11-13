@@ -78,10 +78,14 @@ mod connection {
         /// Consume unencrypted TLS handshake data.
         ///
         /// Handshake data obtained from separate encryption levels should be supplied in separate calls.
-        pub fn read_hs(&mut self, plaintext: &[u8]) -> Result<(), Error> {
+        pub fn read_hs(
+            &mut self,
+            plaintext: &[u8],
+            shared: &mut crate::RunState,
+        ) -> Result<(), Error> {
             match self {
-                Self::Client(conn) => conn.read_hs(plaintext),
-                Self::Server(conn) => conn.read_hs(plaintext),
+                Self::Client(conn) => conn.read_hs(plaintext, shared),
+                Self::Server(conn) => conn.read_hs(plaintext, shared),
             }
         }
 
@@ -170,6 +174,7 @@ mod connection {
             quic_version: Version,
             name: ServerName<'static>,
             params: Vec<u8>,
+            shared: &mut crate::RunState,
         ) -> Result<Self, Error> {
             Self::new_with_alpn(
                 config.clone(),
@@ -177,6 +182,7 @@ mod connection {
                 name,
                 params,
                 config.alpn_protocols.clone(),
+                shared,
             )
         }
 
@@ -187,6 +193,7 @@ mod connection {
             name: ServerName<'static>,
             params: Vec<u8>,
             alpn_protocols: Vec<Vec<u8>>,
+            shared: &mut crate::RunState,
         ) -> Result<Self, Error> {
             if !config.supports_version(ProtocolVersion::TLSv1_3, Protocol::Quic) {
                 return Err(Error::General(
@@ -215,6 +222,7 @@ mod connection {
                 || exts,
                 Transport::Quic(quic_version),
                 None,
+                shared,
             )?;
             Ok(Self {
                 inner: inner.into(),
@@ -281,6 +289,7 @@ mod connection {
             config: Arc<ServerConfig>,
             quic_version: Version,
             answer: AnswerClientParameters,
+            shared: &mut crate::RunState,
         ) -> Result<Self, Error> {
             if !config.supports_version(ProtocolVersion::TLSv1_3, Protocol::Quic) {
                 return Err(Error::General(
@@ -301,7 +310,7 @@ mod connection {
             }
 
             let mut core =
-                ConnectionCore::for_server(config, ServerExtensionsInput::default(), None)?;
+                ConnectionCore::for_server(config, ServerExtensionsInput::default(), None, shared)?;
             core.common_state.protocol = Protocol::Quic;
             core.common_state.quic.version = quic_version;
             core.common_state.quic.early_version = quic_version;
@@ -433,7 +442,11 @@ mod connection {
         /// Consume unencrypted TLS handshake data.
         ///
         /// Handshake data obtained from separate encryption levels should be supplied in separate calls.
-        pub fn read_hs(&mut self, plaintext: &[u8]) -> Result<(), Error> {
+        pub fn read_hs(
+            &mut self,
+            plaintext: &[u8],
+            shared: &mut crate::RunState,
+        ) -> Result<(), Error> {
             let range = self
                 .deframer_buffer
                 .extend(plaintext)
@@ -453,8 +466,11 @@ mod connection {
                 .hs_deframer
                 .coalesce(self.deframer_buffer.filled_mut())?;
 
-            self.core
-                .process_new_packets(&mut self.deframer_buffer, &mut self.sendable_plaintext)?;
+            self.core.process_new_packets(
+                &mut self.deframer_buffer,
+                &mut self.sendable_plaintext,
+                shared,
+            )?;
 
             Ok(())
         }

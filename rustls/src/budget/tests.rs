@@ -25,7 +25,7 @@ use crate::vecbuf::{ALERT_ROOM, FIRST_PLACES, PLACE};
 use crate::version::{TLS12, TLS13};
 use crate::DistinguishedName;
 use crate::{
-    ClientConfig, CommonState, DigitallySignedStruct, Error, ServerConfig, Side,
+    ClientConfig, CommonState, DigitallySignedStruct, Error, RunState, ServerConfig, Side,
     SupportedProtocolVersion,
 };
 
@@ -108,7 +108,10 @@ impl ServerCertVerifier for TrustAnything {
     }
 }
 
-pub(crate) fn client(version: &'static SupportedProtocolVersion) -> ClientConnection {
+pub(crate) fn client(
+    version: &'static SupportedProtocolVersion,
+    shared: &mut RunState,
+) -> ClientConnection {
     let config = ClientConfig::builder_with_provider(Arc::new(default_provider()))
         .with_protocol_versions(&[version])
         .unwrap()
@@ -118,6 +121,7 @@ pub(crate) fn client(version: &'static SupportedProtocolVersion) -> ClientConnec
     ClientConnection::new(
         Arc::new(config),
         ServerName::try_from("testserver.com").unwrap(),
+        shared,
     )
     .unwrap()
 }
@@ -134,14 +138,19 @@ pub(crate) fn from_client(client: &mut ClientConnection) -> Vec<u8> {
 /// Gives the server `wire` in pieces of `piece` bytes, processing after
 /// each, and checks after each that its buffers are charged what they hold.
 /// Returns the most they held after any step.
-pub(crate) fn to_server(server: &mut ServerConnection, wire: &[u8], piece: usize) -> usize {
+pub(crate) fn to_server(
+    server: &mut ServerConnection,
+    wire: &[u8],
+    piece: usize,
+    shared: &mut RunState,
+) -> usize {
     let mut most = 0;
     for mut rest in wire.chunks(piece) {
         while !rest.is_empty() {
             assert!(server.read_tls(&mut rest).unwrap() > 0);
             assert!(server.buffers_accounted());
             most = most.max(server.buffers_held());
-            server.process_new_packets().unwrap();
+            server.process_new_packets(shared).unwrap();
             assert!(server.buffers_accounted());
             most = most.max(server.buffers_held());
         }
@@ -150,7 +159,11 @@ pub(crate) fn to_server(server: &mut ServerConnection, wire: &[u8], piece: usize
 }
 
 /// Gives the client what the server has to send.
-pub(crate) fn to_client(server: &mut ServerConnection, client: &mut ClientConnection) {
+pub(crate) fn to_client(
+    server: &mut ServerConnection,
+    client: &mut ClientConnection,
+    shared: &mut RunState,
+) {
     let mut wire = Vec::new();
     while server.wants_write() {
         server.write_tls(&mut wire).unwrap();
@@ -159,18 +172,22 @@ pub(crate) fn to_client(server: &mut ServerConnection, client: &mut ClientConnec
     let mut rest = &wire[..];
     while !rest.is_empty() {
         client.read_tls(&mut rest).unwrap();
-        client.process_new_packets().unwrap();
+        client.process_new_packets(shared).unwrap();
     }
 }
 
 /// Runs the handshake, returning the most the server's buffers held after
 /// any step of it.
-fn handshake(server: &mut ServerConnection, client: &mut ClientConnection) -> usize {
+fn handshake(
+    server: &mut ServerConnection,
+    client: &mut ClientConnection,
+    shared: &mut RunState,
+) -> usize {
     let mut most = 0;
     while client.is_handshaking() || server.is_handshaking() || server.wants_write() {
         let wire = from_client(client);
-        most = most.max(to_server(server, &wire, 1000));
-        to_client(server, client);
+        most = most.max(to_server(server, &wire, 1000, shared));
+        to_client(server, client, shared);
     }
     most
 }
@@ -186,16 +203,18 @@ fn received(client: &mut ClientConnection) -> Vec<u8> {
 
 #[test]
 fn every_buffer_is_charged_what_it_holds_and_gives_it_back() {
+    let mut shared = crate::run_state::test_state();
     for version in [&TLS12, &TLS13] {
         let limit = Limit::new(1 << 20);
         let mut server = ServerConnection::with_budget(
             server_config(),
             crate::budget::BudgetHandle::from_shared(limit.clone()),
+            &mut shared,
         )
         .unwrap();
-        let mut client = client(version);
+        let mut client = client(version, &mut shared);
         assert!(
-            handshake(&mut server, &mut client) > 0,
+            handshake(&mut server, &mut client, &mut shared) > 0,
             "{version:?}: the handshake charged nothing"
         );
 
@@ -211,7 +230,7 @@ fn every_buffer_is_charged_what_it_holds_and_gives_it_back() {
                     let read = server.read_tls(&mut piece).unwrap();
                     rest = &rest[read..];
                     assert!(server.buffers_accounted());
-                    server.process_new_packets().unwrap();
+                    server.process_new_packets(&mut shared).unwrap();
                     assert!(server.buffers_accounted());
                     assert_eq!(
                         limit.used(),
@@ -243,7 +262,7 @@ fn every_buffer_is_charged_what_it_holds_and_gives_it_back() {
                     server.buffers_held() + server.state_held() + server.cipher_held()
                 );
                 echoed.extend_from_slice(&plaintext);
-                to_client(&mut server, &mut client);
+                to_client(&mut server, &mut client, &mut shared);
                 assert_eq!(
                     limit.used(),
                     server.buffers_held() + server.state_held() + server.cipher_held()
@@ -269,13 +288,15 @@ fn every_buffer_is_charged_what_it_holds_and_gives_it_back() {
 
 #[test]
 fn a_read_without_room_reads_nothing_until_there_is_room() {
+    let mut shared = crate::run_state::test_state();
     let limit = Limit::new(crate::server::state::STATE_BYTES);
     let mut server = ServerConnection::with_budget(
         server_config(),
         crate::budget::BudgetHandle::from_shared(limit.clone()),
+        &mut shared,
     )
     .unwrap();
-    let mut client = client(&TLS13);
+    let mut client = client(&TLS13, &mut shared);
     let hello = from_client(&mut client);
     let mut rest = &hello[..];
     let error = server.read_tls(&mut rest).unwrap_err();
@@ -284,9 +305,9 @@ fn a_read_without_room_reads_nothing_until_there_is_room() {
     assert_eq!(limit.used(), server.state_held());
 
     limit.set_limit(1 << 20);
-    to_server(&mut server, rest, 1000);
+    to_server(&mut server, rest, 1000, &mut shared);
     assert!(server.wants_write());
-    handshake(&mut server, &mut client);
+    handshake(&mut server, &mut client, &mut shared);
     assert!(!server.is_handshaking());
 }
 
@@ -296,15 +317,17 @@ fn a_read_without_room_reads_nothing_until_there_is_room() {
 /// answers a record can make, the record waits intact.
 #[test]
 fn a_records_plaintext_stays_in_the_buffer_it_arrived_in() {
+    let mut shared = crate::run_state::test_state();
     for version in [&TLS12, &TLS13] {
         let limit = Limit::new(1 << 20);
         let mut server = ServerConnection::with_budget(
             server_config(),
             crate::budget::BudgetHandle::from_shared(limit.clone()),
+            &mut shared,
         )
         .unwrap();
-        let mut client = client(version);
-        handshake(&mut server, &mut client);
+        let mut client = client(version, &mut shared);
+        handshake(&mut server, &mut client, &mut shared);
 
         let message = vec![7; 1000];
         client.writer().write_all(&message).unwrap();
@@ -316,7 +339,7 @@ fn a_records_plaintext_stays_in_the_buffer_it_arrived_in() {
         assert_eq!(read, wire.len(), "{version:?}: the buffer is the record");
 
         limit.set_limit(idle + read);
-        server.process_new_packets().unwrap();
+        server.process_new_packets(&mut shared).unwrap();
         assert!(server.wants_budget(), "{version:?}");
         assert_eq!(limit.used(), idle + read);
         assert!(server.buffers_accounted());
@@ -326,7 +349,7 @@ fn a_records_plaintext_stays_in_the_buffer_it_arrived_in() {
         );
 
         limit.set_limit(1 << 20);
-        server.process_new_packets().unwrap();
+        server.process_new_packets(&mut shared).unwrap();
         assert!(!server.wants_budget(), "{version:?}");
         assert!(server.buffers_accounted());
         assert!(
@@ -350,15 +373,17 @@ fn a_records_plaintext_stays_in_the_buffer_it_arrived_in() {
 /// the room kept for its final alert, protocol state and active cipher keys.
 #[test]
 fn an_idle_connection_holds_no_buffer() {
+    let mut shared = crate::run_state::test_state();
     for version in [&TLS12, &TLS13] {
         let limit = Limit::new(1 << 20);
         let mut server = ServerConnection::with_budget(
             server_config(),
             crate::budget::BudgetHandle::from_shared(limit.clone()),
+            &mut shared,
         )
         .unwrap();
-        let mut client = client(version);
-        let most = handshake(&mut server, &mut client);
+        let mut client = client(version, &mut shared);
+        let most = handshake(&mut server, &mut client, &mut shared);
         std::eprintln!(
             "{version:?}: the handshake's buffers held at most {most} bytes between \
              calls, {} within one",
@@ -376,12 +401,12 @@ fn an_idle_connection_holds_no_buffer() {
         let message = vec![3; 5000];
         client.writer().write_all(&message).unwrap();
         let wire = from_client(&mut client);
-        to_server(&mut server, &wire, wire.len());
+        to_server(&mut server, &wire, wire.len(), &mut shared);
         let mut echoed = Vec::new();
         server.reader().read_to_end(&mut echoed).unwrap_err();
         assert!(echoed == message, "{version:?}");
         server.writer().write_all(&echoed).unwrap();
-        to_client(&mut server, &mut client);
+        to_client(&mut server, &mut client, &mut shared);
         assert!(received(&mut client) == message, "{version:?}");
         assert_eq!(
             (server.buffers_held(), limit.used()),
@@ -400,22 +425,24 @@ fn an_idle_connection_holds_no_buffer() {
 /// that record and its place in the plaintext queue.
 #[test]
 fn a_full_record_takes_one_buffer_of_its_size() {
+    let mut shared = crate::run_state::test_state();
     for version in [&TLS12, &TLS13] {
         let limit = Limit::new(1 << 20);
         let mut server = ServerConnection::with_budget(
             server_config(),
             crate::budget::BudgetHandle::from_shared(limit.clone()),
+            &mut shared,
         )
         .unwrap();
-        let mut client = client(version);
-        handshake(&mut server, &mut client);
+        let mut client = client(version, &mut shared);
+        handshake(&mut server, &mut client, &mut shared);
 
         let message = vec![9; 1 << 14];
         client.writer().write_all(&message).unwrap();
         let wire = from_client(&mut client);
         assert!(wire.len() > message.len() && wire.len() <= MAX_WIRE_SIZE);
         limit.reset_most();
-        let most = to_server(&mut server, &wire, 1000);
+        let most = to_server(&mut server, &wire, 1000, &mut shared);
         std::eprintln!(
             "{version:?}: a {}-byte record held at most {most} bytes of buffers between \
              calls, {} within one",
@@ -440,6 +467,7 @@ fn a_full_record_takes_one_buffer_of_its_size() {
 /// the connection fails on it.
 #[test]
 fn a_junk_header_grows_no_buffer_past_itself() {
+    let mut shared = crate::run_state::test_state();
     use crate::msgs::message::HEADER_SIZE;
     let junk: [[u8; HEADER_SIZE]; 4] = [
         [0x99, 0x03, 0x03, 0x00, 0xff],
@@ -452,6 +480,7 @@ fn a_junk_header_grows_no_buffer_past_itself() {
         let mut server = ServerConnection::with_budget(
             server_config(),
             crate::budget::BudgetHandle::from_shared(limit.clone()),
+            &mut shared,
         )
         .unwrap();
         let wire = [&header[..], &[0x42; 300]].concat();
@@ -478,7 +507,7 @@ fn a_junk_header_grows_no_buffer_past_itself() {
                 limit.most() - before
             );
             assert!(buffered <= HEADER_SIZE, "{header:?}: read {buffered} bytes");
-            failed |= server.process_new_packets().is_err();
+            failed |= server.process_new_packets(&mut shared).is_err();
             assert!(server.buffers_accounted());
         }
         assert!(failed, "{header:?}: the connection went on");
@@ -489,14 +518,16 @@ fn a_junk_header_grows_no_buffer_past_itself() {
 /// buffered, the next read takes nothing until it has been processed.
 #[test]
 fn a_read_stops_at_the_end_of_the_record_arriving() {
+    let mut shared = crate::run_state::test_state();
     let limit = Limit::new(1 << 20);
     let mut server = ServerConnection::with_budget(
         server_config(),
         crate::budget::BudgetHandle::from_shared(limit.clone()),
+        &mut shared,
     )
     .unwrap();
-    let mut client = client(&TLS13);
-    handshake(&mut server, &mut client);
+    let mut client = client(&TLS13, &mut shared);
+    handshake(&mut server, &mut client, &mut shared);
 
     client.writer().write_all(&[1; 100]).unwrap();
     let first = from_client(&mut client);
@@ -511,9 +542,9 @@ fn a_read_stops_at_the_end_of_the_record_arriving() {
     assert_eq!(error.kind(), io::ErrorKind::Other);
     assert_eq!(rest.len(), second.len());
 
-    server.process_new_packets().unwrap();
+    server.process_new_packets(&mut shared).unwrap();
     assert_eq!(server.read_tls(&mut rest).unwrap(), second.len());
-    server.process_new_packets().unwrap();
+    server.process_new_packets(&mut shared).unwrap();
     let mut plaintext = Vec::new();
     server.reader().read_to_end(&mut plaintext).unwrap_err();
     assert!(plaintext == [[1; 100].as_slice(), &[2; 200]].concat());
@@ -521,14 +552,16 @@ fn a_read_stops_at_the_end_of_the_record_arriving() {
 
 #[test]
 fn a_write_takes_what_the_budget_pays_for() {
+    let mut shared = crate::run_state::test_state();
     let limit = Limit::new(1 << 20);
     let mut server = ServerConnection::with_budget(
         server_config(),
         crate::budget::BudgetHandle::from_shared(limit.clone()),
+        &mut shared,
     )
     .unwrap();
-    let mut client = client(&TLS13);
-    handshake(&mut server, &mut client);
+    let mut client = client(&TLS13, &mut shared);
+    handshake(&mut server, &mut client, &mut shared);
 
     // Room for one full record and a little more, not two.
     limit.set_limit(limit.used() + (1 << 14) + 600);
@@ -547,23 +580,25 @@ fn a_write_takes_what_the_budget_pays_for() {
     );
 
     // What goes out frees room for the rest.
-    to_client(&mut server, &mut client);
+    to_client(&mut server, &mut client, &mut shared);
     let more = server.writer().write(&message[written..]).unwrap();
     assert!(more > 0);
-    to_client(&mut server, &mut client);
+    to_client(&mut server, &mut client, &mut shared);
     assert!(received(&mut client) == message[..written + more]);
 }
 
 #[test]
 fn refusing_descriptors_does_not_decrypt_a_key_update_twice() {
+    let mut shared = crate::run_state::test_state();
     let limit = Limit::new(1 << 20);
     let mut server = ServerConnection::with_budget(
         server_config(),
         crate::budget::BudgetHandle::from_shared(limit.clone()),
+        &mut shared,
     )
     .unwrap();
-    let mut client = client(&TLS13);
-    handshake(&mut server, &mut client);
+    let mut client = client(&TLS13, &mut shared);
+    handshake(&mut server, &mut client, &mut shared);
 
     client.refresh_traffic_keys().unwrap();
     let wire = from_client(&mut client);
@@ -576,17 +611,17 @@ fn refusing_descriptors_does_not_decrypt_a_key_update_twice() {
     // That isolates refusal before decryption from output backpressure.
     assert!(server.core.common_state.reserve_step());
     limit.set_limit(limit.used());
-    server.process_new_packets().unwrap();
+    server.process_new_packets(&mut shared).unwrap();
     assert!(server.wants_budget());
 
     limit.set_limit(1 << 20);
-    server.process_new_packets().unwrap();
+    server.process_new_packets(&mut shared).unwrap();
     assert!(!server.wants_budget());
 
     // The retained record authenticated after retry, and the next record
     // authenticates with the new traffic keys and sequence number.
     client.writer().write_all(b"after the update").unwrap();
-    to_server(&mut server, &from_client(&mut client), 1000);
+    to_server(&mut server, &from_client(&mut client), 1000, &mut shared);
     let mut plaintext = [0; 16];
     let read = server.reader().read(&mut plaintext).unwrap();
     assert_eq!(&plaintext[..read], b"after the update");
@@ -594,16 +629,17 @@ fn refusing_descriptors_does_not_decrypt_a_key_update_twice() {
 
 #[test]
 fn a_state_without_room_gives_the_hello_back_unchanged() {
+    let mut shared = crate::run_state::test_state();
     for version in [&TLS12, &TLS13] {
         let limit = Limit::new(1 << 20);
         let mut acceptor =
             Acceptor::with_budget(crate::budget::BudgetHandle::from_shared(limit.clone()));
-        let mut client = client(version);
+        let mut client = client(version, &mut shared);
         let hello = from_client(&mut client);
         let mut rest = &hello[..];
         let mut accepted = loop {
             acceptor.read_tls(&mut rest).unwrap();
-            if let Some(accepted) = acceptor.accept().unwrap() {
+            if let Some(accepted) = acceptor.accept(&mut shared).unwrap() {
                 break accepted;
             }
         };
@@ -620,7 +656,7 @@ fn a_state_without_room_gives_the_hello_back_unchanged() {
                 fixed: 0,
             },
             || {
-                match accepted.into_connection(config) {
+                match accepted.into_connection(config, &mut shared) {
                     Err(IntoConnectionError::Unpaid) => {}
                     Ok(_) => panic!("{version:?}: the state was allocated without room"),
                     Err(IntoConnectionError::Failed(error)) => panic!("{version:?}: {error}"),
@@ -632,10 +668,12 @@ fn a_state_without_room_gives_the_hello_back_unchanged() {
         assert_eq!(limit.used(), used, "{version:?}");
 
         limit.set_limit(1 << 20);
-        let mut server = accepted.into_connection(server_config()).unwrap();
+        let mut server = accepted
+            .into_connection(server_config(), &mut shared)
+            .unwrap();
         assert!(server.buffers_accounted());
-        to_client(&mut server, &mut client);
-        handshake(&mut server, &mut client);
+        to_client(&mut server, &mut client, &mut shared);
+        handshake(&mut server, &mut client, &mut shared);
         assert!(!client.is_handshaking() && !server.is_handshaking());
         assert!(server.buffers_accounted());
     }
@@ -643,23 +681,24 @@ fn a_state_without_room_gives_the_hello_back_unchanged() {
 
 #[test]
 fn a_flight_without_room_keeps_the_state_admission_and_hello() {
+    let mut shared = crate::run_state::test_state();
     for version in [&TLS12, &TLS13] {
         let limit = Limit::new(1 << 20);
         let mut acceptor =
             Acceptor::with_budget(crate::budget::BudgetHandle::from_shared(limit.clone()));
-        let mut client = client(version);
+        let mut client = client(version, &mut shared);
         let hello = from_client(&mut client);
         let mut rest = &hello[..];
         let mut accepted = loop {
             acceptor.read_tls(&mut rest).unwrap();
-            if let Some(accepted) = acceptor.accept().unwrap() {
+            if let Some(accepted) = acceptor.accept(&mut shared).unwrap() {
                 break accepted;
             }
         };
         let before = limit.used();
         limit.set_limit(before + super::SERVER_STATE_BYTES);
         for _ in 0..2 {
-            match accepted.into_connection(server_config()) {
+            match accepted.into_connection(server_config(), &mut shared) {
                 Err(IntoConnectionError::Unpaid) => {}
                 _ => panic!("the flight did not refuse"),
             };
@@ -670,9 +709,11 @@ fn a_flight_without_room_keeps_the_state_admission_and_hello() {
             );
         }
         limit.set_limit(1 << 20);
-        let mut server = accepted.into_connection(server_config()).unwrap();
-        to_client(&mut server, &mut client);
-        handshake(&mut server, &mut client);
+        let mut server = accepted
+            .into_connection(server_config(), &mut shared)
+            .unwrap();
+        to_client(&mut server, &mut client, &mut shared);
+        handshake(&mut server, &mut client, &mut shared);
         assert!(!client.is_handshaking() && !server.is_handshaking());
         drop(server);
         assert_eq!(limit.used(), 0);
@@ -683,22 +724,24 @@ fn a_flight_without_room_keeps_the_state_admission_and_hello() {
 /// final alert pays for it, and the budget is charged no more for it.
 #[test]
 fn a_close_notify_goes_out_with_the_budget_full() {
+    let mut shared = crate::run_state::test_state();
     for version in [&TLS12, &TLS13] {
         let limit = Limit::new(1 << 20);
         let mut server = ServerConnection::with_budget(
             server_config(),
             crate::budget::BudgetHandle::from_shared(limit.clone()),
+            &mut shared,
         )
         .unwrap();
-        let mut client = client(version);
-        handshake(&mut server, &mut client);
+        let mut client = client(version, &mut shared);
+        handshake(&mut server, &mut client, &mut shared);
         let idle = limit.used();
         limit.set_limit(idle);
         assert!(server.send_close_notify(), "{version:?}");
         assert!(server.wants_write(), "{version:?}");
         assert!(limit.used() <= idle, "{version:?}");
         assert!(server.buffers_accounted());
-        to_client(&mut server, &mut client);
+        to_client(&mut server, &mut client, &mut shared);
         let mut bytes = Vec::new();
         assert_eq!(client.reader().read_to_end(&mut bytes).unwrap(), 0);
     }
@@ -710,6 +753,7 @@ fn a_close_notify_goes_out_with_the_budget_full() {
 /// parse the hello, which is charged before it is parsed.
 #[test]
 fn a_fatal_alert_goes_out_with_the_budget_full() {
+    let mut shared = crate::run_state::test_state();
     let limit = Limit::new(1 << 20);
     let mut acceptor =
         Acceptor::with_budget(crate::budget::BudgetHandle::from_shared(limit.clone()));
@@ -720,7 +764,7 @@ fn a_fatal_alert_goes_out_with_the_budget_full() {
     assert_eq!(acceptor.read_tls(&mut rest).unwrap(), hello.len());
     // Without room to parse it, the hello waits.
     limit.set_limit(limit.used());
-    assert!(acceptor.accept().unwrap().is_none());
+    assert!(acceptor.accept(&mut shared).unwrap().is_none());
     assert!(acceptor.wants_budget());
     // The descriptor table and the parsed message coexist until the
     // deframer hands the message out. Both now have an actual charge.
@@ -729,11 +773,11 @@ fn a_fatal_alert_goes_out_with_the_budget_full() {
             + super::JOINING_SPANS
             + super::parse_room(Side::Server, hello.len() - HEADER_SIZE),
     );
-    let Err(_) = acceptor.accept() else {
+    let Err(_) = acceptor.accept(&mut shared) else {
         panic!("the hello was accepted");
     };
     assert!(matches!(
-        acceptor.accept(),
+        acceptor.accept(&mut shared),
         Err(Error::HandshakeNotComplete)
     ));
     let mut unread = &hello[..];
@@ -814,6 +858,7 @@ fn handshake_on_a_growing_budget(
     version: &'static SupportedProtocolVersion,
     start: usize,
 ) -> Result<(), Error> {
+    let mut shared = crate::run_state::test_state();
     const STEP: usize = 512;
     let limit = Limit::new(start);
     let mut room = start;
@@ -821,6 +866,7 @@ fn handshake_on_a_growing_budget(
         match ServerConnection::with_budget(
             config.clone(),
             crate::budget::BudgetHandle::from_shared(limit.clone()),
+            &mut shared,
         ) {
             Ok(server) => break server,
             Err(Error::BudgetExhausted) => {
@@ -831,7 +877,7 @@ fn handshake_on_a_growing_budget(
             Err(error) => return Err(error),
         }
     };
-    let mut client = client(version);
+    let mut client = client(version, &mut shared);
     let mut wire = Vec::new();
     for _ in 0..10_000 {
         wire.extend(from_client(&mut client));
@@ -858,10 +904,10 @@ fn handshake_on_a_growing_budget(
                 ),
             }
         }
-        server.process_new_packets()?;
+        server.process_new_packets(&mut shared)?;
         assert!(server.buffers_accounted());
         if server.wants_write() {
-            to_client(&mut server, &mut client);
+            to_client(&mut server, &mut client, &mut shared);
             moved = true;
         }
         if !moved {
@@ -879,6 +925,7 @@ fn handshake_on_a_growing_budget(
 /// makes never needs more than was charged for it.
 #[test]
 fn a_bounded_config_never_fails_its_handshake_for_memory() {
+    let shared = crate::run_state::test_state();
     let plain = server_config();
     let names = (0..200u8)
         .map(|n| DistinguishedName::from(vec![n; 150]))
@@ -916,7 +963,9 @@ fn a_bounded_config_never_fails_its_handshake_for_memory() {
         ("many tickets", &tickets),
         ("small records", &small_records),
     ] {
-        let most = config.most_connection().expect("the config is bounded");
+        let most = config
+            .most_connection(&shared)
+            .expect("the config is bounded");
         for version in [&TLS12, &TLS13] {
             let failed = (0..2 * most).step_by(most / 16).find_map(|start| {
                 handshake_on_a_growing_budget(config, version, start)
@@ -970,79 +1019,95 @@ fn record(typ: u8, len: usize) -> Vec<u8> {
 
 /// Gives `server` all of `wire`, a record at a time, and returns what
 /// processing it ends with.
-fn process_all(server: &mut ServerConnection, wire: &[u8]) -> Result<(), Error> {
+fn process_all(
+    server: &mut ServerConnection,
+    wire: &[u8],
+    shared: &mut RunState,
+) -> Result<(), Error> {
     let mut rest = wire;
     while !rest.is_empty() {
         assert!(server.read_tls(&mut rest).unwrap() > 0);
-        server.process_new_packets()?;
+        server.process_new_packets(shared)?;
     }
     Ok(())
 }
 
 /// A server past the handshake of `version`.
-fn connected(version: &'static SupportedProtocolVersion) -> ServerConnection {
+fn connected(
+    version: &'static SupportedProtocolVersion,
+    shared: &mut RunState,
+) -> ServerConnection {
     let mut server = ServerConnection::with_budget(
         server_config(),
         crate::budget::BudgetHandle::from_shared(Limit::new(1 << 20)),
+        shared,
     )
     .unwrap();
-    handshake(&mut server, &mut client(version));
+    let mut client = client(version, shared);
+    handshake(&mut server, &mut client, shared);
     assert!(!server.is_handshaking());
     server
 }
 
 #[test]
 fn an_unprotected_record_longer_than_2_14_is_a_record_overflow() {
+    let mut shared = crate::run_state::test_state();
     let mut server = ServerConnection::with_budget(
         server_config(),
         crate::budget::BudgetHandle::from_shared(Limit::new(1 << 20)),
+        &mut shared,
     )
     .unwrap();
-    let error = process_all(&mut server, &record(22, (1 << 14) + 1)).unwrap_err();
+    let error = process_all(&mut server, &record(22, (1 << 14) + 1), &mut shared).unwrap_err();
     assert_eq!(error, Error::PeerSentOversizedRecord);
     assert!(server.wants_write(), "no record_overflow alert queued");
 }
 
 #[test]
 fn a_tls13_record_longer_than_2_14_plus_256_is_refused_before_decryption() {
-    let mut server = connected(&TLS13);
-    let error = process_all(&mut server, &record(23, (1 << 14) + 257)).unwrap_err();
+    let mut shared = crate::run_state::test_state();
+    let mut server = connected(&TLS13, &mut shared);
+    let error = process_all(&mut server, &record(23, (1 << 14) + 257), &mut shared).unwrap_err();
     assert_eq!(error, Error::PeerSentOversizedRecord);
 
     // One byte shorter is a record the server tries to decrypt.
-    let mut server = connected(&TLS13);
-    let error = process_all(&mut server, &record(23, (1 << 14) + 256)).unwrap_err();
+    let mut server = connected(&TLS13, &mut shared);
+    let error = process_all(&mut server, &record(23, (1 << 14) + 256), &mut shared).unwrap_err();
     assert_eq!(error, Error::DecryptError);
 }
 
 #[test]
 fn an_unprotected_change_cipher_spec_in_tls13_is_held_to_2_14() {
-    let mut server = connected(&TLS13);
-    let error = process_all(&mut server, &record(20, (1 << 14) + 1)).unwrap_err();
+    let mut shared = crate::run_state::test_state();
+    let mut server = connected(&TLS13, &mut shared);
+    let error = process_all(&mut server, &record(20, (1 << 14) + 1), &mut shared).unwrap_err();
     assert_eq!(error, Error::PeerSentOversizedRecord);
 }
 
 #[test]
 fn a_tls12_record_may_be_2_14_plus_2048_long_and_no_longer() {
-    let mut server = connected(&TLS12);
-    let error = process_all(&mut server, &record(23, (1 << 14) + 2048)).unwrap_err();
+    let mut shared = crate::run_state::test_state();
+    let mut server = connected(&TLS12, &mut shared);
+    let error = process_all(&mut server, &record(23, (1 << 14) + 2048), &mut shared).unwrap_err();
     assert_eq!(error, Error::DecryptError);
 
-    let mut server = connected(&TLS12);
-    let error = process_all(&mut server, &record(23, (1 << 14) + 2049)).unwrap_err();
+    let mut server = connected(&TLS12, &mut shared);
+    let error = process_all(&mut server, &record(23, (1 << 14) + 2049), &mut shared).unwrap_err();
     assert_eq!(error, Error::PeerSentOversizedRecord);
 }
 
 #[test]
 fn an_unknown_record_type_is_an_unexpected_message() {
+    let mut shared = crate::run_state::test_state();
     // An unassigned type, and heartbeat, which rustls does not implement.
     for typ in [99, 24] {
         let mut server = ServerConnection::with_budget(
             server_config(),
             crate::budget::BudgetHandle::from_shared(Limit::new(1 << 20)),
+            &mut shared,
         )
         .unwrap();
-        process_all(&mut server, &record(typ, 1)).unwrap_err();
+        process_all(&mut server, &record(typ, 1), &mut shared).unwrap_err();
         let mut alert = Vec::new();
         while server.wants_write() {
             server.write_tls(&mut alert).unwrap();
