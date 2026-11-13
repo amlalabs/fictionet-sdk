@@ -60,8 +60,6 @@ pub(super) struct Proc {
     /// The number of waits armed before its waits, so that of the procs
     /// waiting for room, the one that has waited longest is readied first.
     armed: u64,
-    /// The link ends that belong to it, which close when it retires.
-    ends: Seq<LinkEnd>,
 }
 
 /// What a step declared, collected by its [`Env`](super::Env) and handed
@@ -197,7 +195,6 @@ impl Core {
             wake: None,
             waits: Seq::new(),
             armed: 0,
-            ends: Seq::new(),
         }))
     }
 
@@ -402,8 +399,16 @@ impl Core {
         let Some(proc) = self.procs.remove(id.0) else {
             return;
         };
-        for at in 0..proc.ends.len() {
-            self.close(*proc.ends.get(at).expect("within the length"));
+        let mut owned = Seq::new();
+        for (link, of) in self.links.iter() {
+            for side in [Side::Inside, Side::Outside] {
+                if of.end(side).owner == Some(id) {
+                    owned.push(LinkEnd { link, side });
+                }
+            }
+        }
+        for at in 0..owned.len() {
+            self.close(*owned.get(at).expect("within the length"));
         }
         self.retire_budget(proc.budget);
         let mut asked = Seq::new();
@@ -454,26 +459,20 @@ impl Core {
         if !self.is_open(end) {
             return;
         }
-        match self.procs.get_mut(to.0) {
-            Some(proc) => proc.ends.push(end),
-            None => {
-                self.close(end);
-            }
+        if !self.is_live(to) {
+            self.close(end);
+            return;
+        }
+        if let Some(link) = self.links.get_mut(end.link) {
+            link.end_mut(end.side).owner = Some(to);
         }
     }
 
-    /// Takes `end` from the proc it belongs to, `owner` if given, or else
-    /// whichever proc it is. False if it did not belong to `owner`.
-    pub(super) fn disown(&mut self, end: LinkEnd, owner: Option<ProcId>) -> bool {
-        let owner = owner.or_else(|| {
-            self.procs
-                .iter()
-                .find(|(_, proc)| proc.ends.iter().any(|&own| own == end))
-                .map(|(id, _)| ProcId(id))
-        });
-        owner
-            .and_then(|owner| self.procs.get_mut(owner.0))
-            .is_some_and(|proc| take_first(&mut proc.ends, |&own| own == end).is_some())
+    /// Whether `end` belongs to `owner`.
+    pub(super) fn owns(&self, owner: ProcId, end: LinkEnd) -> bool {
+        self.links
+            .get(end.link)
+            .is_some_and(|link| link.end(end.side).owner == Some(owner))
     }
 
     /// The budget node that pays for what the queues of `link` hold, for
@@ -617,6 +616,7 @@ impl Core {
             return false;
         }
         at.open = false;
+        at.owner = None;
         for _ in 0..at.inbox.len() {
             at.inbox.pop_front();
         }

@@ -90,6 +90,9 @@ pub(super) struct End {
     pub(super) held: usize,
     /// Whether this end is still open.
     pub(super) open: bool,
+    /// The proc the end belongs to, if any: it closes when that proc
+    /// retires.
+    pub(super) owner: Option<ProcId>,
     /// Procs that found `inbox` empty and wait to read.
     pub(super) readers: Seq<ProcId>,
     /// Procs refused room in `inbox` that wait to send, with what the
@@ -103,6 +106,7 @@ impl End {
             inbox: Fifo::new(),
             held: 0,
             open: true,
+            owner: None,
             readers: Seq::new(),
             senders: Seq::new(),
         }

@@ -185,7 +185,7 @@ impl<'w, S, P> Env<'w, S, P> {
     /// If `end` does not belong to this proc.
     pub fn give(&mut self, end: LinkEnd, to: ProcId) {
         assert!(
-            self.core.disown(end, Some(self.me)),
+            self.core.owns(self.me, end),
             "a proc hands on only an end that belongs to it"
         );
         self.declared.worked = true;
