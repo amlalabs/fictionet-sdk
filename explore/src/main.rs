@@ -18,6 +18,7 @@ use clap::{Parser, ValueEnum};
 
 use fictionet::stdlib::codec::Side;
 use fictionet_explore::arena::ArenaCalls;
+use fictionet_explore::children::{self, ChildrenOverMux};
 use fictionet_explore::codec::{DemuxModel, Reply};
 use fictionet_explore::lab_clock::{LabClock, Task};
 use fictionet_explore::qpack_storage::{
@@ -25,6 +26,9 @@ use fictionet_explore::qpack_storage::{
 };
 use fictionet_explore::qpack_sync::{Feedback, FeedbackViolation, Queue, Synchronization};
 use fictionet_explore::qpack_table::{Reservation, TableCalls, Violation as TableViolation};
+use fictionet_explore::route::{
+    self, ChainControl, ChainFlaw, Completion, Routing, Sends, SwitchControl, SwitchFlaw, Urgent,
+};
 use fictionet_explore::runners::{Carrier, DatagramRunner, Kind, Runner, StreamRunner};
 use fictionet_explore::ssh_channel::{Adjust, Claim, Policy, Violation};
 use fictionet_explore::tcp_port_zero_binding::{Allocation, Exhaustion, Preparation};
@@ -34,7 +38,7 @@ use fictionet_explore::websocket_echo::{self, Echo, Style};
 use fictionet_explore::websocket_messages::{self, Caller, Receive};
 use fictionet_explore::world_core::{self, Variant, WorldCore};
 use fictionet_explore::world_edge::{self, Adapter, Device, WorldEdge};
-use fictionet_explore::{Bounds, Expect, Model, Report, Verdict, explore};
+use fictionet_explore::{Bounds, Expect, Model, Report, Verdict, explore, replay};
 use fictionet_explore::{http2_detect, http2_flow, http2_session, http2_session_streams};
 
 /// Far more than any exploration here needs; reaching it is no verdict.
@@ -68,6 +72,13 @@ enum Exploration {
     TcpPortZero,
     /// Receive credit and adjustments on the production SSH channel.
     SshAdjust,
+    /// The real `Chain`, `Switch` and `Driver` routing tokens between
+    /// scripted parts, which must hold, the urgent edge, and their
+    /// controls.
+    Route,
+    /// The real `Children` over a mux in its setups, which must hold, and
+    /// its controls.
+    Children,
     /// Message decoding, assembly allocation and the test echo handlers.
     Websocket,
     /// QPACK synchronization, feedback ownership and allocated table storage.
@@ -86,12 +97,329 @@ enum Exploration {
     /// Bounded HTTP/2 reader, directional session and detection checks.
     /// The layer composition models remain until their replacements land.
     Http2Layer,
+    /// Production HTTP/3 critical stream and completion guards.
+    QuicHttp3,
+    /// Production QUIC version selection and downgrade decisions.
+    QuicVersions,
+    /// UDP send retirement and urgent completion ordering.
+    QuicCompletions,
+    /// Receive stream final sizes over every bounded peer ordering.
+    QuicFinalSize,
+    /// Address token cache removal and wire version binding.
+    QuicTokens,
+    /// Transport parameter version information against hostile wire input.
+    QuicVersionInformation,
+    /// Received datagrams obey the advertised wire limit and keep their bytes.
+    QuicReceive,
+    /// Send descriptor reservation, acknowledgment and disposal ordering.
+    QuicSendStorage,
+    /// QUIC layer production handoff gate and urgent completions.
+    QuicFlight,
+    /// Production path credit and whole-segment transmit batch reservations.
+    QuicAmplification,
 }
 
 impl Exploration {
     /// Runs it; returns how many of its cases did not find what they should.
     fn run(self) -> usize {
         match self {
+            Exploration::QuicAmplification => usize::from(!check(
+                "QUIC amplification reservations",
+                &fictionet_explore::quic_protocol_amplification::Amplification,
+                Expect::Holds,
+            )),
+            Exploration::QuicFlight => {
+                use fictionet_explore::quic_flight::{Adapter, LayerFlight, Violation};
+                failed([
+                    check(
+                        "QUIC layer flight",
+                        &LayerFlight {
+                            adapter: Adapter::Correct,
+                        },
+                        Expect::Holds,
+                    ),
+                    breaks(
+                        "QUIC reopened handoff gate (control)",
+                        &LayerFlight {
+                            adapter: Adapter::ReopenGate,
+                        },
+                        Violation::OneOutstanding,
+                        |v| *v,
+                    ),
+                    check(
+                        "QUIC flight completion behind receive credit (control)",
+                        &LayerFlight {
+                            adapter: Adapter::BehindReceive,
+                        },
+                        Expect::Deadlock,
+                    ),
+                ])
+            }
+            Exploration::QuicSendStorage => {
+                use fictionet_explore::quic_send_storage::SendStorage;
+                [0, 4, 8, 12]
+                    .into_iter()
+                    .filter(|&units| {
+                        !check(
+                            &format!("QUIC send storage with {units} descriptor units"),
+                            &SendStorage { units },
+                            Expect::Holds,
+                        )
+                    })
+                    .count()
+            }
+            Exploration::QuicReceive => {
+                use fictionet_explore::quic_receive::{Adapter, DatagramReceive, Violation};
+                failed([
+                    check(
+                        "QUIC datagram receive",
+                        &DatagramReceive {
+                            adapter: Adapter::Correct,
+                            no_delivery: false,
+                        },
+                        Expect::Holds,
+                    ),
+                    breaks(
+                        "QUIC payload-only wire size (control)",
+                        &DatagramReceive {
+                            adapter: Adapter::PayloadLength,
+                            no_delivery: false,
+                        },
+                        Violation::WireAdmission,
+                        |v| *v,
+                    ),
+                    breaks(
+                        "QUIC storage as wire limit (control)",
+                        &DatagramReceive {
+                            adapter: Adapter::StorageLimit,
+                            no_delivery: false,
+                        },
+                        Violation::WireAdmission,
+                        |v| *v,
+                    ),
+                    breaks(
+                        "QUIC datagram delivery reachability",
+                        &DatagramReceive {
+                            adapter: Adapter::Correct,
+                            no_delivery: true,
+                        },
+                        Violation::NoDelivery,
+                        |v| *v,
+                    ),
+                ])
+            }
+            Exploration::QuicVersionInformation => {
+                use fictionet_explore::quic_protocol_information::{
+                    Information, Policy, Violation,
+                };
+                failed([
+                    check(
+                        "QUIC version information",
+                        &Information {
+                            policy: Policy::Production,
+                            require_no_acceptance: false,
+                        },
+                        Expect::Holds,
+                    ),
+                    breaks(
+                        "QUIC unchecked connection version (control)",
+                        &Information {
+                            policy: Policy::WithoutConnection,
+                            require_no_acceptance: false,
+                        },
+                        Violation::Decision,
+                        |v| *v,
+                    ),
+                    breaks(
+                        "QUIC copied version list (control)",
+                        &Information {
+                            policy: Policy::CopyInput,
+                            require_no_acceptance: false,
+                        },
+                        Violation::PaidStorage,
+                        |v| *v,
+                    ),
+                    breaks(
+                        "QUIC version acceptance reachability",
+                        &Information {
+                            policy: Policy::Production,
+                            require_no_acceptance: true,
+                        },
+                        Violation::NoAcceptance,
+                        |v| *v,
+                    ),
+                ])
+            }
+            Exploration::QuicFinalSize => {
+                use fictionet_explore::quic_protocol::final_size::{FinalSize, Violation};
+                failed([
+                    check(
+                        "QUIC final sizes",
+                        &FinalSize {
+                            require_no_final: false,
+                        },
+                        Expect::Holds,
+                    ),
+                    breaks(
+                        "QUIC final size reachability",
+                        &FinalSize {
+                            require_no_final: true,
+                        },
+                        Violation::NoFinal,
+                        |v| *v,
+                    ),
+                ])
+            }
+            Exploration::QuicTokens => {
+                use fictionet_explore::quic_storage::{Policy, Tokens, Violation};
+                failed([
+                    check(
+                        "QUIC address tokens",
+                        &Tokens {
+                            policy: Policy::Production,
+                            no_validation: false,
+                        },
+                        Expect::Holds,
+                    ),
+                    breaks(
+                        "QUIC token client version (control)",
+                        &Tokens {
+                            policy: Policy::WithoutClientVersion,
+                            no_validation: false,
+                        },
+                        Violation::ClientVersion,
+                        |v| *v,
+                    ),
+                    breaks(
+                        "QUIC token removal (control)",
+                        &Tokens {
+                            policy: Policy::WithoutRemoval,
+                            no_validation: false,
+                        },
+                        Violation::TakenOnce,
+                        |v| *v,
+                    ),
+                    breaks(
+                        "QUIC token server version (control)",
+                        &Tokens {
+                            policy: Policy::WithoutServerVersion,
+                            no_validation: false,
+                        },
+                        Violation::ServerVersion,
+                        |v| *v,
+                    ),
+                    breaks(
+                        "QUIC token validation reachability",
+                        &Tokens {
+                            policy: Policy::Production,
+                            no_validation: true,
+                        },
+                        Violation::NoValidation,
+                        |v| *v,
+                    ),
+                ])
+            }
+            Exploration::QuicVersions => {
+                use fictionet_explore::quic_protocol::{Policy, Versions, Violation};
+                failed([
+                    check(
+                        "QUIC version decisions",
+                        &Versions {
+                            policy: Policy::Production,
+                        },
+                        Expect::Holds,
+                    ),
+                    breaks(
+                        "QUIC ignored offer (control)",
+                        &Versions {
+                            policy: Policy::IgnoreOffer,
+                        },
+                        Violation::ServerChoosesOffered,
+                        |v| *v,
+                    ),
+                    breaks(
+                        "QUIC ignored downgrade (control)",
+                        &Versions {
+                            policy: Policy::IgnoreDowngrade,
+                        },
+                        Violation::NoDowngrade,
+                        |v| *v,
+                    ),
+                    breaks(
+                        "QUIC judging the negotiated version (control)",
+                        &Versions {
+                            policy: Policy::JudgeNegotiated,
+                        },
+                        Violation::NoFalseRefusal,
+                        |v| *v,
+                    ),
+                ])
+            }
+            Exploration::QuicCompletions => {
+                use fictionet_explore::quic_layers::{
+                    CompletionAdapter, DatagramCompletions, Violation,
+                };
+                failed([
+                    check(
+                        "QUIC UDP completions",
+                        &DatagramCompletions {
+                            adapter: CompletionAdapter::Correct,
+                        },
+                        Expect::Holds,
+                    ),
+                    breaks(
+                        "QUIC completion at admission (control)",
+                        &DatagramCompletions {
+                            adapter: CompletionAdapter::AtAdmission,
+                        },
+                        Violation::AfterHandoff,
+                        |v| *v,
+                    ),
+                    breaks(
+                        "QUIC repeated completion (control)",
+                        &DatagramCompletions {
+                            adapter: CompletionAdapter::Repeat,
+                        },
+                        Violation::OnceInOrder,
+                        |v| *v,
+                    ),
+                    check(
+                        "QUIC completion behind receive credit (control)",
+                        &DatagramCompletions {
+                            adapter: CompletionAdapter::BehindReceive,
+                        },
+                        Expect::Deadlock,
+                    ),
+                ])
+            }
+            Exploration::QuicHttp3 => {
+                use fictionet_explore::quic_http3::{Adapter, Guards, Violation};
+                failed([
+                    check(
+                        "HTTP/3 guards",
+                        &Guards {
+                            adapter: Adapter::Production,
+                        },
+                        Expect::Holds,
+                    ),
+                    breaks(
+                        "HTTP/3 forgotten critical streams (control)",
+                        &Guards {
+                            adapter: Adapter::ForgetStreams,
+                        },
+                        Violation::OneOfEach,
+                        |v| *v,
+                    ),
+                    breaks(
+                        "HTTP/3 excess completion (control)",
+                        &Guards {
+                            adapter: Adapter::Overcomplete,
+                        },
+                        Violation::CompletionOwned,
+                        |v| *v,
+                    ),
+                ])
+            }
             Exploration::Http2Layer => http2(),
             Exploration::Dissector => dissectors(),
             Exploration::DissectorTls => failed([
@@ -562,9 +890,192 @@ impl Exploration {
                     ),
                 ])
             }
+            Exploration::Route => {
+                let property = |broken: &route::Broken| broken.property();
+                let chain = |flaw| Routing::<ChainControl> {
+                    up: ROUTE_UP,
+                    down: ROUTE_DOWN,
+                    flaw,
+                    sends: Sends::Keep,
+                };
+                let switch = |flaw| Routing::<SwitchControl> {
+                    up: ROUTE_UP,
+                    down: ROUTE_DOWN,
+                    flaw,
+                    sends: Sends::Keep,
+                };
+                failed([
+                    check(
+                        "route, three tokens up and two down",
+                        &Routing::real(ROUTE_UP, ROUTE_DOWN),
+                        Expect::Holds,
+                    ),
+                    breaks(
+                        "route with a part that drops what the switch refuses (control)",
+                        &chain(ChainFlaw::DropsBlocked),
+                        route::Property::UpConserved,
+                        property,
+                    ),
+                    breaks(
+                        "route with a part that keeps the whole of what the switch took part of (control)",
+                        &chain(ChainFlaw::KeepsWhole),
+                        route::Property::UpConserved,
+                        property,
+                    ),
+                    breaks(
+                        "route with a part that counts a refusal as progress (control)",
+                        &chain(ChainFlaw::BlockedMoves),
+                        route::Property::RunEnds,
+                        property,
+                    ),
+                    breaks(
+                        "route with a switch that lets new input pass the leftovers (control)",
+                        &switch(SwitchFlaw::NewFirst),
+                        route::Property::UpConserved,
+                        property,
+                    ),
+                    breaks(
+                        "route with a switch that puts a rest behind the leftovers (control)",
+                        &switch(SwitchFlaw::RestLast),
+                        route::Property::UpConserved,
+                        property,
+                    ),
+                    breaks(
+                        "route with a switch that drops the handover's commands (control)",
+                        &switch(SwitchFlaw::DropsCommands),
+                        route::Property::DownConserved,
+                        property,
+                    ),
+                    breaks(
+                        "route with a switch that keeps running the first part (control)",
+                        &switch(SwitchFlaw::KeepsFirst),
+                        route::Property::HandoverOnce,
+                        property,
+                    ),
+                    breaks(
+                        "route with a carrier side that drops the rest it hands back (control)",
+                        &Routing {
+                            sends: Sends::DropRest,
+                            ..Routing::real(ROUTE_UP, ROUTE_DOWN)
+                        },
+                        route::Property::UpConserved,
+                        property,
+                    ),
+                    check(
+                        "urgent edge",
+                        &Urgent {
+                            completion: Completion::Bypass,
+                        },
+                        Expect::Holds,
+                    ),
+                    stalls(
+                        "urgent edge with parts that hand the completion behind their data (control)",
+                        &Urgent {
+                            completion: Completion::Behind,
+                        },
+                        Expect::Deadlock,
+                        route::UrgentProperty::UrgentProgress,
+                        |state| state.pending(),
+                    ),
+                ])
+            }
+            Exploration::Children => {
+                let property = |broken: &children::Broken| broken.property();
+                let mut met: Vec<bool> = children::Setup::ALL
+                    .into_iter()
+                    .map(|setup| {
+                        check(
+                            &format!("children over a mux, {setup:?}"),
+                            &ChildrenOverMux::holds(setup),
+                            Expect::Holds,
+                        )
+                    })
+                    .collect();
+                for (name, variant, broken) in [
+                    (
+                        "a mux blind to generations",
+                        children::Variant::GenerationBlindMux,
+                        children::Property::NoStaleDelivery,
+                    ),
+                    (
+                        "results keyed by slot",
+                        children::Variant::SlotKeyedResults,
+                        children::Property::NoStaleDelivery,
+                    ),
+                    (
+                        "writes that say they cost nothing",
+                        children::Variant::FreeWrites,
+                        children::Property::CommandCredit,
+                    ),
+                    (
+                        "data that says it costs nothing, past credit",
+                        children::Variant::FreeData,
+                        children::Property::EventCredit,
+                    ),
+                    (
+                        "a runtime that polls cancelled work",
+                        children::Variant::PollsCancelled,
+                        children::Property::NoCancelledPoll,
+                    ),
+                    (
+                        "a runtime that forgets cancelled jobs",
+                        children::Variant::ForgetsCancelledJobs,
+                        children::Property::BoundedJobs,
+                    ),
+                ] {
+                    met.push(breaks(
+                        &format!("children over a mux with {name} (control)"),
+                        &ChildrenOverMux::control(variant),
+                        broken,
+                        property,
+                    ));
+                }
+                for (name, variant, pending) in [
+                    (
+                        "a runner deaf to credit",
+                        children::Variant::DeafToCredit,
+                        children::Property::CommandsGo,
+                    ),
+                    (
+                        "a runner deaf to room in the queue",
+                        children::Variant::DeafToRoom,
+                        children::Property::CommandsGo,
+                    ),
+                    (
+                        "a runner deaf to released payload",
+                        children::Variant::DeafToReleases,
+                        children::Property::CreditReturns,
+                    ),
+                    (
+                        "unmarked completions",
+                        children::Variant::UnmarkedCompletions,
+                        children::Property::CompletionProgress,
+                    ),
+                    (
+                        "a child's memory held for good",
+                        children::Variant::MemoryHeldForGood,
+                        children::Property::ConnectionProgress,
+                    ),
+                ] {
+                    let model = ChildrenOverMux::control(variant);
+                    met.push(stalls(
+                        &format!("children over a mux with {name} (control)"),
+                        &model,
+                        Expect::Deadlock,
+                        pending,
+                        |state| model.unmet(state).contains(&pending).then_some(pending),
+                    ));
+                }
+                met.into_iter().filter(|met| !met).count()
+            }
         }
     }
 }
+
+/// Tokens the routing exploration sends from below.
+const ROUTE_UP: u8 = 3;
+/// Tokens the routing exploration sends from above.
+const ROUTE_DOWN: u8 = 2;
 
 /// Runs the passive dissector cases and their wrong public adapters.
 fn dissectors() -> usize {
@@ -879,6 +1390,31 @@ fn breaks<M: Model, P: Debug + PartialEq>(
     );
     let mark = if met { "ok" } else { "FAILED" };
     println!("{mark}: {name}, expected a state that breaks {property:?}, in {took:.2?}, {report}");
+    met
+}
+
+/// Explores `model`, prints the report, and says whether it found the
+/// liveness failure `expect` (a deadlock or a livelock) at a state that
+/// still waits on `property`, which `pending` reads from the state its
+/// path replays to.
+fn stalls<M: Model, P: Copy + Debug + PartialEq>(
+    name: &str,
+    model: &M,
+    expect: Expect,
+    property: P,
+    pending: impl Fn(&M::State) -> Option<P>,
+) -> bool {
+    let (report, took) = timed(model);
+    let path = match &report.verdict {
+        Verdict::Deadlock { path } | Verdict::Livelock { path, .. } => Some(path),
+        _ => None,
+    };
+    let met = expect.met_by(&report.verdict)
+        && path.is_some_and(|path| pending(&replay(model, path)) == Some(property));
+    let mark = if met { "ok" } else { "FAILED" };
+    println!(
+        "{mark}: {name}, expected {expect:?} waiting on {property:?}, in {took:.2?}, {report}"
+    );
     met
 }
 

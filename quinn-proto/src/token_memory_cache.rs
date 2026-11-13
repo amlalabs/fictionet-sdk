@@ -19,6 +19,50 @@ use crate::token::TokenStore;
 pub struct TokenMemoryCache(Mutex<State>);
 
 impl TokenMemoryCache {
+    /// Read the cache's slots, queues, order, capacity and free slot order.
+    #[cfg(feature = "explore")]
+    pub fn explore_snapshot(&self) -> TokenCacheSnapshot {
+        let state = self.0.lock().unwrap();
+        let mut lookup: Vec<_> = state
+            .lookup
+            .iter()
+            .map(|(name, slot)| (name.to_string(), *slot))
+            .collect();
+        lookup.sort();
+        let entries = state
+            .lru
+            .iter()
+            .map(|(slot, entry)| TokenCacheEntrySnapshot {
+                slot,
+                server: entry.server_name.to_string(),
+                tokens: entry
+                    .tokens
+                    .iter()
+                    .map(|(version, token)| (*version, token.to_vec()))
+                    .collect(),
+                capacity: entry.tokens.capacity(),
+                first_slice: entry.tokens.as_slices().0.len(),
+            })
+            .collect();
+        let mut copy = state.lru.clone();
+        let mut free = Vec::new();
+        while copy.len() < copy.capacity() {
+            free.push(copy.insert(CacheEntry {
+                server_name: Arc::from(""),
+                tokens: VecDeque::new(),
+            }));
+        }
+        TokenCacheSnapshot {
+            max_server_names: state.max_server_names,
+            max_tokens_per_server: state.max_tokens_per_server,
+            lookup,
+            lookup_capacity: state.lookup.capacity(),
+            entries,
+            capacity: state.lru.capacity(),
+            free,
+        }
+    }
+
     /// Construct empty
     pub fn new(max_server_names: u32, max_tokens_per_server: usize) -> Self {
         Self(Mutex::new(State::new(
@@ -136,10 +180,37 @@ impl State {
 
 /// Cache entry within `TokenMemoryCache`'s LRU slab
 #[derive(Debug)]
+#[cfg_attr(feature = "explore", derive(Clone))]
 struct CacheEntry {
     server_name: Arc<str>,
     // invariant: tokens is never empty
     tokens: VecDeque<(u32, Bytes)>,
+}
+
+/// The complete logical cache state, including allocation and reuse order.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct TokenCacheSnapshot {
+    max_server_names: u32,
+    max_tokens_per_server: usize,
+    lookup: Vec<(String, u32)>,
+    lookup_capacity: usize,
+    /// Occupied slots in most to least recently used order.
+    pub entries: Vec<TokenCacheEntrySnapshot>,
+    capacity: u32,
+    free: Vec<u32>,
+}
+
+/// A cache slot with its ordered token queue.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct TokenCacheEntrySnapshot {
+    slot: u32,
+    server: String,
+    /// Each token's authenticated wire version and bytes.
+    pub tokens: Vec<(u32, Vec<u8>)>,
+    capacity: usize,
+    first_slice: usize,
 }
 
 impl CacheEntry {
