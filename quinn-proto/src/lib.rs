@@ -47,6 +47,12 @@ mod tests;
 pub mod transport_parameters;
 mod varint;
 pub mod version;
+#[cfg(feature = "explore")]
+pub use connection::amplification;
+#[cfg(feature = "explore")]
+pub use connection::final_size_exploration;
+#[cfg(feature = "explore")]
+pub use connection::receive_exploration;
 
 pub use varint::{VarInt, VarIntBoundsExceeded};
 
@@ -110,7 +116,13 @@ use token::ResetToken;
 pub use token::{NoneTokenLog, NoneTokenStore, TokenLog, TokenReuseError, TokenStore};
 
 mod token_memory_cache;
+#[cfg(feature = "explore")]
+pub use connection::send_storage_explore;
+#[cfg(feature = "explore")]
+pub use token::explore as token_explore;
 pub use token_memory_cache::TokenMemoryCache;
+#[cfg(feature = "explore")]
+pub use token_memory_cache::{TokenCacheEntrySnapshot, TokenCacheSnapshot};
 
 #[cfg(feature = "arbitrary")]
 use arbitrary::Arbitrary;

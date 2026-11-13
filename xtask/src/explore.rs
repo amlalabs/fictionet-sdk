@@ -27,6 +27,15 @@
 //! It expects the adjustment bound and credit properties to hold, coverage
 //! to reach the bound, and the per-release policy to exceed it.
 //!
+//! The QUIC cases are `quic-amplification`, `quic-completions`, `quic-flight`,
+//! `quic-final-size`, `quic-receive`, `quic-tokens`, `quic-versions`,
+//! `quic-version-information`, `quic-http3` and `quic-send-storage`.
+//! They run production amplification accounting, UDP completion,
+//! stream receive, token cache and token authentication code, and the version
+//! and HTTP/3 decision guards. Each wrong adapter must break its named property;
+//! the adapter withholding urgent completion must deadlock. The QUIC README
+//! distinguishes complete model replacements from checks of individual guards.
+//!
 //! `codec` checks demultiplexer accounting and scheduling. `observer`
 //! checks ordered bytes, holes and ends. `dissector` checks stream framing,
 //! placement, HTTP pairing and passive HPACK tables. `dissector-tls`
