@@ -37,3 +37,24 @@ path = "fuzz_targets/checksum.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "mptcp"
+path = "fuzz_targets/mptcp.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ip_reassembly"
+path = "fuzz_targets/ip_reassembly.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "tcp_seq"
+path = "fuzz_targets/tcp_seq.rs"
+test = false
+doc = false
+bench = false
