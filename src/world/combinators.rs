@@ -236,6 +236,7 @@
 //! nothing; a step is ready for that, since it declares its waits afresh
 //! each time.
 
+use std::hash::{Hash, Hasher};
 use std::marker::PhantomData;
 use std::ops::ControlFlow;
 use std::task::Poll;
@@ -243,8 +244,7 @@ use std::time::Duration;
 
 use fictionet_buf::Fork;
 
-use super::{Env, GiveBack, Rebase, Sleep, Step, sleep};
-use crate::time::Instant;
+use super::{Basis, Env, GiveBack, Rebase, Sleep, Step, sleep};
 
 /// A step that is done at once with `value`.
 pub fn done<T>(value: T) -> Done<T> {
@@ -272,8 +272,8 @@ impl<S, P, T: GiveBack> Step<S, P> for Done<T> {
 }
 
 impl<T: Rebase> Rebase for Done<T> {
-    fn rebase(&mut self, now: Instant) {
-        self.0.rebase(now);
+    fn rebase(&mut self, basis: &mut Basis) {
+        self.0.rebase(basis);
     }
 }
 
@@ -319,10 +319,16 @@ impl<S, P, A: Step<S, P>, C: GiveBack, B: Step<S, P>> Step<S, P> for Then<S, P, 
             let (_, carry) = self.first.take().expect("matched above");
             self.second = Some((self.next)(carry, output));
         }
-        self.second
+        let poll = self
+            .second
             .as_mut()
             .expect("a then is not stepped after it is done")
-            .step(env)
+            .step(env);
+        if poll.is_ready() {
+            // Done: a step after this finds no part to step, and panics.
+            self.second = None;
+        }
+        poll
     }
 
     fn cancel(self, env: &mut Env<'_, S, P>) {
@@ -337,9 +343,36 @@ impl<S, P, A: Step<S, P>, C: GiveBack, B: Step<S, P>> Step<S, P> for Then<S, P, 
 }
 
 impl<S, P, A: Step<S, P> + Rebase, C: Rebase, B: Rebase> Rebase for Then<S, P, A, C, B> {
-    fn rebase(&mut self, now: Instant) {
-        self.first.rebase(now);
-        self.second.rebase(now);
+    fn rebase(&mut self, basis: &mut Basis) {
+        self.first.rebase(basis);
+        self.second.rebase(basis);
+    }
+}
+
+/// Two thens are equal when their parts are and they call the same
+/// function. A function is compared by its address, which may differ for
+/// one function compiled into two places, so two equal thens may compare
+/// unequal, and never the other way round.
+impl<S, P, A, C, B> PartialEq for Then<S, P, A, C, B>
+where
+    A: Step<S, P> + PartialEq,
+    C: PartialEq,
+    B: PartialEq,
+{
+    fn eq(&self, other: &Self) -> bool {
+        self.first == other.first
+            && std::ptr::fn_addr_eq(self.next, other.next)
+            && self.second == other.second
+    }
+}
+
+impl<S, P, A: Step<S, P> + Eq, C: Eq, B: Eq> Eq for Then<S, P, A, C, B> {}
+
+impl<S, P, A: Step<S, P> + Hash, C: Hash, B: Hash> Hash for Then<S, P, A, C, B> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.first.hash(state);
+        self.next.hash(state);
+        self.second.hash(state);
     }
 }
 
@@ -383,13 +416,14 @@ impl<S, P, A: Step<S, P>, C: GiveBack, T> Step<S, P> for Map<S, P, A, C, T> {
     type Output = T;
 
     fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<T> {
+        assert!(
+            self.carry.is_some(),
+            "a map is not stepped after it is done"
+        );
         let Poll::Ready(output) = self.step.step(env) else {
             return Poll::Pending;
         };
-        let carry = self
-            .carry
-            .take()
-            .expect("a map is not stepped after it is done");
+        let carry = self.carry.take().expect("checked above");
         Poll::Ready((self.f)(carry, output))
     }
 
@@ -400,9 +434,28 @@ impl<S, P, A: Step<S, P>, C: GiveBack, T> Step<S, P> for Map<S, P, A, C, T> {
 }
 
 impl<S, P, A: Step<S, P> + Rebase, C: Rebase, T> Rebase for Map<S, P, A, C, T> {
-    fn rebase(&mut self, now: Instant) {
-        self.step.rebase(now);
-        self.carry.rebase(now);
+    fn rebase(&mut self, basis: &mut Basis) {
+        self.step.rebase(basis);
+        self.carry.rebase(basis);
+    }
+}
+
+/// Compared as [`Then`] is: by its parts, and its function by address.
+impl<S, P, A: Step<S, P> + PartialEq, C: PartialEq, T> PartialEq for Map<S, P, A, C, T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.step == other.step
+            && self.carry == other.carry
+            && std::ptr::fn_addr_eq(self.f, other.f)
+    }
+}
+
+impl<S, P, A: Step<S, P> + Eq, C: Eq, T> Eq for Map<S, P, A, C, T> {}
+
+impl<S, P, A: Step<S, P> + Hash, C: Hash, T> Hash for Map<S, P, A, C, T> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.step.hash(state);
+        self.carry.hash(state);
+        self.f.hash(state);
     }
 }
 
@@ -479,9 +532,9 @@ impl<S, P, A: Step<S, P>, B: Step<S, P>> Step<S, P> for Select<A, B> {
 }
 
 impl<A: Rebase, B: Rebase> Rebase for Select<A, B> {
-    fn rebase(&mut self, now: Instant) {
-        self.first.rebase(now);
-        self.second.rebase(now);
+    fn rebase(&mut self, basis: &mut Basis) {
+        self.first.rebase(basis);
+        self.second.rebase(basis);
     }
 }
 
@@ -544,19 +597,19 @@ impl<A, O> Half<A, O> {
 }
 
 impl<A: Rebase, O: Rebase> Rebase for Half<A, O> {
-    fn rebase(&mut self, now: Instant) {
+    fn rebase(&mut self, basis: &mut Basis) {
         match self {
-            Half::Running(step) => step.rebase(now),
-            Half::Done(output) => output.rebase(now),
+            Half::Running(step) => step.rebase(basis),
+            Half::Done(output) => output.rebase(basis),
             Half::Taken => {}
         }
     }
 }
 
 impl<A: Rebase, B: Rebase, OA: Rebase, OB: Rebase> Rebase for Join<A, B, OA, OB> {
-    fn rebase(&mut self, now: Instant) {
-        self.first.rebase(now);
-        self.second.rebase(now);
+    fn rebase(&mut self, basis: &mut Basis) {
+        self.first.rebase(basis);
+        self.second.rebase(basis);
     }
 }
 
@@ -647,9 +700,9 @@ impl<S, P, A: Step<S, P>> Step<S, P> for Timeout<A> {
 }
 
 impl<A: Rebase> Rebase for Timeout<A> {
-    fn rebase(&mut self, now: Instant) {
-        self.step.rebase(now);
-        self.timer.rebase(now);
+    fn rebase(&mut self, basis: &mut Basis) {
+        self.step.rebase(basis);
+        self.timer.rebase(basis);
     }
 }
 
@@ -698,8 +751,24 @@ where
 }
 
 impl<St, B: Rebase> Rebase for Repeat<St, B> {
-    fn rebase(&mut self, now: Instant) {
-        self.current.rebase(now);
+    fn rebase(&mut self, basis: &mut Basis) {
+        self.current.rebase(basis);
+    }
+}
+
+/// Compared as [`Then`] is: by its body, and its function by address.
+impl<St, B: PartialEq> PartialEq for Repeat<St, B> {
+    fn eq(&self, other: &Self) -> bool {
+        self.current == other.current && std::ptr::fn_addr_eq(self.body, other.body)
+    }
+}
+
+impl<St, B: Eq> Eq for Repeat<St, B> {}
+
+impl<St, B: Hash> Hash for Repeat<St, B> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.current.hash(state);
+        self.body.hash(state);
     }
 }
 

@@ -30,7 +30,7 @@
 //! is reported as [`Verdict::Nondeterministic`]. Exploring by replay is slow
 //! next to forking a state, and it needs no change to the code under test.
 //!
-//! Five explorations of the real code live here, and `cargo xtask explore`
+//! Explorations of the real code live here, and `cargo xtask explore`
 //! runs them:
 //!
 //! - [`arena`]: the real `Arena` from empty through every order of a few
@@ -60,6 +60,22 @@
 //!   none may be lost, and what a device and the world hold must stay
 //!   bounded. An adapter with one shared queue must break the order, and a
 //!   device that pulls into a full lane must break the bound.
+//! - [`ssh_channel`]: every interleaving of receiving a full channel window,
+//!   returning child credit and advertising on the production SSH channel.
+//!   The adjustment count and receive credit properties hold; coverage
+//!   reaches the bound, and a per-release policy exceeds it.
+//! - [`stream`]: the real stream runner over a connection that may refuse,
+//!   split, close and reset, under an echo stack, with memory others fill
+//!   and free and a region that may be cancelled. Every byte read is taken
+//!   once and in order, writes are reported once, the end goes out after
+//!   them, the limits give up only after their whole time, every end has
+//!   its cause and every run ends. Five controls, each one wrong part in
+//!   the stack or the limits, must each find what they name.
+//! - [`datagrams`]: the real datagram runner over a socket that queues and
+//!   may close, under a stack the shape of the Search time server. Every
+//!   datagram is taken in order once, what the stack sends goes out at
+//!   once in order and nothing after its close, a closed socket gets
+//!   everything the stack has, timers fire and every run ends.
 
 pub mod arena;
 pub mod datagrams;
@@ -67,7 +83,10 @@ pub mod lab;
 pub mod lab_clock;
 pub mod runners;
 mod search;
+pub mod ssh_channel;
 pub mod stream;
+pub mod tcp_port_zero_binding;
+pub mod tcp_port_zero_socket;
 pub mod world;
 pub mod world_core;
 pub mod world_edge;
