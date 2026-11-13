@@ -5,13 +5,10 @@
 //! what is fixed for the run, such as a cipher suite or a hash function,
 //! which a fork shares with its original.
 //!
-//! What a connection's config holds is shared with the fork, as the config
-//! is. That includes, today, the session store, the ticketer and the
-//! random source, which change as connections use them. Those belong to
-//! the world the connection runs in, not to the connection: a fork of the
-//! world forks them once for all its connections. Until the calls that use
-//! them take them from the world, a fork of a connection alone shares them
-//! with its original.
+//! A connection shares its fixed config with its fork. Mutable services live
+//! in [`crate::RunState`], supplied by the caller on each input step. Fork the
+//! run state once beside the connections that use it, so session consumption,
+//! ticket rotation, time and entropy stay within their execution branch.
 
 use fictionet_buf::Fork;
 

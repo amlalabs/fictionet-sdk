@@ -1,3 +1,4 @@
+use alloc::boxed::Box;
 use alloc::vec::Vec;
 use core::fmt;
 use core::fmt::{Debug, Formatter};
@@ -29,9 +30,6 @@ use crate::msgs::handshake::{ClientHelloPayload, ProtocolName, ServerExtensionsI
 use crate::msgs::message::Message;
 use crate::suites::ExtractedSecrets;
 use crate::sync::Arc;
-#[cfg(feature = "std")]
-use crate::time_provider::DefaultTimeProvider;
-use crate::time_provider::TimeProvider;
 use crate::vecbuf::ChunkVecBuffer;
 use crate::{
     compress, sign, verify, versions, DistinguishedName, KeyLog, NamedGroup, WantsVersions,
@@ -55,16 +53,14 @@ use crate::{
 /// However, note that `take` **must** reliably delete a returned
 /// value.  If it does not, there may be security consequences.
 ///
-/// `put` and `take` are mutating operations; this isn't expressed
-/// in the type system to allow implementations freedom in
-/// how to achieve interior mutability.  `Mutex` is a common
-/// choice.
 pub trait StoresServerSessions: Debug + Send + Sync {
+    /// Copy this value into an independent branch.
+    fn fork(&self) -> Box<dyn StoresServerSessions>;
     /// Store session secrets encoded in `value` against `key`,
     /// overwrites any existing value against `key`.  Returns `true`
     /// if the value was stored. Both are the connection's: the store
     /// copies what it keeps into storage of its own.
-    fn put(&self, key: &[u8], value: &[u8]) -> bool;
+    fn put(&mut self, key: &[u8], value: &[u8]) -> bool;
 
     /// Find a value with the given `key`.  Return it, or None
     /// if it doesn't exist.
@@ -72,7 +68,7 @@ pub trait StoresServerSessions: Debug + Send + Sync {
 
     /// Find a value with the given `key`.  Return it and delete it;
     /// or None if it doesn't exist.
-    fn take(&self, key: &[u8]) -> Option<Vec<u8>>;
+    fn take(&mut self, key: &[u8]) -> Option<Vec<u8>>;
 
     /// The most bytes a value [`Self::get`] or [`Self::take`] returns
     /// takes, its capacity. A connection charges this to its budget before
@@ -87,6 +83,8 @@ pub trait StoresServerSessions: Debug + Send + Sync {
 
 /// A trait for the ability to encrypt and decrypt tickets.
 pub trait ProducesTickets: Debug + Send + Sync {
+    /// Copy this value into an independent branch.
+    fn fork(&self) -> Box<dyn ProducesTickets>;
     /// Returns true if this implementation will encrypt/decrypt
     /// tickets.  Should return false if this is a dummy
     /// implementation: the server will not send the SessionTicket
@@ -108,7 +106,12 @@ pub trait ProducesTickets: Debug + Send + Sync {
     /// ticket.  Return None if `plain` cannot be encrypted for
     /// some reason: an empty ticket will be sent and the connection
     /// will continue.
-    fn encrypt(&self, plain: &[u8]) -> Option<Vec<u8>>;
+    fn encrypt(
+        &mut self,
+        plain: &[u8],
+        random: &mut dyn crate::crypto::SecureRandom,
+        now: UnixTime,
+    ) -> Option<Vec<u8>>;
 
     /// The most bytes the ticket [`Self::encrypt`] returns for `plain`
     /// bytes takes, its capacity. A connection charges this to its budget
@@ -122,7 +125,12 @@ pub trait ProducesTickets: Debug + Send + Sync {
     /// fails, return None. The plaintext's capacity is at most
     /// `cipher`'s length: a connection charges that much before
     /// decrypting, and declines a resumption whose plaintext takes more.
-    fn decrypt(&self, cipher: &[u8]) -> Option<Vec<u8>>;
+    fn decrypt(
+        &mut self,
+        cipher: &[u8],
+        random: &mut dyn crate::crypto::SecureRandom,
+        now: UnixTime,
+    ) -> Option<Vec<u8>>;
 
     /// The most bytes a ticket [`Self::encrypt`] returns takes, or `None`
     /// if there is no such bound (see [`ServerConfig::most_connection`]).
@@ -285,11 +293,6 @@ impl<'a> ClientHello<'a> {
 /// # Defaults
 ///
 /// * [`ServerConfig::max_fragment_size`]: the default is `None` (meaning 16kB).
-/// * [`ServerConfig::session_storage`]: if the `std` feature is enabled, the default stores 256
-///   sessions in memory. If the `std` feature is not enabled, the default is to not store any
-///   sessions. In a no-std context, by enabling the `hashbrown` feature you may provide your
-///   own `session_storage` using [`ServerSessionMemoryCache`] and a `crate::lock::MakeMutex`
-///   implementation.
 /// * [`ServerConfig::alpn_protocols`]: the default is empty -- no ALPN protocol is negotiated.
 /// * [`ServerConfig::key_log`]: key material is not logged.
 /// * [`ServerConfig::send_tls13_tickets`]: 2 tickets are sent.
@@ -301,11 +304,11 @@ impl<'a> ClientHello<'a> {
 ///
 /// In a program using many `ServerConfig`s it may improve resumption rates
 /// (which has a significant impact on connection performance) if those
-/// configs share [`ServerConfig::session_storage`] or [`ServerConfig::ticketer`].
+/// connections use the same [`crate::RunState::server_sessions`] or [`crate::RunState::ticketer`].
 ///
 /// However, caution is needed: other fields influence the security of a session
 /// and resumption between them can be surprising.  If sharing
-/// [`ServerConfig::session_storage`] or [`ServerConfig::ticketer`] between two
+/// [`crate::RunState::server_sessions`] or [`crate::RunState::ticketer`] between two
 /// `ServerConfig`s, you should also evaluate the following fields and ensure
 /// they are equivalent:
 ///
@@ -317,16 +320,15 @@ impl<'a> ClientHello<'a> {
 /// it would be possible for a session originated by `B` (that is, an unauthenticated client)
 /// to be inserted into the store, and then resumed by `A`.  This would give a false
 /// impression to the user of `A` that the client was authenticated.  This is possible
-/// whether the resumption is performed statefully (via [`ServerConfig::session_storage`])
-/// or statelessly (via [`ServerConfig::ticketer`]).
+/// whether the resumption is performed statefully (via [`crate::RunState::server_sessions`])
+/// or statelessly (via [`crate::RunState::ticketer`]).
 ///
 /// _Unlike_ `ClientConfig`, rustls does not enforce any policy here.
 ///
 /// [`RootCertStore`]: crate::RootCertStore
-/// [`ServerSessionMemoryCache`]: crate::server::handy::ServerSessionMemoryCache
 #[derive(Clone, Debug)]
 pub struct ServerConfig {
-    /// Source of randomness and other crypto.
+    /// Fixed cryptographic algorithms and key loading.
     pub(super) provider: Arc<CryptoProvider>,
 
     /// Ignore the client's ciphersuite order. Instead,
@@ -346,18 +348,6 @@ pub struct ServerConfig {
     /// [TLS maximum]: https://datatracker.ietf.org/doc/html/rfc8446#section-5.1
     /// [ServerConnection::new]: crate::server::ServerConnection::new
     pub max_fragment_size: Option<usize>,
-
-    /// How to store client sessions.
-    ///
-    /// See [ServerConfig#sharing-resumption-storage-between-serverconfigs]
-    /// for a warning related to this field.
-    pub session_storage: Arc<dyn StoresServerSessions>,
-
-    /// How to produce tickets.
-    ///
-    /// See [ServerConfig#sharing-resumption-storage-between-serverconfigs]
-    /// for a warning related to this field.
-    pub ticketer: Arc<dyn ProducesTickets>,
 
     /// How to choose a server cert and key. This is usually set by
     /// [ConfigBuilder::with_single_cert] or [ConfigBuilder::with_cert_resolver].
@@ -457,9 +447,6 @@ pub struct ServerConfig {
     #[cfg(feature = "tls12")]
     pub require_ems: bool,
 
-    /// Provides the current system time
-    pub time_provider: Arc<dyn TimeProvider>,
-
     /// How to compress the server's certificate chain.
     ///
     /// If a client supports this extension, and advertises support
@@ -501,40 +488,12 @@ impl ServerConfig {
     /// version is not supported by the provider's ciphersuites.
     ///
     /// For more information, see the [`ConfigBuilder`] documentation.
-    #[cfg(feature = "std")]
     pub fn builder_with_provider(
         provider: Arc<CryptoProvider>,
     ) -> ConfigBuilder<Self, WantsVersions> {
         ConfigBuilder {
             state: WantsVersions {},
             provider,
-            time_provider: Arc::new(DefaultTimeProvider),
-            side: PhantomData,
-        }
-    }
-
-    /// Create a builder for a server configuration with no default implementation details.
-    ///
-    /// This API must be used by `no_std` users.
-    ///
-    /// You must provide a specific [`TimeProvider`].
-    ///
-    /// You must provide a specific [`CryptoProvider`].
-    ///
-    /// This will use the provider's configured ciphersuites. You must additionally choose
-    /// which protocol versions to enable, using `with_protocol_versions` or
-    /// `with_safe_default_protocol_versions` and handling the `Result` in case a protocol
-    /// version is not supported by the provider's ciphersuites.
-    ///
-    /// For more information, see the [`ConfigBuilder`] documentation.
-    pub fn builder_with_details(
-        provider: Arc<CryptoProvider>,
-        time_provider: Arc<dyn TimeProvider>,
-    ) -> ConfigBuilder<Self, WantsVersions> {
-        ConfigBuilder {
-            state: WantsVersions {},
-            provider,
-            time_provider,
             side: PhantomData,
         }
     }
@@ -583,12 +542,6 @@ impl ServerConfig {
             .any(|cs| cs.usable_for_protocol(proto))
     }
 
-    pub(super) fn current_time(&self) -> Result<UnixTime, Error> {
-        self.time_provider
-            .current_time()
-            .ok_or(Error::FailedToGetCurrentTime)
-    }
-
     /// The most bytes of output one handshake message a connection with
     /// this config receives can make: its share of the server's flight with
     /// the largest chain [`ResolvesServerCert::most_chain`] allows, the CA
@@ -602,12 +555,12 @@ impl ServerConfig {
     /// A connection then charges room for the chain it is given once it is
     /// chosen, and fails with [`Error::BudgetExhausted`] if its output
     /// outgrows that room and the budget refuses the rest.
-    pub fn most_connection(&self) -> Option<usize> {
-        self.handshake_room().map(|(bytes, _)| bytes)
+    pub fn most_connection(&self, shared: &crate::RunState) -> Option<usize> {
+        self.handshake_room(shared).map(|(bytes, _)| bytes)
     }
 
     /// [`Self::most_connection`], with the records it is cut into.
-    pub(crate) fn handshake_room(&self) -> Option<(usize, usize)> {
+    pub(crate) fn handshake_room(&self, shared: &crate::RunState) -> Option<(usize, usize)> {
         use crate::budget::ticket::{NEW_SESSION_TICKET, SESSION_ID};
         /// The certificate_authorities extension's header and its list's
         /// length; TLS 1.2's list has only the length.
@@ -626,8 +579,8 @@ impl ServerConfig {
             }
             false => 0,
         };
-        let ticket = match self.ticketer.enabled() {
-            true => self.ticketer.most_ticket()?,
+        let ticket = match shared.ticketer.enabled() {
+            true => shared.ticketer.most_ticket()?,
             false => SESSION_ID,
         };
         // TLS 1.2 sends one ticket; TLS 1.3 as many as the config or the
@@ -700,12 +653,13 @@ mod connection {
     impl ServerConnection {
         /// Make a new ServerConnection.  `config` controls how
         /// we behave in the TLS protocol.
-        pub fn new(config: Arc<ServerConfig>) -> Result<Self, Error> {
+        pub fn new(config: Arc<ServerConfig>, shared: &mut crate::RunState) -> Result<Self, Error> {
             Ok(Self {
                 inner: ConnectionCommon::from(ConnectionCore::for_server(
                     config,
                     ServerExtensionsInput::default(),
                     None,
+                    shared,
                 )?),
             })
         }
@@ -715,12 +669,14 @@ mod connection {
         pub fn with_budget(
             config: Arc<ServerConfig>,
             budget: crate::budget::BudgetHandle,
+            shared: &mut crate::RunState,
         ) -> Result<Self, Error> {
             Ok(Self {
                 inner: ConnectionCommon::from(ConnectionCore::for_server(
                     config,
                     ServerExtensionsInput::default(),
                     Some(budget),
+                    shared,
                 )?),
             })
         }
@@ -866,7 +822,7 @@ mod connection {
     ///     let mut acceptor = Acceptor::default();
     ///     let mut accepted = loop {
     ///         acceptor.read_tls(&mut stream).unwrap();
-    ///         if let Some(accepted) = acceptor.accept().unwrap() {
+    ///         if let Some(accepted) = acceptor.accept(&mut shared).unwrap() {
     ///             break accepted;
     ///         }
     ///     };
@@ -961,7 +917,7 @@ mod connection {
         /// Returns an error if processing failed. Call [`Self::take_alert`] to
         /// obtain any queued alert and send it to the client. Do not call
         /// `accept()` again after an error.
-        pub fn accept(&mut self) -> Result<Option<Accepted>, Error> {
+        pub fn accept(&mut self, shared: &mut crate::RunState) -> Result<Option<Accepted>, Error> {
             if self.failed {
                 return Err(Error::HandshakeNotComplete);
             }
@@ -969,7 +925,7 @@ mod connection {
                 return Err(Error::General("Acceptor polled after completion".into()));
             };
 
-            let message = match connection.first_handshake_message() {
+            let message = match connection.first_handshake_message(shared) {
                 Ok(Some(msg)) => msg,
                 Ok(None) => {
                     self.inner = Some(connection);
@@ -982,7 +938,7 @@ mod connection {
                 }
             };
 
-            let mut cx = Context::from(&mut connection);
+            let mut cx = Context::new(&mut connection, shared);
             if let Err(err) = hs::process_client_hello(&message, false, &mut cx) {
                 self.failed = true;
                 self.inner = Some(connection);
@@ -1061,12 +1017,13 @@ pub struct UnbufferedServerConnection {
 
 impl UnbufferedServerConnection {
     /// Make a new ServerConnection. `config` controls how we behave in the TLS protocol.
-    pub fn new(config: Arc<ServerConfig>) -> Result<Self, Error> {
+    pub fn new(config: Arc<ServerConfig>, shared: &mut crate::RunState) -> Result<Self, Error> {
         Ok(Self {
             inner: UnbufferedConnectionCommon::from(ConnectionCore::for_server(
                 config,
                 ServerExtensionsInput::default(),
                 None,
+                shared,
             )?),
         })
     }
@@ -1077,12 +1034,14 @@ impl UnbufferedServerConnection {
     pub fn with_budget(
         config: Arc<ServerConfig>,
         budget: crate::budget::BudgetHandle,
+        shared: &mut crate::RunState,
     ) -> Result<Self, Error> {
         Ok(Self {
             inner: UnbufferedConnectionCommon::from(ConnectionCore::for_server(
                 config,
                 ServerExtensionsInput::default(),
                 Some(budget),
+                shared,
             )?),
         })
     }
@@ -1184,9 +1143,10 @@ impl Accepted {
     pub fn into_connection(
         &mut self,
         config: Arc<ServerConfig>,
+        shared: &mut crate::RunState,
     ) -> Result<ServerConnection, IntoConnectionError> {
         Ok(ServerConnection {
-            inner: self.answer(config)?,
+            inner: self.answer(config, shared)?,
         })
     }
 
@@ -1196,6 +1156,7 @@ impl Accepted {
     pub fn into_unbuffered(
         &mut self,
         config: Arc<ServerConfig>,
+        shared: &mut crate::RunState,
     ) -> Result<UnbufferedServerConnection, IntoConnectionError> {
         if self.failed {
             return Err(IntoConnectionError::Failed(Error::HandshakeNotComplete));
@@ -1210,7 +1171,7 @@ impl Accepted {
             return Err(IntoConnectionError::Failed(err));
         }
         Ok(UnbufferedServerConnection {
-            inner: self.answer(config)?.into_unbuffered(),
+            inner: self.answer(config, shared)?.into_unbuffered(),
         })
     }
 
@@ -1218,12 +1179,13 @@ impl Accepted {
     fn answer(
         &mut self,
         config: Arc<ServerConfig>,
+        shared: &mut crate::RunState,
     ) -> Result<ConnectionCommon<ServerConnectionData>, IntoConnectionError> {
         if self.failed {
             return Err(IntoConnectionError::Failed(Error::HandshakeNotComplete));
         }
         let inner = self.inner.as_mut().expect("hello already answered");
-        let new = match inner.answer(config) {
+        let new = match inner.answer(config, shared) {
             Ok(new) => new,
             Err(error) => {
                 self.failed = matches!(error, IntoConnectionError::Failed(_));
@@ -1272,6 +1234,7 @@ impl AcceptedInner {
     fn answer(
         &mut self,
         config: Arc<ServerConfig>,
+        shared: &mut crate::RunState,
     ) -> Result<hs::NextState<'static>, IntoConnectionError> {
         if let Err(err) = self
             .connection
@@ -1283,7 +1246,8 @@ impl AcceptedInner {
         }
 
         self.connection.enable_secret_extraction = config.enable_secret_extraction;
-        self.connection.bound_handshake(config.handshake_room());
+        self.connection
+            .bound_handshake(config.handshake_room(shared));
 
         if self.state_paid.is_none() {
             self.state_paid = match StateBox::<ServerConnectionData>::reserve(
@@ -1298,7 +1262,7 @@ impl AcceptedInner {
             ServerExtensionsInput::default(),
             &self.connection.core.common_state.account,
         );
-        let mut cx = hs::ServerContext::from(&mut self.connection);
+        let mut cx = hs::ServerContext::new(&mut self.connection, shared);
 
         let ch = Self::client_hello_payload(&self.message);
         let handled = state.with_certified_key(
@@ -1461,6 +1425,7 @@ impl ConnectionCore<ServerConnectionData> {
         config: Arc<ServerConfig>,
         extra_exts: ServerExtensionsInput<'static>,
         account: Account,
+        shared: &mut crate::RunState,
     ) -> Result<Self, Error> {
         let paid = StateBox::<ServerConnectionData>::reserve(&account)?;
         let mut common = CommonState::new(Side::Server);
@@ -1468,7 +1433,7 @@ impl ConnectionCore<ServerConnectionData> {
         common.set_max_fragment_size(config.max_fragment_size)?;
         common.enable_secret_extraction = config.enable_secret_extraction;
         common.fips = config.fips();
-        common.bound_handshake(config.handshake_room());
+        common.bound_handshake(config.handshake_room(shared));
         Ok(Self::new(
             StateBox::<ServerConnectionData>::new(
                 hs::NextState::from(hs::ExpectClientHello::new(
@@ -1686,6 +1651,7 @@ mod retention_costs {
         let mut client = crate::ClientConnection::new(
             Arc::new(config),
             pki_types::ServerName::try_from(name.to_owned()).unwrap(),
+            &mut crate::run_state::test_state_without_sessions(),
         )
         .unwrap();
         let wire = crate::budget::tests::from_client(&mut client);
@@ -1698,16 +1664,17 @@ mod retention_costs {
 
     #[test]
     fn completed_acceptor_errors_and_clones_do_not_allocate() {
+        let mut shared = crate::run_state::test_state();
         let wire = hello_wire("testserver.com");
         let mut input = &wire[..];
         let mut acceptor = Acceptor::default();
         while !input.is_empty() {
             assert!(acceptor.read_tls(&mut input).unwrap() > 0);
         }
-        drop(acceptor.accept().unwrap().unwrap());
+        drop(acceptor.accept(&mut shared).unwrap().unwrap());
         let mut costs = Costs::new("completed acceptor errors");
         costs.step(0, 0, NO_REQUESTS, || {
-            let Err(error @ Error::General(_)) = acceptor.accept() else {
+            let Err(error @ Error::General(_)) = acceptor.accept(&mut shared) else {
                 panic!("completed acceptor accepted more input");
             };
             let copy = error.clone();
@@ -1739,6 +1706,7 @@ mod retention_costs {
 
     #[test]
     fn maximum_selected_protocol_and_extension_box_are_paid() {
+        let mut shared = crate::run_state::test_state();
         let wire = hello_wire("testserver.com");
         let message = message(&wire);
         let hello = hello(&message);
@@ -1770,6 +1738,7 @@ mod retention_costs {
                 }
                 let mut extension = extension.unwrap();
                 let mut context = Context {
+                    shared: &mut shared,
                     common: &mut common,
                     data: &mut data,
                     sendable_plaintext: None,
@@ -1804,6 +1773,7 @@ mod retention_costs {
 
     #[test]
     fn retry_preserves_the_normalized_maximum_server_name() {
+        let mut shared = crate::run_state::test_state();
         let name = name_bytes();
         let wire = hello_wire(core::str::from_utf8(&name).unwrap());
         let first = message(&wire);
@@ -1818,6 +1788,7 @@ mod retention_costs {
         common.aligned_handshake = true;
         let mut data = ServerConnectionData::default();
         let mut context = Context {
+            shared: &mut shared,
             common: &mut common,
             data: &mut data,
             sendable_plaintext: None,

@@ -1,11 +1,11 @@
+use alloc::boxed::Box;
 use alloc::vec::Vec;
 use core::marker::PhantomData;
 use core::ops::{Deref, DerefMut};
 use core::{fmt, mem};
 
-use pki_types::{ServerName, UnixTime};
+use pki_types::ServerName;
 
-use super::handy::NoClientSessionStorage;
 use super::hs::{self, ClientHelloInput};
 use crate::builder::ConfigBuilder;
 use crate::client::{EchMode, EchStatus};
@@ -23,9 +23,6 @@ use crate::msgs::handshake::ClientExtensionsInput;
 use crate::msgs::persist;
 use crate::suites::{ExtractedSecrets, SupportedCipherSuite};
 use crate::sync::Arc;
-#[cfg(feature = "std")]
-use crate::time_provider::DefaultTimeProvider;
-use crate::time_provider::TimeProvider;
 use crate::unbuffered::{EncryptError, TransmitTlsData};
 use crate::{compress, sign, verify, versions, DistinguishedName, KeyLog, WantsVersions};
 
@@ -36,10 +33,6 @@ use crate::{compress, sign, verify, versions, DistinguishedName, KeyLog, WantsVe
 /// **highly sensitive**, containing enough key material to break all security
 /// of the corresponding session.
 ///
-/// `set_`, `insert_`, `remove_` and `take_` operations are mutating; this isn't
-/// expressed in the type system to allow implementations freedom in
-/// how to achieve interior mutability.  `Mutex` is a common choice.
-///
 /// A store is the owner of what it keeps, paid from its own [`budget`]: a
 /// connection builds each session it stores in storage charged to that
 /// budget before it is made, and stores nothing the budget refuses. So a
@@ -49,12 +42,14 @@ use crate::{compress, sign, verify, versions, DistinguishedName, KeyLog, WantsVe
 ///
 /// [`budget`]: Self::budget
 pub trait ClientSessionStore: fmt::Debug + Send + Sync {
+    /// Copy this store into an independent branch.
+    fn fork(&self) -> Box<dyn ClientSessionStore>;
     /// The budget this store's sessions are paid from; `None` for a store
     /// without one. Constant for the store's life.
     fn budget(&self) -> Option<crate::budget::BudgetHandle>;
 
     /// Remember what `NamedGroup` the given server chose.
-    fn set_kx_hint(&self, server_name: &ServerName<'_>, group: NamedGroup);
+    fn set_kx_hint(&mut self, server_name: &ServerName<'_>, group: NamedGroup);
 
     /// This should return the value most recently passed to `set_kx_hint`
     /// for the given `server_name`.
@@ -68,7 +63,7 @@ pub trait ClientSessionStore: fmt::Debug + Send + Sync {
     ///
     /// At most one of these can be remembered at a time, per `server_name`.
     fn set_tls12_session(
-        &self,
+        &mut self,
         server_name: &ServerName<'_>,
         value: persist::Tls12ClientSessionValue,
     );
@@ -80,7 +75,7 @@ pub trait ClientSessionStore: fmt::Debug + Send + Sync {
     ) -> Option<persist::Tls12ClientSessionValue>;
 
     /// Remove and forget any saved TLS1.2 session for `server_name`.
-    fn remove_tls12_session(&self, server_name: &ServerName<'_>);
+    fn remove_tls12_session(&mut self, server_name: &ServerName<'_>);
 
     /// Remember a TLS1.3 ticket that might be retrieved later from `take_tls13_ticket`, allowing
     /// resumption of this session.
@@ -90,7 +85,7 @@ pub trait ClientSessionStore: fmt::Debug + Send + Sync {
     /// implementations of this trait should apply a reasonable bound of how many items are stored
     /// simultaneously.
     fn insert_tls13_ticket(
-        &self,
+        &mut self,
         server_name: &ServerName<'_>,
         value: persist::Tls13ClientSessionValue,
     );
@@ -99,7 +94,7 @@ pub trait ClientSessionStore: fmt::Debug + Send + Sync {
     ///
     /// Implementations of this trait must return each value provided to `add_tls13_ticket` _at most once_.
     fn take_tls13_ticket(
-        &self,
+        &mut self,
         server_name: &ServerName<'_>,
     ) -> Option<persist::Tls13ClientSessionValue>;
 }
@@ -169,8 +164,7 @@ pub trait ResolvesClientCert: fmt::Debug + Send + Sync {
 /// # Defaults
 ///
 /// * [`ClientConfig::max_fragment_size`]: the default is `None` (meaning 16kB).
-/// * [`ClientConfig::resumption`]: supports resumption with up to 256 server names, using session
-///   ids or tickets, with a max of eight tickets per server.
+/// * [`ClientConfig::resumption`]: permits resumption using the run state session store.
 /// * [`ClientConfig::alpn_protocols`]: the default is empty -- no ALPN protocol is negotiated.
 /// * [`ClientConfig::key_log`]: key material is not logged.
 /// * [`ClientConfig::cert_decompressors`]: depends on the crate features, see [`compress::default_cert_decompressors()`].
@@ -191,21 +185,8 @@ pub struct ClientConfig {
 
     /// How and when the client can resume a previous session.
     ///
-    /// # Sharing `resumption` between `ClientConfig`s
-    /// In a program using many `ClientConfig`s it may improve resumption rates
-    /// (which has a significant impact on connection performance) if those
-    /// configs share a single `Resumption`.
-    ///
-    /// However, resumption is only allowed between two `ClientConfig`s if their
-    /// `client_auth_cert_resolver` (ie, potential client authentication credentials)
-    /// and `verifier` (ie, server certificate verification settings) are
-    /// the same (according to `Arc::ptr_eq`).
-    ///
-    /// To illustrate, imagine two `ClientConfig`s `A` and `B`.  `A` fully validates
-    /// the server certificate, `B` does not.  If `A` and `B` shared a resumption store,
-    /// it would be possible for a session originated by `B` to be inserted into the
-    /// store, and then resumed by `A`.  This would give a false impression to the user
-    /// of `A` that the server certificate is fully validated.
+    /// Sessions live in the run state. They can be reused between configs only
+    /// when their certificate verifier and client certificate resolver match.
     pub resumption: Resumption,
 
     /// The maximum size of plaintext input to be emitted in a single TLS record.
@@ -260,10 +241,7 @@ pub struct ClientConfig {
     #[cfg(feature = "tls12")]
     pub require_ems: bool,
 
-    /// Provides the current system time
-    pub time_provider: Arc<dyn TimeProvider>,
-
-    /// Source of randomness and other crypto.
+    /// Fixed cryptographic algorithms and key loading.
     pub(super) provider: Arc<CryptoProvider>,
 
     /// Supported versions, in no particular order.  The default
@@ -332,43 +310,15 @@ impl ClientConfig {
     /// version is not supported by the provider's ciphersuites.
     ///
     /// For more information, see the [`ConfigBuilder`] documentation.
-    #[cfg(feature = "std")]
     pub fn builder_with_provider(
         provider: Arc<CryptoProvider>,
     ) -> ConfigBuilder<Self, WantsVersions> {
         ConfigBuilder {
             state: WantsVersions {},
             provider,
-            time_provider: Arc::new(DefaultTimeProvider),
             side: PhantomData,
         }
     }
-    /// Create a builder for a client configuration with no default implementation details.
-    ///
-    /// This API must be used by `no_std` users.
-    ///
-    /// You must provide a specific [`TimeProvider`].
-    ///
-    /// You must provide a specific [`CryptoProvider`].
-    ///
-    /// This will use the provider's configured ciphersuites. You must additionally choose
-    /// which protocol versions to enable, using `with_protocol_versions` or
-    /// `with_safe_default_protocol_versions` and handling the `Result` in case a protocol
-    /// version is not supported by the provider's ciphersuites.
-    ///
-    /// For more information, see the [`ConfigBuilder`] documentation.
-    pub fn builder_with_details(
-        provider: Arc<CryptoProvider>,
-        time_provider: Arc<dyn TimeProvider>,
-    ) -> ConfigBuilder<Self, WantsVersions> {
-        ConfigBuilder {
-            state: WantsVersions {},
-            provider,
-            time_provider,
-            side: PhantomData,
-        }
-    }
-
     /// Return true if connections made with this `ClientConfig` will
     /// operate in FIPS mode.
     ///
@@ -438,6 +388,17 @@ impl ClientConfig {
             .find(|&scs| scs.suite() == suite && scs.usable_for_protocol(protocol))
     }
 
+    /// The run's client session store, if this config resumes sessions.
+    pub(super) fn session_store<'a>(
+        &self,
+        shared: &'a mut crate::RunState,
+    ) -> Option<&'a mut dyn ClientSessionStore> {
+        match self.resumption.enabled {
+            true => Some(shared.client_sessions.as_mut()),
+            false => None,
+        }
+    }
+
     pub(super) fn find_kx_group(
         &self,
         group: NamedGroup,
@@ -449,60 +410,30 @@ impl ClientConfig {
             .find(|skxg| skxg.usable_for_version(version) && skxg.name() == group)
             .cloned()
     }
-
-    pub(super) fn current_time(&self) -> Result<UnixTime, Error> {
-        self.time_provider
-            .current_time()
-            .ok_or(Error::FailedToGetCurrentTime)
-    }
 }
 
 /// Configuration for how/when a client is allowed to resume a previous session.
 #[derive(Clone, Debug)]
 pub struct Resumption {
-    /// How we store session data or tickets. The default is to use an in-memory
-    /// [super::handy::ClientSessionMemoryCache].
-    pub(super) store: Arc<dyn ClientSessionStore>,
+    /// Whether sessions can be stored and resumed.
+    pub(super) enabled: bool,
 
     /// What mechanism is used for resuming a TLS 1.2 session.
     pub(super) tls12_resumption: Tls12Resumption,
 }
 
 impl Resumption {
-    /// Create a new `Resumption` that stores data for the given number of sessions in memory.
-    ///
-    /// This is the default `Resumption` choice, and enables resuming a TLS 1.2 session with
-    /// a session id or RFC 5077 ticket.
-    #[cfg(feature = "std")]
-    pub fn in_memory_sessions(num: usize) -> Self {
-        Self {
-            store: Arc::new(super::handy::ClientSessionMemoryCache::new(num)),
-            tls12_resumption: Tls12Resumption::SessionIdOrTickets,
-        }
-    }
-
-    /// Use a custom [`ClientSessionStore`] implementation to store sessions.
-    ///
-    /// By default, enables resuming a TLS 1.2 session with a session id or RFC 5077 ticket.
-    pub fn store(store: Arc<dyn ClientSessionStore>) -> Self {
-        Self {
-            store,
-            tls12_resumption: Tls12Resumption::SessionIdOrTickets,
-        }
-    }
-
     /// Disable all use of session resumption.
     pub fn disabled() -> Self {
         Self {
-            store: Arc::new(NoClientSessionStorage),
+            enabled: false,
             tls12_resumption: Tls12Resumption::Disabled,
         }
     }
 
     /// Configure whether TLS 1.2 sessions may be resumed, and by what mechanism.
     ///
-    /// This is meaningless if you've disabled resumption entirely, which is the case in `no-std`
-    /// contexts.
+    /// This is meaningless if you've disabled resumption entirely.
     pub fn tls12_resumption(mut self, tls12: Tls12Resumption) -> Self {
         self.tls12_resumption = tls12;
         self
@@ -510,16 +441,13 @@ impl Resumption {
 }
 
 impl Default for Resumption {
-    /// Create an in-memory session store resumption with up to 256 server names, allowing
-    /// a TLS 1.2 session to resume with a session id or RFC 5077 ticket.
+    /// Resumes sessions kept in the client session store of the [`crate::RunState`]
+    /// each call is given, by session id or ticket in TLS 1.2.
     fn default() -> Self {
-        #[cfg(feature = "std")]
-        let ret = Self::in_memory_sessions(256);
-
-        #[cfg(not(feature = "std"))]
-        let ret = Self::disabled();
-
-        ret
+        Self {
+            enabled: true,
+            tls12_resumption: Tls12Resumption::SessionIdOrTickets,
+        }
     }
 }
 
@@ -710,8 +638,12 @@ mod connection {
         /// Make a new ClientConnection.  `config` controls how
         /// we behave in the TLS protocol, `name` is the
         /// name of the server we want to talk to.
-        pub fn new(config: Arc<ClientConfig>, name: ServerName<'static>) -> Result<Self, Error> {
-            Self::new_with_alpn(config.clone(), name, config.alpn_protocols.clone())
+        pub fn new(
+            config: Arc<ClientConfig>,
+            name: ServerName<'static>,
+            shared: &mut crate::RunState,
+        ) -> Result<Self, Error> {
+            Self::new_with_alpn(config.clone(), name, config.alpn_protocols.clone(), shared)
         }
 
         /// Make a new ClientConnection with custom ALPN protocols.
@@ -719,6 +651,7 @@ mod connection {
             config: Arc<ClientConfig>,
             name: ServerName<'static>,
             alpn_protocols: Vec<Vec<u8>>,
+            shared: &mut crate::RunState,
         ) -> Result<Self, Error> {
             Ok(Self {
                 inner: ConnectionCommon::from(ConnectionCore::for_client(
@@ -727,6 +660,7 @@ mod connection {
                     || ClientExtensionsInput::from_alpn(alpn_protocols),
                     Transport::Tcp,
                     None,
+                    shared,
                 )?),
             })
         }
@@ -736,6 +670,7 @@ mod connection {
             config: Arc<ClientConfig>,
             name: ServerName<'static>,
             budget: crate::budget::BudgetHandle,
+            shared: &mut crate::RunState,
         ) -> Result<Self, Error> {
             let protocols = config.clone();
             let account = Some(budget);
@@ -748,6 +683,7 @@ mod connection {
                     || ClientExtensionsInput::clone_alpn(&protocols.alpn_protocols, protocols_paid),
                     Transport::Tcp,
                     account,
+                    shared,
                 )?),
             })
         }
@@ -873,6 +809,7 @@ impl ConnectionCore<ClientConnectionData> {
         extra_exts: impl FnOnce() -> ClientExtensionsInput<'static>,
         transport: Transport,
         account: crate::budget::Account,
+        shared: &mut crate::RunState,
     ) -> Result<Self, Error> {
         let paid = crate::conn::state::StateBox::<ClientConnectionData>::reserve(&account)?;
         let mut common_state = CommonState::new(Side::Client);
@@ -896,6 +833,7 @@ impl ConnectionCore<ClientConnectionData> {
         let mut data = ClientConnectionData::new();
 
         let mut cx = hs::ClientContext {
+            shared,
             common: &mut common_state,
             data: &mut data,
             // `start_handshake` won't produce plaintext
@@ -930,12 +868,17 @@ pub struct UnbufferedClientConnection {
 impl UnbufferedClientConnection {
     /// Make a new ClientConnection. `config` controls how we behave in the TLS protocol, `name` is
     /// the name of the server we want to talk to.
-    pub fn new(config: Arc<ClientConfig>, name: ServerName<'static>) -> Result<Self, Error> {
+    pub fn new(
+        config: Arc<ClientConfig>,
+        name: ServerName<'static>,
+        shared: &mut crate::RunState,
+    ) -> Result<Self, Error> {
         Self::new_with_extensions(
             config.clone(),
             name,
             || ClientExtensionsInput::from_alpn(config.alpn_protocols.clone()),
             None,
+            shared,
         )
     }
 
@@ -946,6 +889,7 @@ impl UnbufferedClientConnection {
         config: Arc<ClientConfig>,
         name: ServerName<'static>,
         budget: crate::budget::BudgetHandle,
+        shared: &mut crate::RunState,
     ) -> Result<Self, Error> {
         let account = Some(budget);
         let protocols_paid = ClientExtensionsInput::reserve_alpn(&config.alpn_protocols, &account)?;
@@ -954,6 +898,7 @@ impl UnbufferedClientConnection {
             name,
             || ClientExtensionsInput::clone_alpn(&config.alpn_protocols, protocols_paid),
             account,
+            shared,
         )
     }
 
@@ -962,12 +907,14 @@ impl UnbufferedClientConnection {
         config: Arc<ClientConfig>,
         name: ServerName<'static>,
         alpn_protocols: Vec<Vec<u8>>,
+        shared: &mut crate::RunState,
     ) -> Result<Self, Error> {
         Self::new_with_extensions(
             config,
             name,
             || ClientExtensionsInput::from_alpn(alpn_protocols),
             None,
+            shared,
         )
     }
 
@@ -976,6 +923,7 @@ impl UnbufferedClientConnection {
         name: ServerName<'static>,
         extensions: impl FnOnce() -> ClientExtensionsInput<'static>,
         account: crate::budget::Account,
+        shared: &mut crate::RunState,
     ) -> Result<Self, Error> {
         Ok(Self {
             inner: UnbufferedConnectionCommon::from(ConnectionCore::for_client(
@@ -984,6 +932,7 @@ impl UnbufferedClientConnection {
                 extensions,
                 Transport::Tcp,
                 account,
+                shared,
             )?),
         })
     }

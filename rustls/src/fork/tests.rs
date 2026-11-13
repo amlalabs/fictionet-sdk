@@ -1,47 +1,52 @@
 //! A client and a server forked at any step of a conversation, before the
 //! handshake, in the middle of it and after it, go on as the straight run
 //! does: the original and the fork each send the same records, and read the
-//! same plaintext, as a run that was never forked. The same holds for a
-//! QUIC server forked while it waits for its ClientHello and after.
+//! same plaintext, as a run that was never forked. The same holds across a
+//! second connection that resumes the first one's session, and for a QUIC
+//! server forked while it waits for its ClientHello and after.
 //!
-//! Every run draws its randomness from a seeded source and signs with
-//! Ed25519, which is deterministic, so two runs of the same steps are the
-//! same run.
+//! Every run draws its randomness from a seeded source, reads a fixed clock
+//! and signs with Ed25519, which is deterministic, so two runs of the same
+//! steps are the same run.
 //!
-//! The random source lives in each side's config, which a fork of a
-//! connection shares with its original (see the module above): it is the
-//! world's, and a fork of the world forks it once for all its connections.
-//! The test stands in for that: after the original has run on, it puts the
-//! random sources back where they stood at the fork, and then runs the fork.
+//! A fork of the world forks the run state once, beside the connections
+//! that use it: its random stream, its clock, and the session stores and
+//! ticketer that a resumption reads and changes.
 
+use alloc::boxed::Box;
 use alloc::vec::Vec;
-use core::sync::atomic::{AtomicU64, Ordering};
+use core::time::Duration;
 use std::io::{ErrorKind, Read, Write};
 
 use fictionet_buf::Fork;
-use pki_types::{CertificateDer, PrivateKeyDer, ServerName};
+use pki_types::{CertificateDer, PrivateKeyDer, ServerName, UnixTime};
 
 use crate::budget::tests::TrustAnything;
-use crate::crypto::ring::default_provider;
-use crate::crypto::{CryptoProvider, GetRandomFailed, SecureRandom};
+use crate::client::ClientSessionMemoryCache;
+use crate::crypto::ring::{default_provider, Ticketer};
+use crate::crypto::{GetRandomFailed, SecureRandom};
+use crate::server::ServerSessionMemoryCache;
 use crate::sync::Arc;
 use crate::version::{TLS12, TLS13};
 use crate::{
-    ClientConfig, ClientConnection, ServerConfig, ServerConnection, SupportedProtocolVersion,
+    ClientConfig, ClientConnection, HandshakeKind, RunState, ServerConfig, ServerConnection,
+    SupportedProtocolVersion,
 };
 
 /// The same bytes from the same seed: a counter run through splitmix64.
-#[derive(Debug)]
-struct Seeded(AtomicU64);
+#[derive(Debug, Clone)]
+struct Seeded(u64);
 
 impl SecureRandom for Seeded {
-    fn fill(&self, buf: &mut [u8]) -> Result<(), GetRandomFailed> {
+    fn fork(&self) -> Box<dyn SecureRandom> {
+        Box::new(self.clone())
+    }
+
+    fn fill(&mut self, buf: &mut [u8]) -> Result<(), GetRandomFailed> {
         const GAMMA: u64 = 0x9E37_79B9_7F4A_7C15;
         for chunk in buf.chunks_mut(8) {
-            let mut z = self
-                .0
-                .fetch_add(GAMMA, Ordering::Relaxed)
-                .wrapping_add(GAMMA);
+            self.0 = self.0.wrapping_add(GAMMA);
+            let mut z = self.0;
             z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
             z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
             z ^= z >> 31;
@@ -51,42 +56,35 @@ impl SecureRandom for Seeded {
     }
 }
 
-/// The random sources of a client's and a server's configs.
-struct Randoms([Arc<Seeded>; 2]);
-
-impl Randoms {
-    fn new() -> Self {
-        Self([1, 2].map(|seed| Arc::new(Seeded(AtomicU64::new(seed)))))
-    }
-
-    /// Where both sources stand.
-    fn mark(&self) -> [u64; 2] {
-        let [client, server] = &self.0;
-        [client, server].map(|random| random.0.load(Ordering::Relaxed))
-    }
-
-    /// Puts both sources back to `mark`, as a fork of the world would have
-    /// them.
-    fn rewind(&self, mark: [u64; 2]) {
-        for (random, at) in self.0.iter().zip(mark) {
-            random.0.store(at, Ordering::Relaxed);
-        }
-    }
+/// How the server keeps the sessions it lets clients resume.
+#[derive(Clone, Copy, Debug)]
+enum Sessions {
+    /// In the run's server session store. A TLS 1.3 resumption takes the
+    /// session out of it.
+    Stored,
+    /// Sealed into tickets by the run's ticketer, which the client holds.
+    Sealed,
 }
 
-fn provider(random: &Arc<Seeded>) -> Arc<CryptoProvider> {
-    Arc::new(CryptoProvider {
-        secure_random: random.clone(),
-        ..default_provider()
-    })
+/// A run with a seeded random stream, a fixed clock and a session store on
+/// each side, and a ticketer if the server seals its sessions.
+fn run_state(sessions: Sessions) -> RunState {
+    let mut shared = RunState {
+        server_sessions: Box::new(ServerSessionMemoryCache::new(256)),
+        client_sessions: Box::new(ClientSessionMemoryCache::new(256)),
+        ..RunState::new(
+            Box::new(Seeded(1)),
+            UnixTime::since_unix_epoch(Duration::from_secs(1_700_000_000)),
+        )
+    };
+    if let Sessions::Sealed = sessions {
+        shared.ticketer = Ticketer::new(shared.random.as_mut(), shared.now).unwrap();
+    }
+    shared
 }
 
-/// A client and a server config of their own, each with a random source
-/// seeded the same way every time.
-fn configs(
-    version: &'static SupportedProtocolVersion,
-) -> (Arc<ClientConfig>, Arc<ServerConfig>, Randoms) {
-    let randoms = Randoms::new();
+/// A client and a server config for `version`.
+fn configs(version: &'static SupportedProtocolVersion) -> (Arc<ClientConfig>, Arc<ServerConfig>) {
     let chain = alloc::vec![CertificateDer::from(
         &include_bytes!("../../../tests/it/fixtures/tls/ed25519.cert.der")[..]
     )];
@@ -95,35 +93,28 @@ fn configs(
     )
     .unwrap()
     .clone_key();
-    let server = ServerConfig::builder_with_provider(provider(&randoms.0[0]))
+    let server = ServerConfig::builder_with_provider(Arc::new(default_provider()))
         .with_protocol_versions(&[version])
         .unwrap()
         .with_no_client_auth()
         .with_single_cert(chain, key)
         .unwrap();
-    let client = ClientConfig::builder_with_provider(provider(&randoms.0[1]))
+    let client = ClientConfig::builder_with_provider(Arc::new(default_provider()))
         .with_protocol_versions(&[version])
         .unwrap()
         .dangerous()
         .with_custom_certificate_verifier(Arc::new(TrustAnything::default()))
         .with_no_client_auth();
-    (Arc::new(client), Arc::new(server), randoms)
+    (Arc::new(client), Arc::new(server))
 }
 
-fn client(config: Arc<ClientConfig>) -> ClientConnection {
-    ClientConnection::new(config, ServerName::try_from("testserver.com").unwrap()).unwrap()
-}
-
-/// A client and a server that have not spoken yet.
-fn pair(
-    version: &'static SupportedProtocolVersion,
-) -> (ClientConnection, ServerConnection, Randoms) {
-    let (client_config, server_config, randoms) = configs(version);
-    (
-        client(client_config),
-        ServerConnection::new(server_config).unwrap(),
-        randoms,
+fn client(config: Arc<ClientConfig>, shared: &mut RunState) -> ClientConnection {
+    ClientConnection::new(
+        config,
+        ServerName::try_from("testserver.com").unwrap(),
+        shared,
     )
+    .unwrap()
 }
 
 /// One thing the two ends do.
@@ -138,6 +129,9 @@ enum Step {
     /// The client asks for new traffic keys, in TLS 1.3.
     ClientUpdatesKeys,
     ClientCloses,
+    /// The client connects again, to a new server connection, as a second
+    /// visit to the same site does.
+    Reconnect,
 }
 
 /// What a step showed: the records that crossed and the plaintext the
@@ -152,6 +146,7 @@ enum Seen {
     KeyUpdate(bool),
     /// Whether the close_notify was queued.
     Closed(bool),
+    Reconnected,
 }
 
 fn read_all(reader: &mut dyn Read) -> Vec<u8> {
@@ -167,42 +162,87 @@ fn read_all(reader: &mut dyn Read) -> Vec<u8> {
     }
 }
 
-fn run(client: &mut ClientConnection, server: &mut ServerConnection, steps: &[Step]) -> Vec<Seen> {
-    steps
-        .iter()
-        .map(|step| match *step {
+/// Two configs, the connection between them now, and the run state they
+/// share.
+struct World {
+    client_config: Arc<ClientConfig>,
+    server_config: Arc<ServerConfig>,
+    client: ClientConnection,
+    server: ServerConnection,
+    shared: RunState,
+}
+
+impl World {
+    /// A client and a server that have not spoken yet.
+    fn new(version: &'static SupportedProtocolVersion, sessions: Sessions) -> Self {
+        let (client_config, server_config) = configs(version);
+        let mut shared = run_state(sessions);
+        Self {
+            client: client(client_config.clone(), &mut shared),
+            server: ServerConnection::new(server_config.clone(), &mut shared).unwrap(),
+            client_config,
+            server_config,
+            shared,
+        }
+    }
+
+    fn run(&mut self, steps: &[Step]) -> Vec<Seen> {
+        steps.iter().map(|step| self.step(*step)).collect()
+    }
+
+    fn step(&mut self, step: Step) -> Seen {
+        match step {
             Step::ToServer => {
                 let mut records = Vec::new();
-                while client.wants_write() {
-                    client.write_tls(&mut records).unwrap();
+                while self.client.wants_write() {
+                    self.client.write_tls(&mut records).unwrap();
                 }
                 let mut rest = &records[..];
                 while !rest.is_empty() {
-                    server.read_tls(&mut rest).unwrap();
-                    server.process_new_packets().unwrap();
+                    self.server.read_tls(&mut rest).unwrap();
+                    self.server.process_new_packets(&mut self.shared).unwrap();
                 }
-                let read = read_all(&mut server.reader());
+                let read = read_all(&mut self.server.reader());
                 Seen::Crossed { records, read }
             }
             Step::ToClient => {
                 let mut records = Vec::new();
-                while server.wants_write() {
-                    server.write_tls(&mut records).unwrap();
+                while self.server.wants_write() {
+                    self.server.write_tls(&mut records).unwrap();
                 }
                 let mut rest = &records[..];
                 while !rest.is_empty() {
-                    client.read_tls(&mut rest).unwrap();
-                    client.process_new_packets().unwrap();
+                    self.client.read_tls(&mut rest).unwrap();
+                    self.client.process_new_packets(&mut self.shared).unwrap();
                 }
-                let read = read_all(&mut client.reader());
+                let read = read_all(&mut self.client.reader());
                 Seen::Crossed { records, read }
             }
-            Step::ClientWrites(data) => Seen::Took(client.writer().write(data).unwrap()),
-            Step::ServerWrites(data) => Seen::Took(server.writer().write(data).unwrap()),
-            Step::ClientUpdatesKeys => Seen::KeyUpdate(client.refresh_traffic_keys().is_ok()),
-            Step::ClientCloses => Seen::Closed(client.send_close_notify()),
-        })
-        .collect()
+            Step::ClientWrites(data) => Seen::Took(self.client.writer().write(data).unwrap()),
+            Step::ServerWrites(data) => Seen::Took(self.server.writer().write(data).unwrap()),
+            Step::ClientUpdatesKeys => Seen::KeyUpdate(self.client.refresh_traffic_keys().is_ok()),
+            Step::ClientCloses => Seen::Closed(self.client.send_close_notify()),
+            Step::Reconnect => {
+                self.client = client(self.client_config.clone(), &mut self.shared);
+                self.server =
+                    ServerConnection::new(self.server_config.clone(), &mut self.shared).unwrap();
+                Seen::Reconnected
+            }
+        }
+    }
+}
+
+impl Fork for World {
+    /// Both ends, and the run state once for both.
+    fn fork(&self) -> Self {
+        Self {
+            client_config: self.client_config.clone(),
+            server_config: self.server_config.clone(),
+            client: self.client.fork(),
+            server: self.server.fork(),
+            shared: self.shared.fork(),
+        }
+    }
 }
 
 /// A handshake, then traffic both ways, a key update and a close. Data the
@@ -228,37 +268,108 @@ const STEPS: &[Step] = &[
     Step::ToServer,
 ];
 
+/// Two visits: the conversation of [`STEPS`], then the same again on a new
+/// connection, which resumes the first one's session.
+fn visits() -> Vec<Step> {
+    let mut steps = STEPS.to_vec();
+    steps.push(Step::Reconnect);
+    steps.extend_from_slice(STEPS);
+    steps
+}
+
+/// A fork of the world at any step of two visits, the second resuming the
+/// first, goes on as the straight run does, in TLS 1.2 and 1.3, with the
+/// sessions stored by the server or sealed in tickets. A fork between the
+/// two visits resumes in both branches: each has its own copy of the
+/// session the straight run resumes.
 #[test]
 fn a_fork_at_any_step_goes_on_as_the_straight_run_does() {
+    let steps = visits();
     for version in [&TLS12, &TLS13] {
-        let (mut client, mut server, _) = pair(version);
-        let straight = run(&mut client, &mut server, STEPS);
-        assert!(!client.is_handshaking() && !server.is_handshaking());
-        assert!(
-            straight.iter().any(
-                |seen| matches!(seen, Seen::Crossed { read, .. } if read == b"under new keys")
-            ),
-            "{version:?}: the run reached its traffic"
-        );
-
-        for at in 0..=STEPS.len() {
-            let (mut client, mut server, randoms) = pair(version);
-            let before = run(&mut client, &mut server, &STEPS[..at]);
-            assert_eq!(before[..], straight[..at], "{version:?}, before step {at}");
-            let (mut forked_client, mut forked_server) = (client.fork(), server.fork());
-            let mark = randoms.mark();
-            let original = run(&mut client, &mut server, &STEPS[at..]);
-            randoms.rewind(mark);
-            let forked = run(&mut forked_client, &mut forked_server, &STEPS[at..]);
-            assert_eq!(
-                original[..],
-                straight[at..],
-                "{version:?}, original from step {at}"
+        for sessions in [Sessions::Stored, Sessions::Sealed] {
+            let mut world = World::new(version, sessions);
+            let straight = world.run(&steps);
+            assert!(!world.client.is_handshaking() && !world.server.is_handshaking());
+            assert!(
+                straight.iter().any(
+                    |seen| matches!(seen, Seen::Crossed { read, .. } if read == b"under new keys")
+                ),
+                "{version:?}, {sessions:?}: the run reached its traffic"
             );
             assert_eq!(
-                forked[..],
-                straight[at..],
-                "{version:?}, fork from step {at}"
+                world.client.handshake_kind(),
+                Some(HandshakeKind::Resumed),
+                "{version:?}, {sessions:?}: the second visit resumed"
+            );
+
+            for at in 0..=steps.len() {
+                let mut original = World::new(version, sessions);
+                let before = original.run(&steps[..at]);
+                assert_eq!(
+                    before[..],
+                    straight[..at],
+                    "{version:?}, {sessions:?}, before step {at}"
+                );
+                let mut fork = original.fork();
+                let mut after = [Vec::new(), Vec::new()];
+                for step in &steps[at..] {
+                    after[0].push(original.step(*step));
+                    after[1].push(fork.step(*step));
+                }
+                for (world, after, which) in [
+                    (&original, &after[0], "original"),
+                    (&fork, &after[1], "fork"),
+                ] {
+                    assert_eq!(
+                        after[..],
+                        straight[at..],
+                        "{version:?}, {sessions:?}, {which} from step {at}"
+                    );
+                    assert_eq!(
+                        world.client.handshake_kind(),
+                        Some(HandshakeKind::Resumed),
+                        "{version:?}, {sessions:?}, {which} from step {at}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// Each branch reads its own clock: a branch whose world has run on past
+/// the session's lifetime makes a full handshake on its second visit,
+/// while a fork that has not run on resumes.
+///
+/// A TLS 1.2 session kept under its session id has no lifetime, so only
+/// sessions with one are taken here: TLS 1.2 tickets and both TLS 1.3 kinds.
+#[test]
+fn advancing_one_branch_expires_only_its_sessions() {
+    for (version, sessions) in [
+        (&TLS12, Sessions::Sealed),
+        (&TLS13, Sessions::Stored),
+        (&TLS13, Sessions::Sealed),
+    ] {
+        let mut late = World::new(version, sessions);
+        late.run(STEPS);
+        let mut early = late.fork();
+        let eight_days = Duration::from_secs(8 * 24 * 60 * 60);
+        late.shared.now =
+            UnixTime::since_unix_epoch(Duration::from_secs(late.shared.now.as_secs()) + eight_days);
+        for (world, expected) in [
+            (&mut late, HandshakeKind::Full),
+            (&mut early, HandshakeKind::Resumed),
+        ] {
+            world.step(Step::Reconnect);
+            world.run(STEPS);
+            assert_eq!(
+                world.client.handshake_kind(),
+                Some(expected),
+                "{version:?}, {sessions:?}"
+            );
+            assert_eq!(
+                world.server.handshake_kind(),
+                Some(expected),
+                "{version:?}, {sessions:?}"
             );
         }
     }
@@ -289,8 +400,9 @@ mod quic {
     /// A QUIC client and server that have not spoken yet. The server
     /// answers the client's transport parameters with its own, in the
     /// version the client began in.
-    fn pair() -> (ClientConnection, ServerConnection, Randoms) {
-        let (client_config, server_config, randoms) = configs(&TLS13);
+    fn pair() -> (ClientConnection, ServerConnection, RunState) {
+        let (client_config, server_config) = configs(&TLS13);
+        let mut shared = run_state(Sessions::Stored);
         let mut server_config = (*server_config).clone();
         server_config.max_early_data_size = 0;
         let client = ClientConnection::new(
@@ -298,6 +410,7 @@ mod quic {
             Version::V1,
             ServerName::try_from("testserver.com").unwrap(),
             b"client parameters".to_vec(),
+            &mut shared,
         )
         .unwrap();
         let server = ServerConnection::new(
@@ -307,14 +420,19 @@ mod quic {
                 version: Version::V1,
                 params: [b"answering ", client].concat(),
             }),
+            &mut shared,
         )
         .unwrap();
-        (client, server, randoms)
+        (client, server, shared)
     }
 
     /// Moves `from`'s handshake data to `to`, a piece at a time, as QUIC
     /// carries each encryption level's data apart.
-    fn flight(from: &mut crate::quic::Connection, to: &mut crate::quic::Connection) -> Flight {
+    fn flight(
+        from: &mut crate::quic::Connection,
+        to: &mut crate::quic::Connection,
+        shared: &mut RunState,
+    ) -> Flight {
         let mut written = Vec::new();
         loop {
             let mut data = Vec::new();
@@ -323,7 +441,7 @@ mod quic {
                 break;
             }
             if !data.is_empty() {
-                to.read_hs(&data).unwrap();
+                to.read_hs(&data, shared).unwrap();
             }
             written.push((data, change.as_ref().map(kind)));
         }
@@ -342,12 +460,13 @@ mod quic {
     fn run(
         client: &mut crate::quic::Connection,
         server: &mut crate::quic::Connection,
+        shared: &mut RunState,
         steps: core::ops::Range<usize>,
     ) -> Vec<Flight> {
         steps
             .map(|step| match step % 2 {
-                0 => flight(client, server),
-                _ => flight(server, client),
+                0 => flight(client, server, shared),
+                _ => flight(server, client, shared),
             })
             .collect()
     }
@@ -356,9 +475,9 @@ mod quic {
 
     #[test]
     fn a_server_forked_waiting_for_its_hello_and_after_goes_on_as_the_straight_run_does() {
-        let (client, server, _) = pair();
+        let (client, server, mut shared) = pair();
         let (mut client, mut server) = (client.into(), server.into());
-        let straight = run(&mut client, &mut server, 0..FLIGHTS);
+        let straight = run(&mut client, &mut server, &mut shared, 0..FLIGHTS);
         assert!(!client.is_handshaking() && !server.is_handshaking());
         assert_eq!(
             client.quic_transport_parameters(),
@@ -367,15 +486,19 @@ mod quic {
         );
 
         for at in 0..=FLIGHTS {
-            let (client, server, randoms) = pair();
+            let (client, server, mut shared) = pair();
             let (mut client, mut server) = (client.into(), server.into());
-            let before = run(&mut client, &mut server, 0..at);
+            let before = run(&mut client, &mut server, &mut shared, 0..at);
             assert_eq!(before[..], straight[..at], "before flight {at}");
             let (mut forked_client, mut forked_server) = (client.fork(), server.fork());
-            let mark = randoms.mark();
-            let original = run(&mut client, &mut server, at..FLIGHTS);
-            randoms.rewind(mark);
-            let forked = run(&mut forked_client, &mut forked_server, at..FLIGHTS);
+            let mut forked_shared = shared.fork();
+            let original = run(&mut client, &mut server, &mut shared, at..FLIGHTS);
+            let forked = run(
+                &mut forked_client,
+                &mut forked_server,
+                &mut forked_shared,
+                at..FLIGHTS,
+            );
             assert_eq!(original[..], straight[at..], "original from flight {at}");
             assert_eq!(forked[..], straight[at..], "fork from flight {at}");
         }
@@ -387,25 +510,25 @@ mod quic {
 #[test]
 fn a_fork_charges_nothing_and_leaves_the_original_charged() {
     let room = crate::budget::testing::Limit::new(1 << 20);
-    let (client_config, server_config, _randoms) = configs(&TLS13);
-    let mut client = client(client_config);
-    let mut server = ServerConnection::with_budget(
-        server_config,
+    let mut world = World::new(&TLS13, Sessions::Stored);
+    world.server = ServerConnection::with_budget(
+        world.server_config.clone(),
         crate::budget::BudgetHandle::from_shared(room.clone()),
+        &mut world.shared,
     )
     .unwrap();
-    run(&mut client, &mut server, &STEPS[..3]);
+    world.run(&STEPS[..3]);
     let charged = room.used();
     assert!(charged > 0);
 
-    let mut fork = server.fork();
-    assert!(fork.core.common_state.account.is_none());
+    let mut fork = world.fork();
+    assert!(fork.server.core.common_state.account.is_none());
     assert_eq!(
         room.used(),
         charged,
         "forking charged the original's budget"
     );
-    run(&mut client.fork(), &mut fork, &STEPS[3..]);
+    fork.run(&STEPS[3..]);
     drop(fork);
     assert_eq!(
         room.used(),

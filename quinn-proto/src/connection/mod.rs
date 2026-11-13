@@ -1224,7 +1224,7 @@ impl Connection {
     /// Will execute protocol logic upon receipt of a connection event, in turn preparing signals
     /// (including application `Event`s, `EndpointEvent`s and outgoing datagrams) that should be
     /// extracted through the relevant methods.
-    pub fn handle_event(&mut self, event: ConnectionEvent) {
+    pub fn handle_event(&mut self, event: ConnectionEvent, shared: &mut rustls::RunState) {
         use ConnectionEventInner::*;
         match event.0 {
             Datagram(DatagramConnectionEvent {
@@ -1248,7 +1248,7 @@ impl Connection {
                 self.stats.udp_rx.bytes += first_decode.len() as u64;
                 let data_len = first_decode.len();
 
-                self.handle_decode(now, remote, ecn, first_decode);
+                self.handle_decode(now, remote, ecn, first_decode, shared);
                 // The current `path` might have changed inside `handle_decode`,
                 // since the packet could have triggered a migration. Make sure
                 // the data received is accounted for the most recent path by accessing
@@ -1257,7 +1257,7 @@ impl Connection {
 
                 if let Some(data) = remaining {
                     self.stats.udp_rx.bytes += data.len() as u64;
-                    self.handle_coalesced(now, remote, ecn, data);
+                    self.handle_coalesced(now, remote, ecn, data, shared);
                 }
 
                 self.config.qlog_sink.emit_recovery_metrics(
@@ -2127,6 +2127,7 @@ impl Connection {
         first_packet_len: usize,
         packet: InitialPacket,
         remaining: Option<PacketBuffer>,
+        shared: &mut rustls::RunState,
     ) -> Result<(), ConnectionError> {
         let span = trace_span!("first recv");
         let _guard = span.enter();
@@ -2151,12 +2152,12 @@ impl Connection {
             false,
         );
 
-        self.process_decrypted_packet(now, remote, Some(packet_number), packet.into())?;
+        self.process_decrypted_packet(now, remote, Some(packet_number), packet.into(), shared)?;
         self.spaces[SpaceId::Initial]
             .pending_acks
             .insert_one(packet_number, now);
         if let Some(data) = remaining {
-            self.handle_coalesced(now, remote, ecn, data);
+            self.handle_coalesced(now, remote, ecn, data, shared);
         }
 
         self.config.qlog_sink.emit_recovery_metrics(
@@ -2209,6 +2210,7 @@ impl Connection {
         space: SpaceId,
         crypto: &frame::Crypto,
         payload_len: usize,
+        shared: &mut rustls::RunState,
     ) -> Result<(), TransportError> {
         if space == SpaceId::Initial {
             // RFC 9369 section 4.1: a client takes CRYPTO data in its current
@@ -2255,7 +2257,7 @@ impl Connection {
         let space = &mut self.spaces[id];
         while let Some(chunk) = space.crypto_stream.read(usize::MAX, true) {
             trace!("consumed {} CRYPTO bytes", chunk.bytes.len());
-            if self.crypto.read_handshake(&chunk.bytes)? {
+            if self.crypto.read_handshake(&chunk.bytes, shared)? {
                 self.events.push_back(Event::HandshakeDataReady);
             }
         }
@@ -2368,6 +2370,7 @@ impl Connection {
         remote: SocketAddr,
         ecn: Option<EcnCodepoint>,
         data: PacketBuffer,
+        shared: &mut rustls::RunState,
     ) {
         self.path.amplification.receive(data.len() as u64);
         let mut remaining = Some(data);
@@ -2381,7 +2384,7 @@ impl Connection {
             ) {
                 Ok((partial_decode, rest)) => {
                     remaining = rest;
-                    self.handle_decode(now, remote, ecn, partial_decode);
+                    self.handle_decode(now, remote, ecn, partial_decode, shared);
                 }
                 Err(e) => {
                     trace!("malformed header: {}", e);
@@ -2397,6 +2400,7 @@ impl Connection {
         remote: SocketAddr,
         ecn: Option<EcnCodepoint>,
         partial_decode: PartialDecode,
+        shared: &mut rustls::RunState,
     ) {
         let admission = match partial_decode.long_header() {
             Some((ty, version)) => {
@@ -2426,6 +2430,7 @@ impl Connection {
                 decoded.packet,
                 decoded.stateless_reset,
                 admission,
+                shared,
             );
         }
     }
@@ -2500,7 +2505,12 @@ impl Connection {
 
     /// Start a new first flight in `version` after a Version Negotiation
     /// packet (RFC 9368 section 2.1). Nothing sent so far belongs to it.
-    fn restart_in_version(&mut self, now: Instant, version: u32) -> Result<(), ConnectionError> {
+    fn restart_in_version(
+        &mut self,
+        now: Instant,
+        version: u32,
+        shared: &mut rustls::RunState,
+    ) -> Result<(), ConnectionError> {
         // Tried keys are of no use to a new first flight; they go first, so
         // the new keys are derived beside the current ones alone.
         self.negotiation.drop_other();
@@ -2519,7 +2529,7 @@ impl Connection {
         };
         let session = crypto
             .clone()
-            .start_session(version, server_name, negotiation.params())
+            .start_session(version, server_name, negotiation.params(), shared)
             .map_err(|_| ConnectionError::VersionMismatch)?;
         let keys = session
             .initial_keys(version, &self.initial_dst_cid, Side::Client)
@@ -2567,6 +2577,7 @@ impl Connection {
         packet: Option<Packet>,
         stateless_reset: bool,
         admission: Admission,
+        shared: &mut rustls::RunState,
     ) {
         self.stats.udp_rx.ios += 1;
         if let Some(ref packet) = packet {
@@ -2680,7 +2691,7 @@ impl Connection {
                     }
 
                     let space = packet.header.space();
-                    let result = self.process_decrypted_packet(now, remote, number, packet);
+                    let result = self.process_decrypted_packet(now, remote, number, packet, shared);
                     // A closing packet may carry ACKs, but never for a packet whose
                     // frames failed processing, could not retain reliable data, or
                     // were never read.
@@ -2746,12 +2757,17 @@ impl Connection {
         remote: SocketAddr,
         number: Option<u64>,
         packet: Packet,
+        shared: &mut rustls::RunState,
     ) -> Result<Received, ConnectionError> {
         let state = match self.state {
             State::Established => {
                 match packet.header.space() {
-                    SpaceId::Data => self.process_payload(now, remote, number.unwrap(), packet)?,
-                    _ if packet.header.has_frames() => self.process_early_payload(now, packet)?,
+                    SpaceId::Data => {
+                        self.process_payload(now, remote, number.unwrap(), packet, shared)?
+                    }
+                    _ if packet.header.has_frames() => {
+                        self.process_early_payload(now, packet, shared)?
+                    }
                     _ => {
                         trace!("discarding unexpected pre-handshake packet");
                         return Ok(Received::Discarded);
@@ -2891,7 +2907,7 @@ impl Connection {
                 state.server_packet_accepted = true;
                 self.on_path_validated();
 
-                self.process_early_payload(now, packet)?;
+                self.process_early_payload(now, packet, shared)?;
                 if self.side.is_server() {
                     // RFC 9369 section 4.1
                     self.negotiation.drop_other();
@@ -2974,7 +2990,7 @@ impl Connection {
                 }
 
                 let starting_space = self.highest_space;
-                self.process_early_payload(now, packet)?;
+                self.process_early_payload(now, packet, shared)?;
 
                 if self.side.is_server()
                     && starting_space == SpaceId::Initial
@@ -2998,7 +3014,7 @@ impl Connection {
                 ty: LongType::ZeroRtt,
                 ..
             } => {
-                self.process_payload(now, remote, number.unwrap(), packet)?;
+                self.process_payload(now, remote, number.unwrap(), packet, shared)?;
                 Ok(Received::Read)
             }
             Header::VersionNegotiate { .. } => {
@@ -3018,7 +3034,7 @@ impl Connection {
                 match client.react(listed, &self.endpoint_config.supported_versions) {
                     Reaction::Ignore => Ok(Received::Discarded),
                     Reaction::Restart(version) => self
-                        .restart_in_version(now, version)
+                        .restart_in_version(now, version, shared)
                         .map(|()| Received::Read),
                     Reaction::Fail => {
                         debug!("remote doesn't support our version");
@@ -3037,6 +3053,7 @@ impl Connection {
         &mut self,
         now: Instant,
         packet: Packet,
+        shared: &mut rustls::RunState,
     ) -> Result<(), TransportError> {
         debug_assert_ne!(packet.header.space(), SpaceId::Data);
         let payload_len = packet.payload.len();
@@ -3057,7 +3074,7 @@ impl Connection {
             match frame {
                 Frame::Padding | Frame::Ping => {}
                 Frame::Crypto(frame) => {
-                    self.read_crypto(packet.header.space(), &frame, payload_len)?;
+                    self.read_crypto(packet.header.space(), &frame, payload_len, shared)?;
                 }
                 Frame::Ack(ack) => {
                     self.on_ack_received(now, packet.header.space(), ack)?;
@@ -3093,6 +3110,7 @@ impl Connection {
         remote: SocketAddr,
         number: u64,
         packet: Packet,
+        shared: &mut rustls::RunState,
     ) -> Result<(), TransportError> {
         let payload = packet.payload.freeze();
         let mut is_probing_packet = true;
@@ -3150,7 +3168,7 @@ impl Connection {
             }
             match frame {
                 Frame::Crypto(frame) => {
-                    self.read_crypto(SpaceId::Data, &frame, payload_len)?;
+                    self.read_crypto(SpaceId::Data, &frame, payload_len, shared)?;
                 }
                 Frame::Stream(frame) => {
                     if self.streams.received(frame, payload_len)?.should_transmit() {
@@ -4512,6 +4530,7 @@ mod tests {
 
     #[test]
     fn large_initial_token_leaves_room_for_close() {
+        let mut shared = crate::crypto::rustls::test_run_state();
         let cert = rcgen::generate_simple_self_signed(vec!["localhost".into()]).unwrap();
         let mut roots = rustls::RootCertStore::empty();
         roots.add(cert.cert.der().clone()).unwrap();
@@ -4538,6 +4557,7 @@ mod tests {
                     config.clone(),
                     "[::1]:4433".parse().unwrap(),
                     "localhost",
+                    &mut shared,
                 )
                 .unwrap();
             let keys = conn
