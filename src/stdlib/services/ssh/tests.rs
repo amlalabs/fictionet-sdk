@@ -880,6 +880,56 @@ fn authenticating_keeps_only_the_account_name_charged() {
     assert_eq!(budget.used(), before + Heap::heap(&**signed_in));
 }
 
+/// The account a client authenticates as is what the server's
+/// [`UserNames`] reads from the name its first request gave, not the
+/// whole name: one that gave `ubuntu:a` and logs in as `ubuntu:b` is
+/// `ubuntu`, as OpenSSH's user is the name before its style.
+#[test]
+fn the_authenticated_account_is_the_name_without_its_style() {
+    /// The account ends at a colon.
+    struct Styled;
+    impl UserNames for Styled {
+        fn account<'a>(&self, name: &'a [u8]) -> Option<&'a [u8]> {
+            Some(name.split(|&byte| byte == b':').next().unwrap_or(name))
+        }
+    }
+    let mut config = Config::new(
+        Arc::new(HostKeys::from(HostKey::ed25519_from_seed([7; 32]).unwrap())),
+        ssh::Identification::new("2.0", "test", None).unwrap(),
+    );
+    config.user_names = Arc::new(Styled);
+    let mut layer = Ssh::with_transport(
+        &ScopeSource::default(),
+        Arc::new(config),
+        Arc::new(tests::Observed(std::sync::Mutex::new(Vec::new()))),
+        Arc::new(ConnInfo::default()),
+        Packets {
+            negotiated: negotiated(),
+            rekeying: false,
+            events: Default::default(),
+        },
+    );
+    let budget = Budget::new(4 << 20);
+    let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
+    let mut observations = Observations::new(8);
+    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observations);
+    assert!(layer.reserve(&budget) && layer.room(&budget));
+    layer.started = true;
+    paid(&mut layer, 0, &service_request(), &mut env).unwrap();
+    paid(
+        &mut layer,
+        1,
+        &userauth("ubuntu:a", auth::Method::None),
+        &mut env,
+    )
+    .unwrap();
+    paid(&mut layer, 2, &password("ubuntu:b"), &mut env).unwrap();
+    assert_eq!(
+        layer.user.as_deref().map(Vec::as_slice),
+        Some(&b"ubuntu"[..])
+    );
+}
+
 /// A packet is taken once the budget has room for its parse and what
 /// handling it copies, all of it within a few copies of the packet: a
 /// request of any size, not 64 heap bytes per byte of it. Until then it
