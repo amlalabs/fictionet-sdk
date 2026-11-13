@@ -47,14 +47,42 @@ pub(crate) fn log(line: &str) {
     eprintln!("fictionet attach: {line}");
 }
 
+/// Runs `world` as a real run on a thread of its own, under
+/// `fictionet::block_on`, and waits for its result. The calling tokio
+/// runtime is entered on that thread, so the world's code may use tokio;
+/// the runtime must keep its driver running while the world does. A
+/// panic in the run unwinds out of this future.
+async fn run_world<F, Fut>(seed: fictionet::Seed, world: F) -> fictionet::Result
+where
+    F: FnOnce(fictionet::Cx) -> Fut + Send + 'static,
+    Fut: Future<Output = fictionet::Result> + Send + 'static,
+{
+    let handle = tokio::runtime::Handle::current();
+    let (finished, result) = tokio::sync::oneshot::channel();
+    let thread = std::thread::spawn(move || {
+        let _entered = handle.enter();
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the receiver is only gone if the caller was dropped, and then nothing wants the result"
+        )]
+        let _ = finished.send(fictionet::block_on(fictionet::run(seed, world)));
+    });
+    let ran = result.await;
+    // The thread has sent its result or unwound, so this join is brief.
+    if let Err(panic) = thread.join() {
+        std::panic::resume_unwind(panic);
+    }
+    ran.expect("the world's thread sends its result unless it panics")
+}
+
 /// Runs a proxy type to the end. `Ok` means the world closed the
 /// connection.
 pub(crate) fn run(args: ProxyArgs) -> Result<(), Failure> {
     lifecycle::clear_ready_file(args.ready_file.as_deref());
     let token = Token::from_file(&args.token_file).map_err(Failure::Error)?;
-    // Client connections run on two worker threads, and the stack (inside
-    // fictionet::run) on this one. With one thread for all of it, 50
-    // downloads of 16 MiB at once took 2.8 to 3.1 s; with two workers,
+    // Client connections run on two worker threads, and the stack on a
+    // thread of its own (see `run_world`). With one thread for all of it,
+    // 50 downloads of 16 MiB at once took 2.8 to 3.1 s; with two workers,
     // 1.6 to 2.0 s.
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
@@ -98,7 +126,7 @@ pub(crate) fn run(args: ProxyArgs) -> Result<(), Failure> {
         let limit = Arc::new(Semaphore::new(MAX_CLIENTS));
         let accepting: Arc<Mutex<Option<JoinHandle<()>>>> = Arc::default();
         let (limit2, accepting2) = (limit.clone(), accepting.clone());
-        let ran = fictionet::run(fictionet::Seed::random(), move |fcx| async move {
+        let ran = run_world(fictionet::Seed::random(), move |fcx| async move {
             let stack = Stack::new(&fcx, link, ip, dns);
             *accepting2.lock().unwrap() =
                 Some(tokio::spawn(accept(listener, stack, token, kind, limit2)));
