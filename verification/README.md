@@ -10,7 +10,8 @@ is known not to be covered.
 Run an area with `cargo xtask verify <area>`. It discovers every TLA+
 config and Rust Kani harness under that area and calls its existing Lean
 and replay runner. Use `cargo xtask verify <area> kani`, `tla`, or `lean`
-to run one kind. The `tla` selection includes generated trace replays;
+to run one kind. `cargo xtask verify qpack rust` selects its Rust explorations
+and allocator replay. The `tla` selection includes generated trace replays;
 `lean` includes vectors and replay tests. A missing tool, unbound harness, ambiguous control,
 failed proof, or empty requested kind fails the command. A control must
 violate its named property; unrelated errors fail. Kani runs one
@@ -77,6 +78,7 @@ Three kinds of artifact appear:
 | [`world-layers`](world-layers/README.md) | per-peer admission with holds and releases (`Admission.tla`), staging a machine's ports (`Staging.tla`); packet dispatch in Kani. TLA models and their controls pass; the current dispatch harness has never finished. | models named to `world/net/hosts.rs`, `tcp.rs`, `children.rs` | `cargo xtask verify world-layers` |
 | [`world-net`](world-net/README.md) | attachments and routes (`Attachments.tla`), the port table (`Ports.tla`), the routing table (`Table.tla`), cables (`Cable.tla`); prefixes in Kani | models named to `world/net/attachments.rs`, `network/route.rs`, `cable.rs` | TLC per config; `cargo kani` |
 | [`world`](world/README.md) | the world core in `src/world`, in Kani: `Env::wake_at` refuses a time not after now and keeps the earliest (passes); one step of one proc keeps the step guarantee (passes). In the explorer, one proc's step at a time: the step guarantee, no lost wake, a fired wake delivered once, no stale wait, a proc waiting for room readied once its bytes fit, and time moving (holds, with five controls); frames through the lanes and the edge stay in order, are not lost and stay bounded (holds, with two controls) | harnesses compiled into `src/world/mod.rs`, no stubs; the explorations on `World<S, P>` and the core's `Edge` and `Lane` | `cargo xtask kani fictionet lib world::proofs::<harness>`; `cargo xtask explore world-core world-edge` |
+| [`qpack`](qpack/README.md) | Encoder and decoder agreement, acknowledged references, protected eviction, ordered feedback, and charged bounded table and blocked-section storage | Explorations of the production public API with complete logical state keys and allocation capacities; twelve wrong caller controls; nine private guard mutations cannot be expressed through that API | `cargo xtask explore qpack`; `cargo xtask verify qpack` also runs the allocator replay; finite bounds and scope are in the area README |
 
 ## Resource properties
 
