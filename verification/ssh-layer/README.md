@@ -574,7 +574,120 @@ name as the account (the three scripts with a style); the change
 compared on whole names or after the method's fields are read
 (`a_change_is_found_by_account_before_the_method_is_read`, and for the
 latter the script that stops after `password`); and only UTF-8 names
-taken (the two scripts with 0xff). Each client also
+taken (the two scripts with 0xff).
+
+After the fifth review three more differences were closed. Under strict
+KEX a NEWKEYS out of place gets UNIMPLEMENTED from both, before login
+and after, and the client's next packet closes both without a word:
+every NEWKEYS read sets the incoming sequence number back to zero, as
+`ssh_packet_read_poll2` does, and the keys stay, so the client's MAC no
+longer checks (`transport_messages_are_read_as_the_noble_server_reads_them`).
+A method the server does not run is failed with its fields never read:
+keyboard-interactive, which stock Ubuntu does not run, with no fields,
+with an empty language and the submethods 0xff, or with three stray
+bytes, and `none` after its first request with a byte after its name, as
+OpenSSH's `userauth_none` turns itself off; a first `none` with that byte
+closes both (`authentication_requests_are_read_as_the_noble_server_reads_them`).
+The sixth and seventh reviews found that OpenSSH reads every string a
+client sends as a name, text, a command or a password as a C string
+(`sshbuf_get_cstring`: any bytes, one NUL at the end dropped, one
+elsewhere refused); the persona now reads them so (`Strings::Cstrings`),
+and the core keeps RFC 4251's names, UTF-8 text and strings of any
+bytes. In an authentication request a service or method ending in NUL is
+the name without it, an empty method and the service `ssh connection`
+are taken and failed, a later request for `ssh-connection` after the one
+ending in NUL is no change, `ssh connection` or a service with the byte
+0xff followed by `ssh-connection` gets the change DISCONNECT naming both
+as read, and NUL inside a service or method closes both without a word
+(`authentication_requests_are_read_as_the_noble_server_reads_them`). A
+`publickey` request's algorithm is read the same way, and one whose
+algorithm the server does not take or whose key is not a key of it, as
+`sshkey_from_blob` reads keys, is failed with what follows the key
+unread: `ssh-ed25519` with a NUL after it gets PK_OK from both; `foo
+bar`, 80 bytes, 0xff, an empty name, `foo` signed without a signature or
+with bytes after the key, `ssh-rsa` (SHA-1, which Ubuntu does not take),
+a key blob of `junk` with bytes after it or signed without a signature,
+and a P-256 key whose point (0, 0) is not on the curve, alone or with
+bytes after it, get USERAUTH_FAILURE; a NUL inside the algorithm closes
+both. A host-bound request naming another host key closes both whatever
+its algorithm, as `userauth_pubkey` checks the host key first. A
+signature is checked over the user, service and algorithm as read and
+the flag byte as sent, as `userauth_pubkey` puts them back together, so
+a user, service or algorithm sent with a NUL after it logs in when the
+client signed it without the NUL and fails when it signed the NUL, and a
+flag of 2 logs in when it was signed as 2 and fails when it was signed
+as 1 (`public_keys_are_read_as_the_noble_server_reads_them`). A
+KEXINIT's name-lists are read as C strings split at their commas, up to
+the first empty entry, as `match_list` reads them: a list ending in a
+comma, with an empty entry inside, with a space, 70 bytes, 0xff or two
+`@` in a name, or ending in NUL is answered with the server's KEXINIT
+and the exchange goes on; a list starting with a comma matches nothing,
+and one with NUL inside is refused, closing both
+(`odd_input_is_answered_as_the_noble_server_answers_it`). After login a
+global request named `foo bar` or with 80 bytes gets REQUEST_FAILURE, a
+channel of type `x y` gets OPEN_FAILURE and one of type `session` with a
+NUL after it opens, a terminal request for `xterm` with 0xff after it,
+one named `pty-req` with a NUL after it and one with 7000 modes each get
+CHANNEL_SUCCESS, and a command or an environment variable with a NUL
+inside closes both (`connection_strings_are_read_as_the_noble_server_reads_them`).
+The failure that reaches `MaxAuthTries` gets DISCONNECT 2 "Too many
+authentication failures" from both, with no USERAUTH_FAILURE before it,
+as `auth_maxtries_exceeded` sends it: seven `none` requests, six of
+keyboard-interactive and six of an unknown method; one short of the limit
+the connection stays open
+(`failures_up_to_the_limit_are_answered_as_the_noble_server_answers_them`).
+The honeypot records an authentication request, a connection message and
+a KEXINIT as the server read them, whole, so one longer than 32768 bytes,
+which the persona reads, a terminal request with 7000 modes, or one with
+names RFC 4251 does not allow is no longer counted lost
+(`what_a_server_reads_is_recorded_whole` in extras), and it fails a
+public key signature that does not check, as OpenSSH does, rather than
+accept one the core never obeys. A name that is not UTF-8 is held with
+`?` for its other bytes in exactly its own length, so it stays within the
+heap bound its parse was charged.
+Each of these fixes was taken out again, one at a time: the stray
+NEWKEYS no longer resetting the sequence number (the two scripts that
+send one, and `messages_out_of_place_are_answered_as_the_dispatch_says`);
+methods the persona does not run read as if it ran them, and `none` run
+every time (the three keyboard-interactive scripts and the three that
+send `none` with a byte after it, and
+`a_method_the_server_does_not_run_is_failed_unread` and
+`none_runs_as_often_as_the_server_says`); KEXINIT lists read as RFC 4251
+names (the eight list probes the exchange goes on for), and read past an
+empty entry (the list starting with a comma, and
+`kexinit_lists_are_read_as_the_strings_say`); the service and method,
+and the algorithm, read as RFC 4251 names (the eight scripts with odd
+names, the five with odd algorithms and the two signed over an
+algorithm with a NUL, and `service_and_method_names_are_read_by_the_servers_names`
+and `public_keys_are_read_no_further_than_the_server_needs`); every
+`publickey` request read whole (the ten whose key the server cannot use);
+the user kept as sent, NUL and all (the two scripts signed over a user
+with a NUL); the flag signed as 1 whatever was sent (the two scripts
+with a flag of 2); a P-256 point not checked against its curve (the two
+off-curve scripts); only a request read whole having its host key
+checked (both host-bound scripts); connection messages read as RFC 4251
+has them (the six scripts with odd names, and `names_and_text_are_read_as_the_strings_say`),
+and a command read as any bytes (the command with a NUL inside); the
+codec holding unusable keys unread, an RSA exponent of 0 refused and
+passwords read as any bytes (`public_keys_are_read_no_further_than_the_server_needs`);
+terminal modes held to 32768 bytes again (that test and
+`what_a_server_reads_is_recorded_whole`); held strings grown as `collect`
+grows them (the one-byte name's heap bound); the last failure sent
+before the farewell, delayed or not (the three scripts that reach the
+limit, `the_failure_that_reaches_the_limit_gets_the_farewell` and
+`a_delayed_failure_that_reaches_the_limit_gets_the_farewell`); the
+persona's farewell given RFC 4253's reason 14 (those three scripts); and
+the honeypot accepting a signature that does not check
+(`a_signature_that_does_not_check_fails`). Not compared: `sk-*` and
+certificate algorithms, which OpenSSH reads to the end of the request
+before it fails them and the server holds unread; a key a client
+already failed with (`auth2_key_already_used`); the 1025th request,
+which both answered with DISCONNECT 2 "Too many authentication
+failures" when sent by hand but no `ssh_diff` script sends; and
+passwords with a NUL, which the Noble VM
+does not read.
+
+Each client also
 asks for a terminal and a shell, and types a command into it. What each exchange
 allocates is held to the transport's stated scratch for every method, host
 key type and cipher family, and for a group exchange that falls back to a
