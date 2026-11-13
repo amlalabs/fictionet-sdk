@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::task::{Context, Poll, Waker};
 
-use crate::run::{Async, AsyncState, RegionKey, Release, RunShared};
+use crate::run::{AsyncState, RegionKey, Release, RunProc, RunShared};
 use crate::time::{Duration, Instant};
 use crate::world::Step;
 
@@ -328,7 +328,7 @@ impl Cx {
         self.run.mode
     }
 
-    /// Runs `step`, a step of the run's world, as a future: each poll steps
+    /// Runs `step`, a [`RunStep`], as a future: each poll steps
     /// it once with the `Env` the task being polled was lent, and the
     /// future is ready when the step is. What the step waits for readies
     /// the task. Dropped before it is done, the step is cancelled
@@ -341,7 +341,7 @@ impl Cx {
     /// # Ok(()) }))?;
     /// # Ok::<(), fictionet::Error>(())
     /// ```
-    pub fn run<T: Step<AsyncState, Async> + Unpin>(&self, step: T) -> Run<T> {
+    pub fn run<T: RunStep + Unpin>(&self, step: T) -> Run<T> {
         Run {
             run: self.run.clone(),
             step: Some(step),
@@ -703,14 +703,40 @@ impl Cx {
     }
 }
 
-/// A [`Step`] of the run's world, run as a future: made by [`Cx::run`].
-pub struct Run<T: Step<AsyncState, Async>> {
+/// A step of the run's world: what [`Cx::run`] runs as a future.
+///
+/// Every [`Step`] of the run's world is one, and a step written for any
+/// world is a step of the run's world. A caller writes the bound, and
+/// reads the step's [`Output`](Step::Output), without naming the world's
+/// state or proc type. [`Cx::run`] also needs the step to be [`Unpin`].
+///
+/// ```
+/// use fictionet::{Cx, RunStep};
+///
+/// async fn execute<T: RunStep + Unpin>(fcx: &Cx, step: T) -> T::Output {
+///     fcx.run(step).await
+/// }
+///
+/// # fictionet::block_on(fictionet::lab(fictionet::Seed::from_u64(1), |fcx| async move {
+/// let delay = fictionet::time::ms(5);
+/// let step = fictionet::world::map(fictionet::world::sleep(delay), (), |(), ()| 42);
+/// assert_eq!(execute(&fcx, step).await, 42);
+/// assert_eq!(fcx.now().since_start(), delay);
+/// # Ok(()) }))?;
+/// # Ok::<(), fictionet::Error>(())
+/// ```
+pub trait RunStep: Step<AsyncState, RunProc> {}
+
+impl<T: Step<AsyncState, RunProc>> RunStep for T {}
+
+/// A [`RunStep`] run as a future, made by [`Cx::run`].
+pub struct Run<T: RunStep> {
     run: Arc<RunShared>,
     /// The step, until it is done.
     step: Option<T>,
 }
 
-impl<T: Step<AsyncState, Async> + Unpin> Future for Run<T> {
+impl<T: RunStep + Unpin> Future for Run<T> {
     type Output = T::Output;
 
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<T::Output> {
@@ -727,7 +753,7 @@ impl<T: Step<AsyncState, Async> + Unpin> Future for Run<T> {
     }
 }
 
-impl<T: Step<AsyncState, Async>> Drop for Run<T> {
+impl<T: RunStep> Drop for Run<T> {
     fn drop(&mut self) {
         if let Some(step) = self.step.take() {
             // A step dropped where no `Env` is lent, as with its run, holds

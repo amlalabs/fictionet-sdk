@@ -220,10 +220,16 @@ impl<'w, S, P> Env<'w, S, P> {
         self.core.give(end, to);
     }
 
-    /// Makes `end` this proc's, from whichever proc it belonged to, if any,
-    /// as when a value that holds it moves from one piece of code to
-    /// another: what the last owner waited for there is forgotten, and the
-    /// end closes when this proc retires. A closed end stays closed.
+    /// Makes `end` this proc's if it belongs to no proc or to this proc
+    /// already. What it waited for there is forgotten, and the end closes
+    /// when this proc retires. A closed end stays closed.
+    ///
+    /// To move an end between procs, its owner first calls
+    /// [`let_go`](Self::let_go), or hands it over with [`give`](Self::give).
+    ///
+    /// # Panics
+    ///
+    /// If `end` belongs to another proc.
     pub fn take(&mut self, end: LinkEnd) {
         self.core.adopt(end, self.me);
     }
