@@ -192,7 +192,8 @@ impl Profile {
         config.dispatch = openssh::OpenSsh::DISPATCH;
         config.limits = openssh::OpenSsh::LIMITS;
         config.version_rules = Arc::new(openssh::OpenSsh);
-        config.auth_names = Arc::new(openssh::OpenSsh);
+        config.strings = openssh::OpenSsh::STRINGS;
+        config.user_names = Arc::new(openssh::OpenSsh);
         config.methods = self.authentication_methods.clone();
         config.none = NoneMethod::Once;
         config.farewells = Arc::new(openssh::OpenSsh);

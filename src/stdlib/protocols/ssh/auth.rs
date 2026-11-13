@@ -4,7 +4,7 @@
 //! module. Parsing is bounded by the transport payload limit. Message sixty
 //! depends on the active method; use [`Message::parse_with_method`] to decode it.
 
-use super::{Error, MAX_NAME, MAX_PAYLOAD, Reader};
+use super::{Error, MAX_NAME, MAX_PAYLOAD, Reader, Strings};
 use fictionet::stdlib::codec::{Heap, HeapBound, Wire, most_list_places};
 
 /// The signature algorithms [`Request::verify_public_key`] checks, in the
@@ -159,7 +159,7 @@ impl Wire for Request {
         if !is_name_field(head.service) || !is_name_field(head.method) {
             return Err(Error::Name);
         }
-        Self::read(head, fields, true)
+        Self::read(head, fields, true, Strings::Rfc4251)
     }
 
     /// The request as RFC 4252 writes it. A service or method name that
@@ -200,10 +200,24 @@ impl Request {
     /// server `runs` is read by its fields, which must end the payload.
     /// Any other method is held as [`Method::Other`], its
     /// fields kept as they came and never read, as RFC 4252 section 5
-    /// lets a server fail a method it does not support.
-    pub fn read(head: Head<'_>, fields: &[u8], runs: bool) -> Result<Self, Error> {
+    /// lets a server fail a method it does not support. So is a
+    /// `publickey` request whose algorithm, read as `strings` reads names,
+    /// is not one of [`SIGNATURE_ALGORITHMS`], or whose key is not a key
+    /// of that algorithm: RFC 4252 section 7 has the server simply reject
+    /// it, and it is read no further than the key (and the host key, for
+    /// one bound to it).
+    pub fn read(
+        head: Head<'_>,
+        fields: &[u8],
+        runs: bool,
+        strings: Strings,
+    ) -> Result<Self, Error> {
         let mut r = Reader::new(fields);
         let method_name = head.method;
+        let unread = || Method::Other {
+            name: method_name.to_vec(),
+            data: fields.to_vec(),
+        };
         let method = match method_name {
             b"none" if runs => Method::None,
             b"password" if runs => {
@@ -217,8 +231,22 @@ impl Request {
                     },
                 }
             }
-            b"publickey" if runs => public_key(&mut r, false)?,
-            _ if runs && method_name == HOSTBOUND.as_bytes() => public_key(&mut r, true)?,
+            b"publickey" if runs => match public_key(&mut r, false, strings)? {
+                Some(method) => method,
+                None => {
+                    r = Reader::new(&[]);
+                    unread()
+                }
+            },
+            _ if runs && method_name == HOSTBOUND.as_bytes() => {
+                match public_key(&mut r, true, strings)? {
+                    Some(method) => method,
+                    None => {
+                        r = Reader::new(&[]);
+                        unread()
+                    }
+                }
+            }
             b"keyboard-interactive" if runs => Method::KeyboardInteractive {
                 language: r.text(MAX_PAYLOAD)?,
                 submethods: r.text(MAX_PAYLOAD)?,
@@ -242,8 +270,42 @@ impl Request {
     /// the client sent them.
     pub fn read_payload(&self) -> Result<Vec<u8>, Error> {
         let mut out = Vec::new();
-        let mut w = Payload::within(&mut out, 50, usize::MAX)?;
+        let mut w = Payload::read_back(&mut out, 50)?;
         self.put(&mut w)?;
+        w.finish();
+        Ok(out)
+    }
+
+    /// What a `publickey` request's signature is over (RFC 4252 section
+    /// 7): the session identifier, then the request's fields as the server
+    /// read them, up to the signature, with the flag that says one
+    /// follows. For a request read as RFC 4251 has strings, these are the
+    /// bytes the client sent; for one whose strings were read as C
+    /// strings, they are the fields without the NULs dropped, as OpenSSH's
+    /// `userauth_pubkey` puts them back together.
+    fn signed_data(&self, session_id: &[u8]) -> Result<Vec<u8>, Error> {
+        let Method::PublicKey {
+            algorithm,
+            key,
+            host_key,
+            ..
+        } = &self.method
+        else {
+            return Err(Error::Unwritable);
+        };
+        let mut out = Vec::new();
+        out.extend_from_slice(&(session_id.len() as u32).to_be_bytes());
+        out.extend_from_slice(session_id);
+        let mut w = Payload::read_back(&mut out, 50)?;
+        w.string(&self.user)?;
+        w.string(&self.service)?;
+        w.string(self.method.name())?;
+        w.byte(1)?;
+        w.string(algorithm.as_bytes())?;
+        w.string(key)?;
+        if let Some(host_key) = host_key {
+            w.string(host_key)?;
+        }
         w.finish();
         Ok(out)
     }
@@ -294,23 +356,85 @@ impl Request {
     }
 }
 
-/// A `publickey` request's fields, with the host key for one bound to it.
-fn public_key(r: &mut Reader<'_>, hostbound: bool) -> Result<Method, Error> {
+/// A `publickey` request's fields, with the host key for one bound to it,
+/// its algorithm read as `strings` reads names; `None` once the key is
+/// read, for an algorithm this module does not check or a key that is not
+/// one of it ([`Request::read`]).
+fn public_key(
+    r: &mut Reader<'_>,
+    hostbound: bool,
+    strings: Strings,
+) -> Result<Option<Method>, Error> {
     let signed = r.boolean()?;
-    Ok(Method::PublicKey {
-        algorithm: name(r)?,
-        key: r.string()?.to_vec(),
-        host_key: if hostbound {
-            Some(r.string()?.to_vec())
-        } else {
-            None
-        },
+    let algorithm = r.name_as(strings)?;
+    let key = r.string()?;
+    let host_key = if hostbound {
+        Some(r.string()?.to_vec())
+    } else {
+        None
+    };
+    if !SIGNATURE_ALGORITHMS.contains(&algorithm.as_str()) || !key_fits(&algorithm, key) {
+        return Ok(None);
+    }
+    Ok(Some(Method::PublicKey {
+        algorithm,
+        key: key.to_vec(),
+        host_key,
         signature: if signed {
             Some(r.string()?.to_vec())
         } else {
             None
         },
-    })
+    }))
+}
+
+/// Whether `key` is a public key of the type `algorithm` signs with, in
+/// the encoding RFC 4253 section 6.6, RFC 5656 section 3.1 and RFC 8709
+/// section 4 give it: an Ed25519 key of 32 bytes, an uncompressed point on
+/// the named curve, or an RSA exponent and modulus that are positive, the
+/// modulus of at least 1024 bits, as OpenSSH reads user keys
+/// (`SSH_RSA_MINIMUM_MODULUS_SIZE`).
+fn key_fits(algorithm: &str, key: &[u8]) -> bool {
+    let mut r = Reader::new(key);
+    let fits = (|| -> Result<bool, Error> {
+        let name = r.string()?;
+        Ok(match algorithm {
+            "ssh-ed25519" => name == b"ssh-ed25519" && r.string()?.len() == 32,
+            "rsa-sha2-256" | "rsa-sha2-512" => {
+                let exponent = r.mpint()?;
+                let modulus = r.mpint()?;
+                let bits = modulus
+                    .as_bytes()
+                    .iter()
+                    .position(|&byte| byte != 0)
+                    .map_or(0, |first| {
+                        let bytes = &modulus.as_bytes()[first..];
+                        bytes.len() * 8 - bytes[0].leading_zeros() as usize
+                    });
+                name == b"ssh-rsa"
+                    && !exponent.is_negative()
+                    && !modulus.is_negative()
+                    && !exponent.as_bytes().is_empty()
+                    && bits >= 1024
+            }
+            _ => {
+                let Some(curve) = algorithm.strip_prefix("ecdsa-sha2-") else {
+                    return Ok(false);
+                };
+                let coordinate = match curve {
+                    "nistp256" => 32,
+                    "nistp384" => 48,
+                    "nistp521" => 66,
+                    _ => return Ok(false),
+                };
+                let point = (name == algorithm.as_bytes() && r.string()? == curve.as_bytes())
+                    .then(|| r.string())
+                    .transpose()?;
+                point.is_some_and(|point| point.len() == 1 + 2 * coordinate && point[0] == 4)
+            }
+        })
+    })();
+    fits.unwrap_or(false) && r.finish().is_ok()
 }
 
 /// The fields an authentication request starts with, read before the
@@ -351,23 +475,24 @@ impl<'a> Head<'a> {
 impl Request {
     /// The most [`verify_public_key`](Self::verify_public_key) allocates
     /// for a request of `raw` bytes and a session identifier of
-    /// `session_id` bytes, all of it freed before it returns: the request
-    /// parsed again (its [`HeapBound`]), the signed data (the identifier
-    /// and less than the request), and the signature padded to the
-    /// modulus, which lies within the request. What `ring` allocates to
-    /// check an RSA signature is its own.
+    /// `session_id` bytes, all of it freed before it returns: the signed
+    /// data (the identifier and the fields as read, no longer than the
+    /// request), and the signature padded to the modulus, which lies
+    /// within the request. What `ring` allocates to check an RSA signature
+    /// is its own.
     pub fn most_verify_heap(raw: usize, session_id: usize) -> usize {
-        Self::most_heap(raw) + (4 + session_id + raw) + raw
+        (4 + session_id + raw) + raw
     }
 
     /// Verify a proof by one of [`SIGNATURE_ALGORITHMS`] over the session
-    /// identifier and exact received request prefix, which for a
-    /// host-bound request includes the host key. A probe, unsupported
-    /// algorithm, mismatched request or invalid signature returns false.
+    /// identifier and the request's fields as the server read them, up to
+    /// the signature ([`signed_data`](Self::signed_data)), which for a
+    /// host-bound request include the host key. A probe, unsupported
+    /// algorithm or invalid signature returns false.
     /// Malformed key or signature encodings return an error. Whether a
     /// host-bound request names the right host key, and authorization,
     /// remain the caller's decisions.
-    pub fn verify_public_key(&self, session_id: &[u8], raw_request: &[u8]) -> Result<bool, Error> {
+    pub fn verify_public_key(&self, session_id: &[u8]) -> Result<bool, Error> {
         let Method::PublicKey {
             algorithm,
             key,
@@ -377,9 +502,6 @@ impl Request {
         else {
             return Ok(false);
         };
-        if Self::parse(raw_request)? != *self {
-            return Ok(false);
-        }
         if !SIGNATURE_ALGORITHMS.contains(&algorithm.as_str()) {
             return Ok(false);
         }
@@ -392,11 +514,7 @@ impl Request {
         if session_id.len() > MAX_PAYLOAD {
             return Err(Error::FieldTooLong);
         }
-        let prefix_len = raw_request.len() - 4 - signature.len();
-        let mut signed = Vec::with_capacity(4 + session_id.len() + prefix_len);
-        signed.extend_from_slice(&(session_id.len() as u32).to_be_bytes());
-        signed.extend_from_slice(session_id);
-        signed.extend_from_slice(&raw_request[..prefix_len]);
+        let signed = self.signed_data(session_id)?;
         let mut key_reader = Reader::new(key);
         let key_algorithm = key_reader.string()?;
         if algorithm == "ssh-ed25519" {
@@ -811,15 +929,17 @@ pub fn write_failure<'a>(
     Ok(())
 }
 
-/// A payload written in place at the end of `out`, at most
-/// [`MAX_PAYLOAD`] bytes of it, or the limit [`within`](Self::within)
-/// sets. Dropped before
+/// A payload written in place at the end of `out`: at most
+/// [`MAX_PAYLOAD`] bytes of it, its names checked, or for
+/// [`read_back`](Self::read_back) what a server read, of any length and
+/// with no rule on names. Dropped before
 /// [`finish`](Self::finish), as on an error, it takes back what it wrote,
 /// so `out` is unchanged.
 pub(super) struct Payload<'a> {
     out: &'a mut Vec<u8>,
     start: usize,
-    limit: usize,
+    /// The most it holds, or `None` when it writes back what was read.
+    limit: Option<usize>,
     finished: bool,
 }
 
@@ -833,11 +953,14 @@ impl Drop for Payload<'_> {
 
 impl<'a> Payload<'a> {
     pub(super) fn new(out: &'a mut Vec<u8>, number: u8) -> Result<Self, Error> {
-        Self::within(out, number, MAX_PAYLOAD)
+        Self::within(out, number, Some(MAX_PAYLOAD))
     }
-    /// A payload of at most `limit` bytes, each string's length within a
-    /// `uint32`.
-    pub(super) fn within(out: &'a mut Vec<u8>, number: u8, limit: usize) -> Result<Self, Error> {
+    /// A payload of any length, each string's within a `uint32`, whose
+    /// names are written as they are.
+    pub(super) fn read_back(out: &'a mut Vec<u8>, number: u8) -> Result<Self, Error> {
+        Self::within(out, number, None)
+    }
+    fn within(out: &'a mut Vec<u8>, number: u8, limit: Option<usize>) -> Result<Self, Error> {
         let start = out.len();
         let mut payload = Self {
             out,
@@ -849,7 +972,8 @@ impl<'a> Payload<'a> {
         Ok(payload)
     }
     pub(super) fn raw(&mut self, bytes: &[u8]) -> Result<(), Error> {
-        if bytes.len() > self.limit - (self.out.len() - self.start) {
+        let limit = self.limit.unwrap_or(usize::MAX);
+        if bytes.len() > limit - (self.out.len() - self.start) {
             return Err(Error::Unwritable);
         }
         self.out
@@ -866,20 +990,20 @@ impl<'a> Payload<'a> {
     }
     pub(super) fn string(&mut self, bytes: &[u8]) -> Result<(), Error> {
         let length = u32::try_from(bytes.len()).map_err(|_| Error::Unwritable)?;
-        if bytes.len() > self.limit {
+        if bytes.len() > self.limit.unwrap_or(usize::MAX) {
             return Err(Error::Unwritable);
         }
         self.uint32(length)?;
         self.raw(bytes)
     }
     pub(super) fn name(&mut self, name: &str) -> Result<(), Error> {
-        if !super::is_name(name.as_bytes()) {
+        if self.limit.is_some() && !super::is_name(name.as_bytes()) {
             return Err(Error::Unwritable);
         }
         self.string(name.as_bytes())
     }
     pub(super) fn count(&mut self, count: usize, minimum_size: usize) -> Result<(), Error> {
-        if count > self.limit / minimum_size {
+        if count > self.limit.unwrap_or(usize::MAX) / minimum_size {
             return Err(Error::Unwritable);
         }
         self.uint32(count as u32)
@@ -1006,7 +1130,11 @@ mod tests {
                 },
                 Method::PublicKey {
                     algorithm: "ssh-ed25519".into(),
-                    key: g.bytes(200),
+                    key: {
+                        let mut point = [0; 32];
+                        g.fill(&mut point);
+                        [&b"\0\0\0\x0bssh-ed25519\0\0\0\x20"[..], &point].concat()
+                    },
                     host_key: g.coin().then(|| g.bytes(200)),
                     signature: g.coin().then(|| g.bytes(200)),
                 },
@@ -1029,7 +1157,8 @@ mod tests {
                 assert_eq!(Request::parse(&bytes).unwrap(), request);
                 mutate(&mut g, &mut bytes);
                 if let Ok(parsed) = Request::parse(&bytes) {
-                    assert_eq!(Request::parse(&parsed.to_bytes().unwrap()).unwrap(), parsed);
+                    let back = parsed.read_payload().unwrap();
+                    assert_eq!(Request::parse(&back).unwrap(), parsed);
                 }
             }
             let responses = [
@@ -1149,7 +1278,7 @@ mod tests {
         let check = |bytes: &[u8]| {
             Request::parse(bytes)
                 .unwrap()
-                .verify_public_key(session_id, bytes)
+                .verify_public_key(session_id)
                 .unwrap()
         };
         for host_key in [None, Some(b"host key".to_vec())] {
@@ -1207,7 +1336,7 @@ mod tests {
                 changed[at] ^= 1;
                 assert!(
                     !Request::parse(&changed)
-                        .and_then(|r| r.verify_public_key(session_id, &changed))
+                        .and_then(|r| r.verify_public_key(session_id))
                         .unwrap_or(false),
                     "a change at byte {at} verified"
                 );
@@ -1254,7 +1383,104 @@ mod tests {
             let bytes = request.to_bytes().unwrap();
             let parsed = Request::parse(&bytes).unwrap();
             assert_eq!(parsed, request);
-            assert!(parsed.verify_public_key(&session_id, &bytes).unwrap());
+            assert!(parsed.verify_public_key(&session_id).unwrap());
         }
+    }
+    /// A `publickey` request for an algorithm the server does not check,
+    /// or with a key that is not a key of its algorithm, is held as
+    /// [`Method::Other`] with all its fields, never read past the key, so
+    /// one that stops there or has bytes after it is read. Read as C
+    /// strings, an algorithm with a NUL at its end is the algorithm. A
+    /// signature is checked over the fields as read: over the user
+    /// without the NUL the client sent after it, not over the bytes sent.
+    #[test]
+    fn public_keys_are_read_no_further_than_the_server_needs() {
+        use ring::signature::{Ed25519KeyPair, KeyPair};
+        let pair = Ed25519KeyPair::from_seed_unchecked(&[5; 32]).unwrap();
+        let string = |bytes: &[u8]| [&(bytes.len() as u32).to_be_bytes()[..], bytes].concat();
+        let blob = [string(b"ssh-ed25519"), string(pair.public_key().as_ref())].concat();
+        let head = |user: &[u8]| {
+            [
+                vec![50],
+                string(user),
+                string(b"ssh-connection"),
+                string(b"publickey"),
+            ]
+            .concat()
+        };
+        let read = |payload: &[u8], strings: Strings| {
+            let (head, fields) = Head::split(payload).unwrap();
+            let head = Head {
+                user: strings.text(head.user).unwrap(),
+                ..head
+            };
+            Request::read(head, fields, true, strings)
+        };
+        for (algorithm, key, after) in [
+            (&b"foo"[..], blob.clone(), &b""[..]),
+            (b"foo", blob.clone(), b"xyz"),
+            (b"ssh-rsa", blob.clone(), b""),
+            (b"rsa-sha2-256", blob.clone(), b"\x01"),
+            (b"ssh-ed25519", string(b"junk"), b"xyz"),
+            (b"ssh-ed25519", blob[..blob.len() - 1].to_vec(), b""),
+        ] {
+            let fields = [&[1][..], &string(algorithm), &string(&key), after].concat();
+            let payload = [head(b"ubuntu"), fields.clone()].concat();
+            for strings in [Strings::Rfc4251, Strings::Cstrings] {
+                assert!(
+                    read(&payload, strings).unwrap().method
+                        == Method::Other {
+                            name: b"publickey".to_vec(),
+                            data: fields.clone(),
+                        }
+                );
+            }
+        }
+        let probe = [
+            head(b"ubuntu"),
+            vec![0],
+            string(b"ssh-ed25519\0"),
+            string(&blob),
+        ]
+        .concat();
+        assert!(read(&probe, Strings::Rfc4251).is_err());
+        assert!(matches!(
+            read(&probe, Strings::Cstrings).unwrap().method,
+            Method::PublicKey { ref algorithm, signature: None, .. } if algorithm == "ssh-ed25519"
+        ));
+
+        let session_id = b"session";
+        let signed = |user_sent: &[u8], user_signed: &[u8]| {
+            let data = [
+                string(session_id),
+                head(user_signed),
+                vec![1],
+                string(b"ssh-ed25519"),
+                string(&blob),
+            ]
+            .concat();
+            let signature = [string(b"ssh-ed25519"), string(pair.sign(&data).as_ref())].concat();
+            [
+                head(user_sent),
+                vec![1],
+                string(b"ssh-ed25519"),
+                string(&blob),
+                string(&signature),
+            ]
+            .concat()
+        };
+        let verified = |payload: &[u8], strings| {
+            read(payload, strings)
+                .unwrap()
+                .verify_public_key(session_id)
+                .unwrap()
+        };
+        assert!(verified(&signed(b"ubuntu", b"ubuntu"), Strings::Rfc4251));
+        assert!(verified(&signed(b"ubuntu", b"ubuntu"), Strings::Cstrings));
+        assert!(verified(&signed(b"ubuntu\0", b"ubuntu"), Strings::Cstrings));
+        assert!(!verified(
+            &signed(b"ubuntu\0", b"ubuntu\0"),
+            Strings::Cstrings
+        ));
     }
 }

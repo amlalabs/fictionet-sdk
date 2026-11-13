@@ -108,6 +108,14 @@ impl ssh::Handler for Application {
                 ) => offered == password,
                 (SshAuth::PasswordOrPublicKey(_), auth::Method::PublicKey { .. }) => true,
                 _ => false,
+            }
+            // A signature that does not check fails like a wrong password,
+            // as OpenSSH fails it; a probe of any key is answered.
+            && match &attempt.request.method {
+                auth::Method::PublicKey {
+                    signature: Some(_), ..
+                } => attempt.signature_verified,
+                _ => true,
             };
         if accepted {
             ssh::AuthDecision::Accept
@@ -329,6 +337,56 @@ mod tests {
             }
             shell.input(&context, b"id\r\n", &mut output);
             assert!(output.write(&[]).is_err());
+        }
+    }
+
+    /// Any key is taken, as the policy says, but only with a signature
+    /// that checks: one that does not fails like a wrong password, as
+    /// OpenSSH fails it, and a probe of any key is answered.
+    #[test]
+    fn a_signature_that_does_not_check_fails() {
+        let application = Application {
+            policy: SshAuth::AnyCredentials,
+            profile: Profile::ubuntu_24_04(),
+            delay_secret: 0,
+        };
+        let connection = ConnInfo::new(
+            1,
+            "127.0.0.1:22".parse().unwrap(),
+            "127.0.0.2:30000".parse().unwrap(),
+        );
+        let context = ssh::Context {
+            connection: &connection,
+            now: fictionet::time::Instant::ZERO,
+        };
+        for (signature, verified, accepted) in [
+            (None, false, true),
+            (Some(vec![1]), true, true),
+            (Some(vec![1]), false, false),
+        ] {
+            let request = auth::Request {
+                user: b"root".to_vec(),
+                service: b"ssh-connection".to_vec(),
+                method: auth::Method::PublicKey {
+                    algorithm: "ssh-ed25519".into(),
+                    key: vec![2],
+                    host_key: None,
+                    signature,
+                },
+            };
+            let attempt = ssh::AuthAttempt {
+                request: &request,
+                signature_verified: verified,
+                responses: None,
+                service_available: true,
+            };
+            assert_eq!(
+                matches!(
+                    application.authenticate(&context, &attempt),
+                    ssh::AuthDecision::Accept
+                ),
+                accepted
+            );
         }
     }
 

@@ -571,11 +571,9 @@ impl Record {
             },
             Event::KexInit(proposal) => {
                 // Written back whole, as the transport read it within its
-                // limits, which may be longer than RFC 4253's.
-                let mut payload = Vec::new();
-                proposal
-                    .write_within(usize::MAX, &mut payload)
-                    .map_err(|_| Unwritable)?;
+                // limits and by its strings, which may allow more than RFC
+                // 4253 and RFC 4251 do.
+                let payload = proposal.read_payload().map_err(|_| Unwritable)?;
                 Fact::KexInit {
                     kex: proposal.kex_algorithms.clone(),
                     host_keys: proposal.server_host_key_algorithms.clone(),
@@ -1132,7 +1130,10 @@ mod tests {
         };
         let long = vec![b'a'; 40_000];
         let kexinit = protocol::KexInit {
-            kex_algorithms: (0..3000).map(|i| format!("kex-{i}@example.com")).collect(),
+            kex_algorithms: (0..3000)
+                .map(|i| format!("kex-{i}@example.com"))
+                .chain(["a b".into()])
+                .collect(),
             ..Default::default()
         };
         let request = |service: &[u8], method| auth::Request {
@@ -1167,6 +1168,26 @@ mod tests {
                 recipient: 0,
                 data: long.clone(),
             },
+            connection::Message::ChannelRequest {
+                recipient: 0,
+                want_reply: true,
+                request: connection::SessionRequest::Pty {
+                    terminal: "xterm".into(),
+                    dimensions: connection::Dimensions {
+                        columns: 80,
+                        rows: 24,
+                        pixel_width: 0,
+                        pixel_height: 0,
+                    },
+                    modes: vec![
+                        connection::TerminalMode {
+                            opcode: 128,
+                            value: 38400
+                        };
+                        7000
+                    ],
+                },
+            },
         ];
         let mut events = vec![Event::KexInit(kexinit.clone())];
         events.extend(requests.iter().map(|request| Event::Authentication {
@@ -1182,7 +1203,12 @@ mod tests {
                 (Fact::KexInit { wire_payload, .. }, Event::KexInit(proposal)) => {
                     let payload = wire_payload.as_deref().unwrap();
                     assert_eq!(
-                        &protocol::KexInit::parse_within(payload, usize::MAX).unwrap(),
+                        &protocol::KexInit::parse_within(
+                            payload,
+                            usize::MAX,
+                            protocol::Strings::Cstrings
+                        )
+                        .unwrap(),
                         proposal
                     );
                 }
@@ -1193,10 +1219,14 @@ mod tests {
                     let payload = wire_payload.as_deref().unwrap();
                     let (head, fields) = auth::Head::split(payload).unwrap();
                     let runs = !matches!(request.method, auth::Method::Other { .. });
-                    assert_eq!(&auth::Request::read(head, fields, runs).unwrap(), request);
+                    assert_eq!(
+                        &auth::Request::read(head, fields, runs, protocol::Strings::Rfc4251)
+                            .unwrap(),
+                        request
+                    );
                 }
                 (Fact::Connection { wire_payload, .. }, Event::Connection(message)) => {
-                    assert!(wire_payload.as_ref().unwrap().len() > 40_000, "{message:?}");
+                    assert!(wire_payload.as_ref().unwrap().len() > 32_768, "{message:?}");
                 }
                 _ => panic!("a record of another kind: {event:?}"),
             }
