@@ -15,7 +15,7 @@ use http::{HeaderValue, StatusCode, Version};
 use fictionet::stdlib::codec::{Fail, base64};
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, Charge, ChargedBytes, Chunk, CommandOf, Env, Handoff, Handover,
-    Layer, OwnedWork, Side, StreamCommand, StreamEvent, Successor, Switch, Timers, Top, WorkOwner,
+    Layer, OwnedWork, Side, StreamCommand, StreamEvent, Successor, Switch, Top, WorkOwner,
 };
 use fictionet::stdlib::network::ConnInfo;
 use fictionet::stdlib::protocols::http1::{self, Event as H1, RequestError};
@@ -50,7 +50,7 @@ const SMALL_SLOT: usize = 2048;
 const LARGE_SLOT: usize = 16384 + HEADROOM;
 
 /// HTTP/1 request deadlines.
-#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Timer {
     /// Waiting for the request head.
     Head,
@@ -182,7 +182,6 @@ pub struct Http1 {
     /// Bytes past the end of HTTP, kept for what comes next.
     after: ChargedBytes,
     phase: Phase,
-    timers: Timers<Timer>,
     head: Option<Head>,
     body: Chunk,
     too_big: bool,
@@ -230,7 +229,6 @@ impl Http1 {
             charge: None,
             output_pools: None,
             phase: Phase::Opening,
-            timers: Timers::new(),
             head: None,
             body: Chunk::default(),
             too_big: false,
@@ -298,7 +296,7 @@ impl Http1 {
     }
 
     /// Takes the first charge and starts waiting for the first head.
-    fn open(&mut self, env: &mut Env<'_, Report>) {
+    fn open(&mut self, env: &mut Env<'_, Report, Timer>) {
         self.phase = Phase::Reading;
         // Input, heads and bodies carry their own backing reservations.
         // Only the rejected-request record and date state need separate room.
@@ -325,7 +323,19 @@ impl Http1 {
             .first_head_deadline
             .take()
             .unwrap_or(env.now() + self.opts.header_timeout);
-        self.timers.set(Timer::Head, at);
+        self.set(env, Timer::Head, at);
+    }
+
+    /// Arms `timer` for `at`. A deadline that has come already closes the
+    /// connection at once: the first head's, counted from the connection's
+    /// start, can have come by the time HTTP/1 opens, and so has one of no
+    /// time at all.
+    fn set(&mut self, env: &mut Env<'_, Report, Timer>, timer: Timer, at: Instant) {
+        if at > env.now() {
+            let _ = env.arm(timer, at);
+        } else {
+            self.close(env, Closing::Timeout(timer));
+        }
     }
 
     /// Queues bytes whose allocation was reserved before encoding.
@@ -341,12 +351,12 @@ impl Http1 {
     }
 
     /// Starts closing: what is queued is written, then the direction ends.
-    fn close(&mut self, env: &mut Env<'_, Report>, why: Closing) {
+    fn close(&mut self, env: &mut Env<'_, Report, Timer>, why: Closing) {
         if matches!(self.phase, Phase::Closing | Phase::Closed) {
             return;
         }
         env.report(Report::Closing(why));
-        self.timers = Timers::new();
+        env.disarm_where(|_| true);
         self.head = None;
         self.body = Chunk::default();
         self.responding = None;
@@ -360,13 +370,13 @@ impl Http1 {
 
     /// The connection holds more than its budget allows: nothing more is
     /// written, and it closes.
-    fn over_budget(&mut self, env: &mut Env<'_, Report>) {
+    fn over_budget(&mut self, env: &mut Env<'_, Report, Timer>) {
         self.out.clear();
         self.close(env, Closing::Budget);
     }
 
     /// Reads one item of the request, if one is there.
-    fn read(&mut self, env: &mut Env<'_, Report>) -> bool {
+    fn read(&mut self, env: &mut Env<'_, Report, Timer>) -> bool {
         match self.stream.next() {
             None if self.stream.is_done() => {
                 let why = if self.peer_ended
@@ -382,9 +392,7 @@ impl Http1 {
             }
             None => false,
             Some(Ok(H1::Head(head))) => {
-                self.timers.cancel(&Timer::Head);
-                self.timers
-                    .set(Timer::Body, env.now() + self.opts.body_timeout);
+                env.disarm(&Timer::Head);
                 if head.expects_continue() {
                     let bytes = b"HTTP/1.1 100 Continue\r\n\r\n";
                     let Some(out) = ChargedBytes::copy_of(env.budget(), bytes) else {
@@ -396,6 +404,7 @@ impl Http1 {
                 self.head = Some(head);
                 self.body = Chunk::default();
                 self.too_big = false;
+                self.set(env, Timer::Body, env.now() + self.opts.body_timeout);
                 true
             }
             Some(Ok(H1::Body(bytes))) => {
@@ -455,7 +464,13 @@ impl Http1 {
 
     /// Answers the request whose head is pending, with `body`. `close`
     /// closes the connection after the answer, for the reason `then`.
-    fn dispatch(&mut self, env: &mut Env<'_, Report>, body: Body, close: bool, then: Closing) {
+    fn dispatch(
+        &mut self,
+        env: &mut Env<'_, Report, Timer>,
+        body: Body,
+        close: bool,
+        then: Closing,
+    ) {
         let Some(head) = self.head.take() else {
             return self.close(env, Closing::Done);
         };
@@ -537,7 +552,7 @@ impl Http1 {
                 Stage::Making
             }
         };
-        self.timers.cancel(&Timer::Body);
+        env.disarm(&Timer::Body);
         self.responding = Some(Responding {
             delivery,
             version,
@@ -554,7 +569,7 @@ impl Http1 {
     }
 
     /// The request bytes failed to decode with `fail`.
-    fn fail(&mut self, env: &mut Env<'_, Report>, fail: Fail<RequestError>) {
+    fn fail(&mut self, env: &mut Env<'_, Report, Timer>, fail: Fail<RequestError>) {
         if matches!(&fail, Fail::Protocol(error) if error.reason() == http1::Error::Budget) {
             return self.over_budget(env);
         }
@@ -604,7 +619,7 @@ impl Http1 {
     }
 
     /// Moves the response on by one piece, once the last one is written.
-    fn respond(&mut self, env: &mut Env<'_, Report>) -> bool {
+    fn respond(&mut self, env: &mut Env<'_, Report, Timer>) -> bool {
         if !self.all_written() {
             return false;
         }
@@ -684,7 +699,7 @@ impl Http1 {
 
     /// Writes the head of `response`, with the first piece of a body held
     /// in full.
-    fn start(&mut self, env: &mut Env<'_, Report>, mut r: Responding, response: Response) {
+    fn start(&mut self, env: &mut Env<'_, Report, Timer>, mut r: Responding, response: Response) {
         let mut parts = response;
         let body = std::mem::take(&mut parts.body);
         if let Some(delivery) = &mut r.delivery {
@@ -757,7 +772,13 @@ impl Http1 {
     }
 
     /// Queues `bytes` of the response, of which `body` are body bytes.
-    fn piece(&mut self, _env: &mut Env<'_, Report>, mut r: Responding, bytes: Chunk, body: usize) {
+    fn piece(
+        &mut self,
+        _env: &mut Env<'_, Report, Timer>,
+        mut r: Responding,
+        bytes: Chunk,
+        body: usize,
+    ) {
         if let Some(delivery) = &mut r.delivery {
             delivery.piece(bytes.len(), body);
         }
@@ -767,7 +788,7 @@ impl Http1 {
 
     /// The response is written: wait for the next request, close, or
     /// hand the connection on.
-    fn finish(&mut self, env: &mut Env<'_, Report>, mut r: Responding) {
+    fn finish(&mut self, env: &mut Env<'_, Report, Timer>, mut r: Responding) {
         if let Some(mut delivery) = r.delivery.take() {
             delivery.finish(self.written.saturating_sub(r.base), true);
         }
@@ -776,16 +797,15 @@ impl Http1 {
         } else if r.close {
             self.close(env, r.then);
         } else {
-            self.timers
-                .set(Timer::Head, env.now() + self.opts.header_timeout);
             self.phase = Phase::Reading;
+            self.set(env, Timer::Head, env.now() + self.opts.header_timeout);
         }
     }
 
     /// Gathers what the successor reads first: the bytes past the request,
     /// with their charge, and the client's end if it came.
-    fn hand_on(&mut self, env: &mut Env<'_, Report>) {
-        self.timers = Timers::new();
+    fn hand_on(&mut self, env: &mut Env<'_, Report, Timer>) {
+        env.disarm_where(|_| true);
         let unread = self.stream.unread();
         if !unread.is_empty() {
             let Some(bytes) = ChargedBytes::copy_of(env.budget(), unread) else {
@@ -885,7 +905,7 @@ impl Layer for Http1 {
 
     fn on_event(
         &mut self,
-        env: &mut Env<'_, Report>,
+        env: &mut Env<'_, Report, Timer>,
         event: StreamEvent,
     ) -> Result<Admit<StreamEvent>, Self::Error> {
         if self.phase == Phase::Opening {
@@ -970,7 +990,7 @@ impl Layer for Http1 {
                 // Before the work is dropped, so what it owns can tell.
                 self.client_end.end();
                 self.out.clear();
-                self.timers = Timers::new();
+                env.disarm_where(|_| true);
                 self.responding = None;
                 self.work = None;
                 self.work_owner.cancel();
@@ -984,21 +1004,25 @@ impl Layer for Http1 {
 
     fn on_command(
         &mut self,
-        _: &mut Env<'_, Report>,
+        _: &mut Env<'_, Report, Timer>,
         command: CommandOf<Top>,
     ) -> Result<Admit<CommandOf<Top>>, Self::Error> {
         match command {}
     }
 
-    fn on_timer(&mut self, env: &mut Env<'_, Report>, timer: Timer) -> Result<bool, Self::Error> {
-        let fired = self.timers.fire(&timer, env.now());
-        if fired {
-            self.close(env, Closing::Timeout(timer));
-        }
-        Ok(fired)
+    /// A request's head or body took longer than its deadline. Each is
+    /// disarmed once what it waits for has come, so the one that fires is
+    /// still waited for.
+    fn on_timer(
+        &mut self,
+        env: &mut Env<'_, Report, Timer>,
+        timer: Timer,
+    ) -> Result<(), Self::Error> {
+        self.close(env, Closing::Timeout(timer));
+        Ok(())
     }
 
-    fn on_done(&mut self, env: &mut Env<'_, Report>, done: Done) -> Result<(), Self::Error> {
+    fn on_done(&mut self, env: &mut Env<'_, Report, Timer>, done: Done) -> Result<(), Self::Error> {
         if done.generation != self.generation {
             return Ok(());
         }
@@ -1042,7 +1066,7 @@ impl Layer for Http1 {
         Ok(())
     }
 
-    fn advance(&mut self, env: &mut Env<'_, Report>) -> Result<bool, Self::Error> {
+    fn advance(&mut self, env: &mut Env<'_, Report, Timer>) -> Result<bool, Self::Error> {
         let moved = match self.phase {
             Phase::Opening => {
                 self.open(env);
@@ -1055,7 +1079,10 @@ impl Layer for Http1 {
         Ok(moved)
     }
 
-    fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
+    fn take_command(
+        &mut self,
+        _: &mut Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<StreamCommand> {
         let command = self.out.pop_front()?;
         match &command {
             StreamCommand::ResetSend(error) | StreamCommand::StopReceive(error) => match *error {},
@@ -1075,10 +1102,6 @@ impl Layer for Http1 {
 
     fn take_work(&mut self) -> Option<Work> {
         self.work.take()
-    }
-
-    fn deadline(&self) -> Option<(Instant, Timer)> {
-        self.timers.next()
     }
 }
 
@@ -1454,7 +1477,7 @@ fn title_case(out: &mut impl std::io::Write, name: &[u8]) -> std::io::Result<()>
 }
 
 fn simple_output(
-    env: &Env<'_, Report>,
+    env: &Env<'_, Report, Timer>,
     version: Version,
     status: StatusCode,
     date: Option<HeaderValue>,
@@ -2102,6 +2125,67 @@ mod tests {
         fn call(&self, _: fictionet::stdlib::web::Request, _: &mut Exchange<'_>) -> Reply {
             Reply::Now(Response::new(Body::from("hello")))
         }
+    }
+
+    /// The head deadline is armed while a head is waited for, the body
+    /// deadline while a body is, and neither once the request is answered
+    /// but the next head's.
+    #[test]
+    fn each_request_deadline_is_armed_while_it_is_waited_for() {
+        let limits = Limits::default();
+        let mut h = Harness::new(fictionet::Seed::from_u64(0), Http1::new(Hello));
+        h.settle().unwrap();
+        let start = Instant::ZERO;
+        assert_eq!(
+            h.driver().timers().get(&Timer::Head),
+            Some(start + limits.header_timeout)
+        );
+        assert_eq!(h.driver().timers().get(&Timer::Body), None);
+        h.push(b"POST /u HTTP/1.1\r\nHost: a\r\nContent-Length: 4\r\n\r\nab")
+            .unwrap();
+        assert_eq!(h.driver().timers().get(&Timer::Head), None);
+        assert_eq!(
+            h.driver().timers().get(&Timer::Body),
+            Some(start + limits.body_timeout)
+        );
+        let later = Duration::from_secs(1);
+        h.advance(later).unwrap();
+        h.push(b"cd").unwrap();
+        assert!(h.output().starts_with(b"HTTP/1.1 200 OK\r\n"));
+        assert_eq!(h.driver().timers().get(&Timer::Body), None);
+        assert_eq!(
+            h.driver().timers().get(&Timer::Head),
+            Some(start + later + limits.header_timeout)
+        );
+    }
+
+    /// A first head deadline counted from the connection's start that has
+    /// passed by the time HTTP/1 opens closes the connection at once, with
+    /// nothing written.
+    #[test]
+    fn a_first_head_deadline_already_passed_closes_at_once() {
+        let mut http1 = Http1::new(Hello);
+        http1.first_head_deadline = Some(Instant::ZERO + Duration::from_secs(1));
+        let mut h = Harness::new(fictionet::Seed::from_u64(0), http1);
+        h.advance(Duration::from_secs(2)).unwrap();
+        assert!(h.ended());
+        assert!(h.output().is_empty());
+        assert!(h.driver().timers().is_empty());
+    }
+
+    /// A client that sends nothing is closed at the head deadline, not
+    /// before, with nothing written.
+    #[test]
+    fn a_silent_client_is_closed_at_the_head_deadline() {
+        let timeout = Limits::default().header_timeout;
+        let mut h = Harness::new(fictionet::Seed::from_u64(0), Http1::new(Hello));
+        h.settle().unwrap();
+        h.advance(timeout - Duration::from_millis(1)).unwrap();
+        assert!(!h.ended());
+        h.advance(Duration::from_millis(1)).unwrap();
+        assert!(h.ended());
+        assert!(h.output().is_empty());
+        assert!(h.driver().timers().is_empty());
     }
 
     #[test]

@@ -8,7 +8,6 @@ use fictionet::stdlib::layer::{
     StreamEvent, Successor, Switch, Top,
 };
 use fictionet::stdlib::protocols::http2::PREFACE;
-use fictionet::time::Instant;
 
 use super::Servers;
 use super::http2::Http2Server;
@@ -108,8 +107,8 @@ pub struct Detect<S = Servers> {
     /// The first bytes, in room for the preface paid for before it was
     /// allocated.
     first: Option<ChargedBytes>,
+    /// How long the client has to choose, until the first call arms it.
     timeout: Option<Duration>,
-    deadline: Option<Instant>,
     #[audit(skip)]
     servers: Option<S>,
     chosen: Option<bool>,
@@ -138,7 +137,6 @@ impl<S: MakeVersion> Detect<S> {
         Self {
             first: None,
             timeout: Some(timeout),
-            deadline: None,
             servers: Some(servers),
             chosen: None,
             peer_ended: false,
@@ -147,14 +145,74 @@ impl<S: MakeVersion> Detect<S> {
         }
     }
 
+    /// Arms the first-bytes deadline in the first call. A deadline that has
+    /// come already, as with no time at all, closes at once.
     fn start(&mut self, env: &mut Env<'_, Infallible>) {
         if let Some(timeout) = self.timeout.take() {
-            self.deadline = Some(env.now() + timeout);
+            let at = env.now() + timeout;
+            if at > env.now() {
+                let _ = env.arm((), at);
+            } else {
+                self.expire();
+            }
         }
     }
 
     fn undecided(&self) -> bool {
         self.chosen.is_none() && !self.closed
+    }
+
+    /// The client did not choose by the first-bytes deadline: the
+    /// connection closes with nothing written.
+    fn expire(&mut self) {
+        self.closed = true;
+        self.out = Some(StreamCommand::End);
+    }
+
+    /// Reads `event` while the version is not yet known.
+    fn read(&mut self, env: &mut Env<'_, Infallible>, event: StreamEvent) -> Admit<StreamEvent> {
+        if self.closed {
+            return Admit::Closed(event);
+        }
+        if self.chosen.is_some() {
+            return Admit::Blocked(event);
+        }
+        match event {
+            StreamEvent::Data(mut chunk) => {
+                if self.first.is_none() {
+                    self.first = ChargedBytes::with_capacity(env.budget(), PREFACE.len());
+                }
+                // Scanning stops at the preface's length, the room paid for.
+                let scanned = self
+                    .first
+                    .as_mut()
+                    .map(|first| first.fill(|first| Ok::<_, Infallible>(scan(first, &chunk))));
+                let Some(Ok((taken, chosen))) = scanned else {
+                    self.closed = true;
+                    self.out = Some(StreamCommand::End);
+                    return Admit::Closed(StreamEvent::Data(chunk));
+                };
+                self.chosen = chosen;
+                chunk.advance(taken);
+                if chunk.is_empty() {
+                    Admit::Taken
+                } else {
+                    Admit::Partial(StreamEvent::Data(chunk))
+                }
+            }
+            // An end inside the preface goes to HTTP/1, which answers a
+            // cut-off head.
+            StreamEvent::Ended => {
+                self.peer_ended = true;
+                self.chosen = Some(false);
+                Admit::Taken
+            }
+            StreamEvent::Written(_) => Admit::Taken,
+            StreamEvent::Reset => {
+                self.closed = true;
+                Admit::Taken
+            }
+        }
     }
 }
 
@@ -173,48 +231,13 @@ impl<S: MakeVersion> Layer for Detect<S> {
         event: StreamEvent,
     ) -> Result<Admit<StreamEvent>, Infallible> {
         self.start(env);
-        if self.closed {
-            return Ok(Admit::Closed(event));
+        let admit = self.read(env, event);
+        // Once the client chose, or the connection closed, the deadline
+        // has nothing left to end.
+        if !self.undecided() {
+            env.disarm(&());
         }
-        if self.chosen.is_some() {
-            return Ok(Admit::Blocked(event));
-        }
-        match event {
-            StreamEvent::Data(mut chunk) => {
-                if self.first.is_none() {
-                    self.first = ChargedBytes::with_capacity(env.budget(), PREFACE.len());
-                }
-                // Scanning stops at the preface's length, the room paid for.
-                let scanned = self
-                    .first
-                    .as_mut()
-                    .map(|first| first.fill(|first| Ok::<_, Infallible>(scan(first, &chunk))));
-                let Some(Ok((taken, chosen))) = scanned else {
-                    self.closed = true;
-                    self.out = Some(StreamCommand::End);
-                    return Ok(Admit::Closed(StreamEvent::Data(chunk)));
-                };
-                self.chosen = chosen;
-                chunk.advance(taken);
-                Ok(if chunk.is_empty() {
-                    Admit::Taken
-                } else {
-                    Admit::Partial(StreamEvent::Data(chunk))
-                })
-            }
-            // An end inside the preface goes to HTTP/1, which answers a
-            // cut-off head.
-            StreamEvent::Ended => {
-                self.peer_ended = true;
-                self.chosen = Some(false);
-                Ok(Admit::Taken)
-            }
-            StreamEvent::Written(_) => Ok(Admit::Taken),
-            StreamEvent::Reset => {
-                self.closed = true;
-                Ok(Admit::Taken)
-            }
-        }
+        Ok(admit)
     }
 
     fn on_command(
@@ -225,15 +248,11 @@ impl<S: MakeVersion> Layer for Detect<S> {
         match command {}
     }
 
-    fn on_timer(&mut self, env: &mut Env<'_, Infallible>, _: ()) -> Result<bool, Infallible> {
-        if !self.undecided() || self.deadline.is_none_or(|at| at > env.now()) {
-            return Ok(false);
-        }
-        // Past the first-bytes deadline: close with nothing written.
-        self.deadline = None;
-        self.closed = true;
-        self.out = Some(StreamCommand::End);
-        Ok(true)
+    /// The first-bytes deadline. It is disarmed once the client chose or
+    /// the connection closed, so when it fires the client has not chosen.
+    fn on_timer(&mut self, _: &mut Env<'_, Infallible>, _: ()) -> Result<(), Infallible> {
+        self.expire();
+        Ok(())
     }
 
     fn advance(&mut self, env: &mut Env<'_, Infallible>) -> Result<bool, Infallible> {
@@ -252,12 +271,6 @@ impl<S: MakeVersion> Layer for Detect<S> {
 
     fn is_terminal(&self) -> bool {
         self.closed && self.out.is_none()
-    }
-
-    fn deadline(&self) -> Option<(Instant, ())> {
-        self.deadline
-            .filter(|_| self.undecided())
-            .map(|at| (at, ()))
     }
 }
 
