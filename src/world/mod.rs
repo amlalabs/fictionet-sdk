@@ -446,8 +446,7 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
             let mut spawned = Fifo::new();
             let mut env = Env::new(&mut self.core, &mut self.state, &mut spawned, id, true);
             part.cancel(&mut env);
-            // A proc being retired waits for nothing.
-            drop(env.finish());
+            // What a proc being retired declares, retiring it forgets.
         }
         self.core.retire_proc(id);
     }

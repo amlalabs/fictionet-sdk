@@ -193,7 +193,7 @@ mod host {
         use std::task::Poll;
         use std::time::Duration;
 
-        use super::super::super::tests::{logged, note, script};
+        use super::super::super::tests::{logged, note, script, spawn_with};
         use super::super::super::*;
         use crate::Packet;
 
@@ -214,8 +214,9 @@ mod host {
             let payer = world.budget(usize::MAX);
             let attachment = world.attach("sandbox", 1500, payer).unwrap();
             let end = world.end(attachment).unwrap();
-            world.spawn(
-                None,
+            spawn_with(
+                &mut world,
+                &[end],
                 script(move |env| match env.recv(end) {
                     Ok(Some(frame)) => {
                         note(env, u32::from(frame[0]));

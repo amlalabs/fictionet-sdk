@@ -46,8 +46,6 @@ pub(super) struct Node {
     /// and not given back.
     used: usize,
     parent: Option<BudgetId>,
-    /// How many procs wait for room in it.
-    waiting: usize,
 }
 
 /// Every budget node of a world.
@@ -72,7 +70,6 @@ impl Budgets {
             limit,
             used: 0,
             parent,
-            waiting: 0,
         }))
     }
 
@@ -164,25 +161,6 @@ impl Budgets {
             at = parent;
         }
         false
-    }
-
-    /// Notes one more proc waiting for room in `id`.
-    pub(super) fn wait(&mut self, id: BudgetId) {
-        if let Some(node) = self.nodes.get_mut(id.0) {
-            node.waiting += 1;
-        }
-    }
-
-    /// Notes one proc fewer waiting for room in `id`.
-    pub(super) fn unwait(&mut self, id: BudgetId) {
-        if let Some(node) = self.nodes.get_mut(id.0) {
-            node.waiting -= 1;
-        }
-    }
-
-    /// Whether a proc waits for room in any node.
-    pub(super) fn anyone_waits(&self) -> bool {
-        self.nodes.iter().any(|(_, node)| node.waiting > 0)
     }
 
     /// Retires `id` and every node under it: what `id` held is given back

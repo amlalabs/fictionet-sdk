@@ -1,6 +1,6 @@
 //! Links: two-ended packet queues kept in the world's arena.
 
-use fictionet_buf::{Audit, Fifo, Fork, Id, Seq};
+use fictionet_buf::{Audit, Fifo, Fork, Id};
 
 use super::{AttachId, ProcId};
 use crate::Packet;
@@ -14,9 +14,9 @@ use crate::Packet;
 ///
 /// An end belongs to the proc that made it with `Env::link`, or that it
 /// was handed to with [`Env::give`](super::Env::give) or
-/// [`World::give`](super::World::give). Any proc may send and receive
-/// through an end it is handed by id; doing so does not make the end its
-/// own. Retiring a proc closes the ends that belong to it, and
+/// [`World::give`](super::World::give), and only that proc uses it: a
+/// proc that sends, receives, closes or hands on an end that is not its
+/// own panics. Retiring a proc closes the ends that belong to it, and
 /// [`Env::close`](super::Env::close) closes one at once. Closing an end
 /// closes the link both ways: the packets queued for the closed end are
 /// lost, the other end reads what was already sent to it and then
@@ -79,8 +79,9 @@ pub(super) struct Link {
     pub(super) attachment: Option<AttachId>,
 }
 
-/// One end of a link: the packets sent toward it, and the procs that wait
-/// to read them or to send more.
+/// One end of a link: the packets sent toward it, the proc it belongs to,
+/// and what that proc waits for here. Only the owner uses an end, so the
+/// end needs no list of who waits.
 #[derive(Fork)]
 pub(super) struct End {
     /// Packets sent to this end, oldest first.
@@ -90,14 +91,22 @@ pub(super) struct End {
     pub(super) held: usize,
     /// Whether this end is still open.
     pub(super) open: bool,
-    /// The proc the end belongs to, if any: it closes when that proc
-    /// retires.
+    /// The proc the end belongs to, if any: the only proc that uses it,
+    /// and it closes when that proc retires.
     pub(super) owner: Option<ProcId>,
-    /// Procs that found `inbox` empty and wait to read.
-    pub(super) readers: Seq<ProcId>,
-    /// Procs refused room in `inbox` that wait to send, with what the
-    /// packet each was refused needs.
-    pub(super) senders: Seq<(ProcId, usize)>,
+    /// The owner found `inbox` empty and waits for a packet.
+    pub(super) recv_wait: bool,
+    /// The owner was refused room at the other end, and waits for it.
+    pub(super) send_wait: Option<SendWait>,
+}
+
+/// What an end's owner waits for to send: room for a packet that needs
+/// `need` bytes, armed after `armed` other waits, so that of the waits for
+/// room in one budget node, the oldest is readied first.
+#[derive(Clone, Copy, Fork)]
+pub(super) struct SendWait {
+    pub(super) need: usize,
+    pub(super) armed: u64,
 }
 
 impl End {
@@ -107,9 +116,14 @@ impl End {
             held: 0,
             open: true,
             owner: None,
-            readers: Seq::new(),
-            senders: Seq::new(),
+            recv_wait: false,
+            send_wait: None,
         }
+    }
+
+    /// Whether the owner waits for anything here.
+    pub(super) fn waited(&self) -> bool {
+        self.recv_wait || self.send_wait.is_some()
     }
 }
 
