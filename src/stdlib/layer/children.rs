@@ -1541,17 +1541,18 @@ where
         let kid = &mut self.places.kids[key];
         let since = kid.budget.refusals();
         let layer = &mut kid.layer;
-        let result = kid.wake.call(|| {
-            env.scoped_child(
-                &kid.budget,
-                &kid.waiter,
-                move |e| ChildReport::Event(id, e),
-                |env| layer.on_timer(env, timer),
-            )
-        });
-        // A part of the child that broke the deadline rule was noted in the
+        // A part of the child that broke the deadline rule is noted in the
         // child's call. It ends the child, not the stack.
-        let stuck = env.take_stuck();
+        let (result, stuck) = env.noted(|env| {
+            kid.wake.call(|| {
+                env.scoped_child(
+                    &kid.budget,
+                    &kid.waiter,
+                    move |e| ChildReport::Event(id, e),
+                    |env| layer.on_timer(env, timer),
+                )
+            })
+        });
         match result {
             Ok(fired) => {
                 // A child that breaks the deadline rule, or holds a part that
@@ -3389,6 +3390,333 @@ mod tests {
         assert_eq!(driver.deadline(), None);
     }
 
+    /// What a [`Beat`] does when its timer fires.
+    #[derive(Clone, Copy, Debug)]
+    enum Pulse {
+        /// Disarms the timer.
+        Acts,
+        /// Breaks the deadline rule: does nothing and keeps the timer due.
+        Stalls,
+        /// Breaks the deadline rule the first time it fires, and acts the
+        /// next.
+        StallsOnce,
+    }
+
+    /// A byte-stream layer with one timer, due at `at`, that does what
+    /// `pulse` says when it fires.
+    struct Beat {
+        at: Option<Instant>,
+        pulse: Pulse,
+        stalled: bool,
+    }
+
+    impl Layer for Beat {
+        type Lower = ByteStream;
+        type Upper = ByteStream;
+        type Report = ();
+        type Timer = ();
+        type Work = Infallible;
+        type Done = Infallible;
+        type Error = Infallible;
+        fn on_event(
+            &mut self,
+            _: &mut Env<'_, ()>,
+            event: StreamEvent,
+        ) -> Result<Admit<StreamEvent>, Infallible> {
+            Ok(Admit::Blocked(event))
+        }
+        fn on_command(
+            &mut self,
+            _: &mut Env<'_, ()>,
+            command: StreamCommand,
+        ) -> Result<Admit<StreamCommand>, Infallible> {
+            Ok(Admit::Blocked(command))
+        }
+        fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
+            None
+        }
+        fn take_event(&mut self) -> Option<StreamEvent> {
+            None
+        }
+        fn deadline(&self) -> Option<(Instant, ())> {
+            self.at.map(|at| (at, ()))
+        }
+        fn on_timer(&mut self, _: &mut Env<'_, ()>, (): ()) -> Result<bool, Infallible> {
+            match self.pulse {
+                Pulse::Stalls => Ok(false),
+                Pulse::StallsOnce if !self.stalled => {
+                    self.stalled = true;
+                    Ok(false)
+                }
+                Pulse::Acts | Pulse::StallsOnce => {
+                    self.at = None;
+                    Ok(true)
+                }
+            }
+        }
+    }
+
+    type BeatPart = crate::stdlib::layer::Chain<Beat, Alarm>;
+    type Kids = Children<BeatPart, Top, usize>;
+    /// A child's plan: the time and pulse of its beat, if it has one, and
+    /// the times its alarm acts.
+    type Plan = (Option<(u64, Pulse)>, Vec<u64>);
+
+    /// A layer of two parts side by side, a chain and a router, that fires
+    /// every part that is due in one call to its timer, each through its
+    /// own scoped environment, and checks each part it fired.
+    struct Both {
+        part: BeatPart,
+        kids: Kids,
+    }
+
+    impl Layer for Both {
+        type Lower = <Kids as Layer>::Lower;
+        type Upper = Top;
+        type Report = crate::stdlib::layer::Side<(), <Kids as Layer>::Report>;
+        type Timer = ();
+        type Work = <Kids as Layer>::Work;
+        type Done = <Kids as Layer>::Done;
+        type Error = Overrun;
+        fn report_bytes(report: &Self::Report) -> Option<usize> {
+            use crate::stdlib::layer::Side;
+            match report {
+                Side::Lower(()) => Some(0),
+                Side::Upper(report) => Kids::report_bytes(report),
+            }
+        }
+        fn depth(&self) -> usize {
+            1 + self.part.depth().max(self.kids.depth())
+        }
+        fn on_event(
+            &mut self,
+            env: &mut Env<'_, Self::Report>,
+            event: EventOf<Self::Lower>,
+        ) -> Result<Admit<EventOf<Self::Lower>>, Overrun> {
+            use crate::stdlib::layer::Side;
+            env.scoped(Side::Upper, |env| self.kids.on_event(env, event))
+        }
+        fn on_command(
+            &mut self,
+            _: &mut Env<'_, Self::Report>,
+            command: Infallible,
+        ) -> Result<Admit<Infallible>, Overrun> {
+            match command {}
+        }
+        fn take_command(
+            &mut self,
+            env: &mut Env<'_, Self::Report>,
+        ) -> Option<CommandOf<Self::Lower>> {
+            use crate::stdlib::layer::Side;
+            env.scoped(Side::Upper, |env| self.kids.take_command(env))
+        }
+        fn take_event(&mut self) -> Option<Infallible> {
+            None
+        }
+        fn take_work(&mut self) -> Option<Self::Work> {
+            self.kids.take_work()
+        }
+        fn on_done(
+            &mut self,
+            env: &mut Env<'_, Self::Report>,
+            done: Self::Done,
+        ) -> Result<(), Overrun> {
+            use crate::stdlib::layer::Side;
+            env.scoped(Side::Upper, |env| self.kids.on_done(env, done))
+        }
+        fn advance(&mut self, env: &mut Env<'_, Self::Report>) -> Result<bool, Overrun> {
+            use crate::stdlib::layer::Side;
+            let part = env
+                .scoped(|_| Side::Lower(()), |env| self.part.advance(env))
+                .unwrap_or_else(|e| match e {
+                    Side::Lower(e) => match e {},
+                    Side::Upper(e) => match e {},
+                });
+            Ok(part | env.scoped(Side::Upper, |env| self.kids.advance(env))?)
+        }
+        fn deadline(&self) -> Option<(Instant, ())> {
+            let part = self.part.deadline().map(|(at, _)| at);
+            let kids = self.kids.deadline().map(|(at, _)| at);
+            part.into_iter().chain(kids).min().map(|at| (at, ()))
+        }
+        fn on_timer(&mut self, env: &mut Env<'_, Self::Report>, (): ()) -> Result<bool, Overrun> {
+            use crate::stdlib::layer::Side;
+            let now = env.now();
+            let mut fired = false;
+            if let Some((at, timer)) = self.part.deadline()
+                && at <= now
+            {
+                let acted = env
+                    .scoped(|_| Side::Lower(()), |env| self.part.on_timer(env, timer))
+                    .unwrap_or_else(|e| match e {
+                        Side::Lower(e) => match e {},
+                        Side::Upper(e) => match e {},
+                    });
+                env.check_timer(&self.part, acted);
+                fired |= acted;
+            }
+            if let Some((at, timer)) = self.kids.deadline()
+                && at <= now
+            {
+                let acted = env.scoped(Side::Upper, |env| self.kids.on_timer(env, timer))?;
+                env.check_timer(&self.kids, acted);
+                fired |= acted;
+            }
+            Ok(fired || env.is_due(self))
+        }
+    }
+
+    /// A driver over a [`Both`] whose part is a [`Beat`] that does what
+    /// `pulse` says at `beat_ms` below an [`Alarm`] with no timer, and whose
+    /// router has a child for each of `plans`, opened. Each child is a chain
+    /// too: a [`Beat`] that, when the plan gives one, does what its pulse
+    /// says at its time, below an [`Alarm`] that acts at each of the plan's
+    /// times and notes when it does in `fired`.
+    fn both(
+        pulse: Pulse,
+        beat_ms: u64,
+        plans: Vec<Plan>,
+        fired: &Arc<std::sync::Mutex<Vec<(usize, Instant)>>>,
+    ) -> (Driver<Both>, Vec<ChildId>) {
+        let ms = |n: u64| Instant::ZERO + std::time::Duration::from_millis(n);
+        let record = fired.clone();
+        let kids: Kids = Children::new(8, 8, move |_, name: usize, _| {
+            let (beat, times) = &plans[name];
+            Some(crate::stdlib::layer::Chain::new(
+                Beat {
+                    at: beat.map(|(at, _)| ms(at)),
+                    pulse: beat.map_or(Pulse::Acts, |(_, pulse)| pulse),
+                    stalled: false,
+                },
+                Alarm {
+                    times: times.iter().map(|n| ms(*n)).collect(),
+                    fired: record.clone(),
+                    name,
+                    fire: Fire::Acts,
+                },
+            ))
+        });
+        let part = crate::stdlib::layer::Chain::new(
+            Beat {
+                at: Some(ms(beat_ms)),
+                pulse,
+                stalled: false,
+            },
+            Alarm {
+                times: VecDeque::new(),
+                fired: Arc::default(),
+                name: usize::MAX,
+                fire: Fire::Acts,
+            },
+        );
+        let mut driver = Driver::new(
+            Both { part, kids },
+            Arc::new(SeededEntropy::new(Seed::from_u64(93))),
+            Budget::new(1 << 20),
+            Instant::ZERO,
+        );
+        let mut slots = Slots::new(&ScopeSource::default(), 8);
+        let mut ids = Vec::new();
+        for name in 0..3 {
+            let child = slots.insert(()).unwrap();
+            ids.push(child.id());
+            let _ = driver.deliver(MuxEvent::Opened(child, name, 8)).unwrap();
+        }
+        (driver, ids)
+    }
+
+    /// Runs `driver` at each millisecond to 10 ms, or until it ends the
+    /// stack, noting the children it closes in `closes`.
+    fn run_to_10ms(
+        driver: &mut Driver<Both>,
+        closes: &mut Vec<(ChildId, Closing)>,
+    ) -> Result<(), crate::stdlib::layer::DriverError<Overrun>> {
+        for now in 0..=10 {
+            driver.set_now(Instant::ZERO + std::time::Duration::from_millis(now));
+            let ran = driver.run();
+            while let Some(command) = driver.take_command() {
+                if let super::super::MuxOp::Close(id, why) = command.into_op() {
+                    closes.push((id, why));
+                }
+            }
+            ran?;
+        }
+        Ok(())
+    }
+
+    /// A layer that fires two parts in one call: a chain whose lower part
+    /// breaks the deadline rule, and then a router whose child is due at
+    /// the same time. The router fires its healthy child and closes
+    /// nothing, since the fault was found in the other part's call. The
+    /// driver ends the stack, naming the chain's part, whether that part
+    /// stalls for good or only once.
+    #[test]
+    fn a_fault_in_another_part_is_not_blamed_on_a_child() {
+        use crate::stdlib::layer::{DriverError, Side};
+        let ms = |n: u64| Instant::ZERO + std::time::Duration::from_millis(n);
+        for pulse in [Pulse::Stalls, Pulse::StallsOnce] {
+            let fired = Arc::new(std::sync::Mutex::new(Vec::new()));
+            let plans = vec![(None, vec![3]), (None, vec![5]), (None, vec![])];
+            let (mut driver, _) = both(pulse, 3, plans, &fired);
+            let mut closes = Vec::new();
+            let ended = run_to_10ms(&mut driver, &mut closes);
+            match ended {
+                Err(DriverError::Timer { layer, fault }) => {
+                    assert!(layer.ends_with("::Beat"), "{pulse:?}: {layer}");
+                    assert_eq!(fault, TimerFault::DueAndIdle, "{pulse:?}");
+                }
+                other => panic!("{pulse:?}: the stuck part must end the stack: {other:?}"),
+            }
+            assert_eq!(driver.now(), ms(3), "{pulse:?}");
+            assert!(closes.is_empty(), "{pulse:?}: {closes:?}");
+            let reports: Vec<_> = driver.observations().drain().collect();
+            assert!(
+                !reports.iter().any(|report| matches!(
+                    report,
+                    Side::Upper(ChildReport::Timer { .. } | ChildReport::Failed(..))
+                )),
+                "{pulse:?}: no child is blamed"
+            );
+            assert_eq!(*fired.lock().unwrap(), [(0, ms(3))], "{pulse:?}");
+        }
+    }
+
+    /// A router under a layer that calls it through a scoped environment,
+    /// beside another part, closes a child with a part stuck on its timer,
+    /// and only that child. The child is a chain that answers for itself,
+    /// so only the note its chain made of the stuck part, carried up
+    /// through the child's environment, can tell the router. The stack
+    /// goes on, and the other part and the child's siblings act at their
+    /// times.
+    #[test]
+    fn a_stuck_child_under_a_scoped_router_fails_alone() {
+        use crate::stdlib::layer::Side;
+        let ms = |n: u64| Instant::ZERO + std::time::Duration::from_millis(n);
+        let fired = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let plans = vec![
+            (Some((3, Pulse::Stalls)), vec![]),
+            (None, vec![3]),
+            (None, vec![5]),
+        ];
+        let (mut driver, ids) = both(Pulse::Acts, 2, plans, &fired);
+        let mut closes = Vec::new();
+        let ended = run_to_10ms(&mut driver, &mut closes);
+        assert!(ended.is_ok(), "a stuck child ends only itself: {ended:?}");
+        assert_eq!(closes, [(ids[0], Closing::Failed)]);
+        let reports: Vec<_> = driver.observations().drain().collect();
+        assert!(
+            matches!(
+                reports.as_slice(),
+                [Side::Upper(ChildReport::Timer { id, layer, fault: TimerFault::DueAndIdle })]
+                    if *id == ids[0] && layer.ends_with("::Beat")
+            ),
+            "{reports:?}"
+        );
+        assert_eq!(*fired.lock().unwrap(), [(1, ms(3)), (2, ms(5))]);
+        assert!(driver.layer().part.lower().at.is_none(), "the beat acted");
+        assert_eq!(driver.deadline(), None);
+    }
+
     /// The router answers a timer for itself. A child whose timer no longer
     /// applies answers `false`; the router answers `true` while a sibling's
     /// timer is due, and `false` once none is. A driver then fires the
@@ -3441,8 +3769,9 @@ mod tests {
             assert_eq!(timer.0, ids[0]);
             let mut observer = crate::stdlib::layer::Discard;
             let mut env = Env::new(now, &entropy, &budget, &mut observer);
-            let answer = router.on_timer(&mut env, timer).unwrap();
-            assert!(env.take_stuck().is_none());
+            let (answer, stuck) = env.noted(|env| router.on_timer(env, timer));
+            assert!(stuck.is_none());
+            let answer = answer.unwrap();
             assert_eq!(answer, sibling_due, "at {now:?}");
             assert_eq!(
                 router.deadline().is_some_and(|(at, _)| at <= now),

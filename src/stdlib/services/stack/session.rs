@@ -162,7 +162,7 @@ where
             || (self.command.is_none()
                 && self
                     .lifetime
-                    .finished(self.layer.is_terminal(), self.outstanding()))
+                    .finished(|| self.layer.is_terminal(), || self.outstanding()))
     }
     fn on_event(
         &mut self,

@@ -156,7 +156,7 @@ where
         (self.unreported == 0
             && self
                 .lifetime
-                .finished(self.driver.layer().is_terminal(), self.outstanding()))
+                .finished(|| self.driver.layer().is_terminal(), || self.outstanding()))
         .then_some(if self.lifetime.idled() {
             StreamEnd::Idle
         } else {
