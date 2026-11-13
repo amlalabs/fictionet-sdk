@@ -137,7 +137,6 @@ and MPTCP. Other models retain their documented commands.
 | --- | --- |
 | DNS `Resolution_concurrent_live` | More than 3h, unfinished, about 9 million states |
 | MPTCP `Observation_signals` | 2h48m |
-| Layer runtime `StreamRunner_base` | 33m |
 | Observer `Observer_wide` | 27m |
 | TLS `Layer_live_base` | 26m |
 | HTTP/2 layer `Lifecycle_base` | 25m |

@@ -9,8 +9,9 @@
 //! early, reset the connection, refuse input for a while on a timer of its
 //! own, ask for more memory than the budget's whole limit, or have a child
 //! wait for memory on a view of its own. Other connections may fill the
-//! budget and give it back. The run's region may be cancelled. Or nothing
-//! happens, and the lab moves its clock to the next deadline.
+//! budget, before the runner starts or later, and give it back. The run's
+//! region may be cancelled. Or a millisecond passes, or nothing happens
+//! until the next deadline.
 //!
 //! The stack ([`Echo`]) is the shape of `Chain<Framed, PlcServer>`: it
 //! takes one byte at a time, gives it back when it runs, and ends its
@@ -57,17 +58,21 @@
 //!
 //! The runner is a future, so its state cannot be read. The key is what
 //! fixes it: everything the stack, the connection, the peer and the
-//! budget hold, and the moves made within the last [`Setup::horizon`],
-//! each with how long ago it was made. `Live`'s own state follows from
-//! these. What it holds of the input, of the output and of the reports is
-//! what the connection handed over less what the stack took, refused or
-//! heard; its read buffer is what the budget counts less what the others
-//! and the stack hold; its idle and write clocks hold the time of a turn
-//! since the last byte moved or the last turn it was busy, which is never
-//! further back than the horizon, since a limit that runs out is acted on
-//! in that turn; and its memory flag is recomputed in every turn. The
-//! number of turns since the last move fixes the states between two
-//! points where every task waits.
+//! budget hold, the times the properties measure from, and the moves made
+//! within the last [`Setup::horizon`], each instant's moves as a set with
+//! how long ago they were made. `Live`'s own state follows from these.
+//! What it holds of the input, of the output and of the reports is what
+//! the connection handed over less what the stack took, refused or heard;
+//! its read buffer is what the budget counts less what the others and the
+//! stack hold; its idle and write clocks hold the time of a turn since the
+//! last byte moved or the last turn it was busy, which is never further
+//! back than the horizon, since a limit that runs out is acted on in that
+//! turn; and its memory flag is recomputed in every turn. Every turn
+//! within one instant reads the same time, and what an order of moves
+//! within it leaves behind shows in the rest of the key. Time passing
+//! moves nothing but the clock, so it is no move. The number of turns
+//! since the last move fixes the states between two points where every
+//! task waits.
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -75,8 +80,7 @@ use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
 use fictionet::stdlib::layer::{
-    Admit, Budget, ByteStream, Charge, Chunk, Env, Layer, StreamCommand, StreamEvent, Top,
-    Waiter,
+    Admit, Budget, ByteStream, Charge, Chunk, Env, Layer, StreamCommand, StreamEvent, Top, Waiter,
 };
 use fictionet::stdlib::network::{ConnError, ConnInfo, Connection};
 use fictionet::stdlib::services::stack::{self, StackError, StreamEnd, StreamLimits};
@@ -308,7 +312,6 @@ pub enum Ending {
     Timer,
 }
 
-
 /// One thing the environment may do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Choice {
@@ -317,6 +320,9 @@ pub enum Choice {
     /// Every task waits and nothing happens: the lab moves its clock to
     /// the next deadline, or stops if there is none.
     Wait,
+    /// Every task waits and a millisecond passes, or less if a deadline
+    /// comes first: the peer acts between deadlines.
+    Tick,
     /// The peer sends this many more bytes.
     Send(u8),
     /// The peer ends its direction.
@@ -414,12 +420,12 @@ impl Conn {
 
 /// Where the stack is with its direction, or with its reset.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-enum Asked {
+enum Handing {
     /// Not yet.
     #[default]
     No,
     /// It wants to, and has not handed the command down.
-    Asked,
+    Wanted,
     /// It handed the command down.
     Given,
 }
@@ -439,8 +445,8 @@ struct EchoState {
     out: Vec<u8>,
     /// Every byte it queued to be written, in order.
     wrote: Vec<u8>,
-    end: Asked,
-    reset: Asked,
+    end: Handing,
+    reset: Handing,
     /// It heard its input end.
     heard_end: bool,
     /// It heard the end without the peer ending its direction: the idle
@@ -542,7 +548,7 @@ impl Shared {
     /// End it handed down that has not gone out.
     fn output_held(&self) -> bool {
         self.echo.wrote.len() > self.conn.took.len()
-            || (self.echo.end == Asked::Given && !self.conn.shut)
+            || (self.echo.end == Handing::Given && !self.conn.shut)
     }
 
     /// Whether the run waits for memory: the stack or its child, or the
@@ -597,7 +603,7 @@ pub struct Echo {
 
 impl Echo {
     fn terminal(&self, echo: &EchoState) -> bool {
-        self.wrong == Some(Wrong::TerminalWhileReading) && echo.end == Asked::Given
+        self.wrong == Some(Wrong::TerminalWhileReading) && echo.end == Handing::Given
     }
 }
 
@@ -655,9 +661,12 @@ impl Layer for Echo {
                 }
             }
             StreamEvent::Ended => {
+                // An end the peer did not send, or a second one, comes from
+                // the idle limit.
+                let idled = echo.heard_end || (!shared.conn.eof_read && !shared.conn.gone);
                 echo.heard_end = true;
                 echo.over = true;
-                if !shared.conn.eof_read && !shared.conn.gone {
+                if idled {
                     echo.idled = true;
                     let now = env.now();
                     let idle = self.idle.expect("only the idle limit ends input");
@@ -698,7 +707,7 @@ impl Layer for Echo {
         let mut shared = lock(&self.shared);
         let echo = &mut shared.echo;
         echo.timer = None;
-        if self.speaks && echo.end == Asked::No && !echo.heard_reset {
+        if self.speaks && echo.end == Handing::No && !echo.heard_reset {
             let byte = 100 + echo.spoke;
             echo.spoke += 1;
             echo.out.push(byte);
@@ -715,7 +724,7 @@ impl Layer for Echo {
         // The byte it holds goes back out, unless its direction has ended.
         if let Some((byte, charge)) = echo.held.take() {
             drop(charge);
-            if echo.end == Asked::No && !echo.heard_reset {
+            if echo.end == Handing::No && !echo.heard_reset {
                 echo.out.push(byte);
                 echo.wrote.push(byte);
             }
@@ -728,16 +737,16 @@ impl Layer for Echo {
             echo.starve_wanted = false;
         }
         moved |= child(&mut echo.child, env, self.wrong);
-        if echo.reset_wanted && echo.reset == Asked::No && !echo.heard_reset {
-            echo.reset = Asked::Asked;
+        if echo.reset_wanted && echo.reset == Handing::No && !echo.heard_reset {
+            echo.reset = Handing::Wanted;
             moved = true;
         }
         if (echo.heard_end || echo.end_early)
-            && echo.end == Asked::No
+            && echo.end == Handing::No
             && !echo.heard_reset
             && !echo.child.waiting
         {
-            echo.end = Asked::Asked;
+            echo.end = Handing::Wanted;
             moved = true;
         }
         Ok(moved)
@@ -750,7 +759,7 @@ impl Layer for Echo {
             return None;
         }
         let end_first = self.wrong == Some(Wrong::EndBeforeWrites);
-        if !echo.out.is_empty() && !(end_first && echo.end == Asked::Asked) {
+        if !echo.out.is_empty() && !(end_first && echo.end == Handing::Wanted) {
             let Some(chunk) = Chunk::copy_of(env.budget(), &echo.out) else {
                 echo.waits = true;
                 return None;
@@ -759,12 +768,12 @@ impl Layer for Echo {
             echo.out.clear();
             return Some(StreamCommand::Write(chunk));
         }
-        if echo.reset == Asked::Asked {
-            echo.reset = Asked::Given;
+        if echo.reset == Handing::Wanted {
+            echo.reset = Handing::Given;
             return Some(StreamCommand::Reset);
         }
-        if echo.end == Asked::Asked {
-            echo.end = Asked::Given;
+        if echo.end == Handing::Wanted {
+            echo.end = Handing::Given;
             return Some(StreamCommand::End);
         }
         None
@@ -821,10 +830,12 @@ impl Connection for Pipe {
         let mut shared = lock(&self.shared);
         let held = shared.input_held() > 0 || shared.conn.eof_read || shared.echo.over;
         let conn = &mut shared.conn;
-        conn.bad_read |= held;
         if conn.gone {
             return Poll::Ready(Err(ConnError::Reset));
         }
+        // A read that brings bytes or the end while the runner holds what
+        // it read before, or after its input is over.
+        conn.bad_read |= held && (!conn.inbox.is_empty() || conn.fin);
         if !conn.inbox.is_empty() {
             let n = conn.inbox.len().min(buf.len());
             for (slot, byte) in buf.iter_mut().zip(conn.inbox.drain(..n)) {
@@ -954,7 +965,15 @@ pub struct Key {
     conn: ConnKey,
     echo: EchoKey,
     memory: Option<(usize, usize, u8)>,
-    truth: (Option<Duration>, Option<Duration>, bool, u8, usize, bool, bool),
+    truth: (
+        Option<Duration>,
+        Option<Duration>,
+        bool,
+        u8,
+        usize,
+        bool,
+        bool,
+    ),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -980,8 +999,8 @@ struct EchoKey {
     held: Option<u8>,
     out: Vec<u8>,
     wrote: Vec<u8>,
-    end: Asked,
-    reset: Asked,
+    end: Handing,
+    reset: Handing,
     flags: [bool; 11],
     resets: u8,
     reported: u64,
@@ -1077,8 +1096,8 @@ impl StateKey for World {
                 )
             }),
             truth: (
-                truth.quiet_from.map(|at| since(at, now)),
-                truth.stuck_from.map(|at| since(at, now)),
+                truth.quiet_from.map(|at| since(at, now).min(self.horizon)),
+                truth.stuck_from.map(|at| since(at, now).min(self.horizon)),
                 truth.holding,
                 truth.read,
                 truth.took,
@@ -1151,11 +1170,16 @@ impl Model for Stream {
                         }
                         shared.next.take()
                     };
-                    if let Some(choice) = next {
-                        peer(&shared, choice, &setup);
-                        // A move is work: the lab looks for the next point
-                        // where every task waits before it moves its clock.
-                        fcx.yield_now().await?;
+                    match next {
+                        Some(Choice::Tick) => fcx.sleep(ms(1)).await?,
+                        Some(choice) => {
+                            peer(&shared, choice, &setup);
+                            // A move is work: the lab looks for the next
+                            // point where every task waits before it moves
+                            // its clock.
+                            fcx.yield_now().await?;
+                        }
+                        None => {}
                     }
                 }
             }
@@ -1173,13 +1197,19 @@ impl Model for Stream {
             return;
         }
         let shared = lock(&world.shared);
+        // Before the runner's first turn the others may have filled the
+        // budget already, so that it cannot pay for its read buffer.
+        let fresh = shared.run.world.is_none();
+        if fresh && shared.memory.as_ref().is_some_and(|m| m.fills > 0) {
+            out.extend([Choice::Turn, Choice::Fill]);
+            return;
+        }
         if !world.idle.reached() || shared.run.ending.is_some() {
             out.push(Choice::Turn);
             return;
         }
         let setup = &self.setup;
         let (conn, echo) = (&shared.conn, &shared.echo);
-        out.push(Choice::Wait);
         let open = !conn.fin && !conn.gone;
         if open && conn.left > 0 {
             out.push(Choice::Send(1));
@@ -1197,11 +1227,11 @@ impl Model for Stream {
         if setup.peer_may_reset && !conn.gone {
             out.push(Choice::Reset);
         }
-        let speaking = echo.end == Asked::No && !echo.heard_reset;
+        let speaking = echo.end == Handing::No && !echo.heard_reset;
         if setup.stack_may_end_early && speaking && !echo.end_early {
             out.push(Choice::EndEarly);
         }
-        if setup.stack_may_reset && echo.reset == Asked::No && !echo.heard_reset {
+        if setup.stack_may_reset && echo.reset == Handing::No && !echo.heard_reset {
             out.push(Choice::StackReset);
         }
         if echo.pauses > 0 && echo.timer.is_none() && !echo.over {
@@ -1211,7 +1241,12 @@ impl Model for Stream {
             if memory.starve && !echo.starving && !echo.starve_wanted {
                 out.push(Choice::Starve);
             }
-            if memory.child && state.others.is_some() && speaking && echo.child.view.is_none() && !echo.child.begin {
+            if memory.child
+                && state.others.is_some()
+                && speaking
+                && echo.child.view.is_none()
+                && !echo.child.begin
+            {
                 out.push(Choice::ChildWaits);
             }
             if state.others.is_none() && state.fills > 0 {
@@ -1224,6 +1259,8 @@ impl Model for Stream {
         if self.setup.cancel && !shared.run.cancelled {
             out.push(Choice::Cancel);
         }
+        // Time passing last, so that the search tries every move first.
+        out.extend([Choice::Wait, Choice::Tick]);
     }
 
     fn apply(&self, world: &mut World, choice: Choice) {
@@ -1235,8 +1272,18 @@ impl Model for Stream {
                 run.turns += 1;
             } else {
                 run.turns = 0;
-                run.moves.push((choice, now));
-                shared.next = (choice != Choice::Wait).then_some(choice);
+                // Time passing is no move of the runner's: it shows in how
+                // long ago the moves were.
+                if !matches!(choice, Choice::Wait | Choice::Tick) {
+                    run.moves.push((choice, now));
+                }
+                if shared.run.world.is_none() {
+                    // Before the lab's first turn there is no peer task yet,
+                    // and a charge wakes nothing.
+                    fill(shared.memory.as_mut().expect("memory to fill"));
+                } else {
+                    shared.next = (choice != Choice::Wait).then_some(choice);
+                }
             }
         }
         world.idle.clear();
@@ -1291,7 +1338,7 @@ impl Model for Stream {
             let earned = match ending {
                 Ending::Finished => conn.shut && !echo.idled,
                 Ending::Idle => conn.shut && echo.idled,
-                Ending::Reset => echo.reset == Asked::Given,
+                Ending::Reset => echo.reset == Handing::Given,
                 Ending::Budget => echo.starving,
                 Ending::Conn { .. } | Ending::Cancelled => true,
                 Ending::Timer => false,
@@ -1332,6 +1379,13 @@ impl Model for Stream {
     }
 }
 
+/// The others charge all the room the budget has left.
+fn fill(memory: &mut MemoryState) {
+    let room = memory.budget.limit() - memory.budget.used();
+    memory.others = memory.budget.charge(room);
+    memory.fills -= 1;
+}
+
 /// The peer makes `choice`, inside the lab.
 fn peer(shared: &Mutex<Shared>, choice: Choice, setup: &Setup) {
     let mut shared = lock(shared);
@@ -1339,7 +1393,7 @@ fn peer(shared: &Mutex<Shared>, choice: Choice, setup: &Setup) {
     let shared = &mut *shared;
     let (conn, echo) = (&mut shared.conn, &mut shared.echo);
     match choice {
-        Choice::Turn | Choice::Wait => {}
+        Choice::Turn | Choice::Wait | Choice::Tick => {}
         Choice::Send(n) => {
             for _ in 0..n {
                 conn.inbox.push_back(conn.next);
@@ -1368,12 +1422,7 @@ fn peer(shared: &Mutex<Shared>, choice: Choice, setup: &Setup) {
         }
         Choice::Starve => echo.starve_wanted = true,
         Choice::ChildWaits => echo.child.begin = true,
-        Choice::Fill => {
-            let memory = shared.memory.as_mut().expect("memory to fill");
-            let room = memory.budget.limit() - memory.budget.used();
-            memory.others = memory.budget.charge(room);
-            memory.fills -= 1;
-        }
+        Choice::Fill => fill(shared.memory.as_mut().expect("memory to fill")),
         Choice::Free => {
             shared.memory.as_mut().expect("memory to free").others = None;
         }
@@ -1389,11 +1438,7 @@ fn peer(shared: &Mutex<Shared>, choice: Choice, setup: &Setup) {
     // calls. The peer's moves and the budget's wake only what waits on them.
     let asked = matches!(
         choice,
-        Choice::EndEarly
-            | Choice::StackReset
-            | Choice::Pause
-            | Choice::Starve
-            | Choice::ChildWaits
+        Choice::EndEarly | Choice::StackReset | Choice::Pause | Choice::Starve | Choice::ChildWaits
     );
     if let (true, Some(waker)) = (asked, &shared.echo.waker) {
         waker.wake_by_ref();
@@ -1457,4 +1502,3 @@ mod tests {
         assert!(shared.now() >= Instant::ZERO + idle);
     }
 }
-

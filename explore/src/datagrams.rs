@@ -7,7 +7,7 @@
 //! chooses what happens next. A datagram may reach the socket, the socket
 //! may close, other connections may fill the budget and give it back, so
 //! that a datagram received meanwhile is dropped, and the run's region may
-//! be cancelled. Or nothing happens, and the lab moves its clock to the
+//! be cancelled. Or a millisecond passes, or nothing happens until the
 //! next deadline.
 //!
 //! Each datagram says what the stack ([`Server`]) does with it
@@ -165,7 +165,6 @@ pub enum Ending {
     Timer,
 }
 
-
 /// One thing the environment may do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Choice {
@@ -174,6 +173,9 @@ pub enum Choice {
     /// Every task waits and nothing happens: the lab moves its clock to
     /// the next deadline, or stops if there is none.
     Wait,
+    /// Every task waits and a millisecond passes, or less if a deadline
+    /// comes first: the peer acts between deadlines.
+    Tick,
     /// A datagram with this plan reaches the socket.
     Arrive(Plan),
     /// The socket closes: it hands over what it queued, then says so.
@@ -466,7 +468,9 @@ impl DatagramSocket for Socket {
             let mut shared = lock(&shared);
             let held = shared.held() > 0 || shared.socket.told_closed;
             let socket = &mut shared.socket;
-            socket.bad_receive |= held;
+            // A receive that brings a datagram or the close while the runner
+            // holds one, or after it was told the socket closed.
+            socket.bad_receive |= held && (!socket.queue.is_empty() || socket.closed);
             if let Some((n, plan)) = socket.queue.pop_front() {
                 socket.received += 1;
                 return Poll::Ready(Ok((vec![n, plan.byte()], peer(n))));
@@ -676,11 +680,16 @@ impl Model for DatagramRun {
                         }
                         shared.next.take()
                     };
-                    if let Some(choice) = next {
-                        move_peer(&shared, choice);
-                        // A move is work: the lab looks for the next point
-                        // where every task waits before it moves its clock.
-                        fcx.yield_now().await?;
+                    match next {
+                        Some(Choice::Tick) => fcx.sleep(ms(1)).await?,
+                        Some(choice) => {
+                            move_peer(&shared, choice);
+                            // A move is work: the lab looks for the next
+                            // point where every task waits before it moves
+                            // its clock.
+                            fcx.yield_now().await?;
+                        }
+                        None => {}
                     }
                 }
             }
@@ -702,7 +711,6 @@ impl Model for DatagramRun {
             return;
         }
         let (socket, memory) = (&shared.socket, &shared.memory);
-        out.push(Choice::Wait);
         if !socket.closed && socket.arrived < self.setup.datagrams {
             out.extend(
                 Plan::ALL
@@ -723,6 +731,8 @@ impl Model for DatagramRun {
         if !shared.run.cancelled {
             out.push(Choice::Cancel);
         }
+        // Time passing last, so that the search tries every move first.
+        out.extend([Choice::Wait, Choice::Tick]);
     }
 
     fn apply(&self, world: &mut World, choice: Choice) {
@@ -743,7 +753,11 @@ impl Model for DatagramRun {
         let shared = lock(&world.shared);
         let (socket, server) = (&shared.socket, &shared.server);
         let waiting = world.idle.reached() && shared.run.ending.is_none();
-        let prefix = server.seen.iter().copied().eq(shared.kept().take(server.seen.len()));
+        let prefix = server
+            .seen
+            .iter()
+            .copied()
+            .eq(shared.kept().take(server.seen.len()));
         let held = shared.held();
         let refused_only = match held {
             0 => socket.queue.is_empty(),
@@ -808,7 +822,7 @@ fn move_peer(shared: &Mutex<Shared>, choice: Choice) {
     let shared = &mut *shared;
     let socket = &mut shared.socket;
     match choice {
-        Choice::Turn | Choice::Wait => {}
+        Choice::Turn | Choice::Wait | Choice::Tick => {}
         Choice::Arrive(plan) => {
             socket.arrived += 1;
             socket.queue.push_back((socket.arrived, plan));

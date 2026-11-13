@@ -17,9 +17,9 @@ use std::time::{Duration, Instant};
 use clap::{Parser, ValueEnum};
 
 use fictionet_explore::arena::ArenaCalls;
+use fictionet_explore::datagrams::{self, DatagramRun};
 use fictionet_explore::lab_clock::{LabClock, Task};
 use fictionet_explore::runners::{Carrier, DatagramRunner, Kind, Runner, StreamRunner};
-use fictionet_explore::datagrams::{self, DatagramRun};
 use fictionet_explore::ssh_channel::{Adjust, Claim, Policy, Violation};
 use fictionet_explore::stream::{self, Stream};
 use fictionet_explore::tcp_port_zero_binding::{Allocation, Exhaustion, Preparation};
