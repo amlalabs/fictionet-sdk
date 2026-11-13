@@ -27,6 +27,8 @@
 #![forbid(unsafe_op_in_unsafe_fn)]
 
 pub mod checksum;
+pub mod hpack;
+pub mod http1_framing;
 pub mod input;
 
 #[cfg(fv_driver)]
@@ -41,8 +43,20 @@ pub struct Target {
 }
 
 /// Every fuzz target, as `fuzz_targets/` and `Cargo.toml` name them.
-pub const TARGETS: &[Target] = &[Target {
-    name: "checksum",
-    run: checksum::run,
-    seeds: checksum::seeds,
-}];
+pub const TARGETS: &[Target] = &[
+    Target {
+        name: "checksum",
+        run: checksum::run,
+        seeds: checksum::seeds,
+    },
+    Target {
+        name: "http1_framing",
+        run: http1_framing::run,
+        seeds: http1_framing::seeds,
+    },
+    Target {
+        name: "hpack",
+        run: hpack::run,
+        seeds: hpack::seeds,
+    },
+];
