@@ -776,6 +776,8 @@ struct Files {
     retain_files: usize,
     damaged: bool,
     retention_pending: bool,
+    /// Files rotated out and not yet handed to the [`Syncer`].
+    retired: Vec<File>,
 }
 
 impl Files {
@@ -806,6 +808,7 @@ impl Files {
             retain_files: config.retain_files,
             damaged: false,
             retention_pending: false,
+            retired: Vec::new(),
         };
         files.retain()?;
         Ok(files)
@@ -846,8 +849,9 @@ impl Files {
         Ok(())
     }
 
+    /// Starts the next file. The finished one is made durable by the
+    /// [`Syncer`], off the writing path.
     fn rotate(&mut self) -> io::Result<()> {
-        self.file.sync_data()?;
         self.index += 1;
         let name = format!(
             "{}-{}-{:06}.{}",
@@ -855,7 +859,7 @@ impl Files {
         );
         let mut file = create(&self.directory.join(&name))?;
         file.write_all(&self.header)?;
-        self.file = file;
+        self.retired.push(std::mem::replace(&mut self.file, file));
         self.name = name;
         self.size = self.header.len() as u64;
         self.records = 0;
@@ -1123,32 +1127,42 @@ impl Worker {
         Ok(location)
     }
 
-    fn sync(&mut self, metrics: &Metrics) {
-        let mut failed = false;
+    /// Hands the files rotated out since the last call to `syncer`.
+    fn retire(&mut self, syncer: &Syncer) {
+        for files in [&mut self.events, &mut self.ip]
+            .into_iter()
+            .chain(self.ethernet.as_mut())
+        {
+            for file in files.retired.drain(..) {
+                syncer.send(Durable::Retired(file));
+            }
+        }
+    }
+
+    /// Asks `syncer` to make the current files and the directory durable,
+    /// unless it is still busy with the last such pass.
+    fn sync(&mut self, syncer: &Syncer, metrics: &Metrics) {
+        if syncer.busy.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let mut files = Vec::new();
         for file in [&self.events.file, &self.ip.file]
             .into_iter()
             .chain(self.ethernet.as_ref().map(|files| &files.file))
         {
-            if file.sync_data().is_err() {
-                metrics.0.sync_failures.fetch_add(1, Ordering::Relaxed);
-                failed = true;
+            match file.try_clone() {
+                Ok(file) => files.push(file),
+                Err(_) => {
+                    metrics.0.sync_failures.fetch_add(1, Ordering::Relaxed);
+                }
             }
         }
-        #[cfg(unix)]
-        if File::open(&self.config.state_dir)
-            .and_then(|directory| directory.sync_all())
-            .is_err()
-        {
-            metrics.0.sync_failures.fetch_add(1, Ordering::Relaxed);
-            failed = true;
-        }
-        if !failed {
-            metrics.0.last_sync_us.store(wall_us(), Ordering::Relaxed);
-        }
+        syncer.send(Durable::Current(files));
     }
 
     fn run(mut self, receiver: Receiver<Queued>, admission: &Admission) {
         let metrics = &admission.metrics;
+        let syncer = Syncer::start(self.config.state_dir.clone(), metrics.clone());
         let mut last_sync = Instant::now();
         loop {
             match receiver.recv_timeout(Duration::from_millis(25)) {
@@ -1163,6 +1177,7 @@ impl Worker {
                     } else {
                         metrics.0.last_write_us.store(wall_us(), Ordering::Relaxed);
                     }
+                    self.retire(&syncer);
                 }
                 Err(mpsc::RecvTimeoutError::Disconnected) => break,
                 Err(mpsc::RecvTimeoutError::Timeout)
@@ -1174,7 +1189,7 @@ impl Worker {
                 Err(mpsc::RecvTimeoutError::Timeout) => {}
             }
             if last_sync.elapsed() >= SYNC_INTERVAL {
-                self.sync(metrics);
+                self.sync(&syncer, metrics);
                 let now = wall_us();
                 let mut emitted = Vec::new();
                 for consumer in &mut self.consumers {
@@ -1184,7 +1199,102 @@ impl Worker {
                 last_sync = Instant::now();
             }
         }
-        self.sync(metrics);
+        self.retire(&syncer);
+        // The last pass waits for any earlier one, and then the thread ends.
+        syncer.busy.store(false, Ordering::Release);
+        self.sync(&syncer, metrics);
+        syncer.finish();
+    }
+}
+
+/// What the [`Syncer`] makes durable.
+enum Durable {
+    /// A file rotated out. It is skipped once retention has removed it.
+    Retired(File),
+    /// The current files, then the state directory.
+    Current(Vec<File>),
+}
+
+/// Makes the evidence files durable on a thread of its own, so a slow
+/// disk delays durability, not the writer's queue: while one `fsync`
+/// waits on the disk, the world's records keep being written.
+struct Syncer {
+    jobs: mpsc::Sender<Durable>,
+    /// A [`Durable::Current`] pass is queued or running.
+    busy: Arc<AtomicBool>,
+    thread: thread::JoinHandle<()>,
+}
+
+impl Syncer {
+    fn start(directory: PathBuf, metrics: Metrics) -> Syncer {
+        let (jobs, receiver) = mpsc::channel();
+        let busy = Arc::new(AtomicBool::new(false));
+        let pass = busy.clone();
+        let thread = thread::Builder::new()
+            .name("honeypot-evidence-sync".into())
+            .spawn(move || {
+                let failed = || {
+                    metrics.0.sync_failures.fetch_add(1, Ordering::Relaxed);
+                };
+                for job in receiver {
+                    match job {
+                        Durable::Retired(file) => {
+                            if !removed(&file) && file.sync_data().is_err() {
+                                failed();
+                            }
+                        }
+                        Durable::Current(files) => {
+                            let mut synced = true;
+                            for file in files {
+                                if file.sync_data().is_err() {
+                                    failed();
+                                    synced = false;
+                                }
+                            }
+                            #[cfg(unix)]
+                            if File::open(&directory)
+                                .and_then(|directory| directory.sync_all())
+                                .is_err()
+                            {
+                                failed();
+                                synced = false;
+                            }
+                            if synced {
+                                metrics.0.last_sync_us.store(wall_us(), Ordering::Relaxed);
+                            }
+                            pass.store(false, Ordering::Release);
+                        }
+                    }
+                }
+            })
+            .expect("the evidence sync thread starts");
+        Syncer { jobs, busy, thread }
+    }
+
+    fn send(&self, job: Durable) {
+        // The thread outlives every sender; it ends only in `finish`.
+        let _ = self.jobs.send(job);
+    }
+
+    /// Waits until everything sent is durable.
+    fn finish(self) {
+        drop(self.jobs);
+        let _ = self.thread.join();
+    }
+}
+
+/// Whether retention has already unlinked `file`, so syncing it would
+/// write data that is gone.
+fn removed(file: &File) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        file.metadata().is_ok_and(|metadata| metadata.nlink() == 0)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = file;
+        false
     }
 }
 
