@@ -114,7 +114,9 @@ pub enum Fact {
     /// The client's identification line: the bytes it sent, and its parts
     /// as text with any bytes that are not UTF-8 replaced.
     Version {
-        /// The line as it came, without its line ending.
+        /// The line as it came, without its line ending. Records written
+        /// before it was kept read back with none.
+        #[serde(default)]
         line: Vec<u8>,
         /// The protocol version, such as `2.0`.
         protocol: String,
