@@ -66,7 +66,7 @@ impl TypeBits {
 }
 
 /// An ordered list of distinct known versions, most preferred first
-#[derive(Clone, Copy, Eq, PartialEq, Hash)]
+#[derive(fictionet_buf::Fork, Clone, Copy, Eq, PartialEq, Hash)]
 pub struct VersionList {
     len: u8,
     versions: [u32; KNOWN.len()],
@@ -166,7 +166,7 @@ pub struct UnknownVersion(pub u32);
 
 /// Version Information (RFC 9368 section 3): the sender's Chosen Version and
 /// the known versions of its Available Versions, in order
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+#[derive(fictionet_buf::Fork, Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub struct VersionInformation {
     /// The version the sender chose for the connection
     pub chosen: u32,

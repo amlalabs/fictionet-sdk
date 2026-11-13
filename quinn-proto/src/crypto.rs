@@ -1,19 +1,16 @@
 //! The QUIC cryptography protocol: TLS 1.3 through rustls and *ring*
 //!
 //! The session is rustls' ([`rustls::TlsSession`]), and its keys are the
-//! ones rustls makes with *ring*. The configurations stay traits: a
-//! connection is handed one when it opens and never changes it.
+//! ones rustls makes with *ring*. A connection shares its fixed rustls
+//! configuration when it opens.
 //!
 //! Note that usage of any protocol (version) other than TLS 1.3 does not conform to any
 //! published versions of the specification, and will not be supported in QUIC v1.
-
-use std::{str, sync::Arc};
 
 use bytes::BytesMut;
 use fictionet_buf::Fork;
 
 use crate::{
-    shared::ConnectionId,
     transport_parameters::TransportParameters,
     version::{select_compatible, VersionList},
     ConnectError,
@@ -43,6 +40,16 @@ pub struct Keys {
 }
 
 impl Keys {
+    #[cfg(test)]
+    pub(crate) fn key_addresses(&self) -> [*const (); 4] {
+        [
+            (&*self.header.local.0 as *const ::rustls::quic::HeaderProtectionKey).cast(),
+            (&*self.header.remote.0 as *const ::rustls::quic::HeaderProtectionKey).cast(),
+            (&*self.packet.local.0 as *const ::rustls::quic::PacketKey).cast(),
+            (&*self.packet.remote.0 as *const ::rustls::quic::PacketKey).cast(),
+        ]
+    }
+
     /// The heap bytes a key set takes: its four keys, each in its box
     pub(crate) const HEAP: usize = 2
         * (size_of::<::rustls::quic::HeaderProtectionKey>()
@@ -55,42 +62,8 @@ impl Keys {
     pub(crate) const INITIAL_ROOM: usize = 2 * Self::HEAP;
 }
 
-/// Client-side configuration for the crypto protocol
-pub trait ClientConfig: Send + Sync {
-    /// Start a client session with this configuration
-    fn start_session(
-        self: Arc<Self>,
-        version: u32,
-        server_name: &str,
-        params: &TransportParameters,
-    ) -> Result<rustls::TlsSession, ConnectError>;
-}
-
-/// Server-side configuration for the crypto protocol
-pub trait ServerConfig: Send + Sync {
-    /// Create the initial set of keys given the client's initial destination ConnectionId
-    fn initial_keys(
-        &self,
-        version: u32,
-        dst_cid: &ConnectionId,
-    ) -> Result<Keys, UnsupportedVersion>;
-
-    /// The integrity tag of a Retry whose Retry Pseudo-Packet (RFC 9001
-    /// section 5.8) is `pseudo_packet`
-    ///
-    /// Never called if `initial_keys` rejected `version`.
-    fn retry_tag(&self, version: u32, pseudo_packet: &[u8]) -> [u8; 16];
-
-    /// Start a server session for a first flight in `version`, which
-    /// answers the client's transport parameters with `params` once it
-    /// reads the ClientHello, before it sends anything
-    ///
-    /// Never called if `initial_keys` rejected `version`.
-    fn start_session(self: Arc<Self>, version: u32, params: ServerParameters)
-        -> rustls::TlsSession;
-}
-
 /// A server's transport parameters, to complete once the client's arrive
+#[derive(Clone, Copy)]
 pub struct ServerParameters {
     /// The server's transport parameters; their Version Information names
     /// the version the answer chooses
@@ -107,14 +80,14 @@ impl ServerParameters {
     /// Information offering a compatible version the server prefers, the
     /// connection stays in `original`.
     pub fn answer(
-        self,
+        &self,
         original: u32,
         client: Option<&TransportParameters>,
     ) -> (u32, TransportParameters) {
         let Self {
             mut params,
             preference,
-        } = self;
+        } = *self;
         let negotiated = match client.and_then(|client| client.version_information) {
             Some(offer) => select_compatible(original, preference.as_slice(), &offer.available),
             None => original,

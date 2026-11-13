@@ -296,7 +296,10 @@ impl<K: Ord, V, const N: usize> Table<K, V, N> {
     }
 
     pub fn first(&self) -> Option<(&K, &V)> {
-        self.entries[0].as_ref().map(|(key, value)| (key, value))
+        self.entries
+            .first()?
+            .as_ref()
+            .map(|(key, value)| (key, value))
     }
 
     pub fn pop_first(&mut self) -> Option<(K, V)> {
@@ -306,7 +309,7 @@ impl<K: Ord, V, const N: usize> Table<K, V, N> {
     /// Takes the entry at `at` out, and moves the entries after it down
     /// by one.
     fn take(&mut self, at: usize) -> Option<(K, V)> {
-        let entry = self.entries[at].take()?;
+        let entry = self.entries.get_mut(at)?.take()?;
         for place in 0..N.saturating_sub(1) {
             if at <= place && place + 1 < self.len {
                 self.entries.swap(place, place + 1);

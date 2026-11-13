@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use fictionet_buf::Fork;
 
 use super::BASE_DATAGRAM_SIZE;
@@ -9,8 +7,7 @@ use crate::Instant;
 /// A simple, standard congestion controller
 #[derive(Debug, Clone, Fork)]
 pub struct NewReno {
-    #[fork(share)]
-    config: Arc<NewRenoConfig>,
+    config: NewRenoConfig,
     current_mtu: u64,
     /// Maximum number of bytes in flight that may be sent.
     window: u64,
@@ -26,7 +23,7 @@ pub struct NewReno {
 
 impl NewReno {
     /// Construct a state using the given `config` and current time `now`
-    pub fn new(config: Arc<NewRenoConfig>, now: Instant, current_mtu: u16) -> Self {
+    pub fn new(config: NewRenoConfig, now: Instant, current_mtu: u16) -> Self {
         Self {
             window: config.initial_window,
             ssthresh: u64::MAX,
@@ -126,7 +123,7 @@ impl NewReno {
 }
 
 /// Configuration for the `NewReno` congestion controller
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy, Fork)]
 pub struct NewRenoConfig {
     initial_window: u64,
     loss_reduction_factor: f32,

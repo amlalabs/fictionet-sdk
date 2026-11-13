@@ -448,6 +448,7 @@ pub enum EchStatus {
 }
 
 /// Contextual data for a TLS client handshake that has offered encrypted client hello (ECH).
+#[derive(fictionet_buf::Fork)]
 pub(crate) struct EchState {
     // The public DNS name from the ECH configuration we've chosen - this is included as the SNI
     // value for the "outer" client hello. It can only be a DnsName, not an IP address.
@@ -461,6 +462,7 @@ pub(crate) struct EchState {
     // using this transcript for the handshake.
     pub(crate) inner_hello_transcript: HandshakeHashBuffer,
     // A source of secure random data.
+    #[fork(share)]
     secure_random: Arc<dyn SecureRandom>,
     // An HPKE sealer context that can be used for encrypting ECH data.
     sender: CryptoBox<dyn HpkeSealer>,
@@ -1642,6 +1644,10 @@ mod tests {
     struct MockHpkeSealer;
 
     impl HpkeSealer for MockHpkeSealer {
+        fn fork(&self) -> Box<dyn HpkeSealer> {
+            Box::new(Self)
+        }
+
         fn seal(
             &mut self,
             _aad: &[u8],

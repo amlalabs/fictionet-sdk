@@ -1,12 +1,19 @@
 //! A protocol's state allocation is made once, before starting it. The
 //! state enum moves through stack values during dispatch and is written
 //! back into the same box. Its payment follows it into the kernel API.
+//!
+//! Each side's state is its own enum of the states it can be in,
+//! `NextState`, stored as that enum. It is a closed set, so a connection's
+//! state forks as a plain value does.
 
 use alloc::boxed::Box;
 use core::ops::{Deref, DerefMut};
 
+use fictionet_buf::Fork;
+
 use crate::budget::{Account, Paid};
 use crate::common_state::{Context, State};
+use crate::conn::sealed::Side;
 use crate::msgs::message::Message;
 use crate::Error;
 
@@ -15,26 +22,18 @@ pub(crate) struct StateStorage<T: ?Sized> {
     paid: Paid,
 }
 
-pub(crate) type StateBox<Data> = StateStorage<dyn State<Data>>;
+/// A side's state, in the box its connection paid for.
+pub(crate) type StateBox<Data> = StateStorage<<Data as Side>::State>;
 pub(crate) type KernelBox = StateStorage<dyn super::kernel::KernelState>;
 
 impl<T> StateStorage<T> {
-    fn boxed(value: T, paid: Paid) -> Self {
-        assert!(paid.covers(size_of::<T>()));
-        Self {
-            inner: Box::new(value),
-            paid,
-        }
-    }
-}
-
-impl<Data> StateBox<Data> {
     #[cfg(test)]
     pub(crate) fn held(&self) -> usize {
-        size_of_val(&*self.inner)
+        size_of::<T>()
     }
 
-    pub(crate) fn reserve<T>(account: &Account) -> Result<Paid, Error> {
+    /// Pays for the box before the state is made.
+    pub(crate) fn reserve(account: &Account) -> Result<Paid, Error> {
         let mut paid = Paid::open(account);
         if !paid.grow_by(size_of::<T>()) {
             return Err(Error::BudgetExhausted);
@@ -42,16 +41,22 @@ impl<Data> StateBox<Data> {
         Ok(paid)
     }
 
-    pub(crate) fn new<T: State<Data> + 'static>(value: T, paid: Paid) -> Self {
-        let StateStorage { inner, paid } = StateStorage::boxed(value, paid);
-        Self { inner, paid }
+    pub(crate) fn new(value: T, paid: Paid) -> Self {
+        assert!(paid.covers(size_of::<T>()));
+        Self {
+            inner: Box::new(value),
+            paid,
+        }
     }
 
-    pub(crate) fn handle(
+    pub(crate) fn handle<Data>(
         self,
         cx: &mut Context<'_, Data>,
         msg: Message<'_>,
-    ) -> Result<Self, Error> {
+    ) -> Result<Self, Error>
+    where
+        T: State<Data>,
+    {
         let Self { inner, paid } = self;
         // The payment stays outside the consuming call, including its
         // error path. The old box is freed before this local can drop.
@@ -59,10 +64,24 @@ impl<Data> StateBox<Data> {
         Ok(Self { inner, paid })
     }
 
-    pub(crate) fn into_external_state(self) -> Result<KernelBox, Error> {
+    pub(crate) fn into_external_state<Data>(self) -> Result<KernelBox, Error>
+    where
+        T: State<Data>,
+    {
         let Self { inner, paid } = self;
         let inner = inner.into_external_state()?;
         Ok(StateStorage { inner, paid })
+    }
+}
+
+/// A fork of the state is a box of its own holding a fork of the state.
+/// The fork's payment is a fork of the original's (see [`Paid`]).
+impl<T: Fork> Fork for StateStorage<T> {
+    fn fork(&self) -> Self {
+        Self {
+            inner: self.inner.fork(),
+            paid: self.paid.fork(),
+        }
     }
 }
 
@@ -84,6 +103,7 @@ impl<T: ?Sized> DerefMut for StateStorage<T> {
 /// for a successor or an ownership conversion.
 macro_rules! protocol_states {
     ($data:ty; $( $(#[$attr:meta])* $variant:ident($state:ty), )*) => {
+        #[derive(fictionet_buf::Fork)]
         pub(crate) enum NextState<'a> {
             Empty(core::marker::PhantomData<&'a ()>),
             $( $(#[$attr])* $variant($state), )*
@@ -150,7 +170,7 @@ macro_rules! protocol_states {
                 NextState::admit(self, common, len)
             }
 
-            fn handle(mut self: alloc::boxed::Box<Self>, cx: &mut crate::common_state::Context<'_, $data>, message: crate::msgs::message::Message<'_>) -> Result<alloc::boxed::Box<dyn crate::common_state::State<$data>>, crate::Error> {
+            fn handle(mut self: alloc::boxed::Box<Self>, cx: &mut crate::common_state::Context<'_, $data>, message: crate::msgs::message::Message<'_>) -> Result<alloc::boxed::Box<Self>, crate::Error> {
                 let previous = core::mem::take(&mut *self);
                 *self = previous.handle(cx, message)?.into_owned();
                 Ok(self)
@@ -343,11 +363,11 @@ mod tests {
         let account: Account = Some(crate::budget::BudgetHandle::from_shared(room.clone()));
         let mut costs = Costs::new("client state dispatch failure");
         let state = costs.step(0, 0, NO_REQUESTS, || {
-            let paid = StateBox::<crate::client::ClientConnectionData>::reserve::<
-                crate::client::state::NextState<'static>,
-            >(&account)
-            .unwrap();
-            let state = StateBox::new(crate::client::state::NextState::default(), paid);
+            let paid = StateBox::<crate::client::ClientConnectionData>::reserve(&account).unwrap();
+            let state = StateBox::<crate::client::ClientConnectionData>::new(
+                crate::client::state::NextState::default(),
+                paid,
+            );
             Charged::new(state, room.used())
         });
         let mut common = crate::CommonState::new(Side::Client);
