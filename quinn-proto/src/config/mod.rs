@@ -6,13 +6,10 @@ use std::{
 };
 
 use rand::Rng;
-#[cfg(feature = "rustls-ring")]
 use rustls::client::WebPkiServerVerifier;
-#[cfg(feature = "rustls-ring")]
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use thiserror::Error;
 
-#[cfg(feature = "rustls-ring")]
 use crate::crypto::rustls::{configured_provider, QuicServerConfig};
 #[cfg(feature = "bloom")]
 use crate::BloomTokenLog;
@@ -182,11 +179,9 @@ impl fmt::Debug for EndpointConfig {
     }
 }
 
-#[cfg(feature = "ring")]
 impl Default for EndpointConfig {
     fn default() -> Self {
         use rand::Rng;
-        #[cfg(feature = "ring")]
         use ring::hmac;
 
         let mut reset_key = [0; 64];
@@ -379,7 +374,6 @@ impl ServerConfig {
     }
 }
 
-#[cfg(feature = "rustls-ring")]
 impl ServerConfig {
     /// Create a server config with the given certificate chain to be presented to clients
     ///
@@ -394,14 +388,12 @@ impl ServerConfig {
     }
 }
 
-#[cfg(feature = "ring")]
 impl ServerConfig {
     /// Create a server config with the given [`crypto::ServerConfig`]
     ///
     /// Uses a randomized handshake token key.
     pub fn with_crypto(crypto: Arc<dyn crypto::ServerConfig>) -> Self {
         use rand::Rng;
-        #[cfg(feature = "ring")]
         use ring::hkdf;
 
         let rng = &mut rand::rng();
@@ -642,7 +634,6 @@ impl ClientConfig {
     }
 }
 
-#[cfg(feature = "rustls-ring")]
 impl ClientConfig {
     /// Create a client configuration that trusts specified trust anchors
     pub fn with_root_certificates(

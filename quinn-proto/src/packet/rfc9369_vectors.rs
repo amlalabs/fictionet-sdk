@@ -113,8 +113,8 @@ fn protect(header: Header, payload: &[u8], number: u64, keys: &crypto::Keys) -> 
     buf.resize(buf.len() + keys.packet.local.tag_len(), 0);
     encode.finish(
         &mut buf,
-        &*keys.header.local,
-        Some((number, &*keys.packet.local)),
+        &keys.header.local,
+        Some((number, &keys.packet.local)),
     );
     buf
 }
@@ -129,11 +129,11 @@ fn unprotect(datagram: &[u8], keys: &crypto::Keys, cid_len: usize) -> (Header, V
     )
     .unwrap();
     assert!(rest.is_none());
-    let mut packet = decode.finish(Some(&*keys.header.remote)).unwrap();
+    let mut packet = decode.finish(Some(&keys.header.remote)).unwrap();
     let number = packet.header.number().unwrap().expand(0);
     packet
         .payload
-        .decrypt(&*keys.packet.remote, number, &packet.header_data)
+        .decrypt(&keys.packet.remote, number, &packet.header_data)
         .unwrap();
     (packet.header, packet.payload.to_vec())
 }
