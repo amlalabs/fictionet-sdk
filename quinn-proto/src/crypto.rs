@@ -63,6 +63,7 @@ impl Keys {
 }
 
 /// A server's transport parameters, to complete once the client's arrive
+#[derive(Clone, Copy)]
 pub struct ServerParameters {
     /// The server's transport parameters; their Version Information names
     /// the version the answer chooses
@@ -79,14 +80,14 @@ impl ServerParameters {
     /// Information offering a compatible version the server prefers, the
     /// connection stays in `original`.
     pub fn answer(
-        self,
+        &self,
         original: u32,
         client: Option<&TransportParameters>,
     ) -> (u32, TransportParameters) {
         let Self {
             mut params,
             preference,
-        } = self;
+        } = *self;
         let negotiated = match client.and_then(|client| client.version_information) {
             Some(offer) => select_compatible(original, preference.as_slice(), &offer.available),
             None => original,

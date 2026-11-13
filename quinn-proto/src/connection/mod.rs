@@ -4066,11 +4066,12 @@ impl Connection {
     }
 
     /// Puts a fork in place of each part of the connection that has `Fork`
-    /// so far: the congestion controllers of its paths and every key it
-    /// holds. The connection then runs on with the forks.
+    /// so far: the congestion controllers of its paths, its TLS session and
+    /// every key it holds. The connection then runs on with the forks.
     #[cfg(test)]
     pub(crate) fn fork_parts_in_place(&mut self) {
         use fictionet_buf::Fork;
+        self.crypto = self.crypto.fork();
         self.path.congestion = self.path.congestion.fork();
         if let Some((_, prev)) = &mut self.prev_path {
             prev.congestion = prev.congestion.fork();

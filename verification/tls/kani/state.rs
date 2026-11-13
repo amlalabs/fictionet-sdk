@@ -43,10 +43,10 @@ counted_proof! {
         });
         let account: Account = Some(crate::budget::BudgetHandle::from_shared(room.clone()));
         let ((), cost) = measure(|| {
-            let paid = StateBox::<crate::server::ServerConnectionData>::reserve::<States>(&account);
+            let paid = super::StateStorage::<States>::reserve(&account);
             assert_eq!(paid.is_ok(), fits);
             if let Ok(paid) = paid {
-                let state = super::StateStorage::boxed(Failing(kani::any()), paid);
+                let state = super::StateStorage::new(Failing(kani::any()), paid);
                 assert!(so_far().live <= room.used.load(Ordering::Relaxed));
                 drop(state);
             }
@@ -67,7 +67,7 @@ impl State<crate::server::ServerConnectionData> for Failing {
         self: Box<Self>,
         _cx: &mut Context<'_, crate::server::ServerConnectionData>,
         _msg: Message<'_>,
-    ) -> Result<Box<dyn State<crate::server::ServerConnectionData>>, Error> {
+    ) -> Result<Box<Self>, Error> {
         let _input = self.0;
         Err(Error::HandshakeNotComplete)
     }
@@ -87,14 +87,18 @@ counted_proof! {
         let mut data = crate::server::ServerConnectionData::default();
         let input: [u8; 1] = kani::any();
         let ((), cost) = measure(|| {
-            let paid = StateBox::<crate::server::ServerConnectionData>::reserve::<States>(&account).unwrap();
-            let state = StateBox::new(Failing(kani::any()), paid);
+            let paid = super::StateStorage::<States>::reserve(&account).unwrap();
+            let state = super::StateStorage::new(Failing(kani::any()), paid);
             let mut cx = Context { common: &mut common, data: &mut data, sendable_plaintext: None };
             let message = Message {
                 version: crate::ProtocolVersion::TLSv1_3,
                 payload: crate::msgs::message::MessagePayload::ApplicationData(crate::msgs::base::Payload::Borrowed(&input)),
             };
-            assert!(matches!(state.handle(&mut cx, message), Err(Error::HandshakeNotComplete)));
+            let result = state.handle(&mut cx, message);
+            assert!(matches!(result, Err(Error::HandshakeNotComplete)));
+            // This variant owns no heap; skipping its drop glue keeps CBMC
+            // from unwinding the error's other variants.
+            core::mem::forget(result);
             assert_eq!(room.used.load(Ordering::Relaxed), 0);
         });
         assert!(cost.peak <= bytes);
@@ -109,9 +113,19 @@ mod transitions {
     use crate::msgs::message::{Message, MessagePayload};
     use crate::Error;
 
+    #[derive(fictionet_buf::Fork)]
     pub(crate) struct Start;
     pub(crate) struct Borrowing<'a>(&'a [u8]);
+    #[derive(fictionet_buf::Fork)]
     pub(crate) struct Done(u8);
+
+    /// A state that borrows the message it was made from: the fork borrows
+    /// the same bytes, which neither writes.
+    impl<'a> fictionet_buf::Fork for Borrowing<'a> {
+        fn fork(&self) -> Self {
+            Borrowing(self.0)
+        }
+    }
 
     crate::conn::state::protocol_states! {
         u8;
@@ -195,8 +209,8 @@ counted_proof! {
         let mut data = 0;
         let input: [u8; 1] = kani::any();
         let ((), cost) = measure(|| {
-            let paid = StateBox::<u8>::reserve::<States>(&account).unwrap();
-            let state = StateBox::new(States::from(transitions::Start), paid);
+            let paid = super::StateStorage::<States>::reserve(&account).unwrap();
+            let state = super::StateStorage::new(States::from(transitions::Start), paid);
             let address = core::ptr::from_ref(&*state.inner).cast::<()>();
             let mut cx = Context { common: &mut common, data: &mut data, sendable_plaintext: None };
             let message = || Message {

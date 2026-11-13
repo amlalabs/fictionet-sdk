@@ -92,9 +92,9 @@ fn tls_checks_authenticated_version_information_in_both_roles() {
                             rustls::quic::ServerConnection::new(
                                 server,
                                 tls_version,
-                                Box::new(move |_| rustls::quic::ServerAnswer {
+                                Arc::new(move |_| rustls::quic::ServerAnswer {
                                     version: tls_version,
-                                    params: encoded,
+                                    params: encoded.clone(),
                                 }),
                             )
                             .unwrap(),
