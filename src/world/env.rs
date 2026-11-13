@@ -108,6 +108,15 @@ impl<'w, S, P> Env<'w, S, P> {
         self.declared.again = true;
     }
 
+    /// Whether this step has done work that permits [`Self::again`].
+    /// Taking or queuing a packet, creating a resource, handing on or
+    /// closing an end, consuming an answer, and taking or releasing a
+    /// charge count as work. A timer firing or a dropped send alone does
+    /// not.
+    pub fn worked(&self) -> bool {
+        self.declared.worked
+    }
+
     /// The world's state.
     pub fn state(&mut self) -> &mut S {
         &mut *self.state

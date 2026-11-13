@@ -49,11 +49,12 @@
 //!   Beside it, a task that waits for nothing must be reported as a
 //!   deadlock, and a task that sleeps must hold.
 //! - [`world_core`]: the world core, `World<S, P>`, one proc's step at a
-//!   time, with a few small procs and links, keyed on the world itself.
+//!   time, each step of each proc a free choice among the core's
+//!   primitives within a bound, keyed on the world itself.
 //!   The step guarantee, no lost wake, a fired wake delivered once, no
 //!   wait naming a retired proc, and a proc waiting for room readied once
 //!   its bytes fit must hold on every state, and no cycle may keep the
-//!   clock still. Five controls, a wrong proc or a wrong lab each, must
+//!   clock still. Seven controls, a wrong proc or a wrong lab each, must
 //!   each break the one property they name.
 //! - [`world_edge`]: two attachments' frames through devices, lanes, the
 //!   core's edge and a world that may refuse. Frames must stay in order,
@@ -210,6 +211,13 @@ pub trait Model {
     /// Whether `state` is an acceptable place to stop: waiting for the
     /// environment, or finished.
     fn settled(&self, state: &Self::State) -> bool;
+
+    /// A copy of `state` that goes on as `state` would, if the model can
+    /// make one. The explorer goes back to a state it left by its copy;
+    /// without one, it runs the choices to it again from the start.
+    fn copy(&self, _state: &Self::State) -> Option<Self::State> {
+        None
+    }
 }
 
 /// What an exploration is expected to find.

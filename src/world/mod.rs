@@ -240,6 +240,14 @@ impl<S, P> World<S, P> {
         &self.state
     }
 
+    /// The part of a proc that has not retired, read only.
+    pub fn part(&self, id: ProcId) -> Option<&P> {
+        self.core
+            .is_live(id)
+            .then(|| self.parts.get(id.index()))??
+            .as_ref()
+    }
+
     /// The world's state, to change. A proc whose wait the change ends
     /// learns of it the next time it is stepped for another reason; an
     /// answer to an ask is given with [`answer`](Self::answer), which
