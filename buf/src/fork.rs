@@ -9,6 +9,16 @@ use std::task::Poll;
 /// fork and the original go on separately: nothing one of them does is
 /// seen by the other.
 ///
+/// The contract every `Fork` keeps, derived or written by hand: from the
+/// moment of the fork on, the fork behaves as the original would have,
+/// under the same calls. That covers two things. The fork has the same
+/// contents, in the same order. And a type that has a capacity forks with
+/// the same capacity, so it grows at the same calls as the original, and
+/// a charge for its room sees the same bytes. It does not cover how the
+/// storage is laid out: the ring of a `VecDeque` may start at another
+/// place, and a B-tree may hold its nodes differently and allocate at
+/// other calls.
+///
 /// A fork is taken of the whole world at once, together with the arenas
 /// its ids point into. An [`Id`](crate::Id) forks to itself, and names the
 /// forked value in the forked [`Arena`](crate::Arena).
@@ -29,12 +39,15 @@ use std::task::Poll;
 /// changes only through the `&mut` its holder is given, never behind a
 /// shared reference.
 ///
-/// The standard containers fork their items, keeping their order. Hash
-/// maps and sets have no `Fork`: a map built from the forked entries need
-/// not iterate in the same order as the original, since the order depends
-/// on the table's history, so a fork and a straight run could part. World
-/// state keeps its tables in an [`Arena`](crate::Arena) or a `BTreeMap`.
-/// Binary heaps have none only because nothing has needed one yet.
+/// The standard containers fork their items, keeping their order. A
+/// `Vec`, a `VecDeque` and a `String` fork into storage with the
+/// original's capacity. A `LinkedList`, a `BTreeMap` and a `BTreeSet`
+/// have no capacity to keep. Hash maps and sets have no `Fork`: a map
+/// built from the forked entries need not iterate in the same order as
+/// the original, since the order depends on the table's history, so a
+/// fork and a straight run could part. World state keeps its tables in an
+/// [`Arena`](crate::Arena) or a `BTreeMap`. Binary heaps have none only
+/// because nothing has needed one yet.
 ///
 /// # The derive
 ///
@@ -105,6 +118,43 @@ use std::task::Poll;
 ///     queries: u64,
 /// }
 /// ```
+///
+/// `#[fork(..)]` goes on a field, and `share` is the one thing it takes.
+/// Written above a struct, an enum or a variant, it is an error, since it
+/// would mean nothing there:
+///
+/// ```compile_fail
+/// use fictionet_buf::Fork;
+///
+/// #[derive(Fork)]
+/// #[fork(share)]
+/// struct Zone {
+///     queries: u64,
+/// }
+/// ```
+///
+/// ```compile_fail
+/// use fictionet_buf::Fork;
+///
+/// #[derive(Fork)]
+/// enum Zone {
+///     #[fork(share)]
+///     Loaded(Vec<String>),
+///     Empty,
+/// }
+/// ```
+///
+/// And so is anything but `share` on a field:
+///
+/// ```compile_fail
+/// use fictionet_buf::Fork;
+///
+/// #[derive(Fork)]
+/// struct Zone {
+///     #[fork(skip)]
+///     queries: u64,
+/// }
+/// ```
 pub trait Fork: Sized {
     /// A copy of this value for a fork of its world.
     fn fork(&self) -> Self;
@@ -113,6 +163,21 @@ pub trait Fork: Sized {
 impl<T: ?Sized> Fork for PhantomData<T> {
     fn fork(&self) -> PhantomData<T> {
         PhantomData
+    }
+}
+
+/// A `'static` string is never written, so its fork is the same reference.
+impl Fork for &'static str {
+    fn fork(&self) -> &'static str {
+        self
+    }
+}
+
+/// A `'static` run of bytes is never written either. Other `'static`
+/// references have no `Fork`: one to a lock or a cell is shared state.
+impl Fork for &'static [u8] {
+    fn fork(&self) -> &'static [u8] {
+        self
     }
 }
 
@@ -191,10 +256,27 @@ macro_rules! items {
 }
 
 items!(
-    [T: Fork] Vec<T>,
-    [T: Fork] VecDeque<T>,
     [T: Fork] LinkedList<T>,
     [T: Fork + Ord] BTreeSet<T>,
+);
+
+/// Containers with room beyond their length fork into storage with the
+/// same capacity, so the fork grows when the original would.
+macro_rules! with_room {
+    ($([$($params:tt)*] $ty:ty),* $(,)?) => {
+        $(impl<$($params)*> Fork for $ty {
+            fn fork(&self) -> $ty {
+                let mut forked = <$ty>::with_capacity(self.capacity());
+                forked.extend(self.iter().map(Fork::fork));
+                forked
+            }
+        })*
+    };
+}
+
+with_room!(
+    [T: Fork] Vec<T>,
+    [T: Fork] VecDeque<T>,
 );
 
 impl<K: Fork + Ord, V: Fork> Fork for BTreeMap<K, V> {

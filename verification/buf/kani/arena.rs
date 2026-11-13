@@ -26,14 +26,20 @@
 //!
 //! The kinds of call are run in every order, one order after another,
 //! and the choices inside them are left to the solver. That keeps the
-//! length of every vector in a run fixed: an earlier version chose the
-//! kind of each call symbolically, the lengths of the arena's vectors
-//! became symbolic, and the solver ran out of memory at its 12 GiB cap
-//! on their growth, as the layer proofs over `Slots` did. Larger bounds
-//! in one formula ran out of memory too: all 81 orders of four calls from
-//! empty, a start whose removes were chosen symbolically, and the empty
-//! start together with all six orders of removing two of three values.
-//! Each start alone takes about 300,000 steps of symbolic execution.
+//! length of every vector in a run fixed. These forms did not fit the
+//! 12 GiB cap, each in one formula: the kind of each of four calls left
+//! to the solver; all 81 orders of four calls from empty; a start whose
+//! removes were chosen symbolically; and the empty start together with
+//! all six orders of removing two of three values. Each start alone takes
+//! about 300,000 steps of symbolic execution. The kind of each of three
+//! calls left to the solver, from empty and for the count claim, did fit:
+//! a review run passed it in 60 s with a 6.7 GiB peak.
+//!
+//! Every run starts at generation zero, so none takes a slot through more
+//! than two removes, and none reaches the last generation.
+//! `a_removed_id_never_resolves_at_any_generation` covers that: one slot,
+//! started at any generation, has its value removed and the slot used
+//! again.
 //!
 //! The claims are checked after the last call. A get changes nothing, and
 //! neither does a remove through an id that resolves to nothing, so the
@@ -331,4 +337,44 @@ fn live_matches_the_slots_in_use() {
 #[kani::unwind(28)]
 fn live_matches_the_slots_in_use_with_two_free() {
     every_run(&TWO_FREE, the_count_is_the_slots_in_use);
+}
+
+/// One slot, started at any generation, the last one included, has its
+/// value removed and the slot used again. The rule a remove keeps is
+/// checked as it stands: afterwards the slot's generation is higher than
+/// the removed id's, or the slot is not free, so no later value can be
+/// given the removed id. Then the old id resolves to nothing, and the new
+/// value is reached by its own id.
+///
+/// The generation is set by writing the slot, which this module can do
+/// as a child of the arena's; nothing is added to the arena for it.
+///
+/// Controls: a remove that moves the generation once and then stops
+/// (`next.min(1)` for `next`) breaks the rule at generation one; a remove
+/// that wraps the last generation round to zero (`wrapping_add` for
+/// `checked_add`) breaks it at the last generation.
+#[kani::proof]
+#[kani::unwind(8)]
+fn a_removed_id_never_resolves_at_any_generation() {
+    let mut arena: Arena<u32> = Arena::with_capacity(2);
+    arena.insert(0);
+    let generation: u32 = kani::any();
+    arena.slots[0].generation = generation;
+    let old = Id::new(0, generation);
+    assert_eq!(arena.get(old), Some(&0));
+    assert_eq!(arena.remove(old), Some(0));
+    assert!(
+        arena.slots[0].generation > generation || !arena.free.contains(&0),
+        "a removed slot is free at a generation no higher than its old id's"
+    );
+    let new = arena.insert(1);
+    kani::cover!(
+        generation == u32::MAX,
+        "the slot was at its last generation"
+    );
+    kani::cover!(new.index == 0, "the next value reused the slot");
+    kani::cover!(new.index == 1, "the next value went to a new slot");
+    assert!(arena.get(old).is_none(), "a removed id resolved");
+    assert_eq!(arena.get(new), Some(&1));
+    assert!(new != old);
 }
