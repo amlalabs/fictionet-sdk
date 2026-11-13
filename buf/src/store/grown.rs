@@ -2,9 +2,14 @@
 //! proof size `N`, which only the array form uses, and ignores it.
 
 use std::collections::{BTreeMap, VecDeque};
+use std::ops::RangeBounds;
 
 use super::FIXED_PLACES;
 use crate::{Audit, Fork};
+
+pub(super) mod indexed;
+
+pub use indexed::{IndexedArena, IndexedTable};
 
 #[cfg(all(verus_keep_ghost, verus_store))]
 use vstd::prelude::*;
@@ -215,7 +220,7 @@ impl<T, const N: usize> Default for Fifo<T, N> {
 }
 
 /// Values by key, kept in key order.
-#[derive(Fork, Audit)]
+#[derive(Fork, Audit, PartialEq, Eq, Hash)]
 #[cfg_attr(all(verus_keep_ghost, verus_store), verus_verify)]
 pub struct Table<K, V, const N: usize = FIXED_PLACES>(BTreeMap<K, V>);
 
@@ -331,6 +336,16 @@ impl<K: Ord, V, const N: usize> Table<K, V, N> {
     ))]
     pub fn iter(&self) -> impl Iterator<Item = (&K, &V)> {
         self.0.iter()
+    }
+
+    /// Every key in `range` and its value, lowest key first.
+    ///
+    /// # Panics
+    ///
+    /// If `range` starts after it ends.
+    #[cfg_attr(all(verus_keep_ghost, verus_store), verifier::external)]
+    pub fn range(&self, range: impl RangeBounds<K>) -> impl Iterator<Item = (&K, &V)> {
+        self.0.range(range)
     }
 }
 

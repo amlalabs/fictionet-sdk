@@ -178,7 +178,13 @@ impl Bytes {
         (1..=3u8).flat_map(|len| {
             (0..1u8 << len).map(move |bits| Bytes {
                 len,
-                letters: [0, 1, 2].map(|i| if i < len && bits >> i & 1 == 1 { b'b' } else { b'a' }),
+                letters: [0, 1, 2].map(|i| {
+                    if i < len && bits >> i & 1 == 1 {
+                        b'b'
+                    } else {
+                        b'a'
+                    }
+                }),
             })
         })
     }

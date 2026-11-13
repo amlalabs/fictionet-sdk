@@ -1,6 +1,7 @@
 //! [`View`]: what a world's core holds, read from outside the world.
 
-use super::core::Core;
+use super::budget::Want;
+use super::core::{Core, Poster};
 use super::link::Side;
 use fictionet_buf::Fork;
 
@@ -36,6 +37,9 @@ pub struct ProcView {
 pub struct LinkView {
     /// The attachment whose link this is, for an attachment's link.
     pub attachment: Option<AttachId>,
+    /// Whether it is an inbox: its first end is the reader's, and its
+    /// second, the post end, belongs to no proc.
+    pub inbox: bool,
     /// Its ends: the first made, which is the world's end of an
     /// attachment's link, and the second.
     pub ends: [EndView; 2],
@@ -58,6 +62,34 @@ pub struct EndView {
     /// The bytes its owner waits to send from it, if a send was refused
     /// for room.
     pub send_wait: Option<usize>,
+}
+
+/// A wait for room in a budget node: for a charge, or for a packet its
+/// link's paying node had no room for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RoomView {
+    /// The proc that waits.
+    pub by: ProcId,
+    /// The node its bytes count against.
+    pub through: BudgetId,
+    /// The bytes it waits for.
+    pub need: usize,
+    /// The end its packet is sent from, for a wait to send on a link.
+    pub from: Option<LinkEnd>,
+    /// Whether its bytes would go through now, by the core's own rule for
+    /// room and reservations, or its packet's link has closed.
+    pub goes: bool,
+}
+
+/// A proc that waits to post to an inbox that had no room for its packet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PostView {
+    /// The proc.
+    pub by: ProcId,
+    /// The inbox's post end it sends through.
+    pub to: LinkEnd,
+    /// The bytes its packet needs.
+    pub need: usize,
 }
 
 /// What the core keeps of an ask.
@@ -134,7 +166,22 @@ impl<'w> View<'w> {
             budget: proc.budget,
             queued: proc.queued,
             wake: proc.wake.map(|wake| wake.at),
-            room: proc.room.map(|room| room.need),
+            room: self.core.charge_wait(ProcId(id)),
+        })
+    }
+
+    /// Every wait for room, for a charge or for a packet, oldest first.
+    pub fn rooms(&self) -> impl Iterator<Item = RoomView> + 'w {
+        let core = self.core;
+        core.budgets.waits().map(move |(armed, wait)| RoomView {
+            by: wait.by,
+            through: wait.through,
+            need: wait.need,
+            from: match wait.want {
+                Want::Send(end) => Some(end),
+                Want::Charge | Want::Post(_) => None,
+            },
+            goes: core.wait_goes(armed),
         })
     }
 
@@ -142,6 +189,7 @@ impl<'w> View<'w> {
     pub fn links(&self) -> impl Iterator<Item = LinkView> + 'w {
         self.core.links.iter().map(|(link, of)| LinkView {
             attachment: of.attachment,
+            inbox: of.inbox,
             ends: [Side::Inside, Side::Outside].map(|side| {
                 let at = of.end(side);
                 let outside = of.attachment.is_some() && side == Side::Outside;
@@ -151,10 +199,26 @@ impl<'w> View<'w> {
                     open: at.open,
                     queued: at.inbox.len(),
                     recv_wait: at.recv_wait,
-                    send_wait: at.send_wait.map(|wait| wait.need),
+                    send_wait: at.send_wait,
                 }
             }),
         })
+    }
+
+    /// Every wait to post to an inbox, by inbox and, within one, oldest
+    /// first, which is the order its posters are readied in.
+    pub fn posts(&self) -> impl Iterator<Item = PostView> + 'w {
+        self.core
+            .posts
+            .iter()
+            .map(|(&(link, _), &Poster { by, need })| PostView {
+                by,
+                to: LinkEnd {
+                    link,
+                    side: Side::Outside,
+                },
+                need,
+            })
     }
 
     /// Every ask the core keeps: each until its proc learns it was
@@ -172,6 +236,19 @@ impl<'w> View<'w> {
     /// node and every node above it, and zero for a node that has retired.
     pub fn room(&self, node: BudgetId) -> usize {
         self.core.budgets.room(node)
+    }
+
+    /// Whether a charge of `need` bytes by `id` would go through now, by
+    /// the core's own rule, which weighs its place among the waits for
+    /// room. False for a retired proc, which cannot charge.
+    pub fn room_fits(&self, id: ProcId, need: usize) -> bool {
+        self.core.room_fits(id, need)
+    }
+
+    /// The proc whose wait for room holds the reservation of `node`, if
+    /// one does.
+    pub fn reserved(&self, node: BudgetId) -> Option<ProcId> {
+        self.core.budgets.reservation(node)
     }
 
     /// Whether a packet that needs `need` bytes would be taken now if

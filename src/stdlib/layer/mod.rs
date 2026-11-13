@@ -267,7 +267,7 @@ pub use harness::{Harness, Worker};
 pub use observed::{Direction, ObservedEvent, ObservedStream, Source, Termination};
 pub use packet::{PacketCommand, PacketEvent, Packets, Whole};
 pub use switch::{Handoff, Handover, Successor, Switch};
-pub use timers::{Lower, Nest, Refused, Same, Timetable, Upper};
+pub use timers::{Armed, Lower, Nest, Refused, Same, Timetable, Upper};
 
 /// One side of a boundary between protocols: what travels up through it,
 /// and what travels down.

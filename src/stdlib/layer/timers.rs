@@ -251,6 +251,69 @@ impl<T: Ord + Clone, const N: usize> Alarms<T> for Entries<T, N> {
     }
 }
 
+/// A timer that has only to fire no later than a time, and the time it is
+/// armed for, as its layer armed it.
+///
+/// A layer whose deadline moves later often, as an idle limit does on
+/// each read, arms it through this: [`by`](Self::by) calls the
+/// environment only when the timer has no time or a later one than asked,
+/// so a deadline that moves later leaves the timer armed for the earlier
+/// time. When that fires, the layer finds its deadline not yet come and
+/// asks for the later time again. So the rules are kept here once: arm
+/// only when the time needed is earlier than the timer's, forget the time
+/// when the timer fires ([`fired`](Self::fired)), and forget it when the
+/// timer is disarmed ([`disarm`](Self::disarm)).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Armed(Option<Instant>);
+
+impl Armed {
+    /// Has `timer` fire no later than `at`: arms it for `at` unless it is
+    /// armed for that time or an earlier one. A time not later than now
+    /// is refused as [`Env::arm`](super::Env::arm) refuses it.
+    pub fn by<E, T: Ord + Clone>(
+        &mut self,
+        env: &mut super::Env<'_, E, T>,
+        timer: T,
+        at: Instant,
+    ) -> Result<(), NotAfterNow> {
+        if !self.needs(at) {
+            return Ok(());
+        }
+        env.arm(timer, at)?;
+        self.0 = Some(at);
+        Ok(())
+    }
+
+    /// Whether [`by`](Self::by) with `at` would arm the timer: it has no
+    /// time, or a later one. A layer that must check something costly
+    /// before it arms asks this first.
+    pub fn needs(&self, at: Instant) -> bool {
+        self.0.is_none_or(|armed| armed > at)
+    }
+
+    /// The timer fired: the driver took it out.
+    pub fn fired(&mut self) {
+        self.0 = None;
+    }
+
+    /// Disarms `timer`, if it is armed.
+    pub fn disarm<E, T: Ord + Clone>(&mut self, env: &mut super::Env<'_, E, T>, timer: &T) {
+        if self.0.take().is_some() {
+            env.disarm(timer);
+        }
+    }
+
+    /// When the timer is armed for, if it is.
+    pub fn at(&self) -> Option<Instant> {
+        self.0
+    }
+}
+
+/// An armed time holds no charge.
+impl fictionet_buf::Audit for Armed {
+    fn audit(&self, _: &mut fictionet_buf::Held) {}
+}
+
 /// How a part's timers are named among its layer's: how the layer names
 /// a timer of the part's, and which of the layer's timers are the part's.
 /// A layer made of parts gives each part's calls an environment whose

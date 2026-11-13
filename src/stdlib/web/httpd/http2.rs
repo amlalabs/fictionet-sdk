@@ -13,9 +13,9 @@ use http::{HeaderMap, HeaderValue, Request};
 
 use fictionet::stdlib::codec::Wire;
 use fictionet::stdlib::layer::{
-    Admit, Budget, ByteStream, Charge, ChargedBytes, ChargedDeque, ChargedSegments, ChargedVec,
-    ChildId, Chunk, Closing, Env, Layer, Mux, MuxCommand, MuxEvent, MuxOp, Pool, ScopeSource,
-    Slots, StreamCommand, StreamEvent, Top,
+    Admit, Armed, Budget, ByteStream, Charge, ChargedBytes, ChargedDeque, ChargedSegments,
+    ChargedVec, ChildId, Chunk, Closing, Env, Layer, Mux, MuxCommand, MuxEvent, MuxOp, Pool,
+    ScopeSource, Slots, StreamCommand, StreamEvent, Top,
 };
 use fictionet::stdlib::protocols::fields::Fields;
 use fictionet::stdlib::protocols::hpack;
@@ -157,9 +157,8 @@ pub struct Http2 {
     #[audit(skip)]
     limits: Limits,
     phase: Phase,
-    /// When the stall timer is armed for, as this layer last armed it.
-    /// Firing takes the timer out, and so clears this.
-    stall_armed: Option<Instant>,
+    /// The stall timer.
+    stall: Armed,
     /// The chunk of input being read, all of one delivery.
     input: Option<Chunk>,
     /// A step read from the input whose handling waits for memory: it is
@@ -549,7 +548,7 @@ impl Http2 {
             limits,
             phase: Phase::Opening,
             input: None,
-            stall_armed: None,
+            stall: Armed::default(),
             peer_ended: false,
             codec: InputState::new(limits, &none),
             held: None,
@@ -746,18 +745,14 @@ impl Http2 {
             .filter_map(|&(_, child)| self.streams.get(child)?.response.stalled_since)
             .min()
             .map(|since| since + self.limits.write_timeout);
-        // The environment hears of the stall timer only when its time
-        // changes.
-        if next != self.stall_armed {
-            match next {
-                Some(at) => {
-                    let _ = env.arm(Timer::Stalled, at);
-                }
-                None => {
-                    env.disarm(&Timer::Stalled);
-                }
+        // The stall timer has only to fire no later than the next stall
+        // ([`Armed`]): when it fires early, the stall it was armed for has
+        // moved later or gone, and this arms the next.
+        match next {
+            Some(at) => {
+                let _ = self.stall.by(env, Timer::Stalled, at);
             }
-            self.stall_armed = next;
+            None => self.stall.disarm(env, &Timer::Stalled),
         }
         reset
     }
@@ -978,8 +973,8 @@ impl Http2 {
         if matches!(self.phase, Phase::Closing | Phase::Closed) {
             return;
         }
+        self.stall.disarm(env, &Timer::Stalled);
         env.disarm_where(|_| true);
-        self.stall_armed = None;
         self.end_all();
         self.resets.clear();
         self.resets.shrink_to(0);
@@ -2454,8 +2449,8 @@ impl Layer for Http2 {
                 Ok(Admit::Taken)
             }
             StreamEvent::Reset => {
+                self.stall.disarm(env, &Timer::Stalled);
                 env.disarm_where(|_| true);
-                self.stall_armed = None;
                 self.end_all();
                 self.sent.clear();
                 self.taken = 0;
@@ -2550,7 +2545,7 @@ impl Layer for Http2 {
             // window ends with its stream alone.
             Timer::Stalled => {
                 // The driver took the timer out to fire it.
-                self.stall_armed = None;
+                self.stall.fired();
                 self.settle_stalls(env);
             }
         }

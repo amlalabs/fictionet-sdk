@@ -92,6 +92,24 @@ fn answered_by(
     rustls::RunState,
     Harness<TlsLayer>,
 ) {
+    let (client, shared, mut h, config) = picking(cx, version, budget, layer);
+    h.complete(Some(config)).unwrap();
+    (client, shared, h)
+}
+
+/// A layer that took a client's hello in `version`, on `budget`, and waits
+/// for its pick, with the config and session store the pick is to give it.
+fn picking(
+    cx: &Cx,
+    version: &'static rustls::SupportedProtocolVersion,
+    budget: &Budget,
+    layer: impl FnOnce(Arc<ServerConfig>, rustls::RunState) -> TlsLayer,
+) -> (
+    rustls::ClientConnection,
+    rustls::RunState,
+    Harness<TlsLayer>,
+    SelectedConfig,
+) {
     let start = UNIX_EPOCH + Duration::from_secs(1_800_000_000);
     let ca = Ca::new(cx, "Layer CA").unwrap();
     let validity = x509::Validity {
@@ -126,8 +144,7 @@ fn answered_by(
     );
     h.push(&from_client(&mut client)).unwrap();
     drop(h.work());
-    h.complete(Some(config)).unwrap();
-    (client, shared, h)
+    (client, shared, h, config)
 }
 
 /// A layer and a client that finished their handshake, in `version`, on
@@ -403,6 +420,34 @@ fn a_close_notify_goes_out_with_the_budget_full() {
                 "{version:?}"
             );
             assert!(h.ended(), "{version:?}: the stream did not end");
+        }
+    });
+}
+
+/// The session store a pick carries takes a place in the layer's run state,
+/// which the budget pays for before the store goes in. With the budget full
+/// the answer waits, holding nothing, and goes out once room frees; the
+/// place stays paid for as long as the store is there.
+#[test]
+fn a_picked_session_store_is_paid_for_before_it_goes_in() {
+    lab_test(6, |cx| {
+        for version in [&rustls::version::TLS12, &rustls::version::TLS13] {
+            let budget = Budget::new(1 << 20);
+            let (client, shared, mut h, config) = picking(&cx, version, &budget, TlsLayer::new);
+            assert!(config.sessions.is_some());
+            let full = h.hold(budget.charge(budget.limit() - budget.used()).unwrap());
+            h.complete(Some(config)).unwrap();
+            h.settle().unwrap();
+            assert!(
+                h.take_output().is_empty(),
+                "{version:?}: answered without room"
+            );
+            assert!(h.layer().sessions_paid.is_none(), "{version:?}");
+            drop(full);
+            h.settle().unwrap();
+            let (_client, _shared, h) = finished((client, shared, h), version);
+            let paid = h.layer().sessions_paid.as_ref().map(Charge::bytes);
+            assert_eq!(paid, Some(size_of::<SessionStore>()), "{version:?}");
         }
     });
 }
