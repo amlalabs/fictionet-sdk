@@ -7,16 +7,24 @@ use std::hash::{Hash, Hasher};
 use fictionet::world::{Rebase, World};
 use fictionet_buf::Fork;
 
-/// A copy of a world with every time in it taken relative to its clock
+/// A copy of a world read by its [`Basis`](fictionet::world::Basis): times
+/// relative to its clock and ids relative to what they name
 /// ([`World::rebased`]), kept as part of a state's key. Two worlds are one
 /// state when their copies are equal by the world's own derives: the same
 /// state, the same procs, the same core, at the same times from now.
 pub struct Snapshot<S, P>(World<S, P>);
 
 impl<S: Fork + Rebase, P: Fork + Rebase> Snapshot<S, P> {
-    /// A copy of `world`, its times taken relative to its clock.
+    /// A copy of `world`, read by its basis.
     pub fn of(world: &World<S, P>) -> Snapshot<S, P> {
         Snapshot(world.rebased())
+    }
+
+    /// A copy of `world`, and `extra`, what a checker keeps beside it,
+    /// read by the same basis, so their times and ids agree.
+    pub fn with<X: Rebase>(world: &World<S, P>, extra: X) -> (Snapshot<S, P>, X) {
+        let (world, extra) = world.rebased_with(extra);
+        (Snapshot(world), extra)
     }
 }
 

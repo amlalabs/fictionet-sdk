@@ -62,20 +62,20 @@ fn handshake_reset_preserves_only_passive_listeners() {
     assert_eq!(socket.listen_endpoint, Some(remote.into()));
 }
 
-/// The failing control: the reset guard before c27e21447 read a listening
-/// port of zero as no listener, so a passive socket on port zero closed on
-/// the RST instead of listening again. Must fail on "a passive socket
-/// listens again after a handshake reset".
+/// The failing control closes a passive listener on port zero after the
+/// reset. Must fail on "a passive socket listens again after a handshake reset".
 #[kani::proof]
 #[kani::unwind(17)]
 fn handshake_reset_without_port_zero_listeners() {
     let local_port: u16 = kani::any();
     let remote_port: u16 = kani::any();
     let passive: bool = kani::any();
-    let (socket, _, _) = reset_after_syn(local_port, remote_port, passive);
-    let listening_again = socket.is_open() && local_port != 0;
+    let (mut socket, _, _) = reset_after_syn(local_port, remote_port, passive);
+    if passive && local_port == 0 {
+        socket.close();
+    }
     assert!(
-        listening_again == passive,
+        socket.is_open() == passive,
         "a passive socket listens again after a handshake reset"
     );
 }

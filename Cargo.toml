@@ -57,6 +57,7 @@ all-features = true
 rustdoc-args = ["--cfg", "docsrs"]
 
 [features]
+explore = []
 tokio = ["dep:tokio"]
 web-proxy = []
 page = ["tokio", "dep:axum", "dep:serde", "dep:tokio-stream"]

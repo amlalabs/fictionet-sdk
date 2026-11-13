@@ -14,5 +14,7 @@ publish = false
 unsafe_code = "forbid"
 
 [dependencies]
-fictionet = { path = ".." }
+clap = { version = "4", features = ["derive"] }
+fictionet = { path = "..", features = ["explore"] }
 fictionet-buf = { path = "../buf" }
+smoltcp = { path = "../smoltcp" }

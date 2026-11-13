@@ -135,6 +135,7 @@
 
 mod ask;
 mod attach;
+mod basis;
 mod budget;
 mod combinators;
 mod core;
@@ -157,6 +158,7 @@ use fictionet_buf::{Fifo, Fork, Seq};
 
 pub use self::ask::AskId;
 pub use self::attach::{AttachId, Frame, Input};
+pub use self::basis::Basis;
 pub use self::budget::{BudgetId, Charge};
 pub use self::combinators::{
     Done, Elapsed, Join, Map, Repeat, Select, Selected, Then, Timeout, done, join, map, repeat,
