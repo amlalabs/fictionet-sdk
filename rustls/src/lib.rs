@@ -417,6 +417,8 @@ mod conn;
 /// Crypto provider interface.
 pub mod crypto;
 mod error;
+#[cfg(feature = "explore")]
+pub mod explore;
 mod fork;
 mod hash_hs;
 #[cfg(any(feature = "std", feature = "hashbrown"))]

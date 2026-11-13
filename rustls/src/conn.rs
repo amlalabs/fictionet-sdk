@@ -997,6 +997,34 @@ impl<Data: SideData> UnbufferedConnectionCommon<Data> {
     pub fn joined(&self) -> usize {
         self.core.hs_deframer.progress().processed()
     }
+
+    /// What the connection holds, for explorations. The input is the
+    /// caller's, so it is not in it.
+    #[cfg(feature = "explore")]
+    pub fn snapshot(&self) -> crate::explore::Snapshot {
+        crate::explore::Snapshot {
+            unbuffered: Some(crate::explore::Unbuffered {
+                wants_write: self.wants_write,
+                emitted_peer_closed_state: self.emitted_peer_closed_state,
+            }),
+            ..self.core.snapshot(&[])
+        }
+    }
+
+    /// Breaks `mutation` on purpose from now on, for explorations.
+    #[cfg(feature = "explore")]
+    pub fn set_mutation(&mut self, mutation: Option<crate::explore::Mutation>) {
+        self.core.common_state.mutation = mutation;
+    }
+}
+
+impl<Data: SideData> ConnectionCommon<Data> {
+    /// What the connection holds, its unread input with it, for
+    /// explorations.
+    #[cfg(feature = "explore")]
+    pub fn snapshot(&self) -> crate::explore::Snapshot {
+        self.core.snapshot(self.deframer_buffer.filled())
+    }
 }
 
 impl<T: SideData> Deref for UnbufferedConnectionCommon<T> {
@@ -1020,6 +1048,28 @@ pub(crate) struct ConnectionCore<Data: SideData> {
 }
 
 impl<Data: SideData> ConnectionCore<Data> {
+    /// What the connection holds, with `input` as the bytes it holds
+    /// unprocessed, for explorations.
+    #[cfg(feature = "explore")]
+    pub(crate) fn snapshot(&self, input: &[u8]) -> crate::explore::Snapshot {
+        let (outer_discard, spans) = self.hs_deframer.explore_extent();
+        crate::explore::Snapshot {
+            state: match &self.state {
+                Ok(state) => Data::explore_state(state),
+                Err(_) => crate::explore::StateId::None,
+            },
+            record: self.common_state.record_layer.snapshot(),
+            common: self.common_state.snapshot(),
+            deframer: crate::explore::Deframer {
+                outer_discard,
+                spans,
+                empty_fragments: self.seen_consecutive_empty_fragments,
+            },
+            input: input.to_vec(),
+            unbuffered: None,
+        }
+    }
+
     pub(crate) fn new(state: StateBox<Data>, data: Data, common_state: CommonState) -> Self {
         Self {
             state: Ok(state),
@@ -1617,6 +1667,10 @@ pub(crate) mod sealed {
     /// two sides have one.
     pub(crate) trait Side: Sized {
         type State: crate::common_state::State<Self> + fictionet_buf::Fork;
+
+        /// Which state `state` is, for explorations.
+        #[cfg(feature = "explore")]
+        fn explore_state(state: &Self::State) -> crate::explore::StateId;
     }
 }
 

@@ -305,81 +305,100 @@ impl Exploration {
                 failures
             }
             Exploration::TlsLayer => {
-                use fictionet_explore::tls_layer::{
-                    Consumer, HandshakeProperty, Property, TlsFailureSchedules,
-                    TlsHandshakeSchedules, TlsLayerSchedules,
-                };
-                let mut failures = usize::from(!check(
-                    "TLS handshake failure and late selection",
-                    &TlsHandshakeSchedules::default(),
-                    Expect::Holds,
-                ));
-                for version in [&rustls::version::TLS12, &rustls::version::TLS13] {
-                    failures += usize::from(!check(
-                        &format!("TLS fatal record {:?}", version.version),
-                        &TlsFailureSchedules::new(version),
-                        Expect::Holds,
-                    ));
-                    failures += usize::from(!check(
-                        &format!("TLS layer {:?}", version.version),
-                        &TlsLayerSchedules::new(version),
-                        Expect::Holds,
-                    ));
+                use fictionet::stdlib::services::tls::TlsMutation;
+                use fictionet_explore::tls_layer::{self, LeadsTo, Property, Setup, TlsLayerModel};
+                let tls13 = &rustls::version::TLS13;
+                let mut failures = 0;
+                for version in [&rustls::version::TLS12, tls13] {
+                    for (name, setup) in [
+                        ("Layer_base", Setup::BASE),
+                        ("Layer_live_base", Setup::LIVE),
+                        ("Layer_repeat_base", Setup::REPEAT),
+                    ] {
+                        failures += usize::from(!audited(
+                            &format!("TLS layer {:?}, {name}", version.version),
+                            &TlsLayerModel::new(version, setup),
+                            Expect::Holds,
+                        ));
+                    }
                 }
-                for (consumer, property) in [
-                    (Consumer::DuplicateCompletion, Property::ExactlyOnce),
-                    (Consumer::DropPlaintext, Property::PlaintextDelivered),
-                    (Consumer::PrematureCarrier, Property::CreditAfterDelivery),
-                    (Consumer::RepeatEnd, Property::OneEnd),
+                for (mutation, setup, property) in [
                     (
-                        Consumer::AcceptClosingWrite,
+                        TlsMutation::LoudAfterClose,
+                        Setup::BASE,
+                        Property::NoWriteAfterEnd,
+                    ),
+                    (
+                        TlsMutation::AnswerAfterFailure,
+                        Setup::BASE,
+                        Property::NoWriteAfterEnd,
+                    ),
+                    (
+                        TlsMutation::UncheckedWritten,
+                        Setup::REPEAT,
+                        Property::Bounded,
+                    ),
+                    (
+                        TlsMutation::UncountedAlert,
+                        Setup::BASE,
+                        Property::Conservation,
+                    ),
+                    (
+                        TlsMutation::NoFence,
+                        Setup::BASE,
+                        Property::CreditAfterDelivery,
+                    ),
+                    (TlsMutation::KeepCredit, Setup::BASE, Property::ExactlyOnce),
+                    (
+                        TlsMutation::WriteWhileHandshaking,
+                        Setup::BASE,
+                        Property::NoWriteBeforeHandshake,
+                    ),
+                    (
+                        TlsMutation::WriteWhileClosing,
+                        Setup::BASE,
                         Property::NoPlaintextAfterClose,
                     ),
-                    (Consumer::DropCompletion, Property::FlushedMeansCredited),
-                    (Consumer::EndBeforeDrain, Property::EndAfterDrainInv),
-                    (Consumer::WriteAfterEnd, Property::NoWriteAfterEnd),
-                    (Consumer::WriteAfterReset, Property::ResetStops),
-                    (Consumer::UntrackedWrite, Property::Conservation),
-                    (Consumer::SuppressWritten, Property::PendingResolves),
+                    (
+                        TlsMutation::EndBeforeDrain,
+                        Setup::BASE,
+                        Property::EndAfterDrain,
+                    ),
+                    (TlsMutation::EndAgain, Setup::BASE, Property::OneEnd),
+                    (
+                        TlsMutation::AbortKeepsOutput,
+                        Setup::BASE,
+                        Property::ResetStops,
+                    ),
+                    (
+                        TlsMutation::IgnoreWritten,
+                        Setup::BASE,
+                        Property::FlushedMeansCredited,
+                    ),
                 ] {
                     failures += usize::from(!breaks(
-                        &format!("TLS layer {consumer:?} (control)"),
-                        &TlsLayerSchedules::new(&rustls::version::TLS13).with_consumer(consumer),
+                        &format!("TLS layer {mutation:?} (control)"),
+                        &TlsLayerModel::new(tls13, setup).mutated(mutation),
                         property,
                         |v| *v,
                     ));
                 }
-                for (consumer, property) in [
+                for (mutation, owed) in [
+                    (TlsMutation::IgnoreWritten, &[LeadsTo::PendingResolves][..]),
                     (
-                        Consumer::AcceptEarlyWrite,
-                        HandshakeProperty::NoWriteBeforeHandshake,
+                        TlsMutation::KeepWrittenAlert,
+                        &[LeadsTo::FailureReported, LeadsTo::CloseCompletes][..],
                     ),
                     (
-                        Consumer::EarlyPlaintext,
-                        HandshakeProperty::NoReadBeforeHandshake,
-                    ),
-                    (Consumer::IgnoreExcessCompletion, HandshakeProperty::Bounded),
-                    (
-                        Consumer::LateAnswer,
-                        HandshakeProperty::Boundary(Property::NoWriteAfterEnd),
+                        TlsMutation::NoReadAfterClose,
+                        &[LeadsTo::PlaintextDelivered][..],
                     ),
                 ] {
-                    failures += usize::from(!breaks(
-                        &format!("TLS handshake {consumer:?} (control)"),
-                        &TlsHandshakeSchedules::default().with_consumer(consumer),
-                        property,
-                        |v| *v,
-                    ));
-                }
-                for (consumer, property) in [
-                    (Consumer::DropCiphertext, HandshakeProperty::FailureReported),
-                    (Consumer::DropEnd, HandshakeProperty::CloseCompletes),
-                ] {
-                    failures += usize::from(!breaks(
-                        &format!("TLS failure {consumer:?} (control)"),
-                        &TlsFailureSchedules::new(&rustls::version::TLS13).with_consumer(consumer),
-                        property,
-                        |v| *v,
+                    failures += usize::from(!owes(
+                        &format!("TLS layer {mutation:?} (control)"),
+                        &TlsLayerModel::new(tls13, Setup::LIVE).mutated(mutation),
+                        owed,
+                        tls_layer::owed,
                     ));
                 }
                 failures
@@ -1791,6 +1810,31 @@ fn breaks<M: Model, P: Debug + PartialEq>(
     );
     let mark = if met { "ok" } else { "FAILED" };
     println!("{mark}: {name}, expected a state that breaks {property:?}, in {took:.2?}, {report}");
+    met
+}
+
+/// Explores `model`, prints the report, and says whether it found an
+/// execution on which the recurring predicate fails, ending or cycling at
+/// a state that still owes every one of `properties`, which `owed` reads
+/// from the state its path replays to.
+fn owes<M: Model, P: Debug + PartialEq>(
+    name: &str,
+    model: &M,
+    properties: &[P],
+    owed: impl Fn(&M::State) -> Vec<P>,
+) -> bool {
+    let (report, took) = timed(model);
+    let met = match &report.verdict {
+        Verdict::Recurrence { path, .. } => {
+            let owed = owed(&replay(model, path));
+            properties.iter().all(|property| owed.contains(property))
+        }
+        _ => false,
+    };
+    let mark = if met { "ok" } else { "FAILED" };
+    println!(
+        "{mark}: {name}, expected an execution that never meets {properties:?}, in {took:.2?}, {report}"
+    );
     met
 }
 
