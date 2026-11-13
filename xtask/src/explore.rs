@@ -1,6 +1,6 @@
-//! `cargo xtask explore [arena | runners | lab-clock | world-core |
-//! world-edge | qpack]...`: the explorations of the real code in
-//! `fictionet-explore`, each with the verdict it expects.
+//! `cargo xtask explore [EXPLORATION]...`: the explorations of the real
+//! code in `fictionet-explore`, each with the verdict it expects. `cargo
+//! xtask explore --help` lists them.
 //!
 //! | Exploration | Explores | Expects |
 //! | --- | --- | --- |
@@ -9,7 +9,18 @@
 //! | `lab-clock` | a lab beside a task that wakes itself on every poll, beside one that waits for nothing, and beside one that sleeps | the first keeps the clock still and the second is a deadlock (both controls), the third holds |
 //! | `world-core` | the world core one proc's step at a time, with a pinger, a ponger on a link with room for one packet, a napper, an asker, two allocators that share a node with room for one, and a proc that is done while its child waits, under a lab that may move time to the deadline or past it and answer the ask; then the same world with a proc that declares nothing, a proc that goes again for nothing, two procs that each wait for the other, a lab that moves time with procs ready, and an allocator that sleeps and retries | holds: the step guarantee, no lost wake, a fired wake delivered once, no stale wait, a proc waiting for room readied once its bytes fit, and no cycle with the clock still; the controls are a deadlock, a cycle with the clock still, a deadlock, a broken WakeOnce and a broken RoomFits |
 //! | `world-edge` | two attachments' frames from their devices through the lanes and the core's edge to a world that echoes them and may refuse, and back | holds: in order, none lost, and bounded; an adapter with one shared queue that skips a refused frame breaks the order, and a device that pulls into a full lane breaks the bound (both controls) |
+//! | `websocket` | the message decoder, measured assembly allocations and the echo handlers used by the transport tests | the receive, storage and close properties hold; wrong decoders and handlers break their named properties |
 //! | `qpack` | the encoder and decoder pair, feedback queues, dynamic table allocation, and caller-owned blocked sections at production limits | agreement, ordered accounting, protected references, capacity bounds, and paid storage hold; wrong caller controls must violate their named ownership or bound property |
+//!
+//! `tcp-port-zero` checks socket lifecycle, port reservations and host
+//! preparation through production APIs. Its reset adapter control must
+//! break passive listener restoration.
+//!
+//! The test profile runs the checks with the same optimization as tests.
+//! `ssh-adjust` explores every order of receiving one full SSH window,
+//! returning child credit and advertising on the production channel.
+//! It expects the adjustment bound and credit properties to hold, coverage
+//! to reach the bound, and the per-release policy to exceed it.
 //!
 //! With no names it runs them all. It prints each report, with its time
 //! and the path to anything found, and fails if any exploration found
@@ -28,7 +39,15 @@ pub fn run(args: &[String]) -> Result {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let status = Command::new(cargo)
         .current_dir(root)
-        .args(["run", "--quiet", "--package", "fictionet-explore", "--"])
+        .args([
+            "run",
+            "--quiet",
+            "--profile",
+            "test",
+            "--package",
+            "fictionet-explore",
+            "--",
+        ])
         .args(args)
         .status()?;
     if status.success() {

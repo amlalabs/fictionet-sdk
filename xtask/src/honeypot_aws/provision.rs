@@ -162,6 +162,8 @@ pub struct TrapPorts {
     pub mcp: u16,
     pub a2a: u16,
     pub fleet: u16,
+    pub litellm: u16,
+    pub openai: u16,
 }
 
 impl Default for TrapPorts {
@@ -170,6 +172,8 @@ impl Default for TrapPorts {
             mcp: 8081,
             a2a: 8082,
             fleet: 8083,
+            litellm: 4000,
+            openai: 8000,
         }
     }
 }
@@ -194,6 +198,10 @@ impl Service {
             &self.traps.a2a.to_string(),
             "--fleet",
             &self.traps.fleet.to_string(),
+            "--litellm",
+            &self.traps.litellm.to_string(),
+            "--openai",
+            &self.traps.openai.to_string(),
             // A honeypot keeps what visitors send: passwords, decrypted SSH
             // input and segment payloads, in its private state directory.
             "--restricted-evidence",
@@ -445,6 +453,14 @@ mod tests {
             (
                 service.traps.fleet,
                 honeypot_world::traps::Trap::of(honeypot_world::traps::Fleet),
+            ),
+            (
+                service.traps.litellm,
+                honeypot_world::traps::Trap::of(honeypot_world::traps::Llm::LiteLlm),
+            ),
+            (
+                service.traps.openai,
+                honeypot_world::traps::Trap::of(honeypot_world::traps::Llm::OpenAi),
             ),
         ] {
             assert!(parsed.args.config.ports.iter().any(|p| p.number == port
