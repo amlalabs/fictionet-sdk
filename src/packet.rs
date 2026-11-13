@@ -3,6 +3,9 @@ use std::ops::Deref;
 use crate::{Budget, Chunk};
 use fictionet_buf::{Audit, Fork};
 
+#[cfg(all(verus_keep_ghost, verus_world))]
+use vstd::prelude::*;
+
 /// One IPv4 or IPv6 packet, exactly the bytes on the wire.
 ///
 /// The core never parses a packet, so a program can send a broken one on
@@ -15,6 +18,8 @@ use fictionet_buf::{Audit, Fork};
 /// backing and clears what a stack verified ([`Checksums`]). Two packets
 /// are equal when their bytes are.
 #[derive(Audit, Clone)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), verifier::external_body)]
 pub struct Packet {
     bytes: Chunk,
     checksums: Checksums,

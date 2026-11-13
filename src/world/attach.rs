@@ -6,6 +6,9 @@ use fictionet_buf::{Audit, Fork, Id};
 use super::link::Link;
 use crate::Packet;
 
+#[cfg(all(verus_keep_ghost, verus_world))]
+use vstd::prelude::*;
+
 /// An attachment made by [`World::attach`](super::World::attach): a
 /// sandbox's place in the world.
 ///
@@ -18,6 +21,7 @@ use crate::Packet;
 /// attachment, so a sandbox that does not read holds no more than that
 /// node's room.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Audit, Fork)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
 pub struct AttachId(pub(super) Id<Attached>);
 
 /// One whole frame, as a sandbox sent it or as it is sent to one: the IP
@@ -39,6 +43,7 @@ pub enum Input {
 
 /// What the world keeps of an attachment.
 #[derive(Fork, PartialEq, Eq, Hash)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
 pub(super) struct Attached {
     pub(super) name: String,
     pub(super) mtu: u16,
