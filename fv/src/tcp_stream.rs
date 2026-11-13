@@ -928,7 +928,7 @@ pub fn run(data: &[u8]) {
     ));
     // The world does not fail on its own: the run ends only when the
     // harness ends it.
-    // mutant: src/run.rs:642 `Ok(due) => due,` -> `Ok(_) => return Poll::Ready(Err(crate::Error::msg("mutant"))),`
+    // mutant: src/run/mod.rs:477 `self.shared.lab_now.set(at.since_start());` -> `return Poll::Ready(Err(std::io::Error::other("mutant").into()));`
     // input: seed-1
     assert_eq!(
         result.map_err(|e| e.to_string()),
