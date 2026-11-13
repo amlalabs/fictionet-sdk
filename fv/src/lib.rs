@@ -31,8 +31,12 @@ pub mod checksum;
 pub mod hpack;
 pub mod http1_framing;
 pub mod input;
+pub mod ip_reassembly;
+pub mod mptcp;
 pub mod quic;
 pub mod sandbox;
+pub mod seed;
+pub mod tcp_seq;
 pub mod tcp_stream;
 pub mod tls;
 
@@ -88,5 +92,20 @@ pub const TARGETS: &[Target] = &[
         name: "quic",
         run: quic::run,
         seeds: quic::seeds,
+    },
+    Target {
+        name: "tcp_seq",
+        run: tcp_seq::run,
+        seeds: tcp_seq::seeds,
+    },
+    Target {
+        name: "ip_reassembly",
+        run: ip_reassembly::run,
+        seeds: ip_reassembly::seeds,
+    },
+    Target {
+        name: "mptcp",
+        run: mptcp::run,
+        seeds: mptcp::seeds,
     },
 ];
