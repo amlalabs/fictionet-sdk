@@ -30,9 +30,11 @@ pub mod budget;
 pub mod checksum;
 pub mod hpack;
 pub mod http1_framing;
+pub mod http3;
 pub mod input;
 pub mod ip_reassembly;
 pub mod mptcp;
+pub mod qpack;
 pub mod quic;
 pub mod sandbox;
 pub mod seed;
@@ -108,5 +110,15 @@ pub const TARGETS: &[Target] = &[
         name: "mptcp",
         run: mptcp::run,
         seeds: mptcp::seeds,
+    },
+    Target {
+        name: "qpack",
+        run: qpack::run,
+        seeds: qpack::seeds,
+    },
+    Target {
+        name: "http3",
+        run: http3::run,
+        seeds: http3::seeds,
     },
 ];

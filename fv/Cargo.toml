@@ -127,3 +127,17 @@ path = "fuzz_targets/mptcp.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "qpack"
+path = "fuzz_targets/qpack.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "http3"
+path = "fuzz_targets/http3.rs"
+test = false
+doc = false
+bench = false
