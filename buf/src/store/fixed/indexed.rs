@@ -255,6 +255,48 @@ pub struct IndexedTable<K: Ord + Copy, V: Keys, const N: usize = FIXED_PLACES> {
     entries: Table<K, V, N>,
 }
 
+/// The pairs of a value's key and the table's key, with the key within
+/// bounds, by the value's key and then the table's, each found by a scan
+/// of the table for the least pair after the last one.
+pub struct Keyed<'a, K: Ord + Copy, V: Keys, const N: usize> {
+    entries: &'a Table<K, V, N>,
+    low: Bound<V::Key>,
+    high: Bound<V::Key>,
+    last: Option<(V::Key, K)>,
+}
+
+impl<'a, K: Ord + Copy, V: Keys, const N: usize> Iterator for Keyed<'a, K, V, N> {
+    type Item = (V::Key, K, &'a V);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let mut least: Option<(V::Key, K, &'a V)> = None;
+        for (&at, value) in self.entries.iter() {
+            for key in value.keys() {
+                let Some(key) = key else {
+                    continue;
+                };
+                if !within(&self.low, &self.high, &key) {
+                    continue;
+                }
+                if let Some(last) = self.last
+                    && (key, at) <= last
+                {
+                    continue;
+                }
+                if let Some((best, best_at, _)) = least
+                    && (key, at) >= (best, best_at)
+                {
+                    continue;
+                }
+                least = Some((key, at, value));
+            }
+        }
+        let (key, at, value) = least?;
+        self.last = Some((key, at));
+        Some((key, at, value))
+    }
+}
+
 /// The values that name one key, by the table's key, each found by a scan
 /// of the table for the least key after the last one given.
 pub struct Matched<'a, K: Ord + Copy, V: Keys, const N: usize> {
@@ -362,6 +404,17 @@ impl<K: Ord + Copy, V: Keys, const N: usize> IndexedTable<K, V, N> {
         Matched {
             entries: &self.entries,
             key,
+            last: None,
+        }
+    }
+
+    /// Every key within `keys` that a value names, with the table's key
+    /// and the value, by the value's key and then the table's.
+    pub fn keyed(&self, keys: impl RangeBounds<V::Key>) -> Keyed<'_, K, V, N> {
+        Keyed {
+            entries: &self.entries,
+            low: keys.start_bound().cloned(),
+            high: keys.end_bound().cloned(),
             last: None,
         }
     }

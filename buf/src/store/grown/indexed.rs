@@ -411,6 +411,19 @@ impl<K: Ord + Copy, V: Keys, const N: usize> IndexedTable<K, V, N> {
             )
         })
     }
+
+    /// Every key within `keys` that a value names, with the table's key
+    /// and the value, by the value's key and then the table's.
+    pub fn keyed(&self, keys: impl RangeBounds<V::Key>) -> impl Iterator<Item = (V::Key, K, &V)> {
+        let entries = &self.entries;
+        self.index.range(keys).map(|(key, at)| {
+            (
+                key,
+                at,
+                entries.get(&at).expect("a value found by a key is here"),
+            )
+        })
+    }
 }
 
 impl<K: Ord + Copy, V: Keys, const N: usize> Default for IndexedTable<K, V, N> {

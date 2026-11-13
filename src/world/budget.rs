@@ -168,26 +168,24 @@ pub(super) struct Wait {
     pub(super) asked: bool,
 }
 
-/// What a wait for room is found by: the proc that waits, that proc and
-/// what it wants, the node its bytes count against, or the link its
-/// packet goes on.
+/// What a wait for room is found by: the proc that waits and what it
+/// wants, which orders a proc's waits together, the node its bytes count
+/// against, or the link its packet goes on.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum WaitKey {
-    By(ProcId),
     For(ProcId, Want),
     Through(BudgetId),
     On(Id<Link>),
 }
 
-/// A wait for room is found by its proc, by its proc and what it wants,
-/// by its node and by its link, each read from the wait itself.
+/// A wait for room is found by its proc and what it wants, by its node and
+/// by its link, each read from the wait itself.
 impl Keys for Wait {
     type Key = WaitKey;
-    type Keys = [Option<WaitKey>; 4];
+    type Keys = [Option<WaitKey>; 3];
 
     fn keys(&self) -> Self::Keys {
         [
-            Some(WaitKey::By(self.by)),
             Some(WaitKey::For(self.by, self.want)),
             Some(WaitKey::Through(self.through)),
             self.want.link().map(WaitKey::On),
@@ -796,9 +794,15 @@ impl Budgets {
         self.waits.iter().map(|(&armed, wait)| (armed, wait))
     }
 
-    /// `by`'s waits for room, oldest first.
+    /// `by`'s waits for room, by what each wants: the keys from `by`'s
+    /// least, a charge, up to the first of another proc's.
     pub(super) fn waits_of(&self, by: ProcId) -> impl Iterator<Item = (u64, &Wait)> {
-        self.waits.matching(WaitKey::By(by))
+        self.waits
+            .keyed(WaitKey::For(by, Want::Charge)..)
+            .map_while(move |(key, armed, wait)| match key {
+                WaitKey::For(of, _) if of == by => Some((armed, wait)),
+                _ => None,
+            })
     }
 
     /// `by`'s wait for room for `want`, if it waits for it.
@@ -916,10 +920,50 @@ impl Budgets {
         freed
     }
 
+    /// The invariant of the index and the watches: every entry of `under`
+    /// names a wait in the queue and a node with a limit at or above that
+    /// wait's node, every wait that could fit is under each such node, and
+    /// every node's watch names a wait that is under it. `place`, `unplace`
+    /// and `note` are the only writers of the two.
+    #[cfg(any(test, kani))]
+    pub(super) fn waits_hold(&self) -> bool {
+        for (&(node, armed), ()) in self.under.iter() {
+            let Some(wait) = self.waits.get(&armed) else {
+                return false;
+            };
+            let limited = self.limited(wait.through);
+            if !limited.iter().any(|&above| above == node) {
+                return false;
+            }
+        }
+        for (armed, wait) in self.waits() {
+            if self.could_fit(wait) {
+                let limited = self.limited(wait.through);
+                for at in 0..limited.len() {
+                    let node = *limited.get(at).expect("within the length");
+                    if self.under.get(&(node, armed)).is_none() {
+                        return false;
+                    }
+                }
+            }
+        }
+        for (id, node) in self.nodes.iter() {
+            if let Some(armed) = node.watch.armed()
+                && self.under.get(&(BudgetId(id), armed)).is_none()
+            {
+                return false;
+            }
+        }
+        true
+    }
+
     /// The ages of every wait under a node with a limit at or above
     /// `node`, each once, oldest first: the waits that room freed at `node`
     /// may serve.
     pub(super) fn waiting(&self, node: BudgetId) -> Seq<u64, WAITS> {
+        if self.waits.is_empty() {
+            return Seq::new();
+        }
         let mut waiting: Seq<u64, WAITS> = Seq::new();
         let limited = self.limited(node);
         for at in 0..limited.len() {
@@ -1004,6 +1048,11 @@ impl Budgets {
     /// for is older than every wait of `me`'s has seen that wait passed
     /// over once more.
     pub(super) fn passed(&mut self, me: ProcId, through: BudgetId) {
+        // With no wait for room there is nothing to pass, and no node to
+        // walk to.
+        if self.waits.is_empty() {
+            return;
+        }
         // The age of `me`'s oldest wait, looked up once, and only for a
         // node that has a wait to pass.
         let mut mine: Option<Option<u64>> = None;
@@ -1019,7 +1068,7 @@ impl Budgets {
             );
             if limited && let Some(armed) = self.oldest_short(here, Some(me)) {
                 let mine =
-                    *mine.get_or_insert_with(|| self.waits_of(me).next().map(|(armed, _)| armed));
+                    *mine.get_or_insert_with(|| self.waits_of(me).map(|(armed, _)| armed).min());
                 if mine.is_none_or(|mine| armed < mine) {
                     self.note(here, Some(me), true);
                 }
