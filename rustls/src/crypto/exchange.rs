@@ -66,7 +66,7 @@ enum Exchange {
     #[cfg(feature = "ring")]
     Ecdh(super::ring::kx::KeyExchange),
     /// An exchange for the crate's tests, in a group these never are.
-    #[cfg(any(all(test, feature = "std"), kani))]
+    #[cfg(all(test, feature = "std"))]
     Test(fakes::FakeExchange),
 }
 
@@ -76,7 +76,7 @@ macro_rules! each {
         match $value {
             #[cfg(feature = "ring")]
             Exchange::Ecdh($exchange) => $body,
-            #[cfg(any(all(test, feature = "std"), kani))]
+            #[cfg(all(test, feature = "std"))]
             Exchange::Test($exchange) => $body,
         }
     };
@@ -139,7 +139,7 @@ impl From<super::ring::kx::KeyExchange> for KeyExchange {
     }
 }
 
-#[cfg(any(all(test, feature = "std"), kani))]
+#[cfg(all(test, feature = "std"))]
 pub(crate) mod fakes {
     //! An exchange whose shared secret is fixed, for tests of what holds
     //! and completes an exchange, not of its arithmetic.

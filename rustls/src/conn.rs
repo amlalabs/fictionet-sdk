@@ -949,6 +949,7 @@ impl<Data: SideData> ConnectionCommon<Data> {
 }
 
 /// Interface shared by unbuffered client and server connections.
+#[derive(fictionet_buf::Fork)]
 pub struct UnbufferedConnectionCommon<Data: SideData> {
     pub(crate) core: ConnectionCore<Data>,
     wants_write: bool,
