@@ -52,8 +52,8 @@ impl PacketTransport for RestrictedTransport {
     fn authentication_requested(&mut self, out: &mut Vec<u8>) -> Result<(), TransportError> {
         self.inner.authentication_requested(out)
     }
-    fn proof_scratch(&self, keys: &[u8], read: &dyn Fn(&[u8]) -> Option<PublicKey<'_>>) -> usize {
-        self.inner.proof_scratch(keys, read)
+    fn proof_cost(&self, keys: &[u8], read: &dyn Fn(&[u8]) -> Option<PublicKey<'_>>) -> ProofCost {
+        self.inner.proof_cost(keys, read)
     }
     fn prove_host_keys(
         &mut self,

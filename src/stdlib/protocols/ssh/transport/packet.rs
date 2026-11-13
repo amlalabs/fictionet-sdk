@@ -10,7 +10,7 @@ use ring::aead;
 
 use super::super::{Error, MAX_PACKET, MAX_PAYLOAD, Packet};
 use super::mac::{KeyedMac, MAX_TAG};
-use super::zlib::{Deflater, Inflater, MAX_GROWTH, Zlib};
+use super::zlib::{Deflater, Inflater, Zlib, growth};
 use super::{Cipher, Compression, Mac, TransportError, TransportEvent};
 use fictionet::stdlib::codec::{Step, Wire};
 
@@ -275,6 +275,14 @@ impl Direction {
         })
     }
 
+    /// The most bytes a packet with a payload of `len` bytes takes in the
+    /// output: its length and padding length, the payload, deflated if the
+    /// direction compresses, the most padding, and the AEAD tag or MAC.
+    pub(super) fn packet_room(&self, len: usize) -> usize {
+        let most = len + if self.compresses() { growth(len) } else { 0 };
+        4 + 1 + most + 4 + self.block() + self.trailer()
+    }
+
     /// Writes one packet whose payload is the `len` bytes `fill` appends
     /// to `out`, compressed if the direction compresses. A `fill` that
     /// appends another length leaves `out` as it was and fails, as a write
@@ -286,20 +294,49 @@ impl Direction {
         out: &mut Vec<u8>,
         fill: impl FnOnce(&mut Vec<u8>),
     ) -> Result<(), TransportError> {
-        if len == 0 {
-            return Err(Error::Empty.into());
-        }
         if len > MAX_PAYLOAD {
             return Err(Error::PayloadTooLong(len.min(u32::MAX as usize) as u32).into());
+        }
+        self.seal(len, rng, out, fill)
+    }
+
+    /// Writes one packet carrying `payload`, which may pass
+    /// [`MAX_PAYLOAD`], the most RFC 4253 section 6.1 has every peer read:
+    /// a reply whose length the peer chose by what it asked for, up to
+    /// what the packet's length field can say. Section 6.1 has
+    /// implementations support longer packets where they might be needed.
+    pub(super) fn write_long(
+        &mut self,
+        payload: &[u8],
+        rng: &mut ChaCha20Rng,
+        out: &mut Vec<u8>,
+    ) -> Result<(), TransportError> {
+        self.seal(payload.len(), rng, out, |out| {
+            out.extend_from_slice(payload);
+        })
+    }
+
+    /// [`write_with`](Self::write_with) without its limit.
+    fn seal(
+        &mut self,
+        len: usize,
+        rng: &mut ChaCha20Rng,
+        out: &mut Vec<u8>,
+        fill: impl FnOnce(&mut Vec<u8>),
+    ) -> Result<(), TransportError> {
+        if len == 0 {
+            return Err(Error::Empty.into());
         }
         if matches!(self.zlib, Zlib::Due) {
             self.zlib = Zlib::Deflating(Box::new(Deflater::new()));
         }
         let block = self.block();
         let trailer = self.trailer();
-        let most = len + if self.compresses() { MAX_GROWTH } else { 0 };
-        out.try_reserve(4 + 1 + most + 4 + block + trailer)
-            .map_err(|_| Error::Unwritable)?;
+        let room = self.packet_room(len);
+        if u32::try_from(room).is_err() {
+            return Err(Error::PayloadTooLong(len.min(u32::MAX as usize) as u32).into());
+        }
+        out.try_reserve(room).map_err(|_| Error::Unwritable)?;
         // The packet is built and sealed where it goes, in `out`: nothing
         // else is allocated for it. A compressed payload is written first
         // into the stream's own buffer, then deflated into `out`.
@@ -308,12 +345,18 @@ impl Direction {
         let len = match &mut self.zlib {
             Zlib::Deflating(deflater) => {
                 deflater.payload.clear();
+                deflater.payload.reserve_exact(len);
                 fill(&mut deflater.payload);
                 if deflater.payload.len() != len {
                     out.truncate(start);
                     return Err(Error::Unwritable.into());
                 }
-                if let Err(error) = deflater.compress(out) {
+                let compressed = deflater.compress(out);
+                // A payload past the buffer's room grew it; the room it
+                // keeps is what its charge covers.
+                deflater.payload.clear();
+                deflater.payload.shrink_to(MAX_PAYLOAD);
+                if let Err(error) = compressed {
                     out.truncate(start);
                     return Err(error);
                 }

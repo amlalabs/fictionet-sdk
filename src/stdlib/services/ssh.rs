@@ -71,6 +71,11 @@ pub struct AuthAttempt<'a> {
     pub signature_verified: bool,
     /// Answers to the last keyboard-interactive challenge.
     pub responses: Option<&'a [Vec<u8>]>,
+    /// Whether the request is for `ssh-connection`, the one service this
+    /// server runs. A request for another service is taken and answered
+    /// like any other, but it cannot succeed (RFC 4252 section 5): a
+    /// handler that accepts it ends the connection.
+    pub service_available: bool,
 }
 
 /// The application's decision for an authentication attempt.
@@ -530,6 +535,24 @@ pub enum Fault<'a> {
     /// The client sent a message the server did not expect, and the
     /// server's [`OutOfTurn`] drops the connection for it.
     Unexpected(Unexpected),
+    /// An authentication request named another user or service than the
+    /// client's first one did. RFC 4252 section 5 lets the server end the
+    /// connection for it, and this server does.
+    Changed {
+        /// Whom the first request was for.
+        from: Principal<'a>,
+        /// Whom this one is for.
+        to: Principal<'a>,
+    },
+}
+
+/// Whom an authentication request is for (RFC 4252 section 5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Principal<'a> {
+    /// The user name.
+    pub user: &'a str,
+    /// The service the client would start once authenticated.
+    pub service: &'a str,
 }
 
 /// A message that came where the server did not expect it.
@@ -650,6 +673,10 @@ impl Farewells for Plain {
                 "Service not available",
             ),
             Fault::Unexpected(_) => (ssh::DisconnectReason::ProtocolError, "Unexpected message"),
+            Fault::Changed { .. } => (
+                ssh::DisconnectReason::ProtocolError,
+                "User or service changed during authentication",
+            ),
         };
         Farewell::Disconnect {
             reason,
@@ -1054,6 +1081,8 @@ pub struct Ssh<H: Handler, T: PacketTransport = StandardTransport> {
     /// The account the client authenticates as, until it has, charged
     /// for what it holds.
     auth_user: Option<Owned<String>>,
+    /// The service its first request named, kept and charged alike.
+    auth_service: Option<Owned<String>>,
     /// Whether `ssh-userauth` has been granted, which lets
     /// authentication requests through.
     service_requested: bool,
@@ -1166,6 +1195,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
             control: ConnectionControl::new(),
             user: None,
             auth_user: None,
+            auth_service: None,
             service_requested: false,
             announcement: Announcement::Nothing,
             attempts: 0,
@@ -1354,8 +1384,9 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
     /// A USERAUTH_REQUEST, or the answers to a challenge. What it takes is
     /// paid for before anything changes: its parse, the observer's copies
     /// of the request and the answers, the account names kept while and
-    /// once it authenticates, the method's name, the banner's copy, and
-    /// what checking a signature allocates. Refused, it waits unparsed.
+    /// once it authenticates, the service name kept with the first, the
+    /// method's name, the banner's copy, and what checking a signature
+    /// allocates. Refused, it waits unparsed.
     fn authentication(
         &mut self,
         payload: &[u8],
@@ -1399,6 +1430,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
         let need = pending.heap()
             + responses.as_deref().map_or(0, Heap::heap)
             + 2 * pending.user.len()
+            + pending.service.len()
             + pending.method.name().len()
             + banner
             + verifying;
@@ -1426,21 +1458,43 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
                 (request.ok_or(TransportError::State)?, None)
             }
         };
-        if request.service != "ssh-connection" {
-            return Err(TransportError::State.into());
-        }
+        // Every request is for whom the first one was, or the connection
+        // ends (RFC 4252 section 5).
         if self
             .auth_user
             .as_deref()
             .is_some_and(|user| *user != request.user)
+            || self
+                .auth_service
+                .as_deref()
+                .is_some_and(|service| *service != request.service)
         {
-            return Err(TransportError::State.into());
+            let (Some(user), Some(service)) = (self.auth_user.take(), self.auth_service.take())
+            else {
+                return Err(TransportError::State.into());
+            };
+            let fault = Fault::Changed {
+                from: Principal {
+                    user: user.as_str(),
+                    service: service.as_str(),
+                },
+                to: Principal {
+                    user: &request.user,
+                    service: &request.service,
+                },
+            };
+            self.farewell(env, fault, Ended::Closed)?;
+            return Ok(Handled::Done);
         }
         if self.auth_user.is_none() {
             let name = paid
                 .split(request.user.len())
                 .ok_or(TransportError::State)?;
             self.auth_user = Some(Owned::new(request.user.clone(), name));
+            let service = paid
+                .split(request.service.len())
+                .ok_or(TransportError::State)?;
+            self.auth_service = Some(Owned::new(request.service.clone(), service));
             if let Some(message) = &self.config.banner {
                 self.send(&auth::Message::Banner {
                     message: message.clone(),
@@ -1480,10 +1534,12 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
                 verified,
             },
         );
+        let service_available = request.service == "ssh-connection";
         let attempt = AuthAttempt {
             request: &request,
             signature_verified: verified,
             responses: responses.as_ref().map(|responses| responses.as_slice()),
+            service_available,
         };
         let decision = self
             .handler
@@ -1513,6 +1569,12 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
         {
             return Err(TransportError::Crypto.into());
         }
+        // RFC 4252 section 5: authentication for a service that does not
+        // exist must not be accepted. A handler that accepts it anyway is
+        // never obeyed: the connection ends.
+        if !service_available && !probe && matches!(decision, AuthDecision::Accept) {
+            return Err(TransportError::State.into());
+        }
         match decision {
             AuthDecision::Accept if probe => {
                 let (request, _parsed) = request.into_parts();
@@ -1533,6 +1595,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
                     .ok_or(TransportError::State)?;
                 self.user = Some(Owned::new(request.user.clone(), name));
                 self.auth_user = None;
+                self.auth_service = None;
                 self.challenge = None;
                 self.timers.cancel(&Timer::Login);
                 let (request, _parsed) = request.into_parts();
@@ -1607,19 +1670,33 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
     ) -> Result<Handled, Error> {
         // How the server reads the key blobs a proof is asked for.
         let rotation = self.config.host_key_rotation.as_deref();
+        let proof = match &*message {
+            wire::Message::GlobalRequest {
+                want_reply: true,
+                request: wire::GlobalRequest::Other { name, data },
+            } if self.proves(name) => Some(self.transport.proof_cost(data, &|blob| {
+                rotation.and_then(|rotation| rotation.key(blob))
+            })),
+            _ => None,
+        };
         let copies = message.heap()
+            + proof.map_or(0, |proof| proof.scratch)
             + match &*message {
                 wire::Message::Data { data, .. } | wire::Message::ExtendedData { data, .. } => {
                     2 * data.len()
                 }
-                wire::Message::GlobalRequest {
-                    want_reply: true,
-                    request: wire::GlobalRequest::Other { name, data },
-                } if self.proves(name) => self.transport.proof_scratch(data, &|blob| {
-                    rotation.and_then(|rotation| rotation.key(blob))
-                }),
                 _ => 0,
             };
+        // A proof's reply is as long as the keys the client named make
+        // it, and may need more room in the output than a packet.
+        if let Some(proof) = proof
+            && !self
+                .out
+                .as_mut()
+                .is_some_and(|out| out.grow_to(out.len() + proof.packet.max(ssh::MAX_PACKET)))
+        {
+            return Ok(Handled::Waiting);
+        }
         let Some(mut paid) = env.budget().charge(copies) else {
             return Ok(Handled::Waiting);
         };
@@ -2714,12 +2791,13 @@ mod tests {
             fn farewell(&self, fault: Fault<'_>) -> Farewell {
                 match fault {
                     Fault::Version(_) => Farewell::Line(format!("{fault:?}")),
-                    Fault::StrictKex(_) | Fault::Service(_) | Fault::Unexpected(_) => {
-                        Farewell::Disconnect {
-                            reason: ssh::DisconnectReason::ProtocolError,
-                            description: format!("{fault:?}").into_bytes(),
-                        }
-                    }
+                    Fault::StrictKex(_)
+                    | Fault::Service(_)
+                    | Fault::Unexpected(_)
+                    | Fault::Changed { .. } => Farewell::Disconnect {
+                        reason: ssh::DisconnectReason::ProtocolError,
+                        description: format!("{fault:?}").into_bytes(),
+                    },
                     Fault::Framing | Fault::MessageZero | Fault::LoginGrace => Farewell::Silent,
                 }
             }

@@ -491,9 +491,15 @@ fn deliver(
 /// A server and a client past the first exchange, strict and with
 /// EXT_INFO, the client's EXT_INFO from the server read.
 fn established() -> (Transport, Client) {
+    established_with(Extensions::default())
+}
+
+/// [`established`], the server's EXT_INFO naming `extensions`.
+fn established_with(extensions: Extensions) -> (Transport, Client) {
     let host = Arc::new(HostKeys::from(HostKey::ed25519_from_seed([7; 32]).unwrap()));
     let server_id = Identification::new("2.0", "server", None).unwrap();
     let mut server = Transport::new(host, server_id.clone());
+    server.set_extensions(extensions).unwrap();
     server.seed([19; 32]).unwrap();
     let mut client = Client::new(server_id, true, true);
     let mut out = Vec::new();
@@ -589,4 +595,121 @@ fn client_extensions_and_ping_after_the_exchange() {
         deliver(&mut server, &bytes, &mut out),
         Err(TransportError::State)
     );
+}
+
+/// Sends `payload` from the client and hands it to the server.
+fn sent(
+    server: &mut Transport,
+    client: &mut Client,
+    payload: &[u8],
+    out: &mut Vec<u8>,
+) -> Result<Option<Vec<u8>>, TransportError> {
+    client.send(payload, Sent::Proper);
+    let (bytes, _) = client.wire.pop_front().unwrap();
+    deliver(server, &bytes, out)
+}
+
+/// IGNORE, UNIMPLEMENTED, DEBUG, PING and PONG are read as far as the
+/// fields they are defined with, and no further: IGNORE without its
+/// string, and each of them with bytes after its fields, is taken and the
+/// connection goes on, a PING answered with its own data. One that lacks
+/// a field it is defined with is refused.
+#[test]
+fn transport_messages_are_read_only_as_far_as_their_fields() {
+    let (mut server, mut client) = established();
+    let mut out = Vec::new();
+    for taken in [
+        &[2][..],
+        &[2, 0, 0, 0, 0, 0xff],
+        &[3, 0, 0, 0, 1, 0xff],
+        &[4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff],
+        &[193, 0, 0, 0, 1, b'a', 0xff],
+    ] {
+        assert_eq!(
+            sent(&mut server, &mut client, taken, &mut out),
+            Ok(None),
+            "{taken:?}"
+        );
+        assert!(out.is_empty(), "{taken:?}");
+    }
+    let ping = [192, 0, 0, 0, 4, b'a', b'b', b'c', b'd', 0xff];
+    assert_eq!(sent(&mut server, &mut client, &ping, &mut out), Ok(None));
+    let mut pong = opened(&mut client, &mut out);
+    assert_eq!(pong.remove(0), PONG);
+    assert_eq!(pong, ping[1..ping.len() - 1]);
+    for refused in [
+        &[3][..],
+        &[3, 0, 0, 0],
+        &[4],
+        &[4, 1, 0, 0, 0, 1, b'a'],
+        &[192],
+        &[193, 0, 0, 0, 2, b'a'],
+    ] {
+        let (mut server, mut client) = established();
+        assert!(
+            sent(&mut server, &mut client, refused, &mut out).is_err(),
+            "{refused:?}"
+        );
+    }
+}
+
+/// With [`Pong::AfterAuthentication`] a PING is read and dropped until
+/// USERAUTH_SUCCESS goes out, and answered after it; with
+/// [`Pong::Always`] it is answered as soon as the exchange is done.
+#[test]
+fn pong_after_authentication_waits_for_login() {
+    let ping = [192, 0, 0, 0, 3, b'a', b'b', b'c'];
+    let mut out = Vec::new();
+    for (pong, before) in [(Pong::AfterAuthentication, false), (Pong::Always, true)] {
+        let (mut server, mut client) = established_with(Extensions {
+            ping: Some(pong),
+            ..Extensions::default()
+        });
+        assert_eq!(sent(&mut server, &mut client, &ping, &mut out), Ok(None));
+        assert_eq!(!out.is_empty(), before, "{pong:?}");
+        if before {
+            assert_eq!(opened(&mut client, &mut out)[0], PONG);
+        }
+        server.write_packet(&[USERAUTH_SUCCESS], &mut out).unwrap();
+        assert_eq!(opened(&mut client, &mut out), [USERAUTH_SUCCESS]);
+        assert_eq!(sent(&mut server, &mut client, &ping, &mut out), Ok(None));
+        let mut pong = opened(&mut client, &mut out);
+        assert_eq!(pong.remove(0), PONG);
+        assert_eq!(pong, ping[1..]);
+    }
+}
+
+/// A host key proof longer than a payload RFC 4253 has every peer read,
+/// as a client naming one key hundreds of times asks for, is made in
+/// one packet, which fits the room [`Transport::proof_cost`] gives it;
+/// a proof naming a key the server does not hold costs and makes
+/// nothing.
+#[test]
+fn a_proof_longer_than_a_payload_goes_in_one_packet() {
+    /// An Ed25519 key blob, read as the server writes them.
+    fn read(blob: &[u8]) -> Option<PublicKey<'_>> {
+        let key = blob.strip_prefix(b"\0\0\0\x0bssh-ed25519\0\0\0\x20")?;
+        (key.len() == 32).then_some(PublicKey::Ed25519(key))
+    }
+    let (mut server, _client) = established();
+    let key = HostKey::ed25519_from_seed([7; 32]).unwrap();
+    let mut keys = Vec::new();
+    for _ in 0..400 {
+        put_string(&mut keys, key.public_key());
+    }
+    let cost = server.proof_cost(&keys, &read);
+    let mut out = Vec::new();
+    assert_eq!(server.prove_host_keys(&keys, &read, &mut out), Ok(true));
+    assert!(out.len() > MAX_PAYLOAD && out.len() <= cost.packet);
+
+    let mut other = Vec::new();
+    put_string(
+        &mut other,
+        &[&b"\0\0\0\x0bssh-ed25519\0\0\0\x20"[..], &[1u8; 32]].concat(),
+    );
+    let refused = server.proof_cost(&other, &read);
+    assert_eq!((refused.scratch, refused.packet), (0, 0));
+    out.clear();
+    assert_eq!(server.prove_host_keys(&other, &read, &mut out), Ok(false));
+    assert!(out.is_empty());
 }

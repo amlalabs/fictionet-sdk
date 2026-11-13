@@ -88,24 +88,27 @@ impl ssh::Handler for Application {
         context: &ssh::Context<'_>,
         attempt: &ssh::AuthAttempt<'_>,
     ) -> ssh::AuthDecision {
-        let accepted = match (&self.policy, &attempt.request.method) {
-            (
-                SshAuth::AnyCredentials,
-                auth::Method::Password {
-                    new_password: None, ..
-                }
-                | auth::Method::PublicKey { .. },
-            ) => true,
-            (
-                SshAuth::PasswordOrPublicKey(password),
-                auth::Method::Password {
-                    password: offered,
-                    new_password: None,
-                },
-            ) => offered == password,
-            (SshAuth::PasswordOrPublicKey(_), auth::Method::PublicKey { .. }) => true,
-            _ => false,
-        };
+        // A request for another service than `ssh-connection` fails like a
+        // wrong password, as OpenSSH fails it.
+        let accepted = attempt.service_available
+            && match (&self.policy, &attempt.request.method) {
+                (
+                    SshAuth::AnyCredentials,
+                    auth::Method::Password {
+                        new_password: None, ..
+                    }
+                    | auth::Method::PublicKey { .. },
+                ) => true,
+                (
+                    SshAuth::PasswordOrPublicKey(password),
+                    auth::Method::Password {
+                        password: offered,
+                        new_password: None,
+                    },
+                ) => offered == password,
+                (SshAuth::PasswordOrPublicKey(_), auth::Method::PublicKey { .. }) => true,
+                _ => false,
+            };
         if accepted {
             ssh::AuthDecision::Accept
         } else {

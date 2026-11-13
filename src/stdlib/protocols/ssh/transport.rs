@@ -217,13 +217,39 @@ pub struct Extensions {
     /// section 2.5).
     pub publickey_hostbound: bool,
     /// `ping@openssh.com`, version 0: PING is answered with PONG
-    /// (OpenSSH's PROTOCOL section 1.9).
-    pub ping: bool,
+    /// (OpenSSH's PROTOCOL section 1.9), when [`Pong`] says. Without it,
+    /// PING and PONG are messages the transport does not know.
+    pub ping: Option<Pong>,
+}
+
+/// When a server that names `ping@openssh.com` answers PING with PONG.
+/// It never answers while a key exchange is under way, and it reads every
+/// PING either way.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pong {
+    /// Once the first key exchange is done.
+    Always,
+    /// Only once user authentication has succeeded, as OpenSSH answers it
+    /// since the fix for CVE-2025-26466 (9.9p2).
+    AfterAuthentication,
+}
+
+/// What answering `hostkeys-prove-00@openssh.com` takes
+/// ([`Transport::proof_cost`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ProofCost {
+    /// What proving allocates at most, all freed before it returns: the
+    /// reply, its copy for compression, and for one key at a time what is
+    /// signed, the raw signature, its blob and the signer's work.
+    pub scratch: usize,
+    /// The most room the reply's packet takes in the output. It may pass
+    /// [`MAX_PACKET`], as the client chose how many keys to name.
+    pub packet: usize,
 }
 
 impl Default for Extensions {
     /// The signature algorithms [`super::auth`] verifies, host-bound
-    /// signatures and PING.
+    /// signatures and PING, answered once the first exchange is done.
     fn default() -> Self {
         Self {
             server_sig_algs: super::auth::SIGNATURE_ALGORITHMS
@@ -231,7 +257,7 @@ impl Default for Extensions {
                 .map(|name| (*name).to_owned())
                 .collect(),
             publickey_hostbound: true,
-            ping: true,
+            ping: Some(Pong::Always),
         }
     }
 }
@@ -250,6 +276,7 @@ impl Extensions {
                 ExtensionValue::Version,
             )),
             self.ping
+                .is_some()
                 .then_some((&b"ping@openssh.com"[..], ExtensionValue::Version)),
         ]
         .into_iter()
@@ -371,7 +398,7 @@ pub struct Transport {
     /// Whether the first user authentication request has been handed up.
     auth_requested: bool,
     /// Whether user authentication has succeeded, which starts delayed
-    /// compression and lets PING through.
+    /// compression and lets [`Pong::AfterAuthentication`] answer PING.
     authenticated: bool,
     exchange: Exchange,
     negotiated: Option<Negotiated>,
@@ -896,7 +923,7 @@ impl Transport {
             _ => {}
         }
         if matches!(number, 2..=4) {
-            Message::parse(&payload)?;
+            read_ignored(&payload)?;
             return Ok(None);
         }
         if !self.established
@@ -912,14 +939,13 @@ impl Transport {
                 self.client_ext_info(&payload)?;
                 Ok(None)
             }
-            PING if self.extensions.ping => {
+            PING if self.extensions.ping.is_some() => {
                 self.ping(&payload, out)?;
                 Ok(None)
             }
-            PONG if self.extensions.ping => {
-                let mut reader = Reader::new(&payload[1..]);
-                reader.string()?;
-                reader.finish()?;
+            // Its data is read, and what follows it is not looked at.
+            PONG if self.extensions.ping.is_some() => {
+                Reader::new(&payload[1..]).string()?;
                 Ok(None)
             }
             super::msg::SERVICE_REQUEST => {
@@ -992,12 +1018,17 @@ impl Transport {
         Ok(())
     }
 
-    /// PING: PONG with the same data, unless an exchange is under way.
+    /// PING: PONG with the same data, unless an exchange is under way or
+    /// the server's [`Pong`] says not yet. The data is read, and what
+    /// follows it is not looked at.
     fn ping(&mut self, payload: &[u8], out: &mut Vec<u8>) -> Result<(), TransportError> {
-        let mut reader = Reader::new(&payload[1..]);
-        let data = reader.string()?;
-        reader.finish()?;
-        if self.is_rekeying() {
+        let data = Reader::new(&payload[1..]).string()?;
+        let answered = match self.extensions.ping {
+            Some(Pong::Always) => true,
+            Some(Pong::AfterAuthentication) => self.authenticated,
+            None => false,
+        };
+        if !answered || self.is_rekeying() {
             return Ok(());
         }
         // Written straight into the packet: nothing else is allocated.
@@ -1404,16 +1435,19 @@ impl Transport {
         Ok(())
     }
 
-    /// What [`prove_host_keys`](Self::prove_host_keys) allocates for
-    /// `keys`, read with `read`, at most, all freed before it returns: the
-    /// reply, and for one key at a time what is signed, the raw
-    /// signature, its blob and the signer's work.
-    pub fn proof_scratch(
+    /// What [`prove_host_keys`](Self::prove_host_keys) takes for `keys`,
+    /// read with `read`, at most: nothing for a proof it refuses.
+    pub fn proof_cost(
         &self,
         keys: &[u8],
         read: &dyn Fn(&[u8]) -> Option<PublicKey<'_>>,
-    ) -> usize {
-        let mut reply = 1usize;
+    ) -> ProofCost {
+        let Some(reply) = self.proof_len(keys, read) else {
+            return ProofCost {
+                scratch: 0,
+                packet: 0,
+            };
+        };
         let mut one = 0usize;
         let mut reader = Reader::new(keys);
         while let Ok(blob) = reader.string() {
@@ -1421,7 +1455,6 @@ impl Transport {
                 break;
             };
             let signature = self.proof_signature(key);
-            reply = reply.saturating_add(4 + key.signature_len(signature));
             let signed = 4
                 + super::connection::HOSTKEYS_PROVE.len()
                 + 4
@@ -1435,7 +1468,12 @@ impl Transport {
                     + key.signer_scratch(),
             );
         }
-        reply.saturating_add(one)
+        // A compressed reply is copied into the stream's buffer first.
+        let copy = if self.outgoing.compresses() { reply } else { 0 };
+        ProofCost {
+            scratch: reply + one + copy,
+            packet: self.outgoing.packet_room(reply),
+        }
     }
 
     /// The signature `key` proves itself with, as OpenSSH's
@@ -1465,10 +1503,11 @@ impl Transport {
     /// server's keys by value. Appends a REQUEST_SUCCESS carrying, for
     /// each, a signature over the request's name, the session identifier
     /// and the server's own blob for the key, all as strings, made as
-    /// [`proof_signature`](Self::proof_signature) chooses. Gives `false`,
-    /// appending nothing, when `read` refuses a blob, a blob names none of
-    /// the server's host keys, `keys` is not strings, or the signatures do
-    /// not fit in a payload; signing stops at the first that does not fit.
+    /// [`proof_signature`](Self::proof_signature) chooses, in one packet
+    /// however long: the client chose how many keys to name. Gives
+    /// `false`, appending nothing and signing nothing, when `read` refuses
+    /// a blob, a blob names none of the server's host keys, or `keys` is
+    /// not strings.
     pub fn prove_host_keys(
         &mut self,
         keys: &[u8],
@@ -1478,15 +1517,16 @@ impl Transport {
         if !self.established || self.is_rekeying() {
             return Err(TransportError::State);
         }
-        let mut reply = vec![REQUEST_SUCCESS];
+        let Some(len) = self.proof_len(keys, read) else {
+            return Ok(false);
+        };
+        let mut reply = Vec::with_capacity(len);
+        reply.push(REQUEST_SUCCESS);
         let mut reader = Reader::new(keys);
-        while !reader.remaining().is_empty() {
-            let Ok(blob) = reader.string() else {
-                return Ok(false);
-            };
-            let Some(key) = read(blob).and_then(|named| self.host_keys.find(named)) else {
-                return Ok(false);
-            };
+        while let Ok(blob) = reader.string() {
+            let key = read(blob)
+                .and_then(|named| self.host_keys.find(named))
+                .ok_or(TransportError::State)?;
             let mut signed = Vec::new();
             put_string(&mut signed, super::connection::HOSTKEYS_PROVE.as_bytes());
             put_string(&mut signed, &self.session_id);
@@ -1495,12 +1535,30 @@ impl Transport {
             let rng = self.rng.as_mut().ok_or(TransportError::Unseeded)?;
             let signature = key.sign(kind, &signed, rng)?;
             put_string(&mut reply, &signature);
-            if reply.len() > MAX_PAYLOAD {
-                return Ok(false);
-            }
         }
-        self.send(&reply, out)?;
+        let rng = self.rng.as_mut().ok_or(TransportError::Unseeded)?;
+        self.outgoing.write_long(&reply, rng, out)?;
         Ok(true)
+    }
+
+    /// The length of the REQUEST_SUCCESS that proves the host keys `keys`
+    /// names, each blob a string read with `read` and matched with the
+    /// server's keys by value, or `None` when it cannot be made: `keys` is
+    /// not strings, `read` refuses a blob, or a blob names none of the
+    /// server's host keys.
+    fn proof_len(
+        &self,
+        keys: &[u8],
+        read: &dyn Fn(&[u8]) -> Option<PublicKey<'_>>,
+    ) -> Option<usize> {
+        let mut len = 1usize;
+        let mut reader = Reader::new(keys);
+        while !reader.remaining().is_empty() {
+            let blob = reader.string().ok()?;
+            let key = read(blob).and_then(|named| self.host_keys.find(named))?;
+            len = len.checked_add(4 + key.signature_len(self.proof_signature(key)))?;
+        }
+        Some(len)
     }
 
     /// Sends a final disconnect with the current outgoing keys, including
@@ -1544,6 +1602,27 @@ impl Transport {
             fill,
         )
     }
+}
+
+/// Reads IGNORE, UNIMPLEMENTED or DEBUG (RFC 4253 sections 11.2 to
+/// 11.4), which the transport takes at any time and acts on in no way.
+/// IGNORE is ignored whole, as section 11.2 asks. UNIMPLEMENTED must
+/// carry its sequence number, and DEBUG its flag, text and language tag;
+/// what follows them is not looked at, since nothing reads it.
+fn read_ignored(payload: &[u8]) -> Result<(), Error> {
+    let mut fields = Reader::new(&payload[1..]);
+    match payload[0] {
+        super::msg::UNIMPLEMENTED => {
+            fields.uint32()?;
+        }
+        super::msg::DEBUG => {
+            fields.byte()?;
+            fields.string()?;
+            fields.string()?;
+        }
+        _ => {}
+    }
+    Ok(())
 }
 
 impl Decode for Transport {

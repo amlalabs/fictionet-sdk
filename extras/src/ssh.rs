@@ -32,7 +32,7 @@ use std::time::Duration;
 use std::sync::Arc;
 
 use fictionet::stdlib::protocols::ssh::transport::{
-    Curve, Extensions, HostKey, HostKeys, Moduli, Transport, TransportError,
+    Curve, Extensions, HostKey, HostKeys, Moduli, Pong, Transport, TransportError,
 };
 use fictionet::stdlib::protocols::ssh::{Identification, KexInit};
 use fictionet::stdlib::services::ssh::{AuthMethod, Config};
@@ -159,14 +159,17 @@ impl Profile {
     /// What EXT_INFO names (`kex_compose_ext_info_server` in kex.c):
     /// `server-sig-algs`, which sshd lists from its accepted public key
     /// algorithms, security keys among them; `publickey-hostbound` and
-    /// `ping`, each version 0.
+    /// `ping`, each version 0. PING is answered only after login: Ubuntu
+    /// carries the fix for CVE-2025-26466
+    /// (`debian/patches/CVE-2025-26466.patch`, "don't reply to PING in
+    /// preauth or in KEX"), and the Noble server sends no PONG before it.
     pub fn extensions(&self) -> Extensions {
         Extensions {
             server_sig_algs: names(
                 "ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,sk-ssh-ed25519@openssh.com,sk-ecdsa-sha2-nistp256@openssh.com,rsa-sha2-512,rsa-sha2-256",
             ),
             publickey_hostbound: true,
-            ping: true,
+            ping: Some(Pong::AfterAuthentication),
         }
     }
 
