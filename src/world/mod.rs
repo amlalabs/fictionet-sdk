@@ -1,38 +1,54 @@
 //! The world core: one value that holds a whole world, stepped by the
 //! loop that runs it.
 //!
-//! A [`World`] holds procs, each a [`Step`] that waits by telling its
-//! [`Env`] what it waits for, and the links, budgets, attachments, states
-//! and entropy they share. [`World::step`] is the only function that runs
-//! procs. A loop calls it with the time, between feeding the world its
-//! inputs and pulling its outputs: [`lab`] on a clock that jumps to the
-//! next deadline, and [`Real`] on the host's clock.
+//! A [`World<S, P>`](World) holds its state, one value of the author's
+//! type `S`, and its procs, each a value of type `P` that is a [`Step`]
+//! and waits by telling its [`Env`] what it waits for. Beside them is the
+//! core they share: the clock, the links, the budget nodes, the
+//! attachments and the asks in flight, which is plain ids, integers and
+//! packets. [`World::step`] is the only function that runs procs. A loop
+//! calls it with the time, between feeding the world its inputs and
+//! pulling its outputs: [`lab`] on a clock that jumps to the next
+//! deadline, and [`Real`] on the host's clock.
 //!
-//! # Kinds
+//! # State and procs
 //!
-//! A world is [`Opaque`], made with [`World::new`], or [`Forks`], made
-//! with [`World::forking`]. A forking world has [`World::fork`], and takes
-//! only parts and values that are [`Fork`](fictionet_buf::Fork): adding
-//! anything else fails to compile at the line that adds it. The kind is a
-//! parameter of [`Step`] and [`Env`] too, since a step that spawns
-//! another proc adds a part to its world. A step that works in any world
-//! implements `Step<K>` for every `K: Kind`, as the primitives here do.
+//! A proc reaches the state with [`Env::state`], and the world's owner
+//! with [`World::state`] and [`World::state_mut`]. What a proc has for
+//! the owner, such as an event or a request of the outside, it puts in
+//! the state for the owner to take.
+//!
+//! `P` is the type of every proc the world runs: for a world of several
+//! kinds of proc, an enum with an arm for each, whose step steps the arm.
+//! [`World::spawn`] and [`Env::spawn`] take anything that converts into
+//! it. A step that works in any world, as the primitives here do,
+//! implements `Step<S, P>` for every `S` and `P`, and a proc of a
+//! concrete world runs it inside its own step.
+//!
+//! A world forks when its state and its procs do: [`World::fork`] exists
+//! for a world whose `S` and `P` are [`Fork`].
 //!
 //! ```
 //! use std::task::Poll;
-//! use fictionet::Seed;
-//! use fictionet::world::{Env, Kind, Step, World};
-//! use fictionet_buf::{Audit, Fork};
+//! use fictionet::world::{Edge, Env, Step, World, lab};
+//! use fictionet_buf::Fork;
 //!
-//! /// Counts its steps, and is done after three.
-//! #[derive(Audit, Fork)]
+//! /// How many steps the procs took.
+//! #[derive(Default, Fork)]
+//! struct Tally {
+//!     steps: u32,
+//! }
+//!
+//! /// Counts its steps in the state, and is done after three.
+//! #[derive(Fork)]
 //! struct Count(u32);
 //!
-//! impl<K: Kind> Step<K> for Count {
+//! impl Step<Tally, Count> for Count {
 //!     type Output = ();
 //!
-//!     fn step(&mut self, env: &mut Env<'_, K>) -> Poll<()> {
+//!     fn step(&mut self, env: &mut Env<'_, Tally, Count>) -> Poll<()> {
 //!         self.0 += 1;
+//!         env.state().steps += 1;
 //!         if self.0 == 3 {
 //!             return Poll::Ready(());
 //!         }
@@ -41,57 +57,29 @@
 //!     }
 //! }
 //!
-//! let mut world = World::forking(Seed::from_u64(1));
+//! let mut world: World<Tally, Count> = World::new(Tally::default());
 //! world.spawn(None, Count(0));
 //! world.step(world.now()).unwrap();
 //! let fork = world.fork();
-//! fictionet::world::lab(&mut world, &mut Default::default()).unwrap();
+//! lab(&mut world, &mut Edge::new()).unwrap();
+//! assert_eq!((world.state().steps, fork.state().steps), (3, 1));
 //! assert_eq!((world.live(), fork.live()), (0, 1));
 //! ```
 //!
-//! A step that is not [`Fork`](fictionet_buf::Fork) runs in an opaque
-//! world, and a forking world refuses it at the line that adds it:
+//! A world whose procs do not fork has no `fork`:
 //!
-//! ```compile_fail,E0277
+//! ```compile_fail,E0599
 //! # use std::task::Poll;
-//! # use fictionet::Seed;
-//! # use fictionet::world::{Env, Kind, Step, World};
-//! # use fictionet_buf::Audit;
-//! #[derive(Audit)]
+//! # use fictionet::world::{Env, Step, World};
+//! /// Not `Fork`.
 //! struct Count(u32);
-//! # impl<K: Kind> Step<K> for Count {
+//! # impl Step<(), Count> for Count {
 //! #     type Output = ();
-//! #     fn step(&mut self, _: &mut Env<'_, K>) -> Poll<()> { Poll::Ready(()) }
+//! #     fn step(&mut self, _: &mut Env<'_, (), Count>) -> Poll<()> { Poll::Ready(()) }
 //! # }
 //!
-//! World::new(Seed::from_u64(1)).spawn(None, Count(0));
-//! World::forking(Seed::from_u64(1)).spawn(None, Count(0));
-//! ```
-//!
-//! So does a step in a forking world that spawns one:
-//!
-//! ```compile_fail,E0277
-//! # use std::task::Poll;
-//! # use fictionet::world::{Env, Forks, Kind, Step};
-//! # use fictionet_buf::Audit;
-//! #[derive(Audit)]
-//! struct Count(u32);
-//! # impl<K: Kind> Step<K> for Count {
-//! #     type Output = ();
-//! #     fn step(&mut self, _: &mut Env<'_, K>) -> Poll<()> { Poll::Ready(()) }
-//! # }
-//!
-//! struct Parent;
-//! # impl fictionet_buf::Audit for Parent { fn audit(&self, _: &mut fictionet_buf::Held) {} }
-//!
-//! impl Step<Forks> for Parent {
-//!     type Output = ();
-//!
-//!     fn step(&mut self, env: &mut Env<'_, Forks>) -> Poll<()> {
-//!         env.spawn(Count(0));
-//!         Poll::Ready(())
-//!     }
-//! }
+//! let world: World<(), Count> = World::new(());
+//! world.fork();
 //! ```
 //!
 //! # Steps and time
@@ -105,11 +93,21 @@
 //! When `step` returns `Ok`, no proc is ready, and
 //! [`deadline`](World::deadline) is `None` or later than `now`. It holds
 //! by construction: a wake time must be later than now
-//! ([`Env::wake_at`]), firing a wake takes it out of the set, a proc has
-//! at most one wake in the set, and a retired proc has none. `step`
-//! asserts it before it returns, in every build. A step that never lets
-//! the ready queue empty, such as two procs that send each other packets
-//! with no delay, never returns: that is a program that does not halt.
+//! ([`Env::wake_at`]), firing a wake takes it out, a proc has one wake at
+//! most, kept in its slot, and a retired proc has no slot. `step` asserts
+//! it before it returns, in every build. A step that never lets the
+//! ready queue empty, such as two procs that send each other packets with
+//! no delay, never returns: that is a program that does not halt.
+//!
+//! # Budgets
+//!
+//! Memory is counted in a tree of [budget nodes](BudgetId), plain
+//! integers in the core. A proc charges its node with [`Env::charge`], or
+//! with the [`charge`] step, which waits until the bytes fit; a charge is
+//! a node and a byte count, given back with [`Env::release`]. The
+//! queues of an attachment count their frames against the node that pays
+//! for it, so the world holds no more of a sandbox's frames than that
+//! node has room for. A fork of a world forks the tree with its counts.
 //!
 //! # Ingress and egress
 //!
@@ -126,7 +124,6 @@ mod attach;
 mod budget;
 mod core;
 mod env;
-mod kind;
 mod lab;
 mod lane;
 mod link;
@@ -136,42 +133,40 @@ mod poll;
 mod primitives;
 mod real;
 mod step;
+mod store;
 
-use std::collections::{BTreeMap, VecDeque};
 use std::task::Poll;
 
-use fictionet_buf::{Arena, Audit, Held, Id};
+use fictionet_buf::Fork;
 
-pub use self::ask::{Ask, AskId};
+pub use self::ask::AskId;
 pub use self::attach::{AttachId, Frame, Input};
-pub use self::budget::BudgetId;
+pub use self::budget::{BudgetId, Charge};
 pub use self::core::ProcId;
 pub use self::env::{Env, NotAfterNow};
-pub use self::kind::{Data, Erased, Forks, Kind, Opaque, Part, Shelved};
 pub use self::lab::{LabError, lab};
 pub use self::lane::{Edge, LANE, Lane, Popped, Pushed, TURN};
 pub use self::link::{Closed, LinkEnd};
-pub use self::primitives::{Recv, SendPacket, Sleep, recv, send, sleep};
+pub use self::primitives::{Charging, Recv, SendPacket, Sleep, charge, recv, send, sleep};
 #[cfg(not(target_arch = "wasm32"))]
 pub use self::real::{Bell, Real, RealError};
 pub use self::real::{RealClock, turn};
 pub use self::step::Step;
 
-use self::ask::Queue;
 use self::core::Core;
-use self::env::Typed;
+use self::store::{Fifo, Seq};
+use crate::AttachError;
 use crate::time::Instant;
-use crate::{AttachError, Seed};
 
-/// A whole world in one value: its procs, and the [core](self) they share.
-///
-/// `K` is its kind: [`Opaque`], which any part may join, or [`Forks`],
-/// which only parts that fork may join, and which can be forked.
-pub struct World<K: Kind = Opaque> {
+/// A whole world in one value: its state `S`, its procs, each a `P`, and
+/// the [core](self) they share.
+#[derive(Fork)]
+pub struct World<S, P> {
     core: Core,
-    /// Each proc's part, by id. A proc's other state is in the core.
-    parts: BTreeMap<ProcId, Box<dyn Erased<K>>>,
-    typed: Typed<K>,
+    state: S,
+    /// Each proc's part, at its id's index: `None` where the proc in that
+    /// slot has retired.
+    parts: Seq<Option<P>>,
 }
 
 /// Why [`World::step`] refused a time.
@@ -202,123 +197,73 @@ impl std::fmt::Display for WorldError {
 
 impl std::error::Error for WorldError {}
 
-impl World<Opaque> {
-    /// An empty opaque world, its clock at zero, its random stream started
-    /// from `seed`.
-    pub fn new(seed: Seed) -> World<Opaque> {
-        World::empty(seed)
-    }
-
-    /// The next ask of type `A` the world's procs have made and the outside
-    /// has not taken, in the order they were made. An ask whose proc has
-    /// retired is skipped.
-    pub fn ask<A: Ask>(&mut self) -> Option<(AskId<A>, A)> {
-        let queue = self.typed.shelf.get_mut::<Queue<A>>()?;
-        while let Some((number, ask)) = queue.waiting.pop_front() {
-            if self.core.asks.contains_key(&number) {
-                return Some((AskId::new(number), ask));
-            }
-        }
-        None
-    }
-
-    /// Gives the reply to ask `id`, and readies its proc if it waits for
-    /// it. A reply to an ask whose proc has retired, or whose reply came
-    /// already, is dropped.
-    pub fn answer<A: Ask>(&mut self, id: AskId<A>, reply: A::Reply) {
-        if !self.core.answered(id.number) {
-            return;
-        }
-        let queue = self
-            .typed
-            .shelf
-            .get_or_make::<Queue<A>>(|| Box::new(Queue::<A>::new()));
-        // Replies to asks of procs that retired before reading them go.
-        queue
-            .replies
-            .retain(|number, _| self.core.asks.contains_key(number));
-        queue.replies.insert(id.number, reply);
-    }
-}
-
-impl World<Forks> {
-    /// An empty forking world, its clock at zero, its random stream started
-    /// from `seed`.
-    pub fn forking(seed: Seed) -> World<Forks> {
-        World::empty(seed)
-    }
-
-    /// A copy of the world that goes its own way: a step in one changes
-    /// nothing in the other.
-    ///
-    /// Every proc, link, queued packet, state, event, wake and ready
-    /// proc is forked, with the same ids, and the random stream with its
-    /// place, so the fork and the original draw the same bytes next. Until
-    /// the ledger's merge, the budget counts are not: the fork's budget
-    /// nodes start with nothing counted, and its packets are unpaid copies.
-    /// [`BudgetId`] says why.
-    pub fn fork(&self) -> World<Forks> {
+impl<S, P> World<S, P> {
+    /// An empty world with state `state`, its clock at zero.
+    pub fn new(state: S) -> World<S, P> {
         World {
-            core: fictionet_buf::Fork::fork(&self.core),
-            parts: self
-                .parts
-                .iter()
-                .map(|(&id, part)| (id, part.fork(())))
-                .collect(),
-            typed: Typed {
-                shelf: self.typed.shelf.fork(()),
-                spawned: Vec::new(),
-            },
-        }
-    }
-}
-
-impl<K: Kind> World<K> {
-    fn empty(seed: Seed) -> World<K> {
-        World {
-            core: Core::new(seed),
-            parts: BTreeMap::new(),
-            typed: Typed::new(),
+            core: Core::new(),
+            state,
+            parts: Seq::new(),
         }
     }
 
-    /// Adds `part` as a proc, under `parent` if given, and returns its id.
-    /// It is ready: the next step steps it. A proc with a parent is
-    /// cancelled when its parent retires, if it has not finished first.
-    ///
-    /// A forking world takes only a part that is
-    /// [`Fork`](fictionet_buf::Fork): `Part<Forks>` has no implementation
-    /// for any other, so the call does not compile.
-    ///
-    /// # Panics
-    ///
-    /// If `parent` names a proc that has retired.
-    pub fn spawn(&mut self, parent: Option<ProcId>, part: impl Part<K>) -> ProcId {
-        let id = self.core.add_proc(parent, None);
-        self.parts.insert(id, part.erase());
-        self.core.ready(id);
-        id
+    /// The world's state.
+    pub fn state(&self) -> &S {
+        &self.state
+    }
+
+    /// The world's state, to change. A proc whose wait the change ends
+    /// learns of it the next time it is stepped for another reason; an
+    /// answer to an ask is given with [`answer`](Self::answer), which
+    /// readies the proc that asked.
+    pub fn state_mut(&mut self) -> &mut S {
+        &mut self.state
     }
 
     /// A new link between two ends, each of whose queues holds at most
     /// `limit` bytes if there is a limit, counting each packet's capacity
     /// and [`PACKET_COST`](crate::PACKET_COST). [`LinkEnd`] says how a link
-    /// behaves.
+    /// behaves. Its ends belong to no proc until they are handed to one
+    /// with [`give`](Self::give).
     pub fn link(&mut self, limit: Option<usize>) -> (LinkEnd, LinkEnd) {
         self.core.link(limit, None)
     }
 
+    /// Hands `end` to proc `to`, from the proc it belongs to if any: it
+    /// closes when `to` retires. An end handed to a proc that has retired
+    /// closes.
+    pub fn give(&mut self, end: LinkEnd, to: ProcId) {
+        self.core.disown(end, None);
+        self.core.give(end, to);
+    }
+
+    /// A new budget node under the world's root, of at most `limit`
+    /// bytes, such as the one that pays for an attachment.
+    pub fn budget(&mut self, limit: usize) -> BudgetId {
+        self.core.add_budget(None, limit)
+    }
+
     /// Attaches a sandbox called `name`, whose largest packet is `mtu`
-    /// bytes. World code reads its frames from, and sends its frames to,
-    /// [`end`](Self::end). Its frames are paid for by the world's root
-    /// budget, which never refuses, until a proc calls
-    /// [`Env::pay_from`].
+    /// bytes, paid for by budget node `payer`. World code reads its frames
+    /// from, and sends its frames to, [`end`](Self::end). The frames
+    /// waiting in the world either way count against `payer`: a frame in
+    /// is refused, and a send out waits, while it has no room. If `payer`
+    /// retires, the world's root pays from then on.
     ///
     /// Fails with [`AttachError::Taken`] if an attachment with that name is
     /// attached, and with [`AttachError::BadName`] if the name is empty or
     /// longer than 255 bytes.
-    pub fn attach(&mut self, name: &str, mtu: u16) -> Result<AttachId, AttachError> {
-        self.core.attach(name, mtu)
+    ///
+    /// # Panics
+    ///
+    /// If `payer` has retired.
+    pub fn attach(
+        &mut self,
+        name: &str,
+        mtu: u16,
+        payer: BudgetId,
+    ) -> Result<AttachId, AttachError> {
+        self.core.attach(name, mtu, payer)
     }
 
     /// Detaches `id`: its frames still queued for the outside are lost,
@@ -328,7 +273,8 @@ impl<K: Kind> World<K> {
         self.core.detach(id);
     }
 
-    /// The end world code uses for attachment `id`.
+    /// The end world code uses for attachment `id`. It belongs to no proc
+    /// until it is handed to one with [`give`](Self::give).
     pub fn end(&self, id: AttachId) -> Option<LinkEnd> {
         self.core.end(id)
     }
@@ -340,8 +286,9 @@ impl<K: Kind> World<K> {
     }
 
     /// Offers the world an input. A refusal hands it back: a frame the
-    /// budget that pays for its attachment has no room for. Once a frame
-    /// is refused, its attachment's frames are refused until
+    /// budget node that pays for its attachment has no room for, or one
+    /// for an attachment whose world end has closed. Once a frame is
+    /// refused, its attachment's frames are refused until
     /// [`wants`](Self::wants) is true. A frame for an attachment that is
     /// not there is dropped.
     pub fn input(&mut self, input: Input) -> Result<(), Input> {
@@ -349,22 +296,67 @@ impl<K: Kind> World<K> {
     }
 
     /// Whether the world takes frames from attachment `id` now: false once
-    /// it refused one, until the budget that pays for them has room for
-    /// that frame again, and for an attachment that is not there.
+    /// it refused one, until the node that pays for them has room for
+    /// that frame again, and for good once the attachment's world end has
+    /// closed or the attachment is not there.
     pub fn wants(&self, id: AttachId) -> bool {
         self.core.wants(id)
     }
 
     /// The next frame for attachment `id`, if any. Pull one only when the
     /// device has room for it: until then it waits in the world. Taking it
-    /// gives back its charge, and a proc waiting for that room is readied.
+    /// frees the room it took, and a proc waiting for that room is
+    /// readied.
     pub fn egress(&mut self, id: AttachId) -> Option<Frame> {
         self.core.egress(id)
     }
 
     /// Whether the world holds a frame for attachment `id`.
-    pub fn has_egress(&self, id: AttachId) -> bool {
+    fn has_egress(&self, id: AttachId) -> bool {
         self.core.has_egress(id)
+    }
+
+    /// Notes that the outside has answered ask `id`, whose answer the
+    /// owner has put in the state, and readies the proc that asked if it
+    /// waits for it. An ask whose proc has retired, or that was answered
+    /// already, is passed over.
+    pub fn answer(&mut self, id: AskId) {
+        self.core.answer(id);
+    }
+
+    /// When the world next has work: now, if a proc is ready, otherwise
+    /// its earliest wake time, and `None` if nothing will happen until an
+    /// input comes.
+    pub fn deadline(&self) -> Option<Instant> {
+        if !self.core.ready.is_empty() {
+            return Some(self.core.now);
+        }
+        self.core.first_wake()
+    }
+
+    /// The time of the last step, or zero before the first.
+    pub fn now(&self) -> Instant {
+        self.core.now
+    }
+
+    /// How many procs have not retired.
+    pub fn live(&self) -> usize {
+        self.core.live()
+    }
+}
+
+impl<S, P: Step<S, P, Output = ()>> World<S, P> {
+    /// Adds `part` as a proc, under `parent` if given, and returns its id.
+    /// It is ready: the next step steps it. A proc with a parent is
+    /// cancelled when its parent retires, if it has not finished first.
+    ///
+    /// # Panics
+    ///
+    /// If `parent` names a proc that has retired.
+    pub fn spawn(&mut self, parent: Option<ProcId>, part: impl Into<P>) -> ProcId {
+        let id = self.core.add_proc(parent, None);
+        self.place(id, part.into());
+        id
     }
 
     /// Runs the world at `now`: readies the procs whose wake time has
@@ -382,34 +374,34 @@ impl<K: Kind> World<K> {
         }
         self.core.now = now;
         self.core.fire(now);
-        self.core.poll_rooms();
+        let mut spawned = Fifo::new();
+        // The one loop not bounded by a length: a world whose procs keep
+        // readying each other at one time never ends its step.
         while let Some(id) = self.core.next_ready() {
             self.core.clear_waits(id);
-            let mut part = self
+            let part = self
                 .parts
-                .remove(&id)
+                .get_mut(id.index())
+                .and_then(Option::as_mut)
                 .expect("a proc that has not retired has its part");
-            let mut env = Env::new(&mut self.core, &mut self.typed, id, false);
+            let mut env = Env::new(&mut self.core, &mut self.state, &mut spawned, id, false);
             let poll = part.step(&mut env);
             let declared = env.finish();
             debug_assert!(
                 !declared.again || declared.worked,
-                "{} called again() in a step in which it took no packet or reply, \
-                 handed the world nothing, and took or gave back no charge",
-                part.name()
+                "a {} called again() in a step in which it took no packet, queued \
+                 none, made nothing, handed on or closed no end, and took or gave \
+                 back no charge",
+                std::any::type_name::<P>()
             );
-            self.place_spawned();
-            match poll {
-                Poll::Pending => {
-                    self.parts.insert(id, part);
-                    self.core.install(id, declared);
-                }
-                Poll::Ready(()) => {
-                    drop(part);
-                    self.retire(id);
-                }
+            for _ in 0..spawned.len() {
+                let (child, part) = spawned.pop_front().expect("within the length");
+                self.place(child, part);
             }
-            self.core.poll_rooms();
+            match poll {
+                Poll::Pending => self.core.install(id, declared),
+                Poll::Ready(()) => self.retire(id),
+            }
         }
         assert!(
             self.core.ready.is_empty(),
@@ -422,60 +414,26 @@ impl<K: Kind> World<K> {
         Ok(())
     }
 
-    /// When the world next has work: now, if a proc is ready or the room
-    /// one waits for has freed, otherwise its earliest wake time, and
-    /// `None` if nothing will happen until an input comes.
-    pub fn deadline(&self) -> Option<Instant> {
-        if !self.core.ready.is_empty() || self.core.room_now() {
-            return Some(self.core.now);
+    /// Puts `part` in `id`'s slot, ready.
+    fn place(&mut self, id: ProcId, part: P) {
+        let index = id.index();
+        for _ in self.parts.len()..=index {
+            self.parts.push(None);
         }
-        self.core.first_wake()
-    }
-
-    /// The time of the last step, or zero before the first.
-    pub fn now(&self) -> Instant {
-        self.core.now
-    }
-
-    /// How many procs have not retired.
-    pub fn live(&self) -> usize {
-        self.core.live()
-    }
-
-    /// The next event of type `E` the world's procs emitted, oldest first.
-    pub fn event<E: 'static>(&mut self) -> Option<E> {
-        self.typed.shelf.get_mut::<VecDeque<E>>()?.pop_front()
-    }
-
-    /// Adds `value` to the world's states, for its procs to reach with
-    /// [`Env::state`], and returns its id.
-    pub fn add_state<T: Data<K>>(&mut self, value: T) -> Id<T> {
-        self.typed
-            .shelf
-            .get_or_make::<Arena<T>>(|| T::states(Arena::new()))
-            .insert(value)
-    }
-
-    /// The state `id` names, if this world made it.
-    pub fn state<T: 'static>(&self, id: Id<T>) -> Option<&T> {
-        self.typed.shelf.get::<Arena<T>>()?.get(id)
-    }
-
-    /// Puts the procs the last step spawned in place, ready, in spawn
-    /// order.
-    fn place_spawned(&mut self) {
-        for (id, part) in self.typed.spawned.drain(..) {
-            self.parts.insert(id, part);
-            self.core.ready(id);
-        }
+        *self.parts.get_mut(index).expect("placed above") = Some(part);
+        self.core.ready(id);
     }
 
     /// Retires `id`, whose part is done: cancels its children first, then
-    /// takes out its wake, closes its link ends and retires its budget
-    /// node.
+    /// takes out its part and its slot, which closes its link ends and
+    /// retires its budget node.
     fn retire(&mut self, id: ProcId) {
-        for child in self.children(id) {
-            self.cancel(child);
+        let children = self.core.children(id);
+        for at in 0..children.len() {
+            self.cancel(*children.get(at).expect("within the length"));
+        }
+        if let Some(part) = self.parts.get_mut(id.index()) {
+            *part = None;
         }
         self.core.retire_proc(id);
     }
@@ -483,46 +441,24 @@ impl<K: Kind> World<K> {
     /// Cancels `id` and retires it: its children first, then its part's
     /// [`cancel`](Step::cancel).
     fn cancel(&mut self, id: ProcId) {
-        for child in self.children(id) {
-            self.cancel(child);
+        let children = self.core.children(id);
+        for at in 0..children.len() {
+            self.cancel(*children.get(at).expect("within the length"));
         }
-        if let Some(part) = self.parts.remove(&id) {
-            let mut env = Env::new(&mut self.core, &mut self.typed, id, true);
+        if let Some(part) = self.parts.get_mut(id.index()).and_then(Option::take) {
+            let mut spawned = Fifo::new();
+            let mut env = Env::new(&mut self.core, &mut self.state, &mut spawned, id, true);
             part.cancel(&mut env);
             // A proc being retired waits for nothing.
             drop(env.finish());
         }
         self.core.retire_proc(id);
     }
-
-    fn children(&self, id: ProcId) -> Vec<ProcId> {
-        self.core
-            .children(id)
-            .map(<[_]>::to_vec)
-            .unwrap_or_default()
-    }
-}
-
-/// A world holds what its procs, queued packets, states, events and asks
-/// hold.
-impl<K: Kind> Audit for World<K> {
-    fn audit(&self, held: &mut Held) {
-        for part in self.parts.values() {
-            part.audit(held);
-        }
-        self.core.audit(held);
-        self.typed.shelf.audit(held);
-    }
-}
-
-impl<K: Kind> std::fmt::Debug for World<K> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("World")
-            .field("now", &self.core.now)
-            .field("live", &self.core.live())
-            .finish_non_exhaustive()
-    }
 }
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(kani)]
+#[path = "../../verification/world/kani/core.rs"]
+mod proofs;

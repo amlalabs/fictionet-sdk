@@ -1,15 +1,29 @@
 //! Tests of lanes, attachments and the edge: refusal at the front of a
-//! lane, egress gated on room, and the turn bound.
+//! lane, waits for room that end when the bytes fit, egress gated on
+//! room, and the turn bound.
 
 use std::task::Poll;
 
-use super::super::tests::{Log, at, note, script};
+use super::super::tests::{Log, Proc, at, logged, note, script};
 use super::super::*;
-use crate::{Packet, Seed};
+use crate::{PACKET_COST, Packet};
 
 /// A frame of `len` bytes, each `tag`, whose capacity is its length.
 fn frame(tag: u8, len: usize) -> Frame {
     Packet::new(vec![tag; len])
+}
+
+/// A one-byte frame in a buffer of a hundred, as a stack that reads into
+/// a larger buffer makes: what it holds is its capacity.
+fn roomy(tag: u8) -> Frame {
+    let mut bytes = Vec::with_capacity(100);
+    bytes.push(tag);
+    Packet::new(bytes)
+}
+
+/// What a frame counts against the node that pays for its attachment.
+fn cost(frame: &Frame) -> usize {
+    frame.chunk().capacity() + PACKET_COST
 }
 
 /// The first byte of each frame in `lane`, front first, emptying it.
@@ -19,37 +33,37 @@ fn drain(lane: &Lane) -> Vec<u8> {
         .collect()
 }
 
+/// Attaches a sandbox called `name`, paid for by a node of `limit` bytes.
+fn attach(world: &mut World<Log, Proc<Log>>, name: &str, limit: usize) -> AttachId {
+    let payer = world.budget(limit);
+    world.attach(name, 1500, payer).unwrap()
+}
+
 /// A proc that reads every frame `attachment` sends in, noting the first
-/// byte of each, from `from` on. At its first step it pays for the
-/// attachment's frames from a node of `limit` bytes, if given.
-fn sink(world: &mut World, attachment: AttachId, limit: Option<usize>, from: u64) -> Id<Log> {
-    let log = world.add_state(Log::default());
+/// byte of each, from `from` on, and is handed the attachment's end.
+fn sink(world: &mut World<Log, Proc<Log>>, attachment: AttachId, from: u64) -> ProcId {
     let end = world.end(attachment).unwrap();
     let mut started = false;
-    world.spawn(
+    let id = world.spawn(
         None,
         script(move |env| {
             if !started {
                 started = true;
-                if let Some(limit) = limit {
-                    let budget = env.child_budget(limit);
-                    env.pay_from(attachment, budget);
-                }
                 if env.wake_at(at(from)).is_ok() {
                     return Poll::Pending;
                 }
             }
             loop {
                 match env.recv(end) {
-                    // The frame is dropped here, and its charge with it.
-                    Ok(Some(frame)) => note(env, log, u32::from(frame[0])),
+                    Ok(Some(frame)) => note(env, u32::from(frame[0])),
                     Ok(None) => return Poll::Pending,
                     Err(Closed) => return Poll::Ready(()),
                 }
             }
         }),
     );
-    log
+    world.give(end, id);
+    id
 }
 
 #[test]
@@ -69,10 +83,10 @@ fn a_lane_holds_whole_frames_up_to_its_capacity() {
 
 #[test]
 fn a_refused_frame_stays_at_the_front_until_the_world_wants_more() {
-    let mut world = World::new(Seed::from_u64(1));
-    let attachment = world.attach("sandbox", 1500).unwrap();
+    let mut world = logged();
     // Room for two frames of 100 bytes; the proc reads from 10 on.
-    let log = sink(&mut world, attachment, Some(200), 10);
+    let attachment = attach(&mut world, "sandbox", 2 * cost(&frame(0, 100)));
+    sink(&mut world, attachment, 10);
     world.step(at(0)).unwrap();
 
     let ingress = Lane::default();
@@ -100,23 +114,81 @@ fn a_refused_frame_stays_at_the_front_until_the_world_wants_more() {
     assert_eq!(ingress.len(), 2);
     assert!(!edge.busy(&world));
 
-    // Reading drops the frames and gives their room back.
+    // Reading gives their room back.
     world.step(at(10)).unwrap();
     assert!(world.wants(attachment));
     assert!(edge.busy(&world));
     edge.offer(&mut world);
     assert!(ingress.is_empty());
     world.step(at(10)).unwrap();
-    assert_eq!(world.state(log).unwrap().tags(), [1, 2, 3, 4]);
+    assert_eq!(world.state().tags(), [1, 2, 3, 4]);
+}
+
+#[test]
+fn a_refused_frame_is_wanted_once_the_bytes_it_will_be_charged_fit() {
+    let mut world = logged();
+    let (small, large) = (frame(1, 10), roomy(2));
+    let attachment = attach(&mut world, "sandbox", cost(&small) + cost(&large));
+    // Reads one frame at 10 and one at 20, and stays until 100.
+    let end = world.end(attachment).unwrap();
+    let reader = world.spawn(
+        None,
+        script(move |env| {
+            let now = env.now();
+            if now == at(10) || now == at(20) {
+                let frame = env.recv(end).unwrap().unwrap();
+                note(env, u32::from(frame[0]));
+            }
+            if now == at(100) {
+                return Poll::Ready(());
+            }
+            let next = if now < at(10) {
+                at(10)
+            } else if now < at(20) {
+                at(20)
+            } else {
+                at(100)
+            };
+            env.wake_at(next).unwrap();
+            Poll::Pending
+        }),
+    );
+    world.give(end, reader);
+    world.step(at(0)).unwrap();
+    for frame in [small, large] {
+        world.input(Input::Packet { attachment, frame }).unwrap();
+    }
+    // A third, as large as the second, finds no room.
+    let third = roomy(3);
+    let Err(Input::Packet { frame: third, .. }) = world.input(Input::Packet {
+        attachment,
+        frame: third,
+    }) else {
+        panic!("the world took a frame it has no room for");
+    };
+    assert!(!world.wants(attachment));
+    // Reading the small frame frees less than the third needs.
+    world.step(at(10)).unwrap();
+    assert!(!world.wants(attachment));
+    // Reading the large one frees what the third will be charged.
+    world.step(at(20)).unwrap();
+    assert!(world.wants(attachment));
+    world
+        .input(Input::Packet {
+            attachment,
+            frame: third,
+        })
+        .unwrap();
+    assert_eq!(world.state().tags(), [1, 2]);
 }
 
 #[test]
 fn one_refused_attachment_does_not_hold_up_another() {
-    let mut world = World::new(Seed::from_u64(1));
-    let held = world.attach("held", 1500).unwrap();
-    let free = world.attach("free", 1500).unwrap();
-    sink(&mut world, held, Some(100), 10);
-    let free_log = sink(&mut world, free, None, 0);
+    let mut world = logged();
+    let held = attach(&mut world, "held", cost(&frame(0, 100)));
+    let free = attach(&mut world, "free", usize::MAX);
+    sink(&mut world, held, 10);
+    sink(&mut world, free, 0);
     world.step(at(0)).unwrap();
 
     let mut edge = Edge::new();
@@ -131,13 +203,13 @@ fn one_refused_attachment_does_not_hold_up_another() {
     world.step(at(0)).unwrap();
     assert_eq!(held_in.len(), 2);
     assert!(free_in.is_empty());
-    assert_eq!(world.state(free_log).unwrap().tags(), [1, 2, 3]);
+    assert_eq!(world.state().tags(), [1, 2, 3]);
 }
 
 #[test]
 fn egress_is_pulled_only_into_a_lane_with_room() {
-    let mut world = World::new(Seed::from_u64(1));
-    let attachment = world.attach("sandbox", 1500).unwrap();
+    let mut world = logged();
+    let attachment = attach(&mut world, "sandbox", usize::MAX);
     let end = world.end(attachment).unwrap();
     world.spawn(
         None,
@@ -173,60 +245,82 @@ fn egress_is_pulled_only_into_a_lane_with_room() {
 }
 
 #[test]
-fn a_send_to_a_full_attachment_waits_for_the_device() {
-    let mut world = World::new(Seed::from_u64(1));
-    let attachment = world.attach("sandbox", 1500).unwrap();
+fn a_send_to_a_full_attachment_waits_until_its_bytes_fit() {
+    let mut world = logged();
+    // Room in the world for one roomy frame.
+    let attachment = attach(&mut world, "sandbox", cost(&roomy(0)));
     let end = world.end(attachment).unwrap();
-    let log = world.add_state(Log::default());
     let mut next = 1u8;
-    let mut started = false;
     world.spawn(
         None,
         script(move |env| {
-            if !started {
-                started = true;
-                // Room for one frame of 10 bytes in the world.
-                let budget = env.child_budget(10);
-                env.pay_from(attachment, budget);
-            }
             while next <= 3 {
-                if env.send(end, frame(next, 10)).is_err() {
+                if env.send(end, roomy(next)).is_err() {
                     return Poll::Pending;
                 }
-                note(env, log, u32::from(next));
+                note(env, u32::from(next));
                 next += 1;
             }
             Poll::Ready(())
         }),
     );
     world.step(at(0)).unwrap();
-    assert_eq!(world.state(log).unwrap().tags(), [1]);
+    // The world holds one frame for the device that does not read, and
+    // the sender waits with nothing to wake it but the device.
+    assert_eq!(world.state().tags(), [1]);
     assert_eq!(world.deadline(), None);
 
-    // Taking the frame out gives its room back and readies the sender.
+    // Taking the frame out frees what the next will be charged, and
+    // readies the sender.
     let egress = Lane::new(1);
     let mut edge = Edge::new();
     edge.add(attachment, Lane::default(), egress.clone());
     edge.pull(&mut world);
     assert_eq!(world.deadline(), Some(at(0)));
     world.step(at(1)).unwrap();
-    assert_eq!(world.state(log).unwrap().tags(), [1, 2]);
+    assert_eq!(world.state().tags(), [1, 2]);
     assert_eq!(drain(&egress), [1]);
     edge.pull(&mut world);
     world.step(at(2)).unwrap();
     edge.pull(&mut world);
     assert_eq!(drain(&egress), [2]);
-    assert_eq!(world.state(log).unwrap().tags(), [1, 2, 3]);
+    assert_eq!(world.state().tags(), [1, 2, 3]);
+}
+
+#[test]
+fn input_to_an_attachment_whose_world_end_closed_is_refused() {
+    let mut world = logged();
+    let attachment = attach(&mut world, "sandbox", usize::MAX);
+    // Handed the end, and done at once: the end closes with it.
+    let end = world.end(attachment).unwrap();
+    let done = world.spawn(None, script(|_| Poll::Ready(())));
+    world.give(end, done);
+    world.step(at(0)).unwrap();
+    assert!(!world.wants(attachment));
+    assert!(
+        world
+            .input(Input::Packet {
+                attachment,
+                frame: frame(1, 1),
+            })
+            .is_err()
+    );
+    // A lane with a frame for it keeps the loop no busier.
+    let ingress = Lane::default();
+    ingress.push(frame(2, 1)).unwrap();
+    let mut edge = Edge::new();
+    edge.add(attachment, ingress.clone(), Lane::default());
+    edge.offer(&mut world);
+    assert_eq!(ingress.len(), 1);
+    assert!(!edge.busy(&world));
 }
 
 #[test]
 fn a_turn_moves_at_most_turn_frames_each_way() {
-    let mut world = World::new(Seed::from_u64(1));
-    let attachment = world.attach("sandbox", 1500).unwrap();
+    let mut world = logged();
+    let attachment = attach(&mut world, "sandbox", usize::MAX);
     let end = world.end(attachment).unwrap();
-    let log = sink(&mut world, attachment, None, 0);
-    // Stays, since the attachment's end closes when the proc it belongs
-    // to is done.
+    sink(&mut world, attachment, 0);
     world.spawn(
         None,
         script(move |env| {
@@ -248,24 +342,28 @@ fn a_turn_moves_at_most_turn_frames_each_way() {
     turn(&mut world, &mut edge, at(1)).unwrap();
     assert_eq!(ingress.len(), 100 - TURN);
     assert_eq!(egress.len(), TURN);
-    assert_eq!(world.state(log).unwrap().0.len(), TURN);
+    assert_eq!(world.state().0.len(), TURN);
     assert!(edge.busy(&world));
 
     turn(&mut world, &mut edge, at(2)).unwrap();
     assert!(ingress.is_empty());
     assert_eq!(egress.len(), 100);
-    assert_eq!(world.state(log).unwrap().0.len(), 100);
+    assert_eq!(world.state().0.len(), 100);
     assert!(!edge.busy(&world));
 }
 
 #[test]
 fn detaching_closes_the_world_end_after_what_came_in() {
-    let mut world = World::new(Seed::from_u64(1));
-    let attachment = world.attach("sandbox", 1500).unwrap();
-    assert_eq!(world.attach("sandbox", 1500), Err(AttachError::Taken));
-    assert_eq!(world.attach("", 1500), Err(AttachError::BadName));
+    let mut world = logged();
+    let attachment = attach(&mut world, "sandbox", usize::MAX);
+    let payer = world.budget(usize::MAX);
+    assert_eq!(
+        world.attach("sandbox", 1500, payer),
+        Err(AttachError::Taken)
+    );
+    assert_eq!(world.attach("", 1500, payer), Err(AttachError::BadName));
     assert_eq!(world.mtu(attachment), Some(1500));
-    let log = sink(&mut world, attachment, None, 10);
+    sink(&mut world, attachment, 10);
     world.step(at(0)).unwrap();
     world
         .input(Input::Packet {
@@ -277,8 +375,8 @@ fn detaching_closes_the_world_end_after_what_came_in() {
     assert!(!world.wants(attachment));
     world.step(at(10)).unwrap();
     // The proc read the frame, then saw the close, and is done.
-    assert_eq!(world.state(log).unwrap().tags(), [1]);
+    assert_eq!(world.state().tags(), [1]);
     assert_eq!(world.live(), 0);
     // The name is free again.
-    assert!(world.attach("sandbox", 1500).is_ok());
+    assert!(world.attach("sandbox", 1500, payer).is_ok());
 }
