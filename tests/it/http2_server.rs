@@ -679,8 +679,8 @@ fn reset_late_frames_replay_on_lab_time_over_tls() {
 
 mod clients {
     use super::*;
-    use fictionet::InterfaceExt;
     use fictionet_extras::hyper_io::Io;
+    use fictionet_extras::world_thread::WorldThread;
     use hyper_util::rt::TokioIo;
     use std::path::PathBuf;
     use std::pin::Pin;
@@ -823,8 +823,10 @@ mod clients {
     struct World {
         address: SocketAddr,
         dir: PathBuf,
-        stop: Option<fictionet::End>,
-        thread: Option<std::thread::JoinHandle<()>>,
+        /// The run, taken when the world stops.
+        run: Option<WorldThread>,
+        /// Runs the world's tokio work while the world runs.
+        _runtime: tokio::runtime::Runtime,
         facts: Arc<Mutex<Vec<RequestFact>>>,
     }
 
@@ -835,24 +837,21 @@ mod clients {
             let address = listener.local_addr().unwrap();
             let dir = fictionet_test_support::temp::dir();
             let ca_path = dir.join("ca.pem");
-            let (stop, mut stopped) = fictionet::pair();
             let facts: Arc<Mutex<Vec<RequestFact>>> = Arc::default();
             let observed = facts.clone();
             let cancelled = Arc::new(tokio::sync::Notify::new());
             let gate = cancelled.clone();
             let (ready, started) = std::sync::mpsc::channel();
-            let thread = std::thread::spawn(move || {
-                let runtime = tokio::runtime::Builder::new_multi_thread()
-                    .worker_threads(2)
-                    .enable_all()
-                    .build()
-                    .unwrap();
-                let _entered = runtime.enter();
-                fictionet::block_on(fictionet::run(Seed::from_u64(20), move |cx| async move {
-                    let (ca, leaf) = fictionet_test_support::certs::issue(&cx, "HTTP test CA", &["localhost"])?;
-                    std::fs::write(ca_path, ca.cert_pem())?;
-                    let config = Arc::new(tls::CertifiedKey { chain: leaf.chain, key: leaf.key });
-                    let page = r#"<!doctype html><html><body><script>
+            let runtime = tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(2)
+                .enable_all()
+                .build()
+                .unwrap();
+            let run = WorldThread::spawn_on(runtime.handle().clone(), Seed::from_u64(20), move |cx| async move {
+                let (ca, leaf) = fictionet_test_support::certs::issue(&cx, "HTTP test CA", &["localhost"])?;
+                std::fs::write(ca_path, ca.cert_pem())?;
+                let config = Arc::new(tls::CertifiedKey { chain: leaf.chain, key: leaf.key });
+                let page = r#"<!doctype html><html><body><script>
 let completed = 0;
 const abort = new AbortController();
 fetch('/cancel', {signal: abort.signal}).then(r => r.body.getReader().read()).then(() => abort.abort());
@@ -861,29 +860,29 @@ window.addEventListener('load', () => {
   document.body.textContent = completed === 4 && resources.length === 4 && resources.every(r => r.nextHopProtocol === 'h2') ? 'HTTP2 COMPLETE' : 'HTTP2 FAILED';
 });
 </script><script async src="/large/1"></script><script async src="/large/2"></script><script async src="/large/3"></script><script async src="/large/4"></script><script defer src="/gate"></script></body></html>"#;
-                    let downloads = Arc::new(tokio::sync::Barrier::new(4));
-                    let large = || {
-                        let body = format!("/*{}*/completed++;", "x".repeat(1 << 20));
-                        http::Response::builder().header("content-type", "application/javascript").body(Bytes::from(body)).unwrap()
-                    };
-                    let router = {
+                let downloads = Arc::new(tokio::sync::Barrier::new(4));
+                let large = || {
+                    let body = format!("/*{}*/completed++;", "x".repeat(1 << 20));
+                    http::Response::builder().header("content-type", "application/javascript").body(Bytes::from(body)).unwrap()
+                };
+                let router = {
 let route_0 = std::sync::Arc::new(move |_: &mut fictionet::stdlib::web::httpd::Exchange<'_>, _: http::Request<bytes::Bytes>| http::Response::builder().header("content-type", "text/html").body(Bytes::from_static(page.as_bytes())).unwrap());
 let route_1 = std::sync::Arc::new(move |_: &mut fictionet::stdlib::web::httpd::Exchange<'_>, _: http::Request<bytes::Bytes>| large());
 let route_2 = std::sync::Arc::new(move |_: fictionet::Cx, _: http::Request<bytes::Bytes>| {
-                            let downloads = downloads.clone();
-                            async move {
-                                // Start all browser streams before sending any response.
-                                downloads.wait().await;
-                                large()
-                            }
-                        });
+                        let downloads = downloads.clone();
+                        async move {
+                            // Start all browser streams before sending any response.
+                            downloads.wait().await;
+                            large()
+                        }
+                    });
 let route_3 = std::sync::Arc::new(move |_: fictionet::Cx, _: http::Request<bytes::Bytes>| {
-                            let gate = gate.clone();
-                            async move {
-                                gate.notified().await;
-                                http::Response::builder().header("content-type", "application/javascript").body(Bytes::new()).unwrap()
-                            }
-                        });
+                        let gate = gate.clone();
+                        async move {
+                            gate.notified().await;
+                            http::Response::builder().header("content-type", "application/javascript").body(Bytes::new()).unwrap()
+                        }
+                    });
 fictionet_test_support::reply_handler(move |ex, request| {
 use fictionet::stdlib::web::httpd::{Body, Reply};
 let (parts, body) = request.into_parts();
@@ -897,35 +896,32 @@ if request.uri().path() == "/" || request.uri().path() == "/large/curl" || (requ
 Reply::Now(fictionet::stdlib::web::Response::from_http(http::Response::builder().status(404).body(Body::empty()).unwrap()))
 })
 };
-                    let (attach, arrivals) = fictionet::attachments();
-                    net::Net::new(fictionet_extras::network::cdn_pools()).ipv4_only().host("site", |host| host.at(SITE).dns_name("localhost").tls_accept(443, "localhost", move |_| config.clone(), httpd::Server::new(Site { handler: Arc::new(router), facts: observed, cancelled }).limits(httpd::Limits { body: 1024, ..Default::default() }).https())).start(&cx, arrivals)?;
-                    let machine = sandbox::machine(&cx, attach.attach("client")?, Ipv4Addr::new(10, 0, 0, 2));
-                    let listener = tokio::net::TcpListener::from_std(listener)?;
-                    cx.spawn(move |cx| async move {
-                        while let Ok(accepted) = cx.race(None, listener.accept()).await {
-                            let (mut host, _) = accepted?;
-                            let tcp = machine.tcp.clone();
-                            cx.spawn(move |cx| async move {
-                                let conn = tcp.connect(&cx, SocketAddr::new(SITE.into(), 443)).await?;
-                                let mut simulated = TokioIo::new(Io { fcx: cx.clone(), conn });
-                                let _ = tokio::io::copy_bidirectional(&mut host, &mut simulated).await;
-                                Ok(())
-                            });
-                        }
-                        Ok(())
-                    });
-                    ready.send(()).unwrap();
-                    let _ = stopped.recv(&cx).await;
-                    cx.cancel();
+                let (attach, arrivals) = fictionet::attachments();
+                net::Net::new(fictionet_extras::network::cdn_pools()).ipv4_only().host("site", |host| host.at(SITE).dns_name("localhost").tls_accept(443, "localhost", move |_| config.clone(), httpd::Server::new(Site { handler: Arc::new(router), facts: observed, cancelled }).limits(httpd::Limits { body: 1024, ..Default::default() }).https())).start(&cx, arrivals)?;
+                let machine = sandbox::machine(&cx, attach.attach("client")?, Ipv4Addr::new(10, 0, 0, 2));
+                let listener = tokio::net::TcpListener::from_std(listener)?;
+                cx.spawn(move |cx| async move {
+                    while let Ok(accepted) = cx.race(None, listener.accept()).await {
+                        let (mut host, _) = accepted?;
+                        let tcp = machine.tcp.clone();
+                        cx.spawn(move |cx| async move {
+                            let conn = tcp.connect(&cx, SocketAddr::new(SITE.into(), 443)).await?;
+                            let mut simulated = TokioIo::new(Io { fcx: cx.clone(), conn });
+                            let _ = tokio::io::copy_bidirectional(&mut host, &mut simulated).await;
+                            Ok(())
+                        });
+                    }
                     Ok(())
-                })).unwrap();
-            });
+                });
+                ready.send(()).unwrap();
+                Ok(())
+            }).unwrap();
             started.recv_timeout(Duration::from_secs(20)).unwrap();
             Self {
                 address,
                 dir,
-                stop: Some(stop),
-                thread: Some(thread),
+                run: Some(run),
+                _runtime: runtime,
                 facts,
             }
         }
@@ -933,9 +929,9 @@ Reply::Now(fictionet::stdlib::web::Response::from_http(http::Response::builder()
 
     impl Drop for World {
         fn drop(&mut self) {
-            self.stop.take();
-            if let Some(thread) = self.thread.take() {
-                thread.join().unwrap();
+            if let Some(run) = self.run.take() {
+                run.stop();
+                run.join().unwrap();
             }
             let _ = std::fs::remove_dir_all(&self.dir);
         }
