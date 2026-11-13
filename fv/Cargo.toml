@@ -17,13 +17,19 @@ rustls = { package = "fictionet-rustls", path = "../rustls", default-features = 
 quinn-proto = { package = "fictionet-quinn-proto", path = "../quinn-proto", default-features = false, features = ["rustls-ring"] }
 smoltcp = { path = "../smoltcp", default-features = false }
 # Without libFuzzer linked in: `cargo xtask fv` links its own driver, and
-# OSS Verify links its driver through $LIB_FUZZING_ENGINE.
+# OSS Verify links its driver through $LIB_FUZZING_ENGINE. The `libfuzzer`
+# feature links libFuzzer, to fuzz the targets on the host:
+# `cargo fuzz run --features libfuzzer <target>`.
 libfuzzer-sys = { version = "0.4", default-features = false }
+
 # The tls and quic harnesses open records with ring, the same ring rustls
 # and quinn-proto use, and seed key exchanges through it; quinn-proto
 # takes its datagrams as BytesMut.
 ring = "0.17"
 bytes = "1"
+
+[features]
+libfuzzer = ["libfuzzer-sys/link_libfuzzer"]
 
 # Not part of the SDK's workspace.
 [workspace]
@@ -32,8 +38,13 @@ members = ["."]
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)", "cfg(fv_driver)"] }
 
+# Small binaries: a proof is about every byte, and OSS Verify's builder
+# applies this profile to the targets it builds.
 [profile.release]
 panic = "abort"
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
 debug = 1
 
 [[bin]]
