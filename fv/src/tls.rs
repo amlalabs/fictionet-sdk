@@ -322,15 +322,18 @@ pub(crate) fn nonce(iv: &[u8; 12], seq: u64) -> [u8; 12] {
 /// RFC 8446 section 5.2: opens a whole protected record (header and
 /// payload) with *ring* and splits TLSInnerPlaintext into its type and
 /// content. `None` if it does not authenticate or has no non-zero type
-/// byte.
+/// byte. The additional data is the section's: opaque_type
+/// application_data, legacy_record_version 0x0303 and the length,
+/// whatever the header on the wire says.
 fn open(epoch: &Epoch, seq: u64, record: &[u8]) -> Option<(u8, Vec<u8>)> {
     let (header, payload) = record.split_at_checked(5)?;
+    let additional = [APPDATA, 3, 3, header[3], header[4]];
     let key = aead::LessSafeKey::new(aead::UnboundKey::new(epoch.alg, &epoch.key).ok()?);
     let mut payload = payload.to_vec();
     let plain = key
         .open_in_place(
             aead::Nonce::assume_unique_for_key(nonce(&epoch.iv, seq)),
-            aead::Aad::from(header),
+            aead::Aad::from(additional),
             &mut payload,
         )
         .ok()?;
@@ -448,7 +451,7 @@ fn sent(side: Side, record: &[u8]) {
         };
         // RFC 8446 section 4.6.3, Record.tla KUOrder: every record after a
         // KeyUpdate is protected under the new key.
-        // mutant: rustls/src/tls13/key_schedule.rs:552 `.set_message_encrypter(encrypter, self.ks.suite.common.confidentiality_limit);` -> `.encrypted_len(0); drop(encrypter);`
+        // mutant: rustls/src/tls13/key_schedule.rs:558 `.set_message_encrypter(encrypter, self.ks.suite.common.confidentiality_limit);` -> `.encrypted_len(0); drop(encrypter);`
         // input: seed-0
         assert!(
             !s.send[i].retired,
@@ -467,7 +470,7 @@ fn sent(side: Side, record: &[u8]) {
         }
         // RFC 8446 section 5.3, Record.tla NoGap: the sequence number is 0
         // for the first record under a key and goes up by one per record.
-        // mutant: rustls/src/record_layer.rs:133 `self.write_seq += 1;` -> `self.write_seq += 2;`
+        // mutant: rustls/src/record_layer.rs:136 `self.write_seq += 1;` -> `self.write_seq += 2;`
         // input: seed-0
         assert_eq!(at, n, "the sequence number of a record sent");
         s.send_at = Some(i);
@@ -475,7 +478,7 @@ fn sent(side: Side, record: &[u8]) {
         e.next = n + 1;
         // RFC 8446 section 5.3, Record.tla NonceUnique: no (key, nonce)
         // pair protects two records.
-        // mutant: rustls/src/tls13/key_schedule.rs:547 `derive_encrypter(&secret,` -> `derive_encrypter(self.current_secret(common.side),`
+        // mutant: rustls/src/tls13/key_schedule.rs:553 `derive_encrypter(&secret,` -> `derive_encrypter(self.current_secret(common.side),`
         // input: seed-0
         assert!(
             nonces.insert((e.key.clone(), nonce(&e.iv, n))),
@@ -514,7 +517,7 @@ fn sent(side: Side, record: &[u8]) {
                 // RFC 8446 section 4.6.3, Record.tla KUReplyFirst: the
                 // answer to update_requested goes before the next
                 // application data record.
-                // mutant: rustls/src/server/tls13.rs:1417 `if common.should_update_key(key_update_request)? {` -> `if common.should_update_key(key_update_request)? && false {`
+                // mutant: rustls/src/server/tls13.rs:1436 `if common.should_update_key(key_update_request)? {` -> `if common.should_update_key(key_update_request)? && false {`
                 // input: seed-0
                 assert!(
                     !s.reply_owed,
@@ -571,8 +574,8 @@ fn received(side: Side, record: &[u8]) -> bool {
                 // RFC 8446 sections 5.2 and 5.3, Record.tla
                 // AuthBeforeDeliver: a record yields plaintext only if it
                 // authenticates under the read key at the sequence number.
-                // mutant: rustls/src/crypto/ring/tls13.rs:382 `.map_err(|_| Error::DecryptError)?` -> `.unwrap_or_default()`
-                // input: seed-0
+                // mutant: rustls/src/crypto/ring/tls13.rs:377 `Nonce::new(&self.iv, seq).0` -> `Nonce::new(&self.iv, if self.dec_key.open_in_place(aead::Nonce::assume_unique_for_key(Nonce::new(&self.iv, seq).0), aead::Aad::from(make_tls13_aad(payload.len())), &mut payload.to_vec()).is_ok() { seq } else { seq.saturating_sub(1) }).0`
+                // input: seed-6
                 assert_eq!(
                     reference, rustls,
                     "plaintext from a record that does not authenticate"
@@ -601,7 +604,7 @@ fn received(side: Side, record: &[u8]) -> bool {
                     .is_some_and(|k| j == k + 1);
                 if updated {
                     let new = &peer.send[j];
-                    // mutant: rustls/src/server/tls13.rs:1422 `self.key_schedule.update_decrypter(common)?;` -> `let _ = &mut self.key_schedule;`
+                    // mutant: rustls/src/server/tls13.rs:1441 `self.key_schedule.update_decrypter(common)?;` -> `let _ = &mut self.key_schedule;`
                     // input: seed-0
                     assert!(
                         s.recv[a + 1..]
@@ -956,7 +959,7 @@ impl Party {
         let result = self.conn.process_new_packets();
         // RFC 8446 section 6.2, Layer.tla: a failure is sticky. Every call
         // after the first error fails too.
-        // mutant: rustls/src/conn.rs:1027 `return Err(e);` -> `return Ok(self.common_state.current_io_state());`
+        // mutant: rustls/src/conn.rs:1041 `return Err(e);` -> `return Ok(self.common_state.current_io_state());`
         // input: seed-6
         assert!(
             !(self.failed && result.is_ok()),
@@ -1022,7 +1025,7 @@ fn check(me: &Party, peer: &Party, name_ok: bool) {
     // Record.tla AuthBeforeDeliver, Layer.tla ordered plaintext: every
     // byte the application reads is the peer's, in the order written,
     // once.
-    // mutant: rustls/src/vecbuf.rs:566 `self.consume(used);` -> `self.consume(used.saturating_sub(1));`
+    // mutant: rustls/src/vecbuf.rs:567 `self.consume(used);` -> `self.consume(used.saturating_sub(1));`
     // input: seed-0
     assert!(
         peer.written.starts_with(&me.read),
@@ -1032,7 +1035,7 @@ fn check(me: &Party, peer: &Party, name_ok: bool) {
     if !me.read.is_empty() {
         // Handshake.tla NoDataBeforeFinished: no application data reaches
         // the application before the peer's Finished.
-        // mutant: fv/src/tls.rs:384 `const FINISHED: u8 = 20;` -> `const FINISHED: u8 = 21;`
+        // mutant: fv/src/tls.rs:303 `const FINISHED: u8 = 20;` -> `const FINISHED: u8 = 21;`
         // input: seed-0
         assert!(
             me_log(&|s| s.peer_finished),
@@ -1041,13 +1044,13 @@ fn check(me: &Party, peer: &Party, name_ok: bool) {
         if me.side == Side::Client {
             // RFC 8446 sections 4.4.2 and 4.4.3: the client reads only
             // from a server that proved it holds the certificate's key.
-            // mutant: fv/src/tls.rs:383 `const CERTIFICATE_VERIFY: u8 = 15;` -> `const CERTIFICATE_VERIFY: u8 = 16;`
+            // mutant: fv/src/tls.rs:302 `const CERTIFICATE_VERIFY: u8 = 15;` -> `const CERTIFICATE_VERIFY: u8 = 16;`
             // input: seed-0
             assert!(
                 me_log(&|s| s.peer_verify),
                 "plaintext read before CertificateVerify"
             );
-            // mutant: fv/src/tls.rs:1001 `END_DER` -> `CA_DER`
+            // mutant: fv/src/tls.rs:1057 `END_DER` -> `CA_DER`
             // input: seed-0
             assert_eq!(
                 me.conn.peer_certificates(),
@@ -1074,7 +1077,7 @@ fn check(me: &Party, peer: &Party, name_ok: bool) {
             // RFC 8446 section 4.1.4, ServerHs.tla OneHrr: at most one
             // HelloRetryRequest.
             let answers: Vec<&Clear> = outbound.iter().filter(|m| m.typ == SERVER_HELLO).collect();
-            // mutant: rustls/src/server/tls13.rs:233 `if self.previous_hello.is_some() {` -> `if false {`
+            // mutant: rustls/src/server/tls13.rs:234 `if self.previous_hello.is_some() {` -> `if false {`
             // input: seed-13
             assert!(
                 answers.iter().filter(|m| is_hrr(m)).count() <= 1,
@@ -1086,7 +1089,7 @@ fn check(me: &Party, peer: &Party, name_ok: bool) {
             // is to the n-th ClientHello.
             let hellos: Vec<&Clear> = inbound.iter().filter(|m| m.typ == CLIENT_HELLO).collect();
             if let Some(n) = answers.iter().position(|m| !is_hrr(m)) {
-                // mutant: rustls/src/common_state.rs:729 `if !self.aligned_handshake {` -> `if false {`
+                // mutant: rustls/src/common_state.rs:779 `if !self.aligned_handshake {` -> `if false {`
                 // input: seed-10
                 assert!(
                     hellos.get(n).is_some_and(|m| m.aligned),
@@ -1102,8 +1105,8 @@ fn check(me: &Party, peer: &Party, name_ok: bool) {
             if server_hellos.len() >= 2 && is_hrr(server_hellos[0]) && is_hrr(server_hellos[1]) {
                 // rustls refuses a repeated HelloRetryRequest twice over, by its state and by the
                 // offered-group rule, so the mutant takes two lines:
-                // mutant: rustls/src/client/hs.rs:1084 `Ok(if supported_versions.tls13 && retryreq.is_none() {` -> `Ok(if supported_versions.tls13 {`
-                // mutant: rustls/src/client/hs.rs:1460 `if req_group == offered_key_share.group() || Some(req_group) == offered_hybrid {` -> `if false {`
+                // mutant: rustls/src/client/hs.rs:1089 `Ok(if supported_versions.tls13 && retryreq.is_none() {` -> `Ok(if supported_versions.tls13 {`
+                // mutant: rustls/src/client/hs.rs:1465 `if req_group == offered_key_share.group() || Some(req_group) == offered_hybrid {` -> `if false {`
                 // input: seed-12
                 assert!(
                     me.failed,
@@ -1113,7 +1116,7 @@ fn check(me: &Party, peer: &Party, name_ok: bool) {
             // RFC 8446 section 5.1: a ServerHello precedes a key change, so
             // it ends its record, or the client takes no keys from it.
             if server_hellos.iter().any(|m| !is_hrr(m) && !m.aligned) {
-                // mutant: rustls/src/client/tls13.rs:215 `cx.common.check_aligned_handshake()?;` -> `let _ = &cx;`
+                // mutant: rustls/src/client/tls13.rs:216 `cx.common.check_aligned_handshake()?;` -> `let _ = &cx;`
                 // input: seed-11
                 assert!(
                     with_log(|log| log.sides[0].send.is_empty() && log.sides[0].recv.is_empty()),
@@ -1135,9 +1138,9 @@ fn check(me: &Party, peer: &Party, name_ok: bool) {
                 let late = finished_at.is_some_and(|f| f < protected_before);
                 let early = me.side == Side::Server && !handshake_before;
                 if late || early {
-                    // mutant: rustls/src/conn.rs:1429 `&& !self.common_state.may_receive_application_data` -> `&& true`
+                    // mutant: rustls/src/conn.rs:1443 `&& !self.common_state.may_receive_application_data` -> `&& true`
                     // input: seed-8, seed-19
-                    // mutant: rustls/src/conn.rs:1430 `&& self.common_state.is_tls13()` -> `&& true`
+                    // mutant: rustls/src/conn.rs:1444 `&& self.common_state.is_tls13()` -> `&& true`
                     // input: seed-9
                     assert!(
                         me.failed,
