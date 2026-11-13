@@ -97,7 +97,7 @@ rustls = { package = "fictionet-rustls", path = "rustls", default-features = fal
 smoltcp = { path = "smoltcp", default-features = false }
 fictionet-buf = { path = "buf" }
 fictionet-derive = { path = "derive" }
-quinn-proto = { package = "fictionet-quinn-proto", path = "quinn-proto", default-features = false, features = ["rustls-ring"] }
+quinn-proto = { package = "fictionet-quinn-proto", path = "quinn-proto", default-features = false }
 tokio = { version = "1", optional = true, default-features = false, features = ["io-util"] }
 
 # The host side: real sockets, threads, the relay and the listener.

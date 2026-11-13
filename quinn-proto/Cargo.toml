@@ -22,7 +22,6 @@ repository = "https://github.com/quinn-rs/quinn"
 
 [package.metadata.docs.rs]
 features = [
-    "rustls-ring",
     "log",
     "rustls-log",
 ]
@@ -31,20 +30,12 @@ features = [
 __rustls-post-quantum-test = []
 bloom = ["dep:fastbloom"]
 default = [
-    "rustls-ring",
     "log",
     "bloom",
 ]
 log = ["tracing/log"]
 qlog = ["dep:qlog"]
-ring = ["dep:ring"]
-rustls = ["rustls-ring"]
-rustls-log = ["rustls?/logging"]
-rustls-ring = [
-    "dep:rustls",
-    "rustls?/ring",
-    "ring",
-]
+rustls-log = ["rustls/logging"]
 
 [lib]
 name = "quinn_proto"
@@ -82,7 +73,6 @@ version = "0.10"
 
 [dependencies.ring]
 version = "0.17"
-optional = true
 
 [dependencies.rustc-hash]
 version = "2"
@@ -90,8 +80,7 @@ version = "2"
 [dependencies.rustls]
 package = "fictionet-rustls"
 path = "../rustls"
-features = ["std"]
-optional = true
+features = ["std", "ring"]
 default-features = false
 
 

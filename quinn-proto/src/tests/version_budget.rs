@@ -13,7 +13,7 @@ use crate::version::{QUIC_V1, QUIC_V2};
 
 /// What a connection's Initial keys are charged
 fn key_room() -> usize {
-    server_config().crypto.initial_keys_room()
+    crate::crypto::Keys::INITIAL_ROOM
 }
 
 /// A budget of `limit` bytes, with all but `room` of it held by the

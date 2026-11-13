@@ -1834,6 +1834,7 @@ name = "fictionet-rustls"
 version = "0.23.46"
 dependencies = [
  "bencher",
+ "fictionet-buf",
  "hashbrown 0.15.5",
  "hex",
  "log",
