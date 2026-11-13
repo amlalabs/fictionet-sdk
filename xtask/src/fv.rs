@@ -182,7 +182,10 @@ fn cargo_rustc(fv: &Path, args: &[&str]) -> Result<Vec<u8>> {
 
 /// The exit status of one run, as text: a number, `signal`, or `timeout`.
 fn qemu(program: &Path, input: &Path) -> String {
-    let child = Command::new("qemu-riscv64")
+    // No core files: a failing run aborts, and qemu would write one into
+    // the working directory for each.
+    let child = Command::new("sh")
+        .args(["-c", "ulimit -c 0 && exec qemu-riscv64 \"$0\" \"$1\""])
         .arg(program)
         .arg(input)
         .stdin(Stdio::null())
