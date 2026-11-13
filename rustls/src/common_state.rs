@@ -69,7 +69,10 @@ pub struct CommonState {
     pub(crate) may_send_application_data: bool,
     pub(crate) may_receive_application_data: bool,
     pub(crate) early_traffic: bool,
-    sent_fatal_alert: bool,
+    /// This side sent its final alert (a fatal alert or `close_notify`) or
+    /// received a fatal alert: nothing more is protected or sent (RFC 8446
+    /// sections 6.1 and 6.2).
+    sending_closed: bool,
     /// If we signaled end of stream.
     pub(crate) has_sent_close_notify: bool,
     /// If the peer has signaled end of stream.
@@ -147,7 +150,7 @@ impl fictionet_buf::Fork for CommonState {
             may_send_application_data: self.may_send_application_data,
             may_receive_application_data: self.may_receive_application_data,
             early_traffic: self.early_traffic,
-            sent_fatal_alert: self.sent_fatal_alert,
+            sending_closed: self.sending_closed,
             has_sent_close_notify: self.has_sent_close_notify,
             has_received_close_notify: self.has_received_close_notify,
             #[cfg(feature = "std")]
@@ -194,7 +197,7 @@ impl CommonState {
             may_send_application_data: false,
             may_receive_application_data: false,
             early_traffic: false,
-            sent_fatal_alert: false,
+            sending_closed: false,
             has_sent_close_notify: false,
             has_received_close_notify: false,
             #[cfg(feature = "std")]
@@ -365,34 +368,45 @@ impl CommonState {
     }
 
     /// Charges room for the most output the next received message can make,
-    /// before any of it is taken. `false`, charging nothing, if the budget
-    /// has no room; [`Self::wants_budget`] then says so.
-    pub(crate) fn reserve_step(&mut self) -> bool {
-        let reserved = match self.is_handshaking() {
-            true => self.reserve_output(self.handshake_room),
+    /// and for the crypto operation processing it may run, in one charge,
+    /// before any of it is taken. `false`, charging nothing more, if the
+    /// budget has no room for all of it; [`Self::wants_budget`] then says
+    /// so.
+    pub(crate) fn reserve_step(&mut self, crypto: CryptoRequirements) -> bool {
+        let more = self.crypto_room.more_for(crypto.bytes);
+        let paid = match self.is_handshaking() {
+            true => self.reserve_output(self.handshake_room, more),
             // Control records encode nothing on the heap.
             false => {
                 let (bytes, records) = self.control_room(CONTROL_RECORDS);
-                self.sendable_tls.reserve(bytes, records)
+                self.sendable_tls.reserve_with(bytes, records, more)
             }
         };
+        let reserved = paid.is_some();
+        if let Some(paid) = paid {
+            self.crypto_room.reclaim(paid, more);
+            self.crypto_signing_bound = crypto.signing;
+        }
+        self.crypto_admitted = reserved;
         self.wants_budget |= !reserved;
         reserved
     }
 
     /// Charges room for `bytes` of handshake output in `records` records,
-    /// and as much again for encoding it. `false`, charging nothing more,
-    /// if the budget has no room for both.
-    pub(crate) fn reserve_output(&mut self, (bytes, records): (usize, usize)) -> bool {
-        if !self.sendable_tls.reserve(bytes, records) {
-            return false;
-        }
-        let more = bytes.saturating_sub(self.encoding_room.bytes());
-        if !self.encoding_room.grow_by(more) {
-            self.sendable_tls.release_reserve();
-            return false;
-        }
-        true
+    /// as much again for encoding it, and `more` bytes besides, returned
+    /// for their owner, in one charge. `None`, charging nothing more, if
+    /// the budget has no room for all of it.
+    fn reserve_output(&mut self, (bytes, records): (usize, usize), more: usize) -> Option<Paid> {
+        let encoding = bytes.saturating_sub(self.encoding_room.bytes());
+        let mut paid =
+            self.sendable_tls
+                .reserve_with(bytes, records, encoding.checked_add(more)?)?;
+        let encoding = paid.split_off(encoding);
+        assert!(
+            self.encoding_room.join(encoding),
+            "the output and its encoding are paid from one budget"
+        );
+        Some(paid)
     }
 
     pub(crate) fn reserve_crypto(&mut self, requirement: CryptoRequirements) -> bool {
@@ -430,14 +444,14 @@ impl CommonState {
     /// that does not bound it, room for the rest and for this chain and its
     /// OCSP response. Later handshake messages are given the same room. The
     /// room is kept charged until the end of the step. `false`, charging
-    /// nothing, if the budget has no room.
+    /// nothing more, if the budget has no room.
     pub(crate) fn reserve_flight(
         &mut self,
         chain: &[CertificateDer<'_>],
         ocsp: Option<&[u8]>,
     ) -> bool {
         self.bound_chain(chain, ocsp);
-        self.reserve_output(self.handshake_room)
+        self.reserve_output(self.handshake_room, 0).is_some()
     }
 
     /// Raises the room charged before each later handshake message to
@@ -726,6 +740,11 @@ impl CommonState {
         payload: OutboundChunks<'_>,
         outgoing_tls: &mut [u8],
     ) -> Result<usize, EncryptError> {
+        // RFC 8446 sections 6.1 and 6.2: nothing is protected after this
+        // side's final alert or a fatal alert from the peer.
+        if self.sending_closed {
+            return Err(EncryptError::SendingClosed);
+        }
         if payload.is_empty() {
             return Ok(0);
         }
@@ -810,6 +829,11 @@ impl CommonState {
         limit: Limit,
         stop_for_key_update: bool,
     ) -> usize {
+        // RFC 8446 sections 6.1 and 6.2: nothing is protected after this
+        // side's final alert or a fatal alert from the peer.
+        if self.sending_closed {
+            return 0;
+        }
         // Here, the limit on sendable_tls applies to encrypted data,
         // but we're respecting it for plaintext data -- so we'll
         // be out by whatever the cipher+record overhead is.  That's a
@@ -1094,7 +1118,7 @@ impl CommonState {
     }
 
     fn send_warning_alert(&mut self, desc: AlertDescription) {
-        if self.sent_fatal_alert {
+        if self.sending_closed {
             return;
         }
         warn!("Sending warning alert {desc:?}");
@@ -1117,25 +1141,35 @@ impl CommonState {
             return Ok(());
         }
 
-        // Warnings are nonfatal for TLS1.2, but outlawed in TLS1.3
-        // (except, for no good reason, user_cancelled).
         let err = Error::AlertReceived(alert.description);
-        if alert.level == AlertLevel::Warning {
-            self.temper_counters.received_warning_alert()?;
-            if self.is_tls13() && alert.description != AlertDescription::UserCanceled {
-                return Err(self.send_fatal_alert(AlertDescription::DecodeError, err));
-            }
-
-            // Some implementations send pointless `user_canceled` alerts, don't log them
-            // in release mode (https://bugs.openjdk.org/browse/JDK-8323517).
-            if alert.description != AlertDescription::UserCanceled || cfg!(debug_assertions) {
-                warn!("TLS alert warning received: {alert:?}");
-            }
-
-            return Ok(());
+        if alert.level != AlertLevel::Warning {
+            // RFC 8446 section 6.2: on receipt of a fatal alert the
+            // connection is closed at once. Nothing more goes out, not even
+            // a close_notify the application asks for.
+            self.sending_closed = true;
+            return Err(err);
         }
 
-        Err(err)
+        // Warnings are nonfatal for TLS1.2, but outlawed in TLS1.3
+        // (except, for no good reason, user_cancelled).
+        self.temper_counters.received_warning_alert()?;
+        if self.is_tls13() && alert.description != AlertDescription::UserCanceled {
+            return Err(self.send_fatal_alert(AlertDescription::DecodeError, err));
+        }
+
+        // Some implementations send pointless `user_canceled` alerts, don't log them
+        // in release mode (https://bugs.openjdk.org/browse/JDK-8323517).
+        if alert.description != AlertDescription::UserCanceled || cfg!(debug_assertions) {
+            warn!("TLS alert warning received: {alert:?}");
+        }
+
+        Ok(())
+    }
+
+    /// Whether this side may protect or send nothing more: it sent its
+    /// `close_notify` or a fatal alert, or received a fatal alert.
+    pub(crate) fn sending_closed(&self) -> bool {
+        self.sending_closed
     }
 
     pub(crate) fn send_cert_verify_error_alert(&mut self, err: Error) -> Error {
@@ -1155,11 +1189,11 @@ impl CommonState {
         err: impl Into<Error>,
     ) -> Error {
         // After close_notify the peer may still send; nothing more goes out.
-        if self.sent_fatal_alert {
+        if self.sending_closed {
             return err.into();
         }
         self.send_final_alert(AlertLevel::Fatal, desc);
-        self.sent_fatal_alert = true;
+        self.sending_closed = true;
         err.into()
     }
 
@@ -1178,7 +1212,7 @@ impl CommonState {
     /// [`Connection::write_tls`]: crate::Connection::write_tls
     #[must_use = "a close_notify the budget had no room for was not queued"]
     pub fn send_close_notify(&mut self) -> bool {
-        if self.sent_fatal_alert || self.with_control_room(1, Self::queue_close_notify) {
+        if self.sending_closed || self.with_control_room(1, Self::queue_close_notify) {
             return true;
         }
         if !self.sendable_tls.keeps_alert_room() {
@@ -1199,11 +1233,11 @@ impl CommonState {
     /// Queues a `close_notify`, paid for from the room charged for the
     /// output being made.
     pub(crate) fn queue_close_notify(&mut self) {
-        if self.sent_fatal_alert {
+        if self.sending_closed {
             return;
         }
         debug!("Sending warning alert {:?}", AlertDescription::CloseNotify);
-        self.sent_fatal_alert = true;
+        self.sending_closed = true;
         self.has_sent_close_notify = true;
         self.send_final_alert(AlertLevel::Warning, AlertDescription::CloseNotify);
     }
@@ -1226,7 +1260,7 @@ impl CommonState {
     /// key update waiting to go, and the alert unless a final alert went
     /// already.
     pub(crate) fn close_notify_len(&self) -> usize {
-        let alert = match self.sent_fatal_alert {
+        let alert = match self.sending_closed {
             true => 0,
             false => HEADER_SIZE + self.record_layer.encrypted_len(2),
         };
@@ -1348,7 +1382,12 @@ impl CommonState {
 
         match key_update_request {
             KeyUpdateRequest::UpdateNotRequested => Ok(false),
-            KeyUpdateRequest::UpdateRequested => Ok(self.queued_key_update_message.is_none()),
+            // RFC 8446 sections 4.6.3 and 6.1: after its close_notify (or a
+            // fatal alert) this side sends no more messages, so it does not
+            // answer with a KeyUpdate of its own, nor change its sending keys.
+            KeyUpdateRequest::UpdateRequested => {
+                Ok(!self.sending_closed && self.queued_key_update_message.is_none())
+            }
             _ => Err(self.send_fatal_alert(
                 AlertDescription::IllegalParameter,
                 InvalidMessage::InvalidKeyUpdate,
@@ -1853,6 +1892,9 @@ pub(crate) const DEFAULT_BUFFER_LIMIT: usize = 64 * 1024;
 
 #[cfg(all(test, feature = "std"))]
 mod nonce_vectors;
+
+#[cfg(all(test, feature = "std"))]
+mod close_tests;
 
 #[cfg(all(test, feature = "std"))]
 mod dropped_record_tests {

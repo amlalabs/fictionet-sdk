@@ -203,7 +203,7 @@ pub(crate) fn to_client(server: &mut ServerConnection, client: &mut ClientConnec
 
 /// Runs the handshake, returning the most the server's buffers held after
 /// any step of it.
-fn handshake(server: &mut ServerConnection, client: &mut ClientConnection) -> usize {
+pub(crate) fn handshake(server: &mut ServerConnection, client: &mut ClientConnection) -> usize {
     let mut most = 0;
     while client.is_handshaking() || server.is_handshaking() || server.wants_write() {
         let wire = from_client(client);
@@ -592,6 +592,41 @@ fn a_write_takes_what_the_budget_pays_for() {
     assert!(received(&mut client) == message[..written + more]);
 }
 
+/// A step's room, its output, the output's encoding and its crypto
+/// operation, is one charge: refused, it takes no part, so no part is given
+/// back to wake the runner for room the next try takes again.
+#[test]
+fn a_refused_step_takes_no_part_of_its_room() {
+    let limit = Limit::new(1 << 20);
+    let mut server = ServerConnection::with_budget(
+        server_config(),
+        crate::budget::BudgetHandle::from_shared(limit.clone()),
+    )
+    .unwrap();
+    let state = &mut server.core.common_state;
+    assert!(state.is_handshaking());
+    let before = limit.used();
+    assert!(state.reserve_step(0.into()));
+    let output = limit.used() - before;
+    assert!(output > 0);
+    state.release_step();
+    assert_eq!(limit.used(), before);
+
+    // Room for the output and its encoding, but not for a crypto operation
+    // as well.
+    let crypto = 64;
+    limit.set_limit(before + output + crypto - 1);
+    limit.reset_most();
+    assert!(!state.reserve_step(crypto.into()));
+    assert!(state.wants_budget());
+    assert_eq!(limit.most(), before, "a part of the refused room was taken");
+    assert_eq!(limit.used(), before);
+
+    limit.set_limit(before + output + crypto);
+    assert!(state.reserve_step(crypto.into()));
+    assert_eq!(limit.used(), before + output + crypto);
+}
+
 #[test]
 fn refusing_descriptors_does_not_decrypt_a_key_update_twice() {
     let limit = Limit::new(1 << 20);
@@ -612,7 +647,7 @@ fn refusing_descriptors_does_not_decrypt_a_key_update_twice() {
     }
     // Pay for the possible reply, but leave no room for descriptors.
     // That isolates refusal before decryption from output backpressure.
-    assert!(server.core.common_state.reserve_step());
+    assert!(server.core.common_state.reserve_step(0.into()));
     limit.set_limit(limit.used());
     server.process_new_packets().unwrap();
     assert!(server.wants_budget());

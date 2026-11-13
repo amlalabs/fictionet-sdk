@@ -1720,8 +1720,8 @@ impl Host {
     }
 
     /// Steps the transport and drains its output before yielding. A
-    /// transport that breaks the deadline rule ends with an error that
-    /// names it.
+    /// transport that arms a timer for a time not later than now ends
+    /// with an error that names it.
     fn visit(
         &mut self,
         out: &mut Vec<Packet>,

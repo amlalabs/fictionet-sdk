@@ -86,6 +86,104 @@ fn sandbox_looks_up_connects_and_requests_with_optional_roots() {
     assert_eq!(result.unwrap_err().to_string(), "finished");
 }
 
+/// A sandbox whose budget has no room for the site's TLS handshake sends
+/// one ClientHello. The world must not stall on it: the handshake waits
+/// for memory, the world's clock moves on, and the connection's own
+/// handshake timer ends it.
+#[test]
+fn a_client_hello_past_the_sandbox_budget_does_not_stall_the_world() {
+    use fictionet::stdlib::network::ConnectionExt;
+    use fictionet::stdlib::world::net::Limits;
+    use std::io::Write;
+    fictionet_test_support::world::world(Duration::from_secs(60), |fcx| async move {
+        let start = UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+        let ca = Ca::new(&fcx, "Lab CA")?;
+        let leaf = ca.issue(
+            &fcx,
+            &["site.test"],
+            Validity {
+                not_before: Time::from_unix(1_700_000_000)?,
+                not_after: Time::from_unix(1_900_000_000)?,
+            },
+        )?;
+        let config = leaf.certified_key();
+        let handshake = Duration::from_secs(2);
+        let (attacher, attachments) = fictionet::attachments();
+        web::Sites::new(fictionet_extras::network::cdn_pools(), move |name| {
+            (name == "site.test").then(|| {
+                web::SiteConfig::handler(fictionet_extras::httpd::tower(
+                    axum::Router::new().fallback(|| async { "hello" }),
+                ))
+                .tls(config.clone())
+            })
+        })
+        .into_net()
+        .limits(Limits {
+            handshake,
+            sandbox_budget: 64 << 10,
+            ..Limits::default()
+        })
+        .start(&fcx, attachments)?;
+        let machine =
+            sandbox::machine(&fcx, attacher.attach("client")?, Ipv4Addr::new(10, 0, 0, 2));
+        let answer = machine
+            .lookup(
+                &fcx,
+                Ipv4Addr::new(10, 0, 0, 1).into(),
+                "site.test",
+                RecordType::A,
+            )
+            .await?;
+        let address = answer
+            .answers
+            .iter()
+            .find_map(|r| match r.data {
+                RData::A(a) => Some(a.0),
+                _ => None,
+            })
+            .expect("an address for the site");
+        let mut roots = rustls::RootCertStore::empty();
+        roots.add(ca.cert_der())?;
+        let client = fictionet::stdlib::services::tls::client_config_builder(&fcx, start)
+            .with_safe_default_protocol_versions()?
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+        let mut tls = rustls::ClientConnection::new(
+            Arc::new(client),
+            "site.test".try_into().expect("a server name"),
+        )?;
+        let mut hello = Vec::new();
+        tls.write_tls(&mut hello)?;
+        let mut conn = machine
+            .tcp
+            .connect(&fcx, SocketAddr::new(address.into(), 443))
+            .await?;
+        let sent = fcx.now();
+        conn.write_all(&fcx, &hello).await?;
+        // The world answers, refuses, or waits; whichever, its clock moves
+        // on, and the handshake timer ends the connection.
+        let mut answer = Vec::new();
+        let ended = fcx
+            .race(Some(sent + 10 * handshake), async {
+                let mut buf = [0; 4096];
+                loop {
+                    match conn.read(&fcx, &mut buf).await {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => answer.write_all(&buf[..n]).expect("a Vec takes bytes"),
+                    }
+                }
+            })
+            .await;
+        assert!(ended.is_ok(), "the connection outlived its handshake timer");
+        assert!(
+            fcx.now() >= sent + handshake,
+            "the connection ended before its handshake timer, at {:?}",
+            fcx.now().since_start() - sent.since_start()
+        );
+        Ok(())
+    });
+}
+
 #[test]
 fn installing_cloned_servers_keeps_virtual_hosts_separate() {
     use fictionet::stdlib::{
