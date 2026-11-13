@@ -548,6 +548,47 @@ pub struct Charge {
     now: usize,
 }
 
+#[cfg(feature = "explore")]
+impl crate::Exploration {
+    /// Read a budget and its view without losing their sharing identities.
+    pub fn budget(&mut self, budget: &Budget) -> crate::BudgetKey {
+        let waiters = budget.inner.waiters.lock();
+        assert!(
+            waiters.is_empty(),
+            "opaque budget waiters cannot be snapshotted"
+        );
+        let (count, fresh) = Self::identity(&mut self.counts, Arc::as_ptr(&budget.inner) as usize);
+        if fresh {
+            self.key.counts.push(crate::explore::Count {
+                used: budget.inner.used.load(Ordering::Acquire),
+                limit: budget.inner.limit,
+                wanted: budget.inner.wanted.load(Ordering::Acquire),
+                wakes: budget.inner.wakes.load(Ordering::Acquire),
+                owners: Arc::strong_count(&budget.inner),
+                waiter_capacity: waiters.capacity(),
+            });
+        }
+        let (view, fresh) = Self::identity(&mut self.views, Arc::as_ptr(&budget.view) as usize);
+        if fresh {
+            self.key.views.push(crate::explore::View {
+                refused: budget.view.refused.load(Ordering::Acquire),
+                starved: budget.view.starved.load(Ordering::Acquire),
+                need: budget.view.need.load(Ordering::Acquire),
+                owners: Arc::strong_count(&budget.view),
+            });
+        }
+        crate::BudgetKey { count, view }
+    }
+
+    /// Read both the reservation and the budget view that releases it.
+    pub fn charge(&mut self, charge: &Charge) -> crate::ChargeKey {
+        crate::ChargeKey {
+            budget: self.budget(charge.budget()),
+            bytes: charge.bytes(),
+        }
+    }
+}
+
 impl std::fmt::Debug for Charge {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Charge").field("bytes", &self.now).finish()

@@ -41,7 +41,41 @@ pub struct Chain<A: Layer, B: Layer<Lower = A::Upper>> {
     lower_fired_last: bool,
 }
 
+/// Both layers and every item retained between them, including scheduling turns.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct ChainKey<A, B, E, C> {
+    lower: A,
+    upper: B,
+    up: Option<E>,
+    urgent: Option<E>,
+    down: Option<C>,
+    lower_worked_last: bool,
+    lower_fired_last: bool,
+}
+
 impl<A: Layer, B: Layer<Lower = A::Upper>> Chain<A, B> {
+    /// Captures retained items in the same storage graph as both layers.
+    #[cfg(feature = "explore")]
+    pub fn exploration_key<AK, BK, E, C>(
+        &self,
+        storage: &mut fictionet_buf::Exploration,
+        lower: impl FnOnce(&A, &mut fictionet_buf::Exploration) -> AK,
+        upper: impl FnOnce(&B, &mut fictionet_buf::Exploration) -> BK,
+        mut event: impl FnMut(&EventOf<A::Upper>, &mut fictionet_buf::Exploration) -> E,
+        mut command: impl FnMut(&CommandOf<A::Upper>, &mut fictionet_buf::Exploration) -> C,
+    ) -> ChainKey<AK, BK, E, C> {
+        ChainKey {
+            lower: lower(&self.lower, storage),
+            upper: upper(&self.upper, storage),
+            up: self.up.as_ref().map(|value| event(value, storage)),
+            urgent: self.urgent.as_ref().map(|value| event(value, storage)),
+            down: self.down.as_ref().map(|value| command(value, storage)),
+            lower_worked_last: self.lower_worked_last,
+            lower_fired_last: self.lower_fired_last,
+        }
+    }
+
     /// `upper` on top of `lower`.
     pub fn new(lower: A, upper: B) -> Chain<A, B> {
         assert!(
