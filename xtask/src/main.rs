@@ -11,6 +11,7 @@ mod dns_verify;
 mod explore;
 mod fv;
 mod fv_breakages;
+mod fv_findings;
 mod gate;
 #[cfg(feature = "host-tools")]
 mod honeypot_aws;
