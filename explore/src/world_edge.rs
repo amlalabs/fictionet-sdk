@@ -34,8 +34,8 @@ use std::task::Poll;
 
 use fictionet::time::Instant;
 use fictionet::world::{
-    AttachId, Closed, Edge, Env, Frame, Input, Lane, LinkEnd, Recv, SendPacket, Step, View, World,
-    recv, send, turn,
+    AttachId, Closed, Edge, Env, Frame, Input, Lane, LinkEnd, Rebase, Recv, SendPacket, Step, View,
+    World, recv, send, turn,
 };
 use fictionet::{PACKET_COST, Packet};
 use fictionet_buf::Fork;
@@ -119,6 +119,16 @@ enum Echoing {
     Sending(SendPacket),
 }
 
+/// What the procs saw holds no time.
+impl Rebase for Echoes {
+    fn rebase(&mut self, _: Instant) {}
+}
+
+/// An echo waits for no time.
+impl Rebase for Echo {
+    fn rebase(&mut self, _: Instant) {}
+}
+
 impl Step<Echoes, Echo> for Echo {
     type Output = ();
 
@@ -194,19 +204,14 @@ impl Run {
     }
 }
 
-/// What a state means. The lanes' frames are not read for it, since a
-/// lane's length says which they are: an ingress lane holds, in order,
-/// the frames its sandbox sent just before those its device keeps, and an
-/// egress lane holds the frames that follow those its sandbox has back,
-/// in the order the world's proc read them. The edge's own note of which
-/// attachments it skips is not read either: it is set when the world
-/// refuses a frame, and cleared when the world wants frames again, so the
-/// world's state says what it is.
+/// What a state means: everything that holds a frame, with the frames it
+/// holds, and the adapter's own state, its edge's note of which
+/// attachments it skips or its shared queue.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Key {
     world: Snapshot<Echoes, Echo>,
     sides: [SideKey; SIDES],
-    shared: Option<Vec<(usize, u8)>>,
+    shared: Option<Vec<(usize, Frame)>>,
 }
 
 /// What a state means for one side.
@@ -214,9 +219,12 @@ pub struct Key {
 struct SideKey {
     next: u8,
     hand: Vec<u8>,
-    ingress: usize,
-    egress: usize,
+    ingress: Vec<Frame>,
+    egress: Vec<Frame>,
     back: Vec<u8>,
+    /// Whether the core's edge skips this attachment; `None` for the
+    /// shared queue.
+    skipped: Option<bool>,
 }
 
 impl StateKey for Run {
@@ -229,18 +237,17 @@ impl StateKey for Run {
             sides: self.sides.each_ref().map(|side| SideKey {
                 next: side.next,
                 hand: side.hand.iter().copied().collect(),
-                ingress: side.ingress.len(),
-                egress: side.egress.len(),
+                ingress: side.ingress.frames(),
+                egress: side.egress.frames(),
                 back: side.back.clone(),
+                skipped: match &self.adapter {
+                    Loop::Edge(edge) => edge.skips(side.attachment),
+                    Loop::Shared(_) => None,
+                },
             }),
             shared: match &self.adapter {
                 Loop::Edge(_) => None,
-                Loop::Shared(queue) => Some(
-                    queue
-                        .iter()
-                        .map(|(side, frame)| (*side, frame[1]))
-                        .collect(),
-                ),
+                Loop::Shared(queue) => Some(queue.iter().cloned().collect()),
             },
         }
     }

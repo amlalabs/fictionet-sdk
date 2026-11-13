@@ -68,9 +68,14 @@
 //! other is done, and every combinator's own `cancel` cancels each part
 //! still running. A value a combinator holds and has not handed on, such
 //! as the output of a finished half of a [`join`], the value of a
-//! [`done`], or a carried value, is dropped when the combinator is
-//! cancelled: keep a [`Charge`](super::Charge) in a step that gives it
-//! back in its own `cancel`, not in a value a combinator holds.
+//! [`done`], or a carried value, it gives back when it is cancelled,
+//! through [`GiveBack`], so that a [`Charge`](super::Charge) in it goes
+//! back to its node: every such value is `GiveBack`.
+//!
+//! # Times
+//!
+//! Every combinator is [`Rebase`] when its parts are, so a world of them
+//! can be read relative to its clock.
 //!
 //! # Waits
 //!
@@ -87,7 +92,8 @@ use std::time::Duration;
 
 use fictionet_buf::Fork;
 
-use super::{Env, Sleep, Step, sleep};
+use super::{Env, GiveBack, Rebase, Sleep, Step, sleep};
+use crate::time::Instant;
 
 /// A step that is done at once with `value`.
 pub fn done<T>(value: T) -> Done<T> {
@@ -98,7 +104,7 @@ pub fn done<T>(value: T) -> Done<T> {
 #[derive(Debug, PartialEq, Eq, Hash, Fork)]
 pub struct Done<T>(Option<T>);
 
-impl<S, P, T> Step<S, P> for Done<T> {
+impl<S, P, T: GiveBack> Step<S, P> for Done<T> {
     type Output = T;
 
     fn step(&mut self, _: &mut Env<'_, S, P>) -> Poll<T> {
@@ -107,6 +113,16 @@ impl<S, P, T> Step<S, P> for Done<T> {
                 .take()
                 .expect("a done is not stepped after it is done"),
         )
+    }
+
+    fn cancel(self, env: &mut Env<'_, S, P>) {
+        self.0.give_back(env);
+    }
+}
+
+impl<T: Rebase> Rebase for Done<T> {
+    fn rebase(&mut self, now: Instant) {
+        self.0.rebase(now);
     }
 }
 
@@ -141,7 +157,7 @@ pub struct Then<S, P, A: Step<S, P>, C, B> {
     world: PhantomData<fn(&mut S, &mut P)>,
 }
 
-impl<S, P, A: Step<S, P>, C, B: Step<S, P>> Step<S, P> for Then<S, P, A, C, B> {
+impl<S, P, A: Step<S, P>, C: GiveBack, B: Step<S, P>> Step<S, P> for Then<S, P, A, C, B> {
     type Output = B::Output;
 
     fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<B::Output> {
@@ -159,12 +175,20 @@ impl<S, P, A: Step<S, P>, C, B: Step<S, P>> Step<S, P> for Then<S, P, A, C, B> {
     }
 
     fn cancel(self, env: &mut Env<'_, S, P>) {
-        if let Some((first, _)) = self.first {
+        if let Some((first, carry)) = self.first {
             first.cancel(env);
+            carry.give_back(env);
         }
         if let Some(second) = self.second {
             second.cancel(env);
         }
+    }
+}
+
+impl<S, P, A: Step<S, P> + Rebase, C: Rebase, B: Rebase> Rebase for Then<S, P, A, C, B> {
+    fn rebase(&mut self, now: Instant) {
+        self.first.rebase(now);
+        self.second.rebase(now);
     }
 }
 
@@ -204,7 +228,7 @@ pub struct Map<S, P, A: Step<S, P>, C, T> {
     world: PhantomData<fn(&mut S, &mut P)>,
 }
 
-impl<S, P, A: Step<S, P>, C, T> Step<S, P> for Map<S, P, A, C, T> {
+impl<S, P, A: Step<S, P>, C: GiveBack, T> Step<S, P> for Map<S, P, A, C, T> {
     type Output = T;
 
     fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<T> {
@@ -220,6 +244,14 @@ impl<S, P, A: Step<S, P>, C, T> Step<S, P> for Map<S, P, A, C, T> {
 
     fn cancel(self, env: &mut Env<'_, S, P>) {
         self.step.cancel(env);
+        self.carry.give_back(env);
+    }
+}
+
+impl<S, P, A: Step<S, P> + Rebase, C: Rebase, T> Rebase for Map<S, P, A, C, T> {
+    fn rebase(&mut self, now: Instant) {
+        self.step.rebase(now);
+        self.carry.rebase(now);
     }
 }
 
@@ -295,6 +327,13 @@ impl<S, P, A: Step<S, P>, B: Step<S, P>> Step<S, P> for Select<A, B> {
     }
 }
 
+impl<A: Rebase, B: Rebase> Rebase for Select<A, B> {
+    fn rebase(&mut self, now: Instant) {
+        self.first.rebase(now);
+        self.second.rebase(now);
+    }
+}
+
 /// Runs `first` and `second` and ends with both outputs once both are
 /// done. Each step steps whichever of them is not yet done, `first`
 /// before `second`. `OA` and `OB` are their outputs.
@@ -343,10 +382,30 @@ impl<A, O> Half<A, O> {
     fn cancel<S, P>(self, env: &mut Env<'_, S, P>)
     where
         A: Step<S, P, Output = O>,
+        O: GiveBack,
     {
-        if let Half::Running(step) = self {
-            step.cancel(env);
+        match self {
+            Half::Running(step) => step.cancel(env),
+            Half::Done(output) => output.give_back(env),
+            Half::Taken => {}
         }
+    }
+}
+
+impl<A: Rebase, O: Rebase> Rebase for Half<A, O> {
+    fn rebase(&mut self, now: Instant) {
+        match self {
+            Half::Running(step) => step.rebase(now),
+            Half::Done(output) => output.rebase(now),
+            Half::Taken => {}
+        }
+    }
+}
+
+impl<A: Rebase, B: Rebase, OA: Rebase, OB: Rebase> Rebase for Join<A, B, OA, OB> {
+    fn rebase(&mut self, now: Instant) {
+        self.first.rebase(now);
+        self.second.rebase(now);
     }
 }
 
@@ -354,6 +413,8 @@ impl<S, P, A, B, OA, OB> Step<S, P> for Join<A, B, OA, OB>
 where
     A: Step<S, P, Output = OA>,
     B: Step<S, P, Output = OB>,
+    OA: GiveBack,
+    OB: GiveBack,
 {
     type Output = (OA, OB);
 
@@ -434,6 +495,13 @@ impl<S, P, A: Step<S, P>> Step<S, P> for Timeout<A> {
     }
 }
 
+impl<A: Rebase> Rebase for Timeout<A> {
+    fn rebase(&mut self, now: Instant) {
+        self.step.rebase(now);
+        self.timer.rebase(now);
+    }
+}
+
 /// Runs the body `body` makes of `state`, again and again: a body that
 /// ends with [`ControlFlow::Continue`] hands the next state to `body` for
 /// the next turn, which is stepped at once, and one that ends with
@@ -475,6 +543,12 @@ where
 
     fn cancel(self, env: &mut Env<'_, S, P>) {
         self.current.cancel(env);
+    }
+}
+
+impl<St, B: Rebase> Rebase for Repeat<St, B> {
+    fn rebase(&mut self, now: Instant) {
+        self.current.rebase(now);
     }
 }
 

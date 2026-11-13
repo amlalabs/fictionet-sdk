@@ -264,6 +264,192 @@ fn cancelling_a_combinator_cancels_every_part_still_running() {
     assert_eq!(tags, [1, 2], "both running parts were cancelled");
 }
 
+// Cancelling gives back what a combinator holds.
+
+/// What each program charges before it is cancelled.
+const BYTES: usize = 100;
+
+/// The room a proc's own node has: its own and every node's above it.
+fn room_of(world: &World<Log, super::super::tests::Proc<Log>>, id: ProcId) -> usize {
+    let view = world.view();
+    let proc = view
+        .procs()
+        .find(|proc| proc.id == id)
+        .expect("the proc runs to 10 ms");
+    view.room(proc.budget)
+}
+
+/// Runs `program` in a select against a sleep of 5 ms, in a proc that
+/// goes on to 10 ms, and checks that the program holds a charge of
+/// [`BYTES`] at the start and has given it back by 5 ms, by which time it
+/// was cancelled: by its own parts, or by the select.
+fn gives_back<T: 'static>(
+    program: impl Step<Log, super::super::tests::Proc<Log>, Output = T> + 'static,
+) {
+    let mut world = logged();
+    let mut racing = Some(select(program, sleep(ms(5))));
+    let id = world.spawn(
+        None,
+        script(move |env| {
+            if let Some(race) = &mut racing {
+                if race.step(env).is_pending() {
+                    return Poll::Pending;
+                }
+                racing = None;
+            }
+            match env.wake_at(at(10)) {
+                Ok(()) => Poll::Pending,
+                Err(_) => Poll::Ready(()),
+            }
+        }),
+    );
+    world.step(at(0)).unwrap();
+    let full = usize::MAX;
+    assert_eq!(
+        room_of(&world, id),
+        full - BYTES,
+        "the program holds its charge"
+    );
+    world.step(at(5)).unwrap();
+    assert_eq!(room_of(&world, id), full, "cancelling gave the charge back");
+}
+
+#[test]
+fn a_cancelled_then_gives_back_what_it_carries() {
+    gives_back(then(charge(BYTES), (), |(), held| {
+        then(sleep(ms(10)), held, |held, ()| done(held))
+    }));
+}
+
+#[test]
+fn a_cancelled_then_cancels_its_second_step_with_what_that_holds() {
+    gives_back(then(charge(BYTES), (), |(), held| {
+        then(sleep(ms(1)), held, |held, ()| {
+            map(sleep(ms(10)), held, |held, ()| held)
+        })
+    }));
+}
+
+#[test]
+fn a_cancelled_map_gives_back_what_it_carries() {
+    gives_back(then(charge(BYTES), (), |(), held| {
+        map(sleep(ms(10)), held, |held, ()| held)
+    }));
+}
+
+#[test]
+fn a_cancelled_join_gives_back_the_output_of_a_finished_first_half() {
+    gives_back(then(charge(BYTES), (), |(), held| {
+        join(done(held), sleep(ms(10)))
+    }));
+}
+
+#[test]
+fn a_cancelled_join_gives_back_the_output_of_a_finished_second_half() {
+    gives_back(then(charge(BYTES), (), |(), held| {
+        join(sleep(ms(10)), done(held))
+    }));
+}
+
+#[test]
+fn a_select_gives_back_what_its_losing_side_holds() {
+    gives_back(then(charge(BYTES), (), |(), held| {
+        select(sleep(ms(3)), map(sleep(ms(10)), held, |held, ()| held))
+    }));
+}
+
+#[test]
+fn a_timeout_gives_back_what_its_step_holds_when_the_time_comes() {
+    gives_back(then(charge(BYTES), (), |(), held| {
+        timeout(ms(3), map(sleep(ms(10)), held, |held, ()| held))
+    }));
+}
+
+#[test]
+fn a_cancelled_timeout_gives_back_what_its_step_holds() {
+    gives_back(then(charge(BYTES), (), |(), held| {
+        timeout(ms(20), map(sleep(ms(10)), held, |held, ()| held))
+    }));
+}
+
+#[test]
+fn a_cancelled_repeat_gives_back_what_its_body_holds() {
+    gives_back(then(charge(BYTES), (), |(), held| {
+        repeat(held, |held| {
+            map(sleep(ms(10)), held, |held, ()| Break(held))
+        })
+    }));
+}
+
+/// A done that a select cancels before it is ever stepped gives its value
+/// back.
+#[test]
+fn a_done_cancelled_before_it_is_stepped_gives_back_its_value() {
+    let mut world = logged();
+    let mut program = Some(then(charge(BYTES), (), |(), held| {
+        select(sleep(std::time::Duration::ZERO), done(held))
+    }));
+    let id = world.spawn(
+        None,
+        script(move |env| {
+            if let Some(running) = &mut program
+                && let Poll::Ready(won) = running.step(env)
+            {
+                note(env, u32::from(matches!(won, Selected::First(()))));
+                program = None;
+            }
+            match env.wake_at(at(10)) {
+                Ok(()) => Poll::Pending,
+                Err(_) => Poll::Ready(()),
+            }
+        }),
+    );
+    world.step(at(0)).unwrap();
+    assert_eq!(world.state().tags(), [1], "the sleep won");
+    assert_eq!(
+        room_of(&world, id),
+        usize::MAX,
+        "the done gave its charge back"
+    );
+}
+
+// Times relative to the clock.
+
+/// A sleep under a timeout: two times, the sleep's and the timeout's.
+#[derive(PartialEq, Eq, Hash, Fork)]
+struct Nap(Timeout<Sleep>);
+
+impl Step<(), Nap> for Nap {
+    type Output = ();
+
+    fn step(&mut self, env: &mut Env<'_, (), Nap>) -> Poll<()> {
+        self.0.step(env).map(drop)
+    }
+}
+
+impl Rebase for Nap {
+    fn rebase(&mut self, now: Instant) {
+        self.0.rebase(now);
+    }
+}
+
+/// A world of one nap of `millis` that started at `start`.
+fn sleeping(start: u64, millis: u64) -> World<(), Nap> {
+    let mut world = World::new(());
+    world.spawn(None, Nap(timeout(ms(millis + 5), sleep(ms(millis)))));
+    world.step(at(start)).unwrap();
+    world
+}
+
+#[test]
+fn worlds_that_differ_only_in_when_they_are_rebase_alike() {
+    assert!(sleeping(0, 3).rebased() == sleeping(10, 3).rebased());
+    assert!(sleeping(0, 3).rebased() != sleeping(0, 4).rebased());
+    assert!(sleeping(0, 3) != sleeping(10, 3), "unrebased, they differ");
+    assert_eq!(sleeping(10, 3).rebased().now(), Instant::ZERO);
+    assert_eq!(sleeping(10, 3).rebased().deadline(), Some(at(3)));
+}
+
 // Programs of steps!, in a world that forks.
 
 /// What the programs of the forking world saw: a tag each, with the time.

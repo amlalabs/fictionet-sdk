@@ -2,7 +2,9 @@
 
 use super::core::Core;
 use super::link::Side;
-use super::{AskId, AttachId, BudgetId, LinkEnd, ProcId, World};
+use fictionet_buf::{Fork, Seq};
+
+use super::{AskId, AttachId, BudgetId, LinkEnd, ProcId, Rebase, World};
 use crate::time::Instant;
 
 /// What the core of a world holds, read only: its procs with their wakes
@@ -75,6 +77,44 @@ impl<S, P> World<S, P> {
     /// What the world's core holds, read only.
     pub fn view(&self) -> View<'_> {
         View { core: &self.core }
+    }
+}
+
+impl<S: Fork + Rebase, P: Fork + Rebase> World<S, P> {
+    /// A fork of the world with every time in it taken relative to its
+    /// clock: its clock at zero, each proc's wake time, and the times its
+    /// state and its procs hold, each moved back by the world's time. Two
+    /// worlds that differ only in when they are have equal rebased forks,
+    /// which is what a checker that merges such states keys them on. It
+    /// is not a world to run on: its clock no longer says when it is.
+    pub fn rebased(&self) -> World<S, P> {
+        let now = self.core.now;
+        let mut world = self.fork();
+        world.core.now = Instant::ZERO;
+        let mut procs = Seq::new();
+        for (id, _) in world.core.procs.iter() {
+            procs.push(id);
+        }
+        for at in 0..procs.len() {
+            let id = *procs.get(at).expect("within the length");
+            if let Some(wake) = world
+                .core
+                .procs
+                .get_mut(id)
+                .and_then(|proc| proc.wake.as_mut())
+            {
+                wake.at.rebase(now);
+            }
+        }
+        world.state.rebase(now);
+        for at in 0..world.parts.len() {
+            world
+                .parts
+                .get_mut(at)
+                .expect("within the length")
+                .rebase(now);
+        }
+        world
     }
 }
 

@@ -39,8 +39,8 @@ use std::time::Duration;
 
 use fictionet::time::{Instant, ms};
 use fictionet::world::{
-    AskId, Charge, Charging, Closed, Elapsed, Env, LinkEnd, ProcId, Recv, SendPacket, Sleep, Step,
-    Timeout, View, World, charge, recv, send, sleep, timeout,
+    AskId, Charge, Charging, Closed, Elapsed, Env, LinkEnd, ProcId, Rebase, Recv, SendPacket,
+    Sleep, Step, Timeout, View, World, charge, recv, send, sleep, timeout,
 };
 use fictionet::{PACKET_COST, Packet};
 use fictionet_buf::Fork;
@@ -204,6 +204,37 @@ impl Step<Seen, Part> for Part {
     }
 }
 
+/// The times the procs hold are the times their sleeps wait for.
+impl Rebase for Part {
+    fn rebase(&mut self, now: Instant) {
+        match self {
+            Part::Ping(ping) => match &mut ping.now {
+                Pinging::Sending(_) => {}
+                Pinging::Napping(nap) => nap.rebase(now),
+            },
+            Part::Pong(pong) => pong.reading.rebase(now),
+            Part::Naps { nap, .. } => nap.rebase(now),
+            Part::Budgeter(budgeter) => budgeter.until.rebase(now),
+            Part::Allocator(allocator) => match &mut allocator.now {
+                Allocating::Charging(_) => {}
+                Allocating::Holding(_, nap) | Allocating::Lingering(nap) => nap.rebase(now),
+            },
+            Part::Poller(poller) => match poller {
+                Poller::Trying | Poller::Done => {}
+                Poller::Napping(nap) | Poller::Holding(_, nap) => nap.rebase(now),
+            },
+            Part::Asker { gives_up, .. } => gives_up.rebase(now),
+            Part::Watcher { until, .. } => until.rebase(now),
+            Part::Silent | Part::Spins | Part::Reads(_) => {}
+        }
+    }
+}
+
+/// What the procs saw holds no time.
+impl Rebase for Seen {
+    fn rebase(&mut self, _: Instant) {}
+}
+
 /// A step that is never done: with [`timeout`], a plain wait of a
 /// duration that can be cancelled.
 #[derive(Debug, PartialEq, Eq, Hash, Fork)]
@@ -215,6 +246,10 @@ impl<S, P> Step<S, P> for Never {
     fn step(&mut self, _: &mut Env<'_, S, P>) -> Poll<()> {
         Poll::Pending
     }
+}
+
+impl Rebase for Never {
+    fn rebase(&mut self, _: Instant) {}
 }
 
 /// Sends 0, naps 1 ms, sends 1 and 2, naps 1 ms, and sends 3, each
@@ -566,12 +601,15 @@ impl Lab {
 }
 
 /// What a state of the lab means: the world, and what the lab tracks of
-/// it.
+/// it, with every time taken relative to the world's clock, so that two
+/// states that differ only in when they are have one key. A state whose
+/// last choice broke a property is kept apart from one that did not; what
+/// it broke is read from the state itself.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Key {
     world: Snapshot<Seen, Part>,
     fired: Vec<(ProcId, Instant)>,
-    broken: Option<Broken>,
+    broken: bool,
 }
 
 impl StateKey for Lab {
@@ -581,8 +619,15 @@ impl StateKey for Lab {
     fn key(&self) -> Key {
         Key {
             world: Snapshot::of(&self.world),
-            fired: self.fired.clone(),
-            broken: self.broken,
+            fired: self
+                .fired
+                .iter()
+                .map(|&(proc, mut wake)| {
+                    wake.rebase(self.world.now());
+                    (proc, wake)
+                })
+                .collect(),
+            broken: self.broken.is_some(),
         }
     }
 
