@@ -21,9 +21,9 @@ mod registry;
 pub mod tls;
 mod transport;
 
-pub use conversation::Conversation;
-pub use present::{Observed, Place, Placement, Present};
-pub use registry::{Context, Match, Protocol, Registry, Selection};
+pub use conversation::{Conversation, SelectionState};
+pub use present::{Observed, ObservedSnapshot, Place, Placement, Present};
+pub use registry::{Context, Match, Pair, PairSnapshot, Protocol, Registry, Selection};
 use transport::{IcmpMessage, TcpHeader, UdpHeader, endpoint};
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -47,7 +47,7 @@ use fictionet::{Seed, SeededEntropy};
 
 /// One line of an `SSLKEYLOGFILE`: a TLS secret and the client random it
 /// belongs to. Debug output excludes the secret.
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub struct KeyLine {
     /// SSLKEYLOGFILE label, such as CLIENT_TRAFFIC_SECRET_0.
     pub label: String,
@@ -101,7 +101,7 @@ struct KeyEntry {
 }
 
 /// Identity of a TLS session within one shared key log, including tunnels.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TlsSessionId(usize);
 
 /// Pending secrets lost while a session could still authenticate them.
@@ -192,6 +192,46 @@ impl Default for KeyLog {
 }
 
 impl KeyLog {
+    /// Copies the pending lines, their indexes, and live loss counters.
+    /// Shared owners must include this state once in their exploration key.
+    #[doc(hidden)]
+    pub fn snapshot(&self) -> KeyLogSnapshot {
+        let held = self.shared.held.lock();
+        KeyLogSnapshot {
+            revision: self.shared.revision.load(Ordering::Acquire),
+            limit: self.shared.limit,
+            sessions: held
+                .sessions
+                .iter()
+                .map(|(random, entries)| PendingSnapshot {
+                    random: random.clone(),
+                    entries: entries
+                        .iter()
+                        .map(|entry| (entry.order, entry.line.clone()))
+                        .collect(),
+                })
+                .collect(),
+            ordered: held
+                .ordered
+                .iter()
+                .map(|(order, entry)| (*order, entry.line.clone()))
+                .collect(),
+            unclaimed: held.unclaimed.iter().copied().collect(),
+            live: held
+                .live
+                .iter()
+                .map(|(random, sessions)| LiveSnapshot {
+                    random: random.clone(),
+                    sessions: sessions
+                        .iter()
+                        .map(|(id, lost)| (*id, lost.load(Ordering::Acquire)))
+                        .collect(),
+                })
+                .collect(),
+            next_session: held.next_session,
+        }
+    }
+
     /// Holds at most `max_lines` pending lines. A nonzero capacity always
     /// admits new lines, preferring the oldest unclaimed ones. If all
     /// held lines are live, the oldest is evicted and each affected
@@ -292,6 +332,31 @@ impl KeyLog {
             held.sessions.get(client_random).map_or(&[], Vec::as_slice),
         ))
     }
+}
+
+/// A lossless value snapshot of a shared TLS key log. Debug omits secrets.
+#[doc(hidden)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct KeyLogSnapshot {
+    revision: usize,
+    limit: NonZeroUsize,
+    sessions: Vec<PendingSnapshot>,
+    ordered: Vec<(usize, KeyLine)>,
+    unclaimed: Vec<usize>,
+    live: Vec<LiveSnapshot>,
+    next_session: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct PendingSnapshot {
+    random: Vec<u8>,
+    entries: Vec<(usize, KeyLine)>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct LiveSnapshot {
+    random: Vec<u8>,
+    sessions: Vec<(TlsSessionId, usize)>,
 }
 
 impl fmt::Debug for KeyLog {

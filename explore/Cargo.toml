@@ -17,4 +17,5 @@ unsafe_code = "deny"
 clap = { version = "4", features = ["derive"] }
 fictionet = { path = "..", features = ["explore"] }
 fictionet-buf = { path = "../buf" }
+ring = "0.17"
 smoltcp = { path = "../smoltcp" }

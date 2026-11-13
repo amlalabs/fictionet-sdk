@@ -70,13 +70,29 @@
 //! - [`qpack_sync`], [`qpack_table`] and [`qpack_storage`]: encoder and
 //!   decoder agreement, feedback ownership, and storage allocation through
 //!   the public QPACK API, including deliberately wrong callers.
+//! - [`codec`]: bounded owner calls on the production demultiplexer. Its
+//!   accounting, scheduling and ownership of excess bytes must hold.
+//! - [`observer`]: bounded captures through the production passive TCP
+//!   observer. Bytes must come once and in order with holes marked, FIN in
+//!   order, incomplete ends reported, and every child closed once capture
+//!   ends. Wrong event adapters must each break the property they name.
+//! - [`dissector`]: stream framing and placement, HTTP request pairing and
+//!   passive HPACK tables, on production drivers and readers. Wrong public
+//!   adapters must each break the property they name.
+//! - [`dissector_tls`]: independently encrypted records through the
+//!   production passive TLS session, with early and refused data and key
+//!   updates. Wrong inner protocols must break the property they name.
 
 #[allow(unsafe_code)]
 #[path = "../../verification/resources/alloc.rs"]
 mod alloc;
 pub mod arena;
+pub mod codec;
+pub mod dissector;
+pub mod dissector_tls;
 pub mod lab;
 pub mod lab_clock;
+pub mod observer;
 pub mod qpack_storage;
 pub mod qpack_sync;
 pub mod qpack_table;

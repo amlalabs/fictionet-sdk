@@ -9,7 +9,7 @@ use fictionet_buf::Audit;
 ///
 /// [`Stuck`](Self::Stuck) is a bug in the decoder. [`Refused`](Self::Refused)
 /// is the owner's limit, reached by a decoder that kept its contract.
-#[derive(Audit, Clone, Debug, PartialEq, Eq)]
+#[derive(Audit, Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Fail<E> {
     /// A terminal decoder error. [`source`](Error::source) returns it.
     Protocol(E),
@@ -100,7 +100,34 @@ impl<D: Decode> Stream<D> {
         Self::in_storage(dec, limit, Vec::new())
     }
 }
+/// Complete stream state for exhaustive exploration.
+#[doc(hidden)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct StreamKey<D, E> {
+    pub buffer: super::BufferKey,
+    pub decoder: D,
+    pub eof: bool,
+    pub done: bool,
+    pub failed: Option<Fail<E>>,
+}
+
 impl<D: Decode, S: Storage> Stream<D, S> {
+    /// Captures the buffer, decoder, and terminal state without driving them.
+    #[doc(hidden)]
+    pub fn exploration_key(&self) -> StreamKey<D, D::Error>
+    where
+        D: Clone,
+        D::Error: Clone,
+    {
+        StreamKey {
+            buffer: self.buf.exploration_key(),
+            decoder: self.dec.clone(),
+            eof: self.eof,
+            done: self.done,
+            failed: self.failed.clone(),
+        }
+    }
+
     /// As [`with_buffer`](Stream::with_buffer), with the buffer in
     /// `storage`: it grows only as far as the storage allows, and a push
     /// the storage cannot make room for takes nothing.
