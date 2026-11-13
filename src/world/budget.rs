@@ -20,7 +20,7 @@ use super::core::NODES;
 /// the node and every node under it, and gives what they held back to
 /// the nodes above.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Audit, Fork)]
-pub struct BudgetId(Id<Node>);
+pub struct BudgetId(pub(super) Id<Node>);
 
 /// Bytes counted against a budget node, made by
 /// [`Env::charge`](super::Env::charge) or the [`charge`](super::charge)
@@ -60,7 +60,39 @@ pub(super) struct Budgets {
     nodes: Arena<Node, NODES>,
 }
 
+/// A charge names the node it counts against.
+impl super::Rebase for Charge {
+    fn rebase(&mut self, basis: &mut super::Basis) {
+        basis.budget(&mut self.node);
+    }
+}
+
 impl Budgets {
+    /// The slots of the nodes' arena, for a [`Basis`](super::Basis).
+    pub(super) fn lives(&self) -> super::basis::Lives {
+        super::basis::Lives::of(self.nodes.iter().map(|(id, _)| id))
+    }
+
+    /// Renumbers the parent of every node, as `basis` reads ids.
+    pub(super) fn rebase(&mut self, basis: &mut super::Basis) {
+        let mut ids: Seq<Id<Node>, NODES> = Seq::new();
+        for (id, _) in self.nodes.iter() {
+            ids.push(id);
+        }
+        for at in 0..ids.len() {
+            let id = *ids.get(at).expect("within the length");
+            if let Some(parent) = self.nodes.get_mut(id).and_then(|node| node.parent.as_mut()) {
+                basis.budget(parent);
+            }
+        }
+    }
+
+    /// Sets the generations of the nodes' arena to zero, once every id of
+    /// a node has been renumbered.
+    pub(super) fn renumber(&mut self) {
+        self.nodes.renumber();
+    }
+
     /// The tree with only its root, which never refuses.
     pub(super) fn new() -> (Budgets, BudgetId) {
         let mut budgets = Budgets {
