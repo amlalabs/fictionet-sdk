@@ -1,21 +1,22 @@
 //! Port ownership in the production TCP allocator.
 //!
-//! The finite environment issues four commands, with literal ports zero,
+//! The finite environment issues seven commands, with literal ports zero,
 //! one and both ends of the ephemeral range. Both boundary cursors start
-//! the real, uncompressed allocator. A replay identity keeps every history
-//! separate, including private sockets, entropy, queues and driver storage;
-//! the ownership projection is also keyed to detect differing observations
-//! on replay. No states are merged on this projection alone. Time remains
-//! fixed, and this exploration makes no fairness or liveness claim.
+//! the real, uncompressed allocator. State identity reads current ownership
+//! and the remaining environment commands. Time stays fixed, no packets
+//! arrive, and every output queue is drained before the next command.
+//! This exploration makes no fairness or liveness claim.
 //!
 //! Host preparation runs the public synchronous installation API in a real
 //! lab. A transparent TCP factory records actual retained listeners, the
 //! network handle reads committed services, and sharing callbacks observe
 //! preparation and publication. The network lock makes installation atomic
 //! to handle queries; intermediate publication is observed through the
-//! commit callbacks, not by reading private maps during the call. Every
-//! installed subset and every declaration sequence of length one through
-//! three is tried, followed by reuse after a rejected preparation.
+//! commit callbacks, not by reading private maps during the call. From no
+//! services, four installations follow one another on the same machine,
+//! each any declaration sequence of length one through three, or a retry
+//! of a rejected one's fresh ports, so every installed subset is reached
+//! before every later declaration.
 
 use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -32,7 +33,10 @@ use fictionet::time::Instant;
 use crate::{Model, StateKey};
 
 const PORTS: [u16; 4] = [0, 1, 49152, 65535];
-const COMMANDS: usize = 4;
+const COMMANDS: usize = 7;
+/// How many host installations the preparation environment makes, one
+/// after another on the same machine, retries included.
+const INSTALLATIONS: usize = 4;
 
 /// A finite command environment for the real allocator.
 pub struct Allocation;
@@ -60,7 +64,9 @@ pub enum Choice {
 /// The live driver and independent observations of API requests.
 pub struct AllocationState {
     driver: Option<Driver<TcpLayer>>,
-    history: Vec<Choice>,
+    commands: usize,
+    high_entropy: bool,
+    released: bool,
     children: BTreeMap<u16, Child>,
     violation: Option<Violation>,
 }
@@ -84,10 +90,12 @@ pub enum Violation {
     Release,
 }
 
-/// Complete replay identity, with independently observed production state.
+/// Allocation state at a drained command boundary in the fixed-time domain.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct AllocationKey {
-    history: Vec<Choice>,
+    commands: usize,
+    high_entropy: bool,
+    released: bool,
     bindings: Option<Bindings>,
     deadline: Option<Instant>,
     violation: Option<Violation>,
@@ -98,7 +106,9 @@ impl StateKey for AllocationState {
     type Clock = Instant;
     fn key(&self) -> AllocationKey {
         AllocationKey {
-            history: self.history.clone(),
+            commands: self.commands,
+            high_entropy: self.high_entropy,
+            released: self.released,
             bindings: self.driver.as_ref().map(|d| d.layer().bindings()),
             deadline: self.driver.as_ref().and_then(Driver::deadline),
             violation: self.violation,
@@ -154,7 +164,9 @@ impl Model for Allocation {
     fn start(&self) -> AllocationState {
         AllocationState {
             driver: None,
-            history: Vec::new(),
+            commands: 0,
+            high_entropy: false,
+            released: false,
             children: BTreeMap::new(),
             violation: None,
         }
@@ -164,7 +176,7 @@ impl Model for Allocation {
             out.extend([Choice::Start(false), Choice::Start(true)]);
             return;
         };
-        if state.history.len() > COMMANDS {
+        if state.commands > COMMANDS {
             return;
         }
         for port in PORTS {
@@ -181,8 +193,10 @@ impl Model for Allocation {
         out.extend(state.children.keys().copied().map(Choice::Remove));
     }
     fn apply(&self, state: &mut AllocationState, choice: Choice) {
-        state.history.push(choice);
+        state.commands += 1;
+        state.released = matches!(choice, Choice::Unlisten(_));
         if let Choice::Start(high) = choice {
+            state.high_entropy = high;
             let entropy = Arc::new(BoundaryEntropy(high));
             let layer = TcpLayer::new(
                 &ScopeSource::default(),
@@ -228,7 +242,7 @@ impl Model for Allocation {
             Choice::Connect(port) => command(
                 driver,
                 TcpControl::Connect {
-                    request: Request(state.history.len() as u64),
+                    request: Request(state.commands as u64),
                     remote: SocketAddr::new(Ipv4Addr::new(192, 0, 2, 2).into(), port),
                 },
             ),
@@ -327,16 +341,14 @@ impl Model for Exhaustion {
         Allocation.start()
     }
     fn choices(&self, state: &AllocationState, out: &mut Vec<Choice>) {
-        match state.history.len() {
+        match state.commands {
             0 => out.extend([Choice::Start(false), Choice::Start(true)]),
             1 => out.push(Choice::Fill),
             2 => {
                 out.extend(PORTS.map(Choice::Connect));
                 out.extend([Choice::Unlisten(49152), Choice::Unlisten(65535)]);
             }
-            3 if matches!(state.history.last(), Some(Choice::Unlisten(_))) => {
-                out.extend(PORTS.map(Choice::Connect))
-            }
+            3 if state.released => out.extend(PORTS.map(Choice::Connect)),
             _ => {}
         }
     }
@@ -366,16 +378,15 @@ use std::pin::Pin;
 use std::sync::Mutex;
 use std::task::{Poll, Waker};
 
-/// All declarations of one through three ports, after each possible
-/// installed subset. A failed preparation is followed by a retry of its
-/// distinct, previously uninstalled ports on the same live machine.
+/// Successive installations on one live machine, from no services: each
+/// of [`INSTALLATIONS`] commands declares one through three ports, and a
+/// failed preparation may be followed by a retry of its distinct,
+/// previously uninstalled ports.
 pub struct Preparation;
 
 /// Environment input to real host installation.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum PreparationChoice {
-    /// Install this subset before testing the next declarations.
-    Installed(u8),
     /// Try one sequence of literal declarations.
     Declare(Vec<u16>),
     /// Retry fresh ports after rollback.
@@ -424,16 +435,15 @@ pub struct PreparationState {
     run: LabRun,
     input: Arc<Mutex<PreparationInput>>,
     seen: Arc<Mutex<PreparationSeen>>,
-    history: Vec<PreparationChoice>,
+    commands: usize,
 }
 
-/// Replay identity and observations at every preparation boundary.
+/// Current ownership and environment state at every preparation boundary.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PreparationKey {
-    history: Vec<PreparationChoice>,
+    commands: usize,
     seen: PreparationSeen,
     lab: LabState,
-    completed: usize,
 }
 
 impl StateKey for PreparationState {
@@ -441,10 +451,9 @@ impl StateKey for PreparationState {
     type Clock = Instant;
     fn key(&self) -> PreparationKey {
         PreparationKey {
-            history: self.history.clone(),
+            commands: self.commands,
             seen: self.seen.lock().unwrap().clone(),
             lab: self.run.state(),
-            completed: self.input.lock().unwrap().completed,
         }
     }
     fn clock(&self) -> Instant {
@@ -682,34 +691,28 @@ impl Model for Preparation {
             run,
             input,
             seen,
-            history: Vec::new(),
+            commands: 0,
         }
     }
     fn choices(&self, state: &PreparationState, out: &mut Vec<PreparationChoice>) {
-        match state.history.len() {
-            0 => out.extend((0..16).map(PreparationChoice::Installed)),
-            1 => {
-                for a in PORTS {
-                    out.push(PreparationChoice::Declare(vec![a]));
-                    for b in PORTS {
-                        out.push(PreparationChoice::Declare(vec![a, b]));
-                        for c in PORTS {
-                            out.push(PreparationChoice::Declare(vec![a, b, c]));
-                        }
-                    }
+        if state.commands >= INSTALLATIONS {
+            return;
+        }
+        for a in PORTS {
+            out.push(PreparationChoice::Declare(vec![a]));
+            for b in PORTS {
+                out.push(PreparationChoice::Declare(vec![a, b]));
+                for c in PORTS {
+                    out.push(PreparationChoice::Declare(vec![a, b, c]));
                 }
             }
-            2 if state.seen.lock().unwrap().rejected => out.push(PreparationChoice::Retry),
-            _ => {}
+        }
+        if state.seen.lock().unwrap().rejected {
+            out.push(PreparationChoice::Retry);
         }
     }
     fn apply(&self, state: &mut PreparationState, choice: PreparationChoice) {
         let ports = match &choice {
-            PreparationChoice::Installed(mask) => PORTS
-                .into_iter()
-                .enumerate()
-                .filter_map(|(i, p)| (mask & (1 << i) != 0).then_some(p))
-                .collect(),
             PreparationChoice::Declare(ports) => ports.clone(),
             PreparationChoice::Retry => {
                 let seen = state.seen.lock().unwrap();
@@ -737,7 +740,7 @@ impl Model for Preparation {
         if matches!(choice, PreparationChoice::Retry) && state.seen.lock().unwrap().rejected {
             state.seen.lock().unwrap().violation = Some(PreparationViolation::Retry);
         }
-        state.history.push(choice);
+        state.commands += 1;
     }
     fn check(&self, state: &PreparationState) -> Result<(), PreparationViolation> {
         state.seen.lock().unwrap().violation.map_or(Ok(()), Err)
@@ -751,16 +754,39 @@ impl Model for Preparation {
 mod tests {
     use super::*;
     use crate::{Bounds, Verdict, explore};
+
+    #[test]
+    fn listener_order_merges_with_the_same_allocation_successors() {
+        let mut first = Allocation.start();
+        let mut second = Allocation.start();
+        for state in [&mut first, &mut second] {
+            Allocation.apply(state, Choice::Start(false));
+        }
+        Allocation.apply(&mut first, Choice::Listen(0));
+        Allocation.apply(&mut first, Choice::Listen(1));
+        Allocation.apply(&mut second, Choice::Listen(1));
+        Allocation.apply(&mut second, Choice::Listen(0));
+        assert_eq!(first.key(), second.key());
+        for state in [&mut first, &mut second] {
+            Allocation.apply(state, Choice::Connect(0));
+            assert_eq!(Allocation.check(state), Ok(()));
+        }
+        assert_eq!(first.key(), second.key());
+        let clients = first.driver.as_ref().unwrap().layer().bindings().clients;
+        assert!(clients.iter().any(|(_, remote)| remote.port() == 0));
+    }
+
     #[test]
     fn allocation_preserves_literal_ports_and_ownership() {
         let report = explore(
             &Allocation,
             Bounds {
-                states: 100_000,
+                states: 1_000_000,
                 depth: 8,
             },
         );
         assert!(matches!(report.verdict, Verdict::Holds), "{report}");
+        assert!(report.transitions > report.states - 1, "{report}");
     }
     #[test]
     fn the_full_ephemeral_ring_refuses_until_a_reservation_is_released() {
@@ -778,10 +804,29 @@ mod tests {
         let report = explore(
             &Preparation,
             Bounds {
-                states: 5_000,
-                depth: 8,
+                states: 1_000_000,
+                depth: 100_000,
             },
         );
         assert!(matches!(report.verdict, Verdict::Holds), "{report}");
+        assert!(report.transitions > report.states - 1, "{report}");
+    }
+
+    /// Installations add up on the one machine, and a later declaration
+    /// of a port an earlier one installed rejects without touching them.
+    #[test]
+    fn successive_installations_add_up_and_reject_what_is_taken() {
+        let mut state = Preparation.start();
+        for ports in [vec![0], vec![1, 49152], vec![65535]] {
+            Preparation.apply(&mut state, PreparationChoice::Declare(ports));
+            assert_eq!(Preparation.check(&state), Ok(()));
+        }
+        let all: BTreeSet<u16> = PORTS.into_iter().collect();
+        assert_eq!(state.seen.lock().unwrap().installed, all);
+        Preparation.apply(&mut state, PreparationChoice::Declare(vec![1]));
+        assert_eq!(Preparation.check(&state), Ok(()));
+        let seen = state.seen.lock().unwrap();
+        assert!(seen.rejected);
+        assert_eq!(seen.installed, all);
     }
 }
