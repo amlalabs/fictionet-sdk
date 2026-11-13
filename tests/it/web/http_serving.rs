@@ -316,7 +316,9 @@ fn an_unknown_tls_name_is_rejected_with_unrecognized_name() {
 // The proxy (feature tokio)
 
 #[cfg(feature = "web-proxy")]
-#[tokio::test]
+// A real run waits on the thread that polls it while its world has nothing
+// to do, so the upstream server runs on the runtime's workers.
+#[tokio::test(flavor = "multi_thread")]
 async fn the_proxy_uses_its_target_and_removes_connection_headers() {
     use fictionet::stdlib::web::httpd::{self, Handler, VHost, VirtualHosts};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};

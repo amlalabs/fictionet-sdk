@@ -2,7 +2,9 @@ use fictionet::stdlib::web::{self, Body};
 use http_body_util::BodyExt;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-#[tokio::test]
+// A real run waits on the thread that polls it while its world has nothing
+// to do, so the upstream server runs on the runtime's workers.
+#[tokio::test(flavor = "multi_thread")]
 async fn fixed_upstream_preserves_request_and_removes_connection_headers() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();

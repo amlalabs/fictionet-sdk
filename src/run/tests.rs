@@ -1,0 +1,317 @@
+//! Tests of a run: its turns and their order, lab time, idle waits, the
+//! end-of-lab budget check, steps run through the lend, and what a `Cx`
+//! does outside its run.
+
+use std::future::Future;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::task::{Context, Poll, Waker};
+
+use crate::sync::Mutex;
+use crate::time::{Instant, ms};
+use crate::{Seed, block_on, lab, run};
+
+/// The message of the panic `call` makes, if it makes one.
+fn panic_of(call: impl FnOnce()) -> Option<String> {
+    let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(call)).err()?;
+    panic
+        .downcast_ref::<String>()
+        .cloned()
+        .or_else(|| panic.downcast_ref::<&str>().map(|s| s.to_string()))
+}
+
+/// A lab whose world gives back every byte its budgets counted ends as
+/// usual, whatever its tasks charged on the way.
+#[test]
+fn a_lab_whose_budgets_end_at_zero_ends_as_usual() {
+    let out = block_on(lab(Seed::from_u64(0), |fcx| async move {
+        let budget = fcx.budget(1024);
+        let held = budget.charge(100).unwrap();
+        let task = fcx.spawn(move |fcx| async move {
+            fcx.sleep(ms(5)).await?;
+            drop(held);
+            Ok(())
+        });
+        task.join(&fcx).await?;
+        Ok(())
+    }));
+    assert!(out.is_ok(), "{out:?}");
+}
+
+/// A charge lost in a lab's world, here forgotten by a task, is still
+/// counted when the lab ends with nothing left to hold it: the lab panics
+/// and names where the budget was made and what it counts.
+#[test]
+fn a_lab_that_ends_with_bytes_still_charged_names_the_budget() {
+    let message = panic_of(|| {
+        let _ = block_on(lab(Seed::from_u64(0), |fcx| async move {
+            let budget = fcx.budget(1024);
+            std::mem::forget(budget.charge(100).unwrap());
+            Ok(())
+        }));
+    })
+    .expect("the lost bytes fail the lab");
+    assert!(message.contains(file!()), "{message}");
+    assert!(message.contains("still counts 100 bytes"), "{message}");
+}
+
+/// A task that waits on `Cx::idle` until another task's timer has done
+/// its work is waiting too. Once it has seen the run idle, the lab must
+/// jump its clock, or the timer never comes and the lab spins forever.
+#[test]
+fn a_lab_jumps_its_clock_while_a_task_waits_on_idle_in_a_loop() {
+    let out = block_on(lab(Seed::from_u64(0), |fcx| async move {
+        let fired = Arc::new(AtomicBool::new(false));
+        let set = fired.clone();
+        fcx.spawn(move |fcx| async move {
+            fcx.sleep(ms(10)).await?;
+            set.store(true, Ordering::SeqCst);
+            Ok(())
+        });
+        while !fired.load(Ordering::SeqCst) {
+            fcx.idle().await?;
+        }
+        assert_eq!(fcx.now().since_start(), ms(10));
+        Ok(())
+    }));
+    assert_eq!(out.map_err(|e| e.to_string()), Ok(()));
+}
+
+/// Tasks that end free their procs' slots, and the tasks spawned after
+/// reuse them. A wake kept from a task that ended never polls the task in
+/// its slot now, and a cancel polls the live tasks in spawn order.
+#[test]
+fn reused_slots_keep_wakes_apart_and_cancels_in_spawn_order() {
+    block_on(lab(Seed::from_u64(0), |fcx| async move {
+        let kept = Arc::new(Mutex::new(Vec::<Waker>::new()));
+        for _ in 0..4 {
+            let kept = kept.clone();
+            let task = fcx.spawn(move |_| {
+                std::future::poll_fn(move |cx| {
+                    kept.lock().push(cx.waker().clone());
+                    Poll::Ready(Ok(()))
+                })
+            });
+            assert!(task.join(&fcx).await.is_ok());
+        }
+        let polls = Arc::new(Mutex::new(0usize));
+        let cancels = Arc::new(Mutex::new(Vec::<usize>::new()));
+        let (p, c) = (polls.clone(), cancels.clone());
+        fcx.region(move |inner| async move {
+            // Tasks 1 and 3 end at once; 6 and 7 take their slots.
+            let spawn = |n: usize| {
+                let (polls, cancels) = (p.clone(), c.clone());
+                inner.spawn(move |fcx| {
+                    std::future::poll_fn(move |_| {
+                        *polls.lock() += 1;
+                        if n == 1 || n == 3 {
+                            return Poll::Ready(Ok(()));
+                        }
+                        if fcx.is_cancelled() {
+                            cancels.lock().push(n);
+                            return Poll::Ready(Ok(()));
+                        }
+                        Poll::Pending
+                    })
+                });
+            };
+            (0..6).for_each(spawn);
+            inner.yield_now().await?;
+            inner.yield_now().await?;
+            (6..8).for_each(spawn);
+            inner.yield_now().await?;
+            inner.yield_now().await?;
+            let before = *p.lock();
+            assert_eq!(before, 8, "each task was polled once");
+            for waker in kept.lock().iter() {
+                waker.wake_by_ref();
+            }
+            inner.yield_now().await?;
+            inner.yield_now().await?;
+            assert_eq!(*p.lock(), before, "a stale wake polled a task");
+            inner.cancel();
+            Ok(())
+        })
+        .await?;
+        assert_eq!(*cancels.lock(), [0, 2, 4, 5, 6, 7]);
+        drop(polls);
+        Ok(())
+    }))
+    .unwrap();
+}
+
+/// Each turn steps the tasks woken since the last, in the order they were
+/// woken, then the tasks spawned since, in the order they were spawned.
+#[test]
+fn a_turn_steps_woken_tasks_in_wake_order_then_new_ones_in_spawn_order() {
+    let order = Arc::new(Mutex::new(Vec::new()));
+    let seen = order.clone();
+    block_on(lab(Seed::from_u64(0), move |fcx| async move {
+        // Three tasks that wait to be woken, then note their names.
+        let wakers = Arc::new(Mutex::new(Vec::<(char, Waker)>::new()));
+        for name in ['a', 'b', 'c'] {
+            let (wakers, seen) = (wakers.clone(), seen.clone());
+            let mut waited = false;
+            fcx.spawn(move |_| {
+                std::future::poll_fn(move |cx| {
+                    if waited {
+                        seen.lock().push(name);
+                        return Poll::Ready(Ok(()));
+                    }
+                    waited = true;
+                    wakers.lock().push((name, cx.waker().clone()));
+                    Poll::Pending
+                })
+            });
+        }
+        // The next turn steps this task, woken, then the three, new.
+        fcx.yield_now().await?;
+        fcx.yield_now().await?;
+        // Woken c, a, b; then two new tasks spawned, x and y.
+        let waiting = std::mem::take(&mut *wakers.lock());
+        for want in ['c', 'a', 'b'] {
+            let (_, waker) = waiting.iter().find(|(name, _)| *name == want).unwrap();
+            waker.wake_by_ref();
+        }
+        for name in ['x', 'y'] {
+            let seen = seen.clone();
+            fcx.spawn(move |_| async move {
+                seen.lock().push(name);
+                Ok(())
+            });
+        }
+        Ok(())
+    }))
+    .unwrap();
+    assert_eq!(*order.lock(), ['c', 'a', 'b', 'x', 'y']);
+}
+
+/// A step of the world, run with `Cx::run`, reaches the world through the
+/// task's lent `Env`: its wait readies the task, on the lab's clock.
+#[test]
+fn a_step_run_by_a_task_waits_on_the_world() {
+    block_on(lab(Seed::from_u64(0), |fcx| async move {
+        fcx.run(crate::world::sleep(ms(7))).await;
+        assert_eq!(fcx.now(), Instant::from_since_start(ms(7)));
+        let charge = fcx.run(crate::world::charge(64)).await;
+        fcx.run(Release(Some(charge))).await;
+        Ok(())
+    }))
+    .unwrap();
+}
+
+/// Gives a charge back, as one step.
+struct Release(Option<crate::world::Charge>);
+
+impl<S, P> crate::world::Step<S, P> for Release {
+    type Output = ();
+
+    fn step(&mut self, env: &mut crate::world::Env<'_, S, P>) -> Poll<()> {
+        if let Some(charge) = self.0.take() {
+            env.release(charge);
+        }
+        Poll::Ready(())
+    }
+}
+
+/// A step polled under a waker that is not its task's own, as a
+/// combinator that polls each part only when that part is woken does,
+/// keeps its wait: its task wakes that waker at the start of its next
+/// step, and the step is polled again.
+#[test]
+fn a_step_polled_under_another_waker_is_polled_again() {
+    /// Polls its sleep only when its own waker was woken, as such a
+    /// combinator does, under a waker that marks it woken.
+    struct OnlyWhenWoken<F> {
+        inner: std::pin::Pin<Box<F>>,
+        woken: Arc<AtomicBool>,
+    }
+    struct Mark(Arc<AtomicBool>, Waker);
+    impl std::task::Wake for Mark {
+        fn wake(self: Arc<Self>) {
+            self.0.store(true, Ordering::SeqCst);
+            self.1.wake_by_ref();
+        }
+    }
+    impl<F: Future> Future for OnlyWhenWoken<F> {
+        type Output = F::Output;
+        fn poll(mut self: std::pin::Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<F::Output> {
+            if !self.woken.swap(false, Ordering::SeqCst) {
+                return Poll::Pending;
+            }
+            let mark = Waker::from(Arc::new(Mark(self.woken.clone(), cx.waker().clone())));
+            self.inner.as_mut().poll(&mut Context::from_waker(&mark))
+        }
+    }
+    block_on(lab(Seed::from_u64(0), |fcx| async move {
+        let sleep = fcx.run(crate::world::sleep(ms(3)));
+        OnlyWhenWoken {
+            inner: Box::pin(sleep),
+            woken: Arc::new(AtomicBool::new(true)),
+        }
+        .await;
+        assert_eq!(fcx.now(), Instant::from_since_start(ms(3)));
+        Ok(())
+    }))
+    .unwrap();
+}
+
+/// A `Cx` used outside its run's tasks says so, rather than waiting for
+/// good.
+#[test]
+fn a_cx_used_outside_its_run_says_so() {
+    let (tx, rx) = std::sync::mpsc::channel();
+    block_on(lab(Seed::from_u64(0), move |fcx| async move {
+        tx.send(fcx.clone()).unwrap();
+        Ok(())
+    }))
+    .unwrap();
+    let fcx = rx.recv().unwrap();
+    let message = panic_of(|| assert!(!fcx.is_cancelled())).expect("it panics");
+    assert!(
+        message.contains("only inside the tasks of their run"),
+        "{message}"
+    );
+}
+
+/// A real run waits on its thread for its world's deadline.
+#[test]
+fn a_real_run_waits_for_its_deadline() {
+    let started = std::time::Instant::now();
+    let slept = block_on(run(Seed::from_u64(0), |fcx| async move {
+        let start = fcx.now();
+        fcx.sleep(ms(20)).await?;
+        assert!(fcx.now() >= start + ms(20));
+        Ok(())
+    }));
+    assert!(slept.is_ok(), "{slept:?}");
+    assert!(started.elapsed() >= std::time::Duration::from_millis(20));
+}
+
+/// A task's waker woken from another thread wakes a real run that waits
+/// on its thread with no deadline.
+#[test]
+fn a_waker_on_another_thread_wakes_a_waiting_real_run() {
+    let out = block_on(run(Seed::from_u64(0), |_| async move {
+        let woken = Arc::new(AtomicBool::new(false));
+        let mut started = false;
+        std::future::poll_fn(|cx| {
+            if woken.load(Ordering::SeqCst) {
+                return Poll::Ready(());
+            }
+            if !started {
+                started = true;
+                let (woken, waker) = (woken.clone(), cx.waker().clone());
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                    woken.store(true, Ordering::SeqCst);
+                    waker.wake();
+                });
+            }
+            Poll::Pending
+        })
+        .await;
+        Ok(())
+    }));
+    assert!(out.is_ok(), "{out:?}");
+}

@@ -309,6 +309,18 @@ impl Exploration {
                         world_core::Property::RoomFits,
                         property,
                     ),
+                    breaks(
+                        "world core with a root that says a twig under it is its branch's (control)",
+                        &core(Variant::Strays),
+                        world_core::Property::CancelReaches,
+                        property,
+                    ),
+                    breaks(
+                        "world core with a branch that notes its end before its twig's (control)",
+                        &core(Variant::EndsFirst),
+                        world_core::Property::ChildrenFirst,
+                        property,
+                    ),
                 ])
             }
             Exploration::WorldEdge => {

@@ -120,9 +120,8 @@
 //! moves packets but never parses them. Addresses, ports, names, routing,
 //! TCP, TLS and HTTP are all in [`stdlib`], built on these types. For a
 //! whole network of websites in a few lines, see [`stdlib::web`]. The core
-//! also assumes no async runtime: its futures use only
-//! [`std::task::Waker`], so a world runs on tokio or on Fictionet's own
-//! [`block_on`].
+//! runs a world's tasks as the procs of one [`world::World`], stepped by the
+//! future [`run`] returns, which [`block_on`] polls.
 //!
 //! # Running a world
 //!
@@ -300,10 +299,10 @@
 //!
 //! What needs an operating system is left out of that build: [`listen`],
 //! [`WorldSocket`]. The clocks come from `performance.now()` and
-//! `Date.now()`, random bytes from `crypto.getRandomValues`, and timers
-//! from `setTimeout`. In a page, hand [`run`] to the event loop with
-//! `wasm_bindgen_futures`. [`block_on`] also works, but spins between
-//! timers. Opt-in axum upgrades still use hyper, whose internal clock is
+//! `Date.now()`, and random bytes from `crypto.getRandomValues`. A thread
+//! cannot wait there, so a run is polled with [`block_on`], which polls it
+//! over and over until its next deadline comes, in a Web Worker or a
+//! test. Opt-in axum upgrades still use hyper, whose internal clock is
 //! unavailable on this target. [`httpd`](stdlib::web::httpd) says how the
 //! native HTTP/2 server keeps time.
 
@@ -363,7 +362,6 @@ pub mod sync;
 #[allow(unsafe_code, reason = "operating system entropy")]
 mod sys;
 pub mod time;
-mod timer;
 #[cfg(feature = "tokio")]
 pub mod tokio;
 pub mod world;
@@ -384,8 +382,7 @@ pub mod prelude {
 pub use attach::{AttachError, Attacher, Attachment, Attachments, attachments};
 pub use block_on::block_on;
 pub use cable::{End, PACKET_COST, pair, pair_with_limit};
-pub use clock::RunMode;
-pub use cx::{CancelWait, Cancelled, Cx, JoinError, RaceError, Task, Timer};
+pub use cx::{Cancelled, Cx, JoinError, RaceError, Run, Task, Timer};
 pub use error::{Error, ErrorChain};
 pub use fictionet_buf::{Budget, Budgets, Charge, Chunk, Pool};
 pub use interface::{Interface, InterfaceExt, Recv, RecvError};
@@ -394,7 +391,7 @@ pub use listen::{Listening, ParseWorldSocketError, WorldSocket, listen};
 pub use packet::{Checksums, Packet};
 pub use run::lab;
 pub use run::run;
-mod clock;
+pub use run::{Async, AsyncState, RunMode};
 pub use sys::random_bytes;
 
 /// The result type of a world, and of most Fictionet functions that can

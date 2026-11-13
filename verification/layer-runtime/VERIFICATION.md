@@ -263,9 +263,9 @@ opened stack initiates cancellation without blocking its destructor and the
 enclosing region joins the work before returning. The 19 stack tests pass,
 including pending-job cancellation with a live sibling, producer survival
 after job completion, dropped-opened-stack joining, and a real async HTTP
-child over TCP with a two-byte command window. Region interleavings and the
-unsupported direct Mutex Kani attempt are recorded in
-[`verification/runtime/VERIFICATION.md`](../runtime/VERIFICATION.md).
+child over TCP with a two-byte command window. Since M3 of the Step
+conversion, regions are plain data in the run's world state
+(`src/run/region.rs`), reached only from the run's own tasks.
 
 What it leaves out: bytes are counts and the stack's room is one byte, so
 chunk boundaries and data values are not modeled (`Framed`'s Kani proofs

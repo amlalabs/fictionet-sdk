@@ -405,9 +405,6 @@ where
             .flatten()
             .min();
             let Some(at) = deadline else {
-                if let Some(timer) = &mut self.timer {
-                    timer.clear();
-                }
                 self.driver.wake_when_freed(refusals);
                 return Poll::Pending;
             };

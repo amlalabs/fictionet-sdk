@@ -7,17 +7,15 @@ use std::task::{Context, Poll, Waker};
 /// returns its output.
 ///
 /// Use it for a world that needs no other executor. The thread sleeps while
-/// `future` waits, and wakes when the helper threads behind
-/// [`listen`](crate::listen) and the timers wake it. A world on tokio awaits
-/// [`run`](crate::run) inside the tokio runtime instead.
+/// `future` waits, and wakes when its waker is woken. A real
+/// [`run`](crate::run) waits on this thread itself until its next deadline,
+/// and the helper thread behind [`listen`](crate::listen) wakes it. A world
+/// on tokio awaits `run` inside a multi-thread tokio runtime instead.
 ///
-/// In a browser (wasm32-unknown-unknown) a thread cannot sleep, and only
-/// the run's own timers can wake the future. There `block_on` polls the
-/// future over and over, and the run fires each timer as it comes due,
-/// which holds the page's thread for as long as the world runs. It suits a test, a Web
-/// Worker or Node.js. A page hands [`run`](crate::run) to its event loop
-/// instead, for example with `wasm_bindgen_futures::spawn_local`, and the
-/// timers fire from `setTimeout`.
+/// In a browser (wasm32-unknown-unknown) a thread cannot sleep. There
+/// `block_on` polls the future over and over, and a run steps its world
+/// each time its next deadline has come, which holds the page's thread for
+/// as long as the world runs. It suits a test, a Web Worker or Node.js.
 ///
 /// `block_on` is not a tokio runtime. Anything that needs one, such as
 /// a tokio-based database client,

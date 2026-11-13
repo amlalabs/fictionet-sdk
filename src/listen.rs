@@ -9,7 +9,6 @@ use std::task::{Context, Poll, Waker};
 use std::time::Instant;
 
 use crate::attach::NameGuard;
-use crate::cx::CancelWait;
 use crate::relay::unix::cvt;
 use crate::relay::{self, Message, PacketQueue, unix};
 use crate::{Attacher, Attachment, Budget, Chunk, Cx, Packet, Pool, RecvError};
@@ -139,10 +138,9 @@ impl std::error::Error for ParseWorldSocketError {}
 ///
 #[doc = include_str!("../docs/diagrams/listen.svg")]
 ///
-/// The wall-clock timers behind [`Cx::sleep`](crate::Cx::sleep) work the
-/// same way: each run has one helper thread, which waits for the run's
-/// earliest deadline and wakes the world. Fictionet has no reactor of its
-/// own, and needs none from the executor.
+/// The wall-clock timers behind [`Cx::sleep`](crate::Cx::sleep) need no
+/// thread: a real run waits on the thread that polls it until its world's
+/// next deadline, and the helper thread's wake ends that wait early.
 ///
 /// ```no_run
 /// # use fictionet::{Attachments, Cx, Result};
@@ -636,7 +634,6 @@ fn handshake_step(
         buf: vec![0u8; relay::MAX_MESSAGE + 1],
         budget: BUDGET,
         closed: false,
-        wait: CancelWait::default(),
     };
     attacher.deliver(Attachment::from_socket(hello.name, hello.mtu, link));
     None
@@ -679,8 +676,6 @@ pub(crate) struct SocketLink {
     budget: u32,
     /// The connection is closed: every `recv` is `Closed`.
     closed: bool,
-    /// Where a receiver outside the run waits for a cancel.
-    wait: CancelWait,
 }
 
 impl SocketLink {
@@ -794,9 +789,6 @@ impl SocketLink {
                     let old = self.slot.waker.lock().replace(cx.waker().clone());
                     drop(old);
                     registered = true;
-                    if fcx.register_cancel(cx.waker(), &mut self.wait) {
-                        return Poll::Ready(Err(RecvError::Cancelled));
-                    }
                 }
                 _ => {
                     // EOF, oversized datagrams, wrong kinds, and terminal errors close.
