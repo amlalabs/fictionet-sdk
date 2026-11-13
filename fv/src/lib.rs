@@ -1,0 +1,48 @@
+//! Fictionet's specifications, written as fuzz targets.
+//!
+//! Each fuzz target in `fuzz_targets/` calls one function here. The
+//! function takes any bytes, drives the code it covers with them, and
+//! panics when the code does something its specification forbids: the
+//! RFC's rule, or a property the TLA+ and Lean models of the area prove.
+//! So "this fuzz target halts with status 0 on every input" says that the
+//! code meets its specification on every input, and that it never crashes
+//! or hangs.
+//!
+//! A proof of that statement is about the compiled binary: a static
+//! riscv64 Linux program, linked against musl, with the vendored smoltcp,
+//! rustls and quinn-proto and every other dependency inside it. Theorem's
+//! OSS Verify proves such statements in Rocq, against its model of RISC-V
+//! and of a Linux process. `cargo xtask fv` builds the same programs here
+//! and runs them under QEMU.
+//!
+//! The rules a fuzz target follows, so that a proof about it means what it
+//! says:
+//!
+//! * A broken property panics. A panic exits with a status no statement
+//!   accepts. Nothing here returns -1.
+//! * A run depends only on its input: one thread, no clock, no network, no
+//!   environment, and random numbers from the input or a fixed seed.
+//! * Every count and loop that the input chooses has a bound.
+
+#![forbid(unsafe_op_in_unsafe_fn)]
+
+pub mod checksum;
+pub mod input;
+
+#[cfg(fv_driver)]
+mod driver;
+
+/// A fuzz target: the function its `fuzz_targets/<name>.rs` calls, and
+/// inputs that reach each of its property checks.
+pub struct Target {
+    pub name: &'static str,
+    pub run: fn(&[u8]),
+    pub seeds: fn() -> Vec<Vec<u8>>,
+}
+
+/// Every fuzz target, as `fuzz_targets/` and `Cargo.toml` name them.
+pub const TARGETS: &[Target] = &[Target {
+    name: "checksum",
+    run: checksum::run,
+    seeds: checksum::seeds,
+}];

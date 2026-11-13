@@ -1,0 +1,39 @@
+[package]
+name = "fictionet-fv"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "MIT OR Apache-2.0"
+description = "Fictionet's specifications as fuzz targets, for proofs about the compiled binaries."
+
+# cargo-fuzz's layout, which OSS-Fuzz and Theorem's OSS Verify read: each
+# [[bin]] is one fuzz target.
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+fictionet = { path = ".." }
+rustls = { package = "fictionet-rustls", path = "../rustls", default-features = false, features = ["std", "ring", "tls12"] }
+quinn-proto = { package = "fictionet-quinn-proto", path = "../quinn-proto", default-features = false, features = ["rustls-ring"] }
+smoltcp = { path = "../smoltcp", default-features = false }
+# Without libFuzzer linked in: `cargo xtask fv` links its own driver, and
+# OSS Verify links its driver through $LIB_FUZZING_ENGINE.
+libfuzzer-sys = { version = "0.4", default-features = false }
+
+# Not part of the SDK's workspace.
+[workspace]
+members = ["."]
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)", "cfg(fv_driver)"] }
+
+[profile.release]
+panic = "abort"
+debug = 1
+
+[[bin]]
+name = "checksum"
+path = "fuzz_targets/checksum.rs"
+test = false
+doc = false
+bench = false
