@@ -191,9 +191,22 @@ its own when its 1 ms timer fires. `StreamRunner_halfclose.cfg` checked
 checks with the rest.
 
 The key is everything the stack, the connection, the peer and the budget
-hold, the times the properties measure from, and the moves of the last
-3 ms with how long ago they were made; the module's documentation says why
-that fixes the runner's own state.
+hold, the times the properties measure from, and the runner's own state,
+which the production runner leaves in a `StreamProbe` after each poll
+behind the `explore` feature: what it holds each way, its read buffer,
+what it has not flushed or reported, its idle and write clocks, the ends
+of both directions, its memory flag, its work, how it stopped and the
+instant its timer wakes it, every time relative to now. A clock older
+than the longest limit reads as that limit, since the runner only asks
+whether a limit has run out. The key holds no move at a point where every
+task waits. Which tasks the lab has woken cannot be read, so between two
+such points the key holds the point the last move left, the move and the
+turns since. `cargo xtask explore stream` runs the stream explorations
+with `audit`: every state that merged with a kept one is replayed, must
+offer the same choices, and must reach the same key and verdicts under
+each of them. The audit found what the key lacked: whether the child holds
+a view of the budget and a waiter, and, between idle points, which tasks
+the lab had woken. The key holds them now.
 
 ## The datagram runner, explored: `explore/src/datagrams.rs`
 
@@ -361,10 +374,8 @@ same recurring target. Idle points remain acceptable for deadlock
 checking but cannot discharge these temporal obligations.
 
 These are finite explorations, not proofs for arbitrary traffic or all
-layer implementations. The stream key still reconstructs hidden runner
-state from observations and recent choices rather than reading its
-future directly. The model did not cover jobs; these explorations do not
-establish arbitrary job scheduling correctness either.
+layer implementations. The model did not cover jobs; these explorations do
+not establish arbitrary job scheduling correctness either.
 
 The first runs found two gaps in the explorations, both fixed before the
 table above. Without a move that lets a millisecond pass, the peer could

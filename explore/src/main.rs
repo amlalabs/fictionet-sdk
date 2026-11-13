@@ -40,7 +40,7 @@ use fictionet_explore::websocket_echo::{self, Echo, Style};
 use fictionet_explore::websocket_messages::{self, Caller, Receive};
 use fictionet_explore::world_core::{self, Variant, WorldCore};
 use fictionet_explore::world_edge::{self, Adapter, Device, WorldEdge};
-use fictionet_explore::{Bounds, Expect, Model, Report, Verdict, explore, replay};
+use fictionet_explore::{Bounds, Expect, Model, Report, Verdict, audit, explore, replay};
 use fictionet_explore::{http2_detect, http2_flow, http2_session, http2_session_streams};
 
 /// Far more than any exploration here needs; reaching it is no verdict.
@@ -1008,7 +1008,7 @@ impl Exploration {
                 check("TCP port allocation", &Allocation, Expect::Holds),
                 check("TCP ephemeral range exhaustion", &Exhaustion, Expect::Holds),
                 check("TCP host preparation", &Preparation, Expect::Holds),
-                check(
+                audited(
                     "TCP socket port identity and lifecycle",
                     &SocketLifecycle {
                         nonzero_reset: false,
@@ -1055,17 +1055,17 @@ impl Exploration {
                 use fictionet::stdlib::services::stack::StreamMutation;
                 let property = |property: &stream::Property| *property;
                 let parts = failed([
-                    check(
+                    audited(
                         "the stream runner",
                         &Stream::new(stream::Setup::base()),
                         Expect::Holds,
                     ),
-                    check(
+                    audited(
                         "the stream runner with memory that runs out",
                         &Stream::new(stream::Setup::memory()),
                         Expect::Holds,
                     ),
-                    check(
+                    audited(
                         "the stream runner under a stack that speaks on its timer",
                         &Stream::new(stream::Setup::speaks()),
                         Expect::Holds,
@@ -1082,12 +1082,12 @@ impl Exploration {
                         stream::Property::IdleNeedsQuiet,
                         property,
                     ),
-                    check(
+                    audited(
                         "the stream runner under a stack whose child has no waiter (control)",
                         &Stream::control(stream::Wrong::ChildNeverWakes),
                         Expect::Deadlock,
                     ),
-                    check(
+                    audited(
                         "the stream runner with no write limit (control)",
                         &Stream::control(stream::Wrong::NoWriteLimit),
                         Expect::Deadlock,
@@ -1098,7 +1098,7 @@ impl Exploration {
                         stream::Property::FinishNeedsInput,
                         property,
                     ),
-                    check(
+                    audited(
                         "the stream runner under a stack that rearms its timer forever (control)",
                         &Stream::control(stream::Wrong::RearmsForever),
                         Expect::Eventually,
@@ -1148,7 +1148,7 @@ impl Exploration {
                 .sum();
                 parts
                     + mutations
-                    + usize::from(!check(
+                    + usize::from(!audited(
                         "the stream runner ignoring starvation (control)",
                         &Stream::control(stream::Wrong::Runner(StreamMutation::IgnoreStarvation)),
                         Expect::Deadlock,
@@ -1802,6 +1802,21 @@ fn check<M: Model>(name: &str, model: &M, expect: Expect) -> bool {
     let met = expect.met_by(&report.verdict);
     let mark = if met { "ok" } else { "FAILED" };
     println!("{mark}: {name}, expected {expect:?}, in {took:.2?}, {report}");
+    met
+}
+
+/// As [`check`], with the key audited: every merge must step alike with
+/// the state it merged with ([`audit`]).
+fn audited<M: Model>(name: &str, model: &M, expect: Expect) -> bool
+where
+    M::Choice: PartialEq,
+{
+    let began = Instant::now();
+    let report = audit(model, BOUNDS);
+    let took = began.elapsed();
+    let met = expect.met_by(&report.verdict);
+    let mark = if met { "ok" } else { "FAILED" };
+    println!("{mark}: {name}, key audited, expected {expect:?}, in {took:.2?}, {report}");
     met
 }
 

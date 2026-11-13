@@ -189,7 +189,7 @@ pub mod world;
 pub mod world_core;
 pub mod world_edge;
 
-pub use search::{Bounds, Ceiling, Report, Verdict, explore, replay};
+pub use search::{Bounds, Ceiling, Report, Verdict, audit, explore, replay};
 
 use std::fmt::Debug;
 use std::hash::Hash;

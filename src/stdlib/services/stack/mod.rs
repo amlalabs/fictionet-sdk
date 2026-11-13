@@ -66,6 +66,8 @@ mod tunnel;
 
 pub use boxed::{BoxError, Boxed};
 pub use job::{Job, Polling};
+#[cfg(feature = "explore")]
+pub use live::{StreamProbe, StreamSnapshot};
 pub use open::Opened;
 pub use session::{Session, SessionTimer, SessionWork};
 pub use tunnel::{Takeover, Tunnel};
@@ -366,20 +368,21 @@ where
         limits,
         report,
         #[cfg(feature = "explore")]
-        None,
+        (None, None),
     )
     .await
 }
 
-/// Runs [`stream`] with one production rule deliberately broken.
+/// Runs [`stream`] for an exploration: it leaves the runner's state in the
+/// probe after each poll and, with a mutation, breaks that one rule.
 #[cfg(feature = "explore")]
-pub async fn stream_mutated<L, C>(
+pub async fn stream_explored<L, C>(
     fcx: &Cx,
     conn: C,
     info: &ConnInfo,
     stack: L,
     budget: Budget,
-    limits: (StreamLimits, StreamMutation),
+    limits: (StreamLimits, Option<StreamMutation>, StreamProbe),
     report: impl FnMut(L::Report) + Send,
 ) -> Result<StreamEnd, StackError<L::Error>>
 where
@@ -395,7 +398,7 @@ where
         budget,
         limits.0,
         report,
-        Some(limits.1),
+        (limits.1, Some(limits.2)),
     )
     .await
 }
@@ -409,7 +412,7 @@ async fn run_stream<L, C>(
     budget: Budget,
     limits: StreamLimits,
     mut report: impl FnMut(L::Report) + Send,
-    #[cfg(feature = "explore")] mutation: Option<StreamMutation>,
+    #[cfg(feature = "explore")] explored: (Option<StreamMutation>, Option<StreamProbe>),
 ) -> Result<StreamEnd, StackError<L::Error>>
 where
     L: Layer<Lower = ByteStream, Upper = Top>,
@@ -419,7 +422,7 @@ where
     let running = in_region(fcx, move |fcx| async move {
         let mut live = Live::new(&fcx, conn, stack, budget, limits);
         #[cfg(feature = "explore")]
-        live.mutate(mutation);
+        live.mutate(explored.0);
         let mut cancelled = pin!(fcx.cancelled());
         poll_fn(|cx| {
             if cancelled.as_mut().poll(cx).is_ready() {
@@ -427,6 +430,10 @@ where
             }
             let above = &mut |event| match event {};
             let polled = live.poll(&fcx, cx, above, &mut report);
+            #[cfg(feature = "explore")]
+            if let Some(probe) = &explored.1 {
+                live.observe(probe);
+            }
             // A cancel that landed while the stack ran, as a read or the
             // stack's work did something, wins over how the stack ended.
             if fcx.is_cancelled()
