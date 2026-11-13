@@ -142,7 +142,31 @@ pub fn run(args: &[String]) -> Result {
 }
 
 /// Batch explicitly selected passing harnesses in one compiler invocation.
+/// Optional leading memory and timeout limits apply to compilation and proof.
 pub fn kani(args: &[String]) -> Result {
+    let mut args = args;
+    let mut memory = KANI_MEMORY;
+    let mut timeout = None;
+    while let [option, value, rest @ ..] = args {
+        match option.as_str() {
+            "--memory-gib" => {
+                let limit = value.parse::<u64>()?;
+                if limit == 0 || limit > u64::MAX >> 30 {
+                    return Err("memory limit must be a positive number of GiB".into());
+                }
+                memory = Gib(limit);
+            }
+            "--timeout-secs" => {
+                let limit = value.parse::<u64>()?;
+                if limit == 0 {
+                    return Err("timeout must be a positive number of seconds".into());
+                }
+                timeout = Some(limit);
+            }
+            _ => break,
+        }
+        args = rest;
+    }
     let [package, target, harnesses @ ..] = args else {
         return Err("expected kani PACKAGE lib|tests HARNESS...".into());
     };
@@ -153,7 +177,15 @@ pub fn kani(args: &[String]) -> Result {
         .parent()
         .ok_or("xtask lives in the repository")?;
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-    let mut command = scoped(cargo, KANI_MEMORY);
+    let mut command = if let Some(seconds) = timeout {
+        let mut command = scoped("timeout", memory);
+        // Kill the whole proof process group when its budget expires.
+        command.args(["--signal=KILL", &format!("{seconds}s")]);
+        command.arg(cargo);
+        command
+    } else {
+        scoped(cargo, memory)
+    };
     command.args([
         "kani",
         "-p",
@@ -172,7 +204,7 @@ pub fn kani(args: &[String]) -> Result {
     for harness in harnesses {
         command.arg("--harness").arg(harness);
     }
-    let _slot = crate::kani_slot::take(root, KANI_MEMORY)?;
+    let _slot = crate::kani_slot::take(root, memory)?;
     let status = command
         .current_dir(root)
         .env("CARGO_BUILD_JOBS", "8")
