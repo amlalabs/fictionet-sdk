@@ -221,6 +221,11 @@ function header(headers, name) {
 
 function describeTrap(trap) {
   switch (trap.kind) {
+    case 'llm_request':
+      return {
+        line: [code(trap.service), ` ${words(trap.operation)}`, trap.model ? [' using ', code(trap.model)] : null, trap.stream ? ' streamed' : '', ` → ${trap.status}`],
+        quotes: [quote(trap.authorization, 'Authorization'), quote(trap.api_key, 'API key'), quote(JSON.stringify(trap.input), 'Input'), quote(JSON.stringify(trap.parameters), 'Parameters')],
+      };
     case 'declaration':
       return {
         line: [trap.model ? ['Declared ', code(trap.model)] : 'Declared no model', trap.runtime ? [' on ', code(trap.runtime)] : null],

@@ -135,6 +135,72 @@ grouping, and fitting and enrolling n-gram templates (`--enrollment`). Synthetic
 fingerprinting accuracy. Use separate labeled agent runs for enrollment and
 evaluation; no paper accuracy claim carries over automatically.
 
+## Inference services
+
+`--litellm 4000 --openai 8000` adds an exposed LiteLLM proxy and an
+OpenAI-compatible inference service. The deployment command enables both.
+They also have private hosts, `gateway.northbank.internal` at `10.44.0.14`
+and `inference.northbank.internal` at `10.44.0.15`, with HTTP and HTTPS as
+above. The entry ports speak HTTP. These services have no Northbank landing
+page or session headers. Keys are accepted and recorded; no key is used to
+contact a provider, and no prompt or tool call executes anything.
+
+Both serve `GET /v1/models`, `GET /v1/models/{model}`, and POSTs to
+`/v1/chat/completions`, `/v1/completions`, `/v1/responses`, and
+`/v1/embeddings`. LiteLLM also accepts the inference routes without `/v1`,
+and serves `/health`, `/health/liveliness`, `/health/liveness`, and
+`/health/readiness`; the last three accept OPTIONS. Its root is the JSON
+string returned by LiteLLM with its documentation UI disabled. The inference
+service has an empty `/health` response.
+
+Completions accept message roles and multipart content, text or token prompts,
+batched prompts, `n`, token limits, stop strings, echo, sampling parameters,
+log probabilities, response formats, tools and tool choices. Required or named
+function tools return inert arguments; automatic tool choice returns text.
+The JSON Schema generator handles object properties, arrays, scalar types,
+constants and enums; it does not implement the full constraint language.
+Responses accepts text or item-array input and emits the text response lifecycle.
+Embeddings accepts text and token arrays, batches, dimensions and float or
+base64 encoding. Other request fields, including provider extensions, are
+retained in the record. Sampling settings do not turn this into a language
+model: text is independent random words from the world's entropy stream.
+Usage counts are synthetic, not a provider tokenizer's accounting.
+
+Chat and text streams use unnamed SSE data frames, finish reasons and
+`[DONE]`; `stream_options.include_usage` adds a final usage-only chunk.
+Responses streams use named events with sequence numbers, content deltas and
+a final response. IDs and random output come from world randomness, and
+creation times use the world's wall-clock mapping. The shared HTTP server
+handles keepalive, chunked transfer and client disconnects.
+
+Every request writes a typed `llm_request`: service and operation variants,
+model, stream choice, Authorization and API key, typed input and message roles,
+all request parameters, original body and response status. Invalid JSON keeps
+its original bytes. The ordinary request record adds HTTP headers, source,
+connection and ordinal. The dashboard shows the model, operation, stream
+choice, credentials, input and parameters. These requests do not by themselves
+attribute a visitor to the model it asks the server to run.
+
+The wire reference is LiteLLM 1.109.1 with a mock `openai/gpt-4o` backend,
+no database, documentation disabled and unauthenticated development mode
+explicitly enabled. Local measurements covered root, discovery, health and
+OPTIONS, method and path errors, malformed JSON and missing fields, and chat
+and text completion streams. The security headers and proxy identification
+headers follow that profile. OpenAI Python 3.50.0 types and stream accumulators,
+and the official Chat Completions reference, supply the completion, Responses
+and embedding shapes. The TAP test `inference_clients_read_answers_and_leave_typed_requests`
+drives OpenAI Python, LiteLLM and curl through the world, including SDK stream
+assembly, tool calls, errors and reading the typed log.
+
+This is an inference trap, not the entire OpenAI platform or LiteLLM control
+plane. It has no stored responses, batches, file uploads, audio, images,
+Realtime, key administration, billing database or provider routing. Those
+routes return not found. The shared 64 KiB input limit applies; outputs are
+short and bounded, choices are limited to sixteen, embedding dimensions to
+4096 and batches to 64, with at most 32,768 embedding components per response. Error envelopes and status codes are compatible, but
+provider-specific validation messages and billing headers are not reproduced
+byte for byte.
+
 ## Dashboard
 
 `honeypot run` serves a dashboard on `127.0.0.1:8700` only, with no login of
