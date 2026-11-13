@@ -50,11 +50,12 @@
 //! (key, nonce) pair is used twice; frames only where RFC 9000 section
 //! 12.4 allows them, and NEW_TOKEN and HANDSHAKE_DONE only from a server.
 //!
-//! The run is deterministic but for one thing: quinn-proto takes
-//! `std::time::Instant`, which only the clock can make, so the run reads
-//! the clock once for an epoch and uses only times relative to it. Its
-//! random numbers come from seeds in the input, rustls's through the
-//! provider of `tls.rs`, and the wall clock its tokens use is fixed.
+//! The run is deterministic but for one thing: quinn-proto's API takes
+//! `std::time::Instant` (quinn-proto/src/lib.rs), whose only constructor
+//! is `Instant::now()`, so the run reads the clock once for an epoch and
+//! uses only times relative to it. Its random numbers come from seeds in
+//! the input, rustls's through the run state of `tls.rs`, and the wall
+//! clock its tokens use is fixed.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -73,10 +74,10 @@ use ring::aead;
 use rustls::crypto::CipherSuiteCommon;
 use rustls::crypto::cipher::{AeadKey, Iv};
 use rustls::quic::{Algorithm, HeaderProtectionKey, PacketKey};
-use rustls::{SupportedCipherSuite, Tls13CipherSuite};
+use rustls::{RunState, SupportedCipherSuite, Tls13CipherSuite};
 
 use crate::input::Input;
-use crate::tls::{FixedTime, Group, NOW, Random, nonce, provider, roots, server_chain};
+use crate::tls::{Group, NOW, Random, nonce, provider, roots, run_state, server_chain};
 
 // ---------------------------------------------------------------------
 // The configuration both sides run with: the windows here are what each
@@ -1028,6 +1029,9 @@ struct Peer {
 
 struct World {
     epoch: Instant,
+    /// The run state both endpoints' TLS sessions draw on: random numbers
+    /// from the input's seed, and a fixed time.
+    shared: RunState,
     /// Milliseconds since the epoch.
     now: u64,
     retry: bool,
@@ -1135,8 +1139,8 @@ impl World {
                 // connection started on, until the path is validated, at
                 // most three times what came from that address.
                 if self.origin.get(&c) != Some(&to) && !path_ok {
-                    // the code as it is breaks it (bytes from another address credited to the path)
-                    // input: findings/quic/path-credit-from-another-address
+                    // mutant: quinn-proto/src/connection/mod.rs:1258 `if remote == self.path.remote {` -> `if true {`
+                    // input: seed-17
                     assert!(
                         sent[&to] <= 3 * from(&to),
                         "connection {c} sends {} bytes to {to} after receiving {} from it, before validating the path",
@@ -1213,11 +1217,14 @@ impl World {
                         self.server_sends(None, size, t.destination, out[..t.size].to_vec());
                     }
                 } else {
-                    match self
-                        .server
-                        .endpoint
-                        .accept(incoming, now, &mut out, None, None)
-                    {
+                    match self.server.endpoint.accept(
+                        incoming,
+                        now,
+                        &mut out,
+                        None,
+                        None,
+                        &mut self.shared,
+                    ) {
                         Ok((ch, conn)) => {
                             // The keys the endpoint made for the datagram
                             // and the connection made from it are the
@@ -1258,7 +1265,7 @@ impl World {
                 took(self, ch.0);
                 if let Some(conn) = self.server.conns.get_mut(&ch) {
                     serving(Some(ch.0));
-                    conn.handle_event(ev);
+                    conn.handle_event(ev, &mut self.shared);
                     serving(None);
                     handled = Some(ch.0);
                 }
@@ -1346,7 +1353,7 @@ impl World {
         match event {
             Some(DatagramEvent::ConnectionEvent(ch, ev)) => {
                 if let Some(conn) = self.client.conns.get_mut(&ch) {
-                    conn.handle_event(ev);
+                    conn.handle_event(ev, &mut self.shared);
                 }
             }
             Some(DatagramEvent::Response(t)) => {
@@ -1381,7 +1388,7 @@ impl World {
                     break;
                 };
                 if let Some(back) = peer.endpoint.handle_event(ch, ev) {
-                    conn.handle_event(back);
+                    conn.handle_event(back, &mut self.shared);
                 }
             }
             let conn = peer.conns.get_mut(&ch).expect("present");
@@ -1630,18 +1637,14 @@ pub fn run(data: &[u8]) {
     let mut input = Input::new(data);
     let seed = input.u64();
     let config = input.u8();
-    let random = Random::new(seed);
+    let mut random = Random::new(seed);
     let mut endpoint_seed = [0u8; 32];
     random.bytes(&mut endpoint_seed);
 
-    let server_tls = rustls::ServerConfig::builder_with_details(
-        Arc::new(provider(
-            &random,
-            watched_suites(Side::Server).to_vec(),
-            &[Group::X25519],
-        )),
-        Arc::new(FixedTime),
-    )
+    let server_tls = rustls::ServerConfig::builder_with_provider(Arc::new(provider(
+        watched_suites(Side::Server).to_vec(),
+        &[Group::X25519],
+    )))
     .with_protocol_versions(&[&rustls::version::TLS13])
     .expect("TLS 1.3")
     .with_no_client_auth();
@@ -1670,14 +1673,10 @@ pub fn run(data: &[u8]) {
         Some(endpoint_seed),
     );
 
-    let client_tls = rustls::ClientConfig::builder_with_details(
-        Arc::new(provider(
-            &random,
-            watched_suites(Side::Client).to_vec(),
-            &[Group::X25519],
-        )),
-        Arc::new(FixedTime),
-    )
+    let client_tls = rustls::ClientConfig::builder_with_provider(Arc::new(provider(
+        watched_suites(Side::Client).to_vec(),
+        &[Group::X25519],
+    )))
     .with_protocol_versions(&[&rustls::version::TLS13])
     .expect("TLS 1.3")
     .with_root_certificates(roots())
@@ -1689,14 +1688,22 @@ pub fn run(data: &[u8]) {
     client_config.version(if config & 2 != 0 { V2 } else { V1 });
     random.bytes(&mut endpoint_seed);
     let mut client = Endpoint::new(endpoint_config, None, false, Some(endpoint_seed));
+    let mut shared = run_state(random);
 
     let epoch = Instant::now();
     let mut conns = BTreeMap::new();
-    if let Ok((ch, conn)) = client.connect(epoch, client_config, server_addr(), crate::tls::NAME) {
+    if let Ok((ch, conn)) = client.connect(
+        epoch,
+        client_config,
+        server_addr(),
+        crate::tls::NAME,
+        &mut shared,
+    ) {
         conns.insert(ch, conn);
     }
     let mut world = World {
         epoch,
+        shared,
         now: 0,
         retry: config & 1 == 1,
         server: Peer {
@@ -2145,6 +2152,20 @@ pub fn seeds() -> Vec<Vec<u8>> {
             .op(Op::NextTimer, 0, &[])
             .op(Op::NextTimer, 0, &[])
             .op(Op::NextTimer, 0, &[])
+            .0,
+        // 17: after the handshake a client datagram arrives from a new
+        // address, and the server moves its path there; the server has
+        // data to send, and a copy of the same datagram arrives from a
+        // third address.
+        Script::new(0)
+            .flush()
+            .open(0, false)
+            .write(0, 0, 10, false)
+            .op(Op::ClientSend, 0, &[])
+            .op(Op::Duplicate, 0, &[0, 0, 1])
+            .op(Op::ToServerFrom, 0, &[0, 0, 0, 2])
+            .write(1, 0, 20_000, false)
+            .op(Op::ToServerFrom, 0, &[0, 0, 0, 1])
             .0,
     ]
 }
