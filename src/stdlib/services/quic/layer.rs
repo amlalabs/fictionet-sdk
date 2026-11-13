@@ -17,6 +17,7 @@ use crate::stdlib::layer::{
     DatagramCommand, DatagramEvent, Datagrams, Env, Layer, Mux, MuxCommand, MuxEvent, MuxOp, Port,
     ScopeSource, Slots, StreamCommand, StreamEvent,
 };
+use crate::stdlib::services::tls::RunClock;
 use crate::time::Instant;
 use fictionet_buf::Audit;
 
@@ -162,9 +163,15 @@ impl Channel {
 /// datagram carrier. Address metadata is the remote socket;
 /// this carrier has no ECN or local-destination metadata. MTU discovery is
 /// disabled at endpoint creation because it cannot promise no fragmentation.
-/// Crypto providers and calendar time belong to the supplied configuration;
-/// use the world's TLS provider for deterministic simulation.
+/// The crypto provider belongs to the supplied configuration; use the
+/// world's TLS provider for deterministic simulation. The layer owns the
+/// connection's [`rustls::RunState`] (see
+/// [`tls::run_state`](crate::stdlib::services::tls::run_state)), which
+/// supplies its TLS randomness, time and session storage. Its time moves on
+/// with the world's clock from the first event the layer sees.
 pub struct QuicLayer {
+    tls: rustls::RunState,
+    clock: RunClock,
     endpoint: Option<Endpoint>,
     connection: Option<(ConnectionHandle, Connection)>,
     epoch: EngineInstant,
@@ -176,7 +183,9 @@ pub struct QuicLayer {
     down: Option<Datagram<SocketAddr>>,
     wire: Option<ChargedBytes>,
     flight: Flight,
-    deadline: Deadline,
+    /// Whether the carrier below is over: it ended, or the layer ended it.
+    /// An ended carrier has no timer for the layer to serve.
+    lower_ended: bool,
     connected: bool,
     ending: bool,
     ended: bool,
@@ -242,72 +251,9 @@ impl DatagramSend {
     }
 }
 
-/// The layer's deadline: a copy of the engine's next timeout while the
-/// carrier below is open, and none once the carrier is over, since an
-/// ended carrier has no timer for the layer to serve.
-#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq)]
-enum Deadline {
-    Open(Option<Instant>),
-    Over,
-}
-
-impl Deadline {
-    /// Copies the engine's next timeout. Ignored once the carrier is over.
-    fn refresh(&mut self, engine: Option<Instant>) {
-        if let Self::Open(at) = self {
-            *at = engine;
-        }
-    }
-
-    /// The carrier is over: no deadline from now on.
-    fn end(&mut self) {
-        *self = Self::Over;
-    }
-
-    /// Whether the carrier is over.
-    fn over(&self) -> bool {
-        matches!(self, Self::Over)
-    }
-
-    /// What [`Layer::deadline`] reports.
-    fn get(&self) -> Option<Instant> {
-        match *self {
-            Self::Open(at) => at,
-            Self::Over => None,
-        }
-    }
-
-    /// What [`Layer::on_timer`] answers at `now`: when the deadline is due,
-    /// runs the engine's timeout with `handle`, copies the engine's next
-    /// timeout it returns, and answers that it acted. Otherwise it does
-    /// nothing and answers that it did not.
-    fn fire<E>(
-        &mut self,
-        now: Instant,
-        handle: impl FnOnce() -> Result<Option<Instant>, E>,
-    ) -> Result<bool, E> {
-        if !self.get().is_some_and(|at| at <= now) {
-            return Ok(false);
-        }
-        self.refresh(handle()?);
-        Ok(true)
-    }
-}
-
 /// The time `at` on the engine's clock, which started at `epoch`.
 fn engine_now(epoch: EngineInstant, at: Instant) -> Result<EngineInstant, Error> {
     epoch.checked_add(at.since_start()).ok_or(Error::Time)
-}
-
-/// The engine's next timeout, on the layer's clock.
-fn engine_deadline(
-    connection: &mut Option<(ConnectionHandle, Connection)>,
-    epoch: EngineInstant,
-) -> Option<Instant> {
-    let (_, connection) = connection.as_mut()?;
-    connection
-        .poll_timeout()
-        .map(|at| Instant::from_since_start(at.saturating_duration_since(epoch)))
 }
 
 /// One tracked send can be outside the layer at a time. Preparing a packet
@@ -441,7 +387,9 @@ impl QuicLayer {
     /// slots before drawing entropy or constructing the endpoint. `epoch`
     /// corresponds to the run's zero, not the time of this call. `cancel`
     /// supplies the application's error code for generic child closure;
-    /// QUIC defines no universal mapping for these causes.
+    /// QUIC defines no universal mapping for these causes. `run_state` is
+    /// the connection's TLS run state, handed to rustls on every step.
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         scopes: &ScopeSource,
         env: &mut Env<'_, ()>,
@@ -450,13 +398,20 @@ impl QuicLayer {
         epoch: EngineInstant,
         streams: usize,
         cancel: fn(Closing) -> VarInt,
+        run_state: rustls::RunState,
     ) -> Result<Self, Error> {
         let channels = Slots::with_budget(scopes, streams, env.budget()).ok_or(Error::Budget)?;
         let mut seed = [0; 32];
         env.entropy().fill_random(&mut seed);
         let mut endpoint = Endpoint::new(config, server, false, Some(seed));
         endpoint.set_budget(env.budget());
-        Ok(Self::with_channels(Some(endpoint), epoch, channels, cancel))
+        Ok(Self::with_channels(
+            Some(endpoint),
+            epoch,
+            channels,
+            cancel,
+            run_state,
+        ))
     }
 
     fn with_channels(
@@ -464,8 +419,11 @@ impl QuicLayer {
         epoch: EngineInstant,
         channels: Slots<Channel>,
         cancel: fn(Closing) -> VarInt,
+        tls: rustls::RunState,
     ) -> Self {
         Self {
+            tls,
+            clock: RunClock::default(),
             endpoint,
             connection: None,
             epoch,
@@ -477,7 +435,7 @@ impl QuicLayer {
             down: None,
             wire: None,
             flight: Flight::default(),
-            deadline: Deadline::Open(None),
+            lower_ended: false,
             connected: false,
             ending: false,
             ended: false,
@@ -517,19 +475,29 @@ impl QuicLayer {
     ) -> Result<(), Error> {
         assert!(self.connection.is_none() && !self.ending);
         let now = self.now(env)?;
+        self.clock.tick(&mut self.tls, env.now());
         self.connection = Some(
             self.endpoint
                 .as_mut()
                 .expect("standalone endpoint")
-                .connect(now, config, remote, server_name)
+                .connect(now, config, remote, server_name, &mut self.tls)
                 .map_err(Error::Connect)?,
         );
-        self.update_deadline();
+        self.schedule(env, now);
         Ok(())
     }
 
     fn now(&self, env: &Env<'_, ()>) -> Result<EngineInstant, Error> {
         engine_now(self.epoch, env.now())
+    }
+
+    /// Hands the connection an event from its endpoint, with the run
+    /// state's time moved on to `now`.
+    fn deliver(&mut self, event: quinn_proto::ConnectionEvent, now: Instant) {
+        self.clock.tick(&mut self.tls, now);
+        if let Some((_, connection)) = self.connection.as_mut() {
+            connection.handle_event(event, &mut self.tls);
+        }
     }
 
     fn wire(&mut self, budget: &Budget) -> Option<ChargedBytes> {
@@ -541,9 +509,59 @@ impl QuicLayer {
         Some(bytes)
     }
 
-    fn update_deadline(&mut self) {
-        self.deadline
-            .refresh(engine_deadline(&mut self.connection, self.epoch));
+    /// Runs the engine's timeouts that have come by `now`, until the engine
+    /// reports a later timeout or none, and arms the layer's timer for that
+    /// timeout or disarms it. Once the carrier below is over the layer has
+    /// no timer. Called after each call that can change the connection.
+    /// Returns whether a timeout ran.
+    ///
+    /// An engine that reports again the due timeout it has just run did
+    /// nothing for it. That timeout is armed as it is: the arm is refused,
+    /// and the stack is ended for it, naming this layer.
+    fn schedule(&mut self, env: &mut Env<'_, ()>, now: EngineInstant) -> bool {
+        let connection = match self.connection.as_mut() {
+            Some((_, connection)) if !self.lower_ended => connection,
+            _ => {
+                env.disarm(&());
+                return false;
+            }
+        };
+        let mut ran = None;
+        loop {
+            let Some(at) = connection.poll_timeout() else {
+                env.disarm(&());
+                return ran.is_some();
+            };
+            if at > now || ran == Some(at) {
+                if at <= now {
+                    // An unchanged arm is allowed even when due. Remove
+                    // it so a timeout the engine did not serve is refused.
+                    env.disarm(&());
+                }
+                let at = Instant::from_since_start(at.saturating_duration_since(self.epoch));
+                // A refused time is noted in the environment, which ends
+                // the stack.
+                let _ = env.arm((), at);
+                return ran.is_some();
+            }
+            connection.handle_timeout(now);
+            ran = Some(at);
+        }
+    }
+
+    /// Hands the connection an event the listener's endpoint routed to it.
+    fn connection_event(
+        &mut self,
+        env: &mut Env<'_, ()>,
+        now: EngineInstant,
+        event: quinn_proto::ConnectionEvent,
+    ) {
+        self.clock.tick(&mut self.tls, env.now());
+        if let Some((_, connection)) = self.connection.as_mut() {
+            connection.handle_event(event, &mut self.tls);
+        }
+        self.scan = self.channels.len();
+        self.schedule(env, now);
     }
 
     fn channel_id(&self, stream: StreamId) -> Option<ChildId> {
@@ -762,6 +780,7 @@ impl Layer for QuicLayer {
         env: &mut Env<'_, ()>,
         event: DatagramEvent<SocketAddr>,
     ) -> Result<Admit<DatagramEvent<SocketAddr>>, Error> {
+        self.clock.tick(&mut self.tls, env.now());
         match event {
             DatagramEvent::Sent(count) => {
                 self.flight.complete(count)?;
@@ -770,7 +789,8 @@ impl Layer for QuicLayer {
                 }
             }
             DatagramEvent::Ended => {
-                self.deadline.end();
+                self.lower_ended = true;
+                env.disarm(&());
                 self.ending = true;
                 self.down = None;
                 self.flight = Flight::default();
@@ -780,7 +800,7 @@ impl Layer for QuicLayer {
                 }
             }
             DatagramEvent::Datagram(datagram) => {
-                if self.deadline.over() {
+                if self.lower_ended {
                     return Ok(Admit::Closed(DatagramEvent::Datagram(datagram)));
                 }
                 if datagram.payload().len() as u64
@@ -823,7 +843,7 @@ impl Layer for QuicLayer {
                         if let Some((ours, connection)) = self.connection.as_mut()
                             && *ours == handle
                         {
-                            connection.handle_event(event);
+                            connection.handle_event(event, &mut self.tls);
                         }
                         None
                     }
@@ -850,7 +870,7 @@ impl Layer for QuicLayer {
                                         self.endpoint
                                             .as_mut()
                                             .expect("standalone endpoint")
-                                            .accept(incoming, now, buf, None, None),
+                                            .accept(incoming, now, buf, None, None, &mut self.tls),
                                     )
                                 })
                                 .expect("accept response fits a UDP payload")
@@ -874,7 +894,7 @@ impl Layer for QuicLayer {
                 } else {
                     self.wire = Some(response);
                 }
-                self.update_deadline();
+                self.schedule(env, now);
             }
         }
         self.scan = self.channels.len();
@@ -923,7 +943,12 @@ impl Layer for QuicLayer {
                 };
                 match result {
                     Ok(true) => self.datagram_send = DatagramSend::Queued(tracked),
-                    Ok(false) => return Ok(refused(restore(data))),
+                    Ok(false) => {
+                        if self.schedule(env, now) {
+                            env.waker().wake_by_ref();
+                        }
+                        return Ok(refused(restore(data)));
+                    }
                     Err(quinn_proto::SendDatagramError::TooLarge) => {
                         if tracked {
                             self.datagram_send = DatagramSend::Ready;
@@ -1043,20 +1068,21 @@ impl Layer for QuicLayer {
                 }
             }
         }
-        self.update_deadline();
+        self.schedule(env, now);
         self.scan = self.channels.len();
         Ok(Admit::Taken)
     }
 
     fn advance(&mut self, env: &mut Env<'_, ()>) -> Result<bool, Error> {
-        self.now(env)?;
+        self.clock.tick(&mut self.tls, env.now());
+        let now = self.now(env)?;
         let mut moved = false;
         if let Some((handle, connection)) = self.connection.as_mut() {
             if let Some(endpoint) = self.endpoint.as_mut()
                 && let Some(event) = connection.poll_endpoint_events()
             {
                 if let Some(event) = endpoint.handle_event(*handle, event) {
-                    connection.handle_event(event);
+                    connection.handle_event(event, &mut self.tls);
                 }
                 moved = true;
             }
@@ -1120,7 +1146,7 @@ impl Layer for QuicLayer {
                 )));
                 moved = true;
             } else if !self.ended
-                && (self.deadline.over()
+                && (self.lower_ended
                     || self.connection.as_ref().is_none_or(|(_, c)| c.is_drained()))
             {
                 self.ended = true;
@@ -1184,16 +1210,17 @@ impl Layer for QuicLayer {
             }
             moved |= self.read_datagram(env.budget());
         }
-        self.update_deadline();
+        moved |= self.schedule(env, now);
         Ok(moved)
     }
 
     fn take_command(&mut self, env: &mut Env<'_, ()>) -> Option<DatagramCommand<SocketAddr>> {
-        if self.flight.0 || self.deadline.over() {
+        if self.flight.0 || self.lower_ended {
             return None;
         }
         if self.ended && self.up.is_none() && self.notice.is_none() {
-            self.deadline.end();
+            self.lower_ended = true;
+            env.disarm(&());
             return Some(DatagramCommand::End);
         }
         if self.down.is_none() {
@@ -1204,8 +1231,14 @@ impl Layer for QuicLayer {
             let transmit = bytes
                 .fill(|buf| Ok::<_, ()>(connection.poll_transmit(now, 1, buf)))
                 .expect("one engine datagram fits a UDP payload");
-            self.update_deadline();
+            // A timeout that runs here leaves work for the layer's next
+            // calls: what it sends or reports. Unless a packet leaves now,
+            // which has the layer called again, it asks to be.
+            let ran = self.schedule(env, now);
             let Some(transmit) = transmit else {
+                if ran {
+                    env.waker().wake_by_ref();
+                }
                 self.wire = Some(bytes);
                 return None;
             };
@@ -1263,30 +1296,19 @@ impl Layer for QuicLayer {
         None
     }
 
-    fn deadline(&self) -> Option<(Instant, ())> {
-        self.deadline.get().map(|at| (at, ()))
-    }
-
-    fn on_timer(&mut self, env: &mut Env<'_, ()>, _: ()) -> Result<bool, Error> {
-        let (connection, epoch) = (&mut self.connection, self.epoch);
-        self.deadline.fire(env.now(), || {
-            let now = engine_now(epoch, env.now())?;
-            if let Some((_, connection)) = connection.as_mut() {
-                connection.handle_timeout(now);
-            }
-            Ok(engine_deadline(connection, epoch))
-        })
+    /// The engine's timeout has come: it runs, and the timer is armed for
+    /// the engine's next. Once the carrier is over it does nothing.
+    fn on_timer(&mut self, env: &mut Env<'_, ()>, _: ()) -> Result<(), Error> {
+        let now = self.now(env)?;
+        self.schedule(env, now);
+        Ok(())
     }
 
     fn is_terminal(&self) -> bool {
-        self.ended
-            && self.deadline.over()
-            && self.up.is_none()
-            && self.down.is_none()
-            && !self.flight.0
+        self.ended && self.lower_ended && self.up.is_none() && self.down.is_none() && !self.flight.0
     }
 }
 
 #[path = "listener.rs"]
 mod listener;
-pub use listener::{Accepted, Connections, Listener, ListenerConfig};
+pub use listener::{Accepted, Connections, Listener, ListenerConfig, MakeRunState};

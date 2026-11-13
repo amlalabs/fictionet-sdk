@@ -38,14 +38,14 @@
 //! # use fictionet::stdlib::{network::{tcp, Connection}, services::tls};
 //! # use rustls::ServerConfig;
 //! # async fn serve_stripe(_fcx: &Cx, _conn: impl Connection) {}
-//! # async fn accept(fcx: Cx, mut listener: tcp::Listener, real: Arc<ServerConfig>, fake: Arc<ServerConfig>) {
+//! # async fn accept(fcx: Cx, start: std::time::SystemTime, mut listener: tcp::Listener, real: Arc<ServerConfig>, fake: Arc<ServerConfig>) {
 //! while let Ok(tcp) = listener.accept(&fcx).await {
 //!     let (real, fake) = (real.clone(), fake.clone()); // Arc<ServerConfig>s
 //!     fcx.spawn(move |fcx| async move {
 //!         // Reads the client's hello. Nothing is sent to the client yet.
 //!         // One bad connection is not a failure of the world, so errors end
 //!         // this task with Ok(()).
-//!         let Ok(hello) = tls::server(&fcx, tcp).await else { return Ok(()) };
+//!         let Ok(hello) = tls::server(&fcx, start, tcp).await else { return Ok(()) };
 //!
 //!         // A fake certificate 10% of the time.
 //!         let config = if fcx.random_f64() < 0.1 { fake } else { real };
@@ -76,15 +76,15 @@ mod secure;
 mod contract_buffers;
 
 pub use provider::{
-    SESSIONS, client_config_builder, client_session_store, config_builder, crypto_provider,
-    maximum_signing_size, session_store,
+    RunClock, SESSIONS, SessionStore, client_config_builder, client_session_store, config_builder,
+    crypto_provider, maximum_signing_size, run_state, run_state_from, session_store,
 };
 
 pub use budget::{Lent, TlsBudget};
 pub use factory::{
     CertifiedKey, Factory, Handshake, Negotiation, Opening, Selected, Selecting, Selection,
 };
-pub use layer::{Hello, Pick, Picking, TlsLayer};
+pub use layer::{Hello, Pick, Picking, SelectedConfig, TlsLayer};
 #[cfg(feature = "explore")]
 pub use layer::{TlsHeld, TlsMutation, TlsSnapshot};
 pub use secure::Secure;
@@ -92,8 +92,9 @@ pub use secure::Secure;
 use std::future::poll_fn;
 use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
+use std::time::SystemTime;
 
-use fictionet::stdlib::layer::TimerFault;
+use fictionet::stdlib::layer::NotAfterNow;
 use fictionet::stdlib::services::stack::{Halt, Opened, StackError, StreamEnd};
 use fictionet::sync::Mutex;
 
@@ -167,14 +168,14 @@ pub enum HandshakeError {
     /// The connection underneath failed. Never [`ConnError::Cancelled`]:
     /// a cancel is [`HandshakeError::Cancelled`].
     Conn(ConnError),
-    /// A layer of the stack broke the deadline rule
-    /// ([`Layer::deadline`](fictionet::stdlib::layer::Layer::deadline)), and
-    /// the stack was ended.
+    /// A layer of the stack armed a timer for a time not later than now
+    /// ([`Env::arm`](fictionet::stdlib::layer::Env::arm)), and the stack
+    /// was ended.
     Timer {
-        /// The type name of the layer that broke the rule.
+        /// The type name of the layer that armed it.
         layer: &'static str,
-        /// How it broke it.
-        fault: TimerFault,
+        /// The time it asked for, and the time of its call.
+        refused: NotAfterNow,
     },
     /// The [region](fictionet::Cx#regions) of the `Cx` passed to the call was
     /// cancelled while it waited.
@@ -194,7 +195,7 @@ impl std::fmt::Display for HandshakeError {
             }
             HandshakeError::TimedOut => f.write_str("the handshake did not finish in time"),
             HandshakeError::Conn(_) => f.write_str("the connection failed during the handshake"),
-            HandshakeError::Timer { layer, fault } => write!(f, "{layer} {fault}"),
+            HandshakeError::Timer { layer, refused } => write!(f, "{layer} armed {refused}"),
             HandshakeError::Cancelled => f.write_str("the handshake stopped"),
         }
     }
@@ -244,7 +245,7 @@ impl From<StackError<HandshakeError>> for HandshakeError {
     fn from(e: StackError<HandshakeError>) -> HandshakeError {
         match e {
             StackError::Layer(e) => e,
-            StackError::Timer { layer, fault } => HandshakeError::Timer { layer, fault },
+            StackError::Timer { layer, refused } => HandshakeError::Timer { layer, refused },
             StackError::Cancelled => HandshakeError::Cancelled,
         }
     }
@@ -268,13 +269,13 @@ fn ended(end: StreamEnd) -> HandshakeError {
 /// to refuse the name.
 #[derive(Default)]
 struct Answer {
-    config: Option<Option<Arc<ServerConfig>>>,
+    config: Option<Option<SelectedConfig>>,
     waiting: Option<Waker>,
 }
 
 type Answered = Arc<Mutex<Answer>>;
 
-fn answer(answered: &Answered, config: Option<Arc<ServerConfig>>) {
+fn answer(answered: &Answered, config: Option<SelectedConfig>) {
     let mut answer = answered.lock();
     answer.config = Some(config);
     if let Some(waker) = answer.waiting.take() {
@@ -316,31 +317,42 @@ fn poll_handshake<C: Connection>(
 /// not TLS gets no answer. An error of the connection underneath, such as
 /// [`ConnError::Cancelled`] when `fcx`'s [region](fictionet::Cx#regions) is
 /// cancelled, comes out as it is.
-pub async fn server<C: Connection>(fcx: &Cx, conn: C) -> Result<ClientHello<C>, ConnError> {
-    Ok(server_detailed(fcx, conn).await?)
+///
+/// `start` is the world's date when the run started: the connection's
+/// [`run_state`] reads its time from it and the run's clock.
+pub async fn server<C: Connection>(
+    fcx: &Cx,
+    start: SystemTime,
+    conn: C,
+) -> Result<ClientHello<C>, ConnError> {
+    Ok(server_detailed(fcx, start, conn).await?)
 }
 
 /// [`server`], failing with how the hello went wrong. A malformed hello
 /// gets rustls' fatal alert first. Input that is not TLS gets no answer.
 pub async fn server_detailed<C: Connection>(
     fcx: &Cx,
+    start: SystemTime,
     conn: C,
 ) -> Result<ClientHello<C>, HandshakeError> {
     let answered = Answered::default();
     let waiting = answered.clone();
-    let layer = TlsLayer::selecting(move |_, _| {
-        let answered = waiting.clone();
-        poll_fn(move |cx| {
-            let mut answer = answered.lock();
-            match answer.config.take() {
-                Some(config) => Poll::Ready(config),
-                None => {
-                    answer.waiting = Some(cx.waker().clone());
-                    Poll::Pending
+    let layer = TlsLayer::selecting(
+        move |_, _| {
+            let answered = waiting.clone();
+            poll_fn(move |cx| {
+                let mut answer = answered.lock();
+                match answer.config.take() {
+                    Some(config) => Poll::Ready(config),
+                    None => {
+                        answer.waiting = Some(cx.waker().clone());
+                        Poll::Pending
+                    }
                 }
-            }
-        })
-    });
+            })
+        },
+        run_state(fcx, start),
+    );
     let mut tls = Opened::new(fcx, conn, layer, fcx.unlimited_budget());
     poll_fn(|cx| poll_handshake(&mut tls, fcx, cx, |tls| tls.hello().is_some())).await?;
     Ok(ClientHello { tls, answered })
@@ -386,7 +398,9 @@ impl<C: Connection> ClientHello<C> {
         }
     }
 
-    /// Finishes the handshake with `config`.
+    /// Finishes the handshake with `config`: an `Arc<ServerConfig>`, or a
+    /// [`SelectedConfig`] that also carries the [`SessionStore`] the
+    /// server's connections share.
     ///
     /// Fails with [`ConnError::Broken`] if the handshake fails, for example
     /// because the client rejected the certificate. An error of the
@@ -394,7 +408,7 @@ impl<C: Connection> ClientHello<C> {
     pub async fn finish(
         self,
         fcx: &Cx,
-        config: Arc<ServerConfig>,
+        config: impl Into<SelectedConfig>,
     ) -> Result<TlsConnection<C>, ConnError> {
         Ok(self.finish_detailed(fcx, config).await?)
     }
@@ -404,9 +418,9 @@ impl<C: Connection> ClientHello<C> {
     pub async fn finish_detailed(
         mut self,
         fcx: &Cx,
-        config: Arc<ServerConfig>,
+        config: impl Into<SelectedConfig>,
     ) -> Result<TlsConnection<C>, HandshakeError> {
-        answer(&self.answered, Some(config));
+        answer(&self.answered, Some(config.into()));
         poll_fn(|cx| poll_handshake(&mut self.tls, fcx, cx, |tls| !tls.is_handshaking())).await?;
         Ok(TlsConnection { tls: self.tls })
     }

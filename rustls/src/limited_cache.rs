@@ -12,6 +12,7 @@ use crate::hash_map::{Entry, HashMap};
 /// storage.
 ///
 /// This is inefficient: it stores keys twice.
+#[derive(Clone)]
 pub(crate) struct LimitedCache<K: Clone + Hash + Eq, V> {
     map: HashMap<K, V>,
 

@@ -475,8 +475,11 @@ struct EchoState {
     resets: u8,
     /// Bytes reported to it as written.
     reported: u64,
-    /// When its timer fires; it refuses input until then.
+    /// When its timer fires; it refuses input until then. The layer's own
+    /// note of what it armed, which the driver's table also holds.
     timer: Option<Instant>,
+    /// It was asked to pause, and arms its timer in its next call.
+    pause_wanted: bool,
     /// Pauses it may still take.
     pauses: u8,
     /// Bytes of its own it wrote when its timer fired.
@@ -612,11 +615,27 @@ pub struct Echo {
     wrong: Option<Wrong>,
     speaks: bool,
     idle: Option<Duration>,
+    pause: Option<Duration>,
 }
 
 impl Echo {
     fn terminal(&self, echo: &EchoState) -> bool {
         self.wrong == Some(Wrong::TerminalWhileReading) && echo.end == Handing::Given
+    }
+
+    /// Arms the pause it was asked for, if any: it refuses input until its
+    /// timer fires.
+    fn pause(&self, echo: &mut EchoState, env: &mut Env<'_, ()>) {
+        if !std::mem::take(&mut echo.pause_wanted) {
+            return;
+        }
+        let pause = self
+            .pause
+            .expect("a pause is asked for only in a setup with one");
+        let at = env.now() + pause;
+        if env.arm((), at).is_ok() {
+            echo.timer = Some(at);
+        }
     }
 }
 
@@ -646,6 +665,7 @@ impl Layer for Echo {
         let shared = &mut *shared;
         let echo = &mut shared.echo;
         echo.waker.get_or_insert_with(|| env.waker());
+        self.pause(echo, env);
         Ok(match event {
             StreamEvent::Data(chunk) if echo.over => {
                 echo.refused += u8::try_from(chunk.len()).expect("a few bytes");
@@ -716,23 +736,30 @@ impl Layer for Echo {
         match command {}
     }
 
-    fn on_timer(&mut self, env: &mut Env<'_, ()>, (): ()) -> Result<bool, Never> {
+    fn on_timer(&mut self, env: &mut Env<'_, ()>, (): ()) -> Result<(), Never> {
         let mut shared = lock(&self.shared);
         let echo = &mut shared.echo;
-        echo.timer = (self.wrong == Some(Wrong::RearmsForever)).then(|| env.now() + ms(1));
+        echo.timer = None;
+        if self.wrong == Some(Wrong::RearmsForever) {
+            let at = env.now() + ms(1);
+            if env.arm((), at).is_ok() {
+                echo.timer = Some(at);
+            }
+        }
         if self.speaks && echo.end == Handing::No && !echo.heard_reset {
             let byte = 100 + echo.spoke;
             echo.spoke += 1;
             echo.out.push(byte);
             echo.wrote.push(byte);
         }
-        Ok(true)
+        Ok(())
     }
 
     fn advance(&mut self, env: &mut Env<'_, ()>) -> Result<bool, Never> {
         let mut shared = lock(&self.shared);
         let echo = &mut shared.echo;
         echo.waker.get_or_insert_with(|| env.waker());
+        self.pause(echo, env);
         let mut moved = false;
         // The byte it holds goes back out, unless its direction has ended.
         if let Some((byte, charge)) = echo.held.take() {
@@ -794,14 +821,6 @@ impl Layer for Echo {
 
     fn take_event(&mut self) -> Option<std::convert::Infallible> {
         None
-    }
-
-    fn deadline(&self) -> Option<(Instant, ())> {
-        let shared = lock(&self.shared);
-        if self.terminal(&shared.echo) {
-            return None;
-        }
-        shared.echo.timer.map(|at| (at, ()))
     }
 }
 
@@ -1028,7 +1047,7 @@ struct EchoKey {
     wrote: Vec<u8>,
     end: Handing,
     reset: Handing,
-    flags: [bool; 13],
+    flags: [bool; 14],
     resets: u8,
     reported: u64,
     timer: Option<Duration>,
@@ -1099,6 +1118,7 @@ impl StateKey for World {
                     echo.waits,
                     echo.child.begin,
                     echo.child.waiting,
+                    echo.pause_wanted,
                     echo.child.view.is_some(),
                     echo.child.waiter.is_some(),
                 ],
@@ -1164,6 +1184,7 @@ impl Model for Stream {
             wrong: self.wrong,
             speaks: setup.speaks,
             idle: setup.limits.idle,
+            pause: setup.pause,
         };
         let world = {
             let (shared, idle, probe) = (shared.clone(), idle.clone(), probe.clone());
@@ -1195,7 +1216,7 @@ impl Model for Stream {
                     match next {
                         Some(Choice::Tick) => fcx.sleep(ms(1)).await?,
                         Some(choice) => {
-                            peer(&shared, choice, &setup);
+                            peer(&shared, choice);
                             // A move is work: the lab looks for the next
                             // point where every task waits before it moves
                             // its clock.
@@ -1429,9 +1450,8 @@ fn fill(memory: &mut MemoryState) {
 }
 
 /// The peer makes `choice`, inside the lab.
-fn peer(shared: &Mutex<Shared>, choice: Choice, setup: &Setup) {
+fn peer(shared: &Mutex<Shared>, choice: Choice) {
     let mut shared = lock(shared);
-    let now = shared.now();
     let shared = &mut *shared;
     let (conn, echo) = (&mut shared.conn, &mut shared.echo);
     match choice {
@@ -1459,7 +1479,7 @@ fn peer(shared: &Mutex<Shared>, choice: Choice, setup: &Setup) {
         Choice::EndEarly => echo.end_early = true,
         Choice::StackReset => echo.reset_wanted = true,
         Choice::Pause => {
-            echo.timer = setup.pause.map(|pause| now + pause);
+            echo.pause_wanted = true;
             echo.pauses -= 1;
         }
         Choice::Starve => echo.starve_wanted = true,

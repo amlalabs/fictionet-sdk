@@ -424,6 +424,8 @@ mod hash_hs;
 #[cfg(any(feature = "std", feature = "hashbrown"))]
 mod limited_cache;
 mod rand;
+mod run_state;
+pub use run_state::RunState;
 mod record_layer;
 #[cfg(feature = "std")]
 mod stream;
@@ -686,8 +688,6 @@ pub mod ticketer;
 
 /// This is the rustls manual.
 pub mod manual;
-
-pub mod time_provider;
 
 /// APIs abstracting over locking primitives.
 pub mod lock;

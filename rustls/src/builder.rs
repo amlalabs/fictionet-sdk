@@ -8,7 +8,6 @@ use crate::crypto::CryptoProvider;
 use crate::error::Error;
 use crate::msgs::handshake::ALL_KEY_EXCHANGE_ALGORITHMS;
 use crate::sync::Arc;
-use crate::time_provider::TimeProvider;
 use crate::versions;
 #[cfg(doc)]
 use crate::{ClientConfig, ServerConfig};
@@ -161,7 +160,6 @@ use crate::{ClientConfig, ServerConfig};
 pub struct ConfigBuilder<Side: ConfigSide, State> {
     pub(crate) state: State,
     pub(crate) provider: Arc<CryptoProvider>,
-    pub(crate) time_provider: Arc<dyn TimeProvider>,
     pub(crate) side: PhantomData<Side>,
 }
 
@@ -251,7 +249,6 @@ impl<S: ConfigSide> ConfigBuilder<S, WantsVersions> {
                 client_ech_mode: None,
             },
             provider: self.provider,
-            time_provider: self.time_provider,
             side: self.side,
         })
     }

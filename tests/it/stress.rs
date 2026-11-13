@@ -105,18 +105,19 @@ fn many_attachments_lose_nothing_and_idle_costs_nothing() {
         .map(|i| connect(&path, &format!("s{i}")))
         .collect();
     ready_rx.recv_timeout(Duration::from_secs(10)).unwrap();
-    // A new thread sets its own name, so it may not have one yet.
+    // The world's thread and the listener's. A new thread sets its own
+    // name, so it may not have one yet.
     let mut stats = threads::stats(&["world", "fictionet-"]);
     poll::until(
         Duration::from_secs(10),
         "listener and world thread CPU state",
         || {
             stats = threads::stats(&["world", "fictionet-"]);
-            stats.len() >= 3
+            stats.len() >= 2
         },
     );
     assert!(
-        stats.len() >= 3,
+        stats.len() >= 2,
         "{:?}",
         stats.iter().map(|s| &s.0).collect::<Vec<_>>()
     );

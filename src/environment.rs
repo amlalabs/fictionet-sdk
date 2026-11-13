@@ -2,7 +2,6 @@ use crate::Budgets;
 use crate::entropy::{Seed, SeededEntropy};
 
 pub(crate) struct RunEnvironment {
-    pub(crate) clock: std::sync::Arc<crate::clock::Clock>,
     pub(crate) child_scopes: crate::stdlib::layer::ScopeSource,
     pub(crate) entropy: SeededEntropy,
     /// What makes the run's budgets ([`Cx::budgets`](crate::Cx::budgets)).
@@ -15,7 +14,6 @@ pub(crate) struct RunEnvironment {
 impl RunEnvironment {
     pub(crate) fn new(seed: Seed, mode: crate::RunMode) -> Self {
         Self {
-            clock: crate::clock::Clock::new(mode),
             entropy: SeededEntropy::new(seed),
             child_scopes: crate::stdlib::layer::ScopeSource::default(),
             budgets: match mode {
