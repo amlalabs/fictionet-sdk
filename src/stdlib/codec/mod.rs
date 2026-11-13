@@ -457,6 +457,7 @@ mod proofs;
 
 /// One side of a protocol connection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "explore", derive(Hash))]
 pub enum Side {
     /// The client.
     Client,
