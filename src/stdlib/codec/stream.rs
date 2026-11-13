@@ -69,6 +69,7 @@ impl<E: Error + 'static> Error for Fail<E> {
 /// A terminal error is returned once. Later calls return no items and
 /// [`failed`](Self::failed) retains the error. Driving methods require
 /// `D::Error: Clone` to keep an owned copy without changing [`Fail`].
+#[cfg_attr(feature = "explore", derive(Clone, Debug, PartialEq, Eq, Hash))]
 pub struct Stream<D: Decode, S = Vec<u8>> {
     buf: Buffer<S>,
     dec: D,

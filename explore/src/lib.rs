@@ -82,6 +82,10 @@
 //! - [`dissector_tls`]: independently encrypted records through the
 //!   production passive TLS session, with early and refused data and key
 //!   updates. Wrong inner protocols must break the property they name.
+//! - [`http2_detect`], [`http2_flow`], [`http2_session`] and
+//!   [`http2_session_streams`]: the production HTTP/2 version detector,
+//!   frame reader and directional session, under every fragmentation of
+//!   bounded inputs. Wrong callers must each break the property they name.
 
 #[allow(unsafe_code)]
 #[path = "../../verification/resources/alloc.rs"]
@@ -90,6 +94,10 @@ pub mod arena;
 pub mod codec;
 pub mod dissector;
 pub mod dissector_tls;
+pub mod http2_detect;
+pub mod http2_flow;
+pub mod http2_session;
+pub mod http2_session_streams;
 pub mod lab;
 pub mod lab_clock;
 pub mod observer;
