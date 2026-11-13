@@ -63,6 +63,21 @@ pub struct EndView {
     pub send_wait: Option<usize>,
 }
 
+/// A wait for room in a budget node: for a charge, or for a packet its
+/// link's paying node had no room for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RoomView {
+    /// The proc that waits.
+    pub by: ProcId,
+    /// The node its bytes count against.
+    pub through: BudgetId,
+    /// The bytes it waits for.
+    pub need: usize,
+    /// Whether its bytes would go through now, by the core's own rule for
+    /// room and reservations, or its packet's link has closed.
+    pub goes: bool,
+}
+
 /// A proc that waits to post to an inbox that had no room for its packet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PostView {
@@ -148,7 +163,18 @@ impl<'w> View<'w> {
             budget: proc.budget,
             queued: proc.queued,
             wake: proc.wake.map(|wake| wake.at),
-            room: proc.room.map(|room| room.need),
+            room: self.core.charge_wait(ProcId(id)),
+        })
+    }
+
+    /// Every wait for room, for a charge or for a packet, oldest first.
+    pub fn rooms(&self) -> impl Iterator<Item = RoomView> + 'w {
+        let core = self.core;
+        core.budgets.waits().map(move |(armed, wait)| RoomView {
+            by: wait.by,
+            through: wait.through,
+            need: wait.need,
+            goes: core.wait_goes(armed),
         })
     }
 
@@ -166,7 +192,7 @@ impl<'w> View<'w> {
                     open: at.open,
                     queued: at.inbox.len(),
                     recv_wait: at.recv_wait,
-                    send_wait: at.send_wait.map(|wait| wait.need),
+                    send_wait: at.send_wait,
                 }
             }),
         })
@@ -210,6 +236,12 @@ impl<'w> View<'w> {
     /// room. False for a retired proc, which cannot charge.
     pub fn room_fits(&self, id: ProcId, need: usize) -> bool {
         self.core.room_fits(id, need)
+    }
+
+    /// The proc whose wait for room holds the reservation of `node`, if
+    /// one does.
+    pub fn reserved(&self, node: BudgetId) -> Option<ProcId> {
+        self.core.budgets.reservation(node)
     }
 
     /// Whether a packet that needs `need` bytes would be taken now if

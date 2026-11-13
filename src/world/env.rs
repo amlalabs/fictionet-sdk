@@ -1,6 +1,7 @@
 //! [`Env`]: what a step reaches the world through.
 
-use super::core::{Core, Declared, Put, SPAWNED, Taken};
+use super::budget::Want;
+use super::core::{Core, Declared, Put, Refused, SPAWNED, Taken};
 use fictionet_buf::Fifo;
 
 use super::{AskId, BudgetId, Charge, Closed, LinkEnd, ProcId};
@@ -156,10 +157,12 @@ impl<'w, S, P> Env<'w, S, P> {
     ///
     /// When the other end's queue has no room for it now, the packet is
     /// handed back and a wait for room for it is declared: room under the
-    /// link's limit, or, toward an attachment, room in the budget node
-    /// that pays for the attachment. A packet sent into a closed link is
-    /// dropped, and so is a packet larger than the link's whole limit,
-    /// which could never fit: both count as sent.
+    /// link's limit, or room in the budget node that pays for the link,
+    /// which the packet waits for as a charge does
+    /// ([`charge`](Self::charge)), by the same rule for reservations. A
+    /// packet sent into a closed link is dropped, and so is a packet larger
+    /// than the link's whole limit, which could never fit: both count as
+    /// sent.
     ///
     /// `end` may also be the post end of an inbox ([`inbox`](Self::inbox)),
     /// which any proc sends through. A post the inbox has no room for
@@ -174,18 +177,27 @@ impl<'w, S, P> Env<'w, S, P> {
         if !post {
             self.mine(end);
         }
-        match self.core.put(end, packet) {
+        match self.core.put(self.me, end, packet) {
             Ok(Put::Queued) => {
                 self.declared.worked = true;
                 Ok(())
             }
             Ok(Put::Dropped) => Ok(()),
-            Err((packet, need)) => {
+            Err(Refused::Link { packet, need }) => {
                 if post {
                     self.core.wait_post(self.me, end, need);
                 } else {
                     self.core.wait_send(self.me, end, need);
                 }
+                Err(packet)
+            }
+            Err(Refused::Room {
+                packet,
+                need,
+                want,
+                through,
+            }) => {
+                self.core.wait_room(self.me, want, through, need);
                 Err(packet)
             }
         }
@@ -264,11 +276,22 @@ impl<'w, S, P> Env<'w, S, P> {
     /// A charge of `bytes` to this proc's budget node, the only node a
     /// proc charges. `None` when it or a node above it has no room, which
     /// declares a wait for room for `bytes`: the proc is readied once that
-    /// many bytes fit, and not before. Room goes to the procs that wait for
-    /// it in the order they came: while an older proc waits for room this
-    /// charge competes for, this charge waits behind it, even if it would
-    /// fit. A charge larger than a node's whole limit waits until the
-    /// step's own timer ends the wait, and holds no one back.
+    /// many bytes go through, and not before.
+    ///
+    /// A charge that fits goes through, even while older procs wait for
+    /// more room than is left: the proc that asked for too much waits
+    /// alone. A release readies the waits whose bytes now go through,
+    /// oldest first. Against starvation, once charges have passed the
+    /// oldest wait a node with a limit has no room for as many times as
+    /// the world's room skip bound
+    /// ([`World::with_room_skip_bound`](super::World::with_room_skip_bound)),
+    /// that wait holds the node's reservation: a charge through the node
+    /// that would eat into the room it needs is refused, and one that
+    /// leaves that room goes through, until the wait is served or its proc
+    /// ends. A wait keeps its age across steps while each step asks again,
+    /// and ends with a step that does not. A charge larger than a node's
+    /// whole limit waits until the step's own timer ends the wait, and
+    /// holds no one back.
     pub fn charge(&mut self, bytes: usize) -> Option<Charge> {
         match self.core.charge(self.me, bytes) {
             Some(charge) => {
@@ -276,8 +299,8 @@ impl<'w, S, P> Env<'w, S, P> {
                 Some(charge)
             }
             None => {
-                self.core.wait_room(self.me, bytes, self.declared.room);
-                self.declared.room = true;
+                self.core
+                    .wait_room(self.me, Want::Charge, self.budget, bytes);
                 None
             }
         }

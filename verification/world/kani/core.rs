@@ -4,6 +4,7 @@
 
 use std::time::Duration;
 
+use super::budget::Want;
 use super::core::{Core, SPAWNED};
 use super::*;
 use fictionet_buf::Fifo;
@@ -103,11 +104,19 @@ fn one_step_of_one_proc_keeps_the_step_guarantee() {
     }
 }
 
+/// `waiter`, refused a charge of `need`, waits for that room in its node,
+/// as a step that was refused it declares.
+fn waits_to_charge(core: &mut Core, waiter: ProcId, need: usize) {
+    let node = core.budget_of(waiter).expect("the waiter is live");
+    core.wait_room(waiter, Want::Charge, node, need);
+}
+
 /// The room harnesses' world: a node of `LIMIT` bytes under the root, a
 /// proc whose own node is under it, which holds `HELD` there and waits
 /// for `need` more, and a second proc whose own node is under the limited
-/// node if `under`, and under the root if not. Returns the core and the
-/// second proc.
+/// node if `under`, and under the root if not. No charge has passed the
+/// wait, so it holds no reservation. Returns the core and the second
+/// proc.
 fn waiting_beside(need: usize, under: bool) -> (Core, ProcId) {
     let mut core = Core::new();
     let limited = core.add_budget(None, LIMIT);
@@ -115,7 +124,8 @@ fn waiting_beside(need: usize, under: bool) -> (Core, ProcId) {
     let other = core.add_proc(None, under.then_some(limited));
     assert!(core.charge(waiter, HELD).is_some());
     assert!(core.charge(waiter, need).is_none());
-    core.wait_room(waiter, need, false);
+    waits_to_charge(&mut core, waiter, need);
+    assert_eq!(core.budgets.reservation(limited), None);
     (core, other)
 }
 
@@ -125,15 +135,40 @@ const LIMIT: usize = 4;
 /// What the waiter holds in it.
 const HELD: usize = 3;
 
-/// A proc refused a charge that could fit in the node's whole limit waits
-/// in its line, and holds back every charge that needs room in that node,
-/// however small: any charge by a second proc whose node is under it is
-/// refused.
+/// A proc that waits for room in the node, without the node's reservation,
+/// holds back no charge: any charge by a second proc whose node is under
+/// that node goes through exactly when it fits beside the bytes held.
 #[kani::proof]
 #[kani::unwind(5)]
-fn a_wait_for_room_holds_back_every_charge_through_its_node() {
+fn an_unreserved_wait_allows_every_charge_that_fits() {
     let (mut core, other) = waiting_beside(LIMIT - HELD + 1, true);
-    assert!(core.charge(other, kani::any()).is_none());
+    let bytes: usize = kani::any();
+    assert_eq!(core.charge(other, bytes).is_some(), bytes <= LIMIT - HELD);
+}
+
+/// A wait that holds the node's reservation (the skip bound is 0, so it
+/// holds it as soon as it waits) holds back exactly the charges of other
+/// procs that would eat into the room it needs: before the release one
+/// byte is refused, and after it any charge goes through exactly when it
+/// leaves that room free, and the waiter then gets its room.
+#[kani::proof]
+#[kani::unwind(5)]
+fn a_reservation_holds_back_exactly_the_charges_that_eat_into_its_room() {
+    let mut core = Core::new();
+    core.budgets.set_skips(0);
+    let limited = core.add_budget(None, LIMIT);
+    let waiter = core.add_proc(None, Some(limited));
+    let other = core.add_proc(None, Some(limited));
+    let held = core.charge(other, HELD).unwrap();
+    let need = LIMIT - HELD + 1;
+    assert!(core.charge(waiter, need).is_none());
+    waits_to_charge(&mut core, waiter, need);
+    assert_eq!(core.budgets.reservation(limited), Some(waiter));
+    assert!(core.charge(other, 1).is_none());
+    core.release(held);
+    let bytes: usize = kani::any();
+    assert_eq!(core.charge(other, bytes).is_some(), bytes <= LIMIT - need);
+    assert!(core.charge(waiter, need).is_some());
 }
 
 /// It holds back no charge that does not need room in that node: any
@@ -151,9 +186,8 @@ fn a_wait_for_room_holds_back_no_charge_through_other_nodes() {
 }
 
 /// A proc refused a charge larger than the node's whole limit, which could
-/// never fit, stands in no line and holds back nothing: any charge by a
-/// second proc whose node is under the limited one goes through exactly
-/// when it fits.
+/// never fit, reserves nothing. Any charge by a second proc whose node is
+/// under the limited one goes through exactly when it fits.
 #[kani::proof]
 #[kani::unwind(5)]
 fn a_charge_that_could_never_fit_holds_back_nothing() {

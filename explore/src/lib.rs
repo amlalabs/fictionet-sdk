@@ -52,10 +52,13 @@
 //!   time, each step of each proc a free choice among the core's
 //!   primitives within a bound, keyed on the world itself.
 //!   The step guarantee, no lost wake, a fired wake delivered once, no
-//!   wait naming a retired proc, and a proc waiting for room readied once
-//!   its bytes fit must hold on every state, and no cycle may keep the
-//!   clock still. Seven controls, a wrong proc or a wrong lab each, must
-//!   each break the one property they name.
+//!   wait naming a retired proc, a proc waiting for room readied once
+//!   its bytes fit, and a large wait at a shared node served or ended by
+//!   its timer in time must hold on every state, and no cycle may keep
+//!   the clock still. Two cases of a shared node, one whose only way out
+//!   is a timer, must hold too. Eight controls, a wrong proc, a wrong lab
+//!   or a skip bound never reached, must each break the one property they
+//!   name.
 //! - [`world_edge`]: two attachments' frames through devices, lanes, the
 //!   core's edge and a world that may refuse. Frames must stay in order,
 //!   none may be lost, and what a device and the world hold must stay

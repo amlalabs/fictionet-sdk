@@ -21,8 +21,8 @@ Under Kani each of the core's containers is an array, and its number of
 places is its proof size, declared with the container in
 `src/world/core.rs`. The sizes are shared by every harness, and the
 largest harness sets them: the room harnesses' two procs and four budget
-nodes (the root, the limited node and each proc's own), one place a proc
-in the lines for room, and one of each thing no harness makes (links,
+nodes (the root, the limited node and each proc's own), two waits for
+room, and one of each thing no harness makes (links,
 packets queued at an end, attachments, asks, procs spawned in a step).
 Sizes that differ by harness would need a size parameter on the core's
 type, or a second switch beside the one in `buf/src/store.rs`. A harness
@@ -48,8 +48,11 @@ value names the least key".
 
 The core keeps each fact once, in the value it belongs to: a proc's wake
 and parent in its slot, an end's owner and a link's paying node in the
-link, an ask's proc in the ask, a node's parent in the node, and a wait
-to post in the inbox's queue of posters. The lookups the other way (the
+link, an ask's proc in the ask, a node's parent in the node, a wait to
+post in the inbox's queue of posters, and a wait for room, for a charge,
+a send or a post, in the one queue of waits for room that `Budgets`
+keeps beside the tree. A node's reservation is one field of the node,
+which names the wait by its age. The lookups the other way (the
 wakes in order, a proc's children, ends, asks and posts, a node's links
 and children) are answers of the container that holds those values, an
 `IndexedArena` or `IndexedTable` from `fictionet-buf`. Each value names
@@ -62,10 +65,36 @@ and finds each answer by a loop over their slots
 So a proof reads no tree and no second copy, and no core call keeps a
 table in step: relabeling a state for the explorer reads each value
 once, and the container follows. `buf/src/store.rs` picks the form with
-the `cfg` it uses for the other containers, and nothing else does. A comparison test in `buf/src/store/indexed/tests.rs`
-runs the tree's lookups beside the scan's over every sequence of five
-calls at two sizes and checks they answer alike; it ties the normal
-build to the form the proofs read, within those sequences.
+the `cfg` it uses for the other containers, and nothing else does. A
+comparison test in `buf/src/store/indexed/tests.rs` runs the tree's
+lookups beside the scan's over every sequence of five calls at two sizes
+and checks they answer alike; it ties the normal build to the form the
+proofs read, within those sequences.
+
+One lookup is not a container's: the waits for room a release at a node
+may serve, which are the waits under any node with a limit at or above
+it. A wait cannot name every such node as a key, since a tree has no
+fixed depth, so `Budgets` keeps an index of its own, the age of each
+wait under each node with a limit at or above the wait's node. Only the
+calls that put a wait in, change what it needs, and take it out (which
+a node's retirement calls too) change it, and all of them are in
+`Budgets`.
+
+## The rule for room
+
+Bytes counted against a node, a charge or a queued packet, go through
+when every node at or above it has room, unless a node there holds a
+reservation for another proc's wait and the bytes would eat into the
+room that wait needs. Refused bytes wait, alone: a later charge that
+fits still goes through. A release readies every wait whose bytes now go
+through, oldest first. Each node with a limit watches the oldest wait
+under it that it has no room for, and counts the times bytes of other
+procs, none of whose waits is older, go through it while that wait
+waits; at the world's skip bound (`World::with_room_skip_bound`, 4
+unless the world is built with another) that wait holds the node's one
+reservation until it is served, its step does not ask again, or its proc
+retires. A proc's own timer ends any wait. The bound is a count, not a
+time, so a world with no traffic reserves nothing.
 
 ## In the explorer
 
