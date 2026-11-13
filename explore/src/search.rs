@@ -1,8 +1,10 @@
 //! The search: depth first from the start, each new state checked, equal
-//! states merged, and the graph read for deadlocks and cycles at the end.
+//! states merged by a fingerprint of their keys, and the graph read for
+//! deadlocks and cycles at the end.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::fmt;
+use std::hash::{DefaultHasher, Hash, Hasher};
 
 use crate::{Model, StateKey};
 
@@ -65,6 +67,15 @@ pub enum Verdict<C, V> {
         /// The choices from the start.
         path: Vec<C>,
     },
+    /// From [`explore_to_depth`]: every state within `depth` choices of the
+    /// start passed the check, each reached by its shortest path, and no
+    /// state reached is a deadlock and no cycle among them keeps the clock
+    /// still or stays among unsettled states. States further out were not
+    /// explored.
+    HoldsToDepth {
+        /// The most choices from the start to a state explored.
+        depth: usize,
+    },
     /// The exploration reached a bound with nothing found. No verdict.
     Unfinished {
         /// The bound it reached.
@@ -117,6 +128,9 @@ impl<C: fmt::Debug, V: fmt::Debug> fmt::Display for Report<C, V> {
                 writeln!(f, "not repeatable: {counts}")?;
                 steps(f, "path", path)
             }
+            Verdict::HoldsToDepth { depth } => {
+                writeln!(f, "holds within {depth} choices of the start: {counts}")
+            }
             Verdict::Unfinished { ceiling } => {
                 writeln!(f, "no verdict, reached the {ceiling:?} bound: {counts}")
             }
@@ -135,6 +149,25 @@ pub fn replay<M: Model>(model: &M, path: &[M::Choice]) -> M::State {
 
 /// Explores `model` within `bounds`.
 pub fn explore<M: Model>(model: &M, bounds: Bounds) -> Report<M::Choice, M::Violation> {
+    run(model, bounds, false)
+}
+
+/// Explores every state of `model` within `depth` choices of the start,
+/// keeping at most `states`. The walk is breadth first, so each state is
+/// kept when first met by a shortest path, and none within `depth` is
+/// missed. Reaching `depth` is then a verdict, [`Verdict::HoldsToDepth`],
+/// and not a ceiling. This bounds a model whose state has no end, such as
+/// a byte count that only grows, by the number of steps rather than by a
+/// counter in its key.
+pub fn explore_to_depth<M: Model>(
+    model: &M,
+    states: usize,
+    depth: usize,
+) -> Report<M::Choice, M::Violation> {
+    run(model, Bounds { states, depth }, true)
+}
+
+fn run<M: Model>(model: &M, bounds: Bounds, shortest: bool) -> Report<M::Choice, M::Violation> {
     let mut search = Search {
         model,
         nodes: Vec::new(),
@@ -143,8 +176,19 @@ pub fn explore<M: Model>(model: &M, bounds: Bounds) -> Report<M::Choice, M::Viol
         transitions: 0,
         ceiling: None,
     };
-    let verdict = match search.walk(bounds) {
-        Ok(()) => search.liveness(),
+    let walked = match shortest {
+        true => search.walk_breadth(bounds),
+        false => search.walk(bounds),
+    };
+    let verdict = match walked {
+        Ok(()) => match search.liveness() {
+            Verdict::Unfinished {
+                ceiling: Ceiling::Depth,
+            } if shortest => Verdict::HoldsToDepth {
+                depth: bounds.depth,
+            },
+            verdict => verdict,
+        },
         Err(verdict) => verdict,
     };
     Report {
@@ -154,154 +198,245 @@ pub fn explore<M: Model>(model: &M, bounds: Bounds) -> Report<M::Choice, M::Viol
     }
 }
 
+/// A state's key, folded to 128 bits, as TLC keeps a fingerprint of each
+/// state rather than the state. Two keys share a fingerprint with
+/// probability about one in 2^128 per pair, so states are merged by key in
+/// all but name, and the search holds 16 bytes a state where a full key of
+/// a real stack holds kilobytes.
+type Fingerprint = u128;
+
+fn fingerprint<K: Hash>(key: &K) -> Fingerprint {
+    // Two SipHash runs with fixed keys, one salted, give 128 bits that are
+    // the same in every run of the program.
+    let mut low = DefaultHasher::new();
+    key.hash(&mut low);
+    let mut high = DefaultHasher::new();
+    u64::MAX.hash(&mut high);
+    key.hash(&mut high);
+    (u128::from(high.finish()) << 64) | u128::from(low.finish())
+}
+
 /// One distinct state.
-struct Node<K, C> {
-    key: K,
+struct Node<C> {
     settled: bool,
-    /// The state it was first reached from, and the index of the choice.
-    parent: Option<(usize, usize)>,
+    /// The state it was first reached from, and the choice taken there.
+    parent: Option<(usize, C)>,
     depth: usize,
-    /// Its choices, once it has been expanded.
-    choices: Option<Vec<C>>,
+    /// It was expanded and had no choice.
+    stuck: bool,
 }
 
 /// One transition between distinct states.
-struct Edge {
+struct Edge<C> {
     from: usize,
-    /// The index of the choice in `from`'s choices.
-    choice: usize,
+    choice: C,
     to: usize,
     /// The clock did not move.
     still: bool,
 }
 
+/// A node on the current path, its choices once expanded, and the index
+/// of the next one to take.
+struct Frame<C> {
+    node: usize,
+    choices: Option<Vec<C>>,
+    next: usize,
+}
+
 struct Search<'m, M: Model> {
     model: &'m M,
-    nodes: Vec<Node<<M::State as StateKey>::Key, M::Choice>>,
-    index: HashMap<<M::State as StateKey>::Key, usize>,
-    edges: Vec<Edge>,
+    nodes: Vec<Node<M::Choice>>,
+    index: HashMap<Fingerprint, usize>,
+    edges: Vec<Edge<M::Choice>>,
     transitions: usize,
     ceiling: Option<Ceiling>,
 }
 
 type Found<M> = Verdict<<M as Model>::Choice, <M as Model>::Violation>;
 
+/// Where one transition led.
+enum Reached {
+    /// A state already kept, now the live state's.
+    Known(usize),
+    /// A new state, kept.
+    New(usize),
+    /// A new state past a bound, not kept.
+    Cut,
+}
+
 impl<M: Model> Search<'_, M> {
-    /// Builds the graph, depth first. Returns early with a violation, or
-    /// with a model found not to be repeatable.
-    fn walk(&mut self, bounds: Bounds) -> Result<(), Found<M>> {
-        let mut state = self.model.start();
+    /// Keeps the start state, or finds it wrong.
+    fn begin(&mut self) -> Result<M::State, Found<M>> {
+        let state = self.model.start();
         if let Err(violation) = self.model.check(&state) {
             return Err(Verdict::Violated {
                 path: Vec::new(),
                 violation,
             });
         }
-        self.add(&state, state.key(), None, 0);
+        self.add(&state, fingerprint(&state.key()), None, 0);
+        Ok(state)
+    }
+
+    /// Builds the graph, depth first. Returns early with a violation, or
+    /// with a model found not to be repeatable.
+    fn walk(&mut self, bounds: Bounds) -> Result<(), Found<M>> {
+        let mut state = self.begin()?;
         // The node the live state is a state of, if any.
         let mut live = Some(0);
-        // Each node on the current path, with the index of its next choice.
-        let mut stack = vec![(0usize, 0usize)];
-        while let Some(&(node, next)) = stack.last() {
-            if self.nodes[node].choices.is_none() {
-                // A node is expanded right after it is added, while the
+        let frame = |node| Frame {
+            node,
+            choices: None,
+            next: 0,
+        };
+        let mut stack = vec![frame(0)];
+        while let Some(top) = stack.last_mut() {
+            let node = top.node;
+            let choices = top.choices.get_or_insert_with(|| {
+                // A node is expanded right after it is pushed, while the
                 // live state is still its state.
                 debug_assert_eq!(live, Some(node));
-                let mut choices = Vec::new();
-                self.model.choices(&state, &mut choices);
-                self.nodes[node].choices = Some(choices);
-            }
-            if next == self.choices(node).len() {
+                self.expand(node, &state)
+            });
+            let Some(choice) = choices.get(top.next).cloned() else {
                 stack.pop();
                 continue;
-            }
-            if let Some(top) = stack.last_mut() {
-                top.1 += 1;
-            }
+            };
+            top.next += 1;
             if live != Some(node) {
                 state = self.rebuild(node)?;
             }
-            let choice = self.choices(node)[next].clone();
-            let before = state.clock();
-            self.model.apply(&mut state, choice);
-            self.transitions += 1;
-            let still = state.clock() == before;
-            let key = state.key();
-            if let Some(&to) = self.index.get(&key) {
-                self.edges.push(Edge {
-                    from: node,
-                    choice: next,
-                    to,
-                    still,
-                });
+            match self.step(node, choice, &mut state, bounds)? {
                 // Same key, same meaning: the live state serves as `to`'s.
-                live = Some(to);
-                continue;
+                Reached::Known(to) => live = Some(to),
+                Reached::New(to) => {
+                    stack.push(frame(to));
+                    live = Some(to);
+                }
+                Reached::Cut => live = None,
             }
-            if let Err(violation) = self.model.check(&state) {
-                let mut path = self.path(node);
-                path.push(self.choices(node)[next].clone());
-                return Err(Verdict::Violated { path, violation });
-            }
-            let depth = self.nodes[node].depth + 1;
-            let reached = if self.nodes.len() >= bounds.states {
-                Some(Ceiling::States)
-            } else if depth > bounds.depth {
-                Some(Ceiling::Depth)
-            } else {
-                None
+        }
+        Ok(())
+    }
+
+    /// Builds the graph breadth first, so that each state is first met,
+    /// and kept, by a shortest path from the start. Returns early as
+    /// [`walk`](Self::walk) does.
+    fn walk_breadth(&mut self, bounds: Bounds) -> Result<(), Found<M>> {
+        // The start state serves the start node; every other node's state
+        // is reached again from the start, once for each of its choices.
+        let mut start = Some(self.begin()?);
+        let mut queue = VecDeque::from([0]);
+        while let Some(node) = queue.pop_front() {
+            let state = match start.take() {
+                Some(state) => state,
+                None => self.rebuild(node)?,
             };
-            if let Some(ceiling) = reached {
-                self.ceiling = Some(ceiling);
-                live = None;
-                continue;
+            let choices = self.expand(node, &state);
+            let mut live = Some(state);
+            for choice in choices {
+                let mut state = match live.take() {
+                    Some(state) => state,
+                    None => self.rebuild(node)?,
+                };
+                if let Reached::New(to) = self.step(node, choice, &mut state, bounds)? {
+                    queue.push_back(to);
+                }
             }
-            let to = self.add(&state, key, Some((node, next)), depth);
+        }
+        Ok(())
+    }
+
+    /// `node`'s choices in `state`, its state.
+    fn expand(&mut self, node: usize, state: &M::State) -> Vec<M::Choice> {
+        let mut choices = Vec::new();
+        self.model.choices(state, &mut choices);
+        self.nodes[node].stuck = choices.is_empty();
+        choices
+    }
+
+    /// Applies `choice` to `state`, which is `node`'s state, checks what it
+    /// reaches if it is new, and keeps it if it is within the bounds.
+    fn step(
+        &mut self,
+        node: usize,
+        choice: M::Choice,
+        state: &mut M::State,
+        bounds: Bounds,
+    ) -> Result<Reached, Found<M>> {
+        let before = state.clock();
+        self.model.apply(state, choice.clone());
+        self.transitions += 1;
+        let still = state.clock() == before;
+        let print = fingerprint(&state.key());
+        if let Some(&to) = self.index.get(&print) {
+            self.link(node, choice, to, still);
+            return Ok(Reached::Known(to));
+        }
+        if let Err(violation) = self.model.check(state) {
+            let mut path = self.path(node);
+            path.push(choice);
+            return Err(Verdict::Violated { path, violation });
+        }
+        let depth = self.nodes[node].depth + 1;
+        let reached = if self.nodes.len() >= bounds.states {
+            Some(Ceiling::States)
+        } else if depth > bounds.depth {
+            Some(Ceiling::Depth)
+        } else {
+            None
+        };
+        if let Some(ceiling) = reached {
+            // The state bound, once reached, is the one reported.
+            if self.ceiling != Some(Ceiling::States) {
+                self.ceiling = Some(ceiling);
+            }
+            return Ok(Reached::Cut);
+        }
+        let to = self.add(state, print, Some((node, choice.clone())), depth);
+        self.link(node, choice, to, still);
+        Ok(Reached::New(to))
+    }
+
+    /// Keeps the transition if a cycle the liveness check looks for can
+    /// pass through it: one with the clock still, or one between unsettled
+    /// states. Any other transition can be in neither, so it is not kept.
+    fn link(&mut self, from: usize, choice: M::Choice, to: usize, still: bool) {
+        if still || (!self.nodes[from].settled && !self.nodes[to].settled) {
             self.edges.push(Edge {
-                from: node,
-                choice: next,
+                from,
+                choice,
                 to,
                 still,
             });
-            stack.push((to, 0));
-            live = Some(to);
         }
-        Ok(())
     }
 
     fn add(
         &mut self,
         state: &M::State,
-        key: <M::State as StateKey>::Key,
-        parent: Option<(usize, usize)>,
+        print: Fingerprint,
+        parent: Option<(usize, M::Choice)>,
         depth: usize,
     ) -> usize {
         let id = self.nodes.len();
-        self.index.insert(key.clone(), id);
+        self.index.insert(print, id);
         self.nodes.push(Node {
-            key,
             settled: self.model.settled(state),
             parent,
             depth,
-            choices: None,
+            stuck: false,
         });
         id
-    }
-
-    fn choices(&self, node: usize) -> &[M::Choice] {
-        self.nodes[node]
-            .choices
-            .as_deref()
-            .expect("a node on the path has been expanded")
     }
 
     /// The choices that first reached `node`.
     fn path(&self, node: usize) -> Vec<M::Choice> {
         let mut path = Vec::with_capacity(self.nodes[node].depth);
         let mut at = node;
-        while let Some((parent, choice)) = self.nodes[at].parent {
-            path.push(self.choices(parent)[choice].clone());
-            at = parent;
+        while let Some((parent, choice)) = &self.nodes[at].parent {
+            path.push(choice.clone());
+            at = *parent;
         }
         path.reverse();
         path
@@ -311,7 +446,9 @@ impl<M: Model> Search<'_, M> {
     fn rebuild(&self, node: usize) -> Result<M::State, Found<M>> {
         let path = self.path(node);
         let state = replay(self.model, &path);
-        if state.key() == self.nodes[node].key {
+        // The index holds each fingerprint once; a node is known by its
+        // fingerprint there.
+        if self.index.get(&fingerprint(&state.key())) == Some(&node) {
             Ok(state)
         } else {
             Err(Verdict::Nondeterministic { path })
@@ -323,7 +460,7 @@ impl<M: Model> Search<'_, M> {
         let deadlock = self
             .nodes
             .iter()
-            .position(|node| !node.settled && node.choices.as_ref().is_some_and(|c| c.is_empty()));
+            .position(|node| !node.settled && node.stuck);
         if let Some(node) = deadlock {
             return Verdict::Deadlock {
                 path: self.path(node),
@@ -336,7 +473,7 @@ impl<M: Model> Search<'_, M> {
             };
         }
         let unsettled =
-            |edge: &Edge| !self.nodes[edge.from].settled && !self.nodes[edge.to].settled;
+            |edge: &Edge<M::Choice>| !self.nodes[edge.from].settled && !self.nodes[edge.to].settled;
         if let Some((entry, cycle)) = self.cycle(unsettled) {
             return Verdict::Livelock {
                 path: self.path(entry),
@@ -353,7 +490,7 @@ impl<M: Model> Search<'_, M> {
     /// and ends at, and the choices round it. Depth first over those
     /// edges; an edge back to a node on the current path closes a cycle,
     /// and a graph with any cycle has such an edge.
-    fn cycle(&self, keep: impl Fn(&Edge) -> bool) -> Option<(usize, Vec<M::Choice>)> {
+    fn cycle(&self, keep: impl Fn(&Edge<M::Choice>) -> bool) -> Option<(usize, Vec<M::Choice>)> {
         let mut out: Vec<Vec<usize>> = vec![Vec::new(); self.nodes.len()];
         for (i, edge) in self.edges.iter().enumerate() {
             if keep(edge) {
@@ -400,9 +537,7 @@ impl<M: Model> Search<'_, M> {
                         let cycle = taken[from..]
                             .iter()
                             .chain(std::iter::once(&e))
-                            .map(|&e| {
-                                self.choices(self.edges[e].from)[self.edges[e].choice].clone()
-                            })
+                            .map(|&e| self.edges[e].choice.clone())
                             .collect();
                         return Some((to, cycle));
                     }
@@ -641,6 +776,47 @@ mod tests {
             "{shallow}"
         );
         assert!(matches!(explore(&model, WIDE).verdict, Verdict::Holds));
+    }
+
+    #[test]
+    fn a_state_met_first_by_a_long_path_is_explored_from_its_shortest() {
+        // Depth first meets 2 at depth two, through 1, and stops at 3, past
+        // a depth bound of two; the bad 4 lies past 3. 2 is also one choice
+        // from the start, which puts 3 within the bound and 4 just past it,
+        // where every state met is still checked.
+        let mut model = table(
+            &[(0, 1, 1), (1, 2, 1), (2, 3, 1), (3, 4, 1), (0, 2, 1)],
+            &[4],
+        );
+        model.bad = vec![4];
+        let plain = explore(
+            &model,
+            Bounds {
+                states: 1000,
+                depth: 2,
+            },
+        );
+        assert!(
+            matches!(
+                plain.verdict,
+                Verdict::Unfinished {
+                    ceiling: Ceiling::Depth
+                }
+            ),
+            "{plain}"
+        );
+        let shortest = explore_to_depth(&model, 1000, 2);
+        let Verdict::Violated { path, violation } = &shortest.verdict else {
+            panic!("{shortest}");
+        };
+        assert_eq!(violation, &Bad(4));
+        assert_eq!(path.len(), 3);
+        model.bad.clear();
+        let clean = explore_to_depth(&model, 1000, 2);
+        assert!(
+            matches!(clean.verdict, Verdict::HoldsToDepth { depth: 2 }),
+            "{clean}"
+        );
     }
 
     #[test]

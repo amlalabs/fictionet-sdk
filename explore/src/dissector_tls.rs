@@ -5,6 +5,7 @@
 
 use std::sync::{Arc, Mutex};
 
+pub use fictionet::stdlib::dissect::tls::TlsMutation;
 use fictionet::stdlib::dissect::tls::{TlsSession, TlsSnapshot};
 use fictionet::stdlib::dissect::{Decoded, KeyLine, KeyLog, Match, Place, Protocol, Registry};
 use fictionet::stdlib::layer::Termination;
@@ -33,15 +34,7 @@ pub struct TlsRecords {
     pub updates: u8,
     pub refused: bool,
     records: [Vec<Record>; 2],
-    adapter: Adapter,
-}
-
-/// Wrong inner protocols that discard evidence supplied by TLS.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Adapter {
-    Correct,
-    DropGaps,
-    CleanEnds,
+    mutation: TlsMutation,
 }
 
 impl TlsRecords {
@@ -89,12 +82,12 @@ impl TlsRecords {
             updates,
             refused,
             records,
-            adapter: Adapter::Correct,
+            mutation: TlsMutation::Correct,
         }
     }
 
-    pub fn with_adapter(mut self, adapter: Adapter) -> Self {
-        self.adapter = adapter;
+    pub fn with_mutation(mut self, mutation: TlsMutation) -> Self {
+        self.mutation = mutation;
         self
     }
 }
@@ -113,7 +106,6 @@ struct Received {
 
 struct Recorder {
     received: Arc<Mutex<Received>>,
-    adapter: Adapter,
 }
 impl Protocol for Recorder {
     fn data(&mut self, reverse: bool, bytes: &[u8], _: Place, _: &mut Decoded) {
@@ -124,13 +116,11 @@ impl Protocol for Recorder {
         false
     }
     fn lost(&mut self, reverse: bool) {
-        if self.adapter != Adapter::DropGaps {
-            self.received.lock().unwrap().dirs[usize::from(reverse)].push(Inner::Gap);
-        }
+        self.received.lock().unwrap().dirs[usize::from(reverse)].push(Inner::Gap);
     }
     fn end(&mut self, reverse: bool, how: Termination, _: &mut Decoded) {
         self.received.lock().unwrap().dirs[usize::from(reverse)].push(Inner::End {
-            clean: how.is_clean() || self.adapter == Adapter::CleanEnds,
+            clean: how.is_clean(),
         });
     }
 }
@@ -235,7 +225,6 @@ impl Model for TlsRecords {
     fn start(&self) -> State {
         let received = Arc::new(Mutex::new(Received::default()));
         let sink = received.clone();
-        let adapter = self.adapter;
         let mut registry = Registry::new();
         registry.register_protocol(
             "recording",
@@ -243,7 +232,6 @@ impl Model for TlsRecords {
             move |_, _| {
                 Box::new(Recorder {
                     received: sink.clone(),
-                    adapter,
                 })
             },
         );
@@ -263,7 +251,7 @@ impl Model for TlsRecords {
             }),
         );
         let mut state = State {
-            tls: TlsSession::new((40000, 443), registry, keys),
+            tls: TlsSession::new((40000, 443), registry, keys).with_mutation(self.mutation),
             received,
             sent: [0; 2],
             offsets: [0; 2],
@@ -337,26 +325,15 @@ impl Model for TlsRecords {
             {
                 return Err(Property::OpenedInOrder);
             }
-            if state.ended[dir]
-                && opened
-                    .iter()
-                    .map(|source| source.index)
-                    .ne((0..state.sent[dir])
-                        .filter(|&index| self.records[dir][index].kind != Kind::Early))
+            if opened
+                .iter()
+                .map(|source| source.index)
+                .ne((0..state.sent[dir])
+                    .filter(|&index| self.records[dir][index].kind != Kind::Early))
             {
                 return Err(Property::KeysInStep);
             }
             let events = &received.dirs[dir];
-            let delivered = events.iter().filter_map(|event| match event {
-                Inner::Byte(id) => Some(*id),
-                _ => None,
-            });
-            let expected = (0..state.sent[dir])
-                .filter(|&index| self.records[dir][index].kind == Kind::Data)
-                .map(|index| index as u8 + 1);
-            if delivered.ne(expected) {
-                return Err(Property::ApplicationDelivered);
-            }
             for (position, event) in events.iter().enumerate() {
                 match *event {
                     Inner::Byte(id) => {
@@ -393,6 +370,16 @@ impl Model for TlsRecords {
                     }
                     _ => {}
                 }
+            }
+            let delivered = events.iter().filter_map(|event| match event {
+                Inner::Byte(id) => Some(*id),
+                _ => None,
+            });
+            let expected = (0..state.sent[dir])
+                .filter(|&index| self.records[dir][index].kind == Kind::Data)
+                .map(|index| index as u8 + 1);
+            if delivered.ne(expected) {
+                return Err(Property::ApplicationDelivered);
             }
         }
         Ok(())
@@ -490,15 +477,39 @@ mod tests {
     }
 
     #[test]
-    fn wrong_inner_protocols_lose_gap_and_end_evidence() {
+    fn broken_record_rules_are_rejected() {
         for (model, expected) in [
             (
-                TlsRecords::new(true, 1, true).with_adapter(Adapter::DropGaps),
+                TlsRecords::new(true, 1, false).with_mutation(TlsMutation::MarkUnopened),
                 Property::NoSilentHole,
             ),
             (
-                TlsRecords::new(false, 1, false).with_adapter(Adapter::CleanEnds),
+                TlsRecords::new(true, 1, false).with_mutation(TlsMutation::WholeEnd),
                 Property::InnerEndClean,
+            ),
+            (
+                TlsRecords::new(false, 1, false).with_mutation(TlsMutation::CheckSeq),
+                Property::OpenedInOrder,
+            ),
+            (
+                TlsRecords::new(false, 1, false).with_mutation(TlsMutation::KeepSeq),
+                Property::KeysInStep,
+            ),
+            (
+                TlsRecords::new(false, 1, false).with_mutation(TlsMutation::AppAtZero),
+                Property::KeysInStep,
+            ),
+            (
+                TlsRecords::new(false, 1, false).with_mutation(TlsMutation::UpdateOwn),
+                Property::KeysInStep,
+            ),
+            (
+                TlsRecords::new(false, 1, false).with_mutation(TlsMutation::ResetSeq),
+                Property::KeysInStep,
+            ),
+            (
+                TlsRecords::new(true, 1, true).with_mutation(TlsMutation::AppDataOnly),
+                Property::InnerOnlyAppData,
             ),
         ] {
             let report = explore(
