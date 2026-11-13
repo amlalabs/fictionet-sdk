@@ -13,25 +13,25 @@ are selected, without `cfg(kani)` or a fixed state-space bound.
 
 ## Source and specifications
 
-The specification beside `World` in `src/world/mod.rs` reads the actual
+The step specification in [world/world.rs](world/world.rs) reads the actual
 ready queue and deadline. It is attached to `World::step` as a postcondition
 conditional on returning `Ok`. The actual `deadline` method has a generated
 specification and a return-value correspondence obligation. This is an
 attempted contract, not a verified observation of the ready queue or wake
 set: the container methods still need specification interfaces.
 
-The specification beside `Env` in `src/world/env.rs` is attached to the
+The wake specification in [world/world.rs](world/world.rs) is attached to the
 actual `wake_at` method. It states that success is equivalent to a request
 strictly after the current time; refusal preserves the declared wake;
 acceptance retains the earlier of the previous wake and requested time;
 and refusal returns the requested and current timestamps. It does not state
 a frame condition for every other field of `Env`.
 
-`src/time.rs` supplies specification ordering for the real `Instant` type
-through Verus's `PartialOrdSpec` interface. This makes the intended ordering
-expressible without substituting integer timestamps. It does not establish
-the missing representation and comparison contracts for `Instant` and its
-`Duration` field.
+[world/world.rs](world/world.rs) also supplies specification ordering for
+the real `Instant` type through Verus's `PartialOrdSpec` interface. This
+makes the intended ordering expressible without substituting integer
+timestamps. It does not establish the missing representation and
+comparison contracts for `Instant` and its `Duration` field.
 
 Verification annotations also select `World::advance`, `step_one`,
 `Core::next_ready`, `fire`, `first_wake`, `clear_waits`, `install`, and the

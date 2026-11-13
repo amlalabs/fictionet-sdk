@@ -10,32 +10,6 @@ use crate::time::Instant;
 #[cfg(all(verus_keep_ghost, verus_world))]
 use vstd::prelude::*;
 
-#[cfg(all(verus_keep_ghost, verus_world))]
-vstd::prelude::verus! {
-    /// A refused wake keeps the current wake; acceptance keeps the earliest.
-    spec fn wake_request(
-        now: Instant,
-        before: Option<Instant>,
-        at: Instant,
-        after: Option<Instant>,
-        result: Result<(), NotAfterNow>,
-    ) -> bool {
-        result.is_ok() == (at > now)
-            && after == if at <= now {
-                before
-            } else {
-                match before {
-                    None => Some(at),
-                    Some(earlier) => Some(if earlier < at { earlier } else { at }),
-                }
-            }
-            && match result {
-                Ok(()) => true,
-                Err(error) => error.at == at && error.now == now,
-            }
-    }
-}
-
 /// A wake time that is not later than now:
 /// [`Env::wake_at`] refused it. The time has come.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -122,7 +96,7 @@ impl<'w, S, P> Env<'w, S, P> {
     /// has one wake time: called more than once in a step, the earliest
     /// time asked for is kept.
     #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(result =>
-        ensures wake_request(
+        ensures super::verus_proofs::wake_request(
             old(self).core.now,
             old(self).declared.wake,
             at,
