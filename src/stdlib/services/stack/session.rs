@@ -7,7 +7,7 @@ use std::task::{Context, Poll};
 
 use fictionet::Cx;
 use fictionet::stdlib::layer::{
-    Admit, ByteStream, Env, Layer, Nest, StreamCommand, StreamEvent, Top,
+    Admit, Armed, ByteStream, Env, Layer, Nest, StreamCommand, StreamEvent, Top,
 };
 use fictionet::time::Instant;
 
@@ -33,10 +33,9 @@ pub struct Session<L> {
     /// The budget refused a charge the application made, and it has not
     /// moved since: it waits for memory, which is not waiting for the peer.
     memory: bool,
-    /// When each limit's timer is armed for, as the session last armed it.
-    /// Firing takes a timer out, and so clears its time here.
-    #[audit(skip)]
-    armed: Armed,
+    /// The idle and write limits' timers.
+    idle: Armed,
+    write: Armed,
 }
 
 impl<L: Layer> Session<L> {
@@ -56,7 +55,8 @@ impl<L: Layer> Session<L> {
             command: None,
             jobs: Arc::new(AtomicUsize::new(0)),
             memory: false,
-            armed: Armed::default(),
+            idle: Armed::default(),
+            write: Armed::default(),
         }
     }
 }
@@ -114,18 +114,16 @@ where
         let Some((at, expiry)) = self.lifetime.deadline().filter(|(at, _)| *at > self.now) else {
             return;
         };
-        // Each limit has its timer, armed for a time no later than the
-        // limit's. A limit that moved later, as the idle limit does on each
-        // read and write, keeps its timer armed for the earlier time: when
-        // it fires, nothing has run out, and the session arms the later
-        // time then. A limit that stops counting keeps its timer too, which
-        // fires and does nothing. So a timer is armed only when a limit
-        // needs an earlier time than the one it has.
-        let armed = match expiry {
-            Expiry::Idle => self.armed.idle,
-            Expiry::Stalled => self.armed.write,
+        // Each limit has its timer, which has only to fire no later than
+        // the limit ([`Armed`]): a limit that moved later, as the idle
+        // limit does on each read and write, or stopped counting, keeps
+        // its timer, which fires, finds nothing run out, and arms the later
+        // time.
+        let (armed, timer) = match expiry {
+            Expiry::Idle => (&self.idle, SessionTimer::Idle),
+            Expiry::Stalled => (&self.write, SessionTimer::Write),
         };
-        if armed.is_some_and(|armed| armed <= at) {
+        if !armed.needs(at) {
             return;
         }
         // A terminal session needs no limit. Asking walks the application,
@@ -134,30 +132,18 @@ where
             self.disarm_limits(env);
             return;
         }
+        let armed = match expiry {
+            Expiry::Idle => &mut self.idle,
+            Expiry::Stalled => &mut self.write,
+        };
         // Later than now, so never refused.
-        let _ = env.arm(Self::timer(expiry), at);
-        match expiry {
-            Expiry::Idle => self.armed.idle = Some(at),
-            Expiry::Stalled => self.armed.write = Some(at),
-        }
+        let _ = armed.by(env, timer, at);
     }
 
     /// Disarms both limits' timers.
     fn disarm_limits(&mut self, env: &mut SessionEnv<'_, L>) {
-        if self.armed.idle.take().is_some() {
-            env.disarm(&SessionTimer::Idle);
-        }
-        if self.armed.write.take().is_some() {
-            env.disarm(&SessionTimer::Write);
-        }
-    }
-
-    /// The session's timer for a limit.
-    fn timer(expiry: Expiry) -> SessionTimer<L::Timer> {
-        match expiry {
-            Expiry::Idle => SessionTimer::Idle,
-            Expiry::Stalled => SessionTimer::Write,
-        }
+        self.idle.disarm(env, &SessionTimer::Idle);
+        self.write.disarm(env, &SessionTimer::Write);
     }
 
     /// Acts on the limit that has run out by now, if one has: an idle
@@ -186,13 +172,6 @@ where
         }
         Ok(true)
     }
-}
-
-/// When a session'''s limit timers are armed for.
-#[derive(Clone, Copy, Debug, Default)]
-struct Armed {
-    idle: Option<Instant>,
-    write: Option<Instant>,
 }
 
 /// A session timer or one belonging to the application.
@@ -350,11 +329,11 @@ where
             }
             SessionTimer::Idle => {
                 // The driver took the timer out to fire it.
-                self.armed.idle = None;
+                self.idle.fired();
                 self.expire(env)?;
             }
             SessionTimer::Write => {
-                self.armed.write = None;
+                self.write.fired();
                 self.expire(env)?;
             }
         }
