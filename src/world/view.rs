@@ -205,6 +205,13 @@ impl<'w> View<'w> {
         self.core.budgets.room(node)
     }
 
+    /// Whether a charge of `need` bytes by `id` would go through now, by
+    /// the core's own rule, which weighs its place among the waits for
+    /// room. False for a retired proc, which cannot charge.
+    pub fn room_fits(&self, id: ProcId, need: usize) -> bool {
+        self.core.room_fits(id, need)
+    }
+
     /// Whether a packet that needs `need` bytes would be taken now if
     /// sent from `from`: it fits at the other end, or it would be dropped
     /// because the link has closed.
