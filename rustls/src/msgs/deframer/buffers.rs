@@ -178,7 +178,7 @@ impl BufferProgress {
 #[cfg(feature = "std")]
 const MAX_HANDSHAKE_SIZE: usize = 0xffff;
 
-#[derive(Default, Debug)]
+#[derive(Default, Debug, fictionet_buf::Fork)]
 pub(crate) struct DeframerVecBuffer {
     /// Buffer of data read from the socket, in the process of being parsed into messages.
     ///

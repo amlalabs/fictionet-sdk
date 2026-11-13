@@ -37,7 +37,9 @@ use crate::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerC
 use crate::client::{ClientConfig, ClientConnection, Resumption};
 use crate::common_state::State;
 use crate::conn::ConnectionRandoms;
-use crate::crypto::cipher::{InboundOpaqueMessage, MessageDecrypter, MessageEncrypter};
+use crate::crypto::cipher::{
+    InboundOpaqueMessage, MessageDecrypter, MessageEncrypter, RecordDecrypter, RecordEncrypter,
+};
 use crate::crypto::ring::cipher_suite::{
     TLS13_AES_128_GCM_SHA256, TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
 };
@@ -540,7 +542,7 @@ struct Entry {
 /// A key a direction's records may be under.
 struct Candidate {
     epoch: String,
-    decrypter: crate::budget::crypto::CryptoBox<dyn MessageDecrypter>,
+    decrypter: crate::budget::crypto::CryptoBox<RecordDecrypter>,
     seq: u64,
 }
 
@@ -563,7 +565,7 @@ fn tls13_keys(
 fn tls13_decrypter(
     suite: &'static Tls13CipherSuite,
     secret: &[u8],
-) -> crate::budget::crypto::CryptoBox<dyn MessageDecrypter> {
+) -> crate::budget::crypto::CryptoBox<RecordDecrypter> {
     let (key, iv, _) = tls13_keys(suite, secret);
     let mut room = crate::budget::crypto::CryptoRoom::new(None);
     assert!(room.reserve(suite.aead_alg.decrypter_size()));
@@ -573,7 +575,7 @@ fn tls13_decrypter(
 fn tls13_encrypter(
     suite: &'static Tls13CipherSuite,
     secret: &[u8],
-) -> crate::budget::crypto::CryptoBox<dyn MessageEncrypter> {
+) -> crate::budget::crypto::CryptoBox<RecordEncrypter> {
     let (key, iv, _) = tls13_keys(suite, secret);
     let mut room = crate::budget::crypto::CryptoRoom::new(None);
     assert!(room.reserve(suite.aead_alg.encrypter_size()));
@@ -584,7 +586,7 @@ fn tls13_encrypter(
 /// direction's ChangeCipherSpec turns on.
 struct Direction {
     candidates: Vec<Candidate>,
-    tls12: Option<crate::budget::crypto::CryptoBox<dyn MessageDecrypter>>,
+    tls12: Option<crate::budget::crypto::CryptoBox<RecordDecrypter>>,
     tls12_on: bool,
     tls12_seq: u64,
     /// Bytes of a handshake message still arriving.
@@ -635,7 +637,7 @@ impl Direction {
         }
     }
 
-    fn tls12(decrypter: Option<crate::budget::crypto::CryptoBox<dyn MessageDecrypter>>) -> Self {
+    fn tls12(decrypter: Option<crate::budget::crypto::CryptoBox<RecordDecrypter>>) -> Self {
         Self {
             candidates: Vec::new(),
             tls12: decrypter,
@@ -1338,7 +1340,7 @@ mod cipher_admission_costs {
             key: AeadKey,
             iv: Iv,
             room: &mut CryptoRoom,
-        ) -> Result<CryptoBox<dyn MessageEncrypter>, InvalidCryptoBudget> {
+        ) -> Result<CryptoBox<RecordEncrypter>, InvalidCryptoBudget> {
             if !self.active.load(Ordering::Relaxed) {
                 return self.inner.encrypter(key, iv, room);
             }
@@ -1365,7 +1367,7 @@ mod cipher_admission_costs {
             key: AeadKey,
             iv: Iv,
             room: &mut CryptoRoom,
-        ) -> Result<CryptoBox<dyn MessageDecrypter>, InvalidCryptoBudget> {
+        ) -> Result<CryptoBox<RecordDecrypter>, InvalidCryptoBudget> {
             if !self.active.load(Ordering::Relaxed) {
                 return self.inner.decrypter(key, iv, room);
             }

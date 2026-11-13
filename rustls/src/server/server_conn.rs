@@ -692,6 +692,7 @@ mod connection {
     ///
     /// Send TLS-protected data to the peer using the `io::Write` trait implementation.
     /// Read data from the peer using the `io::Read` trait implementation.
+    #[derive(fictionet_buf::Fork)]
     pub struct ServerConnection {
         pub(crate) inner: ConnectionCommon<ServerConnectionData>,
     }
@@ -1354,7 +1355,7 @@ pub enum IntoConnectionError {
     Unpaid,
 }
 
-#[derive(Default)]
+#[derive(Default, fictionet_buf::Fork)]
 pub(super) enum EarlyDataState {
     #[default]
     New,
@@ -1498,7 +1499,7 @@ impl ConnectionCore<ServerConnectionData> {
 }
 
 /// A validated DNS name retained without a second heap allocation.
-#[derive(Debug)]
+#[derive(Debug, fictionet_buf::Fork)]
 pub(super) struct NormalizedServerName {
     bytes: [u8; 253],
     len: u8,
@@ -1527,7 +1528,7 @@ impl NormalizedServerName {
 }
 
 /// State associated with a server connection.
-#[derive(Default, Debug)]
+#[derive(Default, Debug, fictionet_buf::Fork)]
 pub struct ServerConnectionData {
     pub(super) sni: Option<NormalizedServerName>,
     /// A copy charged to the connection's budget.

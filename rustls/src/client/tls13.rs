@@ -1,5 +1,6 @@
 use alloc::vec;
 use alloc::vec::Vec;
+use fictionet_buf::Fork;
 
 use pki_types::ServerName;
 use subtle::ConstantTimeEq;
@@ -10,7 +11,7 @@ use crate::budget::keep::store_chain;
 use crate::check::inappropriate_handshake_message;
 use crate::client::common::{ClientAuthDetails, ClientHelloDetails, ServerCertDetails};
 use crate::client::ech::{self, EchState, EchStatus};
-use crate::client::{hs, ClientConfig, ClientSessionStore};
+use crate::client::{hs, ClientConfig};
 use crate::common_state::{
     CommonState, HandshakeFlightTls13, HandshakeKind, KxState, Protocol, Side, Transition as State,
 };
@@ -324,7 +325,7 @@ pub(super) fn initial_key_share(
         }
     }
     common.kx_state = KxState::Start(group.clone());
-    group.start(&mut common.crypto_room)
+    group.start(&mut common.crypto_room, &*config.provider.secure_random)
 }
 
 /// This implements the horrifying TLS1.3 hack where PSK binders have a
@@ -464,7 +465,9 @@ fn validate_encrypted_extensions(
     Ok(())
 }
 
+#[derive(Fork)]
 pub(crate) struct ExpectEncryptedExtensions {
+    #[fork(share)]
     config: Arc<ClientConfig>,
     resuming_session: Option<persist::Tls13ClientSessionValue>,
     server_name: super::common::ClientName,
@@ -631,7 +634,9 @@ impl State<ClientConnectionData> for ExpectEncryptedExtensions {
     }
 }
 
+#[derive(Fork)]
 pub(crate) struct ExpectCertificateOrCompressedCertificateOrCertReq {
+    #[fork(share)]
     config: Arc<ClientConfig>,
     server_name: super::common::ClientName,
     randoms: ConnectionRandoms,
@@ -718,7 +723,9 @@ impl State<ClientConnectionData> for ExpectCertificateOrCompressedCertificateOrC
     }
 }
 
+#[derive(Fork)]
 pub(crate) struct ExpectCertificateOrCompressedCertificate {
+    #[fork(share)]
     config: Arc<ClientConfig>,
     server_name: super::common::ClientName,
     randoms: ConnectionRandoms,
@@ -783,7 +790,9 @@ impl State<ClientConnectionData> for ExpectCertificateOrCompressedCertificate {
     }
 }
 
+#[derive(Fork)]
 pub(crate) struct ExpectCertificateOrCertReq {
+    #[fork(share)]
     config: Arc<ClientConfig>,
     server_name: super::common::ClientName,
     randoms: ConnectionRandoms,
@@ -857,7 +866,9 @@ impl State<ClientConnectionData> for ExpectCertificateOrCertReq {
 // TLS1.3 version of CertificateRequest handling.  We then move to expecting the server
 // Certificate. Unfortunately the CertificateRequest type changed in an annoying way
 // in TLS1.3.
+#[derive(Fork)]
 pub(crate) struct ExpectCertificateRequest {
+    #[fork(share)]
     config: Arc<ClientConfig>,
     server_name: super::common::ClientName,
     randoms: ConnectionRandoms,
@@ -980,7 +991,9 @@ impl State<ClientConnectionData> for ExpectCertificateRequest {
     }
 }
 
+#[derive(Fork)]
 pub(crate) struct ExpectCompressedCertificate {
+    #[fork(share)]
     config: Arc<ClientConfig>,
     server_name: super::common::ClientName,
     randoms: ConnectionRandoms,
@@ -1043,7 +1056,9 @@ impl State<ClientConnectionData> for ExpectCompressedCertificate {
     }
 }
 
+#[derive(Fork)]
 pub(crate) struct ExpectCertificate {
+    #[fork(share)]
     config: Arc<ClientConfig>,
     server_name: super::common::ClientName,
     randoms: ConnectionRandoms,
@@ -1114,7 +1129,9 @@ impl State<ClientConnectionData> for ExpectCertificate {
 }
 
 // --- TLS1.3 CertificateVerify ---
+#[derive(Fork)]
 pub(crate) struct ExpectCertificateVerify {
+    #[fork(share)]
     config: Arc<ClientConfig>,
     server_name: super::common::ClientName,
     randoms: ConnectionRandoms,
@@ -1268,7 +1285,9 @@ fn emit_end_of_early_data_tls13(transcript: &mut HandshakeHash, common: &mut Com
     );
 }
 
+#[derive(Fork)]
 pub(crate) struct ExpectFinished {
+    #[fork(share)]
     config: Arc<ClientConfig>,
     server_name: super::common::ClientName,
     randoms: ConnectionRandoms,
@@ -1415,7 +1434,6 @@ impl State<ClientConnectionData> for ExpectFinished {
 
         let st = ExpectTraffic {
             config: st.config.clone(),
-            session_storage: st.config.resumption.store.clone(),
             server_name: st.server_name,
             suite: st.suite,
             key_schedule,
@@ -1439,9 +1457,11 @@ impl State<ClientConnectionData> for ExpectFinished {
 // -- Traffic transit state (TLS1.3) --
 // In this state we can be sent tickets, key updates,
 // and application data.
+#[derive(Fork)]
 pub(crate) struct ExpectTraffic {
+    #[fork(share)]
     config: Arc<ClientConfig>,
-    session_storage: Arc<dyn ClientSessionStore>,
+
     server_name: super::common::ClientName,
     suite: &'static Tls13CipherSuite,
     key_schedule: KeyScheduleTraffic,
@@ -1478,7 +1498,7 @@ impl ExpectTraffic {
         // The ticket is built in storage paid from the store's own budget,
         // its chain too: a ticket kept never holds this connection
         // charged. Refusal keeps no ticket.
-        let account = self.session_storage.budget();
+        let account = self.config.resumption.store.budget();
         let Some(chain) = store_chain(cx.peer_certificates, &account) else {
             return Ok(());
         };
@@ -1499,7 +1519,9 @@ impl ExpectTraffic {
             return Ok(());
         };
 
-        self.session_storage
+        self.config
+            .resumption
+            .store
             .insert_tls13_ticket(&self.server_name.borrow(), value);
         Ok(())
     }
@@ -1619,6 +1641,7 @@ impl KernelState for ExpectTraffic {
     }
 }
 
+#[derive(Fork)]
 pub(crate) struct ExpectQuicTraffic(ExpectTraffic);
 
 impl State<ClientConnectionData> for ExpectQuicTraffic {

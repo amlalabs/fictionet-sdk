@@ -435,7 +435,7 @@ https://docs.rs/rustls/latest/rustls/manual/_03_howto/index.html#unexpected-eof"
 #[cfg(feature = "std")]
 pub use connection::{Connection, Reader, Writer};
 
-#[derive(Debug)]
+#[derive(Debug, fictionet_buf::Fork)]
 pub(crate) struct ConnectionRandoms {
     pub(crate) client: [u8; 32],
     pub(crate) server: [u8; 32],
@@ -451,6 +451,7 @@ impl ConnectionRandoms {
 }
 
 /// Interface shared by client and server connections.
+#[derive(fictionet_buf::Fork)]
 pub struct ConnectionCommon<Data: SideData> {
     pub(crate) core: ConnectionCore<Data>,
     deframer_buffer: DeframerVecBuffer,
@@ -990,6 +991,7 @@ impl<T: SideData> Deref for UnbufferedConnectionCommon<T> {
     }
 }
 
+#[derive(fictionet_buf::Fork)]
 pub(crate) struct ConnectionCore<Data: SideData> {
     pub(crate) state: Result<StateBox<Data>, Error>,
     pub(crate) data: Data,
@@ -1593,7 +1595,7 @@ pub(crate) mod sealed {
     /// The states a side's handshake can be in. Sealed: only this crate's
     /// two sides have one.
     pub(crate) trait Side: Sized {
-        type State: crate::common_state::State<Self>;
+        type State: crate::common_state::State<Self> + fictionet_buf::Fork;
     }
 }
 

@@ -109,9 +109,19 @@ mod transitions {
     use crate::msgs::message::{Message, MessagePayload};
     use crate::Error;
 
+    #[derive(fictionet_buf::Fork)]
     pub(crate) struct Start;
     pub(crate) struct Borrowing<'a>(&'a [u8]);
+    #[derive(fictionet_buf::Fork)]
     pub(crate) struct Done(u8);
+
+    /// A state that borrows the message it was made from: the fork borrows
+    /// the same bytes, which neither writes.
+    impl<'a> fictionet_buf::Fork for Borrowing<'a> {
+        fn fork(&self) -> Self {
+            Borrowing(self.0)
+        }
+    }
 
     crate::conn::state::protocol_states! {
         u8;

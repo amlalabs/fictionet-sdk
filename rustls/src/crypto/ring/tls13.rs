@@ -3,9 +3,11 @@ use crate::budget::crypto::{CryptoBox, CryptoRoom, InvalidCryptoBudget};
 use super::ring_like::hkdf::KeyType;
 use super::ring_like::{aead, hkdf, hmac};
 use crate::crypto;
+use fictionet_buf::Fork;
+
 use crate::crypto::cipher::{
     make_tls13_aad, AeadKey, InboundOpaqueMessage, Iv, MessageDecrypter, MessageEncrypter, Nonce,
-    Tls13AeadAlgorithm, UnsupportedOperationError,
+    RecordDecrypter, RecordEncrypter, Tls13AeadAlgorithm, UnsupportedOperationError,
 };
 use crate::crypto::tls13::{Hkdf, OkmBlock, OutputLengthError};
 use crate::enums::{CipherSuite, ContentType, ProtocolVersion};
@@ -86,10 +88,10 @@ struct Chacha20Poly1305Aead(AeadAlgorithm);
 
 impl Tls13AeadAlgorithm for Chacha20Poly1305Aead {
     fn encrypter_size(&self) -> usize {
-        size_of::<Tls13MessageEncrypter>()
+        size_of::<RecordEncrypter>()
     }
     fn decrypter_size(&self) -> usize {
-        size_of::<Tls13MessageDecrypter>()
+        size_of::<RecordDecrypter>()
     }
 
     fn encrypter(
@@ -97,7 +99,7 @@ impl Tls13AeadAlgorithm for Chacha20Poly1305Aead {
         key: AeadKey,
         iv: Iv,
         room: &mut CryptoRoom,
-    ) -> Result<CryptoBox<dyn MessageEncrypter>, InvalidCryptoBudget> {
+    ) -> Result<CryptoBox<RecordEncrypter>, InvalidCryptoBudget> {
         self.0.encrypter(key, iv, room)
     }
 
@@ -106,7 +108,7 @@ impl Tls13AeadAlgorithm for Chacha20Poly1305Aead {
         key: AeadKey,
         iv: Iv,
         room: &mut CryptoRoom,
-    ) -> Result<CryptoBox<dyn MessageDecrypter>, InvalidCryptoBudget> {
+    ) -> Result<CryptoBox<RecordDecrypter>, InvalidCryptoBudget> {
         self.0.decrypter(key, iv, room)
     }
 
@@ -131,10 +133,10 @@ struct Aes256GcmAead(AeadAlgorithm);
 
 impl Tls13AeadAlgorithm for Aes256GcmAead {
     fn encrypter_size(&self) -> usize {
-        size_of::<Tls13MessageEncrypter>()
+        size_of::<RecordEncrypter>()
     }
     fn decrypter_size(&self) -> usize {
-        size_of::<Tls13MessageDecrypter>()
+        size_of::<RecordDecrypter>()
     }
 
     fn encrypter(
@@ -142,7 +144,7 @@ impl Tls13AeadAlgorithm for Aes256GcmAead {
         key: AeadKey,
         iv: Iv,
         room: &mut CryptoRoom,
-    ) -> Result<CryptoBox<dyn MessageEncrypter>, InvalidCryptoBudget> {
+    ) -> Result<CryptoBox<RecordEncrypter>, InvalidCryptoBudget> {
         self.0.encrypter(key, iv, room)
     }
 
@@ -151,7 +153,7 @@ impl Tls13AeadAlgorithm for Aes256GcmAead {
         key: AeadKey,
         iv: Iv,
         room: &mut CryptoRoom,
-    ) -> Result<CryptoBox<dyn MessageDecrypter>, InvalidCryptoBudget> {
+    ) -> Result<CryptoBox<RecordDecrypter>, InvalidCryptoBudget> {
         self.0.decrypter(key, iv, room)
     }
 
@@ -176,10 +178,10 @@ struct Aes128GcmAead(AeadAlgorithm);
 
 impl Tls13AeadAlgorithm for Aes128GcmAead {
     fn encrypter_size(&self) -> usize {
-        size_of::<Tls13MessageEncrypter>()
+        size_of::<RecordEncrypter>()
     }
     fn decrypter_size(&self) -> usize {
-        size_of::<Tls13MessageDecrypter>()
+        size_of::<RecordDecrypter>()
     }
 
     fn encrypter(
@@ -187,7 +189,7 @@ impl Tls13AeadAlgorithm for Aes128GcmAead {
         key: AeadKey,
         iv: Iv,
         room: &mut CryptoRoom,
-    ) -> Result<CryptoBox<dyn MessageEncrypter>, InvalidCryptoBudget> {
+    ) -> Result<CryptoBox<RecordEncrypter>, InvalidCryptoBudget> {
         self.0.encrypter(key, iv, room)
     }
 
@@ -196,7 +198,7 @@ impl Tls13AeadAlgorithm for Aes128GcmAead {
         key: AeadKey,
         iv: Iv,
         room: &mut CryptoRoom,
-    ) -> Result<CryptoBox<dyn MessageDecrypter>, InvalidCryptoBudget> {
+    ) -> Result<CryptoBox<RecordDecrypter>, InvalidCryptoBudget> {
         self.0.decrypter(key, iv, room)
     }
 
@@ -226,17 +228,18 @@ impl AeadAlgorithm {
         key: AeadKey,
         iv: Iv,
         room: &mut CryptoRoom,
-    ) -> Result<CryptoBox<dyn MessageEncrypter>, InvalidCryptoBudget> {
-        let payment = room.boxed::<Tls13MessageEncrypter>()?;
+    ) -> Result<CryptoBox<RecordEncrypter>, InvalidCryptoBudget> {
+        let payment = room.boxed::<RecordEncrypter>()?;
         // The caller supplies the algorithm's key length.
-        Ok(payment
-            .build(Tls13MessageEncrypter {
+        Ok(payment.build(
+            Tls13MessageEncrypter {
                 enc_key: aead::LessSafeKey::new(
                     aead::UnboundKey::new(self.0, key.as_ref()).unwrap(),
                 ),
                 iv,
-            })
-            .erase::<dyn MessageEncrypter>())
+            }
+            .into(),
+        ))
     }
 
     fn decrypter(
@@ -244,17 +247,18 @@ impl AeadAlgorithm {
         key: AeadKey,
         iv: Iv,
         room: &mut CryptoRoom,
-    ) -> Result<CryptoBox<dyn MessageDecrypter>, InvalidCryptoBudget> {
-        let payment = room.boxed::<Tls13MessageDecrypter>()?;
+    ) -> Result<CryptoBox<RecordDecrypter>, InvalidCryptoBudget> {
+        let payment = room.boxed::<RecordDecrypter>()?;
         // The caller supplies the algorithm's key length.
-        Ok(payment
-            .build(Tls13MessageDecrypter {
+        Ok(payment.build(
+            Tls13MessageDecrypter {
                 dec_key: aead::LessSafeKey::new(
                     aead::UnboundKey::new(self.0, key.as_ref()).unwrap(),
                 ),
                 iv,
-            })
-            .erase::<dyn MessageDecrypter>())
+            }
+            .into(),
+        ))
     }
 
     fn key_len(&self) -> usize {
@@ -262,14 +266,33 @@ impl AeadAlgorithm {
     }
 }
 
-struct Tls13MessageEncrypter {
+pub(crate) struct Tls13MessageEncrypter {
     enc_key: aead::LessSafeKey,
     iv: Iv,
 }
 
-struct Tls13MessageDecrypter {
+pub(crate) struct Tls13MessageDecrypter {
     dec_key: aead::LessSafeKey,
     iv: Iv,
+}
+
+/// A fork holds a copy of the same key: ring's keys are values.
+impl Fork for Tls13MessageEncrypter {
+    fn fork(&self) -> Self {
+        Self {
+            enc_key: self.enc_key.clone(),
+            iv: self.iv.fork(),
+        }
+    }
+}
+
+impl Fork for Tls13MessageDecrypter {
+    fn fork(&self) -> Self {
+        Self {
+            dec_key: self.dec_key.clone(),
+            iv: self.iv.fork(),
+        }
+    }
 }
 
 impl MessageEncrypter for Tls13MessageEncrypter {

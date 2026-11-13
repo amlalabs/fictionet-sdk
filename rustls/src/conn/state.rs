@@ -103,6 +103,7 @@ impl<T: ?Sized> DerefMut for StateStorage<T> {
 /// for a successor or an ownership conversion.
 macro_rules! protocol_states {
     ($data:ty; $( $(#[$attr:meta])* $variant:ident($state:ty), )*) => {
+        #[derive(fictionet_buf::Fork)]
         pub(crate) enum NextState<'a> {
             Empty(core::marker::PhantomData<&'a ()>),
             $( $(#[$attr])* $variant($state), )*

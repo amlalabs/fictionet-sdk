@@ -1,13 +1,15 @@
 use core::cmp::min;
 
 use crate::budget::crypto::CryptoBox;
-use crate::crypto::cipher::{InboundOpaqueMessage, MessageDecrypter, MessageEncrypter};
+use crate::crypto::cipher::{
+    InboundOpaqueMessage, MessageDecrypter, MessageEncrypter, RecordDecrypter, RecordEncrypter,
+};
 use crate::error::Error;
 use crate::log::trace;
 use crate::msgs::fragmenter::MAX_FRAGMENT_LEN;
 use crate::msgs::message::{InboundPlainMessage, OutboundOpaqueMessage, OutboundPlainMessage};
 
-#[derive(PartialEq)]
+#[derive(PartialEq, fictionet_buf::Fork)]
 enum DirectionState {
     /// No keying material.
     Invalid,
@@ -20,9 +22,10 @@ enum DirectionState {
 }
 
 /// Record layer that tracks decryption and encryption keys.
+#[derive(fictionet_buf::Fork)]
 pub(crate) struct RecordLayer {
-    message_encrypter: Option<CryptoBox<dyn MessageEncrypter>>,
-    message_decrypter: Option<CryptoBox<dyn MessageDecrypter>>,
+    message_encrypter: Option<CryptoBox<RecordEncrypter>>,
+    message_decrypter: Option<CryptoBox<RecordDecrypter>>,
     write_seq_max: u64,
     write_seq: u64,
     read_seq: u64,
@@ -160,7 +163,7 @@ impl RecordLayer {
     /// It is not used until you call `start_encrypting`.
     pub(crate) fn prepare_message_encrypter(
         &mut self,
-        cipher: CryptoBox<dyn MessageEncrypter>,
+        cipher: CryptoBox<RecordEncrypter>,
         max_messages: u64,
     ) {
         self.message_encrypter = Some(cipher);
@@ -171,7 +174,7 @@ impl RecordLayer {
 
     /// Prepare to use the given `MessageDecrypter` for future message decryption.
     /// It is not used until you call `start_decrypting`.
-    pub(crate) fn prepare_message_decrypter(&mut self, cipher: CryptoBox<dyn MessageDecrypter>) {
+    pub(crate) fn prepare_message_decrypter(&mut self, cipher: CryptoBox<RecordDecrypter>) {
         self.message_decrypter = Some(cipher);
         self.read_seq = 0;
         self.decrypt_state = DirectionState::Prepared;
@@ -195,7 +198,7 @@ impl RecordLayer {
     /// message encryption.
     pub(crate) fn set_message_encrypter(
         &mut self,
-        cipher: CryptoBox<dyn MessageEncrypter>,
+        cipher: CryptoBox<RecordEncrypter>,
         max_messages: u64,
     ) {
         self.prepare_message_encrypter(cipher, max_messages);
@@ -204,7 +207,7 @@ impl RecordLayer {
 
     /// Set and start using the given `MessageDecrypter` for future incoming
     /// message decryption.
-    pub(crate) fn set_message_decrypter(&mut self, cipher: CryptoBox<dyn MessageDecrypter>) {
+    pub(crate) fn set_message_decrypter(&mut self, cipher: CryptoBox<RecordDecrypter>) {
         self.prepare_message_decrypter(cipher);
         self.start_decrypting();
         self.trial_decryption_len = None;
@@ -215,7 +218,7 @@ impl RecordLayer {
     /// 0-RTT is attempted but rejected by the server.
     pub(crate) fn set_message_decrypter_with_trial_decryption(
         &mut self,
-        cipher: CryptoBox<dyn MessageDecrypter>,
+        cipher: CryptoBox<RecordDecrypter>,
         max_length: usize,
     ) {
         self.prepare_message_decrypter(cipher);
@@ -345,23 +348,8 @@ mod tests {
     fn test_has_decrypted() {
         use crate::{ContentType, ProtocolVersion};
 
-        struct PassThroughDecrypter;
-        impl MessageDecrypter for PassThroughDecrypter {
-            fn decrypt<'a>(
-                &mut self,
-                m: InboundOpaqueMessage<'a>,
-                _: u64,
-            ) -> Result<InboundPlainMessage<'a>, Error> {
-                Ok(m.into_plain_message())
-            }
-        }
-
         let cipher = || {
-            crate::budget::crypto::CryptoRoom::new(None)
-                .boxed::<PassThroughDecrypter>()
-                .unwrap()
-                .build(PassThroughDecrypter)
-                .erase::<dyn MessageDecrypter>()
+            crate::crypto::cipher::fakes::boxed_decrypter(crate::crypto::cipher::fakes::PassThrough)
         };
 
         // A record layer starts out invalid, having never decrypted.
@@ -420,10 +408,7 @@ mod costs {
     use crate::crypto::cipher::{AeadKey, Iv, OutboundChunks};
     use crate::{ContentType, ProtocolVersion, SupportedCipherSuite};
 
-    type Pair = (
-        CryptoBox<dyn MessageEncrypter>,
-        CryptoBox<dyn MessageDecrypter>,
-    );
+    type Pair = (CryptoBox<RecordEncrypter>, CryptoBox<RecordDecrypter>);
     const NO_REQUESTS: Linear = Linear {
         num: 0,
         den: 1,
