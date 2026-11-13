@@ -2,7 +2,7 @@
 //! it should. `cargo xtask explore` runs this.
 //!
 //! ```text
-//! explore [arena | runners | lab-clock | world-core | world-edge]...
+//! explore [arena | runners | lab-clock | world-core | world-edge | qpack]...
 //! ```
 //!
 //! With no names, it runs them all. It prints every report, with how long
@@ -15,6 +15,9 @@ use std::time::{Duration, Instant};
 
 use fictionet_explore::arena::ArenaCalls;
 use fictionet_explore::lab_clock::{LabClock, Task};
+use fictionet_explore::qpack_storage::{Boundary, Caller, Storage, Violation as StorageViolation};
+use fictionet_explore::qpack_sync::{Feedback, FeedbackViolation, Queue, Synchronization};
+use fictionet_explore::qpack_table::{Reservation, TableCalls, Violation as TableViolation};
 use fictionet_explore::runners::{Carrier, DatagramRunner, Kind, Runner, StreamRunner};
 use fictionet_explore::world_core::{self, Variant, WorldCore};
 use fictionet_explore::world_edge::{self, Adapter, Device, WorldEdge};
@@ -46,15 +49,18 @@ enum Exploration {
     /// Two attachments' frames through the lanes, the edge and a world
     /// that may refuse, which must hold, and its two controls.
     WorldEdge,
+    /// QPACK synchronization, feedback ownership and allocated table storage.
+    Qpack,
 }
 
 impl Exploration {
-    const ALL: [Exploration; 5] = [
+    const ALL: [Exploration; 6] = [
         Exploration::Arena,
         Exploration::Runners,
         Exploration::LabClock,
         Exploration::WorldCore,
         Exploration::WorldEdge,
+        Exploration::Qpack,
     ];
 
     fn named(name: &str) -> Option<Exploration> {
@@ -64,6 +70,7 @@ impl Exploration {
             "lab-clock" => Some(Exploration::LabClock),
             "world-core" => Some(Exploration::WorldCore),
             "world-edge" => Some(Exploration::WorldEdge),
+            "qpack" => Some(Exploration::Qpack),
             _ => None,
         }
     }
@@ -71,6 +78,117 @@ impl Exploration {
     /// Runs it; returns how many of its cases did not find what they should.
     fn run(self) -> usize {
         match self {
+            Exploration::Qpack => {
+                let mut failures = failed([
+                    check("QPACK encoder and decoder", &Synchronization, Expect::Holds),
+                    check(
+                        "QPACK ordered feedback",
+                        &Feedback {
+                            queue: Queue::Ordered,
+                        },
+                        Expect::Holds,
+                    ),
+                    check(
+                        "QPACK table storage",
+                        &TableCalls {
+                            inserts: 6,
+                            reservation: Reservation::Full,
+                        },
+                        Expect::Holds,
+                    ),
+                ]);
+                for (queue, property) in [
+                    (Queue::DropAcknowledgments, FeedbackViolation::Accounting),
+                    (Queue::Reversed, FeedbackViolation::Accounting),
+                    (Queue::Unbounded, FeedbackViolation::PendingBound),
+                ] {
+                    failures += usize::from(!breaks(
+                        &format!("QPACK feedback {queue:?} (control)"),
+                        &Feedback { queue },
+                        property,
+                        Clone::clone,
+                    ));
+                }
+                for reservation in [Reservation::None, Reservation::PayloadOnly] {
+                    failures += usize::from(!breaks(
+                        &format!("QPACK table {reservation:?} (control)"),
+                        &TableCalls {
+                            inserts: 6,
+                            reservation,
+                        },
+                        TableViolation::TablePaid,
+                        Clone::clone,
+                    ));
+                }
+                for boundary in [Boundary::Empty, Boundary::Bytes, Boundary::Sections] {
+                    let calls = if boundary == Boundary::Empty { 3 } else { 2 };
+                    failures += usize::from(!check(
+                        &format!("QPACK blocked storage {boundary:?}"),
+                        &Storage {
+                            caller: Caller::Bounded,
+                            boundary,
+                            calls,
+                        },
+                        Expect::Holds,
+                    ));
+                }
+                for (caller, boundary, calls, property) in [
+                    (
+                        Caller::LateReservation,
+                        Boundary::Empty,
+                        1,
+                        StorageViolation::StoragePaid,
+                    ),
+                    (
+                        Caller::UnpaidSlots,
+                        Boundary::Empty,
+                        1,
+                        StorageViolation::StoragePaid,
+                    ),
+                    (
+                        Caller::UnpaidCopy,
+                        Boundary::Empty,
+                        1,
+                        StorageViolation::StoragePaid,
+                    ),
+                    (
+                        Caller::UnboundedBytes,
+                        Boundary::Bytes,
+                        1,
+                        StorageViolation::BodiesBounded,
+                    ),
+                    (
+                        Caller::UnboundedSections,
+                        Boundary::Sections,
+                        1,
+                        StorageViolation::SectionsBounded,
+                    ),
+                    (
+                        Caller::UnboundedStreams,
+                        Boundary::Empty,
+                        3,
+                        StorageViolation::StreamsBounded,
+                    ),
+                    (
+                        Caller::UnboundedOutput,
+                        Boundary::Empty,
+                        3,
+                        StorageViolation::FeedbackBounded,
+                    ),
+                ] {
+                    failures += usize::from(!breaks(
+                        &format!("QPACK blocked storage {caller:?} (control)"),
+                        &Storage {
+                            caller,
+                            boundary,
+                            calls,
+                        },
+                        property,
+                        Clone::clone,
+                    ));
+                }
+                failures
+            }
             Exploration::Arena => {
                 let met = check(
                     "arena through every order of seven calls",
@@ -200,7 +318,7 @@ fn check<M: Model>(name: &str, model: &M, expect: Expect) -> bool {
 /// Explores `model`, prints the report, and says whether the first thing
 /// it found is a state that breaks `property`, which `of` reads from a
 /// violation.
-fn breaks<M: Model, P: Copy + Debug + PartialEq>(
+fn breaks<M: Model, P: Debug + PartialEq>(
     name: &str,
     model: &M,
     property: P,
@@ -228,7 +346,7 @@ fn main() -> ExitCode {
                 None => {
                     eprintln!(
                         "unknown exploration {name}: expected arena, runners, lab-clock, \
-                         world-core or world-edge"
+                         world-core, world-edge or qpack"
                     );
                     return ExitCode::FAILURE;
                 }

@@ -30,7 +30,7 @@
 //! is reported as [`Verdict::Nondeterministic`]. Exploring by replay is slow
 //! next to forking a state, and it needs no change to the code under test.
 //!
-//! Five explorations of the real code live here, and `cargo xtask explore`
+//! Explorations of the real code live here, and `cargo xtask explore`
 //! runs them:
 //!
 //! - [`arena`]: the real `Arena` from empty through every order of a few
@@ -60,10 +60,19 @@
 //!   none may be lost, and what a device and the world hold must stay
 //!   bounded. An adapter with one shared queue must break the order, and a
 //!   device that pulls into a full lane must break the bound.
+//! - [`qpack_sync`], [`qpack_table`] and [`qpack_storage`]: encoder and
+//!   decoder agreement, feedback ownership, and storage allocation through
+//!   the public QPACK API, including deliberately wrong callers.
 
+#[allow(unsafe_code)]
+#[path = "../../verification/resources/alloc.rs"]
+mod alloc;
 pub mod arena;
 pub mod lab;
 pub mod lab_clock;
+pub mod qpack_storage;
+pub mod qpack_sync;
+pub mod qpack_table;
 pub mod runners;
 mod search;
 pub mod world;
