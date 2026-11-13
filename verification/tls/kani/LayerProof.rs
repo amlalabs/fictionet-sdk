@@ -90,7 +90,7 @@ fn a_completion_credits_the_pending_write_once_at_its_fence() {
     let budget = Budget::unlimited();
     let mut observed = Observations::new(0);
     // The layer has one timer, its handshake's deadline, and none here.
-    let mut timers: Timetable<(), 1> = Timetable::new();
+    let mut timers: Timetable<()> = Timetable::new();
     let mut env = Env::new(
         Instant::ZERO,
         &NoEntropy,
@@ -158,7 +158,7 @@ fn a_write_is_acknowledged_once_after_its_ciphertext_completes() {
     let budget = Budget::unlimited();
     let mut observed = Observations::new(0);
     // The layer has one timer, its handshake's deadline, and none here.
-    let mut timers: Timetable<(), 1> = Timetable::new();
+    let mut timers: Timetable<()> = Timetable::new();
     let mut env = Env::new(
         Instant::ZERO,
         &NoEntropy,
@@ -222,7 +222,7 @@ fn a_reset_drops_what_is_owed_and_sends_only_a_reset() {
     let budget = Budget::unlimited();
     let mut observed = Observations::new(0);
     // The layer has one timer, its handshake's deadline, and none here.
-    let mut timers: Timetable<(), 1> = Timetable::new();
+    let mut timers: Timetable<()> = Timetable::new();
     let mut env = Env::new(
         Instant::ZERO,
         &NoEntropy,

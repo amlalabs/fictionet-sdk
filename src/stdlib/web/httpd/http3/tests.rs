@@ -1,5 +1,6 @@
 use super::*;
-use fictionet::stdlib::layer::{Driver, Observations, ScopeSource};
+use fictionet::stdlib::layer::{Driver, Observations, ScopeSource, Timetable};
+use fictionet::time::Instant;
 use fictionet::{Seed, SeededEntropy};
 use std::sync::Arc;
 
@@ -416,7 +417,14 @@ fn rejected_initial_storage_leaves_the_lower_event_owned() {
     let entropy = SeededEntropy::new(Seed::from_u64(9));
     let budget = Budget::new(0);
     let mut observations = Observations::new(0);
-    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observations);
+    let mut timers = Timetable::<Timer>::new();
+    let mut env = Env::new(
+        Instant::ZERO,
+        &entropy,
+        &budget,
+        &mut observations,
+        &mut timers,
+    );
     let mut h3 = Http3::new(&ScopeSource::default(), Limits::default());
     assert!(matches!(
         h3.on_event(&mut env, MuxEvent::Control(ControlEvent::Connected))
@@ -512,7 +520,8 @@ fn qpack_sensitive_marks_survive_request_and_response_conversion() {
 
     let entropy = SeededEntropy::new(Seed::from_u64(17));
     let mut reports = Observations::new(0);
-    let env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports);
+    let mut timers = Timetable::<Timer>::new();
+    let env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports, &mut timers);
     let mut h3 = Http3::new(&ScopeSource::default(), Limits::default());
     let mut headers = http::HeaderMap::new();
     let mut value = http::HeaderValue::from_static("private");
@@ -561,7 +570,8 @@ fn a_small_response_head_reserves_only_its_encoded_output() {
     let budget = Budget::new(SCRATCH + 256);
     let entropy = SeededEntropy::new(Seed::from_u64(18));
     let mut reports = Observations::new(0);
-    let env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports);
+    let mut timers = Timetable::<Timer>::new();
+    let env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports, &mut timers);
     let mut h3 = Http3::new(&ScopeSource::default(), Limits::default());
     let encoded = h3
         .encode_headers(&env, 0, Some(http::StatusCode::OK), &http::HeaderMap::new())

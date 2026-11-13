@@ -33,7 +33,7 @@ pub(super) fn configs(
     configs_with_protocol(entropy, datagrams, b"fictionet-test")
 }
 
-fn configs_with_protocol(
+pub(super) fn configs_with_protocol(
     entropy: Arc<dyn Entropy>,
     datagrams: bool,
     protocol: &[u8],
@@ -214,19 +214,27 @@ impl Pair {
         let make = |endpoint: Arc<EndpointConfig>, server, client: Option<ClientConfig>| {
             let budget = Budget::new(8 << 20);
             let mut observe = Observations::new(0);
-            let mut env = Env::new(Instant::ZERO, entropy.as_ref(), &budget, &mut observe);
-            let mut layer =
+            let mut timers = Timetable::<()>::new();
+            let mut env = Env::new(
+                Instant::ZERO,
+                entropy.as_ref(),
+                &budget,
+                &mut observe,
+                &mut timers,
+            );
+            let layer =
                 QuicLayer::new(&child_scopes, &mut env, endpoint, server, epoch, 16, |_| {
                     0u32.into()
                 })
                 .unwrap()
                 .with_address_validation(validation);
+            let mut driver = Driver::new(layer, entropy.clone(), budget, Instant::ZERO);
             if let Some(client) = client {
-                layer
-                    .connect(&mut env, client, address, "localhost")
+                driver
+                    .with_layer(|layer, env| layer.connect(env, client, address, "localhost"))
                     .unwrap();
             }
-            Driver::new(layer, entropy.clone(), budget, Instant::ZERO)
+            driver
         };
         Self {
             client: Peer {
@@ -667,15 +675,14 @@ fn exercise_queued_writes(datagrams: bool) {
         pair.server.driver.run().unwrap();
         assert!(Pair::transfer(&mut pair.server, &mut pair.client, false));
     }
-    let entropy = SeededEntropy::new(Seed::from_u64(8));
-    let budget = pair.client.driver.budget().clone();
-    let mut observed = Observations::new(0);
-    let mut env = Env::new(pair.client.driver.now(), &entropy, &budget, &mut observed);
     let mut written = 0;
     let mut read = false;
     let mut received_datagrams = 0;
     for _ in 0..10 {
-        pair.client.driver.layer_mut().advance(&mut env).unwrap();
+        pair.client
+            .driver
+            .with_layer(|layer, env| layer.advance(env))
+            .unwrap();
         while let Some(event) = pair.client.driver.layer_mut().take_event() {
             match event {
                 MuxEvent::Child(_, StreamEvent::Written(n)) => written += n,
