@@ -58,6 +58,7 @@ pub(crate) struct AllocationStats {
 pub(crate) struct Measurement {
     owner: u64,
     stats: AllocationStats,
+    moving: bool,
     // Signed because a scope can free blocks its owner allocated in an
     // earlier scope.
     live: i128,
@@ -178,14 +179,23 @@ unsafe impl GlobalAlloc for RefusingAllocator {
         // block it owns grows or shrinks by the difference, and any other
         // block moves into storage it asked for, which it now owns whole.
         if owner != Owner::NONE {
-            let change = if was == owner {
-                size as i128 - layout.size() as i128
+            // A moving reallocation can hold both blocks at once. Count
+            // that conservative peak before releasing the old allocation.
+            if MEASUREMENT.with(|cell| cell.get().is_some_and(|m| m.moving)) {
+                record(None, size as i128);
+                if was == owner {
+                    record(None, -(layout.size() as i128));
+                }
             } else {
-                size as i128
-            };
+                let change = if was == owner {
+                    size as i128 - layout.size() as i128
+                } else {
+                    size as i128
+                };
+                record(None, change);
+            }
             // SAFETY: the tag lies in the header of the block just moved.
             unsafe { tag_of(next).write(owner) };
-            record(None, change);
         }
         next
     }
@@ -235,6 +245,22 @@ pub(crate) fn measuring_as<T>(
     (result, measurement.stats, measurement.live)
 }
 
+/// Measures an owner's step with a conservative peak that includes both
+/// old and new storage during each successful reallocation.
+pub(crate) fn measuring_moving_as<T>(
+    owner: Owner,
+    operation: impl FnOnce() -> T,
+) -> (T, AllocationStats, i128) {
+    measuring_as(owner, || {
+        MEASUREMENT.with(|cell| {
+            let mut measurement = cell.get().expect("active allocation measurement");
+            measurement.moving = true;
+            cell.set(Some(measurement));
+        });
+        operation()
+    })
+}
+
 /// Live bytes added in the current measurement, including frees of the
 /// same owner's earlier blocks. A refund callback can inspect this before
 /// returning payment, when an end-of-step balance would be too late.
@@ -281,6 +307,7 @@ fn measure<T>(owner: Owner, operation: impl FnOnce() -> T) -> (T, Measurement) {
         cell.set(Some(Measurement {
             owner: owner.0,
             stats: AllocationStats::default(),
+            moving: false,
             live: 0,
         }));
     });

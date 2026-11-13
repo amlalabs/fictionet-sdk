@@ -11,6 +11,9 @@ description = "Bytes on their way through a Fictionet world, and what pays for t
 license = "MIT OR Apache-2.0"
 publish = false
 
+[features]
+explore = []
+
 [lints.rust]
 unsafe_code = "forbid"
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }

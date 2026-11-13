@@ -27,7 +27,36 @@ pub struct Conversation {
     rejected: bool,
 }
 
+/// Selection state, excluding the supplied registry, key log and selected protocol.
+/// A complete exploration key must include those components separately.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct SelectionState {
+    ports: (u16, u16),
+    alpn: Option<String>,
+    name: Option<String>,
+    selected: bool,
+    prefix: [Vec<u8>; 2],
+    prefix_start: [u64; 2],
+    lost_early: [bool; 2],
+    ended_early: [bool; 2],
+    rejected: bool,
+}
+
 impl Conversation {
+    /// Copies selection state without copying the registered protocol implementations.
+    pub fn selection_state(&self) -> SelectionState {
+        SelectionState {
+            ports: self.ports,
+            alpn: self.alpn.clone(),
+            name: self.name.clone(),
+            selected: self.protocol.is_some(),
+            prefix: self.prefix.clone(),
+            prefix_start: self.prefix_start,
+            lost_early: self.lost_early,
+            ended_early: self.ended_early,
+            rejected: self.rejected,
+        }
+    }
     /// Starts automatic or explicit selection using the supplied registry,
     /// for a capture with the TLS secrets in `keys`.
     pub fn new(port_a: u16, port_b: u16, registry: Registry, keys: KeyLog) -> Self {

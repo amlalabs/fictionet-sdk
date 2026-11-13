@@ -12,11 +12,7 @@ use fictionet::stdlib::protocols::websocket::{
     Error, Frames, FramesSnapshot, Message, Messages, MessagesSnapshot, Opcode,
 };
 
-use crate::{Model, StateKey};
-
-#[allow(unsafe_code)]
-#[path = "../../verification/resources/alloc.rs"]
-mod alloc;
+use crate::{Model, StateKey, alloc};
 
 const LIMIT: usize = 5;
 
