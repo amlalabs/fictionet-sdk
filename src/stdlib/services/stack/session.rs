@@ -6,7 +6,9 @@ use std::sync::{
 use std::task::{Context, Poll};
 
 use fictionet::Cx;
-use fictionet::stdlib::layer::{Admit, ByteStream, Env, Layer, StreamCommand, StreamEvent, Top};
+use fictionet::stdlib::layer::{
+    Admit, ByteStream, Env, Layer, Nest, StreamCommand, StreamEvent, Top,
+};
 use fictionet::time::Instant;
 
 use super::lifetime::{Expiry, Lifetime, Outstanding};
@@ -54,7 +56,15 @@ impl<L: Layer> Session<L> {
     }
 }
 
-impl<L: Layer> Session<L> {
+/// The session's environment: the application's reports, and its timers
+/// beside the session's own.
+type SessionEnv<'e, L> = Env<'e, <L as Layer>::Report, SessionTimer<<L as Layer>::Timer>>;
+
+impl<L> Session<L>
+where
+    L: Layer<Lower = ByteStream, Upper = Top>,
+    L::Work: Job<Done = L::Done>,
+{
     /// What is under way. The application waits for memory when a charge
     /// of its was refused, or when a part of it waits on a budget view of
     /// its own (a child of [`Children`](fictionet::stdlib::layer::Children)).
@@ -72,15 +82,14 @@ impl<L: Layer> Session<L> {
     /// session wait for memory; a call that `moved` without one ends the
     /// wait. So does an [`advance`](Layer::advance) without one, since a
     /// layer tries a refused charge again there.
-    fn part<R, T, E>(
+    fn part<T, E>(
         &mut self,
-        env: &mut Env<'_, R>,
-        call: impl FnOnce(&mut L, &mut Env<'_, R>) -> Result<T, E>,
+        env: &mut SessionEnv<'_, L>,
+        call: impl FnOnce(&mut L, &mut Env<'_, L::Report, L::Timer>) -> Result<T, E>,
         moved: impl FnOnce(&T) -> bool,
     ) -> Result<T, E> {
         let since = env.budget().refusals();
-        let layer = &mut self.layer;
-        let result = env.part(|env| call(layer, env))?;
+        let result = env.scoped(&mut self.layer, |report| report, Application, call)?;
         if env.budget().refused_since(since) {
             self.memory = true;
         } else if moved(&result) {
@@ -89,13 +98,65 @@ impl<L: Layer> Session<L> {
         Ok(result)
     }
 
-    fn settle(&mut self) {
+    /// Starts or stops the limits' clocks for what is under way now, and
+    /// arms the session's timer for the limit that counts, if one does. A
+    /// limit that has run out already is acted on in the next
+    /// [`advance`](Layer::advance), in the same run.
+    fn settle(&mut self, env: &mut SessionEnv<'_, L>) {
+        self.now = env.now();
         self.lifetime.settle(self.now, self.outstanding());
+        let next = if self.is_terminal() {
+            None
+        } else {
+            self.lifetime.deadline()
+        };
+        let (armed, other) = match next {
+            Some((at, expiry)) if at > self.now => {
+                let (timer, other) = match expiry {
+                    Expiry::Idle => (SessionTimer::Idle, SessionTimer::Write),
+                    Expiry::Stalled => (SessionTimer::Write, SessionTimer::Idle),
+                };
+                (Some((timer, at)), other)
+            }
+            _ => (None, SessionTimer::Write),
+        };
+        match armed {
+            Some((timer, at)) => {
+                let _ = env.arm(timer, at);
+            }
+            None => {
+                env.disarm(&SessionTimer::Idle);
+            }
+        }
+        env.disarm(&other);
+    }
+
+    /// Acts on the limit that has run out by now, if one has: an idle
+    /// stream hears its input end, and a stalled one is reset. Returns
+    /// whether one had.
+    fn expire(&mut self, env: &mut SessionEnv<'_, L>) -> Result<bool, L::Error> {
+        let Some(expiry) = self.lifetime.due(env.now()) else {
+            return Ok(false);
+        };
+        self.lifetime.expire(expiry);
+        match expiry {
+            Expiry::Idle => self.event = Some(StreamEvent::Ended),
+            Expiry::Stalled => {
+                self.reset = true;
+                self.command = Some(StreamCommand::Reset);
+                let _ = self.part(
+                    env,
+                    |layer, env| layer.on_event(env, StreamEvent::Reset),
+                    |_| true,
+                )?;
+            }
+        }
+        Ok(true)
     }
 }
 
 /// A session timer or one belonging to the application.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum SessionTimer<T> {
     /// The application's timer.
     Application(T),
@@ -103,6 +164,22 @@ pub enum SessionTimer<T> {
     Idle,
     /// A write made no progress before its deadline.
     Write,
+}
+
+/// The application's timers among the session's.
+struct Application;
+
+impl<T> Nest<SessionTimer<T>, T> for Application {
+    fn wrap(&self, timer: T) -> SessionTimer<T> {
+        SessionTimer::Application(timer)
+    }
+
+    fn unwrap<'t>(&self, timer: &'t SessionTimer<T>) -> Option<&'t T> {
+        match timer {
+            SessionTimer::Application(timer) => Some(timer),
+            SessionTimer::Idle | SessionTimer::Write => None,
+        }
+    }
 }
 
 /// Application work whose lifetime suspends the session's idle timer.
@@ -166,7 +243,7 @@ where
     }
     fn on_event(
         &mut self,
-        env: &mut Env<'_, L::Report>,
+        env: &mut SessionEnv<'_, L>,
         event: StreamEvent,
     ) -> Result<Admit<StreamEvent>, L::Error> {
         if matches!(event, StreamEvent::Reset) {
@@ -189,7 +266,6 @@ where
             |layer, env| layer.on_event(env, event),
             |admitted| admitted.moved() || matches!(admitted, Admit::Closed(_)),
         )?;
-        self.now = env.now();
         let closed = matches!(&admitted, Admit::Closed(_));
         if input {
             self.refused = matches!(&admitted, Admit::Blocked(_) | Admit::Partial(_));
@@ -210,63 +286,46 @@ where
             }
             self.pending = self.pending.saturating_sub(written);
         }
-        self.settle();
+        self.settle(env);
         Ok(admitted)
     }
     fn on_command(
         &mut self,
-        _: &mut Env<'_, L::Report>,
+        _: &mut SessionEnv<'_, L>,
         command: Infallible,
     ) -> Result<Admit<Infallible>, L::Error> {
         match command {}
     }
+    /// An application timer goes to the application. The session's own
+    /// timers act on the limit that has run out, if it still has: what is
+    /// under way may have changed since the timer was armed.
     fn on_timer(
         &mut self,
-        env: &mut Env<'_, L::Report>,
+        env: &mut SessionEnv<'_, L>,
         timer: Self::Timer,
-    ) -> Result<bool, L::Error> {
+    ) -> Result<(), L::Error> {
         match timer {
             SessionTimer::Application(timer) => {
-                let worked = self.part(env, |layer, env| layer.on_timer(env, timer), |w| *w)?;
-                // An application that breaks the deadline rule is noted with
-                // its own name, and the driver ends the stack for it.
-                env.check_timer(&self.layer, worked);
-                self.now = env.now();
-                self.settle();
-                // The session answers for itself: an application timer that
-                // no longer applies leaves the session's deadline due when
-                // its idle or write limit is.
-                Ok(worked || env.is_due(self))
+                self.part(env, |layer, env| layer.on_timer(env, timer), |_| true)?;
             }
-            SessionTimer::Idle => {
-                self.lifetime.expire(Expiry::Idle);
-                self.event = Some(StreamEvent::Ended);
-                self.settle();
-                Ok(true)
-            }
-            SessionTimer::Write => {
-                self.lifetime.expire(Expiry::Stalled);
-                self.reset = true;
-                self.command = Some(StreamCommand::Reset);
-                let _ = self.part(
-                    env,
-                    |layer, env| layer.on_event(env, StreamEvent::Reset),
-                    |_| true,
-                )?;
-                Ok(true)
+            SessionTimer::Idle | SessionTimer::Write => {
+                self.expire(env)?;
             }
         }
-    }
-    fn on_done(&mut self, env: &mut Env<'_, L::Report>, done: L::Done) -> Result<(), L::Error> {
-        // The application heard its work finish: that moved it.
-        self.part(env, |layer, env| layer.on_done(env, done), |_| true)?;
-        self.now = env.now();
-        self.settle();
+        self.settle(env);
         Ok(())
     }
-    fn advance(&mut self, env: &mut Env<'_, L::Report>) -> Result<bool, L::Error> {
+    fn on_done(&mut self, env: &mut SessionEnv<'_, L>, done: L::Done) -> Result<(), L::Error> {
+        // The application heard its work finish: that moved it.
+        self.part(env, |layer, env| layer.on_done(env, done), |_| true)?;
+        self.settle(env);
+        Ok(())
+    }
+    fn advance(&mut self, env: &mut SessionEnv<'_, L>) -> Result<bool, L::Error> {
         self.now = env.now();
-        let mut moved = false;
+        // A limit that ran out with no timer for it, as one found so by a
+        // call that could not act on it, is acted on here.
+        let mut moved = self.expire(env)?;
         if let Some(event) = self.event.take() {
             match self.part(
                 env,
@@ -284,10 +343,10 @@ where
         // The layer tries a refused charge again here (rule 9): an advance
         // without a refusal ends the wait for memory.
         moved |= self.part(env, |layer, env| layer.advance(env), |_| true)?;
-        self.settle();
+        self.settle(env);
         Ok(moved)
     }
-    fn take_command(&mut self, env: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
+    fn take_command(&mut self, env: &mut SessionEnv<'_, L>) -> Option<StreamCommand> {
         let taken = match self.command.take() {
             Some(command) => Some(command),
             None => self
@@ -300,16 +359,14 @@ where
         };
         let Some(command) = taken else {
             // A command the application could not pay for waits for memory.
-            self.now = env.now();
-            self.settle();
+            self.settle(env);
             return None;
         };
         match &command {
             StreamCommand::ResetSend(error) | StreamCommand::StopReceive(error) => match *error {},
             StreamCommand::Write(bytes) => {
-                self.now = env.now();
                 self.pending = self.pending.saturating_add(bytes.len() as u64);
-                self.settle();
+                self.settle(env);
             }
             StreamCommand::End => self.lifetime.end_output(),
             StreamCommand::Reset => self.reset = true,
@@ -319,36 +376,17 @@ where
     fn take_event(&mut self) -> Option<Infallible> {
         None
     }
+    /// Work under way stops the idle clock. The session's idle timer stays
+    /// armed until its next call, with no environment here, and does
+    /// nothing when it fires while the work runs.
     fn take_work(&mut self) -> Option<Self::Work> {
         let work = self.layer.take_work()?;
         self.jobs.fetch_add(1, Ordering::Relaxed);
-        self.settle();
+        self.lifetime.settle(self.now, self.outstanding());
         Some(SessionWork {
             work,
             active: Some(self.jobs.clone()),
         })
-    }
-    /// None once the session is terminal: a write limit armed again after
-    /// it reset the stream has nothing left to end.
-    fn deadline(&self) -> Option<(Instant, Self::Timer)> {
-        if self.is_terminal() {
-            return None;
-        }
-        let application = self
-            .layer
-            .deadline()
-            .map(|(at, timer)| (at, SessionTimer::Application(timer)));
-        let lifetime = self.lifetime.deadline().map(|(at, expiry)| {
-            let timer = match expiry {
-                Expiry::Idle => SessionTimer::Idle,
-                Expiry::Stalled => SessionTimer::Write,
-            };
-            (at, timer)
-        });
-        [application, lifetime]
-            .into_iter()
-            .flatten()
-            .min_by_key(|(at, _)| *at)
     }
 }
 
@@ -461,7 +499,9 @@ pub(super) mod tests {
                 StreamEvent::Data(_) if self.until.is_some() => return Ok(Admit::Blocked(event)),
                 StreamEvent::Data(_) if !self.took_first => {
                     self.took_first = true;
-                    self.until = Some(env.now() + self.pause);
+                    let until = env.now() + self.pause;
+                    self.until = Some(until);
+                    let _ = env.arm((), until);
                 }
                 StreamEvent::Ended => self.input_ended = Some(env.now()),
                 _ => {}
@@ -475,12 +515,9 @@ pub(super) mod tests {
         ) -> Result<Admit<Infallible>, Infallible> {
             match command {}
         }
-        fn on_timer(&mut self, _: &mut Env<'_, Infallible>, _: ()) -> Result<bool, Infallible> {
+        fn on_timer(&mut self, _: &mut Env<'_, Infallible>, _: ()) -> Result<(), Infallible> {
             self.until = None;
-            Ok(true)
-        }
-        fn deadline(&self) -> Option<(Instant, ())> {
-            self.until.map(|at| (at, ()))
+            Ok(())
         }
         fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
             None
@@ -935,6 +972,9 @@ pub(super) mod tests {
             .deliver(StreamEvent::Data(Chunk::unpaid(b"in".to_vec())))
             .unwrap();
         driver.run().unwrap();
+        // The probe's timer, armed in its first advance, fires once time reaches it.
+        driver.set_now(driver.deadline().expect("the probe's timer"));
+        driver.run().unwrap();
         assert!(driver.take_command().is_none());
         driver.complete(()).unwrap();
         // The application sits one level below the session, at the top.
@@ -955,14 +995,16 @@ pub(super) mod tests {
     /// What an application's timer does when it fires.
     #[derive(Clone, Copy)]
     enum Fire {
-        /// The timer no longer applies: it disarms it and answers `false`.
-        Lapses,
-        /// Breaks the deadline rule: does nothing and keeps the timer due.
+        /// Nothing: the timer's purpose has gone.
+        Ignores,
+        /// Asks for the timer again at the time that has come, which is
+        /// refused: it would be due for ever.
         Stalls,
     }
 
-    /// An application with one timer, due at `at`, that does what `fire`
-    /// says when it fires, and notes whether its input ended.
+    /// An application with one timer, armed in its first advance for `at`,
+    /// that does what `fire` says when it fires, and notes whether its
+    /// input ended.
     struct Timed {
         at: Option<Instant>,
         fire: Fire,
@@ -1000,14 +1042,17 @@ pub(super) mod tests {
         ) -> Result<Admit<Infallible>, Infallible> {
             match command {}
         }
-        fn on_timer(&mut self, _: &mut Env<'_, Infallible>, _: ()) -> Result<bool, Infallible> {
-            if let Fire::Lapses = self.fire {
-                self.at = None;
+        fn advance(&mut self, env: &mut Env<'_, Infallible>) -> Result<bool, Infallible> {
+            if let Some(at) = self.at.take() {
+                let _ = env.arm((), at);
             }
             Ok(false)
         }
-        fn deadline(&self) -> Option<(Instant, ())> {
-            self.at.map(|at| (at, ()))
+        fn on_timer(&mut self, env: &mut Env<'_, Infallible>, _: ()) -> Result<(), Infallible> {
+            if let Fire::Stalls = self.fire {
+                let _ = env.arm((), env.now());
+            }
+            Ok(())
         }
         fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
             None
@@ -1028,79 +1073,55 @@ pub(super) mod tests {
         }
     }
 
-    /// An application timer that no longer applies answers `false`; the
-    /// session answers `true` while its own idle limit is due, and `false`
-    /// once nothing is. A driver then fires the idle limit at the same
-    /// time, with no fault, and the application hears its input end.
-    #[test]
-    fn an_application_timer_that_lapses_leaves_the_session_answering_for_itself() {
-        use fictionet::SeededEntropy;
-        use fictionet::stdlib::layer::{Discard, Driver};
-        let entropy = SeededEntropy::new(Seed::from_u64(7));
-        let budget = Budget::unlimited();
-        for (idle_ms, idle_due) in [(1, true), (9, false)] {
-            let mut session = Session::new(
-                Timed::new(ms(1), Fire::Lapses),
+    fn timed(fire: Fire, idle_ms: u64) -> fictionet::stdlib::layer::Driver<Session<Timed>> {
+        fictionet::stdlib::layer::Driver::new(
+            Session::new(
+                Timed::new(ms(1), fire),
                 idle_after(Duration::from_millis(idle_ms)),
                 Instant::ZERO,
-            );
-            // The idle limit counts from the start.
-            session.settle();
-            let (_, timer) = session.deadline().unwrap();
-            assert!(matches!(timer, SessionTimer::Application(())));
-            let mut observer = Discard;
-            let mut env = Env::new(ms(5), &entropy, &budget, &mut observer);
-            let answer = session.on_timer(&mut env, timer).unwrap();
-            assert_eq!(answer, idle_due, "idle limit of {idle_ms} ms");
-            assert_eq!(
-                session.deadline().is_some_and(|(at, _)| at <= ms(5)),
-                idle_due
-            );
-        }
-        // Both are due at 1 ms; ties go to the application, so it fires
-        // first and the idle limit after it.
-        let mut driver = Driver::new(
-            Session::new(
-                Timed::new(ms(1), Fire::Lapses),
-                idle_after(Duration::from_millis(1)),
-                Instant::ZERO,
             ),
-            Arc::new(SeededEntropy::new(Seed::from_u64(7))),
+            Arc::new(fictionet::SeededEntropy::new(Seed::from_u64(7))),
             Budget::unlimited(),
             Instant::ZERO,
-        );
-        driver.run().unwrap();
-        assert_eq!(driver.deadline(), Some(ms(1)));
-        driver.set_now(ms(1));
-        driver
-            .run()
-            .expect("a lapsed application timer is not a fault");
-        assert!(driver.layer().layer.ended, "the idle limit fired");
+        )
     }
 
-    /// The session does not work around an application that breaks the
-    /// deadline rule: the driver ends the stack, naming the application,
-    /// even while the session's own idle limit is due.
+    /// An application timer that does nothing holds up neither the
+    /// session nor its idle limit: an idle limit due with it fires in the
+    /// same run, and the application hears its input end; a later one
+    /// stays armed for its time.
+    #[test]
+    fn an_application_timer_that_does_nothing_holds_up_the_idle_limit() {
+        for (idle_ms, idle_due) in [(1, true), (9, false)] {
+            let mut driver = timed(Fire::Ignores, idle_ms);
+            driver.run().unwrap();
+            assert_eq!(driver.deadline(), Some(ms(1)));
+            driver.set_now(ms(1));
+            driver.run().unwrap();
+            assert_eq!(
+                driver.layer().layer.ended,
+                idle_due,
+                "idle limit of {idle_ms} ms"
+            );
+            if !idle_due {
+                assert_eq!(driver.deadline(), Some(ms(idle_ms)));
+            }
+        }
+    }
+
+    /// The session does not work around an application that asks for its
+    /// timer at a time that has come: the driver ends the stack, naming the
+    /// application, even while the session's own idle limit is due.
     #[test]
     fn an_application_whose_timer_stalls_is_named_by_the_driver() {
-        use fictionet::SeededEntropy;
-        use fictionet::stdlib::layer::{Driver, DriverError, TimerFault};
-        let mut driver = Driver::new(
-            Session::new(
-                Timed::new(ms(1), Fire::Stalls),
-                idle_after(Duration::from_millis(1)),
-                Instant::ZERO,
-            ),
-            Arc::new(SeededEntropy::new(Seed::from_u64(7))),
-            Budget::unlimited(),
-            Instant::ZERO,
-        );
+        use fictionet::stdlib::layer::DriverError;
+        let mut driver = timed(Fire::Stalls, 1);
         driver.run().unwrap();
         driver.set_now(ms(1));
         match driver.run() {
-            Err(DriverError::Timer { layer, fault }) => {
+            Err(DriverError::Timer { layer, refused }) => {
                 assert_eq!(layer, core::any::type_name::<Timed>());
-                assert_eq!(fault, TimerFault::DueAndIdle);
+                assert_eq!(refused.at, ms(1));
             }
             other => panic!("a stalled application timer must end the stack: {other:?}"),
         }

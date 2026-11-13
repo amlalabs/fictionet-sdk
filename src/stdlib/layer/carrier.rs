@@ -56,7 +56,10 @@ pub trait Credited {
     fn credit(&self) -> u64;
 
     /// Takes a legal prefix within `units`, returning the untouched item
-    /// when this carrier is atomic or no prefix fits.
+    /// when this carrier is atomic or no prefix fits. The prefix uses at
+    /// most `units` of credit: [`Children`](super::Children) takes what it
+    /// uses from the child's credit, and stops with a panic that names this
+    /// contract when it uses more.
     fn admit_credit(self, units: u64) -> Result<(Self, Option<Self>), Self>
     where
         Self: Sized,

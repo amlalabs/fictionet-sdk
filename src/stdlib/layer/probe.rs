@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::task::{Wake, Waker};
 
 use fictionet::stdlib::layer::{Admit, CommandOf, Env, EventOf, Layer, MAX_DEPTH, Port};
-use fictionet::time::Instant;
+
 use fictionet_buf::Audit;
 
 /// Which call a [`Probe`] got.
@@ -36,7 +36,8 @@ struct Seen {
 pub(crate) struct Notes(Arc<Mutex<Vec<Seen>>>);
 
 /// A layer over `Lo` offering `Up` that takes every event and command,
-/// has one timer, due at once, that fires once, gives no events or
+/// arms one timer in its first advance, a millisecond on, which fires
+/// once, gives no events or
 /// commands, and asks for one piece of work, noting the environment of
 /// each call.
 #[derive(Audit)]
@@ -45,7 +46,7 @@ pub(crate) struct Probe<Lo, Up> {
     notes: Notes,
     /// The work not yet asked for.
     work: bool,
-    /// The timer has not fired yet.
+    /// The timer has not been armed yet.
     timer: bool,
     ports: PhantomData<fn() -> (Lo, Up)>,
 }
@@ -66,7 +67,7 @@ impl<Lo: Port, Up: Port> Probe<Lo, Up> {
 
     /// The depth left where `env` sits: the shallowest part that does not
     /// fit below it.
-    fn room<E>(env: &Env<'_, E>) -> usize {
+    fn room<E, T>(env: &Env<'_, E, T>) -> usize {
         (1..=MAX_DEPTH + 1)
             .find(|&depth| {
                 !env.fits_below(&Probe::<Lo, Up> {
@@ -80,7 +81,7 @@ impl<Lo: Port, Up: Port> Probe<Lo, Up> {
             .unwrap_or(MAX_DEPTH + 1)
     }
 
-    fn note<E>(&self, env: &Env<'_, E>, call: Call) {
+    fn note<E, T>(&self, env: &Env<'_, E, T>, call: Call) {
         let seen = Seen {
             call,
             room: Self::room(env),
@@ -121,9 +122,9 @@ impl<Lo: Port, Up: Port> Layer for Probe<Lo, Up> {
         Ok(Admit::Taken)
     }
 
-    fn on_timer(&mut self, env: &mut Env<'_, ()>, (): ()) -> Result<bool, Infallible> {
+    fn on_timer(&mut self, env: &mut Env<'_, ()>, (): ()) -> Result<(), Infallible> {
         self.note(env, Call::Timer);
-        Ok(std::mem::take(&mut self.timer))
+        Ok(())
     }
 
     fn on_done(&mut self, env: &mut Env<'_, ()>, (): ()) -> Result<(), Infallible> {
@@ -133,6 +134,9 @@ impl<Lo: Port, Up: Port> Layer for Probe<Lo, Up> {
 
     fn advance(&mut self, env: &mut Env<'_, ()>) -> Result<bool, Infallible> {
         self.note(env, Call::Advance);
+        if std::mem::take(&mut self.timer) {
+            let _ = env.arm((), env.now() + std::time::Duration::from_millis(1));
+        }
         Ok(false)
     }
 
@@ -147,10 +151,6 @@ impl<Lo: Port, Up: Port> Layer for Probe<Lo, Up> {
 
     fn take_work(&mut self) -> Option<()> {
         std::mem::take(&mut self.work).then_some(())
-    }
-
-    fn deadline(&self) -> Option<(Instant, ())> {
-        self.timer.then_some((Instant::ZERO, ()))
     }
 }
 

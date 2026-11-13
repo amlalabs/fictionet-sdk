@@ -4,8 +4,8 @@ use std::task::{Wake, Waker};
 
 use fictionet::Entropy;
 use fictionet::stdlib::layer::{
-    Admit, Audit, Budget, Charge, ChargedDeque, CommandOf, Env, EventOf, Held, Layer, Observe,
-    Refusals, Waiter,
+    Admit, Audit, Budget, Charge, ChargedDeque, CommandOf, Env, EventOf, Held, Layer, NotAfterNow,
+    Observe, Refusals, Refused, Timetable, Waiter,
 };
 use fictionet::sync::Mutex;
 use fictionet::time::Instant;
@@ -99,38 +99,20 @@ impl<E> Observe<E> for Observations<E> {
     }
 }
 
-/// How a layer broke the deadline rule ([`Layer::deadline`]).
-#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TimerFault {
-    /// Its deadline was due, and the run that offered it did nothing for
-    /// it, so nothing would ever move time forward.
-    DueAndIdle,
-    /// It was terminal and still reported a deadline.
-    TerminalWithDeadline,
-}
-
-impl core::fmt::Display for TimerFault {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.write_str(match self {
-            TimerFault::DueAndIdle => "reports a due deadline and did nothing for it",
-            TimerFault::TerminalWithDeadline => "is terminal and still reports a deadline",
-        })
-    }
-}
-
 /// Why [`Driver::run`] ended a stack.
 #[derive(Debug, PartialEq, Eq)]
 pub enum DriverError<E> {
     /// A layer gave up on the connection with this error.
     Layer(E),
-    /// A layer broke the deadline rule ([`Layer::deadline`]). `layer` is
-    /// its type name: the part that broke it, when a [`Chain`](super::Chain)
-    /// or a [`Children`](super::Children) found it, or else the stack.
+    /// A layer armed a timer for a time not later than now
+    /// ([`Env::arm`]): it would be due again as soon as it fired, and
+    /// nothing would move time on.
     Timer {
-        /// The type name of the layer that broke the rule.
+        /// The type name of the layer that armed it: the part that did,
+        /// within a layer made of parts, or else the stack.
         layer: &'static str,
-        /// How it broke it.
-        fault: TimerFault,
+        /// The time it asked for, and the time of its call.
+        refused: NotAfterNow,
     },
 }
 
@@ -138,7 +120,7 @@ impl<E: core::fmt::Display> core::fmt::Display for DriverError<E> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             DriverError::Layer(e) => e.fmt(f),
-            DriverError::Timer { layer, fault } => write!(f, "{layer} {fault}"),
+            DriverError::Timer { layer, refused } => write!(f, "{layer} armed {refused}"),
         }
     }
 }
@@ -152,42 +134,9 @@ impl<E: core::error::Error + 'static> core::error::Error for DriverError<E> {
     }
 }
 
-/// A layer that broke the deadline rule, and how.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Stuck {
-    pub(super) layer: &'static str,
-    pub(super) fault: TimerFault,
-}
-
-impl Stuck {
-    /// Whether `layer` breaks the deadline rule at `now`: it is terminal
-    /// and reports a deadline, or, after a call that did nothing (`idle`),
-    /// it reports one that is due.
-    ///
-    /// The deadline is asked for only when it can decide: a layer that is
-    /// not terminal and did something keeps the rule whatever its deadline
-    /// is. A layer made of parts walks them for its deadline, and a timer
-    /// that acted is checked at every level of a stack.
-    pub(super) fn check<L: Layer>(layer: &L, now: Instant, idle: bool) -> Option<Stuck> {
-        let fault = if layer.is_terminal() {
-            layer.deadline()?;
-            TimerFault::TerminalWithDeadline
-        } else if idle && layer.deadline()?.0 <= now {
-            TimerFault::DueAndIdle
-        } else {
-            return None;
-        };
-        Some(Stuck {
-            layer: core::any::type_name::<L>(),
-            fault,
-        })
-    }
-
-    pub(super) fn into_error<E>(self) -> DriverError<E> {
-        DriverError::Timer {
-            layer: self.layer,
-            fault: self.fault,
-        }
+impl<E> From<Refused> for DriverError<E> {
+    fn from(Refused { layer, refused }: Refused) -> Self {
+        DriverError::Timer { layer, refused }
     }
 }
 
@@ -200,6 +149,13 @@ impl Stuck {
 /// cursor if the carrier took part of it; the layer keeps the rest. Input
 /// the stack refuses goes back to the caller, who still owns it.
 ///
+/// The driver keeps the stack's timers ([`Timetable`]): its layers arm
+/// them through their [`Env`], and [`deadline`](Self::deadline) is the
+/// earliest, which whatever runs the stack waits for. Firing a timer takes
+/// it out, and every timer is armed for a time later than the call that
+/// armed it, so once a run has fired what was due, the deadline is later
+/// than now or there is none. A stack that is terminal has no timers.
+///
 /// The live runtime and [`Harness`](super::Harness) both drive stacks with
 /// this.
 pub struct Driver<L: Layer> {
@@ -208,6 +164,8 @@ pub struct Driver<L: Layer> {
     budget: Budget,
     now: Instant,
     observed: Observations<L::Report>,
+    /// The stack's armed timers.
+    timers: Timetable<L::Timer>,
     below: Option<CommandOf<L::Lower>>,
     above: Option<EventOf<L::Upper>>,
     /// An urgent event that went past the refused one above, refused too.
@@ -263,6 +221,21 @@ where
     }
 }
 
+/// An environment for one call to the driver's stack.
+macro_rules! env {
+    ($driver:ident) => {
+        Env::in_stack(
+            $driver.now,
+            &*$driver.entropy,
+            &$driver.budget,
+            &mut $driver.observed,
+            $driver.waiter.waker(),
+            &mut $driver.timers,
+            core::any::type_name::<L>(),
+        )
+    };
+}
+
 impl<L: Layer> Driver<L> {
     /// Drives `layer` at time `now`, drawing from `entropy` and charging
     /// `budget` through a [view](Budget::view) of its own: the stack's
@@ -288,6 +261,7 @@ impl<L: Layer> Driver<L> {
                 heap_bytes: L::report_bytes,
                 ..Observations::new(KEPT)
             },
+            timers: Timetable::new(),
             below: None,
             above: None,
             urgent: None,
@@ -364,6 +338,18 @@ impl<L: Layer> Driver<L> {
         &mut self.layer
     }
 
+    /// Calls `body` on the stack with an environment for it, as the
+    /// driver's own entry points do: for a test, or a runner, that calls a
+    /// layer's own methods that take one. A timer the call refuses ends
+    /// the stack at the next [`run`](Self::run).
+    pub fn with_layer<R>(
+        &mut self,
+        body: impl FnOnce(&mut L, &mut Env<'_, L::Report, L::Timer>) -> R,
+    ) -> R {
+        let mut env = env!(self);
+        body(&mut self.layer, &mut env)
+    }
+
     /// The time the driver last read.
     pub fn now(&self) -> Instant {
         self.now
@@ -384,18 +370,17 @@ impl<L: Layer> Driver<L> {
         &mut self.observed
     }
 
+    /// The stack's armed timers.
+    pub fn timers(&self) -> &Timetable<L::Timer> {
+        &self.timers
+    }
+
     /// Offers the stack an event from the carrier below.
     pub fn deliver(
         &mut self,
         event: EventOf<L::Lower>,
     ) -> Result<Admit<EventOf<L::Lower>>, L::Error> {
-        let mut env = Env::in_stack(
-            self.now,
-            &*self.entropy,
-            &self.budget,
-            &mut self.observed,
-            self.waiter.waker(),
-        );
+        let mut env = env!(self);
         self.layer.on_event(&mut env, event)
     }
 
@@ -404,38 +389,29 @@ impl<L: Layer> Driver<L> {
         &mut self,
         command: CommandOf<L::Upper>,
     ) -> Result<Admit<CommandOf<L::Upper>>, L::Error> {
-        let mut env = Env::in_stack(
-            self.now,
-            &*self.entropy,
-            &self.budget,
-            &mut self.observed,
-            self.waiter.waker(),
-        );
+        let mut env = env!(self);
         self.layer.on_command(&mut env, command)
     }
 
     /// Gives the stack the result of work it asked for.
     pub fn complete(&mut self, done: L::Done) -> Result<(), L::Error> {
-        let mut env = Env::in_stack(
-            self.now,
-            &*self.entropy,
-            &self.budget,
-            &mut self.observed,
-            self.waiter.waker(),
-        );
+        let mut env = env!(self);
         self.layer.on_done(&mut env, done)
     }
 
     /// Fires due timers and advances the stack until nothing moves or the
     /// step limit is reached. Returns whether anything moved; call it again
-    /// after input or output has moved, or whenever [`exhausted`](Self::exhausted) is true.
+    /// after input or output has moved, or whenever
+    /// [`exhausted`](Self::exhausted) is true.
     ///
-    /// A stack that breaks the deadline rule ([`Layer::deadline`]) is ended
-    /// with [`DriverError::Timer`], in every build: a run that ends with
-    /// nothing moving while the stack's deadline is due, or a terminal
-    /// stack that reports a deadline. A run that used all its steps has
-    /// steps still to take, so its deadline may still be due.
+    /// A stack in which a layer armed a timer for a time not later than
+    /// now, in this run or in a call since the last, is ended with
+    /// [`DriverError::Timer`], naming the layer. A stack that is terminal
+    /// at the end of the run has its timers disarmed.
     pub fn run(&mut self) -> Result<bool, DriverError<L::Error>> {
+        if let Some(refused) = self.timers.take_refused() {
+            return Err(refused.into());
+        }
         // This run serves every wake before it, and sees what each woke
         // for; one during it is noted again. Most runs follow no wake, and
         // reading the flag is cheaper than clearing it; a wake that the
@@ -445,35 +421,36 @@ impl<L: Layer> Driver<L> {
         }
         self.exhausted = true;
         let mut moved = false;
-        // One environment for every step: the time stands still in a run.
-        let mut env = Env::in_stack(
-            self.now,
-            &*self.entropy,
-            &self.budget,
-            &mut self.observed,
-            self.waiter.waker(),
-        );
         for _ in 0..self.steps {
-            let due = self.layer.deadline().filter(|(at, _)| *at <= self.now);
-            let mut step = false;
-            if let Some((_, timer)) = due {
-                let (fired, stuck) = env.noted(|env| self.layer.on_timer(env, timer));
-                step = fired.map_err(DriverError::Layer)?;
-                if let Some(stuck) = stuck {
-                    return Err(stuck.into_error());
-                }
+            // Time stands still in a run, so a timer armed during it is
+            // not due in it.
+            let due = self.timers.take_due(self.now);
+            let step = due.is_some();
+            if let Some(timer) = due {
+                let mut env = env!(self);
+                self.layer
+                    .on_timer(&mut env, timer)
+                    .map_err(DriverError::Layer)?;
             }
-            step |= self.layer.advance(&mut env).map_err(DriverError::Layer)?;
+            // The stack ends at a refusal: nothing runs after it.
+            if let Some(refused) = self.timers.take_refused() {
+                return Err(refused.into());
+            }
+            let mut env = env!(self);
+            let step = self.layer.advance(&mut env).map_err(DriverError::Layer)? || step;
+            if let Some(refused) = self.timers.take_refused() {
+                return Err(refused.into());
+            }
             if !step {
                 self.exhausted = false;
                 break;
             }
             moved = true;
         }
-        match Stuck::check(&self.layer, self.now, !self.exhausted) {
-            Some(stuck) => Err(stuck.into_error()),
-            None => Ok(moved),
+        if self.layer.is_terminal() {
+            self.timers.clear();
         }
+        Ok(moved)
     }
 
     /// Whether the last run used its whole allowance and needs another visit.
@@ -487,13 +464,7 @@ impl<L: Layer> Driver<L> {
         &mut self,
         sink: impl FnMut(CommandOf<L::Lower>) -> Admit<CommandOf<L::Lower>>,
     ) -> bool {
-        let mut env = Env::in_stack(
-            self.now,
-            &*self.entropy,
-            &self.budget,
-            &mut self.observed,
-            self.waiter.waker(),
-        );
+        let mut env = env!(self);
         send(&mut self.below, || self.layer.take_command(&mut env), sink)
     }
 
@@ -501,13 +472,7 @@ impl<L: Layer> Driver<L> {
     /// the caller. A previously refused command is returned first.
     pub fn take_command(&mut self) -> Option<CommandOf<L::Lower>> {
         self.below.take().or_else(|| {
-            let mut env = Env::in_stack(
-                self.now,
-                &*self.entropy,
-                &self.budget,
-                &mut self.observed,
-                self.waiter.waker(),
-            );
+            let mut env = env!(self);
             self.layer.take_command(&mut env)
         })
     }
@@ -557,9 +522,9 @@ impl<L: Layer> Driver<L> {
         self.layer.take_work()
     }
 
-    /// When the stack next needs time.
+    /// When the stack next needs time: its earliest armed timer.
     pub fn deadline(&self) -> Option<Instant> {
-        self.layer.deadline().map(|(at, _)| at)
+        self.timers.next()
     }
 }
 
@@ -610,10 +575,18 @@ mod tests {
         type Event = ();
         type Command = ();
     }
+
+    fn ms(n: u64) -> Instant {
+        Instant::ZERO + std::time::Duration::from_millis(n)
+    }
+
+    /// Always has something to do and something to send, and keeps one
+    /// timer armed a millisecond on.
     #[derive(fictionet_buf::Audit)]
     struct Productive {
         timers: usize,
         advances: usize,
+        armed: bool,
     }
     impl Layer for Productive {
         type Lower = Units;
@@ -633,12 +606,18 @@ mod tests {
         ) -> Result<Admit<Infallible>, Infallible> {
             match c {}
         }
-        fn on_timer(&mut self, _: &mut Env<'_, ()>, _: ()) -> Result<bool, Infallible> {
+        fn on_timer(&mut self, _: &mut Env<'_, ()>, _: ()) -> Result<(), Infallible> {
             self.timers += 1;
-            Ok(true)
+            self.armed = false;
+            Ok(())
         }
-        fn advance(&mut self, _: &mut Env<'_, ()>) -> Result<bool, Infallible> {
+        fn advance(&mut self, env: &mut Env<'_, ()>) -> Result<bool, Infallible> {
             self.advances += 1;
+            if !self.armed {
+                self.armed = env
+                    .arm((), env.now() + std::time::Duration::from_millis(1))
+                    .is_ok();
+            }
             Ok(true)
         }
         fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<()> {
@@ -647,96 +626,87 @@ mod tests {
         fn take_event(&mut self) -> Option<Infallible> {
             None
         }
-        fn deadline(&self) -> Option<(Instant, ())> {
-            Some((Instant::ZERO, ()))
-        }
     }
 
-    /// A layer that works once at each time: after working, its deadline is
-    /// 1 ms later.
-    struct OncePerTime {
-        worked: Option<Instant>,
-        works: usize,
-        offered: usize,
+    /// A layer with two timers, which arms each, on its first advance, for
+    /// the time it was given, and then arms what each firing says: a later
+    /// time, a time not later than now, or nothing. It ends when told.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+    enum Which {
+        First,
+        Second,
     }
-    impl Layer for OncePerTime {
-        type Lower = Units;
-        type Upper = Top;
-        type Report = ();
-        type Timer = ();
-        type Work = ();
-        type Done = ();
-        type Error = Infallible;
-        fn on_event(&mut self, _: &mut Env<'_, ()>, _: ()) -> Result<Admit<()>, Infallible> {
-            Ok(Admit::Taken)
-        }
-        fn on_command(
-            &mut self,
-            _: &mut Env<'_, ()>,
-            c: Infallible,
-        ) -> Result<Admit<Infallible>, Infallible> {
-            match c {}
-        }
-        fn on_timer(&mut self, env: &mut Env<'_, ()>, _: ()) -> Result<bool, Infallible> {
-            self.offered += 1;
-            self.worked = Some(env.now());
-            self.works += 1;
-            Ok(true)
-        }
-        fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<()> {
-            None
-        }
-        fn take_event(&mut self) -> Option<Infallible> {
-            None
-        }
-        fn deadline(&self) -> Option<(Instant, ())> {
-            let at = self
-                .worked
-                .map_or(Instant::ZERO, |at| at + std::time::Duration::from_millis(1));
-            Some((at, ()))
-        }
-    }
-
-    /// A layer that breaks the deadline rule: its timer is always due, and
-    /// it does nothing for it. With `terminal`, it has ended and still
-    /// reports the timer, and does something each time it fires.
-    struct Stalled {
+    struct Timed {
+        start: [(Which, Instant); 2],
+        started: bool,
+        /// What a firing arms next: how long after now, if anything.
+        then: Option<std::time::Duration>,
+        fired: Vec<(Which, Instant)>,
         terminal: bool,
-        offered: usize,
     }
-    impl Layer for Stalled {
+    impl Timed {
+        fn new(first: Instant, second: Instant) -> Timed {
+            Timed {
+                start: [(Which::First, first), (Which::Second, second)],
+                started: false,
+                then: None,
+                fired: Vec::new(),
+                terminal: false,
+            }
+        }
+    }
+    impl Layer for Timed {
         type Lower = Units;
         type Upper = Top;
         type Report = ();
-        type Timer = ();
+        type Timer = Which;
         type Work = ();
         type Done = ();
         type Error = Infallible;
-        fn on_event(&mut self, _: &mut Env<'_, ()>, _: ()) -> Result<Admit<()>, Infallible> {
+        fn on_event(
+            &mut self,
+            env: &mut Env<'_, (), Which>,
+            _: (),
+        ) -> Result<Admit<()>, Infallible> {
+            // An input asks for the first timer now: a time not later
+            // than the call's.
+            let _ = env.arm(Which::First, env.now());
             Ok(Admit::Taken)
         }
         fn on_command(
             &mut self,
-            _: &mut Env<'_, ()>,
+            _: &mut Env<'_, (), Which>,
             c: Infallible,
         ) -> Result<Admit<Infallible>, Infallible> {
             match c {}
         }
-        fn on_timer(&mut self, _: &mut Env<'_, ()>, _: ()) -> Result<bool, Infallible> {
-            self.offered += 1;
-            Ok(self.terminal)
+        fn on_timer(
+            &mut self,
+            env: &mut Env<'_, (), Which>,
+            timer: Which,
+        ) -> Result<(), Infallible> {
+            self.fired.push((timer, env.now()));
+            if let Some(after) = self.then {
+                let _ = env.arm(timer, env.now() + after);
+            }
+            Ok(())
+        }
+        fn advance(&mut self, env: &mut Env<'_, (), Which>) -> Result<bool, Infallible> {
+            if !std::mem::replace(&mut self.started, true) {
+                for (timer, at) in self.start {
+                    let _ = env.arm(timer, at);
+                }
+            }
+            Ok(false)
         }
         fn is_terminal(&self) -> bool {
             self.terminal
         }
-        fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<()> {
+        fn take_command(&mut self, _: &mut Env<'_, (), Which>) -> Option<()> {
             None
         }
         fn take_event(&mut self) -> Option<Infallible> {
             None
-        }
-        fn deadline(&self) -> Option<(Instant, ())> {
-            Some((Instant::ZERO, ()))
         }
     }
 
@@ -950,74 +920,110 @@ mod tests {
         assert!(driver.layer().held.is_some());
     }
 
-    #[test]
-    fn a_timer_that_worked_waits_for_its_next_time() {
-        let mut driver = Driver::new(
-            OncePerTime {
-                worked: None,
-                works: 0,
-                offered: 0,
-            },
+    fn timed(layer: Timed) -> Driver<Timed> {
+        Driver::new(
+            layer,
             Arc::new(SeededEntropy::new(Seed::from_u64(0))),
             Budget::unlimited(),
             Instant::ZERO,
-        );
-        assert!(driver.run().unwrap(), "the first timer worked");
-        assert_eq!(driver.layer().works, 1);
-        assert!(
-            !driver.exhausted(),
-            "the run ends once the timer is not due"
-        );
-        let offered = driver.layer().offered;
+        )
+    }
+
+    /// Each timer goes off once, at its time and in time order, and the
+    /// deadline is the earliest one left. A timer the layer does nothing
+    /// for is gone once it has fired.
+    #[test]
+    fn each_timer_fires_once_at_its_time() {
+        let mut driver = timed(Timed::new(ms(3), ms(1)));
+        assert!(!driver.run().unwrap(), "arming is not a step");
+        assert_eq!(driver.deadline(), Some(ms(1)));
+        driver.set_now(ms(1));
+        assert!(driver.run().unwrap());
+        assert_eq!(driver.layer().fired, [(Which::Second, ms(1))]);
         assert!(!driver.run().unwrap(), "nothing is due again at this time");
-        assert!(!driver.exhausted());
-        assert_eq!(driver.layer().offered, offered);
-
-        driver.set_now(Instant::ZERO + std::time::Duration::from_millis(1));
-        assert!(driver.run().unwrap(), "the timer works once time moves");
-        assert_eq!(driver.layer().works, 2);
-        assert!(!driver.exhausted());
+        assert_eq!(driver.deadline(), Some(ms(3)));
+        driver.set_now(ms(5));
+        assert!(driver.run().unwrap());
+        assert_eq!(
+            driver.layer().fired,
+            [(Which::Second, ms(1)), (Which::First, ms(5))]
+        );
+        assert_eq!(driver.deadline(), None);
+        assert!(driver.timers().is_empty());
     }
 
-    /// A stack that does nothing for a due timer ends with an error that
-    /// names it, in the run that found it, and never spends its steps.
+    /// Two timers due at the same time go off in the order they were
+    /// armed, in one run.
     #[test]
-    fn a_due_timer_the_stack_does_nothing_for_ends_the_stack() {
-        let mut driver = Driver::new(
-            Stalled {
-                terminal: false,
-                offered: 0,
-            },
-            Arc::new(SeededEntropy::new(Seed::from_u64(0))),
-            Budget::unlimited(),
-            Instant::ZERO,
+    fn timers_due_together_fire_in_arming_order() {
+        let mut driver = timed(Timed::new(ms(2), ms(2)));
+        driver.run().unwrap();
+        driver.set_now(ms(2));
+        driver.run().unwrap();
+        assert_eq!(
+            driver.layer().fired,
+            [(Which::First, ms(2)), (Which::Second, ms(2))]
         );
-        let error = driver.run().unwrap_err();
-        let DriverError::Timer { layer, fault } = error;
-        assert!(layer.ends_with("::Stalled"), "{layer}");
-        assert_eq!(fault, TimerFault::DueAndIdle);
-        assert_eq!(driver.layer().offered, 1);
-        assert!(!driver.exhausted());
     }
 
-    /// A terminal stack that reports a deadline ends with an error that
-    /// names it, even when it does something each time the timer fires and
-    /// so uses all its steps.
+    /// A timer armed again from its own firing waits for its next time:
+    /// the run that fired it ends, and time moves to the next.
     #[test]
-    fn a_terminal_stack_with_a_deadline_ends_the_stack() {
-        let mut driver = Driver::new(
-            Stalled {
-                terminal: true,
-                offered: 0,
-            },
-            Arc::new(SeededEntropy::new(Seed::from_u64(0))),
-            Budget::unlimited(),
-            Instant::ZERO,
-        );
-        let error = driver.run().unwrap_err();
-        let DriverError::Timer { layer, fault } = error;
-        assert!(layer.ends_with("::Stalled"), "{layer}");
-        assert_eq!(fault, TimerFault::TerminalWithDeadline);
+    fn a_timer_armed_again_waits_for_its_next_time() {
+        let mut layer = Timed::new(ms(1), ms(50));
+        layer.then = Some(std::time::Duration::from_millis(1));
+        let mut driver = timed(layer);
+        driver.run().unwrap();
+        for now in 1..=3 {
+            driver.set_now(ms(now));
+            assert!(driver.run().unwrap());
+            assert!(!driver.exhausted(), "the run ends once nothing is due");
+            assert_eq!(driver.deadline(), Some(ms(now + 1)));
+        }
+        let first: Vec<_> = driver
+            .layer()
+            .fired
+            .iter()
+            .filter(|(which, _)| *which == Which::First)
+            .map(|(_, at)| *at)
+            .collect();
+        assert_eq!(first, [ms(1), ms(2), ms(3)]);
+    }
+
+    /// A layer that arms a timer for a time not later than now ends the
+    /// stack with an error that names it and says the time it asked for,
+    /// whichever call it armed in, and the timer is not armed.
+    #[test]
+    fn a_timer_armed_for_now_ends_the_stack() {
+        // From a timer's own firing, arming it again at the same time.
+        let mut layer = Timed::new(ms(1), ms(50));
+        layer.then = Some(std::time::Duration::ZERO);
+        let mut driver = timed(layer);
+        driver.run().unwrap();
+        driver.set_now(ms(1));
+        let DriverError::Timer { layer, refused } = driver.run().unwrap_err();
+        assert!(layer.ends_with("::Timed"), "{layer}");
+        assert_eq!((refused.at, refused.now), (ms(1), ms(1)));
+        assert_eq!(driver.timers().get(&Which::First), None);
+
+        // From an input, before any run: the next run ends the stack.
+        let mut driver = timed(Timed::new(ms(1), ms(2)));
+        driver.set_now(ms(1));
+        assert!(matches!(driver.deliver(()), Ok(Admit::Taken)));
+        let DriverError::Timer { refused, .. } = driver.run().unwrap_err();
+        assert_eq!(refused.at, ms(1));
+    }
+
+    /// A stack that is terminal has no timers, whatever it armed.
+    #[test]
+    fn a_terminal_stack_has_no_timers() {
+        let mut driver = timed(Timed::new(ms(1), ms(2)));
+        driver.run().unwrap();
+        assert_eq!(driver.timers().len(), 2);
+        driver.layer_mut().terminal = true;
+        driver.run().unwrap();
+        assert_eq!(driver.deadline(), None);
+        assert!(driver.timers().is_empty());
     }
 
     #[test]
@@ -1038,26 +1044,58 @@ mod tests {
 
     #[test]
     fn reports_for_a_store_that_keeps_none_are_never_wrapped() {
+        /// A part that reports in bytes.
+        struct Part;
+        impl Layer for Part {
+            type Lower = Units;
+            type Upper = Top;
+            type Report = u8;
+            type Timer = ();
+            type Work = ();
+            type Done = ();
+            type Error = Infallible;
+            fn on_event(&mut self, _: &mut Env<'_, u8>, _: ()) -> Result<Admit<()>, Infallible> {
+                Ok(Admit::Taken)
+            }
+            fn on_command(
+                &mut self,
+                _: &mut Env<'_, u8>,
+                c: Infallible,
+            ) -> Result<Admit<Infallible>, Infallible> {
+                match c {}
+            }
+            fn take_command(&mut self, _: &mut Env<'_, u8>) -> Option<()> {
+                None
+            }
+            fn take_event(&mut self) -> Option<Infallible> {
+                None
+            }
+        }
         let entropy = SeededEntropy::new(Seed::from_u64(0));
         let budget = Budget::unlimited();
+        let mut timers = Timetable::<()>::new();
         let mut wrapped = 0;
         let mut none = Observations::bounded(0, 1024, |_: &u32| Some(0));
-        Env::new(Instant::ZERO, &entropy, &budget, &mut none).scoped(
+        Env::new(Instant::ZERO, &entropy, &budget, &mut none, &mut timers).scoped(
+            &mut Part,
             |report: u8| {
                 wrapped += 1;
                 u32::from(report)
             },
-            |env| env.report(1),
+            crate::stdlib::layer::Same,
+            |_, env| env.report(1),
         );
         assert_eq!(wrapped, 0);
         assert_eq!((none.iter().count(), none.omitted()), (0, 0));
         let mut one = Observations::bounded(1, 1024, |_: &u32| Some(0));
-        Env::new(Instant::ZERO, &entropy, &budget, &mut one).scoped(
+        Env::new(Instant::ZERO, &entropy, &budget, &mut one, &mut timers).scoped(
+            &mut Part,
             |report: u8| {
                 wrapped += 1;
                 u32::from(report)
             },
-            |env| env.report(7),
+            crate::stdlib::layer::Same,
+            |_, env| env.report(7),
         );
         assert_eq!(wrapped, 1);
         assert_eq!(one.iter().copied().collect::<Vec<_>>(), [7]);
@@ -1089,6 +1127,7 @@ mod tests {
         let mut stack = Boxed::new(Productive {
             timers: 0,
             advances: 0,
+            armed: false,
         });
         while stack.depth() < crate::stdlib::layer::MAX_DEPTH {
             stack = Boxed::new(stack);
@@ -1098,12 +1137,15 @@ mod tests {
         );
     }
 
+    /// A stack that always has work yields after its allowance of steps,
+    /// and a timer that comes due meanwhile still goes off in its run.
     #[test]
     fn continuous_output_and_timers_yield_without_starving_advance() {
         let mut driver = Driver::new(
             Productive {
                 timers: 0,
                 advances: 0,
+                armed: false,
             },
             Arc::new(SeededEntropy::new(Seed::from_u64(0))),
             Budget::unlimited(),
@@ -1111,9 +1153,13 @@ mod tests {
         );
         assert!(driver.run().unwrap());
         assert!(driver.exhausted());
-        assert!(driver.layer().timers > 0);
-        assert!(driver.layer().advances > 0);
-        assert!(driver.layer().timers + driver.layer().advances <= STEPS * 2);
+        assert_eq!(driver.layer().advances, STEPS);
+        assert_eq!(driver.deadline(), Some(ms(1)));
+        driver.set_now(ms(1));
+        assert!(driver.run().unwrap());
+        assert!(driver.exhausted());
+        assert_eq!(driver.layer().timers, 1);
+        assert_eq!(driver.layer().advances, 2 * STEPS);
         let mut accepted = 0;
         assert!(driver.send_below(|()| {
             accepted += 1;
@@ -1121,6 +1167,6 @@ mod tests {
         }));
         assert!(accepted > 0 && accepted <= STEPS);
         assert!(driver.run().unwrap());
-        assert!(driver.layer().advances > STEPS);
+        assert!(driver.layer().advances > 2 * STEPS);
     }
 }
