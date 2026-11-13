@@ -229,27 +229,35 @@ fn honeypot(setup: &[&str], clients: impl FnOnce() + Send + 'static) -> Run {
         .enable_all()
         .build()
         .unwrap();
-    runtime
-        .block_on(fictionet::run(fictionet::Seed::from_u64(1), move |fcx| {
-            let (raw, wire) = RawAttachment::in_memory(SERVER_MAC);
-            async move {
-                let _honeypot = start_raw(&fcx, &config, Clock::starting_now(), sink, raw)?;
-                fcx.spawn(move |fcx| pump(fcx, tap, wire));
-                let (done, finished) = mpsc::channel();
-                std::thread::spawn(move || {
-                    clients();
-                    let _ = done.send(());
-                });
-                while finished.try_recv().is_err() {
-                    fcx.sleep(Duration::from_millis(200)).await?;
+    let handle = runtime.handle().clone();
+    let (done, finished) = tokio::sync::oneshot::channel();
+    let world = std::thread::spawn(move || {
+        let _guard = handle.enter();
+        let result =
+            fictionet::block_on(fictionet::run(fictionet::Seed::from_u64(1), move |fcx| {
+                let (raw, wire) = RawAttachment::in_memory(SERVER_MAC);
+                async move {
+                    let _honeypot = start_raw(&fcx, &config, Clock::starting_now(), sink, raw)?;
+                    fcx.spawn(move |fcx| pump(fcx, tap, wire));
+                    let (done, finished) = mpsc::channel();
+                    std::thread::spawn(move || {
+                        clients();
+                        let _ = done.send(());
+                    });
+                    while finished.try_recv().is_err() {
+                        fcx.sleep(Duration::from_millis(200)).await?;
+                    }
+                    // The last connections' closes reach the log.
+                    fcx.sleep(Duration::from_secs(2)).await?;
+                    fcx.cancel();
+                    Ok(())
                 }
-                // The last connections' closes reach the log.
-                fcx.sleep(Duration::from_secs(2)).await?;
-                fcx.cancel();
-                Ok(())
-            }
-        }))
-        .unwrap();
+            }));
+        let _ = done.send(result);
+    });
+    let result = runtime.block_on(finished);
+    world.join().unwrap();
+    result.unwrap().unwrap();
     let written = evidence.finish();
     let lines = written.lines();
     let mut verdicts = BTreeMap::new();
