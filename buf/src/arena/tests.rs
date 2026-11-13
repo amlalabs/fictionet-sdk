@@ -131,10 +131,13 @@ fn a_slot_whose_generations_ran_out_is_not_reused() {
     let mut arena = Arena::new();
     let first = arena.insert(1u8);
     arena.remove(first);
-    // Bring the slot to its last generation, as 2^32 - 1 reuses would.
-    arena.slots[first.index as usize].generation = u32::MAX;
-    arena.free.clear();
-    arena.free.push(first.index);
+    // Bring the freed slot to its last generation, as 2^32 - 1 reuses
+    // would.
+    arena
+        .slots
+        .get_mut(first.index as usize)
+        .unwrap()
+        .generation = u32::MAX;
     let last = arena.insert(2u8);
     assert_eq!((last.index, last.generation), (first.index, u32::MAX));
     assert_eq!(arena.remove(last), Some(2));

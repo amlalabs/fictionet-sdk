@@ -46,8 +46,14 @@ use std::task::Poll;
 /// built from the forked entries need not iterate in the same order as
 /// the original, since the order depends on the table's history, so a
 /// fork and a straight run could part. World state keeps its tables in an
-/// [`Arena`](crate::Arena) or a `BTreeMap`. Binary heaps have none only
-/// because nothing has needed one yet.
+/// [`Arena`](crate::Arena) or a [`Table`](crate::Table). Binary heaps have
+/// none only because nothing has needed one yet.
+///
+/// [`Seq`](crate::Seq), [`Fifo`](crate::Fifo) and
+/// [`Table`](crate::Table) fork as what they wrap: in a normal build a
+/// `Seq` and a `Fifo` keep their capacity, as a `Vec` and a `VecDeque` do,
+/// and a `Table` has none to keep, as a `BTreeMap` has none. Under Kani
+/// each is a fixed array, and its fork is the same array.
 ///
 /// # The derive
 ///

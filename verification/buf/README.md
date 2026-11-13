@@ -51,21 +51,39 @@ A min-heap free list was tried, to make removes cheaper. With it, the
 harnesses did not fit under the 12 GiB cap, so the free list stays
 sorted.
 
-| Harness | Bound | Claim | Time | Peak memory |
-| --- | --- | --- | --- | --- |
-| `a_removed_id_never_resolves` | from empty | after a remove, `get`, `get_mut` and `remove` through the old id find nothing, even once its slot is reused | 72 s | 3.5 GB |
-| `a_removed_id_never_resolves_with_two_free` | with two free | the same | 331 s | 11.5 GB; a review run died at a 10 GiB cap |
-| `an_id_never_resolves_to_another_values_slot` | from empty | an id resolves only to the value its insert returned, and only while it is there; each value is reached by its own id | 65 s | 2.3 GB |
-| `an_id_never_resolves_to_another_values_slot_with_two_free` | with two free | the same | 162 s | 4.5 GB |
-| `live_matches_the_slots_in_use` | from empty | the count equals the slots holding a value, and the values put in and not taken out | 37 s | 2.2 GB |
-| `live_matches_the_slots_in_use_with_two_free` | with two free | the same | 118 s | 4.9 GB |
-| `a_removed_id_never_resolves_at_any_generation` | one slot at any generation, one remove, one insert | after a remove, the slot's generation is higher than the old id's, or the slot is not free; the old id then resolves to nothing | 5 s | 321 MB |
+The arena keeps its slots and its free list in [`Seq`]s
+(`buf/src/store.rs`). Under Kani a `Seq` is an array of five places with
+a length, in place of a `Vec`. The table gives each harness's time and
+memory peak both ways. The harnesses also changed between the two runs:
+over `Seq` they walk the orders one call at a time and take a loop bound
+of 7, where over `Vec` they took 28.
 
-All seven pass. Every cover is satisfied where it can be reached. The
-two-free covers are unreachable from empty, as they must be.
+| Harness | Bound | Claim | Over `Vec` | Over `Seq` |
+| --- | --- | --- | --- | --- |
+| `a_removed_id_never_resolves` | from empty | after a remove, `get`, `get_mut` and `remove` through the old id find nothing, even once its slot is reused | 72 s, 3.5 GB | 155 s, 5.4 GB |
+| `a_removed_id_never_resolves_with_two_free` | with two free | the same | 331 s, 11.5 GB; a review run died at a 10 GiB cap | 493 s, 10.2 GB |
+| `an_id_never_resolves_to_another_values_slot` | from empty | an id resolves only to the value its insert returned, and only while it is there; each value is reached by its own id | 65 s, 2.3 GB | 145 s, 5.4 GB |
+| `an_id_never_resolves_to_another_values_slot_with_two_free` | with two free | the same | 162 s, 4.5 GB | 480 s, 9.9 GB |
+| `live_matches_the_slots_in_use` | from empty | the count equals the slots holding a value, and the values put in and not taken out | 37 s, 2.2 GB | 87 s, 3.0 GB |
+| `live_matches_the_slots_in_use_with_two_free` | with two free | the same | 118 s, 4.9 GB | 286 s, 6.7 GB |
+| `a_removed_id_never_resolves_at_any_generation` | one slot at any generation, one remove, one insert | after a remove, the slot's generation is higher than the old id's, or the slot is not free; the old id then resolves to nothing | 5 s, 321 MB | 2 s, 195 MB |
+
+All seven pass both ways. Every cover is satisfied where it can be
+reached. The two-free covers are unreachable from empty, as they must
+be.
+
+Over `Seq`, only the any-generation harness meets the rule of 60 s and
+4 GiB for a harness. The other six miss it, and each is slower than over
+`Vec`. These harnesses walk every order of calls with the order fixed in
+each run, so the `Vec` never grew by an amount the solver chose, which
+is where an array form saves the most. Where the extra time goes was not
+measured. The likely cost is the array form's scans: each insert into
+the sorted free list, and each lookup by an index the solver picks, is a
+condition on every one of the five places.
 
 Controls. Each was made by hand, run once and put back. After each was
-put back, the harnesses passed again.
+put back, the harnesses passed again. All but the last row ran over
+`Vec`.
 
 | Fault | Result |
 | --- | --- |
@@ -74,12 +92,13 @@ put back, the harnesses passed again.
 | `remove` pushes its index unsorted | `live_matches_the_slots_in_use_with_two_free` fails: "an insert did not take the lowest free slot". |
 | The generation moves once, then stops (`next.min(1)`) | The any-generation harness fails on the rule, in 4 s. |
 | The last generation wraps to zero (`wrapping_add`) | The any-generation harness fails on the rule, in 5 s. |
+| No generation bump in `remove`, over `Seq` | `a_removed_id_never_resolves` fails: "a removed id resolved", 1 of 779 checks, in 74 s with a 4.5 GB peak. |
 
 The first two controls ran before the lowest-slot check was added. The
 times and peaks are from one run of each harness, one at a time. The
 peak is the memory peak of the scope `cargo xtask kani` runs Kani in, as
 systemd reports it when the scope ends. The heaviest harness peaks at
-11.5 GB, close to the 12 GiB cap.
+11.5 GB over `Vec` and 10.2 GB over `Seq`, close to the 12 GiB cap.
 
 ## Running
 
