@@ -288,7 +288,7 @@ fn fork_fields(
             }
             // A clone of the pointer, which a type written as `Arc<..>`
             // that is not std's `Arc` fails to match, at the field.
-            quote_spanned!(field.ty.span()=> ::std::sync::Arc::clone(#binding))
+            quote_spanned!(field.ty.span()=> ::fictionet_buf::__fork_share(#binding))
         } else {
             if is_arc(&field.ty) {
                 return Err(syn::Error::new_spanned(

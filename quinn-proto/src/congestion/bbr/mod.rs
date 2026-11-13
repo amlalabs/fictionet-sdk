@@ -1,6 +1,6 @@
-use std::any::Any;
 use std::fmt::Debug;
-use std::sync::Arc;
+
+use fictionet_buf::Fork;
 
 use rand::{RngExt, SeedableRng};
 use rand_pcg::Pcg32;
@@ -11,7 +11,7 @@ use crate::congestion::ControllerMetrics;
 use crate::connection::RttEstimator;
 use crate::{Duration, Instant};
 
-use super::{Controller, ControllerFactory, BASE_DATAGRAM_SIZE};
+use super::BASE_DATAGRAM_SIZE;
 
 mod bw_estimation;
 mod min_max;
@@ -22,9 +22,9 @@ mod min_max;
 /// Based on google's quiche implementation <https://source.chromium.org/chromium/chromium/src/+/master:net/third_party/quiche/src/quic/core/congestion_control/bbr_sender.cc>
 /// of BBR <https://datatracker.ietf.org/doc/html/draft-cardwell-iccrg-bbr-congestion-control>.
 /// More discussion and links at <https://groups.google.com/g/bbr-dev>.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Fork)]
 pub struct Bbr {
-    config: Arc<BbrConfig>,
+    config: BbrConfig,
     current_mtu: u64,
     max_bandwidth: BandwidthEstimation,
     acked_bytes: u64,
@@ -57,12 +57,12 @@ pub struct Bbr {
     bw_at_last_round: u64,
     round_wo_bw_gain: u64,
     ack_aggregation: AckAggregationState,
-    random_number_generator: Pcg32,
+    random_number_generator: CycleRng,
 }
 
 impl Bbr {
     /// Construct a state using the given configuration and entropy source.
-    pub fn new(config: Arc<BbrConfig>, current_mtu: u16, rng: &mut dyn rand::Rng) -> Self {
+    pub fn new(config: BbrConfig, current_mtu: u16, rng: &mut dyn rand::Rng) -> Self {
         let initial_window = config.initial_window;
         Self {
             config,
@@ -98,7 +98,7 @@ impl Bbr {
             bw_at_last_round: 0,
             round_wo_bw_gain: 0,
             ack_aggregation: AckAggregationState::default(),
-            random_number_generator: Pcg32::from_rng(rng),
+            random_number_generator: CycleRng(Pcg32::from_rng(rng)),
         }
     }
 
@@ -117,6 +117,7 @@ impl Bbr {
         // follow each other.
         let mut rand_index = self
             .random_number_generator
+            .0
             .random_range(0..K_PACING_GAIN.len() as u8 - 1);
         if rand_index >= 1 {
             rand_index += 1;
@@ -389,15 +390,13 @@ impl Bbr {
             self.is_at_full_bandwidth = true;
         }
     }
-}
 
-impl Controller for Bbr {
-    fn on_sent(&mut self, now: Instant, bytes: u64, last_packet_number: u64) {
+    pub(super) fn on_sent(&mut self, now: Instant, bytes: u64, last_packet_number: u64) {
         self.max_sent_packet_number = last_packet_number;
         self.max_bandwidth.on_sent(now, bytes);
     }
 
-    fn on_ack(
+    pub(super) fn on_ack(
         &mut self,
         now: Instant,
         sent: Instant,
@@ -413,7 +412,7 @@ impl Controller for Bbr {
         }
     }
 
-    fn on_end_acks(
+    pub(super) fn on_end_acks(
         &mut self,
         now: Instant,
         in_flight: u64,
@@ -465,7 +464,7 @@ impl Controller for Bbr {
         self.loss_state.reset();
     }
 
-    fn on_congestion_event(
+    pub(super) fn on_congestion_event(
         &mut self,
         _now: Instant,
         _sent: Instant,
@@ -475,14 +474,14 @@ impl Controller for Bbr {
         self.loss_state.lost_bytes += lost_bytes;
     }
 
-    fn on_mtu_update(&mut self, new_mtu: u16) {
+    pub(super) fn on_mtu_update(&mut self, new_mtu: u16) {
         self.current_mtu = new_mtu as u64;
         self.min_cwnd = calculate_min_window(self.current_mtu);
         self.init_cwnd = self.config.initial_window.max(self.min_cwnd);
         self.cwnd = self.cwnd.max(self.min_cwnd);
     }
 
-    fn window(&self) -> u64 {
+    pub(super) fn window(&self) -> u64 {
         if self.mode == Mode::ProbeRtt {
             return self.get_probe_rtt_cwnd();
         } else if self.recovery_state.in_recovery() && self.mode != Mode::Startup {
@@ -491,7 +490,7 @@ impl Controller for Bbr {
         self.cwnd
     }
 
-    fn metrics(&self) -> ControllerMetrics {
+    pub(super) fn metrics(&self) -> ControllerMetrics {
         ControllerMetrics {
             congestion_window: self.window(),
             ssthresh: None,
@@ -499,21 +498,13 @@ impl Controller for Bbr {
         }
     }
 
-    fn clone_box(&self) -> Box<dyn Controller> {
-        Box::new(self.clone())
-    }
-
-    fn initial_window(&self) -> u64 {
+    pub(super) fn initial_window(&self) -> u64 {
         self.config.initial_window
-    }
-
-    fn into_any(self: Box<Self>) -> Box<dyn Any> {
-        self
     }
 }
 
 /// Configuration for the [`Bbr`] congestion controller
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy, Fork)]
 pub struct BbrConfig {
     initial_window: u64,
 }
@@ -536,18 +527,7 @@ impl Default for BbrConfig {
     }
 }
 
-impl ControllerFactory for BbrConfig {
-    fn build(
-        self: Arc<Self>,
-        _now: Instant,
-        current_mtu: u16,
-        rng: &mut dyn rand::Rng,
-    ) -> Box<dyn Controller> {
-        Box::new(Bbr::new(self, current_mtu, rng))
-    }
-}
-
-#[derive(Debug, Default, Copy, Clone)]
+#[derive(Debug, Default, Copy, Clone, Fork)]
 struct AckAggregationState {
     max_ack_height: MinMax,
     aggregation_epoch_start_time: Option<Instant>,
@@ -588,7 +568,7 @@ impl AckAggregationState {
     }
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Fork)]
 enum Mode {
     // Startup phase of the connection.
     Startup,
@@ -603,7 +583,7 @@ enum Mode {
 }
 
 // Indicates how the congestion control limits the amount of bytes in flight.
-#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Fork)]
 enum RecoveryState {
     // Do not limit.
     NotInRecovery,
@@ -620,7 +600,7 @@ impl RecoveryState {
     }
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Fork)]
 struct LossState {
     lost_bytes: u64,
 }
@@ -632,6 +612,19 @@ impl LossState {
 
     pub(super) fn has_losses(&self) -> bool {
         self.lost_bytes != 0
+    }
+}
+
+/// The generator that picks where each pacing gain cycle starts, seeded from
+/// the connection's entropy when the controller is made
+#[derive(Debug, Clone)]
+struct CycleRng(Pcg32);
+
+/// The generator is a plain value, so its copy draws what the original
+/// would: a fork picks the same cycles.
+impl Fork for CycleRng {
+    fn fork(&self) -> Self {
+        self.clone()
     }
 }
 
@@ -658,11 +651,12 @@ const DRAIN_TO_TARGET: bool = true;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::congestion::{Controller, ControllerConfig};
 
     #[test]
     fn startup_stops_growing_at_its_target_after_the_initial_window() {
         let mut rng = Pcg32::from_seed([0; 16]);
-        let mut bbr = Bbr::new(Arc::new(BbrConfig::default()), 1200, &mut rng);
+        let mut bbr = Bbr::new(BbrConfig::default(), 1200, &mut rng);
         bbr.acked_bytes = bbr.init_cwnd;
         let target = bbr.get_target_cwnd(bbr.cwnd_gain);
         assert_eq!(bbr.cwnd, target);
@@ -678,8 +672,10 @@ mod tests {
         let now = Instant::now();
         let cycles = |seed| {
             let mut rng = rand::rngs::StdRng::from_seed([seed; 32]);
-            let controller = Arc::new(BbrConfig::default()).build(now, 1200, &mut rng);
-            let mut controller = controller.into_any().downcast::<Bbr>().unwrap();
+            let config = ControllerConfig::Bbr(BbrConfig::default());
+            let Controller::Bbr(mut controller) = config.build(now, 1200, &mut rng) else {
+                panic!("a BBR configuration builds BBR");
+            };
             std::array::from_fn::<_, 64, _>(|_| {
                 controller.enter_probe_bandwidth_mode(now);
                 assert_ne!(controller.current_cycle_offset, 1);

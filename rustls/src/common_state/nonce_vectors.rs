@@ -24,12 +24,7 @@ use std::{eprintln, format};
 
 use super::*;
 use crate::budget::testing::Limit as Budget;
-use crate::crypto::cipher::MessageEncrypter;
-use crate::msgs::message::{OutboundOpaqueMessage, PrefixedPayload};
-
-/// What every record's payload holds: its key's number, its sequence
-/// number and its inner content type.
-const TAGGED: usize = 4 + 8 + 1;
+use crate::crypto::cipher::fakes::{boxed_encrypter, FakeEncrypter, Used, TAGGED};
 
 /// Room the budget leaves for an operation it pays for: more than any
 /// record and the queue's places, less than [`EXTRA`].
@@ -37,38 +32,6 @@ const ROOM: usize = 1 << 16;
 
 /// The capacity added to a record whose allocation the budget refuses.
 const EXTRA: usize = 1 << 20;
-
-/// Every (key, sequence number) handed to an encrypter, in order.
-type Used = Arc<Mutex<Vec<(u32, u64)>>>;
-
-/// Encrypts under key number `epoch`: writes the key's number, the
-/// sequence number and the content type in place of a ciphertext, in an
-/// allocation `extra` bytes larger than it says.
-struct Tagging {
-    epoch: u32,
-    used: Used,
-    extra: Arc<AtomicUsize>,
-}
-
-impl MessageEncrypter for Tagging {
-    fn encrypt(
-        &mut self,
-        msg: OutboundPlainMessage<'_>,
-        seq: u64,
-    ) -> Result<OutboundOpaqueMessage, Error> {
-        self.used.lock().unwrap().push((self.epoch, seq));
-        let extra = self.extra.load(Ordering::SeqCst);
-        let mut payload = PrefixedPayload::with_capacity(TAGGED + extra);
-        payload.extend_from_slice(&self.epoch.to_be_bytes());
-        payload.extend_from_slice(&seq.to_be_bytes());
-        payload.extend_from_slice(&[u8::from(msg.typ)]);
-        Ok(OutboundOpaqueMessage::new(msg.typ, msg.version, payload))
-    }
-
-    fn encrypted_payload_len(&self, _payload_len: usize) -> usize {
-        TAGGED
-    }
-}
 
 /// A connection's sending side, under the replay's control.
 struct Sender {
@@ -100,18 +63,11 @@ impl Sender {
 
     /// `set_message_encrypter` with key number `self.epoch`.
     fn install_key(&mut self) {
-        let encrypter = Tagging {
+        let encrypter = boxed_encrypter(FakeEncrypter::Tagging {
             epoch: self.epoch,
             used: self.used.clone(),
             extra: self.extra.clone(),
-        };
-        let mut room = crate::budget::crypto::CryptoRoom::new(None);
-        assert!(room.reserve(size_of::<Tagging>()));
-        let encrypter = room
-            .boxed::<Tagging>()
-            .unwrap()
-            .build(encrypter)
-            .erase::<dyn MessageEncrypter>();
+        });
         self.state
             .record_layer
             .set_message_encrypter(encrypter, u64::MAX);

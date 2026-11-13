@@ -3,6 +3,7 @@ use alloc::boxed::Box;
 use alloc::vec;
 use alloc::vec::Vec;
 use core::ops::Deref;
+use fictionet_buf::Fork;
 
 use pki_types::ServerName;
 
@@ -264,6 +265,7 @@ impl ExpectServerHello {
     }
 }
 
+#[derive(Fork)]
 pub(crate) struct ExpectServerHello {
     input: ClientHelloInput,
     transcript_buffer: HandshakeHashBuffer,
@@ -280,6 +282,7 @@ pub(crate) struct ExpectServerHello {
     ech_state: Option<EchState>,
 }
 
+#[derive(Fork)]
 pub(crate) struct ExpectServerHelloOrHelloRetryRequest {
     next: ExpectServerHello,
     extra_exts: ClientExtensionsInput<'static>,
@@ -287,7 +290,7 @@ pub(crate) struct ExpectServerHelloOrHelloRetryRequest {
 
 /// The configuration's borrowed verifier lists are declared once. Later
 /// snapshots may shrink, but cannot consume unrelated cryptographic room.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Fork)]
 struct VerifierLimits {
     signatures: usize,
     authorities: usize,
@@ -359,8 +362,10 @@ mod declaration_proofs {
     }
 }
 
+#[derive(Fork)]
 pub(super) struct ClientHelloInput {
     verifier_limits: VerifierLimits,
+    #[fork(share)]
     pub(super) config: Arc<ClientConfig>,
     pub(super) resuming: Option<persist::Retrieved<ClientSessionValue>>,
     pub(super) random: Random,
@@ -1592,7 +1597,7 @@ impl ExpectServerHelloOrHelloRetryRequest {
                 };
 
                 cx.common.kx_state = KxState::Start(skxg.clone());
-                skxg.start(&mut cx.common.crypto_room)?
+                skxg.start(&mut cx.common.crypto_room, &*config.provider.secure_random)?
             }
             _ => offered_key_share,
         };
@@ -1698,6 +1703,7 @@ fn process_cert_type_extension(
     }
 }
 
+#[derive(Fork)]
 pub(super) enum ClientSessionValue {
     Tls13(persist::Tls13ClientSessionValue),
     #[cfg(feature = "tls12")]

@@ -9,9 +9,7 @@ use assert_matches::assert_matches;
 use bytes::{Bytes, BytesMut};
 use hex_literal::hex;
 use rand::Rng;
-#[cfg(feature = "ring")]
 use ring::hmac;
-#[cfg(feature = "rustls-ring")]
 use rustls::crypto::ring::default_provider;
 use rustls::{
     pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer},
@@ -23,7 +21,7 @@ use tracing::info;
 use super::*;
 use crate::{
     cid_generator::{ConnectionIdGenerator, RandomConnectionIdGenerator},
-    crypto::rustls::QuicServerConfig,
+    crypto::rustls::{QuicClientConfig, QuicServerConfig},
     frame::FrameStruct,
     transport_parameters::TransportParameters,
     Duration, Instant,
@@ -31,6 +29,7 @@ use crate::{
 mod util;
 use util::*;
 
+mod fork;
 mod reserved;
 mod token;
 mod version;
@@ -62,7 +61,7 @@ fn tls_checks_authenticated_version_information_in_both_roles() {
                 let params = TransportParameters::default();
                 let (mut session, mut peer) = if side.is_server() {
                     (
-                        crypto::ServerConfig::start_session(
+                        QuicServerConfig::start_session(
                             Arc::new(QuicServerConfig::try_from(server.clone()).unwrap()),
                             wire_version,
                             crypto::ServerParameters {
@@ -82,7 +81,7 @@ fn tls_checks_authenticated_version_information_in_both_roles() {
                     )
                 } else {
                     (
-                        crypto::ClientConfig::start_session(
+                        QuicClientConfig::start_session(
                             Arc::new(client),
                             wire_version,
                             "localhost",
@@ -93,9 +92,9 @@ fn tls_checks_authenticated_version_information_in_both_roles() {
                             rustls::quic::ServerConnection::new(
                                 server,
                                 tls_version,
-                                Box::new(move |_| rustls::quic::ServerAnswer {
+                                Arc::new(move |_| rustls::quic::ServerAnswer {
                                     version: tls_version,
-                                    params: encoded,
+                                    params: encoded.clone(),
                                 }),
                             )
                             .unwrap(),
@@ -1190,8 +1189,6 @@ fn alpn_success() {
         .client_conn_mut(client_ch)
         .crypto_session()
         .handshake_data()
-        .unwrap()
-        .downcast::<crate::crypto::rustls::HandshakeData>()
         .unwrap();
     assert_eq!(hd.protocol.unwrap(), &b"bar"[..]);
 }

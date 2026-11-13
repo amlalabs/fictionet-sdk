@@ -1,14 +1,13 @@
-use std::any::Any;
-use std::sync::Arc;
+use fictionet_buf::Fork;
 
-use super::{Controller, ControllerFactory, BASE_DATAGRAM_SIZE};
+use super::BASE_DATAGRAM_SIZE;
 use crate::connection::RttEstimator;
 use crate::Instant;
 
 /// A simple, standard congestion controller
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Fork)]
 pub struct NewReno {
-    config: Arc<NewRenoConfig>,
+    config: NewRenoConfig,
     current_mtu: u64,
     /// Maximum number of bytes in flight that may be sent.
     window: u64,
@@ -24,7 +23,7 @@ pub struct NewReno {
 
 impl NewReno {
     /// Construct a state using the given `config` and current time `now`
-    pub fn new(config: Arc<NewRenoConfig>, now: Instant, current_mtu: u16) -> Self {
+    pub fn new(config: NewRenoConfig, now: Instant, current_mtu: u16) -> Self {
         Self {
             window: config.initial_window,
             ssthresh: u64::MAX,
@@ -38,10 +37,8 @@ impl NewReno {
     fn minimum_window(&self) -> u64 {
         2 * self.current_mtu
     }
-}
 
-impl Controller for NewReno {
-    fn on_ack(
+    pub(super) fn on_ack(
         &mut self,
         _now: Instant,
         sent: Instant,
@@ -82,7 +79,7 @@ impl Controller for NewReno {
         }
     }
 
-    fn on_congestion_event(
+    pub(super) fn on_congestion_event(
         &mut self,
         now: Instant,
         sent: Instant,
@@ -103,16 +100,16 @@ impl Controller for NewReno {
         }
     }
 
-    fn on_mtu_update(&mut self, new_mtu: u16) {
+    pub(super) fn on_mtu_update(&mut self, new_mtu: u16) {
         self.current_mtu = new_mtu as u64;
         self.window = self.window.max(self.minimum_window());
     }
 
-    fn window(&self) -> u64 {
+    pub(super) fn window(&self) -> u64 {
         self.window
     }
 
-    fn metrics(&self) -> super::ControllerMetrics {
+    pub(super) fn metrics(&self) -> super::ControllerMetrics {
         super::ControllerMetrics {
             congestion_window: self.window(),
             ssthresh: Some(self.ssthresh),
@@ -120,21 +117,13 @@ impl Controller for NewReno {
         }
     }
 
-    fn clone_box(&self) -> Box<dyn Controller> {
-        Box::new(self.clone())
-    }
-
-    fn initial_window(&self) -> u64 {
+    pub(super) fn initial_window(&self) -> u64 {
         self.config.initial_window
-    }
-
-    fn into_any(self: Box<Self>) -> Box<dyn Any> {
-        self
     }
 }
 
 /// Configuration for the `NewReno` congestion controller
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy, Fork)]
 pub struct NewRenoConfig {
     initial_window: u64,
     loss_reduction_factor: f32,
@@ -162,16 +151,5 @@ impl Default for NewRenoConfig {
             initial_window: 14720.clamp(2 * BASE_DATAGRAM_SIZE, 10 * BASE_DATAGRAM_SIZE),
             loss_reduction_factor: 0.5,
         }
-    }
-}
-
-impl ControllerFactory for NewRenoConfig {
-    fn build(
-        self: Arc<Self>,
-        now: Instant,
-        current_mtu: u16,
-        _rng: &mut dyn rand::Rng,
-    ) -> Box<dyn Controller> {
-        Box::new(NewReno::new(self, now, current_mtu))
     }
 }

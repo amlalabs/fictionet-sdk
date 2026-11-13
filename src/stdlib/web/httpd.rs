@@ -184,12 +184,16 @@ mod detect;
 mod handlers;
 mod http2;
 mod http3;
+#[cfg(feature = "explore")]
+pub use http3::exploration as http3_explore;
 mod http3_sites;
 mod native;
 mod response;
 mod sites;
 
 pub use body::{Body, BodyStream};
+#[cfg(feature = "explore")]
+pub use detect::DetectKey;
 pub use detect::{Detect, Http, MakeVersion, Versions};
 pub use handlers::{
     AltSvc, BadGateway, ClientEnd, Exchange, Handler, Later, Reply, Reset, Responses,

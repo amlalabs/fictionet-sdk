@@ -14,6 +14,9 @@ publish = false
 [package.metadata.verus]
 verify = true
 
+[features]
+explore = []
+
 [lints.rust]
 unsafe_code = "forbid"
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(verus_keep_ghost)", "cfg(verus_store)", "cfg(verus_fixed)", "cfg(verus_arena)"] }

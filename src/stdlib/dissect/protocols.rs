@@ -110,7 +110,7 @@ mod dhcp;
 pub use dhcp::Dhcp;
 
 mod http1;
-pub use http1::{Http1, body_preview};
+pub use http1::{Boundary, Http1, Http1Snapshot, body_preview};
 
 /// A TLS record's capture metadata. Its exact bytes come from the driver.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -123,7 +123,7 @@ pub struct Record {
 
 /// TLS record boundaries for a capture. Oversized records yield one
 /// header-only item and skip their payload without allocating it.
-#[derive(Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct TlsRecords {
     skip: usize,
 }

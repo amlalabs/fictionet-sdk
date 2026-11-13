@@ -1,21 +1,17 @@
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use p256::elliptic_curve::{sec1::ToSec1Point, zeroize::Zeroizing};
 use p256::pkcs8::{DecodePrivateKey as _, EncodePublicKey as _};
 use rsa::pkcs8::{DecodePrivateKey, EncodePublicKey};
 use rustls::ServerConfig;
-use rustls::budget::crypto::{BytePayment, CryptoBox, CryptoBytes, CryptoRoom, SigningStorage};
+use rustls::budget::crypto::{CryptoBox, CryptoBytes, CryptoRoom, SigningStorage};
 use rustls::client::ClientSessionMemoryCache;
-use rustls::crypto::{
-    ActiveExchange, ActiveKeyExchange, CryptoProvider, GetRandomFailed, KeyProvider, SecureRandom,
-    SharedSecret, SupportedKxGroup,
-};
+use rustls::crypto::{CryptoProvider, GetRandomFailed, KeyProvider, SecureRandom};
 use rustls::pki_types::{PrivateKeyDer, SubjectPublicKeyInfoDer, UnixTime};
 use rustls::server::ServerSessionSlots;
 use rustls::sign::{Signer, SigningKey};
 use rustls::time_provider::TimeProvider;
-use rustls::{ConfigBuilder, NamedGroup, SignatureAlgorithm, SignatureScheme, WantsVersions};
+use rustls::{ConfigBuilder, SignatureAlgorithm, SignatureScheme, WantsVersions};
 
 use fictionet::stdlib::layer::Budget;
 use fictionet::{Cx, Entropy};
@@ -160,7 +156,9 @@ impl SecureRandom for CxRandom {
 /// Builds the run-aware TLS crypto provider.
 ///
 /// Cipher suites, verification algorithms and their preference order are
-/// ring's. Key exchange and signing retain the supplied entropy capability.
+/// ring's, and the key-exchange groups rustls's. Key exchanges draw their
+/// secrets from the provider's random source, and signing retains the
+/// supplied entropy capability.
 /// X25519, P-256 and P-384 secrets are zeroized when dropped. The provider
 /// does not install a stateless ticketer; rustls's stateful cache remains
 /// available. Custom resolvers and signers must honor the same contract.
@@ -171,162 +169,10 @@ impl SecureRandom for CxRandom {
 pub fn crypto_provider(entropy: Arc<dyn Entropy>) -> CryptoProvider {
     CryptoProvider {
         secure_random: Arc::new(CxRandom(entropy.clone())),
-        kx_groups: vec![
-            Arc::new(CxGroup(NamedGroup::X25519, CxRandom(entropy.clone()))),
-            Arc::new(CxGroup(NamedGroup::secp256r1, CxRandom(entropy.clone()))),
-            Arc::new(CxGroup(NamedGroup::secp384r1, CxRandom(entropy.clone()))),
-        ],
         key_provider: Arc::new(CxKeyProvider {
             random: CxRandom(entropy),
         }),
         ..rustls::crypto::ring::default_provider()
-    }
-}
-
-#[derive(Debug)]
-struct CxGroup(NamedGroup, CxRandom);
-
-impl SupportedKxGroup for CxGroup {
-    fn start_room(&self) -> usize {
-        size_of::<Exchange>()
-            + if self.0 == NamedGroup::secp384r1 {
-                48
-            } else {
-                32
-            }
-    }
-
-    fn public_key_len(&self) -> usize {
-        match self.0 {
-            NamedGroup::X25519 => 32,
-            NamedGroup::secp256r1 => 65,
-            NamedGroup::secp384r1 => 97,
-            _ => unreachable!(),
-        }
-    }
-
-    fn start(&self, room: &mut CryptoRoom) -> Result<ActiveExchange, rustls::Error> {
-        let payment = room.boxed::<Exchange>()?;
-        let output = room.bytes(if self.0 == NamedGroup::secp384r1 {
-            48
-        } else {
-            32
-        })?;
-        let secret = match self.0 {
-            NamedGroup::X25519 => {
-                let mut bytes = Zeroizing::new([0; 32]);
-                self.1.fill(bytes.as_mut())?;
-                ExchangeSecret::X25519(x25519_dalek::StaticSecret::from(*bytes))
-            }
-            NamedGroup::secp256r1 => loop {
-                let mut bytes = Zeroizing::new([0; 32]);
-                self.1.fill(bytes.as_mut())?;
-                if let Ok(secret) = p256::SecretKey::from_slice(bytes.as_ref()) {
-                    break ExchangeSecret::P256(secret);
-                }
-            },
-            NamedGroup::secp384r1 => loop {
-                let mut bytes = Zeroizing::new([0; 48]);
-                self.1.fill(bytes.as_mut())?;
-                if let Ok(secret) = p384::SecretKey::from_slice(bytes.as_ref()) {
-                    break ExchangeSecret::P384(secret);
-                }
-            },
-            _ => unreachable!(),
-        };
-        let mut public = [0; 97];
-        let public_len = self.public_key_len();
-        match &secret {
-            ExchangeSecret::X25519(s) => {
-                public[..public_len].copy_from_slice(x25519_dalek::PublicKey::from(s).as_bytes())
-            }
-            ExchangeSecret::P256(s) => {
-                public[..public_len].copy_from_slice(s.public_key().to_sec1_point(false).as_bytes())
-            }
-            ExchangeSecret::P384(s) => {
-                public[..public_len].copy_from_slice(s.public_key().to_sec1_point(false).as_bytes())
-            }
-        }
-        let exchange = payment.build(Exchange {
-            secret,
-            public,
-            public_len,
-            group: self.0,
-        });
-        Ok(ActiveExchange::new(
-            exchange.erase::<dyn ActiveKeyExchange>(),
-            output,
-        ))
-    }
-
-    fn name(&self) -> NamedGroup {
-        self.0
-    }
-
-    fn ffdhe_group(&self) -> Option<rustls::ffdhe_groups::FfdheGroup<'static>> {
-        None
-    }
-}
-
-// Each primitive owns and zeroizes its secret on drop, including on failure.
-enum ExchangeSecret {
-    X25519(x25519_dalek::StaticSecret),
-    P256(p256::SecretKey),
-    P384(p384::SecretKey),
-}
-
-struct Exchange {
-    secret: ExchangeSecret,
-    public: [u8; 97],
-    public_len: usize,
-    group: NamedGroup,
-}
-
-fn invalid_share() -> rustls::Error {
-    rustls::PeerMisbehaved::InvalidKeyShare.into()
-}
-
-impl ActiveKeyExchange for Exchange {
-    fn complete(
-        self: Box<Self>,
-        peer: &[u8],
-        output: BytePayment,
-    ) -> Result<SharedSecret, rustls::Error> {
-        match &self.secret {
-            ExchangeSecret::X25519(secret) => {
-                let bytes: [u8; 32] = peer.try_into().map_err(|_| invalid_share())?;
-                let shared = secret.diffie_hellman(&x25519_dalek::PublicKey::from(bytes));
-                if !shared.was_contributory() {
-                    return Err(invalid_share());
-                }
-                SharedSecret::new(shared.as_bytes().as_slice(), output)
-            }
-            ExchangeSecret::P256(secret) => {
-                if peer.len() != 65 || peer[0] != 4 {
-                    return Err(invalid_share());
-                }
-                // PublicKey parsing rejects off-curve points and the identity.
-                let public = p256::PublicKey::from_sec1_bytes(peer).map_err(|_| invalid_share())?;
-                let shared =
-                    p256::ecdh::diffie_hellman(secret.to_nonzero_scalar(), public.as_affine());
-                SharedSecret::new(&shared.raw_secret_bytes()[..], output)
-            }
-            ExchangeSecret::P384(secret) => {
-                if peer.len() != 97 || peer[0] != 4 {
-                    return Err(invalid_share());
-                }
-                let public = p384::PublicKey::from_sec1_bytes(peer).map_err(|_| invalid_share())?;
-                let shared =
-                    p384::ecdh::diffie_hellman(secret.to_nonzero_scalar(), public.as_affine());
-                SharedSecret::new(&shared.raw_secret_bytes()[..], output)
-            }
-        }
-    }
-    fn pub_key(&self) -> &[u8] {
-        &self.public[..self.public_len]
-    }
-    fn group(&self) -> NamedGroup {
-        self.group
     }
 }
 
@@ -607,6 +453,13 @@ impl rsa::rand_core::RngCore for CxRng {
 impl Signer for RunSigner {
     fn scheme(&self) -> SignatureScheme {
         self.scheme
+    }
+    fn fork(&self) -> Box<dyn Signer> {
+        Box::new(Self {
+            entropy: self.entropy.clone(),
+            material: self.material.clone(),
+            scheme: self.scheme,
+        })
     }
     fn sign(&self, message: &[u8], room: &mut CryptoRoom) -> Result<CryptoBytes, rustls::Error> {
         use p256::ecdsa::signature::hazmat::PrehashSigner;
@@ -1007,9 +860,9 @@ mod tests {
             for group in provider.kx_groups {
                 let mut room = CryptoRoom::new(None);
                 assert!(room.reserve(group.start_room()));
-                let first = group.start(&mut room).unwrap();
+                let first = group.start(&mut room, &*provider.secure_random).unwrap();
                 assert!(room.reserve(group.start_room()));
-                let second = group.start(&mut room).unwrap();
+                let second = group.start(&mut room, &*provider.secure_random).unwrap();
                 let a = first.pub_key().to_vec();
                 let b = second.pub_key().to_vec();
                 let shared = first.complete(&b).unwrap();
@@ -1120,7 +973,9 @@ mod key_exchange_costs {
             let output = if group.public_key_len() == 97 { 48 } else { 32 };
             let mut peer_room = CryptoRoom::new(None);
             assert!(peer_room.reserve(peer_group.start_room()));
-            let peer = peer_group.start(&mut peer_room).unwrap();
+            let peer = peer_group
+                .start(&mut peer_room, &*peers.secure_random)
+                .unwrap();
             for valid in [false, true] {
                 let checked = Arc::new(Checked {
                     used: AtomicUsize::new(0),
@@ -1133,7 +988,7 @@ mod key_exchange_costs {
                     let before = entropy.calls.load(Ordering::Relaxed);
                     assert!(!room.reserve(bytes));
                     assert!(matches!(
-                        group.start(&mut room),
+                        group.start(&mut room, &*provider.secure_random),
                         Err(rustls::Error::InvalidCryptoBudget)
                     ));
                     assert_eq!(entropy.calls.load(Ordering::Relaxed), before);
@@ -1143,12 +998,12 @@ mod key_exchange_costs {
                 checked.limit.store(bytes, Ordering::Relaxed);
                 let exchange = costs.step(0, 0, no_requests, || {
                     assert!(room.reserve(bytes));
-                    let exchange = group.start(&mut room).unwrap();
+                    let exchange = group.start(&mut room, &*provider.secure_random).unwrap();
                     assert_eq!(exchange.pub_key().len(), group.public_key_len());
                     assert_eq!(checked.used.load(Ordering::Relaxed), bytes);
                     Charged::new(exchange, bytes)
                 });
-                assert_eq!(costs.live(), size_of::<Exchange>());
+                assert_eq!(costs.live(), size_of::<rustls::crypto::KeyExchange>());
                 checked.previous_live.store(costs.live(), Ordering::Relaxed);
                 let secret = costs.step(
                     peer.pub_key().len(),
