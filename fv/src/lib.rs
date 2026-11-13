@@ -26,6 +26,9 @@
 
 #![forbid(unsafe_op_in_unsafe_fn)]
 
+#[macro_use]
+mod ensure;
+
 pub mod budget;
 pub mod checksum;
 pub mod hpack;

@@ -32,13 +32,14 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 use fictionet::{Budget, Chunk, Pool};
 use smoltcp::iface::{Config, Context};
-use smoltcp::socket::tcp::{DispatchMode, Settings, Socket, State};
+use smoltcp::socket::tcp::{DispatchMode, Settings, Socket, State as SocketState};
 use smoltcp::time::{Duration, Instant};
 use smoltcp::wire::{IpAddress, IpRepr, TcpPacket, TcpRepr, TcpSeqNumber};
 
 use crate::checksum::{pseudo_header, rfc1071};
 use crate::input::Input;
 use crate::seed::Seed;
+use crate::spec::{self, Spec};
 
 // ---------------------------------------------------------------------------
 // Sequence numbers (RFC 9293 section 3.4, RFC 1982 section 3.2)
@@ -73,41 +74,50 @@ fn sub(a: u32, n: u64) -> u32 {
     ((u64::from(a) + (1 << 32) - n % (1 << 32)) % (1 << 32)) as u32
 }
 
-fn numbers(a: u32, b: u32, n: u32) {
+fn numbers(a: u32, b: u32, n: u32) -> Result<(), String> {
     let (x, y) = (TcpSeqNumber::new(a), TcpSeqNumber::new(b));
     // mutant: smoltcp/src/wire/tcp.rs:97 `(distance != i32::MIN).then(|| distance.cmp(&0))` -> `Some(distance.cmp(&0))`
     // input: seed-0
-    assert_eq!(
+    ensure_eq!(
         x.partial_cmp(&y),
         serial_cmp(a, b),
         "RFC 9293 3.4: the order of sequence numbers"
     );
-    assert_eq!(x.to_bits(), a, "a sequence number keeps its bits");
+    // mutant: smoltcp/src/wire/tcp.rs:25 `Self(bits as i32)` -> `Self(bits as i32 ^ 1)`
+    // input: seed-0
+    ensure_eq!(x.to_bits(), a, "a sequence number keeps its bits");
     // Lengths below half the space (the type's documented domain).
     let n = u64::from(n >> 1);
     // mutant: smoltcp/src/wire/tcp.rs:61 `SeqNumber(self.0.wrapping_add(rhs as i32))` -> `SeqNumber(self.0.wrapping_add(rhs as i32 & 0xffff))`
     // input: seed-0
-    assert_eq!((x + n as usize).to_bits(), add(a, n), "SEQ + n modulo 2^32");
+    ensure_eq!((x + n as usize).to_bits(), add(a, n), "SEQ + n modulo 2^32");
     // mutant: smoltcp/src/wire/tcp.rs:72 `SeqNumber(self.0.wrapping_sub(rhs as i32))` -> `SeqNumber(self.0.wrapping_sub(rhs as i32 & 0xffff))`
     // input: seed-0
-    assert_eq!((x - n as usize).to_bits(), sub(a, n), "SEQ - n modulo 2^32");
-    assert_eq!(
+    ensure_eq!((x - n as usize).to_bits(), sub(a, n), "SEQ - n modulo 2^32");
+    // mutant: smoltcp/src/wire/tcp.rs:36 `self.0.wrapping_sub(origin.0) as u32` -> `self.0.wrapping_add(origin.0) as u32`
+    // input: seed-0
+    ensure_eq!(
         x.relative_to(y),
         sub(a, u64::from(b)),
         "an offset modulo 2^32"
     );
-    assert_eq!(
+    // mutant: smoltcp/src/wire/tcp.rs:42 `Self(self.0.wrapping_add(offset as i32))` -> `Self(self.0.wrapping_sub(offset as i32))`
+    // input: seed-0
+    ensure_eq!(
         x.at_offset(b).to_bits(),
         add(a, u64::from(b)),
         "SEQ + offset"
     );
     if matches!(serial_cmp(b, a), Some(Ordering::Less | Ordering::Equal)) {
-        assert_eq!(
+        // mutant: smoltcp/src/wire/tcp.rs:90 `result as usize` -> `result as usize + 1`
+        // input: seed-7
+        ensure_eq!(
             x - y,
             sub(a, u64::from(b)) as usize,
             "the distance from an earlier number"
         );
     }
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------
@@ -133,7 +143,7 @@ enum Ctl {
 
 /// A segment from the peer: no options, a window of 65,535.
 #[derive(Clone, Copy, Debug)]
-struct Arriving {
+pub struct Arriving {
     seq: u32,
     ack: Option<u32>,
     ctl: Ctl,
@@ -208,7 +218,7 @@ fn sent(ip: &IpRepr, tcp: &TcpRepr, text: usize) -> Sent {
 // ---------------------------------------------------------------------------
 // The specification: the state the RFC keeps, and what a segment does
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum St {
     Listen,
     SynReceived,
@@ -223,19 +233,19 @@ enum St {
 }
 
 impl St {
-    fn of(s: State) -> Option<St> {
+    fn of(s: SocketState) -> Option<St> {
         Some(match s {
-            State::Listen => St::Listen,
-            State::SynReceived => St::SynReceived,
-            State::Established => St::Established,
-            State::FinWait1 => St::FinWait1,
-            State::FinWait2 => St::FinWait2,
-            State::CloseWait => St::CloseWait,
-            State::Closing => St::Closing,
-            State::LastAck => St::LastAck,
-            State::TimeWait => St::TimeWait,
-            State::Closed => St::Closed,
-            State::SynSent => return None,
+            SocketState::Listen => St::Listen,
+            SocketState::SynReceived => St::SynReceived,
+            SocketState::Established => St::Established,
+            SocketState::FinWait1 => St::FinWait1,
+            SocketState::FinWait2 => St::FinWait2,
+            SocketState::CloseWait => St::CloseWait,
+            SocketState::Closing => St::Closing,
+            SocketState::LastAck => St::LastAck,
+            SocketState::TimeWait => St::TimeWait,
+            SocketState::Closed => St::Closed,
+            SocketState::SynSent => return None,
         })
     }
 }
@@ -458,7 +468,7 @@ fn at(ms: u64) -> Instant {
 
 impl Run {
     /// One `dispatch` at the current instant.
-    fn dispatch(&mut self) -> Option<Sent> {
+    fn dispatch(&mut self) -> Result<Option<Sent>, String> {
         let mut out = None;
         self.cx.set_now(at(self.now));
         let _ = self
@@ -468,21 +478,21 @@ impl Run {
                 Ok::<(), ()>(())
             });
         if let Some(s) = out {
-            self.advertised(&s);
+            self.advertised(&s)?;
         }
-        out
+        Ok(out)
     }
 
     /// RFC 9293 3.8.6.2.2 (SHLD-14) and the Lean `right_edge_kept`: the
     /// right edge a segment advertises never moves left.
-    fn advertised(&mut self, s: &Sent) {
+    fn advertised(&mut self, s: &Sent) -> Result<(), String> {
         if let Some(ack) = s.ack
             && s.flags & SYN == 0
         {
             let edge = ack.wrapping_add(u32::from(s.window));
             // mutant: smoltcp/src/socket/tcp.rs:1301 `self.remote_win_end = Some(self.remote_win_end.map_or(end, |old| old.max(end)));` -> `self.remote_win_end = Some(end);`
             // input: seed-3
-            assert!(
+            ensure!(
                 !serial_lt(edge, self.tcb.right),
                 "RFC 9293 3.8.6.2.2: the window's right edge moved left"
             );
@@ -490,11 +500,12 @@ impl Run {
         } else if let Some(ack) = s.ack {
             self.tcb.right = ack.wrapping_add(u32::from(s.window));
         }
+        Ok(())
     }
 
     /// The segment, as the engine hands it to the socket: the reply from
     /// `process`, or else from one `dispatch`.
-    fn deliver(&mut self, s: &Arriving) -> Option<Sent> {
+    fn deliver(&mut self, s: &Arriving) -> Result<Option<Sent>, String> {
         let bytes = packet(s);
         let ip = IpRepr::parse(&bytes).expect("an IPv4 header the harness built");
         let tcp = TcpPacket::new_checked(&bytes[20..]).expect("a TCP header");
@@ -504,7 +515,9 @@ impl Run {
         );
         let repr = TcpRepr::parse(&tcp, &src, &dst).expect("a segment the harness built");
         self.cx.set_now(at(self.now));
-        assert!(
+        // mutant: smoltcp/src/socket/tcp.rs:1951 `ip_repr.dst_addr() == tuple.local.addr` -> `ip_repr.dst_addr() != tuple.local.addr`
+        // input: seed-0
+        ensure!(
             self.socket.accepts(&mut self.cx, &ip, &repr),
             "the connection's socket takes its segments"
         );
@@ -515,8 +528,8 @@ impl Run {
             .map(|(ip, tcp)| sent(&ip, &tcp, 0));
         match reply {
             Some(r) => {
-                self.advertised(&r);
-                Some(r)
+                self.advertised(&r)?;
+                Ok(Some(r))
             }
             None => self.dispatch(),
         }
@@ -538,26 +551,27 @@ impl Run {
     }
 
     /// One segment from the peer, compared with the specification.
-    fn step(&mut self, s: Arriving) {
+    fn step(&mut self, s: Arriving) -> Result<(), String> {
         let (want, low, high) = self.tcb.arrive(&s);
-        let got = self.deliver(&s);
+        let got = self.deliver(&s)?;
         let state = St::of(self.socket.state()).expect("a synchronized state");
-        // mutant: smoltcp/src/socket/tcp.rs:2306 `if ack_of_fin {` -> `if !ack_of_fin {`
+        // mutant: smoltcp/src/socket/tcp.rs:2295 `if ack_of_fin {` -> `if !ack_of_fin {`
         // input: seed-3
         // mutant: smoltcp/src/socket/tcp.rs:2233 `(State::SynReceived, TcpControl::Rst) if self.listen_endpoint.is_some() => {` -> `(State::SynReceived, TcpControl::Rst) if self.listen_endpoint.is_none() => {`
         // input: seed-4
-        assert_eq!(
-            state, self.tcb.st,
+        ensure_eq!(
+            state,
+            self.tcb.st,
             "RFC 9293 3.10.7.4: the state after {s:?}"
         );
         if !matches!(state, St::Listen | St::Closed) {
-            self.observe(&s, low, high);
+            self.observe(&s, low, high)?;
         }
-        self.reply(&s, want, got);
+        self.reply(&s, want, got)
     }
 
     /// RCV.NXT and SND.UNA after a segment, as the socket shows them.
-    fn observe(&mut self, s: &Arriving, low: u32, high: u32) {
+    fn observe(&mut self, s: &Arriving, low: u32, high: u32) -> Result<(), String> {
         // RCV.NXT: the octets ready to read, the SYN and the peer's FIN.
         let ready = self.socket.recv_queue() as u32;
         let rcv_nxt = self
@@ -568,26 +582,27 @@ impl Run {
             .wrapping_add(u32::from(self.tcb.peer_fin));
         // mutant: smoltcp/src/socket/tcp.rs:1978 `(true, false) => {` -> `(true, false) if false => {`
         // input: seed-1
-        // mutant: smoltcp/src/socket/tcp.rs:2280 `if control == TcpControl::Fin` -> `if control == TcpControl::Fin && segment_end > window_end`
+        // mutant: smoltcp/src/socket/tcp.rs:2208 `if control == TcpControl::Fin` -> `if control == TcpControl::Fin && segment_end > window_end`
         // input: seed-2
-        assert!(
+        ensure!(
             rcv_nxt.wrapping_sub(low) <= high.wrapping_sub(low),
             "RFC 9293 3.10.7.4: RCV.NXT is {rcv_nxt}, not in {low}..={high}, after {s:?}"
         );
         self.tcb.rcv_nxt = rcv_nxt;
         self.tcb.held.retain(|h| h.wrapping_sub(rcv_nxt) < 1 << 16);
         // SND.UNA: the data octets not yet acknowledged.
-        // mutant: smoltcp/src/socket/tcp.rs:2163 `if !matches!(` -> `if matches!(`
+        // mutant: smoltcp/src/socket/tcp.rs:2096 `if !matches!(` -> `if matches!(`
         // input: seed-1
-        assert_eq!(
+        ensure_eq!(
             self.socket.send_queue() as u32,
             self.tcb.unacked(),
             "RFC 9293 3.10.7.4: SND.UNA after {s:?}"
         );
+        Ok(())
     }
 
     /// The reply, against the one the RFC asks for.
-    fn reply(&mut self, s: &Arriving, want: Reply, got: Option<Sent>) {
+    fn reply(&mut self, s: &Arriving, want: Reply, got: Option<Sent>) -> Result<(), String> {
         let want = match want {
             Reply::Challenge => {
                 let open = self.tcb.challenged.is_none_or(|t| self.now >= t + INTERVAL);
@@ -613,63 +628,72 @@ impl Run {
             // input: seed-1
             // mutant: smoltcp/src/socket/tcp.rs:1988 `(false, true) => segment_start == window_start,` -> `(false, true) => true,`
             // input: seed-2
-            // mutant: smoltcp/src/socket/tcp.rs:2089 `return self.challenge_ack_reply(cx, ip_repr, repr);` -> `return None;`
+            // mutant: smoltcp/src/socket/tcp.rs:2024 `return self.challenge_ack_reply(cx, ip_repr, repr);` -> `return None;`
             // input: seed-0
-            (Reply::Ack, Some(r)) => assert_eq!(
-                r, ack,
+            (Reply::Ack, Some(r)) => ensure_eq!(
+                r,
+                ack,
                 "RFC 9293 3.10.7.4: <SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK> after {s:?}"
             ),
             (Reply::None, None) => {}
             // mutant: smoltcp/src/socket/tcp.rs:1829 `reply_repr.seq_number = repr.ack_number.unwrap_or_default();` -> `reply_repr.seq_number = repr.ack_number.unwrap_or_default() + 1;`
             // input: seed-4
-            (Reply::Rst(seq), Some(r)) => assert_eq!(
+            (Reply::Rst(seq), Some(r)) => ensure_eq!(
                 (r.seq, r.flags),
                 (seq, RST),
                 "RFC 9293 3.10.7.4: <SEQ=SEG.ACK><CTL=RST> after {s:?}"
             ),
+            // mutant: smoltcp/src/socket/tcp.rs:2024 `return self.challenge_ack_reply(cx, ip_repr, repr);` -> `return None;`
+            // input: seed-0
             (want, got) => {
-                panic!("RFC 9293 3.10.7.4: {got:?}, where the RFC says {want:?}, after {s:?}")
+                fail!("RFC 9293 3.10.7.4: {got:?}, where the RFC says {want:?}, after {s:?}")
             }
         }
+        Ok(())
     }
 
     /// A segment the socket must send now, past any retransmission.
-    fn expect(&mut self, what: &str, check: impl Fn(&Sent) -> bool) {
+    fn expect(&mut self, what: &str, check: impl Fn(&Sent) -> bool) -> Result<(), String> {
         for _ in 0..4 {
-            match self.dispatch() {
-                Some(r) if check(&r) => return,
+            match self.dispatch()? {
+                Some(r) if check(&r) => return Ok(()),
                 Some(r) if self.retransmission(&r) => {}
-                other => panic!("RFC 9293 3.10: {what}, not {other:?}"),
+                // mutant: smoltcp/src/socket/tcp.rs:2866 `seq_number: self.remote_last_seq,` -> `seq_number: self.remote_last_seq + 1,`
+                // input: seed-0
+                other => fail!("RFC 9293 3.10: {what}, not {other:?}"),
             }
         }
-        panic!("RFC 9293 3.10: {what} never went out");
+        fail!("RFC 9293 3.10: {what} never went out");
     }
 
     /// SEND (3.10.2) of `n` octets, which go out at SND.NXT.
-    fn send(&mut self, n: u32) {
+    fn send(&mut self, n: u32) -> Result<(), String> {
         let pushed = self.socket.push(Chunk::unpaid(vec![b'z'; n as usize]));
-        assert!(pushed.is_ok(), "the send buffer has room");
+        ensure!(pushed.is_ok(), "the send buffer has room");
         let (seq, ack) = (self.tcb.snd_nxt, self.tcb.rcv_nxt);
-        // mutant: smoltcp/src/socket/tcp.rs:1922 `self.local_seq_max` -> `self.local_seq_no`
+        // mutant: smoltcp/src/socket/tcp.rs:1917 `self.local_seq_max` -> `self.local_seq_no`
         // input: seed-3
         self.expect("data at SND.NXT", |r| {
             r.seq == seq
                 && r.len == n as usize
                 && r.ack == Some(ack)
                 && r.flags & (SYN | RST | FIN) == 0
-        });
+        })?;
         self.tcb.snd_nxt = self.tcb.snd_nxt.wrapping_add(n);
         self.tcb.data += n;
+        Ok(())
     }
 
     /// CLOSE (3.10.4): FIN-WAIT-1 or LAST-ACK, and a FIN at SND.NXT.
-    fn close(&mut self) {
+    fn close(&mut self) -> Result<(), String> {
         self.socket.close();
         self.tcb.st = match self.tcb.st {
             St::Established => St::FinWait1,
             _ => St::LastAck,
         };
-        assert_eq!(
+        // mutant: smoltcp/src/socket/tcp.rs:1595 `self.set_state(State::LastAck);` -> `self.set_state(State::FinWait1);`
+        // input: seed-2
+        ensure_eq!(
             St::of(self.socket.state()),
             Some(self.tcb.st),
             "RFC 9293 3.10.4: the state after CLOSE"
@@ -677,19 +701,15 @@ impl Run {
         let (seq, ack) = (self.tcb.snd_nxt, self.tcb.rcv_nxt);
         self.expect("a FIN at SND.NXT", |r| {
             r.seq == seq && r.len == 0 && r.ack == Some(ack) && r.flags == FIN | ACK
-        });
+        })?;
         self.tcb.snd_nxt = self.tcb.snd_nxt.wrapping_add(1);
         self.tcb.fin_sent = true;
+        Ok(())
     }
 }
 
-/// A socket opened from the input, actively or passively, and then
-/// segments and calls from the input.
-fn arrival(input: &mut Input) {
-    let iss = input.u32();
-    let irs = input.u32();
-    let capacity = 1 + usize::from(input.u8() % 16);
-    let passive = input.bool();
+/// A socket opened actively or passively, checked through its handshake.
+fn opened(iss: u32, irs: u32, capacity: usize, passive: bool) -> (Run, Result<(), String>) {
     let config = Config {
         ip_addr: IpAddress::from(Ipv4Addr::from(LOCAL)),
         initial_seq: Box::new(move |_, _, _| iss),
@@ -722,76 +742,71 @@ fn arrival(input: &mut Input) {
             challenged: None,
         },
     };
-    let syn = Arriving {
-        seq: irs,
-        ack: None,
-        ctl: Ctl::Syn,
-        text: 0,
-    };
-    if passive {
-        // LISTEN (3.10.7.2): a SYN is answered with <SEQ=ISS><ACK=RCV.NXT>
-        // <CTL=SYN,ACK>.
-        run.socket
-            .listen(LOCAL_PORT)
-            .expect("a closed socket listens");
-        let reply = run.deliver(&syn);
-        assert_eq!(
-            reply.map(|r| (r.seq, r.ack, r.flags)),
-            Some((iss, Some(irs.wrapping_add(1)), SYN | ACK)),
-            "RFC 9293 3.10.7.2: the SYN-ACK"
-        );
-    } else {
-        // OPEN (3.10.1) sends <SEQ=ISS><CTL=SYN>; SYN-SENT (3.10.7.3)
-        // takes the SYN-ACK and answers <SEQ=SND.NXT><ACK=RCV.NXT>.
-        let remote = SocketAddr::new(IpAddr::V4(REMOTE.into()), REMOTE_PORT);
-        let local = SocketAddr::new(IpAddr::V4(LOCAL.into()), LOCAL_PORT);
-        run.socket
-            .connect(&mut run.cx, remote, local)
-            .expect("a closed socket connects");
-        let first = run.dispatch();
-        assert_eq!(
-            first.map(|r| (r.seq, r.flags)),
-            Some((iss, SYN)),
-            "RFC 9293 3.10.1: the SYN at ISS"
-        );
-        let reply = run.deliver(&Arriving {
-            ack: Some(iss.wrapping_add(1)),
-            ..syn
-        });
-        run.tcb.st = St::Established;
-        run.tcb.snd_una = iss.wrapping_add(1);
-        // mutant: smoltcp/src/socket/tcp.rs:2283 `if repr.ack_number.is_some() {` -> `if repr.ack_number.is_none() {`
-        // input: seed-0
-        assert_eq!(
-            (
-                St::of(run.socket.state()),
-                reply.map(|r| (r.seq, r.ack, r.flags))
-            ),
-            (
-                Some(St::Established),
-                Some((iss.wrapping_add(1), Some(irs.wrapping_add(1)), ACK))
-            ),
-            "RFC 9293 3.10.7.3: ESTABLISHED, and the ACK of the SYN-ACK"
-        );
-    }
-    for _ in 0..32 {
-        if input.is_empty() || matches!(run.tcb.st, St::Closed | St::Listen) {
-            break;
+    let opened = run.handshake(iss, irs, passive);
+    (run, opened)
+}
+
+impl Run {
+    /// OPEN, and the handshake to SYN-RECEIVED or ESTABLISHED.
+    fn handshake(&mut self, iss: u32, irs: u32, passive: bool) -> Result<(), String> {
+        let run = self;
+        let syn = Arriving {
+            seq: irs,
+            ack: None,
+            ctl: Ctl::Syn,
+            text: 0,
+        };
+        if passive {
+            // LISTEN (3.10.7.2): a SYN is answered with <SEQ=ISS><ACK=RCV.NXT>
+            // <CTL=SYN,ACK>.
+            run.socket
+                .listen(LOCAL_PORT)
+                .expect("a closed socket listens");
+            let reply = run.deliver(&syn)?;
+            // mutant: smoltcp/src/socket/tcp.rs:2256 `self.remote_seq_no = repr.seq_number + 1;` -> `self.remote_seq_no = repr.seq_number + 2;`
+            // input: seed-4
+            ensure_eq!(
+                reply.map(|r| (r.seq, r.ack, r.flags)),
+                Some((iss, Some(irs.wrapping_add(1)), SYN | ACK)),
+                "RFC 9293 3.10.7.2: the SYN-ACK"
+            );
+        } else {
+            // OPEN (3.10.1) sends <SEQ=ISS><CTL=SYN>; SYN-SENT (3.10.7.3)
+            // takes the SYN-ACK and answers <SEQ=SND.NXT><ACK=RCV.NXT>.
+            let remote = SocketAddr::new(IpAddr::V4(REMOTE.into()), REMOTE_PORT);
+            let local = SocketAddr::new(IpAddr::V4(LOCAL.into()), LOCAL_PORT);
+            run.socket
+                .connect(&mut run.cx, remote, local)
+                .expect("a closed socket connects");
+            let first = run.dispatch()?;
+            // mutant: smoltcp/src/socket/tcp.rs:1561 `let seq = cx.initial_seq(local_endpoint, remote_endpoint);` -> `let seq = cx.initial_seq(local_endpoint, remote_endpoint) + 1;`
+            // input: seed-0
+            ensure_eq!(
+                first.map(|r| (r.seq, r.flags)),
+                Some((iss, SYN)),
+                "RFC 9293 3.10.1: the SYN at ISS"
+            );
+            let reply = run.deliver(&Arriving {
+                ack: Some(iss.wrapping_add(1)),
+                ..syn
+            })?;
+            run.tcb.st = St::Established;
+            run.tcb.snd_una = iss.wrapping_add(1);
+            // mutant: smoltcp/src/socket/tcp.rs:2283 `if repr.ack_number.is_some() {` -> `if repr.ack_number.is_none() {`
+            // input: seed-0
+            ensure_eq!(
+                (
+                    St::of(run.socket.state()),
+                    reply.map(|r| (r.seq, r.ack, r.flags))
+                ),
+                (
+                    Some(St::Established),
+                    Some((iss.wrapping_add(1), Some(irs.wrapping_add(1)), ACK))
+                ),
+                "RFC 9293 3.10.7.3: ESTABLISHED, and the ACK of the SYN-ACK"
+            );
         }
-        let op = input.u8() % 16;
-        if op == 12 && matches!(run.tcb.st, St::Established | St::CloseWait) {
-            run.send(1 + u32::from(input.u8() % 8));
-            continue;
-        }
-        if op == 13 && matches!(run.tcb.st, St::Established | St::CloseWait) {
-            run.close();
-            continue;
-        }
-        let s = segment(input, &run.tcb);
-        if input.bool() {
-            run.now += INTERVAL;
-        }
-        run.step(s);
+        Ok(())
     }
 }
 
@@ -1039,11 +1054,278 @@ pub fn seeds() -> Vec<Vec<u8>> {
     seg(&mut s, 0, Q::RcvNxt, C::None, A::Nxt, true);
     seg(&mut s, 0, Q::RcvNxt, C::Rst, A::Una, true);
     seeds.push(s.take());
+
+    // seed-7: numbers in order, the second before the first.
+    s.u32(5).u32(3).u32(8);
+    seeds.push(s.take());
     seeds
 }
 
+// ---------------------------------------------------------------------------
+// The specification as a transition system
+
+/// What the environment does next.
+#[derive(Clone, Debug)]
+pub enum Choice {
+    /// Sequence numbers `a` and `b` and a length `n`, compared and added.
+    Numbers { a: u32, b: u32, n: u32 },
+    /// A socket opened with this ISS, the peer's ISN, a receive window and
+    /// a passive or active OPEN.
+    Open {
+        iss: u32,
+        irs: u32,
+        capacity: usize,
+        passive: bool,
+    },
+    /// A segment from the peer, after one tick of the clock or none.
+    Segment { segment: Arriving, tick: bool },
+    /// SEND of this many octets.
+    Send(u32),
+    /// CLOSE.
+    Close,
+}
+
+/// Where a run is: before the numbers, before OPEN, or with a socket.
+pub struct State {
+    numbered: bool,
+    run: Option<Run>,
+    /// Calls and segments since OPEN: at most [`STEPS`].
+    steps: usize,
+    /// What the checks said about the last step.
+    verdict: Result<(), String>,
+}
+
+/// The most calls and segments a run takes after OPEN.
+const STEPS: usize = 32;
+
+/// The key: the specification's state and what the socket shows of its
+/// own (its state, the octets to read and to acknowledge), with the
+/// challenge-ACK limit read as open or closed. Times count only through
+/// the limit.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Key {
+    numbered: bool,
+    steps: usize,
+    verdict: Result<(), String>,
+    socket: Option<(St, usize, usize)>,
+    tcb: Option<(St, [u32; 7], bool, bool, Vec<u32>, bool)>,
+}
+
+/// TCP sequence numbers and segment arrival (RFC 9293, RFC 5961).
+pub struct Seq;
+
+impl Run {
+    fn running(&self) -> bool {
+        !matches!(self.tcb.st, St::Closed | St::Listen)
+    }
+
+    fn may_call(&self) -> bool {
+        matches!(self.tcb.st, St::Established | St::CloseWait)
+    }
+}
+
+impl Spec for Seq {
+    type State = State;
+    type Choice = Choice;
+    type Key = Key;
+
+    fn start(&self) -> State {
+        State {
+            numbered: false,
+            run: None,
+            steps: 0,
+            verdict: Ok(()),
+        }
+    }
+
+    fn choices(&self, state: &State, out: &mut Vec<Choice>) {
+        let Some(run) = &state.run else {
+            if !state.numbered {
+                out.push(Choice::Numbers {
+                    a: 0xffff_fffe,
+                    b: 0x7fff_fffe,
+                    n: u32::MAX,
+                });
+                out.push(Choice::Numbers { a: 3, b: 1, n: 4 });
+            } else {
+                for (iss, irs, passive) in [
+                    (0xffff_fffe, 0xffff_fffd, false),
+                    (0x7fff_ffff, 0xffff_ffff, true),
+                ] {
+                    out.push(Choice::Open {
+                        iss,
+                        irs,
+                        capacity: 2,
+                        passive,
+                    });
+                }
+            }
+            return;
+        };
+        if state.steps >= STEPS || !run.running() {
+            return;
+        }
+        if run.may_call() {
+            out.push(Choice::Send(1));
+            out.push(Choice::Close);
+        }
+        let t = &run.tcb;
+        let seqs = [
+            t.rcv_nxt,
+            t.rcv_nxt.wrapping_add(1),
+            t.rcv_nxt.wrapping_sub(1),
+            t.right,
+        ];
+        let acks = [t.snd_una, t.snd_nxt, t.snd_nxt.wrapping_add(1)];
+        for seq in seqs {
+            for text in [0, 2] {
+                for ctl in [Ctl::None, Ctl::Fin] {
+                    for ack in acks {
+                        let segment = Arriving {
+                            seq,
+                            ack: Some(ack),
+                            ctl,
+                            text,
+                        };
+                        out.push(Choice::Segment {
+                            segment,
+                            tick: true,
+                        });
+                    }
+                }
+            }
+            let segment = Arriving {
+                seq,
+                ack: None,
+                ctl: Ctl::Rst,
+                text: 0,
+            };
+            out.push(Choice::Segment {
+                segment,
+                tick: true,
+            });
+        }
+        for tick in [true, false] {
+            let segment = Arriving {
+                seq: t.rcv_nxt,
+                ack: None,
+                ctl: Ctl::Syn,
+                text: 0,
+            };
+            out.push(Choice::Segment { segment, tick });
+        }
+    }
+
+    fn decode(&self, state: &State, input: &mut Input<'_>) -> Option<Choice> {
+        let Some(run) = &state.run else {
+            // The numbers and OPEN read zeros from an input that has ended.
+            return Some(if !state.numbered {
+                Choice::Numbers {
+                    a: input.u32(),
+                    b: input.u32(),
+                    n: input.u32(),
+                }
+            } else {
+                Choice::Open {
+                    iss: input.u32(),
+                    irs: input.u32(),
+                    capacity: 1 + usize::from(input.u8() % 16),
+                    passive: input.bool(),
+                }
+            });
+        };
+        if input.is_empty() || state.steps >= STEPS || !run.running() {
+            return None;
+        }
+        let op = input.u8() % 16;
+        if op == 12 && run.may_call() {
+            return Some(Choice::Send(1 + u32::from(input.u8() % 8)));
+        }
+        if op == 13 && run.may_call() {
+            return Some(Choice::Close);
+        }
+        let segment = segment(input, &run.tcb);
+        let tick = input.bool();
+        Some(Choice::Segment { segment, tick })
+    }
+
+    fn apply(&self, state: &mut State, choice: Choice) {
+        state.verdict = match (choice, &mut state.run) {
+            (Choice::Numbers { a, b, n }, _) => {
+                state.numbered = true;
+                numbers(a, b, n)
+            }
+            (
+                Choice::Open {
+                    iss,
+                    irs,
+                    capacity,
+                    passive,
+                },
+                None,
+            ) => {
+                let (run, opened) = opened(iss, irs, capacity, passive);
+                state.run = Some(run);
+                opened
+            }
+            (Choice::Segment { segment, tick }, Some(run)) => {
+                state.steps += 1;
+                if tick {
+                    run.now += INTERVAL;
+                }
+                run.step(segment)
+            }
+            (Choice::Send(n), Some(run)) => {
+                state.steps += 1;
+                run.send(n)
+            }
+            (Choice::Close, Some(run)) => {
+                state.steps += 1;
+                run.close()
+            }
+            (choice, _) => Err(format!("{choice:?} is not a choice here")),
+        };
+    }
+
+    fn check(&self, state: &State) -> Result<(), String> {
+        state.verdict.clone()
+    }
+
+    fn key(&self, state: &State) -> Key {
+        let run = state.run.as_ref();
+        Key {
+            numbered: state.numbered,
+            steps: state.steps,
+            verdict: state.verdict.clone(),
+            socket: run.map(|r| {
+                (
+                    St::of(r.socket.state()).unwrap_or(St::Closed),
+                    r.socket.recv_queue(),
+                    r.socket.send_queue(),
+                )
+            }),
+            tcb: run.map(|r| {
+                let t = &r.tcb;
+                let open = t.challenged.is_none_or(|c| r.now >= c + INTERVAL);
+                (
+                    t.st,
+                    [
+                        t.iss, t.irs, t.snd_una, t.snd_nxt, t.rcv_nxt, t.right, t.data,
+                    ],
+                    t.fin_sent,
+                    t.peer_fin,
+                    t.held.iter().copied().collect(),
+                    open,
+                )
+            }),
+        }
+    }
+
+    fn clock(&self, state: &State) -> u64 {
+        state.run.as_ref().map_or(0, |r| r.now)
+    }
+}
+
 pub fn run(data: &[u8]) {
-    let mut input = Input::new(data);
-    numbers(input.u32(), input.u32(), input.u32());
-    arrival(&mut input);
+    spec::run(&Seq, data);
 }
