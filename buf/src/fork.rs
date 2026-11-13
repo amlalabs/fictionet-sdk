@@ -166,6 +166,14 @@ pub trait Fork: Sized {
     fn fork(&self) -> Self;
 }
 
+/// What `#[fork(share)]` writes for a field: a clone of the pointer. It takes
+/// only std's `Arc`, so a field of another type written as `Arc<..>` does not
+/// compile, and the crate that derives need not name `Arc` itself.
+#[doc(hidden)]
+pub fn share<T: ?Sized>(shared: &std::sync::Arc<T>) -> std::sync::Arc<T> {
+    std::sync::Arc::clone(shared)
+}
+
 impl<T: ?Sized> Fork for PhantomData<T> {
     fn fork(&self) -> PhantomData<T> {
         PhantomData

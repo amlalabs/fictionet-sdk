@@ -7,8 +7,9 @@ use core::{fmt, mem};
 #[cfg(feature = "std")]
 use std::error::Error as StdError;
 
-use super::UnbufferedConnectionCommon;
+use super::{SideData, UnbufferedConnectionCommon};
 use crate::client::ClientConnectionData;
+use crate::common_state::State;
 use crate::enums::ContentType;
 use crate::msgs::deframer::buffers::DeframerSliceBuffer;
 use crate::msgs::deframer::buffers::Locator;
@@ -42,7 +43,7 @@ impl UnbufferedConnectionCommon<ServerConnectionData> {
     }
 }
 
-impl<Data> UnbufferedConnectionCommon<Data> {
+impl<Data: SideData> UnbufferedConnectionCommon<Data> {
     fn process_tls_records_common<'c, 'i>(
         &'c mut self,
         incoming_tls: &'i mut [u8],
@@ -253,7 +254,7 @@ impl<Data> UnbufferedConnectionCommon<Data> {
 /// The current status of the `UnbufferedConnection*`
 #[must_use]
 #[derive(Debug)]
-pub struct UnbufferedStatus<'c, 'i, Data> {
+pub struct UnbufferedStatus<'c, 'i, Data: SideData> {
     /// Number of bytes to discard
     ///
     /// After the `state` field of this object has been handled, `discard` bytes must be
@@ -274,7 +275,7 @@ pub struct UnbufferedStatus<'c, 'i, Data> {
 
 /// The state of the [`UnbufferedConnectionCommon`] object
 #[non_exhaustive] // for forwards compatibility; to support caller-side certificate verification
-pub enum ConnectionState<'c, 'i, Data> {
+pub enum ConnectionState<'c, 'i, Data: SideData> {
     /// One, or more, application data records are available
     ///
     /// See [`ReadTraffic`] for more details on how to use the enclosed object to access
@@ -356,31 +357,31 @@ pub enum ConnectionState<'c, 'i, Data> {
     WriteTraffic(WriteTraffic<'c, Data>),
 }
 
-impl<'c, 'i, Data> From<ReadTraffic<'c, 'i, Data>> for ConnectionState<'c, 'i, Data> {
+impl<'c, 'i, Data: SideData> From<ReadTraffic<'c, 'i, Data>> for ConnectionState<'c, 'i, Data> {
     fn from(v: ReadTraffic<'c, 'i, Data>) -> Self {
         Self::ReadTraffic(v)
     }
 }
 
-impl<'c, 'i, Data> From<ReadEarlyData<'c, 'i, Data>> for ConnectionState<'c, 'i, Data> {
+impl<'c, 'i, Data: SideData> From<ReadEarlyData<'c, 'i, Data>> for ConnectionState<'c, 'i, Data> {
     fn from(v: ReadEarlyData<'c, 'i, Data>) -> Self {
         Self::ReadEarlyData(v)
     }
 }
 
-impl<'c, Data> From<EncodeTlsData<'c, Data>> for ConnectionState<'c, '_, Data> {
+impl<'c, Data: SideData> From<EncodeTlsData<'c, Data>> for ConnectionState<'c, '_, Data> {
     fn from(v: EncodeTlsData<'c, Data>) -> Self {
         Self::EncodeTlsData(v)
     }
 }
 
-impl<'c, Data> From<TransmitTlsData<'c, Data>> for ConnectionState<'c, '_, Data> {
+impl<'c, Data: SideData> From<TransmitTlsData<'c, Data>> for ConnectionState<'c, '_, Data> {
     fn from(v: TransmitTlsData<'c, Data>) -> Self {
         Self::TransmitTlsData(v)
     }
 }
 
-impl<Data> fmt::Debug for ConnectionState<'_, '_, Data> {
+impl<Data: SideData> fmt::Debug for ConnectionState<'_, '_, Data> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::ReadTraffic(..) => f.debug_tuple("ReadTraffic").finish(),
@@ -406,13 +407,13 @@ impl<Data> fmt::Debug for ConnectionState<'_, '_, Data> {
 
 /// An application data record was decrypted where it arrived, in the
 /// `incoming_tls` buffer: its plaintext is a range of that buffer.
-pub struct ReadTraffic<'c, 'i, Data> {
+pub struct ReadTraffic<'c, 'i, Data: SideData> {
     _conn: &'c mut UnbufferedConnectionCommon<Data>,
     incoming_tls: &'i [u8],
     record: Option<AppDataRecord>,
 }
 
-impl<'c, 'i, Data> ReadTraffic<'c, 'i, Data> {
+impl<'c, 'i, Data: SideData> ReadTraffic<'c, 'i, Data> {
     fn new(
         conn: &'c mut UnbufferedConnectionCommon<Data>,
         incoming_tls: &'i [u8],
@@ -450,7 +451,7 @@ impl<'c, 'i, Data> ReadTraffic<'c, 'i, Data> {
 }
 
 /// Early application-data is available.
-pub struct ReadEarlyData<'c, 'i, Data> {
+pub struct ReadEarlyData<'c, 'i, Data: SideData> {
     conn: &'c mut UnbufferedConnectionCommon<Data>,
 
     // for forwards compatibility; to support in-place decryption in the future
@@ -506,11 +507,11 @@ pub struct AppDataRecord {
 }
 
 /// Allows encrypting app-data
-pub struct WriteTraffic<'c, Data> {
+pub struct WriteTraffic<'c, Data: SideData> {
     conn: &'c mut UnbufferedConnectionCommon<Data>,
 }
 
-impl<Data> WriteTraffic<'_, Data> {
+impl<Data: SideData> WriteTraffic<'_, Data> {
     /// Encrypts `application_data` into the `outgoing_tls` buffer
     ///
     /// Returns the number of bytes that were written into `outgoing_tls`, or an error if
@@ -580,12 +581,12 @@ impl<Data> WriteTraffic<'_, Data> {
 /// The record stays queued in the connection until [`Self::encode`] takes
 /// it: dropping this state without encoding loses nothing, and the next
 /// [`UnbufferedConnectionCommon::process_tls_records`] call offers it again.
-pub struct EncodeTlsData<'c, Data> {
+pub struct EncodeTlsData<'c, Data: SideData> {
     conn: &'c mut UnbufferedConnectionCommon<Data>,
     encoded: bool,
 }
 
-impl<'c, Data> EncodeTlsData<'c, Data> {
+impl<'c, Data: SideData> EncodeTlsData<'c, Data> {
     fn new(conn: &'c mut UnbufferedConnectionCommon<Data>) -> Self {
         Self {
             conn,
@@ -646,11 +647,11 @@ impl<'c, Data> EncodeTlsData<'c, Data> {
 }
 
 /// Previously encoded TLS data must be transmitted
-pub struct TransmitTlsData<'c, Data> {
+pub struct TransmitTlsData<'c, Data: SideData> {
     pub(crate) conn: &'c mut UnbufferedConnectionCommon<Data>,
 }
 
-impl<Data> TransmitTlsData<'_, Data> {
+impl<Data: SideData> TransmitTlsData<'_, Data> {
     /// Signals that the previously encoded TLS data has been transmitted
     pub fn done(self) {
         self.conn.wants_write = false;

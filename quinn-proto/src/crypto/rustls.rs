@@ -1,7 +1,4 @@
-use std::{
-    io, str,
-    sync::{Arc, OnceLock},
-};
+use std::{io, str, sync::Arc};
 
 use ring::aead;
 pub use rustls::Error;
@@ -35,13 +32,18 @@ impl From<Side> for rustls::Side {
 }
 
 /// A rustls TLS session
+///
+/// Its state is a plain value: the rustls connection, which holds the
+/// server's answer as a setting fixed for the run, and what the session
+/// keeps beside it. A fork of it goes on as the original would.
+#[derive(fictionet_buf::Fork)]
 pub struct TlsSession {
     /// The version of the session's first flight
     original_version: u32,
-    /// The negotiated version, used for handshake and 1-RTT keys, once it
-    /// differs from the original: set by a client's switch, or by a
-    /// server's answer to the ClientHello, which rustls runs
-    negotiated: Arc<OnceLock<u32>>,
+    /// A client's switch to a compatible version, used for handshake and
+    /// 1-RTT keys. A server's is the version its rustls connection answered
+    /// the ClientHello in, which the connection keeps.
+    negotiated: Option<u32>,
     got_handshake_data: bool,
     next_secrets: Option<Secrets>,
     inner: Connection,
@@ -84,7 +86,13 @@ impl TlsSession {
         };
         conn.set_negotiated_version(negotiated)
             .map_err(|_| UnsupportedVersion)?;
-        self.negotiated.set(version).map_err(|_| UnsupportedVersion)
+        match self.negotiated {
+            Some(_) => Err(UnsupportedVersion),
+            None => {
+                self.negotiated = Some(version);
+                Ok(())
+            }
+        }
     }
 
     /// The version of handshake and 1-RTT keys: the version the session
@@ -93,10 +101,19 @@ impl TlsSession {
     /// server's [`ServerParameters::answer`] as its session reads the
     /// ClientHello
     pub fn version(&self) -> u32 {
-        self.negotiated
-            .get()
-            .copied()
-            .unwrap_or(self.original_version)
+        match &self.inner {
+            Connection::Client(_) => self.negotiated.unwrap_or(self.original_version),
+            // Compatible negotiation moves only between V1 and V2 (RFC 9368
+            // section 2.3, `version::compatible`), whose numbers are fixed.
+            Connection::Server(conn) => match conn.negotiated_version() {
+                answered if interpret_version(self.original_version).ok() == Some(answered) => {
+                    self.original_version
+                }
+                Version::V1 => QUIC_V1,
+                Version::V2 => QUIC_V2,
+                other => unreachable!("a server answers only in V1 or V2, not {other:?}"),
+            },
+        }
     }
 
     /// Get data negotiated during the handshake, if available
@@ -376,8 +393,9 @@ impl QuicClientConfig {
     }
 }
 
-impl crypto::ClientConfig for QuicClientConfig {
-    fn start_session(
+impl QuicClientConfig {
+    /// Start a client session with this configuration.
+    pub fn start_session(
         self: Arc<Self>,
         version: u32,
         server_name: &str,
@@ -387,7 +405,7 @@ impl crypto::ClientConfig for QuicClientConfig {
         let version = interpret_version(version)?;
         Ok(TlsSession {
             original_version: wire_version,
-            negotiated: Arc::default(),
+            negotiated: None,
             got_handshake_data: false,
             next_secrets: None,
             inner: rustls::quic::Connection::Client(
@@ -534,16 +552,18 @@ impl TryFrom<Arc<rustls::ServerConfig>> for QuicServerConfig {
     }
 }
 
-impl crypto::ServerConfig for QuicServerConfig {
-    fn start_session(self: Arc<Self>, version: u32, params: ServerParameters) -> TlsSession {
+impl QuicServerConfig {
+    /// Start a server session for a first flight in `version`, answering the client's
+    /// transport parameters with `params` when it reads the ClientHello.
+    ///
+    /// Never called if `initial_keys` rejected `version`.
+    pub fn start_session(self: Arc<Self>, version: u32, params: ServerParameters) -> TlsSession {
         // Safe: `start_session()` is never called if `initial_keys()` rejected `version`
         let tls_version = interpret_version(version).unwrap();
-        let negotiated = Arc::<OnceLock<u32>>::default();
-        let chosen = negotiated.clone();
         // rustls hands over the client's transport parameters as it reads
         // the ClientHello; the version is chosen from them. Parameters that
         // do not decode choose nothing, and fail the handshake afterwards.
-        let answer = Box::new(move |client: &[u8]| {
+        let answer = Arc::new(move |client: &[u8]| {
             let client = TransportParameters::read_for_version(
                 Side::Server,
                 version,
@@ -551,9 +571,6 @@ impl crypto::ServerConfig for QuicServerConfig {
             )
             .ok();
             let (wire_version, params) = params.answer(version, client.as_ref());
-            if wire_version != version {
-                let _ = chosen.set(wire_version);
-            }
             ServerAnswer {
                 version: interpret_version(wire_version)
                     .expect("a compatible version the engine runs"),
@@ -562,7 +579,7 @@ impl crypto::ServerConfig for QuicServerConfig {
         });
         TlsSession {
             original_version: version,
-            negotiated,
+            negotiated: None,
             got_handshake_data: false,
             next_secrets: None,
             inner: rustls::quic::Connection::Server(
@@ -573,7 +590,8 @@ impl crypto::ServerConfig for QuicServerConfig {
         }
     }
 
-    fn initial_keys(
+    /// Create the initial keys given the client's initial destination connection ID.
+    pub fn initial_keys(
         &self,
         version: u32,
         dst_cid: &ConnectionId,
@@ -582,7 +600,10 @@ impl crypto::ServerConfig for QuicServerConfig {
         Ok(initial_keys(version, *dst_cid, Side::Server, &self.initial))
     }
 
-    fn retry_tag(&self, version: u32, pseudo_packet: &[u8]) -> [u8; 16] {
+    /// Return the integrity tag for the Retry Pseudo-Packet in RFC 9001 section 5.8.
+    ///
+    /// Never called if `initial_keys` rejected `version`.
+    pub fn retry_tag(&self, version: u32, pseudo_packet: &[u8]) -> [u8; 16] {
         // Safe: `start_session()` is never called if `initial_keys()` rejected `version`
         retry_tag(version, pseudo_packet).unwrap()
     }

@@ -1,5 +1,4 @@
 use std::fmt::Debug;
-use std::sync::Arc;
 
 use fictionet_buf::Fork;
 
@@ -25,8 +24,7 @@ mod min_max;
 /// More discussion and links at <https://groups.google.com/g/bbr-dev>.
 #[derive(Debug, Clone, Fork)]
 pub struct Bbr {
-    #[fork(share)]
-    config: Arc<BbrConfig>,
+    config: BbrConfig,
     current_mtu: u64,
     max_bandwidth: BandwidthEstimation,
     acked_bytes: u64,
@@ -64,7 +62,7 @@ pub struct Bbr {
 
 impl Bbr {
     /// Construct a state using the given configuration and entropy source.
-    pub fn new(config: Arc<BbrConfig>, current_mtu: u16, rng: &mut dyn rand::Rng) -> Self {
+    pub fn new(config: BbrConfig, current_mtu: u16, rng: &mut dyn rand::Rng) -> Self {
         let initial_window = config.initial_window;
         Self {
             config,
@@ -506,7 +504,7 @@ impl Bbr {
 }
 
 /// Configuration for the [`Bbr`] congestion controller
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy, Fork)]
 pub struct BbrConfig {
     initial_window: u64,
 }
@@ -658,7 +656,7 @@ mod tests {
     #[test]
     fn startup_stops_growing_at_its_target_after_the_initial_window() {
         let mut rng = Pcg32::from_seed([0; 16]);
-        let mut bbr = Bbr::new(Arc::new(BbrConfig::default()), 1200, &mut rng);
+        let mut bbr = Bbr::new(BbrConfig::default(), 1200, &mut rng);
         bbr.acked_bytes = bbr.init_cwnd;
         let target = bbr.get_target_cwnd(bbr.cwnd_gain);
         assert_eq!(bbr.cwnd, target);
@@ -674,7 +672,7 @@ mod tests {
         let now = Instant::now();
         let cycles = |seed| {
             let mut rng = rand::rngs::StdRng::from_seed([seed; 32]);
-            let config = ControllerConfig::Bbr(Arc::new(BbrConfig::default()));
+            let config = ControllerConfig::Bbr(BbrConfig::default());
             let Controller::Bbr(mut controller) = config.build(now, 1200, &mut rng) else {
                 panic!("a BBR configuration builds BBR");
             };

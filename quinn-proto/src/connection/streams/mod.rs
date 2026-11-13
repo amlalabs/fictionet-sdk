@@ -14,6 +14,8 @@ use crate::{
 };
 
 mod recv;
+#[cfg(feature = "explore")]
+pub use recv::exploration as final_size_exploration;
 use recv::Recv;
 pub use recv::{Chunks, ReadError, ReadableError};
 

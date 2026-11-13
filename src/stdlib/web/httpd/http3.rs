@@ -379,6 +379,80 @@ struct Critical {
     decoder: bool,
 }
 
+/// Observation of the production critical stream and completion guards.
+#[cfg(feature = "explore")]
+pub mod exploration {
+    use super::{Critical, Sending, wire};
+    use fictionet_buf::Chunk;
+
+    /// The three critical stream kinds a peer can open.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+    pub enum Kind {
+        /// The control stream.
+        Control,
+        /// The QPACK encoder stream.
+        Encoder,
+        /// The QPACK decoder stream.
+        Decoder,
+    }
+
+    /// The production uniqueness guard, with no enclosing connection state.
+    #[derive(Default)]
+    pub struct Streams(Critical);
+
+    impl Streams {
+        /// Applies the production admission decision.
+        pub fn accept(&mut self, kind: Kind) -> Result<bool, u64> {
+            self.0.accept(match kind {
+                Kind::Control => wire::StreamHeader::Control,
+                Kind::Encoder => wire::StreamHeader::QpackEncoder,
+                Kind::Decoder => wire::StreamHeader::QpackDecoder,
+            })
+        }
+
+        /// Every field held by the guard, in control, encoder, decoder order.
+        pub fn key(&self) -> [bool; 3] {
+            let Critical {
+                control,
+                encoder,
+                decoder,
+            } = self.0;
+            [control, encoder, decoder]
+        }
+    }
+
+    /// A production send whose bytes have all been handed to the transport.
+    pub struct Completion(Sending);
+
+    impl Completion {
+        /// Starts with an empty pending buffer and the given outstanding count.
+        pub fn new(flight: u64) -> Self {
+            Self(Sending {
+                bytes: Chunk::default(),
+                flight,
+                body: 0,
+            })
+        }
+
+        /// Applies the production completion decision.
+        pub fn complete(&mut self, bytes: u64) -> Option<bool> {
+            self.0.complete(bytes).ok()
+        }
+
+        /// All mutable state. The other fields are fixed by this wrapper's API.
+        pub fn key(&self) -> u64 {
+            let Sending {
+                bytes,
+                flight,
+                body,
+            } = &self.0;
+            assert!(bytes.is_empty());
+            assert_eq!(*body, 0);
+            *flight
+        }
+    }
+}
+
 impl Critical {
     fn accept(&mut self, header: wire::StreamHeader) -> Result<bool, u64> {
         let seen = match header {

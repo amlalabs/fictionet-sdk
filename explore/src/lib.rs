@@ -60,10 +60,35 @@
 //!   none may be lost, and what a device and the world hold must stay
 //!   bounded. An adapter with one shared queue must break the order, and a
 //!   device that pulls into a full lane must break the bound.
+//! - [`route`]: the real `Chain`, `Switch` and `Driver` carrying tokens
+//!   both ways between scripted parts that take what the explorer lets
+//!   them, across a handover. Every token must be in exactly one place and
+//!   in order, the handover must happen once, and a run must end with
+//!   nothing moving. Beside it, a write completion must pass data that
+//!   waits for it. Eight wrong parts, and parts that send the completion
+//!   behind their data, must each break the property they name.
+//! - [`children`]: the real `Children` over a mux that keeps its children
+//!   in the real `Slots`, with scripted child layers. Stale ids, credit
+//!   both ways, the reserve for control, bounded places and jobs must hold
+//!   on every state, and control, connection, command, completion and
+//!   credit progress where each setup calls for it. Ten wrong parts must
+//!   each break the property they name.
 //! - [`ssh_channel`]: every interleaving of receiving a full channel window,
 //!   returning child credit and advertising on the production SSH channel.
 //!   The adjustment count and receive credit properties hold; coverage
 //!   reaches the bound, and a per-release policy exceeds it.
+//! - [`stream`]: the real stream runner over a connection that may refuse,
+//!   split, close and reset, under an echo stack, with memory others fill
+//!   and free and a region that may be cancelled. Every byte read is taken
+//!   once and in order, writes are reported once, the end goes out after
+//!   them, the limits give up only after their whole time, every end has
+//!   its cause and every run ends. Five controls, each one wrong part in
+//!   the stack or the limits, must each find what they name.
+//! - [`datagrams`]: the real datagram runner over a socket that queues and
+//!   may close, under a stack the shape of the Search time server. Every
+//!   datagram is taken in order once, what the stack sends goes out at
+//!   once in order and nothing after its close, a closed socket gets
+//!   everything the stack has, timers fire and every run ends.
 //! - [`websocket_messages`], [`websocket_assembly`] and [`websocket_echo`]:
 //!   receive rules on the message decoder, measured assembly allocations,
 //!   and the asynchronous echo handlers used by the transport tests.
@@ -86,6 +111,15 @@
 //!   [`http2_session_streams`]: the production HTTP/2 version detector,
 //!   frame reader and directional session, under every fragmentation of
 //!   bounded inputs. Wrong callers must each break the property they name.
+//! - [`quic_protocol_amplification`], [`quic_layers`], [`quic_flight`],
+//!   [`quic_receive`], [`quic_storage`], [`quic_protocol`],
+//!   [`quic_protocol_information`], [`quic_http3`] and
+//!   [`quic_send_storage`]: production QUIC amplification accounting,
+//!   datagram completion and handoff, datagram and stream receive, token
+//!   version binding, version selection and transport parameters, the
+//!   HTTP/3 critical stream guards and send descriptor lifetimes. Wrong
+//!   adapters must each break the property they name, and one that
+//!   withholds urgent completion must deadlock.
 //! - [`tls_layer`] and [`tls_write`]: TLS handshake, accounting, close,
 //!   failure and cancellation through the production layer and opened stream.
 //! - [`tls_contract_secure`], [`tls_contract_listener`], [`tls_contract_dns`]
@@ -96,7 +130,9 @@
 #[path = "../../verification/resources/alloc.rs"]
 mod alloc;
 pub mod arena;
+pub mod children;
 pub mod codec;
+pub mod datagrams;
 pub mod dissector;
 pub mod dissector_tls;
 pub mod http2_detect;
@@ -109,9 +145,20 @@ pub mod observer;
 pub mod qpack_storage;
 pub mod qpack_sync;
 pub mod qpack_table;
+pub mod quic_flight;
+pub mod quic_http3;
+pub mod quic_layers;
+pub mod quic_protocol;
+pub mod quic_protocol_amplification;
+pub mod quic_protocol_information;
+pub mod quic_receive;
+pub mod quic_send_storage;
+pub mod quic_storage;
+pub mod route;
 pub mod runners;
 mod search;
 pub mod ssh_channel;
+pub mod stream;
 pub mod tcp_port_zero_binding;
 pub mod tcp_port_zero_socket;
 pub mod tls_contract_dns;
@@ -188,6 +235,9 @@ pub enum Expect {
     /// A deadlock: the verdict of a control that leaves a task waiting
     /// with nothing due to wake it.
     Deadlock,
+    /// A cycle among unsettled states: the verdict of a control that goes
+    /// round for ever without getting where it should.
+    Livelock,
 }
 
 impl Expect {
@@ -197,6 +247,7 @@ impl Expect {
             Expect::Holds => matches!(verdict, Verdict::Holds),
             Expect::ClockStill => matches!(verdict, Verdict::ClockStill { .. }),
             Expect::Deadlock => matches!(verdict, Verdict::Deadlock { .. }),
+            Expect::Livelock => matches!(verdict, Verdict::Livelock { .. }),
         }
     }
 }

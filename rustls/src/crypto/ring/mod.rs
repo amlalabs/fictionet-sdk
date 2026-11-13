@@ -170,7 +170,7 @@ static SUPPORTED_SIG_ALGS: WebPkiSupportedAlgorithms = WebPkiSupportedAlgorithms
     ],
 };
 
-/// All defined key exchange groups supported by *ring* appear in this module.
+/// All defined key exchange groups of this provider appear in this module.
 ///
 /// [`ALL_KX_GROUPS`] is provided as an array of all of these values.
 /// [`DEFAULT_KX_GROUPS`] is provided as an array of this provider's defaults.
@@ -187,23 +187,6 @@ pub static ALL_KX_GROUPS: &[&dyn SupportedKxGroup] =
 
 #[cfg(feature = "std")]
 pub use ticketer::Ticketer;
-
-/// Compatibility shims between ring 0.16.x and 0.17.x API
-mod ring_shim {
-    use super::ring_like;
-    use crate::crypto::SharedSecret;
-
-    pub(super) fn agree_ephemeral(
-        priv_key: ring_like::agreement::EphemeralPrivateKey,
-        peer_key: &ring_like::agreement::UnparsedPublicKey<&[u8]>,
-        output: crate::budget::crypto::BytePayment,
-    ) -> Result<SharedSecret, crate::Error> {
-        ring_like::agreement::agree_ephemeral(priv_key, peer_key, |secret| {
-            SharedSecret::new(secret, output)
-        })
-        .map_err(|_| crate::Error::from(crate::PeerMisbehaved::InvalidKeyShare))?
-    }
-}
 
 pub(super) fn fips() -> bool {
     false

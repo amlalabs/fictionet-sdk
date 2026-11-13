@@ -32,7 +32,7 @@ use crate::vecbuf::ChunkVecBuffer;
 use crate::{quic, record_layer};
 
 /// The single negotiated ALPN name, bounded by its one-byte wire length.
-#[derive(Debug)]
+#[derive(Debug, fictionet_buf::Fork)]
 pub(crate) struct SelectedProtocol {
     bytes: [u8; 255],
     len: u8,
@@ -128,6 +128,56 @@ pub struct CommonState {
     pub(crate) refresh_traffic_keys_pending: bool,
     pub(crate) fips: bool,
     pub(crate) tls13_tickets_received: u32,
+}
+
+/// A fork of a connection's common state is a fork of each part. Its account
+/// is none: a fork pays for nothing (see [`Paid`]), so its buffers and rooms
+/// charge no budget, and nor does what it grows later.
+impl fictionet_buf::Fork for CommonState {
+    fn fork(&self) -> Self {
+        Self {
+            negotiated_version: self.negotiated_version.fork(),
+            handshake_kind: self.handshake_kind.fork(),
+            side: self.side.fork(),
+            record_layer: self.record_layer.fork(),
+            suite: self.suite.fork(),
+            kx_state: self.kx_state.fork(),
+            alpn_protocol: self.alpn_protocol.fork(),
+            aligned_handshake: self.aligned_handshake,
+            may_send_application_data: self.may_send_application_data,
+            may_receive_application_data: self.may_receive_application_data,
+            early_traffic: self.early_traffic,
+            sent_fatal_alert: self.sent_fatal_alert,
+            has_sent_close_notify: self.has_sent_close_notify,
+            has_received_close_notify: self.has_received_close_notify,
+            #[cfg(feature = "std")]
+            has_seen_eof: self.has_seen_eof,
+            peer_certificates: self.peer_certificates.fork(),
+            message_fragmenter: self.message_fragmenter.fork(),
+            received_plaintext: self.received_plaintext.fork(),
+            plaintext_kept: self.plaintext_kept,
+            sendable_tls: self.sendable_tls.fork(),
+            queued_key_update_message: self.queued_key_update_message.fork(),
+            account: None,
+            crypto_room: self.crypto_room.fork(),
+            crypto_admitted: self.crypto_admitted,
+            crypto_signing_bound: self.crypto_signing_bound,
+            wants_budget: self.wants_budget,
+            output_unpaid: self.output_unpaid,
+            final_alert: self.final_alert,
+            handshake_room: self.handshake_room,
+            parse_room: self.parse_room.fork(),
+            keep_room: self.keep_room.fork(),
+            encoding_room: self.encoding_room.fork(),
+            protocol: self.protocol.fork(),
+            quic: self.quic.fork(),
+            enable_secret_extraction: self.enable_secret_extraction,
+            temper_counters: self.temper_counters.fork(),
+            refresh_traffic_keys_pending: self.refresh_traffic_keys_pending,
+            fips: self.fips,
+            tls13_tickets_received: self.tls13_tickets_received,
+        }
+    }
 }
 
 impl CommonState {
@@ -603,7 +653,7 @@ impl CommonState {
         matches!(self.negotiated_version, Some(ProtocolVersion::TLSv1_3))
     }
 
-    pub(crate) fn process_main_protocol<Data>(
+    pub(crate) fn process_main_protocol<Data: crate::conn::SideData>(
         &mut self,
         msg: Message<'_>,
         state: crate::conn::state::StateBox<Data>,
@@ -1387,7 +1437,7 @@ impl CommonState {
 }
 
 /// Describes which sort of handshake happened.
-#[derive(Debug, PartialEq, Clone, Copy)]
+#[derive(Debug, PartialEq, Clone, Copy, fictionet_buf::Fork)]
 pub enum HandshakeKind {
     /// A full handshake.
     ///
@@ -1463,7 +1513,8 @@ impl From<usize> for CryptoRequirements {
     }
 }
 
-pub(crate) trait State<Data>: Send + Sync {
+/// What a connection does with its state, which is one side's `NextState`.
+pub(crate) trait State<Data>: Send + Sync + Sized {
     fn crypto_room(&self) -> Result<CryptoRequirements, Error> {
         Ok(0.into())
     }
@@ -1480,7 +1531,7 @@ pub(crate) trait State<Data>: Send + Sync {
         self: Box<Self>,
         cx: &mut Context<'_, Data>,
         message: Message<'_>,
-    ) -> Result<Box<dyn State<Data>>, Error>;
+    ) -> Result<Box<Self>, Error>;
 
     fn export_keying_material(
         &self,
@@ -1564,7 +1615,7 @@ pub(crate) struct Context<'a, Data> {
 }
 
 /// Side of the connection.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, fictionet_buf::Fork)]
 pub enum Side {
     /// A client initiates the connection.
     Client,
@@ -1581,7 +1632,7 @@ impl Side {
     }
 }
 
-#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+#[derive(Copy, Clone, Eq, PartialEq, Debug, fictionet_buf::Fork)]
 pub(crate) enum Protocol {
     Tcp,
     Quic,
@@ -1604,6 +1655,7 @@ enum Limit {
 
 /// Tracking technically-allowed protocol actions
 /// that we limit to avoid denial-of-service vectors.
+#[derive(fictionet_buf::Fork)]
 struct TemperCounters {
     allowed_warning_alerts: u8,
     allowed_renegotiation_requests: u8,
@@ -1683,12 +1735,12 @@ impl Default for TemperCounters {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, fictionet_buf::Fork)]
 pub(crate) enum KxState {
     #[default]
     None,
-    Start(Arc<dyn SupportedKxGroup>),
-    Complete(Arc<dyn SupportedKxGroup>),
+    Start(#[fork(share)] Arc<dyn SupportedKxGroup>),
+    Complete(#[fork(share)] Arc<dyn SupportedKxGroup>),
 }
 
 impl KxState {
@@ -1806,39 +1858,7 @@ mod nonce_vectors;
 mod dropped_record_tests {
     use super::*;
     use crate::budget::testing::Limit as Budget;
-    use crate::crypto::cipher::MessageEncrypter;
-    use crate::msgs::message::{OutboundOpaqueMessage, PrefixedPayload};
-
-    fn test_cipher<T: MessageEncrypter + 'static>(
-        value: T,
-    ) -> crate::budget::crypto::CryptoBox<dyn MessageEncrypter> {
-        let mut room = crate::budget::crypto::CryptoRoom::new(None);
-        assert!(room.reserve(size_of::<T>()));
-        room.boxed::<T>()
-            .unwrap()
-            .build(value)
-            .erase::<dyn MessageEncrypter>()
-    }
-
-    /// Encrypts nothing, into an allocation larger than the record it
-    /// makes, as an encrypter other than ring's may.
-    struct Roomy;
-
-    impl MessageEncrypter for Roomy {
-        fn encrypt(
-            &mut self,
-            msg: OutboundPlainMessage<'_>,
-            _: u64,
-        ) -> Result<OutboundOpaqueMessage, Error> {
-            let mut payload = PrefixedPayload::with_capacity(msg.payload.len() + 4096);
-            payload.extend_from_chunks(&msg.payload);
-            Ok(OutboundOpaqueMessage::new(msg.typ, msg.version, payload))
-        }
-
-        fn encrypted_payload_len(&self, payload_len: usize) -> usize {
-            payload_len
-        }
-    }
+    use crate::crypto::cipher::fakes::{boxed_encrypter as test_cipher, FakeEncrypter};
 
     /// A record the budget pays for, in an allocation it does not, is
     /// dropped after it took its sequence number: the connection fails, and
@@ -1852,7 +1872,7 @@ mod dropped_record_tests {
         )));
         common
             .record_layer
-            .set_message_encrypter(test_cipher(Roomy), u64::MAX);
+            .set_message_encrypter(test_cipher(FakeEncrypter::Roomy), u64::MAX);
         common.may_send_application_data = true;
         budget.set_limit(budget.used() + 1000);
 
@@ -1872,29 +1892,6 @@ mod dropped_record_tests {
         assert!(!common.wants_write());
     }
 
-    /// An encrypter whose records of type `typ` come in allocations larger
-    /// than the length it reports, which `push_paid` must charge again.
-    struct Overallocating {
-        typ: ContentType,
-    }
-
-    impl MessageEncrypter for Overallocating {
-        fn encrypt(
-            &mut self,
-            msg: OutboundPlainMessage<'_>,
-            _seq: u64,
-        ) -> Result<OutboundOpaqueMessage, Error> {
-            let extra = if msg.typ == self.typ { 64 } else { 0 };
-            let mut payload = PrefixedPayload::with_capacity(msg.payload.len() + extra);
-            payload.extend_from_chunks(&msg.payload);
-            Ok(OutboundOpaqueMessage::new(msg.typ, msg.version, payload))
-        }
-
-        fn encrypted_payload_len(&self, payload_len: usize) -> usize {
-            payload_len
-        }
-    }
-
     /// A record encrypted and then refused by the budget took a sequence
     /// number the peer will expect next. Nothing may go after that hole
     /// (RFC 8446 section 5.3): the connection fails instead.
@@ -1906,7 +1903,7 @@ mod dropped_record_tests {
             limit.clone(),
         )));
         state.record_layer.set_message_encrypter(
-            test_cipher(Overallocating {
+            test_cipher(FakeEncrypter::Overallocating {
                 typ: ContentType::ApplicationData,
             }),
             u64::MAX,
@@ -1937,7 +1934,7 @@ mod dropped_record_tests {
             limit.clone(),
         )));
         state.record_layer.set_message_encrypter(
-            test_cipher(Overallocating {
+            test_cipher(FakeEncrypter::Overallocating {
                 typ: ContentType::Handshake,
             }),
             u64::MAX,

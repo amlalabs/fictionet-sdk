@@ -407,6 +407,30 @@ impl Paid {
     }
 }
 
+/// A buffer's charge, made elsewhere.
+impl From<Option<BufferCharge>> for Paid {
+    fn from(charge: Option<BufferCharge>) -> Self {
+        Self(charge)
+    }
+}
+
+/// A fork of a charge charges nothing, and the fork of a connection pays
+/// for nothing: it is a connection without a budget ([`Account`] `None`),
+/// whose buffers every growth fits.
+///
+/// A charge is a claim on a budget the connection shares with others, through
+/// a handle to it ([`BudgetHandle`]). The fork must not give bytes back to
+/// the original's budget, and it cannot charge a fork of that budget: the
+/// handle points at the one budget there is. So it charges none. This is
+/// how [`fictionet_buf::Fork`] treats a packet's backing too. It holds
+/// until a connection's charges are plain counts in the world that forks
+/// with it.
+impl fictionet_buf::Fork for Paid {
+    fn fork(&self) -> Self {
+        Self(None)
+    }
+}
+
 impl fmt::Debug for Paid {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_tuple("Paid").field(&self.bytes()).finish()

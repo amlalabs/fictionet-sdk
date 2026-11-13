@@ -10,7 +10,7 @@ use rustls::client::WebPkiServerVerifier;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use thiserror::Error;
 
-use crate::crypto::rustls::{configured_provider, QuicServerConfig};
+use crate::crypto::rustls::{configured_provider, QuicClientConfig, QuicServerConfig};
 #[cfg(feature = "bloom")]
 use crate::BloomTokenLog;
 #[cfg(not(feature = "bloom"))]
@@ -202,7 +202,7 @@ pub struct ServerConfig {
     /// TLS configuration used for incoming connections
     ///
     /// Must be set to use TLS 1.3 only.
-    pub crypto: Arc<dyn crypto::ServerConfig>,
+    pub crypto: Arc<QuicServerConfig>,
 
     /// Configuration for sending and handling validation tokens
     pub validation_token: ValidationTokenConfig,
@@ -231,10 +231,7 @@ pub struct ServerConfig {
 
 impl ServerConfig {
     /// Create a default config with a particular handshake token key
-    pub fn new(
-        crypto: Arc<dyn crypto::ServerConfig>,
-        token_key: Arc<dyn HandshakeTokenKey>,
-    ) -> Self {
+    pub fn new(crypto: Arc<QuicServerConfig>, token_key: Arc<dyn HandshakeTokenKey>) -> Self {
         Self {
             transport: Arc::new(TransportConfig::default()),
             crypto,
@@ -389,10 +386,10 @@ impl ServerConfig {
 }
 
 impl ServerConfig {
-    /// Create a server config with the given [`crypto::ServerConfig`]
+    /// Create a server config with the given [`QuicServerConfig`].
     ///
     /// Uses a randomized handshake token key.
-    pub fn with_crypto(crypto: Arc<dyn crypto::ServerConfig>) -> Self {
+    pub fn with_crypto(crypto: Arc<QuicServerConfig>) -> Self {
         use rand::Rng;
         use ring::hkdf;
 
@@ -551,7 +548,7 @@ pub struct ClientConfig {
     pub(crate) transport: Arc<TransportConfig>,
 
     /// Cryptographic configuration to use
-    pub(crate) crypto: Arc<dyn crypto::ClientConfig>,
+    pub(crate) crypto: Arc<QuicClientConfig>,
 
     /// Validation token store to use
     pub(crate) token_store: Arc<dyn TokenStore>,
@@ -568,7 +565,7 @@ pub struct ClientConfig {
 
 impl ClientConfig {
     /// Create a default config with a particular cryptographic config
-    pub fn new(crypto: Arc<dyn crypto::ClientConfig>) -> Self {
+    pub fn new(crypto: Arc<QuicClientConfig>) -> Self {
         Self {
             transport: Default::default(),
             crypto,
