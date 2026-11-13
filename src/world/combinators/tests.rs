@@ -432,8 +432,8 @@ impl Step<(), Nap> for Nap {
 }
 
 impl Rebase for Nap {
-    fn rebase(&mut self, now: Instant) {
-        self.0.rebase(now);
+    fn rebase(&mut self, basis: &mut Basis) {
+        self.0.rebase(basis);
     }
 }
 
@@ -450,8 +450,29 @@ fn worlds_that_differ_only_in_when_they_are_rebase_alike() {
     assert!(sleeping(0, 3).rebased() == sleeping(10, 3).rebased());
     assert!(sleeping(0, 3).rebased() != sleeping(0, 4).rebased());
     assert!(sleeping(0, 3) != sleeping(10, 3), "unrebased, they differ");
-    assert_eq!(sleeping(10, 3).rebased().now(), Instant::ZERO);
-    assert_eq!(sleeping(10, 3).rebased().deadline(), Some(at(3)));
+    assert_eq!(sleeping(10, 3).rebased().now(), Basis::origin());
+    assert_eq!(
+        sleeping(10, 3).rebased().deadline(),
+        Some(Basis::origin() + ms(3))
+    );
+}
+
+/// A world whose slots held a proc before, which ended, reads as one that
+/// never had it: its ids are renumbered to what they name, and its wakes'
+/// arming numbers to their order.
+#[test]
+fn worlds_that_differ_only_in_what_their_slots_held_rebase_alike() {
+    let mut used: World<(), Nap> = World::new(());
+    used.spawn(None, Nap(timeout(ms(5), sleep(ms(0)))));
+    used.step(at(0)).unwrap();
+    assert_eq!(used.live(), 0, "the first nap ended at once");
+    used.spawn(None, Nap(timeout(ms(8), sleep(ms(3)))));
+    used.step(at(0)).unwrap();
+    assert!(
+        used != sleeping(0, 3),
+        "unrebased, the slots' history differs"
+    );
+    assert!(used.rebased() == sleeping(0, 3).rebased());
 }
 
 // Programs of steps!, in a world that forks.

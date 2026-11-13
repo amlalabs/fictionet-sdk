@@ -8,7 +8,7 @@
 //! host would take in to the transports as a [`CheckedIpPacket`]: the
 //! bytes together with the header read from them and where the packet goes
 //! ([`Sort`]). It does what
-//! [`ip::split_protocols`](fictionet::stdlib::network::ip::split_protocols)
+//! [`ip::split_protocols`]
 //! promises, and that split now runs on it:
 //!
 //! - an IPv6 packet's extension headers are checked as RFC 8200 asks of the

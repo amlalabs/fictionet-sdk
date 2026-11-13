@@ -25,6 +25,7 @@ pub const HELP: &str = "honeypot run --interface NAME [OPTIONS]\n\
                           given by the company zone's ns record\n\
   --ssh PORT [--http PORT] [--http-profile caddy|nginx]\n\
   --mcp PORT --a2a PORT --fleet PORT   Northbank simulated company services\n\
+  --litellm PORT --openai PORT        Inert inference services\n\
   --ssh-auth accept|reject|password:VALUE\n\
   --queue-bytes N --max-record-bytes N --rotate-bytes N --retain-files N\n\
   --restricted-evidence  Retain exact decrypted SSH bytes in protected files\n\
