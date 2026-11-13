@@ -30,7 +30,7 @@
 //! is reported as [`Verdict::Nondeterministic`]. Exploring by replay is slow
 //! next to forking a state, and it needs no change to the code under test.
 //!
-//! Five explorations of the real code live here, and `cargo xtask explore`
+//! Explorations of the real code live here, and `cargo xtask explore`
 //! runs them:
 //!
 //! - [`arena`]: the real `Arena` from empty through every order of a few
@@ -60,12 +60,25 @@
 //!   none may be lost, and what a device and the world hold must stay
 //!   bounded. An adapter with one shared queue must break the order, and a
 //!   device that pulls into a full lane must break the bound.
+//! - [`ssh_channel`]: every interleaving of receiving a full channel window,
+//!   returning child credit and advertising on the production SSH channel.
+//!   The adjustment count and receive credit properties hold; coverage
+//!   reaches the bound, and a per-release policy exceeds it.
+//! - [`websocket_messages`], [`websocket_assembly`] and [`websocket_echo`]:
+//!   receive rules on the message decoder, measured assembly allocations,
+//!   and the asynchronous echo handlers used by the transport tests.
 
 pub mod arena;
 pub mod lab;
 pub mod lab_clock;
 pub mod runners;
 mod search;
+pub mod ssh_channel;
+pub mod tcp_port_zero_binding;
+pub mod tcp_port_zero_socket;
+pub mod websocket_assembly;
+pub mod websocket_echo;
+pub mod websocket_messages;
 pub mod world;
 pub mod world_core;
 pub mod world_edge;

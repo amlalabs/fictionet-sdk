@@ -20,8 +20,10 @@ fictionet-host = { path = "../../host", default-features = false, features = ["r
 serde = { version = "1", features = ["derive", "rc"] }
 # Verdicts carry similarity scores, which must read back from the log
 # exactly as they were written.
-serde_json = { version = "1", features = ["float_roundtrip"] }
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
 http = "1"
+base64 = "0.22"
+tokenizers = { version = "0.22.1", default-features = false, features = ["fancy-regex"] }
 tokio = { version = "1", features = ["rt", "signal", "net", "io-util", "macros", "time"] }
 libc = "0.2"
 
