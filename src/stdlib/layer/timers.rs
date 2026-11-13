@@ -32,6 +32,21 @@ impl<T> Default for Timers<T> {
 }
 
 impl<T: Clone + Eq> Timers<T> {
+    /// Captures timers in tie-breaking order with deadlines relative to now.
+    #[cfg(feature = "explore")]
+    pub fn exploration_key(&self, now: Instant) -> Vec<(i128, T)> {
+        self.armed[..self.len]
+            .iter()
+            .flatten()
+            .map(|(at, timer)| {
+                (
+                    at.since_start().as_nanos() as i128 - now.since_start().as_nanos() as i128,
+                    timer.clone(),
+                )
+            })
+            .collect()
+    }
+
     /// No timers.
     pub fn new() -> Timers<T> {
         Timers::default()

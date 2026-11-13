@@ -107,10 +107,20 @@
 //! - [`dissector_tls`]: independently encrypted records through the
 //!   production passive TLS session, with early and refused data and key
 //!   updates. Wrong inner protocols must break the property they name.
-//! - [`http2_detect`], [`http2_flow`], [`http2_session`] and
-//!   [`http2_session_streams`]: the production HTTP/2 version detector,
-//!   frame reader and directional session, under every fragmentation of
-//!   bounded inputs. Wrong callers must each break the property they name.
+//! - [`http2_detect`] and [`http2_flow`]: the production HTTP/2 version
+//!   detector and frame reader, under every fragmentation of bounded
+//!   inputs. Wrong callers must each break the property they name.
+//! - [`http2_flow_rules`], [`http2_layer_flow`] and [`http2_session`]:
+//!   RFC 9113's flow control and SETTINGS written from the RFC, and the
+//!   server connection `Http2`, in both directions with its SETTINGS
+//!   deadline, and the directional `Session` judged by them against a peer
+//!   that sends any frame of an alphabet. Each rule broken in the
+//!   production code must break the rule it names.
+//! - [`http2_stream_rules`], [`http2_layer_streams`] and
+//!   [`http2_session_streams`]: RFC 9113's stream rules written from the
+//!   RFC, and the server connection `Http2` and the directional `Session`
+//!   judged by them against a client that sends any frame of an alphabet.
+//!   Each rule broken in the production code must break the rule it names.
 //! - [`quic_protocol_amplification`], [`quic_layers`], [`quic_flight`],
 //!   [`quic_receive`], [`quic_storage`], [`quic_protocol`],
 //!   [`quic_protocol_information`], [`quic_http3`] and
@@ -137,8 +147,16 @@ pub mod dissector;
 pub mod dissector_tls;
 pub mod http2_detect;
 pub mod http2_flow;
+pub mod http2_flow_rules;
+pub mod http2_goaway_rules;
+pub mod http2_layer_children;
+pub mod http2_layer_flow;
+pub mod http2_layer_streams;
+pub mod http2_refusal;
 pub mod http2_session;
 pub mod http2_session_streams;
+pub mod http2_stream_rules;
+pub mod http2_switch;
 pub mod lab;
 pub mod lab_clock;
 pub mod observer;

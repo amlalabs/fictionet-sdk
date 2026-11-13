@@ -501,6 +501,7 @@ pub enum MuxOp<C: Port, K: Port> {
 
 /// Why a child is closed, as the receiver decided it.
 #[derive(Audit, Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "explore", derive(Hash))]
 pub enum Closing {
     /// The receiver is done with it.
     Done,
@@ -619,6 +620,15 @@ struct ChildScope(u64);
 pub struct ScopeSource(Arc<AtomicU64>);
 
 impl ScopeSource {
+    /// The next identity in this deterministic construction sequence.
+    #[cfg(feature = "explore")]
+    pub fn exploration_key(
+        &self,
+        storage: &mut fictionet_buf::Exploration,
+    ) -> fictionet_buf::CounterKey {
+        storage.counter(&self.0)
+    }
+
     fn next(&self) -> ChildScope {
         ChildScope(
             self.0
@@ -665,6 +675,10 @@ pub struct SlotsKey<T> {
     live: usize,
     limit: usize,
     fresh: u64,
+    entries_capacity: usize,
+    free_capacity: usize,
+    #[cfg(feature = "explore")]
+    storage: Option<fictionet_buf::ChargeKey>,
 }
 
 impl<T> Slots<T> {
@@ -683,6 +697,35 @@ impl<T> Slots<T> {
             live: self.live,
             limit: self.limit,
             fresh: self.fresh,
+            entries_capacity: self.entries.capacity(),
+            free_capacity: self.free.capacity(),
+            #[cfg(feature = "explore")]
+            storage: None,
+        }
+    }
+    /// Read charged slots, retaining both allocation and budget identity.
+    #[cfg(feature = "explore")]
+    pub fn exploration_key<K>(
+        &self,
+        storage: &mut fictionet_buf::Exploration,
+        mut map: impl FnMut(&T, &mut fictionet_buf::Exploration) -> K,
+    ) -> SlotsKey<K> {
+        SlotsKey {
+            scope: self.scope,
+            entries: self
+                .entries
+                .iter()
+                .map(|(generation, value)| {
+                    (*generation, value.as_ref().map(|value| map(value, storage)))
+                })
+                .collect(),
+            free: self.free.clone(),
+            live: self.live,
+            limit: self.limit,
+            fresh: self.fresh,
+            entries_capacity: self.entries.capacity(),
+            free_capacity: self.free.capacity(),
+            storage: self.storage.as_ref().map(|charge| storage.charge(charge)),
         }
     }
     /// Room for at most `limit` children at once. This constructor uses
