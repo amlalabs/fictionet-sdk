@@ -13,7 +13,7 @@ use crate::stdlib::codec::{Heap, Stream, Wire};
 use crate::stdlib::layer::{Budget, Charge, Owned};
 use crate::stdlib::network::ConnInfo;
 use crate::stdlib::protocols::ssh::transport::Transport;
-pub use crate::stdlib::protocols::ssh::transport::{Negotiated, TransportError};
+pub use crate::stdlib::protocols::ssh::transport::{Negotiated, PublicKey, TransportError};
 use crate::stdlib::protocols::ssh::{self, transport::TransportEvent};
 use crate::stdlib::services::stack;
 use crate::time::Instant;
@@ -162,12 +162,18 @@ pub trait PacketTransport: Send + 'static {
     /// second EXT_INFO to a client that asked for it) goes out now.
     fn authentication_requested(&mut self, out: &mut Vec<u8>) -> Result<(), TransportError>;
     /// What [`prove_host_keys`](Self::prove_host_keys) allocates for
-    /// `keys` at most, all freed before it returns.
-    fn proof_scratch(&self, keys: &[u8]) -> usize;
+    /// `keys`, read with `read`, at most, all freed before it returns.
+    fn proof_scratch(&self, keys: &[u8], read: &dyn Fn(&[u8]) -> Option<PublicKey<'_>>) -> usize;
     /// Encode the answer to OpenSSH's `hostkeys-prove-00@openssh.com`
-    /// for the host key blobs `keys` ([`Transport::prove_host_keys`]):
-    /// `false`, with nothing encoded, when the server cannot prove them.
-    fn prove_host_keys(&mut self, keys: &[u8], out: &mut Vec<u8>) -> Result<bool, TransportError>;
+    /// for the host key blobs `keys`, each read with `read`
+    /// ([`Transport::prove_host_keys`]): `false`, with nothing encoded,
+    /// when the server cannot prove them.
+    fn prove_host_keys(
+        &mut self,
+        keys: &[u8],
+        read: &dyn Fn(&[u8]) -> Option<PublicKey<'_>>,
+        out: &mut Vec<u8>,
+    ) -> Result<bool, TransportError>;
     /// Encode a terminal disconnect, including during key exchange. The
     /// text goes as the bytes given; RFC 4253 asks for UTF-8.
     fn disconnect(
@@ -296,11 +302,16 @@ impl PacketTransport for StandardTransport {
     fn authentication_requested(&mut self, out: &mut Vec<u8>) -> Result<(), TransportError> {
         self.stream.decoder().authentication_requested(out)
     }
-    fn proof_scratch(&self, keys: &[u8]) -> usize {
-        self.stream.get_ref().proof_scratch(keys)
+    fn proof_scratch(&self, keys: &[u8], read: &dyn Fn(&[u8]) -> Option<PublicKey<'_>>) -> usize {
+        self.stream.get_ref().proof_scratch(keys, read)
     }
-    fn prove_host_keys(&mut self, keys: &[u8], out: &mut Vec<u8>) -> Result<bool, TransportError> {
-        self.stream.decoder().prove_host_keys(keys, out)
+    fn prove_host_keys(
+        &mut self,
+        keys: &[u8],
+        read: &dyn Fn(&[u8]) -> Option<PublicKey<'_>>,
+        out: &mut Vec<u8>,
+    ) -> Result<bool, TransportError> {
+        self.stream.decoder().prove_host_keys(keys, read, out)
     }
     fn disconnect(
         &mut self,

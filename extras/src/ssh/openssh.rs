@@ -15,12 +15,16 @@
 //! other than `ssh-userauth` (`input_service_request` in [`auth2.c`]),
 //! and silence for a broken packet and for the end of the login grace
 //! time (`grace_alarm_handler` in [`sshd.c`]). A message it does not
-//! expect gets UNIMPLEMENTED, except an answer to a challenge or a
-//! GSS-API exchange that nothing waits for once authentication requests
-//! have begun: the connection just closes (`input_userauth_request` in
-//! auth2.c). Once a client has
+//! expect gets UNIMPLEMENTED, an authentication request after success
+//! among them, except message 255, which no dispatch table has room for
+//! (`ssh_dispatch_run` in [`dispatch.c`]), and an answer to a challenge
+//! or a GSS-API exchange that nothing waits for once authentication
+//! requests have begun (`input_userauth_request` in auth2.c): for those
+//! the connection just closes. Once a client has
 //! authenticated it announces its host keys (`notify_hostkeys` in
-//! sshd.c), except to the clients compat.c marks as unable to take them.
+//! sshd.c), except to the clients compat.c marks as unable to take them,
+//! and proves the keys a client names, reading each blob as
+//! `sshkey_from_blob` in [`sshkey.c`] does and finding the key by value.
 //! Each was checked against the Noble server running in QEMU
 //! (tests/ssh_diff.rs).
 //!
@@ -29,8 +33,11 @@
 //! [`packet.c`]: https://github.com/openssh/openssh-portable/blob/V_9_6_P1/packet.c
 //! [`auth2.c`]: https://github.com/openssh/openssh-portable/blob/V_9_6_P1/auth2.c
 //! [`sshd.c`]: https://github.com/openssh/openssh-portable/blob/V_9_6_P1/sshd.c
+//! [`dispatch.c`]: https://github.com/openssh/openssh-portable/blob/V_9_6_P1/dispatch.c
+//! [`sshkey.c`]: https://github.com/openssh/openssh-portable/blob/V_9_6_P1/sshkey.c
 
-use fictionet::stdlib::protocols::ssh::transport::StrictKex;
+use fictionet::stdlib::protocols::ssh::Reader;
+use fictionet::stdlib::protocols::ssh::transport::{Curve, PublicKey, StrictKex};
 use fictionet::stdlib::protocols::ssh::{
     CarriageReturns, DisconnectReason, Identification, Refusal, VersionRules,
 };
@@ -150,20 +157,129 @@ impl HostKeyRotation for OpenSsh {
             _ => Announcement::HostKeys,
         }
     }
+
+    /// `server_input_hostkeys_prove` reads each blob with
+    /// `sshkey_from_blob` and looks the key up by value (`sshkey_equal`).
+    fn key<'a>(&self, blob: &'a [u8]) -> Option<PublicKey<'a>> {
+        key_from_blob(blob)
+    }
+}
+
+/// `SSHBUF_MAX_BIGNUM` in sshbuf.h: the most bytes of a bignum, not
+/// counting a leading zero.
+const MAX_BIGNUM: usize = 16384 / 8;
+
+/// `SSHBUF_MAX_ECPOINT` in sshbuf.h: the most bytes of an EC point.
+const MAX_ECPOINT: usize = 528 * 2 / 8 + 1;
+
+/// A key type a server can hold a host key of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum KeyType {
+    Ed25519,
+    Rsa,
+    Ecdsa(Curve),
+}
+
+/// `sshkey_from_blob` in sshkey.c, for the key types a server here can
+/// hold: the type's name, as a C string, then its fields, and nothing
+/// after them. A name is a key type's (`ssh-rsa`), an RSA signature's
+/// (`rsa-sha2-512`), or for Ed25519 and RSA a short name in any case
+/// (`ed25519`, `RSA`), as `sshkey_type_from_name` finds it. An Ed25519
+/// key is 32 bytes. An RSA key's exponent and modulus are bignums. An
+/// ECDSA key's curve is named again, as a C string, and its point is
+/// uncompressed (`sshbuf_get_eckey`). What OpenSSH checks beyond the
+/// encoding (an RSA modulus of 1024 to 16384 bits, a point on its curve)
+/// refuses only keys no host key here equals, so finding the key by value
+/// does it.
+fn key_from_blob(blob: &[u8]) -> Option<PublicKey<'_>> {
+    let mut fields = Reader::new(blob);
+    let name = cstring(fields.string().ok()?)?;
+    let key = match key_type(name)? {
+        KeyType::Ed25519 => {
+            let key = fields.string().ok()?;
+            if key.len() != 32 {
+                return None;
+            }
+            PublicKey::Ed25519(key)
+        }
+        KeyType::Rsa => {
+            let e = bignum(&mut fields)?;
+            PublicKey::Rsa {
+                e,
+                n: bignum(&mut fields)?,
+            }
+        }
+        KeyType::Ecdsa(curve) => {
+            if cstring(fields.string().ok()?)? != curve.identifier() {
+                return None;
+            }
+            let point = fields.string().ok()?;
+            // POINT_CONVERSION_UNCOMPRESSED.
+            if point.len() > MAX_ECPOINT || point.first() != Some(&4) {
+                return None;
+            }
+            PublicKey::Ecdsa { curve, point }
+        }
+    };
+    fields.finish().ok()?;
+    Some(key)
+}
+
+/// `sshkey_type_from_name`, for the key types a server here can hold: a
+/// type's name or an RSA signature's, or a plain type's short name in any
+/// case. ECDSA's short name names no curve, so
+/// `ssh_ecdsa_deserialize_public` refuses it.
+fn key_type(name: &[u8]) -> Option<KeyType> {
+    Some(match name {
+        b"ssh-ed25519" => KeyType::Ed25519,
+        b"ssh-rsa" | b"rsa-sha2-256" | b"rsa-sha2-512" => KeyType::Rsa,
+        b"ecdsa-sha2-nistp256" => KeyType::Ecdsa(Curve::P256),
+        b"ecdsa-sha2-nistp384" => KeyType::Ecdsa(Curve::P384),
+        b"ecdsa-sha2-nistp521" => KeyType::Ecdsa(Curve::P521),
+        _ if name.eq_ignore_ascii_case(b"ED25519") => KeyType::Ed25519,
+        _ if name.eq_ignore_ascii_case(b"RSA") => KeyType::Rsa,
+        _ => return None,
+    })
+}
+
+/// `sshbuf_get_cstring`: a string with no NUL but one at its end, which
+/// is dropped.
+fn cstring(string: &[u8]) -> Option<&[u8]> {
+    let text = string.strip_suffix(&[0]).unwrap_or(string);
+    (!text.contains(&0)).then_some(text)
+}
+
+/// `sshbuf_get_bignum2`: an mpint that is not negative, of at most
+/// [`MAX_BIGNUM`] bytes after a leading zero, with its leading zeros
+/// dropped.
+fn bignum<'a>(fields: &mut Reader<'a>) -> Option<&'a [u8]> {
+    let mpint = fields.string().ok()?;
+    let negative = mpint.first().is_some_and(|&byte| byte & 0x80 != 0);
+    let long = mpint.len() > MAX_BIGNUM + 1 || (mpint.len() == MAX_BIGNUM + 1 && mpint[0] != 0);
+    if negative || long {
+        return None;
+    }
+    let zeros = mpint.iter().take_while(|&&byte| byte == 0).count();
+    Some(&mpint[zeros..])
 }
 
 impl OutOfTurn for OpenSsh {
     /// `do_authentication2` answers every message it has no handler for
     /// with UNIMPLEMENTED (`dispatch_protocol_error` in dispatch.c), and so
-    /// does the server loop after authentication. But each authentication
-    /// request takes the handlers for messages 61 and 63 away
-    /// (`input_userauth_request` calls `auth2_challenge_stop`, and clears
-    /// the GSS-API token and exchange-complete handlers), so from the first
-    /// request until success either one, when nothing waits for it, drops
-    /// the connection (`ssh_dispatch_run`).
+    /// does the server loop after authentication, whose table
+    /// (`server_init_dispatch` in serverloop.c) has no handler for an
+    /// authentication request. Message 255 drops the connection at any
+    /// time: `ssh_dispatch_run` takes it as a message with no handler, as
+    /// the table ends at 254. And each authentication request takes the
+    /// handlers for messages 61 and 63 away (`input_userauth_request`
+    /// calls `auth2_challenge_stop`, and clears the GSS-API token and
+    /// exchange-complete handlers), so from the first request until
+    /// success either one, when nothing waits for it, drops the
+    /// connection.
     fn answer(&self, message: Unexpected) -> Answer {
         match message {
-            Unexpected {
+            Unexpected { message: 255, .. }
+            | Unexpected {
                 message: 61 | 63,
                 stage: Stage::Authenticating,
             } => Answer::Drop,
@@ -429,5 +545,104 @@ mod tests {
         // The first list that matches decides: an OpenSSH client that
         // names the scanner in its comments is not turned away.
         assert_eq!(check(b"SSH-2.0-OpenSSH_9.6 SSH_Version_Mapper\r\n"), Ok(()));
+    }
+
+    /// The strings of a key blob.
+    fn strings(blob: &[u8]) -> Vec<Vec<u8>> {
+        let mut fields = Reader::new(blob);
+        let mut strings = Vec::new();
+        while !fields.remaining().is_empty() {
+            strings.push(fields.string().unwrap().to_vec());
+        }
+        strings
+    }
+
+    /// `count` zeros put before `string`.
+    fn zeros(string: &mut Vec<u8>, count: usize) {
+        let mut padded = vec![0; count];
+        padded.append(string);
+        *string = padded;
+    }
+
+    /// A key blob of `strings`.
+    fn blob(strings: &[Vec<u8>]) -> Vec<u8> {
+        let mut blob = Vec::new();
+        for string in strings {
+            blob.extend_from_slice(&u32::try_from(string.len()).unwrap().to_be_bytes());
+            blob.extend_from_slice(string);
+        }
+        blob
+    }
+
+    /// Each host key written another way, as the Noble server read it
+    /// (tests/ssh_diff, `host_key_blobs_are_read_as_the_noble_server_reads_them`,
+    /// 2026-11-12): `true` where it proved the key, `false` where it
+    /// refused the blob. A key that is read names the server's key by
+    /// value; a blob compared byte for byte would name none of them.
+    #[test]
+    fn host_key_blobs_are_read_as_the_noble_server_read_them() {
+        use fictionet::stdlib::protocols::ssh::transport::HostKey;
+        type Write = fn(&mut Vec<Vec<u8>>);
+        let rsa = HostKey::rsa_from_seed([1; 32], 2048).unwrap();
+        let ed25519 = HostKey::ed25519_from_seed([2; 32]).unwrap();
+        let ecdsa = HostKey::ecdsa_from_seed(Curve::P256, [3; 32]).unwrap();
+        let noble: [(&HostKey, Write, bool); 14] = [
+            (&rsa, |s| s[0] = b"rsa-sha2-256".to_vec(), true),
+            (&rsa, |s| s[0] = b"rSa".to_vec(), true),
+            (&rsa, |s| s[0].push(0), true),
+            (&rsa, |s| s[0].extend([0, 0]), false),
+            (
+                &rsa,
+                |s| {
+                    zeros(&mut s[1], 3);
+                    zeros(&mut s[2], 1);
+                },
+                true,
+            ),
+            (
+                &rsa,
+                |s| {
+                    let count = 2049 - s[2].len();
+                    zeros(&mut s[2], count);
+                },
+                true,
+            ),
+            (
+                &rsa,
+                |s| {
+                    let count = 2050 - s[2].len();
+                    zeros(&mut s[2], count);
+                },
+                false,
+            ),
+            (
+                &rsa,
+                |s| {
+                    s[2].remove(0);
+                },
+                false,
+            ),
+            (&ed25519, |s| s[0] = b"ED25519".to_vec(), true),
+            (&ed25519, |s| s[0] = b"ed25519".to_vec(), true),
+            (&ed25519, |s| s[1].truncate(31), false),
+            (&ecdsa, |s| s[0] = b"ECDSA".to_vec(), false),
+            (&ecdsa, |s| s[1].push(0), true),
+            (
+                &ecdsa,
+                |s| {
+                    let half = (s[2].len() - 1) / 2;
+                    s[2] = [&[2 + (s[2][2 * half] & 1)][..], &s[2][1..=half]].concat();
+                },
+                false,
+            ),
+        ];
+        for (index, (key, write, proved)) in noble.into_iter().enumerate() {
+            let mut written = strings(key.public_key());
+            write(&mut written);
+            let written = blob(&written);
+            assert_ne!(written, key.public_key(), "encoding {index}");
+            let read = OpenSsh.key(&written);
+            assert_eq!(read == Some(key.public()), proved, "encoding {index}");
+        }
     }
 }

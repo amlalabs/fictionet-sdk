@@ -838,7 +838,9 @@ fn services_asked_for_again_are_answered_as_the_noble_server_answers_them() {
 /// authentication request before `ssh-userauth` was granted; and answers
 /// to a challenge never put, or the end of a GSS-API exchange never
 /// begun (message 63), before any authentication request, after one, and
-/// after success.
+/// after success. So are authentication requests after success, whole or
+/// bare, message 255 before any authentication request, after one and
+/// after success, and messages 194 and 254, which OpenSSH has no use for.
 #[test]
 fn requests_out_of_turn_are_answered_as_the_noble_server_answers_them() {
     let noble = noble();
@@ -847,7 +849,7 @@ fn requests_out_of_turn_are_answered_as_the_noble_server_answers_them() {
     let service = "service:ssh-userauth";
     let long = format!("service-bytes:{}", "61".repeat(1100));
     let login = format!("publickey:ubuntu:{}", noble_key().display());
-    let scripts: [&[&str]; 16] = [
+    let scripts: [&[&str]; 21] = [
         &["service:ssh-connection"],
         &["service:"],
         &["service:x-unknown@example.com"],
@@ -864,8 +866,73 @@ fn requests_out_of_turn_are_answered_as_the_noble_server_answers_them() {
         &[service, "none:ubuntu", "bare:60", "bare:62", "none:ubuntu"],
         &[service, &login, "info-response", "bare:63"],
         &[service, "none:ubuntu", &login, "info-response"],
+        &[
+            service,
+            &login,
+            "none:ubuntu",
+            "password:ubuntu:wrong",
+            "bare:50",
+        ],
+        &["bare:255"],
+        &[service, "none:ubuntu", "bare:255"],
+        &[service, &login, "bare:255"],
+        &[
+            service,
+            "bare:194",
+            "bare:254",
+            "none:ubuntu",
+            "bare:254",
+            &login,
+            "bare:194",
+            "bare:254",
+        ],
     ];
     let differences = script_differences(&noble, &ours, &scripts);
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+/// The key blobs a client names in `hostkeys-prove-00@openssh.com` are
+/// read as the Noble server reads them, each written another way
+/// (`ENCODINGS` in paramiko/script.py): the same keys are proved, with
+/// signatures over the key as announced, and the same are refused. The
+/// Noble server takes an RSA key named by a signature's name or its short
+/// name in any case, a name ending in one NUL, and bignums with leading
+/// zeros up to 2049 bytes; an Ed25519 key by its short name in either
+/// case; an ECDSA curve name ending in NUL. It refuses two NULs, 2050
+/// bytes, a negative modulus, a short Ed25519 key, ECDSA's short name and
+/// a compressed point.
+#[test]
+fn host_key_blobs_are_read_as_the_noble_server_reads_them() {
+    let noble = noble();
+    let world = World::start();
+    let ours = format!("127.0.0.1:{}", world.port);
+    let login = format!("publickey:ubuntu:{}", noble_key().display());
+    let encodings = [
+        "rsa-sha2-256",
+        "rsa-short-name",
+        "rsa-nul",
+        "rsa-two-nuls",
+        "rsa-zeros",
+        "rsa-zeros-2049",
+        "rsa-zeros-2050",
+        "rsa-negative",
+        "ed25519-short-name",
+        "ed25519-lower-case",
+        "ed25519-short",
+        "ecdsa-short-name",
+        "ecdsa-curve-nul",
+        "ecdsa-compressed",
+    ]
+    .map(|encoding| format!("prove-as:{encoding}"));
+    let mut steps = vec!["service:ssh-userauth", &login];
+    steps.extend(encodings.iter().map(String::as_str));
+    let proved = script(&noble, &steps);
+    assert_eq!(
+        proved.matches(", True]]").count(),
+        8,
+        "the Noble server proved other keys than it did on 2026-11-12:\n{proved}"
+    );
+    let differences = script_differences(&noble, &ours, &[&steps]);
     assert!(differences.is_empty(), "{}", differences.join("\n"));
 }
 

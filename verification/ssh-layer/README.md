@@ -440,7 +440,12 @@ begun, gets UNIMPLEMENTED before the first authentication request and
 after success; between them both servers close without a word, because
 OpenSSH's `input_userauth_request` takes the handlers for 61 and 63 away
 (`OutOfTurn` in the core, which answers UNIMPLEMENTED; `OpenSsh` drops the
-connection). After USERAUTH_SUCCESS both send
+connection). An authentication request after success, whole or bare,
+gets UNIMPLEMENTED from both, as OpenSSH's server loop has no handler for
+it (the core's `Plain` ignores it, as RFC 4252 section 5.1 asks). Message
+255 closes the connection without a word on both, before authentication,
+during it and after it, as `ssh_dispatch_run` has no table entry for it;
+messages 194 and 254 get UNIMPLEMENTED. After USERAUTH_SUCCESS both send
 `hostkeys-00@openssh.com` with the RSA, ECDSA and Ed25519 keys in that
 order, and neither sends it to a client whose version line names TeraTerm
 2.72 or Cisco 1.25 (`SSH_BUG_HOSTKEYS` in compat.c)
@@ -457,7 +462,15 @@ by a stray byte, no keys, a request wanting no reply, one before login,
 and one from TeraTerm 2.72. A client that names no SHA-2 RSA signature,
 offering only Ed25519 as its host key algorithm, gets an `ssh-rsa` (SHA-1)
 proof for the RSA key from both, as `server_input_hostkeys_prove` makes it
-(`host_key_proofs_are_answered_as_the_noble_server_answers_them`). Before
+(`host_key_proofs_are_answered_as_the_noble_server_answers_them`). Both
+read the key blobs a proof is asked for as `sshkey_from_blob` does and
+find the key by value, signing over the key as announced: an RSA key
+named `rsa-sha2-256` or `rSa`, with a NUL after its name, or with leading
+zeros in its bignums up to 2049 bytes; an Ed25519 key named `ED25519` or
+`ed25519`; and an ECDSA key whose curve name ends in NUL are proved. Two
+NULs, a 2050-byte bignum, a modulus without its sign byte, a 31-byte
+Ed25519 key, the name `ECDSA` and a compressed point are refused
+(`host_key_blobs_are_read_as_the_noble_server_reads_them`). Before
 2026-11-12 ours closed the connection on every request out of turn, sent
 no announcement, and refused the 300 and 8192 byte lines and the lines
 that are not UTF-8. Each of these fixes was taken out again, one at a time,
@@ -479,7 +492,11 @@ SHA-1 RSA proof refused as before (the three scripts whose client names
 no SHA-2 RSA signature); `OpenSsh` taking one CR at most, as RFC 4253
 does (two CRs, 40000 CRs and the unended two CRs); and the reader keeping
 every CR until the LF instead of the line alone (40000 CRs, and
-`client_lines_end_as_their_rules_allow`). Each client also
+`client_lines_end_as_their_rules_allow`). So were the fixes of the
+second review: proof blobs matched byte for byte (the blob script, where
+ours refused every key written another way); an authentication request
+after success ignored (its script); and `OpenSsh` answering message 255
+with UNIMPLEMENTED (the three scripts that send it). Each client also
 asks for a terminal and a shell, and types a command into it. What each exchange
 allocates is held to the transport's stated scratch for every method, host
 key type and cipher family, and for a group exchange that falls back to a
