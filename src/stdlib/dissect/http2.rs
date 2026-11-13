@@ -66,7 +66,7 @@ impl PartialBlock {
 /// HPACK evidence for one capture direction, independent of endpoint settings.
 /// Newest known entries survive missing older entries. Size updates must still
 /// precede fields, even when the peer's settings were not captured.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PartialTable {
     table: hpack::DynamicTable,
     max: Option<usize>,

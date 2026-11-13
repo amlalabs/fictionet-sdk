@@ -77,6 +77,7 @@ impl Storage for Vec<u8> {
 /// consumed and refilled one byte at a time. Allocation grows on demand,
 /// and only as far as the storage allows.
 #[derive(fictionet_buf::Audit, Clone, Debug)]
+#[cfg_attr(feature = "explore", derive(PartialEq, Eq, Hash))]
 pub struct Buffer<S = Vec<u8>> {
     buf: S,
     start: usize,
@@ -102,7 +103,35 @@ impl Buffer {
     }
 }
 
+/// Buffer storage and cursors for exhaustive exploration.
+#[doc(hidden)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct BufferKey {
+    pub bytes: Vec<u8>,
+    pub capacity: usize,
+    pub start: usize,
+    pub end: usize,
+    pub offered: usize,
+    pub limit: usize,
+    pub offset: u64,
+}
+
 impl<S: Storage> Buffer<S> {
+    /// Captures storage and every cursor without changing the buffer.
+    /// A custom storage's allocation policy must be keyed separately.
+    #[doc(hidden)]
+    pub fn exploration_key(&self) -> BufferKey {
+        BufferKey {
+            bytes: self.buf.bytes().to_vec(),
+            capacity: self.buf.capacity(),
+            start: self.start,
+            end: self.end,
+            offered: self.offered,
+            limit: self.limit,
+            offset: self.offset,
+        }
+    }
+
     const MAX_SPARE: usize = 64 * 1024;
 
     /// Creates an empty buffer in `storage`, whose initialized bytes it

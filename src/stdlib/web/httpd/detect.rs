@@ -118,6 +118,49 @@ pub struct Detect<S = Servers> {
     closed: bool,
 }
 
+/// The complete detector state for finite exploration. The factory is
+/// included, and the deadline is measured relative to the caller's clock.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct DetectKey<S> {
+    first: Option<(Vec<u8>, usize, usize)>,
+    timeout: Option<Duration>,
+    deadline: Option<i128>,
+    servers: Option<S>,
+    chosen: Option<bool>,
+    peer_ended: bool,
+    end_pending: bool,
+    closed: bool,
+}
+
+#[cfg(feature = "explore")]
+impl<S: Clone> Detect<S> {
+    /// Captures every field, including storage and its charge. Detect only
+    /// queues an end; a new kind of output must extend this key first.
+    pub fn exploration_key(&self, now: Instant) -> DetectKey<S> {
+        let end_pending = match &self.out {
+            None => false,
+            Some(StreamCommand::End) => true,
+            Some(_) => unreachable!("detector output needs a complete exploration key"),
+        };
+        DetectKey {
+            first: self
+                .first
+                .as_ref()
+                .map(|first| (first.to_vec(), first.capacity(), first.charged())),
+            timeout: self.timeout,
+            deadline: self.deadline.map(|at| {
+                at.since_start().as_nanos() as i128 - now.since_start().as_nanos() as i128
+            }),
+            servers: self.servers.clone(),
+            chosen: self.chosen,
+            peer_ended: self.peer_ended,
+            end_pending,
+            closed: self.closed,
+        }
+    }
+}
+
 impl<H1, H2> Detect<(H1, H2)>
 where
     H1: FnOnce() -> Switch<Http1, Upgraded>,

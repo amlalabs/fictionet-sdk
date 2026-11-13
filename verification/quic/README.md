@@ -399,17 +399,17 @@ Negotiation packets in its send buffer.
 
 | Path | Storage | Charge |
 | --- | --- | --- |
-| A connection opens (`Endpoint::connect`, `Endpoint::accept`) | its Initial keys, another version's beside them, and one set while it is derived | `initial_keys_room`, taken before the first keys are derived and held until the Initial keys are dropped (`Connection::drop_initial_keys`) |
+| A connection opens (`Endpoint::connect`, `Endpoint::accept`) | its Initial keys, another version's beside them, and one set while it is derived | `Keys::INITIAL_ROOM`, taken before the first keys are derived and held until the Initial keys are dropped (`Connection::drop_initial_keys`) |
 | A client tries an offered version, a server switches, a client restarts or follows a Retry | one more key set beside the current one | within the charge at opening: tried keys are freed before a restart or Retry derives new ones |
 | A client follows a Retry | the Retry Pseudo-Packet its tag covers (`packet/retry.rs`, `PseudoPacket`) | the copy's length; a refusal discards that Retry |
 | A server sends a Retry (`Endpoint::retry`) | the token and the Pseudo-Packet | none: both are built in the send buffer |
 | A server sends Version Negotiation | the packet | none: it is written in the send buffer |
 | Version Information, version choice | none | none |
 
-`initial_keys_room` is two key sets as rustls derives them. The fork
-exports the bound for one derivation, `quic::Suite::keys_room`: the four
-keys. Its HKDF expanders are inline values. The engine adds the boxes
-it puts each key in. A budget without that room refuses the connection:
+`Keys::INITIAL_ROOM` is two key sets. rustls returns its keys as values,
+and the engine puts each in a box, so a set is its four keys' sizes
+(`Keys::HEAP`). A derivation allocates nothing else: its HKDF expanders
+are inline values. A budget without that room refuses the connection:
 `connect` returns `ConnectError::Budget`, and `accept` answers
 `CONNECTION_REFUSED`.
 
@@ -774,9 +774,9 @@ The SDK's version selection and early acknowledgments remain unchanged.
   not shares, and no harness covers `PacketBuffer::transfer`.
 - **TLS sessions in the opening charge.** A restart after Version
   Negotiation starts a new TLS session beside the old one; rustls exports
-  no bound for a QUIC session. `quic::Suite::keys_room` is the bound for
-  the provider's types, and that at most two expanders are alive comes
-  from reading rustls' `Keys::initial`; the replay confirms it for ring.
+  no bound for a QUIC session. That a derivation allocates only the keys
+  comes from reading rustls' `Keys::initial`; the replay confirms it for
+  ring.
 - **The models are not refinements of the code.** Each remaining TLA+ model
   is hand-written to the code's shape and abstracts cryptography, parsing
   and byte sizes. None replays production traces.

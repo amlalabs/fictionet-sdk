@@ -3,7 +3,7 @@ use std::{cmp::Ordering, io, ops::Range, str};
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 
 pub(crate) mod retry;
-#[cfg(all(test, feature = "rustls-ring"))]
+#[cfg(test)]
 pub(crate) mod rfc9369_vectors;
 mod storage;
 pub use storage::PacketBuffer;
@@ -146,7 +146,7 @@ impl PartialDecode {
 
     pub(crate) fn finish(
         self,
-        header_crypto: Option<&dyn crypto::HeaderKey>,
+        header_crypto: Option<&crypto::HeaderKey>,
     ) -> Result<Packet, PacketDecodeError> {
         use ProtectedHeader::*;
         let Self {
@@ -237,7 +237,7 @@ impl PartialDecode {
 
     fn decrypt_header(
         buf: &mut io::Cursor<PacketBuffer>,
-        header_crypto: &dyn crypto::HeaderKey,
+        header_crypto: &crypto::HeaderKey,
     ) -> Result<PacketNumber, PacketDecodeError> {
         let packet_length = buf.get_ref().len();
         let pn_offset = buf.position() as usize;
@@ -506,8 +506,8 @@ impl PartialEncode {
     pub(crate) fn finish(
         self,
         buf: &mut [u8],
-        header_crypto: &dyn crypto::HeaderKey,
-        crypto: Option<(u64, &dyn crypto::PacketKey)>,
+        header_crypto: &crypto::HeaderKey,
+        crypto: Option<(u64, &crypto::PacketKey)>,
     ) {
         let Self { header_len, pn, .. } = self;
         let (pn_len, write_len) = match pn {
@@ -972,12 +972,10 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "rustls-ring")]
     #[test]
     fn header_encoding() {
         use crate::crypto::rustls::{initial_keys, initial_suite_from_provider};
         use crate::Side;
-        #[cfg(feature = "rustls-ring")]
         use rustls::crypto::ring::default_provider;
         use rustls::quic::Version;
 
@@ -999,8 +997,8 @@ mod tests {
         buf.resize(header_len + 16 + client.packet.local.tag_len(), 0);
         encode.finish(
             &mut buf,
-            &*client.header.local,
-            Some((0, &*client.packet.local)),
+            &client.header.local,
+            Some((0, &client.packet.local)),
         );
 
         for byte in &buf {
@@ -1025,14 +1023,14 @@ mod tests {
         )
         .unwrap()
         .0;
-        let mut packet = decode.finish(Some(&*server.header.remote)).unwrap();
+        let mut packet = decode.finish(Some(&server.header.remote)).unwrap();
         assert_eq!(
             packet.header_data[..],
             hex!("c0000000010806b858ec6f80452b0000402100")[..]
         );
         packet
             .payload
-            .decrypt(&*server.packet.remote, 0, &packet.header_data)
+            .decrypt(&server.packet.remote, 0, &packet.header_data)
             .unwrap();
         assert_eq!(packet.payload[..], [0; 16]);
         match packet.header {

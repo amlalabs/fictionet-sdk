@@ -466,10 +466,9 @@ impl fmt::Display for ResetToken {
     }
 }
 
-#[cfg(all(test, feature = "ring"))]
+#[cfg(test)]
 mod test {
     use super::*;
-    #[cfg(feature = "ring")]
     use ring::hkdf;
 
     fn token_round_trip(payload: TokenPayload) -> TokenPayload {

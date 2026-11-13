@@ -30,6 +30,7 @@ pub mod web_fixture;
 pub mod dns;
 
 pub mod lookup_authority;
+pub mod websocket_echo;
 pub mod world;
 
 pub use response::{EchoSocket, async_handler, handler, reply_handler};
