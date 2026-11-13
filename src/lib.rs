@@ -122,9 +122,8 @@
 //! moves packets but never parses them. Addresses, ports, names, routing,
 //! TCP, TLS and HTTP are all in [`stdlib`], built on these types. For a
 //! whole network of websites in a few lines, see [`stdlib::web`]. The core
-//! also assumes no async runtime: its futures use only
-//! [`std::task::Waker`], so a world runs on tokio or on Fictionet's own
-//! [`block_on`].
+//! runs a world's tasks as the procs of one [`world::World`], stepped by the
+//! future [`run`] returns, which [`block_on`] polls.
 //!
 //! # Running a world
 //!
@@ -138,15 +137,19 @@
 //!     let (attacher, attachments) = fictionet::attachments();
 //!     let socket = fictionet::WorldSocket::UnixSocket("/run/fictionet/world.sock".into());
 //!     let _listening = fictionet::listen(socket, attacher)?;
-//!     fictionet::block_on(fictionet::run(fictionet::Seed::random(), |fcx| world(fcx, attachments)))
+//!     std::thread::spawn(move || {
+//!         fictionet::block_on(fictionet::run(fictionet::Seed::random(), |fcx| world(fcx, attachments)))
+//!     }).join().expect("the world thread panicked")
 //! }
 //! ```
 //!
 //! [`attachments`] makes the channel that sandboxes arrive through. [`listen`]
 //! opens the world socket that the [`WorldSocket`] names, so that each
 //! `fictionet attach` that connects arrives in that channel. [`run`] turns the
-//! world function into one future, and [`block_on`] polls it until the world
-//! ends. Each world is its own process, with no central daemon. It has the
+//! world function into one future. Its poll never blocks. [`block_on`] drives
+//! its wall-clock timers and waits between polls on the world's own thread
+//! until the world ends. A real run that only waits for wakers can use any
+//! executor. Each world is its own process, with no central daemon. It has the
 //! host's real network, so world code can also reach the internet or a
 //! database. [`running`](guide::running) explains each step, how a world stops,
 //! and how to run one in a test with no socket at all.
@@ -368,7 +371,6 @@ pub mod sync;
 #[allow(unsafe_code, reason = "operating system entropy")]
 mod sys;
 pub mod time;
-mod timer;
 #[cfg(feature = "tokio")]
 pub mod tokio;
 pub mod world;
@@ -389,8 +391,7 @@ pub mod prelude {
 pub use attach::{AttachError, Attacher, Attachment, Attachments, attachments};
 pub use block_on::block_on;
 pub use cable::{End, PACKET_COST, pair, pair_with_limit};
-pub use clock::RunMode;
-pub use cx::{CancelWait, Cancelled, Cx, JoinError, RaceError, Task, Timer};
+pub use cx::{Cancelled, Cx, JoinError, RaceError, Run, RunStep, Task, Timer};
 pub use error::{Error, ErrorChain};
 pub use fictionet_buf::{Budget, Budgets, Charge, Chunk, Pool};
 pub use interface::{Interface, InterfaceExt, Recv, RecvError};
@@ -399,7 +400,7 @@ pub use listen::{Listening, ParseWorldSocketError, WorldSocket, listen};
 pub use packet::{Checksums, Packet};
 pub use run::lab;
 pub use run::run;
-mod clock;
+pub use run::{Async, AsyncState, RunMode};
 pub use sys::random_bytes;
 
 /// The result type of a world, and of most Fictionet functions that can

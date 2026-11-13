@@ -96,7 +96,7 @@ fn running_out_of_descriptors_does_not_spin_the_helper() {
 
 #[test]
 fn reconnects_reclaim_pending_sockets_without_world_polling() {
-    use fictionet::{Interface, InterfaceExt, Packet, Seed, block_on, run};
+    use fictionet::{Seed, block_on, run};
     use std::sync::mpsc;
 
     if crate::common::ran_in_own_process(
@@ -138,7 +138,9 @@ fn reconnects_reclaim_pending_sockets_without_world_polling() {
         let (attacher, attachments) = attachments();
         let _listening = listen(WorldSocket::UnixSocket(path.clone().into()), attacher).unwrap();
         let (ready_tx, ready_rx) = mpsc::channel();
-        let (mut go, mut wait) = fictionet::pair();
+        // Tells the world, from this thread, to go on: work outside the run
+        // wakes the task that waits for it.
+        let (go, mut wait) = tokio::sync::mpsc::unbounded_channel::<()>();
         let world = std::thread::spawn(move || {
             block_on(run(Seed::from_u64(0), move |fcx| async move {
                 let mut attachments = attachments;
@@ -146,7 +148,7 @@ fn reconnects_reclaim_pending_sockets_without_world_polling() {
                     drop(attachments.get(&fcx, "barrier").await?);
                     ready_tx.send(()).unwrap();
                     // Keep the stream alive without polling it during detach.
-                    wait.recv(&fcx).await?;
+                    wait.recv().await;
                 }
                 Ok(())
             }))
@@ -191,7 +193,7 @@ fn reconnects_reclaim_pending_sockets_without_world_polling() {
                 other => panic!("pending socket was not reclaimed: {other:?}"),
             }
             drop(agent);
-            go.send(Packet::new(vec![]));
+            go.send(()).unwrap();
         }
         world.join().unwrap().unwrap();
     }
