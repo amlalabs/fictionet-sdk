@@ -163,11 +163,16 @@ impl Stuck {
     /// Whether `layer` breaks the deadline rule at `now`: it is terminal
     /// and reports a deadline, or, after a call that did nothing (`idle`),
     /// it reports one that is due.
+    ///
+    /// The deadline is asked for only when it can decide: a layer that is
+    /// not terminal and did something keeps the rule whatever its deadline
+    /// is. A layer made of parts walks them for its deadline, and a timer
+    /// that acted is checked at every level of a stack.
     pub(super) fn check<L: Layer>(layer: &L, now: Instant, idle: bool) -> Option<Stuck> {
-        let (at, _) = layer.deadline()?;
         let fault = if layer.is_terminal() {
+            layer.deadline()?;
             TimerFault::TerminalWithDeadline
-        } else if idle && at <= now {
+        } else if idle && layer.deadline()?.0 <= now {
             TimerFault::DueAndIdle
         } else {
             return None;
@@ -452,11 +457,9 @@ impl<L: Layer> Driver<L> {
             let due = self.layer.deadline().filter(|(at, _)| *at <= self.now);
             let mut step = false;
             if let Some((_, timer)) = due {
-                step = self
-                    .layer
-                    .on_timer(&mut env, timer)
-                    .map_err(DriverError::Layer)?;
-                if let Some(stuck) = env.take_stuck() {
+                let (fired, stuck) = env.noted(|env| self.layer.on_timer(env, timer));
+                step = fired.map_err(DriverError::Layer)?;
+                if let Some(stuck) = stuck {
                     return Err(stuck.into_error());
                 }
             }
