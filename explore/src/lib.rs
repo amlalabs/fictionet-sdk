@@ -80,11 +80,20 @@
 //! - [`websocket_messages`], [`websocket_assembly`] and [`websocket_echo`]:
 //!   receive rules on the message decoder, measured assembly allocations,
 //!   and the asynchronous echo handlers used by the transport tests.
+//! - [`qpack_sync`], [`qpack_table`] and [`qpack_storage`]: encoder and
+//!   decoder agreement, feedback ownership, and storage allocation through
+//!   the public QPACK API, including deliberately wrong callers.
 
+#[allow(unsafe_code)]
+#[path = "../../verification/resources/alloc.rs"]
+mod alloc;
 pub mod arena;
 pub mod children;
 pub mod lab;
 pub mod lab_clock;
+pub mod qpack_storage;
+pub mod qpack_sync;
+pub mod qpack_table;
 pub mod route;
 pub mod runners;
 mod search;

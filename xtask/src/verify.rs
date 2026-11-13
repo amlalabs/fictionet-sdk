@@ -14,10 +14,11 @@ pub fn run(args: &[String]) -> Result {
                 "kani" => Kind::Kani,
                 "tla" => Kind::Tla,
                 "lean" => Kind::Lean,
-                _ => return Err("expected verify AREA [kani|tla|lean]".into()),
+                "rust" => Kind::Rust,
+                _ => return Err("expected verify AREA [kani|tla|lean|rust]".into()),
             }),
         ),
-        _ => return Err("expected verify AREA [kani|tla|lean]".into()),
+        _ => return Err("expected verify AREA [kani|tla|lean|rust]".into()),
     };
     if Path::new(area).components().count() != 1 || area.starts_with('.') {
         return Err("an area is a directory name under verification".into());
@@ -125,6 +126,7 @@ enum Kind {
     Kani,
     Tla,
     Lean,
+    Rust,
 }
 
 struct Step {
@@ -151,7 +153,7 @@ impl Step {
 }
 
 fn steps(area: &str) -> Vec<Step> {
-    use Kind::{Lean, Tla};
+    use Kind::{Lean, Rust, Tla};
     match area {
         "packet-udp" => vec![Step::new(
             Lean,
@@ -199,10 +201,10 @@ fn steps(area: &str) -> Vec<Step> {
             ),
         ],
         "qpack" => vec![Step::new(
-            Lean,
-            "QPACK replay",
+            Rust,
+            "QPACK exploration and allocator replay",
             crate::qpack_verify::run,
-            &["replay"],
+            &["all"],
         )],
         _ => Vec::new(),
     }

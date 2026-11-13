@@ -48,6 +48,9 @@ path = "benches/benchmarks.rs"
 harness = false
 required-features = ["ring"]
 
+[dependencies.fictionet-buf]
+path = "../buf"
+
 [dependencies.hashbrown]
 version = "0.15"
 features = [
