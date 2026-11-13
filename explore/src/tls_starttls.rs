@@ -239,6 +239,9 @@ impl<const INHERIT: bool> Layer for Success<INHERIT> {
 
 pub struct Starttls<const INHERIT: bool> {
     config: Arc<rustls::ServerConfig>,
+    /// The run state each schedule's TLS starts from, forked for it: the
+    /// run's randomness and date, and the config's session store.
+    shared: rustls::RunState,
     pub part: Part,
 }
 
@@ -260,16 +263,24 @@ impl<const INHERIT: bool> Starttls<INHERIT> {
                     not_after: Time::from_unix(4102444800)?,
                 },
             )?;
-            *result.lock().unwrap() = Some(leaf.server_config(
+            let config = leaf.server_config(&fictionet::stdlib::layer::Budget::unlimited())?;
+            let mut shared = fictionet::stdlib::services::tls::run_state(
                 &cx,
                 std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000),
-                &fictionet::stdlib::layer::Budget::unlimited(),
-            )?);
+            );
+            if let Some(sessions) = config.sessions {
+                shared.server_sessions = Box::new(sessions);
+            }
+            *result.lock().unwrap() = Some((config.config, shared));
             Ok(())
         }))
         .unwrap();
-        let config = saved.lock().unwrap().take().unwrap();
-        Self { config, part }
+        let (config, shared) = saved.lock().unwrap().take().unwrap();
+        Self {
+            config,
+            shared,
+            part,
+        }
     }
 }
 
@@ -320,6 +331,7 @@ impl<const INHERIT: bool> Model for Starttls<INHERIT> {
         let mut mail = Mail::plain(
             ConnInfo::default(),
             self.config.clone(),
+            fictionet_buf::Fork::fork(&self.shared),
             Duration::from_secs(10),
         );
         mail.careless = match self.part {

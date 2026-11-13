@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use p256::pkcs8::{DecodePrivateKey as _, EncodePublicKey as _};
 use rsa::pkcs8::{DecodePrivateKey, EncodePublicKey};
@@ -8,46 +8,25 @@ use rustls::budget::crypto::{CryptoBox, CryptoBytes, CryptoRoom, SigningStorage}
 use rustls::client::ClientSessionMemoryCache;
 use rustls::crypto::{CryptoProvider, GetRandomFailed, KeyProvider, SecureRandom};
 use rustls::pki_types::{PrivateKeyDer, SubjectPublicKeyInfoDer, UnixTime};
-use rustls::server::ServerSessionSlots;
+use rustls::server::{ServerSessionSlots, StoresServerSessions};
 use rustls::sign::{Signer, SigningKey};
-use rustls::time_provider::TimeProvider;
 use rustls::{ConfigBuilder, SignatureAlgorithm, SignatureScheme, WantsVersions};
 
 use fictionet::stdlib::layer::Budget;
-use fictionet::{Cx, Entropy};
+use fictionet::sync::Mutex;
+use fictionet::time::Instant;
+use fictionet::{Cx, Entropy, Seed, Stream};
 
 use super::TlsBudget;
 
-/// Starts a rustls server config whose time and randomness come from `fcx`.
-///
-/// rustls reads the current time, to check certificate validity and ticket
-/// lifetimes, and draws random values for the handshake. A config built
-/// with rustls's own builder takes both from the operating system. This
-/// builder takes them from the world instead:
-///
-/// - **Time** is `start` plus the time since the run started, from `fcx`.
-///   `start` is the world's date and time when the run started, which the
-///   world takes from its arguments (see [No dates](fictionet::time#no-dates)).
-///   So a world set in 2019 checks certificates against 2019.
-/// - **Random values**, such as the server random, session IDs and ticket
-///   identifiers, come from [`Cx::fill_random`](fictionet::Cx::fill_random).
-///
-/// Ephemeral keys and RSA-PSS salts also come from the run. ECDSA uses
-/// deterministic RFC 6979 nonces, and Ed25519 signatures are deterministic.
-/// With fixed certificates and world date, a closed lab using this provider
-/// repeats its TLS records for the same seed and ordered inputs. A real run
-/// uses the same random stream, but real peers determine handshake timing
-/// and the order in which their inputs arrive.
-///
-/// The provider retains the run's entropy, including when a connection is
-/// driven directly or moved between threads. Keep configs within their run:
-/// both the clock and entropy retain the run's capabilities.
+/// Starts a rustls server configuration. The connection's caller supplies
+/// time, randomness and session storage separately through [`rustls::RunState`].
 ///
 /// ```
-/// # use fictionet::{Cx, Result, stdlib::services::tls};
+/// # use fictionet::{Result, stdlib::services::tls};
 /// # use rustls::pki_types::{CertificateDer, PrivateKeyDer};
-/// # fn make(fcx: Cx, start: std::time::SystemTime, chain: Vec<CertificateDer<'static>>, key: PrivateKeyDer<'static>) -> Result {
-/// let config = tls::config_builder(&fcx, start)
+/// # fn make(chain: Vec<CertificateDer<'static>>, key: PrivateKeyDer<'static>) -> Result {
+/// let config = tls::config_builder()
 ///     .with_safe_default_protocol_versions()?
 ///     .with_no_client_auth()
 ///     .with_single_cert(chain, key)?;
@@ -55,131 +34,173 @@ use super::TlsBudget;
 /// # Ok(())
 /// # }
 /// ```
-pub fn config_builder(fcx: &Cx, start: SystemTime) -> ConfigBuilder<ServerConfig, WantsVersions> {
-    let provider = crypto_provider(Arc::new(fcx.clone()));
-    let clock = CxClock {
-        fcx: fcx.clone(),
-        start,
-    };
-    ServerConfig::builder_with_details(Arc::new(provider), Arc::new(clock))
+pub fn config_builder() -> ConfigBuilder<ServerConfig, WantsVersions> {
+    ServerConfig::builder_with_provider(Arc::new(crypto_provider()))
 }
 
-/// How many sessions a server config's [`session_store`] or a client
-/// config's [`client_session_store`] keeps for resumption, as rustls's own
+/// How many sessions a server's [`session_store`] or a client's
+/// [`client_session_store`] keeps for resumption, as rustls's own
 /// stores do. The oldest goes first.
 pub const SESSIONS: usize = 256;
 
-/// The session store for a server config, made and paid for from `owner`
-/// once, for the config's life: [`SESSIONS`] slots, into which a
+/// One connection's run state: the time, randomness and session storage
+/// rustls reads and changes as the connection goes on.
+///
+/// - **Time** is `start` plus the time since the run started, from `fcx`.
+///   `start` is the world's date and time when the run started, which the
+///   world takes from its arguments (see [No dates](fictionet::time#no-dates)).
+///   So a world set in 2019 checks certificates against 2019. A layer that
+///   holds the run state moves this time on with the world's clock.
+/// - **Random values**, such as the server random, session IDs, ephemeral
+///   keys and RSA-PSS salts, come from a stream of the connection's own,
+///   seeded with 32 bytes from [`Cx::fill_random`](fictionet::Cx::fill_random).
+///   ECDSA uses deterministic RFC 6979 nonces, and Ed25519 signatures are
+///   deterministic.
+///
+/// It keeps no sessions and issues no tickets. A server's connections share
+/// sessions through a [`session_store`] put in `server_sessions`, and a
+/// client keeps its own in a [`client_session_store`] put in
+/// `client_sessions`.
+///
+/// With fixed certificates and world date, a closed lab repeats its TLS
+/// records for the same seed and ordered inputs. A real run uses the same
+/// random streams, but real peers determine handshake timing and the order
+/// in which their inputs arrive.
+pub fn run_state(fcx: &Cx, start: SystemTime) -> rustls::RunState {
+    run_state_from(fcx, fcx.now(), start)
+}
+
+/// [`run_state`] from the run's `entropy` and its clock's reading `now`,
+/// for code that holds those rather than the run's context, such as a
+/// layer with its [`Env`](fictionet::stdlib::layer::Env).
+pub fn run_state_from(entropy: &dyn Entropy, now: Instant, start: SystemTime) -> rustls::RunState {
+    let mut seed = [0; 32];
+    entropy.fill_random(&mut seed);
+    let date = start
+        .checked_add(now.since_start())
+        .and_then(|now| now.duration_since(UNIX_EPOCH).ok())
+        .unwrap_or_default();
+    rustls::RunState::new(
+        Box::new(Stream::new(Seed(seed))),
+        UnixTime::since_unix_epoch(date),
+    )
+}
+
+/// Moves a run state's time on with the world's clock. It remembers the
+/// time the run state read and the world's instant at the first step, and
+/// at each later step sets the time to that time plus the world time since.
+/// [`TlsLayer`](super::TlsLayer) and the QUIC layer keep one; so does any
+/// code that drives a rustls connection in a world by hand.
+#[derive(Debug, Default)]
+pub struct RunClock(Option<(UnixTime, Instant)>);
+
+impl RunClock {
+    /// Sets `shared.now` for a step at `now`. The first step keeps the
+    /// time the run state was made with.
+    pub fn tick(&mut self, shared: &mut rustls::RunState, now: Instant) {
+        match self.0 {
+            None => self.0 = Some((shared.now, now)),
+            Some((time, at)) => {
+                let elapsed = now.since_start().saturating_sub(at.since_start());
+                shared.now = UnixTime::since_unix_epoch(
+                    Duration::from_secs(time.as_secs()).saturating_add(elapsed),
+                );
+            }
+        }
+    }
+}
+
+/// The session store the connections of one server share in a run, made
+/// and paid for from its owner once: [`SESSIONS`] slots, into which a
 /// connection's sessions are copied. A connection that stores, finds or
-/// takes a session leaves nothing allocated once it is gone. Fails with
+/// takes a session leaves nothing allocated once it is gone.
+///
+/// Clones share the sessions. Put a clone in each connection's run state as
+/// `server_sessions`. A fork of the run state copies the sessions into a
+/// store of its own. The SDK's world holds the store here, behind a lock,
+/// until the store becomes world state.
+#[derive(Clone, Debug)]
+pub struct SessionStore(pub(super) Arc<Mutex<ServerSessionSlots>>);
+
+impl StoresServerSessions for SessionStore {
+    fn fork(&self) -> Box<dyn StoresServerSessions> {
+        Box::new(Self(Arc::new(Mutex::new(fictionet_buf::Fork::fork(
+            &*self.0.lock(),
+        )))))
+    }
+
+    fn put(&mut self, key: &[u8], value: &[u8]) -> bool {
+        self.0.lock().put(key, value)
+    }
+
+    fn get(&self, key: &[u8]) -> Option<Vec<u8>> {
+        self.0.lock().get(key)
+    }
+
+    fn take(&mut self, key: &[u8]) -> Option<Vec<u8>> {
+        self.0.lock().take(key)
+    }
+
+    fn most_value(&self) -> usize {
+        self.0.lock().most_value()
+    }
+
+    fn can_cache(&self) -> bool {
+        self.0.lock().can_cache()
+    }
+}
+
+/// A [`SessionStore`] paid for from `owner` once, for its life. Fails with
 /// [`rustls::Error::BudgetExhausted`] if `owner` has no room.
-pub fn session_store(owner: &Budget) -> Result<Arc<ServerSessionSlots>, rustls::Error> {
+pub fn session_store(owner: &Budget) -> Result<SessionStore, rustls::Error> {
     ServerSessionSlots::with_budget(SESSIONS, TlsBudget::of(owner)?)
+        .map(|slots| SessionStore(Arc::new(Mutex::new(slots))))
         .ok_or(rustls::Error::BudgetExhausted)
 }
 
-/// The session store for a client config's resumption, paid from `owner`:
+/// The session store for a client's resumption, paid from `owner`:
 /// its array of servers now, for the store's life, and each server and
 /// session as it is kept, until it is freed. It has room for [`SESSIONS`]
 /// sessions, up to 8 for each server. A session `owner` has no room for is
 /// not kept, and the connection that received it goes on. Fails with
 /// [`rustls::Error::BudgetExhausted`] if `owner` has no room for the array.
-///
-/// ```ignore
-/// config.resumption = rustls::client::Resumption::store(tls::client_session_store(&budget)?);
-/// ```
-pub fn client_session_store(
-    owner: &Budget,
-) -> Result<Arc<ClientSessionMemoryCache>, rustls::Error> {
+pub fn client_session_store(owner: &Budget) -> Result<ClientSessionMemoryCache, rustls::Error> {
     ClientSessionMemoryCache::with_budget(SESSIONS, TlsBudget::of(owner)?)
-        .map(Arc::new)
         .ok_or(rustls::Error::BudgetExhausted)
 }
 
-/// Starts a rustls client config using the same clock and randomness as [`config_builder`].
-/// Keep the config within its run. A config it builds keeps rustls's own
-/// session store, which no budget pays for; give it a
-/// [`client_session_store`] for one that is paid.
-pub fn client_config_builder(
-    fcx: &Cx,
-    start: SystemTime,
-) -> ConfigBuilder<rustls::ClientConfig, WantsVersions> {
-    rustls::ClientConfig::builder_with_details(
-        Arc::new(crypto_provider(Arc::new(fcx.clone()))),
-        Arc::new(CxClock {
-            fcx: fcx.clone(),
-            start,
-        }),
-    )
+/// Starts a rustls client configuration. Time, randomness and session
+/// storage are supplied separately through [`rustls::RunState`].
+pub fn client_config_builder() -> ConfigBuilder<rustls::ClientConfig, WantsVersions> {
+    rustls::ClientConfig::builder_with_provider(Arc::new(crypto_provider()))
 }
 
-/// The world's date: `start` plus the run's clock.
-struct CxClock {
-    fcx: Cx,
-    start: SystemTime,
-}
-
-impl std::fmt::Debug for CxClock {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("CxClock")
-            .field("start", &self.start)
-            .finish_non_exhaustive()
-    }
-}
-
-impl TimeProvider for CxClock {
-    fn current_time(&self) -> Option<UnixTime> {
-        let now = self.start.checked_add(self.fcx.now().since_start())?;
-        Some(UnixTime::since_unix_epoch(
-            now.duration_since(UNIX_EPOCH).ok()?,
-        ))
-    }
-}
-
-/// rustls randomness backed by an owned run capability.
-struct CxRandom(Arc<dyn Entropy>);
-
-impl std::fmt::Debug for CxRandom {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("CxRandom")
-    }
-}
-
-impl SecureRandom for CxRandom {
-    fn fill(&self, buf: &mut [u8]) -> Result<(), GetRandomFailed> {
-        self.0.fill_random(buf);
+impl SecureRandom for Stream {
+    fn fill(&mut self, buf: &mut [u8]) -> Result<(), GetRandomFailed> {
+        Stream::fill(self, buf);
         Ok(())
     }
+
+    fn fork(&self) -> Box<dyn SecureRandom> {
+        Box::new(fictionet_buf::Fork::fork(self))
+    }
 }
 
-/// Builds the run-aware TLS crypto provider.
+/// Builds the TLS crypto provider.
 ///
 /// Cipher suites, verification algorithms and their preference order are
-/// ring's, and the key-exchange groups rustls's. Key exchanges draw their
-/// secrets from the provider's random source, and signing retains the
-/// supplied entropy capability.
-/// X25519, P-256 and P-384 secrets are zeroized when dropped. The provider
-/// does not install a stateless ticketer; rustls's stateful cache remains
-/// available. Custom resolvers and signers must honor the same contract.
-///
-/// The provider supplies cryptography, not the certificate clock. For a
-/// client config, use `rustls::ClientConfig::builder_with_details` with a
-/// `TimeProvider` derived from [`Cx::now`] and the world's date.
-pub fn crypto_provider(entropy: Arc<dyn Entropy>) -> CryptoProvider {
+/// ring's, and the key-exchange groups rustls's. Key exchanges and signing
+/// draw from the random stream supplied to each call. The provider and its
+/// signing keys retain no mutable run state.
+pub fn crypto_provider() -> CryptoProvider {
     CryptoProvider {
-        secure_random: Arc::new(CxRandom(entropy.clone())),
-        key_provider: Arc::new(CxKeyProvider {
-            random: CxRandom(entropy),
-        }),
+        key_provider: Arc::new(CxKeyProvider),
         ..rustls::crypto::ring::default_provider()
     }
 }
 
 #[derive(Debug)]
-struct CxKeyProvider {
-    random: CxRandom,
-}
+struct CxKeyProvider;
 
 // Debug deliberately excludes private key material.
 enum KeyMaterial {
@@ -189,7 +210,6 @@ enum KeyMaterial {
 }
 
 struct RunSigningKey {
-    entropy: Arc<dyn Entropy>,
     material: Arc<KeyMaterial>,
     public: Vec<u8>,
 }
@@ -242,7 +262,6 @@ impl KeyProvider for CxKeyProvider {
                 .as_bytes()
                 .to_vec();
             return Ok(Arc::new(RunSigningKey {
-                entropy: self.random.0.clone(),
                 material: Arc::new(KeyMaterial::Rsa(Box::new(key))),
                 public,
             }));
@@ -260,7 +279,6 @@ impl KeyProvider for CxKeyProvider {
                 .as_bytes()
                 .to_vec();
             return Ok(Arc::new(RunSigningKey {
-                entropy: self.random.0.clone(),
                 material: Arc::new(KeyMaterial::P256(key.into())),
                 public,
             }));
@@ -278,7 +296,6 @@ impl KeyProvider for CxKeyProvider {
                 .as_bytes()
                 .to_vec();
             return Ok(Arc::new(RunSigningKey {
-                entropy: self.random.0.clone(),
                 material: Arc::new(KeyMaterial::P384(key.into())),
                 public,
             }));
@@ -317,7 +334,6 @@ impl SigningKey for RunSigningKey {
         Ok(Some(
             room.boxed::<RunSigner>()?
                 .build(RunSigner {
-                    entropy: self.entropy.clone(),
                     material: self.material.clone(),
                     scheme,
                 })
@@ -417,7 +433,6 @@ fn rsa_signing_storage(n: usize) -> Result<usize, rustls::Error> {
 }
 
 struct RunSigner {
-    entropy: Arc<dyn Entropy>,
     material: Arc<KeyMaterial>,
     scheme: SignatureScheme,
 }
@@ -430,25 +445,40 @@ impl std::fmt::Debug for RunSigner {
     }
 }
 
-struct CxRng(Arc<dyn Entropy>);
-impl rsa::rand_core::CryptoRng for CxRng {}
-impl rsa::rand_core::RngCore for CxRng {
+struct CxRng<'a>(&'a mut dyn SecureRandom);
+impl rsa::rand_core::CryptoRng for CxRng<'_> {}
+impl rsa::rand_core::RngCore for CxRng<'_> {
     fn next_u32(&mut self) -> u32 {
         let mut bytes = [0; 4];
-        self.0.fill_random(&mut bytes);
+        self.fill_bytes(&mut bytes);
         u32::from_le_bytes(bytes)
     }
     fn next_u64(&mut self) -> u64 {
-        self.0.random_u64()
+        let mut bytes = [0; 8];
+        self.fill_bytes(&mut bytes);
+        u64::from_le_bytes(bytes)
     }
     fn fill_bytes(&mut self, dest: &mut [u8]) {
-        self.0.fill_random(dest);
+        self.try_fill_bytes(dest).expect("TLS random stream failed");
     }
     fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), rsa::rand_core::Error> {
-        self.fill_bytes(dest);
-        Ok(())
+        self.0
+            .fill(dest)
+            .map_err(|GetRandomFailed| rsa::rand_core::Error::new(RandomFailed))
     }
 }
+
+/// The run state's random stream failed to fill a buffer.
+#[derive(Debug)]
+struct RandomFailed;
+
+impl std::fmt::Display for RandomFailed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the TLS random stream failed")
+    }
+}
+
+impl std::error::Error for RandomFailed {}
 
 impl Signer for RunSigner {
     fn scheme(&self) -> SignatureScheme {
@@ -456,12 +486,16 @@ impl Signer for RunSigner {
     }
     fn fork(&self) -> Box<dyn Signer> {
         Box::new(Self {
-            entropy: self.entropy.clone(),
             material: self.material.clone(),
             scheme: self.scheme,
         })
     }
-    fn sign(&self, message: &[u8], room: &mut CryptoRoom) -> Result<CryptoBytes, rustls::Error> {
+    fn sign(
+        &self,
+        message: &[u8],
+        room: &mut CryptoRoom,
+        random: &mut dyn SecureRandom,
+    ) -> Result<CryptoBytes, rustls::Error> {
         use p256::ecdsa::signature::hazmat::PrehashSigner;
         match &*self.material {
             KeyMaterial::P256(key) => SigningStorage::new(room, 72, 0)?.run(room, |payment| {
@@ -490,7 +524,7 @@ impl Signer for RunSigner {
                 use rsa::traits::PublicKeyParts;
                 let total = rsa_signing_bytes(key)?;
                 SigningStorage::new(room, key.size(), total - key.size())?.run(room, |output| {
-                    let mut rng = CxRng(self.entropy.clone());
+                    let mut rng = CxRng(random);
                     let hash = match self.scheme {
                         SignatureScheme::RSA_PSS_SHA256 | SignatureScheme::RSA_PKCS1_SHA256 => {
                             &ring::digest::SHA256
@@ -550,6 +584,7 @@ impl Signer for RunSigner {
 mod tests {
     use super::*;
 
+    #[derive(Debug)]
     struct ZeroEntropy {
         budget: Budget,
         baseline: usize,
@@ -557,14 +592,24 @@ mod tests {
         calls: std::sync::atomic::AtomicUsize,
     }
 
-    impl Entropy for ZeroEntropy {
-        fn fill_random(&self, output: &mut [u8]) {
+    impl SecureRandom for ZeroEntropy {
+        fn fill(&mut self, output: &mut [u8]) -> Result<(), GetRandomFailed> {
             use std::sync::atomic::Ordering;
             let live =
                 self.previous_live.load(Ordering::Relaxed) as i128 + crate::alloc::live_now();
             assert!(live <= (self.budget.used() - self.baseline) as i128);
             self.calls.fetch_add(1, Ordering::Relaxed);
             output.fill(0);
+            Ok(())
+        }
+        fn fork(&self) -> Box<dyn SecureRandom> {
+            use std::sync::atomic::{AtomicUsize, Ordering};
+            Box::new(Self {
+                budget: self.budget.clone(),
+                baseline: self.baseline,
+                previous_live: AtomicUsize::new(self.previous_live.load(Ordering::Relaxed)),
+                calls: AtomicUsize::new(self.calls.load(Ordering::Relaxed)),
+            })
         }
     }
 
@@ -670,13 +715,13 @@ mod tests {
             let budget = Budget::new(maximum_signing_size().unwrap() + 1024);
             let handle = TlsBudget::of(&budget).unwrap();
             let baseline = budget.used();
-            let entropy = Arc::new(ZeroEntropy {
+            let mut entropy = ZeroEntropy {
                 budget: budget.clone(),
                 baseline,
                 previous_live: AtomicUsize::new(0),
                 calls: AtomicUsize::new(0),
-            });
-            let provider = crypto_provider(entropy.clone());
+            };
+            let provider = crypto_provider();
             let key = provider
                 .key_provider
                 .load_private_key(PrivateKeyDer::Pkcs8(der.to_vec().into()))
@@ -733,13 +778,15 @@ mod tests {
                         let one_short = room.bytes(1).unwrap();
                         let calls = entropy.calls.load(Ordering::Relaxed);
                         assert_eq!(
-                            signer.sign(b"TLS certificate signature", &mut room).err(),
+                            signer
+                                .sign(b"TLS certificate signature", &mut room, &mut entropy)
+                                .err(),
                             Some(rustls::Error::InvalidCryptoBudget)
                         );
                         assert_eq!(entropy.calls.load(Ordering::Relaxed), calls);
                         one_short.recycle(&mut room);
                         let signature = signer
-                            .sign(b"TLS certificate signature", &mut room)
+                            .sign(b"TLS certificate signature", &mut room, &mut entropy)
                             .unwrap();
                         room.release();
                         assert_eq!(budget.used() - baseline, size_of::<RunSigner>() + output);
@@ -793,9 +840,8 @@ mod tests {
 
     #[test]
     fn seeded_rsa_signatures_stay_within_the_live_bound() {
-        let provider = crypto_provider(Arc::new(fictionet::SeededEntropy::new(
-            fictionet::Seed::from_u64(91),
-        )));
+        let provider = crypto_provider();
+        let mut random = Stream::new(fictionet::Seed::from_u64(91));
         let key = provider
             .key_provider
             .load_private_key(PrivateKeyDer::Pkcs8(
@@ -814,7 +860,7 @@ mod tests {
                 assert!(room.reserve(size));
                 let signer = key.choose_scheme(&[scheme], &mut room).unwrap().unwrap();
                 let signature = signer
-                    .sign(b"TLS certificate signature", &mut room)
+                    .sign(b"TLS certificate signature", &mut room, &mut random)
                     .unwrap();
                 room.release();
                 assert_eq!(budget.used() - baseline, size_of::<RunSigner>() + 512);
@@ -828,41 +874,35 @@ mod tests {
     #[test]
     fn randomness_preserves_partial_fills() {
         use fictionet::{Entropy, SeededEntropy};
-        use rustls::crypto::SecureRandom;
         let mut byte = [0; 1];
-        fictionet::block_on(fictionet::lab(
-            fictionet::Seed::from_u64(42),
-            |fcx| async move {
-                let oracle = SeededEntropy::new(fictionet::Seed::from_u64(42));
-                let mut expected = [0; 1];
-                oracle.fill_random(&mut expected);
-                super::CxRandom(std::sync::Arc::new(fcx.clone()))
-                    .fill(&mut byte)
-                    .unwrap();
-                assert_eq!(byte, expected);
-                assert_eq!(fcx.random_u64(), oracle.random_u64());
-                Ok(())
-            },
-        ))
-        .unwrap();
+        let oracle = SeededEntropy::new(fictionet::Seed::from_u64(42));
+        let mut random = Stream::new(fictionet::Seed::from_u64(42));
+        let mut expected = [0; 1];
+        oracle.fill_random(&mut expected);
+        SecureRandom::fill(&mut random, &mut byte).unwrap();
+        assert_eq!(byte, expected);
+        let mut next = [0; 8];
+        SecureRandom::fill(&mut random, &mut next).unwrap();
+        assert_eq!(u64::from_le_bytes(next), oracle.random_u64());
     }
 
     #[test]
     fn crypto_provider_draws_follow_the_run_seed() {
-        use fictionet::{Seed, block_on, lab};
+        use fictionet::Seed;
         use rustls::pki_types::PrivateKeyDer;
-        use std::sync::{Arc, Mutex};
-
-        fn draw(provider: rustls::crypto::CryptoProvider) -> Vec<Vec<u8>> {
+        fn draw(
+            provider: rustls::crypto::CryptoProvider,
+            random: &mut dyn SecureRandom,
+        ) -> Vec<Vec<u8>> {
             let mut bytes = vec![0; 17];
-            provider.secure_random.fill(&mut bytes).unwrap();
+            random.fill(&mut bytes).unwrap();
             let mut result = vec![bytes];
             for group in provider.kx_groups {
                 let mut room = CryptoRoom::new(None);
                 assert!(room.reserve(group.start_room()));
-                let first = group.start(&mut room, &*provider.secure_random).unwrap();
+                let first = group.start(&mut room, random).unwrap();
                 assert!(room.reserve(group.start_room()));
-                let second = group.start(&mut room, &*provider.secure_random).unwrap();
+                let second = group.start(&mut room, random).unwrap();
                 let a = first.pub_key().to_vec();
                 let b = second.pub_key().to_vec();
                 let shared = first.complete(&b).unwrap();
@@ -890,7 +930,7 @@ mod tests {
                 )
                 .unwrap()
                 .unwrap()
-                .sign(b"seeded TLS", &mut signing_room)
+                .sign(b"seeded TLS", &mut signing_room, random)
                 .unwrap()
                 .to_vec(),
             );
@@ -898,14 +938,10 @@ mod tests {
         }
 
         let exercise = |seed| {
-            let result = Arc::new(Mutex::new(Vec::new()));
-            let output = result.clone();
-            block_on(lab(Seed::from_u64(seed), move |cx| async move {
-                *output.lock().unwrap() = draw(super::crypto_provider(Arc::new(cx.clone())));
-                Ok(())
-            }))
-            .unwrap();
-            Arc::try_unwrap(result).unwrap().into_inner().unwrap()
+            draw(
+                super::crypto_provider(),
+                &mut Stream::new(Seed::from_u64(seed)),
+            )
         };
         assert_eq!(exercise(91), exercise(91));
         assert_ne!(exercise(91), exercise(92));
@@ -942,27 +978,34 @@ mod key_exchange_costs {
         }
     }
 
+    #[derive(Debug)]
     struct CountEntropy {
-        source: fictionet::SeededEntropy,
+        source: Stream,
         calls: AtomicUsize,
     }
-    impl Entropy for CountEntropy {
-        fn fill_random(&self, output: &mut [u8]) {
+    impl SecureRandom for CountEntropy {
+        fn fill(&mut self, output: &mut [u8]) -> Result<(), GetRandomFailed> {
             self.calls.fetch_add(1, Ordering::Relaxed);
-            self.source.fill_random(output);
+            self.source.fill(output);
+            Ok(())
+        }
+        fn fork(&self) -> Box<dyn SecureRandom> {
+            Box::new(Self {
+                source: fictionet_buf::Fork::fork(&self.source),
+                calls: AtomicUsize::new(self.calls.load(Ordering::Relaxed)),
+            })
         }
     }
 
     #[test]
     fn all_groups_refuse_before_entropy_and_keep_shared_output_paid() {
-        let entropy = Arc::new(CountEntropy {
-            source: fictionet::SeededEntropy::new(fictionet::Seed::from_u64(81)),
+        let mut entropy = CountEntropy {
+            source: Stream::new(fictionet::Seed::from_u64(81)),
             calls: AtomicUsize::new(0),
-        });
-        let provider = crypto_provider(entropy.clone());
-        let peers = crypto_provider(Arc::new(fictionet::SeededEntropy::new(
-            fictionet::Seed::from_u64(39),
-        )));
+        };
+        let provider = crypto_provider();
+        let peers = crypto_provider();
+        let mut peer_random = Stream::new(fictionet::Seed::from_u64(39));
         let no_requests = Linear {
             num: 0,
             den: 1,
@@ -973,9 +1016,7 @@ mod key_exchange_costs {
             let output = if group.public_key_len() == 97 { 48 } else { 32 };
             let mut peer_room = CryptoRoom::new(None);
             assert!(peer_room.reserve(peer_group.start_room()));
-            let peer = peer_group
-                .start(&mut peer_room, &*peers.secure_random)
-                .unwrap();
+            let peer = peer_group.start(&mut peer_room, &mut peer_random).unwrap();
             for valid in [false, true] {
                 let checked = Arc::new(Checked {
                     used: AtomicUsize::new(0),
@@ -988,7 +1029,7 @@ mod key_exchange_costs {
                     let before = entropy.calls.load(Ordering::Relaxed);
                     assert!(!room.reserve(bytes));
                     assert!(matches!(
-                        group.start(&mut room, &*provider.secure_random),
+                        group.start(&mut room, &mut entropy),
                         Err(rustls::Error::InvalidCryptoBudget)
                     ));
                     assert_eq!(entropy.calls.load(Ordering::Relaxed), before);
@@ -998,7 +1039,7 @@ mod key_exchange_costs {
                 checked.limit.store(bytes, Ordering::Relaxed);
                 let exchange = costs.step(0, 0, no_requests, || {
                     assert!(room.reserve(bytes));
-                    let exchange = group.start(&mut room, &*provider.secure_random).unwrap();
+                    let exchange = group.start(&mut room, &mut entropy).unwrap();
                     assert_eq!(exchange.pub_key().len(), group.public_key_len());
                     assert_eq!(checked.used.load(Ordering::Relaxed), bytes);
                     Charged::new(exchange, bytes)

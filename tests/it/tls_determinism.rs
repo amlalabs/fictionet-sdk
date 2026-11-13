@@ -5,24 +5,32 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, UNIX_EPOCH};
 
 use fictionet::stdlib::services::tls;
-use fictionet::{Cx, Seed, SeededEntropy, block_on};
+use fictionet::{Cx, Seed, block_on};
 use rustls::budget::crypto::{CryptoBox, CryptoRoom};
+use rustls::client::ClientSessionMemoryCache;
+use rustls::crypto::{GetRandomFailed, SecureRandom};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, UnixTime};
+use rustls::server::ServerSessionMemoryCache;
 use rustls::sign::SigningKey;
 use rustls::{
-    ClientConfig, ClientConnection, Connection, HandshakeKind, NamedGroup, RootCertStore,
+    ClientConfig, ClientConnection, Connection, HandshakeKind, NamedGroup, RootCertStore, RunState,
     ServerConnection, SupportedProtocolVersion,
 };
 
 /// Starts an exchange in an unbudgeted room of the size the group declares,
-/// drawing its secret from `provider`'s random source.
+/// drawing its secret from `random`.
 fn start(
-    provider: &rustls::crypto::CryptoProvider,
     group: &dyn rustls::crypto::SupportedKxGroup,
+    random: &mut dyn SecureRandom,
 ) -> rustls::crypto::ActiveExchange {
     let mut room = CryptoRoom::new(None);
     assert!(room.reserve(group.start_room()));
-    group.start(&mut room, &*provider.secure_random).unwrap()
+    group.start(&mut room, random).unwrap()
+}
+
+/// A random stream from `seed`, as a connection's run state holds one.
+fn random(seed: u64) -> Box<dyn SecureRandom> {
+    Box::new(fictionet::Stream::new(Seed::from_u64(seed)))
 }
 
 /// Picks a signer in an unbudgeted room of the size the key declares.
@@ -44,8 +52,11 @@ impl Signer {
         self.signer.scheme()
     }
 
-    fn sign(&mut self, message: &[u8]) -> Vec<u8> {
-        self.signer.sign(message, &mut self.room).unwrap().to_vec()
+    fn sign(&mut self, message: &[u8], random: &mut dyn SecureRandom) -> Vec<u8> {
+        self.signer
+            .sign(message, &mut self.room, random)
+            .unwrap()
+            .to_vec()
     }
 }
 
@@ -68,18 +79,20 @@ const RSA: Fixture = fixture!("rsa");
 // The fixtures are valid in 2030; wall time never enters replay verification.
 const DATE: u64 = 1_893_456_000;
 
-struct Clock(Cx);
-impl std::fmt::Debug for Clock {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("Clock")
+/// The run state both ends of the exchanges share: the run's randomness,
+/// the world's date `DATE` plus the run's clock, and both ends' session
+/// stores, so a later exchange resumes an earlier one's session.
+fn run_state(cx: &Cx) -> RunState {
+    RunState {
+        server_sessions: Box::new(ServerSessionMemoryCache::new(256)),
+        client_sessions: Box::new(ClientSessionMemoryCache::new(256)),
+        ..tls::run_state(cx, UNIX_EPOCH + Duration::from_secs(DATE))
     }
 }
-impl rustls::time_provider::TimeProvider for Clock {
-    fn current_time(&self) -> Option<UnixTime> {
-        Some(UnixTime::since_unix_epoch(
-            Duration::from_secs(DATE) + self.0.now().since_start(),
-        ))
-    }
+
+/// Sets `shared`'s time to the world's date now.
+fn set_time(shared: &mut RunState, cx: &Cx) {
+    shared.now = UnixTime::since_unix_epoch(Duration::from_secs(DATE) + cx.now().since_start());
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -88,7 +101,12 @@ struct Records {
     server: Vec<u8>,
 }
 
-fn transfer(from: &mut Connection, to: &mut Connection, log: &mut Vec<u8>) -> bool {
+fn transfer(
+    from: &mut Connection,
+    to: &mut Connection,
+    log: &mut Vec<u8>,
+    shared: &mut RunState,
+) -> bool {
     if !from.wants_write() {
         return false;
     }
@@ -99,15 +117,20 @@ fn transfer(from: &mut Connection, to: &mut Connection, log: &mut Vec<u8>) -> bo
     let mut input = bytes.as_slice();
     while !input.is_empty() {
         assert!(to.read_tls(&mut input).unwrap() > 0);
-        to.process_new_packets().unwrap();
+        to.process_new_packets(shared).unwrap();
     }
     true
 }
 
-fn pump(client: &mut Connection, server: &mut Connection, records: &mut Records) {
+fn pump(
+    client: &mut Connection,
+    server: &mut Connection,
+    records: &mut Records,
+    shared: &mut RunState,
+) {
     for _ in 0..32 {
-        let a = transfer(client, server, &mut records.client);
-        let b = transfer(server, client, &mut records.server);
+        let a = transfer(client, server, &mut records.client, shared);
+        let b = transfer(server, client, &mut records.server, shared);
         if !a && !b {
             assert!(!client.is_handshaking());
             assert!(!server.is_handshaking());
@@ -118,7 +141,6 @@ fn pump(client: &mut Connection, server: &mut Connection, records: &mut Records)
 }
 
 fn configs(
-    cx: &Cx,
     fixture: &Fixture,
     version: &'static SupportedProtocolVersion,
     group: NamedGroup,
@@ -129,7 +151,7 @@ fn configs(
         let mut p = if stock {
             rustls::crypto::ring::default_provider()
         } else {
-            tls::crypto_provider(Arc::new(cx.clone()))
+            tls::crypto_provider()
         };
         p.kx_groups.retain(|g| g.name() == group);
         assert_eq!(p.kx_groups.len(), 1);
@@ -139,13 +161,12 @@ fn configs(
     let key = PrivateKeyDer::try_from(fixture.key.to_vec()).unwrap();
     let mut roots = RootCertStore::empty();
     roots.add(cert.clone()).unwrap();
-    let clock = Arc::new(Clock(cx.clone()));
-    let client = ClientConfig::builder_with_details(provider(stock_client), clock.clone())
+    let client = ClientConfig::builder_with_provider(provider(stock_client))
         .with_protocol_versions(&[version])
         .unwrap()
         .with_root_certificates(roots)
         .with_no_client_auth();
-    let server = rustls::ServerConfig::builder_with_details(provider(stock_server), clock)
+    let server = rustls::ServerConfig::builder_with_provider(provider(stock_server))
         .with_protocol_versions(&[version])
         .unwrap()
         .with_no_client_auth()
@@ -160,13 +181,14 @@ fn exchange(
     group: NamedGroup,
     version: &'static SupportedProtocolVersion,
     resumed: bool,
+    shared: &mut RunState,
 ) -> Records {
     let mut client = Connection::Client(
-        ClientConnection::new(client_config, "localhost".try_into().unwrap()).unwrap(),
+        ClientConnection::new(client_config, "localhost".try_into().unwrap(), shared).unwrap(),
     );
-    let mut server = Connection::Server(ServerConnection::new(server_config).unwrap());
+    let mut server = Connection::Server(ServerConnection::new(server_config, shared).unwrap());
     let mut records = Records::default();
-    pump(&mut client, &mut server, &mut records);
+    pump(&mut client, &mut server, &mut records, shared);
     let expected = if resumed {
         HandshakeKind::Resumed
     } else {
@@ -195,7 +217,7 @@ fn exchange(
         .writer()
         .write_all(b"server application data")
         .unwrap();
-    pump(&mut client, &mut server, &mut records);
+    pump(&mut client, &mut server, &mut records, shared);
     let mut received = [0; 23];
     client.reader().read_exact(&mut received).unwrap();
     assert_eq!(&received, b"server application data");
@@ -204,10 +226,10 @@ fn exchange(
     if version.version == rustls::ProtocolVersion::TLSv1_3 {
         client.refresh_traffic_keys().unwrap();
         server.refresh_traffic_keys().unwrap();
-        pump(&mut client, &mut server, &mut records);
+        pump(&mut client, &mut server, &mut records, shared);
         client.writer().write_all(b"updated").unwrap();
         server.writer().write_all(b"updated").unwrap();
-        pump(&mut client, &mut server, &mut records);
+        pump(&mut client, &mut server, &mut records, shared);
         let mut updated = [0; 7];
         client.reader().read_exact(&mut updated).unwrap();
         assert_eq!(&updated, b"updated");
@@ -216,7 +238,7 @@ fn exchange(
     }
     assert!(client.send_close_notify());
     assert!(server.send_close_notify());
-    pump(&mut client, &mut server, &mut records);
+    pump(&mut client, &mut server, &mut records, shared);
     assert_eq!(client.reader().read(&mut received).unwrap(), 0);
     assert_eq!(server.reader().read(&mut received).unwrap(), 0);
     records
@@ -231,9 +253,18 @@ fn replay(
     let output = Arc::new(Mutex::new(Vec::new()));
     let result = output.clone();
     block_on(fictionet::lab(Seed::from_u64(seed), move |cx| async move {
-        let (client, server) = configs(&cx, fixture, version, group, false, false);
+        let (client, server) = configs(fixture, version, group, false, false);
+        let mut shared = run_state(&cx);
         for resumed in [false, true, true] {
-            let records = exchange(client.clone(), server.clone(), group, version, resumed);
+            set_time(&mut shared, &cx);
+            let records = exchange(
+                client.clone(),
+                server.clone(),
+                group,
+                version,
+                resumed,
+                &mut shared,
+            );
             result.lock().unwrap().push(records);
             cx.sleep(Duration::from_secs(1)).await?;
         }
@@ -305,9 +336,19 @@ fn real_time_stock_ring_interop() {
                 ] {
                     for stock_client in [false, true] {
                         let (client, server) =
-                            configs(&cx, fixture, version, group, stock_client, !stock_client);
-                        exchange(client.clone(), server.clone(), group, version, false);
-                        exchange(client, server, group, version, true);
+                            configs(fixture, version, group, stock_client, !stock_client);
+                        let mut shared = run_state(&cx);
+                        set_time(&mut shared, &cx);
+                        exchange(
+                            client.clone(),
+                            server.clone(),
+                            group,
+                            version,
+                            false,
+                            &mut shared,
+                        );
+                        set_time(&mut shared, &cx);
+                        exchange(client, server, group, version, true, &mut shared);
                     }
                 }
             }
@@ -319,7 +360,7 @@ fn real_time_stock_ring_interop() {
 
 #[test]
 fn provider_preserves_ring_preferences() {
-    let ours = tls::crypto_provider(Arc::new(SeededEntropy::new(Seed::from_u64(41))));
+    let ours = tls::crypto_provider();
     let ring = rustls::crypto::ring::default_provider();
     assert_eq!(ours.cipher_suites, ring.cipher_suites);
     assert_eq!(
@@ -335,7 +376,10 @@ fn provider_preserves_ring_preferences() {
 #[test]
 fn invalid_key_shares() {
     block_on(fictionet::lab(Seed::from_u64(42), |cx| async move {
-        let provider = tls::crypto_provider(Arc::new(cx.clone()));
+        let provider = tls::crypto_provider();
+        let mut shared = tls::run_state(&cx, UNIX_EPOCH);
+        let mut begin =
+            |group: &dyn rustls::crypto::SupportedKxGroup| start(group, shared.random.as_mut());
         for group in &provider.kx_groups {
             let len = match group.name() {
                 NamedGroup::X25519 => 32,
@@ -344,20 +388,20 @@ fn invalid_key_shares() {
                 _ => unreachable!(),
             };
             for invalid in [vec![], vec![0; len - 1], vec![0; len], vec![0; len + 1]] {
-                assert!(start(&provider, &**group).complete(&invalid).is_err());
+                assert!(begin(&**group).complete(&invalid).is_err());
             }
             if group.name() == NamedGroup::X25519 {
                 let mut low_order = [0; 32];
                 low_order[0] = 1;
-                assert!(start(&provider, &**group).complete(&low_order).is_err());
+                assert!(begin(&**group).complete(&low_order).is_err());
             } else {
                 let mut off_curve = vec![0; len];
                 off_curve[0] = 4;
-                assert!(start(&provider, &**group).complete(&off_curve).is_err());
-                let public = start(&provider, &**group).pub_key().to_vec();
+                assert!(begin(&**group).complete(&off_curve).is_err());
+                let public = begin(&**group).pub_key().to_vec();
                 let mut compressed = public[..=(len - 1) / 2].to_vec();
                 compressed[0] = 2;
-                assert!(start(&provider, &**group).complete(&compressed).is_err());
+                assert!(begin(&**group).complete(&compressed).is_err());
             }
         }
         Ok(())
@@ -365,40 +409,35 @@ fn invalid_key_shares() {
     .unwrap();
 }
 
+/// A run state reads the world's date when it is made, and a [`tls::RunClock`]
+/// moves its time on with the run's clock.
 #[test]
-fn config_builder_uses_run_clock() {
+fn run_state_uses_run_clock() {
     block_on(fictionet::lab(Seed::from_u64(11), |cx| async move {
-        let config = tls::config_builder(&cx, UNIX_EPOCH + Duration::from_secs(DATE))
-            .with_safe_default_protocol_versions()
-            .unwrap()
-            .with_no_client_auth()
-            .with_single_cert(
-                vec![P256.cert.to_vec().into()],
-                PrivateKeyDer::try_from(P256.key.to_vec()).unwrap(),
-            )
-            .unwrap();
-        assert_eq!(config.time_provider.current_time().unwrap().as_secs(), DATE);
+        let start = UNIX_EPOCH + Duration::from_secs(DATE);
+        let mut shared = tls::run_state(&cx, start);
+        assert_eq!(shared.now.as_secs(), DATE);
+        let mut clock = tls::RunClock::default();
+        clock.tick(&mut shared, cx.now());
+        assert_eq!(shared.now.as_secs(), DATE);
         cx.sleep(Duration::from_secs(9)).await?;
-        assert_eq!(
-            config.time_provider.current_time().unwrap().as_secs(),
-            DATE + 9
-        );
+        assert_eq!(tls::run_state(&cx, start).now.as_secs(), DATE + 9);
+        clock.tick(&mut shared, cx.now());
+        assert_eq!(shared.now.as_secs(), DATE + 9);
         Ok(())
     }))
     .unwrap();
 }
 
 #[test]
-fn providers_keep_their_entropy_when_interleaved_and_moved_between_threads() {
-    fn provider(seed: u64) -> rustls::crypto::CryptoProvider {
-        tls::crypto_provider(Arc::new(SeededEntropy::new(Seed::from_u64(seed))))
-    }
-    fn exercise(provider: &rustls::crypto::CryptoProvider) -> Vec<Vec<u8>> {
-        let mut random = vec![0; 17];
-        provider.secure_random.fill(&mut random).unwrap();
-        let mut output = vec![random];
+fn random_streams_keep_their_place_when_interleaved_and_moved_between_threads() {
+    fn exercise(random: &mut dyn SecureRandom) -> Vec<Vec<u8>> {
+        let provider = tls::crypto_provider();
+        let mut bytes = vec![0; 17];
+        random.fill(&mut bytes).unwrap();
+        let mut output = vec![bytes];
         for group in &provider.kx_groups {
-            output.push(start(provider, &**group).pub_key().to_vec());
+            output.push(start(&**group, random).pub_key().to_vec());
         }
         let key = provider
             .key_provider
@@ -407,31 +446,31 @@ fn providers_keep_their_entropy_when_interleaved_and_moved_between_threads() {
         output.push(
             signer(&*key, &[rustls::SignatureScheme::RSA_PSS_SHA256])
                 .unwrap()
-                .sign(b"provider isolation"),
+                .sign(b"provider isolation", random),
         );
         output
     }
-    let first = provider(71);
-    let second = provider(72);
-    let first_reference = provider(71);
-    let second_reference = provider(72);
-    assert_eq!(exercise(&first), exercise(&first_reference));
-    assert_eq!(exercise(&second), exercise(&second_reference));
-    assert_eq!(exercise(&first), exercise(&first_reference));
-    let (first, first_reference) = std::thread::spawn(move || {
-        assert_eq!(exercise(&first), exercise(&first_reference));
+    let mut first = random(71);
+    let mut second = random(72);
+    let mut first_reference = random(71);
+    let mut second_reference = random(72);
+    assert_eq!(exercise(&mut *first), exercise(&mut *first_reference));
+    assert_eq!(exercise(&mut *second), exercise(&mut *second_reference));
+    assert_eq!(exercise(&mut *first), exercise(&mut *first_reference));
+    let (mut first, mut first_reference) = std::thread::spawn(move || {
+        assert_eq!(exercise(&mut *first), exercise(&mut *first_reference));
         (first, first_reference)
     })
     .join()
     .unwrap();
-    assert_eq!(exercise(&second), exercise(&second_reference));
-    assert_eq!(exercise(&first), exercise(&first_reference));
-    assert_ne!(exercise(&provider(71)), exercise(&provider(72)));
-    let retained = {
-        let original = provider(73);
-        original.clone()
+    assert_eq!(exercise(&mut *second), exercise(&mut *second_reference));
+    assert_eq!(exercise(&mut *first), exercise(&mut *first_reference));
+    assert_ne!(exercise(&mut *random(71)), exercise(&mut *random(72)));
+    let mut forked = {
+        let original = random(73);
+        original.fork()
     };
-    assert_eq!(exercise(&retained), exercise(&provider(73)));
+    assert_eq!(exercise(&mut *forked), exercise(&mut *random(73)));
 }
 
 #[test]
@@ -464,16 +503,17 @@ fn rsa_signature_schemes_and_key_encodings() {
         let result = Arc::new(Mutex::new(Vec::new()));
         let output = result.clone();
         block_on(fictionet::lab(Seed::from_u64(seed), |cx| async move {
-            let key = tls::crypto_provider(Arc::new(cx.clone()))
+            let key = tls::crypto_provider()
                 .key_provider
                 .load_private_key(der)
                 .unwrap();
+            let mut shared = tls::run_state(&cx, UNIX_EPOCH);
             let offered = schemes.iter().rev().map(|(s, _)| *s).collect::<Vec<_>>();
             assert_eq!(signer(&*key, &offered).unwrap().scheme(), RSA_PSS_SHA512);
             for (scheme, verifier) in schemes {
                 let mut signer = signer(&*key, &[scheme]).unwrap();
                 assert_eq!(signer.scheme(), scheme);
-                let signature = signer.sign(b"signature test");
+                let signature = signer.sign(b"signature test", shared.random.as_mut());
                 ring::signature::UnparsedPublicKey::new(verifier, public.as_bytes())
                     .verify(b"signature test", &signature)
                     .unwrap();
@@ -501,10 +541,14 @@ fn rsa_signature_schemes_and_key_encodings() {
 #[test]
 fn ecdsa_sec1_keys_match_pkcs8_and_sign_without_entropy() {
     use p256::pkcs8::DecodePrivateKey;
+    #[derive(Debug)]
     struct NoEntropy;
-    impl fictionet::Entropy for NoEntropy {
-        fn fill_random(&self, _: &mut [u8]) {
+    impl SecureRandom for NoEntropy {
+        fn fill(&mut self, _: &mut [u8]) -> Result<(), GetRandomFailed> {
             panic!("ECDSA signing must not consume entropy");
+        }
+        fn fork(&self) -> Box<dyn SecureRandom> {
+            Box::new(NoEntropy)
         }
     }
     let p256 = p256::SecretKey::from_pkcs8_der(P256.key)
@@ -527,7 +571,7 @@ fn ecdsa_sec1_keys_match_pkcs8_and_sign_without_entropy() {
             rustls::SignatureScheme::ECDSA_NISTP384_SHA384,
         ),
     ] {
-        let provider = tls::crypto_provider(Arc::new(NoEntropy));
+        let provider = tls::crypto_provider();
         let key = provider
             .key_provider
             .load_private_key(PrivateKeyDer::try_from(fixture.key.to_vec()).unwrap())
@@ -537,10 +581,14 @@ fn ecdsa_sec1_keys_match_pkcs8_and_sign_without_entropy() {
             .load_private_key(PrivateKeyDer::Sec1(sec1.to_vec().into()))
             .unwrap();
         assert_eq!(key.public_key(), converted.public_key());
-        let signature = signer(&*key, &[scheme]).unwrap().sign(b"RFC 6979");
+        let signature = signer(&*key, &[scheme])
+            .unwrap()
+            .sign(b"RFC 6979", &mut NoEntropy);
         assert_eq!(
             signature,
-            signer(&*converted, &[scheme]).unwrap().sign(b"RFC 6979")
+            signer(&*converted, &[scheme])
+                .unwrap()
+                .sign(b"RFC 6979", &mut NoEntropy)
         );
         assert!(signer(&*key, &[rustls::SignatureScheme::ED25519]).is_none());
     }

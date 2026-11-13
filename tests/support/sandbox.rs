@@ -91,22 +91,25 @@ impl Machine {
         roots: Option<&Arc<RootCertStore>>,
         start: SystemTime,
     ) -> Result<TlsClient<tcp::TcpConnection>, Error> {
-        let config = client_config(fcx, start, roots, &[b"http/1.1"])?;
-        self.tls_with_config(fcx, to, name, config).await
+        let config = client_config(roots, &[b"http/1.1"])?;
+        self.tls_with_config(fcx, to, name, config, tls::run_state(fcx, start))
+            .await
     }
 
-    /// Connects with a client configuration, including its ALPN preferences.
+    /// Connects with a client configuration, including its ALPN preferences,
+    /// and the connection's run state.
     pub async fn tls_with_config(
         &self,
         fcx: &Cx,
         to: SocketAddr,
         name: &str,
         config: Arc<ClientConfig>,
+        mut shared: rustls::RunState,
     ) -> Result<TlsClient<tcp::TcpConnection>, Error> {
         let conn = self.tcp.connect(fcx, to).await?;
         let name = ServerName::try_from(name.to_owned())?;
-        let session = ClientConnection::new(config, name)?;
-        let mut client = TlsClient::with(conn, session);
+        let session = ClientConnection::new(config, name, &mut shared)?;
+        let mut client = TlsClient::with(conn, session, shared);
         client.handshake(fcx).await?;
         Ok(client)
     }
@@ -123,6 +126,9 @@ pub struct TlsClient<C> {
     pub conn: C,
     /// The TLS session.
     pub tls: ClientConnection,
+    /// The randomness, time and sessions rustls reads and changes.
+    pub shared: rustls::RunState,
+    clock: tls::RunClock,
     output: Output,
     inbuf: Box<[u8]>,
     /// Bytes read from `conn` that rustls could not take yet, because its
@@ -140,17 +146,20 @@ impl<C: Connection + Unpin> TlsClient<C> {
         alpn: &[&[u8]],
         start: SystemTime,
     ) -> Result<Self, Error> {
-        let config = client_config(fcx, start, Some(roots), alpn)?;
+        let config = client_config(Some(roots), alpn)?;
         let name = ServerName::try_from(name.to_owned())?;
-        let tls = ClientConnection::new(config, name)?;
-        Ok(TlsClient::with(conn, tls))
+        let mut shared = tls::run_state(fcx, start);
+        let tls = ClientConnection::new(config, name, &mut shared)?;
+        Ok(TlsClient::with(conn, tls, shared))
     }
 
-    /// Wraps an existing TLS session.
-    pub fn with(conn: C, tls: ClientConnection) -> Self {
+    /// Wraps an existing TLS session and the run state it was made with.
+    pub fn with(conn: C, tls: ClientConnection, shared: rustls::RunState) -> Self {
         TlsClient {
             conn,
             tls,
+            shared,
+            clock: tls::RunClock::default(),
             output: Output::default(),
             inbuf: vec![0; 4096].into_boxed_slice(),
             pending: Vec::new(),
@@ -183,7 +192,8 @@ impl<C: Connection + Unpin> TlsClient<C> {
                 self.pending = data.to_vec();
                 return Poll::Ready(Ok(true));
             }
-            let r = self.tls.process_new_packets();
+            self.clock.tick(&mut self.shared, fcx.now());
+            let r = self.tls.process_new_packets(&mut self.shared);
             if let Err(e) = r {
                 // Send our alert, best effort.
                 let _ = self.poll_flush(fcx, cx);
@@ -305,12 +315,10 @@ fictionet::error_display!(TlsError, f, {
 
 /// The client's TLS: verify against `roots`, or not at all.
 pub fn client_config(
-    fcx: &Cx,
-    start: SystemTime,
     roots: Option<&Arc<RootCertStore>>,
     alpn: &[&[u8]],
 ) -> Result<Arc<ClientConfig>, Error> {
-    let builder = tls::client_config_builder(fcx, start).with_safe_default_protocol_versions()?;
+    let builder = tls::client_config_builder().with_safe_default_protocol_versions()?;
     let mut config = match roots {
         Some(roots) => builder
             .with_root_certificates(roots.clone())

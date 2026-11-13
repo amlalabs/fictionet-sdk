@@ -401,8 +401,7 @@ impl ClientHelloInput {
                         // we're  doing an abbreviated handshake.  See section 3.4 in
                         // RFC5077.
                         if !inner.ticket().is_empty() {
-                            inner.session_id =
-                                SessionId::random(config.provider.secure_random.as_ref())?;
+                            inner.session_id = SessionId::random(cx.shared.random.as_mut())?;
                         }
                         Some(inner.session_id)
                     }
@@ -423,10 +422,10 @@ impl ClientHelloInput {
             None if !config.supports_version(ProtocolVersion::TLSv1_3, cx.common.protocol) => {
                 SessionId::empty()
             }
-            None => SessionId::random(config.provider.secure_random.as_ref())?,
+            None => SessionId::random(cx.shared.random.as_mut())?,
         };
 
-        let extension_order_seed = crate::rand::random_u16(config.provider.secure_random.as_ref())?;
+        let extension_order_seed = crate::rand::random_u16(cx.shared.random.as_mut())?;
         let hello = ClientHelloDetails::new(
             extra_exts.protocols.take().unwrap_or_default(),
             core::mem::take(&mut extra_exts.protocols_paid),
@@ -436,7 +435,7 @@ impl ClientHelloInput {
         Ok(Self {
             verifier_limits,
             resuming,
-            random: Random::new(config.provider.secure_random.as_ref())?,
+            random: Random::new(cx.shared.random.as_mut())?,
             sent_tls13_fake_ccs: false,
             hello,
             session_id,
@@ -591,6 +590,7 @@ impl ClientHelloInput {
                 &self.config,
                 &self.server_name.borrow(),
                 cx.common,
+                cx.shared,
             )?)
         } else {
             None
@@ -601,6 +601,7 @@ impl ClientHelloInput {
                 self.server_name,
                 &self.config,
                 &mut cx.common.crypto_room,
+                cx.shared.random.as_mut(),
             )?),
             _ => None,
         };
@@ -947,6 +948,7 @@ fn emit_client_hello_for_retry(
                 &tls13_session,
                 &mut cx.common.crypto_room,
                 hello_sizes,
+                cx.shared.random.as_mut(),
             )?;
             chp_payload = hello;
             ech_payments = Some(payments);
@@ -964,7 +966,7 @@ fn emit_client_hello_for_retry(
             if let Some(EchMode::Grease(cfg)) = config.ech_mode.as_ref() {
                 // Add the GREASE ECH extension.
                 let (grease_ext, payments) = cfg.grease_ext(
-                    config.provider.secure_random.clone(),
+                    cx.shared.random.as_mut(),
                     input.server_name,
                     &chp_payload,
                     &mut cx.common.crypto_room,
@@ -1597,7 +1599,7 @@ impl ExpectServerHelloOrHelloRetryRequest {
                 };
 
                 cx.common.kx_state = KxState::Start(skxg.clone());
-                skxg.start(&mut cx.common.crypto_room, &*config.provider.secure_random)?
+                skxg.start(&mut cx.common.crypto_room, cx.shared.random.as_mut())?
             }
             _ => offered_key_share,
         };
@@ -1716,17 +1718,14 @@ impl ClientSessionValue {
         config: &ClientConfig,
         cx: &mut ClientContext<'_>,
     ) -> Option<persist::Retrieved<Self>> {
-        let found = config
-            .resumption
-            .store
+        let store = config.session_store(cx.shared)?;
+        let found = store
             .take_tls13_ticket(server_name)
             .map(ClientSessionValue::Tls13)
             .or_else(|| {
                 #[cfg(feature = "tls12")]
                 {
-                    config
-                        .resumption
-                        .store
+                    store
                         .tls12_session(server_name)
                         .map(ClientSessionValue::Tls12)
                 }
@@ -1746,10 +1745,7 @@ impl ClientSessionValue {
                 Self::Tls12(_) => true,
             })
             .and_then(|resuming| {
-                let now = config
-                    .current_time()
-                    .map_err(|_err| debug!("Could not get current time: {_err}"))
-                    .ok()?;
+                let now = cx.shared.now;
 
                 let retrieved = persist::Retrieved::new(resuming, now);
                 match retrieved.has_expired() {

@@ -13,7 +13,9 @@
 //! replaces `<old>` with `<new>` on that line, or, if the text has moved, on
 //! the one line of the file that holds it. It builds the target for this
 //! machine and runs it on the named seed (or a file under `fv/findings/`).
-//! The record holds when that run stops on a broken property. A change that
+//! The record holds when that run stops on the check below the record:
+//! its output must hold the check's message, so another check's panic does
+//! not count. A change that
 //! does not compile, text found nowhere or on several lines, and a run that
 //! passes are each reported. One `input:` line covers the `mutant:` lines
 //! before it.
@@ -35,7 +37,14 @@ struct Record {
     old: String,
     new: String,
     input: String,
+    /// The message of the check below the record, which its run must
+    /// print: a panic of another check does not count.
+    expect: Option<String>,
 }
+
+/// How far from its recorded line a record's text may be found when the
+/// text is on several lines of the file.
+const NEAR: usize = 40;
 
 pub fn run(live: &Path, only: &[String]) -> Result {
     let target_dir = std::env::var_os("CARGO_TARGET_DIR")
@@ -105,6 +114,16 @@ pub fn run(live: &Path, only: &[String]) -> Result {
                 .filter(|&i| lines[i].contains(&r.old))
                 .map(|i| i + 1)
                 .collect();
+            let near: Vec<usize> = found
+                .iter()
+                .copied()
+                .filter(|&l| l.abs_diff(r.line) <= NEAR)
+                .collect();
+            let found = if found.len() > 1 && near.len() == 1 {
+                near
+            } else {
+                found
+            };
             match found[..] {
                 [one] => {
                     moved.push(format!("{}: {}:{} is now line {one}", r.at, r.path, r.line));
@@ -160,11 +179,19 @@ pub fn run(live: &Path, only: &[String]) -> Result {
         match run {
             None => broken.push(format!("{}: the change does not compile", r.at)),
             // Fired: the target stopped on a broken property.
-            Some(Ok(out))
-                if !out.status.success()
-                    && String::from_utf8_lossy(&out.stderr).contains("panicked") =>
-            {
-                held += 1
+            Some(Ok(out)) if !out.status.success() => {
+                let err = String::from_utf8_lossy(&out.stderr);
+                match &r.expect {
+                    Some(text) if err.contains(text.as_str()) => held += 1,
+                    Some(text) => missed.push(format!(
+                        "{}: {} stopped, but not on its check (`{text}`)",
+                        r.at, r.input
+                    )),
+                    None => missed.push(format!(
+                        "{}: no check message below the record to match",
+                        r.at
+                    )),
+                }
             }
             Some(Ok(_)) => missed.push(format!("{}: {} did not fire", r.at, r.input)),
             Some(Err(e)) => return Err(e.into()),
@@ -201,6 +228,7 @@ fn cargo(fv: &Path) -> Command {
 /// The records in each `fv/src/<target>.rs`, in order.
 fn records(src: &Path) -> Result<Vec<Record>> {
     let mut out = Vec::new();
+    let mut errors = Vec::new();
     let mut files: Vec<PathBuf> = std::fs::read_dir(src)?
         .map(|e| Ok(e?.path()))
         .collect::<Result<_>>()?;
@@ -210,23 +238,56 @@ fn records(src: &Path) -> Result<Vec<Record>> {
             continue;
         };
         let text = std::fs::read_to_string(&file)?;
+        let lines: Vec<&str> = text.lines().collect();
         let mut waiting: Vec<Record> = Vec::new();
-        for (n, line) in text.lines().enumerate() {
+        for (n, line) in lines.iter().enumerate() {
             let at = format!("fv/src/{target}.rs:{}", n + 1);
             if let Some(rest) = line.split("mutant: ").nth(1) {
-                if let Some(r) = parse(target, &at, rest) {
-                    waiting.push(r);
+                match parse(target, &at, rest) {
+                    Some(r) => waiting.push(r),
+                    None => errors.push(format!("{at}: a mutant line that does not parse")),
                 }
             } else if let Some(input) = line.split("input: ").nth(1) {
                 let input = input.trim().to_string();
+                let expect = message_below(&lines[n + 1..]);
                 for mut r in waiting.drain(..) {
                     r.input.clone_from(&input);
+                    r.expect.clone_from(&expect);
                     out.push(r);
                 }
             }
         }
+        for r in waiting {
+            errors.push(format!(
+                "{}: a mutant line with no input line after it",
+                r.at
+            ));
+        }
     }
-    Ok(out)
+    if errors.is_empty() {
+        Ok(out)
+    } else {
+        Err(errors.join("\n").into())
+    }
+}
+
+/// The first string literal in the lines below a record, up to its first
+/// `{`: the text the check prints when it fails. `None` when there is none
+/// within a few lines.
+fn message_below(lines: &[&str]) -> Option<String> {
+    for line in lines.iter().take(12) {
+        let line = line.trim_start();
+        if line.starts_with("//") {
+            continue;
+        }
+        if let Some((_, rest)) = line.split_once('"') {
+            let text = rest.split(['"', '{']).next().unwrap_or("").trim_end();
+            if !text.is_empty() {
+                return Some(text.to_string());
+            }
+        }
+    }
+    None
 }
 
 /// `<path>:<line> `<old>` -> `<new>``.
@@ -244,5 +305,6 @@ fn parse(target: &str, at: &str, rest: &str) -> Option<Record> {
         old: old.to_string(),
         new: new.to_string(),
         input: String::new(),
+        expect: None,
     })
 }

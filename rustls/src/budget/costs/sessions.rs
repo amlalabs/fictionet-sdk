@@ -66,6 +66,7 @@ fn measure_tcp_full_and_resumed_sessions() {
 }
 
 fn measure_tcp(version: &'static crate::SupportedProtocolVersion) {
+    let mut shared = crate::run_state::test_state();
     let client_config = client_config(version);
     let server_config = server_config();
     let mut client_cost = Phase::default();
@@ -77,11 +78,12 @@ fn measure_tcp(version: &'static crate::SupportedProtocolVersion) {
             ClientConnection::new(
                 client_config.clone(),
                 ServerName::try_from("testserver.com").unwrap(),
+                &mut shared,
             )
             .unwrap()
         });
         let mut server = server_cost.run("server", "construct", || {
-            ServerConnection::new(server_config.clone()).unwrap()
+            ServerConnection::new(server_config.clone(), &mut shared).unwrap()
         });
         for _ in 0..8 {
             wire.clear();
@@ -91,7 +93,7 @@ fn measure_tcp(version: &'static crate::SupportedProtocolVersion) {
                     let mut rest = &wire[..];
                     while !rest.is_empty() {
                         assert!(server.read_tls(&mut rest).unwrap() > 0);
-                        server.process_new_packets().unwrap();
+                        server.process_new_packets(&mut shared).unwrap();
                     }
                 });
             }
@@ -102,7 +104,7 @@ fn measure_tcp(version: &'static crate::SupportedProtocolVersion) {
                     let mut rest = &wire[..];
                     while !rest.is_empty() {
                         assert!(client.read_tls(&mut rest).unwrap() > 0);
-                        client.process_new_packets().unwrap();
+                        client.process_new_packets(&mut shared).unwrap();
                     }
                 });
             }
@@ -125,6 +127,7 @@ fn measure_tcp(version: &'static crate::SupportedProtocolVersion) {
 #[test]
 fn measure_quic_full_and_resumed_sessions() {
     for version in [crate::quic::Version::V1, crate::quic::Version::V2] {
+        let mut shared = crate::run_state::test_state();
         let client_config = client_config(&crate::version::TLS13);
         let server_config = server_config();
         let mut client_cost = Phase::default();
@@ -138,6 +141,7 @@ fn measure_quic_full_and_resumed_sessions() {
                     version,
                     ServerName::try_from("testserver.com").unwrap(),
                     Vec::new(),
+                    &mut shared,
                 )
                 .unwrap()
             });
@@ -149,6 +153,7 @@ fn measure_quic_full_and_resumed_sessions() {
                         version,
                         params: Vec::new(),
                     }),
+                    &mut shared,
                 )
                 .unwrap()
             });
@@ -167,7 +172,9 @@ fn measure_quic_full_and_resumed_sessions() {
                     }
                 });
                 if !wire.is_empty() {
-                    server_cost.run("server", "read/process", || server.read_hs(&wire).unwrap());
+                    server_cost.run("server", "read/process", || {
+                        server.read_hs(&wire, &mut shared).unwrap()
+                    });
                 }
                 wire.clear();
                 server_cost.run("server", "write/keys", || {
@@ -177,7 +184,9 @@ fn measure_quic_full_and_resumed_sessions() {
                     }
                 });
                 if !wire.is_empty() {
-                    client_cost.run("client", "read/process", || client.read_hs(&wire).unwrap());
+                    client_cost.run("client", "read/process", || {
+                        client.read_hs(&wire, &mut shared).unwrap()
+                    });
                 }
             }
             assert_eq!(client.handshake_kind(), Some(kind));
