@@ -144,6 +144,7 @@ pub(crate) enum Lookup<'a> {
     /// In the store, used once (a TLS 1.3 ticket).
     Take(&'a dyn StoresServerSessions),
     /// In the store, kept (a TLS 1.2 session id).
+    #[cfg(feature = "tls12")]
     Get(&'a dyn StoresServerSessions),
 }
 
@@ -162,7 +163,9 @@ pub(crate) fn open_ticket(
 ) -> Option<CryptoBytes> {
     let most = match lookup {
         Lookup::Unseal(_) => ticket.len(),
-        Lookup::Take(store) | Lookup::Get(store) => store.most_value(),
+        Lookup::Take(store) => store.most_value(),
+        #[cfg(feature = "tls12")]
+        Lookup::Get(store) => store.most_value(),
     };
     let mut room = CryptoRoom::new(account.clone());
     if !room.reserve(most) {
@@ -172,6 +175,7 @@ pub(crate) fn open_ticket(
     let plain = match lookup {
         Lookup::Unseal(ticketer) => ticketer.decrypt(ticket),
         Lookup::Take(store) => store.take(ticket),
+        #[cfg(feature = "tls12")]
         Lookup::Get(store) => store.get(ticket),
     }?;
     payment.adopt(plain).ok()
