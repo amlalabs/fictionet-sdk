@@ -27,7 +27,9 @@
 
 use std::fmt::Debug;
 
-#[derive(Copy, Clone, Debug)]
+use fictionet_buf::Fork;
+
+#[derive(Copy, Clone, Debug, Fork)]
 pub(super) struct MinMax {
     /// round count, not a timestamp
     window: u64,
@@ -117,7 +119,7 @@ impl Default for MinMax {
     }
 }
 
-#[derive(Debug, Copy, Clone, Default)]
+#[derive(Debug, Copy, Clone, Default, Fork)]
 struct MinMaxSample {
     /// round number, not a timestamp
     time: u64,

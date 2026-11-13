@@ -10,7 +10,9 @@
 //! Version Information shows the choice was genuine.
 //!
 //! The decisions are plain functions of this state so they can be proved
-//! apart from packet processing.
+//! apart from packet processing. The other version's keys are a type
+//! parameter, `Keys` in a connection: no decision reads them, so a proof
+//! holds a stand-in where *ring*'s keys cannot be made.
 
 use crate::{
     crypto::Keys,
@@ -46,20 +48,23 @@ pub(super) enum Reaction {
 }
 
 /// Initial keys of the version other than the connection's current one
-pub(crate) struct OtherInitial {
+#[derive(fictionet_buf::Fork)]
+pub(crate) struct OtherInitial<K = Keys> {
     pub(super) version: u32,
-    pub(super) keys: Keys,
+    pub(super) keys: K,
 }
 
 /// Version negotiation state of a connection, by its role. A client's,
 /// with its transport parameters, is boxed so a server's stays small.
-pub(crate) enum Negotiation {
-    Client(Box<ClientNegotiation>),
-    Server(ServerNegotiation),
+#[derive(fictionet_buf::Fork)]
+pub(crate) enum Negotiation<K = Keys> {
+    Client(Box<ClientNegotiation<K>>),
+    Server(ServerNegotiation<K>),
 }
 
 /// A client's version negotiation
-pub(crate) struct ClientNegotiation {
+#[derive(fictionet_buf::Fork)]
+pub(crate) struct ClientNegotiation<K = Keys> {
     /// The version of this first flight
     pub(super) original: u32,
     /// Every version it accepts, most preferred first
@@ -71,29 +76,31 @@ pub(crate) struct ClientNegotiation {
     /// Its transport parameters, carrying this first flight's Version
     /// Information
     params: TransportParameters,
-    pub(super) progress: Progress,
+    pub(super) progress: Progress<K>,
 }
 
 /// Whether a client knows the negotiated version
-pub(crate) enum Progress {
+#[derive(fictionet_buf::Fork)]
+pub(crate) enum Progress<K = Keys> {
     /// Not yet; it may hold the Initial keys of an offered version that a
     /// server Initial is being tried with
-    Unsettled { tried: Option<OtherInitial> },
+    Unsettled { tried: Option<OtherInitial<K>> },
     /// It does: the server's first long header in another offered version,
     /// or its CRYPTO data in the original one, said which
     Settled,
 }
 
 /// A server's version negotiation
-pub(crate) struct ServerNegotiation {
+#[derive(fictionet_buf::Fork)]
+pub(crate) struct ServerNegotiation<K = Keys> {
     /// The version of the client's first flight
     pub(super) original: u32,
     /// The original version's Initial receive keys, once the session chose
     /// another, kept until a Handshake packet arrives in that one
-    pub(super) retained: Option<OtherInitial>,
+    pub(super) retained: Option<OtherInitial<K>>,
 }
 
-impl ClientNegotiation {
+impl<K> ClientNegotiation<K> {
     /// A client sending its first flight in `original` with `params`, to
     /// which this adds the matching Version Information
     pub(crate) fn new(
@@ -189,7 +196,7 @@ impl ClientNegotiation {
     }
 }
 
-impl Negotiation {
+impl<K> Negotiation<K> {
     /// A server answering a first flight in `original`. Its TLS session
     /// chooses the version as it reads the ClientHello (RFC 9368 section
     /// 2.3).
@@ -251,7 +258,7 @@ impl Negotiation {
     }
 
     /// The other version's Initial keys, held while it is being negotiated
-    fn other(&self) -> Option<&OtherInitial> {
+    fn other(&self) -> Option<&OtherInitial<K>> {
         match self {
             Self::Server(server) => server.retained.as_ref(),
             Self::Client(client) => match &client.progress {
@@ -263,7 +270,7 @@ impl Negotiation {
 
     /// The keys a packet admitted as `admission` is read with, when they are
     /// not the connection's own
-    pub(super) fn keys_for(&self, admission: Admission) -> Option<&Keys> {
+    pub(super) fn keys_for(&self, admission: Admission) -> Option<&K> {
         match admission {
             Admission::Other | Admission::Try => self.other().map(|other| &other.keys),
             Admission::Current | Admission::Drop => None,
@@ -288,7 +295,7 @@ impl Negotiation {
     }
 
     /// Client: hold `keys` to try a server Initial with
-    pub(super) fn try_keys(&mut self, keys: OtherInitial) {
+    pub(super) fn try_keys(&mut self, keys: OtherInitial<K>) {
         if let Self::Client(client) = self {
             if let Progress::Unsettled { tried } = &mut client.progress {
                 *tried = Some(keys);
@@ -298,7 +305,7 @@ impl Negotiation {
 
     /// Server: keep the original version's keys once its session chose
     /// another
-    pub(super) fn retain(&mut self, keys: OtherInitial) {
+    pub(super) fn retain(&mut self, keys: OtherInitial<K>) {
         if let Self::Server(server) = self {
             server.retained = Some(keys);
         }
@@ -306,7 +313,7 @@ impl Negotiation {
 
     /// Client: a server Initial authenticated under the tried keys, which
     /// settle the version and are returned
-    pub(super) fn adopt(&mut self) -> Option<OtherInitial> {
+    pub(super) fn adopt(&mut self) -> Option<OtherInitial<K>> {
         let Self::Client(client) = self else {
             return None;
         };
@@ -333,7 +340,7 @@ impl Negotiation {
     }
 
     /// The client's state; `None` on a server
-    pub(super) fn client(&self) -> Option<&ClientNegotiation> {
+    pub(super) fn client(&self) -> Option<&ClientNegotiation<K>> {
         match self {
             Self::Client(client) => Some(client),
             Self::Server(_) => None,
@@ -410,7 +417,7 @@ mod tests {
 
     #[test]
     fn a_server_keeps_original_initials_and_zero_rtt_and_negotiated_handshakes() {
-        let server = Negotiation::server(QUIC_V1);
+        let server: Negotiation = Negotiation::server(QUIC_V1);
         let admit = |ty, version| server.admit(QUIC_V2, ty, version);
         assert_eq!(admit(Initial, QUIC_V2), Admission::Current);
         // Without retained keys an original Initial cannot be read.

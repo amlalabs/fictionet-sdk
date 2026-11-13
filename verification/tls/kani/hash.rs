@@ -4,6 +4,7 @@
 use super::*;
 use crate::budget::{BudgetHandle, BufferBudget};
 use crate::counting::{counted_proof, measure, so_far};
+use crate::crypto::hash::Context as _;
 use crate::crypto::hash::Hash as _;
 use crate::sync::Arc;
 use core::sync::atomic::{AtomicUsize, Ordering};

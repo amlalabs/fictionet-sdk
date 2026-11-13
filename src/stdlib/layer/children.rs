@@ -1021,7 +1021,7 @@ where
     }
 
     /// Closes a failed child and reports `why`: its error, or the part of
-    /// it that broke the deadline rule.
+    /// it that asked for a timer at a time not later than now.
     fn fail(
         &mut self,
         env: &mut RouterEnv<'_, B>,

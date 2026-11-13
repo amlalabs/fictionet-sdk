@@ -9,40 +9,27 @@ stack (`demos/nuclear/world/src/plc.rs`) and the Search time server
 
 | Part | What it is | Where |
 |---|---|---|
-| TLA+ | The two runners' loops over an abstract stack and an abstract peer, checked with TLC, each rule with a configuration that turns it off and must fail | [`tla/`](tla/) |
+| Explorations | The real runners in a lab, over a connection that may refuse, split, close and reset, or a socket that queues and may close, with every choice of the peer, the stack and the budget explored and each property checked on every state; controls with one wrong part each | [`explore/src/stream.rs`](../../explore/src/stream.rs), [`explore/src/datagrams.rs`](../../explore/src/datagrams.rs), [`explore/src/runners.rs`](../../explore/src/runners.rs) |
 | Kani | Bounded proofs over the production Rust of `Framed`, the connection count port servers keep (`Counted`), the PLC server, the time server and `ntp::server_reply` | [`kani/`](kani/) |
 
-[VERIFICATION.md](VERIFICATION.md) says what each model and proof covers,
-what it leaves out, the results, and the three bugs found.
+[VERIFICATION.md](VERIFICATION.md) says what each exploration and proof
+covers, what it leaves out, the results, and the bugs found.
 
 ```sh
 export CARGO_BUILD_JOBS=4 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0
 # Use a dedicated CARGO_TARGET_DIR for this worktree.
-# TLC. Every *_base.cfg must pass; every *_without_<flag>.cfg must violate
-# the one property it names. StreamRunner_halfclose.cfg must pass;
-# StreamRunner_without_finishinput.cfg preserves its old counterexample.
-# StreamRunner_memory.cfg (memory that runs out and frees, a stack that
-# may need more than the limit, a child that waits) must pass; its
-# controls are _without_childwaittold, _memorystopsidle (IdleNeedsQuiet),
-# _wakeonrelease and _starvedends (Terminates). StreamRunner_speaks.cfg
-# (a stack that writes on its own timer) must pass; its control
-# _without_idleresetonwrite is the old rule, bytes written not restarting
-# the idle clock.
-cd verification/layer-runtime/tla
-systemd-run --user --scope -q --slice=fictionet-work.slice -p MemoryMax=10G -p MemorySwapMax=0 \
-  ~/.cache/adorably-fv/jdk/bin/java -Xmx2g -cp ~/.cache/adorably-fv/tla2tools.jar \
-  tlc2.TLC -workers 2 -metadir ~/.cache/adorably-fv/states/stream \
-  -config StreamRunner_base.cfg StreamRunner.tla
-systemd-run --user --scope -q --slice=fictionet-work.slice -p MemoryMax=10G -p MemorySwapMax=0 \
-  ~/.cache/adorably-fv/jdk/bin/java -Xmx2g -cp ~/.cache/adorably-fv/tla2tools.jar \
-  tlc2.TLC -workers 2 -metadir ~/.cache/adorably-fv/states/datagrams \
-  -config DatagramRunner_base.cfg DatagramRunner.tla
+# The explorations. The stream runner must hold in its three setups and
+# its five controls must each find what they name; the datagram runner
+# must hold; both runners over the family of timer layers must hold, the
+# layer that does nothing for its timer and the one whose timer is
+# refused included, and the layer that never arms its timer must be a
+# deadlock.
+cargo xtask explore stream datagrams runners
 
-# Kani, from the root of the repository. A --harness filter matches by
+# Kani. A --harness filter matches by
 # substring. Run one verifier at a time within the memory cap. The decoder
 # failure property is partitioned exhaustively by its first action and,
 # for input first, its second action.
-cd ../../..
 systemd-run --user --scope -q --slice=fictionet-work.slice -p MemoryMax=10G -p MemorySwapMax=0 env CARGO_BUILD_JOBS=6 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_TARGET_DIR=/home/souvik/Projects/amlalabs/.fictionet-comp-work/target-reviewfix cargo kani -p fictionet --output-format terse -Z stubbing -j 1 --harness the_buffer_is_charged_before_bytes_are_taken \
   --harness every_charge_comes_back --harness units_come_up_in_order \
   --harness a_decoder_failure_comes_up_once_then_ended_first_ \
@@ -60,18 +47,18 @@ systemd-run --user --scope -q --slice=fictionet-work.slice -p MemoryMax=10G -p M
 systemd-run --user --scope -q --slice=fictionet-work.slice -p MemoryMax=10G -p MemorySwapMax=0 cargo test -p fictionet --lib -- layer::framed services::stack
 ```
 
-TLC 2.19; Kani 0.68 with CBMC 6.11.
+Kani 0.68 with CBMC 6.11.
 
 World hosts now attach stacks directly to TCP and UDP children. `Session`
 in `services/stack/session.rs` supplies stream idle and write timeouts. Its
 completion predicate (`Session::is_terminal`, `session.rs:110-117`) is a
 reset, or the output end with no unreported writes, no running work, no
 command still held, and either the input end or the application's own
-termination. The stream model's `shut`, `inputOver`, and `written` project
-those conditions for a nonterminal application without jobs; `Session`
-itself is not modeled. The full `Session` adapter and packet dispatch loop
-are not modeled by `StreamRunner`; child isolation and budget refusal remain
-in the layer models, and integration tests check their composition.
+termination. The stream exploration checks the same conditions on the
+stream runner, for a stack that is not terminal and has no work; `Session`
+itself and the packet dispatch loop are not explored. Child isolation and
+budget refusal remain in the layer models, and integration tests check
+their composition.
 
 The native TCP and UDP adapters share `network/applications.rs` for bounded
 child progress, job cancellation, deadlines and wake delivery. A completed
@@ -192,11 +179,11 @@ work ownership, and retained jobs exceed their limit without the job bound.
 
 The datagram runner drops a receive whose backing reservation does not fit
 and reports `DatagramReport::Dropped`, keeping the same application and socket
-alive. `DatagramRunner` includes nondeterministic payload reservation refusal;
-`InOrderOnce` excludes exactly those dropped inputs, and `ReturnHasReason`
-requires an application end or socket close. The
-`DatagramRunner_without_droponbudgetmiss.cfg` control ends on a reservation
-miss and must violate `ReturnHasReason`. The Rust regression also checks that
+alive. The datagram exploration fills the budget so that a receive is
+refused; `InOrderOnce` excludes exactly those dropped inputs, and
+`ReturnHasReason` requires an application end or socket close. A runner
+that ends on a reservation miss breaks `ReturnHasReason` (run once, by
+hand, in VERIFICATION.md). The Rust regression also checks that
 an oversized backing is refused even when the payload is one byte, and that
 later empty datagrams and another peer still reach the same conversation.
 

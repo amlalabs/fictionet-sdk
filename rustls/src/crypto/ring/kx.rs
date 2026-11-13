@@ -1,26 +1,27 @@
 #![allow(clippy::duplicate_mod)]
 
-use alloc::boxed::Box;
 use core::fmt;
 
-use super::ring_like::agreement;
-use super::ring_like::rand::SystemRandom;
+use fictionet_buf::Fork;
+use p256::elliptic_curve::sec1::ToSec1Point;
+use zeroize::Zeroizing;
+
 use crate::budget::crypto::{BytePayment, CryptoRoom};
 use crate::crypto::{
-    ActiveExchange, ActiveKeyExchange, FfdheGroup, SharedSecret, SupportedKxGroup,
+    ActiveExchange, ActiveKeyExchange, FfdheGroup, SecureRandom, SharedSecret, SupportedKxGroup,
 };
 use crate::error::{Error, PeerMisbehaved};
 use crate::msgs::enums::NamedGroup;
-use crate::rand::GetRandomFailed;
 
-/// A key-exchange group supported by *ring*.
+/// An elliptic-curve key-exchange group of this provider.
+///
+/// Its secrets are drawn from the random source the connection's provider
+/// gives, and its exchanges are plain values, so a connection that holds
+/// one forks with it.
 #[derive(Clone, Copy)]
 pub struct KxGroup {
     /// The IANA "TLS Supported Groups" name of the group
     name: NamedGroup,
-
-    /// The corresponding ring agreement::Algorithm
-    agreement_algorithm: &'static agreement::Algorithm,
 
     /// Whether the algorithm is allowed by FIPS
     ///
@@ -28,49 +29,67 @@ pub struct KxGroup {
     /// _and_ the implementation is FIPS-validated.
     fips_allowed: bool,
 
-    /// Validate the public key encoding required by TLS:
-    /// - TLS1.3 outlaws other encodings,
-    /// - TLS1.2 negotiates other encodings (we only offer uncompressed), and
-    ///   defaults to uncompressed if negotiation is not done.
-    ///
-    /// This function should return `true` if the basic shape of its argument
-    /// is consistent with an uncompressed point encoding.  It does not need
-    /// to verify that the point is on the curve (if the curve requires that
-    /// for security); ring must do that.
-    pub_key_validator: fn(&[u8]) -> bool,
     public_len: usize,
     secret_len: usize,
 }
 
 impl SupportedKxGroup for KxGroup {
     fn start_room(&self) -> usize {
-        size_of::<KeyExchange>() + self.secret_len
+        size_of::<crate::crypto::KeyExchange>() + self.secret_len
     }
 
     fn public_key_len(&self) -> usize {
         self.public_len
     }
 
-    fn start(&self, room: &mut CryptoRoom) -> Result<ActiveExchange, Error> {
-        let payment = room.boxed::<KeyExchange>()?;
+    fn start(
+        &self,
+        room: &mut CryptoRoom,
+        random: &dyn SecureRandom,
+    ) -> Result<ActiveExchange, Error> {
+        let payment = room.boxed::<crate::crypto::KeyExchange>()?;
         let output = room.bytes(self.secret_len)?;
-        let rng = SystemRandom::new();
-        let priv_key = agreement::EphemeralPrivateKey::generate(self.agreement_algorithm, &rng)
-            .map_err(|_| GetRandomFailed)?;
-
-        let pub_key = priv_key.compute_public_key().map_err(|_| GetRandomFailed)?;
-
-        let exchange = payment.build(KeyExchange {
-            name: self.name,
-            agreement_algorithm: self.agreement_algorithm,
-            priv_key,
-            pub_key,
-            pub_key_validator: self.pub_key_validator,
-        });
-        Ok(ActiveExchange::new(
-            exchange.erase::<dyn ActiveKeyExchange>(),
-            output,
-        ))
+        let secret = match self.name {
+            NamedGroup::X25519 => {
+                let mut bytes = Zeroizing::new([0; 32]);
+                random.fill(bytes.as_mut())?;
+                Secret::X25519(x25519_dalek::StaticSecret::from(*bytes))
+            }
+            NamedGroup::secp256r1 => loop {
+                let mut bytes = Zeroizing::new([0; 32]);
+                random.fill(bytes.as_mut())?;
+                if let Ok(secret) = p256::SecretKey::from_slice(bytes.as_ref()) {
+                    break Secret::P256(secret);
+                }
+            },
+            NamedGroup::secp384r1 => loop {
+                let mut bytes = Zeroizing::new([0; 48]);
+                random.fill(bytes.as_mut())?;
+                if let Ok(secret) = p384::SecretKey::from_slice(bytes.as_ref()) {
+                    break Secret::P384(secret);
+                }
+            },
+            _ => unreachable!("a group of this provider"),
+        };
+        let mut public = [0; MAX_PUBLIC];
+        match &secret {
+            Secret::X25519(secret) => public[..self.public_len]
+                .copy_from_slice(x25519_dalek::PublicKey::from(secret).as_bytes()),
+            Secret::P256(secret) => public[..self.public_len]
+                .copy_from_slice(secret.public_key().to_sec1_point(false).as_bytes()),
+            Secret::P384(secret) => public[..self.public_len]
+                .copy_from_slice(secret.public_key().to_sec1_point(false).as_bytes()),
+        }
+        let exchange = payment.build(
+            KeyExchange {
+                secret,
+                public,
+                public_len: self.public_len,
+                group: self.name,
+            }
+            .into(),
+        );
+        Ok(ActiveExchange::new(exchange, output))
     }
 
     fn ffdhe_group(&self) -> Option<FfdheGroup<'static>> {
@@ -95,7 +114,6 @@ impl fmt::Debug for KxGroup {
 /// Ephemeral ECDH on curve25519 (see RFC7748)
 pub static X25519: &KxGroup = &KxGroup {
     name: NamedGroup::X25519,
-    agreement_algorithm: &agreement::X25519,
 
     // "Curves that are included in SP 800-186 but not included in SP 800-56Arev3 are
     //  not approved for key agreement. E.g., the ECDH X25519 and X448 key agreement
@@ -104,7 +122,6 @@ pub static X25519: &KxGroup = &KxGroup {
     // -- <https://csrc.nist.gov/csrc/media/Projects/cryptographic-module-validation-program/documents/fips%20140-3/FIPS%20140-3%20IG.pdf>
     fips_allowed: false,
 
-    pub_key_validator: |point: &[u8]| point.len() == 32,
     public_len: 32,
     secret_len: 32,
 };
@@ -112,9 +129,7 @@ pub static X25519: &KxGroup = &KxGroup {
 /// Ephemeral ECDH on secp256r1 (aka NIST-P256)
 pub static SECP256R1: &KxGroup = &KxGroup {
     name: NamedGroup::secp256r1,
-    agreement_algorithm: &agreement::ECDH_P256,
     fips_allowed: true,
-    pub_key_validator: uncompressed_point,
     public_len: 65,
     secret_len: 32,
 };
@@ -122,38 +137,106 @@ pub static SECP256R1: &KxGroup = &KxGroup {
 /// Ephemeral ECDH on secp384r1 (aka NIST-P384)
 pub static SECP384R1: &KxGroup = &KxGroup {
     name: NamedGroup::secp384r1,
-    agreement_algorithm: &agreement::ECDH_P384,
     fips_allowed: true,
-    pub_key_validator: uncompressed_point,
     public_len: 97,
     secret_len: 48,
 };
 
-fn uncompressed_point(point: &[u8]) -> bool {
-    // See `UncompressedPointRepresentation`, which is a retelling of
-    // SEC1 section 2.3.3 "Elliptic-Curve-Point-to-Octet-String Conversion"
-    // <https://datatracker.ietf.org/doc/html/rfc8446#section-4.2.8.2>
-    matches!(point.first(), Some(0x04))
+/// The longest public key of these groups: an uncompressed P-384 point.
+const MAX_PUBLIC: usize = 97;
+
+/// A secret of one of the groups. Each zeroizes itself when dropped,
+/// including on a failure path.
+enum Secret {
+    X25519(x25519_dalek::StaticSecret),
+    P256(p256::SecretKey),
+    P384(p384::SecretKey),
 }
 
-/// An in-progress key exchange.  This has the algorithm,
-/// our private key, and our public key.
-struct KeyExchange {
-    name: NamedGroup,
-    agreement_algorithm: &'static agreement::Algorithm,
-    priv_key: agreement::EphemeralPrivateKey,
-    pub_key: agreement::PublicKey,
-    pub_key_validator: fn(&[u8]) -> bool,
+/// An in-progress key exchange: our secret and our public key.
+pub(crate) struct KeyExchange {
+    secret: Secret,
+    public: [u8; MAX_PUBLIC],
+    public_len: usize,
+    group: NamedGroup,
+}
+
+/// A fork holds a copy of the same secret, so it completes the exchange as
+/// the original would.
+impl Fork for KeyExchange {
+    fn fork(&self) -> Self {
+        Self {
+            secret: match &self.secret {
+                Secret::X25519(secret) => Secret::X25519(secret.clone()),
+                Secret::P256(secret) => Secret::P256(secret.clone()),
+                Secret::P384(secret) => Secret::P384(secret.clone()),
+            },
+            public: self.public,
+            public_len: self.public_len,
+            group: self.group,
+        }
+    }
+}
+
+fn invalid_share() -> Error {
+    PeerMisbehaved::InvalidKeyShare.into()
+}
+
+/// Whether `point` is shaped as an uncompressed point of `len` bytes.
+///
+/// See `UncompressedPointRepresentation`, which is a retelling of SEC1
+/// section 2.3.3 "Elliptic-Curve-Point-to-Octet-String Conversion"
+/// <https://datatracker.ietf.org/doc/html/rfc8446#section-4.2.8.2>. Parsing
+/// the point then rejects points off the curve and the identity.
+fn uncompressed_point(point: &[u8], len: usize) -> bool {
+    point.len() == len && point.first() == Some(&0x04)
+}
+
+impl KeyExchange {
+    /// Completes the exchange with the peer's share `peer`.
+    pub(crate) fn complete_value(
+        self,
+        peer: &[u8],
+        output: BytePayment,
+    ) -> Result<SharedSecret, Error> {
+        match &self.secret {
+            Secret::X25519(secret) => {
+                let bytes: [u8; 32] = peer.try_into().map_err(|_| invalid_share())?;
+                let shared = secret.diffie_hellman(&x25519_dalek::PublicKey::from(bytes));
+                if !shared.was_contributory() {
+                    return Err(invalid_share());
+                }
+                SharedSecret::new(shared.as_bytes().as_slice(), output)
+            }
+            Secret::P256(secret) => {
+                if !uncompressed_point(peer, 65) {
+                    return Err(invalid_share());
+                }
+                let public = p256::PublicKey::from_sec1_bytes(peer).map_err(|_| invalid_share())?;
+                let shared =
+                    p256::ecdh::diffie_hellman(secret.to_nonzero_scalar(), public.as_affine());
+                SharedSecret::new(&shared.raw_secret_bytes()[..], output)
+            }
+            Secret::P384(secret) => {
+                if !uncompressed_point(peer, 97) {
+                    return Err(invalid_share());
+                }
+                let public = p384::PublicKey::from_sec1_bytes(peer).map_err(|_| invalid_share())?;
+                let shared =
+                    p384::ecdh::diffie_hellman(secret.to_nonzero_scalar(), public.as_affine());
+                SharedSecret::new(&shared.raw_secret_bytes()[..], output)
+            }
+        }
+    }
 }
 
 impl ActiveKeyExchange for KeyExchange {
-    /// Completes the key exchange, given the peer's public key.
-    fn complete(self: Box<Self>, peer: &[u8], output: BytePayment) -> Result<SharedSecret, Error> {
-        if !(self.pub_key_validator)(peer) {
-            return Err(PeerMisbehaved::InvalidKeyShare.into());
-        }
-        let peer_key = agreement::UnparsedPublicKey::new(self.agreement_algorithm, peer);
-        super::ring_shim::agree_ephemeral(self.priv_key, &peer_key, output)
+    fn complete(
+        self: alloc::boxed::Box<Self>,
+        peer: &[u8],
+        output: BytePayment,
+    ) -> Result<SharedSecret, Error> {
+        (*self).complete_value(peer, output)
     }
 
     fn ffdhe_group(&self) -> Option<FfdheGroup<'static>> {
@@ -162,12 +245,12 @@ impl ActiveKeyExchange for KeyExchange {
 
     /// Return the group being used.
     fn group(&self) -> NamedGroup {
-        self.name
+        self.group
     }
 
     /// Return the public key being used.
     fn pub_key(&self) -> &[u8] {
-        self.pub_key.as_ref()
+        &self.public[..self.public_len]
     }
 }
 
@@ -202,7 +285,9 @@ mod benchmarks {
         b.iter(|| {
             let mut room = CryptoRoom::new(None);
             assert!(room.reserve(kxg.start_room()));
-            let akx = kxg.start(&mut room).unwrap();
+            let akx = kxg
+                .start(&mut room, &*super::super::default_provider().secure_random)
+                .unwrap();
             let pub_key = akx.pub_key().to_vec();
             test::black_box(akx.complete(&pub_key).unwrap());
         });
@@ -245,11 +330,12 @@ mod costs {
             den: 1,
             fixed: 0,
         };
+        let random = super::super::default_provider().secure_random;
         for group in [X25519, SECP256R1, SECP384R1] {
             let bytes = group.start_room();
             let mut peer_room = CryptoRoom::new(None);
             assert!(peer_room.reserve(bytes));
-            let peer = group.start(&mut peer_room).unwrap();
+            let peer = group.start(&mut peer_room, &*random).unwrap();
             for valid in [false, true] {
                 let limit = Limit::new(bytes - 1);
                 let checked = Arc::new(Checked {
@@ -257,16 +343,16 @@ mod costs {
                     previous_live: AtomicUsize::new(0),
                 });
                 let mut room = CryptoRoom::new(Some(BudgetHandle::from_shared(checked.clone())));
-                let mut costs = Costs::new("concrete ring key exchange");
+                let mut costs = Costs::new("concrete key exchange");
                 costs.step(0, 0, no_requests, || {
                     assert!(!room.reserve(bytes));
                     assert!(matches!(
-                        group.start(&mut room),
+                        group.start(&mut room, &*random),
                         Err(Error::InvalidCryptoBudget)
                     ));
                     assert!(room.reserve(bytes - 1));
                     assert!(matches!(
-                        group.start(&mut room),
+                        group.start(&mut room, &*random),
                         Err(Error::InvalidCryptoBudget)
                     ));
                     room.release();
@@ -276,12 +362,12 @@ mod costs {
                 limit.set_limit(bytes);
                 let exchange = costs.step(0, 0, no_requests, || {
                     assert!(room.reserve(bytes));
-                    let exchange = group.start(&mut room).unwrap();
+                    let exchange = group.start(&mut room, &*random).unwrap();
                     assert_eq!(exchange.pub_key().len(), group.public_key_len());
                     assert_eq!(limit.used(), bytes);
                     Charged::new(exchange, bytes)
                 });
-                assert_eq!(costs.live(), size_of::<KeyExchange>());
+                assert_eq!(costs.live(), size_of::<crate::crypto::KeyExchange>());
                 checked.previous_live.store(costs.live(), Ordering::Relaxed);
                 let secret = costs.step(
                     peer.pub_key().len(),

@@ -560,7 +560,7 @@ pub(super) mod danger {
     }
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, fictionet_buf::Fork)]
 enum EarlyDataState {
     Disabled,
     Ready,
@@ -569,7 +569,7 @@ enum EarlyDataState {
     Rejected,
 }
 
-#[derive(Debug)]
+#[derive(Debug, fictionet_buf::Fork)]
 pub(super) struct EarlyData {
     state: EarlyDataState,
     left: usize,
@@ -695,6 +695,7 @@ mod connection {
     }
 
     /// This represents a single TLS client connection.
+    #[derive(fictionet_buf::Fork)]
     pub struct ClientConnection {
         pub(crate) inner: ConnectionCommon<ClientConnectionData>,
     }
@@ -873,9 +874,7 @@ impl ConnectionCore<ClientConnectionData> {
         transport: Transport,
         account: crate::budget::Account,
     ) -> Result<Self, Error> {
-        let paid = crate::conn::state::StateBox::<ClientConnectionData>::reserve::<
-            hs::NextState<'static>,
-        >(&account)?;
+        let paid = crate::conn::state::StateBox::<ClientConnectionData>::reserve(&account)?;
         let mut common_state = CommonState::new(Side::Client);
         common_state.pay_from(account.clone());
         let mut extra_exts = extra_exts();
@@ -909,7 +908,7 @@ impl ConnectionCore<ClientConnectionData> {
         common_state.crypto_room.release();
         common_state.crypto_admitted = false;
         Ok(Self::new(
-            crate::conn::state::StateBox::new(state, paid),
+            crate::conn::state::StateBox::<ClientConnectionData>::new(state, paid),
             data,
             common_state,
         ))
@@ -924,6 +923,7 @@ impl ConnectionCore<ClientConnectionData> {
 /// Unbuffered version of `ClientConnection`
 ///
 /// See the [`crate::unbuffered`] module docs for more details
+#[derive(fictionet_buf::Fork)]
 pub struct UnbufferedClientConnection {
     inner: UnbufferedConnectionCommon<ClientConnectionData>,
 }
@@ -1107,7 +1107,7 @@ impl fmt::Display for EarlyDataError {
 impl std::error::Error for EarlyDataError {}
 
 /// State associated with a client connection.
-#[derive(Debug)]
+#[derive(Debug, fictionet_buf::Fork)]
 pub struct ClientConnectionData {
     pub(super) early_data: EarlyData,
     pub(super) ech_status: EchStatus,
@@ -1123,3 +1123,7 @@ impl ClientConnectionData {
 }
 
 impl crate::conn::SideData for ClientConnectionData {}
+
+impl crate::conn::sealed::Side for ClientConnectionData {
+    type State = super::state::NextState<'static>;
+}

@@ -132,6 +132,10 @@ pub trait HpkeSealer: Debug + Send + Sync + 'static {
         plaintext: &[u8],
         room: &mut CryptoRoom,
     ) -> Result<CryptoBytes, Error>;
+
+    /// A copy of this context for a fork of the connection that holds it: it
+    /// seals the messages this one would seal next, as this one would.
+    fn fork(&self) -> Box<dyn HpkeSealer>;
 }
 
 /// An HPKE opener context.
@@ -178,6 +182,7 @@ pub struct HpkeKeyPair {
 }
 
 /// An encapsulated secret returned from setting up a sender or receiver context.
+#[derive(fictionet_buf::Fork)]
 pub struct EncapsulatedSecret(pub CryptoBytes);
 
 impl Debug for EncapsulatedSecret {
@@ -264,6 +269,10 @@ mod admission_fixture {
     }
 
     impl HpkeSealer for Sealer {
+        fn fork(&self) -> Box<dyn HpkeSealer> {
+            Box::new(Self(self.0))
+        }
+
         fn seal(
             &mut self,
             aad: &[u8],

@@ -184,12 +184,16 @@ mod detect;
 mod handlers;
 mod http2;
 mod http3;
+#[cfg(feature = "explore")]
+pub use http3::exploration as http3_explore;
 mod http3_sites;
 mod native;
 mod response;
 mod sites;
 
 pub use body::{Body, BodyStream};
+#[cfg(feature = "explore")]
+pub use detect::DetectKey;
 pub use detect::{Detect, Http, MakeVersion, Versions};
 pub use handlers::{
     AltSvc, BadGateway, ClientEnd, Exchange, Handler, Later, Reply, Reset, Responses,
@@ -223,8 +227,8 @@ pub type Http3Listener = fictionet::stdlib::layer::Chain<
 
 use fictionet_buf::Audit;
 pub use native::{
-    Closing, Done as Http1Done, Http1, Next, Report as Http1Report, Timer as Http1Timer, Upgraded,
-    Work as Http1Work,
+    Closing, Done as Http1Done, FieldCase, FieldPosition, HeadFormat, Http1, Next,
+    Report as Http1Report, Timer as Http1Timer, Upgraded, Work as Http1Work,
 };
 use response::Dates;
 pub use response::{date_header, http_date};

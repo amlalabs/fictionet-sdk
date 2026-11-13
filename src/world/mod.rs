@@ -135,6 +135,7 @@
 
 mod ask;
 mod attach;
+mod basis;
 mod budget;
 mod combinators;
 mod core;
@@ -157,6 +158,7 @@ use fictionet_buf::{Fifo, Fork, Seq};
 
 pub use self::ask::AskId;
 pub use self::attach::{AttachId, Frame, Input};
+pub use self::basis::Basis;
 pub use self::budget::{BudgetId, Charge};
 pub use self::combinators::{
     Done, Elapsed, Join, Map, Repeat, Select, Selected, Then, Timeout, done, join, map, repeat,
@@ -249,7 +251,9 @@ impl<S, P> World<S, P> {
     /// A new link between two ends, each of whose queues holds at most
     /// `limit` bytes if there is a limit, counting each packet's capacity
     /// and [`PACKET_COST`](crate::PACKET_COST). What its queues hold counts
-    /// against the world's root, which never refuses. [`LinkEnd`] says how a
+    /// against the world's root, which refuses a packet only when the packet
+    /// and the bytes the whole world holds would together pass `usize::MAX`.
+    /// [`LinkEnd`] says how a
     /// link behaves. Its ends belong to no proc, and no proc uses them, until
     /// they are handed to one with [`give`](Self::give).
     pub fn link(&mut self, limit: Option<usize>) -> (LinkEnd, LinkEnd) {

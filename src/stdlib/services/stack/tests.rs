@@ -1009,6 +1009,86 @@ fn a_closed_socket_gets_everything_the_stack_still_has() {
     assert_eq!(*sent.lock(), 200);
 }
 
+/// When the socket closes while the stack waits for memory to copy what it
+/// still has to send, the run waits for that memory and sends it, as it
+/// would on an open socket.
+#[test]
+fn a_closed_socket_waits_for_memory_the_stack_needs_to_send() {
+    /// Once its socket closes, sends one goodbye, which it copies onto its
+    /// budget first.
+    struct Goodbye {
+        closing: bool,
+        said: bool,
+    }
+
+    impl Layer for Goodbye {
+        type Lower = Datagrams<SocketAddr>;
+        type Upper = Top;
+        type Report = Infallible;
+        type Timer = ();
+        type Work = Infallible;
+        type Done = Infallible;
+        type Error = Infallible;
+
+        fn on_event(
+            &mut self,
+            _env: &mut Env<'_, Infallible>,
+            event: DatagramEvent<SocketAddr>,
+        ) -> Result<Admit<DatagramEvent<SocketAddr>>, Infallible> {
+            self.closing |= matches!(event, DatagramEvent::Ended);
+            Ok(Admit::Taken)
+        }
+
+        fn on_command(
+            &mut self,
+            _env: &mut Env<'_, Infallible>,
+            command: Infallible,
+        ) -> Result<Admit<Infallible>, Infallible> {
+            match command {}
+        }
+
+        fn take_command(
+            &mut self,
+            env: &mut Env<'_, Self::Report>,
+        ) -> Option<DatagramCommand<SocketAddr>> {
+            if !self.closing || self.said {
+                return None;
+            }
+            let payload = Chunk::copy_of(env.budget(), b"bye")?;
+            self.said = true;
+            Some(DatagramCommand::Send(Datagram::new(payload, server_addr())))
+        }
+
+        fn take_event(&mut self) -> Option<Infallible> {
+            None
+        }
+    }
+
+    let sent = Arc::new(fictionet::sync::Mutex::new(0));
+    let count = sent.clone();
+    block_on(lab(Seed::from_u64(5), move |fcx| async move {
+        // Room for the runner's table of work and the goodbye, once the
+        // others give it back.
+        let budget = Budget::new(4096);
+        let others = budget.charge(4096).expect("an empty budget has room");
+        fcx.spawn(|fcx| async move {
+            fcx.sleep(Duration::from_millis(1)).await?;
+            drop(others);
+            Ok(())
+        });
+        let goodbye = Goodbye {
+            closing: false,
+            said: false,
+        };
+        let socket = ClosedSocket { sent: count };
+        let end = datagrams(&fcx, socket, server_addr(), goodbye, budget, |_| {}).await?;
+        assert_eq!(end, DatagramEnd::Finished);
+        Ok(())
+    }))
+    .expect("the run finishes");
+    assert_eq!(*sent.lock(), 1, "the goodbye went out once memory freed");
+}
+
 /// Ends its writes immediately, but receives the peer's response afterward.
 struct HalfClosed {
     end: bool,

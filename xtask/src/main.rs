@@ -1,12 +1,15 @@
 #![deny(unsafe_code)]
 
 //! Host tooling for demo images and offline web captures, and the
-//! verification of Fictionet's DNS, MPTCP, HPACK, QUIC, S7comm and layer routing.
+//! verification of Fictionet's DNS, MPTCP, HPACK, QUIC, S7comm and the
+//! resources of its layer machinery.
 
+mod aeneas;
 #[cfg(feature = "host-tools")]
 mod capture;
 mod dns_verify;
 mod explore;
+mod fv;
 mod gate;
 #[cfg(feature = "host-tools")]
 mod honeypot_aws;
@@ -50,8 +53,11 @@ fn main() -> Result {
     }
     let mut args = std::env::args().skip(1);
     let task = args.next().ok_or(
-        "expected verify, explore, gate, dns-verify, http-verify, mptcp-verify, ot-verify, hpack-verify, qpack-verify, quic-verify, layer-verify, s7-verify or a host command",
+        "expected aeneas, verify, explore, fv, gate, dns-verify, http-verify, mptcp-verify, ot-verify, hpack-verify, qpack-verify, quic-verify, layer-verify, s7-verify or a host command",
     )?;
+    if task == "aeneas" {
+        return aeneas::run(&args.collect::<Vec<_>>());
+    }
     #[cfg(feature = "shibboleth")]
     if task == "shibboleth-infer" {
         return shibboleth_infer::run(&args.collect::<Vec<_>>());
@@ -64,6 +70,9 @@ fn main() -> Result {
     }
     if task == "explore" {
         return explore::run(&args.collect::<Vec<_>>());
+    }
+    if task == "fv" {
+        return fv::run(&args.collect::<Vec<_>>());
     }
     if task == "gate" {
         return gate::run(&args.collect::<Vec<_>>());

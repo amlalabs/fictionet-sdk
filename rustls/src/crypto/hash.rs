@@ -10,9 +10,9 @@ pub use crate::msgs::enums::HashAlgorithm;
 /// [`Hash::hash()`] and [`Hash::start()`] respectively.
 pub trait Hash: Send + Sync {
     /// Start an incremental hash computation.
-    fn start(&self, room: &mut CryptoRoom) -> Result<CryptoBox<dyn Context>, InvalidCryptoBudget>;
+    fn start(&self, room: &mut CryptoRoom) -> Result<CryptoBox<HashContext>, InvalidCryptoBudget>;
 
-    /// The concrete allocation required by `start`, before type erasure.
+    /// The allocation required by `start`: a [`HashContext`]'s size.
     /// This query is stable and does not allocate.
     fn start_size(&self) -> usize;
 
@@ -79,7 +79,7 @@ pub trait Context: Send + Sync {
 
     /// Fork the computation, producing another context that has the
     /// same prefix as this one.
-    fn fork(&self, room: &mut CryptoRoom) -> Result<CryptoBox<dyn Context>, InvalidCryptoBudget>;
+    fn fork(&self, room: &mut CryptoRoom) -> Result<CryptoBox<HashContext>, InvalidCryptoBudget>;
 
     /// Hash additional bytes on a temporary stack copy of the context.
     fn fork_finish_given(&self, extra: &[u8]) -> Output;
@@ -95,4 +95,71 @@ pub trait Context: Send + Sync {
 
     /// Add `data` to computation.
     fn update(&mut self, data: &[u8]);
+}
+
+/// An incremental hash in progress, of one of the hash functions this crate
+/// builds with.
+///
+/// The set is closed, so a transcript is a plain value and forks with the
+/// connection that keeps it.
+#[derive(fictionet_buf::Fork)]
+pub struct HashContext(Inner);
+
+#[derive(fictionet_buf::Fork)]
+enum Inner {
+    #[cfg(feature = "ring")]
+    Ring(super::ring::hash::Context),
+}
+
+#[cfg(feature = "ring")]
+impl From<super::ring::hash::Context> for HashContext {
+    fn from(context: super::ring::hash::Context) -> Self {
+        Self(Inner::Ring(context))
+    }
+}
+
+impl Context for HashContext {
+    fn fork_finish(&self) -> Output {
+        match self.0 {
+            #[cfg(feature = "ring")]
+            Inner::Ring(ref context) => context.fork_finish(),
+        }
+    }
+
+    fn fork(&self, room: &mut CryptoRoom) -> Result<CryptoBox<HashContext>, InvalidCryptoBudget> {
+        match self.0 {
+            #[cfg(feature = "ring")]
+            Inner::Ring(ref context) => context.fork(room),
+        }
+    }
+
+    fn fork_finish_given(&self, extra: &[u8]) -> Output {
+        match self.0 {
+            #[cfg(feature = "ring")]
+            Inner::Ring(ref context) => context.fork_finish_given(extra),
+        }
+    }
+
+    fn reset(&mut self) {
+        match self.0 {
+            #[cfg(feature = "ring")]
+            Inner::Ring(ref mut context) => context.reset(),
+        }
+    }
+
+    fn finish(self: Box<Self>) -> Output {
+        // Moving the context out frees its box before the hash finishes.
+        let Self(inner) = *self;
+        match inner {
+            #[cfg(feature = "ring")]
+            Inner::Ring(context) => context.finish_value(),
+        }
+    }
+
+    fn update(&mut self, data: &[u8]) {
+        match self.0 {
+            #[cfg(feature = "ring")]
+            Inner::Ring(ref mut context) => context.update(data),
+        }
+    }
 }

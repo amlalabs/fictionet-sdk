@@ -267,14 +267,14 @@ pub use fictionet::{generated_runtime, layout};
 mod stream;
 
 pub use bounded::{ReserveError, RewriteError, append_bounded, reserve_bytes, write_bounded};
-pub use buffer::{Buffer, Storage};
+pub use buffer::{Buffer, BufferKey, Storage};
 pub use checked::write_checked;
 pub use combinators::{
     Assemble, AssembleError, Assembled, Collect, CollectError, Ending, Fragment, LineError, Lines,
     Map,
 };
 pub use crc32::crc32;
-pub use demux::Demux;
+pub use demux::{Demux, DemuxKey, EntryKey};
 pub use frames::{Frames, Prefixed, signed_frame_prefix};
 #[cfg(test)]
 pub(crate) use heap::assert_heap_bound;
@@ -283,7 +283,7 @@ pub use lcg::Lcg;
 pub use pieces::{Assembly, Pieces};
 pub use pipe::{Carry, DEFAULT_SPANS, Layered, Pipe, PipeError, Span, Spans};
 pub use reader::{Reader, Trailing, Truncated, be16, be24, be32, be64, le16, le24, le32, le64};
-pub use stream::{Fail, PumpError, Stream, finish, pump, try_pump};
+pub use stream::{Fail, PumpError, Stream, StreamKey, finish, pump, try_pump};
 pub use work::Work;
 
 /// A refused codec operation.
@@ -456,7 +456,7 @@ mod tests;
 mod proofs;
 
 /// One side of a protocol connection.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Side {
     /// The client.
     Client,

@@ -1,17 +1,27 @@
 #![allow(clippy::duplicate_mod)]
 
-use alloc::boxed::Box;
+use fictionet_buf::Fork;
 
 use super::ring_like::aead;
-use crate::crypto::cipher::{AeadKey, Iv, Nonce};
+use crate::crypto::cipher::{AeadKey, Iv, Nonce, NONCE_LEN};
 use crate::error::Error;
 use crate::quic;
 
-pub(crate) struct HeaderProtectionKey(aead::quic::HeaderProtectionKey);
+/// A header protection key made by *ring*
+///
+/// *ring*'s key cannot be copied, so this keeps the secret it was made
+/// from as well, and a fork makes the key again from that secret.
+pub struct HeaderProtectionKey {
+    key: aead::quic::HeaderProtectionKey,
+    secret: AeadKey,
+}
 
 impl HeaderProtectionKey {
-    pub(crate) fn new(key: AeadKey, alg: &'static aead::quic::Algorithm) -> Self {
-        Self(aead::quic::HeaderProtectionKey::new(alg, key.as_ref()).unwrap())
+    pub(crate) fn new(secret: AeadKey, alg: &'static aead::quic::Algorithm) -> Self {
+        Self {
+            key: aead::quic::HeaderProtectionKey::new(alg, secret.as_ref()).unwrap(),
+            secret,
+        }
     }
 
     fn xor_in_place(
@@ -25,7 +35,7 @@ impl HeaderProtectionKey {
         // <https://datatracker.ietf.org/doc/html/rfc9001#section-5.4.1>
 
         let mask = self
-            .0
+            .key
             .new_mask(sample)
             .map_err(|_| Error::General("sample of invalid length".into()))?;
 
@@ -63,10 +73,8 @@ impl HeaderProtectionKey {
 
         Ok(())
     }
-}
 
-impl quic::HeaderProtectionKey for HeaderProtectionKey {
-    fn encrypt_in_place(
+    pub(crate) fn encrypt_in_place(
         &self,
         sample: &[u8],
         first: &mut u8,
@@ -75,7 +83,7 @@ impl quic::HeaderProtectionKey for HeaderProtectionKey {
         self.xor_in_place(sample, first, packet_number, false)
     }
 
-    fn decrypt_in_place(
+    pub(crate) fn decrypt_in_place(
         &self,
         sample: &[u8],
         first: &mut u8,
@@ -85,12 +93,22 @@ impl quic::HeaderProtectionKey for HeaderProtectionKey {
     }
 
     #[inline]
-    fn sample_len(&self) -> usize {
-        self.0.algorithm().sample_len()
+    pub(crate) fn sample_len(&self) -> usize {
+        self.key.algorithm().sample_len()
     }
 }
 
-pub(crate) struct PacketKey {
+/// The fork makes *ring*'s key again from a fork of the same secret and the
+/// same algorithm. The secret is copied from key to key only, so no copy of
+/// it is left that is not zeroized.
+impl Fork for HeaderProtectionKey {
+    fn fork(&self) -> Self {
+        Self::new(self.secret.fork(), self.key.algorithm())
+    }
+}
+
+/// A packet protection key made by *ring*
+pub struct PacketKey {
     /// Encrypts or decrypts a packet's payload
     key: aead::LessSafeKey,
     /// Computes unique nonces for each packet
@@ -118,10 +136,8 @@ impl PacketKey {
             integrity_limit,
         }
     }
-}
 
-impl quic::PacketKey for PacketKey {
-    fn encrypt_in_place(
+    pub(crate) fn encrypt_in_place(
         &self,
         packet_number: u64,
         header: &[u8],
@@ -136,7 +152,7 @@ impl quic::PacketKey for PacketKey {
         Ok(quic::Tag::from(tag.as_ref()))
     }
 
-    fn encrypt_in_place_for_path(
+    pub(crate) fn encrypt_in_place_for_path(
         &self,
         path_id: u32,
         packet_number: u64,
@@ -160,7 +176,7 @@ impl quic::PacketKey for PacketKey {
     ///
     /// If the return value is `Ok`, the decrypted payload can be found in `payload`, up to the
     /// length found in the return value.
-    fn decrypt_in_place<'a>(
+    pub(crate) fn decrypt_in_place<'a>(
         &self,
         packet_number: u64,
         header: &[u8],
@@ -177,7 +193,7 @@ impl quic::PacketKey for PacketKey {
         Ok(&payload[..plain_len])
     }
 
-    fn decrypt_in_place_for_path<'a>(
+    pub(crate) fn decrypt_in_place_for_path<'a>(
         &self,
         path_id: u32,
         packet_number: u64,
@@ -198,18 +214,33 @@ impl quic::PacketKey for PacketKey {
 
     /// Tag length for the underlying AEAD algorithm
     #[inline]
-    fn tag_len(&self) -> usize {
+    pub(crate) fn tag_len(&self) -> usize {
         self.key.algorithm().tag_len()
     }
 
     /// Confidentiality limit (see [`quic::PacketKey::confidentiality_limit`])
-    fn confidentiality_limit(&self) -> u64 {
+    pub(crate) fn confidentiality_limit(&self) -> u64 {
         self.confidentiality_limit
     }
 
     /// Integrity limit (see [`quic::PacketKey::integrity_limit`])
-    fn integrity_limit(&self) -> u64 {
+    pub(crate) fn integrity_limit(&self) -> u64 {
         self.integrity_limit
+    }
+}
+
+/// *ring*'s packet key is a plain value that is never written after it is
+/// made, so its copy is a fork.
+impl Fork for PacketKey {
+    fn fork(&self) -> Self {
+        let mut iv = [0; NONCE_LEN];
+        iv.copy_from_slice(self.iv.as_ref());
+        Self {
+            key: self.key.clone(),
+            iv: Iv::from(iv),
+            confidentiality_limit: self.confidentiality_limit,
+            integrity_limit: self.integrity_limit,
+        }
     }
 }
 
@@ -221,8 +252,8 @@ pub(crate) struct KeyBuilder {
 }
 
 impl quic::Algorithm for KeyBuilder {
-    fn packet_key(&self, key: AeadKey, iv: Iv) -> Box<dyn quic::PacketKey> {
-        Box::new(PacketKey::new(
+    fn packet_key(&self, key: AeadKey, iv: Iv) -> quic::PacketKey {
+        quic::PacketKey::Ring(PacketKey::new(
             key,
             iv,
             self.confidentiality_limit,
@@ -231,8 +262,8 @@ impl quic::Algorithm for KeyBuilder {
         ))
     }
 
-    fn header_protection_key(&self, key: AeadKey) -> Box<dyn quic::HeaderProtectionKey> {
-        Box::new(HeaderProtectionKey::new(key, self.header_alg))
+    fn header_protection_key(&self, key: AeadKey) -> quic::HeaderProtectionKey {
+        quic::HeaderProtectionKey::Ring(HeaderProtectionKey::new(key, self.header_alg))
     }
 
     fn aead_key_len(&self) -> usize {
@@ -537,6 +568,49 @@ mod tests {
                 .decrypt_in_place_for_path(path_id, PN, HEADER, &mut buf)
                 .unwrap();
             assert_eq!(decrypted, PAYLOAD);
+        }
+    }
+
+    /// A fork of a packet key and a header key protects a packet as the
+    /// originals do, for each suite: the header key's fork is made again
+    /// from its secret, under the original's algorithm
+    #[test]
+    fn forked_keys_protect_as_the_originals() {
+        use fictionet_buf::Fork;
+
+        const PN: u64 = 654360564;
+        let secret = OkmBlock::new(&[0x9a; 32]);
+        for suite in [
+            TLS13_AES_128_GCM_SHA256_INTERNAL,
+            super::provider::tls13::TLS13_AES_256_GCM_SHA384
+                .tls13()
+                .unwrap(),
+            TLS13_CHACHA20_POLY1305_SHA256_INTERNAL,
+        ] {
+            let builder = KeyBuilder::new(
+                &secret,
+                Version::V1,
+                suite.quic.unwrap(),
+                suite.hkdf_provider,
+            );
+            let (packet, header) = (builder.packet_key(), builder.header_protection_key());
+            let protect = |packet: &PacketKey, header: &HeaderProtectionKey| {
+                let mut buf = (0..32).collect::<std::vec::Vec<u8>>();
+                buf[0] = 0x42;
+                let (head, payload) = buf.split_at_mut(4);
+                let tag = packet.encrypt_in_place(PN, head, payload).unwrap();
+                buf.extend(tag.as_ref());
+                let (head, sample) = buf.split_at_mut(1 + 4);
+                let (first, rest) = head.split_at_mut(1);
+                header
+                    .encrypt_in_place(&sample[..header.sample_len()], &mut first[0], rest)
+                    .unwrap();
+                buf
+            };
+            assert_eq!(
+                protect(&packet.fork(), &header.fork()),
+                protect(&packet, &header)
+            );
         }
     }
 }

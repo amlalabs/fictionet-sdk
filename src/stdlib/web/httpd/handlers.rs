@@ -177,6 +177,11 @@ impl<'a> Exchange<'a> {
         self.entropy.random_u64()
     }
 
+    /// The run's randomness, shared with the handler's application.
+    pub fn entropy(&self) -> &dyn fictionet::Entropy {
+        self.entropy
+    }
+
     /// The connection the request came over.
     pub fn conn(&self) -> &ConnInfo {
         self.conn
