@@ -6,9 +6,438 @@ open Aeneas Aeneas.Std Result ControlFlow
 
 namespace ChecksumProofs
 
+def Equivalent (a b : Nat) : Prop :=
+  a % 65535 = b % 65535 ∧ (a = 0 ↔ b = 0)
+
+private theorem equivalent_refl (a : Nat) : Equivalent a a := ⟨rfl, Iff.rfl⟩
+
+private theorem equivalent_trans {a b c : Nat}
+    (h : Equivalent a b) (h' : Equivalent b c) : Equivalent a c :=
+  ⟨h.1.trans h'.1, h.2.trans h'.2⟩
+
+private theorem equivalent_add {a b : Nat} (h : Equivalent a b) (c : Nat) :
+    Equivalent (a + c) (b + c) := by
+  obtain ⟨hm, hz⟩ := h
+  constructor
+  · omega
+  · omega
+
+private theorem equivalent_rep {a b : Nat} (h : Equivalent a b) :
+    Ip.Checksum.rep a = Ip.Checksum.rep b := Ip.Checksum.rep_congr h.1 h.2
+
+private theorem byte_or (a b : Nat) (hb : b < 256) :
+    b ||| (a * 256) = a * 256 + b := by
+  rw [Nat.or_comm]
+  simpa [Nat.mul_comm] using (Nat.two_pow_add_eq_or_of_lt (i := 8) hb a).symm
+
+private theorem be16_val (a b : U8) :
+    (core.num.U16.from_be_bytes (Array.make 2#usize [a, b])).val =
+      a.val * 256 + b.val := by
+  change (BitVec.fromLEBytes [b.bv, a.bv]).toNat = _
+  simp only [BitVec.fromLEBytes, List.length_cons, List.length_nil,
+    BitVec.toNat_or, BitVec.toNat_setWidth, BitVec.toNat_shiftLeft,
+    BitVec.toNat_ofNat, Nat.shiftLeft_eq, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow,
+    Nat.zero_mod, Nat.zero_mul, Nat.or_zero]
+  have ha := a.hmax
+  have hb := b.hmax
+  change a.val < 256 at ha
+  change b.val < 256 at hb
+  simp only [UScalar.val] at ha hb ⊢
+  simp (disch := omega) only [Nat.mod_eq_of_lt, byte_or]
+
+private theorem be32_val (a b c d : U8) :
+    (core.num.U32.from_be_bytes (Array.make 4#usize [a, b, c, d])).val =
+      a.val * 16777216 + b.val * 65536 + c.val * 256 + d.val := by
+  change (BitVec.fromLEBytes [d.bv, c.bv, b.bv, a.bv]).toNat = _
+  simp only [BitVec.fromLEBytes, List.length_cons, List.length_nil,
+    BitVec.toNat_or, BitVec.toNat_setWidth, BitVec.toNat_shiftLeft,
+    BitVec.toNat_ofNat, Nat.shiftLeft_eq, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow,
+    Nat.zero_mod, Nat.zero_mul, Nat.or_zero]
+  have ha := a.hmax
+  have hb := b.hmax
+  have hc := c.hmax
+  have hd := d.hmax
+  change a.val < 256 at ha
+  change b.val < 256 at hb
+  change c.val < 256 at hc
+  change d.val < 256 at hd
+  simp only [UScalar.val] at ha hb hc hd ⊢
+  simp (disch := omega) only [Nat.mod_eq_of_lt, byte_or]
+  ring
+
 private theorem rep_step (n : Nat) :
     Ip.Checksum.rep (n % 65536 + n / 65536) = Ip.Checksum.rep n := by
   apply Ip.Checksum.rep_congr <;> omega
+
+
+/-! ## The model's word sum, split as the code splits it -/
+
+/-- A big-endian 32-bit word of four octets, as `Ip.Checksum.quads` reads it. -/
+def word : List Nat → Nat
+  | [a, b, c, d] => a * 16777216 + b * 65536 + c * 256 + d
+  | _ => 0
+
+private theorem four_bytes {xs : List U8} (h : 4 ≤ xs.length) :
+    ∃ a b c d rest, xs = a :: b :: c :: d :: rest := by
+  match xs, h with
+  | a :: b :: c :: d :: rest, _ => exact ⟨a, b, c, d, rest, rfl⟩
+
+private theorem quads_short (l : List Nat) (h : l.length < 4) :
+    Ip.Checksum.quads l = (0, l) := by
+  match l, h with
+  | [], _ => simp [Ip.Checksum.quads]
+  | [_], _ => simp [Ip.Checksum.quads]
+  | [_, _], _ => simp [Ip.Checksum.quads]
+  | [_, _, _], _ => simp [Ip.Checksum.quads]
+
+private theorem quads_cons (a b c d : Nat) (rest : List Nat) :
+    Ip.Checksum.quads (a :: b :: c :: d :: rest) =
+      (word [a, b, c, d] + (Ip.Checksum.quads rest).1, (Ip.Checksum.quads rest).2) := by
+  simp [Ip.Checksum.quads, word]
+
+/-- Whole words before a word boundary add separately from what follows. -/
+private theorem quads_append (n : Nat) (l1 l2 : List Nat) (h : l1.length = 4 * n) :
+    (Ip.Checksum.quads (l1 ++ l2)).1 = (Ip.Checksum.quads l1).1 + (Ip.Checksum.quads l2).1 ∧
+    (Ip.Checksum.quads (l1 ++ l2)).2 = (Ip.Checksum.quads l2).2 := by
+  induction n generalizing l1 with
+  | zero =>
+    have : l1 = [] := List.eq_nil_of_length_eq_zero (by omega)
+    subst this
+    simp [Ip.Checksum.quads]
+  | succ n ih =>
+    match l1, h with
+    | a :: b :: c :: d :: rest, h =>
+      have ih' := ih rest (by simp at h; omega)
+      simp only [List.cons_append, quads_cons, ih'.1, ih'.2]
+      exact ⟨ by omega, trivial ⟩
+
+/-- What `chunks_exact(4)` gives: its chunks are the words `quads` adds, and
+its remainder is what `quads` leaves. -/
+private theorem quads_chunks (l : List U8) :
+    (Ip.Checksum.quads (l.map UScalar.val)).1 =
+      ((List.toChunksExact 4 (by decide) l).1.map (fun c => word (c.map UScalar.val))).sum ∧
+    (Ip.Checksum.quads (l.map UScalar.val)).2 =
+      (List.toChunksExact 4 (by decide) l).2.map UScalar.val ∧
+    (∀ c ∈ (List.toChunksExact 4 (by decide) l).1, c.length = 4) ∧
+    (List.toChunksExact 4 (by decide) l).1.length = l.length / 4 := by
+  rw [List.toChunksExact.eq_1]
+  split
+  · next h =>
+    simp only [List.map_nil, List.sum_nil, List.not_mem_nil, false_implies, implies_true,
+      List.length_nil, true_and]
+    rw [quads_short _ (by simpa using h)]
+    refine ⟨ rfl, rfl, ?_ ⟩
+    omega
+  · next h =>
+    obtain ⟨a, b, c, d, rest, rfl⟩ := four_bytes (by omega : 4 ≤ l.length)
+    obtain ⟨h1, h2, h3, h4⟩ := quads_chunks rest
+    simp only [List.drop_succ_cons, List.drop_zero, List.take_succ_cons, List.take_zero,
+      List.map_cons, List.map_nil, quads_cons, List.sum_cons, List.mem_cons, List.length_cons]
+    refine ⟨by rw [h1], h2, ?_, by rw [h4]; omega⟩
+    rintro x (rfl | hx)
+    · rfl
+    · exact h3 x hx
+termination_by l.length
+
+/-- `quads` leaves the bytes after the last whole word. -/
+private theorem quads_rest (l : List Nat) :
+    (Ip.Checksum.quads l).2 = l.drop (l.length / 4 * 4) ∧ (Ip.Checksum.quads l).2.length < 4 := by
+  match l with
+  | a :: b :: c :: d :: rest =>
+    have ih := quads_rest rest
+    simp only [quads_cons, List.length_cons]
+    have : (rest.length + 1 + 1 + 1 + 1) / 4 * 4 = rest.length / 4 * 4 + 4 := by omega
+    rw [this]
+    simpa using ih
+  | [] => simp [Ip.Checksum.quads]
+  | [_] => simp [Ip.Checksum.quads]
+  | [_, _] => simp [Ip.Checksum.quads]
+  | [_, _, _] => simp [Ip.Checksum.quads]
+termination_by l.length
+
+private theorem word_le (c : List U8) (h : c.length = 4) : word (c.map UScalar.val) ≤ 4294967295 := by
+  match c, h with
+  | [a, b, c, d], _ =>
+    have ha := a.hmax
+    have hb := b.hmax
+    have hc := c.hmax
+    have hd := d.hmax
+    simp only [List.map_cons, List.map_nil, word]
+    scalar_tac
+
+/-! ## The translated code -/
+
+theorem block_spec : checksum.checksum.BLOCK ⦃ b => b.val = 1073741824 ⦄ := by
+  unfold checksum.checksum.BLOCK
+  have hsize : Usize.size = 2 ^ System.Platform.numBits := by simp [Usize.size, Usize.numBits]
+  step as ⟨ b, hb, _ ⟩
+  · rcases System.Platform.numBits_eq with h | h <;> simp [h]
+  · rw [hb, hsize]
+    rcases System.Platform.numBits_eq with h | h <;> simp [h, Nat.shiftLeft_eq]
+
+theorem words_loop_spec (iter : core.slice.iter.ChunksExact U8) (acc : U64)
+    (hfour : ∀ c ∈ iter.chunks, c.val.length = 4)
+    (hroom : acc.val + iter.chunks.length * 4294967295 ≤ U64.max) :
+    checksum.checksum.words_loop iter acc ⦃ r =>
+      r.val = acc.val + (iter.chunks.map (fun c => word (c.val.map UScalar.val))).sum ∧
+      r.val ≤ acc.val + iter.chunks.length * 4294967295 ⦄ := by
+  unfold checksum.checksum.words_loop
+  apply loop.spec_decr_nat (fun x => x.1.chunks.length)
+    (fun x => (∀ c ∈ x.1.chunks, c.val.length = 4) ∧
+      x.2.val + x.1.chunks.length * 4294967295 ≤ acc.val + iter.chunks.length * 4294967295 ∧
+      x.2.val + (x.1.chunks.map (fun c => word (c.val.map UScalar.val))).sum =
+        acc.val + (iter.chunks.map (fun c => word (c.val.map UScalar.val))).sum)
+  · rintro ⟨ it, current ⟩ ⟨ hf, hr, hs ⟩
+    dsimp only
+    unfold checksum.checksum.words_loop.body
+    simp only [core.slice.iter.IteratorChunksExact.next]
+    cases hc : it.chunks with
+    | nil =>
+      rw [hc] at hs hr
+      simp only [List.map_nil, List.sum_nil, List.length_nil, Nat.zero_mul, Nat.add_zero] at hs hr
+      simp [WP.spec_ok, hs]
+      omega
+    | cons w ws =>
+      simp only [bind_ok]
+      rw [hc] at hf hs hr
+      have hw : w.val.length = 4 := hf w (by simp)
+      obtain ⟨ a, b, c, d, tail, hwv ⟩ := four_bytes (by omega : 4 ≤ w.val.length)
+      have htail : tail = [] := by
+        rw [hwv] at hw
+        simpa using hw
+      subst htail
+      step as ⟨ a', ha ⟩
+      step as ⟨ b', hb ⟩
+      step as ⟨ c', hc' ⟩
+      step as ⟨ d', hd ⟩
+      have ha' : a' = a := by simpa [hwv] using ha
+      have hb' : b' = b := by simpa [hwv] using hb
+      have hc'' : c' = c := by simpa [hwv] using hc'
+      have hd' : d' = d := by simpa [hwv] using hd
+      subst ha' hb' hc'' hd'
+      simp only [lift, bind_ok]
+      have hword : (UScalar.cast .U64
+          (core.num.U32.from_be_bytes (Array.make 4#usize [a', b', c', d']))).val =
+          word (w.val.map UScalar.val) := by
+        rw [UScalar.cast_val_eq, be32_val, hwv]
+        simp only [List.map_cons, List.map_nil, word]
+        have := a'.hmax
+        have := b'.hmax
+        have := c'.hmax
+        have := d'.hmax
+        scalar_tac
+      have hwle := word_le w.val hw
+      simp only [List.map_cons, List.sum_cons, List.length_cons] at hs hr
+      step as ⟨ next, hnext ⟩
+      refine ⟨ fun x hx => hf x (by simp [hx]), ?_, ?_, by simp ⟩
+      · rw [hnext, hword]
+        omega
+      · rw [hnext, hword]
+        omega
+  · exact ⟨ hfour, le_refl _, rfl ⟩
+
+private theorem fold32 (acc : U64) (low high : U64)
+    (hlow : low.val = acc.val % 4294967296) (hhigh : high.val = acc.val / 4294967296) :
+    Equivalent (low.val + high.val) acc.val ∧ low.val + high.val < 8589934592 := by
+  have hdiv := Nat.div_add_mod acc.val 4294967296
+  have hr := Nat.mod_lt acc.val (by decide : 4294967296 > 0)
+  have hacc : acc.val < 18446744073709551616 := by scalar_tac
+  rw [hlow, hhigh]
+  generalize acc.val / 4294967296 = q at *
+  generalize acc.val % 4294967296 = r at *
+  rw [← hdiv]
+  unfold Equivalent
+  refine ⟨ ⟨ ?_, ?_ ⟩, ?_ ⟩ <;> omega
+
+theorem words_spec (acc : U64) (data : Slice U8) (hlen : data.length ≤ 1073741824) :
+    checksum.checksum.words acc data ⦃ r =>
+      Equivalent r.val (acc.val + (Ip.Checksum.quads (data.val.map UScalar.val)).1) ∧
+      r.val < 8589934592 + 268435456 * 4294967295 ⦄ := by
+  unfold checksum.checksum.words
+  step as ⟨ low, hlow ⟩
+  have hlow' : low.val = acc.val % 4294967296 := by
+    simp only [UScalar.val_and] at hlow
+    change low.val = acc.val &&& (2 ^ 32 - 1) at hlow
+    simpa only [Nat.and_two_pow_sub_one_eq_mod] using hlow
+  step as ⟨ high, hhigh, _ ⟩
+  have hhigh' : high.val = acc.val / 4294967296 := by
+    simpa [Nat.shiftRight_eq_div_pow] using hhigh
+  obtain ⟨ hequiv, hsmall ⟩ := fold32 acc low high hlow' hhigh'
+  step as ⟨ folded, hfolded ⟩
+  obtain ⟨ hq1, hq2, hq3, hq4 ⟩ := quads_chunks data.val
+  simp only [core.slice.Slice.chunks_exact, show (4#usize).val > 0 by decide, ↓reduceDIte,
+    bind_ok]
+  have hcount : (List.toChunksExact 4 (by decide) data.val).1.length ≤ 268435456 := by
+    rw [hq4]
+    scalar_tac
+  step with words_loop_spec as ⟨ r, hr, hrle ⟩
+  · intro c hc
+    simp only [List.mem_map, List.mem_attach, true_and] at hc
+    obtain ⟨ ⟨ x, hx ⟩, rfl ⟩ := hc
+    simpa using hq3 x hx
+  · simp only [List.length_map, List.length_attach]
+    rw [hfolded]
+    scalar_tac
+  · simp only [List.length_map, List.length_attach] at hrle
+    simp [List.map_attach_eq_pmap, List.map_pmap, List.pmap_eq_map] at hr
+    rw [← hq1] at hr
+    have h4 : (4#usize : Usize).val = 4 := rfl
+    simp only [h4] at hrle
+    rw [hq4] at hrle
+    refine ⟨ ?_, ?_ ⟩
+    · rw [hr, hfolded]
+      exact equivalent_add hequiv _
+    · have : data.val.length / 4 ≤ 268435456 := by scalar_tac
+      have := Nat.mul_le_mul_right 4294967295 this
+      omega
+
+@[step]
+theorem sum_loop_spec (acc : U64) (data : Slice U8) :
+    checksum.checksum.sum_loop acc data ⦃ r =>
+      r.2.val.length ≤ 1073741824 ∧
+      (Ip.Checksum.quads (r.2.val.map UScalar.val)).2 =
+        (Ip.Checksum.quads (data.val.map UScalar.val)).2 ∧
+      Equivalent (r.1.val + (Ip.Checksum.quads (r.2.val.map UScalar.val)).1)
+        (acc.val + (Ip.Checksum.quads (data.val.map UScalar.val)).1) ⦄ := by
+  unfold checksum.checksum.sum_loop
+  apply loop.spec_decr_nat (fun x => x.2.val.length)
+    (fun x => (Ip.Checksum.quads (x.2.val.map UScalar.val)).2 =
+        (Ip.Checksum.quads (data.val.map UScalar.val)).2 ∧
+      Equivalent (x.1.val + (Ip.Checksum.quads (x.2.val.map UScalar.val)).1)
+        (acc.val + (Ip.Checksum.quads (data.val.map UScalar.val)).1))
+  · rintro ⟨ current, bytes ⟩ ⟨ hrest, hinv ⟩
+    dsimp only
+    unfold checksum.checksum.sum_loop.body
+    step with block_spec as ⟨ block, hblock ⟩
+    split
+    · next hbig =>
+      step as ⟨ first, after, hfirstlen, hafterlen, hfirst, hafter ⟩
+      step with words_spec as ⟨ next, hnext, _ ⟩
+      have hsplit : bytes.val.map UScalar.val =
+          first.val.map UScalar.val ++ after.val.map UScalar.val := by
+        rw [hfirst, hafter, ← List.map_append, List.take_append_drop]
+      have happ := quads_append (1073741824 / 4) (first.val.map UScalar.val)
+        (after.val.map UScalar.val) (by simp only [List.length_map]; scalar_tac)
+      refine ⟨ ?_, ?_, ?_ ⟩
+      · rw [← hrest, hsplit, happ.2]
+      · apply equivalent_trans _ hinv
+        rw [hsplit, happ.1]
+        have h := equivalent_add hnext (Ip.Checksum.quads (after.val.map UScalar.val)).1
+        simpa only [Nat.add_assoc] using h
+      · scalar_tac
+    · next hsmall =>
+      simp only [WP.spec_ok]
+      exact ⟨ by scalar_tac, hrest, hinv ⟩
+  · exact ⟨ rfl, equivalent_refl _ ⟩
+
+@[step]
+theorem sum_spec (acc : U64) (data : Slice U8) :
+    checksum.checksum.sum acc data ⦃ result =>
+      Equivalent result.val (Ip.Checksum.sum acc.val (data.val.map UScalar.val)) ⦄ := by
+  unfold checksum.checksum.sum
+  step as ⟨ acc1, data1, hlen1, hrest1, hequiv1 ⟩
+  step with words_spec as ⟨ acc2, hequiv2, hbound2 ⟩
+  step as ⟨ quot, hquot ⟩
+  step as ⟨ cut, hcut ⟩
+  step as ⟨ rest, hrestv, _ ⟩
+  obtain ⟨ hqr, hqlen ⟩ := quads_rest (data1.val.map UScalar.val)
+  have hrestq : rest.val.map UScalar.val = (Ip.Checksum.quads (data1.val.map UScalar.val)).2 := by
+    rw [hqr, hrestv, List.map_drop, List.length_map, hcut, hquot, Slice.len_val]
+  rw [hrest1] at hrestq
+  have hmodel : Ip.Checksum.sum acc.val (data.val.map UScalar.val) =
+      (acc.val + (Ip.Checksum.quads (data.val.map UScalar.val)).1) +
+        ((Ip.Checksum.pairs (rest.val.map UScalar.val)).1 +
+          Ip.Checksum.odd (Ip.Checksum.pairs (rest.val.map UScalar.val)).2) := by
+    simp only [Ip.Checksum.sum, hrestq]
+    omega
+  have hacc := equivalent_trans hequiv2 hequiv1
+  rw [hmodel]
+  have hlen : rest.val.length < 4 := by
+    have := congrArg List.length hrestq
+    simp only [List.length_map] at this
+    rw [this, ← hrest1]
+    exact hqlen
+  have hlenv : rest.len.val = rest.val.length := Slice.len_val rest
+  have hsize : U64.size = 18446744073709551616 := by simp [U64.size, U64.numBits]
+  have hbound : acc2.val + 65535 + 65280 ≤ U64.max := by rw [U64.max_eq]; omega
+  rcases hshape : rest.val with _ | ⟨ a, _ | ⟨ b, _ | ⟨ c, _ | ⟨ d, tail ⟩ ⟩ ⟩ ⟩
+  · rw [hshape] at hlenv
+    have hshort : ¬ (rest.len ≥ 2#usize) := by scalar_tac
+    simp only [hshort, ite_false, bind_ok]
+    step as ⟨ parity, hparity ⟩
+    have heven : ¬ (parity = 1#usize) := by scalar_tac
+    simp only [heven, ite_false, WP.spec_ok]
+    simpa [Ip.Checksum.pairs, Ip.Checksum.odd] using hacc
+  · rw [hshape] at hlenv
+    have hshort : ¬ (rest.len ≥ 2#usize) := by scalar_tac
+    simp only [hshort, ite_false, bind_ok]
+    step as ⟨ parity, hparity ⟩
+    have hodd : parity = 1#usize := by scalar_tac
+    simp only [hodd, ite_true]
+    step as ⟨ lastIndex, hlastIndex ⟩
+    step as ⟨ last, hlast ⟩
+    have hlast' : last = a := by simpa [hshape, hlastIndex, hlenv] using hlast
+    subst hlast'
+    simp only [lift, bind_ok]
+    step as ⟨ shifted, hshifted, _ ⟩
+    step as ⟨ result, hresult ⟩
+    have hl : last.val < 256 := by scalar_tac
+    have h := equivalent_add hacc (last.val * 256)
+    rw [hresult, hshifted, UScalar.cast_val_eq, hsize]
+    simpa [Ip.Checksum.pairs, Ip.Checksum.odd, Nat.shiftLeft_eq,
+      Nat.mod_eq_of_lt (show last.val < 18446744073709551616 by omega),
+      Nat.mod_eq_of_lt (show last.val * 256 < 18446744073709551616 by omega)] using h
+  · rw [hshape] at hlenv
+    have hlong : rest.len ≥ 2#usize := by scalar_tac
+    simp only [hlong, ite_true]
+    step as ⟨ first, hfirst ⟩
+    step as ⟨ second, hsecond ⟩
+    have hfirst' : first = a := by simpa [hshape] using hfirst
+    have hsecond' : second = b := by simpa [hshape] using hsecond
+    subst hfirst' hsecond'
+    simp only [lift, bind_ok]
+    step as ⟨ paired, hpaired ⟩
+    step as ⟨ parity, hparity ⟩
+    have heven : ¬ (parity = 1#usize) := by scalar_tac
+    simp only [heven, ite_false, WP.spec_ok]
+    have hf : first.val < 256 := by scalar_tac
+    have hs : second.val < 256 := by scalar_tac
+    have h := equivalent_add hacc (first.val * 256 + second.val)
+    rw [hpaired, UScalar.cast_val_eq, be16_val]
+    simpa [Ip.Checksum.pairs, Ip.Checksum.odd, Nat.add_assoc,
+      Nat.mod_eq_of_lt (show first.val * 256 + second.val < 18446744073709551616 by omega)] using h
+  · rw [hshape] at hlenv
+    have hlong : rest.len ≥ 2#usize := by scalar_tac
+    simp only [hlong, ite_true]
+    step as ⟨ first, hfirst ⟩
+    step as ⟨ second, hsecond ⟩
+    have hfirst' : first = a := by simpa [hshape] using hfirst
+    have hsecond' : second = b := by simpa [hshape] using hsecond
+    subst hfirst' hsecond'
+    simp only [lift, bind_ok]
+    step as ⟨ paired, hpaired ⟩
+    step as ⟨ parity, hparity ⟩
+    have hodd : parity = 1#usize := by scalar_tac
+    simp only [hodd, ite_true]
+    step as ⟨ lastIndex, hlastIndex ⟩
+    step as ⟨ last, hlast ⟩
+    have hlast' : last = c := by simpa [hshape, hlastIndex, hlenv] using hlast
+    subst hlast'
+    step as ⟨ shifted, hshifted, _ ⟩
+    step as ⟨ result, hresult ⟩
+    have hf : first.val < 256 := by scalar_tac
+    have hs : second.val < 256 := by scalar_tac
+    have hl : last.val < 256 := by scalar_tac
+    have h := equivalent_add hacc (first.val * 256 + second.val + last.val * 256)
+    rw [hresult, hshifted, hpaired, UScalar.cast_val_eq, UScalar.cast_val_eq, be16_val, hsize]
+    simpa [Ip.Checksum.pairs, Ip.Checksum.odd, Nat.shiftLeft_eq, Nat.add_assoc,
+      Nat.mod_eq_of_lt (show last.val < 18446744073709551616 by omega),
+      Nat.mod_eq_of_lt (show last.val * 256 < 18446744073709551616 by omega),
+      Nat.mod_eq_of_lt (show first.val * 256 + second.val < 18446744073709551616 by omega)] using h
+  · have := congrArg List.length hshape
+    simp only [List.length_cons] at this
+    omega
+
 
 @[step]
 theorem fold_loop_spec (acc : U64) :
@@ -75,6 +504,22 @@ theorem update_spec (hc old new : U16) :
   congr 1
   simp only [htotal, hsubtotal, core.convert.num.FromU64U16.from_val_eq, hhc, hold]
 
+@[step]
+theorem checksum_spec (data : Slice U8) :
+    checksum.checksum.checksum data ⦃ result =>
+      result.val = Ip.Checksum.checksum (data.val.map UScalar.val) ⦄ := by
+  unfold checksum.checksum.checksum
+  step as ⟨ accumulated, hsum ⟩
+  step as ⟨ result, hfold ⟩
+  have hoctets : Ip.Checksum.Octets (data.val.map UScalar.val) := by
+    intro b hb
+    obtain ⟨byte, _, rfl⟩ := List.mem_map.mp hb
+    exact byte.hmax
+  change Equivalent accumulated.val (Ip.Checksum.sum 0 (data.val.map UScalar.val)) at hsum
+  rw [hfold, Ip.Checksum.fold, Ip.Checksum.foldNat_eq_rep, equivalent_rep hsum]
+  have h := Ip.Checksum.rust_checksum (data.val.map UScalar.val) hoctets
+  simpa only [Ip.Checksum.fold, Ip.Checksum.foldNat_eq_rep] using h
+
 /-- The translated update supplies the checksum bytes in the existing
 recomputation theorem. The byte reads and packet mutation remain outside
 this theorem's translated boundary. -/
@@ -102,5 +547,8 @@ theorem update_is_recompute (hc old new : U16)
 end ChecksumProofs
 
 #print axioms ChecksumProofs.fold_spec
+#print axioms ChecksumProofs.words_spec
+#print axioms ChecksumProofs.sum_spec
+#print axioms ChecksumProofs.checksum_spec
 #print axioms ChecksumProofs.update_spec
 #print axioms ChecksumProofs.update_is_recompute
