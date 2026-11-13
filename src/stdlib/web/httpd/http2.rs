@@ -157,6 +157,9 @@ pub struct Http2 {
     #[audit(skip)]
     limits: Limits,
     phase: Phase,
+    /// When the stall timer is armed for, as this layer last armed it.
+    /// Firing takes the timer out, and so clears this.
+    stall_armed: Option<Instant>,
     /// The chunk of input being read, all of one delivery.
     input: Option<Chunk>,
     /// A step read from the input whose handling waits for memory: it is
@@ -546,6 +549,7 @@ impl Http2 {
             limits,
             phase: Phase::Opening,
             input: None,
+            stall_armed: None,
             peer_ended: false,
             codec: InputState::new(limits, &none),
             held: None,
@@ -742,13 +746,18 @@ impl Http2 {
             .filter_map(|&(_, child)| self.streams.get(child)?.response.stalled_since)
             .min()
             .map(|since| since + self.limits.write_timeout);
-        match next {
-            Some(at) => {
-                let _ = env.arm(Timer::Stalled, at);
+        // The environment hears of the stall timer only when its time
+        // changes.
+        if next != self.stall_armed {
+            match next {
+                Some(at) => {
+                    let _ = env.arm(Timer::Stalled, at);
+                }
+                None => {
+                    env.disarm(&Timer::Stalled);
+                }
             }
-            None => {
-                env.disarm(&Timer::Stalled);
-            }
+            self.stall_armed = next;
         }
         reset
     }
@@ -970,6 +979,7 @@ impl Http2 {
             return;
         }
         env.disarm_where(|_| true);
+        self.stall_armed = None;
         self.end_all();
         self.resets.clear();
         self.resets.shrink_to(0);
@@ -2445,6 +2455,7 @@ impl Layer for Http2 {
             }
             StreamEvent::Reset => {
                 env.disarm_where(|_| true);
+                self.stall_armed = None;
                 self.end_all();
                 self.sent.clear();
                 self.taken = 0;
@@ -2538,6 +2549,8 @@ impl Layer for Http2 {
             // A response the client let wait the write timeout for its
             // window ends with its stream alone.
             Timer::Stalled => {
+                // The driver took the timer out to fire it.
+                self.stall_armed = None;
                 self.settle_stalls(env);
             }
         }

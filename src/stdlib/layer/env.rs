@@ -387,30 +387,36 @@ impl<'a, E, T> Env<'a, E, T> {
         self.scope(budget, Wakes::Child(child, &around), part, wrap, nest, body)
     }
 
-    /// Runs `body` with an environment whose timers go into `timers`, a
-    /// table of this layer's own, and whose refusals are this stack's: for
-    /// a layer that hides the type of what it holds, such as a boxed
-    /// stack, which keeps the timers of what it holds and arms one timer
-    /// of its own for the earliest. Everything else is this call's.
-    pub fn with_timers<Q: Ord + Clone, R>(
+    /// Runs `body` on `part`, as [`scoped`](Self::scoped) does, with the
+    /// part's timers in `timers`, a table of this layer's own, and its
+    /// refusals this stack's: for a layer that hides the type of what it
+    /// holds, such as a boxed stack, which keeps the timers of what it
+    /// holds and arms one timer of its own for the earliest.
+    pub fn scoped_in_table<L: Layer, R>(
         &mut self,
-        timers: &mut Timetable<Q>,
-        body: impl FnOnce(&mut Env<'_, E, Q>) -> R,
+        timers: &mut Timetable<L::Timer>,
+        part: &mut L,
+        wrap: impl FnMut(L::Report) -> E,
+        body: impl FnOnce(&mut L, &mut Env<'_, L::Report, L::Timer>) -> R,
     ) -> R {
+        let mut wrapped = Wrapped {
+            inner: &mut *self.observer,
+            wrap,
+        };
         let (alarms, _) = timers.split();
         let mut env = Env {
             now: self.now,
             entropy: self.entropy,
             budget: self.budget,
+            observer: &mut wrapped,
             observing: self.observing,
-            observer: &mut *self.observer,
-            room: self.room,
+            room: self.room.saturating_sub(1),
             wakes: self.wakes,
             alarms,
             refused: &mut *self.refused,
-            layer: self.layer,
+            layer: core::any::type_name::<L>(),
         };
-        body(&mut env)
+        body(part, &mut env)
     }
 
     fn scope<L: Layer, R>(
