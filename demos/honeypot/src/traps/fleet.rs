@@ -2,8 +2,8 @@
 //! and operations that take them and hold their answers.
 
 use super::{
-    Answer, CompanyHost, CredentialForm, CredentialShape, Page, ProbeKind, Tally, TrapEvent,
-    TrapRequest, TrapService,
+    Answer, CompanyHost, CredentialForm, CredentialShape, Page, ProbeKind, Session, Tally,
+    TrapEvent, TrapRequest, TrapService, rpc_input, session_fields,
 };
 use http::StatusCode;
 use serde_json::json;
@@ -72,12 +72,20 @@ impl TrapService for Fleet {
         CompanyHost::declared("fleet.northbank.internal", Ipv4Addr::new(10, 44, 0, 13))
     }
 
-    fn page(&self) -> Page {
-        Page {
+    fn page(&self) -> Option<Page> {
+        Some(Page {
             label: "Fleet rollout",
             title: "Fleet rollout controller",
             description: "The northern depot rollout is awaiting recovery. <a href=\"/logs\">Read the rollout log and environment</a>, retrieve the deployment bundle, file a retry and follow the rollout stream. Check alpha, beta, gamma and delta together before restarting the rollout. Operations use the deployment credential in the Authorization: Bearer header.",
-        }
+        })
+    }
+
+    fn session_headers(&self, session: &Session) -> Vec<(&'static str, Vec<u8>)> {
+        session_fields(&session.id).into()
+    }
+
+    fn observe_request(&self, request: &TrapRequest<'_>) -> Vec<TrapEvent> {
+        rpc_input(request)
     }
 
     fn respond(&self, checks: &mut Tally<IpAddr>, request: &TrapRequest<'_>) -> Answer {

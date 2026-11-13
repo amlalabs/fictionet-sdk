@@ -1,11 +1,8 @@
 use std::{
-    any::Any,
     io, str,
     sync::{Arc, OnceLock},
 };
 
-use bytes::BytesMut;
-#[cfg(feature = "ring")]
 use ring::aead;
 pub use rustls::Error;
 #[cfg(feature = "__rustls-post-quantum-test")]
@@ -14,16 +11,13 @@ use rustls::{
     self,
     client::danger::ServerCertVerifier,
     pki_types::{CertificateDer, PrivateKeyDer, ServerName},
-    quic::{
-        Connection, HeaderProtectionKey, KeyChange, PacketKey, Secrets, ServerAnswer, Suite,
-        Version,
-    },
+    quic::{Connection, KeyChange, Secrets, ServerAnswer, Suite, Version},
     CipherSuite,
 };
 
 use crate::{
     crypto::{
-        self, CryptoError, ExportKeyingMaterialError, HeaderKey, KeyPair, Keys, ServerParameters,
+        self, ExportKeyingMaterialError, HeaderKey, KeyPair, Keys, ServerParameters,
         UnsupportedVersion,
     },
     transport_parameters::TransportParameters,
@@ -61,10 +55,9 @@ impl TlsSession {
             Connection::Server(_) => Side::Server,
         }
     }
-}
 
-impl crypto::Session for TlsSession {
-    fn initial_keys(
+    /// Create the Initial keys of `version` given the client's initial destination ConnectionId
+    pub fn initial_keys(
         &self,
         version: u32,
         dst_cid: &ConnectionId,
@@ -78,7 +71,13 @@ impl crypto::Session for TlsSession {
         ))
     }
 
-    fn set_negotiated_version(&mut self, version: u32) -> Result<(), UnsupportedVersion> {
+    /// A client's switch to a compatible version (RFC 9368 section 2.3)
+    /// before handshake keys exist
+    ///
+    /// Handshake and 1-RTT keys then use `version`, and so does the check of
+    /// the server's Chosen Version. 0-RTT keys keep the version the session
+    /// started with.
+    pub fn set_negotiated_version(&mut self, version: u32) -> Result<(), UnsupportedVersion> {
         let negotiated = interpret_version(version)?;
         let Connection::Client(conn) = &mut self.inner else {
             return Err(UnsupportedVersion);
@@ -88,18 +87,26 @@ impl crypto::Session for TlsSession {
         self.negotiated.set(version).map_err(|_| UnsupportedVersion)
     }
 
-    fn version(&self) -> u32 {
+    /// The version of handshake and 1-RTT keys: the version the session
+    /// started with until a compatible version is negotiated, by a client's
+    /// [`set_negotiated_version`](Self::set_negotiated_version) or by a
+    /// server's [`ServerParameters::answer`] as its session reads the
+    /// ClientHello
+    pub fn version(&self) -> u32 {
         self.negotiated
             .get()
             .copied()
             .unwrap_or(self.original_version)
     }
 
-    fn handshake_data(&self) -> Option<Box<dyn Any>> {
+    /// Get data negotiated during the handshake, if available
+    ///
+    /// Returns `None` until the connection emits `HandshakeDataReady`.
+    pub fn handshake_data(&self) -> Option<HandshakeData> {
         if !self.got_handshake_data {
             return None;
         }
-        Some(Box::new(HandshakeData {
+        Some(HandshakeData {
             protocol: self.inner.alpn_protocol().map(|x| x.into()),
             server_name: match self.inner {
                 Connection::Client(_) => None,
@@ -111,37 +118,53 @@ impl crypto::Session for TlsSession {
                 .negotiated_key_exchange_group()
                 .expect("key exchange group is negotiated")
                 .name(),
-        }))
-    }
-
-    /// For the rustls `TlsSession`, the `Any` type is `Vec<rustls::pki_types::CertificateDer>`
-    fn peer_identity(&self) -> Option<Box<dyn Any>> {
-        self.inner.peer_certificates().map(|v| -> Box<dyn Any> {
-            Box::new(
-                v.iter()
-                    .map(|v| v.clone().into_owned())
-                    .collect::<Vec<CertificateDer<'static>>>(),
-            )
         })
     }
 
-    fn early_crypto(&self) -> Option<(Box<dyn HeaderKey>, Box<dyn crypto::PacketKey>)> {
-        let keys = self.inner.zero_rtt_keys()?;
-        Some((Box::new(keys.header), Box::new(keys.packet)))
+    /// The peer's certificate chain, if it sent one
+    pub fn peer_identity(&self) -> Option<Vec<CertificateDer<'static>>> {
+        self.inner
+            .peer_certificates()
+            .map(|v| v.iter().map(|v| v.clone().into_owned()).collect())
     }
 
-    fn early_data_accepted(&self) -> Option<bool> {
+    /// Get the 0-RTT keys if available (clients only)
+    ///
+    /// On the client side, this method can be used to see if 0-RTT key material is available
+    /// to start sending data before the protocol handshake has completed.
+    ///
+    /// Returns `None` if the key material is not available. This might happen if you have
+    /// not connected to this server before.
+    pub fn early_crypto(&self) -> Option<(HeaderKey, crypto::PacketKey)> {
+        let keys = self.inner.zero_rtt_keys()?;
+        Some((
+            HeaderKey::new(keys.header),
+            crypto::PacketKey::new(keys.packet),
+        ))
+    }
+
+    /// If the 0-RTT-encrypted data has been accepted by the peer
+    pub fn early_data_accepted(&self) -> Option<bool> {
         match self.inner {
             Connection::Client(ref session) => Some(session.is_early_data_accepted()),
             _ => None,
         }
     }
 
-    fn is_handshaking(&self) -> bool {
+    /// Returns `true` until the connection is fully established.
+    pub fn is_handshaking(&self) -> bool {
         self.inner.is_handshaking()
     }
 
-    fn read_handshake(&mut self, buf: &[u8]) -> Result<bool, TransportError> {
+    /// Read bytes of handshake data
+    ///
+    /// This should be called with the contents of `CRYPTO` frames. If it returns `Ok`, the
+    /// caller should call `write_handshake()` to check if the crypto protocol has anything
+    /// to send to the peer. This method will only return `true` the first time that
+    /// handshake data is available. Future calls will always return false.
+    ///
+    /// On success, returns `true` iff `self.handshake_data()` has been populated.
+    pub fn read_handshake(&mut self, buf: &[u8]) -> Result<bool, TransportError> {
         self.inner.read_hs(buf).map_err(|e| {
             if let Some(alert) = self.inner.alert() {
                 TransportError {
@@ -169,7 +192,10 @@ impl crypto::Session for TlsSession {
         Ok(false)
     }
 
-    fn transport_parameters(&self) -> Result<Option<TransportParameters>, TransportError> {
+    /// The peer's QUIC transport parameters
+    ///
+    /// These are only available after the first flight from the peer has been received.
+    pub fn transport_parameters(&self) -> Result<Option<TransportParameters>, TransportError> {
         match self.inner.quic_transport_parameters() {
             None => Ok(None),
             // A client's Chosen Version is the version of its first flight
@@ -188,7 +214,11 @@ impl crypto::Session for TlsSession {
         }
     }
 
-    fn write_handshake(&mut self, buf: &mut Vec<u8>) -> Option<Keys> {
+    /// Writes handshake bytes into the given buffer and optionally returns the negotiated keys
+    ///
+    /// When the handshake proceeds to the next phase, this method will return a new set of
+    /// keys to encrypt data with.
+    pub fn write_handshake(&mut self, buf: &mut Vec<u8>) -> Option<Keys> {
         let keys = match self.inner.write_hs(buf)? {
             KeyChange::Handshake { keys } => keys,
             KeyChange::OneRtt { keys, next } => {
@@ -196,33 +226,33 @@ impl crypto::Session for TlsSession {
                 keys
             }
         };
-
-        Some(Keys {
-            header: KeyPair {
-                local: Box::new(keys.local.header),
-                remote: Box::new(keys.remote.header),
-            },
-            packet: KeyPair {
-                local: Box::new(keys.local.packet),
-                remote: Box::new(keys.remote.packet),
-            },
-        })
+        Some(boxed_keys(keys))
     }
 
-    fn next_1rtt_keys(&mut self) -> Option<KeyPair<Box<dyn crypto::PacketKey>>> {
+    /// Compute keys for the next key update
+    pub fn next_1rtt_keys(&mut self) -> Option<KeyPair<crypto::PacketKey>> {
         let secrets = self.next_secrets.as_mut()?;
         let keys = secrets.next_packet_keys();
         Some(KeyPair {
-            local: Box::new(keys.local),
-            remote: Box::new(keys.remote),
+            local: crypto::PacketKey::new(keys.local),
+            remote: crypto::PacketKey::new(keys.remote),
         })
     }
 
-    fn is_valid_retry(&self, version: u32, pseudo_packet: &mut [u8]) -> bool {
+    /// Whether `pseudo_packet`, the Retry Pseudo-Packet of a Retry of wire
+    /// `version` followed by the Retry's integrity tag (RFC 9001 section
+    /// 5.8), carries a valid tag
+    pub fn is_valid_retry(&self, version: u32, pseudo_packet: &mut [u8]) -> bool {
         is_valid_retry(version, pseudo_packet)
     }
 
-    fn export_keying_material(
+    /// Fill `output` with `output.len()` bytes of keying material derived
+    /// from the session's secrets, using `label` and `context` for domain
+    /// separation.
+    ///
+    /// This function will fail, returning [ExportKeyingMaterialError],
+    /// if the requested output length is too large.
+    pub fn export_keying_material(
         &self,
         output: &mut [u8],
         label: &[u8],
@@ -265,36 +295,6 @@ fn retry_integrity(version: Version) -> Option<([u8; 12], [u8; 16])> {
         Version::V1 => Some((RETRY_INTEGRITY_NONCE_V1, RETRY_INTEGRITY_KEY_V1)),
         Version::V2 => Some((RETRY_INTEGRITY_NONCE_V2, RETRY_INTEGRITY_KEY_V2)),
         _ => None,
-    }
-}
-
-impl crypto::HeaderKey for Box<dyn HeaderProtectionKey> {
-    fn decrypt(&self, pn_offset: usize, packet: &mut [u8]) {
-        let (header, sample) = packet.split_at_mut(pn_offset + 4);
-        let (first, rest) = header.split_at_mut(1);
-        let pn_end = Ord::min(pn_offset + 3, rest.len());
-        self.decrypt_in_place(
-            &sample[..self.sample_size()],
-            &mut first[0],
-            &mut rest[pn_offset - 1..pn_end],
-        )
-        .unwrap();
-    }
-
-    fn encrypt(&self, pn_offset: usize, packet: &mut [u8]) {
-        let (header, sample) = packet.split_at_mut(pn_offset + 4);
-        let (first, rest) = header.split_at_mut(1);
-        let pn_end = Ord::min(pn_offset + 3, rest.len());
-        self.encrypt_in_place(
-            &sample[..self.sample_size()],
-            &mut first[0],
-            &mut rest[pn_offset - 1..pn_end],
-        )
-        .unwrap();
-    }
-
-    fn sample_size(&self) -> usize {
-        self.sample_len()
     }
 }
 
@@ -377,19 +377,15 @@ impl QuicClientConfig {
 }
 
 impl crypto::ClientConfig for QuicClientConfig {
-    fn initial_keys_room(&self) -> usize {
-        initial_keys_room(&self.initial)
-    }
-
     fn start_session(
         self: Arc<Self>,
         version: u32,
         server_name: &str,
         params: &TransportParameters,
-    ) -> Result<Box<dyn crypto::Session>, ConnectError> {
+    ) -> Result<TlsSession, ConnectError> {
         let wire_version = version;
         let version = interpret_version(version)?;
-        Ok(Box::new(TlsSession {
+        Ok(TlsSession {
             original_version: wire_version,
             negotiated: Arc::default(),
             got_handshake_data: false,
@@ -406,7 +402,7 @@ impl crypto::ClientConfig for QuicClientConfig {
                 .unwrap(),
             ),
             suite: self.initial,
-        }))
+        })
     }
 }
 
@@ -539,11 +535,7 @@ impl TryFrom<Arc<rustls::ServerConfig>> for QuicServerConfig {
 }
 
 impl crypto::ServerConfig for QuicServerConfig {
-    fn start_session(
-        self: Arc<Self>,
-        version: u32,
-        params: ServerParameters,
-    ) -> Box<dyn crypto::Session> {
+    fn start_session(self: Arc<Self>, version: u32, params: ServerParameters) -> TlsSession {
         // Safe: `start_session()` is never called if `initial_keys()` rejected `version`
         let tls_version = interpret_version(version).unwrap();
         let negotiated = Arc::<OnceLock<u32>>::default();
@@ -568,7 +560,7 @@ impl crypto::ServerConfig for QuicServerConfig {
                 params: to_vec(&params),
             }
         });
-        Box::new(TlsSession {
+        TlsSession {
             original_version: version,
             negotiated,
             got_handshake_data: false,
@@ -578,7 +570,7 @@ impl crypto::ServerConfig for QuicServerConfig {
                     .unwrap(),
             ),
             suite: self.initial,
-        })
+        }
     }
 
     fn initial_keys(
@@ -588,10 +580,6 @@ impl crypto::ServerConfig for QuicServerConfig {
     ) -> Result<Keys, UnsupportedVersion> {
         let version = interpret_version(version)?;
         Ok(initial_keys(version, *dst_cid, Side::Server, &self.initial))
-    }
-
-    fn initial_keys_room(&self) -> usize {
-        initial_keys_room(&self.initial)
     }
 
     fn retry_tag(&self, version: u32, pseudo_packet: &[u8]) -> [u8; 16] {
@@ -631,14 +619,6 @@ pub(crate) fn is_valid_retry(version: u32, pseudo_packet: &mut [u8]) -> bool {
     key.open_in_place(nonce, aead::Aad::from(aad), tag).is_ok()
 }
 
-/// What a connection's Initial keys take at most: two sets, one of them
-/// while it is derived (rustls' bound for a derivation, the keys included),
-/// each key in the box this crate puts it in
-fn initial_keys_room(suite: &Suite) -> usize {
-    let boxes = 2 * size_of::<Box<dyn HeaderProtectionKey>>() + 2 * size_of::<Box<dyn PacketKey>>();
-    2 * (suite.keys_room() + boxes)
-}
-
 pub(crate) fn initial_suite_from_provider(
     provider: &Arc<rustls::crypto::CryptoProvider>,
 ) -> Option<Suite> {
@@ -655,7 +635,6 @@ pub(crate) fn initial_suite_from_provider(
 }
 
 pub(crate) fn configured_provider() -> Arc<rustls::crypto::CryptoProvider> {
-    #[cfg(feature = "rustls-ring")]
     let provider = rustls::crypto::ring::default_provider();
     Arc::new(provider)
 }
@@ -672,51 +651,20 @@ pub(crate) fn initial_keys(
     side: Side,
     suite: &Suite,
 ) -> Keys {
-    let keys = suite.keys(&dst_cid, side.into(), version);
-    Keys {
-        header: KeyPair {
-            local: Box::new(keys.local.header),
-            remote: Box::new(keys.remote.header),
-        },
-        packet: KeyPair {
-            local: Box::new(keys.local.packet),
-            remote: Box::new(keys.remote.packet),
-        },
-    }
+    boxed_keys(suite.keys(&dst_cid, side.into(), version))
 }
 
-impl crypto::PacketKey for Box<dyn PacketKey> {
-    fn encrypt(&self, packet: u64, buf: &mut [u8], header_len: usize) {
-        let (header, payload_tag) = buf.split_at_mut(header_len);
-        let (payload, tag_storage) = payload_tag.split_at_mut(payload_tag.len() - self.tag_len());
-        let tag = self.encrypt_in_place(packet, &*header, payload).unwrap();
-        tag_storage.copy_from_slice(tag.as_ref());
-    }
-
-    fn decrypt(
-        &self,
-        packet: u64,
-        header: &[u8],
-        payload: &mut BytesMut,
-    ) -> Result<(), CryptoError> {
-        let plain = self
-            .decrypt_in_place(packet, header, payload.as_mut())
-            .map_err(|_| CryptoError)?;
-        let plain_len = plain.len();
-        payload.truncate(plain_len);
-        Ok(())
-    }
-
-    fn tag_len(&self) -> usize {
-        (**self).tag_len()
-    }
-
-    fn confidentiality_limit(&self) -> u64 {
-        (**self).confidentiality_limit()
-    }
-
-    fn integrity_limit(&self) -> u64 {
-        (**self).integrity_limit()
+/// rustls' keys, each in the box this crate keeps it in
+fn boxed_keys(keys: rustls::quic::Keys) -> Keys {
+    Keys {
+        header: KeyPair {
+            local: HeaderKey::new(keys.local.header),
+            remote: HeaderKey::new(keys.remote.header),
+        },
+        packet: KeyPair {
+            local: crypto::PacketKey::new(keys.local.packet),
+            remote: crypto::PacketKey::new(keys.remote.packet),
+        },
     }
 }
 
@@ -745,7 +693,7 @@ mod tests {
     #[test]
     fn initial_key_derivations_stay_within_their_room() {
         let suite = initial_suite_from_provider(&configured_provider()).unwrap();
-        let derivation = initial_keys_room(&suite) / 2;
+        let derivation = Keys::INITIAL_ROOM / 2;
         let mut all = Costs::new("QUIC Initial keys");
         for version in [Version::V1Draft, Version::V1, Version::V2] {
             for side in [Side::Client, Side::Server] {

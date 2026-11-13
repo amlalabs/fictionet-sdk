@@ -1,4 +1,3 @@
-#[cfg(feature = "ring")]
 use ring::{aead, error, hkdf, hmac};
 
 use crate::crypto::{self, CryptoError};

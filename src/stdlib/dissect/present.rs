@@ -83,7 +83,7 @@ pub trait Present: Decode {
 
 /// A run of stream bytes in one buffer of the current packet.
 /// An absent offset means the bytes came from an earlier packet.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Place {
     /// Offset of the first byte in the stream.
     pub stream_start: u64,
@@ -122,7 +122,7 @@ impl Place {
 /// Hops run from the innermost stream outward. Only exact byte mappings
 /// can point into a packet. Transformed bytes, gaps, and expired spans use
 /// a named reassembly buffer instead.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Placement {
     at: Place,
     hops: Vec<Spans>,
@@ -223,6 +223,17 @@ pub struct Observed<D: Present> {
     refused: Option<Fail<D::Error>>,
 }
 
+/// Complete retained state of an observed decoder.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct ObservedSnapshot<D: Present> {
+    stream: fictionet::stdlib::codec::StreamKey<D, D::Error>,
+    place: Placement,
+    origin: Option<u64>,
+    pending: bool,
+    limit: usize,
+    refused: Option<Fail<D::Error>>,
+}
+
 impl<D: Present> std::fmt::Debug for Observed<D> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Observed")
@@ -237,6 +248,21 @@ impl<D: Present> std::fmt::Debug for Observed<D> {
 }
 
 impl<D: Present> Observed<D> {
+    /// Copies all framing and placement state, including the decoder.
+    pub fn exploration_key(&self) -> ObservedSnapshot<D>
+    where
+        D: Clone,
+        D::Error: Clone,
+    {
+        ObservedSnapshot {
+            stream: self.stream.exploration_key(),
+            place: self.place.clone(),
+            origin: self.origin,
+            pending: self.pending,
+            limit: self.limit,
+            refused: self.refused.clone(),
+        }
+    }
     /// Starts a direction with the decoder's input capacity.
     pub fn new(decoder: D) -> Self {
         Self::with_buffer(decoder, 0)

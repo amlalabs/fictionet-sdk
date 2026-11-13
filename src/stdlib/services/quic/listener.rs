@@ -592,13 +592,7 @@ impl Layer for Listener {
                 }
                 if !session.announced && session.layer.connected && !session.layer.ending {
                     let connection = &session.layer.connection.as_ref().unwrap().1;
-                    let handshake = connection
-                        .crypto_session()
-                        .handshake_data()
-                        .and_then(|data| {
-                            data.downcast::<quinn_proto::crypto::rustls::HandshakeData>()
-                                .ok()
-                        });
+                    let handshake = connection.crypto_session().handshake_data();
                     let info = ConnInfo {
                         local: self.local,
                         peer: Some(connection.remote_address()),

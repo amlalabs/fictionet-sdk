@@ -74,14 +74,11 @@ fn a_proc_that_declares_nothing_is_a_deadlock() {
     assert_eq!(lab.world().live(), 1, "only the silent proc is left");
 }
 
-/// The spinning proc keeps the clock still while the others' wakes are
-/// armed, and the cycle the explorer reports goes round in the real
-/// world.
-#[test]
-fn a_proc_that_goes_again_for_nothing_keeps_the_clock_still() {
-    let model = WorldCore {
-        variant: Variant::Spins,
-    };
+/// Explores `variant`, which must keep the clock still while wakes are
+/// armed, and checks that the cycle the explorer reports goes round in
+/// the real world with the clock still and the key unchanged.
+fn keeps_the_clock_still(variant: Variant) {
+    let model = WorldCore { variant };
     let report = explore(&model, BOUNDS);
     let Verdict::ClockStill { path, cycle } = &report.verdict else {
         panic!("{report}");
@@ -96,6 +93,29 @@ fn a_proc_that_goes_again_for_nothing_keeps_the_clock_still() {
         assert_eq!(lab.key(), key);
         assert_eq!(lab.clock(), now);
     }
+}
+
+/// The spinning proc keeps the clock still while the others' wakes are
+/// armed.
+#[test]
+fn a_proc_that_goes_again_for_nothing_keeps_the_clock_still() {
+    keeps_the_clock_still(Variant::Spins);
+}
+
+/// A proc that spins and arms a wake on every step arms each after more
+/// waits than the last: the key keeps only their order, so its cycle is
+/// found.
+#[test]
+fn a_proc_that_goes_again_and_arms_a_wake_each_step_keeps_the_clock_still() {
+    keeps_the_clock_still(Variant::ArmsAndSpins);
+}
+
+/// A proc that spins and spawns a child that ends at once puts each child
+/// in a slot that held more values before: the key renumbers ids to what
+/// they name, so its cycle is found.
+#[test]
+fn a_proc_that_goes_again_and_spawns_a_child_each_step_keeps_the_clock_still() {
+    keeps_the_clock_still(Variant::SpawnsAndSpins);
 }
 
 /// Two procs that each hold the only way in to the other, and both read,

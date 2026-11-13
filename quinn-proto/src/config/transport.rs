@@ -1,4 +1,4 @@
-use std::{fmt, sync::Arc};
+use std::fmt;
 #[cfg(feature = "qlog")]
 use std::{io, sync::Mutex, time::Instant};
 
@@ -51,7 +51,7 @@ pub struct TransportConfig {
     #[cfg(test)]
     pub(crate) deterministic_packet_numbers: bool,
 
-    pub(crate) congestion_controller_factory: Arc<dyn congestion::ControllerFactory + Send + Sync>,
+    pub(crate) congestion_controller: congestion::ControllerConfig,
 
     pub(crate) enable_segmentation_offload: bool,
 
@@ -323,22 +323,20 @@ impl TransportConfig {
         self
     }
 
-    /// How to construct new `congestion::Controller`s
+    /// Which congestion controller each path runs, and its configuration
     ///
-    /// Typically the refcounted configuration of a `congestion::Controller`,
-    /// e.g. a `congestion::NewRenoConfig`.
+    /// CUBIC by default.
     ///
     /// # Example
     /// ```
     /// # use quinn_proto::*; use std::sync::Arc;
     /// let mut config = TransportConfig::default();
-    /// config.congestion_controller_factory(Arc::new(congestion::NewRenoConfig::default()));
+    /// config.congestion_controller(congestion::ControllerConfig::NewReno(Arc::new(
+    ///     congestion::NewRenoConfig::default(),
+    /// )));
     /// ```
-    pub fn congestion_controller_factory(
-        &mut self,
-        factory: Arc<dyn congestion::ControllerFactory + Send + Sync + 'static>,
-    ) -> &mut Self {
-        self.congestion_controller_factory = factory;
+    pub fn congestion_controller(&mut self, config: congestion::ControllerConfig) -> &mut Self {
+        self.congestion_controller = config;
         self
     }
 
@@ -401,7 +399,7 @@ impl Default for TransportConfig {
             #[cfg(test)]
             deterministic_packet_numbers: false,
 
-            congestion_controller_factory: Arc::new(congestion::CubicConfig::default()),
+            congestion_controller: congestion::ControllerConfig::default(),
 
             enable_segmentation_offload: true,
 
@@ -436,7 +434,7 @@ impl fmt::Debug for TransportConfig {
             datagram_send_buffer_size,
             #[cfg(test)]
                 deterministic_packet_numbers: _,
-            congestion_controller_factory: _,
+            congestion_controller,
             enable_segmentation_offload,
             qlog_sink,
         } = self;
@@ -466,7 +464,7 @@ impl fmt::Debug for TransportConfig {
             .field("allow_spin", allow_spin)
             .field("datagram_receive_buffer_size", datagram_receive_buffer_size)
             .field("datagram_send_buffer_size", datagram_send_buffer_size)
-            // congestion_controller_factory not debug
+            .field("congestion_controller", congestion_controller)
             .field("enable_segmentation_offload", enable_segmentation_offload);
         if cfg!(feature = "qlog") {
             s.field("qlog_stream", &qlog_sink.is_enabled());
