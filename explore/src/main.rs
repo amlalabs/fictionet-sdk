@@ -17,16 +17,15 @@ use std::time::{Duration, Instant};
 use clap::{Parser, ValueEnum};
 
 use fictionet::stdlib::codec::Side;
+use fictionet::stdlib::protocols::qpack::{SyncMutation, TableMutation};
 use fictionet_explore::arena::ArenaCalls;
 use fictionet_explore::children::{self, ChildrenOverMux};
 use fictionet_explore::codec::{DemuxModel, Reply};
 use fictionet_explore::datagrams::{self, DatagramRun};
 use fictionet_explore::lab_clock::{LabClock, Task};
-use fictionet_explore::qpack_storage::{
-    Boundary, Caller as StorageCaller, Storage, Violation as StorageViolation,
-};
-use fictionet_explore::qpack_sync::{Feedback, FeedbackViolation, Queue, Synchronization};
-use fictionet_explore::qpack_table::{Reservation, TableCalls, Violation as TableViolation};
+use fictionet_explore::qpack_storage::{Caller as StorageCaller, Storage};
+use fictionet_explore::qpack_sync::{Feedback, Queue, Synchronization};
+use fictionet_explore::qpack_table::{Reservation, TableCalls};
 use fictionet_explore::route::{
     self, ChainControl, ChainFlaw, Completion, Routing, Sends, SwitchControl, SwitchFlaw, Urgent,
 };
@@ -42,6 +41,7 @@ use fictionet_explore::world_core::{self, Variant, WorldCore};
 use fictionet_explore::world_edge::{self, Adapter, Device, WorldEdge};
 use fictionet_explore::{Bounds, Expect, Model, Report, Verdict, explore, replay};
 use fictionet_explore::{http2_detect, http2_flow, http2_session, http2_session_streams};
+use fictionet_explore::{qpack_storage, qpack_sync, qpack_table};
 
 /// Far more than any exploration here needs; reaching it is no verdict.
 const BOUNDS: Bounds = Bounds {
@@ -777,7 +777,13 @@ impl Exploration {
                 .sum(),
             Exploration::Qpack => {
                 let mut failures = failed([
-                    check("QPACK encoder and decoder", &Synchronization, Expect::Holds),
+                    check(
+                        "QPACK encoder and decoder",
+                        &Synchronization {
+                            mutation: SyncMutation::None,
+                        },
+                        Expect::Holds,
+                    ),
                     check(
                         "QPACK ordered feedback",
                         &Feedback {
@@ -788,17 +794,21 @@ impl Exploration {
                     check(
                         "QPACK table storage",
                         &TableCalls {
-                            inserts: 6,
-                            reservation: Reservation::Full,
+                            mutation: TableMutation::None,
+                            reservation: Reservation::Charged,
                         },
                         Expect::Holds,
                     ),
                 ]);
-                for (queue, property) in [
-                    (Queue::DropAcknowledgments, FeedbackViolation::Accounting),
-                    (Queue::Reversed, FeedbackViolation::Accounting),
-                    (Queue::Unbounded, FeedbackViolation::PendingBound),
-                ] {
+                for (mutation, property) in qpack_sync::SYNC_CONTROLS {
+                    failures += usize::from(!breaks(
+                        &format!("QPACK synchronization {mutation:?} (control)"),
+                        &Synchronization { mutation },
+                        property,
+                        Clone::clone,
+                    ));
+                }
+                for (queue, property) in qpack_sync::FEEDBACK_CONTROLS {
                     failures += usize::from(!breaks(
                         &format!("QPACK feedback {queue:?} (control)"),
                         &Feedback { queue },
@@ -806,80 +816,28 @@ impl Exploration {
                         Clone::clone,
                     ));
                 }
-                for reservation in [Reservation::None, Reservation::PayloadOnly] {
+                for (mutation, reservation, property) in qpack_table::CONTROLS {
                     failures += usize::from(!breaks(
-                        &format!("QPACK table {reservation:?} (control)"),
+                        &format!("QPACK table {mutation:?}, reservation {reservation:?} (control)"),
                         &TableCalls {
-                            inserts: 6,
+                            mutation,
                             reservation,
                         },
-                        TableViolation::TablePaid,
+                        property,
                         Clone::clone,
                     ));
                 }
-                for boundary in [Boundary::Empty, Boundary::Bytes, Boundary::Sections] {
-                    let calls = if boundary == Boundary::Empty { 3 } else { 2 };
-                    failures += usize::from(!check(
-                        &format!("QPACK blocked storage {boundary:?}"),
-                        &Storage {
-                            caller: StorageCaller::Bounded,
-                            boundary,
-                            calls,
-                        },
-                        Expect::Holds,
-                    ));
-                }
-                for (caller, boundary, calls, property) in [
-                    (
-                        StorageCaller::LateReservation,
-                        Boundary::Empty,
-                        1,
-                        StorageViolation::StoragePaid,
-                    ),
-                    (
-                        StorageCaller::UnpaidSlots,
-                        Boundary::Empty,
-                        1,
-                        StorageViolation::StoragePaid,
-                    ),
-                    (
-                        StorageCaller::UnpaidCopy,
-                        Boundary::Empty,
-                        1,
-                        StorageViolation::StoragePaid,
-                    ),
-                    (
-                        StorageCaller::UnboundedBytes,
-                        Boundary::Bytes,
-                        1,
-                        StorageViolation::BodiesBounded,
-                    ),
-                    (
-                        StorageCaller::UnboundedSections,
-                        Boundary::Sections,
-                        1,
-                        StorageViolation::SectionsBounded,
-                    ),
-                    (
-                        StorageCaller::UnboundedStreams,
-                        Boundary::Empty,
-                        3,
-                        StorageViolation::StreamsBounded,
-                    ),
-                    (
-                        StorageCaller::UnboundedOutput,
-                        Boundary::Empty,
-                        3,
-                        StorageViolation::FeedbackBounded,
-                    ),
-                ] {
+                failures += usize::from(!check(
+                    "QPACK blocked storage",
+                    &Storage {
+                        caller: StorageCaller::Bounded,
+                    },
+                    Expect::Holds,
+                ));
+                for (caller, property) in qpack_storage::CONTROLS {
                     failures += usize::from(!breaks(
                         &format!("QPACK blocked storage {caller:?} (control)"),
-                        &Storage {
-                            caller,
-                            boundary,
-                            calls,
-                        },
+                        &Storage { caller },
                         property,
                         Clone::clone,
                     ));

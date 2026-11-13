@@ -693,11 +693,33 @@ pub struct Table {
     advertised: u64,
     inserted: u64,
     reported: core::cell::Cell<u64>,
+    #[cfg(feature = "explore")]
+    mutation: TableMutation,
+}
+
+/// A disabled table rule used by the standing exploration controls.
+#[cfg(feature = "explore")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum TableMutation {
+    /// Keep every production rule enabled.
+    #[default]
+    None,
+    /// Omit deque slots from the lifetime reservation.
+    SlotTerm,
+    /// Insert before making room for the entry.
+    EvictFirst,
+    /// Accept entries larger than the current capacity.
+    SizeCheck,
+    /// Accept capacity above the advertised maximum.
+    CapacityCheck,
 }
 
 /// Complete table state for exploring call orderings, including retained storage.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct TableSnapshot {
+    /// Disabled production rule, when exploration is enabled.
+    #[cfg(feature = "explore")]
+    pub mutation: TableMutation,
     /// Entries from oldest to newest.
     pub entries: Vec<(Vec<u8>, Vec<u8>)>,
     /// Allocated entry slots, including unused slots.
@@ -717,9 +739,16 @@ pub struct TableSnapshot {
 }
 
 impl Table {
+    /// Selects one disabled production rule for exploration.
+    #[cfg(feature = "explore")]
+    pub fn set_mutation(&mut self, mutation: TableMutation) {
+        self.mutation = mutation;
+    }
     /// Copies all table state without changing its feedback bookkeeping.
     pub fn snapshot(&self) -> TableSnapshot {
         TableSnapshot {
+            #[cfg(feature = "explore")]
+            mutation: self.mutation,
             entries: self
                 .entries
                 .iter()
@@ -748,6 +777,8 @@ impl Table {
             advertised: max_capacity,
             inserted: 0,
             reported: core::cell::Cell::new(0),
+            #[cfg(feature = "explore")]
+            mutation: TableMutation::None,
         }
     }
 
@@ -784,8 +815,14 @@ impl Table {
         if entries == 0 {
             return 0;
         }
-        self.max_capacity as usize
-            + 3 * entries.max(4).next_power_of_two() * size_of::<TableEntry>()
+        let slots = 3 * entries.max(4).next_power_of_two() * size_of::<TableEntry>();
+        #[cfg(feature = "explore")]
+        let slots = if self.mutation == TableMutation::SlotTerm {
+            0
+        } else {
+            slots
+        };
+        self.max_capacity as usize + slots
     }
 
     /// How many entries the table holds.
@@ -847,7 +884,11 @@ impl Table {
     /// Sets the capacity, evicting the oldest entries until they fit. A
     /// capacity above the maximum is [`Error::Capacity`].
     pub fn set_capacity(&mut self, capacity: u64) -> Result<(), Error> {
-        if capacity > self.max_capacity {
+        #[cfg(not(feature = "explore"))]
+        let check = true;
+        #[cfg(feature = "explore")]
+        let check = self.mutation != TableMutation::CapacityCheck;
+        if check && capacity > self.max_capacity {
             return Err(Error::Capacity(capacity));
         }
         self.capacity = capacity;
@@ -862,7 +903,11 @@ impl Table {
     pub fn insert(&mut self, name: Vec<u8>, value: Vec<u8>) -> Result<u64, Error> {
         check_strings(&name, &value)?;
         let size = entry_size(&name, &value);
-        if size > self.capacity {
+        #[cfg(not(feature = "explore"))]
+        let check = true;
+        #[cfg(feature = "explore")]
+        let check = self.mutation != TableMutation::SizeCheck;
+        if check && size > self.capacity {
             return Err(Error::EntryTooLarge);
         }
         let index = self.inserted;
@@ -870,7 +915,13 @@ impl Table {
             .checked_add(1)
             .filter(|n| *n <= MAX_VARINT)
             .ok_or(Error::IntegerOverflow)?;
-        self.evict_to(self.capacity - size);
+        #[cfg(not(feature = "explore"))]
+        let evict = true;
+        #[cfg(feature = "explore")]
+        let evict = self.mutation != TableMutation::EvictFirst;
+        if evict {
+            self.evict_to(self.capacity.saturating_sub(size));
+        }
         self.size += size;
         let entry = (name.into_boxed_slice(), value.into_boxed_slice());
         if self.entries.len() == self.entries.capacity() {
@@ -1521,11 +1572,37 @@ pub struct Encoder {
     field_limit: u64,
     known_received: u64,
     outstanding: VecDeque<Outstanding>,
+    #[cfg(feature = "explore")]
+    mutation: SyncMutation,
+}
+
+/// Selects one encoder synchronization rule to omit during exploration.
+#[cfg(feature = "explore")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum SyncMutation {
+    /// Preserve every synchronization rule.
+    #[default]
+    None,
+    /// Reference entries before their inserts are acknowledged.
+    Unacknowledged,
+    /// Evict entries still referenced by outstanding sections.
+    References,
+    /// Evict entries whose inserts have not been acknowledged.
+    Received,
+    /// Accept increments beyond the inserted count.
+    Increment,
+    /// Acknowledge the newest section on a stream first.
+    AckOrder,
+    /// Advance the received count when cancelling a stream.
+    CancelCount,
 }
 
 /// Complete encoder state, including the ordered outstanding sections.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct EncoderSnapshot {
+    /// Selected synchronization rule mutation.
+    #[cfg(feature = "explore")]
+    pub mutation: SyncMutation,
     /// Encoder dynamic table.
     pub table: TableSnapshot,
     /// Maximum decoded field section size.
@@ -1542,6 +1619,8 @@ impl Encoder {
     /// Copies all encoder state for comparison between call orderings.
     pub fn snapshot(&self) -> EncoderSnapshot {
         EncoderSnapshot {
+            #[cfg(feature = "explore")]
+            mutation: self.mutation,
             table: self.table.snapshot(),
             field_limit: self.field_limit,
             known_received: self.known_received,
@@ -1564,7 +1643,15 @@ impl Encoder {
             field_limit: max_field_section_size.min(MAX_FIELD_SECTION_SIZE),
             known_received: 0,
             outstanding: VecDeque::new(),
+            #[cfg(feature = "explore")]
+            mutation: SyncMutation::None,
         }
+    }
+
+    /// Selects the synchronization rule omitted by subsequent encoder calls.
+    #[cfg(feature = "explore")]
+    pub fn mutate_sync(&mut self, mutation: SyncMutation) {
+        self.mutation = mutation;
     }
 
     /// The dynamic table as the encoder has built it.
@@ -1619,12 +1706,26 @@ impl Encoder {
     /// acknowledgment uses, or the oldest insert the decoder has not yet
     /// acknowledged, whichever is older.
     fn evict_limit(&self) -> u64 {
-        self.outstanding
+        let referenced = self
+            .outstanding
             .iter()
             .map(|o| o.oldest)
             .min()
-            .unwrap_or(u64::MAX)
-            .min(self.known_received)
+            .unwrap_or(u64::MAX);
+        #[cfg(feature = "explore")]
+        let referenced = if self.mutation == SyncMutation::References {
+            u64::MAX
+        } else {
+            referenced
+        };
+        let received = self.known_received;
+        #[cfg(feature = "explore")]
+        let received = if self.mutation == SyncMutation::Received {
+            u64::MAX
+        } else {
+            received
+        };
+        referenced.min(received)
     }
 
     /// Whether room for `size` more within `capacity` keeps every entry
@@ -1756,7 +1857,11 @@ impl Encoder {
                 .rev()
                 .find_map(|(i, (n, v))| {
                     let absolute = self.table.first_index() + i as u64;
-                    (absolute < self.known_received
+                    let acknowledged = absolute < self.known_received;
+                    #[cfg(feature = "explore")]
+                    let acknowledged =
+                        acknowledged || self.mutation == SyncMutation::Unacknowledged;
+                    (acknowledged
                         && n.as_ref() == name
                         && value.is_none_or(|value| v.as_ref() == value))
                     .then_some(absolute)
@@ -1862,17 +1967,33 @@ impl Encoder {
                     .iter()
                     .position(|o| o.stream == stream)
                     .ok_or(Error::UnknownStream(stream))?;
+                #[cfg(feature = "explore")]
+                let i = if self.mutation == SyncMutation::AckOrder {
+                    self.outstanding
+                        .iter()
+                        .rposition(|o| o.stream == stream)
+                        .unwrap_or(i)
+                } else {
+                    i
+                };
                 if let Some(o) = self.outstanding.remove(i) {
                     self.known_received = self.known_received.max(o.required);
                 }
             }
             DecoderInstruction::StreamCancel(stream) => {
-                self.outstanding.retain(|o| o.stream != stream)
+                self.outstanding.retain(|o| o.stream != stream);
+                #[cfg(feature = "explore")]
+                if self.mutation == SyncMutation::CancelCount {
+                    self.known_received = self.table.insert_count();
+                }
             }
             DecoderInstruction::InsertCountIncrement(0) => return Err(Error::ZeroIncrement),
             DecoderInstruction::InsertCountIncrement(n) => {
                 let k = self.known_received.checked_add(n).ok_or(Error::Increment)?;
-                if k > self.table.insert_count() {
+                let exceeds = k > self.table.insert_count();
+                #[cfg(feature = "explore")]
+                let exceeds = exceeds && self.mutation != SyncMutation::Increment;
+                if exceeds {
                     return Err(Error::Increment);
                 }
                 self.known_received = k;
@@ -2351,6 +2472,35 @@ pub struct BlockedSections {
     sections: VecDeque<BlockedSection>,
     bytes: usize,
     max_streams: usize,
+    #[cfg(feature = "explore")]
+    limits: Option<BlockedLimits>,
+}
+
+/// Smaller admission limits for exploring the production queue, with one
+/// guard optionally disabled.
+#[cfg(feature = "explore")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct BlockedLimits {
+    /// The body byte limit, in place of [`MAX_BLOCKED_BYTES`].
+    pub bytes: usize,
+    /// The section limit, in place of [`MAX_BLOCKED_SECTIONS`].
+    pub sections: usize,
+    /// The guard to disable, if any.
+    pub admission: BlockedAdmission,
+}
+
+/// A disabled admission guard for exploration of the production queue.
+#[cfg(feature = "explore")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum BlockedAdmission {
+    /// Enforce every guard.
+    Bounded,
+    /// Admit bodies beyond the byte limit.
+    Bytes,
+    /// Admit descriptors beyond the section limit.
+    Sections,
+    /// Admit streams beyond the negotiated limit.
+    Streams,
 }
 
 /// Complete blocked queue state, including retained descriptor storage.
@@ -2364,6 +2514,9 @@ pub struct BlockedSectionsState {
     pub bytes: usize,
     /// Negotiated distinct stream bound.
     pub max_streams: usize,
+    /// Exploration limits, with the selected admission guard.
+    #[cfg(feature = "explore")]
+    pub limits: Option<BlockedLimits>,
 }
 
 impl BlockedSections {
@@ -2374,6 +2527,8 @@ impl BlockedSections {
             capacity: self.sections.capacity(),
             bytes: self.bytes,
             max_streams: self.max_streams,
+            #[cfg(feature = "explore")]
+            limits: self.limits,
         }
     }
     /// Creates empty storage with the negotiated blocked-stream limit.
@@ -2382,7 +2537,16 @@ impl BlockedSections {
             sections: VecDeque::new(),
             bytes: 0,
             max_streams: max_streams.min(MAX_BLOCKED_STREAMS),
+            #[cfg(feature = "explore")]
+            limits: None,
         }
+    }
+    /// Uses smaller bounds with the same production admission path.
+    #[cfg(feature = "explore")]
+    pub fn exploration_limits(&mut self, limits: BlockedLimits) {
+        assert!(self.is_empty());
+        assert!(limits.bytes <= MAX_BLOCKED_BYTES && limits.sections <= MAX_BLOCKED_SECTIONS);
+        self.limits = Some(limits);
     }
     /// Encoded body bytes retained across all sections.
     pub fn buffered(&self) -> usize {
@@ -2405,9 +2569,29 @@ impl BlockedSections {
             streams.insert(s.stream);
         }
         let new_stream = !streams.contains(&section.stream);
-        if (new_stream && streams.len() >= self.max_streams)
-            || self.sections.len() >= MAX_BLOCKED_SECTIONS
-            || section.buffered() > MAX_BLOCKED_BYTES.saturating_sub(self.bytes)
+        let (max_bytes, max_sections, max_streams) =
+            (MAX_BLOCKED_BYTES, MAX_BLOCKED_SECTIONS, self.max_streams);
+        #[cfg(feature = "explore")]
+        let (max_bytes, max_sections, max_streams) = match self.limits {
+            Some(limits) => {
+                let unless = |guard, limit| {
+                    if limits.admission == guard {
+                        usize::MAX
+                    } else {
+                        limit
+                    }
+                };
+                (
+                    unless(BlockedAdmission::Bytes, limits.bytes),
+                    unless(BlockedAdmission::Sections, limits.sections),
+                    unless(BlockedAdmission::Streams, max_streams),
+                )
+            }
+            None => (max_bytes, max_sections, max_streams),
+        };
+        if (new_stream && streams.len() >= max_streams)
+            || self.sections.len() >= max_sections
+            || section.buffered() > max_bytes.saturating_sub(self.bytes)
         {
             return Err(section);
         }
