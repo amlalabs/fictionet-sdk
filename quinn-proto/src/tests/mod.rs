@@ -21,7 +21,7 @@ use tracing::info;
 use super::*;
 use crate::{
     cid_generator::{ConnectionIdGenerator, RandomConnectionIdGenerator},
-    crypto::rustls::QuicServerConfig,
+    crypto::rustls::{QuicClientConfig, QuicServerConfig},
     frame::FrameStruct,
     transport_parameters::TransportParameters,
     Duration, Instant,
@@ -61,7 +61,7 @@ fn tls_checks_authenticated_version_information_in_both_roles() {
                 let params = TransportParameters::default();
                 let (mut session, mut peer) = if side.is_server() {
                     (
-                        crypto::ServerConfig::start_session(
+                        QuicServerConfig::start_session(
                             Arc::new(QuicServerConfig::try_from(server.clone()).unwrap()),
                             wire_version,
                             crypto::ServerParameters {
@@ -81,7 +81,7 @@ fn tls_checks_authenticated_version_information_in_both_roles() {
                     )
                 } else {
                     (
-                        crypto::ClientConfig::start_session(
+                        QuicClientConfig::start_session(
                             Arc::new(client),
                             wire_version,
                             "localhost",
@@ -92,9 +92,9 @@ fn tls_checks_authenticated_version_information_in_both_roles() {
                             rustls::quic::ServerConnection::new(
                                 server,
                                 tls_version,
-                                Box::new(move |_| rustls::quic::ServerAnswer {
+                                Arc::new(move |_| rustls::quic::ServerAnswer {
                                     version: tls_version,
-                                    params: encoded,
+                                    params: encoded.clone(),
                                 }),
                             )
                             .unwrap(),

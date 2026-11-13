@@ -12,6 +12,7 @@ use crate::{compress, sign, Error, SignatureScheme};
 #[derive(Debug)]
 /// The server's chain and stapled OCSP response, each copied once out of
 /// the message that brought it and paid from that message's keep room.
+#[derive(fictionet_buf::Fork)]
 pub(super) struct ServerCertDetails {
     pub(super) cert_chain: PeerChain,
     pub(super) ocsp_response: PaidValue<Vec<u8>>,
@@ -35,6 +36,8 @@ impl ServerCertDetails {
 #[derive(Clone, Copy, Debug)]
 pub(super) struct ExtensionSet([bool; ClientExtensions::ALL_EXTENSIONS.len()]);
 
+crate::fork::fork_by_copy!(ExtensionSet);
+
 impl ExtensionSet {
     pub(super) fn empty() -> Self {
         Self([false; ClientExtensions::ALL_EXTENSIONS.len()])
@@ -54,6 +57,7 @@ impl ExtensionSet {
     }
 }
 
+#[derive(fictionet_buf::Fork)]
 pub(super) struct ClientHelloDetails {
     pub(super) alpn_protocols: Vec<ProtocolName>,
     _alpn_paid: crate::budget::Paid,
@@ -105,11 +109,13 @@ impl ClientHelloDetails {
     }
 }
 
+#[derive(fictionet_buf::Fork)]
 pub(super) enum ClientAuthDetails {
     /// Send an empty `Certificate` and no `CertificateVerify`.
     Empty { auth_context_tls13: Option<Vec<u8>> },
     /// Send a non-empty `Certificate` and a `CertificateVerify`.
     Verify {
+        #[fork(share)]
         certkey: Arc<sign::CertifiedKey>,
         signer: CryptoBox<dyn sign::Signer>,
         signing_room: usize,
@@ -166,6 +172,8 @@ pub(super) struct ClientName {
     kind: NameKind,
 }
 
+crate::fork::fork_by_copy!(ClientName);
+
 #[derive(Clone, Copy, Debug)]
 enum NameKind {
     Dns(u8),
@@ -210,6 +218,8 @@ pub(super) struct ClientDnsName {
     bytes: [u8; 253],
     len: u8,
 }
+
+crate::fork::fork_by_copy!(ClientDnsName);
 
 impl ClientDnsName {
     pub(super) fn new(name: &pki_types::DnsName<'_>) -> Self {

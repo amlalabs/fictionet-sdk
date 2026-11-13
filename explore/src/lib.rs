@@ -77,6 +77,18 @@
 //!   returning child credit and advertising on the production SSH channel.
 //!   The adjustment count and receive credit properties hold; coverage
 //!   reaches the bound, and a per-release policy exceeds it.
+//! - [`stream`]: the real stream runner over a connection that may refuse,
+//!   split, close and reset, under an echo stack, with memory others fill
+//!   and free and a region that may be cancelled. Every byte read is taken
+//!   once and in order, writes are reported once, the end goes out after
+//!   them, the limits give up only after their whole time, every end has
+//!   its cause and every run ends. Five controls, each one wrong part in
+//!   the stack or the limits, must each find what they name.
+//! - [`datagrams`]: the real datagram runner over a socket that queues and
+//!   may close, under a stack the shape of the Search time server. Every
+//!   datagram is taken in order once, what the stack sends goes out at
+//!   once in order and nothing after its close, a closed socket gets
+//!   everything the stack has, timers fire and every run ends.
 //! - [`websocket_messages`], [`websocket_assembly`] and [`websocket_echo`]:
 //!   receive rules on the message decoder, measured assembly allocations,
 //!   and the asynchronous echo handlers used by the transport tests.
@@ -115,6 +127,7 @@ mod alloc;
 pub mod arena;
 pub mod children;
 pub mod codec;
+pub mod datagrams;
 pub mod dissector;
 pub mod dissector_tls;
 pub mod http2_detect;
@@ -140,6 +153,7 @@ pub mod route;
 pub mod runners;
 mod search;
 pub mod ssh_channel;
+pub mod stream;
 pub mod tcp_port_zero_binding;
 pub mod tcp_port_zero_socket;
 pub mod websocket_assembly;

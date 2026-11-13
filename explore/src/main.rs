@@ -20,6 +20,7 @@ use fictionet::stdlib::codec::Side;
 use fictionet_explore::arena::ArenaCalls;
 use fictionet_explore::children::{self, ChildrenOverMux};
 use fictionet_explore::codec::{DemuxModel, Reply};
+use fictionet_explore::datagrams::{self, DatagramRun};
 use fictionet_explore::lab_clock::{LabClock, Task};
 use fictionet_explore::qpack_storage::{
     Boundary, Caller as StorageCaller, Storage, Violation as StorageViolation,
@@ -31,6 +32,7 @@ use fictionet_explore::route::{
 };
 use fictionet_explore::runners::{Carrier, DatagramRunner, Kind, Runner, StreamRunner};
 use fictionet_explore::ssh_channel::{Adjust, Claim, Policy, Violation};
+use fictionet_explore::stream::{self, Stream};
 use fictionet_explore::tcp_port_zero_binding::{Allocation, Exhaustion, Preparation};
 use fictionet_explore::tcp_port_zero_socket::{SocketLifecycle, Violation as SocketViolation};
 use fictionet_explore::websocket_assembly::{self, Assembly, Implementation};
@@ -72,6 +74,12 @@ enum Exploration {
     TcpPortZero,
     /// Receive credit and adjustments on the production SSH channel.
     SshAdjust,
+    /// The stream runner over a connection that may refuse, split, close
+    /// and reset, which must hold in three setups, and its five controls.
+    Stream,
+    /// The datagram runner over a socket that queues and may close, which
+    /// must hold.
+    Datagrams,
     /// The real `Chain`, `Switch` and `Driver` routing tokens between
     /// scripted parts, which must hold, the urgent edge, and their
     /// controls.
@@ -790,6 +798,64 @@ impl Exploration {
                         |violation| *violation,
                     ),
                 ])
+            }
+            Exploration::Stream => {
+                let property = |property: &stream::Property| *property;
+                failed([
+                    check(
+                        "the stream runner",
+                        &Stream::new(stream::Setup::base()),
+                        Expect::Holds,
+                    ),
+                    check(
+                        "the stream runner with memory that runs out",
+                        &Stream::new(stream::Setup::memory()),
+                        Expect::Holds,
+                    ),
+                    check(
+                        "the stream runner under a stack that speaks on its timer",
+                        &Stream::new(stream::Setup::speaks()),
+                        Expect::Holds,
+                    ),
+                    breaks(
+                        "the stream runner under a stack that ends before it writes (control)",
+                        &Stream::control(stream::Wrong::EndBeforeWrites),
+                        stream::Property::EndAfterWrites,
+                        property,
+                    ),
+                    breaks(
+                        "the stream runner under a stack that hides its child's wait (control)",
+                        &Stream::control(stream::Wrong::HidesChildWait),
+                        stream::Property::IdleNeedsQuiet,
+                        property,
+                    ),
+                    check(
+                        "the stream runner under a stack whose child has no waiter (control)",
+                        &Stream::control(stream::Wrong::ChildNeverWakes),
+                        Expect::Deadlock,
+                    ),
+                    check(
+                        "the stream runner with no write limit (control)",
+                        &Stream::control(stream::Wrong::NoWriteLimit),
+                        Expect::Deadlock,
+                    ),
+                    breaks(
+                        "the stream runner under a stack terminal while it reads (control)",
+                        &Stream::control(stream::Wrong::TerminalWhileReading),
+                        stream::Property::FinishNeedsInput,
+                        property,
+                    ),
+                ])
+            }
+            Exploration::Datagrams => {
+                let met = check(
+                    "the datagram runner",
+                    &DatagramRun {
+                        setup: datagrams::Setup::base(),
+                    },
+                    Expect::Holds,
+                );
+                usize::from(!met)
             }
             Exploration::Arena => {
                 let met = check(

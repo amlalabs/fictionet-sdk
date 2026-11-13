@@ -167,9 +167,9 @@ fn listener_stack(
         local,
         connections,
         seen,
-        quinn_proto::congestion::ControllerConfig::Cubic(Arc::new(
+        quinn_proto::congestion::ControllerConfig::Cubic(
             quinn_proto::congestion::CubicConfig::default(),
-        )),
+        ),
     )
 }
 
@@ -294,10 +294,14 @@ fn world_udp_host_serves_several_http3_connections_on_one_socket() {
         Net::new(Pools::NONE)
             .ipv4_only()
             .host("http3", move |host| {
-                host.at(local.ip())
-                    .udp_stack(443, Budget::new(64 << 20), fictionet::stdlib::layer::Discard, move |info| {
+                host.at(local.ip()).udp_stack(
+                    443,
+                    Budget::new(64 << 20),
+                    fictionet::stdlib::layer::Discard,
+                    move |info| {
                         listener_stack(entropy.clone(), info.local.unwrap(), 3, observed.clone())
-                    })
+                    },
+                )
             })
             .start(&fcx, attachments)?;
         let client = machine(&fcx, attacher.attach("client")?, remote.ip());
@@ -351,18 +355,22 @@ fn world_http3_transfers_recover_from_bidirectional_handshake_and_packet_loss() 
                 Net::new(Pools::NONE)
                     .ipv4_only()
                     .host("http3", move |host| {
-                        host.at(local.ip())
-                            .udp_stack(443, Budget::new(64 << 20), fictionet::stdlib::layer::Discard, move |info| {
+                        host.at(local.ip()).udp_stack(
+                            443,
+                            Budget::new(64 << 20),
+                            fictionet::stdlib::layer::Discard,
+                            move |info| {
                                 listener_stack_with_controller(
                                     entropy.clone(),
                                     info.local.unwrap(),
                                     3,
                                     observed.clone(),
-                                    quinn_proto::congestion::ControllerConfig::Bbr(Arc::new(
+                                    quinn_proto::congestion::ControllerConfig::Bbr(
                                         quinn_proto::congestion::BbrConfig::default(),
-                                    )),
+                                    ),
                                 )
-                            })
+                            },
+                        )
                     })
                     .start(&fcx, attachments)?;
                 let dropped = Arc::new([AtomicUsize::new(0), AtomicUsize::new(0)]);
@@ -735,9 +743,9 @@ fn an_exhausted_listener_budget_refuses_new_connections_and_keeps_the_others() {
         8,
         CONNECTION,
         AddressValidation::Accept,
-        quinn_proto::congestion::ControllerConfig::Cubic(Arc::new(
+        quinn_proto::congestion::ControllerConfig::Cubic(
             quinn_proto::congestion::CubicConfig::default(),
-        )),
+        ),
     );
     let listener = Listener::new(
         &child_scopes,
@@ -797,9 +805,9 @@ fn a_retry_listener_keeps_no_state_until_a_client_proves_its_address() {
         2,
         CONNECTION,
         AddressValidation::Retry,
-        quinn_proto::congestion::ControllerConfig::Cubic(Arc::new(
+        quinn_proto::congestion::ControllerConfig::Cubic(
             quinn_proto::congestion::CubicConfig::default(),
-        )),
+        ),
     );
     let listener = Listener::new(
         &child_scopes,

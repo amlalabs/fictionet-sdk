@@ -3,7 +3,6 @@
 use crate::connection::RttEstimator;
 use crate::Instant;
 use fictionet_buf::Fork;
-use std::sync::Arc;
 
 mod bbr;
 mod cubic;
@@ -16,7 +15,7 @@ pub use new_reno::{NewReno, NewRenoConfig};
 /// A congestion controller: one of the three this crate has
 ///
 /// A fork goes on as the original would under the same events.
-#[derive(Debug, Clone, Fork)]
+#[derive(Debug, Fork)]
 pub enum Controller {
     /// NewReno (RFC 9002 section 7)
     NewReno(NewReno),
@@ -147,16 +146,15 @@ pub struct ControllerMetrics {
 
 /// Which controller a connection's paths run, and its configuration
 ///
-/// The configuration is shared by every controller made from it, and
-/// never written once they are.
-#[derive(Debug, Clone)]
+/// Each controller keeps its own configuration value.
+#[derive(Debug, Clone, Copy, Fork)]
 pub enum ControllerConfig {
     /// NewReno
-    NewReno(Arc<NewRenoConfig>),
+    NewReno(NewRenoConfig),
     /// CUBIC, the default
-    Cubic(Arc<CubicConfig>),
+    Cubic(CubicConfig),
     /// BBR
-    Bbr(Arc<BbrConfig>),
+    Bbr(BbrConfig),
 }
 
 impl ControllerConfig {
@@ -169,20 +167,16 @@ impl ControllerConfig {
         rng: &mut dyn rand::Rng,
     ) -> Controller {
         match self {
-            Self::NewReno(config) => {
-                Controller::NewReno(NewReno::new(config.clone(), now, current_mtu))
-            }
-            Self::Cubic(config) => Controller::Cubic(Cubic::new(config.clone(), now, current_mtu)),
-            Self::Bbr(config) => {
-                Controller::Bbr(Box::new(Bbr::new(config.clone(), current_mtu, rng)))
-            }
+            Self::NewReno(config) => Controller::NewReno(NewReno::new(*config, now, current_mtu)),
+            Self::Cubic(config) => Controller::Cubic(Cubic::new(*config, now, current_mtu)),
+            Self::Bbr(config) => Controller::Bbr(Box::new(Bbr::new(*config, current_mtu, rng))),
         }
     }
 }
 
 impl Default for ControllerConfig {
     fn default() -> Self {
-        Self::Cubic(Arc::new(CubicConfig::default()))
+        Self::Cubic(CubicConfig::default())
     }
 }
 
