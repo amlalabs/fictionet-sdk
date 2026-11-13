@@ -329,11 +329,11 @@ impl TransportConfig {
     ///
     /// # Example
     /// ```
-    /// # use quinn_proto::*; use std::sync::Arc;
+    /// # use quinn_proto::*;
     /// let mut config = TransportConfig::default();
-    /// config.congestion_controller(congestion::ControllerConfig::NewReno(Arc::new(
+    /// config.congestion_controller(congestion::ControllerConfig::NewReno(
     ///     congestion::NewRenoConfig::default(),
-    /// )));
+    /// ));
     /// ```
     pub fn congestion_controller(&mut self, config: congestion::ControllerConfig) -> &mut Self {
         self.congestion_controller = config;
