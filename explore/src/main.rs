@@ -2,7 +2,7 @@
 //! it should. `cargo xtask explore` runs this.
 //!
 //! ```text
-//! explore [runners | lab-clock]...
+//! explore [arena | runners | lab-clock]...
 //! ```
 //!
 //! With no names, it runs them all. It prints every report, with the path
@@ -11,6 +11,7 @@
 
 use std::process::ExitCode;
 
+use fictionet_explore::arena::ArenaCalls;
 use fictionet_explore::lab_clock::{LabClock, Task};
 use fictionet_explore::runners::{Carrier, DatagramRunner, Kind, Runner, StreamRunner};
 use fictionet_explore::{Bounds, Expect, Model, explore};
@@ -24,6 +25,9 @@ const BOUNDS: Bounds = Bounds {
 /// The explorations, by name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Exploration {
+    /// The real arena from empty through every order of seven inserts
+    /// and removes, which must hold.
+    Arena,
     /// Both runners over the whole family of layers, every one of which
     /// must hold, and over the layer that never declares its timer, which
     /// must be a deadlock.
@@ -35,10 +39,15 @@ enum Exploration {
 }
 
 impl Exploration {
-    const ALL: [Exploration; 2] = [Exploration::Runners, Exploration::LabClock];
+    const ALL: [Exploration; 3] = [
+        Exploration::Arena,
+        Exploration::Runners,
+        Exploration::LabClock,
+    ];
 
     fn named(name: &str) -> Option<Exploration> {
         match name {
+            "arena" => Some(Exploration::Arena),
             "runners" => Some(Exploration::Runners),
             "lab-clock" => Some(Exploration::LabClock),
             _ => None,
@@ -48,6 +57,14 @@ impl Exploration {
     /// Runs it; returns how many of its cases did not find what they should.
     fn run(self) -> usize {
         match self {
+            Exploration::Arena => {
+                let met = check(
+                    "arena through every order of seven calls",
+                    &ArenaCalls { calls: 7 },
+                    Expect::Holds,
+                );
+                usize::from(!met)
+            }
             Exploration::Runners => {
                 let family: usize = Kind::ALL
                     .into_iter()
@@ -111,7 +128,7 @@ fn main() -> ExitCode {
             match Exploration::named(name) {
                 Some(exploration) => chosen.push(exploration),
                 None => {
-                    eprintln!("unknown exploration {name}: expected runners or lab-clock");
+                    eprintln!("unknown exploration {name}: expected arena, runners or lab-clock");
                     return ExitCode::FAILURE;
                 }
             }
