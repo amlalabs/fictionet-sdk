@@ -1,7 +1,7 @@
 use super::*;
 use crate::stdlib::layer::{Driver, Observations};
 use crate::stdlib::services::quic::layer::tests::hop;
-use crate::stdlib::services::quic::tests::configs;
+use crate::stdlib::services::quic::tests::{configs, run_state};
 use crate::{Entropy, Seed, SeededEntropy};
 use fictionet::stdlib::layer::ScopeSource;
 use std::time::Duration;
@@ -19,11 +19,12 @@ impl Lab {
     fn new(limit: usize) -> Self {
         let child_scopes = ScopeSource::default();
         let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(85)));
-        let (client_config, server, endpoint) = configs(entropy.clone(), true);
+        let (client_config, server, endpoint) = configs(true);
         let budget = Budget::new(8 << 20);
         let epoch = EngineInstant::now();
         let mut observe = Observations::new(0);
         let mut env = Env::new(Instant::ZERO, entropy.as_ref(), &budget, &mut observe);
+        let shared = run_state(&env);
         let mut client = QuicLayer::new(
             &child_scopes,
             &mut env,
@@ -32,6 +33,7 @@ impl Lab {
             epoch,
             16,
             |_| 0u32.into(),
+            shared,
         )
         .unwrap();
         client
@@ -46,6 +48,7 @@ impl Lab {
             &child_scopes,
             &fictionet::stdlib::layer::Budgets::default(),
             ListenerConfig {
+                run_state: Arc::new(|env: &mut Env<'_, ()>| run_state(env)),
                 endpoint,
                 server: Arc::new(server),
                 connections: limit,
@@ -202,6 +205,7 @@ fn recycled_engine_handle_routes_only_to_the_new_generation() {
     assert_eq!(lab.listener.routed(old_handle), None);
     // The endpoint reuses its numeric handle while the old adapter still
     // owns a UDP send. Its generation remains different at the mux boundary.
+    let mut shared = run_state(&env);
     let connection = lab
         .listener
         .endpoint
@@ -212,6 +216,7 @@ fn recycled_engine_handle_routes_only_to_the_new_generation() {
             lab.client_config,
             "127.0.0.1:5555".parse().unwrap(),
             "localhost",
+            &mut shared,
         )
         .unwrap();
     assert_eq!(connection.0, old_handle);
@@ -220,6 +225,7 @@ fn recycled_engine_handle_routes_only_to_the_new_generation() {
         lab.listener.epoch,
         Slots::with_budget(&lab.scopes, 16, &lab.budget).unwrap(),
         |_| 0u32.into(),
+        shared,
     );
     layer.connection = Some(connection);
     let budget = Budget::new(1 << 20);
@@ -281,6 +287,7 @@ fn full_listener_refuses_new_initials_and_keeps_the_existing_connection() {
         &lab.budget,
         &mut observe,
     );
+    let shared = run_state(&env);
     let mut client = QuicLayer::new(
         &lab.scopes,
         &mut env,
@@ -289,6 +296,7 @@ fn full_listener_refuses_new_initials_and_keeps_the_existing_connection() {
         lab.listener.epoch,
         16,
         |_| 0u32.into(),
+        shared,
     )
     .unwrap();
     client
@@ -463,6 +471,7 @@ impl Lab {
             &self.budget,
             &mut observe,
         );
+        let shared = run_state(env);
         let mut client = QuicLayer::new(
             &self.scopes,
             env,
@@ -471,6 +480,7 @@ impl Lab {
             self.listener.epoch,
             16,
             |_| 0u32.into(),
+            shared,
         )
         .unwrap();
         client

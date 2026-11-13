@@ -4,11 +4,12 @@ use fictionet::stdlib::services::tls::{Handshake, Negotiation};
 use std::io::{ErrorKind, Read, Write};
 
 type Server = Harness<tls::TlsLayer>;
+type Client = RustlsClient;
 
 /// A layer whose test picks its config by hand, and that refuses every
 /// name when nothing does.
 fn refusing() -> tls::TlsLayer {
-    tls::TlsLayer::selecting(|_, _| async { None })
+    tls::TlsLayer::selecting(|_, _| async { None }, seeded(10))
 }
 
 fn client_output(client: &mut rustls::ClientConnection) -> Vec<u8> {
@@ -19,7 +20,7 @@ fn client_output(client: &mut rustls::ClientConnection) -> Vec<u8> {
     bytes
 }
 
-fn receive(client: &mut rustls::ClientConnection, bytes: &[u8]) {
+fn receive(client: &mut Client, bytes: &[u8]) {
     let mut rest = bytes;
     while !rest.is_empty() {
         assert!(client.read_tls(&mut rest).unwrap() > 0);
@@ -28,30 +29,22 @@ fn receive(client: &mut rustls::ClientConnection, bytes: &[u8]) {
 }
 
 fn handshake(
-    config: Arc<ServerConfig>,
+    config: tls::SelectedConfig,
     client_config: Arc<ClientConfig>,
     split: usize,
-) -> (Server, rustls::ClientConnection) {
+) -> (Server, Client) {
     handshake_charging(config, client_config, split, Budget::unlimited())
 }
 
 /// A handshake whose server charges `budget`.
 fn handshake_charging(
-    config: Arc<ServerConfig>,
+    config: tls::SelectedConfig,
     client_config: Arc<ClientConfig>,
     split: usize,
     budget: Budget,
-) -> (Server, rustls::ClientConnection) {
-    let mut client = rustls::ClientConnection::new(
-        client_config,
-        rustls::pki_types::ServerName::try_from("example.test").unwrap(),
-    )
-    .unwrap();
-    let mut server = Harness::with_budget(
-        Seed::from_u64(12),
-        tls::TlsLayer::new(config.clone()),
-        budget,
-    );
+) -> (Server, Client) {
+    let mut client = Client::new(client_config, "example.test").unwrap();
+    let mut server = Harness::with_budget(Seed::from_u64(12), serving(&config), budget);
     let hello = client_output(&mut client);
     let split = split.min(hello.len());
     server.push(&hello[..split]).unwrap();
@@ -69,7 +62,7 @@ fn handshake_charging(
     assert_eq!(selection.hello().server_name(), Some("example.test"));
     assert_eq!(selection.hello().alpn(), vec![&b"http/1.1"[..]]);
     assert!(server.work().is_none());
-    server.complete(Some(config)).unwrap();
+    server.complete(picked(&config)).unwrap();
     for _ in 0..32 {
         receive(&mut client, &server.take_output());
         server.push(&client_output(&mut client)).unwrap();
@@ -96,13 +89,10 @@ fn client_hello_at_every_split_and_records_in_seeded_chunks() {
     block_on(lab(Seed::from_u64(12), |fcx| async move {
         let ca = Ca::new(&fcx, "Test CA")?;
         let config = server_config(&fcx, &ca, "example.test", &[b"http/1.1"]);
-        let mut client_config = (*client_config(&fcx, &ca, &[b"http/1.1"])).clone();
+        let mut client_config = (*client_config(&ca, &[b"http/1.1"])).clone();
         client_config.resumption = rustls::client::Resumption::disabled();
         let client_config = Arc::new(client_config);
-        let mut probe = rustls::ClientConnection::new(
-            client_config.clone(),
-            rustls::pki_types::ServerName::try_from("example.test").unwrap(),
-        )?;
+        let mut probe = Client::new(client_config.clone(), "example.test")?;
         let hello_len = client_output(&mut probe).len();
         let rng = fictionet::SeededEntropy::new(Seed::from_u64(13));
         use fictionet::Entropy;
@@ -145,7 +135,7 @@ fn an_echoed_record_allocates_only_its_sealed_reply() {
     block_on(lab(Seed::from_u64(15), |fcx| async move {
         let ca = Ca::new(&fcx, "Test CA")?;
         let config = server_config(&fcx, &ca, "example.test", &[b"http/1.1"]);
-        let client_config = client_config(&fcx, &ca, &[b"http/1.1"]);
+        let client_config = client_config(&ca, &[b"http/1.1"]);
         let budget = Budget::new(1 << 20);
         let (mut server, mut client) = handshake_charging(config, client_config, 1, budget.clone());
         let mut made = 0;
@@ -209,7 +199,7 @@ fn small_ciphertext_does_not_allocate_a_maximum_record() {
     block_on(lab(Seed::from_u64(14), |fcx| async move {
         let ca = Ca::new(&fcx, "Test CA")?;
         let config = server_config(&fcx, &ca, "example.test", &[b"http/1.1"]);
-        let client_config = client_config(&fcx, &ca, &[b"http/1.1"]);
+        let client_config = client_config(&ca, &[b"http/1.1"]);
         let (mut server, mut client) = handshake(config, client_config, 1);
         let plaintext = vec![b'p'; 1024];
         let command = StreamCommand::Write(Chunk::unpaid(plaintext.clone()));
@@ -236,7 +226,7 @@ fn ciphertext_completion_is_not_admission_and_close_follows_data() {
     block_on(lab(Seed::from_u64(14), |fcx| async move {
         let ca = Ca::new(&fcx, "Test CA")?;
         let config = server_config(&fcx, &ca, "example.test", &[b"http/1.1"]);
-        let client_config = client_config(&fcx, &ca, &[b"http/1.1"]);
+        let client_config = client_config(&ca, &[b"http/1.1"]);
         let (mut server, mut client) = handshake(config, client_config, 1);
         server.withhold();
         assert!(matches!(
@@ -326,17 +316,10 @@ fn a_hello_without_room_to_parse_waits_for_memory_and_then_goes() {
     block_on(lab(Seed::from_u64(22), |fcx| async move {
         let ca = Ca::new(&fcx, "Test CA")?;
         let config = server_config(&fcx, &ca, "example.test", &[b"http/1.1"]);
-        let client_config = client_config(&fcx, &ca, &[b"http/1.1"]);
-        let mut client = rustls::ClientConnection::new(
-            client_config,
-            rustls::pki_types::ServerName::try_from("example.test").unwrap(),
-        )?;
+        let client_config = client_config(&ca, &[b"http/1.1"]);
+        let mut client = Client::new(client_config, "example.test")?;
         let budget = Budget::new(256 << 10);
-        let mut server = Harness::with_budget(
-            Seed::from_u64(22),
-            tls::TlsLayer::new(config.clone()),
-            budget.clone(),
-        );
+        let mut server = Harness::with_budget(Seed::from_u64(22), serving(&config), budget.clone());
         let hello = client_output(&mut client);
         let (last, first) = hello.split_last().unwrap();
         server.push(first)?;
@@ -365,7 +348,7 @@ fn a_hello_without_room_to_parse_waits_for_memory_and_then_goes() {
         drop(others);
         server.settle()?;
         assert!(server.work().is_some(), "the hello was not taken");
-        server.complete(Some(config))?;
+        server.complete(picked(&config))?;
         for _ in 0..32 {
             receive(&mut client, &server.take_output());
             server.push(&client_output(&mut client))?;
@@ -384,24 +367,17 @@ fn a_flight_without_room_waits_for_memory_and_then_goes() {
     block_on(lab(Seed::from_u64(21), |fcx| async move {
         let ca = Ca::new(&fcx, "Test CA")?;
         let config = server_config(&fcx, &ca, "example.test", &[b"http/1.1"]);
-        let client_config = client_config(&fcx, &ca, &[b"http/1.1"]);
-        let mut client = rustls::ClientConnection::new(
-            client_config,
-            rustls::pki_types::ServerName::try_from("example.test").unwrap(),
-        )?;
+        let client_config = client_config(&ca, &[b"http/1.1"]);
+        let mut client = Client::new(client_config, "example.test")?;
         let budget = Budget::new(256 << 10);
-        let mut server = Harness::with_budget(
-            Seed::from_u64(21),
-            tls::TlsLayer::new(config.clone()),
-            budget.clone(),
-        );
+        let mut server = Harness::with_budget(Seed::from_u64(21), serving(&config), budget.clone());
         server.push(&client_output(&mut client))?;
         assert!(server.work().is_some());
 
         let others = fill(&mut server, &budget);
         let refusals = server.driver().refusals();
         let (completed, held) =
-            crate::common::alloc::left_allocated(|| server.complete(Some(config)));
+            crate::common::alloc::left_allocated(|| server.complete(picked(&config)));
         completed?;
         // Nothing of the connection or its flight is kept unpaid: what the
         // step leaves allocated is only the config it keeps to try again.
@@ -436,7 +412,7 @@ fn a_record_without_room_waits_and_its_plaintext_comes_when_memory_frees() {
     block_on(lab(Seed::from_u64(22), |fcx| async move {
         let ca = Ca::new(&fcx, "Test CA")?;
         let config = server_config(&fcx, &ca, "example.test", &[b"http/1.1"]);
-        let client_config = client_config(&fcx, &ca, &[b"http/1.1"]);
+        let client_config = client_config(&ca, &[b"http/1.1"]);
         let budget = Budget::new(256 << 10);
         let (mut server, mut client) = handshake_charging(config, client_config, 0, budget.clone());
         let message = vec![b'r'; 10 << 10];
@@ -478,7 +454,7 @@ fn a_write_without_room_waits_and_an_end_goes_with_the_budget_full() {
     block_on(lab(Seed::from_u64(23), |fcx| async move {
         let ca = Ca::new(&fcx, "Test CA")?;
         let config = server_config(&fcx, &ca, "example.test", &[b"http/1.1"]);
-        let client_config = client_config(&fcx, &ca, &[b"http/1.1"]);
+        let client_config = client_config(&ca, &[b"http/1.1"]);
         let budget = Budget::new(256 << 10);
         let (mut server, mut client) = handshake_charging(config, client_config, 0, budget.clone());
 
@@ -517,13 +493,14 @@ fn ciphertext_batches_and_completions_survive_key_updates_and_record_splits() {
     block_on(lab(Seed::from_u64(43), |fcx| async move {
         let ca = Ca::new(&fcx, "Test CA")?;
         for (fragment, size) in [(None, 128), (None, 16 * 1024), (Some(1024), 4096)] {
-            let mut config = (*server_config(&fcx, &ca, "example.test", &[b"http/1.1"])).clone();
+            let selected = server_config(&fcx, &ca, "example.test", &[b"http/1.1"]);
+            let mut config = (*selected.config).clone();
             config.max_fragment_size = fragment;
-            let (mut server, mut client) = handshake(
-                Arc::new(config),
-                client_config(&fcx, &ca, &[b"http/1.1"]),
-                0,
-            );
+            let config = tls::SelectedConfig {
+                config: Arc::new(config),
+                ..selected
+            };
+            let (mut server, mut client) = handshake(config, client_config(&ca, &[b"http/1.1"]), 0);
             events(&mut server);
             client.refresh_traffic_keys()?;
             server.push(&client_output(&mut client))?;
@@ -593,7 +570,7 @@ fn transport_eof_waits_for_buffered_plaintext() {
     block_on(lab(Seed::from_u64(16), |fcx| async move {
         let ca = Ca::new(&fcx, "Test CA")?;
         let config = server_config(&fcx, &ca, "example.test", &[b"http/1.1"]);
-        let client_config = client_config(&fcx, &ca, &[b"http/1.1"]);
+        let client_config = client_config(&ca, &[b"http/1.1"]);
         let (mut server, mut client) = handshake(config, client_config, 0);
         let message = vec![42; 16 * 1024 + 32];
         client.writer().write_all(&message)?;
@@ -650,7 +627,7 @@ fn reset_aborts_a_queued_close_and_cancels_hello_work() {
     block_on(lab(Seed::from_u64(17), |fcx| async move {
         let ca = Ca::new(&fcx, "Test CA")?;
         let config = server_config(&fcx, &ca, "example.test", &[b"http/1.1"]);
-        let client_config = client_config(&fcx, &ca, &[b"http/1.1"]);
+        let client_config = client_config(&ca, &[b"http/1.1"]);
         let (mut server, _) = handshake(config, client_config.clone(), 0);
         assert!(matches!(
             server.driver().command(StreamCommand::End)?,
@@ -663,10 +640,7 @@ fn reset_aborts_a_queued_close_and_cancels_hello_work() {
         server.push(&[])?;
         assert!(server.was_reset());
         assert!(server.output().is_empty());
-        let mut client = rustls::ClientConnection::new(
-            client_config,
-            rustls::pki_types::ServerName::try_from("example.test").unwrap(),
-        )?;
+        let mut client = Client::new(client_config, "example.test")?;
         let mut server = Harness::new(Seed::from_u64(18), refusing());
         server.push(&client_output(&mut client))?;
         assert!(server.layer().hello().is_some());
@@ -687,7 +661,7 @@ fn ciphertext_keeps_its_charge_after_leaving_the_layer() {
     block_on(lab(Seed::from_u64(19), |fcx| async move {
         let ca = Ca::new(&fcx, "Test CA")?;
         let config = server_config(&fcx, &ca, "example.test", &[b"http/1.1"]);
-        let client_config = client_config(&fcx, &ca, &[b"http/1.1"]);
+        let client_config = client_config(&ca, &[b"http/1.1"]);
         let (mut server, mut client) = handshake(config, client_config, 0);
         let budget = server.driver().budget().clone();
         assert!(matches!(
@@ -728,10 +702,7 @@ fn ciphertext_keeps_its_charge_after_leaving_the_layer() {
 fn rejection_drains_its_alert_before_reporting_failure() {
     block_on(lab(Seed::from_u64(20), |fcx| async move {
         let ca = Ca::new(&fcx, "Test CA")?;
-        let mut client = rustls::ClientConnection::new(
-            client_config(&fcx, &ca, &[]),
-            rustls::pki_types::ServerName::try_from("unknown.test").unwrap(),
-        )?;
+        let mut client = Client::new(client_config(&ca, &[]), "unknown.test")?;
         let mut server = Harness::new(Seed::from_u64(21), refusing());
         server.withhold();
         server.push(&client_output(&mut client))?;
@@ -764,7 +735,7 @@ fn a_bad_record_after_close_notify_writes_nothing_after_the_end() {
     block_on(lab(Seed::from_u64(22), |fcx| async move {
         let ca = Ca::new(&fcx, "Test CA")?;
         let config = server_config(&fcx, &ca, "example.test", &[b"http/1.1"]);
-        let client_config = client_config(&fcx, &ca, &[b"http/1.1"]);
+        let client_config = client_config(&ca, &[b"http/1.1"]);
         let (mut server, mut client) = handshake(config, client_config, 0);
         assert!(matches!(
             server.driver().command(StreamCommand::End)?,
@@ -803,12 +774,9 @@ fn hello_work_finished_after_the_client_left_sends_nothing() {
     block_on(lab(Seed::from_u64(23), |fcx| async move {
         let ca = Ca::new(&fcx, "Test CA")?;
         let config = server_config(&fcx, &ca, "example.test", &[b"http/1.1"]);
-        for answer in [Some(config.clone()), None] {
-            let mut client = rustls::ClientConnection::new(
-                client_config(&fcx, &ca, &[b"http/1.1"]),
-                rustls::pki_types::ServerName::try_from("example.test").unwrap(),
-            )?;
-            let mut server = Harness::new(Seed::from_u64(24), tls::TlsLayer::new(config.clone()));
+        for answer in [picked(&config), None] {
+            let mut client = Client::new(client_config(&ca, &[b"http/1.1"]), "example.test")?;
+            let mut server = Harness::new(Seed::from_u64(24), serving(&config));
             server.push(&client_output(&mut client))?;
             assert!(server.work().is_some());
             // The client closes while the world is still choosing a config.

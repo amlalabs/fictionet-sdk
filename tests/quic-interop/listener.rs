@@ -138,14 +138,14 @@ impl httpd::Handler for Recording {
 }
 
 fn listener_config(
-    entropy: Arc<dyn Entropy>,
     connections: usize,
     connection_budget: usize,
     validation: AddressValidation,
     controller: quinn_proto::congestion::ControllerConfig,
 ) -> ListenerConfig {
-    let (_, server, endpoint) = configs_with_controller(entropy, false, b"h3", controller);
+    let (_, server, endpoint) = configs_with_controller(false, b"h3", controller);
     ListenerConfig {
+        run_state: Arc::new(|env: &mut Env<'_, ()>| run_state(env)),
         endpoint,
         server: Arc::new(server),
         connections,
@@ -157,13 +157,11 @@ fn listener_config(
 }
 
 fn listener_stack(
-    entropy: Arc<dyn Entropy>,
     local: SocketAddr,
     connections: usize,
     seen: Arc<std::sync::Mutex<Vec<stdlib::network::ConnInfo>>>,
 ) -> httpd::Http3Listener {
     listener_stack_with_controller(
-        entropy,
         local,
         connections,
         seen,
@@ -174,20 +172,13 @@ fn listener_stack(
 }
 
 fn listener_stack_with_controller(
-    entropy: Arc<dyn Entropy>,
     local: SocketAddr,
     connections: usize,
     seen: Arc<std::sync::Mutex<Vec<stdlib::network::ConnInfo>>>,
     controller: quinn_proto::congestion::ControllerConfig,
 ) -> httpd::Http3Listener {
     let child_scopes = ScopeSource::default();
-    let config = listener_config(
-        entropy,
-        connections,
-        8 << 20,
-        AddressValidation::Accept,
-        controller,
-    );
+    let config = listener_config(connections, 8 << 20, AddressValidation::Accept, controller);
     let listener = Listener::new(
         &child_scopes,
         &fictionet::stdlib::layer::Budgets::default(),
@@ -206,7 +197,7 @@ fn listener_routes_simultaneous_http3_connections_by_id_and_reuses_slots() {
     // peer address would cross their cryptographic and HTTP request state.
     let remote = "127.0.0.1:4444".parse().unwrap();
     let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
-    let stack = listener_stack(entropy.clone(), local, 3, seen.clone());
+    let stack = listener_stack(local, 3, seen.clone());
     let mut sdk = Driver::new(stack, entropy, Budget::new(64 << 20), Instant::ZERO);
     let mut worker = stdlib::services::stack::Polling::new();
     let mut buffer = [0; 65535];
@@ -287,7 +278,6 @@ fn world_udp_host_serves_several_http3_connections_on_one_socket() {
     world(Duration::from_secs(60), |fcx| async move {
         let local: SocketAddr = "104.18.0.7:443".parse().unwrap();
         let remote: SocketAddr = "10.0.0.2:4000".parse().unwrap();
-        let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(73)));
         let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
         let observed = seen.clone();
         let (attacher, attachments) = fictionet::attachments();
@@ -298,9 +288,7 @@ fn world_udp_host_serves_several_http3_connections_on_one_socket() {
                     443,
                     Budget::new(64 << 20),
                     fictionet::stdlib::layer::Discard,
-                    move |info| {
-                        listener_stack(entropy.clone(), info.local.unwrap(), 3, observed.clone())
-                    },
+                    move |info| listener_stack(info.local.unwrap(), 3, observed.clone()),
                 )
             })
             .start(&fcx, attachments)?;
@@ -348,7 +336,6 @@ fn world_http3_transfers_recover_from_bidirectional_handshake_and_packet_loss() 
             |fcx| async move {
                 let local: SocketAddr = "104.18.0.7:443".parse().unwrap();
                 let remote: SocketAddr = "10.0.0.2:4000".parse().unwrap();
-                let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(74)));
                 let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
                 let observed = seen.clone();
                 let (attacher, attachments) = fictionet::attachments();
@@ -361,7 +348,6 @@ fn world_http3_transfers_recover_from_bidirectional_handshake_and_packet_loss() 
                             fictionet::stdlib::layer::Discard,
                             move |info| {
                                 listener_stack_with_controller(
-                                    entropy.clone(),
                                     info.local.unwrap(),
                                     3,
                                     observed.clone(),
@@ -465,11 +451,12 @@ fn refused_listener_admission_allocates_nothing() {
     use crate::cost::{Charged, Costs, Linear};
     fictionet::block_on(fictionet::lab(Seed::from_u64(94), |cx| async move {
         let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(94)));
-        let (_, server, endpoint) = configs_with_protocol(entropy.clone(), false, b"h3");
+        let (_, server, endpoint) = configs_with_protocol(false, b"h3");
         let budget = Budget::new(0);
         let mut reports = Observations::new(0);
         let mut env = Env::new(Instant::ZERO, entropy.as_ref(), &budget, &mut reports);
         let config = ListenerConfig {
+            run_state: Arc::new(|env: &mut Env<'_, ()>| run_state(env)),
             endpoint,
             server: Arc::new(server),
             connections: 3,
@@ -548,11 +535,12 @@ fn an_unread_connection_does_not_block_another_http3_handler() {
     let local = "127.0.0.1:4433".parse().unwrap();
     let blocked = "127.0.0.1:4444".parse().unwrap();
     let active = "127.0.0.1:4445".parse().unwrap();
-    let (_, server, endpoint) = configs_with_protocol(entropy.clone(), false, b"h3");
+    let (_, server, endpoint) = configs_with_protocol(false, b"h3");
     let listener = Listener::new(
         &child_scopes,
         &fictionet::stdlib::layer::Budgets::default(),
         ListenerConfig {
+            run_state: Arc::new(|env: &mut Env<'_, ()>| run_state(env)),
             endpoint,
             server: Arc::new(server),
             connections: 2,
@@ -739,7 +727,6 @@ fn an_exhausted_listener_budget_refuses_new_connections_and_keeps_the_others() {
     // The cap would admit eight; the budget pays for two connections'
     // shares and the listener's own tables, and not for a third share.
     let config = listener_config(
-        entropy.clone(),
         8,
         CONNECTION,
         AddressValidation::Accept,
@@ -801,7 +788,6 @@ fn a_retry_listener_keeps_no_state_until_a_client_proves_its_address() {
     let local: SocketAddr = "127.0.0.1:4433".parse().unwrap();
     let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
     let config = listener_config(
-        entropy.clone(),
         2,
         CONNECTION,
         AddressValidation::Retry,

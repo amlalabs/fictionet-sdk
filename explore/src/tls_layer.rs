@@ -102,6 +102,8 @@ pub enum Choice {
 pub struct State {
     harness: Harness<Observed>,
     client: rustls::ClientConnection,
+    /// The client's randomness, time and sessions.
+    client_state: rustls::RunState,
     path: Vec<Choice>,
     accepted: Vec<u8>,
     received: Vec<u8>,
@@ -177,7 +179,7 @@ impl Layer for Observed {
     type Report = ();
     type Timer = ();
     type Work = tls::Pick;
-    type Done = Option<Arc<rustls::ServerConfig>>;
+    type Done = Option<tls::SelectedConfig>;
     type Error = tls::HandshakeError;
 
     fn on_event(
@@ -393,7 +395,9 @@ impl State {
         let mut rest = bytes.as_slice();
         while !rest.is_empty() {
             assert!(self.client.read_tls(&mut rest).unwrap() > 0);
-            self.client.process_new_packets().unwrap();
+            self.client
+                .process_new_packets(&mut self.client_state)
+                .unwrap();
         }
         if let Err(error) = self.client.reader().read_to_end(&mut self.received) {
             assert_eq!(error.kind(), std::io::ErrorKind::WouldBlock);
@@ -459,23 +463,28 @@ impl TlsLayerSchedules {
                     certificate,
                     alpn: Vec::new(),
                 }
-                .rustls_config(&cx, date, &Budget::unlimited())
+                .rustls_config()
                 .unwrap(),
             );
-            let client_config = tls::client_config_builder(&cx, date)
+            let client_config = tls::client_config_builder()
                 .with_protocol_versions(&[version])
                 .unwrap()
                 .with_root_certificates(roots)
                 .with_no_client_auth();
+            let mut client_state = tls::run_state(&cx, date);
             let mut client = rustls::ClientConnection::new(
                 Arc::new(client_config),
                 "layer.example".try_into().unwrap(),
+                &mut client_state,
             )
             .unwrap();
+            let mut server_state = tls::run_state(&cx, date);
+            server_state.server_sessions =
+                Box::new(tls::session_store(&Budget::unlimited()).unwrap());
             let mut harness = Harness::new(
                 Seed::from_u64(47),
                 Observed::new(
-                    tls::TlsLayer::new(config.clone())
+                    tls::TlsLayer::new(config.clone(), server_state)
                         .handshake_by(fictionet::time::Instant::ZERO + Duration::from_secs(1)),
                     Consumer::Correct,
                 ),
@@ -483,11 +492,12 @@ impl TlsLayerSchedules {
             harness.push(&client_output(&mut client)).unwrap();
             assert!(harness.work().is_some());
             if connected {
-                harness.complete(Some(config.clone())).unwrap();
+                harness.complete(Some(config.clone().into())).unwrap();
             }
             let mut state = State {
                 harness,
                 client,
+                client_state,
                 path: Vec::new(),
                 accepted: Vec::new(),
                 received: Vec::new(),
@@ -827,7 +837,8 @@ impl Model for TlsHandshakeSchedules {
             HandshakeChoice::Answer | HandshakeChoice::Reject => {
                 let pending = h.layer().output_pending();
                 let emitted = h.layer().emitted;
-                let config = (choice == HandshakeChoice::Answer).then(|| state.config.clone());
+                let config =
+                    (choice == HandshakeChoice::Answer).then(|| state.config.clone().into());
                 if h.complete(config).is_err() {
                     state.reported = true;
                 }
@@ -981,7 +992,12 @@ impl FailureState {
         while !wire.is_empty() {
             let n = self.stream.client.read_tls(&mut wire.as_slice()).unwrap();
             wire.drain(..n);
-            if self.stream.client.process_new_packets().is_err() {
+            if self
+                .stream
+                .client
+                .process_new_packets(&mut self.stream.client_state)
+                .is_err()
+            {
                 break;
             }
         }

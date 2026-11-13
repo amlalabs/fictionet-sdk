@@ -144,7 +144,7 @@ fn a_chain_over_a_draining_connection_ends_with_the_drain() {
     let entropy: Arc<dyn crate::Entropy> =
         Arc::new(crate::SeededEntropy::new(crate::Seed::from_u64(7)));
     let (client_config, server_config, endpoint) =
-        crate::stdlib::services::quic::tests::configs(entropy.clone(), false);
+        crate::stdlib::services::quic::tests::configs(false);
     let scopes = ScopeSource::default();
     let epoch = EngineInstant::now();
     let client_at: SocketAddr = "127.0.0.1:4444".parse().unwrap();
@@ -153,6 +153,7 @@ fn a_chain_over_a_draining_connection_ends_with_the_drain() {
         let budget = Budget::new(8 << 20);
         let mut observe = crate::stdlib::layer::Observations::new(0);
         let mut env = Env::new(Instant::ZERO, entropy.as_ref(), &budget, &mut observe);
+        let shared = crate::stdlib::services::quic::tests::run_state(&env);
         let mut layer = QuicLayer::new(
             &scopes,
             &mut env,
@@ -161,6 +162,7 @@ fn a_chain_over_a_draining_connection_ends_with_the_drain() {
             epoch,
             16,
             |_| 0u32.into(),
+            shared,
         )
         .unwrap();
         if server.is_none() {

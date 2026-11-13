@@ -2,8 +2,9 @@
 
 use fictionet::Cx;
 use fictionet::stdlib::network::{ConnError, Connection, ConnectionExt};
+use fictionet::stdlib::services::tls::RunClock;
 use rustls::pki_types::ServerName;
-use rustls::{ClientConfig, ClientConnection};
+use rustls::{ClientConfig, ClientConnection, RunState};
 use std::io::{ErrorKind, Read, Write};
 use std::sync::Arc;
 
@@ -32,23 +33,33 @@ impl std::error::Error for ClientError {}
 pub struct Client<C> {
     conn: C,
     pub tls: ClientConnection,
+    /// The randomness, time and sessions rustls reads and changes.
+    shared: RunState,
+    clock: RunClock,
     /// Bytes read from the connection that rustls has not taken yet: it
     /// takes no more while it holds plaintext for the reader.
     unread: Vec<u8>,
 }
 
 impl<C: Connection> Client<C> {
+    /// Connects with the run state `shared`, whose time moves on with the
+    /// world's clock.
     pub async fn connect(
         fcx: &Cx,
         conn: C,
         config: Arc<ClientConfig>,
         name: &str,
+        mut shared: RunState,
     ) -> Result<Self, ClientError> {
         let name = ServerName::try_from(name.to_owned()).unwrap();
-        let tls = ClientConnection::new(config, name).unwrap();
+        let mut clock = RunClock::default();
+        clock.tick(&mut shared, fcx.now());
+        let tls = ClientConnection::new(config, name, &mut shared).unwrap();
         let mut c = Client {
             conn,
             tls,
+            shared,
+            clock,
             unread: Vec::new(),
         };
         while c.tls.is_handshaking() {
@@ -90,7 +101,8 @@ impl<C: Connection> Client<C> {
             self.tls.read_tls(&mut data).unwrap();
             let taken = self.unread.len() - data.len();
             self.unread.drain(..taken);
-            let r = self.tls.process_new_packets();
+            self.clock.tick(&mut self.shared, fcx.now());
+            let r = self.tls.process_new_packets(&mut self.shared);
             // Send any alert or reply before reporting.
             let _ = self.flush(fcx).await;
             r.map_err(ClientError::Tls)?;

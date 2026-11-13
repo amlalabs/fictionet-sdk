@@ -23,13 +23,6 @@ const DATE: u64 = 1_893_456_000;
 
 #[derive(Debug)]
 struct Calendar;
-impl rustls::time_provider::TimeProvider for Calendar {
-    fn current_time(&self) -> Option<rustls::pki_types::UnixTime> {
-        Some(rustls::pki_types::UnixTime::since_unix_epoch(
-            Duration::from_secs(DATE),
-        ))
-    }
-}
 impl quinn_proto::TimeSource for Calendar {
     fn now(&self) -> SystemTime {
         UNIX_EPOCH + Duration::from_secs(DATE)
@@ -48,8 +41,22 @@ pub struct Versions<'a> {
     pub preferred: &'a [u32],
 }
 
+/// A connection's run state: randomness from the run's entropy, the time
+/// `DATE` at the run's start, and rustls's in-memory session stores on both
+/// sides.
+fn run_state(env: &Env<'_, ()>) -> rustls::RunState {
+    rustls::RunState {
+        server_sessions: Box::new(rustls::server::ServerSessionMemoryCache::new(256)),
+        client_sessions: Box::new(rustls::client::ClientSessionMemoryCache::new(256)),
+        ..tls::run_state_from(
+            env.entropy(),
+            env.now(),
+            UNIX_EPOCH + Duration::from_secs(DATE),
+        )
+    }
+}
+
 fn configs(
-    entropy: Arc<dyn Entropy>,
     alpn: &[u8],
     versions: Versions<'_>,
 ) -> (ClientConfig, ServerConfig, Arc<EndpointConfig>) {
@@ -57,14 +64,13 @@ fn configs(
     let key = rustls::pki_types::PrivateKeyDer::try_from(KEY.to_vec()).unwrap();
     let mut roots = rustls::RootCertStore::empty();
     roots.add(cert.clone()).unwrap();
-    let provider = Arc::new(tls::crypto_provider(entropy));
-    let mut client =
-        rustls::ClientConfig::builder_with_details(provider.clone(), Arc::new(Calendar))
-            .with_protocol_versions(&[&rustls::version::TLS13])
-            .unwrap()
-            .with_root_certificates(roots)
-            .with_no_client_auth();
-    let mut server = rustls::ServerConfig::builder_with_details(provider, Arc::new(Calendar))
+    let provider = Arc::new(tls::crypto_provider());
+    let mut client = rustls::ClientConfig::builder_with_provider(provider.clone())
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .unwrap()
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    let mut server = rustls::ServerConfig::builder_with_provider(provider)
         .with_protocol_versions(&[&rustls::version::TLS13])
         .unwrap()
         .with_no_client_auth()
@@ -150,6 +156,7 @@ fn layer(
     server: Option<ServerConfig>,
     validation: AddressValidation,
 ) -> QuicLayer {
+    let shared = run_state(env);
     QuicLayer::new(
         &ScopeSource::default(),
         env,
@@ -158,6 +165,7 @@ fn layer(
         std::time::Instant::now(),
         16,
         |_| 0u32.into(),
+        shared,
     )
     .unwrap()
     .with_address_validation(validation)
@@ -357,7 +365,7 @@ pub struct SdkHq {
 impl SdkHq {
     fn new(side: Side, versions: Versions<'_>, validation: AddressValidation, seed: u64) -> Self {
         let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(seed)));
-        let (client, server, endpoint) = configs(entropy.clone(), b"hq-interop", versions);
+        let (client, server, endpoint) = configs(b"hq-interop", versions);
         let budget = Budget::new(64 << 20);
         let mut observations = Observations::new(0);
         let mut env = Env::new(Instant::ZERO, entropy.as_ref(), &budget, &mut observations);
@@ -482,11 +490,12 @@ impl SdkH3 {
     ) -> Self {
         let child_scopes = ScopeSource::default();
         let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(seed)));
-        let (_, server, endpoint) = configs(entropy.clone(), b"h3", versions);
+        let (_, server, endpoint) = configs(b"h3", versions);
         let listener = Listener::new(
             &child_scopes,
             &fictionet::stdlib::layer::Budgets::default(),
             ListenerConfig {
+                run_state: Arc::new(|env: &mut Env<'_, ()>| run_state(env)),
                 endpoint,
                 server: Arc::new(server),
                 connections: CONNECTIONS,

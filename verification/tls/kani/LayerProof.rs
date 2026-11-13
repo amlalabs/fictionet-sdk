@@ -25,15 +25,35 @@ impl Entropy for NoEntropy {
     }
 }
 
+/// The run state's random stream. No harness builds a connection, so
+/// rustls never draws from it; any draw is a failure.
+#[derive(Debug)]
+struct NoRandom;
+
+impl rustls::crypto::SecureRandom for NoRandom {
+    fn fill(&mut self, _buf: &mut [u8]) -> Result<(), rustls::crypto::GetRandomFailed> {
+        panic!("the TLS layer drew from its run state");
+    }
+
+    fn fork(&self) -> Box<dyn rustls::crypto::SecureRandom> {
+        Box::new(NoRandom)
+    }
+}
+
 /// A layer before any hello. It picks its config as work, which no
 /// harness runs, so no `ServerConfig` is built. It is never dropped:
 /// dropping its picker is a call through a vtable, which CBMC expands to
 /// every function of that shape, and dropping is not what these proofs
 /// are about.
 fn fresh() -> ManuallyDrop<TlsLayer> {
-    ManuallyDrop::new(TlsLayer::with(Select::With(Arc::new(|_, _| {
-        unreachable!("no harness picks a config")
-    }))))
+    let shared = rustls::RunState::new(
+        Box::new(NoRandom),
+        rustls::pki_types::UnixTime::since_unix_epoch(std::time::Duration::ZERO),
+    );
+    ManuallyDrop::new(TlsLayer::with(
+        Select::With(Arc::new(|_, _| unreachable!("no harness picks a config"))),
+        shared,
+    ))
 }
 
 /// Cumulative byte counts stay below 2^62: a connection does not move
