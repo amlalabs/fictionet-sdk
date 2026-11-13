@@ -3,6 +3,9 @@
 
 use fictionet_buf::{Arena, Audit, Fork, Id, Seq};
 
+#[cfg(all(verus_keep_ghost, verus_budget))]
+use vstd::prelude::*;
+
 use super::core::NODES;
 
 /// A node in the world's tree of budgets.
@@ -20,6 +23,7 @@ use super::core::NODES;
 /// the node and every node under it, and gives what they held back to
 /// the nodes above.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Audit, Fork)]
+#[cfg_attr(all(verus_keep_ghost, verus_budget), vstd::prelude::verus_verify)]
 pub struct BudgetId(pub(super) Id<Node>);
 
 /// Bytes counted against a budget node, made by
@@ -38,6 +42,7 @@ pub struct BudgetId(pub(super) Id<Node>);
 /// back gives the bytes back twice.
 #[must_use = "a charge is given back with Env::release, not dropped"]
 #[derive(Debug, PartialEq, Eq, Hash, Fork)]
+#[cfg_attr(all(verus_keep_ghost, verus_budget), vstd::prelude::verus_verify)]
 pub struct Charge {
     node: BudgetId,
     bytes: usize,
@@ -45,6 +50,7 @@ pub struct Charge {
 
 /// One node: plain integers.
 #[derive(Fork, PartialEq, Eq, Hash)]
+#[cfg_attr(all(verus_keep_ghost, verus_budget), vstd::prelude::verus_verify)]
 pub(super) struct Node {
     /// The most it holds.
     limit: usize,
@@ -56,8 +62,154 @@ pub(super) struct Node {
 
 /// Every budget node of a world.
 #[derive(Fork, PartialEq, Eq, Hash)]
+#[cfg_attr(all(verus_keep_ghost, verus_budget), vstd::prelude::verus_verify)]
 pub(super) struct Budgets {
     nodes: Arena<Node, NODES>,
+}
+
+#[cfg(all(verus_keep_ghost, verus_budget))]
+vstd::prelude::verus! {
+    /// The shipping identifier is opaque until its identity contract is supplied.
+    #[verifier::external_type_specification]
+    #[verifier::external_body]
+    #[verifier::accept_recursive_types(T)]
+    pub struct ArenaId<T>(fictionet_buf::Id<T>);
+
+    /// This declares the real container type without assuming any operation.
+    #[verifier::external_type_specification]
+    #[verifier::external_body]
+    #[verifier::accept_recursive_types(T)]
+    pub struct ArenaNodes<T, const N: usize>(fictionet_buf::Arena<T, N>);
+
+    /// Retirement uses the real sequence, with its operations still unspecified.
+    #[verifier::external_type_specification]
+    #[verifier::external_body]
+    #[verifier::accept_recursive_types(T)]
+    pub struct RetiredNodes<T, const N: usize>(fictionet_buf::Seq<T, N>);
+
+    /// A node's count remains within its declared limit.
+    spec fn within_limit(node: Node) -> bool {
+        node.used <= node.limit
+    }
+
+    /// Counting bytes changes the count exactly and preserves the limit.
+    spec fn counted(before: Node, after: Node, bytes: usize) -> bool {
+        &&& before.used as int + bytes as int == after.used as int
+        &&& before.limit == after.limit
+        &&& before.parent == after.parent
+        &&& within_limit(after)
+    }
+
+    /// Returning bytes changes only the count, without underflow.
+    spec fn returned(before: Node, after: Node, bytes: usize) -> bool {
+        &&& before.used >= bytes
+        &&& after.used as int == before.used as int - bytes as int
+        &&& before.limit == after.limit
+        &&& before.parent == after.parent
+        &&& within_limit(after)
+    }
+
+    /// A successful charge records exactly the node and bytes requested.
+    pub(super) closed spec fn records(charge: Charge, id: BudgetId, bytes: usize) -> bool {
+        charge.node == id && charge.bytes == bytes
+    }
+
+    /// Follows live parents, with enough fuel for every live node.
+    spec fn ancestor(
+        nodes: Map<BudgetId, Node>, below: BudgetId, above: BudgetId, fuel: nat,
+    ) -> bool
+        decreases fuel,
+    {
+        if !nodes.contains_key(below) {
+            false
+        } else if below == above {
+            true
+        } else if fuel == 0 || nodes[below].parent.is_none() {
+            false
+        } else {
+            ancestor(nodes, nodes[below].parent.unwrap(), above, (fuel - 1) as nat)
+        }
+    }
+
+    /// The live holdings charged to a node or any of its descendants.
+    spec fn held_under(
+        nodes: Map<BudgetId, Node>, holdings: vstd::seq::Seq<(BudgetId, nat)>, id: BudgetId,
+    ) -> nat
+        decreases holdings.len(),
+    {
+        if holdings.len() == 0 {
+            0
+        } else {
+            let last = holdings.last();
+            held_under(nodes, holdings.drop_last(), id)
+                + if ancestor(nodes, last.0, id, nodes.dom().len()) { last.1 } else { 0nat }
+        }
+    }
+
+    /// The intended invariant needs an Arena view and an owned holdings view.
+    /// Neither view is supplied or assumed by this trial.
+    spec fn ledger(
+        nodes: Map<BudgetId, Node>, holdings: vstd::seq::Seq<(BudgetId, nat)>, root: BudgetId,
+    ) -> bool {
+        &&& nodes.contains_key(root)
+        &&& nodes[root].parent.is_none()
+        &&& forall|id: BudgetId| nodes.contains_key(id) ==> {
+            &&& within_limit(nodes[id])
+            &&& nodes[id].used == held_under(nodes, holdings, id)
+            &&& ancestor(nodes, id, root, nodes.dom().len())
+            &&& if nodes[id].parent.is_some() {
+                let parent = nodes[id].parent.unwrap();
+                nodes.contains_key(parent)
+                    && !ancestor(nodes, parent, id, nodes.dom().len())
+            } else {
+                id == root
+            }
+        }
+    }
+
+    /// A charge changes every ancestor by exactly its bytes and no other node.
+    spec fn charged_tree(
+        before: Map<BudgetId, Node>, after: Map<BudgetId, Node>, id: BudgetId, bytes: usize,
+    ) -> bool {
+        &&& before.dom() == after.dom()
+        &&& forall|at: BudgetId| before.contains_key(at) ==> {
+            if ancestor(before, id, at, before.dom().len()) {
+                counted(before[at], after[at], bytes)
+            } else {
+                before[at] == after[at]
+            }
+        }
+    }
+
+    /// A release returns exactly its bytes along the old ancestor chain.
+    spec fn released_tree(
+        before: Map<BudgetId, Node>, after: Map<BudgetId, Node>, id: BudgetId, bytes: usize,
+    ) -> bool {
+        &&& before.dom() == after.dom()
+        &&& forall|at: BudgetId| before.contains_key(at) ==> {
+            if ancestor(before, id, at, before.dom().len()) {
+                returned(before[at], after[at], bytes)
+            } else {
+                before[at] == after[at]
+            }
+        }
+    }
+
+    /// Retirement removes the whole subtree and returns its old total once.
+    spec fn retired_tree(
+        before: Map<BudgetId, Node>, after: Map<BudgetId, Node>, id: BudgetId,
+    ) -> bool {
+        &&& after.dom() == before.dom().filter(
+            |at: BudgetId| !ancestor(before, at, id, before.dom().len()),
+        )
+        &&& forall|at: BudgetId| after.contains_key(at) ==> {
+            if ancestor(before, id, at, before.dom().len()) {
+                returned(before[at], after[at], before[id].used)
+            } else {
+                before[at] == after[at]
+            }
+        }
+    }
 }
 
 /// A charge names the node it counts against.
@@ -94,6 +246,7 @@ impl Budgets {
     }
 
     /// The tree with only its root, which never refuses.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), vstd::prelude::verus_spec)]
     pub(super) fn new() -> (Budgets, BudgetId) {
         let mut budgets = Budgets {
             nodes: Arena::new(),
@@ -103,6 +256,7 @@ impl Budgets {
     }
 
     /// A new node of at most `limit` bytes, under `parent`.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), vstd::prelude::verus_spec)]
     pub(super) fn add(&mut self, parent: Option<BudgetId>, limit: usize) -> BudgetId {
         BudgetId(self.nodes.insert(Node {
             limit,
@@ -112,12 +266,14 @@ impl Budgets {
     }
 
     /// Whether `id` names a node that has not been retired.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), vstd::prelude::verus_spec)]
     pub(super) fn contains(&self, id: BudgetId) -> bool {
         self.nodes.get(id.0).is_some()
     }
 
     /// The bytes a charge to `id` may take now: the least room of `id` and
     /// every node above it. None if the node is gone.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), vstd::prelude::verus_spec)]
     pub(super) fn room(&self, id: BudgetId) -> usize {
         let Some(mut node) = self.nodes.get(id.0) else {
             return 0;
@@ -168,6 +324,9 @@ impl Budgets {
     }
 
     /// Counts `bytes` against `id` and every node above it, if they fit.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), vstd::prelude::verus_spec(result =>
+        ensures result.is_some() ==> records(result.unwrap(), id, bytes)
+    ))]
     pub(super) fn charge(&mut self, id: BudgetId, bytes: usize) -> Option<Charge> {
         if self.room(id) < bytes {
             return None;
@@ -178,6 +337,7 @@ impl Budgets {
 
     /// Counts `bytes` against `id` and every node above it, whatever room
     /// they have. Only for bytes the root pays for, which always fit.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), vstd::prelude::verus_spec)]
     fn count(&mut self, id: BudgetId, bytes: usize) {
         let mut at = Some(id);
         for _ in 0..self.nodes.len() {
@@ -197,11 +357,13 @@ impl Budgets {
     ///
     /// If a node holds fewer bytes than the charge: a charge given back
     /// twice, or to a world other than the one that made it.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), vstd::prelude::verus_spec)]
     pub(super) fn release(&mut self, charge: Charge) -> bool {
         self.uncount(charge.node, charge.bytes)
     }
 
     /// Takes `bytes` off `id` and every node above it.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), vstd::prelude::verus_spec)]
     fn uncount(&mut self, id: BudgetId, bytes: usize) -> bool {
         if !self.contains(id) {
             return false;
@@ -221,6 +383,7 @@ impl Budgets {
     }
 
     /// Whether `id` is under `above`, and not `above` itself.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), vstd::prelude::verus_spec)]
     pub(super) fn is_under(&self, id: BudgetId, above: BudgetId) -> bool {
         let mut at = id;
         for _ in 0..self.nodes.len() {
@@ -238,6 +401,7 @@ impl Budgets {
     /// Retires `id` and every node under it: what `id` held is given back
     /// to the nodes above it, and the nodes are taken out. Returns the
     /// nodes taken out.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), vstd::prelude::verus_spec)]
     pub(super) fn retire(&mut self, id: BudgetId) -> Seq<BudgetId, NODES> {
         let mut gone = Seq::new();
         let Some(&Node { parent, used, .. }) = self.nodes.get(id.0) else {
@@ -261,6 +425,7 @@ impl Budgets {
 
     /// Counts `bytes` against the root, which always has room: the bytes
     /// a retired node paid for that something still holds.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), vstd::prelude::verus_spec)]
     pub(super) fn count_at_root(&mut self, root: BudgetId, bytes: usize) {
         debug_assert!(
             self.nodes
@@ -274,12 +439,14 @@ impl Budgets {
     /// Takes `bytes` that something counted without a charge off `id`
     /// and every node above it: the bytes a queue counted, as the packet
     /// that held them leaves it. True if that freed room.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), vstd::prelude::verus_spec)]
     pub(super) fn uncount_held(&mut self, id: BudgetId, bytes: usize) -> bool {
         self.uncount(id, bytes)
     }
 
     /// Counts `bytes` against `id` and every node above it if they fit,
     /// for a queue that keeps the count itself.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), vstd::prelude::verus_spec)]
     pub(super) fn count_held(&mut self, id: BudgetId, bytes: usize) -> bool {
         if self.room(id) < bytes {
             return false;
