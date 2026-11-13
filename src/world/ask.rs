@@ -20,7 +20,7 @@ use super::ProcId;
 pub struct AskId(pub(super) Id<Asked>);
 
 /// What the core keeps of an ask until its proc learns it was answered.
-#[derive(Fork)]
+#[derive(Fork, PartialEq, Eq, Hash)]
 pub(super) struct Asked {
     /// The proc that asked.
     pub(super) by: ProcId,

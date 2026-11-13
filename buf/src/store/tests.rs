@@ -126,6 +126,57 @@ fn queues_agree<const N: usize>() {
     assert_eq!(runs, 2u32.pow(12));
 }
 
+/// Two queues are equal, and hash alike, when they hold the same items in
+/// the same order, wherever the array form's ring starts, as two
+/// `VecDeque`s are. Every sequence of twelve pushes and pops is compared
+/// with a queue filled afresh with the items it ends with, and with that
+/// queue once more item is pushed.
+#[test]
+fn the_array_queue_compares_as_a_vec_deque_does() {
+    queues_compare::<FIXED_PLACES>();
+    queues_compare::<SMALL>();
+}
+
+fn queues_compare<const N: usize>() {
+    fn hash(value: &impl std::hash::Hash) -> u64 {
+        use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
+        BuildHasherDefault::<DefaultHasher>::default().hash_one(value)
+    }
+    let runs = every_sequence(2, 12, |calls| {
+        let mut std = grown::Fifo::<usize, N>::new();
+        let mut fixed = fixed::Fifo::<usize, N>::new();
+        for (step, &call) in calls.iter().enumerate() {
+            match call {
+                0 if std.len() < N => {
+                    std.push_back(step);
+                    fixed.push_back(step);
+                }
+                1 => {
+                    std.pop_front();
+                    fixed.pop_front();
+                }
+                _ => {}
+            }
+        }
+        let (mut std_afresh, mut fixed_afresh) = (
+            grown::Fifo::<usize, N>::new(),
+            fixed::Fifo::<usize, N>::new(),
+        );
+        for &item in std.iter() {
+            std_afresh.push_back(item);
+            fixed_afresh.push_back(item);
+        }
+        assert!(std == std_afresh && fixed == fixed_afresh);
+        assert_eq!(hash(&fixed), hash(&fixed_afresh));
+        if fixed.len() < N {
+            std_afresh.push_back(usize::MAX);
+            fixed_afresh.push_back(usize::MAX);
+            assert!(std != std_afresh && fixed != fixed_afresh);
+        }
+    });
+    assert_eq!(runs, 2u32.pow(12));
+}
+
 /// Every sequence of five calls gives the same answers from both tables.
 /// A call is an insert under any of six keys, a remove of any of the six,
 /// so of an entry at any position, the last included, a remove of a key

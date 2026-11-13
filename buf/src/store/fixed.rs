@@ -17,6 +17,7 @@
 //! the length on are empty.
 
 use std::cmp::Ordering;
+use std::hash::{Hash, Hasher};
 
 use super::FIXED_PLACES;
 use crate::{Audit, Fork};
@@ -189,6 +190,26 @@ impl<T, const N: usize> Fifo<T, N> {
 impl<T, const N: usize> Default for Fifo<T, N> {
     fn default() -> Fifo<T, N> {
         Fifo::new()
+    }
+}
+
+/// Two queues are equal when they hold equal items in the same order,
+/// wherever in the array each ring starts, as two `VecDeque`s are.
+impl<T: PartialEq, const N: usize> PartialEq for Fifo<T, N> {
+    fn eq(&self, other: &Fifo<T, N>) -> bool {
+        self.len == other.len && self.iter().eq(other.iter())
+    }
+}
+
+impl<T: Eq, const N: usize> Eq for Fifo<T, N> {}
+
+/// Hashes the length and the items in order, so equal queues hash alike.
+impl<T: Hash, const N: usize> Hash for Fifo<T, N> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.len.hash(state);
+        for item in self.iter() {
+            item.hash(state);
+        }
     }
 }
 

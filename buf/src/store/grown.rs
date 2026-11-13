@@ -84,7 +84,7 @@ impl<T, const N: usize> Default for Seq<T, N> {
 }
 
 /// A queue: items go in at the back and come out at the front.
-#[derive(Fork, Audit)]
+#[derive(Fork, Audit, PartialEq, Eq, Hash)]
 pub struct Fifo<T, const N: usize = FIXED_PLACES>(VecDeque<T>);
 
 impl<T, const N: usize> Fifo<T, N> {
