@@ -30,7 +30,7 @@ use ring::digest;
 
 use super::{
     Error, Identification, KexInit, Line, Lines, MAX_PACKET, MAX_PAYLOAD, Message, Reader, Reading,
-    Refusal, Rfc4253, VersionRules, put_string,
+    Refusal, Rfc4253, Strings, VersionRules, put_string,
 };
 use fictionet::stdlib::codec::{Decode, Heap, HeapBound, Step, Wire};
 
@@ -465,6 +465,7 @@ pub struct Transport {
     extensions: Extensions,
     dispatch: Dispatch,
     limits: Limits,
+    strings: Strings,
     identification: Identification,
     peer: Option<Identification>,
     lines: Lines,
@@ -529,6 +530,7 @@ impl Transport {
             extensions: Extensions::default(),
             dispatch: Dispatch::default(),
             limits: Limits::default(),
+            strings: Strings::Rfc4251,
             identification,
             peer: None,
             lines: Lines::reading(Reading::client(&Rfc4253)),
@@ -688,6 +690,16 @@ impl Transport {
             return Err(Error::PacketLength(length.min(u32::MAX as usize) as u32).into());
         }
         self.limits = limits;
+        Ok(())
+    }
+
+    /// How the client's KEXINIT name-lists are read, before the transport
+    /// starts. Without this, as RFC 4251 has them.
+    pub fn set_strings(&mut self, strings: Strings) -> Result<(), TransportError> {
+        if self.started {
+            return Err(TransportError::State);
+        }
+        self.strings = strings;
         Ok(())
     }
 
@@ -1078,9 +1090,9 @@ impl Transport {
     }
 
     /// A client's KEXINIT payload, read within the transport's
-    /// [`Limits`].
+    /// [`Limits`], its names as its [`Strings`] read them.
     pub fn read_proposal(&self, payload: &[u8]) -> Result<KexInit, Error> {
-        KexInit::parse_within(payload, self.limits.payload)
+        KexInit::parse_within(payload, self.limits.payload, self.strings)
     }
 
     /// Whether the transport takes key exchange message `number` now: the

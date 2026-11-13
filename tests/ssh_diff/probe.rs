@@ -154,22 +154,22 @@ fn string(bytes: &[u8]) -> Vec<u8> {
 }
 
 /// A KEXINIT offering `kex` with algorithms the server has for the rest.
-fn kexinit(kex: &str) -> Vec<u8> {
+fn kexinit(kex: impl AsRef<[u8]>) -> Vec<u8> {
     let mut payload = vec![20];
     payload.extend_from_slice(&[0x11; 16]);
     for list in [
-        kex,
-        "ssh-ed25519",
-        "aes128-ctr",
-        "aes128-ctr",
-        "hmac-sha2-256",
-        "hmac-sha2-256",
-        "none",
-        "none",
-        "",
-        "",
+        kex.as_ref(),
+        b"ssh-ed25519",
+        b"aes128-ctr",
+        b"aes128-ctr",
+        b"hmac-sha2-256",
+        b"hmac-sha2-256",
+        b"none",
+        b"none",
+        b"",
+        b"",
     ] {
-        payload.extend(string(list.as_bytes()));
+        payload.extend(string(list));
     }
     payload.extend_from_slice(&[0, 0, 0, 0, 0]);
     framed(&payload, None)
@@ -432,7 +432,37 @@ pub fn probes() -> Vec<Probe> {
         ),
         (
             "a KEXINIT of 42000 bytes",
-            kexinit(&format!("curve25519-sha256,{}", names.join(","))),
+            kexinit(format!("curve25519-sha256,{}", names.join(","))),
+        ),
+        // OpenSSH reads each name-list as a C string and splits it at
+        // the commas, up to the first empty entry (`match_list`), so
+        // entries that are not RFC 4251 names match nothing and the
+        // exchange goes on, but a list that starts with a comma matches
+        // nothing at all.
+        ("a list ending in a comma", kexinit("curve25519-sha256,")),
+        (
+            "a list ending in ext-info-c and a comma",
+            kexinit("curve25519-sha256,ext-info-c,"),
+        ),
+        (
+            "a list starting with a comma",
+            kexinit(",curve25519-sha256"),
+        ),
+        ("empty names in a list", kexinit("curve25519-sha256,,x")),
+        ("a name with a space", kexinit("curve25519-sha256,a b")),
+        (
+            "a name of 70 bytes",
+            kexinit(format!("curve25519-sha256,{}", "a".repeat(70))),
+        ),
+        (
+            "a name that is not UTF-8",
+            kexinit(&b"curve25519-sha256,\xff"[..]),
+        ),
+        ("a name with two @", kexinit("curve25519-sha256,a@b@c")),
+        ("a list ending in NUL", kexinit(&b"curve25519-sha256\0"[..])),
+        (
+            "a list with NUL inside",
+            kexinit(&b"curve25519-sha256\0,x"[..]),
         ),
         (
             "length 262148",

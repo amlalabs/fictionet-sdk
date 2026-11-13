@@ -1117,6 +1117,109 @@ impl<'a> Reader<'a> {
     }
 }
 
+/// How a server reads the strings a peer sends as names, name-lists and
+/// text (RFC 4251 sections 5 and 6). A world playing a particular server
+/// reads them as that server does.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Strings {
+    /// As RFC 4251 has them: a name is 1 to [`MAX_NAME`] bytes of printable
+    /// US-ASCII ([`is_name`]), a name-list is names joined by commas, and
+    /// text is UTF-8 of at most [`MAX_PAYLOAD`] bytes.
+    #[default]
+    Rfc4251,
+    /// As C strings: any bytes but NUL, one NUL at the end dropped, and
+    /// one elsewhere refused. A name-list is split at its commas and ends
+    /// at its first empty entry, as OpenSSH's `match_list` stops there.
+    /// A name or text that is not UTF-8 is held with each byte that is not ASCII as `?`, so it
+    /// takes no more room than it came in; such a name matches no name
+    /// the server knows.
+    Cstrings,
+}
+
+impl Strings {
+    /// The name in `raw`, as this rule reads it, or `None` for one it
+    /// refuses.
+    pub fn name(self, raw: &[u8]) -> Option<&[u8]> {
+        match self {
+            Self::Rfc4251 => is_name(raw).then_some(raw),
+            Self::Cstrings => cstring(raw),
+        }
+    }
+
+    /// The text in `raw`, as this rule reads it, or `None` for text it
+    /// refuses.
+    pub fn text(self, raw: &[u8]) -> Option<&[u8]> {
+        match self {
+            Self::Rfc4251 => {
+                (raw.len() <= MAX_PAYLOAD && std::str::from_utf8(raw).is_ok()).then_some(raw)
+            }
+            Self::Cstrings => cstring(raw),
+        }
+    }
+}
+
+/// `bytes` as a `String` of the same length: as they are when they are
+/// UTF-8, or else with each byte that is not ASCII as `?`.
+fn held(bytes: &[u8]) -> String {
+    match std::str::from_utf8(bytes) {
+        Ok(text) => text.to_owned(),
+        Err(_) => bytes
+            .iter()
+            .map(|&byte| if byte.is_ascii() { byte as char } else { '?' })
+            .collect(),
+    }
+}
+
+/// A C string's bytes: any but NUL, one NUL at the end dropped.
+fn cstring(raw: &[u8]) -> Option<&[u8]> {
+    let text = raw.strip_suffix(&[0]).unwrap_or(raw);
+    (!text.contains(&0)).then_some(text)
+}
+
+impl Reader<'_> {
+    /// A `string` holding a name, as `strings` reads it.
+    pub fn name_as(&mut self, strings: Strings) -> Result<String, Error> {
+        let raw = self.string()?;
+        let name = strings.name(raw).ok_or(Error::Name)?;
+        Ok(held(name))
+    }
+
+    /// A `string` holding text, as `strings` reads it.
+    pub fn text_as(&mut self, strings: Strings) -> Result<String, Error> {
+        let raw = self.string()?;
+        let text = strings.text(raw).ok_or(Error::Utf8)?;
+        Ok(held(text))
+    }
+
+    /// A name-list of at most `max` bytes, as `strings` reads it, each
+    /// name passing `ok` under RFC 4251.
+    fn list_as(
+        &mut self,
+        max: usize,
+        ok: fn(&[u8]) -> bool,
+        strings: Strings,
+    ) -> Result<Vec<String>, Error> {
+        match strings {
+            Strings::Rfc4251 => self.list(max, ok),
+            Strings::Cstrings => {
+                let b = self.string()?;
+                if b.len() > max {
+                    return Err(Error::FieldTooLong);
+                }
+                let list = cstring(b).ok_or(Error::Name)?;
+                if list.is_empty() {
+                    return Ok(Vec::new());
+                }
+                Ok(list
+                    .split(|&c| c == b',')
+                    .take_while(|name| !name.is_empty())
+                    .map(held)
+                    .collect())
+            }
+        }
+    }
+}
+
 /// Whether `b` may be a name in a name-list: 1 to [`MAX_NAME`] bytes of
 /// printable US-ASCII, with no comma. A name with an `@` is an extension
 /// name, `name@domainname`, so it has one `@` with text on both sides.
@@ -1196,15 +1299,10 @@ fn put_disconnect_fields(
 }
 
 fn list_len(names: &[String], ok: fn(&[u8]) -> bool) -> Result<usize, Error> {
-    list_len_within(names, ok, MAX_NAME_LIST)
-}
-
-/// [`list_len`], for a list of at most `most` bytes.
-fn list_len_within(names: &[String], ok: fn(&[u8]) -> bool, most: usize) -> Result<usize, Error> {
     let mut size = names.len().saturating_sub(1);
     for name in names {
         size = size.saturating_add(name.len());
-        if size > most || !ok(name.as_bytes()) {
+        if size > MAX_NAME_LIST || !ok(name.as_bytes()) {
             return Err(Error::Unwritable);
         }
     }
@@ -1439,8 +1537,9 @@ impl KexInit {
     /// Reads a KEXINIT payload as [`Message::parse`] does, but one of up
     /// to `most` bytes rather than [`MAX_PAYLOAD`], for a reader that
     /// takes longer packets ([`transport::Limits`]): each name-list may
-    /// take what the payload has room for.
-    pub fn parse_within(payload: &[u8], most: usize) -> Result<Self, Error> {
+    /// take what the payload has room for. Its names are read as
+    /// `strings` reads them.
+    pub fn parse_within(payload: &[u8], most: usize, strings: Strings) -> Result<Self, Error> {
         if payload.len() > most {
             return Err(Error::FieldTooLong);
         }
@@ -1448,54 +1547,55 @@ impl KexInit {
             return Err(Error::Unwritable);
         };
         let mut r = Reader::new(fields);
-        let k = Self::read(&mut r, most.saturating_sub(KEXINIT_FIXED))?;
+        let k = Self::read(&mut r, most.saturating_sub(KEXINIT_FIXED), strings)?;
         r.finish()?;
         Ok(k)
     }
 
-    /// Appends the KEXINIT payload as [`Message::write`] does, but one of
-    /// up to `most` bytes rather than [`MAX_PAYLOAD`]: the counterpart of
-    /// [`parse_within`](Self::parse_within), which writes back whole what
-    /// it read. `out` is unchanged on error.
-    pub fn write_within(&self, most: usize, out: &mut Vec<u8>) -> Result<(), Error> {
-        let list_most = most.saturating_sub(KEXINIT_FIXED);
-        let mut lengths = [0; 10];
-        let mut len = KEXINIT_FIXED;
-        for ((list, ok), length) in self.lists().into_iter().zip(&mut lengths) {
-            *length = list_len_within(list, ok, list_most)?;
-            len = len.saturating_add(*length);
-        }
-        if len > most || u32::try_from(len).is_err() {
+    /// The KEXINIT payload as the server read it: each name-list as the
+    /// proposal holds it, with no rule on names and no limit on length,
+    /// so what [`parse_within`](Self::parse_within) read comes back
+    /// whole.
+    pub fn read_payload(&self) -> Result<Vec<u8>, Error> {
+        let lengths = self.lists().map(|(list, _)| {
+            list.iter().map(String::len).sum::<usize>() + list.len().saturating_sub(1)
+        });
+        let len = lengths
+            .iter()
+            .try_fold(KEXINIT_FIXED, |len, &list| len.checked_add(list))
+            .ok_or(Error::Unwritable)?;
+        if lengths.iter().any(|&list| u32::try_from(list).is_err()) {
             return Err(Error::Unwritable);
         }
+        let mut out = Vec::new();
         out.try_reserve_exact(len).map_err(|_| Error::Unwritable)?;
         out.push(msg::KEXINIT);
         out.extend_from_slice(&self.cookie);
         for ((list, _), len) in self.lists().into_iter().zip(lengths) {
-            write_list(out, list, len);
+            write_list(&mut out, list, len);
         }
-        put_boolean(out, self.first_kex_packet_follows);
-        put_uint32(out, self.reserved);
-        Ok(())
+        put_boolean(&mut out, self.first_kex_packet_follows);
+        put_uint32(&mut out, self.reserved);
+        Ok(out)
     }
 
     /// The fields after the message number, each name-list of at most
-    /// `list` bytes.
-    fn read(r: &mut Reader<'_>, list: usize) -> Result<Self, Error> {
+    /// `list` bytes, read as `strings` reads them.
+    fn read(r: &mut Reader<'_>, list: usize, strings: Strings) -> Result<Self, Error> {
         let mut cookie = [0u8; 16];
         cookie.copy_from_slice(r.take(16)?);
         Ok(KexInit {
             cookie,
-            kex_algorithms: r.list(list, is_name)?,
-            server_host_key_algorithms: r.list(list, is_name)?,
-            encryption_client_to_server: r.list(list, is_name)?,
-            encryption_server_to_client: r.list(list, is_name)?,
-            mac_client_to_server: r.list(list, is_name)?,
-            mac_server_to_client: r.list(list, is_name)?,
-            compression_client_to_server: r.list(list, is_name)?,
-            compression_server_to_client: r.list(list, is_name)?,
-            languages_client_to_server: r.list(list, is_tag)?,
-            languages_server_to_client: r.list(list, is_tag)?,
+            kex_algorithms: r.list_as(list, is_name, strings)?,
+            server_host_key_algorithms: r.list_as(list, is_name, strings)?,
+            encryption_client_to_server: r.list_as(list, is_name, strings)?,
+            encryption_server_to_client: r.list_as(list, is_name, strings)?,
+            mac_client_to_server: r.list_as(list, is_name, strings)?,
+            mac_server_to_client: r.list_as(list, is_name, strings)?,
+            compression_client_to_server: r.list_as(list, is_name, strings)?,
+            compression_server_to_client: r.list_as(list, is_name, strings)?,
+            languages_client_to_server: r.list_as(list, is_tag, strings)?,
+            languages_server_to_client: r.list_as(list, is_tag, strings)?,
             first_kex_packet_follows: r.boolean()?,
             reserved: r.uint32()?,
         })
@@ -1711,7 +1811,9 @@ impl Wire for Message {
             },
             msg::SERVICE_REQUEST => Message::ServiceRequest(r.text(MAX_NAME)?),
             msg::SERVICE_ACCEPT => Message::ServiceAccept(r.text(MAX_NAME)?),
-            msg::KEXINIT => Message::KexInit(KexInit::read(&mut r, MAX_NAME_LIST)?),
+            msg::KEXINIT => {
+                Message::KexInit(KexInit::read(&mut r, MAX_NAME_LIST, Strings::Rfc4251)?)
+            }
             msg::NEWKEYS => Message::NewKeys,
             _ => {
                 let data = r.remaining().to_vec();
@@ -2993,5 +3095,48 @@ mod tests {
             }
             let _ = assert_write(&Line::Banner(g.bytes(100)));
         }
+    }
+    /// Read as C strings, a KEXINIT's name-lists end at their first empty
+    /// entry, a NUL at a list's end is dropped and one inside is
+    /// refused, and a name that is not UTF-8 is held as long as it came,
+    /// so the proposal holds no more than its bound. Read as RFC 4251 has
+    /// them, each of those lists is refused. The proposal read is written
+    /// back as it was read.
+    #[test]
+    fn kexinit_lists_are_read_as_the_strings_say() {
+        let kexinit = |kex: &[u8]| {
+            let mut payload = vec![msg::KEXINIT];
+            payload.extend_from_slice(&[7; 16]);
+            for list in [kex, b"ssh-ed25519", b"aes128-ctr", b"aes128-ctr"] {
+                payload.extend_from_slice(&(list.len() as u32).to_be_bytes());
+                payload.extend_from_slice(list);
+            }
+            for _ in 0..6 {
+                payload.extend_from_slice(&[0; 4]);
+            }
+            payload.extend_from_slice(&[0; 5]);
+            payload
+        };
+        for (kex, read) in [
+            (&b"curve25519-sha256,"[..], &["curve25519-sha256"][..]),
+            (b"x,,y", &["x"]),
+            (b",x", &[]),
+            (b"a b,c", &["a b", "c"]),
+            (b"x,\xff\xfe", &["x", "??"]),
+            (b"a@b@c\0", &["a@b@c"]),
+        ] {
+            let payload = kexinit(kex);
+            assert!(KexInit::parse_within(&payload, MAX_PAYLOAD, Strings::Rfc4251).is_err());
+            let proposal = KexInit::parse_within(&payload, MAX_PAYLOAD, Strings::Cstrings).unwrap();
+            assert_eq!(proposal.kex_algorithms, names(read));
+            assert!(proposal.heap() <= KexInit::most_heap(payload.len()));
+            let back = proposal.read_payload().unwrap();
+            assert_eq!(
+                KexInit::parse_within(&back, MAX_PAYLOAD, Strings::Cstrings).unwrap(),
+                proposal
+            );
+        }
+        let payload = kexinit(b"curve25519-sha256\0,x");
+        assert!(KexInit::parse_within(&payload, MAX_PAYLOAD, Strings::Cstrings).is_err());
     }
 }

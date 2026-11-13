@@ -1048,6 +1048,218 @@ fn request_hex(head: [&[u8]; 3], rest: &[u8]) -> String {
     format!("hex:{hex}")
 }
 
+/// A field of a message built for a `hex:` step.
+enum Field<'a> {
+    /// A `string`.
+    S(&'a [u8]),
+    /// A `uint32`.
+    U(u32),
+    /// A `byte`.
+    B(u8),
+}
+
+/// The hex of a payload: message `number`, then `fields`.
+fn payload_hex(number: u8, fields: &[Field<'_>]) -> String {
+    let mut payload = vec![number];
+    for field in fields {
+        match field {
+            Field::S(bytes) => {
+                payload.extend_from_slice(&(bytes.len() as u32).to_be_bytes());
+                payload.extend_from_slice(bytes);
+            }
+            Field::U(value) => payload.extend_from_slice(&value.to_be_bytes()),
+            Field::B(byte) => payload.push(*byte),
+        }
+    }
+    payload.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// The hex of `bytes`.
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// Failed authentication requests are counted as the Noble server counts
+/// them (`userauth_finish` in auth2.c): the first `none` is free, and a
+/// later `none`, a method it does not run and an unknown one each count.
+/// The failure that reaches `MaxAuthTries` (6) is answered with
+/// DISCONNECT 2 "Too many authentication failures" and no
+/// USERAUTH_FAILURE (`auth_maxtries_exceeded`); one short of it leaves
+/// the connection open, which message 254's UNIMPLEMENTED shows.
+#[test]
+fn failures_up_to_the_limit_are_answered_as_the_noble_server_answers_them() {
+    let noble = noble();
+    let world = World::start();
+    let ours = format!("127.0.0.1:{}", world.port);
+    let service = "service:ssh-userauth";
+    let none = "none:ubuntu";
+    let interactive = request_without_fields(b"ubuntu", "keyboard-interactive");
+    let unknown = request_without_fields(b"ubuntu", "foo");
+    let seven_none = [&[service][..], &[none; 7], &["bare:254"]].concat();
+    let six_none = [&[service][..], &[none; 6], &["bare:254"]].concat();
+    let six_interactive = [&[service][..], &[interactive.as_str(); 6], &["bare:254"]].concat();
+    let five_interactive = [&[service][..], &[interactive.as_str(); 5], &["bare:254"]].concat();
+    let six_unknown = [&[service][..], &[unknown.as_str(); 6], &["bare:254"]].concat();
+    let scripts: [&[&str]; 5] = [
+        &seven_none,
+        &six_none,
+        &six_interactive,
+        &five_interactive,
+        &six_unknown,
+    ];
+    let differences = script_differences(&noble, &ours, &scripts);
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+/// A `publickey` request is read as the Noble server reads it
+/// (`userauth_pubkey` in auth2-pubkey.c): the algorithm as a C string,
+/// and a request whose algorithm the server does not take, or whose key
+/// is not a key of it, failed with what follows the key never read. A
+/// signature is checked over the user, service and algorithm as read, so
+/// a NUL at the end of one is not part of what was signed. Each script
+/// ends with message 254, whose UNIMPLEMENTED shows the connection still
+/// open, or no answer, when it closed.
+#[test]
+fn public_keys_are_read_as_the_noble_server_reads_them() {
+    let noble = noble();
+    let world = World::start();
+    let ours = format!("127.0.0.1:{}", world.port);
+    let service = "service:ssh-userauth";
+    let key = noble_key();
+    let key = key.display();
+    let head = |algorithm: &[u8], signed: u8| {
+        payload_hex(
+            50,
+            &[
+                Field::S(b"ubuntu"),
+                Field::S(b"ssh-connection"),
+                Field::S(b"publickey"),
+                Field::B(signed),
+                Field::S(algorithm),
+            ],
+        )
+    };
+    let with_key = |algorithm: &[u8], signed: u8, after: &[u8]| {
+        format!("with-key:{}:{key}:{}", head(algorithm, signed), hex(after))
+    };
+    let junk = |algorithm: &[u8], signed: u8, after: &[u8]| {
+        format!(
+            "hex:{}{}",
+            head(algorithm, signed),
+            payload_hex(0, &[Field::S(b"junk")])[2..].to_owned() + &hex(after)
+        )
+    };
+    let signed = |sent: [&[u8]; 3], over: [&[u8]; 3]| {
+        let fields = |parts: [&[u8]; 3]| parts.map(hex).join(",");
+        format!("signed:{}:{}:{key}", fields(sent), fields(over))
+    };
+    let (user, user0) = (b"ubuntu".as_slice(), b"ubuntu\0".as_slice());
+    let (conn, conn0) = (b"ssh-connection".as_slice(), b"ssh-connection\0".as_slice());
+    let (alg, alg0) = (b"ssh-ed25519".as_slice(), b"ssh-ed25519\0".as_slice());
+    let probes = [
+        with_key(alg, 0, &[]),
+        with_key(alg0, 0, &[]),
+        with_key(b"foo bar", 0, &[]),
+        with_key(&[b'a'; 80], 0, &[]),
+        with_key(&[0xff], 0, &[]),
+        with_key(b"", 0, &[]),
+        with_key(b"ssh\0ed25519", 0, &[]),
+        with_key(b"foo", 1, &[]),
+        with_key(b"foo", 0, b"xyz"),
+        with_key(b"ssh-rsa", 1, &[]),
+        with_key(b"rsa-sha2-256", 0, b"xyz"),
+        with_key(alg, 0, b"xyz"),
+        junk(alg, 0, b"xyz"),
+        junk(alg, 1, &[]),
+        signed([user, conn, alg], [user, conn, alg]),
+        signed([user0, conn, alg], [user0, conn, alg]),
+        signed([user0, conn, alg], [user, conn, alg]),
+        signed([user, conn0, alg], [user, conn0, alg]),
+        signed([user, conn0, alg], [user, conn, alg]),
+        signed([user, conn, alg0], [user, conn, alg0]),
+        signed([user, conn, alg0], [user, conn, alg]),
+    ];
+    let scripts: Vec<[&str; 3]> = probes
+        .iter()
+        .map(|probe| [service, probe.as_str(), "bare:254"])
+        .collect();
+    let scripts: Vec<&[&str]> = scripts.iter().map(|script| &script[..]).collect();
+    let differences = script_differences(&noble, &ours, &scripts);
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+/// After login, the names and text of connection messages are read as
+/// the Noble server reads them, as C strings (serverloop.c, session.c):
+/// a global request named with a space or 80 bytes long, wanting a reply,
+/// gets REQUEST_FAILURE; a channel of a type with a space gets
+/// OPEN_FAILURE, and one of type `session` with a NUL after it opens; a
+/// terminal request for `xterm` with the byte 0xff after it, one named
+/// `pty-req` with a NUL after it and one with 7000 modes each get
+/// CHANNEL_SUCCESS. Each script ends with message 254, whose
+/// UNIMPLEMENTED shows the connection still open.
+#[test]
+fn connection_strings_are_read_as_the_noble_server_reads_them() {
+    let noble = noble();
+    let world = World::start();
+    let ours = format!("127.0.0.1:{}", world.port);
+    let service = "service:ssh-userauth";
+    let login = format!("publickey:ubuntu:{}", noble_key().display());
+    let step = |number, fields: &[Field<'_>]| format!("hex:{}", payload_hex(number, fields));
+    let open = |kind: &[u8]| {
+        step(
+            90,
+            &[
+                Field::S(kind),
+                Field::U(0),
+                Field::U(1 << 20),
+                Field::U(32768),
+            ],
+        )
+    };
+    let pty = |name: &[u8], terminal: &[u8], modes: &[u8]| {
+        step(
+            98,
+            &[
+                Field::U(0),
+                Field::S(name),
+                Field::B(1),
+                Field::S(terminal),
+                Field::U(80),
+                Field::U(24),
+                Field::U(0),
+                Field::U(0),
+                Field::S(modes),
+            ],
+        )
+    };
+    let many_modes = [[0x80, 0, 0, 0x96, 0].repeat(7000), vec![0]].concat();
+    let session = open(b"session");
+    let global = |name: &[u8]| step(80, &[Field::S(name), Field::B(1)]);
+    let steps = [
+        vec![global(b"foo bar")],
+        vec![global(&[b'a'; 80])],
+        vec![open(b"x y")],
+        vec![open(b"session\0")],
+        vec![session.clone(), pty(b"pty-req", b"xterm", &[0])],
+        vec![session.clone(), pty(b"pty-req", b"xterm\xff", &[0])],
+        vec![session.clone(), pty(b"pty-req\0", b"xterm", &[0])],
+        vec![session.clone(), pty(b"pty-req", b"xterm", &many_modes)],
+    ];
+    let scripts: Vec<Vec<&str>> = steps
+        .iter()
+        .map(|steps| {
+            [service, login.as_str()]
+                .into_iter()
+                .chain(steps.iter().map(String::as_str))
+                .chain(["bare:254"])
+                .collect()
+        })
+        .collect();
+    let scripts: Vec<&[&str]> = scripts.iter().map(Vec::as_slice).collect();
+    let differences = script_differences(&noble, &ours, &scripts);
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
 /// The service and method names of an authentication request are read
 /// as the Noble server reads them (`sshpkt_get_cstring` in
 /// `input_userauth_request`): any bytes, one NUL at the end dropped and

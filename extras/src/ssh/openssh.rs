@@ -46,11 +46,11 @@ use fictionet::stdlib::protocols::ssh::transport::{
     Curve, Dispatch, Limits, Misplaced, PublicKey, Rekeying, StrictKex,
 };
 use fictionet::stdlib::protocols::ssh::{
-    CarriageReturns, DisconnectReason, Identification, Refusal, VersionRules,
+    CarriageReturns, DisconnectReason, Identification, Refusal, Strings, VersionRules,
 };
 use fictionet::stdlib::services::ssh::{
-    Announcement, Answer, AuthNames, Farewell, Farewells, Fault, HostKeyRotation, OutOfTurn, Stage,
-    Unexpected,
+    Announcement, Answer, Farewell, Farewells, Fault, HostKeyRotation, OutOfTurn, Stage,
+    Unexpected, UserNames,
 };
 
 /// OpenSSH 9.6's server, as it meets clients that break its rules.
@@ -271,28 +271,28 @@ fn bignum<'a>(fields: &mut Reader<'a>) -> Option<&'a [u8]> {
     Some(&mpint[zeros..])
 }
 
-impl AuthNames for OpenSsh {
-    /// `input_userauth_request` reads the name with `sshpkt_get_cstring`,
-    /// which refuses one holding NUL anywhere but at its end, where the
-    /// NUL is dropped, and closes without a word. Any other bytes are
-    /// taken. The name ends at its first colon, where an authentication
-    /// style begins (`strchr(user, ':')`); the part before it is the
-    /// account the server looks up and compares.
+impl UserNames for OpenSsh {
+    /// `input_userauth_request` reads the name as a C string
+    /// ([`Strings::Cstrings`](OpenSsh::STRINGS)). It ends at its first
+    /// colon, where an authentication style begins (`strchr(user, ':')`);
+    /// the part before it is the account the server looks up and
+    /// compares.
     fn account<'a>(&self, name: &'a [u8]) -> Option<&'a [u8]> {
-        let name = cstring(name)?;
         Some(name.split(|&byte| byte == b':').next().unwrap_or(name))
-    }
-    /// `input_userauth_request` reads the service and the method with
-    /// `sshpkt_get_cstring` too, before it looks at either: any bytes
-    /// with no NUL but one at the end, which is dropped. The service is
-    /// compared with the first request's as read, and the method looked
-    /// up by it (`authmethod_lookup` in auth2.c).
-    fn name<'a>(&self, name: &'a [u8]) -> Option<&'a [u8]> {
-        cstring(name)
     }
 }
 
 impl OpenSsh {
+    /// How OpenSSH reads every string a client sends as a name or text:
+    /// with `sshbuf_get_cstring`, which takes any bytes, drops one NUL at
+    /// the end and refuses one elsewhere. So it reads a KEXINIT's
+    /// name-lists (`kex_buf2prop`, whose names `match_list` splits at the
+    /// commas), the user, service, method and algorithm of an
+    /// authentication request (`input_userauth_request`,
+    /// `userauth_pubkey`), and the names and text of connection messages
+    /// (serverloop.c, session.c).
+    pub const STRINGS: Strings = Strings::Cstrings;
+
     /// What the transport does with the messages RFC 4253 leaves to it.
     /// Until the client has logged in, `do_authentication2` in auth2.c
     /// hands a KEXINIT to `dispatch_protocol_error`, so no new exchange
@@ -376,6 +376,9 @@ impl Farewells for OpenSsh {
             Fault::StrictKex(StrictKex::Unexpected { .. }) | Fault::Framing | Fault::LoginGrace => {
                 Farewell::Silent
             }
+            // `auth_maxtries_exceeded` in auth.c, in place of the failure
+            // that reached `MaxAuthTries`, and for the 1025th request.
+            Fault::Attempts => disconnect("Too many authentication failures".to_owned()),
             // `ssh_dispatch_run` queues "protocol error: rcvd type %d", but
             // `sshpkt_fatal` ends the process before it is written.
             Fault::Unexpected(_) => Farewell::Silent,
@@ -394,9 +397,9 @@ impl Farewells for OpenSsh {
                 }
             }
             // `input_userauth_request`'s `ssh_packet_disconnect`, formatted
-            // into its room. Each user is the account `AuthNames` read,
-            // the name up to its style, in the bytes the client sent, and
-            // each service as `AuthNames` read it.
+            // into its room. Each user is the account `UserNames` read,
+            // the name up to its style, and each service as read, as C
+            // strings.
             Fault::Changed { from, to } => {
                 let mut description = [
                     &b"Change of username or service not allowed: ("[..],

@@ -15,6 +15,11 @@ one message:
     info-response             USERAUTH_INFO_RESPONSE with no answers
     bare:NUMBER               a message with nothing but its NUMBER
     hex:HEX                   a message whose payload is the bytes in HEX
+    with-key:BEFORE:KEYFILE:AFTER
+                              a message whose payload is the bytes in
+                              hex BEFORE, the public key blob of the
+                              Ed25519 key in KEYFILE as a string, then the
+                              bytes in hex AFTER
     ignore:LENGTH             IGNORE carrying LENGTH zero bytes
     kexinit                   paramiko's KEXINIT, which starts a key
                               exchange paramiko runs if the server answers
@@ -27,6 +32,11 @@ one message:
     password:USER:PASSWORD    USERAUTH_REQUEST, method "password"
     publickey:USER:KEYFILE    USERAUTH_REQUEST, method "publickey", signed
                               with the Ed25519 key in KEYFILE
+    signed:SENT:SIGNED:KEYFILE
+                              the same, but with the user, service and
+                              algorithm in SENT, and a signature over
+                              those in SIGNED, each three hex strings
+                              joined by commas
     prove:REPLY:KEYS          GLOBAL_REQUEST hostkeys-prove-00@openssh.com,
                               wanting a reply if REPLY is 1, for KEYS of
                               those the server announced: "all", "none",
@@ -294,6 +304,28 @@ def prove_as(recorder, encoding):
     return m
 
 
+def signed_request(transport, sent, signed, path):
+    """A publickey USERAUTH_REQUEST with the user, service and algorithm
+    in SENT, signed with the Ed25519 key in PATH over those in SIGNED."""
+    key = paramiko.Ed25519Key.from_private_key_file(path)
+    blob = key.asbytes()
+    data = Message()
+    data.add_string(transport.session_id)
+    data.add_byte(cMSG_USERAUTH_REQUEST)
+    user, service, algorithm = signed
+    for part in (user, service, b"publickey"):
+        data.add_string(part)
+    data.add_boolean(True)
+    data.add_string(algorithm)
+    data.add_string(blob)
+    signature = key.sign_ssh_data(data.asbytes(), "ssh-ed25519")
+    user, service, algorithm = sent
+    m = string_message(50, user, service, b"publickey", True, algorithm)
+    m.add_string(blob)
+    m.add_string(signature.asbytes())
+    return m
+
+
 def message(transport, recorder, step):
     kind, _, rest = step.partition(":")
     if kind == "service":
@@ -310,6 +342,14 @@ def message(transport, recorder, step):
     if kind == "hex":
         m = Message()
         m.add_bytes(bytes.fromhex(rest))
+        return m
+    if kind == "with-key":
+        before, path, after = rest.split(":", 2)
+        blob = paramiko.Ed25519Key.from_private_key_file(path).asbytes()
+        m = Message()
+        m.add_bytes(bytes.fromhex(before))
+        m.add_string(blob)
+        m.add_bytes(bytes.fromhex(after))
         return m
     if kind == "ignore":
         return string_message(2, bytes(int(rest)))
@@ -342,23 +382,15 @@ def message(transport, recorder, step):
         )
     if kind == "publickey":
         user, path = rest.split(":", 1)
-        key = paramiko.Ed25519Key.from_private_key_file(path)
-        blob = key.asbytes()
-        signed = Message()
-        signed.add_string(transport.session_id)
-        signed.add_byte(cMSG_USERAUTH_REQUEST)
-        for part in (user, "ssh-connection", "publickey"):
-            signed.add_string(part)
-        signed.add_boolean(True)
-        signed.add_string("ssh-ed25519")
-        signed.add_string(blob)
-        signature = key.sign_ssh_data(signed.asbytes(), "ssh-ed25519")
-        m = string_message(
-            50, user, "ssh-connection", "publickey", True, "ssh-ed25519"
+        fields = (user.encode(), b"ssh-connection", b"ssh-ed25519")
+        return signed_request(transport, fields, fields, path)
+    if kind == "signed":
+        sent, signed, path = rest.split(":", 2)
+        sent, signed = (
+            tuple(bytes.fromhex(part) for part in fields.split(","))
+            for fields in (sent, signed)
         )
-        m.add_string(blob)
-        m.add_string(signature.asbytes())
-        return m
+        return signed_request(transport, sent, signed, path)
     raise SystemExit(f"no step {step}")
 
 

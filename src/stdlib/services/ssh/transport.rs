@@ -217,6 +217,9 @@ impl StandardTransport {
         transport
             .set_limits(config.limits)
             .expect("limits of at least RFC 4253's");
+        transport
+            .set_strings(config.strings)
+            .expect("a transport not yet started");
         if let Some(extensions) = &config.extensions {
             transport
                 .set_extensions(extensions.clone())

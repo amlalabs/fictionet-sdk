@@ -3,8 +3,8 @@
 //! These codecs perform no I/O and grant no access. The caller owns channel
 //! identifiers, window accounting and permission to execute or forward.
 
-use super::auth::{Payload, name, reader, rest};
-use super::{Error, MAX_PAYLOAD, Reader};
+use super::auth::{Payload, reader, rest};
+use super::{Error, Reader, Strings};
 use fictionet::stdlib::codec::{Heap, HeapBound, Wire, most_list_places};
 
 /// Extended channel data type for standard error.
@@ -371,11 +371,11 @@ impl Dimensions {
 }
 
 impl TcpIp {
-    fn read(r: &mut Reader<'_>) -> Result<Self, Error> {
+    fn read(r: &mut Reader<'_>, strings: Strings) -> Result<Self, Error> {
         Ok(Self {
-            host: r.text(MAX_PAYLOAD)?,
+            host: r.text_as(strings)?,
             port: r.uint32()?,
-            originator: r.text(MAX_PAYLOAD)?,
+            originator: r.text_as(strings)?,
             originator_port: r.uint32()?,
         })
     }
@@ -403,10 +403,10 @@ impl SessionRequest {
         }
     }
 
-    fn read(request: String, r: &mut Reader<'_>) -> Result<Self, Error> {
+    fn read(request: String, r: &mut Reader<'_>, strings: Strings) -> Result<Self, Error> {
         Ok(match request.as_str() {
             "pty-req" => {
-                let terminal = r.text(MAX_PAYLOAD)?;
+                let terminal = r.text_as(strings)?;
                 let dimensions = Dimensions::read(r)?;
                 let mut modes_reader = Reader::new(r.string()?);
                 let mut modes = Vec::new();
@@ -435,15 +435,15 @@ impl SessionRequest {
                 name: r.string()?.to_vec(),
                 value: r.string()?.to_vec(),
             },
-            "subsystem" => Self::Subsystem(r.text(MAX_PAYLOAD)?),
+            "subsystem" => Self::Subsystem(r.text_as(strings)?),
             "window-change" => Self::WindowChange(Dimensions::read(r)?),
-            "signal" => Self::Signal(name(r)?),
+            "signal" => Self::Signal(r.name_as(strings)?),
             "exit-status" => Self::ExitStatus(r.uint32()?),
             "exit-signal" => Self::ExitSignal {
-                signal: name(r)?,
+                signal: r.name_as(strings)?,
                 core_dumped: r.boolean()?,
-                message: r.text(MAX_PAYLOAD)?,
-                language: r.text(MAX_PAYLOAD)?,
+                message: r.text_as(strings)?,
+                language: r.text_as(strings)?,
             },
             _ => Self::Other {
                 name: request,
@@ -461,16 +461,21 @@ impl SessionRequest {
             } => {
                 w.string(terminal.as_bytes())?;
                 dimensions.write(w)?;
-                if modes.len() > (MAX_PAYLOAD - 1) / 5
-                    || modes
-                        .iter()
-                        .any(|mode| mode.opcode == 0 || mode.opcode >= 160)
+                if modes
+                    .iter()
+                    .any(|mode| mode.opcode == 0 || mode.opcode >= 160)
                 {
                     return Err(Error::Unwritable);
                 }
                 // The modes as one string, written in place: each opcode
-                // and its value, then the terminator.
-                w.uint32((modes.len() * 5 + 1) as u32)?;
+                // and its value, then the terminator. The payload's limit
+                // bounds how many there may be.
+                let length = modes
+                    .len()
+                    .checked_mul(5)
+                    .and_then(|length| u32::try_from(length + 1).ok())
+                    .ok_or(Error::Unwritable)?;
+                w.uint32(length)?;
                 for mode in modes {
                     w.byte(mode.opcode)?;
                     w.uint32(mode.value)?;
@@ -525,18 +530,30 @@ impl Wire for Message {
     type WriteError = Error;
 
     fn parse(payload: &[u8]) -> Result<Self, Error> {
+        Self::parse_as(payload, Strings::Rfc4251)
+    }
+
+    fn write(&self, out: &mut Vec<u8>) -> Result<(), Error> {
+        self.write_as(out, false)
+    }
+}
+
+impl Message {
+    /// Reads the message in `payload` as [`Wire::parse`] does, its names
+    /// and text as `strings` reads them.
+    pub fn parse_as(payload: &[u8], strings: Strings) -> Result<Self, Error> {
         let mut r = reader(payload)?;
         let message = match r.byte()? {
             80 => {
-                let request = name(&mut r)?;
+                let request = r.name_as(strings)?;
                 let want_reply = r.boolean()?;
                 let request = match request.as_str() {
                     "tcpip-forward" => GlobalRequest::TcpIpForward {
-                        address: r.text(MAX_PAYLOAD)?,
+                        address: r.text_as(strings)?,
                         port: r.uint32()?,
                     },
                     "cancel-tcpip-forward" => GlobalRequest::CancelTcpIpForward {
-                        address: r.text(MAX_PAYLOAD)?,
+                        address: r.text_as(strings)?,
                         port: r.uint32()?,
                     },
                     _ => GlobalRequest::Other {
@@ -552,14 +569,14 @@ impl Wire for Message {
             81 => Self::RequestSuccess(rest(&mut r)),
             82 => Self::RequestFailure,
             90 => {
-                let kind = name(&mut r)?;
+                let kind = r.name_as(strings)?;
                 let sender = r.uint32()?;
                 let window = r.uint32()?;
                 let max_packet = r.uint32()?;
                 let kind = match kind.as_str() {
                     "session" => OpenKind::Session,
-                    "direct-tcpip" => OpenKind::DirectTcpIp(TcpIp::read(&mut r)?),
-                    "forwarded-tcpip" => OpenKind::ForwardedTcpIp(TcpIp::read(&mut r)?),
+                    "direct-tcpip" => OpenKind::DirectTcpIp(TcpIp::read(&mut r, strings)?),
+                    "forwarded-tcpip" => OpenKind::ForwardedTcpIp(TcpIp::read(&mut r, strings)?),
                     _ => OpenKind::Other {
                         name: kind,
                         data: rest(&mut r),
@@ -582,8 +599,8 @@ impl Wire for Message {
             92 => Self::ChannelOpenFailure {
                 recipient: r.uint32()?,
                 reason: r.uint32()?,
-                description: r.text(MAX_PAYLOAD)?,
-                language: r.text(MAX_PAYLOAD)?,
+                description: r.text_as(strings)?,
+                language: r.text_as(strings)?,
             },
             93 => Self::WindowAdjust {
                 recipient: r.uint32()?,
@@ -602,12 +619,12 @@ impl Wire for Message {
             97 => Self::Close(r.uint32()?),
             98 => {
                 let recipient = r.uint32()?;
-                let request = name(&mut r)?;
+                let request = r.name_as(strings)?;
                 let want_reply = r.boolean()?;
                 Self::ChannelRequest {
                     recipient,
                     want_reply,
-                    request: SessionRequest::read(request, &mut r)?,
+                    request: SessionRequest::read(request, &mut r, strings)?,
                 }
             }
             99 => Self::ChannelSuccess(r.uint32()?),
@@ -618,45 +635,42 @@ impl Wire for Message {
         Ok(message)
     }
 
-    fn write(&self, out: &mut Vec<u8>) -> Result<(), Error> {
-        self.write_within(out, MAX_PAYLOAD)
-    }
-}
-
-impl Message {
     /// The payload as the server read the message, with no limit on its
-    /// length, so a message read under a transport's larger
-    /// [`Limits`](super::transport::Limits) is written back whole.
-    /// [`Wire::write`] writes at most [`MAX_PAYLOAD`] bytes, as every peer
-    /// reads (RFC 4253 section 6.1).
+    /// length and no rule on its names, so a message read under a
+    /// transport's larger [`Limits`](super::transport::Limits), or with
+    /// [`Strings::Cstrings`], is written back whole. [`Wire::write`]
+    /// writes at most [`MAX_PAYLOAD`](super::MAX_PAYLOAD) bytes, as every peer reads (RFC 4253
+    /// section 6.1), and only names RFC 4251 allows.
     pub fn read_payload(&self) -> Result<Vec<u8>, Error> {
         let mut out = Vec::new();
-        self.write_within(&mut out, usize::MAX)?;
+        self.write_as(&mut out, true)?;
         Ok(out)
     }
 
-    /// [`Wire::write`], the payload at most `limit` bytes.
-    fn write_within(&self, out: &mut Vec<u8>, limit: usize) -> Result<(), Error> {
-        let mut w = Payload::within(
-            out,
-            match self {
-                Self::GlobalRequest { .. } => 80,
-                Self::RequestSuccess(_) => 81,
-                Self::RequestFailure => 82,
-                Self::ChannelOpen { .. } => 90,
-                Self::ChannelOpenConfirmation { .. } => 91,
-                Self::ChannelOpenFailure { .. } => 92,
-                Self::WindowAdjust { .. } => 93,
-                Self::Data { .. } => 94,
-                Self::ExtendedData { .. } => 95,
-                Self::Eof(_) => 96,
-                Self::Close(_) => 97,
-                Self::ChannelRequest { .. } => 98,
-                Self::ChannelSuccess(_) => 99,
-                Self::ChannelFailure(_) => 100,
-            },
-            limit,
-        )?;
+    /// [`Wire::write`], or [`read_payload`](Self::read_payload) when
+    /// `read_back`.
+    fn write_as(&self, out: &mut Vec<u8>, read_back: bool) -> Result<(), Error> {
+        let number = match self {
+            Self::GlobalRequest { .. } => 80,
+            Self::RequestSuccess(_) => 81,
+            Self::RequestFailure => 82,
+            Self::ChannelOpen { .. } => 90,
+            Self::ChannelOpenConfirmation { .. } => 91,
+            Self::ChannelOpenFailure { .. } => 92,
+            Self::WindowAdjust { .. } => 93,
+            Self::Data { .. } => 94,
+            Self::ExtendedData { .. } => 95,
+            Self::Eof(_) => 96,
+            Self::Close(_) => 97,
+            Self::ChannelRequest { .. } => 98,
+            Self::ChannelSuccess(_) => 99,
+            Self::ChannelFailure(_) => 100,
+        };
+        let mut w = if read_back {
+            Payload::read_back(out, number)?
+        } else {
+            Payload::new(out, number)?
+        };
         match self {
             Self::GlobalRequest {
                 want_reply,
@@ -779,6 +793,7 @@ impl Message {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::stdlib::protocols::ssh::MAX_PAYLOAD;
     use fictionet::stdlib::{
         codec::{Lcg, assert_heap_bound},
         test_support::{assert_write, mutate, rounds},
@@ -1016,5 +1031,74 @@ mod tests {
             });
         }
         messages
+    }
+    /// Read as C strings, a channel of type `session` with a NUL after it
+    /// is a session, a terminal that is not UTF-8 is held as long as it
+    /// came, and a request named with a space is one this module does not
+    /// know. Read as RFC 4251 has them, each is refused. A terminal
+    /// request with more modes than RFC 4253's payload holds is written
+    /// back whole.
+    #[test]
+    fn names_and_text_are_read_as_the_strings_say() {
+        let string = |bytes: &[u8]| [&(bytes.len() as u32).to_be_bytes()[..], bytes].concat();
+        let open = [vec![90], string(b"session\0"), vec![0; 12]].concat();
+        let pty = |name: &[u8], terminal: &[u8], modes: &[u8]| {
+            [
+                vec![98, 0, 0, 0, 0],
+                string(name),
+                vec![1],
+                string(terminal),
+                vec![0; 16],
+                string(modes),
+            ]
+            .concat()
+        };
+        let global = [vec![80], string(b"foo bar"), vec![1]].concat();
+        let odd = [
+            open,
+            pty(b"pty-req", b"xterm\xff", &[0]),
+            pty(b"pty-req\0", b"xterm", &[0]),
+            global,
+        ];
+        for payload in &odd {
+            assert!(Message::parse_as(payload, Strings::Rfc4251).is_err());
+        }
+        let read = odd
+            .iter()
+            .map(|payload| Message::parse_as(payload, Strings::Cstrings).unwrap())
+            .collect::<Vec<_>>();
+        assert!(matches!(
+            read[0],
+            Message::ChannelOpen {
+                kind: OpenKind::Session,
+                ..
+            }
+        ));
+        assert!(matches!(
+            &read[1],
+            Message::ChannelRequest {
+                request: SessionRequest::Pty { terminal, .. },
+                ..
+            } if terminal == "xterm?"
+        ));
+        assert!(matches!(
+            read[2],
+            Message::ChannelRequest {
+                request: SessionRequest::Pty { .. },
+                ..
+            }
+        ));
+        assert!(matches!(
+            &read[3],
+            Message::GlobalRequest {
+                request: GlobalRequest::Other { name, .. },
+                ..
+            } if name == "foo bar"
+        ));
+        let modes = [[0x80, 0, 0, 0x96, 0].repeat(7000), vec![0]].concat();
+        let long = pty(b"pty-req", b"xterm", &modes);
+        let message = Message::parse_as(&long, Strings::Cstrings).unwrap();
+        assert!(message.to_bytes().is_err());
+        assert_eq!(message.read_payload().unwrap(), long);
     }
 }

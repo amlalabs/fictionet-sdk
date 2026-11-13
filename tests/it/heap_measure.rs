@@ -477,7 +477,7 @@ fn checking_an_ssh_signature_allocates_at_most_its_bound() {
             *signature = Some(blob);
         }
         let raw = request.to_bytes().unwrap();
-        let (verified, stats) = measuring(|| request.verify_public_key(&session_id, &raw));
+        let (verified, stats) = measuring(|| request.verify_public_key(&session_id));
         assert!(verified.unwrap());
         let bound = Request::most_verify_heap(raw.len(), session_id.len());
         assert!(
