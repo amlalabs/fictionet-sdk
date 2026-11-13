@@ -10,7 +10,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex, OnceLock, RwLock, Weak};
 use std::task::Poll;
 
-use crate::budget::{Budget, Charge, Refusals, Starved, Waiter};
+use crate::budget::{Budget, Charge};
 
 /// A value that can say what it holds of each budget: every [`Charge`] it
 /// holds, every backing its [`Chunk`](crate::Chunk)s keep alive, and the
@@ -177,67 +177,6 @@ impl Audit for Charge {
 impl Audit for Budget {
     fn audit(&self, _: &mut Held) {}
 }
-
-/// Types that hold no charge.
-macro_rules! plain {
-    ($($ty:ty),* $(,)?) => {
-        $(impl Audit for $ty {
-            fn audit(&self, _: &mut Held) {}
-        })*
-    };
-}
-
-plain!(
-    (),
-    bool,
-    char,
-    u8,
-    u16,
-    u32,
-    u64,
-    u128,
-    usize,
-    i8,
-    i16,
-    i32,
-    i64,
-    i128,
-    isize,
-    f32,
-    f64,
-    str,
-    String,
-    std::num::NonZeroU8,
-    std::num::NonZeroU16,
-    std::num::NonZeroU32,
-    std::num::NonZeroU64,
-    std::num::NonZeroUsize,
-    std::sync::atomic::AtomicBool,
-    std::sync::atomic::AtomicU8,
-    std::sync::atomic::AtomicU16,
-    std::sync::atomic::AtomicU32,
-    std::sync::atomic::AtomicU64,
-    std::sync::atomic::AtomicUsize,
-    std::sync::atomic::AtomicI64,
-    std::cmp::Ordering,
-    std::convert::Infallible,
-    std::time::Duration,
-    std::time::Instant,
-    std::time::SystemTime,
-    std::net::IpAddr,
-    std::net::Ipv4Addr,
-    std::net::Ipv6Addr,
-    std::net::SocketAddr,
-    std::net::SocketAddrV4,
-    std::net::SocketAddrV6,
-    std::path::PathBuf,
-    std::any::TypeId,
-    std::task::Waker,
-    std::panic::Location<'static>,
-    Refusals,
-    Starved,
-    Waiter,
-);
 
 impl<T: ?Sized> Audit for PhantomData<T> {
     fn audit(&self, _: &mut Held) {}
