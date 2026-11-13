@@ -22,6 +22,12 @@
 //! It expects the adjustment bound and credit properties to hold, coverage
 //! to reach the bound, and the per-release policy to exceed it.
 //!
+//! `codec` checks demultiplexer accounting and scheduling. `observer`
+//! checks ordered bytes, holes and ends. `dissector` checks stream framing,
+//! placement, HTTP pairing and passive HPACK tables. `dissector-tls`
+//! checks independently encrypted records through the passive TLS session.
+//! Their public adapters include wrong parts with named expected failures.
+//!
 //! With no names it runs them all. It prints each report, with its time
 //! and the path to anything found, and fails if any exploration found
 //! other than what it expects. A failing path is a list of choices that
@@ -39,6 +45,8 @@ pub fn run(args: &[String]) -> Result {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let status = Command::new(cargo)
         .current_dir(root)
+        // The test profile keeps assertions and overflow checks while
+        // avoiding unoptimized graph traversal on the larger captures.
         .args([
             "run",
             "--quiet",

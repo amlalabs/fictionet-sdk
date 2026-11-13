@@ -18,6 +18,7 @@ use clap::{Parser, ValueEnum};
 
 use fictionet::stdlib::codec::Side;
 use fictionet_explore::arena::ArenaCalls;
+use fictionet_explore::codec::{DemuxModel, Reply};
 use fictionet_explore::lab_clock::{LabClock, Task};
 use fictionet_explore::qpack_storage::{
     Boundary, Caller as StorageCaller, Storage, Violation as StorageViolation,
@@ -37,7 +38,7 @@ use fictionet_explore::{Bounds, Expect, Model, Report, Verdict, explore};
 
 /// Far more than any exploration here needs; reaching it is no verdict.
 const BOUNDS: Bounds = Bounds {
-    states: 1_000_000,
+    states: 2_000_000,
     depth: 100_000,
 };
 
@@ -70,12 +71,117 @@ enum Exploration {
     Websocket,
     /// QPACK synchronization, feedback ownership and allocated table storage.
     Qpack,
+    /// Demultiplexer accounting and scheduling, which must hold.
+    Codec,
+    /// Ordered bytes, holes and ends through the passive TCP observer,
+    /// which must hold, and its six controls.
+    Observer,
+    /// Stream framing and placement, HTTP pairing and passive HPACK
+    /// tables, which must hold, and their wrong public adapters.
+    Dissector,
+    /// Encrypted records through the passive TLS session, which must
+    /// hold, and its two controls.
+    DissectorTls,
 }
 
 impl Exploration {
     /// Runs it; returns how many of its cases did not find what they should.
     fn run(self) -> usize {
         match self {
+            Exploration::Dissector => dissectors(),
+            Exploration::DissectorTls => failed([
+                check(
+                    "TLS records with early and refused data",
+                    &fictionet_explore::dissector_tls::TlsRecords::new(true, 1, true),
+                    Expect::Holds,
+                ),
+                check(
+                    "TLS records through two key updates",
+                    &fictionet_explore::dissector_tls::TlsRecords::new(false, 2, false),
+                    Expect::Holds,
+                ),
+                breaks(
+                    "TLS inner protocol drops gaps (control)",
+                    &fictionet_explore::dissector_tls::TlsRecords::new(true, 1, true)
+                        .with_adapter(fictionet_explore::dissector_tls::Adapter::DropGaps),
+                    fictionet_explore::dissector_tls::Property::NoSilentHole,
+                    |violation| *violation,
+                ),
+                breaks(
+                    "TLS inner protocol treats truncated ends as clean (control)",
+                    &fictionet_explore::dissector_tls::TlsRecords::new(false, 1, false)
+                        .with_adapter(fictionet_explore::dissector_tls::Adapter::CleanEnds),
+                    fictionet_explore::dissector_tls::Property::InnerEndClean,
+                    |violation| *violation,
+                ),
+            ]),
+            Exploration::Observer => {
+                use fictionet_explore::observer::{Capture, Control, Expected, Violation, run};
+                let mut failed = 0;
+                let mut case = |bytes, segments, waiting, control, expected: Expected| {
+                    let began = Instant::now();
+                    let report = run(Capture {
+                        bytes,
+                        segments,
+                        packets: 2,
+                        waiting,
+                        control,
+                    });
+                    let met = expected.met_by(&report.verdict);
+                    failed += usize::from(!met);
+                    let mark = if met { "ok" } else { "FAILED" };
+                    println!(
+                        "{mark}: observer bytes={bytes}, segments={segments}, waiting={waiting}, {control:?}, expected {expected:?}, in {:.2?}, {report}",
+                        began.elapsed()
+                    );
+                };
+                for (bytes, segments, waiting) in
+                    [(3, 1, 1000), (3, 0, 1000), (4, 2, 1000), (3, 1, 0)]
+                {
+                    case(bytes, segments, waiting, Control::None, Expected::Holds);
+                }
+                for (control, expected) in [
+                    (
+                        Control::RepeatData,
+                        Expected::Violated(Violation::Contiguous),
+                    ),
+                    (
+                        Control::EarlyFin,
+                        Expected::Violated(Violation::FinIsReached),
+                    ),
+                    (
+                        Control::ForgetHoles,
+                        Expected::Violated(Violation::CutShortIncomplete),
+                    ),
+                    (Control::RepeatEnd, Expected::Violated(Violation::EndOnce)),
+                    (
+                        Control::OmitEvictionEnds,
+                        Expected::Violated(Violation::ClosedAfterEnds),
+                    ),
+                    (Control::OmitClosed, Expected::Deadlock),
+                ] {
+                    case(3, 1, 1000, control, expected);
+                }
+                failed
+            }
+            Exploration::Codec => (0..=2)
+                .map(|initial_held| {
+                    [Reply::Item, Reply::Need, Reply::End, Reply::Error]
+                        .into_iter()
+                        .map(|reply| {
+                            usize::from(!check(
+                                &format!("demultiplexer with {initial_held} held and {reply:?}"),
+                                &DemuxModel {
+                                    steps: 4,
+                                    initial_held,
+                                    reply,
+                                },
+                                Expect::Holds,
+                            ))
+                        })
+                        .sum::<usize>()
+                })
+                .sum(),
             Exploration::Qpack => {
                 let mut failures = failed([
                     check("QPACK encoder and decoder", &Synchronization, Expect::Holds),
@@ -453,6 +559,148 @@ impl Exploration {
             }
         }
     }
+}
+
+/// Runs the passive dissector cases and their wrong public adapters.
+fn dissectors() -> usize {
+    use fictionet_explore::dissector::{hpack, pairing, stream};
+    let mut failures = 0;
+    for blocks in [3, 4] {
+        failures += usize::from(!check(
+            &format!("passive HPACK through {blocks} blocks each way"),
+            &hpack::Hpack {
+                blocks,
+                directions: 2,
+                adapter: hpack::Adapter::Correct,
+            },
+            Expect::Holds,
+        ));
+    }
+    for adapter in [hpack::Adapter::OmitUnread, hpack::Adapter::OmitGap] {
+        failures += usize::from(!breaks(
+            &format!("passive HPACK {adapter:?} (control)"),
+            &hpack::Hpack {
+                blocks: 3,
+                directions: 1,
+                adapter,
+            },
+            hpack::Violation::InStep,
+            |violation| *violation,
+        ));
+    }
+    for prefill in [0, 63] {
+        for mask in 0..16 {
+            let requests = (0..4)
+                .map(|bit| {
+                    if mask & (1 << bit) == 0 {
+                        pairing::Method::Get
+                    } else {
+                        pairing::Method::Head
+                    }
+                })
+                .collect();
+            failures += usize::from(!check(
+                &format!("HTTP pairing methods {mask:04b}, prefill {prefill}"),
+                &pairing::Pairing {
+                    requests,
+                    gaps: 2,
+                    prefill,
+                    adapter: pairing::Adapter::Correct,
+                },
+                Expect::Holds,
+            ));
+        }
+    }
+    for adapter in [
+        pairing::Adapter::OmitRequestGap,
+        pairing::Adapter::OmitResponseGap,
+    ] {
+        failures += usize::from(!breaks(
+            &format!("HTTP pairing {adapter:?} (control)"),
+            &pairing::Pairing {
+                requests: vec![
+                    pairing::Method::Head,
+                    pairing::Method::Get,
+                    pairing::Method::Head,
+                ],
+                gaps: 1,
+                prefill: 0,
+                adapter,
+            },
+            pairing::Violation::FramedByItsRequest,
+            |violation| *violation,
+        ));
+    }
+    for kind in [stream::Kind::Stop, stream::Kind::Head, stream::Kind::Close] {
+        failures += usize::from(!check(
+            &format!("stream framing {kind:?}"),
+            &stream::Stream {
+                kind,
+                adapter: stream::Adapter::Correct,
+                property: None,
+            },
+            Expect::Holds,
+        ));
+    }
+    for (kind, adapter, property) in [
+        (
+            stream::Kind::Close,
+            stream::Adapter::DiscardFin,
+            stream::Violation::FinFinishesHeld,
+        ),
+        (
+            stream::Kind::Close,
+            stream::Adapter::FinishReset,
+            stream::Violation::OthersDiscardHeld,
+        ),
+        (
+            stream::Kind::Stop,
+            stream::Adapter::OmitGap,
+            stream::Violation::StopsAfterGap,
+        ),
+        (
+            stream::Kind::Stop,
+            stream::Adapter::KeepReading,
+            stream::Violation::ItemsAreMessages,
+        ),
+        (
+            stream::Kind::Head,
+            stream::Adapter::KeepAlignment,
+            stream::Violation::ItemsAreMessages,
+        ),
+        (
+            stream::Kind::Head,
+            stream::Adapter::KeepBuffer,
+            stream::Violation::NoJoinAcrossGap,
+        ),
+        (
+            stream::Kind::Close,
+            stream::Adapter::KeepPlacement,
+            stream::Violation::PointsOnlyIntoItsPacket,
+        ),
+        (
+            stream::Kind::Head,
+            stream::Adapter::LastPacket,
+            stream::Violation::PointsOnlyIntoItsPacket,
+        ),
+        (
+            stream::Kind::Close,
+            stream::Adapter::OmitEarlyEnd,
+            stream::Violation::FinFinishesHeld,
+        ),
+    ] {
+        failures += usize::from(!breaks(
+            &format!("stream {kind:?} {adapter:?} (control)"),
+            &stream::Stream {
+                kind,
+                adapter,
+                property: Some(property),
+            },
+            property,
+            |violation| *violation,
+        ));
+    }
+    failures
 }
 
 /// How many of `met` are false.

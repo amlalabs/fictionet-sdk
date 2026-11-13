@@ -46,7 +46,51 @@ pub struct Http1 {
     /// Whether this direction carries requests, once it read a head.
     requests: Option<bool>,
 }
+
+/// Retained HTTP framing and shared request pairing state.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Http1Snapshot {
+    state: Http1State,
+    methods: Methods,
+    shared_methods: bool,
+    scanned: usize,
+    requests: Option<bool>,
+}
+
+/// The current response boundary category.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Boundary {
+    /// The next bytes start a new head.
+    Head,
+    /// A framed body follows.
+    Body,
+    /// Pairing or framing is unknown until close.
+    ToClose,
+    /// The connection switched to a tunnel.
+    Tunnel,
+}
+
 impl Http1 {
+    /// Copies all retained framing state and the shared method queue.
+    pub fn exploration_key(&self) -> Http1Snapshot {
+        Http1Snapshot {
+            state: self.state.clone(),
+            methods: self.methods.lock().clone(),
+            shared_methods: self.shared_methods,
+            scanned: self.scanned,
+            requests: self.requests,
+        }
+    }
+
+    /// Reports the framing selected by the last decoded head.
+    pub fn boundary(&self) -> Boundary {
+        match self.state {
+            Http1State::Head => Boundary::Head,
+            Http1State::Body { .. } => Boundary::Body,
+            Http1State::ToClose => Boundary::ToClose,
+            Http1State::Tunnel => Boundary::Tunnel,
+        }
+    }
     /// Registers `http1` for TCP method or response prefixes, or `http/1.1` ALPN.
     /// The `h2` ALPN excludes prefix matching. Uses bounded packet read-ahead.
     pub fn register(registry: &mut Registry) {
@@ -322,14 +366,14 @@ fn body_limits() -> http1::Limits {
 /// response was missed: a missed request leaves [`Method::Lost`] where its
 /// method would be, and once responses reach it, or once a response was
 /// missed, it is not known again.
-#[derive(Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 struct Methods {
     waiting: VecDeque<Method>,
     /// Which request a response answers is no longer known.
     unknown: bool,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Method {
     Head,
     Connect,
@@ -403,7 +447,7 @@ impl Methods {
 // ---------------------------------------------------------------------------
 // HTTP/1.1
 
-#[derive(Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 enum Http1State {
     /// Waiting for a request or status line and headers.
     #[default]
