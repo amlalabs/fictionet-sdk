@@ -214,35 +214,31 @@ impl<S, P> crate::world::Step<S, P> for Release {
     }
 }
 
-/// A step polled under a waker that is not its task's own, as a
-/// combinator that polls each part only when that part is woken does,
-/// keeps its wait: its task wakes that waker at the start of its next
-/// step, and the step is polled again.
+/// Polls its future only when its own waker was woken.
+struct OnlyWhenWoken<F> {
+    inner: std::pin::Pin<Box<F>>,
+    woken: Arc<AtomicBool>,
+}
+struct Mark(Arc<AtomicBool>, Waker);
+impl std::task::Wake for Mark {
+    fn wake(self: Arc<Self>) {
+        self.0.store(true, Ordering::SeqCst);
+        self.1.wake_by_ref();
+    }
+}
+impl<F: Future> Future for OnlyWhenWoken<F> {
+    type Output = F::Output;
+    fn poll(mut self: std::pin::Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<F::Output> {
+        if !self.woken.swap(false, Ordering::SeqCst) {
+            return Poll::Pending;
+        }
+        let mark = Waker::from(Arc::new(Mark(self.woken.clone(), cx.waker().clone())));
+        self.inner.as_mut().poll(&mut Context::from_waker(&mark))
+    }
+}
+/// A step polled under a combinator's waker keeps its wait.
 #[test]
 fn a_step_polled_under_another_waker_is_polled_again() {
-    /// Polls its sleep only when its own waker was woken, as such a
-    /// combinator does, under a waker that marks it woken.
-    struct OnlyWhenWoken<F> {
-        inner: std::pin::Pin<Box<F>>,
-        woken: Arc<AtomicBool>,
-    }
-    struct Mark(Arc<AtomicBool>, Waker);
-    impl std::task::Wake for Mark {
-        fn wake(self: Arc<Self>) {
-            self.0.store(true, Ordering::SeqCst);
-            self.1.wake_by_ref();
-        }
-    }
-    impl<F: Future> Future for OnlyWhenWoken<F> {
-        type Output = F::Output;
-        fn poll(mut self: std::pin::Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<F::Output> {
-            if !self.woken.swap(false, Ordering::SeqCst) {
-                return Poll::Pending;
-            }
-            let mark = Waker::from(Arc::new(Mark(self.woken.clone(), cx.waker().clone())));
-            self.inner.as_mut().poll(&mut Context::from_waker(&mark))
-        }
-    }
     block_on(lab(Seed::from_u64(0), |fcx| async move {
         let sleep = fcx.run(crate::world::sleep(ms(3)));
         OnlyWhenWoken {
@@ -254,6 +250,52 @@ fn a_step_polled_under_another_waker_is_polled_again() {
         Ok(())
     }))
     .unwrap();
+}
+
+/// Timer expiry wakes the run's own waker through a selective combinator.
+#[test]
+fn a_real_run_under_a_selective_combinator_wakes_for_its_timer() {
+    block_on(OnlyWhenWoken {
+        inner: Box::pin(run(Seed::from_u64(0), |fcx| async move {
+            let started = fcx.now();
+            fcx.sleep(ms(2)).await?;
+            assert!(fcx.now() >= started + ms(2));
+            Ok(())
+        })),
+        woken: Arc::new(AtomicBool::new(true)),
+    })
+    .unwrap();
+}
+
+/// An unwoken sibling retains its deadline while another run completes.
+#[test]
+fn selective_sibling_runs_keep_each_pending_deadline() {
+    let mut worlds = [2, 20].map(|delay| {
+        Some(Box::pin(OnlyWhenWoken {
+            inner: Box::pin(run(Seed::from_u64(0), move |fcx| async move {
+                let started = fcx.now();
+                fcx.sleep(ms(delay)).await?;
+                assert!(fcx.now() >= started + ms(delay));
+                Ok(())
+            })),
+            woken: Arc::new(AtomicBool::new(true)),
+        }))
+    });
+    block_on(std::future::poll_fn(|cx| {
+        for world in &mut worlds {
+            if let Some(pending) = world
+                && let Poll::Ready(result) = pending.as_mut().poll(cx)
+            {
+                result.unwrap();
+                *world = None;
+            }
+        }
+        if worlds.iter().all(Option::is_none) {
+            Poll::Ready(())
+        } else {
+            Poll::Pending
+        }
+    }));
 }
 
 /// A `Cx` used outside its run's tasks says so, rather than waiting for
@@ -274,18 +316,212 @@ fn a_cx_used_outside_its_run_says_so() {
     );
 }
 
-/// A real run waits on its thread for its world's deadline.
+/// The executor waits for a real deadline without repeatedly polling the run.
 #[test]
 fn a_real_run_waits_for_its_deadline() {
     let started = std::time::Instant::now();
-    let slept = block_on(run(Seed::from_u64(0), |fcx| async move {
+    let mut world = std::pin::pin!(run(Seed::from_u64(0), |fcx| async move {
         let start = fcx.now();
         fcx.sleep(ms(20)).await?;
         assert!(fcx.now() >= start + ms(20));
         Ok(())
     }));
+    let mut polls = 0;
+    let slept = block_on(std::future::poll_fn(|cx| {
+        polls += 1;
+        assert!(polls < 100, "the executor spun while waiting for a timer");
+        world.as_mut().poll(cx)
+    }));
     assert!(slept.is_ok(), "{slept:?}");
     assert!(started.elapsed() >= std::time::Duration::from_millis(20));
+}
+
+/// A pending wall timer requires the executor that drives its deadline.
+#[test]
+fn a_real_timer_without_block_on_explains_how_to_drive_it() {
+    let message = panic_of(|| {
+        let mut world = std::pin::pin!(run(Seed::from_u64(0), |fcx| async move {
+            fcx.sleep(ms(60_000)).await?;
+            Ok(())
+        }));
+        let _ = world.as_mut().poll(&mut Context::from_waker(Waker::noop()));
+    })
+    .expect("a wall timer needs a deadline driver");
+    assert!(message.contains("fictionet::block_on"), "{message}");
+    assert!(message.contains("std::thread::spawn"), "{message}");
+}
+
+/// A run with no timer can wait under another executor without waking itself.
+#[test]
+fn an_untimed_real_run_waits_for_its_task_waker_on_any_executor() {
+    let ready = Arc::new(AtomicBool::new(false));
+    let task_ready = ready.clone();
+    let (send, receive) = std::sync::mpsc::channel();
+    let mut world = std::pin::pin!(run(Seed::from_u64(0), move |_| {
+        std::future::poll_fn(move |cx| {
+            if task_ready.load(Ordering::SeqCst) {
+                Poll::Ready(Ok(()))
+            } else {
+                send.send(cx.waker().clone()).unwrap();
+                Poll::Pending
+            }
+        })
+    }));
+    let woken = Arc::new(AtomicBool::new(false));
+    let waker = Waker::from(Arc::new(Mark(woken.clone(), Waker::noop().clone())));
+    let mut cx = Context::from_waker(&waker);
+    assert!(world.as_mut().poll(&mut cx).is_pending());
+    assert!(!woken.load(Ordering::SeqCst));
+    let task_waker = receive.recv().unwrap();
+    std::thread::spawn(move || {
+        ready.store(true, Ordering::SeqCst);
+        task_waker.wake();
+    })
+    .join()
+    .unwrap();
+    assert!(woken.load(Ordering::SeqCst));
+    assert!(matches!(world.as_mut().poll(&mut cx), Poll::Ready(Ok(()))));
+}
+
+/// Entering another executor preserves the enclosing poll's timer, even
+/// when the inner future panics and the caller catches that panic.
+#[test]
+fn a_nested_executor_preserves_the_outer_deadline_after_a_panic() {
+    let started = std::time::Instant::now();
+    let mut world = std::pin::pin!(run(Seed::from_u64(0), |fcx| async move {
+        fcx.sleep(ms(20)).await?;
+        Ok(())
+    }));
+    let mut nested = false;
+    block_on(std::future::poll_fn(|cx| {
+        let result = world.as_mut().poll(cx);
+        if result.is_pending() && !nested {
+            nested = true;
+            block_on(async {});
+            assert!(panic_of(|| block_on(async { panic!("inner future failed") })).is_some());
+        }
+        result
+    }))
+    .unwrap();
+    assert!(nested);
+    assert!(started.elapsed() >= ms(20));
+}
+
+/// A nested executor cannot consume a wake intended for its caller.
+#[test]
+fn a_nested_executor_preserves_the_outer_wake() {
+    let mut outer_polled = false;
+    block_on(std::future::poll_fn(|cx| {
+        if outer_polled {
+            return Poll::Ready(());
+        }
+        outer_polled = true;
+        cx.waker().wake_by_ref();
+        let mut inner_polled = false;
+        block_on(std::future::poll_fn(|inner| {
+            if inner_polled {
+                Poll::Ready(())
+            } else {
+                inner_polled = true;
+                inner.waker().wake_by_ref();
+                Poll::Pending
+            }
+        }));
+        Poll::Pending
+    }));
+}
+
+/// A nested run inside a task leaves that task's wake and context usable.
+#[test]
+fn a_task_can_drive_a_nested_real_run_and_resume_its_outer_run() {
+    block_on(run(Seed::from_u64(0), |fcx| async move {
+        let mut nested = false;
+        std::future::poll_fn(|cx| {
+            if nested {
+                return Poll::Ready(());
+            }
+            nested = true;
+            cx.waker().wake_by_ref();
+            block_on(run(Seed::from_u64(1), |inner| async move {
+                let start = inner.now();
+                inner.sleep(ms(2)).await?;
+                assert!(inner.now() >= start + ms(2));
+                Ok(())
+            }))
+            .unwrap();
+            Poll::Pending
+        })
+        .await;
+        let start = fcx.now();
+        fcx.sleep(ms(2)).await?;
+        assert!(fcx.now() >= start + ms(2));
+        Ok(())
+    }))
+    .unwrap();
+}
+
+/// A later timer from a sibling cannot replace the first run's earlier one.
+#[test]
+fn sibling_runs_keep_the_earliest_deadline() {
+    let started = std::time::Instant::now();
+    let mut early = std::pin::pin!(run(Seed::from_u64(0), |fcx| async move {
+        fcx.sleep(ms(20)).await?;
+        Ok(())
+    }));
+    let mut late = std::pin::pin!(run(Seed::from_u64(1), |fcx| async move {
+        fcx.sleep(ms(60_000)).await?;
+        Ok(())
+    }));
+    block_on(std::future::poll_fn(|cx| {
+        let result = early.as_mut().poll(cx);
+        if result.is_pending() {
+            assert!(late.as_mut().poll(cx).is_pending());
+        }
+        result
+    }))
+    .unwrap();
+    assert!(started.elapsed() >= ms(20));
+    assert!(started.elapsed() < ms(60_000));
+}
+
+/// An external task wake ends a timed wait before a distant deadline.
+#[test]
+fn a_cross_thread_wake_interrupts_a_long_timer() {
+    for duration in [ms(60_000), std::time::Duration::from_secs(u64::MAX - 1)] {
+        let started = std::time::Instant::now();
+        let out = block_on(run(Seed::from_u64(0), move |fcx| async move {
+            let timer_fired = Arc::new(AtomicBool::new(false));
+            let fired = timer_fired.clone();
+            fcx.spawn(move |fcx| async move {
+                fcx.sleep(duration).await?;
+                fired.store(true, Ordering::SeqCst);
+                Ok(())
+            });
+            let woken = Arc::new(AtomicBool::new(false));
+            let mut worker = None;
+            std::future::poll_fn(|cx| {
+                if woken.load(Ordering::SeqCst) {
+                    return Poll::Ready(());
+                }
+                if worker.is_none() {
+                    let (woken, waker) = (woken.clone(), cx.waker().clone());
+                    worker = Some(std::thread::spawn(move || {
+                        std::thread::sleep(ms(20));
+                        woken.store(true, Ordering::SeqCst);
+                        waker.wake();
+                    }));
+                }
+                Poll::Pending
+            })
+            .await;
+            worker.unwrap().join().unwrap();
+            assert!(!timer_fired.load(Ordering::SeqCst));
+            fcx.cancel();
+            Ok(())
+        }));
+        assert!(out.is_ok(), "{out:?}");
+        assert!(started.elapsed() < ms(60_000));
+    }
 }
 
 /// A task's waker woken from another thread wakes a real run that waits

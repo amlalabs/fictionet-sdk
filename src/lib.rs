@@ -135,15 +135,19 @@
 //!     let (attacher, attachments) = fictionet::attachments();
 //!     let socket = fictionet::WorldSocket::UnixSocket("/run/fictionet/world.sock".into());
 //!     let _listening = fictionet::listen(socket, attacher)?;
-//!     fictionet::block_on(fictionet::run(fictionet::Seed::random(), |fcx| world(fcx, attachments)))
+//!     std::thread::spawn(move || {
+//!         fictionet::block_on(fictionet::run(fictionet::Seed::random(), |fcx| world(fcx, attachments)))
+//!     }).join().expect("the world thread panicked")
 //! }
 //! ```
 //!
 //! [`attachments`] makes the channel that sandboxes arrive through. [`listen`]
 //! opens the world socket that the [`WorldSocket`] names, so that each
 //! `fictionet attach` that connects arrives in that channel. [`run`] turns the
-//! world function into one future, and [`block_on`] polls it until the world
-//! ends. Each world is its own process, with no central daemon. It has the
+//! world function into one future. Its poll never blocks. [`block_on`] drives
+//! its wall-clock timers and waits between polls on the world's own thread
+//! until the world ends. A real run that only waits for wakers can use any
+//! executor. Each world is its own process, with no central daemon. It has the
 //! host's real network, so world code can also reach the internet or a
 //! database. [`running`](guide::running) explains each step, how a world stops,
 //! and how to run one in a test with no socket at all.
