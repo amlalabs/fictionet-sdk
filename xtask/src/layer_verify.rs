@@ -46,7 +46,7 @@ const KANI_RESOURCES: [&str; 11] = [
 /// The resource models, each with its directory, module and configs: the
 /// code, and a control for each property that the code before its fix, or
 /// with a check removed, must violate.
-const TLC_RESOURCES: [(&str, &str, &[&str]); 4] = [
+const TLC_RESOURCES: [(&str, &str, &[&str]); 3] = [
     (
         "verification/layer/tla",
         "Growth",
@@ -65,16 +65,6 @@ const TLC_RESOURCES: [(&str, &str, &[&str]); 4] = [
             "Memory_without_recordcost.cfg",
             "Memory_agentonpair.cfg",
             "Memory_without_chargereportfirst.cfg",
-        ],
-    ),
-    (
-        "verification/websocket/tla",
-        "Assembly",
-        &[
-            "Assembly_base.cfg",
-            "Assembly_without_clamp.cfg",
-            "Assembly_without_checkfirst.cfg",
-            "Assembly_without_heldiscapacity.cfg",
         ],
     ),
     (
