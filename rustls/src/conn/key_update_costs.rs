@@ -81,7 +81,7 @@ fn received_key_update_refuses_crypto_before_touching_ciphertext() {
         panic!("expected a key update handshake");
     };
     let core = &mut server.core;
-    assert!(core.common_state.reserve_step());
+    assert!(core.common_state.reserve_step(0.into()));
     assert!(core.common_state.reserve_plaintext());
     assert!(core
         .common_state
@@ -129,7 +129,7 @@ fn requested_key_update_refuses_crypto_without_advancing_the_old_key() {
     let suite = server.negotiated_cipher_suite().unwrap().tls13().unwrap();
     let needed = suite.aead_alg.encrypter_size();
     assert!(needed > 0);
-    assert!(server.core.common_state.reserve_step());
+    assert!(server.core.common_state.reserve_step(0.into()));
     limit.set_limit(limit.used() + needed - 1);
     let sequence = server.core.common_state.record_layer.write_seq();
     let address = state_address(&server);

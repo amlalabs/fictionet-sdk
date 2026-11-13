@@ -9,7 +9,7 @@ use std::net::SocketAddr;
 
 use fictionet::stdlib::layer::{
     Admit, Budget, Child, Chunk, Datagram, DatagramCommand, DatagramEvent, Env, Layer,
-    MessageCommand, MuxCommand, MuxEvent, Observations, PacketCommand, ScopeSource,
+    MessageCommand, MuxCommand, MuxEvent, Observations, PacketCommand, ScopeSource, Timetable,
 };
 use fictionet::stdlib::network::transport::{Request, UdpControl};
 use fictionet::stdlib::network::udp::{CompletionState, UdpLayer};
@@ -115,7 +115,9 @@ impl Model for DatagramCompletions {
         let entropy = SeededEntropy::new(Seed::from_u64(11));
         let budget = Budget::unlimited();
         let mut reports = Observations::new(0);
-        let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports);
+        // The UDP layer has no timers.
+        let mut timers = Timetable::new();
+        let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports, &mut timers);
         let mut udp = UdpLayer::new(
             &ScopeSource::default(),
             "192.0.2.1".parse().unwrap(),
@@ -170,7 +172,9 @@ impl Model for DatagramCompletions {
         let entropy = SeededEntropy::new(Seed::from_u64(11));
         let budget = Budget::unlimited();
         let mut reports = Observations::new(0);
-        let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports);
+        // The UDP layer has no timers.
+        let mut timers = Timetable::new();
+        let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports, &mut timers);
         match choice {
             Choice::Send { tracked, valid } => {
                 let peer: SocketAddr = if valid {

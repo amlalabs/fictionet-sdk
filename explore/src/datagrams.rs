@@ -289,7 +289,8 @@ struct ServerState {
     owe: u16,
     /// One it owed is queued and not yet handed down.
     slot: bool,
-    /// When its timer fires; it refuses datagrams until then.
+    /// When its timer fires; it refuses datagrams until then. The layer's
+    /// own note of what it armed, which the driver's table also holds.
     timer: Option<Instant>,
     ticks: u8,
     /// A copy it made for a datagram was refused, and it waits for memory.
@@ -389,7 +390,12 @@ impl Layer for Server {
                 match Plan::of(*plan) {
                     Plan::Answer => server.out.push_back(Out::Reply(*n)),
                     Plan::Silent => {}
-                    Plan::Arm => server.timer = Some(env.now() + self.delay),
+                    Plan::Arm => {
+                        let at = env.now() + self.delay;
+                        if env.arm((), at).is_ok() {
+                            server.timer = Some(at);
+                        }
+                    }
                     Plan::Bye => {
                         server.out.push_back(Out::End);
                         server.out.push_back(Out::Late(*n));
@@ -414,16 +420,19 @@ impl Layer for Server {
         match command {}
     }
 
-    fn on_timer(&mut self, env: &mut Env<'_, ()>, (): ()) -> Result<bool, Never> {
+    fn on_timer(&mut self, env: &mut Env<'_, ()>, (): ()) -> Result<(), Never> {
         let server = &mut lock(&self.shared).server;
-        if self.rearms {
-            server.timer = Some(env.now() + self.delay);
-            return Ok(true);
-        }
         server.timer = None;
+        if self.rearms {
+            let at = env.now() + self.delay;
+            if env.arm((), at).is_ok() {
+                server.timer = Some(at);
+            }
+            return Ok(());
+        }
         server.ticks += 1;
         server.out.push_back(Out::Tick(server.ticks));
-        Ok(true)
+        Ok(())
     }
 
     /// Queues one reply it owes, once the last one went down.
@@ -465,10 +474,6 @@ impl Layer for Server {
 
     fn take_event(&mut self) -> Option<std::convert::Infallible> {
         None
-    }
-
-    fn deadline(&self) -> Option<(Instant, ())> {
-        lock(&self.shared).server.timer.map(|at| (at, ()))
     }
 }
 

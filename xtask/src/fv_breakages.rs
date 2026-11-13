@@ -9,16 +9,16 @@
 //! // input: seed-<n>
 //! ```
 //!
-//! For each record this replaces `<old>` with `<new>` on that line of the
-//! file, builds the target for this machine, and runs it on the named
-//! seed. The record holds when that run fails. The file is put back after
-//! each record, whatever happens. A record whose `<old>` is not on its line
-//! is reported as stale and not run. One `input:` line covers the
-//! `mutant:` lines before it.
+//! It works on a copy of the tree, never the live one. For each record it
+//! replaces `<old>` with `<new>` on that line, or, if the text has moved, on
+//! the one line of the file that holds it. It builds the target for this
+//! machine and runs it on the named seed (or a file under `fv/findings/`).
+//! The record holds when that run stops on a broken property. A change that
+//! does not compile, text found nowhere or on several lines, and a run that
+//! passes are each reported. One `input:` line covers the `mutant:` lines
+//! before it.
 //!
 //! Each record rebuilds the code it changes, so a full pass takes hours.
-//! It edits the working tree while it runs: run it in a worktree no one
-//! else is building in.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -37,16 +37,36 @@ struct Record {
     input: String,
 }
 
-pub fn run(root: &Path, only: &[String]) -> Result {
+pub fn run(live: &Path, only: &[String]) -> Result {
+    let target_dir = std::env::var_os("CARGO_TARGET_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| live.join("fv").join("target"));
+    // A copy of the tree, so that the live one is never changed, whatever
+    // stops this run.
+    let root = target_dir.join("fv-breakage-tree");
+    std::fs::create_dir_all(&root)?;
+    let status = Command::new("rsync")
+        .args([
+            "-a",
+            "--delete",
+            "--exclude",
+            "/target",
+            "--exclude",
+            "/fv/target",
+        ])
+        .args(["--exclude", ".git"])
+        .arg(format!("{}/", live.display()))
+        .arg(&root)
+        .status()?;
+    if !status.success() {
+        return Err("copying the tree failed".into());
+    }
     let fv = root.join("fv");
     let records = records(&fv.join("src"))?;
     let records: Vec<_> = records
         .into_iter()
         .filter(|r| only.is_empty() || only.contains(&r.target))
         .collect();
-    let target_dir = std::env::var_os("CARGO_TARGET_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| fv.join("target"));
     let seeds = target_dir.join("fv-breakage-seeds");
     if seeds.exists() {
         std::fs::remove_dir_all(&seeds)?;
@@ -64,7 +84,8 @@ pub fn run(root: &Path, only: &[String]) -> Result {
         return Err("writing the seeds failed".into());
     }
 
-    let (mut held, mut missed, mut stale) = (0, Vec::new(), Vec::new());
+    let (mut held, mut missed, mut stale, mut broken, mut moved) =
+        (0, Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for r in &records {
         let file = root.join(&r.path);
         let Ok(text) = std::fs::read_to_string(&file) else {
@@ -72,51 +93,95 @@ pub fn run(root: &Path, only: &[String]) -> Result {
             continue;
         };
         let mut lines: Vec<&str> = text.split_inclusive('\n').collect();
-        let Some(line) = lines.get(r.line.wrapping_sub(1)).copied() else {
-            stale.push(format!("{}: {} has no line {}", r.at, r.path, r.line));
-            continue;
+        // The record's text decides where it applies: its own line if the
+        // text is there, else the one line of the file that has it.
+        let at = if lines
+            .get(r.line.wrapping_sub(1))
+            .is_some_and(|l| l.contains(&r.old))
+        {
+            r.line
+        } else {
+            let found: Vec<usize> = (0..lines.len())
+                .filter(|&i| lines[i].contains(&r.old))
+                .map(|i| i + 1)
+                .collect();
+            match found[..] {
+                [one] => {
+                    moved.push(format!("{}: {}:{} is now line {one}", r.at, r.path, r.line));
+                    one
+                }
+                [] => {
+                    stale.push(format!("{}: `{}` is not in {}", r.at, r.old, r.path));
+                    continue;
+                }
+                _ => {
+                    stale.push(format!(
+                        "{}: `{}` is on several lines of {}: {found:?}",
+                        r.at, r.old, r.path
+                    ));
+                    continue;
+                }
+            }
         };
-        if !line.contains(&r.old) {
-            stale.push(format!(
-                "{}: `{}` is not on {}:{}",
-                r.at, r.old, r.path, r.line
-            ));
-            continue;
-        }
-        let changed = line.replacen(&r.old, &r.new, 1);
-        lines[r.line - 1] = &changed;
+        let changed = lines[at - 1].replacen(&r.old, &r.new, 1);
+        lines[at - 1] = &changed;
         let one = target_dir.join("fv-breakage-one");
         if one.exists() {
             std::fs::remove_dir_all(&one)?;
         }
         std::fs::create_dir_all(one.join(&r.target))?;
-        std::fs::copy(
-            seeds.join(&r.target).join(&r.input),
-            one.join(&r.target).join(&r.input),
-        )?;
+        let input = if r.input.starts_with("findings/") {
+            fv.join(&r.input)
+        } else {
+            seeds.join(&r.target).join(&r.input)
+        };
+        let name = input.file_name().ok_or("an input has no name")?;
+        if std::fs::copy(&input, one.join(&r.target).join(name)).is_err() {
+            stale.push(format!("{}: no input {}", r.at, r.input));
+            continue;
+        }
         std::fs::write(&file, lines.concat())?;
-        let run = cargo(&fv)
-            .args(["run", "--release", "--quiet", "--example", "check", "--"])
-            .arg(&one)
-            .arg(&r.target)
-            .output();
+        // A change that does not compile breaks nothing: it is reported,
+        // not counted as firing.
+        let built = cargo(&fv)
+            .args(["build", "--release", "--quiet", "--example", "check"])
+            .status();
+        let run = match built {
+            Ok(b) if b.success() => Some(
+                cargo(&fv)
+                    .args(["run", "--release", "--quiet", "--example", "check", "--"])
+                    .arg(&one)
+                    .arg(&r.target)
+                    .output(),
+            ),
+            _ => None,
+        };
         std::fs::write(&file, &text)?;
         match run {
-            Ok(out) if !out.status.success() => held += 1,
-            Ok(_) => missed.push(format!("{}: {} did not fire", r.at, r.input)),
-            Err(e) => return Err(e.into()),
+            None => broken.push(format!("{}: the change does not compile", r.at)),
+            // Fired: the target stopped on a broken property.
+            Some(Ok(out))
+                if !out.status.success()
+                    && String::from_utf8_lossy(&out.stderr).contains("panicked") =>
+            {
+                held += 1
+            }
+            Some(Ok(_)) => missed.push(format!("{}: {} did not fire", r.at, r.input)),
+            Some(Err(e)) => return Err(e.into()),
         }
     }
     println!(
-        "{} records: {held} fire, {} do not, {} stale",
+        "{} records: {held} fire, {} do not, {} do not compile, {} stale ({} found on another line)",
         records.len(),
         missed.len(),
-        stale.len()
+        broken.len(),
+        stale.len(),
+        moved.len()
     );
-    for m in missed.iter().chain(&stale) {
+    for m in missed.iter().chain(&broken).chain(&stale).chain(&moved) {
         println!("  {m}");
     }
-    if missed.is_empty() && stale.is_empty() {
+    if missed.is_empty() && stale.is_empty() && broken.is_empty() {
         Ok(())
     } else {
         Err("some breakage records do not hold".into())

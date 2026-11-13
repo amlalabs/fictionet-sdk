@@ -360,19 +360,30 @@ impl SdkHq {
         let (client, server, endpoint) = configs(entropy.clone(), b"hq-interop", versions);
         let budget = Budget::new(64 << 20);
         let mut observations = Observations::new(0);
-        let mut env = Env::new(Instant::ZERO, entropy.as_ref(), &budget, &mut observations);
+        let mut timers = Timetable::<()>::new();
+        let mut env = Env::new(
+            Instant::ZERO,
+            entropy.as_ref(),
+            &budget,
+            &mut observations,
+            &mut timers,
+        );
         let (server, remote) = match side {
             Side::Client => (None, SERVER),
             Side::Server => (Some(server), CLIENT),
         };
-        let mut quic = layer(&mut env, endpoint, server, validation);
+        let quic = layer(&mut env, endpoint, server, validation);
+        let mut driver = Driver::new(quic, entropy, budget, Instant::ZERO);
         if side == Side::Client {
-            quic.connect(&mut env, client, SERVER.parse().unwrap(), "localhost")
+            driver
+                .with_layer(|quic, env| {
+                    quic.connect(env, client, SERVER.parse().unwrap(), "localhost")
+                })
                 .unwrap();
         }
         Self {
             sdk: Sdk {
-                driver: Driver::new(quic, entropy, budget, Instant::ZERO),
+                driver,
                 remote: remote.parse().unwrap(),
             },
             app: Hq::new(side),

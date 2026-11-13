@@ -4,10 +4,10 @@ use std::future::poll_fn;
 use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
 use crate::Budget;
 use crate::cable::pair_with_guard;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
 use crate::listen::SocketLink;
 use crate::{Cancelled, Cx, End, Interface, Packet, RecvError};
 
@@ -44,7 +44,7 @@ enum Link {
     /// An interface from [`Attacher::attach`].
     Cable(End),
     /// A connection from attach, accepted by [`listen`](crate::listen).
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
     Socket(SocketLink),
 }
 
@@ -69,9 +69,10 @@ impl Attachment {
     /// and so every piece of them a stack keeps. When it has no room, the
     /// connection reads nothing until memory frees. An interface from
     /// [`Attacher::attach`] carries packets as their sender made them, and
-    /// whoever keeps one pays for it. The browser build has no connections
-    /// from attach, so it has nothing to pay and no such method.
-    #[cfg(not(target_arch = "wasm32"))]
+    /// whoever keeps one pays for it. A build without `listen`, such as the
+    /// browser's, has no connections from attach, so it has nothing to pay
+    /// and no such method.
+    #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
     pub(crate) fn pay_from(&mut self, budget: &Budget) {
         match &mut self.link {
             Link::Cable(_) => {}
@@ -83,12 +84,12 @@ impl Attachment {
     fn detached(&self) -> bool {
         match &self.link {
             Link::Cable(end) => end.peer_gone(),
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
             Link::Socket(link) => link.peer_gone(),
         }
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
     pub(crate) fn from_socket(name: String, mtu: u16, link: SocketLink) -> Attachment {
         let name: Arc<str> = name.into();
         Attachment {
@@ -112,7 +113,7 @@ impl Interface for Attachment {
     fn poll_recv(&mut self, fcx: &Cx, cx: &mut Context<'_>) -> Poll<Result<Packet, RecvError>> {
         match &mut self.link {
             Link::Cable(end) => end.poll_recv(fcx, cx),
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
             Link::Socket(link) => link.poll_recv(fcx, cx),
         }
     }
@@ -120,7 +121,7 @@ impl Interface for Attachment {
     fn send(&mut self, packet: Packet) {
         match &mut self.link {
             Link::Cable(end) => end.send(packet),
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
             Link::Socket(link) => link.send(packet),
         }
     }

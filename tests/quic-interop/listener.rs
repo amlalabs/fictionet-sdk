@@ -468,7 +468,14 @@ fn refused_listener_admission_allocates_nothing() {
         let (_, server, endpoint) = configs_with_protocol(entropy.clone(), false, b"h3");
         let budget = Budget::new(0);
         let mut reports = Observations::new(0);
-        let mut env = Env::new(Instant::ZERO, entropy.as_ref(), &budget, &mut reports);
+        let mut timers = Timetable::<<Listener as Layer>::Timer>::new();
+        let mut env = Env::new(
+            Instant::ZERO,
+            entropy.as_ref(),
+            &budget,
+            &mut reports,
+            &mut timers,
+        );
         let config = ListenerConfig {
             endpoint,
             server: Arc::new(server),
