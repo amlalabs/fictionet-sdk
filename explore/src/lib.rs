@@ -69,6 +69,15 @@
 pub mod arena;
 pub mod lab;
 pub mod lab_clock;
+pub mod quic_flight;
+pub mod quic_http3;
+pub mod quic_layers;
+pub mod quic_protocol;
+pub mod quic_protocol_amplification;
+pub mod quic_protocol_information;
+pub mod quic_receive;
+pub mod quic_send_storage;
+pub mod quic_storage;
 pub mod runners;
 mod search;
 pub mod ssh_channel;

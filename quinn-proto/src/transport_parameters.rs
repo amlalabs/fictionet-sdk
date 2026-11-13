@@ -436,11 +436,7 @@ impl TransportParameters {
     /// A server passes the version of the client's first flight; a client
     /// passes the negotiated version. The peer's list is reduced to the known
     /// versions it names, so retaining it does not allocate.
-    pub(crate) fn read_for_version<R: Buf>(
-        side: Side,
-        version: u32,
-        r: &mut R,
-    ) -> Result<Self, Error> {
+    pub fn read_for_version<R: Buf>(side: Side, version: u32, r: &mut R) -> Result<Self, Error> {
         Self::read_inner(side, Some(version), r)
     }
 
