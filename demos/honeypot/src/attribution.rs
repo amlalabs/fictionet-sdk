@@ -1,9 +1,16 @@
 //! Live attribution: the [`inference`](crate::inference) rules, run on each
-//! trap record as the writer writes it.
+//! trap and SSH record as the writer writes it, with what the packet
+//! records showed of the visitor's own TCP/IP stack ([`crate::wire`]).
 //!
 //! [`Engine`] keeps one open visitor per source address. Each trap record
-//! is added to its visitor's [`Rules`], and when the verdict changes the
-//! engine answers with an [`Attribution::Verdict`]. As a
+//! is added to its visitor's [`Rules`], and each trap or SSH record reads
+//! the stack of the connection it came on. Every line goes to a
+//! [`Tracker`], and when one of a visitor's connections ends, the
+//! visitor reads its keepalive timer. When the verdict changes, the
+//! engine answers with an [`Attribution::Verdict`]. Another connection
+//! that reads like one already in the verdict only adds to its counts,
+//! which is no change ([`Inference::reads_as`]): a verdict line carries
+//! the counts as they stood when it was written. As a
 //! [`RecordConsumer`], those answers go back into the log as lines of their
 //! own, so the log holds every verdict next to the records behind it. A
 //! verdict is written only once it has grounds
@@ -14,9 +21,11 @@
 //! [`GRACE_US`]. The grace covers a record admitted before the timer fired
 //! but still in the writer's queue, so a visitor the timer closes is one
 //! the offline grouping ([`visitors`](crate::inference::visitors)) splits
-//! too. With fewer than [`OPEN_LIMIT`] visitors open at once, every live
-//! verdict equals [`infer`](crate::inference::infer) over the same
-//! records grouped offline.
+//! too. With fewer than [`OPEN_LIMIT`] visitors open at once, every
+//! visitor's last live verdict reads as
+//! [`infer`](crate::inference::infer) over the same records grouped
+//! offline, and equals it when its wire readings' counts did not grow
+//! after that verdict was written.
 //!
 //! [`Engine::restore`] rebuilds an engine from the log a previous run
 //! left, without repeating its verdicts.
@@ -29,8 +38,9 @@ use std::net::IpAddr;
 use serde::{Deserialize, Serialize};
 
 use crate::evidence::{Line, RecordConsumer};
-use crate::inference::{Enrollment, IDLE_US, Inference, Rules, TrapLine, VisitorId};
+use crate::inference::{Engaged, Enrollment, IDLE_US, Inference, Rules, VisitorId, Wire};
 use crate::record::{Attribution, Closed, Record};
+use crate::wire::{Seen, Tracker};
 
 /// How long past [`IDLE_US`] the timer waits before closing a visitor.
 pub const GRACE_US: u64 = 60_000_000;
@@ -43,10 +53,30 @@ struct Open {
     id: VisitorId,
     last_us: u64,
     rules: Rules,
+    wire: Wire,
     verdict: Option<Inference>,
 }
 
 impl Open {
+    /// The verdict so far, if it has grounds and no longer reads as the
+    /// last one written ([`Inference::reads_as`]).
+    fn conclude(&mut self, enrollment: Option<&Enrollment>) -> Option<Attribution> {
+        let inference = self.rules.inference(enrollment, &self.wire.reading);
+        if !inference.has_grounds()
+            || self
+                .verdict
+                .as_ref()
+                .is_some_and(|written| written.reads_as(&inference))
+        {
+            return None;
+        }
+        self.verdict = Some(inference.clone());
+        Some(Attribution::Verdict {
+            visitor: self.id.clone(),
+            inference: Box::new(inference),
+        })
+    }
+
     /// The record that closes this visitor, if it drew a verdict. A
     /// visitor with none left nothing in the log to close.
     fn close(self, reason: Closed) -> Option<Attribution> {
@@ -61,6 +91,7 @@ impl Open {
 pub struct Engine {
     enrollment: Option<Enrollment>,
     open: BTreeMap<IpAddr, Open>,
+    tracker: Tracker,
 }
 
 impl Engine {
@@ -73,21 +104,33 @@ impl Engine {
         Ok(Engine {
             enrollment,
             open: BTreeMap::new(),
+            tracker: Tracker::default(),
         })
     }
 
-    /// Reads one line of the log, and returns what it concludes. Lines
-    /// other than trap records conclude nothing.
+    /// Reads one line of the log, and returns what it concludes. Only
+    /// trap and SSH records, and the end of a connection a visitor used,
+    /// conclude anything.
     pub fn line(&mut self, line: &Line) -> Vec<Attribution> {
-        let Some(event) = TrapLine::of(line) else {
-            return Vec::new();
-        };
         let mut concluded = Vec::new();
-        let source = event.src.ip();
+        if let Some(seen) = self.tracker.line(line) {
+            let Seen::Ended { conn, .. } = &seen;
+            if let Some(open) = self.open.get_mut(&conn.client.ip())
+                && line.recorded_at_us.saturating_sub(open.last_us) < IDLE_US
+            {
+                open.wire.seen(&seen, &self.tracker);
+                concluded.extend(open.conclude(self.enrollment.as_ref()));
+            }
+        }
+        let Some(event) = Engaged::of(line) else {
+            return concluded;
+        };
+        let source = event.source();
+        let recorded_at_us = event.recorded_at_us();
         if self
             .open
             .get(&source)
-            .is_some_and(|open| event.recorded_at_us.saturating_sub(open.last_us) >= IDLE_US)
+            .is_some_and(|open| recorded_at_us.saturating_sub(open.last_us) >= IDLE_US)
             && let Some(open) = self.open.remove(&source)
         {
             concluded.extend(open.close(Closed::Idle));
@@ -106,22 +149,19 @@ impl Engine {
         let open = self.open.entry(source).or_insert_with(|| Open {
             id: VisitorId {
                 source,
-                first: event.line.clone(),
+                first: event.line().clone(),
             },
-            last_us: event.recorded_at_us,
+            last_us: recorded_at_us,
             rules: Rules::default(),
+            wire: Wire::new(&event),
             verdict: None,
         });
-        open.last_us = event.recorded_at_us;
-        open.rules.push(&event, self.enrollment.as_ref());
-        let inference = open.rules.inference(self.enrollment.as_ref());
-        if inference.has_grounds() && open.verdict.as_ref() != Some(&inference) {
-            concluded.push(Attribution::Verdict {
-                visitor: open.id.clone(),
-                inference: Box::new(inference.clone()),
-            });
-            open.verdict = Some(inference);
+        open.last_us = recorded_at_us;
+        open.wire.engaged(&event, &mut self.tracker);
+        if let Engaged::Trap(trap) = &event {
+            open.rules.push(trap, self.enrollment.as_ref());
         }
+        concluded.extend(open.conclude(self.enrollment.as_ref()));
         concluded
     }
 
@@ -229,7 +269,7 @@ mod tests {
 
     use super::*;
     use crate::inference::tests::{declared, request, trap_line};
-    use crate::inference::{Harness, infer, visitors};
+    use crate::inference::{Harness, TrapLine, infer, visitors};
     use crate::traps::{CredentialForm, CredentialShape, ProbeEnd, ProbeKind, TrapEvent};
 
     const MINUTE: u64 = 60_000_000;
@@ -398,7 +438,7 @@ mod tests {
         visitors(lines)
             .into_iter()
             .map(|visitor| {
-                let inference = infer(&visitor.events, enrollment);
+                let inference = infer(&visitor.events, &visitor.wire, enrollment);
                 (visitor.id, inference)
             })
             .collect()
@@ -443,6 +483,192 @@ mod tests {
         assert_eq!(
             candidates(4),
             [BTreeSet::from([Harness::HermesAgent, Harness::ClaudeCode])]
+        );
+    }
+
+    /// Lines the live honeypot wrote before SYN records kept the TTL, with
+    /// the addresses changed: opencode's MCP client opened a connection
+    /// from an EC2 instance, and its fetch tool, posing as Chrome on
+    /// Windows, sent a request on the same connection.
+    const SHARED_CONNECTION: &str =
+        include_str!("../tests/fixtures/opencode-shared-connection.jsonl");
+
+    #[test]
+    fn earlier_logs_still_read_and_show_a_pose_on_a_shared_connection() {
+        let mut engine = Engine::new(None).unwrap();
+        let mut verdicts = Vec::new();
+        for text in SHARED_CONNECTION.lines() {
+            let line: Line = serde_json::from_str(text).unwrap();
+            verdicts.extend(engine.line(&line));
+        }
+        let Some(Attribution::Verdict { inference, .. }) = verdicts.last() else {
+            panic!("no verdict: {verdicts:?}");
+        };
+        let stacks = &inference.wire.stacks;
+        assert_eq!(stacks.len(), 2, "{stacks:?}");
+        for reading in stacks {
+            assert_eq!(reading.stack, crate::wire::Stack::Linux);
+            assert_eq!(
+                reading.link.and_then(|link| link.network),
+                Some(crate::wire::Network::Ec2)
+            );
+            // Earlier SYN records have no TTL.
+            assert_eq!(reading.initial_ttl, None);
+        }
+        assert_eq!(stacks[0].os, None);
+        assert_eq!(stacks[1].os, Some(crate::wire::Os::Windows));
+        assert_eq!(
+            stacks[1].agreement,
+            Some(crate::inference::Agreement::Contradicts)
+        );
+        // The pose alone is the verdict's ground.
+        assert!(inference.model.is_none() && inference.harness.readings.is_empty());
+    }
+
+    /// Two connections the live honeypot logged during the 150-second
+    /// retry hold, with the addresses changed: curl 8.5.0's, which its
+    /// kernel probed a minute into the quiet, and Python 3.12 urllib's,
+    /// which it never probed.
+    const KEEPALIVE: &str = include_str!("../tests/fixtures/keepalive-curl-and-urllib.jsonl");
+
+    /// A bot's raw-socket SYN with no options and a window of 1024, then its
+    /// SSH connection from a Linux stack, as the live honeypot logged them,
+    /// with the address changed.
+    const RAW_SYN_THEN_SSH: &str = include_str!("../tests/fixtures/raw-syn-then-ssh.jsonl");
+
+    /// Each visitor's wire reading in `log`, grouped offline, and the
+    /// verdicts live attribution wrote over it.
+    fn wire_of(log: &str) -> BTreeMap<IpAddr, crate::wire::WireReading> {
+        let lines: Vec<Line> = log
+            .lines()
+            .map(|text| serde_json::from_str(text).unwrap())
+            .collect();
+        let mut engine = Engine::new(None).unwrap();
+        let live = live(&mut engine, &lines);
+        visitors(&lines)
+            .into_iter()
+            .map(|visitor| {
+                let offline = infer(&visitor.events, &visitor.wire, None);
+                match live.get(&visitor.id) {
+                    Some(live) => assert!(live.reads_as(&offline), "{live:?}\n{offline:?}"),
+                    None => assert!(!offline.has_grounds(), "{offline:?}"),
+                }
+                (visitor.id.source, visitor.wire)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn live_keepalive_probes_name_curl_and_their_absence_urllib() {
+        use crate::wire::{Cadence, Holder};
+        let wire = wire_of(KEEPALIVE);
+        let curl = &wire[&IpAddr::from([198, 51, 100, 21])].keepalive;
+        assert!(
+            matches!(&curl[..], [r] if matches!(r.cadence, Cadence::Probed { probes: 2, .. })
+                && r.holders.contains(&Holder::Curl)
+                && r.claimed == Some(Holder::Curl)
+                && r.agreement == Some(crate::inference::Agreement::Agrees)),
+            "{curl:?}"
+        );
+        let urllib = &wire[&IpAddr::from([198, 51, 100, 22])].keepalive;
+        assert!(
+            matches!(&urllib[..], [r] if matches!(r.cadence, Cadence::Silent { quiet_ms } if quiet_ms > 149_000)
+                && r.holders.contains(&Holder::PythonUrllib)
+                && !r.holders.contains(&Holder::NodeFetch)
+                && r.claimed == Some(Holder::PythonUrllib)
+                && r.agreement == Some(crate::inference::Agreement::Agrees)),
+            "{urllib:?}"
+        );
+    }
+
+    #[test]
+    fn a_live_raw_socket_syn_joins_the_visitor_that_logs_in_later() {
+        use crate::wire::{RawShape, Said, Stack};
+        let wire = wire_of(RAW_SYN_THEN_SSH);
+        let bot = &wire[&IpAddr::from([198, 51, 100, 23])];
+        let scan = bot.scan.as_ref().unwrap();
+        assert_eq!(scan.raw_syns, 1);
+        assert_eq!(scan.shapes, [RawShape::NoOptions].into());
+        assert_eq!(scan.windows, [1024].into());
+        assert!(scan.lead_ms.is_some_and(|lead| lead > 0), "{scan:?}");
+        assert!(matches!(&bot.stacks[..], [r] if r.stack == Stack::Linux
+            && matches!(&r.said, Said::SshVersion { software, comments: None } if software == "Go")));
+        assert!(bot.has_grounds());
+    }
+
+    /// `RAW_SYN_THEN_SSH`'s raw SYN, then `logins` SSH connections like the
+    /// one it logged, the last of them with the identification line
+    /// `last_version`, a minute apart.
+    fn raw_syn_then_logins(logins: u16, last_version: &str) -> Vec<Line> {
+        let records: Vec<serde_json::Value> = RAW_SYN_THEN_SSH
+            .lines()
+            .map(|text| serde_json::from_str(text).unwrap())
+            .collect();
+        let (raw, login) = records.split_at(2);
+        let mut lines: Vec<Line> = raw
+            .iter()
+            .map(|record| serde_json::from_value(record.clone()).unwrap())
+            .collect();
+        let mut sequence = 20_000;
+        for n in 1..=logins {
+            let shift = u64::from(n) * MINUTE;
+            for record in login {
+                let mut record = record.clone();
+                sequence += 1;
+                record["sequence"] = sequence.into();
+                let recorded = record["recorded_at_us"].as_u64().unwrap() + shift;
+                record["recorded_at_us"] = recorded.into();
+                let event = &mut record["event"];
+                let at = event["at_us"].as_u64().unwrap() + shift;
+                event["at_us"] = at.into();
+                let port = format!("198.51.100.23:{}", 30_000 + n);
+                if event["event"] == "ssh" {
+                    event["ssh"]["peer"] = port.into();
+                    if n == logins {
+                        event["ssh"]["software"] = last_version.into();
+                    }
+                } else {
+                    event["src"] = port.into();
+                    let seq = 1_000_000 * u64::from(n);
+                    event["seq"] = seq.into();
+                    if event["event"] == "network" {
+                        event["fact"]["seq"] = seq.into();
+                    }
+                }
+                lines.push(serde_json::from_value(record).unwrap());
+            }
+        }
+        lines
+    }
+
+    /// A bot that sent a raw SYN and then logs in over and over draws one
+    /// verdict, however many times it logs in. A login that reads another
+    /// way, naming Windows from the same Linux stack, draws another.
+    #[test]
+    fn repeat_connections_of_one_kind_write_no_new_verdict() {
+        let verdicts = |lines: &[Line]| -> Vec<Inference> {
+            let mut engine = Engine::new(None).unwrap();
+            lines
+                .iter()
+                .flat_map(|line| engine.line(line))
+                .filter_map(|record| match record {
+                    Attribution::Verdict { inference, .. } => Some(*inference),
+                    Attribution::VisitorClosed { .. } => None,
+                })
+                .collect()
+        };
+        let same = verdicts(&raw_syn_then_logins(20, "Go"));
+        assert_eq!(same.len(), 1, "{same:?}");
+        assert!(same[0].wire.scan.as_ref().is_some_and(|s| s.raw_syns == 1));
+        let other = verdicts(&raw_syn_then_logins(20, "OpenSSH_for_Windows_9.5"));
+        assert_eq!(other.len(), 2, "{other:?}");
+        let stacks = &other[1].wire.stacks;
+        assert_eq!(stacks.len(), 2, "{stacks:?}");
+        assert_eq!(stacks[0].connections, 19);
+        assert_eq!(stacks[1].os, Some(crate::wire::Os::Windows));
+        assert_eq!(
+            stacks[1].agreement,
+            Some(crate::inference::Agreement::Contradicts)
         );
     }
 

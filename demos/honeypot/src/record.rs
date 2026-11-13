@@ -46,13 +46,14 @@ pub enum Record {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum Attribution {
-    /// A trap record changed the visitor's verdict.
+    /// A trap or SSH record, or the end of a connection the visitor used,
+    /// changed the visitor's verdict.
     Verdict {
         visitor: VisitorId,
         inference: Box<Inference>,
     },
-    /// The visitor is closed: a later trap record from its address starts
-    /// a new visitor.
+    /// The visitor is closed: a later trap or SSH record from its address
+    /// starts a new visitor.
     VisitorClosed { visitor: VisitorId, reason: Closed },
 }
 
@@ -60,7 +61,7 @@ pub enum Attribution {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Closed {
-    /// Thirty minutes without a trap record.
+    /// Thirty minutes without a trap or SSH record.
     Idle,
     /// Its state was evicted to make room: more visitors were open at once
     /// than live attribution keeps.
@@ -649,6 +650,59 @@ mod tests {
         );
     }
 
+    /// A wire reading with every kind of reading in it.
+    fn wire_reading() -> crate::wire::WireReading {
+        use crate::inference::{Agreement, LineRef};
+        use crate::wire::{
+            Cadence, Holder, KeepaliveReading, Link, Network, Os, RawShape, Said, ScanReading,
+            Stack, StackReading,
+        };
+        let line = |sequence| LineRef {
+            run_id: "run".into(),
+            sequence,
+        };
+        crate::wire::WireReading {
+            stacks: vec![StackReading {
+                stack: Stack::Linux,
+                link: Some(Link {
+                    mtu: 9001,
+                    network: Some(Network::Ec2),
+                }),
+                mss: Some(1460),
+                window: Some(62727),
+                initial_ttl: Some(64),
+                ttl: Some(Agreement::Agrees),
+                said: Said::UserAgent("Mozilla/5.0 (Windows NT 10.0)".into()),
+                os: Some(Os::Windows),
+                agreement: Some(Agreement::Contradicts),
+                connections: 2,
+                lines: vec![line(1), line(2), line(3)],
+            }],
+            keepalive: vec![KeepaliveReading {
+                cadence: Cadence::Probed {
+                    idle_ms: 60_001,
+                    probes: 2,
+                    quiet_ms: 30_000,
+                },
+                holders: [Holder::Curl, Holder::NodeFetch].into(),
+                claimed: Some(Holder::PythonUrllib),
+                agreement: Some(Agreement::Contradicts),
+                connections: 1,
+                lines: vec![line(4)],
+            }],
+            scan: Some(ScanReading {
+                raw_syns: 3,
+                shapes: [RawShape::NoOptions].into(),
+                windows: [1024].into(),
+                ports: [22, 80].into(),
+                refused: 1,
+                refused_ports: [23].into(),
+                lead_ms: Some(5_000),
+                lines: vec![line(5)],
+            }),
+        }
+    }
+
     fn observed(observation: Observation) -> Record {
         Record::Observation(Observed {
             observation,
@@ -841,6 +895,7 @@ mod tests {
                 dst,
                 flags: Flags(0x02),
                 seq: 100,
+                ttl: Some(52),
                 ipv4_options: vec![
                     Ipv4Opt::NoOperation,
                     Ipv4Opt::Timestamp {
@@ -867,6 +922,7 @@ mod tests {
                 dst,
                 flags: Flags(0x02),
                 seq: 100,
+                ttl: None,
                 ipv4_options: Vec::new(),
                 ipv4_options_raw: Hex::default(),
                 options: Vec::new(),
@@ -1036,6 +1092,7 @@ mod tests {
                         form: crate::traps::CredentialForm::Whole,
                         offered: "a.b".into(),
                     }]),
+                    &wire_reading(),
                     None,
                 )),
             }),
