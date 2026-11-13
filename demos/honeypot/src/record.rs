@@ -682,6 +682,7 @@ mod tests {
                 cadence: Cadence::Probed {
                     idle_ms: 60_001,
                     probes: 2,
+                    quiet_ms: 30_000,
                 },
                 holders: [Holder::Curl, Holder::NodeFetch].into(),
                 claimed: Some(Holder::PythonUrllib),
