@@ -1,5 +1,6 @@
 use super::carrier::CreditLease;
 use super::charged::charge_places;
+use super::driver::Stuck;
 use super::env::Wakes;
 use std::cell::OnceCell;
 use std::collections::VecDeque;
@@ -11,8 +12,8 @@ use std::task::{Wake, Waker};
 
 use fictionet::stdlib::layer::{
     Admit, Audit, Budget, Charge, ChargedDeque, Child, ChildId, Closing, CommandOf, Credited, Env,
-    EventOf, Held, Layer, Mux, MuxCommand, MuxEvent, OwnedWork, Port, Refusals, Starved, Top,
-    Waiter, WorkOwner,
+    EventOf, Held, Layer, Mux, MuxCommand, MuxEvent, OwnedWork, Port, Refusals, Starved,
+    TimerFault, Top, Waiter, WorkOwner,
 };
 use fictionet::sync::Mutex;
 use fictionet::time::Instant;
@@ -81,7 +82,11 @@ type ChildBudget<O> = dyn FnMut(ChildId, &O, &Budget) -> Budget + Send;
 /// timers and work, when the child closes. Its timers and work are keyed by
 /// its [`ChildId`], so a result for a closed child reaches nothing, even if
 /// a new child has its slot. A child that fails is closed and reported
-/// ([`ChildReport::Failed`]); its siblings go on.
+/// ([`ChildReport::Failed`]), as is a child that does nothing for its due
+/// timer or is terminal and reports a deadline ([`ChildReport::Timer`]). Its
+/// siblings go on. When a child's timer no longer applies while a
+/// sibling's is due, the router's [`on_timer`](Layer::on_timer) answers
+/// `true`, since its own deadline is still due.
 ///
 /// Every child gets `window` credit units for its events. A child that stops
 /// reading holds at most `window` units plus bounded item and completion
@@ -821,6 +826,17 @@ pub enum ChildReport<E, X> {
     /// A child was not taken, or broke its limits once taken, and was
     /// closed at once for the cause given, the one its close carried.
     Refused(ChildId, Closing),
+    /// A child's layer, or a part of it, broke the deadline rule
+    /// ([`Layer::deadline`]). The child was closed as failed; its siblings
+    /// go on.
+    Timer {
+        /// The child.
+        id: ChildId,
+        /// The type name of the layer that broke the rule.
+        layer: &'static str,
+        /// How it broke it.
+        fault: TimerFault,
+    },
 }
 
 /// The mux sent a child more than the credit granted for it: a broken mux,
@@ -1062,18 +1078,19 @@ where
         self.places.kids.is_empty() && self.places.down.is_empty() && self.places.up.is_empty()
     }
 
-    /// Closes a failed child and reports it.
+    /// Closes a failed child and reports `why`: its error, or the part of
+    /// it that broke the deadline rule.
     fn fail(
         &mut self,
         env: &mut Env<'_, ChildReport<B::Report, B::Error>>,
         id: ChildId,
-        error: B::Error,
+        why: ChildReport<B::Report, B::Error>,
     ) {
         if let Some(handle) = self.close(id) {
             // Closing is bounded by the mux's own limit on children: the
             // mux keeps the slot until it takes this command.
             self.places.down.push_back(handle.close(Closing::Failed));
-            env.report(ChildReport::Failed(id, error));
+            env.report(why);
         }
     }
 
@@ -1143,7 +1160,7 @@ where
         }) {
             Ok(moved) => moved,
             Err(e) => {
-                self.fail(env, id, e);
+                self.fail(env, id, ChildReport::Failed(id, e));
                 return None;
             }
         };
@@ -1154,7 +1171,7 @@ where
                 Ok(Admit::Taken | Admit::Closed(_)) => moved = true,
                 Ok(Admit::Blocked(event) | Admit::Partial(event)) => kid.urgent = Some(event),
                 Err(e) => {
-                    self.fail(env, id, e);
+                    self.fail(env, id, ChildReport::Failed(id, e));
                     return None;
                 }
             }
@@ -1181,7 +1198,7 @@ where
                     assert!(kid.inbox.push_front((event, retained)).is_ok());
                 }
                 Err(e) => {
-                    self.fail(env, id, e);
+                    self.fail(env, id, ChildReport::Failed(id, e));
                     return None;
                 }
             }
@@ -1515,8 +1532,11 @@ where
         env: &mut Env<'_, Self::Report>,
         (id, timer): Self::Timer,
     ) -> Result<bool, Overrun> {
+        // The router answers for itself, not for the child: a child whose
+        // timer no longer applies, or is gone, leaves the router's deadline
+        // due when a sibling's is.
         let Some(key) = self.key(id) else {
-            return Ok(false);
+            return Ok(env.is_due(self));
         };
         let kid = &mut self.places.kids[key];
         let since = kid.budget.refusals();
@@ -1529,10 +1549,20 @@ where
                 |env| layer.on_timer(env, timer),
             )
         });
-        // A child that declines its timer still goes behind its siblings
-        // due at the same time, so theirs fire first.
+        // A part of the child that broke the deadline rule was noted in the
+        // child's call. It ends the child, not the stack.
+        let stuck = env.take_stuck();
         match result {
             Ok(fired) => {
+                // A child that breaks the deadline rule, or holds a part that
+                // does, is closed and reported; its siblings go on.
+                let child = &self.places.kids[key].layer;
+                if let Some(Stuck { layer, fault }) =
+                    stuck.or_else(|| Stuck::check(child, env.now(), !fired))
+                {
+                    self.fail(env, id, ChildReport::Timer { id, layer, fault });
+                    return Ok(true);
+                }
                 if self.places.kids[key]
                     .wait_for_memory(since, env.wakes(), false, &mut self.waiting)
                     .is_some()
@@ -1541,10 +1571,10 @@ where
                 } else {
                     self.called(key, true, true);
                 }
-                Ok(fired)
+                Ok(fired || env.is_due(self))
             }
             Err(e) => {
-                self.fail(env, id, e);
+                self.fail(env, id, ChildReport::Failed(id, e));
                 Ok(true)
             }
         }
@@ -1580,7 +1610,7 @@ where
                     self.called(key, true, false);
                 }
             }
-            Err(e) => self.fail(env, id, e),
+            Err(e) => self.fail(env, id, ChildReport::Failed(id, e)),
         }
         Ok(())
     }
@@ -1643,7 +1673,7 @@ where
     fn report_bytes(report: &Self::Report) -> Option<usize> {
         match report {
             ChildReport::Event(_, event) => B::report_bytes(event),
-            ChildReport::Refused(..) => Some(0),
+            ChildReport::Refused(..) | ChildReport::Timer { .. } => Some(0),
             ChildReport::Failed(_, _) => None,
         }
     }
@@ -3167,12 +3197,24 @@ mod tests {
         );
     }
 
-    /// A child that arms its timer at each of `times` in turn and notes
-    /// when each one fired.
+    /// What an [`Alarm`] does when its timer fires.
+    #[derive(Clone, Copy)]
+    enum Fire {
+        /// Notes the time and arms its next one.
+        Acts,
+        /// Breaks the deadline rule: does nothing and keeps the timer due.
+        Stalls,
+        /// Its timers no longer apply: it disarms them and answers `false`.
+        Lapses,
+    }
+
+    /// A child that arms its timer at each of `times` in turn and does
+    /// what `fire` says when one fires, noting when it acted.
     struct Alarm {
         times: VecDeque<Instant>,
         fired: Arc<std::sync::Mutex<Vec<(usize, Instant)>>>,
         name: usize,
+        fire: Fire,
     }
 
     impl Layer for Alarm {
@@ -3207,10 +3249,19 @@ mod tests {
             self.times.front().map(|at| (*at, ()))
         }
         fn on_timer(&mut self, env: &mut Env<'_, ()>, (): ()) -> Result<bool, Infallible> {
-            let at = self.times.pop_front().expect("an armed timer");
-            assert!(env.now() >= at, "a timer fired early");
-            self.fired.lock().unwrap().push((self.name, at));
-            Ok(true)
+            match self.fire {
+                Fire::Acts => {
+                    let at = self.times.pop_front().expect("an armed timer");
+                    assert!(env.now() >= at, "a timer fired early");
+                    self.fired.lock().unwrap().push((self.name, at));
+                    Ok(true)
+                }
+                Fire::Stalls => Ok(false),
+                Fire::Lapses => {
+                    self.times.clear();
+                    Ok(false)
+                }
+            }
         }
     }
 
@@ -3236,6 +3287,7 @@ mod tests {
                     times: made[name].iter().map(|n: &u64| ms(*n)).collect(),
                     fired: record.clone(),
                     name,
+                    fire: Fire::Acts,
                 })
             });
         let mut driver = Driver::new(
@@ -3278,6 +3330,133 @@ mod tests {
                 .collect();
             assert_eq!(times, due, "child {name}");
         }
+    }
+
+    /// A child that does nothing for its due timer is closed as failed and
+    /// reported with its layer named. Its siblings' timers fire at their
+    /// times, the one due with it and the one due later.
+    #[test]
+    fn a_child_stuck_on_its_timer_fails_alone() {
+        let fired = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let ms = |n: u64| Instant::ZERO + std::time::Duration::from_millis(n);
+        let plans = [
+            (vec![1], Fire::Stalls),
+            (vec![1], Fire::Acts),
+            (vec![5], Fire::Acts),
+        ];
+        let record = fired.clone();
+        let children: Children<Alarm, Top, usize> =
+            Children::new(8, 8, move |_, name: usize, _| {
+                let (times, fire) = &plans[name];
+                Some(Alarm {
+                    times: times.iter().map(|n| ms(*n)).collect(),
+                    fired: record.clone(),
+                    name,
+                    fire: *fire,
+                })
+            });
+        let mut driver = Driver::new(
+            children,
+            Arc::new(SeededEntropy::new(Seed::from_u64(97))),
+            Budget::new(1 << 20),
+            Instant::ZERO,
+        );
+        let mut slots = Slots::new(&ScopeSource::default(), 8);
+        let mut ids = Vec::new();
+        for name in 0..3 {
+            let child = slots.insert(()).unwrap();
+            ids.push(child.id());
+            let _ = driver.deliver(MuxEvent::Opened(child, name, 8)).unwrap();
+        }
+        let mut closes = Vec::new();
+        for now in 0..=100 {
+            driver.set_now(ms(now));
+            driver.run().expect("a stuck child ends only itself");
+            while let Some(command) = driver.take_command() {
+                if let super::super::MuxOp::Close(id, why) = command.into_op() {
+                    closes.push((id, why));
+                }
+            }
+        }
+        assert_eq!(closes, [(ids[0], Closing::Failed)]);
+        let reports: Vec<_> = driver.observations().drain().collect();
+        assert!(matches!(
+            reports.as_slice(),
+            [ChildReport::Timer { id, layer, fault: TimerFault::DueAndIdle }]
+                if *id == ids[0] && layer.ends_with("::Alarm")
+        ));
+        assert_eq!(*fired.lock().unwrap(), [(1, ms(1)), (2, ms(5))]);
+        assert_eq!(driver.deadline(), None);
+    }
+
+    /// The router answers a timer for itself. A child whose timer no longer
+    /// applies answers `false`; the router answers `true` while a sibling's
+    /// timer is due, and `false` once none is. A driver then fires the
+    /// sibling's timer at the same time and ends the run with no fault.
+    #[test]
+    fn a_child_whose_timer_lapses_leaves_the_router_answering_for_itself() {
+        let ms = |n: u64| Instant::ZERO + std::time::Duration::from_millis(n);
+        let opened = |fired: &Arc<std::sync::Mutex<Vec<(usize, Instant)>>>| {
+            let plans = [
+                (ms(1), Fire::Lapses),
+                (ms(2), Fire::Acts),
+                (ms(9), Fire::Acts),
+            ];
+            let record = fired.clone();
+            let children: Children<Alarm, Top, usize> =
+                Children::new(8, 8, move |_, name: usize, _| {
+                    let (at, fire) = plans[name];
+                    Some(Alarm {
+                        times: VecDeque::from([at]),
+                        fired: record.clone(),
+                        name,
+                        fire,
+                    })
+                });
+            let mut driver = Driver::new(
+                children,
+                Arc::new(SeededEntropy::new(Seed::from_u64(99))),
+                Budget::new(1 << 20),
+                Instant::ZERO,
+            );
+            let mut slots = Slots::new(&ScopeSource::default(), 8);
+            let mut ids = Vec::new();
+            for name in 0..3 {
+                let child = slots.insert(()).unwrap();
+                ids.push(child.id());
+                let _ = driver.deliver(MuxEvent::Opened(child, name, 8)).unwrap();
+            }
+            driver.run().unwrap();
+            (driver, ids)
+        };
+        let entropy = SeededEntropy::new(Seed::from_u64(99));
+        let budget = Budget::new(1 << 20);
+        // At 5 ms the sibling due at 2 ms is still due after the lapse; at
+        // 1 ms it is not.
+        for (now, sibling_due) in [(ms(5), true), (ms(1), false)] {
+            let fired = Arc::new(std::sync::Mutex::new(Vec::new()));
+            let (mut driver, ids) = opened(&fired);
+            let router = driver.layer_mut();
+            let (_, timer) = router.deadline().unwrap();
+            assert_eq!(timer.0, ids[0]);
+            let mut observer = crate::stdlib::layer::Discard;
+            let mut env = Env::new(now, &entropy, &budget, &mut observer);
+            let answer = router.on_timer(&mut env, timer).unwrap();
+            assert!(env.take_stuck().is_none());
+            assert_eq!(answer, sibling_due, "at {now:?}");
+            assert_eq!(
+                router.deadline().is_some_and(|(at, _)| at <= now),
+                sibling_due
+            );
+            assert!(fired.lock().unwrap().is_empty());
+        }
+        let fired = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let (mut driver, _) = opened(&fired);
+        driver.set_now(ms(5));
+        driver.run().expect("a timer that lapses is not a fault");
+        assert_eq!(*fired.lock().unwrap(), [(1, ms(2))]);
+        assert_eq!(driver.deadline(), Some(ms(9)));
+        assert!(driver.observations().drain().next().is_none());
     }
 
     #[test]

@@ -16,10 +16,10 @@
 //! while the layer has a timer armed and its run is still going has lost
 //! that timer's wake, and the explorer reports it as a deadlock.
 //!
-//! Before the deadline rule, the runners spin on such a layer: the timer is
-//! due, so the runner's wait for it ends at once, the layer does nothing,
-//! and the runner waits again, with the lab's clock never moving. The
-//! explorer reports that as a cycle with the clock still.
+//! Before the deadline rule, the runners spun on such a layer: the timer
+//! was due, so the runner's wait for it ended at once, the layer did
+//! nothing, and the runner waited again, with the lab's clock never moving.
+//! The explorer reported that as a cycle with the clock still.
 
 use std::collections::VecDeque;
 use std::future::{Future, poll_fn};
@@ -31,7 +31,7 @@ use std::time::Duration;
 
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, Chunk, CommandOf, Datagram, DatagramCommand, DatagramEvent,
-    Datagrams, Env, EventOf, Layer, Port, StreamCommand, StreamEvent, Top,
+    Datagrams, Env, EventOf, Layer, Port, StreamCommand, StreamEvent, TimerFault, Top,
 };
 use fictionet::stdlib::network::{ConnError, ConnInfo, Connection, DatagramSocket};
 use fictionet::stdlib::services::stack::{self, DatagramEnd, StackError, StreamEnd, StreamLimits};
@@ -85,15 +85,14 @@ impl Kind {
 }
 
 /// How a runner returned.
-///
-/// The deadline rule adds `StackError::Timer { layer, fault }`, and with it
-/// two variants here, one for each `TimerFault`: `DueAndIdle`, the ending a
-/// layer that kept a due timer and did nothing for it calls for, and
-/// `TerminalWithDeadline`, which no layer of the family calls for. The
-/// compiler then names the two matches that need them, in [`Ending::of`]
-/// and [`Ending::as_called_for`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Ending {
+    /// `StackError::Timer` with `TimerFault::DueAndIdle`: the ending a layer
+    /// that kept a due timer and did nothing for it calls for.
+    DueAndIdle,
+    /// `StackError::Timer` with `TimerFault::TerminalWithDeadline`, which no
+    /// layer of the family calls for.
+    TerminalWithDeadline,
     /// `DatagramEnd::Finished` or `StreamEnd::Finished`.
     Finished,
     /// `StreamEnd::Idle`.
@@ -114,6 +113,10 @@ impl Ending {
             Ok(done) => end(done),
             Err(StackError::Cancelled) => Ending::Cancelled,
             Err(StackError::Layer(never)) => match never {},
+            Err(StackError::Timer { fault, .. }) => match fault {
+                TimerFault::DueAndIdle => Ending::DueAndIdle,
+                TimerFault::TerminalWithDeadline => Ending::TerminalWithDeadline,
+            },
         }
     }
 
@@ -122,6 +125,8 @@ impl Ending {
     fn as_called_for(self, stuck: bool) -> bool {
         match self {
             Ending::Finished => !stuck,
+            Ending::DueAndIdle => stuck,
+            Ending::TerminalWithDeadline => false,
             Ending::Idle | Ending::Reset | Ending::Budget | Ending::Conn | Ending::Cancelled => {
                 false
             }
@@ -877,6 +882,43 @@ mod tests {
     }
 
     fn holds<C: Carrier>(model: &Runner<C>) {
+        explored_holds(model);
+        let world = by_hand(model);
+        let shared = lock(&world.shared);
+        assert_eq!(world.run.state(), LabState::Ended);
+        assert_eq!(shared.ending, Some(Ending::Finished));
+        let answers = match model.kind {
+            Kind::Answers => 1,
+            _ => 2,
+        };
+        assert!(
+            shared.carrier.sent >= answers,
+            "{} sent",
+            shared.carrier.sent
+        );
+    }
+
+    /// A layer that keeps a due timer and does nothing for it meets the
+    /// property under both runners too, and a run of it by hand is ended
+    /// by its runner with `StackError::Timer`.
+    #[test]
+    fn layers_that_skip_a_due_timer_are_ended_by_their_runner() {
+        for kind in Kind::ALL.into_iter().filter(|kind| kind.faulty()) {
+            ended_for_its_timer(&Runner::<DatagramRunner>::new(kind, 2));
+            ended_for_its_timer(&Runner::<StreamRunner>::new(kind, 2));
+        }
+    }
+
+    fn ended_for_its_timer<C: Carrier>(model: &Runner<C>) {
+        explored_holds(model);
+        let world = by_hand(model);
+        let shared = lock(&world.shared);
+        assert_eq!(world.run.state(), LabState::Ended);
+        assert!(shared.layer.stuck);
+        assert_eq!(shared.ending, Some(Ending::DueAndIdle));
+    }
+
+    fn explored_holds<C: Carrier>(model: &Runner<C>) {
         let report = explore(model, BOUNDS);
         assert!(
             matches!(report.verdict, Verdict::Holds),
@@ -884,9 +926,12 @@ mod tests {
             model.kind,
             C::NAME
         );
-        // One run by hand, so the property is not met by a layer that never
-        // hears from its peer: whenever every task waits, let time pass
-        // while the layer has a timer, else send one input, then close.
+    }
+
+    /// One run by hand, so the property is not met by a layer that never
+    /// hears from its peer: whenever every task waits, let time pass while
+    /// the layer has a timer, else send one input, then close.
+    fn by_hand<C: Carrier>(model: &Runner<C>) -> World {
         let mut world = model.start();
         let mut delivered = false;
         while world.run.state() == LabState::Running {
@@ -905,17 +950,6 @@ mod tests {
             };
             model.apply(&mut world, choice);
         }
-        let shared = lock(&world.shared);
-        assert_eq!(world.run.state(), LabState::Ended);
-        assert_eq!(shared.ending, Some(Ending::Finished));
-        let answers = match model.kind {
-            Kind::Answers => 1,
-            _ => 2,
-        };
-        assert!(
-            shared.carrier.sent >= answers,
-            "{} sent",
-            shared.carrier.sent
-        );
+        world
     }
 }

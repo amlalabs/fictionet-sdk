@@ -54,7 +54,7 @@ use std::time::Duration;
 
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, Chunk, Datagram, DatagramCommand, DatagramEvent, Datagrams, Driver,
-    Layer, Starved, Top,
+    DriverError, Layer, Starved, TimerFault, Top,
 };
 use fictionet::stdlib::network::{ConnError, ConnInfo, Connection, DatagramSocket, Transport};
 use fictionet::sync::Mutex;
@@ -123,6 +123,15 @@ pub enum StreamEnd {
 pub enum StackError<E> {
     /// The stack gave up on its connection with this error.
     Layer(E),
+    /// A layer of the stack broke the deadline rule
+    /// ([`Layer::deadline`]), and the driver ended the stack
+    /// ([`DriverError::Timer`]).
+    Timer {
+        /// The type name of the layer that broke the rule.
+        layer: &'static str,
+        /// How it broke it.
+        fault: TimerFault,
+    },
     /// The run's [region](fictionet::Cx#regions) was cancelled.
     Cancelled,
 }
@@ -131,6 +140,7 @@ impl<E: core::fmt::Display> core::fmt::Display for StackError<E> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             StackError::Layer(e) => e.fmt(f),
+            StackError::Timer { layer, fault } => write!(f, "{layer} {fault}"),
             StackError::Cancelled => f.write_str("cancelled"),
         }
     }
@@ -140,7 +150,17 @@ impl<E: core::error::Error + 'static> core::error::Error for StackError<E> {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             StackError::Layer(e) => Some(e),
+            StackError::Timer { .. } => None,
             StackError::Cancelled => Some(&Cancelled),
+        }
+    }
+}
+
+impl<E> From<DriverError<E>> for StackError<E> {
+    fn from(error: DriverError<E>) -> StackError<E> {
+        match error {
+            DriverError::Layer(e) => StackError::Layer(e),
+            DriverError::Timer { layer, fault } => StackError::Timer { layer, fault },
         }
     }
 }
@@ -276,7 +296,12 @@ where
             let polled = live.poll(&fcx, cx, above, &mut report);
             // A cancel that landed while the stack ran, as a read or the
             // stack's work did something, wins over how the stack ended.
-            if fcx.is_cancelled() && !matches!(polled, Poll::Ready(Err(StackError::Layer(_)))) {
+            if fcx.is_cancelled()
+                && !matches!(
+                    polled,
+                    Poll::Ready(Err(StackError::Layer(_) | StackError::Timer { .. }))
+                )
+            {
                 return Poll::Ready(Err(StackError::Cancelled));
             }
             let failed = match polled {
@@ -419,7 +444,7 @@ where
                     Admit::Partial(rest) | Admit::Blocked(rest) => input = Some(rest),
                 }
             }
-            moved |= driver.run().map_err(StackError::Layer)?;
+            moved |= driver.run()?;
             let sent = driver.send_below(|command| match command {
                 _ if ended => Admit::Closed(command),
                 _ if completion.is_some() => Admit::Blocked(command),
