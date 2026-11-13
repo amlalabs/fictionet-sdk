@@ -1,5 +1,5 @@
 //! `cargo xtask explore [arena | runners | lab-clock | world-core |
-//! world-edge]...`: the explorations of the real code in
+//! world-edge | tcp-port-zero]...`: the explorations of the real code in
 //! `fictionet-explore`, each with the verdict it expects.
 //!
 //! | Exploration | Explores | Expects |
@@ -10,6 +10,11 @@
 //! | `world-core` | the world core one proc's step at a time, with a pinger, a ponger on a link with room for one packet, a napper, an asker, two allocators that share a node with room for one, and a proc that is done while its child waits, under a lab that may move time to the deadline or past it and answer the ask; then the same world with a proc that declares nothing, a proc that goes again for nothing, two procs that each wait for the other, a lab that moves time with procs ready, and an allocator that sleeps and retries | holds: the step guarantee, no lost wake, a fired wake delivered once, no stale wait, a proc waiting for room readied once its bytes fit, and no cycle with the clock still; the controls are a deadlock, a cycle with the clock still, a deadlock, a broken WakeOnce and a broken RoomFits |
 //! | `world-edge` | two attachments' frames from their devices through the lanes and the core's edge to a world that echoes them and may refuse, and back | holds: in order, none lost, and bounded; an adapter with one shared queue that skips a refused frame breaks the order, and a device that pulls into a full lane breaks the bound (both controls) |
 //!
+//! `tcp-port-zero` checks socket lifecycle, port reservations and host
+//! preparation through production APIs. Its reset adapter control must
+//! break passive listener restoration.
+//!
+//! The test profile runs the checks with the same optimization as tests.
 //! With no names it runs them all. It prints each report, with its time
 //! and the path to anything found, and fails if any exploration found
 //! other than what it expects. A failing path is a list of choices that
@@ -27,7 +32,15 @@ pub fn run(args: &[String]) -> Result {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let status = Command::new(cargo)
         .current_dir(root)
-        .args(["run", "--quiet", "--package", "fictionet-explore", "--"])
+        .args([
+            "run",
+            "--quiet",
+            "--profile",
+            "test",
+            "--package",
+            "fictionet-explore",
+            "--",
+        ])
         .args(args)
         .status()?;
     if status.success() {

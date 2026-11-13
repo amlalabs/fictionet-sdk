@@ -2,7 +2,7 @@
 //! it should. `cargo xtask explore` runs this.
 //!
 //! ```text
-//! explore [arena | runners | lab-clock | world-core | world-edge]...
+//! explore [arena | runners | lab-clock | world-core | world-edge | tcp-port-zero]...
 //! ```
 //!
 //! With no names, it runs them all. It prints every report, with how long
@@ -16,6 +16,8 @@ use std::time::{Duration, Instant};
 use fictionet_explore::arena::ArenaCalls;
 use fictionet_explore::lab_clock::{LabClock, Task};
 use fictionet_explore::runners::{Carrier, DatagramRunner, Kind, Runner, StreamRunner};
+use fictionet_explore::tcp_port_zero_binding::{Allocation, Exhaustion, Preparation};
+use fictionet_explore::tcp_port_zero_socket::{SocketLifecycle, Violation as SocketViolation};
 use fictionet_explore::world_core::{self, Variant, WorldCore};
 use fictionet_explore::world_edge::{self, Adapter, Device, WorldEdge};
 use fictionet_explore::{Bounds, Expect, Model, Report, Verdict, explore};
@@ -46,15 +48,18 @@ enum Exploration {
     /// Two attachments' frames through the lanes, the edge and a world
     /// that may refuse, which must hold, and its two controls.
     WorldEdge,
+    /// TCP port identity, admission, resets, allocation and preparation.
+    TcpPortZero,
 }
 
 impl Exploration {
-    const ALL: [Exploration; 5] = [
+    const ALL: [Exploration; 6] = [
         Exploration::Arena,
         Exploration::Runners,
         Exploration::LabClock,
         Exploration::WorldCore,
         Exploration::WorldEdge,
+        Exploration::TcpPortZero,
     ];
 
     fn named(name: &str) -> Option<Exploration> {
@@ -64,6 +69,7 @@ impl Exploration {
             "lab-clock" => Some(Exploration::LabClock),
             "world-core" => Some(Exploration::WorldCore),
             "world-edge" => Some(Exploration::WorldEdge),
+            "tcp-port-zero" => Some(Exploration::TcpPortZero),
             _ => None,
         }
     }
@@ -71,6 +77,26 @@ impl Exploration {
     /// Runs it; returns how many of its cases did not find what they should.
     fn run(self) -> usize {
         match self {
+            Exploration::TcpPortZero => failed([
+                check("TCP port allocation", &Allocation, Expect::Holds),
+                check("TCP ephemeral range exhaustion", &Exhaustion, Expect::Holds),
+                check("TCP host preparation", &Preparation, Expect::Holds),
+                check(
+                    "TCP socket port identity and lifecycle",
+                    &SocketLifecycle {
+                        nonzero_reset: false,
+                    },
+                    Expect::Holds,
+                ),
+                breaks(
+                    "TCP socket with a nonzero reset guard (control)",
+                    &SocketLifecycle {
+                        nonzero_reset: true,
+                    },
+                    SocketViolation::PassiveResetRestores,
+                    Clone::clone,
+                ),
+            ]),
             Exploration::Arena => {
                 let met = check(
                     "arena through every order of seven calls",
@@ -228,7 +254,7 @@ fn main() -> ExitCode {
                 None => {
                     eprintln!(
                         "unknown exploration {name}: expected arena, runners, lab-clock, \
-                         world-core or world-edge"
+                         world-core, world-edge or tcp-port-zero"
                     );
                     return ExitCode::FAILURE;
                 }
