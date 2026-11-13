@@ -239,9 +239,9 @@ impl<T: fmt::Debug> fmt::Debug for Arena<T> {
 }
 
 /// A fork has every value forked into the same slot, under the same
-/// generation, with the same slots free: every id resolves in the fork as
-/// it does here, and the fork gives the next value the id this arena
-/// would.
+/// generation, with the same slots free and the same room for more: every
+/// id resolves in the fork as it does here, the fork gives the next value
+/// the id this arena would, and it allocates again when this arena would.
 impl<T: Fork> Fork for Arena<T> {
     fn fork(&self) -> Arena<T> {
         Arena {
