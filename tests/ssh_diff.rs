@@ -1243,6 +1243,113 @@ fn public_keys_are_read_as_the_noble_server_reads_them() {
     assert!(differences.is_empty(), "{}", differences.join("\n"));
 }
 
+/// Key and signature blobs are read as the Noble server reads them
+/// (`sshkey_from_blob` and the key types' verifiers in sshkey.c): a user
+/// key whose type is named `ED25519`, `ed25519` or with a NUL at the end is
+/// the key, a P-256 key whose x is small is no key, the host key a bound
+/// request names is compared as a key, and a signature's algorithm is read
+/// as a C string. A signature covers the user name the first request gave,
+/// style and all, as `userauth_pubkey` signs over the first request's
+/// user and style. Each script ends with message 254, whose UNIMPLEMENTED
+/// shows the connection still open, or no answer, when it closed.
+#[test]
+fn public_key_blobs_are_read_as_the_noble_server_reads_them() {
+    let noble = noble();
+    let world = World::start();
+    let ours = format!("127.0.0.1:{}", world.port);
+    let service = "service:ssh-userauth";
+    let key = noble_key();
+    let key = key.display();
+    let names: [&[u8]; 4] = [b"ssh-ed25519", b"ED25519", b"ed25519", b"ssh-ed25519\0"];
+    let mut scripts: Vec<Vec<String>> = Vec::new();
+    for name in names {
+        for after in [&b""[..], b"x"] {
+            scripts.push(vec![
+                service.into(),
+                format!("named-key:{}:{key}:{}", hex(name), hex(after)),
+                "bare:254".into(),
+            ]);
+        }
+        scripts.push(vec![
+            "host-keys:ssh-ed25519".into(),
+            service.into(),
+            format!("bound-as:{}:{key}", hex(name)),
+            "bare:254".into(),
+        ]);
+    }
+    for name in [&b"ssh-ed25519"[..], b"ssh-ed25519\0"] {
+        scripts.push(vec![
+            service.into(),
+            format!("sig-name:{}:{key}", hex(name)),
+            "bare:254".into(),
+        ]);
+    }
+    // A P-256 point on the curve whose x is 5.
+    let small = [
+        &[4][..],
+        &[0; 31],
+        &[5],
+        &[
+            0x45, 0x92, 0x43, 0xb9, 0xaa, 0x58, 0x18, 0x06, 0xfe, 0x91, 0x3b, 0xce, 0x99, 0x81,
+            0x7a, 0xde, 0x11, 0xca, 0x50, 0x3c, 0x64, 0xd9, 0xa3, 0xc5, 0x33, 0x41, 0x5c, 0x08,
+            0x32, 0x48, 0xfb, 0xcc,
+        ],
+    ]
+    .concat();
+    let blob = encoded(&[
+        Field::S(b"ecdsa-sha2-nistp256"),
+        Field::S(b"nistp256"),
+        Field::S(&small),
+    ]);
+    for after in [&b""[..], b"x"] {
+        let probe = payload_hex(
+            50,
+            &[
+                Field::S(b"ubuntu"),
+                Field::S(b"ssh-connection"),
+                Field::S(b"publickey"),
+                Field::B(0),
+                Field::S(b"ecdsa-sha2-nistp256"),
+                Field::S(&blob),
+            ],
+        );
+        scripts.push(vec![
+            service.into(),
+            format!("hex:{probe}{}", hex(after)),
+            "bare:254".into(),
+        ]);
+    }
+    // The style the first request gave is the one signed over.
+    let connection = b"ssh-connection".as_slice();
+    let algorithm = b"ssh-ed25519".as_slice();
+    let none = |user: &[u8]| request_hex([user, connection, b"none"], &[]);
+    let signed = |sent: &[u8], over: &[u8]| {
+        let fields = |user: &[u8]| [user, connection, algorithm].map(hex).join(",");
+        format!("signed:{}:{}:{key}", fields(sent), fields(over))
+    };
+    for (first, sent, over) in [
+        (&b"ubuntu"[..], &b"ubuntu"[..], &b"ubuntu"[..]),
+        (b"ubuntu:a", b"ubuntu:b", b"ubuntu:b"),
+        (b"ubuntu:a", b"ubuntu:b", b"ubuntu:a"),
+        (b"ubuntu", b"ubuntu:b", b"ubuntu:b"),
+        (b"ubuntu", b"ubuntu:b", b"ubuntu"),
+    ] {
+        scripts.push(vec![
+            service.into(),
+            none(first),
+            signed(sent, over),
+            "bare:254".into(),
+        ]);
+    }
+    let scripts: Vec<Vec<&str>> = scripts
+        .iter()
+        .map(|script| script.iter().map(String::as_str).collect())
+        .collect();
+    let scripts: Vec<&[&str]> = scripts.iter().map(Vec::as_slice).collect();
+    let differences = script_differences(&noble, &ours, &scripts);
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
 /// After login, the names and text of connection messages are read as
 /// the Noble server reads them, as C strings (serverloop.c, session.c):
 /// a global request named with a space or 80 bytes long, wanting a reply,
