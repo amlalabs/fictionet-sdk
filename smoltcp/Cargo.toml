@@ -20,6 +20,9 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
 byteorder = { version = "1.0", default-features = false }
 fictionet-buf = { path = "../buf" }
 
+[features]
+explore = []
+
 [dev-dependencies]
 managed = { version = "0.8", default-features = false, features = ["std"] }
 # Randomized segment assembler tests.

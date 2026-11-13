@@ -15,6 +15,8 @@
 //! `StackError::Timer`, which the deadline rule adds. A lab that stalls
 //! while the layer has a timer armed and its run is still going has lost
 //! that timer's wake, and the explorer reports it as a deadlock.
+//! The recurring target additionally requires a finished run or an open
+//! carrier with no timer armed, even across cycles containing idle points.
 //!
 //! Before the deadline rule, the runners spun on such a layer: the timer
 //! was due, so the runner's wait for it ended at once, the layer did
@@ -62,6 +64,11 @@ pub enum Kind {
     /// it. This is a control: the lab stalls with the timer armed, and the
     /// explorer must report a deadlock.
     Undeclared,
+    /// Arms a timer 1 ms after the start and again 1 ms after each firing,
+    /// for ever. This is a control: time moves and the runner fires every
+    /// timer, but the layer always has one armed, so the recurring target
+    /// is never met again and the explorer must report it.
+    RearmsForever,
 }
 
 impl Kind {
@@ -320,7 +327,7 @@ enum End {
 impl LayerState {
     fn new(kind: Kind) -> LayerState {
         let armed = match kind {
-            Kind::Ticks => Some(Instant::ZERO + ms(1)),
+            Kind::Ticks | Kind::RearmsForever => Some(Instant::ZERO + ms(1)),
             Kind::IdleOnDue | Kind::OncePerTime => Some(Instant::ZERO),
             Kind::Answers | Kind::IdleAfterInput | Kind::Undeclared => None,
         };
@@ -341,7 +348,7 @@ impl LayerState {
                 self.armed.get_or_insert(now + ms(1));
             }
             Kind::IdleAfterInput => self.armed = Some(now),
-            Kind::Ticks | Kind::IdleOnDue | Kind::OncePerTime => {}
+            Kind::Ticks | Kind::IdleOnDue | Kind::OncePerTime | Kind::RearmsForever => {}
         }
     }
 
@@ -357,6 +364,10 @@ impl LayerState {
                 self.ticks += 1;
                 self.replies += 1;
                 self.armed = (self.ticks < 2).then(|| now + ms(1));
+                true
+            }
+            Kind::RearmsForever => {
+                self.armed = Some(now + ms(1));
                 true
             }
             Kind::IdleOnDue | Kind::IdleAfterInput => {
@@ -445,7 +456,8 @@ impl<C: Carrier> Layer for Probe<C> {
             | Kind::Ticks
             | Kind::IdleOnDue
             | Kind::IdleAfterInput
-            | Kind::OncePerTime => shared.layer.armed.map(|at| (at, ())),
+            | Kind::OncePerTime
+            | Kind::RearmsForever => shared.layer.armed.map(|at| (at, ())),
         }
     }
 }
@@ -818,6 +830,11 @@ impl<C: Carrier> Model for Runner<C> {
     /// of stalling: the wake was lost, and the explorer reports a deadlock.
     fn settled(&self, world: &World) -> bool {
         world.waits() && !world.lost_timer()
+    }
+
+    fn recurring(&self, world: &World) -> bool {
+        let shared = lock(&world.shared);
+        shared.ending.is_some() || (!shared.carrier.closed && shared.layer.armed.is_none())
     }
 }
 
