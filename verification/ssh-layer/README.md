@@ -394,6 +394,10 @@ host's key log in, and
 fails. The old terminal mode reader, which wanted TTY_OP_END, fails
 paramiko and libssh2 in `every_client_reaches_a_shell_through_a_terminal`.
 
+The comparisons with real clients and the Noble server below ran in
+`tests/ssh_diff.rs`, which was removed on 2026-11-13; `git show
+256f2f9a2:tests/ssh_diff.rs` has its last version.
+
 Against real implementations: `tests/ssh_diff.rs` forces each of OpenSSH
 10.5's `ssh`, paramiko 5.1, Go's x/crypto/ssh 0.55 and libssh2 1.11.1 to
 each algorithm it shares with the Ubuntu persona, logs in with a password,
@@ -700,9 +704,8 @@ prompt, and bash's answers to an empty line, Control-C and Control-D
 (`a_prompt_without_bracketed_paste_is_told_apart`). The honeypot shows
 Canonical's EC2 AMI, which differs from that image in its kernel, the news
 it caches, a temperature among its figures and the note on old package
-lists. With `SSH_DIFF_NOBLE_IMAGE=ec2` the same comparison runs against a
-real instance, which `cargo xtask-host honeypot-aws reference` launches,
-compares and deletes; on 2026-11-12 every login on a t3.nano from the
+lists. With `SSH_DIFF_NOBLE_IMAGE=ec2` the same comparison ran against a
+real instance; on 2026-11-12 every login on a t3.nano from the
 current AMI matched. Before the logins it waits for the instance to settle
 and runs the news fetch its timer would run, and the test takes the disk
 reading together with fresh system figures, since a new instance's disk
@@ -723,13 +726,6 @@ systemd-run --user --scope -q --slice=fictionet-work.slice -p MemoryMax=10G \
   cargo kani -p fictionet -Z stubbing -Z restrict-vtable -j 1 --exact --lib \
   --harness stdlib::protocols::ssh::transport::dh::proofs::the_closest_size_is_chosen
 ```
-
-and the real clients with `SSH_DIFF_PYTHON=<python with paramiko>
-SSH_DIFF_NOBLE=<host:port of a stock Noble server>
-SSH_DIFF_NOBLE_KEY=<Ed25519 key its ubuntu and root accounts take> cargo test
---features tokio --test ssh_diff`. The Noble server is the cloud image booted
-with cloud-init `users: [default]`, `disable_root: false` and the key in
-`ssh_authorized_keys`, so both accounts are the image's own.
 
 Not covered: `sk-*` security key signatures, which the persona names in
 `server-sig-algs` as Ubuntu does but the server does not verify; Kani on the

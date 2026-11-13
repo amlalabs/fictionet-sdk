@@ -31,7 +31,7 @@
 //! [`OpenSsh::LIMITS`]) reads packets of up to `PACKET_MAX_SIZE`,
 //! answers a message out of place with UNIMPLEMENTED, and starts no new
 //! key exchange before login. Each was checked against the Noble server
-//! running in QEMU (tests/ssh_diff.rs).
+//! running in QEMU.
 //!
 //! [`kex.c`]: https://github.com/openssh/openssh-portable/blob/V_9_6_P1/kex.c
 //! [`compat.c`]: https://github.com/openssh/openssh-portable/blob/V_9_6_P1/compat.c
@@ -621,8 +621,8 @@ mod tests {
         }
     }
 
-    /// Line endings as the Noble server read them (tests/ssh_diff
-    /// probes, 2026-11-12): CRs repeat before the LF, and a byte after a
+    /// Line endings as the Noble server read them (probed
+    /// 2026-11-12): CRs repeat before the LF, and a byte after a
     /// CR that is neither refuses the line. RFC 4253's rules take one CR.
     #[test]
     fn line_endings_are_read_as_the_noble_server_read_them() {
@@ -717,8 +717,7 @@ mod tests {
     }
 
     /// Each host key written another way, as the Noble server read it
-    /// (tests/ssh_diff, `host_key_blobs_are_read_as_the_noble_server_reads_them`,
-    /// 2026-11-12): `true` where it proved the key, `false` where it
+    /// (2026-11-12): `true` where it proved the key, `false` where it
     /// refused the blob. A key that is read names the server's key by
     /// value; a blob compared byte for byte would name none of them.
     #[test]

@@ -18,7 +18,6 @@ mod evidence;
 mod exposure;
 mod prober;
 mod provision;
-mod reference;
 
 use std::io::Write;
 use std::net::Ipv4Addr;
@@ -55,7 +54,7 @@ pub const MUSL_CC: &str = "FICTIONET_XTASK_MUSL_CC";
 /// every run's configuration (`BuildCommit::THIS_BUILD`).
 const COMMIT_VARIABLE: &str = "HONEYPOT_COMMIT";
 
-const USAGE: &str = "expected honeypot-aws launch, deploy, expose, unexpose, status, dashboard, stop, start, terminate, check DIR, probe launch|terminate, or reference [clean]";
+const USAGE: &str = "expected honeypot-aws launch, deploy, expose, unexpose, status, dashboard, stop, start, terminate, check DIR, or probe launch|terminate";
 
 pub fn run(args: &[String]) -> Result {
     let files = Files::locate()?;
@@ -63,11 +62,6 @@ pub fn run(args: &[String]) -> Result {
         && command == "check"
     {
         return check::run(&files, Path::new(directory));
-    }
-    if let [command, rest @ ..] = args
-        && command == "reference"
-    {
-        return reference::run(&files, rest);
     }
     if let [probe, action] = args
         && probe == "probe"
