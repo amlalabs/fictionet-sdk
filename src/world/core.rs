@@ -46,7 +46,7 @@ const ENDS: usize = 2 * LINKS;
 /// The name of a proc: a part a world runs, spawned with
 /// [`World::spawn`](super::World::spawn) or [`Env::spawn`](super::Env::spawn).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Audit, Fork)]
-pub struct ProcId(Id<Proc>);
+pub struct ProcId(pub(super) Id<Proc>);
 
 impl ProcId {
     /// The slot the proc sits in, where the world keeps its part.
@@ -57,36 +57,36 @@ impl ProcId {
 
 /// A proc's wake time, with the number of wakes armed before it, which
 /// orders wakes at one time.
-#[derive(Clone, Copy, Fork)]
-struct Wake {
-    at: Instant,
+#[derive(Clone, Copy, Fork, PartialEq, Eq, Hash)]
+pub(super) struct Wake {
+    pub(super) at: Instant,
     arming: u64,
 }
 
 /// A proc's wait for room in its own budget node: the bytes the charge it
 /// was refused needs, armed after `armed` other waits, so that of the
 /// waits for room in one node, the oldest is readied first.
-#[derive(Clone, Copy, Fork)]
-struct Room {
-    need: usize,
+#[derive(Clone, Copy, Fork, PartialEq, Eq, Hash)]
+pub(super) struct Room {
+    pub(super) need: usize,
     armed: u64,
 }
 
 /// What the core keeps of a proc: everything that belongs to it but its
 /// part, which the world keeps at the same index, and its link ends, each
 /// of which names it as its owner. Nothing in it is a list.
-#[derive(Fork)]
+#[derive(Fork, PartialEq, Eq, Hash)]
 pub(super) struct Proc {
     parent: Option<ProcId>,
     /// The budget node it charges, its own. It charges no other, so it
     /// waits for room in one node at most.
-    budget: BudgetId,
+    pub(super) budget: BudgetId,
     /// Whether it is in the ready queue.
-    queued: bool,
+    pub(super) queued: bool,
     /// Its one wake time, if it armed one.
-    wake: Option<Wake>,
+    pub(super) wake: Option<Wake>,
     /// Its wait for room in its node, if a charge was refused.
-    room: Option<Room>,
+    pub(super) room: Option<Room>,
     /// Whether it waits at one of its link ends, which say what for.
     on_links: bool,
     /// Whether it waits for the answer to one of its asks, which say so.
@@ -127,22 +127,22 @@ pub(super) enum Taken {
 /// Everything in a world but its state and its parts: the clock, the
 /// procs, the ready queue, links, budgets, attachments, and the asks in
 /// flight.
-#[derive(Fork)]
+#[derive(Fork, PartialEq, Eq, Hash)]
 pub(super) struct Core {
     /// The time of the current or last step.
     pub(super) now: Instant,
     /// Counts the waits armed, to order wakes at one time and waits for
     /// room.
     arming: u64,
-    procs: Arena<Proc, PROCS>,
+    pub(super) procs: Arena<Proc, PROCS>,
     /// Procs to step, each at most once.
     pub(super) ready: Fifo<ProcId, PROCS>,
-    links: Arena<Link, LINKS>,
+    pub(super) links: Arena<Link, LINKS>,
     pub(super) budgets: Budgets,
     /// The root of the budget tree, which never refuses.
     root: BudgetId,
-    attachments: Arena<Attached, ATTACHMENTS>,
-    asks: Arena<Asked, ASKS>,
+    pub(super) attachments: Arena<Attached, ATTACHMENTS>,
+    pub(super) asks: Arena<Asked, ASKS>,
 }
 
 /// Puts `id` on the ready queue, unless it is there already or gone.
@@ -679,7 +679,7 @@ impl Core {
 
     /// Whether a packet that needs `need` would fit if sent from `from`
     /// now, or would be dropped because the link has closed.
-    fn fits(&self, from: LinkEnd, need: usize) -> bool {
+    pub(super) fn fits(&self, from: LinkEnd, need: usize) -> bool {
         let Some(link) = self.links.get(from.link) else {
             return true;
         };

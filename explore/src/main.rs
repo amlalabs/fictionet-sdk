@@ -2,19 +2,23 @@
 //! it should. `cargo xtask explore` runs this.
 //!
 //! ```text
-//! explore [arena | runners | lab-clock]...
+//! explore [arena | runners | lab-clock | world-core | world-edge]...
 //! ```
 //!
-//! With no names, it runs them all. It prints every report, with the path
-//! to anything it found, and fails if any exploration found other than
-//! what it expects.
+//! With no names, it runs them all. It prints every report, with how long
+//! it took and the path to anything it found, and fails if any exploration
+//! found other than what it expects.
 
+use std::fmt::Debug;
 use std::process::ExitCode;
+use std::time::{Duration, Instant};
 
 use fictionet_explore::arena::ArenaCalls;
 use fictionet_explore::lab_clock::{LabClock, Task};
 use fictionet_explore::runners::{Carrier, DatagramRunner, Kind, Runner, StreamRunner};
-use fictionet_explore::{Bounds, Expect, Model, explore};
+use fictionet_explore::world_core::{self, Variant, WorldCore};
+use fictionet_explore::world_edge::{self, Adapter, Device, WorldEdge};
+use fictionet_explore::{Bounds, Expect, Model, Report, Verdict, explore};
 
 /// Far more than any exploration here needs; reaching it is no verdict.
 const BOUNDS: Bounds = Bounds {
@@ -36,13 +40,21 @@ enum Exploration {
     /// beside one that waits for nothing, which must be a deadlock, and
     /// beside one that sleeps, which must hold.
     LabClock,
+    /// The world core one proc's step at a time, which must hold, and its
+    /// five controls, each of which must break the property it names.
+    WorldCore,
+    /// Two attachments' frames through the lanes, the edge and a world
+    /// that may refuse, which must hold, and its two controls.
+    WorldEdge,
 }
 
 impl Exploration {
-    const ALL: [Exploration; 3] = [
+    const ALL: [Exploration; 5] = [
         Exploration::Arena,
         Exploration::Runners,
         Exploration::LabClock,
+        Exploration::WorldCore,
+        Exploration::WorldEdge,
     ];
 
     fn named(name: &str) -> Option<Exploration> {
@@ -50,6 +62,8 @@ impl Exploration {
             "arena" => Some(Exploration::Arena),
             "runners" => Some(Exploration::Runners),
             "lab-clock" => Some(Exploration::LabClock),
+            "world-core" => Some(Exploration::WorldCore),
+            "world-edge" => Some(Exploration::WorldEdge),
             _ => None,
         }
     }
@@ -88,13 +102,71 @@ impl Exploration {
                     &LabClock { task: Task::Sleeps },
                     Expect::Holds,
                 );
-                [spins, hangs, sleeps]
-                    .into_iter()
-                    .filter(|met| !met)
-                    .count()
+                failed([spins, hangs, sleeps])
+            }
+            Exploration::WorldCore => {
+                let core = |variant| WorldCore { variant };
+                let property = |broken: &world_core::Broken| broken.property();
+                failed([
+                    check("world core", &core(Variant::Holds), Expect::Holds),
+                    check(
+                        "world core with a proc that declares nothing (control)",
+                        &core(Variant::Silent),
+                        Expect::Deadlock,
+                    ),
+                    check(
+                        "world core with a proc that goes again for nothing (control)",
+                        &core(Variant::Spins),
+                        Expect::ClockStill,
+                    ),
+                    check(
+                        "world core with two procs that wait for each other (control)",
+                        &core(Variant::Crossed),
+                        Expect::Deadlock,
+                    ),
+                    breaks(
+                        "world core under a lab that moves time with procs ready (control)",
+                        &core(Variant::HastyLab),
+                        world_core::Property::WakeOnce,
+                        property,
+                    ),
+                    breaks(
+                        "world core with an allocator that polls (control)",
+                        &core(Variant::Polls),
+                        world_core::Property::RoomFits,
+                        property,
+                    ),
+                ])
+            }
+            Exploration::WorldEdge => {
+                let property = |broken: &world_edge::Broken| broken.property();
+                failed([
+                    check(
+                        "world edge",
+                        &WorldEdge::new(Adapter::Edge, Device::Waits),
+                        Expect::Holds,
+                    ),
+                    breaks(
+                        "world edge with one shared queue that skips a refused frame (control)",
+                        &WorldEdge::new(Adapter::SharedQueue, Device::Waits),
+                        world_edge::Property::InOrder,
+                        property,
+                    ),
+                    breaks(
+                        "world edge with a device that pulls into a full lane (control)",
+                        &WorldEdge::new(Adapter::Edge, Device::Pulls),
+                        world_edge::Property::Bounded,
+                        property,
+                    ),
+                ])
             }
         }
     }
+}
+
+/// How many of `met` are false.
+fn failed<const N: usize>(met: [bool; N]) -> usize {
+    met.into_iter().filter(|met| !met).count()
 }
 
 /// Both runners over one layer; returns how many did not meet `expect`.
@@ -109,12 +181,38 @@ fn case<C: Carrier>(kind: Kind, expect: Expect) -> bool {
     check(&name, &Runner::<C>::new(kind, 2), expect)
 }
 
+/// Explores `model`, and how long that took.
+fn timed<M: Model>(model: &M) -> (Report<M::Choice, M::Violation>, Duration) {
+    let began = Instant::now();
+    let report = explore(model, BOUNDS);
+    (report, began.elapsed())
+}
+
 /// Explores `model`, prints the report, and says whether it met `expect`.
 fn check<M: Model>(name: &str, model: &M, expect: Expect) -> bool {
-    let report = explore(model, BOUNDS);
+    let (report, took) = timed(model);
     let met = expect.met_by(&report.verdict);
     let mark = if met { "ok" } else { "FAILED" };
-    println!("{mark}: {name}, expected {expect:?}, {report}");
+    println!("{mark}: {name}, expected {expect:?}, in {took:.2?}, {report}");
+    met
+}
+
+/// Explores `model`, prints the report, and says whether the first thing
+/// it found is a state that breaks `property`, which `of` reads from a
+/// violation.
+fn breaks<M: Model, P: Copy + Debug + PartialEq>(
+    name: &str,
+    model: &M,
+    property: P,
+    of: impl Fn(&M::Violation) -> P,
+) -> bool {
+    let (report, took) = timed(model);
+    let met = matches!(
+        &report.verdict,
+        Verdict::Violated { violation, .. } if of(violation) == property
+    );
+    let mark = if met { "ok" } else { "FAILED" };
+    println!("{mark}: {name}, expected a state that breaks {property:?}, in {took:.2?}, {report}");
     met
 }
 
@@ -128,7 +226,10 @@ fn main() -> ExitCode {
             match Exploration::named(name) {
                 Some(exploration) => chosen.push(exploration),
                 None => {
-                    eprintln!("unknown exploration {name}: expected arena, runners or lab-clock");
+                    eprintln!(
+                        "unknown exploration {name}: expected arena, runners, lab-clock, \
+                         world-core or world-edge"
+                    );
                     return ExitCode::FAILURE;
                 }
             }
