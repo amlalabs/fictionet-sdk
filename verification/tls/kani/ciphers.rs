@@ -1,5 +1,6 @@
 //! Refusal reaches each concrete provider before native key construction.
-//! Runtime replays cover successful construction and overlapping keys.
+//! Runtime replays cover successful construction and overlapping keys. The
+//! TLS 1.2 proofs exist where rustls is built with TLS 1.2.
 
 use super::*;
 use crate::budget::{BudgetHandle, BufferBudget};
@@ -39,6 +40,7 @@ fn refuse_tls13<T: Tls13AeadAlgorithm>(algorithm: &T, key: [u8; 32], room: &mut 
     room.release();
 }
 
+#[cfg(feature = "tls12")]
 fn refuse_tls12<T: crate::crypto::cipher::Tls12AeadAlgorithm>(
     algorithm: &T,
     key: [u8; 32],
@@ -118,6 +120,7 @@ counted_proof! {
     }
 }
 
+#[cfg(feature = "tls12")]
 counted_proof! {
     // Refusal still zeroizes the supplied 32 byte key on the stack.
     #[kani::unwind(33)]
@@ -136,6 +139,7 @@ counted_proof! {
     }
 }
 
+#[cfg(feature = "tls12")]
 counted_proof! {
     // Refusal still zeroizes the supplied 32 byte key on the stack.
     #[kani::unwind(33)]
@@ -154,6 +158,7 @@ counted_proof! {
     }
 }
 
+#[cfg(feature = "tls12")]
 counted_proof! {
     // Refusal still zeroizes the supplied 32 byte key on the stack.
     #[kani::unwind(33)]

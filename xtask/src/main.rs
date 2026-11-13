@@ -1,7 +1,8 @@
 #![deny(unsafe_code)]
 
 //! Host tooling for demo images and offline web captures, and the
-//! verification of Fictionet's DNS, MPTCP, HPACK, QUIC, S7comm and layer routing.
+//! verification of Fictionet's DNS, MPTCP, HPACK, QUIC, S7comm and the
+//! resources of its layer machinery.
 
 mod aeneas;
 #[cfg(feature = "host-tools")]

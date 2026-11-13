@@ -142,8 +142,12 @@ pub struct Connection {
     /// Pays for what the connection buffers and copies: reassembly, send
     /// descriptors, received datagrams, Initial keys and Retry copies
     budget: fictionet_buf::Budget,
+    /// The connection's entropy: the data of its path challenges, the
+    /// packet numbers it skips, the nonces of the tokens it sends, and the
+    /// seed of each BBR controller it makes. A fork of the connection needs
+    /// a fork of it that draws what the original would.
     rng: StdRng,
-    crypto: Box<dyn crypto::Session>,
+    crypto: crypto::rustls::TlsSession,
     /// The CID we initially chose, for use during the handshake
     handshake_cid: ConnectionId,
     /// The CID the peer initially chose, for use during the handshake
@@ -193,7 +197,7 @@ pub struct Connection {
     ///
     /// These are generated in advance to prevent timing attacks and/or DoS by third-party attackers
     /// spoofing key updates.
-    next_crypto: Option<KeyPair<Box<dyn PacketKey>>>,
+    next_crypto: Option<KeyPair<PacketKey>>,
     accepted_0rtt: bool,
     /// Whether the idle timer should be reset the next time an ack-eliciting packet is transmitted.
     permit_idle_reset: bool,
@@ -275,7 +279,7 @@ pub(crate) struct OpeningCids {
 /// A connection's cryptography as it opens
 pub(crate) struct InitialCrypto {
     /// The TLS session
-    pub(crate) session: Box<dyn crypto::Session>,
+    pub(crate) session: crypto::rustls::TlsSession,
     /// The version of the first flight
     pub(crate) version: u32,
     /// The Initial keys of that version
@@ -1426,8 +1430,8 @@ impl Connection {
     }
 
     /// Get a session reference
-    pub fn crypto_session(&self) -> &dyn crypto::Session {
-        &*self.crypto
+    pub fn crypto_session(&self) -> &crypto::rustls::TlsSession {
+        &self.crypto
     }
 
     /// Whether the connection is in the process of being established
@@ -1508,8 +1512,8 @@ impl Connection {
     }
 
     /// Current state of this connection's congestion controller, for debugging purposes
-    pub fn congestion_state(&self) -> &dyn Controller {
-        self.path.congestion.as_ref()
+    pub fn congestion_state(&self) -> &Controller {
+        &self.path.congestion
     }
 
     /// Resets path-specific settings.
@@ -4052,6 +4056,24 @@ impl Connection {
         self.path.current_mtu()
     }
 
+    /// Puts a fork in place of each part of the connection that has `Fork`
+    /// so far: the congestion controllers of its paths and every key it
+    /// holds. The connection then runs on with the forks.
+    #[cfg(test)]
+    pub(crate) fn fork_parts_in_place(&mut self) {
+        use fictionet_buf::Fork;
+        self.path.congestion = self.path.congestion.fork();
+        if let Some((_, prev)) = &mut self.prev_path {
+            prev.congestion = prev.congestion.fork();
+        }
+        for space in &mut self.spaces {
+            space.crypto = space.crypto.fork();
+        }
+        self.zero_rtt_crypto = self.zero_rtt_crypto.fork();
+        self.prev_crypto = self.prev_crypto.fork();
+        self.next_crypto = self.next_crypto.fork();
+    }
+
     /// Whether we have 1-RTT data to send
     ///
     /// See also `self.space(SpaceId::Data).can_send()`
@@ -4117,8 +4139,8 @@ impl Connection {
 
     fn tag_len_1rtt(&self) -> usize {
         let key = match self.spaces[SpaceId::Data].crypto.as_ref() {
-            Some(crypto) => Some(&*crypto.packet.local),
-            None => self.zero_rtt_crypto.as_ref().map(|x| &*x.packet),
+            Some(crypto) => Some(&crypto.packet.local),
+            None => self.zero_rtt_crypto.as_ref().map(|x| &x.packet),
         };
         // If neither Data nor 0-RTT keys are available, make a reasonable tag length guess. As of
         // this writing, all QUIC cipher suites use 16-byte tags. We could return `None` instead,
@@ -4470,7 +4492,6 @@ fn negotiate_max_idle_timeout(x: Option<VarInt>, y: Option<VarInt>) -> Option<Du
 mod tests {
     use super::*;
 
-    #[cfg(feature = "rustls-ring")]
     #[test]
     fn large_initial_token_leaves_room_for_close() {
         let cert = rcgen::generate_simple_self_signed(vec!["localhost".into()]).unwrap();
@@ -4527,11 +4548,11 @@ mod tests {
             )
             .unwrap();
             assert!(rest.is_none());
-            let mut packet = packet.finish(Some(&*keys.header.remote)).unwrap();
+            let mut packet = packet.finish(Some(&keys.header.remote)).unwrap();
             assert_eq!(packet.header_data.len(), 40 + token_len);
             packet
                 .payload
-                .decrypt(&*keys.packet.remote, 0, &packet.header_data)
+                .decrypt(&keys.packet.remote, 0, &packet.header_data)
                 .unwrap();
             let mut frames = frame::Iter::new(packet.payload.freeze())
                 .unwrap()
