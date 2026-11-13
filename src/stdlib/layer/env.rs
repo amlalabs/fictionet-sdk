@@ -6,7 +6,7 @@ use fictionet::time::Instant;
 use fictionet::world::NotAfterNow;
 
 use super::children::ChildWaker;
-use super::timers::{Alarms, Nest, Nested, Refused, Timetable};
+use super::timers::{Nest, Nested, Refused, Sink, Timetable};
 
 /// Somewhere a layer's reports go. The driver keeps a bounded number of
 /// them and counts the ones it had no room for ([`Observations`]).
@@ -81,7 +81,7 @@ pub struct Env<'a, E, T = ()> {
     wakes: Wakes<'a>,
     /// Where the layer's timers go: the stack's table, through each
     /// layer above it.
-    alarms: &'a mut dyn Alarms<T>,
+    alarms: Sink<'a, T>,
     /// Where the first timer refused in the stack's call is noted: the
     /// stack's, shared by every part.
     refused: &'a mut Option<Refused>,
@@ -189,7 +189,10 @@ impl<'a, E, T> Env<'a, E, T> {
     /// time on. A layer over an engine that reports a time that has come,
     /// such as a QUIC connection's next timeout, runs the engine's timeout
     /// first, until the engine reports a later time or none.
-    pub fn arm(&mut self, timer: T, at: Instant) -> Result<(), NotAfterNow> {
+    pub fn arm(&mut self, timer: T, at: Instant) -> Result<(), NotAfterNow>
+    where
+        T: Ord + Clone,
+    {
         self.alarms.arm(timer, at, self.now).inspect_err(|refused| {
             self.refused.get_or_insert(Refused {
                 layer: self.layer,
@@ -199,15 +202,35 @@ impl<'a, E, T> Env<'a, E, T> {
     }
 
     /// Disarms `timer`. Returns whether it was armed.
-    pub fn disarm(&mut self, timer: &T) -> bool {
+    pub fn disarm(&mut self, timer: &T) -> bool
+    where
+        T: Ord + Clone,
+    {
         self.alarms.disarm(timer)
     }
 
     /// Disarms every armed timer of this layer's that `which` names: what
     /// a layer made of parts does when a part ends, so an ended part keeps
     /// no timers.
-    pub fn disarm_where(&mut self, mut which: impl FnMut(&T) -> bool) {
+    pub fn disarm_where(&mut self, mut which: impl FnMut(&T) -> bool)
+    where
+        T: Ord + Clone,
+    {
         self.alarms.disarm_where(&mut which);
+    }
+
+    /// The stack's timer due first, taken out, if this is the environment
+    /// for the top of a stack and one is due now: what a driver fires.
+    pub(super) fn take_due(&mut self) -> Option<T>
+    where
+        T: Ord + Clone,
+    {
+        self.alarms.take_due(self.now)
+    }
+
+    /// Whether a timer was refused in the stack's call so far.
+    pub(super) fn refused(&self) -> bool {
+        self.refused.is_some()
     }
 
     /// Runs `body`, and takes the timer refused during it, if any. A timer
@@ -290,7 +313,10 @@ impl<'a, E, T> Env<'a, E, T> {
         &mut self,
         observer: &mut dyn Observe<P>,
         body: impl FnOnce(&mut Env<'_, P, T>) -> R,
-    ) -> R {
+    ) -> R
+    where
+        T: Ord + Clone,
+    {
         let mut env = Env {
             now: self.now,
             entropy: self.entropy,
@@ -299,7 +325,7 @@ impl<'a, E, T> Env<'a, E, T> {
             observer,
             room: self.room.saturating_sub(1),
             wakes: self.wakes,
-            alarms: &mut *self.alarms,
+            alarms: Sink::Part(self.alarms.alarms()),
             refused: &mut *self.refused,
             layer: self.layer,
         };
@@ -315,7 +341,10 @@ impl<'a, E, T> Env<'a, E, T> {
         wrap: impl FnMut(L::Report) -> E,
         nest: impl Nest<T, L::Timer>,
         body: impl FnOnce(&mut L, &mut Env<'_, L::Report, L::Timer>) -> R,
-    ) -> R {
+    ) -> R
+    where
+        T: Ord + Clone,
+    {
         let budget = self.budget;
         self.scoped_in(budget, part, wrap, nest, body)
     }
@@ -331,7 +360,10 @@ impl<'a, E, T> Env<'a, E, T> {
         wrap: impl FnMut(L::Report) -> E,
         nest: impl Nest<T, L::Timer>,
         body: impl FnOnce(&mut L, &mut Env<'_, L::Report, L::Timer>) -> R,
-    ) -> R {
+    ) -> R
+    where
+        T: Ord + Clone,
+    {
         let wakes = self.wakes;
         self.scope(budget, wakes, part, wrap, nest, body)
     }
@@ -347,7 +379,10 @@ impl<'a, E, T> Env<'a, E, T> {
         wrap: impl FnMut(L::Report) -> E,
         nest: impl Nest<T, L::Timer>,
         body: impl FnOnce(&mut L, &mut Env<'_, L::Report, L::Timer>) -> R,
-    ) -> R {
+    ) -> R
+    where
+        T: Ord + Clone,
+    {
         let around = self.wakes;
         self.scope(budget, Wakes::Child(child, &around), part, wrap, nest, body)
     }
@@ -386,13 +421,16 @@ impl<'a, E, T> Env<'a, E, T> {
         wrap: impl FnMut(L::Report) -> E,
         nest: impl Nest<T, L::Timer>,
         body: impl FnOnce(&mut L, &mut Env<'_, L::Report, L::Timer>) -> R,
-    ) -> R {
+    ) -> R
+    where
+        T: Ord + Clone,
+    {
         let mut wrapped = Wrapped {
             inner: &mut *self.observer,
             wrap,
         };
         let mut nested = Nested {
-            outer: &mut *self.alarms,
+            outer: self.alarms.alarms(),
             nest,
         };
         let mut env = Env {
@@ -403,7 +441,7 @@ impl<'a, E, T> Env<'a, E, T> {
             observing: self.observing,
             room: self.room.saturating_sub(1),
             wakes,
-            alarms: &mut nested,
+            alarms: Sink::Part(&mut nested),
             refused: &mut *self.refused,
             layer: core::any::type_name::<L>(),
         };
