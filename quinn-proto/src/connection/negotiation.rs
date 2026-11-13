@@ -48,6 +48,7 @@ pub(super) enum Reaction {
 }
 
 /// Initial keys of the version other than the connection's current one
+#[derive(fictionet_buf::Fork)]
 pub(crate) struct OtherInitial<K = Keys> {
     pub(super) version: u32,
     pub(super) keys: K,
@@ -55,12 +56,14 @@ pub(crate) struct OtherInitial<K = Keys> {
 
 /// Version negotiation state of a connection, by its role. A client's,
 /// with its transport parameters, is boxed so a server's stays small.
+#[derive(fictionet_buf::Fork)]
 pub(crate) enum Negotiation<K = Keys> {
     Client(Box<ClientNegotiation<K>>),
     Server(ServerNegotiation<K>),
 }
 
 /// A client's version negotiation
+#[derive(fictionet_buf::Fork)]
 pub(crate) struct ClientNegotiation<K = Keys> {
     /// The version of this first flight
     pub(super) original: u32,
@@ -77,6 +80,7 @@ pub(crate) struct ClientNegotiation<K = Keys> {
 }
 
 /// Whether a client knows the negotiated version
+#[derive(fictionet_buf::Fork)]
 pub(crate) enum Progress<K = Keys> {
     /// Not yet; it may hold the Initial keys of an offered version that a
     /// server Initial is being tried with
@@ -87,6 +91,7 @@ pub(crate) enum Progress<K = Keys> {
 }
 
 /// A server's version negotiation
+#[derive(fictionet_buf::Fork)]
 pub(crate) struct ServerNegotiation<K = Keys> {
     /// The version of the client's first flight
     pub(super) original: u32,

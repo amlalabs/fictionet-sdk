@@ -555,8 +555,7 @@ fn a_server_refuses_a_ticket_from_another_version() {
     crypto.resumption = rustls::client::Resumption::store(Arc::new(Relabel(
         rustls::client::ClientSessionMemoryCache::new(8),
     )));
-    let crypto: Arc<dyn crypto::ClientConfig> =
-        Arc::new(QuicClientConfig::try_from(crypto).unwrap());
+    let crypto: Arc<QuicClientConfig> = Arc::new(QuicClientConfig::try_from(crypto).unwrap());
     let config = |version| {
         let mut config = client_in(version, &[version]);
         config.crypto = crypto.clone();

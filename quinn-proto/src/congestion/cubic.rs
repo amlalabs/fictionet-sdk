@@ -1,5 +1,4 @@
 use std::cmp;
-use std::sync::Arc;
 
 use fictionet_buf::Fork;
 
@@ -60,8 +59,7 @@ impl State {
 /// The RFC8312 congestion controller, as widely used for TCP
 #[derive(Debug, Clone, Fork)]
 pub struct Cubic {
-    #[fork(share)]
-    config: Arc<CubicConfig>,
+    config: CubicConfig,
     /// Maximum number of bytes in flight that may be sent.
     window: u64,
     /// Slow start threshold in bytes. When the congestion window is below ssthresh, the mode is
@@ -76,7 +74,7 @@ pub struct Cubic {
 
 impl Cubic {
     /// Construct a state using the given `config` and current time `now`
-    pub fn new(config: Arc<CubicConfig>, _now: Instant, current_mtu: u16) -> Self {
+    pub fn new(config: CubicConfig, _now: Instant, current_mtu: u16) -> Self {
         Self {
             window: config.initial_window,
             ssthresh: u64::MAX,
@@ -237,7 +235,7 @@ impl Cubic {
 }
 
 /// Configuration for the `Cubic` congestion controller
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy, Fork)]
 pub struct CubicConfig {
     initial_window: u64,
 }
@@ -267,7 +265,7 @@ mod tests {
     #[test]
     fn fast_convergence_reduces_w_max_without_double_reducing_window() {
         let now = Instant::now();
-        let config = Arc::new(CubicConfig::default());
+        let config = CubicConfig::default();
         let mut cubic = Cubic::new(config, now, BASE_DATAGRAM_SIZE as u16);
         let window = 8 * BASE_DATAGRAM_SIZE;
 
@@ -289,7 +287,7 @@ mod tests {
     fn congestion_avoidance_does_not_overflow_after_long_lossless_period() {
         let now = Instant::now();
         let rtt = RttEstimator::new(Duration::from_millis(100));
-        let config = Arc::new(CubicConfig::default());
+        let config = CubicConfig::default();
         let mut cubic = Cubic::new(config, now, BASE_DATAGRAM_SIZE as u16);
 
         // Put CUBIC directly into congestion avoidance.

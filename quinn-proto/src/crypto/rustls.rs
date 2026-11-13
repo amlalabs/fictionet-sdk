@@ -376,8 +376,9 @@ impl QuicClientConfig {
     }
 }
 
-impl crypto::ClientConfig for QuicClientConfig {
-    fn start_session(
+impl QuicClientConfig {
+    /// Start a client session with this configuration.
+    pub fn start_session(
         self: Arc<Self>,
         version: u32,
         server_name: &str,
@@ -534,8 +535,12 @@ impl TryFrom<Arc<rustls::ServerConfig>> for QuicServerConfig {
     }
 }
 
-impl crypto::ServerConfig for QuicServerConfig {
-    fn start_session(self: Arc<Self>, version: u32, params: ServerParameters) -> TlsSession {
+impl QuicServerConfig {
+    /// Start a server session for a first flight in `version`, answering the client's
+    /// transport parameters with `params` when it reads the ClientHello.
+    ///
+    /// Never called if `initial_keys` rejected `version`.
+    pub fn start_session(self: Arc<Self>, version: u32, params: ServerParameters) -> TlsSession {
         // Safe: `start_session()` is never called if `initial_keys()` rejected `version`
         let tls_version = interpret_version(version).unwrap();
         let negotiated = Arc::<OnceLock<u32>>::default();
@@ -573,7 +578,8 @@ impl crypto::ServerConfig for QuicServerConfig {
         }
     }
 
-    fn initial_keys(
+    /// Create the initial keys given the client's initial destination connection ID.
+    pub fn initial_keys(
         &self,
         version: u32,
         dst_cid: &ConnectionId,
@@ -582,7 +588,10 @@ impl crypto::ServerConfig for QuicServerConfig {
         Ok(initial_keys(version, *dst_cid, Side::Server, &self.initial))
     }
 
-    fn retry_tag(&self, version: u32, pseudo_packet: &[u8]) -> [u8; 16] {
+    /// Return the integrity tag for the Retry Pseudo-Packet in RFC 9001 section 5.8.
+    ///
+    /// Never called if `initial_keys` rejected `version`.
+    pub fn retry_tag(&self, version: u32, pseudo_packet: &[u8]) -> [u8; 16] {
         // Safe: `start_session()` is never called if `initial_keys()` rejected `version`
         retry_tag(version, pseudo_packet).unwrap()
     }
