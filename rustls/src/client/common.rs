@@ -26,6 +26,9 @@ impl ServerCertDetails {
         }
     }
 
+    /// A TLS 1.2 server's chain, whose OCSP response comes in a message of
+    /// its own.
+    #[cfg(feature = "tls12")]
     pub(super) fn without_ocsp(cert_chain: PeerChain) -> Self {
         Self::new(cert_chain, PaidValue::from_parsed(Vec::new(), None))
     }

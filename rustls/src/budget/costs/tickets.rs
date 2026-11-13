@@ -524,7 +524,9 @@ fn a_ticket_takes_exactly_its_room() {
 
         let most = match lookup {
             Lookup::Unseal(_) => ticket.len(),
-            Lookup::Take(store) | Lookup::Get(store) => store.most_value(),
+            Lookup::Take(store) => store.most_value(),
+            #[cfg(feature = "tls12")]
+            Lookup::Get(store) => store.most_value(),
         };
         budget.room.set_limit(most - 1);
         budget.step(&mut costs, 0, STEP, || {
