@@ -37,3 +37,24 @@ path = "fuzz_targets/checksum.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "tcp_stream"
+path = "fuzz_targets/tcp_stream.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "budget"
+path = "fuzz_targets/budget.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sandbox"
+path = "fuzz_targets/sandbox.rs"
+test = false
+doc = false
+bench = false

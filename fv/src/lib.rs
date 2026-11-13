@@ -26,8 +26,11 @@
 
 #![forbid(unsafe_op_in_unsafe_fn)]
 
+pub mod budget;
 pub mod checksum;
 pub mod input;
+pub mod sandbox;
+pub mod tcp_stream;
 
 #[cfg(fv_driver)]
 mod driver;
@@ -41,8 +44,25 @@ pub struct Target {
 }
 
 /// Every fuzz target, as `fuzz_targets/` and `Cargo.toml` name them.
-pub const TARGETS: &[Target] = &[Target {
-    name: "checksum",
-    run: checksum::run,
-    seeds: checksum::seeds,
-}];
+pub const TARGETS: &[Target] = &[
+    Target {
+        name: "checksum",
+        run: checksum::run,
+        seeds: checksum::seeds,
+    },
+    Target {
+        name: "tcp_stream",
+        run: tcp_stream::run,
+        seeds: tcp_stream::seeds,
+    },
+    Target {
+        name: "budget",
+        run: budget::run,
+        seeds: budget::seeds,
+    },
+    Target {
+        name: "sandbox",
+        run: sandbox::run,
+        seeds: sandbox::seeds,
+    },
+];
