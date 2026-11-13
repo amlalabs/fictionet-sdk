@@ -22,12 +22,12 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use bytes::Bytes;
-use fictionet::InterfaceExt;
 use fictionet::stdlib::network::tcp;
 use fictionet::stdlib::protocols::x509::{Time, Validity};
 use fictionet::stdlib::world::net::{Net, Sni};
 use fictionet::stdlib::{services::ca::Ca, web::httpd};
 use fictionet::tokio::ConnectionTokioExt;
+use fictionet_extras::world_thread::WorldThread;
 use fictionet_test_support::sandbox;
 
 const VERSION: &str = "v2.6.0";
@@ -44,8 +44,11 @@ fn h2spec_strict() {
     let h2c = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let tls_port = tls.local_addr().unwrap().port();
     let h2c_port = h2c.local_addr().unwrap().port();
-    let (stop, stopped) = fictionet::pair();
-    let world = std::thread::spawn(move || serve(tls, h2c, stopped));
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let world = serve(runtime.handle().clone(), tls, h2c);
 
     let mut failures = Vec::new();
     for (name, port, flags) in [
@@ -73,8 +76,8 @@ fn h2spec_strict() {
         }
     }
 
-    drop(stop);
-    world.join().unwrap().unwrap();
+    world.stop();
+    world.join().unwrap();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
@@ -134,81 +137,74 @@ fn run(command: &mut Command) -> String {
     String::from_utf8(output.stdout).unwrap()
 }
 
-/// Runs the world until `stopped` closes.
+/// Starts the world on a thread of its own, with `runtime` entered. It runs
+/// until it is stopped.
 fn serve(
+    runtime: tokio::runtime::Handle,
     tls: std::net::TcpListener,
     h2c: std::net::TcpListener,
-    mut stopped: fictionet::End,
-) -> fictionet::Result {
-    let runtime = tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()?;
-    runtime.block_on(fictionet::run(
-        fictionet::Seed::random(),
-        move |fcx| async move {
-            let child_scopes = fcx.child_scopes().clone();
-            let ca = Ca::new(&fcx, "h2spec CA")?;
-            let leaf = ca.issue(
-                &fcx,
-                &["localhost"],
-                Validity {
-                    not_before: Time::from_unix(946_684_800)?,
-                    not_after: Time::from_unix(4_102_444_800)?,
-                },
-            )?;
-            let start = SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000);
-            let config = leaf.certified_key();
-            let answer =
-                |_: &mut httpd::Exchange<'_>, _| http::Response::new(Bytes::from_static(BODY));
-            let handler: Arc<dyn httpd::Handler> = Arc::new({
-                let route_0 = answer;
-                let route_1 = answer;
-                fictionet_test_support::handler(move |ex, request| {
-                    if request.uri().path() == "/"
-                        && (request.method() == http::Method::GET
-                            || request.method() == http::Method::HEAD)
-                    {
-                        return route_0(ex, request);
-                    }
-                    if request.uri().path() == "/" && (request.method() == http::Method::POST) {
-                        return route_1(ex, request);
-                    }
-                    if (request.uri().path() == "/") || (request.uri().path() == "/") {
-                        return http::Response::builder()
-                            .status(405)
-                            .body(bytes::Bytes::new())
-                            .unwrap();
-                    }
-                    http::Response::builder()
-                        .status(404)
+) -> WorldThread {
+    WorldThread::spawn_on(runtime, fictionet::Seed::random(), move |fcx| async move {
+        let child_scopes = fcx.child_scopes().clone();
+        let ca = Ca::new(&fcx, "h2spec CA")?;
+        let leaf = ca.issue(
+            &fcx,
+            &["localhost"],
+            Validity {
+                not_before: Time::from_unix(946_684_800)?,
+                not_after: Time::from_unix(4_102_444_800)?,
+            },
+        )?;
+        let start = SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+        let config = leaf.certified_key();
+        let answer = |_: &mut httpd::Exchange<'_>, _| http::Response::new(Bytes::from_static(BODY));
+        let handler: Arc<dyn httpd::Handler> = Arc::new({
+            let route_0 = answer;
+            let route_1 = answer;
+            fictionet_test_support::handler(move |ex, request| {
+                if request.uri().path() == "/"
+                    && (request.method() == http::Method::GET
+                        || request.method() == http::Method::HEAD)
+                {
+                    return route_0(ex, request);
+                }
+                if request.uri().path() == "/" && (request.method() == http::Method::POST) {
+                    return route_1(ex, request);
+                }
+                if (request.uri().path() == "/") || (request.uri().path() == "/") {
+                    return http::Response::builder()
+                        .status(405)
                         .body(bytes::Bytes::new())
-                        .unwrap()
-                })
-            });
-            let server = httpd::Server::shared(handler.clone()).default_host();
-            let (attacher, attachments) = fictionet::attachments();
-            Net::new(fictionet_extras::network::cdn_pools())
-                .ipv4_only()
-                .host("site", |host| {
-                    host.at(SITE)
-                        .tls_accept(443, Sni::Any, move |_| config.clone(), server)
-                        .tcp_stack(80, fictionet::stdlib::layer::Discard, move |info| {
-                            httpd::Responder::shared(handler.clone())
-                                .conn(info.clone())
-                                .http2(&child_scopes)
-                        })
-                })
-                .start(&fcx, attachments)?;
-            let machine =
-                sandbox::machine(&fcx, attacher.attach("h2spec")?, Ipv4Addr::new(10, 0, 0, 2));
-            for (listener, port) in [(tls, 443), (h2c, 80)] {
-                bridge(&fcx, listener, machine.tcp.clone(), port)?;
-            }
-            let _ = stopped.recv(&fcx).await;
-            fcx.cancel();
-            Ok(())
-        },
-    ))
+                        .unwrap();
+                }
+                http::Response::builder()
+                    .status(404)
+                    .body(bytes::Bytes::new())
+                    .unwrap()
+            })
+        });
+        let server = httpd::Server::shared(handler.clone()).default_host();
+        let (attacher, attachments) = fictionet::attachments();
+        Net::new(fictionet_extras::network::cdn_pools())
+            .ipv4_only()
+            .host("site", |host| {
+                host.at(SITE)
+                    .tls_accept(443, Sni::Any, move |_| config.clone(), server)
+                    .tcp_stack(80, fictionet::stdlib::layer::Discard, move |info| {
+                        httpd::Responder::shared(handler.clone())
+                            .conn(info.clone())
+                            .http2(&child_scopes)
+                    })
+            })
+            .start(&fcx, attachments)?;
+        let machine =
+            sandbox::machine(&fcx, attacher.attach("h2spec")?, Ipv4Addr::new(10, 0, 0, 2));
+        for (listener, port) in [(tls, 443), (h2c, 80)] {
+            bridge(&fcx, listener, machine.tcp.clone(), port)?;
+        }
+        Ok(())
+    })
+    .unwrap()
 }
 
 /// Copies each connection to `listener` to and from a new connection

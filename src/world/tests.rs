@@ -484,6 +484,197 @@ fn retiring_cancels_children_first_takes_wakes_out_and_closes_ends() {
     assert!(!world.core.is_open(end));
 }
 
+/// A proc that ends a proc under it, at 5: the leaf under that proc is
+/// cancelled first, then the proc, once the step that ended them
+/// returns, and the end the ended proc held closes with it. The proc
+/// that ended them goes on.
+#[test]
+fn a_proc_ends_a_proc_under_it_children_first() {
+    let mut world = logged();
+    let (end, peer) = world.link(None);
+    let mut middle = None;
+    let ender = world.spawn(
+        None,
+        script(move |env| {
+            let Some(middle) = middle else {
+                let spawned = env.spawn(Middle {
+                    end,
+                    started: false,
+                });
+                env.give(end, spawned);
+                middle = Some(spawned);
+                env.wake_at(at(5)).unwrap();
+                return Poll::Pending;
+            };
+            if env.now() == at(5) {
+                env.cancel(middle);
+                note(env, 1);
+                env.wake_at(at(8)).unwrap();
+                return Poll::Pending;
+            }
+            note(env, 4);
+            Poll::Ready(())
+        }),
+    );
+    world.give(end, ender);
+    // Reads the packet the middle proc sends, and is done.
+    spawn_with(&mut world, &[peer], recv(peer));
+    world.step(at(0)).unwrap();
+    assert_eq!(world.live(), 3, "the ender, the middle proc and its leaf");
+    world.step(at(5)).unwrap();
+    // The note from the step that ended them comes first: the cancel
+    // waits for that step to return.
+    assert_eq!(world.state().tags(), [1, 3, 2]);
+    assert_eq!(world.live(), 1, "the ender alone is left");
+    assert!(!world.core.is_open(end));
+    world.step(at(8)).unwrap();
+    assert_eq!(world.state().tags(), [1, 3, 2, 4]);
+}
+
+#[test]
+#[should_panic(expected = "a proc ends only a proc under it")]
+fn a_proc_ends_only_a_proc_under_it() {
+    let mut world = logged();
+    let other = world.spawn(None, sleep(ms(5)));
+    world.spawn(
+        None,
+        script(move |env| {
+            env.cancel(other);
+            Poll::Ready(())
+        }),
+    );
+    let _ = world.step(at(0));
+}
+
+/// An end let go of can be taken by another proc and stays open when
+/// the proc that let it go retires.
+#[test]
+fn a_taken_end_moves_and_one_let_go_outlives_its_proc() {
+    let mut world = logged();
+    let (end, _peer) = world.link(None);
+    // Releases `end` at 0, then is done at 3 without touching it again.
+    let first = world.spawn(
+        None,
+        script(move |env| {
+            if env.now() == at(3) {
+                return Poll::Ready(());
+            }
+            assert_eq!(env.recv(end), Ok(None));
+            env.let_go(end);
+            env.wake_at(at(3)).unwrap();
+            Poll::Pending
+        }),
+    );
+    world.give(end, first);
+    // At 1, takes `end`, reads nothing, and lets it go.
+    world.spawn(
+        None,
+        script(move |env| {
+            if env.now() < at(1) {
+                env.wake_at(at(1)).unwrap();
+                return Poll::Pending;
+            }
+            env.take(end);
+            assert_eq!(env.recv(end), Ok(None));
+            env.let_go(end);
+            note(env, 1);
+            Poll::Ready(())
+        }),
+    );
+    world.step(at(0)).unwrap();
+    world.step(at(1)).unwrap();
+    assert_eq!(world.state().tags(), [1]);
+    let view = world.view();
+    let link = view.links().next().expect("the link is there");
+    assert_eq!(link.ends[0].owner, None, "let go of");
+    assert!(
+        !link.ends[0].recv_wait,
+        "its first owner waits there no more"
+    );
+    world.step(at(3)).unwrap();
+    assert!(world.core.is_open(end), "it belongs to no proc");
+    // The world's owner closes it.
+    world.close(end);
+    assert!(!world.core.is_open(end));
+}
+
+/// A proc cannot take an end another proc owns: its owner lets it go or
+/// gives it first.
+#[test]
+#[should_panic(expected = "a proc takes only an end that belongs to no proc or to it")]
+fn a_proc_cannot_take_another_procs_end() {
+    let mut world = logged();
+    let (end, _peer) = world.link(None);
+    spawn_with(&mut world, &[end], sleep(ms(5)));
+    world.spawn(
+        None,
+        script(move |env| {
+            env.take(end);
+            Poll::Ready(())
+        }),
+    );
+    let _ = world.step(at(0));
+}
+
+/// An end that belongs to no proc is the taker's, and taking it again
+/// changes nothing: the taker uses it, and it closes when the taker
+/// retires.
+#[test]
+fn a_taken_end_belongs_to_its_proc_and_closes_when_it_retires() {
+    let mut world = logged();
+    let (end, peer) = world.link(None);
+    let sender = world.spawn(
+        None,
+        script(move |env| {
+            if env.now() == at(0) {
+                env.send(peer, Packet::new([7])).unwrap();
+                env.wake_at(at(1)).unwrap();
+                return Poll::Pending;
+            }
+            assert_eq!(env.recv(peer), Ok(Some(Packet::new([8]))));
+            assert_eq!(env.recv(peer), Err(Closed));
+            Poll::Ready(())
+        }),
+    );
+    world.give(peer, sender);
+    world.spawn(
+        None,
+        script(move |env| {
+            env.take(end);
+            env.take(end);
+            assert_eq!(env.recv(end), Ok(Some(Packet::new([7]))));
+            env.send(end, Packet::new([8])).unwrap();
+            Poll::Ready(())
+        }),
+    );
+    world.step(at(0)).unwrap();
+    assert!(!world.core.is_open(end));
+    world.step(at(1)).unwrap();
+    assert_eq!(world.live(), 0);
+}
+
+/// The world's owner cancels a proc, its children first.
+#[test]
+fn the_owner_cancels_a_proc_children_first() {
+    let mut world = logged();
+    let (end, _peer) = world.link(None);
+    let middle = world.spawn(
+        None,
+        Middle {
+            end,
+            started: false,
+        },
+    );
+    world.give(end, middle);
+    world.step(at(0)).unwrap();
+    world.cancel(middle);
+    assert_eq!(world.state().tags(), [3, 2]);
+    assert_eq!(world.live(), 0);
+    // A proc that has retired is passed over.
+    world.cancel(middle);
+    assert_eq!(world.live(), 0);
+}
+
 #[test]
 fn an_end_closes_when_the_proc_it_belongs_to_retires() {
     let mut world = logged();
@@ -1865,6 +2056,32 @@ fn a_waiting_send_or_post_holds_a_reservation_until_it_is_served_or_retires() {
             }
             core.release(passing);
         }
+    }
+}
+
+#[test]
+fn an_end_let_go_or_given_while_a_send_on_it_waits_leaves_no_wait_behind() {
+    for hand in 0..2 {
+        let need = counted(&Packet::new([1, 2]));
+        let (mut core, node, procs) = shared(0, need, 3);
+        let [reader, sender, other] = procs[..] else {
+            unreachable!()
+        };
+        let (_, send) = paid_link(&mut core, node, false, reader, sender);
+        let held = core.charge(reader, 1).unwrap();
+        // In one step the send is refused, which with the bound at 0
+        // reserves the node, and the end goes: to no proc, or to another.
+        in_step(&mut core, sender, |env| {
+            assert!(env.send(send, Packet::new([1, 2])).is_err());
+            if hand == 0 {
+                env.let_go(send);
+            } else {
+                env.give(send, other);
+            }
+        });
+        assert_eq!(core.budgets.reservation(node), None);
+        assert!(core.budgets.waits_of(sender).next().is_none());
+        core.release(held);
     }
 }
 

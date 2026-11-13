@@ -22,12 +22,16 @@ fn from_client(client: &mut rustls::ClientConnection) -> Vec<u8> {
 }
 
 /// Gives the client `bytes` and returns the plaintext it read.
-fn to_client(client: &mut rustls::ClientConnection, bytes: &[u8]) -> Vec<u8> {
+fn to_client(
+    client: &mut rustls::ClientConnection,
+    shared: &mut rustls::RunState,
+    bytes: &[u8],
+) -> Vec<u8> {
     let mut plain = Vec::new();
     let mut rest = bytes;
     while !rest.is_empty() {
         client.read_tls(&mut rest).unwrap();
-        client.process_new_packets().unwrap();
+        client.process_new_packets(shared).unwrap();
         if let Err(error) = client.reader().read_to_end(&mut plain) {
             assert_eq!(error.kind(), io::ErrorKind::WouldBlock);
         }
@@ -68,7 +72,26 @@ fn answered(
     cx: &Cx,
     version: &'static rustls::SupportedProtocolVersion,
     budget: &Budget,
-) -> (rustls::ClientConnection, Harness<TlsLayer>) {
+) -> (
+    rustls::ClientConnection,
+    rustls::RunState,
+    Harness<TlsLayer>,
+) {
+    answered_by(cx, version, budget, TlsLayer::new)
+}
+
+/// [`answered`], with the layer `layer` makes for the server's config and
+/// its run state.
+fn answered_by(
+    cx: &Cx,
+    version: &'static rustls::SupportedProtocolVersion,
+    budget: &Budget,
+    layer: impl FnOnce(Arc<ServerConfig>, rustls::RunState) -> TlsLayer,
+) -> (
+    rustls::ClientConnection,
+    rustls::RunState,
+    Harness<TlsLayer>,
+) {
     let start = UNIX_EPOCH + Duration::from_secs(1_800_000_000);
     let ca = Ca::new(cx, "Layer CA").unwrap();
     let validity = x509::Validity {
@@ -80,27 +103,31 @@ fn answered(
     let config = ca
         .issue(cx, &["layer.example"], validity)
         .unwrap()
-        .server_config(cx, start, &Budget::unlimited())
+        .server_config(&Budget::unlimited())
         .unwrap();
-    let mut client_config = super::super::client_config_builder(cx, start)
+    let mut client_config = super::super::client_config_builder()
         .with_protocol_versions(&[version])
         .unwrap()
         .with_root_certificates(roots)
         .with_no_client_auth();
     // Tests seal records rustls itself would not send with its keys.
     client_config.enable_secret_extraction = true;
-    let mut client =
-        rustls::ClientConnection::new(Arc::new(client_config), "layer.example".try_into().unwrap())
-            .unwrap();
+    let mut shared = super::super::run_state(cx, start);
+    let mut client = rustls::ClientConnection::new(
+        Arc::new(client_config),
+        "layer.example".try_into().unwrap(),
+        &mut shared,
+    )
+    .unwrap();
     let mut h = Harness::with_budget(
         Seed::from_u64(7),
-        TlsLayer::new(config.clone()),
+        layer(config.config.clone(), super::super::run_state(cx, start)),
         budget.clone(),
     );
     h.push(&from_client(&mut client)).unwrap();
     drop(h.work());
     h.complete(Some(config)).unwrap();
-    (client, h)
+    (client, shared, h)
 }
 
 /// A layer and a client that finished their handshake, in `version`, on
@@ -109,17 +136,37 @@ fn connected(
     cx: &Cx,
     version: &'static rustls::SupportedProtocolVersion,
     budget: &Budget,
-) -> (rustls::ClientConnection, Harness<TlsLayer>) {
-    let (mut client, mut h) = answered(cx, version, budget);
+) -> (
+    rustls::ClientConnection,
+    rustls::RunState,
+    Harness<TlsLayer>,
+) {
+    finished(answered(cx, version, budget), version)
+}
+
+/// Runs the handshake of a layer and a client that `answered` it, in
+/// `version`, to its end.
+fn finished(
+    (mut client, mut shared, mut h): (
+        rustls::ClientConnection,
+        rustls::RunState,
+        Harness<TlsLayer>,
+    ),
+    version: &'static rustls::SupportedProtocolVersion,
+) -> (
+    rustls::ClientConnection,
+    rustls::RunState,
+    Harness<TlsLayer>,
+) {
     for _ in 0..8 {
         let out = h.take_output();
-        assert!(to_client(&mut client, &out).is_empty());
+        assert!(to_client(&mut client, &mut shared, &out).is_empty());
         h.push(&from_client(&mut client)).unwrap();
         if !client.is_handshaking() && !h.layer().is_handshaking() && !h.layer().output_pending() {
             assert!(taken_up(&mut h).is_empty());
             // What the server sent last, such as TLS 1.3's tickets.
             let out = h.take_output();
-            assert!(to_client(&mut client, &out).is_empty());
+            assert!(to_client(&mut client, &mut shared, &out).is_empty());
             let layer = h.layer();
             assert!(
                 layer.input.is_none() && !layer.pending,
@@ -127,7 +174,7 @@ fn connected(
                 layer.input.as_ref().map(|input| input.len()),
                 layer.tls.as_ref().map(|tls| tls.joined()),
             );
-            return (client, h);
+            return (client, shared, h);
         }
     }
     panic!("the handshake did not finish");
@@ -187,7 +234,7 @@ fn records_in_one_chunk_go_up_as_one_slice_of_it() {
     lab_test(1, |cx| {
         for version in [&rustls::version::TLS12, &rustls::version::TLS13] {
             let budget = Budget::new(1 << 20);
-            let (mut client, mut h) = connected(&cx, version, &budget);
+            let (mut client, _shared, mut h) = connected(&cx, version, &budget);
             let idle = budget.used();
             let messages: [&[u8]; 3] = [b"one", &[5; 4000], b"three"];
             for message in messages {
@@ -229,7 +276,7 @@ fn records_cut_anywhere_are_joined_and_go_up_in_order() {
         let entropy = SeededEntropy::new(Seed::from_u64(3));
         for version in [&rustls::version::TLS12, &rustls::version::TLS13] {
             let budget = Budget::new(1 << 20);
-            let (mut client, mut h) = connected(&cx, version, &budget);
+            let (mut client, _shared, mut h) = connected(&cx, version, &budget);
             // The rounds write more than the client buffers by default.
             client.set_buffer_limit(None);
             let idle = budget.used();
@@ -279,7 +326,7 @@ fn a_write_is_sealed_into_one_buffer_of_its_record() {
     lab_test(3, |cx| {
         for version in [&rustls::version::TLS12, &rustls::version::TLS13] {
             let budget = Budget::new(1 << 20);
-            let (mut client, mut h) = connected(&cx, version, &budget);
+            let (mut client, mut shared, mut h) = connected(&cx, version, &budget);
             let idle = budget.used();
             let message: Vec<u8> = (0..40_000u32).map(|i| i as u8).collect();
             let mut write = Some(StreamCommand::Write(
@@ -303,7 +350,7 @@ fn a_write_is_sealed_into_one_buffer_of_its_record() {
                     assert!(bytes.charged() >= bytes.capacity(), "{version:?}");
                     records += 1;
                     sent += bytes.len() as u64;
-                    read.extend(to_client(&mut client, &bytes));
+                    read.extend(to_client(&mut client, &mut shared, &bytes));
                     Admit::Taken
                 });
                 // The carrier below completes what it took.
@@ -339,7 +386,7 @@ fn a_close_notify_goes_out_with_the_budget_full() {
     lab_test(4, |cx| {
         for version in [&rustls::version::TLS12, &rustls::version::TLS13] {
             let budget = Budget::new(1 << 20);
-            let (mut client, mut h) = connected(&cx, version, &budget);
+            let (mut client, mut shared, mut h) = connected(&cx, version, &budget);
             let _full = h.hold(budget.charge(budget.limit() - budget.used()).unwrap());
             assert!(matches!(
                 h.driver().command(StreamCommand::End),
@@ -348,7 +395,7 @@ fn a_close_notify_goes_out_with_the_budget_full() {
             h.settle().unwrap();
             let out = h.take_output();
             assert!(!out.is_empty(), "{version:?}: no close_notify went out");
-            assert!(to_client(&mut client, &out).is_empty());
+            assert!(to_client(&mut client, &mut shared, &out).is_empty());
             let mut rest = Vec::new();
             assert_eq!(
                 client.reader().read_to_end(&mut rest).unwrap(),
@@ -371,17 +418,21 @@ fn a_refusal_goes_out_with_the_budget_full() {
         let mut roots = rustls::RootCertStore::empty();
         roots.add(ca.cert_der()).unwrap();
         let client_config = Arc::new(
-            super::super::client_config_builder(&cx, start)
+            super::super::client_config_builder()
                 .with_safe_default_protocol_versions()
                 .unwrap()
                 .with_root_certificates(roots)
                 .with_no_client_auth(),
         );
-        let mut client =
-            rustls::ClientConnection::new(client_config, "nobody.example".try_into().unwrap())
-                .unwrap();
+        let mut shared = super::super::run_state(&cx, start);
+        let mut client = rustls::ClientConnection::new(
+            client_config,
+            "nobody.example".try_into().unwrap(),
+            &mut shared,
+        )
+        .unwrap();
         let budget = Budget::new(1 << 20);
-        let layer = TlsLayer::selecting(|_, _| async { None });
+        let layer = TlsLayer::selecting(|_, _| async { None }, super::super::run_state(&cx, start));
         let mut h = Harness::with_budget(Seed::from_u64(8), layer, budget.clone());
         h.push(&from_client(&mut client)).unwrap();
         assert!(h.work().is_some());
@@ -393,7 +444,7 @@ fn a_refusal_goes_out_with_the_budget_full() {
         let mut rest = &out[..];
         client.read_tls(&mut rest).unwrap();
         assert_eq!(
-            client.process_new_packets().unwrap_err(),
+            client.process_new_packets(&mut shared).unwrap_err(),
             rustls::Error::AlertReceived(rustls::AlertDescription::UnrecognisedName)
         );
     });
@@ -406,7 +457,7 @@ fn a_refusal_goes_out_with_the_budget_full() {
 fn an_empty_record_hands_nothing_up() {
     lab_test(6, |cx| {
         let budget = Budget::new(1 << 20);
-        let (client, mut h) = connected(&cx, &rustls::version::TLS13, &budget);
+        let (client, _shared, mut h) = connected(&cx, &rustls::version::TLS13, &budget);
         let (seq, secrets) = client.dangerous_extract_secrets().unwrap().tx;
         h.push(&sealed(&secrets, seq, 23, b"")).unwrap();
         let up = taken_up(&mut h);
@@ -436,7 +487,7 @@ fn an_empty_record_hands_nothing_up() {
 fn a_message_joined_from_many_records_is_held_to_the_limit() {
     lab_test(7, |cx| {
         let budget = Budget::new(1 << 22);
-        let (_client, mut h) = answered(&cx, &rustls::version::TLS12, &budget);
+        let (_client, _shared, mut h) = answered(&cx, &rustls::version::TLS12, &budget);
         let idle = budget.used();
         // A client_key_exchange that says it is 60,000 bytes long, in
         // plaintext records as the client's flight is in TLS 1.2.
@@ -471,5 +522,44 @@ fn a_message_joined_from_many_records_is_held_to_the_limit() {
             matches!(failure, Some(HandshakeError::Failed(_))),
             "{failure:?}"
         );
+    });
+}
+
+/// A handshake given a deadline has a timer until it finishes. One that
+/// has not finished when the timer goes off fails with
+/// [`HandshakeError::TimedOut`]; one that has finished keeps no timer and
+/// goes on past the deadline. A deadline already passed when the layer is
+/// first called fails the handshake at once.
+#[test]
+fn the_handshake_deadline_fails_only_an_unfinished_handshake() {
+    lab_test(9, |cx| {
+        // Each connection has a budget of its own.
+        let version = &rustls::version::TLS13;
+        let grace = Duration::from_secs(5);
+        let by = Instant::ZERO + grace;
+        let timed = |config, shared| TlsLayer::new(config, shared).handshake_by(by);
+
+        let (_client, _, mut h) = answered_by(&cx, version, &Budget::unlimited(), timed);
+        assert_eq!(h.driver().deadline(), Some(by));
+        let late = h.advance(grace);
+        assert!(matches!(late, Err(HandshakeError::TimedOut)), "{late:?}");
+
+        let (_client, _, mut h) = finished(
+            answered_by(&cx, version, &Budget::unlimited(), timed),
+            version,
+        );
+        assert_eq!(h.driver().deadline(), None);
+        h.advance(grace).unwrap();
+        assert!(h.layer().failure().is_none());
+
+        let passed = TlsLayer::selecting(
+            |_, _| async { None },
+            super::super::run_state(&cx, UNIX_EPOCH),
+        )
+        .handshake_by(Instant::ZERO);
+        let mut h = Harness::new(Seed::from_u64(7), passed);
+        let late = h.settle();
+        assert!(matches!(late, Err(HandshakeError::TimedOut)), "{late:?}");
+        assert_eq!(h.driver().deadline(), None);
     });
 }

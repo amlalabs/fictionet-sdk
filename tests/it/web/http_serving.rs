@@ -1,6 +1,8 @@
 use super::fixture::raw_http;
 use super::*;
 use fictionet::Seed;
+#[cfg(any(feature = "tokio", feature = "web-proxy"))]
+use fictionet_extras::world_thread::WorldThread;
 
 // Checks the Date response for both HTTP versions.
 async fn assert_date_responses(fcx: &Cx, m: &Machine, addr: Ipv4Addr, date: Option<SystemTime>) {
@@ -335,7 +337,7 @@ async fn the_proxy_uses_its_target_and_removes_connection_headers() {
         conn.write_all(b"HTTP/1.1 201 Created\r\nContent-Length: 5\r\nConnection: close, x-private\r\nConnection: x-other\r\nX-Private: secret\r\nX-Other: secret\r\nUpgrade: websocket\r\nX-Public: kept\r\n\r\nworld").await.unwrap();
         String::from_utf8(received).unwrap()
     });
-    run(fictionet::Seed::from_u64(1), move |fcx| async move {
+    WorldThread::spawn(fictionet::Seed::from_u64(1), move |fcx| async move {
         let vhosts = VirtualHosts::new();
         vhosts.insert(
             "127.0.0.1",
@@ -397,36 +399,36 @@ async fn the_proxy_uses_its_target_and_removes_connection_headers() {
         }
         Ok(())
     })
+    .unwrap()
     .await
     .unwrap();
 }
 
 #[cfg(feature = "web-proxy")]
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn the_proxy_answers_502_when_the_real_site_cannot_be_reached() {
-    let result = tokio::time::timeout(
-        Duration::from_secs(30),
-        run(fictionet::Seed::random(), |fcx| async move {
-            let (attacher, attachments) = fictionet::attachments();
-            let upstream = web::proxy(
-                &fcx,
-                std::sync::Arc::new(fictionet_host::Client::new(&fictionet::Budget::unlimited())?),
-            )?;
-            web::Sites::new(fictionet_extras::network::cdn_pools(), move |h| {
-                (h == "nowhere.invalid").then(|| web::SiteConfig::handler(upstream.clone()))
-            })
-            .start(&fcx, attachments)?;
-            let m = default_machine(&fcx, &attacher);
-            let addr = lookup(&fcx, &m, "nowhere.invalid").await;
-            let mut client = plain_client(&fcx, &m, addr, false).await;
-            let got = client.get("http", "nowhere.invalid", "/").await;
-            assert_eq!(got.status, StatusCode::BAD_GATEWAY, "{}", got.body);
-            assert!(got.body.contains("nowhere.invalid"), "{}", got.body);
-            Err(fictionet::Error::from(Done))
-        }),
-    )
-    .await
-    .expect("timed out");
+    let world = WorldThread::spawn(fictionet::Seed::random(), |fcx| async move {
+        let (attacher, attachments) = fictionet::attachments();
+        let upstream = web::proxy(
+            &fcx,
+            std::sync::Arc::new(fictionet_host::Client::new(&fictionet::Budget::unlimited())?),
+        )?;
+        web::Sites::new(fictionet_extras::network::cdn_pools(), move |h| {
+            (h == "nowhere.invalid").then(|| web::SiteConfig::handler(upstream.clone()))
+        })
+        .start(&fcx, attachments)?;
+        let m = default_machine(&fcx, &attacher);
+        let addr = lookup(&fcx, &m, "nowhere.invalid").await;
+        let mut client = plain_client(&fcx, &m, addr, false).await;
+        let got = client.get("http", "nowhere.invalid", "/").await;
+        assert_eq!(got.status, StatusCode::BAD_GATEWAY, "{}", got.body);
+        assert!(got.body.contains("nowhere.invalid"), "{}", got.body);
+        Err(fictionet::Error::from(Done))
+    })
+    .unwrap();
+    let result = tokio::time::timeout(Duration::from_secs(30), world)
+        .await
+        .expect("timed out");
     assert!(result.unwrap_err().downcast_ref::<Done>().is_some());
 }
 
@@ -480,65 +482,64 @@ async fn test_upstream(listener: tokio::net::TcpListener, seen: mpsc::Sender<Str
 /// Hosts that reach it by default get 421 before any upstream I/O; the test
 /// upstream sees only the requests for allowed.test.
 #[cfg(feature = "web-proxy")]
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn the_proxy_refuses_hosts_routed_by_default_host() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let (seen_tx, seen) = mpsc::channel();
     let server = tokio::spawn(test_upstream(listener, seen_tx));
-    let result = tokio::time::timeout(
-        Duration::from_secs(30),
-        run(fictionet::Seed::random(), move |fcx| async move {
-            let (attacher, attachments) = fictionet::attachments();
-            let proxy = web::proxy(
-                &fcx,
-                std::sync::Arc::new(fictionet_host::Client::new(&fictionet::Budget::unlimited())?),
-            )?;
-            web::Sites::new(fictionet_extras::network::cdn_pools(), move |h| {
-                (h == "allowed.test").then(|| {
-                    web::SiteConfig::handler(ToTestUpstream {
-                        proxy: proxy.clone(),
-                        port,
-                    })
-                    .default_host()
+    let world = WorldThread::spawn(fictionet::Seed::random(), move |fcx| async move {
+        let (attacher, attachments) = fictionet::attachments();
+        let proxy = web::proxy(
+            &fcx,
+            std::sync::Arc::new(fictionet_host::Client::new(&fictionet::Budget::unlimited())?),
+        )?;
+        web::Sites::new(fictionet_extras::network::cdn_pools(), move |h| {
+            (h == "allowed.test").then(|| {
+                web::SiteConfig::handler(ToTestUpstream {
+                    proxy: proxy.clone(),
+                    port,
                 })
+                .default_host()
             })
-            .start(&fcx, attachments)?;
-            let m = default_machine(&fcx, &attacher);
-            let addr = lookup(&fcx, &m, "allowed.test").await;
-            for h2 in [false, true] {
-                let mut client = plain_client(&fcx, &m, addr, h2).await;
-                let mut requests = vec![("127.0.0.1", "/"), ("forward-me.example", "/")];
-                if !h2 {
-                    requests.push(("allowed.test", "http://forward-me.example/"));
-                }
-                for (host, path) in requests {
-                    let got = client.get("http", host, path).await;
-                    assert_eq!(got.status, StatusCode::MISDIRECTED_REQUEST, "{}", got.body);
-                    assert_eq!(got.body, "This proxy does not serve unregistered hosts.\n");
-                }
-                assert_eq!(seen.try_recv(), Err(mpsc::TryRecvError::Empty));
-                let got = client.get("http", "allowed.test", "/forwarded").await;
-                assert_eq!(got.status, StatusCode::OK, "{}", got.body);
-                assert_eq!(got.body, "upstream");
-                let request = seen.try_recv().expect("allowed.test reaches the upstream");
-                assert!(
-                    request.starts_with("GET /forwarded HTTP/1.1\r\n"),
-                    "{request}"
-                );
-                assert!(
-                    request
-                        .to_ascii_lowercase()
-                        .contains(&format!("host: 127.0.0.1:{port}\r\n")),
-                    "{request}"
-                );
-                assert_eq!(seen.try_recv(), Err(mpsc::TryRecvError::Empty));
+        })
+        .start(&fcx, attachments)?;
+        let m = default_machine(&fcx, &attacher);
+        let addr = lookup(&fcx, &m, "allowed.test").await;
+        for h2 in [false, true] {
+            let mut client = plain_client(&fcx, &m, addr, h2).await;
+            let mut requests = vec![("127.0.0.1", "/"), ("forward-me.example", "/")];
+            if !h2 {
+                requests.push(("allowed.test", "http://forward-me.example/"));
             }
-            Err(fictionet::Error::from(Done))
-        }),
-    )
-    .await
-    .expect("timed out");
+            for (host, path) in requests {
+                let got = client.get("http", host, path).await;
+                assert_eq!(got.status, StatusCode::MISDIRECTED_REQUEST, "{}", got.body);
+                assert_eq!(got.body, "This proxy does not serve unregistered hosts.\n");
+            }
+            assert_eq!(seen.try_recv(), Err(mpsc::TryRecvError::Empty));
+            let got = client.get("http", "allowed.test", "/forwarded").await;
+            assert_eq!(got.status, StatusCode::OK, "{}", got.body);
+            assert_eq!(got.body, "upstream");
+            let request = seen.try_recv().expect("allowed.test reaches the upstream");
+            assert!(
+                request.starts_with("GET /forwarded HTTP/1.1\r\n"),
+                "{request}"
+            );
+            assert!(
+                request
+                    .to_ascii_lowercase()
+                    .contains(&format!("host: 127.0.0.1:{port}\r\n")),
+                "{request}"
+            );
+            assert_eq!(seen.try_recv(), Err(mpsc::TryRecvError::Empty));
+        }
+        Err(fictionet::Error::from(Done))
+    })
+    .unwrap();
+    let result = tokio::time::timeout(Duration::from_secs(30), world)
+        .await
+        .expect("timed out");
     server.abort();
     assert!(result.unwrap_err().downcast_ref::<Done>().is_some());
 }
@@ -608,95 +609,94 @@ async fn websocket_echo<C: Connection>(
 /// A native WebSocket handler on `web::Sites`: the handshake, then
 /// messages both ways.
 #[cfg(feature = "tokio")]
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn websockets_work_through_sites() {
-    let result = tokio::time::timeout(
-        Duration::from_secs(30),
-        run(fictionet::Seed::random(), |fcx| async move {
-            let (attacher, attachments) = fictionet::attachments();
-            web::Sites::new(fictionet_extras::network::cdn_pools(), |h| {
-                (h == "ws.test").then(|| web::SiteConfig::handler(echo_socket()))
-            })
-            .start(&fcx, attachments)?;
-            let m = default_machine(&fcx, &attacher);
-            let addr = lookup(&fcx, &m, "ws.test").await;
-            let mut conn = m
-                .tcp
-                .connect(&fcx, SocketAddr::new(addr.into(), 80))
-                .await
-                .unwrap();
-            let reply = websocket_echo(&fcx, &mut conn, "ws.test", "hello").await;
-            assert_eq!(
-                reply,
-                fictionet::stdlib::protocols::websocket::Message::Text("echo: hello".into())
-            );
-            use fictionet::stdlib::{
-                codec::{Side, Stream, Wire},
-                protocols::websocket::{Close, Frame, Message, Messages, Opcode},
-            };
-            let mut frames = Vec::new();
-            for (fin, opcode, payload) in [
-                (false, Opcode::Text, b"frag".as_slice()),
-                (true, Opcode::Ping, b"probe".as_slice()),
-                (true, Opcode::Pong, b"unsolicited".as_slice()),
-                (true, Opcode::Continuation, b"mented".as_slice()),
-            ] {
-                Frame {
-                    fin,
-                    opcode,
-                    mask: Some([1, 2, 3, 4]),
-                    payload: payload.to_vec(),
+    let world = WorldThread::spawn(fictionet::Seed::random(), |fcx| async move {
+        let (attacher, attachments) = fictionet::attachments();
+        web::Sites::new(fictionet_extras::network::cdn_pools(), |h| {
+            (h == "ws.test").then(|| web::SiteConfig::handler(echo_socket()))
+        })
+        .start(&fcx, attachments)?;
+        let m = default_machine(&fcx, &attacher);
+        let addr = lookup(&fcx, &m, "ws.test").await;
+        let mut conn = m
+            .tcp
+            .connect(&fcx, SocketAddr::new(addr.into(), 80))
+            .await
+            .unwrap();
+        let reply = websocket_echo(&fcx, &mut conn, "ws.test", "hello").await;
+        assert_eq!(
+            reply,
+            fictionet::stdlib::protocols::websocket::Message::Text("echo: hello".into())
+        );
+        use fictionet::stdlib::{
+            codec::{Side, Stream, Wire},
+            protocols::websocket::{Close, Frame, Message, Messages, Opcode},
+        };
+        let mut frames = Vec::new();
+        for (fin, opcode, payload) in [
+            (false, Opcode::Text, b"frag".as_slice()),
+            (true, Opcode::Ping, b"probe".as_slice()),
+            (true, Opcode::Pong, b"unsolicited".as_slice()),
+            (true, Opcode::Continuation, b"mented".as_slice()),
+        ] {
+            Frame {
+                fin,
+                opcode,
+                mask: Some([1, 2, 3, 4]),
+                payload: payload.to_vec(),
+            }
+            .write(&mut frames)
+            .unwrap();
+        }
+        conn.write_all(&fcx, &frames).await.unwrap();
+        let mut messages = Stream::new(Messages::for_receiver(Side::Client));
+        for expected in [
+            Message::Pong(b"probe".to_vec()),
+            Message::Text("echo: fragmented".into()),
+        ] {
+            loop {
+                if let Some(message) = messages.next() {
+                    assert_eq!(message.unwrap(), expected);
+                    break;
                 }
+                let mut buf = [0; 4096];
+                let n = conn.read(&fcx, &mut buf).await.unwrap();
+                assert!(n > 0, "control frames must preserve the fragmented message");
+                assert_eq!(messages.push(&buf[..n]), n);
+            }
+        }
+        assert!(messages.next().is_none());
+        let close = Message::Close(Some(Close::new(1000)));
+        let mut frames = Vec::new();
+        for message in [&close, &close, &Message::Text("after close".into())] {
+            message
+                .to_frame(Some([1, 2, 3, 4]))
+                .unwrap()
                 .write(&mut frames)
                 .unwrap();
-            }
-            conn.write_all(&fcx, &frames).await.unwrap();
-            let mut messages = Stream::new(Messages::for_receiver(Side::Client));
-            for expected in [
-                Message::Pong(b"probe".to_vec()),
-                Message::Text("echo: fragmented".into()),
-            ] {
-                loop {
-                    if let Some(message) = messages.next() {
-                        assert_eq!(message.unwrap(), expected);
-                        break;
-                    }
-                    let mut buf = [0; 4096];
-                    let n = conn.read(&fcx, &mut buf).await.unwrap();
-                    assert!(n > 0, "control frames must preserve the fragmented message");
-                    assert_eq!(messages.push(&buf[..n]), n);
-                }
-            }
-            assert!(messages.next().is_none());
-            let close = Message::Close(Some(Close::new(1000)));
-            let mut frames = Vec::new();
-            for message in [&close, &close, &Message::Text("after close".into())] {
-                message
-                    .to_frame(Some([1, 2, 3, 4]))
-                    .unwrap()
-                    .write(&mut frames)
-                    .unwrap();
-            }
-            conn.write_all(&fcx, &frames).await.unwrap();
-            let response = read_all(&fcx, &mut conn).await.unwrap();
-            // One unmasked Close echoing the code, then nothing before EOF.
-            let mut replies = Stream::new(Messages::for_receiver(Side::Client));
-            assert_eq!(replies.push(&response), response.len());
-            replies.end();
-            match replies.next() {
-                Some(Ok(Message::Close(Some(close)))) => assert_eq!(close.code, 1000),
-                other => panic!("expected one close reply, got {other:?}"),
-            }
-            assert!(replies.next().is_none());
-            assert!(
-                replies.is_done() && replies.unread().is_empty(),
-                "bytes after the close reply"
-            );
-            Err(fictionet::Error::from(Done))
-        }),
-    )
-    .await
-    .expect("timed out");
+        }
+        conn.write_all(&fcx, &frames).await.unwrap();
+        let response = read_all(&fcx, &mut conn).await.unwrap();
+        // One unmasked Close echoing the code, then nothing before EOF.
+        let mut replies = Stream::new(Messages::for_receiver(Side::Client));
+        assert_eq!(replies.push(&response), response.len());
+        replies.end();
+        match replies.next() {
+            Some(Ok(Message::Close(Some(close)))) => assert_eq!(close.code, 1000),
+            other => panic!("expected one close reply, got {other:?}"),
+        }
+        assert!(replies.next().is_none());
+        assert!(
+            replies.is_done() && replies.unread().is_empty(),
+            "bytes after the close reply"
+        );
+        Err(fictionet::Error::from(Done))
+    })
+    .unwrap();
+    let result = tokio::time::timeout(Duration::from_secs(30), world)
+        .await
+        .expect("timed out");
     assert!(result.unwrap_err().downcast_ref::<Done>().is_some());
 }
 
@@ -1080,7 +1080,7 @@ fn eager_sites_send_the_world_date_without_a_lookup() {
 }
 
 #[cfg(feature = "web-proxy")]
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn forwarding_bypasses_a_world_host_at_the_upstream_address() {
     let route = std::net::UdpSocket::bind("0.0.0.0:0").unwrap();
     route.connect("192.0.2.1:9").unwrap();
@@ -1093,52 +1093,51 @@ async fn forwarding_bypasses_a_world_host_at_the_upstream_address() {
         .unwrap();
     let (seen_tx, seen) = mpsc::channel();
     let server = tokio::spawn(test_upstream(listener, seen_tx));
-    let result = tokio::time::timeout(
-        Duration::from_secs(30),
-        run(fictionet::Seed::random(), move |fcx| async move {
-            let (attacher, attachments) = fictionet::attachments();
-            let forward = web::forward(
-                &fcx,
-                upstream,
-                Arc::new(fictionet_host::Client::new(&fictionet::Budget::unlimited())?),
-            )?;
-            web::Sites::new(
-                fictionet_extras::network::cdn_pools(),
-                move |name| match name {
-                    "world.test" => Some(
-                        web::SiteConfig::handler(fictionet_extras::httpd::tower(Plain("world")))
-                            .at(address),
-                    ),
-                    "forward.test" => Some(web::SiteConfig::handler(forward.clone())),
-                    _ => None,
-                },
-            )
-            .start(&fcx, attachments)?;
-            let m = default_machine(&fcx, &attacher);
-            assert_eq!(lookup(&fcx, &m, "world.test").await, address);
-            let mut local = plain_client(&fcx, &m, address, false).await;
-            assert_eq!(
-                local.get("http", "world.test", "/").await.body,
-                "world http world.test 80 HTTP/1.1 /"
-            );
-            assert_eq!(seen.try_recv(), Err(mpsc::TryRecvError::Empty));
-            let forward_address = lookup(&fcx, &m, "forward.test").await;
-            let mut client = plain_client(&fcx, &m, forward_address, false).await;
-            let response = client.get("http", "forward.test", "/forwarded").await;
-            assert_eq!(response.status, StatusCode::OK);
-            assert_eq!(response.body, "upstream");
-            let request = seen.try_recv().expect("the real host receives the request");
-            assert!(
-                request.starts_with("GET /forwarded HTTP/1.1\r\n"),
-                "{request}"
-            );
-            assert_eq!(seen.try_recv(), Err(mpsc::TryRecvError::Empty));
-            fcx.cancel();
-            Ok(())
-        }),
-    )
-    .await
-    .expect("timed out");
+    let world = WorldThread::spawn(fictionet::Seed::random(), move |fcx| async move {
+        let (attacher, attachments) = fictionet::attachments();
+        let forward = web::forward(
+            &fcx,
+            upstream,
+            Arc::new(fictionet_host::Client::new(&fictionet::Budget::unlimited())?),
+        )?;
+        web::Sites::new(
+            fictionet_extras::network::cdn_pools(),
+            move |name| match name {
+                "world.test" => Some(
+                    web::SiteConfig::handler(fictionet_extras::httpd::tower(Plain("world")))
+                        .at(address),
+                ),
+                "forward.test" => Some(web::SiteConfig::handler(forward.clone())),
+                _ => None,
+            },
+        )
+        .start(&fcx, attachments)?;
+        let m = default_machine(&fcx, &attacher);
+        assert_eq!(lookup(&fcx, &m, "world.test").await, address);
+        let mut local = plain_client(&fcx, &m, address, false).await;
+        assert_eq!(
+            local.get("http", "world.test", "/").await.body,
+            "world http world.test 80 HTTP/1.1 /"
+        );
+        assert_eq!(seen.try_recv(), Err(mpsc::TryRecvError::Empty));
+        let forward_address = lookup(&fcx, &m, "forward.test").await;
+        let mut client = plain_client(&fcx, &m, forward_address, false).await;
+        let response = client.get("http", "forward.test", "/forwarded").await;
+        assert_eq!(response.status, StatusCode::OK);
+        assert_eq!(response.body, "upstream");
+        let request = seen.try_recv().expect("the real host receives the request");
+        assert!(
+            request.starts_with("GET /forwarded HTTP/1.1\r\n"),
+            "{request}"
+        );
+        assert_eq!(seen.try_recv(), Err(mpsc::TryRecvError::Empty));
+        fcx.cancel();
+        Ok(())
+    })
+    .unwrap();
+    let result = tokio::time::timeout(Duration::from_secs(30), world)
+        .await
+        .expect("timed out");
     server.abort();
     result.unwrap();
 }

@@ -168,6 +168,9 @@ pub(super) struct Declared {
     pub(super) again: bool,
     /// The step changed something in the world.
     pub(super) worked: bool,
+    /// Procs under this one the step ended, in the order it ended them,
+    /// for the world to cancel once the step returns.
+    pub(super) ended: Seq<ProcId, SPAWNED>,
 }
 
 /// What became of a packet [`Core::put`] took.
@@ -909,11 +912,70 @@ impl Core {
             self.close(end);
             return;
         }
-        // What the last owner waited for here is its own.
+        self.hand_over(end, Some(to));
+    }
+
+    /// Makes `end` belong to `to`, or to no proc. What its last owner
+    /// waited for there, at the end and for room to send from it, is its
+    /// own, and ends with the handing over: no wait and no reservation is
+    /// left behind on an end its proc no longer holds.
+    fn hand_over(&mut self, end: LinkEnd, to: Option<ProcId>) {
         self.unwait_at(end);
-        if let Some(mut link) = self.links.get_mut(end.link) {
-            link.end_mut(end.side).owner = Some(to);
+        let owner = self
+            .links
+            .get(end.link)
+            .and_then(|link| link.end(end.side).owner);
+        if let Some(owner) = owner {
+            self.served(owner, Want::Send(end));
         }
+        if let Some(mut link) = self.links.get_mut(end.link) {
+            link.end_mut(end.side).owner = to;
+        }
+    }
+
+    /// Makes `end`, which belongs to no proc or to `to` already, belong to
+    /// `to`. What was waited for there is forgotten. A closed end stays
+    /// closed.
+    ///
+    /// # Panics
+    ///
+    /// On an end another proc owns, or an inbox's post end, which belongs
+    /// to no proc: only an end's owner uses it.
+    pub(super) fn adopt(&mut self, end: LinkEnd, to: ProcId) {
+        assert!(
+            !self.is_post(end),
+            "a proc takes only an end that belongs to no proc or to it, and no inbox's post end"
+        );
+        if let Some(link) = self.links.get(end.link) {
+            let owner = link.end(end.side).owner;
+            assert!(
+                owner.is_none() || owner == Some(to),
+                "a proc takes only an end that belongs to no proc or to it, and no inbox's post end"
+            );
+        }
+        self.hand_over(end, Some(to));
+    }
+
+    /// Makes `end` belong to no proc, forgetting what its owner waited for
+    /// there: it no longer closes when that proc retires.
+    pub(super) fn let_go(&mut self, end: LinkEnd) {
+        self.hand_over(end, None);
+    }
+
+    /// Whether proc `id` is under proc `above`: a child of it, or of a proc
+    /// under it.
+    pub(super) fn is_under(&self, id: ProcId, above: ProcId) -> bool {
+        let mut at = id;
+        for _ in 0..self.procs.len() {
+            let Some(parent) = self.procs.get(at.0).and_then(|proc| proc.parent) else {
+                return false;
+            };
+            if parent == above {
+                return true;
+            }
+            at = parent;
+        }
+        false
     }
 
     /// Whether `id` may use `end`: it is `id`'s, or its link is gone, so

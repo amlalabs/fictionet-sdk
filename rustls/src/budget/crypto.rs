@@ -62,6 +62,12 @@ impl CryptoRoom {
         true
     }
 
+    /// The bytes more that [`reserve`](Self::reserve) would charge for an
+    /// operation of `bytes`.
+    pub(crate) fn more_for(&self, bytes: usize) -> usize {
+        bytes.saturating_sub(self.remaining)
+    }
+
     /// Checks a whole operation against its existing admission without
     /// charging, consuming or refunding any part of it.
     pub fn require(&self, bytes: usize) -> Result<(), InvalidCryptoBudget> {
@@ -86,7 +92,10 @@ impl CryptoRoom {
         Ok(Paid(self.paid.split(bytes)))
     }
 
-    fn reclaim(&mut self, paid: Paid, bytes: usize) {
+    /// Takes in `paid` as `bytes` more of unused storage: a payment taken
+    /// from this room and given back, or one charged with other room in a
+    /// single charge, as [`reserve`](Self::reserve) would have charged it.
+    pub(crate) fn reclaim(&mut self, paid: Paid, bytes: usize) {
         assert!(self.paid.absorb(paid.0));
         self.remaining = self
             .remaining

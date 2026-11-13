@@ -2,9 +2,8 @@
 //! once what it runs on has negotiated it.
 
 use fictionet::stdlib::layer::{
-    Admit, Audit, CommandOf, Credited, Env, EventOf, Layer, Port, Side,
+    Admit, Audit, CommandOf, Credited, Env, EventOf, Layer, Lower, Port, Side, Upper,
 };
-use fictionet::time::Instant;
 
 /// One of two layers with the same ports, chosen when the stack is made:
 /// the typed choice at a boundary, such as HTTP/1 or HTTP/2 by what TLS
@@ -53,81 +52,87 @@ where
 
     fn on_event(
         &mut self,
-        env: &mut Env<'_, Self::Report>,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
         event: EventOf<A::Lower>,
     ) -> Result<Admit<EventOf<A::Lower>>, Self::Error> {
         match self {
             Side::Lower(a) => env
-                .scoped(Side::Lower, |env| a.on_event(env, event))
+                .scoped(a, Side::Lower, Lower, |a, env| a.on_event(env, event))
                 .map_err(Side::Lower),
             Side::Upper(b) => env
-                .scoped(Side::Upper, |env| b.on_event(env, event))
+                .scoped(b, Side::Upper, Upper, |b, env| b.on_event(env, event))
                 .map_err(Side::Upper),
         }
     }
 
     fn on_command(
         &mut self,
-        env: &mut Env<'_, Self::Report>,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
         command: CommandOf<A::Upper>,
     ) -> Result<Admit<CommandOf<A::Upper>>, Self::Error> {
         match self {
             Side::Lower(a) => env
-                .scoped(Side::Lower, |env| a.on_command(env, command))
+                .scoped(a, Side::Lower, Lower, |a, env| a.on_command(env, command))
                 .map_err(Side::Lower),
             Side::Upper(b) => env
-                .scoped(Side::Upper, |env| b.on_command(env, command))
+                .scoped(b, Side::Upper, Upper, |b, env| b.on_command(env, command))
                 .map_err(Side::Upper),
         }
     }
 
     fn on_timer(
         &mut self,
-        env: &mut Env<'_, Self::Report>,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
         timer: Self::Timer,
-    ) -> Result<bool, Self::Error> {
+    ) -> Result<(), Self::Error> {
         match (self, timer) {
             (Side::Lower(a), Side::Lower(t)) => env
-                .scoped(Side::Lower, |env| a.on_timer(env, t))
+                .scoped(a, Side::Lower, Lower, |a, env| a.on_timer(env, t))
                 .map_err(Side::Lower),
             (Side::Upper(b), Side::Upper(t)) => env
-                .scoped(Side::Upper, |env| b.on_timer(env, t))
-                .map_err(Side::Upper),
-            _ => Ok(false),
-        }
-    }
-
-    fn on_done(
-        &mut self,
-        env: &mut Env<'_, Self::Report>,
-        done: Self::Done,
-    ) -> Result<(), Self::Error> {
-        match (self, done) {
-            (Side::Lower(a), Side::Lower(d)) => env
-                .scoped(Side::Lower, |env| a.on_done(env, d))
-                .map_err(Side::Lower),
-            (Side::Upper(b), Side::Upper(d)) => env
-                .scoped(Side::Upper, |env| b.on_done(env, d))
+                .scoped(b, Side::Upper, Upper, |b, env| b.on_timer(env, t))
                 .map_err(Side::Upper),
             _ => Ok(()),
         }
     }
 
-    fn advance(&mut self, env: &mut Env<'_, Self::Report>) -> Result<bool, Self::Error> {
+    fn on_done(
+        &mut self,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
+        done: Self::Done,
+    ) -> Result<(), Self::Error> {
+        match (self, done) {
+            (Side::Lower(a), Side::Lower(d)) => env
+                .scoped(a, Side::Lower, Lower, |a, env| a.on_done(env, d))
+                .map_err(Side::Lower),
+            (Side::Upper(b), Side::Upper(d)) => env
+                .scoped(b, Side::Upper, Upper, |b, env| b.on_done(env, d))
+                .map_err(Side::Upper),
+            _ => Ok(()),
+        }
+    }
+
+    fn advance(
+        &mut self,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
+    ) -> Result<bool, Self::Error> {
         match self {
             Side::Lower(a) => env
-                .scoped(Side::Lower, |env| a.advance(env))
+                .scoped(a, Side::Lower, Lower, |a, env| a.advance(env))
                 .map_err(Side::Lower),
             Side::Upper(b) => env
-                .scoped(Side::Upper, |env| b.advance(env))
+                .scoped(b, Side::Upper, Upper, |b, env| b.advance(env))
                 .map_err(Side::Upper),
         }
     }
 
-    fn take_command(&mut self, env: &mut Env<'_, Self::Report>) -> Option<CommandOf<A::Lower>> {
+    fn take_command(
+        &mut self,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<CommandOf<A::Lower>> {
         match self {
-            Side::Lower(a) => env.scoped(Side::Lower, |env| a.take_command(env)),
-            Side::Upper(b) => env.scoped(Side::Upper, |env| b.take_command(env)),
+            Side::Lower(a) => env.scoped(a, Side::Lower, Lower, |a, env| a.take_command(env)),
+            Side::Upper(b) => env.scoped(b, Side::Upper, Upper, |b, env| b.take_command(env)),
         }
     }
 
@@ -149,13 +154,6 @@ where
         match self {
             Side::Lower(a) => a.take_work().map(Side::Lower),
             Side::Upper(b) => b.take_work().map(Side::Upper),
-        }
-    }
-
-    fn deadline(&self) -> Option<(Instant, Self::Timer)> {
-        match self {
-            Side::Lower(a) => a.deadline().map(|(at, t)| (at, Side::Lower(t))),
-            Side::Upper(b) => b.deadline().map(|(at, t)| (at, Side::Upper(t))),
         }
     }
 }
@@ -191,7 +189,7 @@ impl<U> Later<U> {
     /// `Later`, the one whatever holds it calls it with, and the layer must
     /// fit below it ([`Env::fits_below`]). Panics if it does not, or if a
     /// layer was made before: a layer is made once.
-    pub fn set(&mut self, env: &Env<'_, U::Report>, layer: U)
+    pub fn set(&mut self, env: &Env<'_, U::Report, U::Timer>, layer: U)
     where
         U: Layer,
     {
@@ -241,7 +239,7 @@ where
 
     fn on_event(
         &mut self,
-        env: &mut Env<'_, U::Report>,
+        env: &mut Env<'_, U::Report, U::Timer>,
         event: EventOf<U::Lower>,
     ) -> Result<Admit<EventOf<U::Lower>>, U::Error> {
         match &mut self.layer {
@@ -253,7 +251,7 @@ where
 
     fn on_command(
         &mut self,
-        env: &mut Env<'_, U::Report>,
+        env: &mut Env<'_, U::Report, U::Timer>,
         command: CommandOf<U::Upper>,
     ) -> Result<Admit<CommandOf<U::Upper>>, U::Error> {
         match &mut self.layer {
@@ -264,30 +262,37 @@ where
 
     fn on_timer(
         &mut self,
-        env: &mut Env<'_, U::Report>,
+        env: &mut Env<'_, U::Report, U::Timer>,
         timer: U::Timer,
-    ) -> Result<bool, U::Error> {
+    ) -> Result<(), U::Error> {
         match &mut self.layer {
             Some(layer) => env.part(|env| layer.on_timer(env, timer)),
-            None => Ok(false),
+            None => Ok(()),
         }
     }
 
-    fn on_done(&mut self, env: &mut Env<'_, U::Report>, done: U::Done) -> Result<(), U::Error> {
+    fn on_done(
+        &mut self,
+        env: &mut Env<'_, U::Report, U::Timer>,
+        done: U::Done,
+    ) -> Result<(), U::Error> {
         match &mut self.layer {
             Some(layer) => env.part(|env| layer.on_done(env, done)),
             None => Ok(()),
         }
     }
 
-    fn advance(&mut self, env: &mut Env<'_, U::Report>) -> Result<bool, U::Error> {
+    fn advance(&mut self, env: &mut Env<'_, U::Report, U::Timer>) -> Result<bool, U::Error> {
         match &mut self.layer {
             Some(layer) => env.part(|env| layer.advance(env)),
             None => Ok(false),
         }
     }
 
-    fn take_command(&mut self, env: &mut Env<'_, Self::Report>) -> Option<CommandOf<U::Lower>> {
+    fn take_command(
+        &mut self,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<CommandOf<U::Lower>> {
         let layer = self.layer.as_mut()?;
         env.part(|env| layer.take_command(env))
     }
@@ -303,10 +308,6 @@ where
     fn take_work(&mut self) -> Option<U::Work> {
         self.layer.as_mut()?.take_work()
     }
-
-    fn deadline(&self) -> Option<(Instant, U::Timer)> {
-        self.layer.as_ref()?.deadline()
-    }
 }
 
 #[cfg(test)]
@@ -316,6 +317,7 @@ mod tests {
     use fictionet::stdlib::layer::{
         Budget, ByteStream, Driver, Observations, StreamCommand, StreamEvent, Top,
     };
+    use fictionet::time::Instant;
     use std::sync::Arc;
 
     struct Sink;
@@ -374,7 +376,8 @@ mod tests {
         let entropy = fictionet::SeededEntropy::new(fictionet::Seed::from_u64(91));
         let budget = Budget::unlimited();
         let mut reports = Observations::new(0);
-        let env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports);
+        let mut timers = fictionet::stdlib::layer::Timetable::new();
+        let env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports, &mut timers);
         driver.layer_mut().set(&env, Sink);
         assert!(matches!(
             driver.deliver(StreamEvent::Ended),
