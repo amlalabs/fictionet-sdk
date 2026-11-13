@@ -1112,6 +1112,7 @@ mod tests {
                 dst: SocketAddr::from(([203, 0, 113, 10], port)),
                 flags: Flags(0x02),
                 seq: 1,
+                ttl: Some(64),
                 ipv4_options: Vec::new(),
                 ipv4_options_raw: Hex(Vec::new()),
                 options: Vec::new(),
@@ -1189,7 +1190,7 @@ mod tests {
             source: crawler.ip(),
             first: crate::inference::LineRef::of(&fetch),
         };
-        let empty = crate::inference::Rules::default().inference(None);
+        let empty = crate::inference::Rules::default().inference(None, &Default::default());
         assert!(!empty.has_grounds());
         for (sequence, record) in [
             (
@@ -1260,6 +1261,53 @@ mod tests {
         let sources: Vec<IpAddr> = engaged.visitors.iter().map(|row| row.source).collect();
         assert_eq!(sources, [visitor.ip()]);
         assert!(engaged.visitors[0].verdict.is_some());
+    }
+
+    /// The visitor page's JSON carries each verdict's wire reading, as
+    /// live attribution wrote it into the log: the bot's raw-socket SYN
+    /// and the stack of its SSH connection.
+    #[test]
+    fn a_visitors_page_carries_its_wire_reading() {
+        let lines: Vec<Line> = include_str!("../tests/fixtures/raw-syn-then-ssh.jsonl")
+            .lines()
+            .map(|text| serde_json::from_str(text).unwrap())
+            .collect();
+        let (mut dashboard, view) = Dashboard::new();
+        let mut engine = crate::attribution::Engine::new(None).unwrap();
+        let mut written = None;
+        for line in &lines {
+            dashboard.record(line, &mut Vec::new());
+            for record in engine.line(line) {
+                if let Attribution::Verdict { inference, .. } = &record {
+                    written = Some(inference.wire.clone());
+                }
+                let mut verdict = line.clone();
+                verdict.event.record = Record::Attribution(record);
+                dashboard.record(&verdict, &mut Vec::new());
+            }
+        }
+        let written = written.expect("the bot drew a verdict");
+        assert!(written.has_grounds());
+        let source = lines.last().unwrap();
+        let Record::Observation(crate::record::Observed {
+            observation: crate::observe::Observation::Ssh { ssh, .. },
+            ..
+        }) = &source.event.record
+        else {
+            panic!("the last line is the bot's SSH record");
+        };
+        let response = route(
+            &view,
+            &format!("/api/visitor?ip={}", ssh.peer.unwrap().ip()),
+        );
+        let page: serde_json::Value = serde_json::from_slice(&response.body).unwrap();
+        let served: Vec<crate::wire::WireReading> = page["verdicts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|standing| serde_json::from_value(standing["inference"]["wire"].clone()).unwrap())
+            .collect();
+        assert_eq!(served, [written]);
     }
 
     #[test]
