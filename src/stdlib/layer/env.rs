@@ -66,10 +66,30 @@ pub struct Env<'a, E> {
     room: usize,
     /// What gets the layer called again.
     wakes: Wakes<'a>,
-    /// The first part found to break the deadline rule in this call, which
-    /// a part's environment hands back to its layer's when the part
-    /// returns ([`check_timer`](Self::check_timer)).
-    stuck: Option<Stuck>,
+    /// Where the first part found to break the deadline rule in this call
+    /// is noted ([`check_timer`](Self::check_timer)).
+    stuck: Noted<'a>,
+}
+
+/// Where a part that breaks the deadline rule is noted. The environment for
+/// the top of a stack holds the note, and every part's environment points
+/// at it, so a part's call costs a pointer and a note found deep in a stack
+/// is already where the driver, or the [`Children`](super::Children) that
+/// called the child, takes it.
+enum Noted<'a> {
+    /// The environment for the top of a stack: the note is here.
+    Here(Option<Stuck>),
+    /// A part's environment: the note is the top's.
+    Above(&'a mut Option<Stuck>),
+}
+
+impl Noted<'_> {
+    fn slot(&mut self) -> &mut Option<Stuck> {
+        match self {
+            Noted::Here(slot) => slot,
+            Noted::Above(slot) => slot,
+        }
+    }
 }
 
 /// What gets a layer called again ([`Env::waker`]). Each waker is made
@@ -113,7 +133,7 @@ impl<'a, E> Env<'a, E> {
             observer,
             room: MAX_DEPTH,
             wakes: Wakes::Made(Waker::noop()),
-            stuck: None,
+            stuck: Noted::Here(None),
         }
     }
 
@@ -142,7 +162,7 @@ impl<'a, E> Env<'a, E> {
             observer,
             room: MAX_DEPTH,
             wakes: Wakes::Made(stack),
-            stuck: None,
+            stuck: Noted::Here(None),
         }
     }
 
@@ -154,8 +174,10 @@ impl<'a, E> Env<'a, E> {
     /// [`Children`](super::Children) ends only the child it belongs to.
     /// Every layer made of parts calls this for the part it fired.
     pub fn check_timer<P: Layer>(&mut self, part: &P, fired: bool) {
-        if self.stuck.is_none() {
-            self.stuck = Stuck::check(part, self.now, !fired);
+        let now = self.now;
+        let slot = self.stuck.slot();
+        if slot.is_none() {
+            *slot = Stuck::check(part, now, !fired);
         }
     }
 
@@ -167,9 +189,23 @@ impl<'a, E> Env<'a, E> {
         layer.deadline().is_some_and(|(at, _)| at <= self.now)
     }
 
-    /// Takes the part noted as breaking the deadline rule, if any.
-    pub(super) fn take_stuck(&mut self) -> Option<Stuck> {
-        self.stuck.take()
+    /// Runs `body`, one call that fires a timer, and takes the part noted
+    /// during it as breaking the deadline rule, if any. The note is shared
+    /// by the whole stack, so a part noted before the call, as when a layer
+    /// fires two of its parts in one call, is not this call's: it is set
+    /// aside for the call and put back after. This is the only way a note
+    /// is taken, so whoever takes one, the driver or
+    /// [`Children`](super::Children), takes only what its own call found.
+    // It wraps the timer call in every driver run. Left out of line, it
+    // holds the whole call and cost the runtime benchmark about 1 percent.
+    #[inline]
+    pub(super) fn noted<R>(&mut self, body: impl FnOnce(&mut Self) -> R) -> (R, Option<Stuck>) {
+        let before = self.stuck.slot().take();
+        let result = body(self);
+        let slot = self.stuck.slot();
+        let found = slot.take();
+        *slot = before;
+        (result, found)
     }
 
     /// Gets this layer called again: for state that changes outside the
@@ -248,11 +284,9 @@ impl<'a, E> Env<'a, E> {
             observer,
             room: self.room.saturating_sub(1),
             wakes: self.wakes,
-            stuck: None,
+            stuck: Noted::Above(self.stuck.slot()),
         };
-        let result = body(&mut env);
-        self.stuck = self.stuck.or(env.stuck);
-        result
+        body(&mut env)
     }
 
     /// Runs `body` with an environment for a part of this layer, one level
@@ -311,12 +345,9 @@ impl<'a, E> Env<'a, E> {
             observing: self.observing,
             room: self.room.saturating_sub(1),
             wakes,
-            stuck: None,
+            stuck: Noted::Above(self.stuck.slot()),
         };
-        let result = body(&mut env);
-        let stuck = env.stuck;
-        self.stuck = self.stuck.or(stuck);
-        result
+        body(&mut env)
     }
 }
 

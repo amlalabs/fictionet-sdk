@@ -30,9 +30,13 @@
 //! is reported as [`Verdict::Nondeterministic`]. Exploring by replay is slow
 //! next to forking a state, and it needs no change to the code under test.
 //!
-//! Two explorations of the real code live here, and `cargo xtask explore`
+//! Three explorations of the real code live here, and `cargo xtask explore`
 //! runs them:
 //!
+//! - [`arena`]: the real `Arena` from empty through every order of a few
+//!   inserts and removes. A removed id must resolve to nothing, every other
+//!   id to its own value, and the count and order must match lowest-first
+//!   placement.
 //! - [`runners`]: the real datagram and stream runners over a small family
 //!   of layers, some of which do nothing for a due timer. The property is
 //!   that no cycle keeps the clock still, that the lab never stalls while a
@@ -45,6 +49,7 @@
 //!   Beside it, a task that waits for nothing must be reported as a
 //!   deadlock, and a task that sleeps must hold.
 
+pub mod arena;
 pub mod lab;
 pub mod lab_clock;
 pub mod runners;

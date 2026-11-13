@@ -1698,6 +1698,7 @@ name = "fictionet-explore"
 version = "0.1.0"
 dependencies = [
  "fictionet",
+ "fictionet-buf",
 ]
 
 [[package]]

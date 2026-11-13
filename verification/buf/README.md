@@ -25,70 +25,136 @@ a symbolic allocation size took the solver past the memory cap there.
 
 ## Arena
 
-Each of the three claims has two harnesses with different bounds.
+The arena's claims are checked two ways. Kani checks one call at a time
+on any state the calls can reach. The explorer checks every order of a
+few calls from empty.
 
-- From empty: every order of three calls.
-- With two free: every order of two calls, after three inserts and two
-  removes. The removes take the first and the last value, in both
-  orders. Three calls from empty never leave two slots free.
+The three claims:
 
-A call is an insert, a remove of a value that is there, or a remove
-through an id that resolves to nothing. Which value is removed, and which
-id is tried, are symbolic. Each claim is checked after the last call.
-Every insert also checks that it took the lowest free slot. It reads the
-free slots from the slots, not from the free list.
+- a removed id never resolves;
+- an id never resolves to another value's slot;
+- the count matches the slots in use.
 
-The order of calls is fixed in each run, so the arena's vectors have a
-fixed length. In one formula, these did not fit the 12 GiB cap: four
-calls from empty, a start with symbolic removes, and both starts
-together. The kind of each of three calls left symbolic did fit, for the
-count claim: 60 s and a 6.7 GiB peak, in a review run.
+The arena keeps its slots and its free list in `Seq`s
+(`buf/src/store.rs`). Under Kani a `Seq` is an array of five places with
+a length, in place of a `Vec`.
 
-Every one of those runs starts its slots at generation zero. A seventh
-harness starts one slot at any generation, the last one included.
+### One call, in Kani
 
-A min-heap free list was tried, to make removes cheaper. With it, the
-harnesses did not fit under the 12 GiB cap, so the free list stays
-sorted.
+Each harness writes a state straight into the slots and the free list:
+up to four slots, each at any generation, each full or empty. The state
+follows the rules the arena keeps, so it is one the calls can reach:
 
-| Harness | Bound | Claim | Time | Peak memory |
+- an empty slot has a generation above zero;
+- the free list holds every empty slot below the last generation, and
+  only empty slots, highest index first;
+- an empty slot at the last generation may be on the free list or not;
+- the count is the number of slots in use.
+
+A slot's value is its own index. The harness then makes one call and
+checks the claims after it. After every call the state must again follow
+the rules, and no generation may go down.
+
+| Harness | Call | What it checks | Time | Peak memory |
 | --- | --- | --- | --- | --- |
-| `a_removed_id_never_resolves` | from empty | after a remove, `get`, `get_mut` and `remove` through the old id find nothing, even once its slot is reused | 72 s | 3.5 GB |
-| `a_removed_id_never_resolves_with_two_free` | with two free | the same | 331 s | 11.5 GB; a review run died at a 10 GiB cap |
-| `an_id_never_resolves_to_another_values_slot` | from empty | an id resolves only to the value its insert returned, and only while it is there; each value is reached by its own id | 65 s | 2.3 GB |
-| `an_id_never_resolves_to_another_values_slot_with_two_free` | with two free | the same | 162 s | 4.5 GB |
-| `live_matches_the_slots_in_use` | from empty | the count equals the slots holding a value, and the values put in and not taken out | 37 s | 2.2 GB |
-| `live_matches_the_slots_in_use_with_two_free` | with two free | the same | 118 s | 4.9 GB |
-| `a_removed_id_never_resolves_at_any_generation` | one slot at any generation, one remove, one insert | after a remove, the slot's generation is higher than the old id's, or the slot is not free; the old id then resolves to nothing | 5 s | 321 MB |
+| `an_insert_keeps_every_claim` | insert | the lowest free slot is taken, or a new one; the new id has that slot's generation and resolves to the new value; every other id resolves as before | 11 s | 957 MB |
+| `a_remove_of_a_live_id_keeps_every_claim` | remove of a value that is there | the value comes back; the id then resolves to nothing; the slot's generation is higher than the id's, or the slot is not free; every other id resolves as before | 14 s | 1.0 GB |
+| `a_remove_through_a_dead_id_changes_nothing` | remove through an id that resolves to nothing | nothing comes back, and nothing changes | 7 s | 318 MB |
+| `a_get_finds_only_its_own_slots_value` | get and get_mut | an id finds a value only when its slot holds one at its generation, and then that slot's value | 2 s | 153 MB |
+| `a_removed_id_never_resolves_at_any_generation` | remove then insert, on one slot at any generation | the rule above, and that the old id then resolves to nothing | 3 s | 171 MB |
 
-All seven pass. Every cover is satisfied where it can be reached. The
-two-free covers are unreachable from empty, as they must be.
+All five pass, and every cover is satisfied. All are inside the limit of
+60 s and 4 GiB for a harness.
 
-Controls. Each was made by hand, run once and put back. After each was
-put back, the harnesses passed again.
-
-| Fault | Result |
+| Fault, made by hand and run once | Result |
 | --- | --- |
-| No generation bump in `remove` | Both removed-id harnesses fail: "a removed id resolved". |
-| `insert` leaves the slot it takes on the free list | Both two-free harnesses fail on the value or the count. The ones from empty cannot see it. |
-| `remove` pushes its index unsorted | `live_matches_the_slots_in_use_with_two_free` fails: "an insert did not take the lowest free slot". |
-| The generation moves once, then stops (`next.min(1)`) | The any-generation harness fails on the rule, in 4 s. |
-| The last generation wraps to zero (`wrapping_add`) | The any-generation harness fails on the rule, in 5 s. |
+| No generation bump in `remove` | `a_remove_of_a_live_id_keeps_every_claim` fails: "a removed slot is free at a generation no higher than its old id's", in 20 s. |
+| `insert` leaves the slot it takes on the free list | `an_insert_keeps_every_claim` fails: "the free list holds a slot that is not free", in 15 s. |
+| `remove` pushes its index unsorted | `a_remove_of_a_live_id_keeps_every_claim` fails: "the free list is not highest index first", in 12 s. |
+| The generation moves once, then stops (`next.min(1)`) | The any-generation harness fails on the rule: 1 of 572 checks, run over `Seq` in review. |
+| The last generation wraps to zero (`wrapping_add`) | The any-generation harness fails on the rule: 1 of 559 checks, run over `Seq` in review. |
 
-The first two controls ran before the lowest-slot check was added. The
-times and peaks are from one run of each harness, one at a time. The
+With each fault put back, the harnesses pass again.
+
+### Every order of a few calls, in the explorer
+
+`cargo xtask explore arena` runs the real arena from empty through every
+order of up to seven calls. Each call is an insert, or a remove of the id
+any earlier insert returned, whether its value is there or not. Beside it
+runs a plain list of what each slot should hold, filled lowest index
+first. On every state, a removed id must resolve to nothing, every other
+id must resolve to its own value, and the count and the order of
+`iter` must match the list. It holds: 356 states, 609 transitions, in
+29 s with the build.
+
+A state is the arena itself, its slots, generations, free list and count,
+together with what the caller knows. A first version keyed states on the
+caller's knowledge alone. Two orders of removes then reached one key, the
+explorer kept only the first, and a free list kept first in, first out
+passed. With the arena in the key, it fails.
+
+The same faults, run once each against it:
+
+| Fault | What the explorer reports |
+| --- | --- |
+| No generation bump | a removed id resolves, after five inserts, a remove and an insert |
+| A taken slot left free | a value is lost to another, after four inserts, a remove and two inserts |
+| Free list unsorted | the values come out in the wrong order, after four inserts, two removes and an insert |
+| Free list first in, first out | the values come out in the wrong order, after four inserts, the third and then the first value removed, and an insert |
+
+### What was measured on the way
+
+The six harnesses that ran every order of calls in Kani are gone. Their
+last numbers, as a record:
+
+| Harness | Over `Vec` | Over `Seq` |
+| --- | --- | --- |
+| removed id, from empty | 72 s, 3.5 GB | 155 s, 5.4 GB |
+| removed id, two slots free | 331 s, 11.5 GB | 493 s, 10.2 GB |
+| another value's slot, from empty | 65 s, 2.3 GB | 145 s, 5.4 GB |
+| another value's slot, two slots free | 162 s, 4.5 GB | 480 s, 9.9 GB |
+| count, from empty | 37 s, 2.2 GB | 87 s, 3.0 GB |
+| count, two slots free | 118 s, 4.9 GB | 286 s, 6.7 GB |
+
+The one-call claim of the any-generation harness, three ways:
+
+| Form | Steps | Verification time | Peak memory |
+| --- | --- | --- | --- |
+| `Vec` | 21,263 | 1.1 s | 321 MB |
+| `Seq` of five places | 9,464 | 0.4 s | 195 MB |
+| `Seq` of four places | 8,764 | 0.4 s | 170 MB |
+
+The number of places costs little. On one call the arrays roughly halve
+the formula. The ordering harnesses went the other way: they already
+fixed the order of calls, so the `Vec` never grew by an amount the
+solver chose, and every array scan was paid for at every step of every
+order.
+
+A change the review asked for was tried and reverted. It made the array
+forms' loops stop at the length, not at the last place. The any-generation
+harness went from 9,464 steps to 20,275, and from 195 MB to 269 MB. The
+removed-id ordering harness, which had passed in 155 s, ran out of
+memory at the 12 GiB cap. Kani often cannot see the length, so it
+unrolls a loop to the length to the harness's bound. A loop over the
+places it unrolls five times.
+
+A min-heap free list was also tried, to make removes cheaper. With it,
+the ordering harnesses did not fit under the 12 GiB cap, so the free
+list stays sorted.
+
+Times and peaks are from one run of each harness, one at a time. The
 peak is the memory peak of the scope `cargo xtask kani` runs Kani in, as
-systemd reports it when the scope ends. The heaviest harness peaks at
-11.5 GB, close to the 12 GiB cap.
+systemd reports it when the scope ends.
 
 ## Running
 
 Run the area with `cargo xtask verify buf`; `cargo xtask verify buf kani`
 runs the same production harnesses. The command discovers both crates
 from their module inclusions and checks each harness separately. Run one
-with `cargo xtask kani fictionet-buf lib arena::proofs::<harness>`.
+with `cargo xtask kani fictionet-buf lib arena::proofs::<harness>`. Run the
+arena exploration with `cargo xtask explore arena`.
 
-The command fails overall. The empty-view harness and the seven arena
+The command fails overall. The empty-view harness and the five arena
 harnesses have passed. The others have never finished: the checksum and
 recycling harnesses ran for hours without a verdict, near the 12 GiB
 cap, and the rest were not run to the end. No counterexample and no

@@ -1,0 +1,43 @@
+//! The containers a world keeps its state in: a sequence ([`Seq`]), a
+//! queue ([`Fifo`]) and a table by key ([`Table`]), each with a short list
+//! of calls.
+//!
+//! In a normal build each is a thin wrapper around `Vec`, `VecDeque` or
+//! `BTreeMap`. Under Kani each is an array of `FIXED_PLACES` places with
+//! a length, and every call is a plain scan of the array. A proof over code
+//! that keeps its state in these then checks the code's own logic over a
+//! container that answers as the standard one does, without also proving
+//! the standard one, which is where a proof over `Vec` spends its time and
+//! memory. The array form panics when it is full, so a proof covers up to
+//! `FIXED_PLACES` of each thing and fails loudly past that, rather than
+//! passing by never getting there.
+//!
+//! The switch between the two forms is in this module and nowhere else:
+//! code that uses the containers is the same text in both builds. Both
+//! forms are built for the tests, and a test in each pair checks that
+//! every sequence of a bounded number of calls gives the same answers from
+//! the two.
+//!
+//! What only the standard form has is room: [`Seq::capacity`] is the
+//! `Vec`'s, and a fork keeps it. Claims about when storage grows are about
+//! the standard form, and are checked on it, not under Kani.
+
+#[cfg(not(kani))]
+pub use grown::{Fifo, Seq, Table};
+
+#[cfg(kani)]
+pub use fixed::{Fifo, Seq, Table};
+
+/// How many items each container holds under Kani. The arena's harnesses
+/// need five slots, so this is five.
+#[cfg(any(kani, test))]
+pub(crate) const FIXED_PLACES: usize = 5;
+
+#[cfg(not(kani))]
+mod grown;
+
+#[cfg(any(kani, test))]
+mod fixed;
+
+#[cfg(test)]
+mod tests;
