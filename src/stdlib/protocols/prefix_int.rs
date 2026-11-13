@@ -37,7 +37,7 @@ impl core::fmt::Display for Error {
 impl core::error::Error for Error {}
 
 fn mask(prefix: u8) -> Result<u8, Error> {
-    if !(1..=8).contains(&prefix) {
+    if !matches!(prefix, 1..=8) {
         return Err(Error::Prefix);
     }
     Ok(((1u16 << prefix) - 1) as u8)
@@ -57,22 +57,31 @@ fn mask(prefix: u8) -> Result<u8, Error> {
 /// ```
 pub fn read(bytes: &[u8], prefix: u8) -> Result<(u64, usize), Error> {
     let mask = u64::from(mask(prefix)?);
-    let mut value = u64::from(*bytes.first().ok_or(Error::Truncated)?) & mask;
+    let value = u64::from(*bytes.first().ok_or(Error::Truncated)?) & mask;
     if value < mask {
         return Ok((value, 1));
     }
-    for (i, shift) in (0..=63).step_by(7).enumerate() {
-        let byte = *bytes.get(i + 1).ok_or(Error::Truncated)?;
-        let low = u64::from(byte & 0x7f);
-        if low > (u64::MAX >> shift) {
-            return Err(Error::Overflow);
-        }
-        value = value.checked_add(low << shift).ok_or(Error::Overflow)?;
-        if byte & 0x80 == 0 {
-            return Ok((value, i + 2));
-        }
+    continuation(bytes, 0, value)
+}
+
+/// Adds continuation byte `i`, counted from zero after the prefix byte, to
+/// `value`, and reads on until a byte without the continuation bit. Calls
+/// itself at most `MAX_BYTES - 1` times, in tail position.
+fn continuation(bytes: &[u8], i: usize, value: u64) -> Result<(u64, usize), Error> {
+    if i == MAX_BYTES - 1 {
+        return Err(Error::Overflow);
     }
-    Err(Error::Overflow)
+    let shift = 7 * i;
+    let byte = *bytes.get(i + 1).ok_or(Error::Truncated)?;
+    let low = u64::from(byte & 0x7f);
+    if low > (u64::MAX >> shift) {
+        return Err(Error::Overflow);
+    }
+    let value = value.checked_add(low << shift).ok_or(Error::Overflow)?;
+    if byte & 0x80 == 0 {
+        return Ok((value, i + 2));
+    }
+    continuation(bytes, i + 1, value)
 }
 
 /// Appends an RFC 7541 section 5.1 integer with the given prefix and flags.

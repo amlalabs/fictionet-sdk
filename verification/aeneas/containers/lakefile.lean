@@ -1,10 +1,10 @@
 import Lake
 open Lake DSL
 
-require aeneas from "../../../../../../../tools/aeneas/backends/lean"
+require aeneas from "../.aeneas-lean"
 
 package containerProofs where
-  packagesDir := "../../../../../../../tools/aeneas/backends/lean/.lake/packages"
+  packagesDir := "../.aeneas-lean/.lake/packages"
   leanOptions := #[⟨`warningAsError, true⟩]
 
 lean_lib SeqGenerated where
