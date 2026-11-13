@@ -879,6 +879,313 @@ fn valid_name(labels: &Labels) -> bool {
 }
 
 // ---------------------------------------------------------------------------
+// The resolver's bailiwick
+
+/// A small hierarchy for the resolver: the root at 192.0.2.1 delegates
+/// `t.` to 192.0.2.2, which holds `v.t.` and `h.t.` and delegates `e.t.`
+/// to 192.0.2.3. That server is any server: it answers every query with
+/// what the input chooses, in any section, about any name.
+mod bailiwick {
+    use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+    use std::sync::Arc;
+    use std::time::{Duration, UNIX_EPOCH};
+
+    use fictionet::stdlib::network::Transport;
+    use fictionet::stdlib::protocols::dns::dnssec::Ring;
+    use fictionet::stdlib::protocols::dns::op::{Message, MessageType, OpCode, Query};
+    use fictionet::stdlib::protocols::dns::read_message;
+    use fictionet::stdlib::protocols::dns::rr::rdata::{A, CNAME, NS, SOA};
+    use fictionet::stdlib::protocols::dns::rr::{Name, RData, Record, RecordSet, RecordType};
+    use fictionet::stdlib::services::dns::authority::{AuthorityEngine, ServerConfig, Zones};
+    use fictionet::stdlib::services::dns::memory::{Exchanges, MemoryNet, drive};
+    use fictionet::stdlib::services::dns::resolver::{Config, Entry, Resolver};
+    use fictionet::stdlib::services::dns::zone::{AnyResponse, Zone, ZoneData};
+    use fictionet::stdlib::services::dns::{Client, ClientQuery, Input, Transmit, WallClock};
+    use fictionet::time::Instant;
+    use fictionet::{Entropy, Seed, SeededEntropy};
+
+    use super::{Labels, labels_of};
+
+    const ROOT: [u8; 4] = [192, 0, 2, 1];
+    const TLD: [u8; 4] = [192, 0, 2, 2];
+    const ANY: [u8; 4] = [192, 0, 2, 3];
+    /// Addresses only the server for `e.t.` sends, so whatever carries one
+    /// came from it.
+    const MARK: [u8; 2] = [66, 66];
+
+    fn name(s: &str) -> Name {
+        Name::from_ascii(s).expect("a name")
+    }
+
+    fn set(owner: &str, rdata: RData) -> RecordSet {
+        let n = name(owner);
+        let mut s = RecordSet::with_ttl(n.clone(), rdata.record_type(), 300);
+        s.set_records(vec![Record::from_rdata(n, 300, rdata)]);
+        s
+    }
+
+    fn a(o: [u8; 4]) -> RData {
+        RData::A(A::new(o[0], o[1], o[2], o[3]))
+    }
+
+    fn zone(apex: &str, sets: Vec<RecordSet>, cuts: Vec<(&str, &str, [u8; 4])>) -> Zone {
+        let soa = SOA::new(name("r."), name("h.r."), 1, 7200, 3600, 1_209_600, 60);
+        let mut b = Zone::builder(name(apex), soa, 300);
+        for s in sets {
+            b = b.rrset(s);
+        }
+        for (child, ns, glue) in cuts {
+            b = b.delegate(
+                name(child),
+                set(child, RData::NS(NS(name(ns)))),
+                vec![set(ns, a(glue))],
+                None,
+            );
+        }
+        b.build().expect("a valid zone")
+    }
+
+    fn serve(net: &mut MemoryNet, at: [u8; 4], z: Zone) {
+        let addr = IpAddr::from(at);
+        let config = ServerConfig {
+            ede: false,
+            any: AnyResponse::All,
+            ..ServerConfig::generic()
+        };
+        let zones = Zones::new(vec![Arc::new(z) as Arc<dyn ZoneData>]);
+        net.serve(
+            addr,
+            AuthorityEngine::new(zones, config, SocketAddr::new(addr, 53)),
+        );
+    }
+
+    /// What the server for `e.t.` puts in a reply: a section (0 answer, 1
+    /// authority, 2 additional), an owner, and a record of a kind.
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    pub struct Lie {
+        pub section: u8,
+        pub owner: u8,
+        pub kind: u8,
+        pub x: u8,
+    }
+
+    /// The owners a reply may name: the question, names in `e.t.`, and
+    /// names outside it.
+    const OWNERS: [&str; 6] = ["", "x.e.t.", "e.t.", "v.t.", "h.t.", "t."];
+
+    fn lie(l: &Lie, qname: &Name) -> (u8, RecordSet) {
+        let owner = match OWNERS[usize::from(l.owner) % OWNERS.len()] {
+            "" => qname.to_string(),
+            o => o.to_string(),
+        };
+        let rdata = match l.kind % 3 {
+            0 => a([MARK[0], MARK[1], 0, l.x]),
+            1 => RData::NS(NS(name(if l.x % 2 == 0 { "v.t." } else { "x.e.t." }))),
+            _ => RData::CNAME(CNAME(name(if l.x % 2 == 0 { "v.t." } else { "h.t." }))),
+        };
+        (l.section % 3, set(&owner, rdata))
+    }
+
+    /// The honest hierarchy, and the server for `e.t.` saying `lies`.
+    struct Net {
+        honest: MemoryNet,
+        lies: Vec<Lie>,
+    }
+
+    impl Exchanges for Net {
+        fn exchange(&mut self, t: &Transmit, now: Instant, entropy: &dyn Entropy) -> Vec<Input> {
+            eprintln!(
+                "DEBUG ask {} {:?}",
+                t.to,
+                read_message(&t.bytes).map(|m| m
+                    .queries
+                    .iter()
+                    .map(|q| q.to_string())
+                    .collect::<Vec<_>>())
+            );
+            if t.to.ip() != IpAddr::from(ANY) {
+                return self.honest.exchange(t, now, entropy);
+            }
+            let Ok(q) = read_message(&t.bytes) else {
+                return Vec::new();
+            };
+            let Some(query) = q.queries.first() else {
+                return Vec::new();
+            };
+            let mut reply = Message::new(q.metadata.id, MessageType::Response, OpCode::Query);
+            reply.metadata.authoritative = true;
+            reply.add_query(query.clone());
+            for l in &self.lies {
+                let (section, s) = lie(l, query.name());
+                let records = s.records_without_rrsigs().cloned();
+                match section {
+                    0 => reply.answers.extend(records),
+                    1 => reply.authorities.extend(records),
+                    _ => reply.additionals.extend(records),
+                }
+            }
+            let Ok(bytes) = reply.to_vec() else {
+                return Vec::new();
+            };
+            vec![Input::Reply {
+                token: t.token,
+                from: t.to,
+                transport: t.transport,
+                bytes,
+            }]
+        }
+    }
+
+    /// The questions a client asks, by index.
+    pub const ASKS: [(&str, RecordType); 5] = [
+        ("x.e.t.", RecordType::A),
+        ("v.t.", RecordType::A),
+        ("h.t.", RecordType::A),
+        ("e.t.", RecordType::NS),
+        ("y.e.t.", RecordType::A),
+    ];
+
+    /// Whether a record carries what only the server for `e.t.` sends.
+    fn marked(r: &Record) -> bool {
+        match &r.data {
+            RData::A(x) => x.0.octets()[..2] == MARK,
+            _ => false,
+        }
+    }
+
+    fn below_e_t(owner: &Labels) -> bool {
+        owner.ends_with(&[b"e".to_vec(), b"t".to_vec()])
+    }
+
+    /// RFC 2181 section 5.4.1 and `Resolution.tla`'s `NoPoison`: data from
+    /// a server is used only for names in the zone that server was asked
+    /// about. Asks `asks` in order, with the server for `e.t.` saying
+    /// `lies`; after each, no answer to the client and no cached RRset
+    /// holds an address only that server sent for a name outside `e.t.`,
+    /// and the answers about `v.t.` and `h.t.` are their zone's.
+    pub fn check(lies: &[Lie], asks: &[u8]) -> Result<(), String> {
+        let mut honest = MemoryNet::new();
+        serve(
+            &mut honest,
+            ROOT,
+            zone(
+                ".",
+                vec![set(".", RData::NS(NS(name("r.")))), set("r.", a(ROOT))],
+                vec![("t.", "ns.t.", TLD)],
+            ),
+        );
+        serve(
+            &mut honest,
+            TLD,
+            zone(
+                "t.",
+                vec![
+                    set("t.", RData::NS(NS(name("ns.t.")))),
+                    set("ns.t.", a(TLD)),
+                    set("v.t.", a([192, 0, 2, 11])),
+                    set("h.t.", a([192, 0, 2, 10])),
+                ],
+                vec![("e.t.", "ns.e.t.", ANY)],
+            ),
+        );
+        let mut net = Net {
+            honest,
+            lies: lies.to_vec(),
+        };
+        let config = Config {
+            hints: vec![(name("r."), IpAddr::V4(Ipv4Addr::from(ROOT)))],
+            local: Vec::new(),
+            minimise: None,
+            anchors: None,
+            ede: false,
+            aggressive_nsec: false,
+            ..Config::new()
+        };
+        let clock = WallClock {
+            start: UNIX_EPOCH + Duration::from_secs(1_750_000_000),
+        };
+        let mut resolver = Resolver::new(config, Ring, clock, &fictionet::Budgets::default())
+            .map_err(|e| format!("no resolver: {e:?}"))?;
+        let entropy = SeededEntropy::new(Seed::from_u64(53));
+        let client = Client {
+            peer: "198.51.100.7:5300".parse().expect("an address"),
+            local: "192.0.2.53:53".parse().expect("an address"),
+            transport: Transport::Udp,
+            connection: None,
+            sandbox: None,
+        };
+        for &i in asks {
+            let (qname, qtype) = ASKS[usize::from(i) % ASKS.len()];
+            let mut m = Message::new(4242, MessageType::Query, OpCode::Query);
+            m.metadata.recursion_desired = true;
+            m.add_query(Query::query(name(qname), qtype));
+            let query = ClientQuery {
+                budget: None,
+                client: client.clone(),
+                bytes: m.to_vec().map_err(|e| e.to_string())?,
+            };
+            let answers = drive(
+                &mut resolver,
+                &mut net,
+                vec![query],
+                Instant::ZERO,
+                &entropy,
+            );
+            for answer in &answers {
+                let reply = Message::from_vec(&answer.bytes).map_err(|e| e.to_string())?;
+                eprintln!(
+                    "DEBUG {qname} {qtype}: {:?} {:?} {:?}",
+                    reply.metadata.response_code,
+                    reply
+                        .answers
+                        .iter()
+                        .map(|r| r.to_string())
+                        .collect::<Vec<_>>(),
+                    reply
+                        .authorities
+                        .iter()
+                        .map(|r| r.to_string())
+                        .collect::<Vec<_>>()
+                );
+                let all = reply
+                    .answers
+                    .iter()
+                    .chain(&reply.authorities)
+                    .chain(&reply.additionals);
+                for r in all {
+                    if marked(r) && !below_e_t(&labels_of(&r.name)) {
+                        return Err(format!(
+                            "asked {qname} {qtype}, the client got {r} from the server for e.t., told {lies:?}"
+                        ));
+                    }
+                }
+                if let ("v.t." | "h.t.", RecordType::A) = (qname, qtype) {
+                    let want = if qname == "v.t." { 11 } else { 10 };
+                    let got: Vec<String> =
+                        reply.answers.iter().map(|r| r.data.to_string()).collect();
+                    if got != [format!("192.0.2.{want}")] {
+                        return Err(format!(
+                            "asked {qname} A, the client got {got:?}, where its zone holds 192.0.2.{want}, told {lies:?}"
+                        ));
+                    }
+                }
+            }
+            for (key, entry) in resolver.cache().entries(Instant::ZERO) {
+                if let Entry::Positive { set, .. } = entry
+                    && set.records_without_rrsigs().any(marked)
+                    && !below_e_t(&labels_of(&Name::from(&key.name)))
+                {
+                    return Err(format!(
+                        "after {qname} {qtype}, the cache holds {set:?} from the server for e.t., told {lies:?}"
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+// ---------------------------------------------------------------------------
 // The spec
 
 #[derive(Clone, Debug)]
@@ -901,6 +1208,12 @@ pub enum Choice {
     },
     /// Two serial numbers.
     Serial(u32, u32),
+    /// What the server for `e.t.` says to every query, and the questions
+    /// a client asks a resolver, by index into `bailiwick::ASKS`.
+    Poison {
+        lies: Vec<bailiwick::Lie>,
+        asks: Vec<u8>,
+    },
 }
 
 pub struct State {
@@ -1007,6 +1320,13 @@ pub fn spell(choices: &[Choice]) -> Vec<u8> {
             Choice::Serial(a, b) => {
                 s.u8(5).u32(*a).u32(*b);
             }
+            Choice::Poison { lies, asks } => {
+                s.u8(6).u8(lies.len() as u8);
+                for l in lies {
+                    s.u8(l.section).u8(l.owner).u8(l.kind).u8(l.x);
+                }
+                s.bytes(asks);
+            }
         }
     }
     s.take()
@@ -1088,7 +1408,7 @@ impl Spec for Dns {
         if input.is_empty() {
             return None;
         }
-        Some(match input.u8() % 6 {
+        Some(match input.u8() % 7 {
             0 => {
                 let (owner, rr) = rr(input);
                 Choice::Add(owner, rr)
@@ -1115,7 +1435,22 @@ impl Spec for Dns {
                 owner: input.u8(),
                 target: input.bytes(140).to_vec(),
             },
-            _ => Choice::Serial(input.u32(), input.u32()),
+            5 => Choice::Serial(input.u32(), input.u32()),
+            _ => {
+                let n = input.u8() % 9;
+                let lies = (0..n)
+                    .map(|_| bailiwick::Lie {
+                        section: input.u8(),
+                        owner: input.u8(),
+                        kind: input.u8(),
+                        x: input.u8(),
+                    })
+                    .collect();
+                Choice::Poison {
+                    lies,
+                    asks: input.bytes(8).to_vec(),
+                }
+            }
         })
     }
 
@@ -1187,6 +1522,17 @@ impl Spec for Dns {
                     s.broken = Some(format!(
                         "the DNAME substitution of {name:?} at {owner:?} to {target:?} gave {got:?}"
                     ));
+                }
+            }
+            Choice::Poison { lies, asks } => {
+                // The resolver's bailiwick (RFC 2181 section 5.4.1,
+                // `Resolution.tla`'s `NoPoison`).
+                // mutant: src/stdlib/services/dns/resolver/resolution.rs:2044 `.filter(|set| bound.zone_of(set.name()))` -> `.filter(|set| bound.zone_of(set.name()) || true)`
+                // input: seed-12
+                // mutant: src/stdlib/services/dns/resolver/resolution.rs:2487 `&& zone.zone_of(set.name())` -> `&& (zone.zone_of(set.name()) || true)`
+                // input: seed-12
+                if let Err(why) = bailiwick::check(&lies, &asks) {
+                    s.broken = Some(why);
                 }
             }
             Choice::Serial(a, b) => {
@@ -1335,6 +1681,30 @@ pub fn seeds() -> Vec<Vec<u8>> {
         Choice::Serial(0, 1 << 31),
         Choice::Serial((1 << 31) + 5, 3),
         Choice::Serial(u32::MAX, 0),
+    ]));
+    // seed-12: the server for `e.t.` answers with addresses for `v.t.` in
+    // its answer, a delegation to `v.t.` with an address for it, and a
+    // CNAME to `v.t.`; a client asks about `x.e.t.`, `v.t.`, `y.e.t.` and
+    // `h.t.`.
+    let lie = |section: u8, owner: u8, kind: u8, x: u8| bailiwick::Lie {
+        section,
+        owner,
+        kind,
+        x,
+    };
+    seeds.push(spell(&[
+        Choice::Poison {
+            lies: vec![lie(0, 3, 0, 1), lie(0, 0, 0, 2)],
+            asks: vec![0, 1],
+        },
+        Choice::Poison {
+            lies: vec![lie(1, 1, 1, 0), lie(2, 3, 0, 3)],
+            asks: vec![0, 1, 2],
+        },
+        Choice::Poison {
+            lies: vec![lie(0, 0, 2, 0), lie(0, 3, 0, 4), lie(2, 4, 0, 5)],
+            asks: vec![4, 3, 1, 2],
+        },
     ]));
     seeds
 }
