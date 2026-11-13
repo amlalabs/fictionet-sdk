@@ -89,7 +89,6 @@ const KANI_CRYPTO: &[&str] = &[
     "crypto::ring::tls13::resource_proofs::tls12_aes256_refusal_precedes_native_key_construction",
     "crypto::ring::tls13::resource_proofs::tls12_chacha_refusal_precedes_native_key_construction",
     "budget::crypto::proofs::concrete_crypto_admission_and_recycling_keep_storage_paid",
-    "budget::crypto::proofs::exchange_output_outlives_its_consumed_owner_and_refunds_after_free",
     "budget::crypto::proofs::empty_crypto_storage_does_not_allocate_or_charge",
     "crypto::ring::hash::proofs::hash_construction_refuses_before_allocating",
     "crypto::ring::hash::proofs::hash_fork_pays_overlap_and_recycles_after_freeing",

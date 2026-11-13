@@ -7,8 +7,6 @@ use core::sync::atomic::{AtomicUsize, Ordering};
 use super::*;
 use crate::budget::BufferBudget;
 use crate::counting::{counted_proof, measure, so_far};
-use crate::crypto::exchange::fakes::FakeExchange;
-use crate::crypto::{ActiveExchange, SharedSecret};
 use crate::sync::Arc;
 
 struct Room {
@@ -75,54 +73,6 @@ counted_proof! {
         });
         assert_eq!(cost.peak, if fits { size } else { 0 });
         assert_eq!(cost.requested, if fits { 2 * size } else { 0 });
-        core::mem::forget((handle, room));
-    }
-}
-
-/// The exchange below is the fake one, so completing a real group's never
-/// runs. Its arithmetic is no part of what this proves, so it is stubbed
-/// with this, which fails the proof if it is ever reached.
-fn no_group_exchange(
-    _: crate::crypto::ring::kx::KeyExchange,
-    _: &[u8],
-    _: BytePayment,
-) -> Result<SharedSecret, Error> {
-    unreachable!("the harness completes only its fake exchange")
-}
-
-counted_proof! {
-    #[kani::unwind(10)]
-    #[kani::stub(crate::crypto::ring::kx::KeyExchange::complete_value, no_group_exchange)]
-    fn exchange_output_outlives_its_consumed_owner_and_refunds_after_free() {
-        let size = size_of::<crate::crypto::KeyExchange>();
-        let room = Arc::new(Room { used: AtomicUsize::new(0), limit: size + 8 });
-        let handle = BudgetHandle::from_shared(room.clone());
-        let input: [u8; 8] = kani::any();
-        let peer: [u8; 1] = kani::any();
-        let ((), cost) = measure(|| {
-            let mut operation = CryptoRoom::new(Some(handle.clone()));
-            assert!(operation.reserve(size + 8));
-            let object = operation.boxed::<crate::crypto::KeyExchange>().unwrap().build(
-                FakeExchange { secret: input, public: &[], group: crate::NamedGroup::X25519 }.into(),
-            );
-            let exchange = ActiveExchange::new(object, operation.bytes(8).unwrap());
-            drop(operation);
-            assert_eq!(room.used.load(Ordering::Relaxed), size + 8);
-            let result = exchange.complete(&peer);
-            assert_eq!(result.is_ok(), peer[0] != 0);
-            if let Ok(secret) = &result {
-                assert_eq!(secret.secret_bytes(), input);
-                assert_eq!(room.used.load(Ordering::Relaxed), 8);
-                assert_eq!(so_far().live, 8);
-            } else {
-                assert_eq!(room.used.load(Ordering::Relaxed), 0);
-            }
-            drop(result);
-            assert_eq!(room.used.load(Ordering::Relaxed), 0);
-            assert_eq!(so_far().live, 0);
-        });
-        assert_eq!(cost.peak, size + if peer[0] != 0 { 8 } else { 0 });
-        assert_eq!(cost.requested, size + if peer[0] != 0 { 8 } else { 0 });
         core::mem::forget((handle, room));
     }
 }

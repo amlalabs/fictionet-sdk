@@ -354,7 +354,7 @@ pub struct Http3 {
     reserved_sent: bool,
     decoder_charge: Option<Charge>,
     encoder_charge: Option<Charge>,
-    decoder_output: Option<Chunk>,
+    decoder_output: DecoderFeedback,
     encoder_output: Option<Chunk>,
     peer_fields: u64,
     up: Option<Up>,
@@ -382,7 +382,7 @@ struct Critical {
 /// Observation of the production critical stream and completion guards.
 #[cfg(feature = "explore")]
 pub mod exploration {
-    use super::{Critical, Sending, wire};
+    use super::{Critical, Sending, qpack, wire};
     use fictionet_buf::Chunk;
 
     /// The three critical stream kinds a peer can open.
@@ -419,6 +419,75 @@ pub mod exploration {
             } = self.0;
             [control, encoder, decoder]
         }
+    }
+
+    /// A disabled rule of the server's QPACK decoder feedback slot.
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+    pub enum FeedbackMutation {
+        /// Keep every rule.
+        #[default]
+        None,
+        /// Streams that make feedback keep reading while an instruction waits.
+        Ungated,
+        /// A reset stream's cancellation does not wait for the slot.
+        CancelUngated,
+    }
+
+    /// The server's QPACK decoder feedback slot, with no enclosing connection.
+    pub struct Feedback(super::DecoderFeedback);
+
+    impl Feedback {
+        /// An empty slot with one rule optionally disabled.
+        pub fn new(mutation: FeedbackMutation) -> Self {
+            Self(super::DecoderFeedback {
+                output: None,
+                mutation,
+            })
+        }
+
+        /// Whether the server pauses streams that can make feedback.
+        pub fn waiting(&self) -> bool {
+            self.0.waiting()
+        }
+
+        /// Whether the server holds back a reset stream's cancellation.
+        pub fn cancel_waits(&self) -> bool {
+            self.0.cancel_waits()
+        }
+
+        /// Holds an instruction to send, as the server does. The slot must
+        /// be empty; a server that holds a second one stops.
+        pub fn hold(
+            &mut self,
+            budget: &fictionet_buf::Budget,
+            instruction: qpack::DecoderInstruction,
+        ) -> bool {
+            self.0.hold(budget, instruction)
+        }
+
+        /// Whether an instruction is waiting.
+        pub fn is_some(&self) -> bool {
+            self.0.is_some()
+        }
+
+        /// Takes the waiting instruction's bytes, as the decoder stream does.
+        pub fn take(&mut self) -> Option<Chunk> {
+            self.0.take()
+        }
+
+        /// The waiting bytes, the slot's only state besides its rule.
+        pub fn key(&self) -> Option<Vec<u8>> {
+            self.0.output.as_deref().map(<[u8]>::to_vec)
+        }
+    }
+
+    /// Takes a QPACK table's lifetime reservation as the server does, for
+    /// the decoder table it builds when the connection starts.
+    pub fn reserve_table(
+        budget: &fictionet_buf::Budget,
+        table: &qpack::Table,
+    ) -> Option<fictionet_buf::Charge> {
+        super::reserve_table(budget, table, table.most_held())
     }
 
     /// A production send whose bytes have all been handed to the transport.
@@ -617,7 +686,7 @@ impl Http3 {
             reserved_sent: false,
             decoder_charge: None,
             encoder_charge: None,
-            decoder_output: None,
+            decoder_output: DecoderFeedback::default(),
             encoder_output: None,
             peer_fields: u64::MAX,
             up: None,
@@ -685,7 +754,7 @@ impl Http3 {
         let Some(dates) = budget.charge(self.dates.held()) else {
             return false;
         };
-        let Some(decoder) = budget.charge(self.decoder.most_held()) else {
+        let Some(decoder) = reserve_table(budget, &self.decoder, self.decoder.most_held()) else {
             return false;
         };
         self.channels = channels;
@@ -811,7 +880,9 @@ impl Http3 {
                                 if capacity == 0 { 0 } else { peer_max },
                                 self.peer_fields,
                             );
-                            let Some(charge) = env.budget().charge(encoder.most_held()) else {
+                            let Some(charge) =
+                                reserve_table(env.budget(), encoder.table(), encoder.most_held())
+                            else {
                                 self.fail(code::EXCESSIVE_LOAD);
                                 return;
                             };
@@ -846,11 +917,7 @@ impl Http3 {
     }
 
     fn feedback(&mut self, budget: &Budget, instruction: qpack::DecoderInstruction) {
-        // Reading and resuming pause while this slot is occupied. Never lose
-        // an ack: decoding has already advanced the table's reported count.
-        assert!(self.decoder_output.is_none());
-        self.decoder_output = encode(budget, &instruction, qpack::MAX_INTEGER_BYTES);
-        if self.decoder_output.is_none() {
+        if !self.decoder_output.hold(budget, instruction) {
             self.fail(code::EXCESSIVE_LOAD);
         }
     }
@@ -985,7 +1052,7 @@ impl Http3 {
             || channel.input_done
             || channel.pending.is_some()
             || channel.reset.is_some()
-            || self.decoder_output.is_some() && (channel.request.is_some() || channel.peer_encoder)
+            || self.decoder_output.waiting() && (channel.request.is_some() || channel.peer_encoder)
         {
             return false;
         }
@@ -1175,6 +1242,68 @@ fn styled<E>(
     bytes.fill(write).ok()?;
     bytes.trim();
     Some(bytes.into_chunk())
+}
+
+/// Charges a QPACK table's lifetime reservation, `most_held`, once and
+/// before the table holds anything. The table charges nothing per insert.
+/// The table is read only by exploration, which can disable this rule.
+#[cfg_attr(not(feature = "explore"), expect(unused_variables))]
+fn reserve_table(budget: &Budget, table: &qpack::Table, most_held: usize) -> Option<Charge> {
+    #[cfg(feature = "explore")]
+    if table.mutation() == qpack::TableMutation::Unreserved {
+        return Some(Charge::nothing(budget));
+    }
+    budget.charge(most_held)
+}
+
+/// The one QPACK decoder instruction waiting to be sent on the decoder
+/// stream. Request streams and the peer's encoder stream pause while it
+/// waits, and so does a stream reset's cancellation, so nothing ever makes
+/// a second one. Nothing may replace a waiting acknowledgment: decoding
+/// has already advanced the table's reported count.
+#[derive(Audit, Default)]
+struct DecoderFeedback {
+    output: Option<Chunk>,
+    #[cfg(feature = "explore")]
+    #[audit(skip)]
+    mutation: exploration::FeedbackMutation,
+}
+
+impl DecoderFeedback {
+    /// Whether streams that can make feedback must pause.
+    fn waiting(&self) -> bool {
+        #[cfg(feature = "explore")]
+        if self.mutation == exploration::FeedbackMutation::Ungated {
+            return false;
+        }
+        self.output.is_some()
+    }
+
+    /// Whether a reset stream's cancellation must wait.
+    fn cancel_waits(&self) -> bool {
+        #[cfg(feature = "explore")]
+        if self.mutation == exploration::FeedbackMutation::CancelUngated {
+            return false;
+        }
+        self.output.is_some()
+    }
+
+    /// Holds `instruction` to send. False if its bytes cannot be charged.
+    fn hold(&mut self, budget: &Budget, instruction: qpack::DecoderInstruction) -> bool {
+        assert!(self.output.is_none());
+        self.output = encode(budget, &instruction, qpack::MAX_INTEGER_BYTES);
+        self.output.is_some()
+    }
+
+    /// Whether an instruction is waiting to be sent.
+    fn is_some(&self) -> bool {
+        self.output.is_some()
+    }
+
+    /// Takes the waiting instruction's bytes to send.
+    fn take(&mut self) -> Option<Chunk> {
+        self.output.take()
+    }
 }
 
 fn encode<T: Wire>(budget: &Budget, value: &T, bound: usize) -> Option<Chunk> {
@@ -1470,7 +1599,7 @@ impl Layer for Http3 {
             && (channel.reset.is_some()
                 || (channel.lost || channel.stop_sent) && !channel.input_done)
         {
-            if self.decoder_output.is_some() {
+            if self.decoder_output.cancel_waits() {
                 self.scan = self.scan.saturating_sub(1);
                 return Ok(self.scan > 0);
             }
