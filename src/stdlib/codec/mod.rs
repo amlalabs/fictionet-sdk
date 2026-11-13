@@ -456,7 +456,7 @@ mod tests;
 mod proofs;
 
 /// One side of a protocol connection.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Side {
     /// The client.
     Client,

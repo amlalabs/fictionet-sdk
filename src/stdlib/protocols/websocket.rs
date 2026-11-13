@@ -839,7 +839,27 @@ pub struct Frames {
     closed: bool,
 }
 
+/// The complete configuration and terminal state of a frame decoder.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct FramesSnapshot {
+    /// The side receiving frames.
+    pub receiver: Side,
+    /// The largest accepted data payload.
+    pub limit: usize,
+    /// Whether a close frame has been received.
+    pub closed: bool,
+}
+
 impl Frames {
+    /// Copies every field that affects subsequent frame decoding.
+    pub fn snapshot(&self) -> FramesSnapshot {
+        FramesSnapshot {
+            receiver: self.receiver,
+            limit: self.limit,
+            closed: self.closed,
+        }
+    }
+
     /// Reads frames for `receiver` with data payloads up to [`MAX_PAYLOAD`].
     /// Servers require masked frames from clients. Clients require unmasked
     /// frames from servers.
@@ -951,7 +971,51 @@ pub struct Messages {
     partial: Option<Partial>,
 }
 
+/// The complete state of a message decoder, including retained allocation.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct MessagesSnapshot {
+    /// The side receiving the frames.
+    pub receiver: Side,
+    /// The frame payload limit.
+    pub frame_limit: usize,
+    /// Whether a close has been received.
+    pub closed: bool,
+    /// The assembled message limit.
+    pub limit: usize,
+    /// The unfinished message, if any.
+    pub partial: Option<PartialSnapshot>,
+}
+
+/// The retained bytes and validation progress of an unfinished message.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct PartialSnapshot {
+    /// The message's original opcode.
+    pub opcode: Opcode,
+    /// The bytes received so far.
+    pub data: Vec<u8>,
+    /// The allocation retained by the decoder.
+    pub capacity: usize,
+    /// The prefix already validated as UTF-8.
+    pub checked: usize,
+}
+
 impl Messages {
+    /// Copies every field that can affect subsequent decoding or accounting.
+    pub fn snapshot(&self) -> MessagesSnapshot {
+        MessagesSnapshot {
+            receiver: self.frames.receiver,
+            frame_limit: self.frames.limit,
+            closed: self.frames.closed,
+            limit: self.limit,
+            partial: self.partial.as_ref().map(|partial| PartialSnapshot {
+                opcode: partial.opcode,
+                data: partial.data.clone(),
+                capacity: partial.data.capacity(),
+                checked: partial.checked,
+            }),
+        }
+    }
+
     /// Reads messages up to [`MAX_MESSAGE`] for `receiver`.
     /// Servers require masked frames from clients. Clients require unmasked
     /// frames from servers.

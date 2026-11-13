@@ -196,9 +196,9 @@ Files under `kani` remain compiled into production parser modules under
 `cfg(kani)`: `records.rs` checks TLS record consumption, `frames.rs` checks
 HTTP/2 framing and padding, `dns.rs` checks TCP length framing and reset,
 `find.rs` checks HTTP delimiter searches, and `place.rs` checks placement.
-Run an individual harness through
-`cargo xtask kani --bounded fictionet lib <harness>`. This mode permits one
-harness, four GiB and sixty seconds including compilation. The one-shot
+Run one harness at a time through
+`cargo xtask kani --memory-gib 4 --timeout-secs 60 fictionet lib <harness>`,
+which allows four GiB and sixty seconds including compilation. The one-shot
 attempts for `a_reset_stops_tcp_only` and `padding_comes_off_exactly` both
 exhausted that time during compilation, before verification. Neither has a
 new verdict from this change. The remaining existing harnesses were not rerun

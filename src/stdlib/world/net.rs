@@ -820,6 +820,19 @@ impl NetHandle {
         })
     }
 
+    /// Whether a host service has been committed on TCP `port` at `addr`.
+    /// Temporary listeners held during host preparation are not services.
+    pub fn tcp_served(&self, addr: IpAddr, port: u16) -> bool {
+        self.shared().is_ok_and(|shared| {
+            shared
+                .world
+                .lock()
+                .machines
+                .get(&addr)
+                .is_some_and(|machine| machine.tcp_served(port))
+        })
+    }
+
     fn shared(&self) -> Result<Arc<Shared>, Error> {
         let network = self
             .0
