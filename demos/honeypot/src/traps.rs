@@ -1264,17 +1264,12 @@ fn response(
     allow: Option<&str>,
     headers: Vec<(&'static str, Vec<u8>)>,
 ) -> Response {
-    let has_content_length = headers.iter().any(|(name, _)| *name == "content-length");
     let has_content_type = headers.iter().any(|(name, _)| *name == "content-type");
     let has_cache_control = headers.iter().any(|(name, _)| *name == "cache-control");
-    let fields: Vec<_> = (!has_content_length)
-        .then(|| ("content-length", Vec::new()))
+    let fields: Vec<_> = content_type
+        .filter(|_| !has_content_type)
+        .map(|value| ("content-type", value.as_bytes().to_vec()))
         .into_iter()
-        .chain(
-            content_type
-                .filter(|_| !has_content_type)
-                .map(|value| ("content-type", value.as_bytes().to_vec())),
-        )
         .chain(headers)
         .chain(allow.map(|value| ("allow", value.as_bytes().to_vec())))
         .chain(

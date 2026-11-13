@@ -156,9 +156,8 @@ pub enum FieldPosition {
     /// After application fields.
     #[default]
     Last,
-    /// Use the application's field position when present, otherwise append.
-    /// The server still calculates the content length from the body.
-    AtField,
+    /// Before the named application field, or last if it is absent.
+    Before(&'static str),
 }
 
 /// Presentation of an HTTP/1 response head, independent of its semantics.
@@ -1463,9 +1462,8 @@ fn encode(
     }
     let mut length_written = format.length == FieldPosition::First;
     for (name, value) in parts.fields.iter() {
-        if format.length == FieldPosition::AtField
+        if matches!(format.length, FieldPosition::Before(field) if name.eq_ignore_ascii_case(field.as_bytes()))
             && !length_written
-            && name.eq_ignore_ascii_case(b"content-length")
             && let Some(n) = policy.len
         {
             field_name(out, format.names, b"content-length")?;

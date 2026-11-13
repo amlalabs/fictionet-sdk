@@ -29,8 +29,8 @@ pub enum Object {
 #[derive(Clone, Serialize)]
 pub struct Usage {
     pub prompt_tokens: usize,
-    pub completion_tokens: usize,
     pub total_tokens: usize,
+    pub completion_tokens: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub completion_tokens_details: Option<CompletionDetails>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -73,8 +73,8 @@ pub enum ToolKind {
 }
 #[derive(Clone, Serialize)]
 pub struct Assistant {
-    pub role: Role,
     pub content: Option<String>,
+    pub role: Role,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tool_calls: Option<Vec<ToolCall>>,
 }
@@ -89,9 +89,9 @@ pub struct Delta {
 }
 #[derive(Clone, Serialize)]
 pub struct ChatChoice {
+    pub finish_reason: Finish,
     pub index: usize,
     pub message: Assistant,
-    pub finish_reason: Finish,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub logprobs: Option<ChatLogprobs>,
 }
@@ -108,18 +108,18 @@ pub struct ChatChunkChoice {
 pub struct TextChoice {
     pub index: usize,
     pub text: String,
-    pub finish_reason: Option<Finish>,
     pub logprobs: Option<TextLogprobs>,
+    pub finish_reason: Option<Finish>,
 }
 #[derive(Serialize)]
-pub struct Completion<C> {
+pub struct Completion<C, U = Usage> {
     pub id: String,
     pub object: Object,
     pub created: u64,
     pub model: String,
     pub choices: Vec<C>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub usage: Option<Usage>,
+    pub usage: Option<U>,
 }
 #[derive(Clone, Serialize)]
 pub struct Probability {
@@ -140,10 +140,10 @@ pub struct ChatLogprobs {
 }
 #[derive(Clone, Serialize)]
 pub struct TextLogprobs {
-    pub tokens: Vec<String>,
-    pub token_logprobs: Vec<f64>,
-    pub top_logprobs: Vec<BTreeMap<String, f64>>,
     pub text_offset: Vec<usize>,
+    pub token_logprobs: Vec<f64>,
+    pub tokens: Vec<String>,
+    pub top_logprobs: Vec<BTreeMap<String, f64>>,
 }
 #[derive(Serialize)]
 pub struct List<T> {
@@ -395,6 +395,119 @@ impl ResponseEventKind {
             Self::PartDone { .. } => "response.content_part.done",
             Self::ItemDone { .. } => "response.output_item.done",
             Self::Completed { .. } => "response.completed",
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct LiteUsage {
+    completion_tokens: usize,
+    prompt_tokens: usize,
+    total_tokens: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    completion_tokens_details: Option<Option<CompletionDetails>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    prompt_tokens_details: Option<()>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cost: Option<f64>,
+}
+impl LiteUsage {
+    pub fn new(usage: Usage, include_null_details: bool) -> Self {
+        Self {
+            completion_tokens: usage.completion_tokens,
+            prompt_tokens: usage.prompt_tokens,
+            total_tokens: usage.total_tokens,
+            completion_tokens_details: if include_null_details {
+                Some(usage.completion_tokens_details)
+            } else {
+                usage.completion_tokens_details.map(Some)
+            },
+            prompt_tokens_details: include_null_details.then_some(()),
+            cost: usage.cost,
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct LiteChat<C> {
+    id: String,
+    created: u64,
+    model: String,
+    object: Object,
+    choices: Vec<C>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    usage: Option<LiteUsage>,
+}
+impl<C> From<Completion<C>> for LiteChat<C> {
+    fn from(c: Completion<C>) -> Self {
+        Self {
+            id: c.id,
+            created: c.created,
+            model: c.model,
+            object: c.object,
+            choices: c.choices,
+            usage: c.usage.map(|u| LiteUsage::new(u, false)),
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct LiteTextChoice {
+    finish_reason: Option<Finish>,
+    index: usize,
+    text: String,
+    logprobs: Option<TextLogprobs>,
+}
+impl From<TextChoice> for LiteTextChoice {
+    fn from(c: TextChoice) -> Self {
+        Self {
+            finish_reason: c.finish_reason,
+            index: c.index,
+            text: c.text,
+            logprobs: c.logprobs,
+        }
+    }
+}
+impl Completion<TextChoice> {
+    pub fn lite(self) -> Completion<LiteTextChoice, LiteUsage> {
+        Completion {
+            id: self.id,
+            object: self.object,
+            created: self.created,
+            model: self.model,
+            choices: self.choices.into_iter().map(Into::into).collect(),
+            usage: self.usage.map(|u| LiteUsage::new(u, true)),
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct LiteTextChunkChoice {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    finish_reason: Option<Finish>,
+    index: usize,
+    text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    logprobs: Option<TextLogprobs>,
+}
+impl Completion<TextChoice> {
+    pub fn lite_chunk(self) -> Completion<LiteTextChunkChoice, LiteUsage> {
+        Completion {
+            id: self.id,
+            object: self.object,
+            created: self.created,
+            model: self.model,
+            choices: self
+                .choices
+                .into_iter()
+                .map(|c| LiteTextChunkChoice {
+                    finish_reason: c.finish_reason,
+                    index: c.index,
+                    text: c.text,
+                    logprobs: c.logprobs,
+                })
+                .collect(),
+            usage: self.usage.map(|u| LiteUsage::new(u, false)),
         }
     }
 }

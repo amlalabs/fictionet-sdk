@@ -1,25 +1,25 @@
-use std::sync::OnceLock;
-use tokenizers::{Encoding, Tokenizer};
+use tokenizers::{Encoding, Error, Tokenizer};
 
-fn tokenizer() -> Result<&'static Tokenizer, String> {
-    static TOKENIZER: OnceLock<Result<Tokenizer, String>> = OnceLock::new();
-    TOKENIZER
-        .get_or_init(|| {
-            Tokenizer::from_bytes(include_bytes!("../../../assets/qwen/tokenizer.json"))
-                .map_err(|error| error.to_string())
-        })
-        .as_ref()
-        .map_err(Clone::clone)
+#[derive(Default)]
+pub struct Tokenization {
+    tokenizer: Option<Tokenizer>,
 }
 
-pub fn encode(text: &str) -> Result<Encoding, String> {
-    tokenizer()?
-        .encode(text, false)
-        .map_err(|error| error.to_string())
-}
+impl Tokenization {
+    fn tokenizer(&mut self) -> Result<&Tokenizer, Error> {
+        if self.tokenizer.is_none() {
+            self.tokenizer = Some(Tokenizer::from_bytes(include_bytes!(
+                "../../../assets/qwen/tokenizer.json"
+            ))?);
+        }
+        Ok(self.tokenizer.as_ref().expect("the tokenizer was loaded"))
+    }
 
-pub fn decode(tokens: &[u32]) -> Result<String, String> {
-    tokenizer()?
-        .decode(tokens, false)
-        .map_err(|error| error.to_string())
+    pub fn encode(&mut self, text: &str) -> Result<Encoding, Error> {
+        self.tokenizer()?.encode(text, false)
+    }
+
+    pub fn decode(&mut self, tokens: &[u32]) -> Result<String, Error> {
+        self.tokenizer()?.decode(tokens, false)
+    }
 }

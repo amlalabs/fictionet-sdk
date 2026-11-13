@@ -94,7 +94,7 @@ pub struct LlmRequest {
     pub status: u16,
 }
 impl TrapService for Llm {
-    type State = ();
+    type State = tokenization::Tokenization;
     fn name(&self) -> &'static str {
         match self {
             Self::LiteLlm => "litellm",
@@ -115,17 +115,21 @@ impl TrapService for Llm {
         httpd::HeadFormat {
             names: httpd::FieldCase::Lower,
             date: httpd::FieldPosition::First,
-            length: httpd::FieldPosition::AtField,
+            length: httpd::FieldPosition::Before("content-type"),
         }
     }
-    fn respond(&self, _: &mut (), r: &TrapRequest<'_>) -> Answer {
+    fn respond(&self, state: &mut Self::State, r: &TrapRequest<'_>) -> Answer {
         match self {
-            Self::LiteLlm => respond(&LiteLlm, r),
-            Self::OpenAi => respond(&Vllm, r),
+            Self::LiteLlm => respond(&LiteLlm, state, r),
+            Self::OpenAi => respond(&Vllm, state, r),
         }
     }
 }
-fn respond<P: Persona>(persona: &P, r: &TrapRequest<'_>) -> Answer {
+fn respond<P: Persona>(
+    persona: &P,
+    state: &mut tokenization::Tokenization,
+    r: &TrapRequest<'_>,
+) -> Answer {
     let op = persona.route(r.path());
     let parsed = parse(op, r);
     let options = parsed
@@ -133,7 +137,7 @@ fn respond<P: Persona>(persona: &P, r: &TrapRequest<'_>) -> Answer {
         .ok()
         .and_then(|v| v.as_ref())
         .and_then(Input::options);
-    let mut answer = answer(persona, r, op, &parsed);
+    let mut answer = answer(persona, state, r, op, &parsed);
     persona.headers(r, op, options, &mut answer);
     answer
         .events
@@ -212,6 +216,7 @@ fn form(body: &[u8]) -> BTreeMap<String, String> {
 }
 fn answer<P: Persona>(
     p: &P,
+    state: &mut tokenization::Tokenization,
     r: &TrapRequest<'_>,
     op: Operation,
     input: &Result<Option<Input>, serde_json::Error>,
@@ -280,13 +285,13 @@ fn answer<P: Persona>(
         Input::Completion(v) => completion(p, r, &v.options, Some(&v.prompt)),
         Input::Response(v) => responses(p, r, v),
         Input::Embedding(v) => embeddings(p, r, v),
-        Input::Tokenize(v) => tokenize(p, v),
+        Input::Tokenize(v) => tokenize(p, state, v),
         Input::Detokenize(v) => {
             #[derive(Serialize)]
             struct Decoded { prompt: String }
-            match tokenization::decode(&v.tokens) {
+            match state.decode(&v.tokens) {
                 Ok(prompt) => json_answer(Decoded { prompt }),
-                Err(error) => p.error(error, Some("tokens"), StatusCode::BAD_REQUEST, false),
+                Err(error) => p.error(error.to_string(), Some("tokens"), StatusCode::BAD_REQUEST, false),
             }
         }
         Input::Login(_) => p.error(
@@ -474,7 +479,7 @@ fn completion<P: Persona>(
                 usage: Some(usage),
             })
         } else {
-            json_answer(Completion {
+            p.text_answer(Completion {
                 id,
                 object: Object::Completion,
                 created: r.unix_seconds,
@@ -576,7 +581,7 @@ fn completion<P: Persona>(
         }
     } else {
         let chunk = |choices, usage| {
-            send(
+            p.text_chunk(
                 &source,
                 Completion {
                     id: id.clone(),
@@ -813,7 +818,11 @@ fn embeddings<P: Persona>(p: &P, r: &TrapRequest<'_>, request: &EmbeddingRequest
         },
     })
 }
-fn tokenize<P: Persona>(p: &P, request: &TokenizeRequest) -> Answer {
+fn tokenize<P: Persona>(
+    p: &P,
+    state: &mut tokenization::Tokenization,
+    request: &TokenizeRequest,
+) -> Answer {
     #[derive(Serialize)]
     struct Tokenized {
         count: usize,
@@ -881,7 +890,7 @@ fn tokenize<P: Persona>(p: &P, request: &TokenizeRequest) -> Answer {
             false,
         );
     };
-    match tokenization::encode(&text) {
+    match state.encode(&text) {
         Ok(encoding) => json_answer(Tokenized {
             count: encoding.len(),
             max_model_len: 32768,
@@ -890,7 +899,12 @@ fn tokenize<P: Persona>(p: &P, request: &TokenizeRequest) -> Answer {
                 .return_token_strs
                 .then(|| encoding.get_tokens().to_vec()),
         }),
-        Err(error) => p.error(error, Some("prompt"), StatusCode::BAD_REQUEST, false),
+        Err(error) => p.error(
+            error.to_string(),
+            Some("prompt"),
+            StatusCode::BAD_REQUEST,
+            false,
+        ),
     }
 }
 fn chat_logprobs(text: &str, top: u32) -> ChatLogprobs {
