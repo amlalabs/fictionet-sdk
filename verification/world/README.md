@@ -17,3 +17,14 @@ Run one with `cargo xtask kani fictionet lib world::proofs::<harness>`.
 There is no harness on the wake set: a proc's wake is a field of its slot,
 so a proc has one wake at most, and a retired proc, which has no slot,
 has none.
+
+## In the explorer
+
+Orderings are checked by `fictionet-explore` on the real `World<S, P>`,
+with the world itself as the key of a state. Run them with
+`cargo xtask explore world-core world-edge`.
+
+| Exploration | Claim | Controls | Status |
+| --- | --- | --- | --- |
+| `world-core` | A world of a pinger and a ponger on a link with room for one packet, a napper, an asker, and two allocators that share a node with room for one, stepped one proc at a time, with time moved to the deadline or one or two milliseconds past it and the ask answered at any turn. On every state: once the ready queue is empty the deadline is none or later than now (StepPost); a proc waiting to read an end with a packet, or a closed link, is ready (NoLostWake); a fired wake is out of its slot and is delivered before time moves again (WakeOnce); no wait or ask names a retired proc (NoStale); a proc waiting for room that fits is ready (RoomFits). On the graph: no cycle keeps the clock still, and no state with procs left has nothing to do (TimeMoves). | a proc that declares nothing (deadlock); a proc that goes again for nothing (a cycle with the clock still); two procs that each wait for the other (deadlock); a lab that moves time with procs ready (WakeOnce); an allocator that sleeps and retries (RoomFits) | Holds: 136 states, 173 transitions, 5 ms. Each control finds what it names. |
+| `world-edge` | Two attachments of four frames each, through devices, lanes, the core's `Edge` and a world that echoes them, paid by nodes with room for one frame. On every state: each attachment's frames reach the world and come back in order (InOrder); every frame sent is in its device, a lane, the adapter, the world or back in its sandbox, once (NoLoss); a device and its ingress lane hold no more than the lane, and the world no more than the paying node (Bounded). | an adapter with one shared queue that puts a refused frame at the back and goes on (InOrder); a device that pulls into a full lane (Bounded) | Holds: 2,410 states, 6,803 transitions, 180 ms. Each control finds what it names. |

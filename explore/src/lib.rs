@@ -30,7 +30,7 @@
 //! is reported as [`Verdict::Nondeterministic`]. Exploring by replay is slow
 //! next to forking a state, and it needs no change to the code under test.
 //!
-//! Three explorations of the real code live here, and `cargo xtask explore`
+//! Five explorations of the real code live here, and `cargo xtask explore`
 //! runs them:
 //!
 //! - [`arena`]: the real `Arena` from empty through every order of a few
@@ -48,12 +48,27 @@
 //!   with the clock still. That one is a control, and it fails for good.
 //!   Beside it, a task that waits for nothing must be reported as a
 //!   deadlock, and a task that sleeps must hold.
+//! - [`world_core`]: the world core, `World<S, P>`, one proc's step at a
+//!   time, with a few small procs and links, keyed on the world itself.
+//!   The step guarantee, no lost wake, a fired wake delivered once, no
+//!   wait naming a retired proc, and a proc waiting for room readied once
+//!   its bytes fit must hold on every state, and no cycle may keep the
+//!   clock still. Five controls, a wrong proc or a wrong lab each, must
+//!   each break the one property they name.
+//! - [`world_edge`]: two attachments' frames through devices, lanes, the
+//!   core's edge and a world that may refuse. Frames must stay in order,
+//!   none may be lost, and what a device and the world hold must stay
+//!   bounded. An adapter with one shared queue must break the order, and a
+//!   device that pulls into a full lane must break the bound.
 
 pub mod arena;
 pub mod lab;
 pub mod lab_clock;
 pub mod runners;
 mod search;
+pub mod world;
+pub mod world_core;
+pub mod world_edge;
 
 pub use search::{Bounds, Ceiling, Report, Verdict, explore, replay};
 

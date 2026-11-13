@@ -1,0 +1,152 @@
+//! [`View`]: what a world's core holds, read from outside the world.
+
+use super::core::Core;
+use super::link::Side;
+use super::{AskId, AttachId, BudgetId, LinkEnd, ProcId, World};
+use crate::time::Instant;
+
+/// What the core of a world holds, read only: its procs with their wakes
+/// and waits, the ready queue, the ends of its links, and the asks in
+/// flight. It is for checks that read a world from outside it, such as
+/// the explorer's, which state what must hold of a world in these terms.
+/// Nothing here changes the world.
+pub struct View<'w> {
+    core: &'w Core,
+}
+
+/// What the core keeps of one proc that has not retired.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ProcView {
+    /// The proc.
+    pub id: ProcId,
+    /// The budget node it charges.
+    pub budget: BudgetId,
+    /// Whether it is in the ready queue.
+    pub queued: bool,
+    /// Its wake time, if it armed one.
+    pub wake: Option<Instant>,
+    /// The bytes it waits to charge to its node, if a charge was refused.
+    pub room: Option<usize>,
+}
+
+/// A link, as the core keeps it: its two ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LinkView {
+    /// The attachment whose link this is, for an attachment's link.
+    pub attachment: Option<AttachId>,
+    /// Its ends: the first made, which is the world's end of an
+    /// attachment's link, and the second.
+    pub ends: [EndView; 2],
+}
+
+/// One end of a link, as the core keeps it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EndView {
+    /// The end, or `None` for an attachment's own end, which world code
+    /// never holds.
+    pub end: Option<LinkEnd>,
+    /// The proc it belongs to, if any.
+    pub owner: Option<ProcId>,
+    /// Whether it is open.
+    pub open: bool,
+    /// How many packets sent to it wait to be read.
+    pub queued: usize,
+    /// Whether its owner found it empty and waits for a packet.
+    pub recv_wait: bool,
+    /// The bytes its owner waits to send from it, if a send was refused
+    /// for room.
+    pub send_wait: Option<usize>,
+}
+
+/// What the core keeps of an ask.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AskView {
+    /// The ask.
+    pub id: AskId,
+    /// The proc that asked.
+    pub by: ProcId,
+    /// Whether the answer has come.
+    pub answered: bool,
+    /// Whether the proc waits for it.
+    pub waited: bool,
+}
+
+impl<S, P> World<S, P> {
+    /// What the world's core holds, read only.
+    pub fn view(&self) -> View<'_> {
+        View { core: &self.core }
+    }
+}
+
+impl<'w> View<'w> {
+    /// The ready queue, front first. A proc that retired after it was
+    /// queued stays in it until it reaches the front, where it is passed
+    /// over and never stepped.
+    pub fn ready(&self) -> impl Iterator<Item = ProcId> + 'w {
+        self.core.ready.iter().copied()
+    }
+
+    /// Whether `id` names a proc that has not retired.
+    pub fn is_live(&self, id: ProcId) -> bool {
+        self.core.is_live(id)
+    }
+
+    /// Every proc that has not retired, in the order of their slots.
+    pub fn procs(&self) -> impl Iterator<Item = ProcView> + 'w {
+        self.core.procs.iter().map(|(id, proc)| ProcView {
+            id: ProcId(id),
+            budget: proc.budget,
+            queued: proc.queued,
+            wake: proc.wake.map(|wake| wake.at),
+            room: proc.room.map(|room| room.need),
+        })
+    }
+
+    /// Every link that is still there: one of whose ends is open.
+    pub fn links(&self) -> impl Iterator<Item = LinkView> + 'w {
+        self.core.links.iter().map(|(link, of)| LinkView {
+            attachment: of.attachment,
+            ends: [Side::Inside, Side::Outside].map(|side| {
+                let at = of.end(side);
+                let outside = of.attachment.is_some() && side == Side::Outside;
+                EndView {
+                    end: (!outside).then_some(LinkEnd { link, side }),
+                    owner: at.owner,
+                    open: at.open,
+                    queued: at.inbox.len(),
+                    recv_wait: at.recv_wait,
+                    send_wait: at.send_wait.map(|wait| wait.need),
+                }
+            }),
+        })
+    }
+
+    /// Every ask the core keeps: each until its proc learns it was
+    /// answered, or retires.
+    pub fn asks(&self) -> impl Iterator<Item = AskView> + 'w {
+        self.core.asks.iter().map(|(id, ask)| AskView {
+            id: AskId(id),
+            by: ask.by,
+            answered: ask.answered,
+            waited: ask.waited,
+        })
+    }
+
+    /// The bytes a charge to `node` may take now: the least room of the
+    /// node and every node above it, and zero for a node that has retired.
+    pub fn room(&self, node: BudgetId) -> usize {
+        self.core.budgets.room(node)
+    }
+
+    /// Whether a packet that needs `need` bytes would be taken now if
+    /// sent from `from`: it fits at the other end, or it would be dropped
+    /// because the link has closed.
+    pub fn fits(&self, from: LinkEnd, need: usize) -> bool {
+        self.core.fits(from, need)
+    }
+
+    /// The budget node that pays for attachment `id`'s frames.
+    pub fn payer(&self, id: AttachId) -> Option<BudgetId> {
+        Some(self.core.attachments.get(id.0)?.payer)
+    }
+}

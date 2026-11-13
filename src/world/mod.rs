@@ -6,10 +6,10 @@
 //! and waits by telling its [`Env`] what it waits for. Beside them is the
 //! core they share: the clock, the links, the budget nodes, the
 //! attachments and the asks in flight, which is plain ids, integers and
-//! packets. [`World::step`] is the only function that runs procs. A loop
-//! calls it with the time, between feeding the world its inputs and
-//! pulling its outputs: [`lab`] on a clock that jumps to the next
-//! deadline, and [`Real`] on the host's clock.
+//! packets. [`World::step`] runs the procs. A loop calls it with the
+//! time, between feeding the world its inputs and pulling its outputs:
+//! [`lab`] on a clock that jumps to the next deadline, and [`Real`] on the
+//! host's clock.
 //!
 //! # State and procs
 //!
@@ -99,6 +99,18 @@
 //! ready queue empty, such as two procs that send each other packets with
 //! no delay, never returns: that is a program that does not halt.
 //!
+//! [`World::advance`] and [`World::step_one`] are the two halves of
+//! `step`, for a checker that looks at the world between one proc's step
+//! and the next, such as the explorer, which reads the core through
+//! [`World::view`].
+//!
+//! # Combinators
+//!
+//! A step that waits for several things in turn is written from the
+//! primitives with the [combinators](then), each a small struct over its
+//! parts, or with [`steps!`](crate::steps), which writes the nested ones
+//! for a short script.
+//!
 //! # Budgets
 //!
 //! Memory is counted in a tree of [budget nodes](BudgetId), plain
@@ -122,6 +134,7 @@
 mod ask;
 mod attach;
 mod budget;
+mod combinators;
 mod core;
 mod env;
 mod lab;
@@ -133,6 +146,7 @@ mod poll;
 mod primitives;
 mod real;
 mod step;
+mod view;
 
 use std::task::Poll;
 
@@ -141,6 +155,10 @@ use fictionet_buf::{Fifo, Fork, Seq};
 pub use self::ask::AskId;
 pub use self::attach::{AttachId, Frame, Input};
 pub use self::budget::{BudgetId, Charge};
+pub use self::combinators::{
+    Done, Elapsed, Join, Map, Repeat, Select, Selected, Then, Timeout, done, join, map, repeat,
+    select, then, timeout,
+};
 pub use self::core::ProcId;
 pub use self::env::{Env, NotAfterNow};
 pub use self::lab::{LabError, lab};
@@ -151,6 +169,7 @@ pub use self::primitives::{Charging, Recv, SendPacket, Sleep, charge, recv, send
 pub use self::real::{Bell, Real, RealError};
 pub use self::real::{RealClock, turn};
 pub use self::step::Step;
+pub use self::view::{AskView, EndView, LinkView, ProcView, View};
 
 use self::core::Core;
 use crate::AttachError;
@@ -158,7 +177,11 @@ use crate::time::Instant;
 
 /// A whole world in one value: its state `S`, its procs, each a `P`, and
 /// the [core](self) they share.
-#[derive(Fork)]
+///
+/// Two worlds are equal, and hash alike, when their states, their procs
+/// and their cores are, so a checker can take the world itself as the key
+/// of a state.
+#[derive(Fork, PartialEq, Eq, Hash)]
 pub struct World<S, P> {
     core: Core,
     state: S,
@@ -363,43 +386,10 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
     ///
     /// Refuses a `now` earlier than the last step's.
     pub fn step(&mut self, now: Instant) -> Result<(), WorldError> {
-        if now < self.core.now {
-            return Err(WorldError::Backwards {
-                last: self.core.now,
-                now,
-            });
-        }
-        self.core.now = now;
-        self.core.fire(now);
-        let mut spawned = Fifo::new();
+        self.advance(now)?;
         // The one loop not bounded by a length: a world whose procs keep
         // readying each other at one time never ends its step.
-        while let Some(id) = self.core.next_ready() {
-            self.core.clear_waits(id);
-            let part = self
-                .parts
-                .get_mut(id.index())
-                .and_then(Option::as_mut)
-                .expect("a proc that has not retired has its part");
-            let mut env = Env::new(&mut self.core, &mut self.state, &mut spawned, id, false);
-            let poll = part.step(&mut env);
-            let declared = env.finish();
-            debug_assert!(
-                !declared.again || declared.worked,
-                "a {} called again() in a step in which it took no packet, queued \
-                 none, made nothing, handed on or closed no end, and took or gave \
-                 back no charge",
-                std::any::type_name::<P>()
-            );
-            for _ in 0..spawned.len() {
-                let (child, part) = spawned.pop_front().expect("within the length");
-                self.place(child, part);
-            }
-            match poll {
-                Poll::Pending => self.core.install(id, declared),
-                Poll::Ready(()) => self.retire(id),
-            }
-        }
+        while self.step_one().is_some() {}
         assert!(
             self.core.ready.is_empty(),
             "a world step ended with procs ready"
@@ -409,6 +399,62 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
             "a world step ended with a deadline that is not later than its time"
         );
         Ok(())
+    }
+
+    /// The first half of [`step`](Self::step): moves the world's clock to
+    /// `now` and readies every proc whose wake time has come, taking each
+    /// wake out. Refuses a `now` earlier than the last.
+    ///
+    /// `step` is this, then [`step_one`](Self::step_one) until no proc is
+    /// ready. The two halves are for a checker that looks at the world
+    /// between one proc's step and the next, such as the explorer. A loop
+    /// built on them keeps the guarantee `step` asserts only if it calls
+    /// `advance` again once no proc is ready, and not before: time stands
+    /// still while procs are ready.
+    pub fn advance(&mut self, now: Instant) -> Result<(), WorldError> {
+        if now < self.core.now {
+            return Err(WorldError::Backwards {
+                last: self.core.now,
+                now,
+            });
+        }
+        self.core.now = now;
+        self.core.fire(now);
+        Ok(())
+    }
+
+    /// Steps the proc at the front of the ready queue at the world's time,
+    /// and returns its id, or `None` if no proc is ready. Its waits and
+    /// its wake are registered, or it retires if it is done, before this
+    /// returns, and the procs it spawned are ready behind the others.
+    pub fn step_one(&mut self) -> Option<ProcId> {
+        let id = self.core.next_ready()?;
+        self.core.clear_waits(id);
+        let part = self
+            .parts
+            .get_mut(id.index())
+            .and_then(Option::as_mut)
+            .expect("a proc that has not retired has its part");
+        let mut spawned = Fifo::new();
+        let mut env = Env::new(&mut self.core, &mut self.state, &mut spawned, id, false);
+        let poll = part.step(&mut env);
+        let declared = env.finish();
+        debug_assert!(
+            !declared.again || declared.worked,
+            "a {} called again() in a step in which it took no packet, queued \
+             none, made nothing, handed on or closed no end, and took or gave \
+             back no charge",
+            std::any::type_name::<P>()
+        );
+        for _ in 0..spawned.len() {
+            let (child, part) = spawned.pop_front().expect("within the length");
+            self.place(child, part);
+        }
+        match poll {
+            Poll::Pending => self.core.install(id, declared),
+            Poll::Ready(()) => self.retire(id),
+        }
+        Some(id)
     }
 
     /// Puts `part` in `id`'s slot, ready.

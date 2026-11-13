@@ -82,7 +82,7 @@ impl<T> Default for Seq<T> {
 }
 
 /// A queue: items go in at the back and come out at the front.
-#[derive(Fork, Audit)]
+#[derive(Fork, Audit, PartialEq, Eq, Hash)]
 pub struct Fifo<T>(VecDeque<T>);
 
 impl<T> Fifo<T> {
