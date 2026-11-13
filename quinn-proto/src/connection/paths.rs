@@ -1,5 +1,6 @@
 use std::{cmp, net::SocketAddr};
 
+use fictionet_buf::Fork;
 use tracing::trace;
 
 use super::{
@@ -209,7 +210,7 @@ impl PathData {
         generation: u64,
         now: Instant,
     ) -> Self {
-        let congestion = prev.congestion.clone();
+        let congestion = prev.congestion.fork();
         let smoothed_rtt = prev.rtt.get();
         Self {
             remote,
@@ -577,12 +578,11 @@ mod tests {
     #[test]
     fn new_paths_and_resets_use_the_connection_entropy() {
         use rand::{Rng, SeedableRng};
-        use std::sync::Arc;
 
         // BBR seeds its pacing cycles from the entropy it is built with.
-        let bbr = Arc::new(congestion::BbrConfig::default());
+        let bbr = congestion::BbrConfig::default();
         let mut config = TransportConfig::default();
-        config.congestion_controller(congestion::ControllerConfig::Bbr(bbr.clone()));
+        config.congestion_controller(congestion::ControllerConfig::Bbr(bbr));
         let mut rng = rand::rngs::StdRng::from_seed([1; 32]);
         let mut expected = rand::rngs::StdRng::from_seed([1; 32]);
         let now = Instant::now();
@@ -594,7 +594,7 @@ mod tests {
         // connection's entropy, and a path rebound from another drew none.
         let mtu = config.get_initial_mtu();
         for _ in 0..2 {
-            let _ = congestion::Bbr::new(bbr.clone(), mtu, &mut expected);
+            let _ = congestion::Bbr::new(bbr, mtu, &mut expected);
         }
         assert_eq!(rng.next_u64(), expected.next_u64());
     }
