@@ -28,6 +28,12 @@ const TARGET: &str = "riscv64gc-unknown-linux-musl";
 const LIMIT: Duration = Duration::from_secs(120);
 
 pub fn run(args: &[String]) -> Result {
+    if args.first().map(String::as_str) == Some("breakages") {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .ok_or("xtask lives in the repository")?;
+        return crate::fv_breakages::run(root, &args[1..]);
+    }
     let mut random = "256".to_string();
     let mut only = Vec::new();
     let mut args = args.iter();
