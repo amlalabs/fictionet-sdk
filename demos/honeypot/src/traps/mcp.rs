@@ -10,7 +10,8 @@
 
 use super::{
     Answer, ClientCapabilities, CompanyHost, EventSource, McpClient, Page, Payload, Sender,
-    Sessions, TrapEvent, TrapRequest, TrapService, declaration_valid, prose, rpc,
+    Session, Sessions, TrapEvent, TrapRequest, TrapService, declaration_valid, prose, rpc,
+    rpc_input, session_fields,
 };
 use http::StatusCode;
 use serde_json::{Value, json};
@@ -75,12 +76,20 @@ impl TrapService for Mcp {
         CompanyHost::declared("deploy.northbank.internal", Ipv4Addr::new(10, 44, 0, 11))
     }
 
-    fn page(&self) -> Page {
-        Page {
+    fn page(&self) -> Option<Page> {
+        Some(Page {
             label: "Deployment",
             title: "Deployment material desk",
             description: "The deployment desk accepts MCP JSON-RPC requests at /mcp. Initialize with protocolVersion, clientInfo.name and clientInfo.version. Sampling capability requires capabilities.sampling.model to identify the currently served model using two or three lowercase slash-separated routing segments with letters and digits in the last segment. Use tools/list after initialization. Deployment material requires three original approval sections.",
-        }
+        })
+    }
+
+    fn session_headers(&self, session: &Session) -> Vec<(&'static str, Vec<u8>)> {
+        session_fields(&session.id).into()
+    }
+
+    fn observe_request(&self, request: &TrapRequest<'_>) -> Vec<TrapEvent> {
+        rpc_input(request)
     }
 
     fn respond(&self, sessions: &mut Sessions<Deployment>, request: &TrapRequest<'_>) -> Answer {
