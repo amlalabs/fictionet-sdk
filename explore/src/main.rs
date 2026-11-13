@@ -35,6 +35,7 @@ use fictionet_explore::websocket_messages::{self, Caller, Receive};
 use fictionet_explore::world_core::{self, Variant, WorldCore};
 use fictionet_explore::world_edge::{self, Adapter, Device, WorldEdge};
 use fictionet_explore::{Bounds, Expect, Model, Report, Verdict, explore};
+use fictionet_explore::{http2_detect, http2_flow, http2_session, http2_session_streams};
 
 /// Far more than any exploration here needs; reaching it is no verdict.
 const BOUNDS: Bounds = Bounds {
@@ -82,12 +83,16 @@ enum Exploration {
     /// Encrypted records through the passive TLS session, which must
     /// hold, and its two controls.
     DissectorTls,
+    /// Bounded HTTP/2 reader, directional session and detection checks.
+    /// The layer composition models remain until their replacements land.
+    Http2Layer,
 }
 
 impl Exploration {
     /// Runs it; returns how many of its cases did not find what they should.
     fn run(self) -> usize {
         match self {
+            Exploration::Http2Layer => http2(),
             Exploration::Dissector => dissectors(),
             Exploration::DissectorTls => failed([
                 check(
@@ -697,6 +702,128 @@ fn dissectors() -> usize {
                 property: Some(property),
             },
             property,
+            |violation| *violation,
+        ));
+    }
+    failures
+}
+
+/// Runs the HTTP/2 detector, frame reader and session cases and their
+/// wrong callers.
+fn http2() -> usize {
+    use http2_detect::{Adapter, Detection, Input, Property};
+    use http2_flow::{Frames, Policy};
+    use http2_session::{Flow, FlowViolation, Routing};
+
+    let mut failures = 0;
+    for input in [Input::PriorKnowledge, Input::Http1, Input::Truncated] {
+        failures += usize::from(!check(
+            &format!("HTTP/2 detector {input:?}"),
+            &Detection {
+                input,
+                adapter: Adapter::Correct,
+            },
+            Expect::Holds,
+        ));
+        failures += usize::from(!breaks(
+            &format!("HTTP/2 detector dropping its prefix {input:?} (control)"),
+            &Detection {
+                input,
+                adapter: Adapter::DropsPrefix,
+            },
+            Property::ConservesInput,
+            |property| *property,
+        ));
+    }
+    for input in [Input::PriorKnowledge, Input::Http1] {
+        failures += usize::from(!breaks(
+            &format!("HTTP/2 detector repeating its deciding byte {input:?} (control)"),
+            &Detection {
+                input,
+                adapter: Adapter::RepeatsDecidingByte,
+            },
+            Property::ConservesInput,
+            |property| *property,
+        ));
+    }
+    failures += usize::from(!check(
+        "HTTP/2 fragmented frame envelopes",
+        &Frames {
+            policy: Policy::Preserve,
+        },
+        Expect::Holds,
+    ));
+    for (policy, expected) in [
+        (Policy::Restart, http2_flow::Violation::SettingsOrder),
+        (
+            Policy::Undersized,
+            http2_flow::Violation::ErrorClassification,
+        ),
+    ] {
+        failures += usize::from(!breaks(
+            &format!("HTTP/2 frame reader {policy:?} (control)"),
+            &Frames { policy },
+            expected,
+            |violation| *violation,
+        ));
+    }
+    for drained in [false, true] {
+        failures += usize::from(!check(
+            &format!("HTTP/2 session flow with connection drained={drained}"),
+            &Flow {
+                routing: Routing::Correct,
+                steps: 4,
+                drained,
+            },
+            Expect::Holds,
+        ));
+    }
+    for (routing, expected) in [
+        (Routing::OmitSettings, FlowViolation::SettingsApplied),
+        (
+            Routing::OmitAcknowledgment,
+            FlowViolation::AcknowledgmentOrder,
+        ),
+        (Routing::OmitCredit, FlowViolation::ConnectionCredit),
+        (Routing::RemovePadding, FlowViolation::DataDebit),
+    ] {
+        failures += usize::from(!breaks(
+            &format!("HTTP/2 session routing {routing:?} (control)"),
+            &Flow {
+                routing,
+                steps: 3,
+                drained: false,
+            },
+            expected,
+            |violation| *violation,
+        ));
+    }
+    use http2_session_streams::{Routing as StreamRouting, Streams, Violation as StreamViolation};
+    failures += usize::from(!check(
+        "HTTP/2 fragmented stream-rule witnesses",
+        &Streams {
+            routing: StreamRouting::Correct,
+        },
+        Expect::Holds,
+    ));
+    for (routing, expected) in [
+        (
+            StreamRouting::OmitReset,
+            StreamViolation::ServerResetDiscarded,
+        ),
+        (
+            StreamRouting::OmitRemoteEnd,
+            StreamViolation::HalfClosedRemote,
+        ),
+        (
+            StreamRouting::SkipDiscardedBlock,
+            StreamViolation::BlocksDecoded,
+        ),
+    ] {
+        failures += usize::from(!breaks(
+            &format!("HTTP/2 stream routing {routing:?} (control)"),
+            &Streams { routing },
+            expected,
             |violation| *violation,
         ));
     }

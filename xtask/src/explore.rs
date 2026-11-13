@@ -11,6 +11,7 @@
 //! | `world-edge` | two attachments' frames from their devices through the lanes and the core's edge to a world that echoes them and may refuse, and back | holds: in order, none lost, and bounded; an adapter with one shared queue that skips a refused frame breaks the order, and a device that pulls into a full lane breaks the bound (both controls) |
 //! | `websocket` | the message decoder, measured assembly allocations and the echo handlers used by the transport tests | the receive, storage and close properties hold; wrong decoders and handlers break their named properties |
 //! | `qpack` | the encoder and decoder pair, feedback queues, dynamic table allocation, and caller-owned blocked sections at production limits | agreement, ordered accounting, protected references, capacity bounds, and paid storage hold; wrong caller controls must violate their named ownership or bound property |
+//! | `http2-layer` | the HTTP/2 version detector under every fragmentation of a preface, an HTTP/1 prefix and a cut preface; the frame reader over every byte partition of fourteen frames; the directional session over bounded peer schedules and stream-rule witnesses | holds: input conserved through the handoff, frame errors scoped as specified, windows, SETTINGS and acknowledgments accounted, and the stream rules kept; each wrong caller breaks the property it names |
 //!
 //! `tcp-port-zero` checks socket lifecycle, port reservations and host
 //! preparation through production APIs. Its reset adapter control must
