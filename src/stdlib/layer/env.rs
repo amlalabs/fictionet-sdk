@@ -5,6 +5,7 @@ use fictionet::stdlib::layer::{Budget, Layer, MAX_DEPTH};
 use fictionet::time::Instant;
 
 use super::children::ChildWaker;
+use super::driver::Stuck;
 
 /// Somewhere a layer's reports go. The driver keeps a bounded number of
 /// them and counts the ones it had no room for ([`Observations`]).
@@ -65,6 +66,10 @@ pub struct Env<'a, E> {
     room: usize,
     /// What gets the layer called again.
     wakes: Wakes<'a>,
+    /// The first part found to break the deadline rule in this call, which
+    /// a part's environment hands back to its layer's when the part
+    /// returns ([`check_timer`](Self::check_timer)).
+    stuck: Option<Stuck>,
 }
 
 /// What gets a layer called again ([`Env::waker`]). Each waker is made
@@ -108,6 +113,7 @@ impl<'a, E> Env<'a, E> {
             observer,
             room: MAX_DEPTH,
             wakes: Wakes::Made(Waker::noop()),
+            stuck: None,
         }
     }
 
@@ -136,7 +142,34 @@ impl<'a, E> Env<'a, E> {
             observer,
             room: MAX_DEPTH,
             wakes: Wakes::Made(stack),
+            stuck: None,
         }
+    }
+
+    /// Checks `part`, whose timer this layer just fired and which answered
+    /// `fired`, against the deadline rule ([`Layer::deadline`]). A part that
+    /// is terminal and reports a deadline, or that did nothing and left its
+    /// deadline due, is noted, unless a part was noted already in this call.
+    /// The driver ends the stack for it, naming the part, and
+    /// [`Children`](super::Children) ends only the child it belongs to.
+    /// Every layer made of parts calls this for the part it fired.
+    pub fn check_timer<P: Layer>(&mut self, part: &P, fired: bool) {
+        if self.stuck.is_none() {
+            self.stuck = Stuck::check(part, self.now, !fired);
+        }
+    }
+
+    /// Whether `layer`'s deadline is due at this call's time. A layer made
+    /// of parts answers [`on_timer`](Layer::on_timer) with what its part
+    /// did or with this, since its own deadline may be another part's or
+    /// its own.
+    pub fn is_due<L: Layer>(&self, layer: &L) -> bool {
+        layer.deadline().is_some_and(|(at, _)| at <= self.now)
+    }
+
+    /// Takes the part noted as breaking the deadline rule, if any.
+    pub(super) fn take_stuck(&mut self) -> Option<Stuck> {
+        self.stuck.take()
     }
 
     /// Gets this layer called again: for state that changes outside the
@@ -215,8 +248,11 @@ impl<'a, E> Env<'a, E> {
             observer,
             room: self.room.saturating_sub(1),
             wakes: self.wakes,
+            stuck: None,
         };
-        body(&mut env)
+        let result = body(&mut env);
+        self.stuck = self.stuck.or(env.stuck);
+        result
     }
 
     /// Runs `body` with an environment for a part of this layer, one level
@@ -275,8 +311,12 @@ impl<'a, E> Env<'a, E> {
             observing: self.observing,
             room: self.room.saturating_sub(1),
             wakes,
+            stuck: None,
         };
-        body(&mut env)
+        let result = body(&mut env);
+        let stuck = env.stuck;
+        self.stuck = self.stuck.or(stuck);
+        result
     }
 }
 

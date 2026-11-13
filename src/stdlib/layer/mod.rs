@@ -257,7 +257,7 @@ pub use carrier::{
 pub use chain::Chain;
 pub use children::{ChildReport, ChildWork, Children, Overrun};
 pub use choice::Later;
-pub use driver::{Driver, Observations};
+pub use driver::{Driver, DriverError, Observations, TimerFault};
 pub use env::{Discard, Env, Observe};
 pub use framed::{
     BoundedDecode, BoundedWire, BoundedWriter, Decoded, Framed, FramedError, Framing, WriteFailure,
@@ -393,8 +393,25 @@ pub trait Layer: Sized {
         1
     }
 
-    /// Whether both application directions are finished. A write half-close
-    /// alone does not imply this; the runner still drains pending output.
+    /// Whether the layer has nothing left to do on its own. The runner reads
+    /// it for the whole stack: once the stack is terminal and its output has
+    /// drained, the connection is finished without waiting for the peer to
+    /// end its side. A terminal layer reports no
+    /// [deadline](Self::deadline).
+    ///
+    /// The layer at the top of a stack is terminal once both its directions
+    /// are finished: it has sent its end and wants nothing more from the
+    /// peer. Having sent its end while it still reads is not terminal.
+    ///
+    /// A layer that carries another, the lower part of a [`Chain`], is
+    /// terminal once its own direction below is over: its end or a reset
+    /// has gone down, or the carrier below was reset. What the peer still
+    /// sends is for the layer above, which decides whether it still wants
+    /// it. A chain is terminal only when both of its parts are. So a lower
+    /// part with a closing phase of its own, as a draining QUIC connection
+    /// has, keeps its chain and its timers alive until that phase ends, and
+    /// a lower part that leaves this `false` keeps its chain alive until
+    /// the peer ends its side.
     fn is_terminal(&self) -> bool {
         false
     }
@@ -444,11 +461,19 @@ pub trait Layer: Sized {
     ) -> Result<Admit<CommandOf<Self::Upper>>, Self::Error>;
 
     /// The timer `timer`, which [`deadline`](Self::deadline) named, is due.
-    /// The layer disarms or rearms it. Returns whether the timer did
-    /// anything: a layer may decline a due timer it has nothing to do for
-    /// yet, such as one whose work already ran at this time, by changing
-    /// nothing and returning `false`. The timer stays due, and the driver
-    /// does not count it as progress, so it never spends the driver's steps.
+    /// The layer disarms or rearms it. Returns whether the timer did anything.
+    ///
+    /// A layer may return `false` only when the timer no longer applies, as
+    /// when what it was armed for is gone. Its deadline is then `None` or
+    /// later than `env.now()`. A layer never returns `false` and leaves its
+    /// deadline due: nothing would move time forward. The driver checks
+    /// this in every build ([`DriverError::Timer`]).
+    ///
+    /// A layer made of parts, such as a [`Chain`] or [`Children`], answers
+    /// for itself, not for the part whose timer it fired. When that part's
+    /// timer no longer applies and another part's timer is due, the layer's
+    /// own deadline is still due, so it returns `true`: its next timer is
+    /// the other part's, and the caller fires that one next.
     fn on_timer(
         &mut self,
         _env: &mut Env<'_, Self::Report>,
@@ -497,8 +522,19 @@ pub trait Layer: Sized {
         None
     }
 
-    /// The earliest armed timer and when it is due. `Timers` breaks ties by
-    /// arming order; composites rotate ties deterministically among owners.
+    /// The earliest armed timer and when it is due, or `None` when the layer
+    /// is not waiting for time.
+    ///
+    /// A deadline is a promise to act. Once it is due, the layer's next
+    /// [`on_timer`](Self::on_timer) does something, or the deadline moves. A
+    /// layer that waits for anything other than time (memory, room below,
+    /// its peer, work it asked for) reports no deadline for that wait: what
+    /// it waits for wakes it.
+    ///
+    /// A layer that [is terminal](Self::is_terminal) reports no deadline.
+    ///
+    /// `Timers` breaks ties by arming order; composites rotate ties
+    /// deterministically among owners.
     fn deadline(&self) -> Option<(Instant, Self::Timer)> {
         None
     }

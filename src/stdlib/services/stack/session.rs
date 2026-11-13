@@ -228,9 +228,15 @@ where
         match timer {
             SessionTimer::Application(timer) => {
                 let worked = self.part(env, |layer, env| layer.on_timer(env, timer), |w| *w)?;
+                // An application that breaks the deadline rule is noted with
+                // its own name, and the driver ends the stack for it.
+                env.check_timer(&self.layer, worked);
                 self.now = env.now();
                 self.settle();
-                Ok(worked)
+                // The session answers for itself: an application timer that
+                // no longer applies leaves the session's deadline due when
+                // its idle or write limit is.
+                Ok(worked || env.is_due(self))
             }
             SessionTimer::Idle => {
                 self.lifetime.expire(Expiry::Idle);
@@ -322,7 +328,12 @@ where
             active: Some(self.jobs.clone()),
         })
     }
+    /// None once the session is terminal: a write limit armed again after
+    /// it reset the stream has nothing left to end.
     fn deadline(&self) -> Option<(Instant, Self::Timer)> {
+        if self.is_terminal() {
+            return None;
+        }
         let application = self
             .layer
             .deadline()
@@ -939,5 +950,160 @@ pub(super) mod tests {
             room,
             &task,
         );
+    }
+
+    /// What an application's timer does when it fires.
+    #[derive(Clone, Copy)]
+    enum Fire {
+        /// The timer no longer applies: it disarms it and answers `false`.
+        Lapses,
+        /// Breaks the deadline rule: does nothing and keeps the timer due.
+        Stalls,
+    }
+
+    /// An application with one timer, due at `at`, that does what `fire`
+    /// says when it fires, and notes whether its input ended.
+    struct Timed {
+        at: Option<Instant>,
+        fire: Fire,
+        ended: bool,
+    }
+    impl Timed {
+        fn new(at: Instant, fire: Fire) -> Self {
+            Self {
+                at: Some(at),
+                fire,
+                ended: false,
+            }
+        }
+    }
+    impl Layer for Timed {
+        type Lower = ByteStream;
+        type Upper = Top;
+        type Report = Infallible;
+        type Timer = ();
+        type Work = Infallible;
+        type Done = Infallible;
+        type Error = Infallible;
+        fn on_event(
+            &mut self,
+            _: &mut Env<'_, Infallible>,
+            event: StreamEvent,
+        ) -> Result<Admit<StreamEvent>, Infallible> {
+            self.ended |= matches!(event, StreamEvent::Ended);
+            Ok(Admit::Taken)
+        }
+        fn on_command(
+            &mut self,
+            _: &mut Env<'_, Infallible>,
+            command: Infallible,
+        ) -> Result<Admit<Infallible>, Infallible> {
+            match command {}
+        }
+        fn on_timer(&mut self, _: &mut Env<'_, Infallible>, _: ()) -> Result<bool, Infallible> {
+            if let Fire::Lapses = self.fire {
+                self.at = None;
+            }
+            Ok(false)
+        }
+        fn deadline(&self) -> Option<(Instant, ())> {
+            self.at.map(|at| (at, ()))
+        }
+        fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
+            None
+        }
+        fn take_event(&mut self) -> Option<Infallible> {
+            None
+        }
+    }
+
+    fn ms(n: u64) -> Instant {
+        Instant::ZERO + Duration::from_millis(n)
+    }
+
+    fn idle_after(idle: Duration) -> StreamLimits {
+        StreamLimits {
+            idle: Some(idle),
+            write_timeout: None,
+        }
+    }
+
+    /// An application timer that no longer applies answers `false`; the
+    /// session answers `true` while its own idle limit is due, and `false`
+    /// once nothing is. A driver then fires the idle limit at the same
+    /// time, with no fault, and the application hears its input end.
+    #[test]
+    fn an_application_timer_that_lapses_leaves_the_session_answering_for_itself() {
+        use fictionet::SeededEntropy;
+        use fictionet::stdlib::layer::{Discard, Driver};
+        let entropy = SeededEntropy::new(Seed::from_u64(7));
+        let budget = Budget::unlimited();
+        for (idle_ms, idle_due) in [(1, true), (9, false)] {
+            let mut session = Session::new(
+                Timed::new(ms(1), Fire::Lapses),
+                idle_after(Duration::from_millis(idle_ms)),
+                Instant::ZERO,
+            );
+            // The idle limit counts from the start.
+            session.settle();
+            let (_, timer) = session.deadline().unwrap();
+            assert!(matches!(timer, SessionTimer::Application(())));
+            let mut observer = Discard;
+            let mut env = Env::new(ms(5), &entropy, &budget, &mut observer);
+            let answer = session.on_timer(&mut env, timer).unwrap();
+            assert_eq!(answer, idle_due, "idle limit of {idle_ms} ms");
+            assert_eq!(
+                session.deadline().is_some_and(|(at, _)| at <= ms(5)),
+                idle_due
+            );
+        }
+        // Both are due at 1 ms; ties go to the application, so it fires
+        // first and the idle limit after it.
+        let mut driver = Driver::new(
+            Session::new(
+                Timed::new(ms(1), Fire::Lapses),
+                idle_after(Duration::from_millis(1)),
+                Instant::ZERO,
+            ),
+            Arc::new(SeededEntropy::new(Seed::from_u64(7))),
+            Budget::unlimited(),
+            Instant::ZERO,
+        );
+        driver.run().unwrap();
+        assert_eq!(driver.deadline(), Some(ms(1)));
+        driver.set_now(ms(1));
+        driver
+            .run()
+            .expect("a lapsed application timer is not a fault");
+        assert!(driver.layer().layer.ended, "the idle limit fired");
+    }
+
+    /// The session does not work around an application that breaks the
+    /// deadline rule: the driver ends the stack, naming the application,
+    /// even while the session's own idle limit is due.
+    #[test]
+    fn an_application_whose_timer_stalls_is_named_by_the_driver() {
+        use fictionet::SeededEntropy;
+        use fictionet::stdlib::layer::{Driver, DriverError, TimerFault};
+        let mut driver = Driver::new(
+            Session::new(
+                Timed::new(ms(1), Fire::Stalls),
+                idle_after(Duration::from_millis(1)),
+                Instant::ZERO,
+            ),
+            Arc::new(SeededEntropy::new(Seed::from_u64(7))),
+            Budget::unlimited(),
+            Instant::ZERO,
+        );
+        driver.run().unwrap();
+        driver.set_now(ms(1));
+        match driver.run() {
+            Err(DriverError::Timer { layer, fault }) => {
+                assert_eq!(layer, core::any::type_name::<Timed>());
+                assert_eq!(fault, TimerFault::DueAndIdle);
+            }
+            other => panic!("a stalled application timer must end the stack: {other:?}"),
+        }
+        assert!(!driver.layer().layer.ended, "nothing worked around it");
     }
 }

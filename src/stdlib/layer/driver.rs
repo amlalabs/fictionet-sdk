@@ -99,6 +99,93 @@ impl<E> Observe<E> for Observations<E> {
     }
 }
 
+/// How a layer broke the deadline rule ([`Layer::deadline`]).
+#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TimerFault {
+    /// Its deadline was due, and the run that offered it did nothing for
+    /// it, so nothing would ever move time forward.
+    DueAndIdle,
+    /// It was terminal and still reported a deadline.
+    TerminalWithDeadline,
+}
+
+impl core::fmt::Display for TimerFault {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(match self {
+            TimerFault::DueAndIdle => "reports a due deadline and did nothing for it",
+            TimerFault::TerminalWithDeadline => "is terminal and still reports a deadline",
+        })
+    }
+}
+
+/// Why [`Driver::run`] ended a stack.
+#[derive(Debug, PartialEq, Eq)]
+pub enum DriverError<E> {
+    /// A layer gave up on the connection with this error.
+    Layer(E),
+    /// A layer broke the deadline rule ([`Layer::deadline`]). `layer` is
+    /// its type name: the part that broke it, when a [`Chain`](super::Chain)
+    /// or a [`Children`](super::Children) found it, or else the stack.
+    Timer {
+        /// The type name of the layer that broke the rule.
+        layer: &'static str,
+        /// How it broke it.
+        fault: TimerFault,
+    },
+}
+
+impl<E: core::fmt::Display> core::fmt::Display for DriverError<E> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            DriverError::Layer(e) => e.fmt(f),
+            DriverError::Timer { layer, fault } => write!(f, "{layer} {fault}"),
+        }
+    }
+}
+
+impl<E: core::error::Error + 'static> core::error::Error for DriverError<E> {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            DriverError::Layer(e) => Some(e),
+            DriverError::Timer { .. } => None,
+        }
+    }
+}
+
+/// A layer that broke the deadline rule, and how.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Stuck {
+    pub(super) layer: &'static str,
+    pub(super) fault: TimerFault,
+}
+
+impl Stuck {
+    /// Whether `layer` breaks the deadline rule at `now`: it is terminal
+    /// and reports a deadline, or, after a call that did nothing (`idle`),
+    /// it reports one that is due.
+    pub(super) fn check<L: Layer>(layer: &L, now: Instant, idle: bool) -> Option<Stuck> {
+        let (at, _) = layer.deadline()?;
+        let fault = if layer.is_terminal() {
+            TimerFault::TerminalWithDeadline
+        } else if idle && at <= now {
+            TimerFault::DueAndIdle
+        } else {
+            return None;
+        };
+        Some(Stuck {
+            layer: core::any::type_name::<L>(),
+            fault,
+        })
+    }
+
+    pub(super) fn into_error<E>(self) -> DriverError<E> {
+        DriverError::Timer {
+            layer: self.layer,
+            fault: self.fault,
+        }
+    }
+}
+
 /// Runs one stack, with no I/O: whatever owns the carrier offers it input
 /// and takes its output, and the driver does the rest.
 ///
@@ -337,7 +424,13 @@ impl<L: Layer> Driver<L> {
     /// Fires due timers and advances the stack until nothing moves or the
     /// step limit is reached. Returns whether anything moved; call it again
     /// after input or output has moved, or whenever [`exhausted`](Self::exhausted) is true.
-    pub fn run(&mut self) -> Result<bool, L::Error> {
+    ///
+    /// A stack that breaks the deadline rule ([`Layer::deadline`]) is ended
+    /// with [`DriverError::Timer`], in every build: a run that ends with
+    /// nothing moving while the stack's deadline is due, or a terminal
+    /// stack that reports a deadline. A run that used all its steps has
+    /// steps still to take, so its deadline may still be due.
+    pub fn run(&mut self) -> Result<bool, DriverError<L::Error>> {
         // This run serves every wake before it, and sees what each woke
         // for; one during it is noted again. Most runs follow no wake, and
         // reading the flag is cheaper than clearing it; a wake that the
@@ -359,16 +452,25 @@ impl<L: Layer> Driver<L> {
             let due = self.layer.deadline().filter(|(at, _)| *at <= self.now);
             let mut step = false;
             if let Some((_, timer)) = due {
-                step = self.layer.on_timer(&mut env, timer)?;
+                step = self
+                    .layer
+                    .on_timer(&mut env, timer)
+                    .map_err(DriverError::Layer)?;
+                if let Some(stuck) = env.take_stuck() {
+                    return Err(stuck.into_error());
+                }
             }
-            step |= self.layer.advance(&mut env)?;
+            step |= self.layer.advance(&mut env).map_err(DriverError::Layer)?;
             if !step {
                 self.exhausted = false;
                 break;
             }
             moved = true;
         }
-        Ok(moved)
+        match Stuck::check(&self.layer, self.now, !self.exhausted) {
+            Some(stuck) => Err(stuck.into_error()),
+            None => Ok(moved),
+        }
     }
 
     /// Whether the last run used its whole allowance and needs another visit.
@@ -547,8 +649,8 @@ mod tests {
         }
     }
 
-    /// A layer whose timer stays due once it has worked, as TCP's does:
-    /// it works once at each time and declines its timer until time moves.
+    /// A layer that works once at each time: after working, its deadline is
+    /// 1 ms later.
     struct OncePerTime {
         worked: Option<Instant>,
         works: usize,
@@ -574,12 +676,55 @@ mod tests {
         }
         fn on_timer(&mut self, env: &mut Env<'_, ()>, _: ()) -> Result<bool, Infallible> {
             self.offered += 1;
-            if self.worked == Some(env.now()) {
-                return Ok(false);
-            }
             self.worked = Some(env.now());
             self.works += 1;
             Ok(true)
+        }
+        fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<()> {
+            None
+        }
+        fn take_event(&mut self) -> Option<Infallible> {
+            None
+        }
+        fn deadline(&self) -> Option<(Instant, ())> {
+            let at = self
+                .worked
+                .map_or(Instant::ZERO, |at| at + std::time::Duration::from_millis(1));
+            Some((at, ()))
+        }
+    }
+
+    /// A layer that breaks the deadline rule: its timer is always due, and
+    /// it does nothing for it. With `terminal`, it has ended and still
+    /// reports the timer, and does something each time it fires.
+    struct Stalled {
+        terminal: bool,
+        offered: usize,
+    }
+    impl Layer for Stalled {
+        type Lower = Units;
+        type Upper = Top;
+        type Report = ();
+        type Timer = ();
+        type Work = ();
+        type Done = ();
+        type Error = Infallible;
+        fn on_event(&mut self, _: &mut Env<'_, ()>, _: ()) -> Result<Admit<()>, Infallible> {
+            Ok(Admit::Taken)
+        }
+        fn on_command(
+            &mut self,
+            _: &mut Env<'_, ()>,
+            c: Infallible,
+        ) -> Result<Admit<Infallible>, Infallible> {
+            match c {}
+        }
+        fn on_timer(&mut self, _: &mut Env<'_, ()>, _: ()) -> Result<bool, Infallible> {
+            self.offered += 1;
+            Ok(self.terminal)
+        }
+        fn is_terminal(&self) -> bool {
+            self.terminal
         }
         fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<()> {
             None
@@ -803,7 +948,7 @@ mod tests {
     }
 
     #[test]
-    fn a_declined_timer_is_not_progress() {
+    fn a_timer_that_worked_waits_for_its_next_time() {
         let mut driver = Driver::new(
             OncePerTime {
                 worked: None,
@@ -815,18 +960,61 @@ mod tests {
             Instant::ZERO,
         );
         assert!(driver.run().unwrap(), "the first timer worked");
-        assert!(!driver.exhausted(), "a declined timer ends the run");
-        assert!(driver.layer().offered < STEPS);
+        assert_eq!(driver.layer().works, 1);
+        assert!(
+            !driver.exhausted(),
+            "the run ends once the timer is not due"
+        );
         let offered = driver.layer().offered;
-        assert!(!driver.run().unwrap(), "the timer is declined at this time");
+        assert!(!driver.run().unwrap(), "nothing is due again at this time");
         assert!(!driver.exhausted());
-        assert!(driver.layer().offered - offered < STEPS);
+        assert_eq!(driver.layer().offered, offered);
 
-        let works = driver.layer().works;
         driver.set_now(Instant::ZERO + std::time::Duration::from_millis(1));
         assert!(driver.run().unwrap(), "the timer works once time moves");
-        assert!(driver.layer().works > works);
+        assert_eq!(driver.layer().works, 2);
         assert!(!driver.exhausted());
+    }
+
+    /// A stack that does nothing for a due timer ends with an error that
+    /// names it, in the run that found it, and never spends its steps.
+    #[test]
+    fn a_due_timer_the_stack_does_nothing_for_ends_the_stack() {
+        let mut driver = Driver::new(
+            Stalled {
+                terminal: false,
+                offered: 0,
+            },
+            Arc::new(SeededEntropy::new(Seed::from_u64(0))),
+            Budget::unlimited(),
+            Instant::ZERO,
+        );
+        let error = driver.run().unwrap_err();
+        let DriverError::Timer { layer, fault } = error;
+        assert!(layer.ends_with("::Stalled"), "{layer}");
+        assert_eq!(fault, TimerFault::DueAndIdle);
+        assert_eq!(driver.layer().offered, 1);
+        assert!(!driver.exhausted());
+    }
+
+    /// A terminal stack that reports a deadline ends with an error that
+    /// names it, even when it does something each time the timer fires and
+    /// so uses all its steps.
+    #[test]
+    fn a_terminal_stack_with_a_deadline_ends_the_stack() {
+        let mut driver = Driver::new(
+            Stalled {
+                terminal: true,
+                offered: 0,
+            },
+            Arc::new(SeededEntropy::new(Seed::from_u64(0))),
+            Budget::unlimited(),
+            Instant::ZERO,
+        );
+        let error = driver.run().unwrap_err();
+        let DriverError::Timer { layer, fault } = error;
+        assert!(layer.ends_with("::Stalled"), "{layer}");
+        assert_eq!(fault, TimerFault::TerminalWithDeadline);
     }
 
     #[test]

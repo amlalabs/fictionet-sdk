@@ -91,6 +91,7 @@ use std::future::poll_fn;
 use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 
+use fictionet::stdlib::layer::TimerFault;
 use fictionet::stdlib::services::stack::{Halt, Opened, StackError, StreamEnd};
 use fictionet::sync::Mutex;
 
@@ -164,6 +165,15 @@ pub enum HandshakeError {
     /// The connection underneath failed. Never [`ConnError::Cancelled`]:
     /// a cancel is [`HandshakeError::Cancelled`].
     Conn(ConnError),
+    /// A layer of the stack broke the deadline rule
+    /// ([`Layer::deadline`](fictionet::stdlib::layer::Layer::deadline)), and
+    /// the stack was ended.
+    Timer {
+        /// The type name of the layer that broke the rule.
+        layer: &'static str,
+        /// How it broke it.
+        fault: TimerFault,
+    },
     /// The [region](fictionet::Cx#regions) of the `Cx` passed to the call was
     /// cancelled while it waited.
     Cancelled,
@@ -182,6 +192,7 @@ impl std::fmt::Display for HandshakeError {
             }
             HandshakeError::TimedOut => f.write_str("the handshake did not finish in time"),
             HandshakeError::Conn(_) => f.write_str("the connection failed during the handshake"),
+            HandshakeError::Timer { layer, fault } => write!(f, "{layer} {fault}"),
             HandshakeError::Cancelled => f.write_str("the handshake stopped"),
         }
     }
@@ -231,6 +242,7 @@ impl From<StackError<HandshakeError>> for HandshakeError {
     fn from(e: StackError<HandshakeError>) -> HandshakeError {
         match e {
             StackError::Layer(e) => e,
+            StackError::Timer { layer, fault } => HandshakeError::Timer { layer, fault },
             StackError::Cancelled => HandshakeError::Cancelled,
         }
     }

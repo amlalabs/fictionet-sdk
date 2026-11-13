@@ -407,6 +407,9 @@ impl<A: LineApp> Layer for Lined<A> {
     }
 
     fn deadline(&self) -> Option<(Instant, A::Timer)> {
+        if self.is_terminal() {
+            return None;
+        }
         self.timers.next()
     }
 }
