@@ -3,7 +3,6 @@
 
 use fictionet_buf::{Audit, Fork, Id};
 
-use super::BudgetId;
 use super::link::Link;
 use crate::Packet;
 
@@ -43,10 +42,12 @@ pub enum Input {
 pub(super) struct Attached {
     pub(super) name: String,
     pub(super) mtu: u16,
-    /// The attachment's link. Its outside end is the attachment's.
+    /// The attachment's link. Its outside end is the attachment's, and its
+    /// paying node pays for the attachment's frames both ways.
     pub(super) link: Id<Link>,
-    /// The budget node that pays for its frames, both ways.
-    pub(super) payer: BudgetId,
     /// What the frame it last refused needs, until a frame is admitted.
     pub(super) refused: Option<usize>,
+    /// How many frames it sent in that were larger than the whole limit
+    /// of the node that pays for them, which were dropped.
+    pub(super) dropped: u64,
 }
