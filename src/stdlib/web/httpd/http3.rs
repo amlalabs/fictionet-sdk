@@ -906,6 +906,13 @@ impl Http3 {
                         }
                         // No push was promised, so no push can be cancelled.
                         wire::Frame::CancelPush(_) => self.fail(code::ID_ERROR),
+                        // RFC 9218 section 7.2: a priority update for a push
+                        // that was never promised is an H3_ID_ERROR, and no
+                        // push was promised.
+                        wire::Frame::PriorityUpdate {
+                            element: wire::PriorityElement::Push(_),
+                            ..
+                        } => self.fail(code::ID_ERROR),
                         _ => {}
                     }
                     return;
