@@ -133,11 +133,10 @@ mod poll;
 mod primitives;
 mod real;
 mod step;
-mod store;
 
 use std::task::Poll;
 
-use fictionet_buf::Fork;
+use fictionet_buf::{Fifo, Fork, Seq};
 
 pub use self::ask::AskId;
 pub use self::attach::{AttachId, Frame, Input};
@@ -154,7 +153,6 @@ pub use self::real::{RealClock, turn};
 pub use self::step::Step;
 
 use self::core::Core;
-use self::store::{Fifo, Seq};
 use crate::AttachError;
 use crate::time::Instant;
 

@@ -1,9 +1,7 @@
 //! Budget nodes: the world's tree of byte counts, and the charges made
 //! against them.
 
-use fictionet_buf::{Arena, Audit, Fork, Id};
-
-use super::store::Seq;
+use fictionet_buf::{Arena, Audit, Fork, Id, Seq};
 
 /// A node in the world's tree of budgets.
 ///

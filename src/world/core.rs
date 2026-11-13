@@ -1,13 +1,12 @@
 //! The core: everything in a world but its state and its procs' parts. It
 //! has no type parameter: it is ids, integers and packets.
 
-use fictionet_buf::{Arena, Audit, Fork, Id};
+use fictionet_buf::{Arena, Audit, Fifo, Fork, Id, Seq};
 
 use super::ask::{AskId, Asked};
 use super::attach::{AttachId, Attached, Input};
 use super::budget::{BudgetId, Budgets};
 use super::link::{Link, LinkEnd, Side, cost};
-use super::store::{Fifo, Seq};
 use crate::time::Instant;
 use crate::{AttachError, Packet};
 
@@ -31,14 +30,18 @@ struct Wake {
     arming: u64,
 }
 
-/// A proc's wait for room in a budget node: the bytes the charge it was
-/// refused needs, and the number of waits armed before it, so the oldest
-/// is readied first.
+/// One thing a proc waits for, other than its wake time.
 #[derive(Clone, Copy, Fork)]
-struct Room {
-    node: BudgetId,
-    need: usize,
-    arming: u64,
+pub(super) enum Wait {
+    /// A packet at this end, which had none.
+    Recv(LinkEnd),
+    /// Room at the other end of this one for a packet that needs this
+    /// many bytes.
+    Send(LinkEnd, usize),
+    /// Room in this budget node for a charge of this many bytes.
+    Room(BudgetId, usize),
+    /// The answer to this ask.
+    Answer(AskId),
 }
 
 /// What the core keeps of a proc: everything that belongs to it but its
@@ -52,14 +55,11 @@ pub(super) struct Proc {
     queued: bool,
     /// Its one wake time, if it armed one.
     wake: Option<Wake>,
-    /// The room it waits for.
-    rooms: Seq<Room>,
-    /// The ends it waits to read from.
-    recv: Seq<LinkEnd>,
-    /// The ends it waits to send from.
-    send: Seq<LinkEnd>,
-    /// The asks whose answers it waits for.
-    replies: Seq<AskId>,
+    /// What else it waits for.
+    waits: Seq<Wait>,
+    /// The number of waits armed before its waits, so that of the procs
+    /// waiting for room, the one that has waited longest is readied first.
+    armed: u64,
     /// The link ends that belong to it, which close when it retires.
     ends: Seq<LinkEnd>,
 }
@@ -70,14 +70,8 @@ pub(super) struct Proc {
 pub(super) struct Declared {
     /// The earliest wake time asked for.
     pub(super) wake: Option<Instant>,
-    /// Ends that had nothing to read.
-    pub(super) recv: Seq<LinkEnd>,
-    /// Ends that refused a send, with what the packet needs.
-    pub(super) send: Seq<(LinkEnd, usize)>,
-    /// Budget nodes that refused a charge, with what it needs.
-    pub(super) rooms: Seq<(BudgetId, usize)>,
-    /// Asks whose answers had not come.
-    pub(super) replies: Seq<AskId>,
+    /// What else it waits for.
+    pub(super) waits: Seq<Wait>,
     /// [`Env::again`](super::Env::again) was called.
     pub(super) again: bool,
     /// The step changed something in the world.
@@ -201,10 +195,8 @@ impl Core {
             budget,
             queued: false,
             wake: None,
-            rooms: Seq::new(),
-            recv: Seq::new(),
-            send: Seq::new(),
-            replies: Seq::new(),
+            waits: Seq::new(),
+            armed: 0,
             ends: Seq::new(),
         }))
     }
@@ -292,11 +284,12 @@ impl Core {
         }
         let mut fit: Seq<(u64, ProcId)> = Seq::new();
         for (id, proc) in self.procs.iter() {
-            for room in proc.rooms.iter() {
-                if self.budgets.room(room.node) >= room.need {
-                    let place = fit.partition_point(|&(arming, _)| arming < room.arming);
-                    fit.insert(place, (room.arming, ProcId(id)));
-                }
+            let fits = proc.waits.iter().any(
+                |&wait| matches!(wait, Wait::Room(node, need) if self.budgets.room(node) >= need),
+            );
+            if fits {
+                let place = fit.partition_point(|&(armed, _)| armed < proc.armed);
+                fit.insert(place, (proc.armed, ProcId(id)));
             }
         }
         for place in 0..fit.len() {
@@ -318,30 +311,29 @@ impl Core {
             return;
         };
         proc.wake = None;
-        let rooms = std::mem::take(&mut proc.rooms);
-        let recv = std::mem::take(&mut proc.recv);
-        let send = std::mem::take(&mut proc.send);
-        let replies = std::mem::take(&mut proc.replies);
-        for room in rooms.iter() {
-            budgets.unwait(room.node);
-        }
-        for end in recv.iter() {
-            if let Some(link) = links.get_mut(end.link) {
-                take_first(&mut link.end_mut(end.side).readers, |&reader| reader == id);
-            }
-        }
-        for end in send.iter() {
-            // A sender waits on room in the other end's queue.
-            if let Some(link) = links.get_mut(end.link) {
-                take_first(
-                    &mut link.end_mut(end.side.other()).senders,
-                    |&(sender, _)| sender == id,
-                );
-            }
-        }
-        for ask in replies.iter() {
-            if let Some(ask) = asks.get_mut(ask.0) {
-                ask.waited = false;
+        let waits = std::mem::take(&mut proc.waits);
+        for &wait in waits.iter() {
+            match wait {
+                Wait::Recv(end) => {
+                    if let Some(link) = links.get_mut(end.link) {
+                        take_first(&mut link.end_mut(end.side).readers, |&reader| reader == id);
+                    }
+                }
+                // A sender waits on room in the other end's queue.
+                Wait::Send(end, _) => {
+                    if let Some(link) = links.get_mut(end.link) {
+                        take_first(
+                            &mut link.end_mut(end.side.other()).senders,
+                            |&(sender, _)| sender == id,
+                        );
+                    }
+                }
+                Wait::Room(node, _) => budgets.unwait(node),
+                Wait::Answer(ask) => {
+                    if let Some(ask) = asks.get_mut(ask.0) {
+                        ask.waited = false;
+                    }
+                }
             }
         }
     }
@@ -357,50 +349,46 @@ impl Core {
             at,
             arming: self.next_arming(),
         });
-        for end in declared.recv.iter() {
-            match self.links.get_mut(end.link) {
-                Some(link) => {
-                    let open = link.open();
-                    let at = link.end_mut(end.side);
-                    at.readers.push(id);
-                    now |= !at.inbox.is_empty() || !open;
+        let mut armed = None;
+        for &wait in declared.waits.iter() {
+            match wait {
+                Wait::Recv(end) => match self.links.get_mut(end.link) {
+                    Some(link) => {
+                        let open = link.open();
+                        let at = link.end_mut(end.side);
+                        at.readers.push(id);
+                        now |= !at.inbox.is_empty() || !open;
+                    }
+                    None => now = true,
+                },
+                Wait::Send(end, need) => {
+                    now |= self.fits(end, need);
+                    if let Some(link) = self.links.get_mut(end.link) {
+                        link.end_mut(end.side.other()).senders.push((id, need));
+                    }
                 }
-                None => now = true,
-            }
-        }
-        let mut send = Seq::new();
-        for &(end, need) in declared.send.iter() {
-            now |= self.fits(end, need);
-            if let Some(link) = self.links.get_mut(end.link) {
-                link.end_mut(end.side.other()).senders.push((id, need));
-            }
-            send.push(end);
-        }
-        let mut rooms = Seq::new();
-        for &(node, need) in declared.rooms.iter() {
-            self.budgets.wait(node);
-            now |= self.budgets.room(node) >= need;
-            rooms.push(Room {
-                node,
-                need,
-                arming: self.next_arming(),
-            });
-        }
-        for ask in declared.replies.iter() {
-            match self.asks.get_mut(ask.0) {
-                Some(ask) => {
-                    ask.waited = true;
-                    now |= ask.answered;
+                Wait::Room(node, need) => {
+                    if armed.is_none() {
+                        armed = Some(self.next_arming());
+                    }
+                    self.budgets.wait(node);
+                    now |= self.budgets.room(node) >= need;
                 }
-                None => now = true,
+                Wait::Answer(ask) => match self.asks.get_mut(ask.0) {
+                    Some(ask) => {
+                        ask.waited = true;
+                        now |= ask.answered;
+                    }
+                    None => now = true,
+                },
             }
         }
         let proc = self.procs.get_mut(id.0).expect("checked above");
         proc.wake = wake;
-        proc.rooms = rooms;
-        proc.recv = declared.recv;
-        proc.send = send;
-        proc.replies = declared.replies;
+        proc.waits = declared.waits;
+        if let Some(armed) = armed {
+            proc.armed = armed;
+        }
         if now {
             self.ready(id);
         }
@@ -704,7 +692,11 @@ impl Core {
         }
         let mut stranded = Seq::new();
         for (id, proc) in self.procs.iter() {
-            if proc.rooms.iter().any(|room| was_gone(room.node)) {
+            if proc
+                .waits
+                .iter()
+                .any(|&wait| matches!(wait, Wait::Room(node, _) if was_gone(node)))
+            {
                 stranded.push(ProcId(id));
             }
         }

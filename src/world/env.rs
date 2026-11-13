@@ -1,7 +1,8 @@
 //! [`Env`]: what a step reaches the world through.
 
-use super::core::{Core, Declared, Put, Refused, Taken};
-use super::store::Fifo;
+use super::core::{Core, Declared, Put, Refused, Taken, Wait};
+use fictionet_buf::Fifo;
+
 use super::{AskId, BudgetId, Charge, Closed, LinkEnd, ProcId};
 use crate::Packet;
 use crate::time::Instant;
@@ -122,7 +123,7 @@ impl<'w, S, P> Env<'w, S, P> {
                 Ok(Some(packet))
             }
             Taken::Empty => {
-                self.declared.recv.push(end);
+                self.declared.waits.push(Wait::Recv(end));
                 Ok(None)
             }
             Taken::Closed => Err(Closed),
@@ -145,12 +146,12 @@ impl<'w, S, P> Env<'w, S, P> {
             }
             Ok(Put::Dropped) => Ok(()),
             Err((packet, Refused::Limit(need))) => {
-                self.declared.send.push((end, need));
+                self.declared.waits.push(Wait::Send(end, need));
                 Err(packet)
             }
             Err((packet, Refused::Room(node, need))) => {
-                self.declared.send.push((end, need));
-                self.declared.rooms.push((node, need));
+                self.declared.waits.push(Wait::Send(end, need));
+                self.declared.waits.push(Wait::Room(node, need));
                 Err(packet)
             }
         }
@@ -203,7 +204,7 @@ impl<'w, S, P> Env<'w, S, P> {
                 Some(charge)
             }
             None => {
-                self.declared.rooms.push((self.budget, bytes));
+                self.declared.waits.push(Wait::Room(self.budget, bytes));
                 None
             }
         }
@@ -308,7 +309,7 @@ impl<'w, S, P> Env<'w, S, P> {
                 true
             }
             Some(false) => {
-                self.declared.replies.push(id);
+                self.declared.waits.push(Wait::Answer(id));
                 false
             }
             None => true,

@@ -110,8 +110,12 @@ impl<T> Seq<T> {
         self.len
     }
 
+    /// The items are the places up to the first empty one. Each step of
+    /// the iterator looks at one place, with no loop of its own, so a
+    /// loop over a sequence unrolls once per place and not once per
+    /// place for each place.
     pub fn iter(&self) -> impl Iterator<Item = &T> {
-        (0..FIXED_PLACES).filter_map(|index| self.get(index))
+        self.items.iter().map_while(Option::as_ref)
     }
 }
 

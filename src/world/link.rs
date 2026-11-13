@@ -1,8 +1,7 @@
 //! Links: two-ended packet queues kept in the world's arena.
 
-use fictionet_buf::{Audit, Fork, Id};
+use fictionet_buf::{Audit, Fifo, Fork, Id, Seq};
 
-use super::store::{Fifo, Seq};
 use super::{AttachId, ProcId};
 use crate::Packet;
 
