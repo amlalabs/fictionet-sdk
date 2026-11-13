@@ -116,6 +116,16 @@ where
         if wanted == self.armed {
             return;
         }
+        // A limit that moved later keeps the timer armed for the earlier
+        // time: when it fires, nothing has run out, and the session arms
+        // the later time then. Each read or write moves the idle limit
+        // later, and this keeps that from re-arming every time.
+        if let (Some((at, expiry)), Some((armed, kind))) = (wanted, self.armed)
+            && expiry == kind
+            && at > armed
+        {
+            return;
+        }
         // A terminal session needs no limit. Asking walks the application,
         // so it is asked only when the timer would change.
         if wanted.is_some() && self.is_terminal() {

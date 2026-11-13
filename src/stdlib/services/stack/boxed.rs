@@ -144,10 +144,10 @@ where
 ///
 /// Its reports, work, results and errors are boxed. It keeps the boxed
 /// stack's timers in a [`Timetable`] of its own and arms one timer of its
-/// own for the earliest; when that fires, every one of the stack's timers
-/// that is due goes off, in order. A stack chosen from a closed set needs
-/// no box: a [`Side`](fictionet::stdlib::layer::Side) of the choices is a
-/// layer.
+/// own, never later than the earliest; when that fires, every one of the
+/// stack's timers that is due goes off, in order. A stack chosen from a
+/// closed set needs no box: a [`Side`](fictionet::stdlib::layer::Side) of
+/// the choices is a layer.
 pub struct Boxed<Lo: Port = ByteStream, Up: Port = Top> {
     inner: Box<dyn Erased<Lo, Up>>,
 }
@@ -261,13 +261,21 @@ where
     }
 
     /// Arms the box's timer for the stack's earliest. The box's timer is
-    /// always at the earliest of the stack's: one that has come and not
-    /// yet fired is the box's own, armed for that time and due now, so it
-    /// is left as it is. The box calls its environment only when the
-    /// earliest changes.
+    /// never later than the earliest of the stack's: one of the stack's
+    /// that has come and not yet fired has the box's own due by then, so
+    /// it is left as it is. The box calls its environment only when the
+    /// earliest moves earlier or goes, or after its own timer fired.
     fn arm(&mut self, env: &mut BoxEnv<'_>) {
         let next = self.timers.next();
         if next == self.armed {
+            return;
+        }
+        // An earliest that moved later keeps the box's timer armed for the
+        // earlier time: when it fires, nothing of the stack's is due, and
+        // the box arms the later time then.
+        if let (Some(at), Some(armed)) = (next, self.armed)
+            && at > armed
+        {
             return;
         }
         match next {
