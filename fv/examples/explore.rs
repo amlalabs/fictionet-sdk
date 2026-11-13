@@ -66,7 +66,6 @@ impl<S: Spec> Model for Explored<S> {
     }
 }
 
-#[allow(dead_code)] // until the first spec is listed in `main`
 /// Explores `spec` if `only` is empty or names it, and says whether every
 /// property held.
 fn run<S: Spec>(name: &str, spec: S, bounds: Bounds, only: &[String]) -> bool {
@@ -86,10 +85,15 @@ fn main() {
     let depth = args.next().map_or(12, |n| n.parse().expect("a depth"));
     let only: Vec<String> = args.collect();
     let bounds = Bounds { states, depth };
-    // One line per spec, for example:
-    // run("tcp_seq", fictionet_fv::tcp_seq::Seq, bounds, &only),
-    let results: Vec<bool> = vec![];
-    let _ = (bounds, &only);
+    let results: Vec<bool> = vec![
+        run("dns", fictionet_fv::dns::Dns, bounds, &only),
+        run(
+            "websocket",
+            fictionet_fv::websocket::WebSocket,
+            bounds,
+            &only,
+        ),
+    ];
     if results.iter().any(|held| !held) {
         std::process::exit(1);
     }
