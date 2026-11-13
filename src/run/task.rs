@@ -8,8 +8,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
 use std::task::{Context, Poll, Wake, Waker};
 
-use super::RunShared;
 use super::region::{Join, RegionId, Regions};
+use super::{RunProc, RunShared};
 use crate::JoinError;
 use crate::cx::is_cancel;
 use crate::time::Instant;
@@ -20,9 +20,10 @@ pub(crate) type BoxFuture = Pin<Box<dyn Future<Output = crate::Result> + Send>>;
 
 /// The state of the world that [`run`](crate::run) and [`lab`](crate::lab)
 /// run their tasks in, a `World<AsyncState, Async>`. A step that a task
-/// runs with [`Cx::run`](crate::Cx::run) is a `Step<AsyncState, Async>`,
-/// as every step written for any world is; a step that needs a part of
-/// the state names it as a bound, and the part is a field here.
+/// runs with [`Cx::run`](crate::Cx::run) is a [`RunStep`](crate::RunStep),
+/// as every step written for any world is, and a caller bounds it by that
+/// name. A step that needs a part of the state names it as a bound, and
+/// the part is a field here.
 ///
 /// Today it holds what the run keeps of its tasks: each task's ask and
 /// waker, the regions, the joins, and the waits for the run to go idle.
@@ -217,7 +218,9 @@ impl AsyncState {
     }
 }
 
-/// A task of a run: a future, polled as a proc of the run's world.
+/// A task of a run: a future, polled as a proc of the run's world. A
+/// caller bounds the steps it runs with [`Cx::run`](crate::Cx::run) by
+/// [`RunStep`](crate::RunStep), not by this proc type.
 ///
 /// When the world steps it, it polls its future once with its own waker,
 /// and lends the future the step's [`Env`] for the length of that poll:
@@ -257,7 +260,7 @@ impl Async {
 
     /// Ends the task with `result`. The order matters, because each step
     /// can wake code that cancels, and a cancel discards later errors.
-    fn end(&mut self, env: &mut Env<'_, AsyncState, Async>, result: crate::Result) {
+    fn end(&mut self, env: &mut Env<'_, AsyncState, RunProc>, result: crate::Result) {
         let entry = env
             .state()
             .tasks
@@ -299,10 +302,10 @@ impl Async {
     }
 }
 
-impl Step<AsyncState, Async> for Async {
+impl Step<AsyncState, RunProc> for Async {
     type Output = ();
 
-    fn step(&mut self, env: &mut Env<'_, AsyncState, Async>) -> Poll<()> {
+    fn step(&mut self, env: &mut Env<'_, AsyncState, RunProc>) -> Poll<()> {
         let seq = self.seq;
         // The ask the waker answers: the last one while it has not been
         // answered, which this waits for again, or a fresh one.
@@ -380,7 +383,7 @@ impl Step<AsyncState, Async> for Async {
     }
 
     /// Drops the task with its run.
-    fn cancel(mut self, env: &mut Env<'_, AsyncState, Async>) {
+    fn cancel(mut self, env: &mut Env<'_, AsyncState, RunProc>) {
         env.state().tasks.live.remove(&self.seq);
         let future = self.future.take();
         self.run.lend.lend(env, &self.waker, || drop(future));

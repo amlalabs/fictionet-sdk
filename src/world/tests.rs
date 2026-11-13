@@ -507,14 +507,13 @@ fn a_proc_ends_only_a_proc_under_it() {
     let _ = world.step(at(0));
 }
 
-/// An end taken by a proc is its own, from whichever proc had it, and
-/// that proc waits there no more. An end let go of belongs to no proc and
-/// stays open when the proc that let it go retires.
+/// An end let go of can be taken by another proc and stays open when
+/// the proc that let it go retires.
 #[test]
 fn a_taken_end_moves_and_one_let_go_outlives_its_proc() {
     let mut world = logged();
     let (end, _peer) = world.link(None);
-    // Waits at `end` at 0, then is done at 3 without touching it again.
+    // Releases `end` at 0, then is done at 3 without touching it again.
     let first = world.spawn(
         None,
         script(move |env| {
@@ -522,6 +521,7 @@ fn a_taken_end_moves_and_one_let_go_outlives_its_proc() {
                 return Poll::Ready(());
             }
             assert_eq!(env.recv(end), Ok(None));
+            env.let_go(end);
             env.wake_at(at(3)).unwrap();
             Poll::Pending
         }),
@@ -557,6 +557,61 @@ fn a_taken_end_moves_and_one_let_go_outlives_its_proc() {
     // The world's owner closes it.
     world.close(end);
     assert!(!world.core.is_open(end));
+}
+
+/// A proc cannot take an end another proc owns: its owner lets it go or
+/// gives it first.
+#[test]
+#[should_panic(expected = "a proc takes only an end that belongs to no proc or to it")]
+fn a_proc_cannot_take_another_procs_end() {
+    let mut world = logged();
+    let (end, _peer) = world.link(None);
+    spawn_with(&mut world, &[end], sleep(ms(5)));
+    world.spawn(
+        None,
+        script(move |env| {
+            env.take(end);
+            Poll::Ready(())
+        }),
+    );
+    let _ = world.step(at(0));
+}
+
+/// An end that belongs to no proc is the taker's, and taking it again
+/// changes nothing: the taker uses it, and it closes when the taker
+/// retires.
+#[test]
+fn a_taken_end_belongs_to_its_proc_and_closes_when_it_retires() {
+    let mut world = logged();
+    let (end, peer) = world.link(None);
+    let sender = world.spawn(
+        None,
+        script(move |env| {
+            if env.now() == at(0) {
+                env.send(peer, Packet::new([7])).unwrap();
+                env.wake_at(at(1)).unwrap();
+                return Poll::Pending;
+            }
+            assert_eq!(env.recv(peer), Ok(Some(Packet::new([8]))));
+            assert_eq!(env.recv(peer), Err(Closed));
+            Poll::Ready(())
+        }),
+    );
+    world.give(peer, sender);
+    world.spawn(
+        None,
+        script(move |env| {
+            env.take(end);
+            env.take(end);
+            assert_eq!(env.recv(end), Ok(Some(Packet::new([7]))));
+            env.send(end, Packet::new([8])).unwrap();
+            Poll::Ready(())
+        }),
+    );
+    world.step(at(0)).unwrap();
+    assert!(!world.core.is_open(end));
+    world.step(at(1)).unwrap();
+    assert_eq!(world.live(), 0);
 }
 
 /// The world's owner cancels a proc, its children first.

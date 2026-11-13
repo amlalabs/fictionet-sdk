@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::{Context, Poll};
 
 use crate::packet_queue::cost;
-use crate::run::{Async, AsyncState, OUTSIDE, Release, RunShared};
+use crate::run::{AsyncState, OUTSIDE, Release, RunProc, RunShared};
 use crate::world::{Env, LinkEnd};
 use crate::{Cx, Interface, Packet, RecvError};
 
@@ -130,7 +130,7 @@ impl End {
     /// # Panics
     ///
     /// If another run made the link.
-    fn bind(&mut self, run: &Arc<RunShared>, env: &mut Env<'_, AsyncState, Async>) -> LinkEnd {
+    fn bind(&mut self, run: &Arc<RunShared>, env: &mut Env<'_, AsyncState, RunProc>) -> LinkEnd {
         if let Some((_, end)) = &self.bound {
             return *end;
         }

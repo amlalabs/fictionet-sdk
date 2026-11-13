@@ -382,7 +382,7 @@ pub mod prelude {
 pub use attach::{AttachError, Attacher, Attachment, Attachments, attachments};
 pub use block_on::block_on;
 pub use cable::{End, PACKET_COST, pair, pair_with_limit};
-pub use cx::{Cancelled, Cx, JoinError, RaceError, Run, Task, Timer};
+pub use cx::{Cancelled, Cx, JoinError, RaceError, Run, RunStep, Task, Timer};
 pub use error::{Error, ErrorChain};
 pub use fictionet_buf::{Budget, Budgets, Charge, Chunk, Pool};
 pub use interface::{Interface, InterfaceExt, Recv, RecvError};
