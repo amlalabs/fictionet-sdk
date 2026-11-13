@@ -6,19 +6,26 @@ use crate::budget::tests::{client, from_client, server_config, to_client, to_ser
 use crate::common_state::State;
 use crate::{ClientConnection, Error, ServerConnection};
 
-fn connected() -> (ServerConnection, ClientConnection, crate::sync::Arc<Limit>) {
+fn connected() -> (
+    ServerConnection,
+    ClientConnection,
+    crate::sync::Arc<Limit>,
+    crate::RunState,
+) {
+    let mut shared = crate::run_state::test_state();
     let limit = Limit::new(1 << 20);
     let mut server = ServerConnection::with_budget(
         server_config(),
         crate::budget::BudgetHandle::from_shared(limit.clone()),
+        &mut shared,
     )
     .unwrap();
-    let mut client = client(&crate::version::TLS13);
+    let mut client = client(&crate::version::TLS13, &mut shared);
     while client.is_handshaking() || server.is_handshaking() || server.wants_write() {
-        to_server(&mut server, &from_client(&mut client), 1000);
-        to_client(&mut server, &mut client);
+        to_server(&mut server, &from_client(&mut client), 1000, &mut shared);
+        to_client(&mut server, &mut client, &mut shared);
     }
-    (server, client, limit)
+    (server, client, limit, shared)
 }
 
 fn state_address(server: &ServerConnection) -> *const () {
@@ -30,9 +37,10 @@ fn state_address(server: &ServerConnection) -> *const () {
 #[cfg(feature = "tls12")]
 #[test]
 fn premature_key_update_leaves_the_handshake_usable() {
+    let mut shared = crate::run_state::test_state();
     for version in [&crate::version::TLS12, &crate::version::TLS13] {
-        let mut server = ServerConnection::new(server_config()).unwrap();
-        let mut client = client(version);
+        let mut server = ServerConnection::new(server_config(), &mut shared).unwrap();
+        let mut client = client(version, &mut shared);
         assert_eq!(
             server.refresh_traffic_keys(),
             Err(Error::HandshakeNotComplete)
@@ -42,11 +50,11 @@ fn premature_key_update_leaves_the_handshake_usable() {
             Err(Error::HandshakeNotComplete)
         );
         while client.is_handshaking() || server.is_handshaking() || server.wants_write() {
-            to_server(&mut server, &from_client(&mut client), 1000);
-            to_client(&mut server, &mut client);
+            to_server(&mut server, &from_client(&mut client), 1000, &mut shared);
+            to_client(&mut server, &mut client, &mut shared);
         }
         client.writer().write_all(b"connected").unwrap();
-        to_server(&mut server, &from_client(&mut client), 1000);
+        to_server(&mut server, &from_client(&mut client), 1000, &mut shared);
         let mut data = [0; 9];
         server.reader().read_exact(&mut data).unwrap();
         assert_eq!(&data, b"connected");
@@ -55,7 +63,7 @@ fn premature_key_update_leaves_the_handshake_usable() {
 
 #[test]
 fn received_key_update_refuses_crypto_before_touching_ciphertext() {
-    let (mut server, mut client, limit) = connected();
+    let (mut server, mut client, limit, mut shared) = connected();
     client.refresh_traffic_keys().unwrap();
     let wire = from_client(&mut client);
     let mut rest = &wire[..];
@@ -99,7 +107,7 @@ fn received_key_update_refuses_crypto_before_touching_ciphertext() {
             fixed: 0,
         },
         || {
-            server.process_new_packets().unwrap();
+            server.process_new_packets(&mut shared).unwrap();
             assert!(server.wants_budget());
             assert_eq!(server.deframer_buffer.filled(), ciphertext);
             assert_eq!(server.core.common_state.record_layer.read_seq(), sequence);
@@ -110,22 +118,22 @@ fn received_key_update_refuses_crypto_before_touching_ciphertext() {
     );
     costs.print();
     limit.set_limit(1 << 20);
-    server.process_new_packets().unwrap();
+    server.process_new_packets(&mut shared).unwrap();
     assert!(!server.wants_budget());
     client.writer().write_all(b"new client key").unwrap();
-    to_server(&mut server, &from_client(&mut client), 1000);
+    to_server(&mut server, &from_client(&mut client), 1000, &mut shared);
     let mut data = [0; 14];
     server.reader().read_exact(&mut data).unwrap();
     assert_eq!(&data, b"new client key");
     server.writer().write_all(b"new server key").unwrap();
-    to_client(&mut server, &mut client);
+    to_client(&mut server, &mut client, &mut shared);
     client.reader().read_exact(&mut data).unwrap();
     assert_eq!(&data, b"new server key");
 }
 
 #[test]
 fn requested_key_update_refuses_crypto_without_advancing_the_old_key() {
-    let (mut server, mut client, limit) = connected();
+    let (mut server, mut client, limit, mut shared) = connected();
     let suite = server.negotiated_cipher_suite().unwrap().tls13().unwrap();
     let needed = suite.aead_alg.encrypter_size();
     assert!(needed > 0);
@@ -154,23 +162,24 @@ fn requested_key_update_refuses_crypto_without_advancing_the_old_key() {
     limit.set_limit(1 << 20);
     // The peer still authenticates data with the old key after refusal.
     server.writer().write_all(b"old key").unwrap();
-    to_client(&mut server, &mut client);
+    to_client(&mut server, &mut client, &mut shared);
     let mut old = [0; 7];
     client.reader().read_exact(&mut old).unwrap();
     assert_eq!(&old, b"old key");
     server.refresh_traffic_keys().unwrap();
     server.writer().write_all(b"new key").unwrap();
-    to_client(&mut server, &mut client);
+    to_client(&mut server, &mut client, &mut shared);
     client.reader().read_exact(&mut old).unwrap();
     assert_eq!(&old, b"new key");
     client.writer().write_all(b"new key").unwrap();
-    to_server(&mut server, &from_client(&mut client), 1000);
+    to_server(&mut server, &from_client(&mut client), 1000, &mut shared);
     server.reader().read_exact(&mut old).unwrap();
     assert_eq!(&old, b"new key");
 }
 
 #[test]
 fn understated_cipher_storage_is_a_terminal_provider_error() {
+    let mut shared = crate::run_state::test_state();
     use crate::budget::crypto::{CryptoBox, CryptoRoom, InvalidCryptoBudget};
     use crate::crypto::cipher::{
         AeadKey, Iv, RecordDecrypter, RecordEncrypter, Tls13AeadAlgorithm,
@@ -256,11 +265,11 @@ fn understated_cipher_storage_is_a_terminal_provider_error() {
         .unwrap()
         .with_no_client_auth()
         .with_cert_resolver(config.cert_resolver.clone());
-    let mut server = ServerConnection::new(Arc::new(config)).unwrap();
-    let mut client = client(&crate::version::TLS13);
+    let mut server = ServerConnection::new(Arc::new(config), &mut shared).unwrap();
+    let mut client = client(&crate::version::TLS13, &mut shared);
     while client.is_handshaking() || server.is_handshaking() || server.wants_write() {
-        to_server(&mut server, &from_client(&mut client), 1000);
-        to_client(&mut server, &mut client);
+        to_server(&mut server, &from_client(&mut client), 1000, &mut shared);
+        to_client(&mut server, &mut client, &mut shared);
     }
     let sequence = server.core.common_state.record_layer.write_seq();
     understate.store(true, Ordering::Relaxed);
@@ -273,7 +282,7 @@ fn understated_cipher_storage_is_a_terminal_provider_error() {
     assert!(!server.wants_write());
     assert!(!server.wants_budget());
     assert!(matches!(
-        server.process_new_packets(),
+        server.process_new_packets(&mut shared),
         Err(Error::InvalidCryptoBudget)
     ));
 }

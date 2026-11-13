@@ -40,10 +40,11 @@ pub(super) struct Mail {
     /// Who the session is with, and over TLS the name the client asked
     /// for.
     pub(super) conn: ConnInfo,
-    /// The config STARTTLS shakes hands with, and how long the client has
-    /// to; `None` over TLS, where STARTTLS is refused.
+    /// The config STARTTLS shakes hands with, the run state of the TLS it
+    /// starts, and how long the client has to; `None` over TLS, where
+    /// STARTTLS is refused.
     #[audit(skip)]
-    starttls: Option<(Arc<rustls::ServerConfig>, Duration)>,
+    starttls: Option<(Arc<rustls::ServerConfig>, rustls::RunState, Duration)>,
     input: Vec<u8>,
     pub(super) out: VecDeque<Vec<u8>>,
     pub(super) produced: u64,
@@ -121,14 +122,16 @@ impl Job for NextFill {
 
 impl Mail {
     /// A plaintext session with `conn`, which offers STARTTLS with
-    /// `config` and gives the client `handshake` to shake hands.
+    /// `config`, its TLS running with `shared`, and gives the client
+    /// `handshake` to shake hands.
     pub(super) fn plain(
         conn: ConnInfo,
         config: Arc<rustls::ServerConfig>,
+        shared: rustls::RunState,
         handshake: Duration,
     ) -> Mail {
         let mut mail = Mail::secure(conn);
-        mail.starttls = Some((config, handshake));
+        mail.starttls = Some((config, shared, handshake));
         mail.out.push_back(b"220 mail ready\r\n".to_vec());
         mail
     }
@@ -161,9 +164,9 @@ impl Mail {
 
     fn answer(&mut self, now: Instant, line: &[u8]) {
         match (line, self.starttls.take()) {
-            (b"STARTTLS", Some((config, handshake))) => {
+            (b"STARTTLS", Some((config, shared, handshake))) => {
                 self.out.push_back(b"220 go ahead\r\n".to_vec());
-                let tls = TlsLayer::new(config).handshake_by(now + handshake);
+                let tls = TlsLayer::new(config, shared).handshake_by(now + handshake);
                 let conn = self.conn.clone();
                 let book = self.book.clone();
                 let inbox = self.inbox.clone();

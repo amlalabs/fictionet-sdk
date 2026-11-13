@@ -7,7 +7,6 @@
 //! [`zscaler`] makes a whole chain from the run seed. Only the public field
 //! layout matches Zscaler. All keys and signatures are generated here.
 
-use std::sync::Arc;
 use std::time::SystemTime;
 
 use fictionet::stdlib::codec::Wire;
@@ -334,8 +333,8 @@ impl Zscaler {
     }
 
     /// A rustls server configuration for a site at `names`: the chain from
-    /// [`issue`](Self::issue) and its key, with the run's clock for
-    /// validity checks, its session store paid for from `sessions` (see
+    /// [`issue`](Self::issue) and its key, valid at `now`, with the session
+    /// store its connections share, paid for from `sessions` (see
     /// [`Leaf::server_config`]).
     pub fn server_config(
         &self,
@@ -343,10 +342,9 @@ impl Zscaler {
         names: &[&str],
         now: SystemTime,
         sessions: &Budget,
-    ) -> Result<Arc<tls::ServerConfig>> {
+    ) -> Result<tls::SelectedConfig> {
         let now_unix = i64::try_from(now.duration_since(SystemTime::UNIX_EPOCH)?.as_secs())?;
-        self.issue(fcx, names, now_unix)?
-            .server_config(fcx, now, sessions)
+        self.issue(fcx, names, now_unix)?.server_config(sessions)
     }
 }
 
@@ -450,6 +448,7 @@ fn pem(cert: &x509::Certificate) -> Result<String> {
 mod tests {
     use super::*;
     use fictionet::stdlib::protocols::asn1::{Reader, Rules};
+    use std::sync::Arc;
     use x509::{AuthorityKeyIdentifier, BasicConstraints, SubjectKeyIdentifier, Time, Version};
 
     /// The SCT (signed certificate timestamp) extension, 1.3.6.1.4.1.11129.2.4.2.
@@ -597,7 +596,7 @@ mod tests {
                 let int = x509::Certificate::parse(&chain[2])?;
                 let issuing = x509::Certificate::parse(&chain[1])?;
                 let leaf = x509::Certificate::parse(&chain[0])?;
-                tls::config_builder(&fcx, SystemTime::UNIX_EPOCH)
+                tls::config_builder()
                     .with_safe_default_protocol_versions()?
                     .with_no_client_auth()
                     .with_single_cert(chain, key)?;

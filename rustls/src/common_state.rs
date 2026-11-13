@@ -673,6 +673,7 @@ impl CommonState {
         state: crate::conn::state::StateBox<Data>,
         data: &mut Data,
         sendable_plaintext: Option<&mut ChunkVecBuffer>,
+        shared: &mut crate::RunState,
     ) -> Result<crate::conn::state::StateBox<Data>, Error> {
         // TCP admits this before deframing. Unbudgeted callers declare
         // the operation room here; this consuming call cannot retry.
@@ -695,6 +696,7 @@ impl CommonState {
         }
 
         let mut cx = Context {
+            shared,
             common: self,
             data,
             sendable_plaintext,
@@ -1589,7 +1591,7 @@ pub(crate) trait State<Data>: Send + Sync + Sized {
         Err(Error::HandshakeNotComplete)
     }
 
-    fn handle_decrypt_error(&self) {}
+    fn handle_decrypt_error(&self, _shared: &mut crate::RunState) {}
 
     fn into_external_state(self: Box<Self>) -> Result<Box<dyn KernelState + 'static>, Error> {
         Err(Error::HandshakeNotComplete)
@@ -1636,7 +1638,7 @@ pub(crate) trait Transition<Data>: Send + Sync + Sized {
         Err(Error::HandshakeNotComplete)
     }
 
-    fn handle_decrypt_error(&self) {}
+    fn handle_decrypt_error(&self, _shared: &mut crate::RunState) {}
 
     fn kernel(&mut self) -> Option<&mut dyn KernelState> {
         None
@@ -1646,6 +1648,7 @@ pub(crate) trait Transition<Data>: Send + Sync + Sized {
 }
 
 pub(crate) struct Context<'a, Data> {
+    pub(crate) shared: &'a mut crate::RunState,
     pub(crate) common: &'a mut CommonState,
     pub(crate) data: &'a mut Data,
     /// Buffered plaintext. This is `Some` if any plaintext was written during handshake and `None`

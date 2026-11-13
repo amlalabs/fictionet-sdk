@@ -1,3 +1,4 @@
+#[cfg(test)]
 use crate::sync::Arc;
 use alloc::boxed::Box;
 use alloc::vec;
@@ -255,12 +256,13 @@ impl EchConfig {
         server_name: ClientName,
         config: &ClientConfig,
         room: &mut CryptoRoom,
+        random: &mut dyn SecureRandom,
     ) -> Result<EchState, Error> {
         EchState::new(
             self,
             server_name,
             config.client_auth_cert_resolver.has_certs(),
-            config.provider.secure_random.clone(),
+            random,
             config.enable_sni,
             room,
         )
@@ -352,7 +354,7 @@ impl EchGreaseConfig {
     /// more information.
     pub(super) fn grease_ext(
         &self,
-        secure_random: Arc<dyn SecureRandom>,
+        secure_random: &mut dyn SecureRandom,
         inner_name: ClientName,
         outer_hello: &ClientHelloPayload,
         room: &mut CryptoRoom,
@@ -389,7 +391,7 @@ impl EchGreaseConfig {
             },
             inner_name,
             false,
-            secure_random.clone(),
+            secure_random,
             false, // Does not matter if we enable/disable SNI here. Inner hello is not used.
             room,
         )?;
@@ -461,9 +463,6 @@ pub(crate) struct EchState {
     // A transcript buffer maintained for the inner hello. Once ECH is confirmed we switch to
     // using this transcript for the handshake.
     pub(crate) inner_hello_transcript: HandshakeHashBuffer,
-    // A source of secure random data.
-    #[fork(share)]
-    secure_random: Arc<dyn SecureRandom>,
     // An HPKE sealer context that can be used for encrypting ECH data.
     sender: CryptoBox<dyn HpkeSealer>,
     hpke: &'static dyn Hpke,
@@ -498,7 +497,7 @@ impl EchState {
         config: &EchConfig,
         inner_name: ClientName,
         client_auth_enabled: bool,
-        secure_random: Arc<dyn SecureRandom>,
+        secure_random: &mut dyn SecureRandom,
         enable_sni: bool,
         room: &mut CryptoRoom,
     ) -> Result<Self, Error> {
@@ -512,9 +511,10 @@ impl EchState {
         // Encapsulate a secret for the server's public key, and set up a sender context
         // we can use to seal messages.
         let info = config.hpke_info(room)?;
-        let (enc, sender) = config
-            .suite
-            .setup_sealer(&info, &key_config.public_key.0, room)?;
+        let (enc, sender) =
+            config
+                .suite
+                .setup_sealer(&info, &key_config.public_key.0, room, secure_random)?;
         if enc.0.len() > config.suite.encapsulated_secret_len() {
             return Err(Error::InvalidCryptoBudget);
         }
@@ -526,7 +526,6 @@ impl EchState {
         }
 
         Ok(Self {
-            secure_random: secure_random.clone(),
             sender,
             hpke: config.suite,
             config_id: key_config.config_id,
@@ -535,7 +534,7 @@ impl EchState {
             maximum_name_length: config_contents.maximum_name_length,
             cipher_suite: config.suite.suite().sym,
             enc,
-            inner_hello_random: Random::new(secure_random.as_ref())?,
+            inner_hello_random: Random::new(secure_random)?,
             inner_hello_transcript,
             early_data_key_schedule: None,
             enable_sni,
@@ -559,6 +558,7 @@ impl EchState {
         resuming: &Option<Retrieved<&persist::Tls13ClientSessionValue>>,
         room: &mut CryptoRoom,
         sizes: (usize, usize),
+        random: &mut dyn SecureRandom,
     ) -> Result<(ClientHelloPayload, [crate::budget::Paid; 2]), Error> {
         trace!(
             "Preparing ECH offer {}",
@@ -611,7 +611,7 @@ impl EchState {
         // with a GREASE PSK to implement the "ClientHello Malleability Mitigation" mentioned
         // in 10.12.3.
         if let Some(psk_offer) = outer_hello.preshared_key_offer.as_mut() {
-            self.grease_psk(psk_offer)?;
+            self.grease_psk(psk_offer, random)?;
         }
 
         // To compute the encoded AAD we add a placeholder extension with an empty payload.
@@ -992,22 +992,26 @@ impl EchState {
     }
 
     // See https://datatracker.ietf.org/doc/html/draft-ietf-tls-esni-18#name-grease-psk
-    fn grease_psk(&self, psk_offer: &mut PresharedKeyOffer) -> Result<(), Error> {
+    fn grease_psk(
+        &self,
+        psk_offer: &mut PresharedKeyOffer,
+        random: &mut dyn SecureRandom,
+    ) -> Result<(), Error> {
         for ident in psk_offer.identities.iter_mut() {
             // "For each PSK identity advertised in the ClientHelloInner, the
             // client generates a random PSK identity with the same length."
-            self.secure_random.fill(&mut ident.identity.0)?;
+            random.fill(&mut ident.identity.0)?;
             // "It also generates a random, 32-bit, unsigned integer to use as
             // the obfuscated_ticket_age."
             let mut ticket_age = [0_u8; 4];
-            self.secure_random.fill(&mut ticket_age)?;
+            random.fill(&mut ticket_age)?;
             ident.obfuscated_ticket_age = u32::from_be_bytes(ticket_age);
         }
 
         // "Likewise, for each inner PSK binder, the client generates a random string
         // of the same length."
         for binder in &mut psk_offer.binders {
-            self.secure_random.fill(binder.bytes_mut())?;
+            random.fill(binder.bytes_mut())?;
         }
         Ok(())
     }
@@ -1235,7 +1239,7 @@ mod tests {
                 room.reserve(sealing_size(&MockHpke, sizes.0, sizes.1, retry.is_some()).unwrap())
             );
             state
-                .ech_hello(hello, retry, &None, &mut room, sizes)
+                .ech_hello(hello, retry, &None, &mut room, sizes, &mut FixedRandom)
                 .unwrap();
         }
 
@@ -1358,7 +1362,7 @@ mod tests {
                 &config,
                 inner_name(),
                 false,
-                Arc::new(FixedRandom),
+                &mut FixedRandom,
                 true,
                 &mut room,
             )
@@ -1521,7 +1525,7 @@ mod tests {
             &config,
             ClientName::new(&ServerName::from(name.borrow())).unwrap(),
             false,
-            Arc::new(FixedRandom),
+            &mut FixedRandom,
             enable_sni,
             &mut room,
         )
@@ -1597,6 +1601,7 @@ mod tests {
             _info: &[u8],
             _pub_key: &[u8],
             room: &mut CryptoRoom,
+            _random: &mut dyn SecureRandom,
         ) -> Result<(EncapsulatedSecret, CryptoBox<dyn HpkeSealer + 'static>), Error> {
             let sealer = room.boxed::<MockHpkeSealer>()?;
             let enc = room.bytes(0)?.zeroed();
@@ -1667,7 +1672,10 @@ mod tests {
     struct FixedRandom;
 
     impl SecureRandom for FixedRandom {
-        fn fill(&self, buf: &mut [u8]) -> Result<(), crate::rand::GetRandomFailed> {
+        fn fork(&self) -> Box<dyn SecureRandom> {
+            Box::new(Self)
+        }
+        fn fill(&mut self, buf: &mut [u8]) -> Result<(), crate::rand::GetRandomFailed> {
             buf.fill(0x55);
             Ok(())
         }
