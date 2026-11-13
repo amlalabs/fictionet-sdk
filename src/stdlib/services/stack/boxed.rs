@@ -3,7 +3,7 @@ use std::task::{Context, Poll};
 
 use fictionet::Cx;
 use fictionet::stdlib::layer::{
-    Admit, Audit, ByteStream, CommandOf, Env, EventOf, Layer, Port, Same, Timetable, Top,
+    Admit, Audit, ByteStream, CommandOf, Env, EventOf, Layer, Port, Timetable, Top,
 };
 use fictionet::time::Instant;
 
@@ -255,7 +255,7 @@ where
         body: impl FnOnce(&mut L, &mut Env<'_, L::Report, L::Timer>) -> R,
     ) -> R {
         let Kept { layer, timers, .. } = self;
-        let result = env.with_timers(timers, |env| env.scoped(layer, boxed::<L>, Same, body));
+        let result = env.scoped_in_table(timers, layer, boxed::<L>, body);
         self.arm(env);
         result
     }

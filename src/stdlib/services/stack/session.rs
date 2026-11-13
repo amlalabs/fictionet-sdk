@@ -111,15 +111,18 @@ where
     fn settle(&mut self, env: &mut SessionEnv<'_, L>) {
         self.now = env.now();
         self.lifetime.settle(self.now, self.outstanding());
-        let next = if self.is_terminal() {
-            None
-        } else {
-            self.lifetime.deadline()
-        };
         // A limit that has run out by now is left to the next advance.
-        let wanted = next.filter(|(at, _)| *at > self.now);
+        let mut wanted = self.lifetime.deadline().filter(|(at, _)| *at > self.now);
         if wanted == self.armed {
             return;
+        }
+        // A terminal session needs no limit. Asking walks the application,
+        // so it is asked only when the timer would change.
+        if wanted.is_some() && self.is_terminal() {
+            wanted = None;
+            if self.armed.is_none() {
+                return;
+            }
         }
         if let Some((_, expiry)) = self.armed.take() {
             env.disarm(&Self::timer(expiry));
@@ -146,6 +149,10 @@ where
         let Some(expiry) = self.lifetime.due(env.now()) else {
             return Ok(false);
         };
+        // A terminal session has no limit left to end.
+        if self.is_terminal() {
+            return Ok(false);
+        }
         self.lifetime.expire(expiry);
         match expiry {
             Expiry::Idle => self.event = Some(StreamEvent::Ended),
