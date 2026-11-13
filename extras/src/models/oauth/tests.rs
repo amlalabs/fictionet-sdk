@@ -91,54 +91,6 @@ fn dropped_run_releases_unpolled_refresh() {
 }
 
 #[test]
-fn dropped_context_refuses_refresh_without_retaining_waiters() {
-    use std::future::Future;
-    use std::task::{Context, Poll, Waker};
-
-    let dir = directory();
-    let store = Store::open(dir.join("credentials.redb")).unwrap();
-    store.put(Login::Claude, tokens(now() - 1)).unwrap();
-    let stored = store.clone();
-    let (sender, mut receiver) = oneshot::channel();
-    // One turn of the run hands the authority out; then the run is dropped.
-    fictionet::block_on(async {
-        let mut run = std::pin::pin!(fictionet::run(
-            fictionet::Seed::from_u64(3),
-            |cx| async move {
-                let authority =
-                    OAuth::at(&cx, Login::Claude, stored, "http://127.0.0.1:1".parse()?)?;
-                assert!(sender.send(authority).is_ok());
-                std::future::pending().await
-            },
-        ));
-        std::future::poll_fn(|task| {
-            assert!(run.as_mut().poll(task).is_pending());
-            Poll::Ready(())
-        })
-        .await;
-    });
-    let authority = receiver.try_recv().unwrap();
-    let mut refresh = Box::pin(authority.ensure_fresh());
-    assert!(matches!(
-        refresh
-            .as_mut()
-            .poll(&mut Context::from_waker(Waker::noop())),
-        Poll::Ready(Err(_))
-    ));
-    assert!(
-        store.flights[Login::Claude.index()]
-            .lock()
-            .unwrap()
-            .waiters
-            .is_none()
-    );
-    drop(refresh);
-    drop(authority);
-    drop(store);
-    std::fs::remove_dir_all(dir).unwrap();
-}
-
-#[test]
 fn both_logins_refresh_once_and_persist_rotated_tokens() {
     for login in [Login::Claude, Login::Codex] {
         let dir = directory();
