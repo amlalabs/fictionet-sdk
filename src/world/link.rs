@@ -1,6 +1,6 @@
 //! Links: two-ended packet queues kept in the world's arena.
 
-use fictionet_buf::{Audit, Fifo, Fork, Id};
+use fictionet_buf::{Audit, Fifo, Fork, Id, Keys};
 
 use super::core::QUEUED;
 use super::{AttachId, BudgetId, ProcId};
@@ -135,6 +135,31 @@ impl End {
     /// Whether the owner waits for anything here.
     pub(super) fn waited(&self) -> bool {
         self.recv_wait || self.send_wait.is_some()
+    }
+}
+
+/// What a link is found by: the proc that owns one of its ends, or the
+/// budget node that pays for it.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum LinkKey {
+    Owner(ProcId),
+    Payer(BudgetId),
+}
+
+/// A link is found by each end's [`End::owner`] and by its
+/// [`Link::payer`], which stay the one copy of who owns an end and who
+/// pays.
+impl Keys for Link {
+    type Key = LinkKey;
+    type Keys = [Option<LinkKey>; 3];
+
+    fn keys(&self) -> Self::Keys {
+        let [inside, outside] = &self.ends;
+        [
+            inside.owner.map(LinkKey::Owner),
+            outside.owner.map(LinkKey::Owner),
+            Some(LinkKey::Payer(self.payer)),
+        ]
     }
 }
 

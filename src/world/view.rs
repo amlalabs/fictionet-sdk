@@ -1,6 +1,6 @@
 //! [`View`]: what a world's core holds, read from outside the world.
 
-use super::core::Core;
+use super::core::{Core, Poster};
 use super::link::Side;
 use fictionet_buf::Fork;
 
@@ -178,7 +178,7 @@ impl<'w> View<'w> {
         self.core
             .posts
             .iter()
-            .map(|(&(link, _), &(by, need))| PostView {
+            .map(|(&(link, _), &Poster { by, need })| PostView {
                 by,
                 to: LinkEnd {
                     link,

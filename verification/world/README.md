@@ -11,11 +11,11 @@ Run one with `cargo xtask kani fictionet lib world::proofs::<harness>`.
 
 | Harness | Claim | Status |
 | --- | --- | --- |
-| `wake_at_refuses_a_time_not_after_now_and_keeps_the_earliest` | for any time now and any two wake times asked for in one step, `Env::wake_at` refuses each that is not later than now, naming it and now, accepts each that is, and the step's wake is the earlier of those it accepted | Passed: 4.8 s, 165 MiB in the solver |
-| `one_step_of_one_proc_keeps_the_step_guarantee` | one proc, which asks for any wake time or none and is done or not, stepped once at any time: `World::step` returns `Ok`, nothing is ready, the deadline is none or later than the time of the step, a proc that was done has retired, and otherwise the deadline is the time it asked for if that was later | Passed: 25.6 s, 414 MiB in the solver |
-| `a_wait_for_room_holds_back_every_charge_through_its_node` | a proc that holds 3 bytes of a node of 4 and is refused 2 more waits in the node's line, and any charge, of any size, by a second proc whose own node is under that node is refused | Passed: 11.9 s, 295 MiB in the solver |
-| `a_wait_for_room_holds_back_no_charge_through_other_nodes` | with the same wait, any charge by a second proc whose own node is under the root alone goes through exactly when it fits there | Passed: 12.0 s, 281 MiB in the solver |
-| `a_charge_that_could_never_fit_holds_back_nothing` | a proc refused 5 bytes in a node of 4, which could never fit, stands in no line, and any charge by a second proc under that node goes through exactly when it fits beside the 3 bytes held | Passed: 10.1 s, 259 MiB in the solver |
+| `wake_at_refuses_a_time_not_after_now_and_keeps_the_earliest` | for any time now and any two wake times asked for in one step, `Env::wake_at` refuses each that is not later than now, naming it and now, accepts each that is, and the step's wake is the earlier of those it accepted | Passed: 5.3 s, 157 MiB in the solver |
+| `one_step_of_one_proc_keeps_the_step_guarantee` | one proc, which asks for any wake time or none and is done or not, stepped once at any time: `World::step` returns `Ok`, nothing is ready, the deadline is none or later than the time of the step, a proc that was done has retired, and otherwise the deadline is the time it asked for if that was later | Passed: 48.2 s, 1019 MiB in the solver |
+| `a_wait_for_room_holds_back_every_charge_through_its_node` | a proc that holds 3 bytes of a node of 4 and is refused 2 more waits in the node's line, and any charge, of any size, by a second proc whose own node is under that node is refused | Passed: 15.7 s, 278 MiB in the solver |
+| `a_wait_for_room_holds_back_no_charge_through_other_nodes` | with the same wait, any charge by a second proc whose own node is under the root alone goes through exactly when it fits there | Passed: 14.0 s, 264 MiB in the solver |
+| `a_charge_that_could_never_fit_holds_back_nothing` | a proc refused 5 bytes in a node of 4, which could never fit, stands in no line, and any charge by a second proc under that node goes through exactly when it fits beside the 3 bytes held | Passed: 9.9 s, 243 MiB in the solver |
 
 Under Kani each of the core's containers is an array, and its number of
 places is its proof size, declared with the container in
@@ -29,16 +29,43 @@ type, or a second switch beside the one in `buf/src/store.rs`. A harness
 that needs more fails when a container fills, and raises the size there.
 Before the sizes, every container had five places, mostly empty, and the
 step harness took 66 s with 7.1 GiB in the solver; at one proc and two
-nodes it took 8.4 s with 392 MiB.
+nodes it took 8.4 s with 392 MiB. Since the indexes moved into the
+containers, retiring a proc finds the nodes under its node by a scan of
+the four node slots, so the step harness unwinds to 5, as the room
+harnesses do, and takes 48 s with 1019 MiB in the solver (25.6 s with
+414 MiB before, with the children kept in a table of their own).
 
 The room harnesses fix the node's limit and what the waiter holds, and
 leave the second proc's charge to the solver. With the limit, the bytes
 held and the second proc's place left to the solver too, one harness ran
 past five minutes in symbolic execution and was stopped.
 
-There is no harness on the wake set: a proc's wake is a field of its slot,
-so a proc has one wake at most, and a retired proc, which has no slot,
-has none.
+There is no harness on the wake set, because there is no wake set: a
+proc's wake is a field of its slot, the only place the core keeps it.
+So a proc has one wake at most, and a retired proc, which has no slot,
+has none. The earliest wake is the procs' arena's answer to "which
+value names the least key".
+
+The core keeps each fact once, in the value it belongs to: a proc's wake
+and parent in its slot, an end's owner and a link's paying node in the
+link, an ask's proc in the ask, a node's parent in the node, and a wait
+to post in the inbox's queue of posters. The lookups the other way (the
+wakes in order, a proc's children, ends, asks and posts, a node's links
+and children) are answers of the container that holds those values, an
+`IndexedArena` or `IndexedTable` from `fictionet-buf`. Each value names
+its keys. In a normal build the container keeps a tree of key and id
+beside its values and puts a value's pairs right on every insert,
+remove, change through its guard, fork and renumbering
+(`buf/src/store/grown/indexed.rs`); under Kani it keeps the values alone
+and finds each answer by a loop over their slots
+(`buf/src/store/fixed/indexed.rs`), with no standard container in it.
+So a proof reads no tree and no second copy, and no core call keeps a
+table in step: relabeling a state for the explorer reads each value
+once, and the container follows. `buf/src/store.rs` picks the form with
+the `cfg` it uses for the other containers, and nothing else does. A comparison test in `buf/src/store/indexed/tests.rs`
+runs the tree's lookups beside the scan's over every sequence of five
+calls at two sizes and checks they answer alike; it ties the normal
+build to the form the proofs read, within those sequences.
 
 ## In the explorer
 

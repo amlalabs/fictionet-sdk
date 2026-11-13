@@ -7,10 +7,10 @@ use super::{FIXED_PLACES, fixed, grown};
 use crate::{Audit, Budget, Charge, Fork, Held};
 
 /// The smaller proof size the comparisons also run at.
-const SMALL: usize = 2;
+pub(super) const SMALL: usize = 2;
 
 /// Calls `run` with every sequence of `steps` numbers below `kinds`.
-fn every_sequence(kinds: u32, steps: u32, mut run: impl FnMut(&[u32])) -> u32 {
+pub(super) fn every_sequence(kinds: u32, steps: u32, mut run: impl FnMut(&[u32])) -> u32 {
     let mut calls = vec![0; steps as usize];
     let mut count = 0;
     for code in 0..kinds.pow(steps) {

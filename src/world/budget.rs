@@ -1,9 +1,9 @@
 //! Budget nodes: the world's tree of byte counts, and the charges made
 //! against them.
 
-use fictionet_buf::{Arena, Audit, Fork, Id, Seq, Table};
+use fictionet_buf::{Audit, Fork, Id, IndexedArena, Keys, Seq};
 
-use super::core::{Mark, NODES, of, reread};
+use super::core::NODES;
 
 /// A node in the world's tree of budgets.
 ///
@@ -57,13 +57,22 @@ pub(super) struct Node {
     held_by: usize,
 }
 
-/// Every budget node of a world, and each node's children.
+/// A node is found by its parent: `parent` is the one copy of where it
+/// sits, and a retire finds the nodes under a node by it, without a look
+/// at every node.
+impl Keys for Node {
+    type Key = BudgetId;
+    type Keys = [Option<BudgetId>; 1];
+
+    fn keys(&self) -> Self::Keys {
+        [self.parent]
+    }
+}
+
+/// Every budget node of a world, each found by its parent.
 #[derive(Fork, PartialEq, Eq, Hash)]
 pub(super) struct Budgets {
-    nodes: Arena<Node, NODES>,
-    /// Each node's children, by parent: a retire finds the nodes under it
-    /// here, without a look at every node.
-    children: Table<(BudgetId, Mark<BudgetId>), (), NODES>,
+    nodes: IndexedArena<Node, NODES>,
 }
 
 /// A charge names the node it counts against.
@@ -79,8 +88,7 @@ impl Budgets {
         super::basis::Lives::of(self.nodes.iter().map(|(id, _)| id))
     }
 
-    /// Renumbers the parent of every node, and the index of children, as
-    /// `basis` reads ids.
+    /// Renumbers the parent of every node as `basis` reads ids.
     pub(super) fn rebase(&mut self, basis: &mut super::Basis) {
         let mut ids: Seq<Id<Node>, NODES> = Seq::new();
         for (id, _) in self.nodes.iter() {
@@ -88,16 +96,11 @@ impl Budgets {
         }
         for at in 0..ids.len() {
             let id = *ids.get(at).expect("within the length");
-            if let Some(parent) = self.nodes.get_mut(id).and_then(|node| node.parent.as_mut()) {
+            let mut node = self.nodes.get_mut(id).expect("listed above");
+            if let Some(parent) = &mut node.parent {
                 basis.budget(parent);
             }
         }
-        reread(&mut self.children, |(parent, child), ()| {
-            basis.budget(parent);
-            if let Mark::At(child) = child {
-                basis.budget(child);
-            }
-        });
     }
 
     /// Sets the generations of the nodes' arena to zero, once every id of
@@ -109,8 +112,7 @@ impl Budgets {
     /// The tree with only its root, which never refuses.
     pub(super) fn new() -> (Budgets, BudgetId) {
         let mut budgets = Budgets {
-            nodes: Arena::new(),
-            children: Table::new(),
+            nodes: IndexedArena::new(),
         };
         let root = budgets.add(None, usize::MAX);
         (budgets, root)
@@ -118,16 +120,12 @@ impl Budgets {
 
     /// A new node of at most `limit` bytes, under `parent`.
     pub(super) fn add(&mut self, parent: Option<BudgetId>, limit: usize) -> BudgetId {
-        let id = BudgetId(self.nodes.insert(Node {
+        BudgetId(self.nodes.insert(Node {
             limit,
             used: 0,
             parent,
             held_by: 0,
-        }));
-        if let Some(parent) = parent {
-            self.children.insert((parent, Mark::At(id)), ());
-        }
-        id
+        }))
     }
 
     /// Whether `id` names a node that has not been retired.
@@ -214,7 +212,7 @@ impl Budgets {
     fn count(&mut self, id: BudgetId, bytes: usize) {
         let mut at = Some(id);
         for _ in 0..self.nodes.len() {
-            let Some(node) = at.and_then(|id| self.nodes.get_mut(id.0)) else {
+            let Some(mut node) = at.and_then(|id| self.nodes.get_mut(id.0)) else {
                 break;
             };
             node.used += bytes;
@@ -242,7 +240,7 @@ impl Budgets {
         }
         let mut at = Some(id);
         for _ in 0..self.nodes.len() {
-            let Some(node) = at.and_then(|id| self.nodes.get_mut(id.0)) else {
+            let Some(mut node) = at.and_then(|id| self.nodes.get_mut(id.0)) else {
                 break;
             };
             node.used = node
@@ -274,7 +272,7 @@ impl Budgets {
     pub(super) fn hold(&mut self, id: BudgetId, held: bool) {
         let mut at = Some(id);
         for _ in 0..self.nodes.len() {
-            let Some(node) = at.and_then(|id| self.nodes.get_mut(id.0)) else {
+            let Some(mut node) = at.and_then(|id| self.nodes.get_mut(id.0)) else {
                 break;
             };
             if held {
@@ -302,20 +300,9 @@ impl Budgets {
         };
         if let Some(parent) = parent {
             self.uncount(parent, used);
-            self.children.remove(&(parent, Mark::At(id)));
         }
         for at in 0..gone.len() {
             let node = *gone.get(at).expect("within the length");
-            let mut under: Seq<BudgetId, NODES> = Seq::new();
-            for (&(_, child), ()) in self.children.range(of(node)) {
-                if let Mark::At(child) = child {
-                    under.push(child);
-                }
-            }
-            for at in 0..under.len() {
-                let child = *under.get(at).expect("within the length");
-                self.children.remove(&(node, Mark::At(child)));
-            }
             self.nodes.remove(node.0);
         }
         gone
@@ -332,10 +319,8 @@ impl Budgets {
         under.push(id);
         for at in 0..self.nodes.len() {
             let Some(&node) = under.get(at) else { break };
-            for (&(_, child), ()) in self.children.range(of(node)) {
-                if let Mark::At(child) = child {
-                    under.push(child);
-                }
+            for (child, _) in self.nodes.matching(node) {
+                under.push(BudgetId(child));
             }
         }
         under

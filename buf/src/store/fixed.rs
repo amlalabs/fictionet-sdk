@@ -23,6 +23,10 @@ use std::ops::RangeBounds;
 use super::FIXED_PLACES;
 use crate::{Audit, Fork};
 
+pub(super) mod indexed;
+
+pub use indexed::{IndexedArena, IndexedTable};
+
 /// A sequence of items, added and taken at the end.
 #[derive(Fork, Audit, PartialEq, Eq, Hash)]
 pub struct Seq<T, const N: usize = FIXED_PLACES> {

@@ -14,6 +14,8 @@
 //! [`Seq`], [`Fifo`] and [`Table`] are the containers a world keeps its
 //! state in: the standard ones in a normal build, and small arrays under
 //! Kani, so a proof checks the world's logic and not the standard library.
+//! [`IndexedArena`] and [`IndexedTable`] also find values by the [`Keys`]
+//! the values name, with the same switch, so a world keeps each fact once.
 //!
 //! The crate depends on nothing but the standard library and its own
 //! derives, so the TCP stack Fictionet vendors can hold chunks too.
@@ -46,7 +48,7 @@ pub use fork::Fork;
 #[doc(hidden)]
 pub use fork::share as __fork_share;
 pub use pool::Pool;
-pub use store::{FIXED_PLACES, Fifo, Seq, Table};
+pub use store::{Changing, FIXED_PLACES, Fifo, IndexedArena, IndexedTable, Keys, Seq, Table};
 
 #[cfg(test)]
 mod tests;
