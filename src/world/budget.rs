@@ -15,7 +15,10 @@ use super::core::NODES;
 /// A node is a limit and a count of bytes, under a parent. A charge to a
 /// node counts in it and in every node above it, and fits only while each
 /// of them has room for it, so a node holds no more than its limit and
-/// what its children hold counts against it. The root never refuses.
+/// what its children hold counts against it. The root's limit is
+/// `usize::MAX`, and every charge counts at the root too. So the root
+/// refuses a charge only when the charge and the bytes the whole tree
+/// holds would together pass `usize::MAX`.
 ///
 /// Every proc has a node of its own, with no limit, under the node it was
 /// spawned into ([`Env::spawn_in`](super::Env::spawn_in)), its parent
@@ -121,7 +124,7 @@ impl Budgets {
 
 #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_verify)]
 impl Budgets {
-    /// The tree with only its root, which never refuses.
+    /// The tree with only its root, whose limit is `usize::MAX`.
     #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(result =>
         ensures result.0.storage_valid(), result.0.node_count() == 1, result.0.counts_fit(),
             result.0.node_is(result.1, usize::MAX, 0, None)

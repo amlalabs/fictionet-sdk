@@ -882,6 +882,7 @@ mod connection {
     /// # }
     /// # }
     /// ```
+    #[derive(fictionet_buf::Fork)]
     pub struct Acceptor {
         inner: Option<ConnectionCommon<ServerConnectionData>>,
         failed: bool,
@@ -1006,6 +1007,7 @@ mod connection {
     /// moves the queued output into this value for [`AcceptedAlert::write()`].
     ///
     /// Taking the queue from its owner allocates nothing.
+    #[derive(fictionet_buf::Fork)]
     pub struct AcceptedAlert(ChunkVecBuffer);
 
     impl AcceptedAlert {
@@ -1055,6 +1057,7 @@ pub use connection::{AcceptedAlert, Acceptor, ReadEarlyData, ServerConnection};
 /// Unbuffered version of `ServerConnection`
 ///
 /// See the [`crate::unbuffered`] module docs for more details
+#[derive(fictionet_buf::Fork)]
 pub struct UnbufferedServerConnection {
     inner: UnbufferedConnectionCommon<ServerConnectionData>,
 }
@@ -1138,6 +1141,7 @@ impl UnbufferedConnectionCommon<ServerConnectionData> {
 /// Represents a `ClientHello` message received through the [`Acceptor`].
 ///
 /// Contains the state required to resume the connection through [`Accepted::into_connection()`].
+#[derive(fictionet_buf::Fork)]
 pub struct Accepted {
     inner: Option<AcceptedInner>,
     failed: bool,
@@ -1149,6 +1153,31 @@ struct AcceptedInner {
     message: Message<'static>,
     connection: ConnectionCommon<ServerConnectionData>,
     state_paid: Option<Paid>,
+}
+
+impl fictionet_buf::Fork for AcceptedInner {
+    fn fork(&self) -> Self {
+        use crate::msgs::message::MessagePayload;
+
+        let MessagePayload::Handshake { encoded, .. } = &self.message.payload else {
+            unreachable!("accepted message is a ClientHello");
+        };
+        let payload = MessagePayload::new(
+            crate::enums::ContentType::Handshake,
+            self.message.version,
+            encoded.bytes(),
+        )
+        .expect("accepted ClientHello has already been parsed")
+        .into_owned();
+        Self {
+            message: Message {
+                version: self.message.version,
+                payload,
+            },
+            connection: self.connection.fork(),
+            state_paid: self.state_paid.fork(),
+        }
+    }
 }
 
 impl Accepted {
