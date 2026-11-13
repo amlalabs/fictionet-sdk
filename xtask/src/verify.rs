@@ -200,12 +200,6 @@ fn steps(area: &str) -> Vec<Step> {
                 &["record-trace"],
             ),
         ],
-        "layer" => vec![Step::new(
-            Tla,
-            "Layer traces",
-            crate::layer_verify::run,
-            &["trace"],
-        )],
         "qpack" => vec![Step::new(
             Rust,
             "QPACK exploration and allocator replay",

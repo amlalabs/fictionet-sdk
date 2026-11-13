@@ -60,6 +60,19 @@
 //!   none may be lost, and what a device and the world hold must stay
 //!   bounded. An adapter with one shared queue must break the order, and a
 //!   device that pulls into a full lane must break the bound.
+//! - [`route`]: the real `Chain`, `Switch` and `Driver` carrying tokens
+//!   both ways between scripted parts that take what the explorer lets
+//!   them, across a handover. Every token must be in exactly one place and
+//!   in order, the handover must happen once, and a run must end with
+//!   nothing moving. Beside it, a write completion must pass data that
+//!   waits for it. Eight wrong parts, and parts that send the completion
+//!   behind their data, must each break the property they name.
+//! - [`children`]: the real `Children` over a mux that keeps its children
+//!   in the real `Slots`, with scripted child layers. Stale ids, credit
+//!   both ways, the reserve for control, bounded places and jobs must hold
+//!   on every state, and control, connection, command, completion and
+//!   credit progress where each setup calls for it. Ten wrong parts must
+//!   each break the property they name.
 //! - [`ssh_channel`]: every interleaving of receiving a full channel window,
 //!   returning child credit and advertising on the production SSH channel.
 //!   The adjustment count and receive credit properties hold; coverage
@@ -86,11 +99,21 @@
 //!   [`http2_session_streams`]: the production HTTP/2 version detector,
 //!   frame reader and directional session, under every fragmentation of
 //!   bounded inputs. Wrong callers must each break the property they name.
+//! - [`quic_protocol_amplification`], [`quic_layers`], [`quic_flight`],
+//!   [`quic_receive`], [`quic_storage`], [`quic_protocol`],
+//!   [`quic_protocol_information`], [`quic_http3`] and
+//!   [`quic_send_storage`]: production QUIC amplification accounting,
+//!   datagram completion and handoff, datagram and stream receive, token
+//!   version binding, version selection and transport parameters, the
+//!   HTTP/3 critical stream guards and send descriptor lifetimes. Wrong
+//!   adapters must each break the property they name, and one that
+//!   withholds urgent completion must deadlock.
 
 #[allow(unsafe_code)]
 #[path = "../../verification/resources/alloc.rs"]
 mod alloc;
 pub mod arena;
+pub mod children;
 pub mod codec;
 pub mod dissector;
 pub mod dissector_tls;
@@ -104,6 +127,16 @@ pub mod observer;
 pub mod qpack_storage;
 pub mod qpack_sync;
 pub mod qpack_table;
+pub mod quic_flight;
+pub mod quic_http3;
+pub mod quic_layers;
+pub mod quic_protocol;
+pub mod quic_protocol_amplification;
+pub mod quic_protocol_information;
+pub mod quic_receive;
+pub mod quic_send_storage;
+pub mod quic_storage;
+pub mod route;
 pub mod runners;
 mod search;
 pub mod ssh_channel;
@@ -177,6 +210,9 @@ pub enum Expect {
     /// A deadlock: the verdict of a control that leaves a task waiting
     /// with nothing due to wake it.
     Deadlock,
+    /// A cycle among unsettled states: the verdict of a control that goes
+    /// round for ever without getting where it should.
+    Livelock,
 }
 
 impl Expect {
@@ -186,6 +222,7 @@ impl Expect {
             Expect::Holds => matches!(verdict, Verdict::Holds),
             Expect::ClockStill => matches!(verdict, Verdict::ClockStill { .. }),
             Expect::Deadlock => matches!(verdict, Verdict::Deadlock { .. }),
+            Expect::Livelock => matches!(verdict, Verdict::Livelock { .. }),
         }
     }
 }
