@@ -111,6 +111,15 @@
 //!   [`http2_session_streams`]: the production HTTP/2 version detector,
 //!   frame reader and directional session, under every fragmentation of
 //!   bounded inputs. Wrong callers must each break the property they name.
+//! - [`quic_protocol_amplification`], [`quic_layers`], [`quic_flight`],
+//!   [`quic_receive`], [`quic_storage`], [`quic_protocol`],
+//!   [`quic_protocol_information`], [`quic_http3`] and
+//!   [`quic_send_storage`]: production QUIC amplification accounting,
+//!   datagram completion and handoff, datagram and stream receive, token
+//!   version binding, version selection and transport parameters, the
+//!   HTTP/3 critical stream guards and send descriptor lifetimes. Wrong
+//!   adapters must each break the property they name, and one that
+//!   withholds urgent completion must deadlock.
 
 #[allow(unsafe_code)]
 #[path = "../../verification/resources/alloc.rs"]
@@ -131,6 +140,15 @@ pub mod observer;
 pub mod qpack_storage;
 pub mod qpack_sync;
 pub mod qpack_table;
+pub mod quic_flight;
+pub mod quic_http3;
+pub mod quic_layers;
+pub mod quic_protocol;
+pub mod quic_protocol_amplification;
+pub mod quic_protocol_information;
+pub mod quic_receive;
+pub mod quic_send_storage;
+pub mod quic_storage;
 pub mod route;
 pub mod runners;
 mod search;

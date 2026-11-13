@@ -1815,9 +1815,11 @@ dependencies = [
 name = "fictionet-explore"
 version = "0.1.0"
 dependencies = [
+ "bytes",
  "clap",
  "fictionet",
  "fictionet-buf",
+ "fictionet-quinn-proto",
  "ring",
  "smoltcp",
 ]
