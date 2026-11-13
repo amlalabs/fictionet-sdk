@@ -115,10 +115,14 @@ impl<S, P> Lend<S, P> {
         if self.thread.load(Ordering::Acquire) != thread() {
             return None;
         }
-        let out = self.env.swap(null_mut(), Ordering::Acquire);
+        // Only the lending thread gets here, and it is the only thread
+        // that touches the pointer, so taking it out needs no atomic swap:
+        // a load and a store, which no other thread can come between.
+        let out = self.env.load(Ordering::Acquire);
         if out.is_null() {
             return None;
         }
+        self.env.store(null_mut(), Ordering::Relaxed);
         let back = Back {
             cell: &self.env,
             env: out,
