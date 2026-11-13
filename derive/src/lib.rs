@@ -132,6 +132,11 @@ fn fork(input: &DeriveInput) -> syn::Result<Tokens> {
         params: &params,
         types: Vec::new(),
     };
+    let kind = match &input.data {
+        Data::Enum(_) => "an enum",
+        Data::Struct(_) | Data::Union(_) => "a struct",
+    };
+    misplaced(&input.attrs, kind)?;
     let body = match &input.data {
         Data::Struct(data) => {
             let (pattern, forked) = fork_fields(quote!(Self), &data.fields, &mut bounds)?;
@@ -141,6 +146,7 @@ fn fork(input: &DeriveInput) -> syn::Result<Tokens> {
         Data::Enum(data) => {
             let mut arms = Vec::new();
             for variant in &data.variants {
+                misplaced(&variant.attrs, "a variant")?;
                 let name = &variant.ident;
                 let (pattern, forked) =
                     fork_fields(quote!(Self::#name), &variant.fields, &mut bounds)?;
@@ -230,11 +236,29 @@ fn shared(field: &syn::Field) -> syn::Result<bool> {
                 share = true;
                 Ok(())
             } else {
-                Err(meta.error("the one fork field attribute is `share`"))
+                let name = meta
+                    .path
+                    .get_ident()
+                    .map_or_else(|| "this".to_string(), |ident| format!("`{ident}`"));
+                Err(meta.error(format!(
+                    "#[fork(..)] on a field takes only `share`, not {name}"
+                )))
             }
         })?;
     }
     Ok(share)
+}
+
+/// Refuses `#[fork(..)]` among `attrs`, which belong to `kind`: a struct,
+/// an enum or a variant. The attribute means something only on a field.
+fn misplaced(attrs: &[syn::Attribute], kind: &str) -> syn::Result<()> {
+    match attrs.iter().find(|a| a.path().is_ident("fork")) {
+        Some(attr) => Err(syn::Error::new_spanned(
+            attr,
+            format!("#[fork(..)] goes on a field, not on {kind}"),
+        )),
+        None => Ok(()),
+    }
 }
 
 /// Whether a field's type is written as an `Arc`: a path whose last part
