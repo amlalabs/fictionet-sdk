@@ -2,15 +2,14 @@
 //!
 //! Every episode opens once, explores the progressing handshake and teardown
 //! choices, and reuses the closed socket once. Empty segments and immediate
-//! dispatch keep this domain finite without a search depth cutoff. Keys retain
-//! the entire typed input history: equal keys replay identical private socket,
-//! context, buffer and timer state. This conservative identity never merges
-//! different histories merely because their visible endpoints agree.
+//! dispatch keep this domain finite without a search depth cutoff. Keys read
+//! the actual socket state and retain the current peer, binding and episode
+//! state. Different paths that reach the same state share their successors.
 
 use fictionet::stdlib::network::ip::{checksum, transport_checksum};
 use fictionet_buf::{Budget, Chunk, Pool};
 use smoltcp::iface::{Config, Context};
-use smoltcp::socket::tcp::{DispatchMode, Socket, State};
+use smoltcp::socket::tcp::{DispatchMode, EmptySocketState, Socket, State};
 use smoltcp::time::Instant;
 use smoltcp::wire::{IpAddress, IpEndpoint, IpListenEndpoint, IpRepr, TcpPacket, TcpRepr};
 use std::hash::{Hash, Hasher};
@@ -55,9 +54,10 @@ pub enum Choice {
     Reuse,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub enum Violation {
     Phase,
+    ListenerProvenance,
     ConnectionIdentity,
     Admission,
     PassiveResetRestores,
@@ -68,7 +68,8 @@ pub enum Violation {
 pub struct Connection {
     socket: Socket,
     cx: Context,
-    history: Vec<Choice>,
+    opened: bool,
+    restored: bool,
     origin: Origin,
     local: IpEndpoint,
     remote: IpEndpoint,
@@ -81,36 +82,40 @@ pub struct Connection {
     violation: Option<Violation>,
 }
 
-/// Replay identity plus observations that independently detect replay drift.
+/// Socket state, current bindings, and the peer and episode state that
+/// determine future inputs. No path of choices is retained.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Key {
-    history: Vec<Choice>,
-    phase: State,
-    local: Option<IpEndpoint>,
-    remote: Option<IpEndpoint>,
-    send: usize,
-    recv: usize,
-    held: usize,
-    due: Due,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
-enum Due {
-    Now,
-    After(i64),
-    Ingress,
+    socket: EmptySocketState,
+    opened: bool,
+    restored: bool,
+    origin: Origin,
+    local: IpEndpoint,
+    remote: IpEndpoint,
+    peer_seq: u32,
+    own_ack: u32,
+    now: Instant,
+    expected: State,
+    reused: bool,
+    syn_pending: bool,
+    violation: Option<Violation>,
 }
 
 impl Hash for Key {
     fn hash<H: Hasher>(&self, state: &mut H) {
-        self.history.hash(state);
-        std::mem::discriminant(&self.phase).hash(state);
+        self.socket.hash(state);
+        self.opened.hash(state);
+        self.restored.hash(state);
+        self.origin.hash(state);
         self.local.hash(state);
         self.remote.hash(state);
-        self.send.hash(state);
-        self.recv.hash(state);
-        self.held.hash(state);
-        self.due.hash(state);
+        self.peer_seq.hash(state);
+        self.own_ack.hash(state);
+        self.now.total_micros().hash(state);
+        std::mem::discriminant(&self.expected).hash(state);
+        self.reused.hash(state);
+        self.syn_pending.hash(state);
+        self.violation.hash(state);
     }
 }
 
@@ -205,24 +210,20 @@ impl StateKey for Connection {
     type Key = Key;
     type Clock = Instant;
     fn key(&self) -> Self::Key {
-        let mut cx = context();
-        cx.set_now(self.now);
-        let due = match self.socket.poll_at(&mut cx, DispatchMode::All) {
-            smoltcp::socket::PollAt::Now => Due::Now,
-            smoltcp::socket::PollAt::Ingress => Due::Ingress,
-            smoltcp::socket::PollAt::Time(time) => {
-                Due::After(time.total_micros() - self.now.total_micros())
-            }
-        };
         Key {
-            history: self.history.clone(),
-            phase: self.socket.state(),
-            local: self.socket.local_endpoint(),
-            remote: self.socket.remote_endpoint(),
-            send: self.socket.send_queue(),
-            recv: self.socket.recv_queue(),
-            held: self.socket.held(),
-            due,
+            socket: self.socket.empty_state(),
+            opened: self.opened,
+            restored: self.restored,
+            origin: self.origin,
+            local: self.local,
+            remote: self.remote,
+            peer_seq: self.peer_seq,
+            own_ack: self.own_ack,
+            now: self.now,
+            expected: self.expected,
+            reused: self.reused,
+            syn_pending: self.syn_pending,
+            violation: self.violation,
         }
     }
     fn clock(&self) -> Instant {
@@ -239,11 +240,15 @@ impl Model for SocketLifecycle {
         let budget = Budget::unlimited();
         let pool = Pool::new(&budget, 2048, 4);
         let mut socket = Socket::new(64, 64, budget, &pool);
+        if self.nonzero_reset {
+            socket.require_nonzero_listener_reset();
+        }
         socket.set_ack_delay(None);
         Connection {
             socket,
             cx: context(),
-            history: Vec::new(),
+            opened: false,
+            restored: false,
             origin: Origin::Active,
             local: (addr(1), 0).into(),
             remote: (addr(2), 0).into(),
@@ -261,7 +266,7 @@ impl Model for SocketLifecycle {
         if s.reused {
             return;
         }
-        if s.history.is_empty() {
+        if !s.opened {
             for origin in [Origin::Active, Origin::Specific, Origin::Wildcard] {
                 for local in PORTS {
                     for remote in PORTS {
@@ -283,7 +288,7 @@ impl Model for SocketLifecycle {
         }
         match s.expected {
             State::Closed => out.push(Choice::Reuse),
-            State::Listen if s.history.len() > 1 => out.push(Choice::Reuse),
+            State::Listen if s.restored => out.push(Choice::Reuse),
             State::Listen => out.extend([Choice::Syn { ack: false }, Choice::Close, Choice::Abort]),
             State::SynSent => out.extend([
                 Choice::Syn { ack: false },
@@ -328,7 +333,6 @@ impl Model for SocketLifecycle {
 
     fn apply(&self, s: &mut Connection, choice: Choice) {
         let phase = s.expected;
-        s.history.push(choice);
         match choice {
             Choice::Open {
                 origin,
@@ -337,6 +341,7 @@ impl Model for SocketLifecycle {
                 address,
                 peer,
             } => {
+                s.opened = true;
                 s.origin = origin;
                 s.local = (addr(address), local).into();
                 s.remote = (addr(peer), remote).into();
@@ -388,9 +393,7 @@ impl Model for SocketLifecycle {
             Choice::Reset => {
                 s.receive(if phase == State::SynSent { 20 } else { 4 }, s.own_ack);
                 let passive = phase == State::SynReceived && s.origin != Origin::Active;
-                if self.nonzero_reset && passive && port(s.local) == 0 {
-                    s.socket.close();
-                }
+                s.restored = passive;
                 s.expected = if passive {
                     State::Listen
                 } else {
@@ -453,6 +456,19 @@ impl Model for SocketLifecycle {
         }
         if s.socket.state() != s.expected {
             return Err(Violation::Phase);
+        }
+        if s.origin == Origin::Active && s.socket.listener_endpoint().is_some() {
+            return Err(Violation::ListenerProvenance);
+        }
+        if s.expected == State::Listen {
+            let listener = match s.origin {
+                Origin::Active => return Err(Violation::ListenerProvenance),
+                Origin::Specific => IpListenEndpoint::from(s.local),
+                Origin::Wildcard => IpListenEndpoint::from(port(s.local)),
+            };
+            if s.socket.listener_endpoint() != Some(listener) {
+                return Err(Violation::ListenerProvenance);
+            }
         }
         if matches!(s.expected, State::Listen | State::Closed)
             && (s.socket.local_endpoint().is_some() || s.socket.remote_endpoint().is_some())
@@ -519,6 +535,70 @@ mod tests {
     use super::*;
     use crate::{Bounds, Verdict, explore};
 
+    fn open(origin: Origin) -> Choice {
+        Choice::Open {
+            origin,
+            local: 0,
+            remote: 1,
+            address: 1,
+            peer: 2,
+        }
+    }
+
+    #[test]
+    fn closed_listener_paths_merge_before_reuse() {
+        let model = SocketLifecycle {
+            nonzero_reset: false,
+        };
+        let mut closed = model.start();
+        let mut aborted = model.start();
+        model.apply(&mut closed, open(Origin::Specific));
+        model.apply(&mut aborted, open(Origin::Specific));
+        model.apply(&mut closed, Choice::Close);
+        model.apply(&mut aborted, Choice::Abort);
+        assert_eq!(closed.key(), aborted.key());
+        assert!(!model.settled(&closed));
+        let mut choices = Vec::new();
+        model.choices(&closed, &mut choices);
+        assert!(choices.contains(&Choice::Reuse));
+        for choice in choices {
+            model.apply(&mut closed, choice);
+            model.apply(&mut aborted, choice);
+            assert_eq!(closed.key(), aborted.key());
+            assert_eq!(model.check(&closed), Ok(()));
+            assert_eq!(model.check(&aborted), Ok(()));
+        }
+    }
+
+    #[test]
+    fn equal_endpoints_with_different_receive_sequences_do_not_merge() {
+        let model = SocketLifecycle {
+            nonzero_reset: false,
+        };
+        let mut first = model.start();
+        let mut second = model.start();
+        model.apply(&mut first, open(Origin::Active));
+        model.apply(&mut second, open(Origin::Active));
+        second.peer_seq += 1;
+        model.apply(&mut first, Choice::Syn { ack: true });
+        model.apply(&mut second, Choice::Syn { ack: true });
+        second.peer_seq = first.peer_seq;
+        assert_eq!(first.socket.state(), second.socket.state());
+        assert_eq!(
+            first.socket.local_endpoint(),
+            second.socket.local_endpoint()
+        );
+        assert_eq!(
+            first.socket.remote_endpoint(),
+            second.socket.remote_endpoint()
+        );
+        assert_ne!(first.key(), second.key());
+        model.apply(&mut first, Choice::Reset);
+        model.apply(&mut second, Choice::Reset);
+        assert_eq!(first.socket.state(), State::Closed);
+        assert_eq!(second.socket.state(), State::Established);
+    }
+
     #[test]
     fn connections_preserve_identity_and_restore_passive_listeners() {
         let report = explore(
@@ -531,6 +611,7 @@ mod tests {
             },
         );
         assert!(matches!(report.verdict, Verdict::Holds), "{report}");
+        assert!(report.transitions > report.states - 1, "{report}");
     }
 
     #[test]

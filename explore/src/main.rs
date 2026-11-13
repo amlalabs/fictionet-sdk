@@ -1052,8 +1052,9 @@ impl Exploration {
                 ])
             }
             Exploration::Stream => {
+                use fictionet::stdlib::services::stack::StreamMutation;
                 let property = |property: &stream::Property| *property;
-                failed([
+                let parts = failed([
                     check(
                         "the stream runner",
                         &Stream::new(stream::Setup::base()),
@@ -1097,17 +1098,127 @@ impl Exploration {
                         stream::Property::FinishNeedsInput,
                         property,
                     ),
-                ])
+                    check(
+                        "the stream runner under a stack that rearms its timer forever (control)",
+                        &Stream::control(stream::Wrong::RearmsForever),
+                        Expect::Eventually,
+                    ),
+                ]);
+                let mutations: usize = [
+                    (
+                        StreamMutation::ReadWhileHeld,
+                        stream::Property::ReadOnlyWhenTaken,
+                    ),
+                    (StreamMutation::KeepReported, stream::Property::WrittenOnce),
+                    (StreamMutation::DropPartial, stream::Property::InputKept),
+                    (
+                        StreamMutation::KeepWriteClock,
+                        stream::Property::StallNeedsNoProgress,
+                    ),
+                    (
+                        StreamMutation::KeepIdleOnRead,
+                        stream::Property::IdleNeedsQuiet,
+                    ),
+                    (
+                        StreamMutation::KeepIdleOnWrite,
+                        stream::Property::IdleNeedsQuiet,
+                    ),
+                    (
+                        StreamMutation::KeepIdleWhileBusy,
+                        stream::Property::IdleNeedsQuiet,
+                    ),
+                    (
+                        StreamMutation::IdleWhileMemory,
+                        stream::Property::IdleNeedsQuiet,
+                    ),
+                    (
+                        StreamMutation::OmitReset,
+                        stream::Property::ResetHeardOnBreak,
+                    ),
+                ]
+                .into_iter()
+                .map(|(mutation, expected)| {
+                    usize::from(!breaks(
+                        &format!("the stream runner with {mutation:?} (control)"),
+                        &Stream::control(stream::Wrong::Runner(mutation)),
+                        expected,
+                        property,
+                    ))
+                })
+                .sum();
+                parts
+                    + mutations
+                    + usize::from(!check(
+                        "the stream runner ignoring starvation (control)",
+                        &Stream::control(stream::Wrong::Runner(StreamMutation::IgnoreStarvation)),
+                        Expect::Deadlock,
+                    ))
             }
             Exploration::Datagrams => {
-                let met = check(
+                use fictionet::stdlib::services::stack::DatagramMutation;
+                let base = check(
                     "the datagram runner",
-                    &DatagramRun {
-                        setup: datagrams::Setup::base(),
-                    },
+                    &DatagramRun::new(datagrams::Setup::base()),
                     Expect::Holds,
                 );
-                usize::from(!met)
+                let mutations: usize = [
+                    (
+                        DatagramMutation::EndOnRefusal,
+                        datagrams::Property::ReturnHasReason,
+                    ),
+                    (
+                        DatagramMutation::SendAfterEnd,
+                        datagrams::Property::NothingAfterEnd,
+                    ),
+                    (
+                        DatagramMutation::ReceiveWhileHeld,
+                        datagrams::Property::InOrderOnce,
+                    ),
+                    (DatagramMutation::DropSend, datagrams::Property::SentInOrder),
+                    (
+                        DatagramMutation::EndBeforeSettled,
+                        datagrams::Property::CloseFlushes,
+                    ),
+                ]
+                .into_iter()
+                .map(|(mutation, property)| {
+                    usize::from(!breaks(
+                        &format!("the datagram runner with {mutation:?} (control)"),
+                        &DatagramRun::control(datagrams::Wrong::Runner(mutation)),
+                        property,
+                        |property| *property,
+                    ))
+                })
+                .sum();
+                usize::from(!base)
+                    + mutations
+                    + usize::from(!breaks(
+                        "the datagram runner recreating its conversation (control)",
+                        &DatagramRun::control(datagrams::Wrong::FreshConversation),
+                        datagrams::Property::InOrderOnce,
+                        |property| *property,
+                    ))
+                    + failed([
+                        check(
+                            "the datagram runner ignoring close (control)",
+                            &DatagramRun::control(datagrams::Wrong::Runner(
+                                DatagramMutation::KeepClosed,
+                            )),
+                            Expect::Deadlock,
+                        ),
+                        check(
+                            "the datagram runner ignoring deadlines (control)",
+                            &DatagramRun::control(datagrams::Wrong::Runner(
+                                DatagramMutation::IgnoreDeadline,
+                            )),
+                            Expect::Deadlock,
+                        ),
+                        check(
+                            "the datagram runner under a stack that rearms its timer forever (control)",
+                            &DatagramRun::control(datagrams::Wrong::RearmsForever),
+                            Expect::Recurrence,
+                        ),
+                    ])
             }
             Exploration::Arena => {
                 let met = check(
@@ -1122,7 +1233,9 @@ impl Exploration {
                     .into_iter()
                     .map(|kind| both(kind, Expect::Holds))
                     .sum();
-                family + both(Kind::Undeclared, Expect::Deadlock)
+                family
+                    + both(Kind::Undeclared, Expect::Deadlock)
+                    + both(Kind::RearmsForever, Expect::Recurrence)
             }
             Exploration::LabClock => {
                 let spins = check(

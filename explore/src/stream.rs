@@ -46,10 +46,9 @@
 //! - **CancelEnds.** A run whose region is cancelled ends, with
 //!   `StackError::Cancelled`, before every task waits again.
 //!
-//! On the graph, with both limits set, every run ends: a state where the
-//! lab stopped with the run still going is a deadlock, unless other
-//! connections hold the memory the run waits for, which they give back in
-//! a fair world. No cycle may keep the clock still.
+//! On the graph, with both limits set, every run eventually ends. Idle
+//! points do not discharge that obligation. Other connections eventually
+//! release the memory they hold, and no cycle may keep the clock still.
 //!
 //! [`Wrong`] holds the controls: one wrong part each, in the stack or in
 //! the limits, that must break exactly the property it names.
@@ -216,13 +215,20 @@ pub enum Wrong {
     /// The stack says it is terminal once it has sent its End, while it
     /// still reads: FinishNeedsInput.
     TerminalWhileReading,
+    /// The stack rearms its pause after every timer firing and never
+    /// accepts the held input: the run never terminates as time advances.
+    RearmsForever,
+    /// One rule changed inside the production runner.
+    Runner(stack::StreamMutation),
 }
 
 impl Wrong {
     /// The setup the control runs in.
     pub fn setup(self) -> Setup {
         match self {
-            Wrong::EndBeforeWrites | Wrong::TerminalWhileReading => Setup::base(),
+            Wrong::EndBeforeWrites | Wrong::TerminalWhileReading | Wrong::RearmsForever => {
+                Setup::base()
+            }
             Wrong::HidesChildWait | Wrong::ChildNeverWakes => Setup::memory(),
             Wrong::NoWriteLimit => Setup {
                 limits: StreamLimits {
@@ -230,6 +236,12 @@ impl Wrong {
                     ..Setup::base().limits
                 },
                 ..Setup::base()
+            },
+            Wrong::Runner(mutation) => match mutation {
+                stack::StreamMutation::IgnoreStarvation
+                | stack::StreamMutation::IdleWhileMemory => Setup::memory(),
+                stack::StreamMutation::KeepIdleOnWrite => Setup::speaks(),
+                _ => Setup::base(),
             },
         }
     }
@@ -703,10 +715,10 @@ impl Layer for Echo {
         match command {}
     }
 
-    fn on_timer(&mut self, _: &mut Env<'_, ()>, (): ()) -> Result<bool, Never> {
+    fn on_timer(&mut self, env: &mut Env<'_, ()>, (): ()) -> Result<bool, Never> {
         let mut shared = lock(&self.shared);
         let echo = &mut shared.echo;
-        echo.timer = None;
+        echo.timer = (self.wrong == Some(Wrong::RearmsForever)).then(|| env.now() + ms(1));
         if self.speaks && echo.end == Handing::No && !echo.heard_reset {
             let byte = 100 + echo.spoke;
             echo.spoke += 1;
@@ -905,16 +917,29 @@ async fn run(fcx: Cx, shared: Arc<Mutex<Shared>>, echo: Echo, setup: Setup) {
     let pipe = Pipe {
         shared: shared.clone(),
     };
-    let result = stack::stream(
-        &fcx,
-        pipe,
-        &ConnInfo::default(),
-        echo,
-        budget,
-        setup.limits,
-        |()| {},
-    )
-    .await;
+    let result = if let Some(Wrong::Runner(mutation)) = echo.wrong {
+        stack::stream_mutated(
+            &fcx,
+            pipe,
+            &ConnInfo::default(),
+            echo,
+            budget,
+            (setup.limits, mutation),
+            |()| {},
+        )
+        .await
+    } else {
+        stack::stream(
+            &fcx,
+            pipe,
+            &ConnInfo::default(),
+            echo,
+            budget,
+            setup.limits,
+            |()| {},
+        )
+        .await
+    };
     let ending = match result {
         Ok(StreamEnd::Finished) => Ending::Finished,
         Ok(StreamEnd::Idle) => Ending::Idle,
@@ -1260,7 +1285,12 @@ impl Model for Stream {
             out.push(Choice::Cancel);
         }
         // Time passing last, so that the search tries every move first.
-        out.extend([Choice::Wait, Choice::Tick]);
+        // A permanent environment wait cannot discard an outstanding
+        // memory release. Explicit ticks still permit any finite delay.
+        if !shared.memory.as_ref().is_some_and(|m| m.others.is_some()) {
+            out.push(Choice::Wait);
+        }
+        out.push(Choice::Tick);
     }
 
     fn apply(&self, world: &mut World, choice: Choice) {
@@ -1361,8 +1391,8 @@ impl Model for Stream {
 
     /// Settled when every task waits for the peer, or the lab has ended.
     /// A lab that stopped with the run still going is settled only while
-    /// the others hold memory, which they give back in a fair world: the
-    /// path where they do is explored too.
+    /// the others hold memory. The separate eventuality check requires
+    /// the run to finish under fair release of that memory.
     fn settled(&self, world: &World) -> bool {
         let shared = lock(&world.shared);
         match world.run.state() {
@@ -1376,6 +1406,21 @@ impl Model for Stream {
                         .is_some_and(|memory| memory.others.is_some())
             }
         }
+    }
+
+    fn eventually(&self, world: &World) -> bool {
+        lock(&world.shared).run.ending.is_some()
+    }
+
+    fn fair_choice(&self, _: &World, choice: &Choice) -> bool {
+        *choice == Choice::Free
+    }
+
+    fn fair_pending(&self, world: &World) -> bool {
+        lock(&world.shared)
+            .memory
+            .as_ref()
+            .is_some_and(|memory| memory.others.is_some())
     }
 }
 
@@ -1448,6 +1493,7 @@ fn peer(shared: &Mutex<Shared>, choice: Choice, setup: &Setup) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{Bounds, Verdict, explore, replay};
 
     /// Makes each of `moves` at the next point where every task waits,
     /// with the peer reading whatever waits to be written first, checking
@@ -1500,5 +1546,36 @@ mod tests {
         assert!(shared.echo.idled);
         let idle = model.setup.limits.idle.expect("an idle limit");
         assert!(shared.now() >= Instant::ZERO + idle);
+    }
+
+    #[test]
+    fn a_rearming_runner_fails_termination_despite_idle_points() {
+        let model = Stream::control(Wrong::RearmsForever);
+        let report = explore(
+            &model,
+            Bounds {
+                states: 2_000_000,
+                depth: 100_000,
+            },
+        );
+        let Verdict::Eventually { path, cycle } = report.verdict else {
+            panic!("expected an endless runner: {report:?}");
+        };
+        assert!(!cycle.is_empty());
+        let mut world = replay(&model, &path);
+        for _ in 0..3 {
+            let before = world.clock();
+            let key = world.key();
+            let mut idled = model.settled(&world);
+            for &choice in &cycle {
+                model.apply(&mut world, choice);
+                assert_eq!(model.check(&world), Ok(()));
+                assert!(!model.eventually(&world));
+                idled |= world.idle.reached();
+            }
+            assert!(idled);
+            assert!(world.clock() > before);
+            assert_eq!(world.key(), key);
+        }
     }
 }
