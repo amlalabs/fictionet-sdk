@@ -1691,6 +1691,7 @@ name = "fictionet-buf"
 version = "0.1.0"
 dependencies = [
  "fictionet-derive",
+ "web-time",
 ]
 
 [[package]]
