@@ -10,7 +10,10 @@ use super::core::NODES;
 /// A node is a limit and a count of bytes, under a parent. A charge to a
 /// node counts in it and in every node above it, and fits only while each
 /// of them has room for it, so a node holds no more than its limit and
-/// what its children hold counts against it. The root never refuses.
+/// what its children hold counts against it. The root's limit is
+/// `usize::MAX`, and every charge counts at the root too. So the root
+/// refuses a charge only when the charge and the bytes the whole tree
+/// holds would together pass `usize::MAX`.
 ///
 /// Every proc has a node of its own, with no limit, under the node it was
 /// spawned into ([`Env::spawn_in`](super::Env::spawn_in)), its parent
@@ -93,7 +96,7 @@ impl Budgets {
         self.nodes.renumber();
     }
 
-    /// The tree with only its root, which never refuses.
+    /// The tree with only its root, whose limit is `usize::MAX`.
     pub(super) fn new() -> (Budgets, BudgetId) {
         let mut budgets = Budgets {
             nodes: Arena::new(),
