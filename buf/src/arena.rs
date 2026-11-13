@@ -58,7 +58,7 @@ pub struct Id<T> {
 #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
 impl<T> Id<T> {
     #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
-        ensures result.index == index, result.generation == generation
+        ensures result.slot_index() == index as usize, result.slot_generation() == generation
     ))]
     pub(crate) const fn new(index: u32, generation: u32) -> Id<T> {
         Id {

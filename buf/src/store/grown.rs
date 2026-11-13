@@ -343,6 +343,7 @@ impl<K: Ord, V, const N: usize> Table<K, V, N> {
     /// # Panics
     ///
     /// If `range` starts after it ends.
+    #[cfg_attr(all(verus_keep_ghost, verus_store), verifier::external)]
     pub fn range(&self, range: impl RangeBounds<K>) -> impl Iterator<Item = (&K, &V)> {
         self.0.range(range)
     }
