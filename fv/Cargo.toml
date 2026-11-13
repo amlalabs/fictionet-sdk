@@ -28,8 +28,8 @@ libfuzzer-sys = { version = "0.4", default-features = false }
 ring = "0.17"
 bytes = "1"
 
-# The explore example drives the same specifications through the explorer.
-[dev-dependencies]
+# The explore example drives the same specifications through the explorer,
+# and the routing and children targets run the explorations' models.
 fictionet-explore = { path = "../explore" }
 
 [features]
@@ -124,6 +124,34 @@ bench = false
 [[bin]]
 name = "mptcp"
 path = "fuzz_targets/mptcp.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ssh"
+path = "fuzz_targets/ssh.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "runners"
+path = "fuzz_targets/runners.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "routing"
+path = "fuzz_targets/routing.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "children"
+path = "fuzz_targets/children.rs"
 test = false
 doc = false
 bench = false
