@@ -1,8 +1,9 @@
-use std::any::Any;
 use std::cmp;
 use std::sync::Arc;
 
-use super::{Controller, ControllerFactory, BASE_DATAGRAM_SIZE};
+use fictionet_buf::Fork;
+
+use super::BASE_DATAGRAM_SIZE;
 use crate::connection::RttEstimator;
 use crate::{Duration, Instant};
 
@@ -17,7 +18,7 @@ const C: f64 = 0.4;
 ///
 /// We need to keep those variables across the connection.
 /// k, w_max are described in the RFC.
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Default, Clone, Fork)]
 pub(super) struct State {
     k: f64,
 
@@ -57,8 +58,9 @@ impl State {
 }
 
 /// The RFC8312 congestion controller, as widely used for TCP
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Fork)]
 pub struct Cubic {
+    #[fork(share)]
     config: Arc<CubicConfig>,
     /// Maximum number of bytes in flight that may be sent.
     window: u64,
@@ -88,10 +90,8 @@ impl Cubic {
     fn minimum_window(&self) -> u64 {
         2 * self.current_mtu
     }
-}
 
-impl Controller for Cubic {
-    fn on_ack(
+    pub(super) fn on_ack(
         &mut self,
         now: Instant,
         sent: Instant,
@@ -164,7 +164,7 @@ impl Controller for Cubic {
         }
     }
 
-    fn on_congestion_event(
+    pub(super) fn on_congestion_event(
         &mut self,
         now: Instant,
         sent: Instant,
@@ -214,16 +214,16 @@ impl Controller for Cubic {
         }
     }
 
-    fn on_mtu_update(&mut self, new_mtu: u16) {
+    pub(super) fn on_mtu_update(&mut self, new_mtu: u16) {
         self.current_mtu = new_mtu as u64;
         self.window = self.window.max(self.minimum_window());
     }
 
-    fn window(&self) -> u64 {
+    pub(super) fn window(&self) -> u64 {
         self.window
     }
 
-    fn metrics(&self) -> super::ControllerMetrics {
+    pub(super) fn metrics(&self) -> super::ControllerMetrics {
         super::ControllerMetrics {
             congestion_window: self.window(),
             ssthresh: Some(self.ssthresh),
@@ -231,16 +231,8 @@ impl Controller for Cubic {
         }
     }
 
-    fn clone_box(&self) -> Box<dyn Controller> {
-        Box::new(self.clone())
-    }
-
-    fn initial_window(&self) -> u64 {
+    pub(super) fn initial_window(&self) -> u64 {
         self.config.initial_window
-    }
-
-    fn into_any(self: Box<Self>) -> Box<dyn Any> {
-        self
     }
 }
 
@@ -265,17 +257,6 @@ impl Default for CubicConfig {
         Self {
             initial_window: 14720.clamp(2 * BASE_DATAGRAM_SIZE, 10 * BASE_DATAGRAM_SIZE),
         }
-    }
-}
-
-impl ControllerFactory for CubicConfig {
-    fn build(
-        self: Arc<Self>,
-        now: Instant,
-        current_mtu: u16,
-        _rng: &mut dyn rand::Rng,
-    ) -> Box<dyn Controller> {
-        Box::new(Cubic::new(self, now, current_mtu))
     }
 }
 

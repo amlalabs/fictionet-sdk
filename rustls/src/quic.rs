@@ -4,6 +4,8 @@ use alloc::vec::Vec;
 #[cfg(feature = "std")]
 use core::fmt::Debug;
 
+use fictionet_buf::Fork;
+
 /// This module contains optional APIs for implementing QUIC TLS.
 use crate::common_state::Side;
 use crate::crypto::cipher::{AeadKey, Iv};
@@ -632,9 +634,9 @@ impl Secrets {
 /// Keys used to communicate in a single direction
 pub struct DirectionalKeys {
     /// Encrypts or decrypts a packet's headers
-    pub header: Box<dyn HeaderProtectionKey>,
+    pub header: HeaderProtectionKey,
     /// Encrypts or decrypts the payload of a packet
-    pub packet: Box<dyn PacketKey>,
+    pub packet: PacketKey,
 }
 
 impl DirectionalKeys {
@@ -678,12 +680,12 @@ pub trait Algorithm: Send + Sync {
     ///
     /// `suite` is the entire suite this `Algorithm` appeared in.
     /// `key` and `iv` is the key material to use.
-    fn packet_key(&self, key: AeadKey, iv: Iv) -> Box<dyn PacketKey>;
+    fn packet_key(&self, key: AeadKey, iv: Iv) -> PacketKey;
 
     /// Produce a `HeaderProtectionKey` encrypter/decrypter for this suite.
     ///
     /// `key` is the key material, which is `aead_key_len()` bytes in length.
-    fn header_protection_key(&self, key: AeadKey) -> Box<dyn HeaderProtectionKey>;
+    fn header_protection_key(&self, key: AeadKey) -> HeaderProtectionKey;
 
     /// The length in bytes of keys for this Algorithm.
     ///
@@ -696,8 +698,19 @@ pub trait Algorithm: Send + Sync {
     }
 }
 
-/// A QUIC header protection key
-pub trait HeaderProtectionKey: Send + Sync {
+/// A QUIC header protection key, by the provider that made it
+///
+/// The set of providers is closed: one variant for each provider this
+/// crate is built with. A fork of a key protects headers as the original
+/// does.
+#[derive(Fork)]
+pub enum HeaderProtectionKey {
+    /// A key made by the *ring* provider
+    #[cfg(feature = "ring")]
+    Ring(crate::crypto::ring::quic::HeaderProtectionKey),
+}
+
+impl HeaderProtectionKey {
     /// Adds QUIC Header Protection.
     ///
     /// `sample` must contain the sample of encrypted payload; see
@@ -718,12 +731,17 @@ pub trait HeaderProtectionKey: Send + Sync {
     /// [Header Protection Application]: https://datatracker.ietf.org/doc/html/rfc9001#section-5.4.1
     /// [Header Protection Sample]: https://datatracker.ietf.org/doc/html/rfc9001#section-5.4.2
     /// [Packet Number Encoding and Decoding]: https://datatracker.ietf.org/doc/html/rfc9000#section-17.1
-    fn encrypt_in_place(
+    pub fn encrypt_in_place(
         &self,
         sample: &[u8],
         first: &mut u8,
         packet_number: &mut [u8],
-    ) -> Result<(), Error>;
+    ) -> Result<(), Error> {
+        match *self {
+            #[cfg(feature = "ring")]
+            Self::Ring(ref key) => key.encrypt_in_place(sample, first, packet_number),
+        }
+    }
 
     /// Removes QUIC Header Protection.
     ///
@@ -746,19 +764,41 @@ pub trait HeaderProtectionKey: Send + Sync {
     /// [Header Protection Application]: https://datatracker.ietf.org/doc/html/rfc9001#section-5.4.1
     /// [Header Protection Sample]: https://datatracker.ietf.org/doc/html/rfc9001#section-5.4.2
     /// [Packet Number Encoding and Decoding]: https://datatracker.ietf.org/doc/html/rfc9000#section-17.1
-    fn decrypt_in_place(
+    pub fn decrypt_in_place(
         &self,
         sample: &[u8],
         first: &mut u8,
         packet_number: &mut [u8],
-    ) -> Result<(), Error>;
+    ) -> Result<(), Error> {
+        match *self {
+            #[cfg(feature = "ring")]
+            Self::Ring(ref key) => key.decrypt_in_place(sample, first, packet_number),
+        }
+    }
 
     /// Expected sample length for the key's algorithm
-    fn sample_len(&self) -> usize;
+    pub fn sample_len(&self) -> usize {
+        match *self {
+            #[cfg(feature = "ring")]
+            Self::Ring(ref key) => key.sample_len(),
+        }
+    }
 }
 
-/// Keys to encrypt or decrypt the payload of a packet
-pub trait PacketKey: Send + Sync {
+/// Keys to encrypt or decrypt the payload of a packet, by the provider
+/// that made them
+///
+/// The set of providers is closed: one variant for each provider this
+/// crate is built with. A fork of a key seals and opens as the original
+/// does.
+#[derive(Fork)]
+pub enum PacketKey {
+    /// A key made by the *ring* provider
+    #[cfg(feature = "ring")]
+    Ring(crate::crypto::ring::quic::PacketKey),
+}
+
+impl PacketKey {
     /// Encrypt a QUIC packet
     ///
     /// Takes a `packet_number`, used to derive the nonce; the packet `header`, which is used as
@@ -766,12 +806,17 @@ pub trait PacketKey: Send + Sync {
     /// encryption succeeds.
     ///
     /// Fails if and only if the payload is longer than allowed by the cipher suite's AEAD algorithm.
-    fn encrypt_in_place(
+    pub fn encrypt_in_place(
         &self,
         packet_number: u64,
         header: &[u8],
         payload: &mut [u8],
-    ) -> Result<Tag, Error>;
+    ) -> Result<Tag, Error> {
+        match *self {
+            #[cfg(feature = "ring")]
+            Self::Ring(ref key) => key.encrypt_in_place(packet_number, header, payload),
+        }
+    }
 
     /// Encrypts a multipath QUIC packet
     ///
@@ -782,14 +827,19 @@ pub trait PacketKey: Send + Sync {
     /// Fails if and only if the payload is longer than allowed by the cipher suite's AEAD algorithm.
     ///
     /// See <https://www.ietf.org/archive/id/draft-ietf-quic-multipath-11.html#name-nonce-calculation>.
-    fn encrypt_in_place_for_path(
+    pub fn encrypt_in_place_for_path(
         &self,
-        _path_id: u32,
-        _packet_number: u64,
-        _header: &[u8],
-        _payload: &mut [u8],
+        path_id: u32,
+        packet_number: u64,
+        header: &[u8],
+        payload: &mut [u8],
     ) -> Result<Tag, Error> {
-        Err(Error::EncryptError)
+        match *self {
+            #[cfg(feature = "ring")]
+            Self::Ring(ref key) => {
+                key.encrypt_in_place_for_path(path_id, packet_number, header, payload)
+            }
+        }
     }
 
     /// Decrypt a QUIC packet
@@ -799,12 +849,17 @@ pub trait PacketKey: Send + Sync {
     ///
     /// If the return value is `Ok`, the decrypted payload can be found in `payload`, up to the
     /// length found in the return value.
-    fn decrypt_in_place<'a>(
+    pub fn decrypt_in_place<'a>(
         &self,
         packet_number: u64,
         header: &[u8],
         payload: &'a mut [u8],
-    ) -> Result<&'a [u8], Error>;
+    ) -> Result<&'a [u8], Error> {
+        match *self {
+            #[cfg(feature = "ring")]
+            Self::Ring(ref key) => key.decrypt_in_place(packet_number, header, payload),
+        }
+    }
 
     /// Decrypt a multipath QUIC packet
     ///
@@ -816,18 +871,28 @@ pub trait PacketKey: Send + Sync {
     /// length found in the return value.
     ///
     /// See <https://www.ietf.org/archive/id/draft-ietf-quic-multipath-11.html#name-nonce-calculation>.
-    fn decrypt_in_place_for_path<'a>(
+    pub fn decrypt_in_place_for_path<'a>(
         &self,
-        _path_id: u32,
-        _packet_number: u64,
-        _header: &[u8],
-        _payload: &'a mut [u8],
+        path_id: u32,
+        packet_number: u64,
+        header: &[u8],
+        payload: &'a mut [u8],
     ) -> Result<&'a [u8], Error> {
-        Err(Error::DecryptError)
+        match *self {
+            #[cfg(feature = "ring")]
+            Self::Ring(ref key) => {
+                key.decrypt_in_place_for_path(path_id, packet_number, header, payload)
+            }
+        }
     }
 
     /// Tag length for the underlying AEAD algorithm
-    fn tag_len(&self) -> usize;
+    pub fn tag_len(&self) -> usize {
+        match *self {
+            #[cfg(feature = "ring")]
+            Self::Ring(ref key) => key.tag_len(),
+        }
+    }
 
     /// Number of QUIC messages that can be safely encrypted with a single key of this type.
     ///
@@ -839,7 +904,12 @@ pub trait PacketKey: Send + Sync {
     /// 2 ** 16. For non-QUIC TCP connections see [`CipherSuiteCommon::confidentiality_limit`][csc-limit].
     ///
     /// [csc-limit]: crate::crypto::CipherSuiteCommon::confidentiality_limit
-    fn confidentiality_limit(&self) -> u64;
+    pub fn confidentiality_limit(&self) -> u64 {
+        match *self {
+            #[cfg(feature = "ring")]
+            Self::Ring(ref key) => key.confidentiality_limit(),
+        }
+    }
 
     /// Number of QUIC messages that can be safely decrypted with a single key of this type
     ///
@@ -849,15 +919,20 @@ pub trait PacketKey: Send + Sync {
     /// This is not relevant for TLS over TCP (which is also implemented in this crate)
     /// because a single failed decryption is fatal to the connection.
     /// However, this quantity is used by QUIC.
-    fn integrity_limit(&self) -> u64;
+    pub fn integrity_limit(&self) -> u64 {
+        match *self {
+            #[cfg(feature = "ring")]
+            Self::Ring(ref key) => key.integrity_limit(),
+        }
+    }
 }
 
 /// Packet protection keys for bidirectional 1-RTT communication
 pub struct PacketKeySet {
     /// Encrypts outgoing packets
-    pub local: Box<dyn PacketKey>,
+    pub local: PacketKey,
     /// Decrypts incoming packets
-    pub remote: Box<dyn PacketKey>,
+    pub remote: PacketKey,
 }
 
 impl PacketKeySet {
@@ -892,7 +967,7 @@ impl<'a> KeyBuilder<'a> {
     }
 
     /// Derive packet keys
-    pub(crate) fn packet_key(&self) -> Box<dyn PacketKey> {
+    pub(crate) fn packet_key(&self) -> PacketKey {
         let aead_key_len = self.alg.aead_key_len();
         let packet_key = hkdf_expand_label_aead_key(
             &self.expander,
@@ -906,7 +981,7 @@ impl<'a> KeyBuilder<'a> {
     }
 
     /// Derive header protection keys
-    pub(crate) fn header_protection_key(&self) -> Box<dyn HeaderProtectionKey> {
+    pub(crate) fn header_protection_key(&self) -> HeaderProtectionKey {
         let header_key = hkdf_expand_label_aead_key(
             &self.expander,
             self.alg.aead_key_len(),
@@ -936,25 +1011,6 @@ impl Suite {
             client_dst_connection_id,
             side,
         )
-    }
-
-    /// The most heap bytes live at once while [`Suite::keys`] derives a set,
-    /// the keys it returns included.
-    ///
-    /// The HKDF expanders [`Keys::initial`] uses are inline values, so only
-    /// the four keys allocate. Their sizes depend on the provider's types
-    /// alone, not on the version, the side or the connection ID, so one
-    /// derivation measures them.
-    pub fn keys_room(&self) -> usize {
-        let keys = self.keys(&[], Side::Client, Version::V1);
-        [
-            size_of_val(&*keys.local.header),
-            size_of_val(&*keys.local.packet),
-            size_of_val(&*keys.remote.header),
-            size_of_val(&*keys.remote.packet),
-        ]
-        .iter()
-        .sum()
     }
 }
 
@@ -1108,7 +1164,7 @@ mod tests {
     #[test]
     fn auto_traits() {
         fn assert_auto<T: Send + Sync>() {}
-        assert_auto::<Box<dyn PacketKey>>();
-        assert_auto::<Box<dyn HeaderProtectionKey>>();
+        assert_auto::<PacketKey>();
+        assert_auto::<HeaderProtectionKey>();
     }
 }
