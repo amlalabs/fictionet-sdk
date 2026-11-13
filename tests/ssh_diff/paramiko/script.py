@@ -25,6 +25,11 @@ steps name them; after it, each STEP is one message:
                               "trailing" (the Ed25519 key, then a byte
                               that is no string) or "broken" (two bytes
                               that are no string)
+    prove-as:ENCODING         GLOBAL_REQUEST hostkeys-prove-00@openssh.com,
+                              wanting a reply, for one announced key
+                              written another way, as ENCODINGS names it;
+                              its signature is checked against the key as
+                              announced
 
 Prints one line for what came after the key exchange and one for each
 step: the message numbers the server sent, with SERVICE_ACCEPT's service
@@ -214,6 +219,58 @@ def prove(recorder, reply, keys):
     return m
 
 
+def compressed(point):
+    """An uncompressed EC point compressed (SEC1 section 2.3.3)."""
+    half = (len(point) - 1) // 2
+    return bytes([2 + (point[-1] & 1)]) + point[1 : 1 + half]
+
+
+# Each names the type of the announced key it writes another way, and
+# what it writes for the key's strings in their place: the name, then for
+# RSA e and n, for Ed25519 the key, for ECDSA the curve and the point.
+ENCODINGS = {
+    "rsa-sha2-256": ("ssh-rsa", lambda name, e, n: [b"rsa-sha2-256", e, n]),
+    "rsa-short-name": ("ssh-rsa", lambda name, e, n: [b"rSa", e, n]),
+    "rsa-nul": ("ssh-rsa", lambda name, e, n: [name + b"\0", e, n]),
+    "rsa-two-nuls": ("ssh-rsa", lambda name, e, n: [name + b"\0\0", e, n]),
+    "rsa-zeros": ("ssh-rsa", lambda name, e, n: [name, b"\0\0\0" + e, b"\0" + n]),
+    "rsa-zeros-2049": ("ssh-rsa", lambda name, e, n: [name, e, n.rjust(2049, b"\0")]),
+    "rsa-zeros-2050": ("ssh-rsa", lambda name, e, n: [name, e, n.rjust(2050, b"\0")]),
+    "rsa-negative": ("ssh-rsa", lambda name, e, n: [name, e, n.lstrip(b"\0")]),
+    "ed25519-short-name": ("ssh-ed25519", lambda name, key: [b"ED25519", key]),
+    "ed25519-lower-case": ("ssh-ed25519", lambda name, key: [b"ed25519", key]),
+    "ed25519-short": ("ssh-ed25519", lambda name, key: [name, key[:-1]]),
+    "ecdsa-short-name": (
+        "ecdsa-sha2-nistp256",
+        lambda name, curve, point: [b"ECDSA", curve, point],
+    ),
+    "ecdsa-curve-nul": (
+        "ecdsa-sha2-nistp256",
+        lambda name, curve, point: [name, curve + b"\0", point],
+    ),
+    "ecdsa-compressed": (
+        "ecdsa-sha2-nistp256",
+        lambda name, curve, point: [name, curve, compressed(point)],
+    ),
+}
+
+
+def prove_as(recorder, encoding):
+    kind, write = ENCODINGS[encoding]
+    blob = announced(recorder, kind)
+    strings = Message(blob)
+    parts = []
+    while strings.get_remainder():
+        parts.append(strings.get_binary())
+    recorder.proving = [blob]
+    written = Message()
+    for part in write(*parts):
+        written.add_string(part)
+    m = string_message(80, "hostkeys-prove-00@openssh.com", True)
+    m.add_string(written.asbytes())
+    return m
+
+
 def message(transport, recorder, step):
     kind, _, rest = step.partition(":")
     if kind == "service":
@@ -230,6 +287,8 @@ def message(transport, recorder, step):
     if kind == "prove":
         reply, keys = rest.split(":", 1)
         return prove(recorder, reply, keys)
+    if kind == "prove-as":
+        return prove_as(recorder, rest)
     if kind == "ext-info-in-auth":
         m = Message()
         m.add_byte(bytes([7]))

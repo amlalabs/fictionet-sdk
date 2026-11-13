@@ -11,7 +11,7 @@ use ring::{
 };
 use rsa::traits::PublicKeyParts;
 
-use super::super::{Mpint, put_string};
+use super::super::{Mpint, Reader, put_string};
 use super::{HostAlgorithm, TransportError};
 use fictionet::stdlib::codec::Wire;
 
@@ -56,7 +56,7 @@ pub enum Curve {
 
 impl Curve {
     /// The curve's name in a key blob (RFC 5656 section 6.1).
-    fn identifier(self) -> &'static [u8] {
+    pub fn identifier(self) -> &'static [u8] {
         match self {
             Curve::P256 => b"nistp256",
             Curve::P384 => b"nistp384",
@@ -85,6 +85,31 @@ impl Curve {
             Curve::P521 => HostAlgorithm::EcdsaP521,
         }
     }
+}
+
+/// A public key as a value, whatever bytes named it: two blobs that
+/// encode one key differently, where a reader allows that, give the same
+/// value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PublicKey<'a> {
+    /// An Ed25519 key's 32 bytes (RFC 8709 section 4).
+    Ed25519(&'a [u8]),
+    /// An RSA key (RFC 4253 section 6.6): its exponent and modulus,
+    /// big-endian, with no leading zero bytes.
+    Rsa {
+        /// The public exponent.
+        e: &'a [u8],
+        /// The modulus.
+        n: &'a [u8],
+    },
+    /// An ECDSA key (RFC 5656 section 3.1): its curve and its point, as
+    /// SEC1 section 2.3.3 encodes it.
+    Ecdsa {
+        /// The curve.
+        curve: Curve,
+        /// The point.
+        point: &'a [u8],
+    },
 }
 
 /// A private host signing key. Debug output never contains key material.
@@ -200,6 +225,35 @@ impl HostKey {
     /// SSH public key blob, suitable for a known-host entry after base64 encoding.
     pub fn public_key(&self) -> &[u8] {
         &self.public
+    }
+
+    /// The public key as a value, read from [`public_key`](Self::public_key).
+    pub fn public(&self) -> PublicKey<'_> {
+        let mut fields = Reader::new(&self.public);
+        // The blob was written by the constructors above, so each field
+        // is there; its name comes first.
+        let mut field = || fields.string().unwrap_or_default();
+        field();
+        let curve = match &self.key {
+            HostSecret::Ed25519(_) => return PublicKey::Ed25519(field()),
+            HostSecret::Rsa(_) => {
+                // An mpint has a leading zero when its top bit is set.
+                let e = field();
+                let n = field();
+                return PublicKey::Rsa {
+                    e: e.strip_prefix(&[0]).unwrap_or(e),
+                    n: n.strip_prefix(&[0]).unwrap_or(n),
+                };
+            }
+            HostSecret::P256(_) => Curve::P256,
+            HostSecret::P384(_) => Curve::P384,
+            HostSecret::P521(_) => Curve::P521,
+        };
+        field();
+        PublicKey::Ecdsa {
+            curve,
+            point: field(),
+        }
     }
 
     /// Signature algorithms this key supports, in server preference order.
@@ -356,6 +410,11 @@ impl HostKeys {
         Ok(Self { keys })
     }
 
+    /// The key equal to `key` as a value.
+    pub fn find(&self, key: PublicKey<'_>) -> Option<&HostKey> {
+        self.keys.iter().find(|held| held.public() == key)
+    }
+
     /// Every signature algorithm the keys offer, in order.
     pub fn algorithms(&self) -> impl Iterator<Item = HostAlgorithm> + '_ {
         self.keys
@@ -397,5 +456,44 @@ impl rsa::rand_core::RngCore for RsaRandom<'_> {
     fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), rsa::rand_core::Error> {
         self.fill_bytes(dest);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each key's value is its public half as the signing libraries give
+    /// it, and the keys are found by it; a value none of them has finds
+    /// none.
+    #[test]
+    fn keys_are_found_by_their_value() {
+        let keys = HostKeys::new(vec![
+            HostKey::ed25519_from_seed([2; 32]).unwrap(),
+            HostKey::rsa_from_seed([1; 32], 2048).unwrap(),
+            HostKey::ecdsa_from_seed(Curve::P384, [3; 32]).unwrap(),
+        ])
+        .unwrap();
+        for key in keys.iter() {
+            let (e, n, point);
+            let value = match &key.key {
+                HostSecret::Ed25519(pair) => PublicKey::Ed25519(pair.public_key().as_ref()),
+                HostSecret::Rsa(rsa) => {
+                    e = rsa.e().to_bytes_be();
+                    n = rsa.n().to_bytes_be();
+                    PublicKey::Rsa { e: &e, n: &n }
+                }
+                HostSecret::P384(secret) => {
+                    point = secret.verifying_key().to_sec1_point(false);
+                    PublicKey::Ecdsa {
+                        curve: Curve::P384,
+                        point: point.as_bytes(),
+                    }
+                }
+                _ => unreachable!("no other keys were made"),
+            };
+            assert!(std::ptr::eq(keys.find(value).unwrap(), key));
+        }
+        assert!(keys.find(PublicKey::Ed25519(&[0; 32])).is_none());
     }
 }

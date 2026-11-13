@@ -22,7 +22,7 @@ use crate::stdlib::layer::{
     Slots, StreamCommand, StreamEvent, Timers, Top, WriteFailure,
 };
 use crate::stdlib::protocols::ssh::transport::{
-    Extensions, HostKey, HostKeys, Moduli, StrictKex, TransportError,
+    Extensions, HostKey, HostKeys, Moduli, PublicKey, StrictKex, TransportError,
 };
 use crate::stdlib::protocols::ssh::{self, auth, connection as wire};
 use crate::stdlib::world::net::{Application, Arrival, Port};
@@ -559,14 +559,17 @@ pub enum Answer {
     /// SSH_MSG_UNIMPLEMENTED with the message's sequence number, and the
     /// connection goes on (RFC 4253 section 11.4).
     Unimplemented,
+    /// Nothing: the message is dropped, and the connection goes on.
+    Ignore,
     /// The connection is dropped, with the farewell for
     /// [`Fault::Unexpected`].
     Drop,
 }
 
-/// What a server does with each message it did not expect. A world
-/// playing a particular server does what that server does; [`Plain`]
-/// answers each with UNIMPLEMENTED.
+/// What a server does with each message it did not expect, which
+/// includes an authentication request after success. A world playing a
+/// particular server does what that server does; [`Plain`] does what the
+/// standard asks.
 pub trait OutOfTurn: Send + Sync + 'static {
     /// The answer to `message`.
     fn answer(&self, message: Unexpected) -> Answer;
@@ -602,13 +605,22 @@ pub trait Farewells: Send + Sync + 'static {
 
 /// The standard's server: a DISCONNECT for every fault, with the RFC
 /// 4253 reason that fits it, and UNIMPLEMENTED for every message it did
-/// not expect.
+/// not expect, but for an authentication request after success, which
+/// it ignores.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Plain;
 
 impl OutOfTurn for Plain {
-    fn answer(&self, _: Unexpected) -> Answer {
-        Answer::Unimplemented
+    /// RFC 4252 section 5.1: authentication requests after
+    /// USERAUTH_SUCCESS should be silently ignored.
+    fn answer(&self, message: Unexpected) -> Answer {
+        match message {
+            Unexpected {
+                message: 50,
+                stage: Stage::Authenticated,
+            } => Answer::Ignore,
+            _ => Answer::Unimplemented,
+        }
     }
 }
 
@@ -667,6 +679,10 @@ pub trait HostKeyRotation: Send + Sync + 'static {
     /// What the client whose version line is `client` is sent after
     /// USERAUTH_SUCCESS.
     fn announcement(&self, client: &ssh::Identification) -> Announcement;
+    /// The key a host key blob in `hostkeys-prove-00@openssh.com` names,
+    /// read as this server reads key blobs, or `None` for a blob it
+    /// refuses. The server proves the host key equal to it as a value.
+    fn key<'a>(&self, blob: &'a [u8]) -> Option<PublicKey<'a>>;
 }
 
 /// SSH identity and per-connection resource limits.
@@ -1589,6 +1605,8 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
         message: Owned<wire::Message>,
         env: &mut Env<'_, Ended>,
     ) -> Result<Handled, Error> {
+        // How the server reads the key blobs a proof is asked for.
+        let rotation = self.config.host_key_rotation.as_deref();
         let copies = message.heap()
             + match &*message {
                 wire::Message::Data { data, .. } | wire::Message::ExtendedData { data, .. } => {
@@ -1597,7 +1615,9 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
                 wire::Message::GlobalRequest {
                     want_reply: true,
                     request: wire::GlobalRequest::Other { name, data },
-                } if self.proves(name) => self.transport.proof_scratch(data),
+                } if self.proves(name) => self.transport.proof_scratch(data, &|blob| {
+                    rotation.and_then(|rotation| rotation.key(blob))
+                }),
                 _ => 0,
             };
         let Some(mut paid) = env.budget().charge(copies) else {
@@ -1624,7 +1644,11 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
                         return Err(TransportError::State.into());
                     }
                     let proved = fill(&mut self.out, &mut self.transport, |transport, out| {
-                        transport.prove_host_keys(&data, out)
+                        transport.prove_host_keys(
+                            &data,
+                            &|blob| rotation.and_then(|rotation| rotation.key(blob)),
+                            out,
+                        )
                     })?
                     .map_err(Error::Protocol)?;
                     if !proved {
@@ -1900,15 +1924,14 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
                 self.service_requested = true;
             }
             // Authentication requests wait for `ssh-userauth`, and the
-            // answers to a challenge for the challenge; before then each is
-            // unexpected.
+            // answers to a challenge for the challenge; before then, and
+            // after success, each is unexpected.
             50 if self.user.is_none() && self.service_requested => {
                 return self.authentication(payload, env);
             }
             61 if self.user.is_none() && self.challenge.is_some() => {
                 return self.authentication(payload, env);
             }
-            50 if self.user.is_some() => {}
             80..=82 | 90..=100 if self.user.is_some() => return self.connection(payload, env),
             message => return self.unexpected(env, sequence, message),
         }
@@ -1932,6 +1955,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
         let unexpected = Unexpected { message, stage };
         match self.config.out_of_turn.answer(unexpected) {
             Answer::Unimplemented => self.send(&ssh::Message::Unimplemented(sequence))?,
+            Answer::Ignore => {}
             Answer::Drop => self.farewell(env, Fault::Unexpected(unexpected), Ended::Closed)?,
         }
         Ok(Handled::Done)

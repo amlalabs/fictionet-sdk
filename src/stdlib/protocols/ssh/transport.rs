@@ -45,7 +45,7 @@ mod zlib;
 pub use algorithms::{Cipher, Compression, HostAlgorithm, Kex, Mac};
 pub use dh::{DhGroup, GroupRequest, Groups, MAX_GROUP_BITS, MIN_GROUP_BITS, Moduli};
 use host::Signature;
-pub use host::{Curve, HostKey, HostKeys};
+pub use host::{Curve, HostKey, HostKeys, PublicKey};
 use packet::{Direction, KEY_BYTES, KEY_PACKETS};
 
 const STRICT_CLIENT: &str = "kex-strict-c-v00@openssh.com";
@@ -1405,15 +1405,19 @@ impl Transport {
     }
 
     /// What [`prove_host_keys`](Self::prove_host_keys) allocates for
-    /// `keys` at most, all freed before it returns: the reply, and for one
-    /// key at a time what is signed, the raw signature, its blob and the
-    /// signer's work.
-    pub fn proof_scratch(&self, keys: &[u8]) -> usize {
+    /// `keys`, read with `read`, at most, all freed before it returns: the
+    /// reply, and for one key at a time what is signed, the raw
+    /// signature, its blob and the signer's work.
+    pub fn proof_scratch(
+        &self,
+        keys: &[u8],
+        read: &dyn Fn(&[u8]) -> Option<PublicKey<'_>>,
+    ) -> usize {
         let mut reply = 1usize;
         let mut one = 0usize;
         let mut reader = Reader::new(keys);
         while let Ok(blob) = reader.string() {
-            let Some(key) = self.host_keys.iter().find(|key| key.public_key() == blob) else {
+            let Some(key) = read(blob).and_then(|named| self.host_keys.find(named)) else {
                 break;
             };
             let signature = self.proof_signature(key);
@@ -1423,7 +1427,7 @@ impl Transport {
                 + 4
                 + self.session_id.len()
                 + 4
-                + blob.len();
+                + key.public_key().len();
             one = one.max(
                 signed
                     + key.raw_signature_len()
@@ -1457,16 +1461,18 @@ impl Transport {
 
     /// Answers OpenSSH's `hostkeys-prove-00@openssh.com` global request
     /// (its PROTOCOL file, section 2.5), whose data `keys` is host key
-    /// blobs, each a string. Appends a REQUEST_SUCCESS carrying, for each,
-    /// a signature over the request's name, the session identifier and
-    /// the blob, all as strings, made as
+    /// blobs, each a string, read with `read` and matched with the
+    /// server's keys by value. Appends a REQUEST_SUCCESS carrying, for
+    /// each, a signature over the request's name, the session identifier
+    /// and the server's own blob for the key, all as strings, made as
     /// [`proof_signature`](Self::proof_signature) chooses. Gives `false`,
-    /// appending nothing, when a blob is not one of the server's host
-    /// keys, `keys` is not strings, or the signatures do not fit in a
-    /// payload; signing stops at the first that does not fit.
+    /// appending nothing, when `read` refuses a blob, a blob names none of
+    /// the server's host keys, `keys` is not strings, or the signatures do
+    /// not fit in a payload; signing stops at the first that does not fit.
     pub fn prove_host_keys(
         &mut self,
         keys: &[u8],
+        read: &dyn Fn(&[u8]) -> Option<PublicKey<'_>>,
         out: &mut Vec<u8>,
     ) -> Result<bool, TransportError> {
         if !self.established || self.is_rekeying() {
@@ -1478,13 +1484,13 @@ impl Transport {
             let Ok(blob) = reader.string() else {
                 return Ok(false);
             };
-            let Some(key) = self.host_keys.iter().find(|key| key.public_key() == blob) else {
+            let Some(key) = read(blob).and_then(|named| self.host_keys.find(named)) else {
                 return Ok(false);
             };
             let mut signed = Vec::new();
             put_string(&mut signed, super::connection::HOSTKEYS_PROVE.as_bytes());
             put_string(&mut signed, &self.session_id);
-            put_string(&mut signed, blob);
+            put_string(&mut signed, key.public_key());
             let kind = self.proof_signature(key);
             let rng = self.rng.as_mut().ok_or(TransportError::Unseeded)?;
             let signature = key.sign(kind, &signed, rng)?;
