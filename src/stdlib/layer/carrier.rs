@@ -656,7 +656,35 @@ pub struct Slots<T> {
     fresh: u64,
 }
 
+/// Slot identities, allocation order and mapped contents for deterministic replay.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct SlotsKey<T> {
+    scope: ChildScope,
+    entries: Vec<(u64, Option<T>)>,
+    free: Vec<u32>,
+    live: usize,
+    limit: usize,
+    fresh: u64,
+}
+
 impl<T> Slots<T> {
+    /// Reads the semantic state of slots without charged storage.
+    /// Charged slots also depend on the budget and cannot use this key alone.
+    pub fn uncharged_key<K>(&self, map: impl Fn(&T) -> K) -> SlotsKey<K> {
+        assert!(self.storage.is_none(), "charged slots require a budget key");
+        SlotsKey {
+            scope: self.scope,
+            entries: self
+                .entries
+                .iter()
+                .map(|(generation, value)| (*generation, value.as_ref().map(&map)))
+                .collect(),
+            free: self.free.clone(),
+            live: self.live,
+            limit: self.limit,
+            fresh: self.fresh,
+        }
+    }
     /// Room for at most `limit` children at once. This constructor uses
     /// bounded engine storage; connection-owned muxes use [`Self::with_budget`].
     pub fn new(scopes: &ScopeSource, limit: usize) -> Slots<T> {

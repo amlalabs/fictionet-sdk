@@ -71,6 +71,28 @@ struct Held {
     source: Option<Source>,
 }
 
+/// Every field that determines a direction's future reassembly.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(super) struct FlowKey {
+    isn: u32,
+    next: Option<u32>,
+    position: u64,
+    held: Vec<HeldKey>,
+    held_bytes: usize,
+    opened: Option<(u32, u32)>,
+    fin: Option<u64>,
+    dropped_to: u64,
+    ended: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct HeldKey {
+    at: u64,
+    bytes: Option<Vec<u8>>,
+    len: usize,
+    source: Option<Source>,
+}
+
 /// The out-of-order bytes held across every direction of an observer.
 #[derive(Debug)]
 pub(super) struct Store {
@@ -124,6 +146,30 @@ pub(super) struct Flow {
 }
 
 impl Flow {
+    pub(super) fn key(&self) -> FlowKey {
+        FlowKey {
+            isn: self.isn.to_bits(),
+            next: self.next.map(TcpSeqNumber::to_bits),
+            position: self.position,
+            held: self
+                .held
+                .iter()
+                .map(|(at, held)| HeldKey {
+                    at: *at,
+                    bytes: held.bytes.clone(),
+                    len: held.len,
+                    source: held.source,
+                })
+                .collect(),
+            held_bytes: self.held_bytes,
+            opened: self
+                .opened
+                .map(|(syn, data)| (syn.to_bits(), data.to_bits())),
+            fin: self.fin,
+            dropped_to: self.dropped_to,
+            ended: self.ended,
+        }
+    }
     /// A direction first seen at `seq`, with no SYN.
     pub fn midstream(seq: u32) -> Flow {
         Flow {

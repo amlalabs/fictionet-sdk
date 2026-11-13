@@ -9,7 +9,7 @@ client's preface, which `Detect` (`detect.rs`) tells from HTTP/1, or from an
 HTTP/1 `Upgrade: h2c` that `Http1` (`native.rs`) answers with 101 and hands
 on through `Switch`.
 
-This directory checks that composition: four TLA+ models of the protocol
+This directory checks that composition: TLA+ models of the protocol
 state machines and the composition, and Kani proofs of the arithmetic and
 the byte scan the models take as given. Each model's header names the
 source lines it follows, at commit 733f6c2c2 on `comp/v-http2` (the code
@@ -25,7 +25,74 @@ read to check that it fails for the stated reason.
 each body byte as it comes, so the stream children, their credit and the
 handoffs are not in them. They are left as they are.
 
+## Rust exploration added alongside the models
+
+`cargo xtask explore http2-layer` runs the bounded checks below on production
+types, with an expected verdict for every correct caller and every wrong
+caller. These are partial replacements. All twelve TLA+ modules and all their
+configurations remain, and `cargo xtask verify http2-layer` still uses them.
+No existing model control is claimed to have been replaced by a different
+caller fault. No real-peer or new Kani run is part of this change.
+
+| Exploration | Production state and bound | Properties checked |
+| --- | --- | --- |
+| `http2_detect::Detection` | `Detect` under every fragmentation up to its version decision, for the preface plus trailing bytes, a mismatching HTTP/1 prefix, and an ended partial preface | The handed bytes followed by the unconsumed suffix equal the peer input, the chosen version agrees with that input, and the peer end follows the handed bytes. This checks the detector portion of `H2GetsTheRest`, `H1GetsTheInput`, and `H2EndLast`, not delivery through the whole switch. |
+| `http2_flow::Frames` | `FrameReader`, every byte partition of fourteen frame cases, each followed by an empty SETTINGS frame | SETTINGS envelope and value errors have the specified connection scope; zero WINDOW_UPDATE has the specified stream or connection scope; setting order and unknown values are preserved; the reserved increment bit is excluded; padding counts in flow length but not application data; completion and refusal recovery are independent of fragmentation. These are parser prerequisites of `SettingsFrame`, `SettingsApplied`, `WindowUpdateZero`, and `DataDebits`. |
+| `http2_session::Flow` | `Session`, two open streams, four calls, from both a fresh connection window and one with two bytes left | `DataDebits`, `ConnExcess`, `NoFalseFlowError`, `BoundCovers`, `WindowUpdateZero`, `ConnWindowUpdate`, `StreamWindowUpdate`, initial-window effects from `SettingsApplied`, and `AckHandling`, over the selected inputs. Calls include windows zero, two and the maximum; a rise then fall within one SETTINGS frame; acknowledgments; small and overflowing credit; ordinary and padded DATA with and without an end. |
+| `http2_session_streams::Streams` | `Session`, every byte partition of twenty-seven selected stream-rule witnesses | Reactions for `HalfClosedRemote`, `ServerResetDiscarded`, `BlocksDecoded`, `Interleave`, `ContWithoutBlock`, `Compression`, `PriorityAnyState`, `PriorityMalformed`, `SelfDependentHeaders`, `PushRefused`, and `TrailersEnd`; completed continuation blocks; retired/reset watermarks. A dynamic entry inserted by a discarded block must still resolve on a later stream. This does not explore every four-frame ordering in `SessionStreams`. |
+
+Keys contain actual production state, not paths or hashes of observations.
+The reader key derives equality and hashing over every field. The session key
+contains the full frame decoder and buffered input, header assembly and HPACK
+table, stream and reset maps, negotiated settings and pending acknowledgments,
+windows, terminal state, allocation capacities and private budget. Its budget
+is unlimited, private and has no waiters. The detector key contains every field,
+including its stateless factory, charged storage and deadline relative to the
+clock. Caller keys also contain pending peer input and the property ledger.
+These explorations leave time at zero; they make no timer or scheduling
+liveness claim. A search ceiling produces no verdict.
+
+The additional controls operate through the public APIs. The same checks run
+for correct and wrong callers, and every counterexample is replayed in tests.
+
+| Wrong caller | Expected violated property |
+| --- | --- |
+| Discards the detector's handed prefix, in each input mode | `ConservesInput` |
+| Reoffers the deciding byte, with either version selected | `ConservesInput` |
+| Recreates the frame reader at each delivery | `SettingsOrder` |
+| Configures a frame limit below the protocol minimum | `ErrorClassification` |
+| Omits routing a peer SETTINGS update | `SettingsApplied` |
+| Omits delivering its acknowledgment | `AcknowledgmentOrder` |
+| Omits routing peer credit | `ConnectionCredit` |
+| Removes padding before delivering DATA | `DataDebit` |
+| Omits the other direction's reset notification | `ServerResetDiscarded` |
+| Omits the remote end flag | `HalfClosedRemote` |
+| Drops the block on a reset stream before decoding it | `BlocksDecoded` |
+
+The replacement lane remains open. `Flow`, `Lifecycle`, `Settings`, `H2cSwitch`,
+`H2Streams`, `Http2Rfc`, and `Http2Refusal` need the complete composed layer
+state, including charged queues and pools, transport completions, child credit,
+work and timers. Those keys and schedules have not been implemented. In
+particular, the detector checks do not cover HTTP/1's upgrade buffer, staging
+backpressure, either switch's leftovers, or delivery to the successor.
+`SessionRfc` and `SessionStreams` also remain: their full input alphabets and
+internal-rule controls are not exhausted by these bounded schedules and
+witnesses. An unavailable public operation for disabling an internal guard is
+an uncovered mutation, not proof that the implementation cannot be wrong.
+`RfcFlow`, `StreamRules`, and `RfcGoaway` remain specifications imported by the
+retained models. No trace emitter or verification subcommand was deleted.
+
 ## Running
+
+The Rust cases run with the workspace's resource limits:
+
+```sh
+systemd-run --user --scope -p MemoryMax=16G env \
+  CARGO_BUILD_JOBS=8 CARGO_INCREMENTAL=0 \
+  CARGO_TARGET_DIR=/home/souvik/Projects/amlalabs/.fictionet-comp-work/step-lane-http2-layer-target \
+  TMPDIR=/home/souvik/Projects/amlalabs/.fictionet-comp-work/t \
+  cargo xtask explore http2-layer
+```
 
 TLC 2.19 on JDK 21; Kani 0.68.0 with CBMC 6.11.0. From
 `verification/http2-layer/tla`, one configuration at a time, with state

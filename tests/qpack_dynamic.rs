@@ -75,7 +75,7 @@ fn table_instructions_stay_within_table_and_scratch_reservations() {
                     Charged::new((), 0)
                 },
             );
-            assert!(costs.live() <= table.held());
+            assert_eq!(costs.live(), table.held());
             assert!(table.held() <= charge);
             assert!(table.size() <= table.capacity());
         }
