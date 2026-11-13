@@ -184,6 +184,8 @@ mod detect;
 mod handlers;
 mod http2;
 mod http3;
+#[cfg(feature = "explore")]
+pub use http3::exploration as http3_explore;
 mod http3_sites;
 mod native;
 mod response;

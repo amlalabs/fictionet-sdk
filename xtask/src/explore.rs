@@ -20,6 +20,15 @@
 //! It expects the adjustment bound and credit properties to hold, coverage
 //! to reach the bound, and the per-release policy to exceed it.
 //!
+//! The QUIC cases are `quic-amplification`, `quic-completions`, `quic-flight`,
+//! `quic-final-size`, `quic-receive`, `quic-tokens`, `quic-versions`,
+//! `quic-version-information`, `quic-http3` and `quic-send-storage`.
+//! They run production amplification accounting, UDP completion,
+//! stream receive, token cache and token authentication code, and the version
+//! and HTTP/3 decision guards. Each wrong adapter must break its named property;
+//! the adapter withholding urgent completion must deadlock. The QUIC README
+//! distinguishes complete model replacements from checks of individual guards.
+//!
 //! With no names it runs them all. It prints each report, with its time
 //! and the path to anything found, and fails if any exploration found
 //! other than what it expects. A failing path is a list of choices that

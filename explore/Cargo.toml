@@ -18,3 +18,6 @@ clap = { version = "4", features = ["derive"] }
 fictionet = { path = "..", features = ["explore"] }
 fictionet-buf = { path = "../buf" }
 smoltcp = { path = "../smoltcp" }
+quinn-proto = { package = "fictionet-quinn-proto", path = "../quinn-proto", default-features = false, features = ["rustls-ring", "explore"] }
+bytes = "1"
+ring = "0.17"

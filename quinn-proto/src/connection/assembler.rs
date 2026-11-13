@@ -33,6 +33,29 @@ pub(super) struct Assembler {
 }
 
 impl Assembler {
+    /// Snapshot the empty payload domain used by final size exploration.
+    #[cfg(feature = "explore")]
+    pub(super) fn empty_snapshot(&self) -> (u64, fictionet_buf::BudgetSnapshot) {
+        let Self {
+            state,
+            data,
+            charge,
+            buffered,
+            allocated,
+            bytes_read,
+            end,
+        } = self;
+        assert!(matches!(state, State::Ordered));
+        assert!(data.is_empty());
+        assert_eq!(data.capacity(), 0);
+        assert_eq!(charge.bytes(), 0);
+        assert_eq!(charge.budget().used(), 0);
+        assert_eq!(*buffered, 0);
+        assert_eq!(*allocated, 0);
+        assert_eq!(*bytes_read, 0);
+        (*end, charge.budget().explore_snapshot())
+    }
+
     pub(super) fn new(budget: &Budget) -> Self {
         Self {
             state: State::default(),
