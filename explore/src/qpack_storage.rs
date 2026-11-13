@@ -1,108 +1,118 @@
-//! Caller-owned blocked sections, measured through the real allocator.
-//!
-//! The caller pays for descriptor capacity, temporary input and its copy,
-//! retained bodies, and feedback storage. Boundary fixtures use the production
-//! limits; subsequent admissions, cancellation, and feedback are explored in
-//! every order. This is the generic storage contract, not the HTTP/3 server.
+//! Closed exploration of the blocked-section store and its caller's
+//! ownership: the production admission guards in `BlockedSections::push`,
+//! and the charges a caller takes for descriptors, bodies and feedback.
 
-use std::collections::{BTreeSet, VecDeque};
-
+use crate::{Model, StateKey, alloc};
 use fictionet::stdlib::protocols::qpack::{
-    self, BlockedSection, BlockedSectionState, BlockedSections, BlockedSectionsState,
+    self, BlockedAdmission, BlockedLimits, BlockedSection, BlockedSections, BlockedSectionsState,
     DecoderInstruction, SectionResult, Table,
 };
 use fictionet_buf::{Budget, Charge};
+use std::collections::VecDeque;
 
-use crate::{Model, StateKey, alloc};
-
-const BODY: usize = qpack::MAX_SECTION_BYTES - 2;
-const SLOTS: usize = (2 * qpack::MAX_BLOCKED_SECTIONS + 8) * size_of::<BlockedSection>();
-const OUTPUT: usize = 4 * size_of::<DecoderInstruction>();
+/// Body bytes the store admits.
+pub(crate) const BYTES: usize = 4;
+/// Sections the store admits.
+pub(crate) const SECTIONS: usize = 3;
+/// Distinct streams the store admits.
+pub(crate) const STREAMS: usize = 2;
+/// Feedback values the caller queues.
+pub(crate) const FEEDBACK: usize = 2;
+pub(crate) const SLOTS: usize = 4 * size_of::<BlockedSection>();
+pub(crate) const OUTPUT: usize = 4 * size_of::<DecoderInstruction>();
+pub(crate) const LIMIT: usize = SLOTS + BYTES + OUTPUT;
 const SCRATCH: usize = 4096;
-const LIMIT: usize = SLOTS + qpack::MAX_BLOCKED_BYTES + OUTPUT;
 
-/// A caller implementation, including deliberately wrong ownership choices.
+/// The caller around the store, correct or with one rule broken.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Caller {
-    /// Reserves before allocation and respects every admission limit.
+    /// Every guard and charge in place.
     Bounded,
-    /// Reserves descriptor storage after allocating it.
+    /// Allocates descriptor slots before charging for them.
     LateReservation,
-    /// Never pays for descriptor storage.
+    /// Never charges for descriptor slots.
     UnpaidSlots,
-    /// Releases scratch without acquiring the retained body's charge.
+    /// Releases scratch without charging for the retained body.
     UnpaidCopy,
-    /// Retains a body refused by the byte limit.
+    /// The store's byte guard is disabled.
     UnboundedBytes,
-    /// Retains a section refused by the descriptor limit.
+    /// The store's section guard is disabled.
     UnboundedSections,
-    /// Retains a section refused by the negotiated stream limit.
+    /// The store's stream guard is disabled.
     UnboundedStreams,
-    /// Queues feedback beyond its two-value limit.
+    /// Queues feedback past its bound.
     UnboundedOutput,
 }
 
-/// A boundary reached through ordinary decoding and admission calls.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Boundary {
-    /// Empty storage, with descriptor capacity retained after cancellation.
-    Empty,
-    /// The production byte limit, all on one stream.
-    Bytes,
-    /// The production section limit, with empty bodies on one stream.
-    Sections,
-}
+/// The standing controls: each caller breaks one rule, and the exploration
+/// must find a state that breaks the property beside it.
+pub const CONTROLS: [(Caller, Violation); 7] = [
+    (Caller::LateReservation, Violation::StoragePaid),
+    (Caller::UnpaidSlots, Violation::StoragePaid),
+    (Caller::UnpaidCopy, Violation::StoragePaid),
+    (Caller::UnboundedBytes, Violation::BodiesBounded),
+    (Caller::UnboundedSections, Violation::SectionsBounded),
+    (Caller::UnboundedStreams, Violation::StreamsBounded),
+    (Caller::UnboundedOutput, Violation::FeedbackBounded),
+];
 
-/// The finite environment and the caller it drives.
+/// Every ordering of blocked sections, cancellations and feedback.
 pub struct Storage {
+    /// The caller under test.
     pub caller: Caller,
-    pub boundary: Boundary,
-    /// Calls after constructing the boundary, including refused calls.
-    pub calls: u8,
 }
 
+/// A call on the store or the feedback queue.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Choice {
+    /// Decode a blocked section of this body size on this stream.
     Block { stream: u64, bytes: usize },
+    /// Cancel the stream's sections.
     Cancel(u64),
+    /// Queue one feedback value.
     Feedback,
+    /// Send the oldest feedback value.
     Drain,
 }
 
-/// The names correspond to the storage contract's independent properties.
+/// A storage property that failed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Violation {
+    /// An allocation peak exceeded the charges held at that moment.
     StoragePaid,
+    /// Measured allocations or charges differ from what the owners hold.
     StorageTracked,
+    /// Retained bodies exceeded the byte limit.
     BodiesBounded,
+    /// Retained sections exceeded the section limit.
     SectionsBounded,
+    /// Sections were retained for too many streams.
     StreamsBounded,
+    /// Queued feedback exceeded its bound.
     FeedbackBounded,
+    /// Persistent charges exceeded their allowances.
     StorageBounded,
 }
 
+/// The store, the caller's feedback queue and charges, and measured
+/// allocation.
 pub struct State {
-    sections: BlockedSections,
-    refused: Vec<BlockedSection>,
-    output: VecDeque<DecoderInstruction>,
-    budget: Budget,
-    slots: Charge,
-    bodies: Charge,
-    feedback: Charge,
+    pub(crate) sections: BlockedSections,
+    pub(crate) output: VecDeque<DecoderInstruction>,
+    pub(crate) budget: Budget,
+    pub(crate) slots: Charge,
+    pub(crate) bodies: Charge,
+    pub(crate) feedback: Charge,
     owner: alloc::Owner,
-    live: i128,
-    fault: Option<Violation>,
-    made: u8,
+    pub(crate) live: i128,
+    pub(crate) fault: Option<Violation>,
+    turns: u64,
 }
 
-/// Every retained field and allocation capacity participates in equality.
-/// The budget has no waiters or refusals: all its fixed-size reservations fit.
-/// Its three charges and count therefore describe all mutable budget state.
+/// Allocation capacities and charges are state; path length is not.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Key {
     sections: BlockedSectionsState,
-    refused: Vec<BlockedSectionState>,
-    refused_capacity: usize,
     output: Vec<DecoderInstruction>,
     output_capacity: usize,
     paid: usize,
@@ -111,18 +121,13 @@ pub struct Key {
     feedback: usize,
     live: i128,
     fault: Option<Violation>,
-    made: u8,
 }
-
 impl StateKey for State {
     type Key = Key;
-    type Clock = u8;
-
+    type Clock = u64;
     fn key(&self) -> Key {
         Key {
             sections: self.sections.state(),
-            refused: self.refused.iter().map(BlockedSection::state).collect(),
-            refused_capacity: self.refused.capacity(),
             output: self.output.iter().copied().collect(),
             output_capacity: self.output.capacity(),
             paid: self.budget.used(),
@@ -131,15 +136,12 @@ impl StateKey for State {
             feedback: self.feedback.bytes(),
             live: self.live,
             fault: self.fault,
-            made: self.made,
         }
     }
-
-    fn clock(&self) -> u8 {
-        self.made
+    fn clock(&self) -> u64 {
+        self.turns
     }
 }
-
 impl State {
     fn measured<T>(&mut self, operation: impl FnOnce(&mut Self) -> T) -> T {
         let paid = self.budget.used();
@@ -151,76 +153,19 @@ impl State {
         self.live += delta;
         result
     }
-
     fn after_release(&mut self) {
         if self.live > self.budget.used() as i128 {
             self.fault.get_or_insert(Violation::StoragePaid);
         }
     }
-
-    fn body_bytes(&self) -> usize {
-        self.sections.buffered()
-            + self
-                .refused
-                .iter()
-                .map(BlockedSection::buffered)
-                .sum::<usize>()
-    }
-
-    fn body_capacity(&self) -> usize {
-        self.sections
-            .state()
-            .sections
-            .iter()
-            .map(|section| section.body_capacity)
-            .sum::<usize>()
-            + self.refused.iter().map(BlockedSection::held).sum::<usize>()
-    }
-
     fn block(&mut self, caller: Caller, stream: u64, bytes: usize) {
         let scratch = self.budget.charge(2 * (bytes + 2) + SCRATCH).unwrap();
-        let section = self.measured(|_| {
-            let mut input = vec![0; bytes + 2];
-            // Required Insert Count one, Base one, with no inserts received.
-            input[0] = 2;
-            let SectionResult::Blocked(section) =
-                qpack::decode_section(&Table::new(128), stream, &input).unwrap()
-            else {
-                panic!("the section requires an insert");
-            };
-            section
-        });
+        let section = self.measured(|_| blocked(stream, bytes));
         let paid_bodies = self.bodies.bytes();
         if caller != Caller::UnpaidCopy {
             assert!(self.bodies.grow_to(paid_bodies + section.held()));
         }
-        let unbounded_stream = if caller == Caller::UnboundedStreams {
-            let snapshot = self.sections.state();
-            let streams: BTreeSet<_> = snapshot.sections.iter().map(|s| s.stream).collect();
-            !streams.contains(&stream) && streams.len() >= 2
-        } else {
-            false
-        };
-        let retained = self.measured(|state| {
-            if let Err(section) = state.sections.push(section) {
-                let keep = match caller {
-                    Caller::UnboundedBytes => {
-                        state.body_bytes() + section.buffered() > qpack::MAX_BLOCKED_BYTES
-                    }
-                    Caller::UnboundedSections => {
-                        state.sections.len() >= qpack::MAX_BLOCKED_SECTIONS
-                    }
-                    Caller::UnboundedStreams => unbounded_stream,
-                    _ => false,
-                };
-                if keep {
-                    state.refused.push(section);
-                }
-                keep
-            } else {
-                true
-            }
-        });
+        let retained = self.measured(|state| state.sections.push(section).is_ok());
         if !retained {
             self.bodies.shrink_to(paid_bodies);
         }
@@ -228,19 +173,35 @@ impl State {
         self.after_release();
     }
 }
-
+fn blocked(stream: u64, bytes: usize) -> BlockedSection {
+    let mut input = vec![0; bytes + 2];
+    input[0] = 2;
+    let SectionResult::Blocked(section) =
+        qpack::decode_section(&Table::new(128), stream, &input).unwrap()
+    else {
+        panic!("the section requires an insert");
+    };
+    section
+}
 impl Model for Storage {
     type State = State;
     type Choice = Choice;
     type Violation = Violation;
-
     fn start(&self) -> State {
-        // The extra room admits a deliberately wrong caller too, so the
-        // property reports its mistake rather than budget refusal hiding it.
-        let budget = Budget::new(LIMIT + 4 * BODY + 2 * SCRATCH);
+        let budget = Budget::new(LIMIT + 2 * SCRATCH);
+        let mut sections = BlockedSections::new(STREAMS);
+        sections.exploration_limits(BlockedLimits {
+            bytes: BYTES,
+            sections: SECTIONS,
+            admission: match self.caller {
+                Caller::UnboundedBytes => BlockedAdmission::Bytes,
+                Caller::UnboundedSections => BlockedAdmission::Sections,
+                Caller::UnboundedStreams => BlockedAdmission::Streams,
+                _ => BlockedAdmission::Bounded,
+            },
+        });
         let mut state = State {
-            sections: BlockedSections::new(2),
-            refused: Vec::new(),
+            sections,
             output: VecDeque::new(),
             slots: Charge::nothing(&budget),
             bodies: Charge::nothing(&budget),
@@ -249,75 +210,58 @@ impl Model for Storage {
             owner: alloc::Owner::new(),
             live: 0,
             fault: None,
-            made: 0,
+            turns: 0,
         };
         if !matches!(self.caller, Caller::LateReservation | Caller::UnpaidSlots) {
             assert!(state.slots.grow_to(SLOTS));
         }
         state.measured(|state| {
-            let table = Table::new(128);
             let SectionResult::Blocked(section) =
-                qpack::decode_section(&table, 0, &[2, 0]).unwrap()
+                qpack::decode_section(&Table::new(128), 0, &[2, 0]).unwrap()
             else {
                 unreachable!()
             };
             state.sections.push(section).unwrap();
-            state.sections.cancel(&table, 0);
+            state.sections.cancel(&Table::new(128), 0);
         });
         if self.caller == Caller::LateReservation {
             assert!(state.slots.grow_to(SLOTS));
         }
-        match self.boundary {
-            Boundary::Empty => {}
-            Boundary::Bytes => {
-                let mut left = qpack::MAX_BLOCKED_BYTES;
-                while left > 0 {
-                    let bytes = left.min(BODY);
-                    state.block(self.caller, 0, bytes);
-                    left -= bytes;
-                }
-            }
-            Boundary::Sections => {
-                for _ in 0..qpack::MAX_BLOCKED_SECTIONS {
-                    state.block(self.caller, 0, 0);
-                }
-            }
-        }
         state
     }
-
     fn choices(&self, state: &State, out: &mut Vec<Choice>) {
-        if state.made >= self.calls || state.fault.is_some() {
-            return;
-        }
         for stream in [0, 4, 8] {
-            for bytes in [0, 1, BODY] {
+            for bytes in 0..=2 {
                 out.push(Choice::Block { stream, bytes });
             }
             out.push(Choice::Cancel(stream));
         }
-        out.push(Choice::Feedback);
+        if state.output.len() <= FEEDBACK {
+            out.push(Choice::Feedback);
+        }
         out.push(Choice::Drain);
     }
-
     fn apply(&self, state: &mut State, choice: Choice) {
-        state.made += 1;
+        state.turns += 1;
         match choice {
             Choice::Block { stream, bytes } => state.block(self.caller, stream, bytes),
             Choice::Cancel(stream) => {
-                state.measured(|state| {
-                    state.sections.cancel(&Table::new(128), stream);
-                    state
-                        .refused
-                        .retain(|section| section.stream_id() != stream);
-                });
+                state.measured(|state| state.sections.cancel(&Table::new(128), stream));
                 if self.caller != Caller::UnpaidCopy {
-                    state.bodies.shrink_to(state.body_capacity());
+                    state.bodies.shrink_to(
+                        state
+                            .sections
+                            .state()
+                            .sections
+                            .iter()
+                            .map(|s| s.body_capacity)
+                            .sum(),
+                    );
                 }
                 state.after_release();
             }
             Choice::Feedback => {
-                if state.output.len() < 2 || self.caller == Caller::UnboundedOutput {
+                if state.output.len() < FEEDBACK || self.caller == Caller::UnboundedOutput {
                     assert!(state.feedback.grow_to(OUTPUT));
                     state.measured(|state| {
                         state.output.push_back(DecoderInstruction::StreamCancel(0))
@@ -329,144 +273,113 @@ impl Model for Storage {
             }
         }
     }
-
     fn check(&self, state: &State) -> Result<(), Violation> {
-        if let Some(fault) = state.fault {
-            return Err(fault);
-        }
-        let sections = state.sections.state();
-        let bodies = state.body_bytes();
-        if bodies > qpack::MAX_BLOCKED_BYTES {
-            return Err(Violation::BodiesBounded);
-        }
-        if sections.sections.len() + state.refused.len() > qpack::MAX_BLOCKED_SECTIONS {
-            return Err(Violation::SectionsBounded);
-        }
-        let streams: BTreeSet<_> = sections
-            .sections
-            .iter()
-            .map(|s| s.stream)
-            .chain(state.refused.iter().map(BlockedSection::stream_id))
-            .collect();
-        if streams.len() > 2 {
-            return Err(Violation::StreamsBounded);
-        }
-        if state.output.len() > 2 {
-            return Err(Violation::FeedbackBounded);
-        }
-        let resident = sections.capacity * size_of::<BlockedSection>()
-            + sections
-                .sections
-                .iter()
-                .map(|s| s.body_capacity)
-                .sum::<usize>()
-            + state.refused.capacity() * size_of::<BlockedSection>()
-            + state
-                .refused
-                .iter()
-                .map(BlockedSection::held)
-                .sum::<usize>()
-            + state.output.capacity() * size_of::<DecoderInstruction>();
-        if sections.bytes
-            != sections
-                .sections
-                .iter()
-                .map(|s| s.body.len())
-                .sum::<usize>()
-            || state.live != resident as i128
-            || state.budget.used()
-                != state.slots.bytes() + state.bodies.bytes() + state.feedback.bytes()
-        {
-            return Err(Violation::StorageTracked);
-        }
-        if state.budget.used() > LIMIT {
-            return Err(Violation::StorageBounded);
-        }
-        Ok(())
+        crate::qpack::storage(state)
     }
-
     fn settled(&self, _: &State) -> bool {
         true
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{Bounds, Verdict, explore, replay};
-
     const BOUNDS: Bounds = Bounds {
-        states: 10_000,
-        depth: 8,
+        states: 20_000,
+        depth: 20_000,
     };
 
-    #[test]
-    fn storage_at_each_boundary_is_paid_tracked_and_bounded() {
-        for boundary in [Boundary::Empty, Boundary::Bytes, Boundary::Sections] {
-            let model = Storage {
-                caller: Caller::Bounded,
-                boundary,
-                calls: if boundary == Boundary::Empty { 3 } else { 2 },
-            };
-            let report = explore(&model, BOUNDS);
-            assert!(
-                matches!(report.verdict, Verdict::Holds),
-                "{boundary:?}: {report}"
-            );
+    /// A state as the old model saw it: (stream, body bytes) per section,
+    /// and the number of queued feedback values.
+    type OldState = (Vec<(u64, usize)>, usize);
+
+    /// The storage exploration, recording the old model's view of each
+    /// state it checks.
+    struct Reached<'a> {
+        storage: &'a Storage,
+        seen: std::cell::RefCell<std::collections::BTreeSet<OldState>>,
+    }
+    impl Model for Reached<'_> {
+        type State = State;
+        type Choice = Choice;
+        type Violation = Violation;
+        fn start(&self) -> State {
+            self.storage.start()
+        }
+        fn choices(&self, state: &State, out: &mut Vec<Choice>) {
+            self.storage.choices(state, out)
+        }
+        fn apply(&self, state: &mut State, choice: Choice) {
+            self.storage.apply(state, choice)
+        }
+        fn check(&self, state: &State) -> Result<(), Violation> {
+            let sections = state.sections.state().sections;
+            self.seen.borrow_mut().insert((
+                sections.iter().map(|s| (s.stream, s.body.len())).collect(),
+                state.output.len(),
+            ));
+            self.storage.check(state)
+        }
+        fn settled(&self, state: &State) -> bool {
+            self.storage.settled(state)
         }
     }
 
+    /// The old model's allocated states are every sequence of at most
+    /// three sections, from at most two of the three streams, with at most
+    /// four body bytes, beside zero to two feedback values. The exploration
+    /// reaches each of them.
     #[test]
-    fn wrong_callers_break_their_storage_contract() {
-        for (caller, boundary, calls, expected) in [
-            (
-                Caller::LateReservation,
-                Boundary::Empty,
-                1,
-                Violation::StoragePaid,
-            ),
-            (
-                Caller::UnpaidSlots,
-                Boundary::Empty,
-                1,
-                Violation::StoragePaid,
-            ),
-            (
-                Caller::UnpaidCopy,
-                Boundary::Empty,
-                1,
-                Violation::StoragePaid,
-            ),
-            (
-                Caller::UnboundedBytes,
-                Boundary::Bytes,
-                1,
-                Violation::BodiesBounded,
-            ),
-            (
-                Caller::UnboundedSections,
-                Boundary::Sections,
-                1,
-                Violation::SectionsBounded,
-            ),
-            (
-                Caller::UnboundedStreams,
-                Boundary::Empty,
-                3,
-                Violation::StreamsBounded,
-            ),
-            (
-                Caller::UnboundedOutput,
-                Boundary::Empty,
-                3,
-                Violation::FeedbackBounded,
-            ),
-        ] {
-            let model = Storage {
-                caller,
-                boundary,
-                calls,
-            };
+    fn storage_reaches_every_state_of_the_old_domain() {
+        let reached = Reached {
+            storage: &Storage {
+                caller: Caller::Bounded,
+            },
+            seen: Default::default(),
+        };
+        assert!(matches!(explore(&reached, BOUNDS).verdict, Verdict::Holds));
+        let mut domain = std::collections::BTreeSet::new();
+        let mut frontier = vec![Vec::new()];
+        while let Some(sections) = frontier.pop() {
+            for output in 0..=FEEDBACK {
+                domain.insert((sections.clone(), output));
+            }
+            if sections.len() == SECTIONS {
+                continue;
+            }
+            for stream in [0, 4, 8] {
+                for bytes in 0..=2 {
+                    let mut next: Vec<(u64, usize)> = sections.clone();
+                    next.push((stream, bytes));
+                    let streams: std::collections::BTreeSet<_> =
+                        next.iter().map(|&(s, _)| s).collect();
+                    if next.iter().map(|&(_, b)| b).sum::<usize>() <= BYTES
+                        && streams.len() <= STREAMS
+                    {
+                        frontier.push(next);
+                    }
+                }
+            }
+        }
+        let seen = reached.seen.into_inner();
+        let missing: Vec<_> = domain.difference(&seen).collect();
+        assert!(missing.is_empty(), "unreached: {missing:?}");
+    }
+
+    #[test]
+    fn storage_graph_is_paid_tracked_and_bounded() {
+        let report = explore(
+            &Storage {
+                caller: Caller::Bounded,
+            },
+            BOUNDS,
+        );
+        assert!(matches!(report.verdict, Verdict::Holds), "{report}");
+    }
+    #[test]
+    fn disabled_guards_and_wrong_owners_break_storage() {
+        for (caller, expected) in CONTROLS {
+            let model = Storage { caller };
             let report = explore(&model, BOUNDS);
             let Verdict::Violated { path, violation } = &report.verdict else {
                 panic!("{caller:?}: {report}")
@@ -474,5 +387,28 @@ mod tests {
             assert_eq!(*violation, expected, "{caller:?}: {report}");
             assert_eq!(model.check(&replay(&model, path)), Err(expected));
         }
+    }
+    #[test]
+    fn production_admission_boundaries_refuse_and_recover() {
+        let table = Table::new(128);
+        let mut sections = BlockedSections::new(2);
+        for _ in 0..qpack::MAX_BLOCKED_SECTIONS {
+            sections.push(blocked(0, 0)).unwrap();
+        }
+        assert!(sections.push(blocked(0, 0)).is_err());
+        sections.cancel(&table, 0);
+        let mut remaining = qpack::MAX_BLOCKED_BYTES;
+        while remaining > 0 {
+            let bytes = remaining.min(qpack::MAX_SECTION_BYTES - 2);
+            sections.push(blocked(0, bytes)).unwrap();
+            remaining -= bytes;
+        }
+        assert!(sections.push(blocked(0, 1)).is_err());
+        sections.cancel(&table, 0);
+        sections.push(blocked(0, 1)).unwrap();
+        sections.push(blocked(4, 1)).unwrap();
+        assert!(sections.push(blocked(8, 1)).is_err());
+        sections.cancel(&table, 4);
+        sections.push(blocked(8, 1)).unwrap();
     }
 }

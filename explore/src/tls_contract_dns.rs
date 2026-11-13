@@ -104,7 +104,7 @@ impl Layer for Transport {
     type Error = Infallible;
     fn on_event(
         &mut self,
-        _: &mut Env<'_, ()>,
+        _: &mut Env<'_, (), Infallible>,
         event: StreamEvent,
     ) -> Result<Admit<StreamEvent>, Infallible> {
         self.events.push_back(event);
@@ -112,13 +112,13 @@ impl Layer for Transport {
     }
     fn on_command(
         &mut self,
-        _: &mut Env<'_, ()>,
+        _: &mut Env<'_, (), Infallible>,
         command: StreamCommand,
     ) -> Result<Admit<StreamCommand>, Infallible> {
         self.commands.push_back(command);
         Ok(Admit::Taken)
     }
-    fn advance(&mut self, _: &mut Env<'_, ()>) -> Result<bool, Infallible> {
+    fn advance(&mut self, _: &mut Env<'_, (), Infallible>) -> Result<bool, Infallible> {
         if !self.decided
             && !self.premature
             && self
@@ -132,7 +132,7 @@ impl Layer for Transport {
         }
         Ok(false)
     }
-    fn take_command(&mut self, _: &mut Env<'_, ()>) -> Option<StreamCommand> {
+    fn take_command(&mut self, _: &mut Env<'_, (), Infallible>) -> Option<StreamCommand> {
         if self.decided && self.fail && !self.reset {
             self.reset = true;
             Some(StreamCommand::Reset)

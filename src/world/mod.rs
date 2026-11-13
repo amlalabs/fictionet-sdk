@@ -182,6 +182,9 @@ use self::core::{Core, PROCS};
 use crate::AttachError;
 use crate::time::Instant;
 
+#[cfg(all(verus_keep_ghost, verus_world))]
+use vstd::prelude::*;
+
 /// A whole world in one value: its state `S`, its procs, each a `P`, and
 /// the [core](self) they share.
 ///
@@ -189,6 +192,7 @@ use crate::time::Instant;
 /// and their cores are, so a checker can take the world itself as the key
 /// of a state.
 #[derive(Fork, PartialEq, Eq, Hash)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
 pub struct World<S, P> {
     core: Core,
     state: S,
@@ -199,6 +203,7 @@ pub struct World<S, P> {
 
 /// Why [`World::step`] refused a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
 pub enum WorldError {
     /// The time is earlier than the last step's: a world's clock never
     /// moves back.
@@ -265,6 +270,13 @@ impl<S, P> World<S, P> {
     /// closes.
     pub fn give(&mut self, end: LinkEnd, to: ProcId) {
         self.core.give(end, to);
+    }
+
+    /// Closes `end`, and the link with it, whichever proc it belongs to, as
+    /// [`Env::close`] does: for an end held by something outside the procs'
+    /// steps when that goes away.
+    pub fn close(&mut self, end: LinkEnd) {
+        self.core.close(end);
     }
 
     /// A new budget node under the world's root, of at most `limit`
@@ -372,6 +384,11 @@ impl<S, P> World<S, P> {
     /// When the world next has work: now, if a proc is ready, otherwise
     /// its earliest wake time, and `None` if nothing will happen until an
     /// input comes.
+    #[cfg_attr(
+        all(verus_keep_ghost, verus_world),
+        verus_verify(dual_spec),
+        verus_spec(returns self.deadline()),
+    )]
     pub fn deadline(&self) -> Option<Instant> {
         if !self.core.ready.is_empty() {
             return Some(self.core.now);
@@ -410,6 +427,9 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
     /// returns `Ok`.
     ///
     /// Refuses a `now` earlier than the last step's.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(result =>
+        ensures result.is_ok() ==> verus_proofs::step_guarantee(final(self), now),
+    ))]
     pub fn step(&mut self, now: Instant) -> Result<(), WorldError> {
         self.advance(now)?;
         // The one loop not bounded by a length: a world whose procs keep
@@ -436,6 +456,7 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
     /// built on them keeps the guarantee `step` asserts only if it calls
     /// `advance` again once no proc is ready, and not before: time stands
     /// still while procs are ready.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
     pub fn advance(&mut self, now: Instant) -> Result<(), WorldError> {
         if now < self.core.now {
             return Err(WorldError::Backwards {
@@ -452,6 +473,7 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
     /// and returns its id, or `None` if no proc is ready. Its waits and
     /// its wake are registered, or it retires if it is done, before this
     /// returns, and the procs it spawned are ready behind the others.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
     pub fn step_one(&mut self) -> Option<ProcId> {
         let id = self.core.next_ready()?;
         self.core.clear_waits(id);
@@ -474,6 +496,10 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
         for _ in 0..spawned.len() {
             let (child, part) = spawned.pop_front().expect("within the length");
             self.place(child, part);
+        }
+        for at in 0..declared.ended.len() {
+            let ended = *declared.ended.get(at).expect("within the length");
+            self.cancel(ended);
         }
         match poll {
             Poll::Pending => self.core.install(id, declared),
@@ -507,8 +533,9 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
     }
 
     /// Cancels `id` and retires it: its children first, then its part's
-    /// [`cancel`](Step::cancel).
-    fn cancel(&mut self, id: ProcId) {
+    /// [`cancel`](Step::cancel). A proc that has retired already is passed
+    /// over.
+    pub fn cancel(&mut self, id: ProcId) {
         let children = self.core.children(id);
         for at in 0..children.len() {
             self.cancel(*children.get(at).expect("within the length"));
@@ -529,3 +556,7 @@ mod tests;
 #[cfg(kani)]
 #[path = "../../verification/world/kani/core.rs"]
 mod proofs;
+
+#[cfg(all(verus_keep_ghost, verus_world))]
+#[path = "../../verification/verus/world/world.rs"]
+mod verus_proofs;

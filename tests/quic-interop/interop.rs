@@ -95,10 +95,16 @@ fn exchange_in(pair: Pair, sdk_client: bool, datagrams: bool) -> Option<u32> {
             match event {
                 MuxEvent::Control(ControlEvent::Connected) => {
                     connected = true;
-                    if datagrams { sdk.command(MuxCommand::control(ControlCommand::ReceiveDatagrams(2))); }
+                    if datagrams {
+                        sdk.command(MuxCommand::control(ControlCommand::ReceiveDatagrams(2)));
+                    }
                 }
-                MuxEvent::Control(ControlEvent::Datagram(DatagramEvent::Datagram(datagram))) => sdk_datagrams.push(datagram.payload().to_vec()),
-                MuxEvent::Control(ControlEvent::Datagram(DatagramEvent::Sent(n))) => sdk_datagram_completions += n,
+                MuxEvent::Control(ControlEvent::Datagram(DatagramEvent::Datagram(datagram))) => {
+                    sdk_datagrams.push(datagram.payload().to_vec())
+                }
+                MuxEvent::Control(ControlEvent::Datagram(DatagramEvent::Sent(n))) => {
+                    sdk_datagram_completions += n
+                }
                 MuxEvent::Control(ControlEvent::Lost(reason)) => {
                     panic!("SDK connection lost: {reason}")
                 }
@@ -131,8 +137,16 @@ fn exchange_in(pair: Pair, sdk_client: bool, datagrams: bool) -> Option<u32> {
             sdk.command(child.send(StreamCommand::End));
             sdk_sent = true;
         }
-        if datagrams && connected && sdk_datagram_sends < 2 && sdk_datagram_completions == sdk_datagram_sends {
-            let data = if sdk_datagram_sends == 0 { b"SDK datagram".as_slice() } else { b"".as_slice() };
+        if datagrams
+            && connected
+            && sdk_datagram_sends < 2
+            && sdk_datagram_completions == sdk_datagram_sends
+        {
+            let data = if sdk_datagram_sends == 0 {
+                b"SDK datagram".as_slice()
+            } else {
+                b"".as_slice()
+            };
             let bytes = Chunk::copy_of(sdk.driver.budget(), data).unwrap();
             sdk.command(application_datagram(bytes, true));
             sdk_datagram_sends += 1;
@@ -209,7 +223,13 @@ fn exchange_in(pair: Pair, sdk_client: bool, datagrams: bool) -> Option<u32> {
                 Err(error) => panic!("independent packet send: {error}"),
             }
         }
-        if sdk_fin && stock_fin && (!datagrams || (sdk_datagrams.len() == 2 && stock_datagrams.len() == 2 && sdk_datagram_completions == 2)) {
+        if sdk_fin
+            && stock_fin
+            && (!datagrams
+                || (sdk_datagrams.len() == 2
+                    && stock_datagrams.len() == 2
+                    && sdk_datagram_completions == 2))
+        {
             break;
         }
     }

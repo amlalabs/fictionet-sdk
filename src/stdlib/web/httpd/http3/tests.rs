@@ -1,5 +1,6 @@
 use super::*;
-use fictionet::stdlib::layer::{Driver, Observations, ScopeSource};
+use fictionet::stdlib::layer::{Driver, Observations, ScopeSource, Timetable};
+use fictionet::time::Instant;
 use fictionet::{Seed, SeededEntropy};
 use std::sync::Arc;
 
@@ -176,6 +177,24 @@ fn control_requires_settings_and_forbids_repetition() {
     assert_eq!(t.closed(), Some(code::FRAME_UNEXPECTED));
 }
 
+/// RFC 9218 section 7.2: a PRIORITY_UPDATE for a push ID the server has
+/// not promised is a connection error of type H3_ID_ERROR. This server
+/// promises no push. One for a request stream is taken.
+#[test]
+fn a_priority_update_for_an_unpromised_push_is_an_id_error() {
+    // The control stream's type, an empty SETTINGS, then a PRIORITY_UPDATE
+    // of the given type (a four-byte varint) for element 0, value "u=1".
+    let control = |kind: u8| [0, 4, 0, 0x80, 0x0f, 0x07, kind, 4, 0, b'u', b'=', b'1'];
+    let mut t = Test::new();
+    let lower = t.open(2);
+    t.deliver(lower, &control(0x01), false);
+    assert_eq!(t.closed(), Some(code::ID_ERROR));
+    let mut t = Test::new();
+    let lower = t.open(2);
+    t.deliver(lower, &control(0x00), false);
+    assert_eq!(t.closed(), None);
+}
+
 #[test]
 fn zero_capacity_rejects_dynamic_qpack_and_push_streams() {
     let mut t = Test::with_profile(ControlOnly);
@@ -348,6 +367,206 @@ fn stopped_response_retires_only_its_exchange() {
 }
 
 #[test]
+fn refused_input_does_not_restart_an_idle_scan() {
+    let mut t = Test::new();
+    let (lower, child) = t.request(0, None);
+    let id = *t.driver.layer().exchanges.get(child.id()).unwrap();
+    let pending = Chunk::copy_of(t.driver.budget(), b"body").unwrap();
+    let channel = t.driver.layer_mut().channels.get_mut(id).unwrap();
+    channel.pending = Some(ExchangeEvent::Data(pending));
+    let limit = channel.input.limit();
+    assert_eq!(channel.input.push(&vec![0; limit]), limit);
+    t.driver.run().unwrap();
+    let mut event = MuxEvent::Child(
+        lower,
+        StreamEvent::Data(Chunk::copy_of(t.driver.budget(), b"pending").unwrap()),
+    );
+    for _ in 0..3 {
+        let Admit::Blocked(rest) = t.driver.deliver(event).unwrap() else {
+            panic!("input without room must remain owned by the caller");
+        };
+        event = rest;
+        assert!(
+            !t.driver
+                .with_layer(|layer, env| layer.advance(env))
+                .unwrap()
+        );
+    }
+}
+
+#[test]
+fn zero_header_timeout_cancels_the_request_immediately() {
+    let mut t = Test::new();
+    t.driver.layer_mut().limits.header_timeout = std::time::Duration::ZERO;
+    let lower = t.open(0);
+    let layer = t.driver.layer();
+    let channel = layer.channels.get(layer.channel(lower).unwrap()).unwrap();
+    assert_eq!(channel.reset, Some(code::REQUEST_CANCELLED));
+    assert_eq!(t.driver.deadline(), None);
+    t.driver.run().unwrap();
+    assert_eq!(t.closed(), None);
+}
+
+#[test]
+fn zero_write_timeout_cancels_only_the_response() {
+    let mut t = Test::new();
+    let (lower, child) = t.request(0, None);
+    let (_, sibling) = t.request(4, None);
+    t.driver.layer_mut().limits.write_timeout = std::time::Duration::ZERO;
+    assert!(matches!(
+        t.driver
+            .command(child.send(ExchangeCommand::Head(Box::new(
+                super::super::ResponseHead {
+                    status: http::StatusCode::OK,
+                    headers: http::HeaderMap::new(),
+                    end: true,
+                }
+            ))))
+            .unwrap(),
+        Admit::Taken
+    ));
+    let layer = t.driver.layer();
+    let channel = layer.channels.get(layer.channel(lower).unwrap()).unwrap();
+    assert_eq!(channel.reset, Some(code::REQUEST_CANCELLED));
+    assert!(channel.sending.is_none());
+    t.driver.run().unwrap();
+    assert!(
+        matches!(t.event(), Some(MuxEvent::Child(id, ExchangeEvent::Closed { .. })) if id == child.id())
+    );
+    assert!(t.driver.layer().exchanges.contains(sibling.id()));
+    assert_eq!(t.closed(), None);
+}
+
+#[test]
+fn zero_critical_write_timeout_closes_before_writing() {
+    let mut t = Test::with_profile(ControlOnly);
+    t.driver.layer_mut().limits.write_timeout = std::time::Duration::ZERO;
+    t.take(MuxEvent::Control(ControlEvent::Connected));
+    assert!(matches!(
+        t.driver.take_command().unwrap().op(),
+        MuxOp::Control(_)
+    ));
+    let lower = t.open(3);
+    t.take(MuxEvent::Credit(lower, WINDOW));
+    assert!(matches!(
+        t.driver.take_command().unwrap().op(),
+        MuxOp::Control(ControlCommand::Close(error)) if error.into_inner() == code::EXCESSIVE_LOAD
+    ));
+    t.driver.run().unwrap();
+    assert_eq!(t.driver.deadline(), None);
+}
+
+#[test]
+fn lost_stream_disarms_while_an_unrelated_event_is_held() {
+    let mut t = Test::new();
+    let stalled = t.open(0);
+    let (_, child) = t.request(4, None);
+    t.driver.layer_mut().up = Some(MuxEvent::Credit(child.id(), 1));
+    assert!(t.driver.deadline().is_some());
+    t.take(MuxEvent::Closed(stalled));
+    assert_eq!(t.driver.deadline(), None);
+    assert!(matches!(t.event(), Some(MuxEvent::Credit(id, 1)) if id == child.id()));
+}
+
+#[test]
+fn completed_timer_purposes_do_not_cancel_an_exchange() {
+    let mut t = Test::new();
+    let (_, child) = t.request(0, None);
+    let id = *t.driver.layer().exchanges.get(child.id()).unwrap();
+    for timer in [Timer::Head(id), Timer::Write(id)] {
+        t.driver
+            .with_layer(|layer, env| layer.on_timer(env, timer))
+            .unwrap();
+    }
+    assert!(t.driver.layer().channels.get(id).unwrap().reset.is_none());
+    assert!(t.driver.layer().exchanges.contains(child.id()));
+}
+
+#[test]
+fn lost_stream_timers_do_not_cancel_a_reused_slot() {
+    let mut t = Test::new();
+    let lower = t.open(0);
+    let old = t.driver.layer().channel(lower).unwrap();
+    t.take(MuxEvent::Closed(lower));
+    t.driver
+        .with_layer(|layer, env| layer.on_timer(env, Timer::Head(old)))
+        .unwrap();
+    assert!(t.driver.layer().channels.get(old).unwrap().reset.is_none());
+    t.driver.run().unwrap();
+    assert!(t.driver.layer().channels.get(old).is_none());
+
+    let lower = t.open(4);
+    let current = t.driver.layer().channel(lower).unwrap();
+    let deadline = t.driver.deadline();
+    for timer in [Timer::Head(old), Timer::Write(old)] {
+        t.driver
+            .with_layer(|layer, env| layer.on_timer(env, timer))
+            .unwrap();
+    }
+    assert!(
+        t.driver
+            .layer()
+            .channels
+            .get(current)
+            .unwrap()
+            .reset
+            .is_none()
+    );
+    assert_eq!(t.driver.deadline(), deadline);
+    t.driver.set_now(deadline.unwrap());
+    t.driver.run().unwrap();
+    assert_eq!(
+        t.driver.layer().channels.get(current).unwrap().reset,
+        Some(code::REQUEST_CANCELLED)
+    );
+}
+
+#[test]
+fn write_progress_refreshes_and_completion_disarms_the_timeout() {
+    let mut t = Test::new();
+    let (lower, child) = t.request(0, None);
+    let id = *t.driver.layer().exchanges.get(child.id()).unwrap();
+    let timeout = t.driver.layer().limits.write_timeout;
+    assert!(matches!(
+        t.driver
+            .command(child.send(ExchangeCommand::Head(Box::new(
+                super::super::ResponseHead {
+                    status: http::StatusCode::OK,
+                    headers: http::HeaderMap::new(),
+                    end: true,
+                }
+            ))))
+            .unwrap(),
+        Admit::Taken
+    ));
+    t.take(MuxEvent::Credit(lower, WINDOW));
+    let length = loop {
+        let command = t.driver.take_command().unwrap();
+        if let MuxOp::Child(stream, StreamCommand::Write(bytes)) = command.op() {
+            assert_eq!(*stream, lower);
+            break bytes.len() as u64;
+        }
+    };
+    assert!(length > 1);
+    let first = t.driver.deadline().unwrap();
+    t.driver.set_now(Instant::ZERO + timeout / 2);
+    t.take(MuxEvent::Child(lower, StreamEvent::Written(1)));
+    let refreshed = t.driver.deadline().unwrap();
+    assert!(refreshed > first);
+    t.driver.set_now(first);
+    t.driver.run().unwrap();
+    assert!(t.driver.layer().channels.get(id).unwrap().reset.is_none());
+    t.take(MuxEvent::Child(lower, StreamEvent::Written(length - 1)));
+    assert_eq!(t.driver.deadline(), None);
+    t.driver
+        .with_layer(|layer, env| layer.on_timer(env, Timer::Write(id)))
+        .unwrap();
+    t.driver.set_now(refreshed);
+    t.driver.run().unwrap();
+    assert!(t.driver.layer().channels.get(id).unwrap().reset.is_none());
+}
+
+#[test]
 fn head_timeout_uses_injected_time_and_preserves_siblings() {
     let mut t = Test::new();
     let stalled = t.open(0);
@@ -416,7 +635,14 @@ fn rejected_initial_storage_leaves_the_lower_event_owned() {
     let entropy = SeededEntropy::new(Seed::from_u64(9));
     let budget = Budget::new(0);
     let mut observations = Observations::new(0);
-    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observations);
+    let mut timers = Timetable::<Timer>::new();
+    let mut env = Env::new(
+        Instant::ZERO,
+        &entropy,
+        &budget,
+        &mut observations,
+        &mut timers,
+    );
     let mut h3 = Http3::new(&ScopeSource::default(), Limits::default());
     assert!(matches!(
         h3.on_event(&mut env, MuxEvent::Control(ControlEvent::Connected))
@@ -512,7 +738,8 @@ fn qpack_sensitive_marks_survive_request_and_response_conversion() {
 
     let entropy = SeededEntropy::new(Seed::from_u64(17));
     let mut reports = Observations::new(0);
-    let env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports);
+    let mut timers = Timetable::<Timer>::new();
+    let env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports, &mut timers);
     let mut h3 = Http3::new(&ScopeSource::default(), Limits::default());
     let mut headers = http::HeaderMap::new();
     let mut value = http::HeaderValue::from_static("private");
@@ -561,7 +788,8 @@ fn a_small_response_head_reserves_only_its_encoded_output() {
     let budget = Budget::new(SCRATCH + 256);
     let entropy = SeededEntropy::new(Seed::from_u64(18));
     let mut reports = Observations::new(0);
-    let env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports);
+    let mut timers = Timetable::<Timer>::new();
+    let env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports, &mut timers);
     let mut h3 = Http3::new(&ScopeSource::default(), Limits::default());
     let encoded = h3
         .encode_headers(&env, 0, Some(http::StatusCode::OK), &http::HeaderMap::new())

@@ -37,10 +37,10 @@
 //!
 //! On the graph: **TimerFires**, a timer the stack armed goes off, even if
 //! no datagram comes; and **CloseEnds**, once the socket closes the run
-//! ends. A state where the lab stopped with the run still going is a
-//! deadlock, unless the run waits for datagrams on an open socket with no
-//! timer armed, or for memory the others hold. No cycle may keep the clock
-//! still.
+//! ends. The recurring target is a finished run or an open socket with no
+//! timer armed. Other connections eventually release their memory. Idle
+//! points alone do not discharge the timer or close obligations, and no
+//! cycle may keep the clock still.
 //!
 //! # The key
 //!
@@ -289,7 +289,8 @@ struct ServerState {
     owe: u16,
     /// One it owed is queued and not yet handed down.
     slot: bool,
-    /// When its timer fires; it refuses datagrams until then.
+    /// When its timer fires; it refuses datagrams until then. The layer's
+    /// own note of what it armed, which the driver's table also holds.
     timer: Option<Instant>,
     ticks: u8,
     /// A copy it made for a datagram was refused, and it waits for memory.
@@ -343,6 +344,21 @@ pub struct Server {
     shared: Arc<Mutex<Shared>>,
     delay: Duration,
     backlog: u16,
+    /// The control's wrong part: the timer arms itself again each time it
+    /// fires.
+    rearms: bool,
+}
+
+impl Server {
+    fn fresh(&self) -> Self {
+        lock(&self.shared).server = ServerState::default();
+        Self {
+            shared: self.shared.clone(),
+            delay: self.delay,
+            backlog: self.backlog,
+            rearms: self.rearms,
+        }
+    }
 }
 
 impl Layer for Server {
@@ -374,7 +390,12 @@ impl Layer for Server {
                 match Plan::of(*plan) {
                     Plan::Answer => server.out.push_back(Out::Reply(*n)),
                     Plan::Silent => {}
-                    Plan::Arm => server.timer = Some(env.now() + self.delay),
+                    Plan::Arm => {
+                        let at = env.now() + self.delay;
+                        if env.arm((), at).is_ok() {
+                            server.timer = Some(at);
+                        }
+                    }
                     Plan::Bye => {
                         server.out.push_back(Out::End);
                         server.out.push_back(Out::Late(*n));
@@ -399,12 +420,19 @@ impl Layer for Server {
         match command {}
     }
 
-    fn on_timer(&mut self, _: &mut Env<'_, ()>, (): ()) -> Result<bool, Never> {
+    fn on_timer(&mut self, env: &mut Env<'_, ()>, (): ()) -> Result<(), Never> {
         let server = &mut lock(&self.shared).server;
         server.timer = None;
+        if self.rearms {
+            let at = env.now() + self.delay;
+            if env.arm((), at).is_ok() {
+                server.timer = Some(at);
+            }
+            return Ok(());
+        }
         server.ticks += 1;
         server.out.push_back(Out::Tick(server.ticks));
-        Ok(true)
+        Ok(())
     }
 
     /// Queues one reply it owes, once the last one went down.
@@ -446,10 +474,6 @@ impl Layer for Server {
 
     fn take_event(&mut self) -> Option<std::convert::Infallible> {
         None
-    }
-
-    fn deadline(&self) -> Option<(Instant, ())> {
-        lock(&self.shared).server.timer.map(|at| (at, ()))
     }
 }
 
@@ -498,19 +522,30 @@ impl DatagramSocket for Socket {
 
 /// Runs the real runner over the socket and the server, and keeps how it
 /// ended.
-async fn run(fcx: Cx, shared: Arc<Mutex<Shared>>, server: Server) {
+async fn run(fcx: Cx, shared: Arc<Mutex<Shared>>, server: Server, wrong: Option<Wrong>) {
     let budget = lock(&shared).memory.budget.clone();
     let socket = Socket {
         shared: shared.clone(),
     };
     let reports = shared.clone();
-    let result = stack::datagrams(&fcx, socket, LOCAL, server, budget, move |report| {
+    let report = move |report| {
         if let DatagramReport::Dropped { from, .. } = report {
             let n = u8::try_from(from.port()).expect("numbered from a port below 256");
             lock(&reports).memory.dropped.push(n);
         }
-    })
-    .await;
+    };
+    let result = match wrong {
+        Some(Wrong::FreshConversation) => {
+            stack::datagrams_recreated(&fcx, socket, LOCAL, (server, Server::fresh), budget, report)
+                .await
+        }
+        Some(Wrong::Runner(mutation)) => {
+            stack::datagrams_mutated(&fcx, socket, LOCAL, server, (budget, mutation), report).await
+        }
+        None | Some(Wrong::RearmsForever) => {
+            stack::datagrams(&fcx, socket, LOCAL, server, budget, report).await
+        }
+    };
     let ending = match result {
         Ok(DatagramEnd::Finished) => Ending::Finished,
         Ok(DatagramEnd::Budget(_)) => Ending::Budget,
@@ -525,6 +560,35 @@ async fn run(fcx: Cx, shared: Arc<Mutex<Shared>>, server: Server) {
 pub struct DatagramRun {
     /// What the world may do.
     pub setup: Setup,
+    /// The control's wrong part, if any.
+    pub wrong: Option<Wrong>,
+}
+
+/// One wrong part, each a control that must break what it names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wrong {
+    /// One rule turned off inside the production runner.
+    Runner(stack::DatagramMutation),
+    /// The production runner makes a fresh stack for every datagram it
+    /// receives: InOrderOnce.
+    FreshConversation,
+    /// The stack arms its timer again each time it fires: TimerFires.
+    RearmsForever,
+}
+
+impl DatagramRun {
+    /// The production runner with every rule intact.
+    pub fn new(setup: Setup) -> Self {
+        Self { setup, wrong: None }
+    }
+
+    /// The base setup with one wrong part.
+    pub fn control(wrong: Wrong) -> Self {
+        Self {
+            setup: Setup::base(),
+            wrong: Some(wrong),
+        }
+    }
 }
 
 /// A lab of the runner and its peer, between two turns.
@@ -636,6 +700,7 @@ impl Model for DatagramRun {
 
     fn start(&self) -> World {
         let setup = self.setup;
+        let wrong = self.wrong;
         let shared = Arc::new(Mutex::new(Shared {
             socket: SocketState::default(),
             server: ServerState::default(),
@@ -653,6 +718,7 @@ impl Model for DatagramRun {
             shared: shared.clone(),
             delay: setup.delay,
             backlog: setup.backlog,
+            rearms: wrong == Some(Wrong::RearmsForever),
         };
         let world = {
             let (shared, idle) = (shared.clone(), idle.clone());
@@ -665,7 +731,7 @@ impl Model for DatagramRun {
                     let _ = fcx
                         .region(|region| async move {
                             lock(&runner).run.region = Some(region.clone());
-                            run(region, runner, server).await;
+                            run(region, runner, server, wrong).await;
                             Ok(())
                         })
                         .await;
@@ -732,7 +798,12 @@ impl Model for DatagramRun {
             out.push(Choice::Cancel);
         }
         // Time passing last, so that the search tries every move first.
-        out.extend([Choice::Wait, Choice::Tick]);
+        // Keep the environment's outstanding release available. Ticks
+        // still allow it to delay the release while time advances.
+        if memory.others.is_none() {
+            out.push(Choice::Wait);
+        }
+        out.push(Choice::Tick);
     }
 
     fn apply(&self, world: &mut World, choice: Choice) {
@@ -814,6 +885,19 @@ impl Model for DatagramRun {
             }
         }
     }
+
+    fn recurring(&self, world: &World) -> bool {
+        let shared = lock(&world.shared);
+        shared.run.ending.is_some() || (!shared.socket.closed && shared.server.timer.is_none())
+    }
+
+    fn fair_choice(&self, _: &World, choice: &Choice) -> bool {
+        *choice == Choice::Free
+    }
+
+    fn fair_pending(&self, world: &World) -> bool {
+        lock(&world.shared).memory.others.is_some()
+    }
 }
 
 /// The peer makes `choice`, inside the lab.
@@ -877,9 +961,7 @@ mod tests {
     /// once, in the order the stack handed them down.
     #[test]
     fn a_closed_socket_gets_the_answer_and_every_owed_reply() {
-        let model = DatagramRun {
-            setup: Setup::base(),
-        };
+        let model = DatagramRun::new(Setup::base());
         let world = by_hand(&model, &[Choice::Arrive(Plan::Answer), Choice::Close]);
         let shared = lock(&world.shared);
         assert_eq!(world.run.state(), LabState::Ended);
@@ -898,9 +980,7 @@ mod tests {
     /// one is taken, and the socket's close ends the run.
     #[test]
     fn a_waiting_stack_takes_the_next_datagram_after_its_timer() {
-        let model = DatagramRun {
-            setup: Setup::base(),
-        };
+        let model = DatagramRun::new(Setup::base());
         let moves = [
             Choice::Arrive(Plan::Arm),
             Choice::Arrive(Plan::Silent),

@@ -23,7 +23,6 @@ use std::io::Write;
 
 use fictionet::stdlib::layer::{Admit, Budget, Chunk, Harness, StreamEvent};
 use fictionet::stdlib::services::tls::HandshakeError;
-use rustls::ClientConnection;
 
 use super::*;
 use crate::common::cost::{Charged, Costs, Linear};
@@ -106,7 +105,7 @@ const PARSE_FIXED: usize = 16 * 4 * 40 + (2 << 10);
 const HELLO_FIXED: usize = 4 << 10;
 
 /// What the client has to send.
-fn from(client: &mut ClientConnection) -> Vec<u8> {
+fn from(client: &mut rustls::ClientConnection) -> Vec<u8> {
     let mut bytes = Vec::new();
     while client.wants_write() {
         client.write_tls(&mut bytes).unwrap();
@@ -115,7 +114,7 @@ fn from(client: &mut ClientConnection) -> Vec<u8> {
 }
 
 /// Gives the client what the server wrote.
-fn to(client: &mut ClientConnection, bytes: &[u8]) {
+fn to(client: &mut RustlsClient, bytes: &[u8]) {
     let mut rest = bytes;
     while !rest.is_empty() {
         assert!(client.read_tls(&mut rest).unwrap() > 0);
@@ -164,18 +163,14 @@ fn chunk(bytes: &[u8]) -> Chunk {
 
 /// A server on `budget` and `client`, done with their handshake.
 fn connected(
-    config: Arc<ServerConfig>,
-    mut client: ClientConnection,
+    config: tls::SelectedConfig,
+    mut client: RustlsClient,
     budget: &Budget,
-) -> (Server, ClientConnection) {
-    let mut server = Harness::with_budget(
-        Seed::from_u64(31),
-        tls::TlsLayer::new(config.clone()),
-        budget.clone(),
-    );
+) -> (Server, RustlsClient) {
+    let mut server = Harness::with_budget(Seed::from_u64(31), serving(&config), budget.clone());
     server.push(&from(&mut client)).unwrap();
     drop(server.work());
-    server.complete(Some(config)).unwrap();
+    server.complete(picked(&config)).unwrap();
     for _ in 0..32 {
         to(&mut client, &server.take_output());
         server.push(&from(&mut client)).unwrap();
@@ -192,26 +187,16 @@ fn room(budget: &Budget) -> usize {
     budget.limit() - budget.used()
 }
 
-/// A client of `version` that trusts `ca`.
-fn client_of(
-    fcx: &Cx,
-    ca: &Ca,
-    version: &'static rustls::SupportedProtocolVersion,
-) -> ClientConnection {
-    let mut config = ClientConfig::builder_with_details(
-        Arc::new(tls::crypto_provider(Arc::new(fcx.clone()))),
-        Arc::new(FixedTime(date(2030, 1, 1))),
-    )
-    .with_protocol_versions(&[version])
-    .unwrap()
-    .with_root_certificates(roots(ca))
-    .with_no_client_auth();
+/// A client of `version` that trusts `ca`, its clock at the world's date
+/// from [`start`].
+fn client_of(ca: &Ca, version: &'static rustls::SupportedProtocolVersion) -> RustlsClient {
+    let mut config = ClientConfig::builder_with_provider(Arc::new(tls::crypto_provider()))
+        .with_protocol_versions(&[version])
+        .unwrap()
+        .with_root_certificates(roots(ca))
+        .with_no_client_auth();
     config.alpn_protocols = vec![b"http/1.1".to_vec()];
-    ClientConnection::new(
-        Arc::new(config),
-        rustls::pki_types::ServerName::try_from("example.test").unwrap(),
-    )
-    .unwrap()
+    RustlsClient::new(Arc::new(config), "example.test").unwrap()
 }
 
 /// Application data of seeded sizes, up to three records each, in chunks
@@ -226,7 +211,7 @@ fn records_in_seeded_chunks_cost_at_most_a_record() {
         for (version, seed) in [(&rustls::version::TLS13, 1), (&rustls::version::TLS12, 2)] {
             let budget = Budget::new(256 << 10);
             let (mut server, mut client) =
-                connected(config.clone(), client_of(&fcx, &ca, version), &budget);
+                connected(config.clone(), client_of(&ca, version), &budget);
             let charge = room(&budget) + HEADERS;
             let rng = fictionet::SeededEntropy::new(Seed::from_u64(seed));
             use fictionet::Entropy;
@@ -268,11 +253,8 @@ fn a_large_chunk_after_a_held_partial_record_is_copied_once() {
         let ca = Ca::new(&fcx, "Test CA")?;
         let config = server_config(&fcx, &ca, "example.test", &[b"http/1.1"]);
         let budget = Budget::new(1 << 20);
-        let (mut server, mut client) = connected(
-            config,
-            client_of(&fcx, &ca, &rustls::version::TLS13),
-            &budget,
-        );
+        let (mut server, mut client) =
+            connected(config, client_of(&ca, &rustls::version::TLS13), &budget);
         let charge = room(&budget) + HEADERS;
         client.writer().write_all(&vec![7; 4 << 14])?;
         let wire = from(&mut client);
@@ -318,15 +300,11 @@ const JOINING_STEP: Linear = Linear {
 fn joining(fcx: &Cx, budget: &Budget) -> (Server, Vec<[u8; ONE_BYTE_RECORD]>) {
     let ca = Ca::new(fcx, "Test CA").unwrap();
     let config = server_config(fcx, &ca, "example.test", &[b"http/1.1"]);
-    let mut client = client_of(fcx, &ca, &rustls::version::TLS12);
-    let mut server = Harness::with_budget(
-        Seed::from_u64(32),
-        tls::TlsLayer::new(config.clone()),
-        budget.clone(),
-    );
+    let mut client = client_of(&ca, &rustls::version::TLS12);
+    let mut server = Harness::with_budget(Seed::from_u64(32), serving(&config), budget.clone());
     server.push(&from(&mut client)).unwrap();
     drop(server.work());
-    server.complete(Some(config)).unwrap();
+    server.complete(picked(&config)).unwrap();
     drop(server.take_output());
     let size: u32 = 60_000;
     let records = [16]
@@ -445,12 +423,11 @@ fn a_hello_is_parsed_only_with_room_for_what_parsing_holds() {
             let budget = Budget::new(limit);
             let mut costs = Costs::new(format!("a large hello, budget {limit}"));
             let charge = room(&budget) + HEADERS + wire.len();
+            // The connection's run state is made before it, by whatever
+            // makes the layer, as a listener does.
+            let layer = serving(&config);
             let server = costs.step(wire.len(), charge, ACCEPTING, || {
-                let mut server = Harness::with_budget(
-                    Seed::from_u64(33),
-                    tls::TlsLayer::new(config.clone()),
-                    budget.clone(),
-                );
+                let mut server = Harness::with_budget(Seed::from_u64(33), layer, budget.clone());
                 deliver(&mut server, chunk(&wire)).unwrap();
                 Charged::new(server, 0)
             });

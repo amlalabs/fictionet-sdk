@@ -74,7 +74,8 @@ fn https_through_a_router(
         let server = machine(&fcx, server_cable, server_ip);
         let client = machine(&fcx, client_cable, client_ip);
 
-        let mut config = tls::config_builder(&fcx, SystemTime::now())
+        let start = SystemTime::now();
+        let mut config = tls::config_builder()
             .with_safe_default_protocol_versions()?
             .with_no_client_auth()
             .with_single_cert(certs.chain, certs.key)?;
@@ -85,7 +86,7 @@ fn https_through_a_router(
         let served = fcx.spawn(move |fcx| async move {
             let conn = listener.accept(&fcx).await?;
             assert_eq!(conn.peer_addr().ip(), client_ip);
-            let hello = tls::server(&fcx, conn).await?;
+            let hello = tls::server(&fcx, start, conn).await?;
             assert_eq!(hello.server_name(), Some(NAME));
             let mut conn = hello.finish(&fcx, config).await?;
             assert_eq!(conn.alpn(), Some(&b"http/1.1"[..]));
@@ -120,7 +121,12 @@ fn https_through_a_router(
             .connect(&fcx, SocketAddr::new(server_ip, 443))
             .await?;
         assert_eq!(conn.local_addr().ip(), client_ip);
-        let mut tls = Client::connect(&fcx, conn, Arc::new(client_config), NAME).await?;
+        // A stock rustls client: the system's randomness and clock.
+        let shared = rustls::RunState::new(
+            Box::new(rustls::crypto::ring::Ring),
+            rustls::pki_types::UnixTime::now(),
+        );
+        let mut tls = Client::connect(&fcx, conn, Arc::new(client_config), NAME, shared).await?;
         assert_eq!(tls.tls.alpn_protocol(), Some(&b"http/1.1"[..]));
         tls.write_all(&fcx, &pattern(UP, 1)).await?;
         tls.close(&fcx).await?;

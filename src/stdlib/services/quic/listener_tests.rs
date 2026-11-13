@@ -1,51 +1,38 @@
 use super::*;
-use crate::stdlib::layer::{Driver, Observations};
+use crate::stdlib::layer::{Driver, Observations, Timetable};
 use crate::stdlib::services::quic::layer::tests::hop;
-use crate::stdlib::services::quic::tests::configs;
+use crate::stdlib::services::quic::tests::{configs, run_state, run_state_at};
 use crate::{Entropy, Seed, SeededEntropy};
 use fictionet::stdlib::layer::ScopeSource;
 use std::time::Duration;
 
+/// A listener and a client, each run by its driver.
 struct Lab {
     scopes: ScopeSource,
-    listener: Listener,
-    client: QuicLayer,
+    listener: Driver<Listener>,
+    client: Driver<QuicLayer>,
     client_config: quinn_proto::ClientConfig,
     entropy: Arc<dyn Entropy>,
+    /// The listener's budget.
     budget: Budget,
 }
 
 impl Lab {
     fn new(limit: usize) -> Self {
-        let child_scopes = ScopeSource::default();
+        Self::with_budget(limit, Budget::new(8 << 20))
+    }
+
+    /// A lab whose listener is charged to `budget`.
+    fn with_budget(limit: usize, budget: Budget) -> Self {
+        let scopes = ScopeSource::default();
         let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(85)));
-        let (client_config, server, endpoint) = configs(entropy.clone(), true);
-        let budget = Budget::new(8 << 20);
+        let (client_config, server, endpoint) = configs(true);
         let epoch = EngineInstant::now();
-        let mut observe = Observations::new(0);
-        let mut env = Env::new(Instant::ZERO, entropy.as_ref(), &budget, &mut observe);
-        let mut client = QuicLayer::new(
-            &child_scopes,
-            &mut env,
-            endpoint.clone(),
-            None,
-            epoch,
-            16,
-            |_| 0u32.into(),
-        )
-        .unwrap();
-        client
-            .connect(
-                &mut env,
-                client_config.clone(),
-                "127.0.0.1:4433".parse().unwrap(),
-                "localhost",
-            )
-            .unwrap();
         let listener = Listener::new(
-            &child_scopes,
+            &scopes,
             &fictionet::stdlib::layer::Budgets::default(),
             ListenerConfig {
+                run_state: Arc::new(run_state_at),
                 endpoint,
                 server: Arc::new(server),
                 connections: limit,
@@ -57,25 +44,29 @@ impl Lab {
             epoch,
             None,
         );
+        let listener = Driver::new(listener, entropy.clone(), budget.clone(), Instant::ZERO);
         Self {
-            scopes: child_scopes,
+            client: connecting(&scopes, &entropy, &listener, &client_config),
+            scopes,
             listener,
-            client,
             client_config,
             entropy,
             budget,
         }
     }
 
+    /// Another client of the listener that has started its connection.
+    fn connecting(&self) -> Driver<QuicLayer> {
+        connecting(
+            &self.scopes,
+            &self.entropy,
+            &self.listener,
+            &self.client_config,
+        )
+    }
+
     fn initial(&mut self) -> ChildId {
-        let mut observe = Observations::new(0);
-        let mut env = Env::new(
-            Instant::ZERO,
-            self.entropy.as_ref(),
-            &self.budget,
-            &mut observe,
-        );
-        let Some(DatagramCommand::Send(datagram)) = self.client.take_command(&mut env) else {
+        let Some(DatagramCommand::Send(datagram)) = self.client.take_command() else {
             panic!("client Initial")
         };
         let event = DatagramEvent::Datagram(Datagram::new(
@@ -83,114 +74,177 @@ impl Lab {
             "127.0.0.1:4444".parse().unwrap(),
         ));
         assert!(matches!(
-            self.listener.on_event(&mut env, event).unwrap(),
+            self.listener.deliver(event).unwrap(),
             Admit::Taken
         ));
         self.listener
+            .layer()
             .sessions
             .ids()
             .next()
             .expect("accepted connection")
     }
+
+    /// Moves both drivers to the listener's next timer and fires it.
+    fn fire_next_timer(&mut self) -> Instant {
+        let deadline = self.listener.deadline().expect("a connection timer");
+        self.listener.set_now(deadline);
+        self.client.set_now(deadline);
+        self.listener.run().unwrap();
+        deadline
+    }
+}
+
+/// A client of `listener`, with the listener's endpoint configuration and
+/// epoch, in a budget of its own, that has started its connection.
+fn connecting(
+    scopes: &ScopeSource,
+    entropy: &Arc<dyn Entropy>,
+    listener: &Driver<Listener>,
+    config: &quinn_proto::ClientConfig,
+) -> Driver<QuicLayer> {
+    let budget = Budget::new(8 << 20);
+    let mut observe = Observations::new(0);
+    let mut timers = Timetable::<()>::new();
+    let mut env = Env::new(
+        Instant::ZERO,
+        entropy.as_ref(),
+        &budget,
+        &mut observe,
+        &mut timers,
+    );
+    let shared = run_state(&env);
+    let listener = listener.layer();
+    let layer = QuicLayer::new(
+        scopes,
+        &mut env,
+        listener.config.endpoint.clone(),
+        None,
+        listener.epoch,
+        16,
+        |_| 0u32.into(),
+        shared,
+    )
+    .unwrap();
+    let mut driver = Driver::new(layer, entropy.clone(), budget, Instant::ZERO);
+    let config = config.clone();
+    driver
+        .with_layer(|layer, env| {
+            layer.connect(env, config, "127.0.0.1:4433".parse().unwrap(), "localhost")
+        })
+        .unwrap();
+    driver
 }
 
 #[test]
 fn draining_send_owner_survives_until_its_completion() {
     let mut lab = Lab::new(1);
     let id = lab.initial();
-    let mut observe = Observations::new(0);
-    let mut env = Env::new(
-        Instant::ZERO,
-        lab.entropy.as_ref(),
-        &lab.budget,
-        &mut observe,
-    );
     assert!(matches!(
-        lab.listener.take_command(&mut env),
+        lab.listener.take_command(),
         Some(DatagramCommand::Send(_))
     ));
-    assert_eq!(lab.listener.flight, Transmission::Connection(id));
+    assert_eq!(lab.listener.layer().flight, Transmission::Connection(id));
     assert!(matches!(
         lab.listener
-            .on_command(
-                &mut env,
-                MuxCommand::from_op(MuxOp::Close(id, Closing::Done))
-            )
+            .command(MuxCommand::from_op(MuxOp::Close(id, Closing::Done)))
             .unwrap(),
         Admit::Taken
     ));
-    let deadline = lab.listener.deadline().unwrap().0;
-    let mut env = Env::new(deadline, lab.entropy.as_ref(), &lab.budget, &mut observe);
-    assert!(lab.listener.on_timer(&mut env, ()).unwrap());
+    lab.fire_next_timer();
     for _ in 0..20 {
-        lab.listener.advance(&mut env).unwrap();
-        assert!(lab.listener.take_command(&mut env).is_none());
-        lab.listener.take_event();
+        lab.listener.run().unwrap();
+        assert!(lab.listener.take_command().is_none());
+        lab.listener.layer_mut().take_event();
     }
-    assert!(lab.listener.sessions.get(id).is_some());
-    assert!(!lab.listener.sessions.get(id).unwrap().routing);
+    assert!(lab.listener.layer().sessions.get(id).is_some());
+    assert!(!lab.listener.layer().sessions.get(id).unwrap().routing);
     assert!(matches!(
-        lab.listener.on_event(&mut env, DatagramEvent::Sent(2)),
+        lab.listener.deliver(DatagramEvent::Sent(2)),
         Err(Error::Completion)
     ));
-    assert_eq!(lab.listener.flight, Transmission::Connection(id));
+    assert_eq!(lab.listener.layer().flight, Transmission::Connection(id));
     assert!(matches!(
-        lab.listener
-            .on_event(&mut env, DatagramEvent::Sent(1))
-            .unwrap(),
+        lab.listener.deliver(DatagramEvent::Sent(1)).unwrap(),
         Admit::Taken
     ));
     for _ in 0..20 {
-        lab.listener.advance(&mut env).unwrap();
-        if let Some(DatagramCommand::Send(_)) = lab.listener.take_command(&mut env) {
+        lab.listener.run().unwrap();
+        if let Some(DatagramCommand::Send(_)) = lab.listener.take_command() {
             assert!(matches!(
-                lab.listener
-                    .on_event(&mut env, DatagramEvent::Sent(1))
-                    .unwrap(),
+                lab.listener.deliver(DatagramEvent::Sent(1)).unwrap(),
                 Admit::Taken
             ));
         }
-        lab.listener.take_event();
+        lab.listener.layer_mut().take_event();
     }
-    assert!(lab.listener.sessions.get(id).is_none());
+    assert!(lab.listener.layer().sessions.get(id).is_none());
     assert_eq!(
-        lab.listener.endpoint.as_ref().unwrap().open_connections(),
+        lab.listener
+            .layer()
+            .endpoint
+            .as_ref()
+            .unwrap()
+            .open_connections(),
         0
     );
+}
+
+#[test]
+fn a_drained_connection_wakes_the_listener_to_retire_it() {
+    let mut lab = Lab::new(1);
+    let id = lab.initial();
+    assert!(matches!(
+        lab.listener
+            .command(MuxCommand::from_op(MuxOp::Close(id, Closing::Done)))
+            .unwrap(),
+        Admit::Taken
+    ));
+    lab.listener.run().unwrap();
+    assert!(matches!(
+        lab.listener.take_command(),
+        Some(DatagramCommand::Send(_))
+    ));
+    assert!(matches!(
+        lab.listener.deliver(DatagramEvent::Sent(1)).unwrap(),
+        Admit::Taken
+    ));
+    let drained_at = lab.fire_next_timer();
+    assert!(!lab.listener.woken());
+    assert!(lab.listener.layer().sessions.get(id).is_some());
+    assert_eq!(lab.listener.deadline(), None);
+
+    // The connection ends its own carrier without ending the shared socket.
+    // That consumed command must wake the listener to retire the connection.
+    assert!(lab.listener.take_command().is_none());
+    assert!(lab.listener.woken());
+    assert!(lab.listener.run().unwrap());
+    assert!(lab.listener.layer().sessions.get(id).is_none());
+    assert_eq!(lab.listener.now(), drained_at);
+    assert_eq!(lab.listener.deadline(), None);
+    assert!(!lab.listener.layer().ended);
 }
 
 #[test]
 fn recycled_engine_handle_routes_only_to_the_new_generation() {
     let mut lab = Lab::new(2);
     let old = lab.initial();
-    let mut observe = Observations::new(0);
-    let mut env = Env::new(
-        Instant::ZERO,
-        lab.entropy.as_ref(),
-        &lab.budget,
-        &mut observe,
-    );
     assert!(matches!(
-        lab.listener.take_command(&mut env),
+        lab.listener.take_command(),
         Some(DatagramCommand::Send(_))
     ));
     assert!(matches!(
         lab.listener
-            .on_command(
-                &mut env,
-                MuxCommand::from_op(MuxOp::Close(old, Closing::Done))
-            )
+            .command(MuxCommand::from_op(MuxOp::Close(old, Closing::Done)))
             .unwrap(),
         Admit::Taken
     ));
-    let deadline = lab.listener.deadline().unwrap().0;
-    let mut env = Env::new(deadline, lab.entropy.as_ref(), &lab.budget, &mut observe);
-    lab.listener.on_timer(&mut env, ()).unwrap();
+    let deadline = lab.fire_next_timer();
     for _ in 0..20 {
-        lab.listener.advance(&mut env).unwrap();
+        lab.listener.run().unwrap();
     }
-    let old_handle = lab
-        .listener
+    let listener = lab.listener.layer_mut();
+    let old_handle = listener
         .sessions
         .get(old)
         .unwrap()
@@ -199,32 +253,34 @@ fn recycled_engine_handle_routes_only_to_the_new_generation() {
         .as_ref()
         .unwrap()
         .0;
-    assert_eq!(lab.listener.routed(old_handle), None);
+    assert_eq!(listener.routed(old_handle), None);
     // The endpoint reuses its numeric handle while the old adapter still
     // owns a UDP send. Its generation remains different at the mux boundary.
-    let connection = lab
-        .listener
+    let epoch = listener.epoch;
+    let mut shared = run_state_at(lab.entropy.as_ref(), Instant::ZERO);
+    let connection = listener
         .endpoint
         .as_mut()
         .unwrap()
         .connect(
-            lab.listener.epoch + deadline.since_start(),
+            epoch + deadline.since_start(),
             lab.client_config,
             "127.0.0.1:5555".parse().unwrap(),
             "localhost",
+            &mut shared,
         )
         .unwrap();
     assert_eq!(connection.0, old_handle);
     let mut layer = QuicLayer::with_channels(
         None,
-        lab.listener.epoch,
+        epoch,
         Slots::with_budget(&lab.scopes, 16, &lab.budget).unwrap(),
         |_| 0u32.into(),
+        shared,
     );
     layer.connection = Some(connection);
     let budget = Budget::new(1 << 20);
-    let child = lab
-        .listener
+    let child = listener
         .sessions
         .insert(Session {
             layer,
@@ -239,90 +295,71 @@ fn recycled_engine_handle_routes_only_to_the_new_generation() {
         })
         .unwrap_or_else(|_| panic!("free adapter slot"));
     assert_ne!(old, child.id());
-    assert_eq!(lab.listener.routed(old_handle), Some(child.id()));
+    assert_eq!(listener.routed(old_handle), Some(child.id()));
     assert!(matches!(
-        lab.listener
-            .on_event(&mut env, DatagramEvent::Sent(1))
-            .unwrap(),
+        lab.listener.deliver(DatagramEvent::Sent(1)).unwrap(),
         Admit::Taken
     ));
-    assert!(!lab.listener.sessions.get(old).unwrap().layer.flight.0);
+    assert!(
+        !lab.listener
+            .layer()
+            .sessions
+            .get(old)
+            .unwrap()
+            .layer
+            .flight
+            .0
+    );
 }
 
 #[test]
 fn refused_listener_storage_keeps_input_before_endpoint_creation() {
-    let mut lab = Lab::new(2);
-    let budget = Budget::new(0);
-    let mut observe = Observations::new(0);
-    let mut env = Env::new(Instant::ZERO, lab.entropy.as_ref(), &budget, &mut observe);
+    let mut lab = Lab::with_budget(2, Budget::new(0));
     let input = DatagramEvent::Datagram(Datagram::new(
         Chunk::unpaid(vec![7; 1200]),
         "127.0.0.1:4444".parse().unwrap(),
     ));
-    let Admit::Blocked(DatagramEvent::Datagram(datagram)) =
-        lab.listener.on_event(&mut env, input).unwrap()
+    let Admit::Blocked(DatagramEvent::Datagram(datagram)) = lab.listener.deliver(input).unwrap()
     else {
         panic!("unpaid listener")
     };
     assert_eq!(datagram.payload(), &[7; 1200]);
-    assert!(lab.listener.endpoint.is_none());
-    assert!(!lab.listener.initialized);
-    assert_eq!(budget.used(), 0);
+    assert!(lab.listener.layer().endpoint.is_none());
+    assert!(!lab.listener.layer().initialized);
+    assert_eq!(lab.budget.used(), 0);
 }
 
 #[test]
 fn full_listener_refuses_new_initials_and_keeps_the_existing_connection() {
     let mut lab = Lab::new(1);
     let existing = lab.initial();
-    let mut observe = Observations::new(0);
-    let mut env = Env::new(
-        Instant::ZERO,
-        lab.entropy.as_ref(),
-        &lab.budget,
-        &mut observe,
-    );
-    let mut client = QuicLayer::new(
-        &lab.scopes,
-        &mut env,
-        lab.listener.config.endpoint.clone(),
-        None,
-        lab.listener.epoch,
-        16,
-        |_| 0u32.into(),
-    )
-    .unwrap();
-    client
-        .connect(
-            &mut env,
-            lab.client_config,
-            "127.0.0.1:4433".parse().unwrap(),
-            "localhost",
-        )
-        .unwrap();
-    let Some(DatagramCommand::Send(datagram)) = client.take_command(&mut env) else {
+    let mut client = lab.connecting();
+    let Some(DatagramCommand::Send(datagram)) = client.take_command() else {
         panic!("client Initial")
     };
     assert!(matches!(
         lab.listener
-            .on_event(
-                &mut env,
-                DatagramEvent::Datagram(Datagram::new(
-                    datagram.into_parts().0,
-                    "127.0.0.1:4445".parse().unwrap(),
-                ))
-            )
+            .deliver(DatagramEvent::Datagram(Datagram::new(
+                datagram.into_parts().0,
+                "127.0.0.1:4445".parse().unwrap(),
+            )))
             .unwrap(),
         Admit::Taken
     ));
-    assert_eq!(lab.listener.sessions.len(), 1);
-    assert!(lab.listener.sessions.get(existing).is_some());
+    assert_eq!(lab.listener.layer().sessions.len(), 1);
+    assert!(lab.listener.layer().sessions.get(existing).is_some());
     assert_eq!(
-        lab.listener.endpoint.as_ref().unwrap().open_connections(),
+        lab.listener
+            .layer()
+            .endpoint
+            .as_ref()
+            .unwrap()
+            .open_connections(),
         1
     );
     // The newcomer hears CONNECTION_REFUSED at once instead of waiting
     // out its handshake timer.
-    let Some(DatagramCommand::Send(refusal)) = lab.listener.take_command(&mut env) else {
+    let Some(DatagramCommand::Send(refusal)) = lab.listener.take_command() else {
         panic!("refusal")
     };
     assert_eq!(
@@ -331,30 +368,25 @@ fn full_listener_refuses_new_initials_and_keeps_the_existing_connection() {
     );
     assert!(matches!(
         client
-            .on_event(
-                &mut env,
-                DatagramEvent::Datagram(Datagram::new(
-                    refusal.into_parts().0,
-                    "127.0.0.1:4433".parse().unwrap(),
-                )),
-            )
+            .deliver(DatagramEvent::Datagram(Datagram::new(
+                refusal.into_parts().0,
+                "127.0.0.1:4433".parse().unwrap(),
+            )))
             .unwrap(),
         Admit::Taken
     ));
     assert!(matches!(
-        lab.listener
-            .on_event(&mut env, DatagramEvent::Sent(1))
-            .unwrap(),
+        lab.listener.deliver(DatagramEvent::Sent(1)).unwrap(),
         Admit::Taken
     ));
-    client.advance(&mut env).unwrap();
+    client.run().unwrap();
     assert!(matches!(
-        client.take_event(),
+        client.layer_mut().take_event(),
         Some(MuxEvent::Control(ControlEvent::Lost(
             quinn_proto::ConnectionError::ConnectionClosed(close)
         ))) if close.error_code == quinn_proto::TransportErrorCode::CONNECTION_REFUSED
     ));
-    let Some(DatagramCommand::Send(response)) = lab.listener.take_command(&mut env) else {
+    let Some(DatagramCommand::Send(response)) = lab.listener.take_command() else {
         panic!("existing connection progresses")
     };
     assert_eq!(
@@ -362,66 +394,60 @@ fn full_listener_refuses_new_initials_and_keeps_the_existing_connection() {
         "127.0.0.1:4444".parse::<SocketAddr>().unwrap()
     );
     assert!(matches!(
-        lab.listener
-            .on_event(&mut env, DatagramEvent::Ended)
-            .unwrap(),
+        lab.listener.deliver(DatagramEvent::Ended).unwrap(),
         Admit::Taken
     ));
-    while lab.listener.advance(&mut env).unwrap() {
-        lab.listener.take_event();
+    while lab
+        .listener
+        .with_layer(|listener, env| listener.advance(env))
+        .unwrap()
+    {
+        lab.listener.layer_mut().take_event();
     }
-    assert!(lab.listener.is_terminal());
-    assert!(lab.listener.take_command(&mut env).is_none());
+    assert!(lab.listener.layer().is_terminal());
+    assert!(lab.listener.take_command().is_none());
 }
 
 #[test]
 fn closing_the_socket_cancels_pending_application_datagram_completions() {
     let mut lab = Lab::new(1);
     let id = lab.initial();
-    let session = lab.listener.sessions.get_mut(id).unwrap();
+    assert!(lab.listener.deadline().is_some());
+    let session = lab.listener.layer_mut().sessions.get_mut(id).unwrap();
     session.announced = true;
     session.layer.datagram_send = DatagramSend::Ready;
-    let mut observe = Observations::new(0);
-    let mut env = Env::new(
-        Instant::ZERO,
-        lab.entropy.as_ref(),
-        &lab.budget,
-        &mut observe,
-    );
     assert!(matches!(
-        lab.listener
-            .on_event(&mut env, DatagramEvent::Ended)
-            .unwrap(),
+        lab.listener.deliver(DatagramEvent::Ended).unwrap(),
         Admit::Taken
     ));
-    assert!(lab.listener.take_urgent().is_none());
-    assert!(!lab.listener.on_timer(&mut env, ()).unwrap());
-    assert!(lab.listener.advance(&mut env).unwrap());
-    assert!(matches!(lab.listener.take_event(), Some(MuxEvent::Closed(closed)) if closed == id));
-    assert!(lab.listener.is_terminal());
+    assert!(lab.listener.layer_mut().take_urgent().is_none());
+    // The connection's timers went with the socket.
+    assert_eq!(lab.listener.deadline(), None);
+    assert!(
+        lab.listener
+            .with_layer(|listener, env| listener.advance(env))
+            .unwrap()
+    );
+    assert!(
+        matches!(lab.listener.layer_mut().take_event(), Some(MuxEvent::Closed(closed)) if closed == id)
+    );
+    assert!(lab.listener.layer().is_terminal());
 }
 
 #[test]
 fn unpaid_wire_input_is_dropped_before_listener_routing() {
     let mut lab = Lab::new(1);
-    let mut observe = Observations::new(0);
-    let mut env = Env::new(
-        Instant::ZERO,
-        lab.entropy.as_ref(),
-        &lab.budget,
-        &mut observe,
-    );
     let remote = "127.0.0.1:4444".parse().unwrap();
     assert!(matches!(
         lab.listener
-            .on_event(
-                &mut env,
-                DatagramEvent::Datagram(Datagram::new(Chunk::default(), remote))
-            )
+            .deliver(DatagramEvent::Datagram(Datagram::new(
+                Chunk::default(),
+                remote
+            )))
             .unwrap(),
         Admit::Taken
     ));
-    let Some(DatagramCommand::Send(initial)) = lab.client.take_command(&mut env) else {
+    let Some(DatagramCommand::Send(initial)) = lab.client.take_command() else {
         panic!("client Initial");
     };
     let (payload, _) = initial.into_parts();
@@ -431,100 +457,58 @@ fn unpaid_wire_input_is_dropped_before_listener_routing() {
         .unwrap();
     assert!(matches!(
         lab.listener
-            .on_event(
-                &mut env,
-                DatagramEvent::Datagram(Datagram::new(payload.clone(), remote))
-            )
+            .deliver(DatagramEvent::Datagram(Datagram::new(
+                payload.clone(),
+                remote
+            )))
             .unwrap(),
         Admit::Taken
     ));
-    assert_eq!(lab.listener.sessions.len(), 0);
+    assert_eq!(lab.listener.layer().sessions.len(), 0);
     assert_eq!(lab.budget.used(), lab.budget.limit());
     drop(held);
     assert!(matches!(
         lab.listener
-            .on_event(
-                &mut env,
-                DatagramEvent::Datagram(Datagram::new(payload, remote))
-            )
+            .deliver(DatagramEvent::Datagram(Datagram::new(payload, remote)))
             .unwrap(),
         Admit::Taken
     ));
-    assert_eq!(lab.listener.sessions.len(), 1);
+    assert_eq!(lab.listener.layer().sessions.len(), 1);
 }
 
 impl Lab {
     /// A second client's first Initial, from another address.
     fn newcomer(&mut self) -> Admit<DatagramEvent<SocketAddr>> {
-        let mut observe = Observations::new(0);
-        let env = &mut Env::new(
-            Instant::ZERO,
-            self.entropy.as_ref(),
-            &self.budget,
-            &mut observe,
-        );
-        let mut client = QuicLayer::new(
-            &self.scopes,
-            env,
-            self.listener.config.endpoint.clone(),
-            None,
-            self.listener.epoch,
-            16,
-            |_| 0u32.into(),
-        )
-        .unwrap();
-        client
-            .connect(
-                env,
-                self.client_config.clone(),
-                "127.0.0.1:4433".parse().unwrap(),
-                "localhost",
-            )
-            .unwrap();
-        let Some(DatagramCommand::Send(initial)) = client.take_command(env) else {
+        let mut client = self.connecting();
+        let Some(DatagramCommand::Send(initial)) = client.take_command() else {
             panic!("client Initial")
         };
         self.listener
-            .on_event(
-                env,
-                DatagramEvent::Datagram(Datagram::new(
-                    initial.into_parts().0,
-                    "127.0.0.1:4445".parse().unwrap(),
-                )),
-            )
+            .deliver(DatagramEvent::Datagram(Datagram::new(
+                initial.into_parts().0,
+                "127.0.0.1:4445".parse().unwrap(),
+            )))
             .unwrap()
     }
 
     /// Closes connection `id` and runs it through draining until the
     /// listener retires it.
     fn retire(&mut self, id: ChildId) {
-        let mut observe = Observations::new(0);
-        let mut env = Env::new(
-            Instant::ZERO,
-            self.entropy.as_ref(),
-            &self.budget,
-            &mut observe,
-        );
-        let _ = self.listener.on_command(
-            &mut env,
-            MuxCommand::from_op(MuxOp::Close(id, Closing::Done)),
-        );
-        let deadline = self.listener.deadline().unwrap().0;
-        let mut env = Env::new(deadline, self.entropy.as_ref(), &self.budget, &mut observe);
-        self.listener.on_timer(&mut env, ()).unwrap();
+        let _ = self
+            .listener
+            .command(MuxCommand::from_op(MuxOp::Close(id, Closing::Done)));
+        self.fire_next_timer();
         for _ in 0..40 {
-            self.listener.advance(&mut env).unwrap();
-            if let Some(DatagramCommand::Send(_)) = self.listener.take_command(&mut env) {
+            self.listener.run().unwrap();
+            if let Some(DatagramCommand::Send(_)) = self.listener.take_command() {
                 assert!(matches!(
-                    self.listener
-                        .on_event(&mut env, DatagramEvent::Sent(1))
-                        .unwrap(),
+                    self.listener.deliver(DatagramEvent::Sent(1)).unwrap(),
                     Admit::Taken
                 ));
             }
-            self.listener.take_event();
+            self.listener.layer_mut().take_event();
         }
-        assert!(self.listener.sessions.get(id).is_none());
+        assert!(self.listener.layer().sessions.get(id).is_none());
     }
 }
 
@@ -532,7 +516,7 @@ impl Lab {
 fn a_connection_pays_from_its_own_share_and_returns_it_once_freed() {
     let mut lab = Lab::new(1);
     let id = lab.initial();
-    let share = &lab.listener.sessions.get(id).unwrap().share;
+    let share = &lab.listener.layer().sessions.get(id).unwrap().share;
     // The connection's stream slots and the state of its first flight are
     // charged to its own budget, which the listener's budget pays for.
     assert!(share.budget.used() > 0);
@@ -540,94 +524,65 @@ fn a_connection_pays_from_its_own_share_and_returns_it_once_freed() {
     // Storage the application above still holds when the connection goes.
     let held = share.budget.charge(1).unwrap();
     lab.retire(id);
-    assert_eq!(lab.listener.released.as_ref().unwrap().len(), 1);
+    assert_eq!(lab.listener.layer().released.as_ref().unwrap().len(), 1);
     let paid = lab.budget.used();
     assert!(paid >= 1 << 20);
 
     // Its share still counts: the newcomer is refused.
     assert!(matches!(lab.newcomer(), Admit::Taken));
-    assert!(lab.listener.sessions.is_empty());
-    let mut observe = Observations::new(0);
-    let mut env = Env::new(
-        Instant::ZERO,
-        lab.entropy.as_ref(),
-        &lab.budget,
-        &mut observe,
-    );
+    assert!(lab.listener.layer().sessions.is_empty());
     assert!(matches!(
-        lab.listener.take_command(&mut env),
+        lab.listener.take_command(),
         Some(DatagramCommand::Send(_))
     ));
     assert!(matches!(
-        lab.listener
-            .on_event(&mut env, DatagramEvent::Sent(1))
-            .unwrap(),
+        lab.listener.deliver(DatagramEvent::Sent(1)).unwrap(),
         Admit::Taken
     ));
     // Once the last of it is freed, the next newcomer gets the share.
     drop(held);
     assert!(matches!(lab.newcomer(), Admit::Taken));
-    assert_eq!(lab.listener.sessions.len(), 1);
-    assert!(lab.listener.released.as_ref().unwrap().is_empty());
+    assert_eq!(lab.listener.layer().sessions.len(), 1);
+    assert!(lab.listener.layer().released.as_ref().unwrap().is_empty());
 }
 
 #[test]
 fn a_retry_listener_admits_only_a_client_that_returns_its_token() {
     let mut lab = Lab::new(1);
-    lab.listener.config.validation = AddressValidation::Retry;
-    let mut observe = Observations::new(0);
-    let mut env = Env::new(
-        Instant::ZERO,
-        lab.entropy.as_ref(),
-        &lab.budget,
-        &mut observe,
-    );
+    lab.listener.layer_mut().config.validation = AddressValidation::Retry;
     let remote: SocketAddr = "127.0.0.1:4444".parse().unwrap();
-    let Some(DatagramCommand::Send(initial)) = lab.client.take_command(&mut env) else {
+    let Some(DatagramCommand::Send(initial)) = lab.client.take_command() else {
         panic!("client Initial")
     };
     let event = DatagramEvent::Datagram(Datagram::new(initial.into_parts().0, remote));
     assert!(matches!(
-        lab.client
-            .on_event(&mut env, DatagramEvent::Sent(1))
-            .unwrap(),
+        lab.client.deliver(DatagramEvent::Sent(1)).unwrap(),
         Admit::Taken
     ));
-    assert!(matches!(
-        lab.listener.on_event(&mut env, event).unwrap(),
-        Admit::Taken
-    ));
+    assert!(matches!(lab.listener.deliver(event).unwrap(), Admit::Taken));
     // A Retry, and no connection or share for the unproven address.
-    assert!(lab.listener.sessions.is_empty());
+    assert!(lab.listener.layer().sessions.is_empty());
     assert!(lab.budget.used() < 1 << 20);
-    let Some(DatagramCommand::Send(retry)) = lab.listener.take_command(&mut env) else {
+    let Some(DatagramCommand::Send(retry)) = lab.listener.take_command() else {
         panic!("Retry")
     };
     assert!(matches!(
-        lab.listener
-            .on_event(&mut env, DatagramEvent::Sent(1))
-            .unwrap(),
+        lab.listener.deliver(DatagramEvent::Sent(1)).unwrap(),
         Admit::Taken
     ));
     let retry = DatagramEvent::Datagram(Datagram::new(
         retry.into_parts().0,
         "127.0.0.1:4433".parse().unwrap(),
     ));
-    assert!(matches!(
-        lab.client.on_event(&mut env, retry).unwrap(),
-        Admit::Taken
-    ));
+    assert!(matches!(lab.client.deliver(retry).unwrap(), Admit::Taken));
     // The client starts again with the token, and is admitted.
-    lab.client.advance(&mut env).unwrap();
-    let Some(DatagramCommand::Send(initial)) = lab.client.take_command(&mut env) else {
+    lab.client.run().unwrap();
+    let Some(DatagramCommand::Send(initial)) = lab.client.take_command() else {
         panic!("Initial with the token")
     };
     let event = DatagramEvent::Datagram(Datagram::new(initial.into_parts().0, remote));
-    assert!(matches!(
-        lab.listener.on_event(&mut env, event).unwrap(),
-        Admit::Taken
-    ));
-    assert_eq!(lab.listener.sessions.len(), 1);
+    assert!(matches!(lab.listener.deliver(event).unwrap(), Admit::Taken));
+    assert_eq!(lab.listener.layer().sessions.len(), 1);
     assert!(lab.budget.used() >= 1 << 20);
 }
 
@@ -635,16 +590,17 @@ fn a_retry_listener_admits_only_a_client_that_returns_its_token() {
 /// later the client, which never heard it, sends a packet in a new key
 /// phase. The listener's one event slot holds the connection's `Opened`,
 /// which nothing takes, so the listener keeps the connection after its
-/// drain ends. Every deadline the listener reports is still one it acts
-/// on, and once the drain is over it reports none.
+/// drain ends. Every timer the listener arms is one it acts on, and once
+/// the drain is over it has none.
 #[test]
 fn a_drained_connection_held_by_a_full_event_slot_leaves_no_due_deadline() {
-    let lab = Lab::new(1);
+    let Lab {
+        listener: mut server,
+        mut client,
+        ..
+    } = Lab::new(1);
     let client_at: SocketAddr = "127.0.0.1:4444".parse().unwrap();
     let server_at: SocketAddr = "127.0.0.1:4433".parse().unwrap();
-    let entropy = lab.entropy.clone();
-    let mut server = Driver::new(lab.listener, entropy.clone(), lab.budget, Instant::ZERO);
-    let mut client = Driver::new(lab.client, entropy, Budget::new(8 << 20), Instant::ZERO);
     for _ in 0..32 {
         client.run().unwrap();
         while hop(&mut client, &mut server, client_at, false) {}
@@ -674,7 +630,7 @@ fn a_drained_connection_held_by_a_full_event_slot_leaves_no_due_deadline() {
     assert!(hop(&mut client, &mut server, client_at, false));
 
     for _ in 0..64 {
-        server.run().expect("the listener keeps the deadline rule");
+        server.run().expect("the listener keeps the timer rule");
         while hop(&mut server, &mut client, server_at, true) {}
         let Some(at) = server.deadline() else {
             break;

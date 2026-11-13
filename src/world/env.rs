@@ -7,9 +7,13 @@ use super::{AskId, BudgetId, Charge, Closed, LinkEnd, ProcId};
 use crate::Packet;
 use crate::time::Instant;
 
+#[cfg(all(verus_keep_ghost, verus_world))]
+use vstd::prelude::*;
+
 /// A wake time that is not later than now:
 /// [`Env::wake_at`] refused it. The time has come.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
 pub struct NotAfterNow {
     /// The time asked for.
     pub at: Instant,
@@ -42,6 +46,7 @@ impl std::error::Error for NotAfterNow {}
 /// time, and the world readies the proc when what it waits for comes. So
 /// does [`wake_at`](Self::wake_at). What a step declared is forgotten the
 /// next time it is stepped.
+#[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
 pub struct Env<'w, S, P> {
     core: &'w mut Core,
     state: &'w mut S,
@@ -90,6 +95,15 @@ impl<'w, S, P> Env<'w, S, P> {
     /// Asks to be stepped at `at`, which must be later than now. A proc
     /// has one wake time: called more than once in a step, the earliest
     /// time asked for is kept.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(result =>
+        ensures super::verus_proofs::wake_request(
+            old(self).core.now,
+            old(self).declared.wake,
+            at,
+            final(self).declared.wake,
+            result,
+        ),
+    ))]
     pub fn wake_at(&mut self, at: Instant) -> Result<(), NotAfterNow> {
         if at <= self.core.now {
             return Err(NotAfterNow {
@@ -119,6 +133,16 @@ impl<'w, S, P> Env<'w, S, P> {
             self.core.may_use(self.me, end),
             "a proc uses only an end that belongs to it"
         );
+    }
+
+    /// The bytes waiting to be read at `end`, as its link's limit counts
+    /// them: each packet's capacity and [`PACKET_COST`](crate::PACKET_COST).
+    /// Zero once the link is gone.
+    pub fn queued(&self, end: LinkEnd) -> usize {
+        self.core
+            .links
+            .get(end.link)
+            .map_or(0, |link| link.end(end.side).held)
     }
 
     /// The next packet sent to `end`. `Ok(None)` when there is none yet,
@@ -208,6 +232,52 @@ impl<'w, S, P> Env<'w, S, P> {
         self.mine(end);
         self.declared.worked = true;
         self.core.give(end, to);
+    }
+
+    /// Makes `end` this proc's if it belongs to no proc or to this proc
+    /// already. What it waited for there is forgotten, and the end closes
+    /// when this proc retires. A closed end stays closed.
+    ///
+    /// To move an end between procs, its owner first calls
+    /// [`let_go`](Self::let_go), or hands it over with [`give`](Self::give).
+    ///
+    /// # Panics
+    ///
+    /// If `end` belongs to another proc.
+    pub fn take(&mut self, end: LinkEnd) {
+        self.core.adopt(end, self.me);
+    }
+
+    /// Hands `end`, which belongs to this proc, to no proc: this proc no
+    /// longer waits there, and the end no longer closes when it retires.
+    /// A proc takes it back with [`take`](Self::take) to use it.
+    ///
+    /// # Panics
+    ///
+    /// If `end` does not belong to this proc.
+    pub fn let_go(&mut self, end: LinkEnd) {
+        self.mine(end);
+        self.core.let_go(end);
+    }
+
+    /// Ends proc `id`, a proc under this one: once this step returns, the
+    /// world cancels it, its own children first, and retires it, as it
+    /// would on this proc's retirement. A proc that has retired already is
+    /// passed over.
+    ///
+    /// # Panics
+    ///
+    /// If `id` is a live proc that is not under this one.
+    pub fn cancel(&mut self, id: ProcId) {
+        if !self.core.is_live(id) {
+            return;
+        }
+        assert!(
+            self.core.is_under(id, self.me),
+            "a proc ends only a proc under it"
+        );
+        self.declared.worked = true;
+        self.declared.ended.push(id);
     }
 
     /// A charge of `bytes` to this proc's budget node, the only node a

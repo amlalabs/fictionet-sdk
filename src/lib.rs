@@ -1,3 +1,5 @@
+#![cfg_attr(verus_keep_ghost, feature(proc_macro_hygiene))]
+
 //! Fictionet: a simulated internet for AI agent evals and RL environments.
 //!
 //! Fictionet lets you decide what an AI agent sees when it uses the network.
@@ -120,9 +122,8 @@
 //! moves packets but never parses them. Addresses, ports, names, routing,
 //! TCP, TLS and HTTP are all in [`stdlib`], built on these types. For a
 //! whole network of websites in a few lines, see [`stdlib::web`]. The core
-//! also assumes no async runtime: its futures use only
-//! [`std::task::Waker`], so a world runs on tokio or on Fictionet's own
-//! [`block_on`].
+//! runs a world's tasks as the procs of one [`world::World`], stepped by the
+//! future [`run`] returns, which [`block_on`] polls.
 //!
 //! # Running a world
 //!
@@ -136,15 +137,19 @@
 //!     let (attacher, attachments) = fictionet::attachments();
 //!     let socket = fictionet::WorldSocket::UnixSocket("/run/fictionet/world.sock".into());
 //!     let _listening = fictionet::listen(socket, attacher)?;
-//!     fictionet::block_on(fictionet::run(fictionet::Seed::random(), |fcx| world(fcx, attachments)))
+//!     std::thread::spawn(move || {
+//!         fictionet::block_on(fictionet::run(fictionet::Seed::random(), |fcx| world(fcx, attachments)))
+//!     }).join().expect("the world thread panicked")
 //! }
 //! ```
 //!
 //! [`attachments`] makes the channel that sandboxes arrive through. [`listen`]
 //! opens the world socket that the [`WorldSocket`] names, so that each
 //! `fictionet attach` that connects arrives in that channel. [`run`] turns the
-//! world function into one future, and [`block_on`] polls it until the world
-//! ends. Each world is its own process, with no central daemon. It has the
+//! world function into one future. Its poll never blocks. [`block_on`] drives
+//! its wall-clock timers and waits between polls on the world's own thread
+//! until the world ends. A real run that only waits for wakers can use any
+//! executor. Each world is its own process, with no central daemon. It has the
 //! host's real network, so world code can also reach the internet or a
 //! database. [`running`](guide::running) explains each step, how a world stops,
 //! and how to run one in a test with no socket at all.
@@ -276,14 +281,17 @@
 //!
 //! | Feature | What it gates | Implies | Default |
 //! |---|---|---|---|
+//! | `listen` | [`listen`] and [`WorldSocket`]: sandboxes that `fictionet attach` connects over a Unix socket | — | Yes |
 //! | `tokio` | Tokio adapters and axum upgrades | — | No |
 //! | `page` | One typed state stream and copyable terminal and screen components | `tokio` | No |
 //! | `web-proxy` | `web::proxy` and `web::forward`, with an injected `Upstream` transport | — | No |
 //!
 //! Fictionet always uses the Rust standard library and its mutexes
-//! ([`sync::Mutex`]). Real clocks, OS entropy, HTTP servers and native world
-//! sockets are available without features. The default build has no tokio,
-//! hyper or h2 dependency. Pcapng encoding in [`stdlib::pcap`] needs no file
+//! ([`sync::Mutex`]). Real clocks, OS entropy and HTTP servers are
+//! available without features, and native world sockets with the default
+//! `listen`. A build without `listen` has no socket system calls: its
+//! sandboxes come only from [`Attacher::attach`]. The default build has no
+//! tokio, hyper or h2 dependency. Pcapng encoding in [`stdlib::pcap`] needs no file
 //! I/O.
 //!
 //! # In a browser
@@ -310,7 +318,7 @@
 #![warn(missing_docs)]
 #![deny(unsafe_code, unsafe_op_in_unsafe_fn)]
 #![cfg_attr(
-    not(all(feature = "tokio", feature = "web-proxy")),
+    not(all(feature = "tokio", feature = "web-proxy", feature = "listen")),
     allow(rustdoc::broken_intra_doc_links, rustdoc::private_intra_doc_links)
 )]
 #![cfg_attr(docsrs, feature(doc_cfg))]
@@ -348,12 +356,12 @@ mod error;
 pub mod fuzzing;
 pub mod guide;
 mod interface;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
 #[allow(unsafe_code, reason = "Linux listener and readiness system calls")]
 mod listen;
 mod packet;
 mod packet_queue;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
 #[doc(hidden)]
 pub mod relay;
 pub use entropy::{Entropy, Seed, SeededEntropy, Stream};
@@ -363,7 +371,6 @@ pub mod sync;
 #[allow(unsafe_code, reason = "operating system entropy")]
 mod sys;
 pub mod time;
-mod timer;
 #[cfg(feature = "tokio")]
 pub mod tokio;
 pub mod world;
@@ -384,17 +391,16 @@ pub mod prelude {
 pub use attach::{AttachError, Attacher, Attachment, Attachments, attachments};
 pub use block_on::block_on;
 pub use cable::{End, PACKET_COST, pair, pair_with_limit};
-pub use clock::RunMode;
-pub use cx::{CancelWait, Cancelled, Cx, JoinError, RaceError, Task, Timer};
+pub use cx::{Cancelled, Cx, JoinError, RaceError, Run, RunStep, Task, Timer};
 pub use error::{Error, ErrorChain};
 pub use fictionet_buf::{Budget, Budgets, Charge, Chunk, Pool};
 pub use interface::{Interface, InterfaceExt, Recv, RecvError};
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
 pub use listen::{Listening, ParseWorldSocketError, WorldSocket, listen};
 pub use packet::{Checksums, Packet};
 pub use run::lab;
 pub use run::run;
-mod clock;
+pub use run::{Async, AsyncState, RunMode};
 pub use sys::random_bytes;
 
 /// The result type of a world, and of most Fictionet functions that can

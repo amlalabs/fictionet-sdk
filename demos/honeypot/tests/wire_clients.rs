@@ -34,6 +34,7 @@ use std::process::{Child, Command, Output, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
+use fictionet_extras::world_thread::WorldThread;
 use fictionet_host::raw::{EthernetFrame, MAX_FRAME, RawAttachment, RawWire};
 use honeypot_world::attribution::Engine;
 use honeypot_world::dashboard::{self, Dashboard};
@@ -229,8 +230,10 @@ fn honeypot(setup: &[&str], clients: impl FnOnce() + Send + 'static) -> Run {
         .enable_all()
         .build()
         .unwrap();
-    runtime
-        .block_on(fictionet::run(fictionet::Seed::from_u64(1), move |fcx| {
+    let world = WorldThread::spawn_on(
+        runtime.handle().clone(),
+        fictionet::Seed::from_u64(1),
+        move |fcx| {
             let (raw, wire) = RawAttachment::in_memory(SERVER_MAC);
             async move {
                 let _honeypot = start_raw(&fcx, &config, Clock::starting_now(), sink, raw)?;
@@ -248,8 +251,10 @@ fn honeypot(setup: &[&str], clients: impl FnOnce() + Send + 'static) -> Run {
                 fcx.cancel();
                 Ok(())
             }
-        }))
-        .unwrap();
+        },
+    )
+    .unwrap();
+    runtime.block_on(world).unwrap();
     let written = evidence.finish();
     let lines = written.lines();
     let mut verdicts = BTreeMap::new();

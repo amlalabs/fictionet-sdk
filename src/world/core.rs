@@ -2,6 +2,8 @@
 //! has no type parameter: it is ids, integers and packets.
 
 use fictionet_buf::{Arena, Audit, Fifo, Fork, Id, Seq};
+#[cfg(all(verus_keep_ghost, any(verus_world, verus_budget)))]
+use vstd::prelude::*;
 
 use super::ask::{AskId, Asked};
 use super::attach::{AttachId, Attached, Input};
@@ -24,6 +26,10 @@ use crate::{AttachError, Packet};
 pub(super) const PROCS: usize = 1;
 
 /// Budget nodes: the root and the one proc's own node.
+#[cfg_attr(
+    all(verus_keep_ghost, any(verus_world, verus_budget)),
+    vstd::prelude::verus_verify
+)]
 pub(super) const NODES: usize = 2;
 
 /// Links: neither harness makes one, and one keeps the type usable.
@@ -47,6 +53,7 @@ const ENDS: usize = 2 * LINKS;
 /// The name of a proc: a part a world runs, spawned with
 /// [`World::spawn`](super::World::spawn) or [`Env::spawn`](super::Env::spawn).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Audit, Fork)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
 pub struct ProcId(pub(super) Id<Proc>);
 
 impl ProcId {
@@ -59,6 +66,7 @@ impl ProcId {
 /// A proc's wake time, with the number of wakes armed before it, which
 /// orders wakes at one time.
 #[derive(Clone, Copy, Fork, PartialEq, Eq, Hash)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
 pub(super) struct Wake {
     pub(super) at: Instant,
     arming: u64,
@@ -77,6 +85,7 @@ pub(super) struct Room {
 /// part, which the world keeps at the same index, and its link ends, each
 /// of which names it as its owner. Nothing in it is a list.
 #[derive(Fork, PartialEq, Eq, Hash)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
 pub(super) struct Proc {
     parent: Option<ProcId>,
     /// The budget node it charges, its own. It charges no other, so it
@@ -98,6 +107,7 @@ pub(super) struct Proc {
 /// to the core when the step returns `Pending`. Waits at link ends, for
 /// room and for answers are registered as they are refused.
 #[derive(Default)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
 pub(super) struct Declared {
     /// The earliest wake time asked for.
     pub(super) wake: Option<Instant>,
@@ -107,6 +117,9 @@ pub(super) struct Declared {
     pub(super) again: bool,
     /// The step changed something in the world.
     pub(super) worked: bool,
+    /// Procs under this one the step ended, in the order it ended them,
+    /// for the world to cancel once the step returns.
+    pub(super) ended: Seq<ProcId, SPAWNED>,
 }
 
 /// What became of a packet [`Core::put`] took.
@@ -129,6 +142,7 @@ pub(super) enum Taken {
 /// procs, the ready queue, links, budgets, attachments, and the asks in
 /// flight.
 #[derive(Fork, PartialEq, Eq, Hash)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
 pub(super) struct Core {
     /// The time of the current or last step.
     pub(super) now: Instant,
@@ -147,6 +161,7 @@ pub(super) struct Core {
 }
 
 /// Puts `id` on the ready queue, unless it is there already or gone.
+#[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
 fn ready_in(procs: &mut Arena<Proc, PROCS>, ready: &mut Fifo<ProcId, PROCS>, id: ProcId) {
     if let Some(proc) = procs.get_mut(id.0)
         && !proc.queued
@@ -245,6 +260,7 @@ impl Core {
 
     /// Takes the next proc to step off the ready queue, skipping procs
     /// that retired after they were queued.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
     pub(super) fn next_ready(&mut self) -> Option<ProcId> {
         for _ in 0..self.ready.len() {
             let id = self.ready.pop_front()?;
@@ -258,6 +274,7 @@ impl Core {
 
     /// Readies every proc whose wake time is at or before `now`, in time
     /// and then arming order, taking each wake out.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
     pub(super) fn fire(&mut self, now: Instant) {
         let mut due: Seq<(Instant, u64, ProcId), PROCS> = Seq::new();
         for (id, proc) in self.procs.iter() {
@@ -278,6 +295,7 @@ impl Core {
     }
 
     /// The earliest wake time of any proc.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
     pub(super) fn first_wake(&self) -> Option<Instant> {
         self.procs
             .iter()
@@ -373,6 +391,7 @@ impl Core {
     /// about to be stepped, or retired. Its wait for room it keeps, so it
     /// keeps its place in line, until it gets its charge or a step of it
     /// ends without asking for one.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
     pub(super) fn clear_waits(&mut self, id: ProcId) {
         let Some(proc) = self.procs.get_mut(id.0) else {
             return;
@@ -421,6 +440,7 @@ impl Core {
 
     /// Registers what `id` declared in a step that returned `Pending`,
     /// and readies it at once if it asked to go again.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
     pub(super) fn install(&mut self, id: ProcId, declared: Declared) {
         if !self.is_live(id) {
             return;
@@ -699,6 +719,50 @@ impl Core {
             at.send_wait = None;
             at.owner = Some(to);
         }
+    }
+
+    /// Makes `end`, which belongs to no proc or to `to` already, belong to
+    /// `to`. What `to` waited for there is forgotten. A closed end stays
+    /// closed. Panics on an end another proc owns: only an end's owner
+    /// uses it.
+    pub(super) fn adopt(&mut self, end: LinkEnd, to: ProcId) {
+        if let Some(link) = self.links.get_mut(end.link) {
+            let at = link.end_mut(end.side);
+            assert!(
+                at.owner.is_none() || at.owner == Some(to),
+                "a proc takes only an end that belongs to no proc or to it"
+            );
+            at.recv_wait = false;
+            at.send_wait = None;
+            at.owner = Some(to);
+        }
+    }
+
+    /// Makes `end` belong to no proc, forgetting what its owner waited for
+    /// there: it no longer closes when that proc retires.
+    pub(super) fn let_go(&mut self, end: LinkEnd) {
+        if let Some(link) = self.links.get_mut(end.link) {
+            let at = link.end_mut(end.side);
+            at.recv_wait = false;
+            at.send_wait = None;
+            at.owner = None;
+        }
+    }
+
+    /// Whether proc `id` is under proc `above`: a child of it, or of a proc
+    /// under it.
+    pub(super) fn is_under(&self, id: ProcId, above: ProcId) -> bool {
+        let mut at = id;
+        for _ in 0..self.procs.len() {
+            let Some(parent) = self.procs.get(at.0).and_then(|proc| proc.parent) else {
+                return false;
+            };
+            if parent == above {
+                return true;
+            }
+            at = parent;
+        }
+        false
     }
 
     /// Whether `id` may use `end`: it is `id`'s, or its link is gone, so

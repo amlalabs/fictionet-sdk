@@ -235,7 +235,9 @@ pub struct Respond {
     body: ChargedSegments,
     /// The body's length, when `content-length` gave it.
     length: Option<usize>,
-    deadline: Option<Instant>,
+    /// When the request's body is due, from when its stream opened, until
+    /// the first call arms it.
+    body_due: Option<Instant>,
     /// The request ended before it was answered.
     ended: bool,
     stage: Stage,
@@ -287,7 +289,7 @@ pub struct RespondKey<H> {
     charge: Option<fictionet_buf::ChargeKey>,
     body: crate::stdlib::layer::ChargedSegmentsKey,
     length: Option<usize>,
-    deadline: Option<i128>,
+    body_due: Option<i128>,
     ended: bool,
     stage: RespondStageKey,
     wants: Asked,
@@ -335,7 +337,7 @@ impl Respond {
             charge: self.charge.as_ref().map(|charge| storage.charge(charge)),
             body: self.body.exploration_key(storage),
             length: self.length,
-            deadline: self.deadline.map(|at| {
+            body_due: self.body_due.map(|at| {
                 at.since_start().as_nanos() as i128 - now.since_start().as_nanos() as i128
             }),
             ended: self.ended,
@@ -367,7 +369,7 @@ impl Respond {
     /// it: the stream is refused before its handler runs.
     fn new(responder: Arc<Responder>, opening: Opening, budget: &Budget) -> Option<Respond> {
         let reserve = budget.charge(answer_reserve())?;
-        let deadline = (!opening.ended).then(|| opening.at + responder.limits.body_timeout);
+        let body_due = (!opening.ended).then(|| opening.at + responder.limits.body_timeout);
         let version = opening.head.version();
         let length = opening
             .head
@@ -389,7 +391,7 @@ impl Respond {
             head,
             charge: Some(reserve),
             length,
-            deadline: deadline.filter(|_| next.is_none()),
+            body_due: body_due.filter(|_| next.is_none()),
             ended: opening.ended,
             stage,
             wants: Asked::Body,
@@ -400,6 +402,19 @@ impl Respond {
             generation: 0,
             work: None,
         })
+    }
+
+    /// Arms the body deadline in the first call. One that has come
+    /// already, as it can have for a stream whose exchange was made late,
+    /// or with no time at all, answers `408` at once.
+    fn arm_body(&mut self, env: &mut Env<'_, Infallible>) {
+        if let Some(at) = self.body_due.take() {
+            if at > env.now() {
+                let _ = env.arm((), at);
+            } else {
+                self.dispatch(env, Received::Timeout);
+            }
+        }
     }
 
     /// Charges `bytes` in place of what is charged now. Returns whether it
@@ -444,7 +459,7 @@ impl Respond {
         let Some(head) = self.head.take() else {
             return;
         };
-        self.deadline = None;
+        env.disarm(&());
         let responder = self.responder.clone();
         let collected = std::mem::replace(&mut self.body, ChargedSegments::new(env.budget(), 0));
         // A body not received whole is never read: its storage goes now,
@@ -702,6 +717,7 @@ impl Layer for Respond {
         env: &mut Env<'_, Infallible>,
         event: ExchangeEvent,
     ) -> Result<fictionet::stdlib::layer::Admit<ExchangeEvent>, Infallible> {
+        self.arm_body(env);
         let collecting = matches!(self.stage, Stage::Collecting) && !self.ended;
         match event {
             ExchangeEvent::Data(chunk) if collecting => self.collect(env, chunk),
@@ -735,6 +751,7 @@ impl Layer for Respond {
                 self.stage = Stage::Done;
                 self.work = None;
                 self.next = None;
+                env.disarm(&());
             }
         }
         Ok(fictionet::stdlib::layer::Admit::Taken)
@@ -748,15 +765,12 @@ impl Layer for Respond {
         match command {}
     }
 
-    fn on_timer(&mut self, env: &mut Env<'_, Infallible>, _: ()) -> Result<bool, Infallible> {
-        if self.deadline.is_none_or(|at| at > env.now()) {
-            return Ok(false);
-        }
-        self.deadline = None;
-        if matches!(self.stage, Stage::Collecting) {
-            self.dispatch(env, Received::Timeout);
-        }
-        Ok(true)
+    /// The body deadline: the body did not come in time, and the request
+    /// is answered `408`. It is disarmed once the request is answered or
+    /// the exchange closes, so when it fires the body is still awaited.
+    fn on_timer(&mut self, env: &mut Env<'_, Infallible>, _: ()) -> Result<(), Infallible> {
+        self.dispatch(env, Received::Timeout);
+        Ok(())
     }
 
     fn on_done(&mut self, env: &mut Env<'_, Infallible>, done: Done) -> Result<(), Infallible> {
@@ -801,6 +815,7 @@ impl Layer for Respond {
     }
 
     fn advance(&mut self, env: &mut Env<'_, Infallible>) -> Result<bool, Infallible> {
+        self.arm_body(env);
         if matches!(self.stage, Stage::Collecting) && self.ended && self.head.is_some() {
             self.dispatch(env, Received::Complete);
             return Ok(true);
@@ -818,10 +833,6 @@ impl Layer for Respond {
 
     fn take_work(&mut self) -> Option<Work> {
         self.work.take()
-    }
-
-    fn deadline(&self) -> Option<(Instant, ())> {
-        self.deadline.map(|at| (at, ()))
     }
 }
 

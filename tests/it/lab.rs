@@ -313,6 +313,23 @@ fn overflow_waits_are_unarmed_and_virtual_time_is_bounded() {
 }
 
 #[test]
+fn virtual_time_reaches_the_nanosecond_limit_but_cannot_pass_it() {
+    let limit = Duration::from_nanos(u64::MAX);
+    block_on(lab(Seed::from_u64(1), move |cx| async move {
+        cx.sleep(limit).await?;
+        assert_eq!(cx.now().since_start(), limit);
+        Ok(())
+    }))
+    .unwrap();
+    let error = block_on(lab(Seed::from_u64(1), move |cx| async move {
+        cx.sleep(limit + Duration::from_nanos(1)).await?;
+        panic!("the clock advanced beyond its nanosecond range");
+    }))
+    .unwrap_err();
+    assert!(error.to_string().contains("unsigned nanosecond"));
+}
+
+#[test]
 fn a_live_task_without_a_deadline_reports_deadlock() {
     let error = block_on(lab(Seed::from_u64(1), |_| async {
         pending::<()>().await;

@@ -1,5 +1,6 @@
-use fictionet::stdlib::layer::{Admit, Audit, CommandOf, Env, EventOf, Layer, MAX_DEPTH, Side};
-use fictionet::time::Instant;
+use fictionet::stdlib::layer::{
+    Admit, Audit, CommandOf, Env, EventOf, Layer, Lower, MAX_DEPTH, Side, Upper,
+};
 
 /// `B` stacked on `A`: `A`'s upper port is `B`'s lower port.
 ///
@@ -19,13 +20,12 @@ use fictionet::time::Instant;
 /// closing. A lower part with no terminal state keeps the chain alive until
 /// the peer ends its side.
 ///
-/// The chain reports the earlier of its parts' deadlines. A part that does
-/// nothing for its due timer, or is terminal and reports a deadline, ends
-/// the stack with an error that names the part
-/// ([`DriverError::Timer`](super::DriverError::Timer)). When a part's timer
-/// no longer applies while the other part's is due, the chain's
-/// [`on_timer`](Layer::on_timer) answers `true`, since its own deadline is
-/// still due.
+/// Each part arms its own timers, which the chain names by [`Side`], and
+/// a timer goes to the part that armed it when it fires. A part that does
+/// nothing for a timer holds up neither the other part nor itself: the
+/// timer is gone once it has fired. A part that arms a timer for a time
+/// not later than now ends the stack with an error that names the part
+/// ([`DriverError::Timer`](super::DriverError::Timer)).
 #[derive(Audit)]
 pub struct Chain<A: Layer, B: Layer<Lower = A::Upper>> {
     lower: A,
@@ -38,7 +38,6 @@ pub struct Chain<A: Layer, B: Layer<Lower = A::Upper>> {
     /// A command `B` handed down that `A` has not taken.
     down: Option<CommandOf<A::Upper>>,
     lower_worked_last: bool,
-    lower_fired_last: bool,
 }
 
 /// Both layers and every item retained between them, including scheduling turns.
@@ -51,7 +50,6 @@ pub struct ChainKey<A, B, E, C> {
     urgent: Option<E>,
     down: Option<C>,
     lower_worked_last: bool,
-    lower_fired_last: bool,
 }
 
 impl<A: Layer, B: Layer<Lower = A::Upper>> Chain<A, B> {
@@ -72,7 +70,6 @@ impl<A: Layer, B: Layer<Lower = A::Upper>> Chain<A, B> {
             urgent: self.urgent.as_ref().map(|value| event(value, storage)),
             down: self.down.as_ref().map(|value| command(value, storage)),
             lower_worked_last: self.lower_worked_last,
-            lower_fired_last: self.lower_fired_last,
         }
     }
 
@@ -89,7 +86,6 @@ impl<A: Layer, B: Layer<Lower = A::Upper>> Chain<A, B> {
             urgent: None,
             down: None,
             lower_worked_last: false,
-            lower_fired_last: false,
         }
     }
 
@@ -145,6 +141,36 @@ fn offer<T>(slot: &mut Option<T>, admit: Admit<T>) -> bool {
     }
 }
 
+/// The chain's environment: its reports and timers by [`Side`].
+type ChainEnv<'e, A, B> = Env<
+    'e,
+    Side<<A as Layer>::Report, <B as Layer>::Report>,
+    Side<<A as Layer>::Timer, <B as Layer>::Timer>,
+>;
+
+impl<A: Layer, B: Layer<Lower = A::Upper>> Chain<A, B> {
+    /// Calls the lower part, one level down, with its reports, timers and
+    /// errors on the lower side.
+    fn below<R, E>(
+        lower: &mut A,
+        env: &mut ChainEnv<'_, A, B>,
+        call: impl FnOnce(&mut A, &mut Env<'_, A::Report, A::Timer>) -> Result<R, E>,
+    ) -> Result<R, Side<E, B::Error>> {
+        env.scoped(lower, Side::Lower, Lower, call)
+            .map_err(Side::Lower)
+    }
+
+    /// Calls the upper part, as [`below`](Self::below) calls the lower.
+    fn above<R, E>(
+        upper: &mut B,
+        env: &mut ChainEnv<'_, A, B>,
+        call: impl FnOnce(&mut B, &mut Env<'_, B::Report, B::Timer>) -> Result<R, E>,
+    ) -> Result<R, Side<A::Error, E>> {
+        env.scoped(upper, Side::Upper, Upper, call)
+            .map_err(Side::Upper)
+    }
+}
+
 impl<A: Layer, B: Layer<Lower = A::Upper>> Layer for Chain<A, B> {
     type Lower = A::Lower;
     type Upper = B::Upper;
@@ -156,81 +182,52 @@ impl<A: Layer, B: Layer<Lower = A::Upper>> Layer for Chain<A, B> {
 
     fn on_event(
         &mut self,
-        env: &mut Env<'_, Self::Report>,
+        env: &mut ChainEnv<'_, A, B>,
         event: EventOf<A::Lower>,
     ) -> Result<Admit<EventOf<A::Lower>>, Self::Error> {
-        env.scoped(Side::Lower, |env| self.lower.on_event(env, event))
-            .map_err(Side::Lower)
+        Self::below(&mut self.lower, env, |a, env| a.on_event(env, event))
     }
 
     fn on_command(
         &mut self,
-        env: &mut Env<'_, Self::Report>,
+        env: &mut ChainEnv<'_, A, B>,
         command: CommandOf<B::Upper>,
     ) -> Result<Admit<CommandOf<B::Upper>>, Self::Error> {
-        env.scoped(Side::Upper, |env| self.upper.on_command(env, command))
-            .map_err(Side::Upper)
+        Self::above(&mut self.upper, env, |b, env| b.on_command(env, command))
     }
 
+    /// The timer goes to the part that armed it.
     fn on_timer(
         &mut self,
-        env: &mut Env<'_, Self::Report>,
+        env: &mut ChainEnv<'_, A, B>,
         timer: Self::Timer,
-    ) -> Result<bool, Self::Error> {
-        self.lower_fired_last = matches!(timer, Side::Lower(_));
-        // A part that breaks the deadline rule is noted with its own name,
-        // and the driver ends the stack for it.
-        let fired = match timer {
-            Side::Lower(t) => {
-                let fired = env
-                    .scoped(Side::Lower, |env| self.lower.on_timer(env, t))
-                    .map_err(Side::Lower)?;
-                env.check_timer(&self.lower, fired);
-                fired
-            }
-            Side::Upper(t) => {
-                let fired = env
-                    .scoped(Side::Upper, |env| self.upper.on_timer(env, t))
-                    .map_err(Side::Upper)?;
-                env.check_timer(&self.upper, fired);
-                fired
-            }
-        };
-        // The chain answers for itself: a part whose timer no longer
-        // applies leaves the chain's deadline due when the other part's is.
-        Ok(fired || env.is_due(self))
+    ) -> Result<(), Self::Error> {
+        match timer {
+            Side::Lower(t) => Self::below(&mut self.lower, env, |a, env| a.on_timer(env, t)),
+            Side::Upper(t) => Self::above(&mut self.upper, env, |b, env| b.on_timer(env, t)),
+        }
     }
 
     fn on_done(
         &mut self,
-        env: &mut Env<'_, Self::Report>,
+        env: &mut ChainEnv<'_, A, B>,
         done: Self::Done,
     ) -> Result<(), Self::Error> {
         match done {
-            Side::Lower(d) => env
-                .scoped(Side::Lower, |env| self.lower.on_done(env, d))
-                .map_err(Side::Lower),
-            Side::Upper(d) => env
-                .scoped(Side::Upper, |env| self.upper.on_done(env, d))
-                .map_err(Side::Upper),
+            Side::Lower(d) => Self::below(&mut self.lower, env, |a, env| a.on_done(env, d)),
+            Side::Upper(d) => Self::above(&mut self.upper, env, |b, env| b.on_done(env, d)),
         }
     }
 
-    fn advance(&mut self, env: &mut Env<'_, Self::Report>) -> Result<bool, Self::Error> {
-        let mut moved = env
-            .scoped(Side::Lower, |env| self.lower.advance(env))
-            .map_err(Side::Lower)?;
-        moved |= env
-            .scoped(Side::Upper, |env| self.upper.advance(env))
-            .map_err(Side::Upper)?;
+    fn advance(&mut self, env: &mut ChainEnv<'_, A, B>) -> Result<bool, Self::Error> {
+        let mut moved = Self::below(&mut self.lower, env, |a, env| a.advance(env))?;
+        moved |= Self::above(&mut self.upper, env, |b, env| b.advance(env))?;
         // An urgent event goes first, then whatever `A` has.
         if self.urgent.is_none() {
             self.urgent = self.lower.take_urgent();
         }
         if let Some(event) = self.urgent.take() {
-            let admit = env
-                .scoped(Side::Upper, |env| self.upper.on_event(env, event))
-                .map_err(Side::Upper)?;
+            let admit = Self::above(&mut self.upper, env, |b, env| b.on_event(env, event))?;
             moved |= offer(&mut self.urgent, admit);
         }
         if self.up.is_none() {
@@ -238,26 +235,26 @@ impl<A: Layer, B: Layer<Lower = A::Upper>> Layer for Chain<A, B> {
             moved |= self.up.is_some();
         }
         if let Some(event) = self.up.take() {
-            let admit = env
-                .scoped(Side::Upper, |env| self.upper.on_event(env, event))
-                .map_err(Side::Upper)?;
+            let admit = Self::above(&mut self.upper, env, |b, env| b.on_event(env, event))?;
             moved |= offer(&mut self.up, admit);
         }
         if self.down.is_none() {
-            self.down = env.scoped(Side::Upper, |env| self.upper.take_command(env));
+            self.down = env.scoped(&mut self.upper, Side::Upper, Upper, |b, env| {
+                b.take_command(env)
+            });
             moved |= self.down.is_some();
         }
         if let Some(command) = self.down.take() {
-            let admit = env
-                .scoped(Side::Lower, |env| self.lower.on_command(env, command))
-                .map_err(Side::Lower)?;
+            let admit = Self::below(&mut self.lower, env, |a, env| a.on_command(env, command))?;
             moved |= offer(&mut self.down, admit);
         }
         Ok(moved)
     }
 
-    fn take_command(&mut self, env: &mut Env<'_, Self::Report>) -> Option<CommandOf<A::Lower>> {
-        env.scoped(Side::Lower, |env| self.lower.take_command(env))
+    fn take_command(&mut self, env: &mut ChainEnv<'_, A, B>) -> Option<CommandOf<A::Lower>> {
+        env.scoped(&mut self.lower, Side::Lower, Lower, |a, env| {
+            a.take_command(env)
+        })
     }
 
     fn take_event(&mut self) -> Option<EventOf<B::Upper>> {
@@ -306,67 +303,21 @@ impl<A: Layer, B: Layer<Lower = A::Upper>> Layer for Chain<A, B> {
     fn waits_for_memory(&self) -> bool {
         self.lower.waits_for_memory() || self.upper.waits_for_memory()
     }
-
-    fn deadline(&self) -> Option<(Instant, Self::Timer)> {
-        let lower = self.lower.deadline();
-        let upper = self.upper.deadline();
-        match (lower, upper) {
-            (Some((a, t)), Some((b, _))) if a < b || (a == b && !self.lower_fired_last) => {
-                Some((a, Side::Lower(t)))
-            }
-            (_, Some((b, t))) => Some((b, Side::Upper(t))),
-            (Some((a, t)), None) => Some((a, Side::Lower(t))),
-            (None, None) => None,
-        }
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::stdlib::layer::{
-        Budget, ByteStream, Driver, DriverError, StreamCommand, StreamEvent, TimerFault,
+        Budget, ByteStream, Driver, DriverError, StreamCommand, StreamEvent,
     };
     use crate::{Seed, SeededEntropy};
+    use fictionet::time::Instant;
     use std::convert::Infallible;
     use std::sync::Arc;
 
-    struct Clock(usize);
-    impl Layer for Clock {
-        type Lower = ByteStream;
-        type Upper = ByteStream;
-        type Report = ();
-        type Timer = ();
-        type Work = Infallible;
-        type Done = Infallible;
-        type Error = Infallible;
-        fn on_event(
-            &mut self,
-            _: &mut Env<'_, ()>,
-            event: StreamEvent,
-        ) -> Result<Admit<StreamEvent>, Infallible> {
-            Ok(Admit::Blocked(event))
-        }
-        fn on_command(
-            &mut self,
-            _: &mut Env<'_, ()>,
-            command: StreamCommand,
-        ) -> Result<Admit<StreamCommand>, Infallible> {
-            Ok(Admit::Blocked(command))
-        }
-        fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
-            None
-        }
-        fn take_event(&mut self) -> Option<StreamEvent> {
-            None
-        }
-        fn deadline(&self) -> Option<(Instant, ())> {
-            Some((Instant::ZERO, ()))
-        }
-        fn on_timer(&mut self, _: &mut Env<'_, ()>, _: ()) -> Result<bool, Infallible> {
-            self.0 += 1;
-            Ok(true)
-        }
+    fn ms(n: u64) -> Instant {
+        Instant::ZERO + std::time::Duration::from_millis(n)
     }
 
     /// What a [`Tick`] does when its timer fires.
@@ -374,25 +325,29 @@ mod tests {
     enum Fire {
         /// Notes the time and arms the next millisecond.
         Acts,
-        /// Breaks the deadline rule: does nothing and keeps the timer due.
+        /// Asks for its timer again at the same time, which is refused:
+        /// the part would be due for ever.
         Stalls,
-        /// The timer no longer applies: it disarms it and answers `false`.
-        Lapses,
+        /// Does nothing: the timer's purpose has gone.
+        Ignores,
     }
 
-    /// A byte-stream layer with one timer, first due at `next`, that does
-    /// what `fire` says when it fires, noting when it acted.
+    /// A byte-stream layer with one timer, armed in its first advance for
+    /// `first`, that does what `fire` says when it fires, noting when it
+    /// acted.
     struct Tick {
-        next: Option<Instant>,
+        first: Option<Instant>,
         fire: Fire,
         fired: Vec<Instant>,
+        ended: bool,
     }
     impl Tick {
         fn new(first_ms: u64, fire: Fire) -> Tick {
             Tick {
-                next: Some(Instant::ZERO + std::time::Duration::from_millis(first_ms)),
+                first: Some(ms(first_ms)),
                 fire,
                 fired: Vec::new(),
+                ended: false,
             }
         }
     }
@@ -418,51 +373,67 @@ mod tests {
         ) -> Result<Admit<StreamCommand>, Infallible> {
             Ok(Admit::Blocked(command))
         }
+        fn advance(&mut self, env: &mut Env<'_, ()>) -> Result<bool, Infallible> {
+            if let Some(at) = self.first.take() {
+                let _ = env.arm((), at);
+            }
+            Ok(false)
+        }
         fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
             None
         }
         fn take_event(&mut self) -> Option<StreamEvent> {
             None
         }
-        fn deadline(&self) -> Option<(Instant, ())> {
-            self.next.map(|at| (at, ()))
+        fn is_terminal(&self) -> bool {
+            self.ended
         }
-        fn on_timer(&mut self, env: &mut Env<'_, ()>, _: ()) -> Result<bool, Infallible> {
+        fn on_timer(&mut self, env: &mut Env<'_, ()>, (): ()) -> Result<(), Infallible> {
             match self.fire {
                 Fire::Acts => {
                     self.fired.push(env.now());
-                    self.next = Some(env.now() + std::time::Duration::from_millis(1));
-                    Ok(true)
+                    let _ = env.arm((), env.now() + std::time::Duration::from_millis(1));
                 }
-                Fire::Stalls => Ok(false),
-                Fire::Lapses => {
-                    self.next = None;
-                    Ok(false)
+                Fire::Stalls => {
+                    let _ = env.arm((), env.now());
                 }
+                Fire::Ignores => {}
             }
+            Ok(())
         }
+    }
+
+    fn driver<L: Layer>(chain: L) -> Driver<L> {
+        Driver::new(
+            chain,
+            Arc::new(SeededEntropy::new(Seed::from_u64(96))),
+            Budget::new(1000),
+            Instant::ZERO,
+        )
     }
 
     /// Runs `driver` from deadline to deadline until 100 ms, or until it
-    /// ends the stack.
+    /// ends the stack. Every timer is armed for a later time, so time
+    /// moves on each round.
     fn run_to_100ms<L: Layer>(driver: &mut Driver<L>) -> Result<(), DriverError<L::Error>> {
-        let until = Instant::ZERO + std::time::Duration::from_millis(100);
-        for _ in 0..1000 {
+        loop {
             driver.run()?;
             match driver.deadline() {
-                Some(at) if at <= until => driver.set_now(at),
+                Some(at) if at <= ms(100) => {
+                    assert!(at > driver.now(), "time moves");
+                    driver.set_now(at);
+                }
                 _ => return Ok(()),
             }
         }
-        panic!("time did not move");
     }
 
-    /// A part stuck on its timer ends the stack with an error that names
-    /// the part, at the time it was due, whichever side it is on. Until
-    /// then the other part's timers fire at their times.
+    /// A part that asks for its timer at a time that has come ends the
+    /// stack with an error that names the part, at the time it was due,
+    /// whichever side it is on. Until then the other part's timers fire
+    /// at their times.
     #[test]
     fn a_part_stuck_on_its_timer_ends_the_stack_with_its_name() {
-        let ms = |n: u64| Instant::ZERO + std::time::Duration::from_millis(n);
         for stuck_below in [true, false] {
             let (stuck, live) = (Tick::new(3, Fire::Stalls), Tick::new(1, Fire::Acts));
             let chain = if stuck_below {
@@ -470,34 +441,27 @@ mod tests {
             } else {
                 Chain::new(live, stuck)
             };
-            let mut driver = Driver::new(
-                chain,
-                Arc::new(SeededEntropy::new(Seed::from_u64(96))),
-                Budget::new(1000),
-                Instant::ZERO,
-            );
+            let mut driver = driver(chain);
             let error = run_to_100ms(&mut driver).unwrap_err();
-            let DriverError::Timer { layer, fault } = error;
+            let DriverError::Timer { layer, refused } = error;
             assert!(layer.ends_with("::Tick"), "the part is named: {layer}");
-            assert_eq!(fault, TimerFault::DueAndIdle);
+            assert_eq!((refused.at, refused.now), (ms(3), ms(3)));
             assert_eq!(driver.now(), ms(3));
             let live = if stuck_below {
                 &driver.layer().upper().fired
             } else {
                 &driver.layer().lower().fired
             };
-            assert_eq!(*live, [ms(1), ms(2)]);
+            assert_eq!(live[..2], [ms(1), ms(2)]);
+            assert!(live.iter().all(|at| *at <= ms(3)), "{live:?}");
         }
     }
 
     /// A part stuck two chains deep, on either side of the outer chain,
-    /// ends the stack with an error that names it, at the time it was due:
-    /// the note made in the inner chain's call reaches the driver through
-    /// the outer chain's. Until then the other parts' timers fire at their
-    /// times.
+    /// ends the stack with an error that names it, at the time it was due.
+    /// Until then the other parts' timers fire at their times.
     #[test]
     fn a_part_stuck_two_chains_deep_ends_the_stack_with_its_name() {
-        let ms = |n: u64| Instant::ZERO + std::time::Duration::from_millis(n);
         let inner = || Chain::new(Tick::new(3, Fire::Stalls), Tick::new(1, Fire::Acts));
         // A live part fired at each millisecond before the fault, and none
         // after it.
@@ -508,24 +472,16 @@ mod tests {
         /// Runs `chain` until it ends, which must be for a stuck `Tick`
         /// at 3 ms.
         fn ends_stuck_at_3ms<L: Layer>(chain: L) -> Driver<L> {
-            let mut driver = Driver::new(
-                chain,
-                Arc::new(SeededEntropy::new(Seed::from_u64(95))),
-                Budget::new(1000),
-                Instant::ZERO,
-            );
+            let mut driver = driver(chain);
             match run_to_100ms(&mut driver) {
-                Err(DriverError::Timer { layer, fault }) => {
+                Err(DriverError::Timer { layer, refused }) => {
                     assert!(layer.ends_with("::Tick"), "the part is named: {layer}");
-                    assert_eq!(fault, TimerFault::DueAndIdle);
+                    assert_eq!(refused.at, ms(3));
                 }
                 Err(DriverError::Layer(_)) => panic!("a layer failed"),
                 Ok(()) => panic!("the stuck part did not end the stack"),
             }
-            assert_eq!(
-                driver.now(),
-                Instant::ZERO + std::time::Duration::from_millis(3)
-            );
+            assert_eq!(driver.now(), ms(3));
             driver
         }
 
@@ -540,85 +496,62 @@ mod tests {
         live_until_3ms(&chain.lower().upper().fired);
     }
 
-    /// Without a stuck part, both parts' timers fire at their times.
+    /// Both parts' timers fire at their times.
     #[test]
     fn both_parts_timers_fire_at_their_times() {
-        let mut driver = Driver::new(
-            Chain::new(Tick::new(1, Fire::Acts), Tick::new(5, Fire::Acts)),
-            Arc::new(SeededEntropy::new(Seed::from_u64(96))),
-            Budget::new(1000),
-            Instant::ZERO,
-        );
+        let mut driver = driver(Chain::new(
+            Tick::new(1, Fire::Acts),
+            Tick::new(5, Fire::Acts),
+        ));
         run_to_100ms(&mut driver).unwrap();
         assert_eq!(driver.layer().lower().fired.len(), 100);
         assert_eq!(driver.layer().upper().fired.len(), 96);
     }
 
-    /// The chain answers a timer for itself. On either side, a part whose
-    /// timer no longer applies answers `false`; the chain answers `true`
-    /// while the other part's timer is due, and `false` once it is not. A
-    /// driver then fires the other part's timer at the same time and ends
-    /// the run with no fault.
+    /// Timers of both parts due at one time both fire in the run at that
+    /// time, in the order they were armed: neither part holds up the
+    /// other.
     #[test]
-    fn a_part_whose_timer_lapses_leaves_the_chain_answering_for_itself() {
-        let ms = |n: u64| Instant::ZERO + std::time::Duration::from_millis(n);
-        let entropy = SeededEntropy::new(Seed::from_u64(98));
-        let budget = Budget::new(1000);
-        for lapses_below in [true, false] {
-            // The part that lapses is due first, so it is fired first.
-            let chain = |other_ms| {
-                let (lapses, acts) = (Tick::new(1, Fire::Lapses), Tick::new(other_ms, Fire::Acts));
-                if lapses_below {
-                    Chain::new(lapses, acts)
-                } else {
-                    Chain::new(acts, lapses)
-                }
-            };
-            for (other_ms, other_due) in [(2, true), (9, false)] {
-                let mut chain = chain(other_ms);
-                let (_, timer) = chain.deadline().unwrap();
-                assert_eq!(matches!(timer, Side::Lower(())), lapses_below);
-                let mut observer = crate::stdlib::layer::Discard;
-                let mut env = Env::new(ms(5), &entropy, &budget, &mut observer);
-                let (answer, stuck) = env.noted(|env| chain.on_timer(env, timer));
-                assert!(stuck.is_none());
-                let answer = answer.unwrap();
-                assert_eq!(answer, other_due, "other part due at {other_ms} ms");
-                assert_eq!(
-                    chain.deadline().is_some_and(|(at, _)| at <= ms(5)),
-                    other_due
-                );
-            }
-            let mut driver = Driver::new(
-                chain(2),
-                Arc::new(SeededEntropy::new(Seed::from_u64(98))),
-                Budget::new(1000),
-                ms(5),
-            );
-            driver.run().expect("a timer that lapses is not a fault");
-            let acts = if lapses_below {
-                &driver.layer().upper().fired
-            } else {
-                &driver.layer().lower().fired
-            };
-            assert_eq!(*acts, [ms(5)]);
-            assert_eq!(driver.deadline(), Some(ms(6)));
-        }
+    fn timers_of_both_parts_due_together_fire_in_one_run() {
+        let mut driver = driver(Chain::new(
+            Tick::new(2, Fire::Acts),
+            Tick::new(2, Fire::Acts),
+        ));
+        driver.run().unwrap();
+        driver.set_now(ms(2));
+        driver.run().unwrap();
+        assert_eq!(driver.layer().lower().fired, [ms(2)]);
+        assert_eq!(driver.layer().upper().fired, [ms(2)]);
+        assert_eq!(driver.deadline(), Some(ms(3)));
     }
 
+    /// A layer that has ended and does nothing for its timer, under or over
+    /// a live one, holds up neither: its timer is gone once it fired, the
+    /// live part's timers still fire at their times, and the chain stays
+    /// alive while the live part is.
     #[test]
-    fn equally_due_timers_rotate_between_permanently_ready_layers() {
-        let mut driver = Driver::new(
-            Chain::new(Clock(0), Clock(0)),
-            Arc::new(SeededEntropy::new(Seed::from_u64(95))),
-            Budget::new(1000),
-            Instant::ZERO,
-        );
-        driver.run().unwrap();
-        let a = driver.layer().lower().0;
-        let b = driver.layer().upper().0;
-        assert!(a > 0 && b > 0);
-        assert!(a.abs_diff(b) <= 1);
-        assert!(driver.exhausted());
+    fn an_ended_part_that_ignores_its_timer_holds_up_the_live_one() {
+        for ended_below in [true, false] {
+            let mut ended = Tick::new(2, Fire::Ignores);
+            ended.ended = true;
+            let live = Tick::new(1, Fire::Acts);
+            let chain = if ended_below {
+                Chain::new(ended, live)
+            } else {
+                Chain::new(live, ended)
+            };
+            let mut driver = driver(chain);
+            run_to_100ms(&mut driver).unwrap();
+            let chain = driver.layer();
+            assert!(!chain.is_terminal());
+            let (live, ended) = if ended_below {
+                (chain.upper(), chain.lower())
+            } else {
+                (chain.lower(), chain.upper())
+            };
+            assert_eq!(live.fired.len(), 100);
+            assert_eq!(live.fired[..3], [ms(1), ms(2), ms(3)]);
+            assert!(ended.fired.is_empty());
+        }
     }
 }
