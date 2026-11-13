@@ -30,7 +30,7 @@
 //! is reported as [`Verdict::Nondeterministic`]. Exploring by replay is slow
 //! next to forking a state, and it needs no change to the code under test.
 //!
-//! Five explorations of the real code live here, and `cargo xtask explore`
+//! These explorations of the real code live here, and `cargo xtask explore`
 //! runs them:
 //!
 //! - [`arena`]: the real `Arena` from empty through every order of a few
@@ -60,10 +60,19 @@
 //!   none may be lost, and what a device and the world hold must stay
 //!   bounded. An adapter with one shared queue must break the order, and a
 //!   device that pulls into a full lane must break the bound.
+//! - [`route`]: the real `Chain`, `Switch` and `Driver` carrying tokens
+//!   both ways between scripted parts that take what the explorer lets
+//!   them, across a handover. Every token must be in exactly one place and
+//!   in order, the handover must happen once, and a run must end with
+//!   nothing moving. Beside it, a write completion must pass data that
+//!   waits for it. Eight wrong parts, and parts that send the completion
+//!   behind their data, must each break the property they name.
 
 pub mod arena;
+pub mod children;
 pub mod lab;
 pub mod lab_clock;
+pub mod route;
 pub mod runners;
 mod search;
 pub mod world;
@@ -131,6 +140,9 @@ pub enum Expect {
     /// A deadlock: the verdict of a control that leaves a task waiting
     /// with nothing due to wake it.
     Deadlock,
+    /// A cycle among unsettled states: the verdict of a control that goes
+    /// round for ever without getting where it should.
+    Livelock,
 }
 
 impl Expect {
@@ -140,6 +152,7 @@ impl Expect {
             Expect::Holds => matches!(verdict, Verdict::Holds),
             Expect::ClockStill => matches!(verdict, Verdict::ClockStill { .. }),
             Expect::Deadlock => matches!(verdict, Verdict::Deadlock { .. }),
+            Expect::Livelock => matches!(verdict, Verdict::Livelock { .. }),
         }
     }
 }

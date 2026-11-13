@@ -1,65 +1,182 @@
 # Layer foundation
 
-The TLA+ models of how `Chain`, `Switch` and the `Driver` route items
-between layers (`tla/Route.tla`) and of `Children` over a multiplexed
-connection whose children live in `Slots` (`tla/Children.tla`), and the Kani
-proofs over `Slots`, `Budget` and `Charge`, `Timers` and `WorkOwner`
-(`kani/mod.rs`). The code is in `src/stdlib/layer/`. What each model covers,
-what it leaves out, and what it found is in [VERIFICATION.md](VERIFICATION.md).
+How `Chain`, `Switch` and the `Driver` route items between layers, and how
+`Children` runs one layer on each child of a multiplexed connection whose
+children live in `Slots`, are checked by exploring the real code with
+`fictionet-explore`: `cargo xtask explore route` (`explore/src/route.rs`)
+and `cargo xtask explore children` (`explore/src/children.rs`). Here are
+the TLA+ models of the memory rules (`tla/BudgetWake.tla`,
+`tla/ChildMemory.tla`, `tla/Growth.tla`) and the Kani proofs over `Slots`,
+`Budget` and `Charge`, `Timers` and `WorkOwner` (`kani/mod.rs`). The code
+is in `src/stdlib/layer/`. What each model covered and found, including
+the routing and `Children` models the explorations replaced, is in
+[VERIFICATION.md](VERIFICATION.md).
 
-Each `.tla` has `*_base.cfg` configs of the code as it is, which must pass,
-and `*_without_<flag>.cfg` configs that break one part of the code and name
-the property TLC must then violate. `Route_urgent.cfg`,
-`Children_budget.cfg`, `Children_budget_stalled.cfg`,
-`Children_large_command.cfg`, `Children_readiness.cfg`,
-`Children_refuse_full.cfg` and `Children_isolation.cfg` are additional
-passing configurations.
+## Routing: `cargo xtask explore route`
 
-`Children::budgets` may select a separate budget per child before its receive
-window and application are allocated. The existing nondeterministic
-`BudgetRefuses` abstraction covers refusal of a child by its selected budget,
-its payload reservation or its factory. Failure to reserve the parent's fixed
-routing storage still ends the router and is outside this child model. It
-does not prove budget-selector purity or model byte arithmetic; the Rust
-child-budget tests check allocation order, payload refusal, factory refusal,
-reservation release and independent sibling admission.
+The exploration runs the real `Chain<L, Switch<A, B>>` under a real
+`Driver`, with the explorer as the owner of the carrier on both sides.
+Every byte is a token: the n-th sent from below is `n`, and so is the n-th
+sent from above. `L` and `B` pass tokens on. `A` may use tokens from below
+as its own protocol, pass tokens either way, and reach its boundary, after
+which it hands over what it holds in pieces of any size. Each part takes
+as many tokens as the room the explorer gave it, so it answers an offer
+with `Taken`, `Partial` or `Blocked`, and with `Closed` once the explorer
+closes that input. Room is given, and an input closed, only where tokens
+wait. The owner's sinks take tokens the same way. After each thing it
+does, the owner runs the stack and offers its output to its sinks until
+they take nothing more.
+
+What the stack holds between its parts, in the chain's slots, the
+switch's leftovers and the driver's held output, is read with `Audit`:
+each token is visited under a budget of its own, so the visit says how
+many times the stack holds each token, in what order and in what pieces.
+The state's key is the parts' state, the owner's, that visit, and where
+each token was last seen.
+
+Checked on every state:
+
+| Property | What it says |
+| --- | --- |
+| `UpConserved`, `DownConserved` | every token sent is in exactly one place: the owner's queue, a part, the stack between parts, the other side's sink, used by `A`, or dropped by an input that closed; what each sink took and each part holds is in the order sent |
+| `HandoverOnce` | `A` hands over at most once |
+| `RunEnds` | a run of the driver ends because nothing moved: with five tokens, a run that uses all its 1,024 steps is going round |
+
+Beside it, the urgent edge: a write completion goes from a lower part
+through the chain's urgent slot, an upper part and the driver's urgent
+slot to the owner, while the upper part refuses the lower part's data and
+the owner refuses the upper part's, each until the completion comes. The
+completion must be in exactly one place (`UrgentConserved`) and everything
+must arrive (`UrgentProgress`: a state that has not got there and has
+nothing left to do is a deadlock).
+
+Results of `cargo xtask explore route` on November 13, 2026, in the
+development profile:
+
+| Exploration | Verdict | States | Transitions | Time |
+| --- | --- | --- | --- | --- |
+| three tokens up and two down | holds | 297,848 | 1,272,999 | 36.6 s |
+| the urgent edge | holds | 8 | 9 | 0.3 ms |
+
+The same with three tokens each way held too, with 2,208,221 states and
+10,645,782 transitions, in 462 s (82 s in a release build). It is left
+out of the command for its time.
+
+Each control is a wrong part written in the exploration, kept with the
+verdict it must give. A wrong part of the chain sits between the chain and
+the switch and does what the chain's `offer` would do with a statement
+changed; the switch's are a switch written as `Switch` is with one
+statement changed; the driver's sits between the driver and the owner's
+sinks.
+
+| Control | Replaces | Must break | Broke it, after |
+| --- | --- | --- | --- |
+| a part that drops what the switch refuses | `Route_without_keepblocked` | `UpConserved` | 7 states, 0.5 ms |
+| a part that hands back the whole of what the switch took part of | `Route_without_keeprest` | `UpConserved` | 260,355 states, 91 s |
+| a part that counts a refusal as progress | `Route_without_blockedisstill` | `RunEnds` | 7 states, 0.9 ms |
+| a switch that lets new input pass the leftovers | `Route_without_leftoversfirst` | `UpConserved` | 34,280 states, 10.7 s |
+| a switch that puts a rest behind the other leftovers | `Route_without_restfirst` | `UpConserved` | 3,173 states, 0.4 s |
+| a switch that drops the handover's commands | `Route_without_moveabove` | `DownConserved` | 52 states, 2.5 ms |
+| a switch that keeps running `A` after the handover | `Route_without_switchonce` | `HandoverOnce` | 27 states, 1.3 ms |
+| a carrier side that says `Taken` for a rest and drops it | `Route_without_driverkeepsrest` | `UpConserved` | 542 states, 45 ms |
+| parts that hand the completion behind their data | `Route_without_urgent` | `UrgentProgress`, as a deadlock | 6 states, 0.05 ms |
+
+The replay of the code against the model that the exploration also
+replaces (`RouteTrace.tla` and `route_trace.rs`) is gone with the model:
+the exploration runs the code itself.
+
+Left out: `L` and `B` move all they hold in one piece at each advance, so
+pieces are cut only by the owner and by partial takes; within one run a
+part answers by the room it was given before it; `A`'s leftovers are
+inherited whole, so `Switch::owed` is not reached. Resets, ends of input,
+timers and work are checked by the unit tests in `chain.rs`, `switch.rs`
+and `driver.rs`.
+
+## Children: `cargo xtask explore children`
+
+The exploration runs the real `Children` in a real `Driver` over a mux
+written in the exploration, which keeps its children in the real `Slots`
+and applies every command `Children` issues to the child its id names,
+through them. Each child's layer is a small scripted layer. The explorer
+is the environment: the mux opens children, sends their events within
+the credit `Children` granted or past it, grants credit for their
+commands, closes them as a peer reset does, and takes `Children`'s
+commands; the layer above sends a control command and the peer sends
+connection traffic; a result arrives late for any id ever handed out;
+memory on a child's budget is taken and given back; and a runtime runs
+the children's work. After each move the runner runs the stack, offers
+an event `Children` handed back again, and takes what is ready for it.
+The real queue of 64 places, 8 of them kept for control and credit, is
+used throughout.
+
+Checked on every state: `NoStaleDelivery`, `EventCredit`,
+`MuxEventCredit`, `CommandCredit`, `SendsLeaveReserve`, `BoundedItems`,
+`MuxNeverHeld` (where memory never runs out), `BoundedJobs`,
+`NoCancelledPoll`, `InOrder` (a child takes its events in the order the
+mux sent them) and `RunEnds`. Where a setup calls for them, with every
+move of the environment bounded, `ControlProgress`,
+`ConnectionProgress`, `CommandsGo`, `CompletionProgress`,
+`CancelledWorkLeaves` and `CreditReturns` must be met: a state that has
+not met them and has nothing left to do is a deadlock. What each says is
+in the module's documentation (`explore/src/children.rs`).
+
+Most of `Children`'s state is private, so a state's key is built from
+what can be read: the mux, the children's scripts, the runtime, the
+budgets' counts, and the explorer's account of each child. After a move
+that ends with a full run, nothing waiting for memory, nothing woken and
+the queue read, `Children` holds nothing in its lists or queues and the
+key is that record alone. Anywhere else it is the record at the last
+such state with the moves made since.
+
+CHILDREN_RESULTS
+
+Each control is a wrong part written against the public traits, kept
+with the verdict it must give.
+
+| Replaces | Wrong part | Must break |
+| --- | --- | --- |
+| `Children_without_muxchecksgeneration` | a mux that finds a child by its slot alone | `NoStaleDelivery` |
+| `Children_without_keybywholeid` | a runner that routes late results by slot | `NoStaleDelivery` |
+| `Children_without_checkcommandcredit` | writes that say they cost no credit | `CommandCredit` |
+| `Children_without_checkoverrun` | a mux that sends past credit with data that says it is free | `EventCredit` |
+| `Children_without_wakeoncredit` | a runner that does not run after a `Credit` event | `CommandsGo`, as a deadlock |
+| `Children_without_keepwaiting` | a runner that does not run after the mux reads the queue | `CommandsGo`, as a deadlock |
+| `Children_without_wakeonrelease` | a runner that ignores the wake from released payload | `CreditReturns`, as a deadlock |
+| `Children_without_urgent` | completions not marked urgent | `CompletionProgress`, as a deadlock |
+| `Children_without_workownership` | a runtime that polls work without checking `cancelled()` | `NoCancelledPoll` |
+| `Children_without_joblimit` | a runtime that does not count cancelled jobs still running | `BoundedJobs` |
+| `Children_without_isolate` | a holder that takes a stuck child's budget room for good | `ConnectionProgress`, as a deadlock |
+
+`Children_without_reserveforcontrol` has no control: the reserve is a
+constant inside `Children`, and a child's command reaches the queue only
+through `Children`'s own visit, so no part outside can put one in a kept
+place. The `Queue` setup checks the real reserve instead: one child's
+writes fill every place they may, and the control command is still
+taken. The isolation statement, that a full place gets its child one
+visit and then the child is refused, is inside `Children` too; its
+control is the one wait the design keeps, an event the child's own
+budget cannot pay for, which goes back to the mux and holds up what is
+behind it.
+
+Left out: timers. Late arrivals are results (`on_done`) only. The
+environment's budgets are smaller than the model's constants in places:
+`Ids` opens three children, which still reuses a slot, since four
+openings with two data events reached 790,000 states.
+
+`Children::budgets` may select a separate budget per child before its
+receive window and application are allocated; the `Budget` and
+`BudgetStalled` setups take and give back that budget's room. The Rust
+child-budget tests check allocation order, payload refusal, factory
+refusal, reservation release and independent sibling admission.
+
+## The memory models
+
+Each `.tla` has `*_base.cfg` configs of the code as it is, which must
+pass, and `*_without_<flag>.cfg` configs that break one part of the code
+and name the property TLC must then violate.
 
 | Config | Checks |
 | --- | --- |
-| `Route_base.cfg` | `UpConserved`, `DownConserved`, `HandoverOnce`, `RunEnds` |
-| `Route_wide_base.cfg` | the same with three bytes each way (about two minutes) |
-| `Route_without_keepblocked.cfg` | `offer` drops a Blocked item: violates `UpConserved` |
-| `Route_without_keeprest.cfg` | `offer` keeps the whole of a partly taken item: violates `UpConserved` |
-| `Route_without_blockedisstill.cfg` | `offer` calls a Blocked answer progress: violates `RunEnds` |
-| `Route_without_leftoversfirst.cfg` | the switch lets new input pass the leftovers: violates `UpConserved` |
-| `Route_without_restfirst.cfg` | `feed` puts a rest at the back of the queue: violates `UpConserved` |
-| `Route_without_moveabove.cfg` | the switch drops the handover's commands: violates `DownConserved` |
-| `Route_without_switchonce.cfg` | the switch keeps running `A` after the handover: violates `HandoverOnce` |
-| `Route_without_driverkeepsrest.cfg` | the driver's `send` drops a rest: violates `UpConserved` |
-| `Route_urgent.cfg` | the urgent projection (`UrgentSpec`): one completion through the lower layer, Chain's urgent slot, the upper layer and the Driver's urgent slot while both normal edges hold data: `UrgentConserved`, `UrgentProgress` |
-| `Route_without_urgent.cfg` | no bypass: the completion waits behind the refused data: violates `UrgentProgress` |
-| `Children_base.cfg` | `NoStaleDelivery`, `EventCredit`, `MuxEventCredit`, `CommandCredit`, `SendsLeaveReserve`, with two children at once |
-| `Children_refuse_base.cfg` | the same but `MuxEventCredit`, with a limit of one child (so `Opened` is refused) and a mux that may send past credit |
-| `Children_stalled_base.cfg` | the invariants and `ControlProgress`, with children that never read |
-| `Children_budget.cfg` | the base invariants with `BudgetRefuses`: the budget may refuse a child's place at `Opened` or its inbox or payload reservation at `MuxSend`, closing that child |
-| `Children_budget_stalled.cfg` | the stalled configuration with `BudgetRefuses` |
-| `Children_refuse_full.cfg` | with `Overload`: a child that never reads, and its successor in the same slot, each refused and closed when its place is full instead of holding up the mux; the readiness invariants, `MuxNeverHeld` and `CancelledWorkLeaves` |
-| `Children_commands_base.cfg` | `CommandsGo` when every command fits the mux's window |
-| `Children_without_checkoverrun.cfg` | no Overrun check: violates `EventCredit` |
-| `Children_without_checkcommandcredit.cfg` | commands sent without credit: violates `CommandCredit` |
-| `Children_without_reserveforcontrol.cfg` | no reserved places: violates `ControlProgress` |
-| `Children_without_muxchecksgeneration.cfg` | `Slots` ignore the generation: violates `NoStaleDelivery` |
-| `Children_without_keybywholeid.cfg` | `Children` keys children by slot: violates `NoStaleDelivery` |
-| `Children_large_command.cfg` | a command larger than the mux's window drains in legal prefixes: `CommandsGo` holds |
-| `Children_readiness.cfg` | retained receive credit, bounded empty events and jobs, urgent completion, cancellation, and `CreditReturns`: owed credit goes back to the mux |
-| `Children_without_urgent.cfg` | completion stays behind refused data: violates `CompletionProgress` |
-| `Children_without_workownership.cfg` | runtime polls work after its owner closes: violates `NoCancelledPoll` |
-| `Children_without_joblimit.cfg` | reset/reopen launches work past the job limit: violates `BoundedJobs` |
-| `Children_isolation.cfg` | a mux that sends whatever a child's place holds, a child in slot 1 that never takes an event, and connection traffic: `MuxNeverHeld`, `ConnectionProgress`, credit and item bounds |
-| `Children_without_isolate.cfg` | a full place hands the event back to the mux: violates `ConnectionProgress` |
-| `Children_without_wakeoncredit.cfg` | credit from the mux does not ready the child: violates `CommandsGo` |
-| `Children_without_keepwaiting.cfg` | a child whose command finds the queue full is not kept ready: violates `CommandsGo` |
-| `Children_without_wakeonrelease.cfg` | released payload does not ready its child: violates `CreditReturns` |
 | `BudgetWake_base.cfg` | the budget's wake, one atomic step at a time, four runners on views of one budget (one needing more than the limit), every runner holding only for a while: `WithinLimit`, `StarvedNeverWaits`, `AllServed` |
 | `BudgetWake_spin_base.cfg` | the same where a runner may hold its memory for ever: `NoSpin` (no runner is woken over and over while nothing frees) and `WakeWhenRoom` (no runner is left asleep for good while the room covers its need) |
 | `BudgetWake_without_owedwake.cfg` | `wake_when_freed` as it was before this pass, waking only the asker when the room already covers the least refused need: violates `NoSpin` |
@@ -77,27 +194,11 @@ Run one with TLC (JDK 11 or later):
 
 ```sh
 cd verification/layer/tla
-systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=0 ~/.cache/adorably-fv/jdk/bin/java -Xmx6g -cp ~/.cache/adorably-fv/tla2tools.jar tlc2.TLC -workers 4 -metadir ~/.cache/adorably-fv/route-states -config Route_base.cfg Route.tla
-systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=0 ~/.cache/adorably-fv/jdk/bin/java -Xmx6g -cp ~/.cache/adorably-fv/tla2tools.jar tlc2.TLC -workers 4 -metadir ~/.cache/adorably-fv/children-states -config Children_base.cfg Children.tla
+systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=0 ~/.cache/adorably-fv/jdk/bin/java -Xmx6g -cp ~/.cache/adorably-fv/tla2tools.jar tlc2.TLC -workers 4 -metadir ~/.cache/adorably-fv/wake-states -config BudgetWake_base.cfg BudgetWake.tla
 ```
 
-`CHECK_DEADLOCK FALSE` is set because a finished run of the owner, or a
-mux with every slot used up, has nothing left to do.
-
-`tla/RouteTrace.tla` replays a log of the real routing code against
-`Route.tla`. The test `route_trace` in `src/stdlib/layer/route_trace.rs`
-runs `Chain`, `Switch` and the `Driver` under seeded abstract layers and
-writes one `RouteLog_<seed>.tla` and `.cfg` per seed when
-`FICTIONET_ROUTE_TRACE_DIR` is set; each entry is a call the code made with
-the bytes offered and the answer given, and the spec deadlocks at the
-first entry the model cannot follow. Run it all with
-
-```sh
-TLA2TOOLS=~/.cache/adorably-fv/tla2tools.jar JAVA=~/.cache/adorably-fv/jdk/bin/java cargo xtask layer-verify trace
-```
-
-which writes the logs, TLC's output and its states under
-`layer-verify/` in the Cargo target directory.
+`CHECK_DEADLOCK FALSE` is set because a state where every runner has
+finished, or every child has closed, has nothing left to do.
 
 The Kani harnesses are compiled into `src/stdlib/layer/mod.rs` under
 `cfg(kani)` and call the production code:
@@ -128,13 +229,6 @@ Run Cargo under `systemd-run --user --scope -q --slice=fictionet-work.slice -p M
 with `CARGO_BUILD_JOBS=4` and the worktree's `CARGO_TARGET_DIR`. Measured results
 and proof scope are recorded in [VERIFICATION.md](VERIFICATION.md).
 
-With `close_finished` enabled, application completion in `Children::visit_kid`
-(`children.rs:824-831`) uses the same close and work cancellation path as
-failure. The abstract `MayFail` close includes completion; Rust additionally
-waits until the child has no command waiting and the queue has room. A
-transport close is a request to release that child handle, not proof that a
-TCP socket retired.
-
 `Chunk::make_mut` reuses unique charged backing and reserves before copying a
 shared view. Its receive-credit token is shared by all edited and original
 pieces, so copying cannot release receive credit early. The Kani harness (now
@@ -144,11 +238,6 @@ payload, both sufficient and insufficient budgets, sibling immutability and
 final charge release. Child routing tests also check credit return exactly once
 after every edited piece is released. `Layer::take_command` now receives the
 same scoped `Env` as admission; the proof harnesses extract through `Driver`.
-
-On November 9, 2026 the child budget, stalled budget and isolation
-configurations passed with 699,144, 127,444 and 543,490 distinct states.
-The isolation control failed `ConnectionProgress`: a refused child event
-kept the mux from delivering its waiting connection control message.
 
 The November 9 Kani rerun completed all nine selected ownership, cursor,
 charge and slot harnesses, including the new shared-edit property; the
@@ -226,7 +315,7 @@ and charges a report's heap, then its place.
 | --- | --- | --- |
 | Kani (`kani/resources.rs`) | `a_full_charged_deque_grows_within_a_tight_budget` (four 8-byte places on a budget of 65 bytes, one more pushed), the same for `ChargedVec`, `charged_bytes_grow_within_their_budget_100` and `_160` (60 bytes, then 80), `kept_reports_are_charged_to_the_store` and `reports_past_the_store_are_omitted_with_nothing_kept`, with every allocation counted | all pass; times below |
 | TLA+ (`tla/Growth.tla`) | a container's places and `Children`'s two tables of places and their spares as stores, in the code's order: `ContainerPaid`, `PlacesPaid`, `PartsPaid`, `BudgetWithinLimit`, and `Tracks` for each | `Growth_base` passes, 3,686 distinct states |
-| replays | the layer foundation's trace replay (`layer-verify trace`) runs abstract layers that hold nothing of their own, so it is not costed; the costed replays of this command are SSH's and WebSocket's | |
+| replays | the costed replays of this command are SSH's and WebSocket's | |
 
 The `Children` cap on spares (`Places::keep` keeps one only while a place
 no child fills has room) turned out to be implied: opening a child takes a
