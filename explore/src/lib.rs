@@ -77,6 +77,9 @@
 //!   returning child credit and advertising on the production SSH channel.
 //!   The adjustment count and receive credit properties hold; coverage
 //!   reaches the bound, and a per-release policy exceeds it.
+//! - [`websocket_messages`], [`websocket_assembly`] and [`websocket_echo`]:
+//!   receive rules on the message decoder, measured assembly allocations,
+//!   and the asynchronous echo handlers used by the transport tests.
 
 pub mod arena;
 pub mod children;
@@ -88,6 +91,9 @@ mod search;
 pub mod ssh_channel;
 pub mod tcp_port_zero_binding;
 pub mod tcp_port_zero_socket;
+pub mod websocket_assembly;
+pub mod websocket_echo;
+pub mod websocket_messages;
 pub mod world;
 pub mod world_core;
 pub mod world_edge;
