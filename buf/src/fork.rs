@@ -1,0 +1,240 @@
+//! Forking: copying a value into a world that then goes its own way.
+
+use std::cell::{Cell, OnceCell, RefCell};
+use std::collections::{BTreeMap, BTreeSet, LinkedList, VecDeque};
+use std::marker::PhantomData;
+use std::ops::{Range, RangeInclusive};
+use std::task::Poll;
+
+/// A value that can be copied into a fork of the world it is part of. The
+/// fork and the original go on separately: nothing one of them does is
+/// seen by the other.
+///
+/// A fork is taken of the whole world at once, together with the arenas
+/// its ids point into. An [`Id`](crate::Id) forks to itself, and names the
+/// forked value in the forked [`Arena`](crate::Arena).
+///
+/// `Fork` is not `Clone`, and there is no `Fork` for every `Clone` type.
+/// `Clone` on a handle, such as a [`Budget`](crate::Budget), a
+/// [`Pool`](crate::Pool) or an `Arc` around state that changes, makes
+/// another handle to the same thing, and a fork must make a separate
+/// thing. And a [`Charge`](crate::Charge) is a claim on a budget, which
+/// ordinary code must not copy. So `Fork` is implemented only where a fork
+/// is a correct copy, and a type without it does not compile where a fork
+/// needs it.
+///
+/// Plain data has it, through the same list that gives it
+/// [`Audit`](crate::Audit). Types made to be shared between threads, such
+/// as atomics and locks, do not: a world steps on one thread, and state
+/// that holds one is shared state. The standard containers fork their
+/// items, keeping their order. Hash maps and sets, and binary heaps, have
+/// no `Fork`: a copy of one need not iterate or pop equal items in the
+/// same order as the original, so a fork and a straight run could part.
+/// World state keeps its tables in an [`Arena`](crate::Arena) or a
+/// `BTreeMap`.
+///
+/// # The derive
+///
+/// `#[derive(Fork)]` forks each field of a struct, or each field of the
+/// variant an enum holds. A field whose type names one of the type's
+/// generic parameters adds a bound that its type is `Fork`, as
+/// `#[derive(Audit)]` does.
+///
+/// An `Arc` around something that is never written, such as a
+/// certificate, a config or a zone, is the one thing a fork shares with
+/// its original. Mark the field `#[fork(share)]`, and the fork gets a
+/// clone of the pointer:
+///
+/// ```
+/// use std::sync::Arc;
+/// use fictionet_buf::Fork;
+///
+/// #[derive(Fork)]
+/// struct Zone {
+///     #[fork(share)]
+///     records: Arc<Vec<String>>,
+///     queries: u64,
+/// }
+///
+/// let zone = Zone { records: Arc::new(vec!["a".into()]), queries: 0 };
+/// assert!(Arc::ptr_eq(&zone.records, &zone.fork().records));
+/// ```
+///
+/// The attribute is a promise that what the `Arc` points to is never
+/// written, through a lock, a cell or anything else, since both forks
+/// would then see the write. The compiler cannot check that promise, so
+/// it is allowed only on a field that is itself an `Arc`, and anything
+/// else marked with it does not compile:
+///
+/// ```compile_fail
+/// use fictionet_buf::Fork;
+///
+/// #[derive(Fork)]
+/// struct Zone {
+///     #[fork(share)]
+///     records: Vec<String>,
+///     queries: u64,
+/// }
+/// ```
+///
+/// An `Arc` field without the attribute does not compile either. `Arc`
+/// has no `Fork`: cloning the pointer would share state two forks could
+/// then both write, and copying what it points to would split one shared
+/// value into two inside a single fork. Either the value is never
+/// written, and the field says so with `#[fork(share)]`, or it is state,
+/// and it belongs in the world by value or in an arena by id:
+///
+/// ```compile_fail
+/// use std::sync::Arc;
+/// use fictionet_buf::Fork;
+///
+/// #[derive(Fork)]
+/// struct Zone {
+///     records: Arc<Vec<String>>,
+///     queries: u64,
+/// }
+/// ```
+pub trait Fork: Sized {
+    /// A copy of this value for a fork of its world.
+    fn fork(&self) -> Self;
+}
+
+impl<T: ?Sized> Fork for PhantomData<T> {
+    fn fork(&self) -> PhantomData<T> {
+        PhantomData
+    }
+}
+
+impl<T: Fork> Fork for Box<T> {
+    fn fork(&self) -> Box<T> {
+        Box::new((**self).fork())
+    }
+}
+
+impl<T: Fork + Copy> Fork for Cell<T> {
+    fn fork(&self) -> Cell<T> {
+        Cell::new(self.get().fork())
+    }
+}
+
+impl<T: Fork> Fork for RefCell<T> {
+    fn fork(&self) -> RefCell<T> {
+        RefCell::new(self.borrow().fork())
+    }
+}
+
+impl<T: Fork> Fork for OnceCell<T> {
+    fn fork(&self) -> OnceCell<T> {
+        match self.get() {
+            Some(value) => OnceCell::from(value.fork()),
+            None => OnceCell::new(),
+        }
+    }
+}
+
+impl<T: Fork> Fork for Option<T> {
+    fn fork(&self) -> Option<T> {
+        self.as_ref().map(Fork::fork)
+    }
+}
+
+impl<T: Fork, E: Fork> Fork for Result<T, E> {
+    fn fork(&self) -> Result<T, E> {
+        match self {
+            Ok(value) => Ok(value.fork()),
+            Err(error) => Err(error.fork()),
+        }
+    }
+}
+
+impl<T: Fork> Fork for Poll<T> {
+    fn fork(&self) -> Poll<T> {
+        match self {
+            Poll::Ready(value) => Poll::Ready(value.fork()),
+            Poll::Pending => Poll::Pending,
+        }
+    }
+}
+
+impl<T: Fork> Fork for Range<T> {
+    fn fork(&self) -> Range<T> {
+        self.start.fork()..self.end.fork()
+    }
+}
+
+impl<T: Fork> Fork for RangeInclusive<T> {
+    fn fork(&self) -> RangeInclusive<T> {
+        self.start().fork()..=self.end().fork()
+    }
+}
+
+impl<T: Fork> Fork for std::cmp::Reverse<T> {
+    fn fork(&self) -> std::cmp::Reverse<T> {
+        std::cmp::Reverse(self.0.fork())
+    }
+}
+
+impl<T: Fork> Fork for std::num::Wrapping<T> {
+    fn fork(&self) -> std::num::Wrapping<T> {
+        std::num::Wrapping(self.0.fork())
+    }
+}
+
+impl<T: Fork, const N: usize> Fork for [T; N] {
+    fn fork(&self) -> [T; N] {
+        std::array::from_fn(|i| self[i].fork())
+    }
+}
+
+/// Containers whose items are forked one by one, in order.
+macro_rules! items {
+    ($([$($params:tt)*] $ty:ty),* $(,)?) => {
+        $(impl<$($params)*> Fork for $ty {
+            fn fork(&self) -> $ty {
+                self.iter().map(Fork::fork).collect()
+            }
+        })*
+    };
+}
+
+items!(
+    [T: Fork] Vec<T>,
+    [T: Fork] VecDeque<T>,
+    [T: Fork] LinkedList<T>,
+    [T: Fork + Ord] BTreeSet<T>,
+);
+
+impl<K: Fork + Ord, V: Fork> Fork for BTreeMap<K, V> {
+    fn fork(&self) -> BTreeMap<K, V> {
+        self.iter()
+            .map(|(key, value)| (key.fork(), value.fork()))
+            .collect()
+    }
+}
+
+/// Tuples fork each part.
+macro_rules! tuples {
+    ($(($($name:ident),+)),* $(,)?) => {
+        $(impl<$($name: Fork),+> Fork for ($($name,)+) {
+            #[allow(non_snake_case)]
+            fn fork(&self) -> ($($name,)+) {
+                let ($($name,)+) = self;
+                ($($name.fork(),)+)
+            }
+        })*
+    };
+}
+
+tuples!(
+    (A),
+    (A, B),
+    (A, B, C),
+    (A, B, C, D),
+    (A, B, C, D, E),
+    (A, B, C, D, E, F),
+    (A, B, C, D, E, F, G),
+    (A, B, C, D, E, F, G, H),
+);
+
+#[cfg(test)]
+mod tests;

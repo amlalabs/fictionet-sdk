@@ -1,0 +1,268 @@
+//! Typed ids into arenas: how one part of a world names another without
+//! holding it.
+
+use std::cmp::Ordering;
+use std::fmt;
+use std::hash::{Hash, Hasher};
+use std::marker::PhantomData;
+
+use crate::{Audit, Fork, Held};
+
+/// The name of a value in an [`Arena`]: the slot it sits in, and which of
+/// the values that slot has held.
+///
+/// An id is plain data. It is `Copy` whatever `T` is, and it holds nothing
+/// of the value it names, so a part can keep ids of values another part
+/// owns. Once the value is removed the id resolves to nothing, even after
+/// the slot holds another value.
+///
+/// Ids order by slot and then by generation, the order an arena iterates
+/// in.
+pub struct Id<T> {
+    index: u32,
+    generation: u32,
+    of: PhantomData<fn() -> T>,
+}
+
+impl<T> Id<T> {
+    const fn new(index: u32, generation: u32) -> Id<T> {
+        Id {
+            index,
+            generation,
+            of: PhantomData,
+        }
+    }
+}
+
+impl<T> Clone for Id<T> {
+    fn clone(&self) -> Id<T> {
+        *self
+    }
+}
+
+impl<T> Copy for Id<T> {}
+
+impl<T> PartialEq for Id<T> {
+    fn eq(&self, other: &Id<T>) -> bool {
+        (self.index, self.generation) == (other.index, other.generation)
+    }
+}
+
+impl<T> Eq for Id<T> {}
+
+impl<T> PartialOrd for Id<T> {
+    fn partial_cmp(&self, other: &Id<T>) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl<T> Ord for Id<T> {
+    fn cmp(&self, other: &Id<T>) -> Ordering {
+        (self.index, self.generation).cmp(&(other.index, other.generation))
+    }
+}
+
+impl<T> Hash for Id<T> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.index.hash(state);
+        self.generation.hash(state);
+    }
+}
+
+impl<T> fmt::Debug for Id<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Id")
+            .field("index", &self.index)
+            .field("generation", &self.generation)
+            .finish()
+    }
+}
+
+/// An id forks to itself: it names the forked value in the forked arena.
+impl<T> Fork for Id<T> {
+    fn fork(&self) -> Id<T> {
+        *self
+    }
+}
+
+/// An id holds nothing of what it names.
+impl<T> Audit for Id<T> {
+    fn audit(&self, _: &mut Held) {}
+}
+
+/// Values reached by [`Id`]s: a list of slots, each holding a value or
+/// free, with a generation that moves on every time its value is removed.
+///
+/// Everything an arena does follows from its calls alone, so two runs
+/// that make the same calls get the same ids. A new value takes the free
+/// slot with the lowest index, or a new slot after the last one when none
+/// is free. [`iter`](Self::iter) goes in index order.
+///
+/// To reuse the lowest index first, `insert` looks through the free
+/// indices for the lowest and takes it out, moving the last free index
+/// into its place. So `insert` costs one comparison for each free slot,
+/// and `remove` costs nothing more than adding its index to the list.
+///
+/// A slot whose generation has reached `u32::MAX` is not used again once
+/// its value is removed: a generation never repeats, so an id taken from
+/// a slot never resolves again after its value has gone.
+pub struct Arena<T> {
+    slots: Vec<Slot<T>>,
+    free: Vec<u32>,
+    live: u32,
+}
+
+/// One place in an arena: the value it holds, if any, and the generation
+/// of the id that names it.
+#[derive(Fork)]
+struct Slot<T> {
+    generation: u32,
+    value: Option<T>,
+}
+
+impl<T> Arena<T> {
+    /// An arena with nothing in it.
+    pub const fn new() -> Arena<T> {
+        Arena {
+            slots: Vec::new(),
+            free: Vec::new(),
+            live: 0,
+        }
+    }
+
+    /// An arena with nothing in it and room for `capacity` values before
+    /// it allocates again.
+    pub fn with_capacity(capacity: usize) -> Arena<T> {
+        Arena {
+            slots: Vec::with_capacity(capacity),
+            free: Vec::with_capacity(capacity),
+            live: 0,
+        }
+    }
+
+    /// Puts `value` in the free slot with the lowest index, or in a new
+    /// slot, and returns its id.
+    ///
+    /// # Panics
+    ///
+    /// If every one of the `u32::MAX` slots an arena can have is in use or
+    /// used up.
+    pub fn insert(&mut self, value: T) -> Id<T> {
+        let lowest = (0..self.free.len()).min_by_key(|&at| self.free[at]);
+        let index = match lowest {
+            Some(at) => self.free.swap_remove(at),
+            None => {
+                let index = u32::try_from(self.slots.len())
+                    .ok()
+                    .filter(|&index| index < u32::MAX)
+                    .expect("an arena has at most u32::MAX slots");
+                self.slots.push(Slot {
+                    generation: 0,
+                    value: None,
+                });
+                index
+            }
+        };
+        let slot = &mut self.slots[index as usize];
+        slot.value = Some(value);
+        self.live += 1;
+        Id::new(index, slot.generation)
+    }
+
+    /// The value `id` names, if it is still here.
+    pub fn get(&self, id: Id<T>) -> Option<&T> {
+        let slot = self.slots.get(id.index as usize)?;
+        if slot.generation == id.generation {
+            slot.value.as_ref()
+        } else {
+            None
+        }
+    }
+
+    /// The value `id` names, if it is still here, to change.
+    pub fn get_mut(&mut self, id: Id<T>) -> Option<&mut T> {
+        let slot = self.slots.get_mut(id.index as usize)?;
+        if slot.generation == id.generation {
+            slot.value.as_mut()
+        } else {
+            None
+        }
+    }
+
+    /// Takes out the value `id` names, if it is still here. The slot's
+    /// generation moves on, so `id` and every copy of it resolve to
+    /// nothing from now on, and the slot is free for the next value.
+    pub fn remove(&mut self, id: Id<T>) -> Option<T> {
+        let slot = self.slots.get_mut(id.index as usize)?;
+        if slot.generation != id.generation {
+            return None;
+        }
+        let value = slot.value.take()?;
+        self.live -= 1;
+        if let Some(next) = slot.generation.checked_add(1) {
+            slot.generation = next;
+            self.free.push(id.index);
+        }
+        Some(value)
+    }
+
+    /// Every value here, with its id, in index order.
+    pub fn iter(&self) -> impl Iterator<Item = (Id<T>, &T)> {
+        self.slots.iter().zip(0u32..).filter_map(|(slot, index)| {
+            let value = slot.value.as_ref()?;
+            Some((Id::new(index, slot.generation), value))
+        })
+    }
+
+    /// How many values are here.
+    pub fn len(&self) -> usize {
+        self.live as usize
+    }
+
+    /// Whether no value is here.
+    pub fn is_empty(&self) -> bool {
+        self.live == 0
+    }
+}
+
+impl<T> Default for Arena<T> {
+    fn default() -> Arena<T> {
+        Arena::new()
+    }
+}
+
+impl<T: fmt::Debug> fmt::Debug for Arena<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_map().entries(self.iter()).finish()
+    }
+}
+
+/// A fork has every value forked into the same slot, under the same
+/// generation, with the same slots free: every id resolves in the fork as
+/// it does here, and the fork gives the next value the id this arena
+/// would.
+impl<T: Fork> Fork for Arena<T> {
+    fn fork(&self) -> Arena<T> {
+        Arena {
+            slots: self.slots.fork(),
+            free: self.free.fork(),
+            live: self.live,
+        }
+    }
+}
+
+/// An arena holds what its values hold.
+impl<T: Audit> Audit for Arena<T> {
+    fn audit(&self, held: &mut Held) {
+        for (_, value) in self.iter() {
+            value.audit(held);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;
+
+#[cfg(kani)]
+#[path = "../../verification/buf/kani/arena.rs"]
+mod proofs;

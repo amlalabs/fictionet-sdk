@@ -9,6 +9,9 @@
 //! holds of each budget, so a test can check that a budget counts exactly
 //! what its holders hold.
 //!
+//! An [`Arena`] keeps values that one part of a world names by [`Id`]
+//! from another, and [`Fork`] copies a value into a fork of its world.
+//!
 //! The crate depends on nothing but the standard library and its own
 //! derives, so the TCP stack Fictionet vendors can hold chunks too.
 //! Fictionet re-exports it as `fictionet::buf` and at
@@ -17,18 +20,23 @@
 // The derives name this crate by its own name, as they do everywhere.
 extern crate self as fictionet_buf;
 
+mod arena;
 mod audit;
 mod budget;
 mod budgets;
 mod chunk;
+mod fork;
+mod plain;
 mod pool;
 mod sync;
 
+pub use arena::{Arena, Id};
 pub use audit::{Audit, Held, Unaccounted};
 pub use budget::{Budget, Charge, Refusals, Starved, Waiter};
 pub use budgets::{Budgets, Counting, StillCharged};
 pub use chunk::{Chunk, Lease};
-pub use fictionet_derive::Audit;
+pub use fictionet_derive::{Audit, Fork};
+pub use fork::Fork;
 pub use pool::Pool;
 
 #[cfg(test)]
