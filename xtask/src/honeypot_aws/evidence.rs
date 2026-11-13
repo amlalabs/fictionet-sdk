@@ -1033,6 +1033,7 @@ mod tests {
                 mptcp: vec![observed_key(0, None)],
                 payload: None,
                 gap_us: None,
+                ttl: Some(64),
             }),
         );
         capture(
