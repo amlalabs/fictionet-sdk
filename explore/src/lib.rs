@@ -30,7 +30,7 @@
 //! is reported as [`Verdict::Nondeterministic`]. Exploring by replay is slow
 //! next to forking a state, and it needs no change to the code under test.
 //!
-//! These explorations of the real code live here, and `cargo xtask explore`
+//! Explorations of the real code live here, and `cargo xtask explore`
 //! runs them:
 //!
 //! - [`arena`]: the real `Arena` from empty through every order of a few
@@ -67,6 +67,16 @@
 //!   nothing moving. Beside it, a write completion must pass data that
 //!   waits for it. Eight wrong parts, and parts that send the completion
 //!   behind their data, must each break the property they name.
+//! - [`children`]: the real `Children` over a mux that keeps its children
+//!   in the real `Slots`, with scripted child layers. Stale ids, credit
+//!   both ways, the reserve for control, bounded places and jobs must hold
+//!   on every state, and control, connection, command, completion and
+//!   credit progress where each setup calls for it. Ten wrong parts must
+//!   each break the property they name.
+//! - [`ssh_channel`]: every interleaving of receiving a full channel window,
+//!   returning child credit and advertising on the production SSH channel.
+//!   The adjustment count and receive credit properties hold; coverage
+//!   reaches the bound, and a per-release policy exceeds it.
 
 pub mod arena;
 pub mod children;
@@ -75,6 +85,9 @@ pub mod lab_clock;
 pub mod route;
 pub mod runners;
 mod search;
+pub mod ssh_channel;
+pub mod tcp_port_zero_binding;
+pub mod tcp_port_zero_socket;
 pub mod world;
 pub mod world_core;
 pub mod world_edge;
