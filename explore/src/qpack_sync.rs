@@ -7,27 +7,19 @@
 //! explorations; they make no claim about protocol progress or deadlines.
 //! QPACK has no timers here. Keys retain production allocation state;
 //! oracle vector capacity is omitted because no choice or check observes it.
-//!
-//! Feedback explores the caller's queue around the real section decoder.
-//! The peer count is an independent interpretation of acknowledgments and
-//! increments: the production encoder intentionally never emits a section
-//! referring to an unacknowledged entry. Public field sections let this
-//! exploration cover peers that do, as QPACK permits.
 
 use fictionet::stdlib::codec::Wire;
 pub use fictionet::stdlib::protocols::qpack::SyncMutation;
 use fictionet::stdlib::protocols::qpack::{
-    self, DecoderInstruction, Encoder, EncoderSnapshot, Field, FieldSection, Representation,
-    SectionPrefix, SectionResult, Table, TableSnapshot,
+    self, DecoderInstruction, Encoder, EncoderSnapshot, Field, SectionPrefix, SectionResult, Table,
+    TableSnapshot,
 };
 
 use crate::{Model, StateKey};
 
-const ENTRY: u64 = 34;
-/// Feedback values the caller queues before it applies backpressure.
-pub(crate) const PENDING: usize = 2;
+pub(crate) const ENTRY: u64 = 34;
 
-fn field(index: u64) -> Field {
+pub(crate) fn field(index: u64) -> Field {
     Field::new(b"x", [b'a' + index as u8])
 }
 
@@ -268,200 +260,6 @@ impl Model for Synchronization {
     }
 }
 
-/// The caller's feedback queue behavior.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Queue {
-    /// Keep two instructions and deliver in order.
-    Ordered,
-    /// Reset discards acknowledgments that already updated the table.
-    DropAcknowledgments,
-    /// Deliver the newest instruction first.
-    Reversed,
-    /// Accept a third instruction instead of applying backpressure.
-    Unbounded,
-}
-
-/// The standing feedback controls: each queue breaks one caller rule.
-pub const FEEDBACK_CONTROLS: [(Queue, FeedbackViolation); 3] = [
-    (Queue::DropAcknowledgments, FeedbackViolation::Accounting),
-    (Queue::Reversed, FeedbackViolation::Accounting),
-    (Queue::Unbounded, FeedbackViolation::PendingBound),
-];
-
-/// The real decoder with a selectable caller-owned feedback queue.
-pub struct Feedback {
-    /// The queue supplied by the caller.
-    pub queue: Queue,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum Pending {
-    Ack(u64),
-    Increment(u64),
-}
-impl Pending {
-    pub(crate) fn apply(self, count: u64) -> u64 {
-        match self {
-            Self::Ack(required) => count.max(required),
-            Self::Increment(n) => count + n,
-        }
-    }
-}
-
-/// Actions around the decoder.
-#[derive(Clone, Debug)]
-pub enum FeedbackCall {
-    /// Receive one insert.
-    Insert,
-    /// Decode a dynamic reference.
-    Decode(u64),
-    /// Take the decoder's accumulated increment.
-    Increment,
-    /// Deliver a queued instruction.
-    Send,
-    /// Abandon a stream after decoding.
-    Cancel,
-}
-
-/// A feedback ownership contract failed.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub enum FeedbackViolation {
-    /// Delivered and queued feedback do not bring the peer to the reported count.
-    Accounting,
-    /// The peer's count exceeds the inserts it was sent.
-    KnownBound,
-    /// More feedback values are queued than the bound allows.
-    PendingBound,
-    /// The decoder did not return the referenced field and its acknowledgment.
-    Decode,
-}
-
-/// Decoder state with the caller's pending instructions and peer count.
-pub struct FeedbackState {
-    pub(crate) table: Table,
-    pub(crate) pending: Vec<Pending>,
-    pub(crate) known: u64,
-    pub(crate) fault: Option<FeedbackViolation>,
-    pub(crate) clock: u64,
-}
-
-/// Complete decoder and caller state.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct FeedbackKey {
-    table: TableSnapshot,
-    pending: Vec<Pending>,
-    known: u64,
-    fault: Option<FeedbackViolation>,
-}
-impl StateKey for FeedbackState {
-    type Key = FeedbackKey;
-    type Clock = u64;
-    fn key(&self) -> FeedbackKey {
-        FeedbackKey {
-            table: self.table.snapshot(),
-            pending: self.pending.clone(),
-            known: self.known,
-            fault: self.fault.clone(),
-        }
-    }
-    fn clock(&self) -> u64 {
-        self.clock
-    }
-}
-impl Model for Feedback {
-    type State = FeedbackState;
-    type Choice = FeedbackCall;
-    type Violation = FeedbackViolation;
-    fn start(&self) -> FeedbackState {
-        let mut table = Table::new(3 * ENTRY);
-        table.set_capacity(3 * ENTRY).unwrap();
-        FeedbackState {
-            table,
-            pending: Vec::new(),
-            known: 0,
-            fault: None,
-            clock: 0,
-        }
-    }
-    fn choices(&self, s: &FeedbackState, out: &mut Vec<FeedbackCall>) {
-        if s.table.insert_count() < 3 {
-            out.push(FeedbackCall::Insert);
-        }
-        let limit = if self.queue == Queue::Unbounded {
-            PENDING + 1
-        } else {
-            PENDING
-        };
-        if s.pending.len() < limit {
-            out.extend((1..=s.table.insert_count()).map(FeedbackCall::Decode));
-            if s.table.snapshot().reported < s.table.insert_count() {
-                out.push(FeedbackCall::Increment);
-            }
-        }
-        if !s.pending.is_empty() {
-            out.push(FeedbackCall::Send);
-        }
-        if self.queue == Queue::DropAcknowledgments
-            && s.pending.iter().any(|p| matches!(p, Pending::Ack(_)))
-        {
-            out.push(FeedbackCall::Cancel);
-        }
-    }
-    fn apply(&self, s: &mut FeedbackState, call: FeedbackCall) {
-        s.clock += 1;
-        match call {
-            FeedbackCall::Insert => {
-                let f = field(s.table.insert_count());
-                s.table.insert(f.name, f.value).unwrap();
-            }
-            FeedbackCall::Decode(required) => {
-                let section = FieldSection {
-                    prefix: SectionPrefix {
-                        required_insert_count: required,
-                        base: required,
-                    }
-                    .encoded(s.table.max_entries())
-                    .unwrap(),
-                    representations: vec![Representation::Indexed {
-                        static_table: false,
-                        index: 0,
-                    }],
-                };
-                match qpack::decode_section(&s.table, 0, &section.to_bytes().unwrap()) {
-                    Ok(SectionResult::Fields {
-                        fields,
-                        ack: Some(DecoderInstruction::SectionAck(0)),
-                    }) if fields == [field(required - 1)] => s.pending.push(Pending::Ack(required)),
-                    _ => s.fault = Some(FeedbackViolation::Decode),
-                }
-            }
-            FeedbackCall::Increment => {
-                if let Some(DecoderInstruction::InsertCountIncrement(n)) = s.table.take_increment()
-                {
-                    s.pending.push(Pending::Increment(n));
-                } else {
-                    s.fault = Some(FeedbackViolation::Accounting);
-                }
-            }
-            FeedbackCall::Send => {
-                let at = if self.queue == Queue::Reversed {
-                    s.pending.len() - 1
-                } else {
-                    0
-                };
-                s.known = s.pending.remove(at).apply(s.known);
-            }
-            FeedbackCall::Cancel => s.pending.retain(|p| !matches!(p, Pending::Ack(_))),
-        }
-    }
-    fn check(&self, s: &FeedbackState) -> Result<(), FeedbackViolation> {
-        crate::qpack::feedback(s)
-    }
-    fn settled(&self, _: &FeedbackState) -> bool {
-        true
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -487,30 +285,6 @@ mod tests {
                 panic!("{report}");
             };
             assert_eq!(violation, &expected, "{report}");
-            assert_eq!(model.check(&replay(&model, path)), Err(expected));
-        }
-    }
-
-    #[test]
-    fn ordered_feedback_accounts_for_every_reported_insert() {
-        let report = explore(
-            &Feedback {
-                queue: Queue::Ordered,
-            },
-            BOUNDS,
-        );
-        assert!(matches!(report.verdict, Verdict::Holds), "{report}");
-    }
-
-    #[test]
-    fn caller_queue_controls_break_their_contracts() {
-        for (queue, expected) in FEEDBACK_CONTROLS {
-            let model = Feedback { queue };
-            let report = explore(&model, BOUNDS);
-            let Verdict::Violated { path, violation } = &report.verdict else {
-                panic!("{report}");
-            };
-            assert_eq!(violation, &expected);
             assert_eq!(model.check(&replay(&model, path)), Err(expected));
         }
     }

@@ -1,10 +1,12 @@
 //! Dynamic table capacity, retained storage and allocation peaks through
 //! production calls, with standing mutations of the production rules.
-//! The lifetime reservation is the caller's: HTTP/3 charges `most_held()`
-//! once, before the table allocates. Its control is a caller that does not.
+//! The lifetime reservation is taken by the HTTP/3 server's own
+//! `reserve_table`, once, before the table allocates.
 
 pub use fictionet::stdlib::protocols::qpack::TableMutation;
 use fictionet::stdlib::protocols::qpack::{Error, Table};
+use fictionet::stdlib::web::httpd::http3_explore;
+use fictionet_buf::Budget;
 
 use crate::{Model, StateKey, alloc};
 
@@ -14,47 +16,16 @@ pub(crate) const MAX_CAPACITY: u64 = 6 * 32;
 pub struct TableCalls {
     /// The production rule disabled for a standing control.
     pub mutation: TableMutation,
-    /// Whether the caller takes the lifetime reservation.
-    pub reservation: Reservation,
 }
 
-/// The caller's lifetime charge for the table.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Reservation {
-    /// The caller charges `most_held()` before any call, as HTTP/3 does.
-    Charged,
-    /// The caller charges nothing.
-    Omitted,
-}
-
-/// The standing controls: each breaks one rule, and the exploration must
-/// find a state that breaks the property beside it.
-pub const CONTROLS: [(TableMutation, Reservation, Violation); 5] = [
-    (
-        TableMutation::None,
-        Reservation::Omitted,
-        Violation::TablePaid,
-    ),
-    (
-        TableMutation::SlotTerm,
-        Reservation::Charged,
-        Violation::TablePaid,
-    ),
-    (
-        TableMutation::EvictFirst,
-        Reservation::Charged,
-        Violation::WireBound,
-    ),
-    (
-        TableMutation::SizeCheck,
-        Reservation::Charged,
-        Violation::WireBound,
-    ),
-    (
-        TableMutation::CapacityCheck,
-        Reservation::Charged,
-        Violation::WireBound,
-    ),
+/// The standing controls: each disables one production rule, and the
+/// exploration must find a state that breaks the property beside it.
+pub const CONTROLS: [(TableMutation, Violation); 5] = [
+    (TableMutation::Unreserved, Violation::TablePaid),
+    (TableMutation::SlotTerm, Violation::TablePaid),
+    (TableMutation::EvictFirst, Violation::WireBound),
+    (TableMutation::SizeCheck, Violation::WireBound),
+    (TableMutation::CapacityCheck, Violation::WireBound),
 ];
 
 /// A public table call.
@@ -148,10 +119,12 @@ impl Model for TableCalls {
     fn start(&self) -> State {
         let mut table = Table::new(MAX_CAPACITY);
         table.set_mutation(self.mutation);
-        let reservation = match self.reservation {
-            Reservation::Charged => table.most_held(),
-            Reservation::Omitted => 0,
-        };
+        // The server reserves before the table holds anything; nothing else
+        // charges the budget, so the charge is the whole reservation.
+        let budget = Budget::new(usize::MAX);
+        let reservation = http3_explore::reserve_table(&budget, &table)
+            .expect("an unlimited budget")
+            .bytes();
         State {
             table,
             owner: alloc::Owner::new(),
@@ -243,7 +216,6 @@ mod tests {
         let report = explore(
             &TableCalls {
                 mutation: TableMutation::None,
-                reservation: Reservation::Charged,
             },
             Bounds {
                 states: 500_000,
@@ -255,11 +227,8 @@ mod tests {
 
     #[test]
     fn disabled_rules_fail_and_replay() {
-        for (mutation, reservation, expected) in CONTROLS {
-            let model = TableCalls {
-                mutation,
-                reservation,
-            };
+        for (mutation, expected) in CONTROLS {
+            let model = TableCalls { mutation };
             let report = explore(
                 &model,
                 Bounds {

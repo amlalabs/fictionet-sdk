@@ -6,7 +6,7 @@
 //! checks of call results, so a broken rule reports the property it breaks
 //! rather than a call result that follows from it.
 
-use crate::{qpack_storage, qpack_sync, qpack_table};
+use crate::{qpack_feedback, qpack_storage, qpack_sync, qpack_table};
 use fictionet::stdlib::protocols::qpack::{BlockedSection, DecoderInstruction, ENTRY_OVERHEAD};
 use std::collections::BTreeSet;
 
@@ -15,7 +15,7 @@ pub enum State<'a> {
     /// The encoder against the decoder's table.
     Sync(&'a qpack_sync::SyncState),
     /// The decoder's feedback and the caller's queue.
-    Feedback(&'a qpack_sync::FeedbackState),
+    Feedback(&'a qpack_feedback::FeedbackState),
     /// One dynamic table and its charge.
     Table(&'a qpack_table::State),
     /// The blocked-section store and its caller.
@@ -28,7 +28,7 @@ pub enum Violation {
     /// An encoder synchronization property.
     Sync(qpack_sync::SyncViolation),
     /// A feedback property.
-    Feedback(qpack_sync::FeedbackViolation),
+    Feedback(qpack_feedback::FeedbackViolation),
     /// A table property.
     Table(qpack_table::Violation),
     /// A blocked storage property.
@@ -89,21 +89,25 @@ pub(crate) fn sync(s: &qpack_sync::SyncState) -> Result<(), qpack_sync::SyncViol
     Ok(())
 }
 
-/// Queued feedback, applied in order, brings the peer to exactly the count
-/// the decoder reported, and the queue stays bounded.
-pub(crate) fn feedback(s: &qpack_sync::FeedbackState) -> Result<(), qpack_sync::FeedbackViolation> {
-    use qpack_sync::FeedbackViolation;
+/// The server never makes a second decoder instruction while one waits,
+/// and the waiting one, once delivered, brings the peer to exactly the
+/// count the decoder reported.
+pub(crate) fn feedback(
+    s: &qpack_feedback::FeedbackState,
+) -> Result<(), qpack_feedback::FeedbackViolation> {
+    use qpack_feedback::FeedbackViolation;
 
     if let Some(fault) = &s.fault {
         return Err(fault.clone());
     }
-    if s.pending.len() > qpack_sync::PENDING {
-        return Err(FeedbackViolation::PendingBound);
-    }
-    if s.known > s.table.insert_count() {
+    if s.peer.known > s.table.insert_count() {
         return Err(FeedbackViolation::KnownBound);
     }
-    if s.pending.iter().fold(s.known, |known, p| p.apply(known)) != s.table.snapshot().reported {
+    let mut peer = s.peer.clone();
+    if let Some(waiting) = s.waiting {
+        peer.apply(waiting)?;
+    }
+    if peer.known != s.table.snapshot().reported {
         return Err(FeedbackViolation::Accounting);
     }
     Ok(())
