@@ -1423,3 +1423,228 @@ fn a_fork_and_its_original_go_their_own_ways() {
     run_turns(&mut fork, 1000);
     assert_eq!(fork.state(), world.state());
 }
+
+// The line for room, inboxes, and who pays for a link.
+
+#[test]
+fn a_full_node_does_not_hold_back_a_sibling_while_their_parent_has_room() {
+    let mut world = logged();
+    // Fills its node of 100, then waits for 10 more.
+    let mut held = Vec::new();
+    let full = script(move |env| {
+        if held.is_empty() {
+            held.push(env.charge(100).unwrap());
+        }
+        if let Some(more) = env.charge(10) {
+            held.push(more);
+            note(env, 1);
+            return Poll::Ready(());
+        }
+        Poll::Pending
+    });
+    // Charges 50 twice beside it, under the same parent.
+    let mut kept = Vec::new();
+    let sibling = script(move |env| {
+        for _ in 0..2 {
+            let Some(charge) = env.charge(50) else {
+                return Poll::Pending;
+            };
+            kept.push(charge);
+            note(env, 2);
+        }
+        env.wake_at(at(1000)).unwrap();
+        Poll::Pending
+    });
+    world.spawn(
+        None,
+        in_budget(
+            1000,
+            vec![in_budget(100, vec![full]), in_budget(100, vec![sibling])],
+        ),
+    );
+    world.step(at(0)).unwrap();
+    // The first waits for room in its own node; the parent has room, so
+    // the sibling's charges go through.
+    assert_eq!(world.state().tags(), [2, 2]);
+}
+
+#[test]
+fn a_wait_for_room_in_the_shared_parent_still_goes_first() {
+    let mut world = logged();
+    // Under a parent of 100: one holds 60 until 10, one waits for 60,
+    // and one that comes after waits for 30, which would fit beside the
+    // first but goes behind the older wait in the parent's line.
+    let parts = vec![
+        in_budget(1000, vec![charger(1, 60, at(10))]),
+        in_budget(1000, vec![charger(2, 60, at(20))]),
+        in_budget(1000, vec![charger(3, 30, at(20))]),
+    ];
+    world.spawn(None, in_budget(100, parts));
+    world.step(at(0)).unwrap();
+    assert_eq!(world.state().0, [(1, at(0))]);
+    world.step(at(10)).unwrap();
+    assert_eq!(world.state().0, [(1, at(0)), (2, at(10)), (3, at(10))]);
+}
+
+#[test]
+fn what_a_link_in_a_childs_node_holds_counts_against_that_node() {
+    let mut world = logged();
+    let each = PACKET_COST + 1;
+    world.spawn(
+        None,
+        script(move |env| {
+            let node = env.child_budget(2 * each);
+            let (mine, _theirs) = env.link_in(node, None);
+            let mut sent = 0;
+            while sent < 5 && env.send(mine, Packet::new([1])).is_ok() {
+                sent += 1;
+            }
+            note(env, sent);
+            // This proc's own node still has room: the link's packets
+            // count against the child node alone.
+            let charge = env.charge(1000).unwrap();
+            env.release(charge);
+            env.wake_at(at(10)).unwrap();
+            Poll::Pending
+        }),
+    );
+    world.step(at(0)).unwrap();
+    assert_eq!(world.state().tags(), [2]);
+}
+
+#[test]
+#[should_panic(expected = "paid for by its own node or one under it")]
+fn a_link_is_paid_for_only_under_the_proc_that_makes_it() {
+    let mut world = logged();
+    let other = world.budget(100);
+    world.spawn(
+        None,
+        script(move |env| {
+            env.link_in(other, None);
+            Poll::Ready(())
+        }),
+    );
+    let _ = world.step(at(0));
+}
+
+/// The ends of an inbox: its read end and its post end.
+#[derive(Default)]
+struct Mail {
+    log: Log,
+    inbox: Option<(LinkEnd, LinkEnd)>,
+}
+
+impl AsMut<Log> for Mail {
+    fn as_mut(&mut self) -> &mut Log {
+        &mut self.log
+    }
+}
+
+/// Posts `tag` to the inbox in the state, waiting while it is full, and
+/// notes the tag once it is in.
+fn poster(tag: u8) -> Proc<Mail> {
+    script::<Mail>(move |env| {
+        let (_, post) = env.state().inbox.unwrap();
+        match env.send(post, Packet::new([tag])) {
+            Ok(()) => {
+                note(env, 100 + u32::from(tag));
+                Poll::Ready(())
+            }
+            Err(_) => Poll::Pending,
+        }
+    })
+}
+
+/// A world whose first proc makes an inbox with room for `room` one-byte
+/// packets, reads one packet at each of the times in `reads`, noting
+/// each, and stays until 1000; and whose next procs post to it.
+fn mail(room: usize, reads: &[u64], posters: &[u8]) -> World<Mail, Proc<Mail>> {
+    let mut world = World::new(Mail::default());
+    let mut reads: VecDeque<Instant> = reads.iter().map(|&n| at(n)).collect();
+    world.spawn(
+        None,
+        script::<Mail>(move |env| {
+            let read = match env.state().inbox {
+                Some((read, _)) => read,
+                None => {
+                    let ends = env.inbox(Some(room * (PACKET_COST + 1)));
+                    env.state().inbox = Some(ends);
+                    ends.0
+                }
+            };
+            if reads.front().is_some_and(|&time| time <= env.now()) {
+                reads.pop_front();
+                if let Ok(Some(packet)) = env.recv(read) {
+                    note(env, u32::from(packet[0]));
+                }
+            }
+            let next = reads.front().copied().unwrap_or(at(1000));
+            match env.wake_at(next) {
+                Ok(()) => Poll::Pending,
+                Err(_) => Poll::Ready(()),
+            }
+        }),
+    );
+    for &tag in posters {
+        world.spawn(None, poster(tag));
+    }
+    world
+}
+
+#[test]
+fn many_procs_post_to_one_inbox_and_its_reader_reads_them_in_order() {
+    let mut world = mail(10, &[1, 2, 3], &[1, 2, 3]);
+    world.step(at(0)).unwrap();
+    assert_eq!(world.state().log.tags(), [101, 102, 103]);
+    for time in 1..=3 {
+        world.step(at(time)).unwrap();
+    }
+    assert_eq!(world.state().log.tags(), [101, 102, 103, 1, 2, 3]);
+}
+
+#[test]
+fn posters_to_a_full_inbox_wait_and_are_readied_oldest_first() {
+    // Room for one packet: the first post goes in, and the next two wait.
+    let mut world = mail(1, &[5, 10, 15], &[1, 2, 3]);
+    world.step(at(0)).unwrap();
+    assert_eq!(world.state().log.tags(), [101]);
+    // Each read makes room for one, and readies the oldest that waits.
+    world.step(at(5)).unwrap();
+    assert_eq!(world.state().log.tags(), [101, 1, 102]);
+    world.step(at(10)).unwrap();
+    assert_eq!(world.state().log.tags(), [101, 1, 102, 2, 103]);
+    world.step(at(15)).unwrap();
+    assert_eq!(world.state().log.tags(), [101, 1, 102, 2, 103, 3]);
+}
+
+#[test]
+fn an_inbox_closes_with_its_reader_and_readies_its_posters() {
+    let mut world = mail(1, &[], &[1, 2]);
+    world.step(at(0)).unwrap();
+    assert_eq!(world.state().log.tags(), [101]);
+    assert_eq!(world.live(), 2);
+    // The reader is done at 1000: the inbox closes, and the waiting
+    // poster is readied, and its post dropped, as a send into a closed
+    // link is.
+    world.step(at(1000)).unwrap();
+    let read = world.state().inbox.unwrap().0;
+    assert!(!world.core.is_open(read));
+    assert_eq!(world.state().log.tags(), [101, 102]);
+    assert_eq!(world.live(), 0);
+}
+
+#[test]
+#[should_panic(expected = "an end that belongs to it")]
+fn only_the_reader_reads_an_inbox() {
+    let mut world = mail(1, &[], &[]);
+    world.step(at(0)).unwrap();
+    world.spawn(
+        None,
+        script::<Mail>(|env| {
+            let (_, post) = env.state().inbox.unwrap();
+            let _ = env.recv(post);
+            Poll::Ready(())
+        }),
+    );
+    let _ = world.step(at(1));
+}

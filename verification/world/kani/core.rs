@@ -102,3 +102,62 @@ fn one_step_of_one_proc_keeps_the_step_guarantee() {
         assert_eq!(world.deadline(), wake.filter(|&at| at > now));
     }
 }
+
+/// The room harnesses' world: a node of `LIMIT` bytes under the root, a
+/// proc whose own node is under it, which holds `HELD` there and waits
+/// for `need` more, and a second proc whose own node is under the limited
+/// node if `under`, and under the root if not. Returns the core and the
+/// second proc.
+fn waiting_beside(need: usize, under: bool) -> (Core, ProcId) {
+    let mut core = Core::new();
+    let limited = core.add_budget(None, LIMIT);
+    let waiter = core.add_proc(None, Some(limited));
+    let other = core.add_proc(None, under.then_some(limited));
+    assert!(core.charge(waiter, HELD).is_some());
+    assert!(core.charge(waiter, need).is_none());
+    core.wait_room(waiter, need, false);
+    (core, other)
+}
+
+/// The limit of the room harnesses' node.
+const LIMIT: usize = 4;
+
+/// What the waiter holds in it.
+const HELD: usize = 3;
+
+/// A proc refused a charge that could fit in the node's whole limit waits
+/// in its line, and holds back every charge that needs room in that node,
+/// however small: any charge by a second proc whose node is under it is
+/// refused.
+#[kani::proof]
+#[kani::unwind(5)]
+fn a_wait_for_room_holds_back_every_charge_through_its_node() {
+    let (mut core, other) = waiting_beside(LIMIT - HELD + 1, true);
+    assert!(core.charge(other, kani::any()).is_none());
+}
+
+/// It holds back no charge that does not need room in that node: any
+/// charge by a second proc whose node is under the root alone goes
+/// through exactly when it fits there, beside what the waiter holds.
+#[kani::proof]
+#[kani::unwind(5)]
+fn a_wait_for_room_holds_back_no_charge_through_other_nodes() {
+    let (mut core, other) = waiting_beside(LIMIT - HELD + 1, false);
+    let bytes: usize = kani::any();
+    assert_eq!(
+        core.charge(other, bytes).is_some(),
+        bytes <= usize::MAX - HELD
+    );
+}
+
+/// A proc refused a charge larger than the node's whole limit, which could
+/// never fit, stands in no line and holds back nothing: any charge by a
+/// second proc whose node is under the limited one goes through exactly
+/// when it fits.
+#[kani::proof]
+#[kani::unwind(5)]
+fn a_charge_that_could_never_fit_holds_back_nothing() {
+    let (mut core, other) = waiting_beside(LIMIT + 1, true);
+    let bytes: usize = kani::any();
+    assert_eq!(core.charge(other, bytes).is_some(), bytes <= LIMIT - HELD);
+}
