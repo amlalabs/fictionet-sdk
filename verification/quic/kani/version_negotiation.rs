@@ -7,11 +7,10 @@
 //! values and lists the known versions of three arbitrary values, which
 //! covers every list of up to three known versions in every order. The
 //! downgrade check is proved over two-entry lists of each kind of version
-//! (`any_kinds`). The admission harnesses leave their boxed test keys
-//! undropped and need `-Z restrict-vtable`.
+//! (`any_kinds`). The admission harnesses hold a stand-in for the other
+//! version's keys, which no decision reads.
 
 use super::*;
-use crate::crypto::{HeaderKey, KeyPair, PacketKey};
 use crate::packet::{LongHeaderType, LongType};
 use crate::version::{is_known, negotiation_was_genuine, select_compatible};
 
@@ -83,7 +82,7 @@ fn a_client_reacts_once_never_to_its_own_version_and_by_preference() {
     let reacted: bool = kani::any();
     let listed: [u32; 3] = kani::any();
     let supported: [u32; 3] = kani::any();
-    let client = ClientNegotiation::new(
+    let client: ClientNegotiation<NoKeys> = ClientNegotiation::new(
         original,
         preference,
         reacted,
@@ -171,7 +170,7 @@ fn a_client_accepts_only_a_chosen_version_it_offered() {
     let original: u32 = kani::any();
     let preference = any_list();
     kani::assume(preference.contains(original));
-    let client =
+    let client: ClientNegotiation<NoKeys> =
         ClientNegotiation::new(original, preference, false, TransportParameters::default());
     let server: [u32; 3] = kani::any();
     let honest = select_compatible(original, &server, &client.offered);
@@ -193,49 +192,9 @@ fn a_client_accepts_only_a_chosen_version_it_offered() {
     }
 }
 
-struct NoKey;
-
-impl PacketKey for NoKey {
-    fn encrypt(&self, _: u64, _: &mut [u8], _: usize) {}
-    fn decrypt(
-        &self,
-        _: u64,
-        _: &[u8],
-        _: &mut bytes::BytesMut,
-    ) -> Result<(), crate::crypto::CryptoError> {
-        Ok(())
-    }
-    fn tag_len(&self) -> usize {
-        16
-    }
-    fn confidentiality_limit(&self) -> u64 {
-        0
-    }
-    fn integrity_limit(&self) -> u64 {
-        0
-    }
-}
-
-impl HeaderKey for NoKey {
-    fn decrypt(&self, _: usize, _: &mut [u8]) {}
-    fn encrypt(&self, _: usize, _: &mut [u8]) {}
-    fn sample_size(&self) -> usize {
-        16
-    }
-}
-
-fn keys() -> Keys {
-    Keys {
-        header: KeyPair {
-            local: Box::new(NoKey),
-            remote: Box::new(NoKey),
-        },
-        packet: KeyPair {
-            local: Box::new(NoKey),
-            remote: Box::new(NoKey),
-        },
-    }
-}
+/// What the other version's keys are in these harnesses: no decision
+/// reads them, and *ring*'s keys cannot be made under Kani.
+struct NoKeys;
 
 /// RFC 9369 section 4.1 and RFC 9368 section 2.3, for every state a
 /// connection can be in: Handshake packets are taken only in the current
@@ -258,7 +217,7 @@ fn admitted_only_in_its_version(ty: LongHeaderType) {
     kani::assume(server || offered.contains(other_version));
     let other = kani::any::<bool>().then(|| OtherInitial {
         version: other_version,
-        keys: keys(),
+        keys: NoKeys,
     });
     let negotiation = if server {
         Negotiation::Server(ServerNegotiation {
@@ -317,8 +276,6 @@ fn admitted_only_in_its_version(ty: LongHeaderType) {
         kani::assume(server || offered.contains(original));
         assert!(decodable.contains(version));
     }
-    // Leave the boxed keys undropped: their drop glue is not under test.
-    std::mem::forget(negotiation);
 }
 
 #[kani::proof]

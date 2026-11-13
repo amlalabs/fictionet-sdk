@@ -6,6 +6,7 @@
 //!          [--ssh PORT]... [--http PORT]... [--http-profile caddy|nginx]
 //!          [--ssh-auth accept|reject|password:VALUE]
 //!          [--mcp PORT]... [--a2a PORT]... [--fleet PORT]...
+//!          [--litellm PORT]... [--openai PORT]...
 //!          [--burst-window-ms MS] [--burst-syns N]
 //! ```
 //!

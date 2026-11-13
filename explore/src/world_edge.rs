@@ -34,8 +34,8 @@ use std::task::Poll;
 
 use fictionet::time::Instant;
 use fictionet::world::{
-    AttachId, Closed, Edge, Env, Frame, Input, Lane, LinkEnd, Rebase, Recv, SendPacket, Step, View,
-    World, recv, send, turn,
+    AttachId, Basis, Closed, Edge, Env, Frame, Input, Lane, LinkEnd, Rebase, Recv, SendPacket,
+    Step, View, World, recv, send, turn,
 };
 use fictionet::{PACKET_COST, Packet};
 use fictionet_buf::Fork;
@@ -121,12 +121,19 @@ enum Echoing {
 
 /// What the procs saw holds no time.
 impl Rebase for Echoes {
-    fn rebase(&mut self, _: Instant) {}
+    fn rebase(&mut self, _: &mut Basis) {}
 }
 
-/// An echo waits for no time.
+/// An echo waits for no time; it names its end, in itself and in the
+/// step it is at.
 impl Rebase for Echo {
-    fn rebase(&mut self, _: Instant) {}
+    fn rebase(&mut self, basis: &mut Basis) {
+        self.end.rebase(basis);
+        match &mut self.now {
+            Echoing::Reading(reading) => reading.rebase(basis),
+            Echoing::Sending(sending) => sending.rebase(basis),
+        }
+    }
 }
 
 impl Step<Echoes, Echo> for Echo {

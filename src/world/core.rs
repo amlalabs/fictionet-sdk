@@ -14,6 +14,7 @@ use fictionet_buf::{Arena, Audit, Fifo, Fork, Id, Seq, Table};
 
 use super::ask::{AskId, Asked};
 use super::attach::{AttachId, Attached, Input};
+use super::basis::{Basis, Lives};
 use super::budget::{BudgetId, Budgets};
 use super::link::{Link, LinkEnd, SendWait, Side, cost};
 use crate::time::Instant;
@@ -58,6 +59,24 @@ const ENDS: usize = 2 * LINKS;
 /// Places in the lines for room: a waiting proc stands in the line of each
 /// limited node that refused it, and the room harness's waiter in one.
 const LINED: usize = PROCS;
+
+/// Makes `table` again with every entry read by `read`: for the indexes,
+/// whose keys change order when a basis reads them.
+pub(super) fn reread<K: Ord + Copy, V: Copy, const N: usize>(
+    table: &mut Table<K, V, N>,
+    mut read: impl FnMut(&mut K, &mut V),
+) {
+    let mut entries: Seq<(K, V), N> = Seq::new();
+    for (&key, &value) in table.iter() {
+        entries.push((key, value));
+    }
+    *table = Table::new();
+    for at in 0..entries.len() {
+        let (mut key, mut value) = *entries.get(at).expect("within the length");
+        read(&mut key, &mut value);
+        table.insert(key, value);
+    }
+}
 
 /// Adds `id` to `procs` unless it is there: a proc is readied, or lined
 /// up again, once.
@@ -774,6 +793,189 @@ impl Core {
     /// The number of procs that have not retired.
     pub(super) fn live(&self) -> usize {
         self.procs.len()
+    }
+
+    // Keys.
+
+    /// The basis to read this core's times and ids by.
+    pub(super) fn basis(&self) -> Basis {
+        Basis::new(
+            self.now,
+            Lives::of(self.procs.iter().map(|(id, _)| id)),
+            Lives::of(self.links.iter().map(|(id, _)| id)),
+            self.budgets.lives(),
+            Lives::of(self.attachments.iter().map(|(id, _)| id)),
+            Lives::of(self.asks.iter().map(|(id, _)| id)),
+        )
+    }
+
+    /// Reads every time and id in the core by `basis`, and renumbers the
+    /// arming numbers on wakes and waits for room and to post to their
+    /// order, so that how many waits were armed before them is forgotten
+    /// and only which came first is kept. The indexes are read the same
+    /// way, entry by entry.
+    pub(super) fn rebase(&mut self, basis: &mut Basis) {
+        basis.time(&mut self.now);
+        let mut order: Seq<u64, { 2 * PROCS + ENDS }> = Seq::new();
+        let note = |order: &mut Seq<u64, { 2 * PROCS + ENDS }>, arming: u64| {
+            let at = order.partition_point(|&before| before < arming);
+            if order.get(at) != Some(&arming) {
+                order.insert(at, arming);
+            }
+        };
+        for (_, proc) in self.procs.iter() {
+            if let Some(wake) = proc.wake {
+                note(&mut order, wake.arming);
+            }
+            if let Some(room) = proc.room {
+                note(&mut order, room.armed);
+            }
+        }
+        for (_, link) in self.links.iter() {
+            for side in [Side::Inside, Side::Outside] {
+                if let Some(wait) = link.end(side).send_wait {
+                    note(&mut order, wait.armed);
+                }
+            }
+        }
+        for (&(_, armed), _) in self.posts.iter() {
+            note(&mut order, armed);
+        }
+        let rank = |arming: u64| order.partition_point(|&before| before < arming) as u64;
+        self.arming = order.len() as u64;
+
+        let mut procs: Seq<Id<Proc>, PROCS> = Seq::new();
+        for (id, _) in self.procs.iter() {
+            procs.push(id);
+        }
+        for at in 0..procs.len() {
+            let id = *procs.get(at).expect("within the length");
+            let proc = self.procs.get_mut(id).expect("listed above");
+            if let Some(parent) = &mut proc.parent {
+                basis.proc(parent);
+            }
+            basis.budget(&mut proc.budget);
+            if let Some(wake) = &mut proc.wake {
+                basis.time(&mut wake.at);
+                wake.arming = rank(wake.arming);
+            }
+            if let Some(room) = &mut proc.room {
+                room.armed = rank(room.armed);
+            }
+        }
+        for _ in 0..self.ready.len() {
+            let mut id = self.ready.pop_front().expect("within the length");
+            basis.proc(&mut id);
+            self.ready.push_back(id);
+        }
+
+        let mut links: Seq<Id<Link>, LINKS> = Seq::new();
+        for (id, _) in self.links.iter() {
+            links.push(id);
+        }
+        for at in 0..links.len() {
+            let id = *links.get(at).expect("within the length");
+            let link = self.links.get_mut(id).expect("listed above");
+            basis.budget(&mut link.payer);
+            if let Some(attachment) = &mut link.attachment {
+                basis.attachment(attachment);
+            }
+            for side in [Side::Inside, Side::Outside] {
+                let end = link.end_mut(side);
+                if let Some(owner) = &mut end.owner {
+                    basis.proc(owner);
+                }
+                if let Some(wait) = &mut end.send_wait {
+                    wait.armed = rank(wait.armed);
+                }
+            }
+        }
+
+        self.budgets.rebase(basis);
+        basis.budget(&mut self.root);
+
+        let mut attachments: Seq<Id<Attached>, ATTACHMENTS> = Seq::new();
+        for (id, _) in self.attachments.iter() {
+            attachments.push(id);
+        }
+        for at in 0..attachments.len() {
+            let id = *attachments.get(at).expect("within the length");
+            let attached = self.attachments.get_mut(id).expect("listed above");
+            basis.link(&mut attached.link);
+        }
+
+        let mut asks: Seq<Id<Asked>, ASKS> = Seq::new();
+        for (id, _) in self.asks.iter() {
+            asks.push(id);
+        }
+        for at in 0..asks.len() {
+            let id = *asks.get(at).expect("within the length");
+            let ask = self.asks.get_mut(id).expect("listed above");
+            basis.proc(&mut ask.by);
+        }
+
+        reread(&mut self.wakes, |(at, arming), proc| {
+            basis.time(at);
+            *arming = rank(*arming);
+            basis.proc(proc);
+        });
+        reread(&mut self.lines, |(node, armed), proc| {
+            basis.budget(node);
+            *armed = rank(*armed);
+            basis.proc(proc);
+        });
+        reread(&mut self.sends, |(node, armed), (proc, end, _)| {
+            basis.budget(node);
+            *armed = rank(*armed);
+            basis.proc(proc);
+            basis.end(end);
+        });
+        reread(&mut self.posts, |(link, armed), (proc, _)| {
+            basis.link(link);
+            *armed = rank(*armed);
+            basis.proc(proc);
+        });
+        reread(&mut self.posting, |(proc, armed), end| {
+            basis.proc(proc);
+            if let Mark::At(armed) = armed {
+                *armed = rank(*armed);
+            }
+            basis.end(end);
+        });
+        reread(&mut self.owned, |(proc, end), ()| {
+            basis.proc(proc);
+            if let Mark::At(end) = end {
+                basis.end(end);
+            }
+        });
+        reread(&mut self.children, |(parent, child), ()| {
+            basis.proc(parent);
+            if let Mark::At(child) = child {
+                basis.proc(child);
+            }
+        });
+        reread(&mut self.asked, |(proc, ask), ()| {
+            basis.proc(proc);
+            if let Mark::At(ask) = ask {
+                basis.ask(ask);
+            }
+        });
+        reread(&mut self.paid, |(node, link), ()| {
+            basis.budget(node);
+            if let Mark::At(link) = link {
+                basis.link(link);
+            }
+        });
+    }
+
+    /// Sets the generations of every arena to zero, once every id into
+    /// them has been read by a [`Basis`].
+    pub(super) fn renumber(&mut self) {
+        self.procs.renumber();
+        self.links.renumber();
+        self.budgets.renumber();
+        self.attachments.renumber();
+        self.asks.renumber();
     }
 
     // Links.

@@ -1,8 +1,8 @@
 //! [`View`]: what a world's core holds, read from outside the world.
 
-use super::core::{Core, PROCS};
+use super::core::Core;
 use super::link::Side;
-use fictionet_buf::{Fork, Seq, Table};
+use fictionet_buf::Fork;
 
 use super::{AskId, AttachId, BudgetId, LinkEnd, ProcId, Rebase, World};
 use crate::time::Instant;
@@ -95,45 +95,36 @@ impl<S, P> World<S, P> {
 }
 
 impl<S: Fork + Rebase, P: Fork + Rebase> World<S, P> {
-    /// A fork of the world with every time in it taken relative to its
-    /// clock: its clock at zero, each proc's wake time, and the times its
-    /// state and its procs hold, each moved back by the world's time. Two
-    /// worlds that differ only in when they are have equal rebased forks,
-    /// which is what a checker that merges such states keys them on. It
-    /// is not a world to run on: its clock no longer says when it is.
+    /// A fork of the world read by its [`Basis`](super::Basis): every time in it taken
+    /// relative to its clock, which reads [`Basis::origin`](super::Basis::origin), every id
+    /// renumbered relative to the values it names, and the order of its
+    /// wakes and waits for room kept without how many came before. Two
+    /// worlds that differ only in when they are, or in how many values
+    /// their arenas held before, have equal rebased forks, which is what a
+    /// checker that merges such states keys them on. It is not a world to
+    /// go on with.
     pub fn rebased(&self) -> World<S, P> {
-        let now = self.core.now;
+        self.rebased_with(()).0
+    }
+
+    /// [`rebased`](Self::rebased), with `extra`, such as what a checker
+    /// keeps of the world beside it, read by the same basis, so its times
+    /// and ids match the world's.
+    pub fn rebased_with<X: Rebase>(&self, mut extra: X) -> (World<S, P>, X) {
+        let mut basis = self.core.basis();
         let mut world = self.fork();
-        world.core.now = Instant::ZERO;
-        let mut procs: Seq<_, PROCS> = Seq::new();
-        for (id, _) in world.core.procs.iter() {
-            procs.push(id);
-        }
-        // The wake table is keyed by time, so it is built again from the
-        // rebased wakes.
-        world.core.wakes = Table::new();
-        for at in 0..procs.len() {
-            let id = *procs.get(at).expect("within the length");
-            if let Some(wake) = world
-                .core
-                .procs
-                .get_mut(id)
-                .and_then(|proc| proc.wake.as_mut())
-            {
-                wake.at.rebase(now);
-                let key = (wake.at, wake.arming);
-                world.core.wakes.insert(key, ProcId(id));
-            }
-        }
-        world.state.rebase(now);
+        world.core.rebase(&mut basis);
+        world.state.rebase(&mut basis);
         for at in 0..world.parts.len() {
             world
                 .parts
                 .get_mut(at)
                 .expect("within the length")
-                .rebase(now);
+                .rebase(&mut basis);
         }
-        world
+        extra.rebase(&mut basis);
+        world.core.renumber();
+        (world, extra)
     }
 }
 
