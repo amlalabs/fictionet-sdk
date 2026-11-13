@@ -28,6 +28,10 @@
 
 pub mod checksum;
 pub mod input;
+pub mod ip_reassembly;
+pub mod mptcp;
+pub mod seed;
+pub mod tcp_seq;
 
 #[cfg(fv_driver)]
 mod driver;
@@ -41,8 +45,25 @@ pub struct Target {
 }
 
 /// Every fuzz target, as `fuzz_targets/` and `Cargo.toml` name them.
-pub const TARGETS: &[Target] = &[Target {
-    name: "checksum",
-    run: checksum::run,
-    seeds: checksum::seeds,
-}];
+pub const TARGETS: &[Target] = &[
+    Target {
+        name: "checksum",
+        run: checksum::run,
+        seeds: checksum::seeds,
+    },
+    Target {
+        name: "ip_reassembly",
+        run: ip_reassembly::run,
+        seeds: ip_reassembly::seeds,
+    },
+    Target {
+        name: "mptcp",
+        run: mptcp::run,
+        seeds: mptcp::seeds,
+    },
+    Target {
+        name: "tcp_seq",
+        run: tcp_seq::run,
+        seeds: tcp_seq::seeds,
+    },
+];
