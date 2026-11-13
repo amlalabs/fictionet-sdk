@@ -619,7 +619,25 @@ impl Wire for Message {
     }
 
     fn write(&self, out: &mut Vec<u8>) -> Result<(), Error> {
-        let mut w = Payload::new(
+        self.write_within(out, MAX_PAYLOAD)
+    }
+}
+
+impl Message {
+    /// The payload as the server read the message, with no limit on its
+    /// length, so a message read under a transport's larger
+    /// [`Limits`](super::transport::Limits) is written back whole.
+    /// [`Wire::write`] writes at most [`MAX_PAYLOAD`] bytes, as every peer
+    /// reads (RFC 4253 section 6.1).
+    pub fn read_payload(&self) -> Result<Vec<u8>, Error> {
+        let mut out = Vec::new();
+        self.write_within(&mut out, usize::MAX)?;
+        Ok(out)
+    }
+
+    /// [`Wire::write`], the payload at most `limit` bytes.
+    fn write_within(&self, out: &mut Vec<u8>, limit: usize) -> Result<(), Error> {
+        let mut w = Payload::within(
             out,
             match self {
                 Self::GlobalRequest { .. } => 80,
@@ -637,6 +655,7 @@ impl Wire for Message {
                 Self::ChannelSuccess(_) => 99,
                 Self::ChannelFailure(_) => 100,
             },
+            limit,
         )?;
         match self {
             Self::GlobalRequest {

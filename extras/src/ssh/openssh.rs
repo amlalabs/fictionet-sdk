@@ -49,8 +49,8 @@ use fictionet::stdlib::protocols::ssh::{
     CarriageReturns, DisconnectReason, Identification, Refusal, VersionRules,
 };
 use fictionet::stdlib::services::ssh::{
-    Announcement, Answer, Farewell, Farewells, Fault, HostKeyRotation, OutOfTurn, Stage,
-    Unexpected, UserNames,
+    Announcement, Answer, AuthNames, Farewell, Farewells, Fault, HostKeyRotation, OutOfTurn, Stage,
+    Unexpected,
 };
 
 /// OpenSSH 9.6's server, as it meets clients that break its rules.
@@ -271,7 +271,7 @@ fn bignum<'a>(fields: &mut Reader<'a>) -> Option<&'a [u8]> {
     Some(&mpint[zeros..])
 }
 
-impl UserNames for OpenSsh {
+impl AuthNames for OpenSsh {
     /// `input_userauth_request` reads the name with `sshpkt_get_cstring`,
     /// which refuses one holding NUL anywhere but at its end, where the
     /// NUL is dropped, and closes without a word. Any other bytes are
@@ -281,6 +281,14 @@ impl UserNames for OpenSsh {
     fn account<'a>(&self, name: &'a [u8]) -> Option<&'a [u8]> {
         let name = cstring(name)?;
         Some(name.split(|&byte| byte == b':').next().unwrap_or(name))
+    }
+    /// `input_userauth_request` reads the service and the method with
+    /// `sshpkt_get_cstring` too, before it looks at either: any bytes
+    /// with no NUL but one at the end, which is dropped. The service is
+    /// compared with the first request's as read, and the method looked
+    /// up by it (`authmethod_lookup` in auth2.c).
+    fn name<'a>(&self, name: &'a [u8]) -> Option<&'a [u8]> {
+        cstring(name)
     }
 }
 
@@ -386,18 +394,19 @@ impl Farewells for OpenSsh {
                 }
             }
             // `input_userauth_request`'s `ssh_packet_disconnect`, formatted
-            // into its room. Each user is the account `UserNames` read,
-            // the name up to its style, in the bytes the client sent.
+            // into its room. Each user is the account `AuthNames` read,
+            // the name up to its style, in the bytes the client sent, and
+            // each service as `AuthNames` read it.
             Fault::Changed { from, to } => {
                 let mut description = [
                     &b"Change of username or service not allowed: ("[..],
                     from.user,
                     b",",
-                    from.service.as_bytes(),
+                    from.service,
                     b") -> (",
                     to.user,
                     b",",
-                    to.service.as_bytes(),
+                    to.service,
                     b")",
                 ]
                 .concat();

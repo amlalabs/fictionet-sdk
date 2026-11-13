@@ -35,7 +35,7 @@ use fictionet::stdlib::protocols::ssh::transport::{
     Curve, Extensions, HostKey, HostKeys, Moduli, Pong, Transport, TransportError,
 };
 use fictionet::stdlib::protocols::ssh::{Identification, KexInit};
-use fictionet::stdlib::services::ssh::{AuthMethod, Config};
+use fictionet::stdlib::services::ssh::{AuthMethod, Config, NoneMethod};
 
 pub mod honeypot;
 pub mod moduli;
@@ -177,11 +177,12 @@ impl Profile {
     /// its ordered algorithms with `host_keys`', the group exchange over
     /// `moduli` (normally [`moduli::OpenSshModuli::ubuntu_24_04`], made
     /// once and shared), its EXT_INFO, how its transport dispatches
-    /// messages and how long a packet it reads, the version lines and
-    /// user names it takes, what it says as it drops a connection, what it
+    /// messages and how long a packet it reads, the version lines it takes
+    /// and how it reads the user, service and method names authentication
+    /// requests start with, what it says as it drops a connection, what it
     /// does with messages out of turn and how it announces and proves its
-    /// host keys ([`openssh::OpenSsh`]), and its authentication limits and
-    /// banner.
+    /// host keys ([`openssh::OpenSsh`]), the authentication methods it runs
+    /// (`none` only once), and its authentication limits and banner.
     pub fn server_config(&self, host_keys: Arc<HostKeys>, moduli: Arc<dyn Moduli>) -> Config {
         let supported = Transport::new(host_keys.clone(), self.identification.clone());
         let mut config = Config::new(host_keys, self.identification.clone());
@@ -191,7 +192,9 @@ impl Profile {
         config.dispatch = openssh::OpenSsh::DISPATCH;
         config.limits = openssh::OpenSsh::LIMITS;
         config.version_rules = Arc::new(openssh::OpenSsh);
-        config.user_names = Arc::new(openssh::OpenSsh);
+        config.auth_names = Arc::new(openssh::OpenSsh);
+        config.methods = self.authentication_methods.clone();
+        config.none = NoneMethod::Once;
         config.farewells = Arc::new(openssh::OpenSsh);
         config.out_of_turn = Arc::new(openssh::OpenSsh);
         config.host_key_rotation = Some(Arc::new(openssh::OpenSsh));

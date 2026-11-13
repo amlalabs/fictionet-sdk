@@ -1535,15 +1535,10 @@ impl Farewells for Said {
         let Fault::Changed { from, to } = fault else {
             panic!("only a change is said farewell to here: {fault:?}");
         };
-        self.0.lock().unwrap().push(
-            [
-                from.user,
-                from.service.as_bytes(),
-                to.user,
-                to.service.as_bytes(),
-            ]
-            .map(<[u8]>::to_vec),
-        );
+        self.0
+            .lock()
+            .unwrap()
+            .push([from.user, from.service, to.user, to.service].map(<[u8]>::to_vec));
         Plain.farewell(fault)
     }
 }
@@ -1554,7 +1549,22 @@ impl Farewells for Said {
 fn authenticate<H: Handler>(
     handler: Arc<H>,
     farewells: Arc<Said>,
-    user_names: Arc<dyn UserNames>,
+    auth_names: Arc<dyn AuthNames>,
+    payloads: &[Vec<u8>],
+) -> (Vec<u8>, Option<Error>, bool) {
+    authenticate_with(
+        handler,
+        farewells,
+        |config| config.auth_names = auth_names,
+        payloads,
+    )
+}
+
+/// [`authenticate`], with `configure` run on the server's configuration.
+fn authenticate_with<H: Handler>(
+    handler: Arc<H>,
+    farewells: Arc<Said>,
+    configure: impl FnOnce(&mut Config),
     payloads: &[Vec<u8>],
 ) -> (Vec<u8>, Option<Error>, bool) {
     let mut config = Config::new(
@@ -1562,7 +1572,7 @@ fn authenticate<H: Handler>(
         ssh::Identification::new("2.0", "test", None).unwrap(),
     );
     config.farewells = farewells;
-    config.user_names = user_names;
+    configure(&mut config);
     let mut layer = Ssh::with_transport(
         &ScopeSource::default(),
         Arc::new(config),
@@ -1641,7 +1651,7 @@ fn a_change_of_user_or_service_ends_the_connection_with_its_farewell() {
     }
 }
 
-/// The account a request is for is what the server's [`UserNames`] reads
+/// The account a request is for is what the server's [`AuthNames`] reads
 /// from its user name, any bytes, and a change of account is found from
 /// the fields a request starts with, before its method's are read: a
 /// request for another account that stops after its method's name gets
@@ -1651,9 +1661,12 @@ fn a_change_of_user_or_service_ends_the_connection_with_its_farewell() {
 fn a_change_is_found_by_account_before_the_method_is_read() {
     /// Takes any name without NUL, the account ending at a colon.
     struct Styled;
-    impl UserNames for Styled {
+    impl AuthNames for Styled {
         fn account<'a>(&self, name: &'a [u8]) -> Option<&'a [u8]> {
             (!name.contains(&0)).then(|| name.split(|&byte| byte == b':').next().unwrap_or(name))
+        }
+        fn name<'a>(&self, name: &'a [u8]) -> Option<&'a [u8]> {
+            Plain.name(name)
         }
     }
     /// A request from `user` by `method`, with none of its fields.
@@ -1731,6 +1744,175 @@ fn a_change_is_found_by_account_before_the_method_is_read() {
     let payloads = [service_request(), bare(&[0xff], "none")];
     let (_, error, _) = authenticate(handler, Arc::default(), Arc::new(Plain), &payloads);
     assert!(error.is_some(), "Plain takes only UTF-8 names");
+}
+
+/// A request's head as the client sent it: `user`, `service` and
+/// `method`, with nothing after them.
+fn head_only(user: &[u8], service: &[u8], method: &[u8]) -> Vec<u8> {
+    let mut payload = vec![50];
+    for field in [user, service, method] {
+        payload.extend_from_slice(&(field.len() as u32).to_be_bytes());
+        payload.extend_from_slice(field);
+    }
+    payload
+}
+
+/// The service and method names are read by the server's [`AuthNames`],
+/// before anything else is looked at: a reader that drops a NUL at the
+/// end of a name and takes any other bytes without NUL reads
+/// `ssh-connection` with a NUL after it as `ssh-connection`, so a second
+/// request that names it is no change, and takes a service that is not a
+/// name, a method name with a NUL after it and an empty one, each failed
+/// and the connection going on. [`Plain`] reads them as names, and ends
+/// the connection for each.
+#[test]
+fn service_and_method_names_are_read_by_the_servers_names() {
+    /// Any bytes without NUL but one at the end, which is dropped.
+    struct Cstrings;
+    impl AuthNames for Cstrings {
+        fn account<'a>(&self, name: &'a [u8]) -> Option<&'a [u8]> {
+            self.name(name)
+        }
+        fn name<'a>(&self, name: &'a [u8]) -> Option<&'a [u8]> {
+            let name = name.strip_suffix(&[0]).unwrap_or(name);
+            (!name.contains(&0)).then_some(name)
+        }
+    }
+    let connection = b"ssh-connection".as_slice();
+    for request in [
+        head_only(b"ubuntu", b"ssh-connection\0", b"none"),
+        head_only(b"ubuntu", connection, b"none\0"),
+        head_only(b"ubuntu", connection, b""),
+        head_only(b"ubuntu", b"ssh connection", b"none"),
+    ] {
+        let payloads = [
+            service_request(),
+            request.clone(),
+            head_only(b"ubuntu", connection, b"none"),
+        ];
+        let said = Arc::new(Said::default());
+        let handler = Arc::new(ConnectionOnly(Default::default()));
+        let (replies, error, ended) =
+            authenticate(handler, said.clone(), Arc::new(Cstrings), &payloads);
+        assert!(error.is_none(), "{error:?}");
+        let space = request.windows(14).any(|w| w == b"ssh connection");
+        if space {
+            // A service that is not `ssh-connection` is a change from it.
+            assert_eq!(
+                replies,
+                [ssh::msg::SERVICE_ACCEPT, 51, ssh::msg::DISCONNECT]
+            );
+            assert!(ended);
+        } else {
+            assert_eq!(replies, [ssh::msg::SERVICE_ACCEPT, 51, 51]);
+            assert!(said.0.lock().unwrap().is_empty() && !ended);
+        }
+
+        let handler = Arc::new(ConnectionOnly(Default::default()));
+        let (_, error, ended) =
+            authenticate(handler, Arc::default(), Arc::new(Plain), &payloads[..2]);
+        assert!(error.is_some() && ended, "Plain takes only names");
+    }
+}
+
+/// RFC 4252 section 5 lets a server fail a method it does not support.
+/// One the server does not run ([`Config::methods`]) is handed to the
+/// handler as [`auth::Method::Other`], its fields never read, so a
+/// request that stops after the method's name, or whose fields are ones
+/// the method would refuse, is failed and the connection goes on. One
+/// the server runs is read by its fields, and such a request ends it.
+#[test]
+fn a_method_the_server_does_not_run_is_failed_unread() {
+    let connection = b"ssh-connection".as_slice();
+    let mut odd = head_only(b"ubuntu", connection, b"keyboard-interactive");
+    for field in [b"".as_slice(), &[0xff]] {
+        odd.extend_from_slice(&(field.len() as u32).to_be_bytes());
+        odd.extend_from_slice(field);
+    }
+    let requests = [
+        head_only(b"ubuntu", connection, b"keyboard-interactive"),
+        odd,
+        head_only(b"ubuntu", connection, b"password"),
+    ];
+    for request in requests {
+        let named = request.windows(8).any(|w| w == b"password");
+        let runs = if named {
+            AuthMethod::Password
+        } else {
+            AuthMethod::KeyboardInteractive
+        };
+        let payloads = [service_request(), request.clone()];
+        let observed = Arc::new(tests::Observed(Default::default()));
+        let (replies, error, ended) = authenticate_with(
+            observed.clone(),
+            Arc::default(),
+            |config| config.methods.retain(|method| *method != runs),
+            &payloads,
+        );
+        assert!(error.is_none(), "{error:?}");
+        assert_eq!(replies, [ssh::msg::SERVICE_ACCEPT, 51]);
+        assert!(!ended);
+        let (_, fields) = auth::Head::split(&request).unwrap();
+        assert!(observed.0.lock().unwrap().iter().any(|event| matches!(
+            event,
+            Event::Authentication {
+                request: auth::Request {
+                    method: auth::Method::Other { name, data },
+                    ..
+                },
+                ..
+            } if name.as_slice() == runs.name().as_bytes() && data.as_slice() == fields
+        )));
+
+        let handler = Arc::new(ConnectionOnly(Default::default()));
+        let (_, error, ended) = authenticate_with(handler, Arc::default(), |_| {}, &payloads);
+        assert!(error.is_some() && ended, "a method the server runs is read");
+    }
+}
+
+/// Under [`NoneMethod::Once`] the server runs `none` only the first time:
+/// a later `none` request is for a method it does not run, failed with
+/// its fields never read, so one with bytes after its name is failed and
+/// the connection goes on. The first is read, and with bytes after its
+/// name ends the connection, as under [`NoneMethod::Always`] every one
+/// does.
+#[test]
+fn none_runs_as_often_as_the_server_says() {
+    let connection = b"ssh-connection".as_slice();
+    let none = head_only(b"ubuntu", connection, b"none");
+    let trailing = [&none[..], &[0]].concat();
+    for (runs, payloads, read) in [
+        (
+            NoneMethod::Once,
+            [service_request(), none.clone(), trailing.clone()],
+            true,
+        ),
+        (
+            NoneMethod::Always,
+            [service_request(), none.clone(), trailing.clone()],
+            false,
+        ),
+        (
+            NoneMethod::Once,
+            [service_request(), trailing.clone(), none.clone()],
+            false,
+        ),
+    ] {
+        let handler = Arc::new(ConnectionOnly(Default::default()));
+        let (replies, error, ended) = authenticate_with(
+            handler,
+            Arc::default(),
+            |config| config.none = runs,
+            &payloads,
+        );
+        if read {
+            assert!(error.is_none(), "{error:?}");
+            assert_eq!(replies, [ssh::msg::SERVICE_ACCEPT, 51, 51]);
+            assert!(!ended);
+        } else {
+            assert!(error.is_some() && ended, "{runs:?}");
+        }
+    }
 }
 
 /// RFC 4252 section 5: a first request for a service the server does not

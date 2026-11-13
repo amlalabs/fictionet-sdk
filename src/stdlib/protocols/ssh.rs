@@ -1120,7 +1120,7 @@ impl<'a> Reader<'a> {
 /// Whether `b` may be a name in a name-list: 1 to [`MAX_NAME`] bytes of
 /// printable US-ASCII, with no comma. A name with an `@` is an extension
 /// name, `name@domainname`, so it has one `@` with text on both sides.
-fn is_name(b: &[u8]) -> bool {
+pub(crate) fn is_name(b: &[u8]) -> bool {
     let at_ok = match b.iter().position(|&c| c == b'@') {
         None => true,
         Some(i) => i > 0 && i + 1 < b.len() && !b[i + 1..].contains(&b'@'),
@@ -1196,10 +1196,15 @@ fn put_disconnect_fields(
 }
 
 fn list_len(names: &[String], ok: fn(&[u8]) -> bool) -> Result<usize, Error> {
+    list_len_within(names, ok, MAX_NAME_LIST)
+}
+
+/// [`list_len`], for a list of at most `most` bytes.
+fn list_len_within(names: &[String], ok: fn(&[u8]) -> bool, most: usize) -> Result<usize, Error> {
     let mut size = names.len().saturating_sub(1);
     for name in names {
         size = size.saturating_add(name.len());
-        if size > MAX_NAME_LIST || !ok(name.as_bytes()) {
+        if size > most || !ok(name.as_bytes()) {
             return Err(Error::Unwritable);
         }
     }
@@ -1446,6 +1451,32 @@ impl KexInit {
         let k = Self::read(&mut r, most.saturating_sub(KEXINIT_FIXED))?;
         r.finish()?;
         Ok(k)
+    }
+
+    /// Appends the KEXINIT payload as [`Message::write`] does, but one of
+    /// up to `most` bytes rather than [`MAX_PAYLOAD`]: the counterpart of
+    /// [`parse_within`](Self::parse_within), which writes back whole what
+    /// it read. `out` is unchanged on error.
+    pub fn write_within(&self, most: usize, out: &mut Vec<u8>) -> Result<(), Error> {
+        let list_most = most.saturating_sub(KEXINIT_FIXED);
+        let mut lengths = [0; 10];
+        let mut len = KEXINIT_FIXED;
+        for ((list, ok), length) in self.lists().into_iter().zip(&mut lengths) {
+            *length = list_len_within(list, ok, list_most)?;
+            len = len.saturating_add(*length);
+        }
+        if len > most || u32::try_from(len).is_err() {
+            return Err(Error::Unwritable);
+        }
+        out.try_reserve_exact(len).map_err(|_| Error::Unwritable)?;
+        out.push(msg::KEXINIT);
+        out.extend_from_slice(&self.cookie);
+        for ((list, _), len) in self.lists().into_iter().zip(lengths) {
+            write_list(out, list, len);
+        }
+        put_boolean(out, self.first_kex_packet_follows);
+        put_uint32(out, self.reserved);
+        Ok(())
     }
 
     /// The fields after the message number, each name-list of at most

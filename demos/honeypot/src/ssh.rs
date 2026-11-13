@@ -115,7 +115,9 @@ impl ssh::Handler for Application {
             ssh::AuthDecision::Reject {
                 methods: self.profile.authentication_methods.clone(),
                 partial_success: false,
-                delay: if matches!(attempt.request.method, auth::Method::None) {
+                // OpenSSH waits after every failure but one by the name
+                // `none`, run or not (`input_userauth_request` in auth2.c).
+                delay: if attempt.request.method.name() == b"none" {
                     Duration::ZERO
                 } else if matches!(
                     &attempt.request.method,

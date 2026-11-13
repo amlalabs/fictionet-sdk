@@ -9,9 +9,8 @@
 
 use std::net::SocketAddr;
 
-use fictionet::stdlib::codec::Wire;
 use fictionet::stdlib::network::ConnError;
-use fictionet::stdlib::protocols::ssh::{self as protocol, auth, connection};
+use fictionet::stdlib::protocols::ssh::{auth, connection};
 use fictionet::stdlib::services::ssh::{
     AuthAttempt, AuthDecision, Context, Ended, Event, Handler, Output, SessionRequest,
 };
@@ -88,6 +87,9 @@ impl<H: Handler, O: Observer> Handler for Observed<H, O> {
 /// bytes. [`Record::new`] keeps the exact bytes for restricted evidence. Its
 /// `wire_payload` fields can be decoded with the corresponding protocol
 /// codec; they are reconstructed payloads, not encrypted packets or padding.
+/// An authentication request's is written as the server read it
+/// ([`auth::Request::read_payload`]), so one the standard's codec would
+/// refuse, such as a service that is not a name, is kept too.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Record {
     /// Microseconds from the origin the record was made with.
@@ -150,9 +152,11 @@ pub enum Fact {
         /// The user name as text, any bytes that are not UTF-8 replaced;
         /// the request payload keeps them.
         user: String,
-        /// The service asked for.
+        /// The service asked for, as the server read it, any bytes that
+        /// are not UTF-8 replaced.
         service: String,
-        /// The method's name.
+        /// The method's name, as the server read it, any bytes that are
+        /// not UTF-8 replaced.
         method: String,
         /// Whether a signature proved possession of the key.
         signature_verified: bool,
@@ -566,7 +570,12 @@ impl Record {
                     .map(|comments| String::from_utf8_lossy(comments).into_owned()),
             },
             Event::KexInit(proposal) => {
-                let payload = wire(&protocol::Message::KexInit(proposal.clone()))?;
+                // Written back whole, as the transport read it within its
+                // limits, which may be longer than RFC 4253's.
+                let mut payload = Vec::new();
+                proposal
+                    .write_within(usize::MAX, &mut payload)
+                    .map_err(|_| Unwritable)?;
                 Fact::KexInit {
                     kex: proposal.kex_algorithms.clone(),
                     host_keys: proposal.server_host_key_algorithms.clone(),
@@ -582,8 +591,8 @@ impl Record {
             }
             Event::Authentication { request, verified } => Fact::Authentication {
                 user: String::from_utf8_lossy(&request.user).into_owned(),
-                service: request.service.clone(),
-                method: request.method.name().into(),
+                service: String::from_utf8_lossy(&request.service).into_owned(),
+                method: String::from_utf8_lossy(request.method.name()).into_owned(),
                 signature_verified: *verified,
                 credential: match &request.method {
                     auth::Method::Password {
@@ -620,7 +629,9 @@ impl Record {
                     },
                     auth::Method::None => Credential::None {},
                 },
-                wire_payload: (!redacted).then(|| wire(request)).transpose()?,
+                wire_payload: (!redacted)
+                    .then(|| request.read_payload().map_err(|_| Unwritable))
+                    .transpose()?,
             },
             Event::AuthenticationResponses(responses) => Fact::AuthenticationResponses {
                 response_bytes: responses.iter().map(Vec::len).collect(),
@@ -655,7 +666,9 @@ impl Record {
             },
             Event::Connection(message) => Fact::Connection {
                 message: Message::new(message, redacted),
-                wire_payload: (!redacted).then(|| wire(message)).transpose()?,
+                wire_payload: (!redacted)
+                    .then(|| message.read_payload().map_err(|_| Unwritable))
+                    .transpose()?,
             },
             Event::Input { channel, data } => Fact::Input {
                 channel: *channel,
@@ -823,14 +836,12 @@ impl Request {
     }
 }
 
-fn wire<W: Wire>(message: &W) -> Result<Vec<u8>, Unwritable> {
-    message.to_bytes().map_err(|_| Unwritable)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use fictionet::stdlib::codec::Wire;
     use fictionet::stdlib::network::ConnInfo;
+    use fictionet::stdlib::protocols::ssh as protocol;
 
     #[test]
     fn redacted_evidence_omits_credentials_and_nested_application_bytes() {
@@ -1102,6 +1113,92 @@ mod tests {
                     record,
                     "{event:?}"
                 );
+            }
+        }
+    }
+
+    /// What a server reading longer packets than RFC 4253's, or names
+    /// that are not names as OpenSSH does, takes is recorded whole: a
+    /// KEXINIT, an authentication request and connection messages over
+    /// 32768 bytes, a service that is not a name and a method the server
+    /// does not run, held unread. Each record's payload is what the event
+    /// holds, read back.
+    #[test]
+    fn what_a_server_reads_is_recorded_whole() {
+        let connection = ConnInfo::default();
+        let context = Context {
+            connection: &connection,
+            now: Instant::ZERO,
+        };
+        let long = vec![b'a'; 40_000];
+        let kexinit = protocol::KexInit {
+            kex_algorithms: (0..3000).map(|i| format!("kex-{i}@example.com")).collect(),
+            ..Default::default()
+        };
+        let request = |service: &[u8], method| auth::Request {
+            user: b"ubuntu".to_vec(),
+            service: service.to_vec(),
+            method,
+        };
+        let requests = [
+            request(
+                b"ssh-connection",
+                auth::Method::Password {
+                    password: long.clone(),
+                    new_password: None,
+                },
+            ),
+            request(b"ssh connection", auth::Method::None),
+            request(
+                b"ssh-connection",
+                auth::Method::Other {
+                    name: b"keyboard-interactive".to_vec(),
+                    data: vec![0xff; 3],
+                },
+            ),
+        ];
+        let messages = [
+            connection::Message::ChannelRequest {
+                recipient: 0,
+                want_reply: true,
+                request: connection::SessionRequest::Exec(long.clone()),
+            },
+            connection::Message::Data {
+                recipient: 0,
+                data: long.clone(),
+            },
+        ];
+        let mut events = vec![Event::KexInit(kexinit.clone())];
+        events.extend(requests.iter().map(|request| Event::Authentication {
+            request: request.clone(),
+            verified: false,
+        }));
+        events.extend(messages.iter().cloned().map(Event::Connection));
+        for event in &events {
+            Record::redacted(&context, event, Instant::ZERO)
+                .unwrap_or_else(|_| panic!("{event:?}"));
+            let record = Record::new(&context, event, Instant::ZERO).unwrap();
+            match (&record.fact, event) {
+                (Fact::KexInit { wire_payload, .. }, Event::KexInit(proposal)) => {
+                    let payload = wire_payload.as_deref().unwrap();
+                    assert_eq!(
+                        &protocol::KexInit::parse_within(payload, usize::MAX).unwrap(),
+                        proposal
+                    );
+                }
+                (
+                    Fact::Authentication { wire_payload, .. },
+                    Event::Authentication { request, .. },
+                ) => {
+                    let payload = wire_payload.as_deref().unwrap();
+                    let (head, fields) = auth::Head::split(payload).unwrap();
+                    let runs = !matches!(request.method, auth::Method::Other { .. });
+                    assert_eq!(&auth::Request::read(head, fields, runs).unwrap(), request);
+                }
+                (Fact::Connection { wire_payload, .. }, Event::Connection(message)) => {
+                    assert!(wire_payload.as_ref().unwrap().len() > 40_000, "{message:?}");
+                }
+                _ => panic!("a record of another kind: {event:?}"),
             }
         }
     }

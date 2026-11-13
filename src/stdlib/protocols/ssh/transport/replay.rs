@@ -496,12 +496,17 @@ fn established() -> (Transport, Client) {
 
 /// [`established`], with `configure` run on the server before it starts.
 fn established_with(configure: impl FnOnce(&mut Transport)) -> (Transport, Client) {
+    established_as(true, configure)
+}
+
+/// [`established_with`], the client asking for strict KEX or not.
+fn established_as(strict: bool, configure: impl FnOnce(&mut Transport)) -> (Transport, Client) {
     let host = Arc::new(HostKeys::from(HostKey::ed25519_from_seed([7; 32]).unwrap()));
     let server_id = Identification::new("2.0", "server", None).unwrap();
     let mut server = Transport::new(host, server_id.clone());
     configure(&mut server);
     server.seed([19; 32]).unwrap();
-    let mut client = Client::new(server_id, true, true);
+    let mut client = Client::new(server_id, strict, true);
     let mut out = Vec::new();
     server.start(&mut out).unwrap();
     let mut s2c = std::mem::take(&mut out);
@@ -744,32 +749,56 @@ fn client_kexinit(
 /// A key exchange message that no exchange expects ends the connection
 /// under RFC 4253's dispatch. Under [`Misplaced::Unimplemented`] it is
 /// answered with UNIMPLEMENTED naming its sequence number (RFC 4253
-/// section 11.4), and the connection goes on.
+/// section 11.4), and the connection goes on. Under strict KEX a NEWKEYS
+/// out of place still sets the incoming sequence number back to zero:
+/// the client's next packet is read only if the client counts from zero
+/// too, with the keys it had.
 #[test]
 fn messages_out_of_place_are_answered_as_the_dispatch_says() {
     let mut share = vec![KEX_INIT];
     put_string(&mut share, &[9; 32]);
+    let newkeys = vec![super::super::msg::NEWKEYS];
+    let unimplemented_dispatch = |server: &mut Transport| {
+        server
+            .set_dispatch(Dispatch {
+                misplaced: Misplaced::Unimplemented,
+                ..Dispatch::default()
+            })
+            .unwrap();
+    };
     let mut out = Vec::new();
-    for message in [share, vec![super::super::msg::NEWKEYS]] {
-        let (mut server, mut client) = established();
-        assert_eq!(
-            sent(&mut server, &mut client, &message, &mut out),
-            Err(TransportError::State)
-        );
+    for strict in [true, false] {
+        for message in [&share, &newkeys] {
+            let (mut server, mut client) = established_as(strict, |_| {});
+            assert_eq!(
+                sent(&mut server, &mut client, message, &mut out),
+                Err(TransportError::State)
+            );
 
-        let (mut server, mut client) = established_with(|server| {
-            server
-                .set_dispatch(Dispatch {
-                    misplaced: Misplaced::Unimplemented,
-                    ..Dispatch::default()
-                })
-                .unwrap();
-        });
-        let sequence = client.out.sequence;
-        assert_eq!(sent(&mut server, &mut client, &message, &mut out), Ok(None));
-        assert_eq!(unimplemented(&mut client, &mut out), sequence);
-        assert!(out.is_empty() && !server.is_rekeying());
-        assert_eq!(sent(&mut server, &mut client, &[2], &mut out), Ok(None));
+            // The client goes on counting, as one that does not know the
+            // NEWKEYS was out of place.
+            let (mut server, mut client) = established_as(strict, unimplemented_dispatch);
+            let sequence = client.out.sequence;
+            assert_eq!(sent(&mut server, &mut client, message, &mut out), Ok(None));
+            assert_eq!(unimplemented(&mut client, &mut out), sequence);
+            assert!(out.is_empty() && !server.is_rekeying());
+            client.send(&[2], Sent::Proper);
+            let (bytes, _) = client.wire.pop_front().unwrap();
+            let read = matches!(
+                server.decode(&bytes, false),
+                Ok(Step::Item(TransportEvent::Packet { .. }, _))
+            );
+            assert_eq!(read, !(strict && *message == newkeys), "strict {strict}");
+
+            // The client counts from zero after it.
+            if strict && *message == newkeys {
+                let (mut server, mut client) = established_as(strict, unimplemented_dispatch);
+                assert_eq!(sent(&mut server, &mut client, message, &mut out), Ok(None));
+                unimplemented(&mut client, &mut out);
+                client.out.sequence = 0;
+                assert_eq!(sent(&mut server, &mut client, &[2], &mut out), Ok(None));
+            }
+        }
     }
 }
 
