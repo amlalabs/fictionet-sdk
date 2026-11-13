@@ -8,6 +8,36 @@ use std::marker::PhantomData;
 
 use crate::{Audit, FIXED_PLACES, Fork, Held, Seq};
 
+#[cfg(all(verus_keep_ghost, verus_arena))]
+use vstd::prelude::*;
+
+/// The covariant marker owns no value and imposes no thread-safety bounds.
+/// Its function pointer type is opaque to Verus.
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verifier::external_body)]
+#[cfg_attr(
+    all(verus_keep_ghost, verus_arena),
+    verifier::accept_recursive_types(T)
+)]
+struct IdType<T>(PhantomData<fn() -> T>);
+
+impl<T> Clone for IdType<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T> Copy for IdType<T> {}
+
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
+impl<T> IdType<T> {
+    /// Constructs only the zero-sized marker, with no identifier semantics.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verifier::external_body)]
+    const fn new() -> Self {
+        IdType(PhantomData)
+    }
+}
+
 /// The name of a value in an [`Arena`]: the slot it sits in, and which of
 /// the values that slot has held.
 ///
@@ -18,18 +48,23 @@ use crate::{Audit, FIXED_PLACES, Fork, Held, Seq};
 ///
 /// Ids order by slot and then by generation, the order an arena iterates
 /// in.
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
 pub struct Id<T> {
     index: u32,
     generation: u32,
-    of: PhantomData<fn() -> T>,
+    _of: IdType<T>,
 }
 
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
 impl<T> Id<T> {
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        ensures result.index == index, result.generation == generation
+    ))]
     const fn new(index: u32, generation: u32) -> Id<T> {
         Id {
             index,
             generation,
-            of: PhantomData,
+            _of: IdType::new(),
         }
     }
 
@@ -37,12 +72,18 @@ impl<T> Id<T> {
     /// one after another, have the same index, and an arena's slots are
     /// numbered from zero with no gaps, so a value kept beside an arena
     /// can sit at its id's index in a sequence.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        ensures result == self.slot_index()
+    ))]
     pub const fn index(self) -> usize {
         self.index as usize
     }
 
     /// Which of the values its slot has held the id names: the slot's
     /// generation when the value was put in.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        ensures result == self.slot_generation()
+    ))]
     pub const fn generation(self) -> u32 {
         self.generation
     }
@@ -51,6 +92,9 @@ impl<T> Id<T> {
     /// renumbers the generations in a state it keys, through
     /// [`Arena::renumber`]; an id made this way names whatever the slot
     /// holds at that generation, which is no value an arena gave it.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        ensures result.slot_index() == self.slot_index(), result.slot_generation() == generation
+    ))]
     pub const fn renumbered(self, generation: u32) -> Id<T> {
         Id::new(self.index, generation)
     }
@@ -64,7 +108,12 @@ impl<T> Clone for Id<T> {
 
 impl<T> Copy for Id<T> {}
 
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
 impl<T> PartialEq for Id<T> {
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        ensures result == (self.slot_index() == other.slot_index()
+            && self.slot_generation() == other.slot_generation())
+    ))]
     fn eq(&self, other: &Id<T>) -> bool {
         (self.index, self.generation) == (other.index, other.generation)
     }
@@ -139,6 +188,7 @@ impl<T> Audit for Id<T> {
 /// Equal arenas answer every call the same way, which is what lets a
 /// search over arenas tell two states apart.
 #[derive(PartialEq, Eq, Hash)]
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
 pub struct Arena<T, const N: usize = FIXED_PLACES> {
     slots: Seq<Slot<T>, N>,
     free: Seq<u32, N>,
@@ -148,13 +198,61 @@ pub struct Arena<T, const N: usize = FIXED_PLACES> {
 /// One place in an arena: the value it holds, if any, and the generation
 /// of the id that names it.
 #[derive(Fork, PartialEq, Eq, Hash)]
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
 struct Slot<T> {
     generation: u32,
     value: Option<T>,
 }
 
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
+struct ArenaIter<'a, T, const N: usize> {
+    arena: &'a Arena<T, N>,
+    at: usize,
+    marker: IdType<T>,
+}
+
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
+impl<'a, T, const N: usize> Iterator for ArenaIter<'a, T, N> {
+    type Item = (Id<T>, &'a T);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(
+            invariant self.scanned_from(*old(self)),
+            decreases self.arena.slots@.len() - self.at
+        ))]
+        while self.at < self.arena.slots.len() {
+            let index = self.at;
+            let slot = self.arena.slots.get(index).expect("within the slots");
+            self.at += 1;
+            if let Some(value) = slot.value.as_ref() {
+                return Some((
+                    Id {
+                        index: index as u32,
+                        generation: slot.generation,
+                        _of: self.marker,
+                    },
+                    value,
+                ));
+            }
+        }
+        None
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        proof! { self.remaining_fit(); }
+        let length = self.arena.slots.len();
+        (0, Some(length.saturating_sub(self.at)))
+    }
+}
+
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
 impl<T, const N: usize> Arena<T, N> {
     /// An arena with nothing in it.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        ensures result.empty_storage(), result.valid(), result.has_room(),
+            result.stored_live() == 0, result.slot_view().len() == 0
+    ))]
     pub const fn new() -> Arena<T, N> {
         Arena {
             slots: Seq::new(),
@@ -165,6 +263,10 @@ impl<T, const N: usize> Arena<T, N> {
 
     /// An arena with nothing in it and room for `capacity` values before
     /// it allocates again.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        ensures result.empty_storage(), result.valid(), result.has_room(),
+            result.stored_live() == 0, result.slot_view().len() == 0
+    ))]
     pub fn with_capacity(capacity: usize) -> Arena<T, N> {
         Arena {
             slots: Seq::with_capacity(capacity),
@@ -180,14 +282,32 @@ impl<T, const N: usize> Arena<T, N> {
     ///
     /// If every one of the `u32::MAX` slots an arena can have is in use or
     /// used up.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        requires old(self).valid(), old(self).has_room(),
+        ensures old(self).inserted(*final(self), result, value), final(self).valid(),
+            final(self).values() == old(self).values().insert((result.slot_index(), result.slot_generation()), value),
+            final(self).slot_view() =~= (if result.slot_index() < old(self).slot_view().len() {
+                old(self).slot_view().update(result.slot_index() as int, (result.slot_generation(), Some(value)))
+            } else { old(self).slot_view().push((result.slot_generation(), Some(value))) }),
+            final(self).resolve(result) == Some(value),
+            final(self).stored_live() == old(self).stored_live() + 1,
+            forall|id: Id<T>| old(self).retired(id) ==> final(self).retired(id),
+            forall|id: Id<T>| old(self).resolve(id).is_some() ==>
+                id.slot_index() != result.slot_index()
+                && final(self).resolve(id) == old(self).resolve(id),
+            forall|id: Id<T>| id.slot_index() != result.slot_index() ==>
+                final(self).resolve(id) == old(self).resolve(id)
+    ))]
     pub fn insert(&mut self, value: T) -> Id<T> {
         let index = match self.free.pop() {
             Some(index) => index,
             None => {
-                let index = u32::try_from(self.slots.len())
-                    .ok()
-                    .filter(|&index| index < u32::MAX)
-                    .expect("an arena has at most u32::MAX slots");
+                let length = self.slots.len();
+                assert!(
+                    length < u32::MAX as usize,
+                    "an arena has at most u32::MAX slots"
+                );
+                let index = length as u32;
                 self.slots.push(Slot {
                     generation: 0,
                     value: None,
@@ -200,11 +320,18 @@ impl<T, const N: usize> Arena<T, N> {
             .get_mut(index as usize)
             .expect("a free index or a new one names a slot");
         slot.value = Some(value);
+        let generation = slot.generation;
         self.live += 1;
-        Id::new(index, slot.generation)
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        proof! { old(self).insert_valid(*self, index, generation, value); }
+        Id::new(index, generation)
     }
 
     /// The value `id` names, if it is still here.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        ensures result.is_some() == self.resolve(id).is_some(),
+            result.is_some() ==> *result.unwrap() == self.resolve(id).unwrap()
+    ))]
     pub fn get(&self, id: Id<T>) -> Option<&T> {
         let slot = self.slots.get(id.index as usize)?;
         if slot.generation == id.generation {
@@ -215,56 +342,150 @@ impl<T, const N: usize> Arena<T, N> {
     }
 
     /// The value `id` names, if it is still here, to change.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        ensures result.is_some() == old(self).resolve(id).is_some(),
+            result.is_some() ==> *result.unwrap() == old(self).resolve(id).unwrap()
+                && old(self).value_updated(*final(self), id, *final(result.unwrap())),
+            result.is_some() ==> final(self).resolve(id) == Some(*final(result.unwrap())),
+            result.is_some() ==> final(self).slot_view() =~= old(self).slot_view().update(
+                id.slot_index() as int, (id.slot_generation(), Some(*final(result.unwrap())))),
+            result.is_none() ==> final(self).slot_view() == old(self).slot_view(),
+            old(self).valid() && result.is_some() ==> final(self).values() == old(self).values().insert(
+                (id.slot_index(), id.slot_generation()), *final(result.unwrap())),
+            result.is_none() ==> final(self).values() == old(self).values(),
+            result.is_none() ==> old(self).same_contents(*final(self)),
+            old(self).valid() ==> final(self).valid(),
+            final(self).stored_live() == old(self).stored_live(),
+            forall|other: Id<T>| old(self).retired(other) ==> final(self).retired(other),
+            forall|other: Id<T>| other.slot_index() != id.slot_index() ==>
+                final(self).resolve(other) == old(self).resolve(other)
+    ))]
     pub fn get_mut(&mut self, id: Id<T>) -> Option<&mut T> {
-        let slot = self.slots.get_mut(id.index as usize)?;
-        if slot.generation == id.generation {
-            slot.value.as_mut()
-        } else {
-            None
+        let slot = self.slots.get(id.index as usize)?;
+        if slot.generation != id.generation || slot.value.is_none() {
+            return None;
         }
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        proof! { self.value_changeable(id); }
+        let slot = self
+            .slots
+            .get_mut(id.index as usize)
+            .expect("the live id names a slot");
+        slot.value.as_mut()
     }
 
     /// Takes out the value `id` names, if it is still here. The slot's
     /// generation moves on, so `id` and every copy of it resolve to
     /// nothing from now on, and the slot is free for the next value.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        requires old(self).valid(),
+        ensures old(self).removed(*final(self), id, result), final(self).valid(),
+            final(self).values() == old(self).values().remove((id.slot_index(), id.slot_generation())),
+            final(self).slot_view() =~= (if result.is_some() {
+                old(self).slot_view().update(id.slot_index() as int,
+                    (if id.slot_generation() < u32::MAX { (id.slot_generation() + 1) as u32 }
+                        else { id.slot_generation() }, None))
+            } else { old(self).slot_view() }),
+            result == old(self).resolve(id), final(self).resolve(id).is_none(),
+            result.is_some() ==> final(self).stored_live() + 1 == old(self).stored_live(),
+            result.is_none() ==> final(self).stored_live() == old(self).stored_live(),
+            result.is_some() ==> final(self).retired(id),
+            forall|other: Id<T>| old(self).retired(other) ==> final(self).retired(other),
+            forall|other: Id<T>| other.slot_index() != id.slot_index() ==>
+                final(self).resolve(other) == old(self).resolve(other)
+    ))]
     pub fn remove(&mut self, id: Id<T>) -> Option<T> {
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        proof! { self.removable(id); }
         let slot = self.slots.get_mut(id.index as usize)?;
         if slot.generation != id.generation {
+            #[cfg(all(verus_keep_ghost, verus_arena))]
+            proof! { old(self).nothing_removed(*self, id); }
             return None;
         }
-        let value = slot.value.take()?;
+        let value = match slot.value.take() {
+            Some(value) => value,
+            None => {
+                #[cfg(all(verus_keep_ghost, verus_arena))]
+                proof! { old(self).nothing_removed(*self, id); }
+                return None;
+            }
+        };
         self.live -= 1;
         if let Some(next) = slot.generation.checked_add(1) {
             slot.generation = next;
-            let at = self.free.partition_point(|&free| free > id.index);
-            self.free.insert(at, id.index);
+            let mut low = 0;
+            let mut high = self.free.len();
+            #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(
+                invariant low <= high <= self.free@.len(),
+                    forall|i: int, j: int| 0 <= i < j < self.free@.len() ==> self.free@[i] > self.free@[j],
+                    forall|i: int| 0 <= i < low ==> self.free@[i] > id.index,
+                    forall|i: int| high <= i < self.free@.len() ==> self.free@[i] <= id.index,
+                decreases high - low
+            ))]
+            while low < high {
+                let middle = low + (high - low) / 2;
+                if *self.free.get(middle).expect("within the free list") > id.index {
+                    low = middle + 1;
+                } else {
+                    high = middle;
+                }
+            }
+            self.free.insert(low, id.index);
         }
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        proof! { old(self).removal_valid(*self, id, Some(value)); old(self).removal_map(*self, id, Some(value)); }
         Some(value)
     }
 
     /// Every value here, with its id, in index order.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        requires self.valid(),
+        ensures vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(&result),
+            vstd::std_specs::iter::IteratorSpec::decrease(&result).is_some(),
+            self.iteration_from(vstd::std_specs::iter::IteratorSpec::remaining(&result), 0)
+    ))]
     pub fn iter(&self) -> impl Iterator<Item = (Id<T>, &T)> {
-        self.slots.iter().zip(0u32..).filter_map(|(slot, index)| {
-            let value = slot.value.as_ref()?;
-            Some((Id::new(index, slot.generation), value))
-        })
+        let marker = IdType::new();
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        proof! { self.entries_valid(0, marker); }
+        ArenaIter {
+            arena: self,
+            at: 0,
+            marker,
+        }
     }
 
     /// How many values are here.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        ensures result == self.stored_live(),
+            self.occupancy() ==> result == self.occupied(),
+            self.valid() ==> result == self.occupied()
+    ))]
     pub fn len(&self) -> usize {
         self.live as usize
     }
 
     /// Whether no value is here.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        ensures result == (self.stored_live() == 0)
+    ))]
     pub fn is_empty(&self) -> bool {
         self.live == 0
     }
 
     /// The generation of the value in slot `index`, if a value is there:
     /// an id names it when its generation is this one.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        ensures result == self.generation_at(index)
+    ))]
     pub fn live_generation(&self, index: usize) -> Option<u32> {
         let slot = self.slots.get(index)?;
-        slot.value.as_ref().map(|_| slot.generation)
+        if slot.value.is_some() {
+            Some(slot.generation)
+        } else {
+            None
+        }
     }
 
     /// Sets every slot's generation to zero, so that two arenas that hold
@@ -274,17 +495,38 @@ impl<T, const N: usize> Arena<T, N> {
     /// to generation zero, through [`Id::renumbered`]. After it, ids taken
     /// before no longer name what they named, and a slot's generations
     /// may repeat, so it is not an arena to go on with.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(
+        ensures final(self).stored_live() == old(self).stored_live(),
+            final(self).slot_view() =~= old(self).slot_view().map_values(|slot: (u32, Option<T>)| (0u32, slot.1))
+    ))]
     pub fn renumber(&mut self) {
-        for at in 0..self.slots.len() {
+        let mut at = 0;
+        #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(
+            invariant at <= self.slots@.len(),
+                self.slots@.len() == old(self).slots@.len(),
+                self.live == old(self).live,
+                self.free@ == old(self).free@,
+                forall|i: int| 0 <= i < self.slots@.len() ==>
+                    self.slots@[i].value == old(self).slots@[i].value,
+                forall|i: int| 0 <= i < at ==> self.slots@[i].generation == 0,
+            decreases self.slots@.len() - at
+        ))]
+        while at < self.slots.len() {
             self.slots
                 .get_mut(at)
                 .expect("within the length")
                 .generation = 0;
+            at += 1;
         }
     }
 }
 
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
 impl<T, const N: usize> Default for Arena<T, N> {
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        ensures result.valid(), result.has_room(), result.stored_live() == 0,
+            result.slot_view().len() == 0
+    ))]
     fn default() -> Arena<T, N> {
         Arena::new()
     }
@@ -325,3 +567,7 @@ mod tests;
 #[cfg(kani)]
 #[path = "../../verification/buf/kani/arena.rs"]
 mod proofs;
+
+#[cfg(all(verus_keep_ghost, verus_arena))]
+#[path = "../../verification/verus/buf/arena.rs"]
+mod verus_proofs;

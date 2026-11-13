@@ -17,16 +17,16 @@ use std::time::{Duration, Instant};
 use clap::{Parser, ValueEnum};
 
 use fictionet::stdlib::codec::Side;
+use fictionet::stdlib::protocols::qpack::{SyncMutation, TableMutation};
 use fictionet_explore::arena::ArenaCalls;
 use fictionet_explore::children::{self, ChildrenOverMux};
 
 use fictionet_explore::datagrams::{self, DatagramRun};
 use fictionet_explore::lab_clock::{LabClock, Task};
-use fictionet_explore::qpack_storage::{
-    Boundary, Caller as StorageCaller, Storage, Violation as StorageViolation,
-};
-use fictionet_explore::qpack_sync::{Feedback, FeedbackViolation, Queue, Synchronization};
-use fictionet_explore::qpack_table::{Reservation, TableCalls, Violation as TableViolation};
+use fictionet_explore::qpack_feedback::{Feedback, FeedbackMutation};
+use fictionet_explore::qpack_storage::{Caller as StorageCaller, Storage};
+use fictionet_explore::qpack_sync::Synchronization;
+use fictionet_explore::qpack_table::TableCalls;
 use fictionet_explore::route::{
     self, ChainControl, ChainFlaw, Completion, Routing, Sends, SwitchControl, SwitchFlaw, Urgent,
 };
@@ -40,8 +40,9 @@ use fictionet_explore::websocket_echo::{self, Echo, Style};
 use fictionet_explore::websocket_messages::{self, Caller, Receive};
 use fictionet_explore::world_core::{self, Variant, WorldCore};
 use fictionet_explore::world_edge::{self, Adapter, Device, WorldEdge};
-use fictionet_explore::{Bounds, Expect, Model, Report, Verdict, Watch, explore, replay};
+use fictionet_explore::{Bounds, Expect, Model, Report, Verdict, Watch, audit, explore, replay};
 use fictionet_explore::{http2_detect, http2_flow, http2_session, http2_session_streams};
+use fictionet_explore::{qpack_feedback, qpack_storage, qpack_sync, qpack_table};
 
 /// Far more than any exploration here needs; reaching it is no verdict.
 const BOUNDS: Bounds = Bounds {
@@ -875,109 +876,63 @@ impl Exploration {
             }
             Exploration::Qpack => {
                 let mut failures = failed([
-                    check("QPACK encoder and decoder", &Synchronization, Expect::Holds),
                     check(
-                        "QPACK ordered feedback",
+                        "QPACK encoder and decoder",
+                        &Synchronization {
+                            mutation: SyncMutation::None,
+                        },
+                        Expect::Holds,
+                    ),
+                    check(
+                        "QPACK server feedback",
                         &Feedback {
-                            queue: Queue::Ordered,
+                            mutation: FeedbackMutation::None,
                         },
                         Expect::Holds,
                     ),
                     check(
                         "QPACK table storage",
                         &TableCalls {
-                            inserts: 6,
-                            reservation: Reservation::Full,
+                            mutation: TableMutation::None,
                         },
                         Expect::Holds,
                     ),
                 ]);
-                for (queue, property) in [
-                    (Queue::DropAcknowledgments, FeedbackViolation::Accounting),
-                    (Queue::Reversed, FeedbackViolation::Accounting),
-                    (Queue::Unbounded, FeedbackViolation::PendingBound),
-                ] {
+                for (mutation, property) in qpack_sync::SYNC_CONTROLS {
                     failures += usize::from(!breaks(
-                        &format!("QPACK feedback {queue:?} (control)"),
-                        &Feedback { queue },
+                        &format!("QPACK synchronization {mutation:?} (control)"),
+                        &Synchronization { mutation },
                         property,
                         Clone::clone,
                     ));
                 }
-                for reservation in [Reservation::None, Reservation::PayloadOnly] {
+                for (mutation, property) in qpack_feedback::CONTROLS {
                     failures += usize::from(!breaks(
-                        &format!("QPACK table {reservation:?} (control)"),
-                        &TableCalls {
-                            inserts: 6,
-                            reservation,
-                        },
-                        TableViolation::TablePaid,
+                        &format!("QPACK feedback {mutation:?} (control)"),
+                        &Feedback { mutation },
+                        property,
                         Clone::clone,
                     ));
                 }
-                for boundary in [Boundary::Empty, Boundary::Bytes, Boundary::Sections] {
-                    let calls = if boundary == Boundary::Empty { 3 } else { 2 };
-                    failures += usize::from(!check(
-                        &format!("QPACK blocked storage {boundary:?}"),
-                        &Storage {
-                            caller: StorageCaller::Bounded,
-                            boundary,
-                            calls,
-                        },
-                        Expect::Holds,
+                for (mutation, property) in qpack_table::CONTROLS {
+                    failures += usize::from(!breaks(
+                        &format!("QPACK table {mutation:?} (control)"),
+                        &TableCalls { mutation },
+                        property,
+                        Clone::clone,
                     ));
                 }
-                for (caller, boundary, calls, property) in [
-                    (
-                        StorageCaller::LateReservation,
-                        Boundary::Empty,
-                        1,
-                        StorageViolation::StoragePaid,
-                    ),
-                    (
-                        StorageCaller::UnpaidSlots,
-                        Boundary::Empty,
-                        1,
-                        StorageViolation::StoragePaid,
-                    ),
-                    (
-                        StorageCaller::UnpaidCopy,
-                        Boundary::Empty,
-                        1,
-                        StorageViolation::StoragePaid,
-                    ),
-                    (
-                        StorageCaller::UnboundedBytes,
-                        Boundary::Bytes,
-                        1,
-                        StorageViolation::BodiesBounded,
-                    ),
-                    (
-                        StorageCaller::UnboundedSections,
-                        Boundary::Sections,
-                        1,
-                        StorageViolation::SectionsBounded,
-                    ),
-                    (
-                        StorageCaller::UnboundedStreams,
-                        Boundary::Empty,
-                        3,
-                        StorageViolation::StreamsBounded,
-                    ),
-                    (
-                        StorageCaller::UnboundedOutput,
-                        Boundary::Empty,
-                        3,
-                        StorageViolation::FeedbackBounded,
-                    ),
-                ] {
+                failures += usize::from(!check(
+                    "QPACK blocked storage",
+                    &Storage {
+                        caller: StorageCaller::Bounded,
+                    },
+                    Expect::Holds,
+                ));
+                for (caller, property) in qpack_storage::CONTROLS {
                     failures += usize::from(!breaks(
                         &format!("QPACK blocked storage {caller:?} (control)"),
-                        &Storage {
-                            caller,
-                            boundary,
-                            calls,
-                        },
+                        &Storage { caller },
                         property,
                         Clone::clone,
                     ));
@@ -1106,7 +1061,7 @@ impl Exploration {
                 check("TCP port allocation", &Allocation, Expect::Holds),
                 check("TCP ephemeral range exhaustion", &Exhaustion, Expect::Holds),
                 check("TCP host preparation", &Preparation, Expect::Holds),
-                check(
+                audited(
                     "TCP socket port identity and lifecycle",
                     &SocketLifecycle {
                         nonzero_reset: false,
@@ -1150,19 +1105,20 @@ impl Exploration {
                 ])
             }
             Exploration::Stream => {
+                use fictionet::stdlib::services::stack::StreamMutation;
                 let property = |property: &stream::Property| *property;
-                failed([
-                    check(
+                let parts = failed([
+                    audited(
                         "the stream runner",
                         &Stream::new(stream::Setup::base()),
                         Expect::Holds,
                     ),
-                    check(
+                    audited(
                         "the stream runner with memory that runs out",
                         &Stream::new(stream::Setup::memory()),
                         Expect::Holds,
                     ),
-                    check(
+                    audited(
                         "the stream runner under a stack that speaks on its timer",
                         &Stream::new(stream::Setup::speaks()),
                         Expect::Holds,
@@ -1179,12 +1135,12 @@ impl Exploration {
                         stream::Property::IdleNeedsQuiet,
                         property,
                     ),
-                    check(
+                    audited(
                         "the stream runner under a stack whose child has no waiter (control)",
                         &Stream::control(stream::Wrong::ChildNeverWakes),
                         Expect::Deadlock,
                     ),
-                    check(
+                    audited(
                         "the stream runner with no write limit (control)",
                         &Stream::control(stream::Wrong::NoWriteLimit),
                         Expect::Deadlock,
@@ -1195,17 +1151,127 @@ impl Exploration {
                         stream::Property::FinishNeedsInput,
                         property,
                     ),
-                ])
+                    audited(
+                        "the stream runner under a stack that rearms its timer forever (control)",
+                        &Stream::control(stream::Wrong::RearmsForever),
+                        Expect::Eventually,
+                    ),
+                ]);
+                let mutations: usize = [
+                    (
+                        StreamMutation::ReadWhileHeld,
+                        stream::Property::ReadOnlyWhenTaken,
+                    ),
+                    (StreamMutation::KeepReported, stream::Property::WrittenOnce),
+                    (StreamMutation::DropPartial, stream::Property::InputKept),
+                    (
+                        StreamMutation::KeepWriteClock,
+                        stream::Property::StallNeedsNoProgress,
+                    ),
+                    (
+                        StreamMutation::KeepIdleOnRead,
+                        stream::Property::IdleNeedsQuiet,
+                    ),
+                    (
+                        StreamMutation::KeepIdleOnWrite,
+                        stream::Property::IdleNeedsQuiet,
+                    ),
+                    (
+                        StreamMutation::KeepIdleWhileBusy,
+                        stream::Property::IdleNeedsQuiet,
+                    ),
+                    (
+                        StreamMutation::IdleWhileMemory,
+                        stream::Property::IdleNeedsQuiet,
+                    ),
+                    (
+                        StreamMutation::OmitReset,
+                        stream::Property::ResetHeardOnBreak,
+                    ),
+                ]
+                .into_iter()
+                .map(|(mutation, expected)| {
+                    usize::from(!breaks(
+                        &format!("the stream runner with {mutation:?} (control)"),
+                        &Stream::control(stream::Wrong::Runner(mutation)),
+                        expected,
+                        property,
+                    ))
+                })
+                .sum();
+                parts
+                    + mutations
+                    + usize::from(!audited(
+                        "the stream runner ignoring starvation (control)",
+                        &Stream::control(stream::Wrong::Runner(StreamMutation::IgnoreStarvation)),
+                        Expect::Deadlock,
+                    ))
             }
             Exploration::Datagrams => {
-                let met = check(
+                use fictionet::stdlib::services::stack::DatagramMutation;
+                let base = check(
                     "the datagram runner",
-                    &DatagramRun {
-                        setup: datagrams::Setup::base(),
-                    },
+                    &DatagramRun::new(datagrams::Setup::base()),
                     Expect::Holds,
                 );
-                usize::from(!met)
+                let mutations: usize = [
+                    (
+                        DatagramMutation::EndOnRefusal,
+                        datagrams::Property::ReturnHasReason,
+                    ),
+                    (
+                        DatagramMutation::SendAfterEnd,
+                        datagrams::Property::NothingAfterEnd,
+                    ),
+                    (
+                        DatagramMutation::ReceiveWhileHeld,
+                        datagrams::Property::InOrderOnce,
+                    ),
+                    (DatagramMutation::DropSend, datagrams::Property::SentInOrder),
+                    (
+                        DatagramMutation::EndBeforeSettled,
+                        datagrams::Property::CloseFlushes,
+                    ),
+                ]
+                .into_iter()
+                .map(|(mutation, property)| {
+                    usize::from(!breaks(
+                        &format!("the datagram runner with {mutation:?} (control)"),
+                        &DatagramRun::control(datagrams::Wrong::Runner(mutation)),
+                        property,
+                        |property| *property,
+                    ))
+                })
+                .sum();
+                usize::from(!base)
+                    + mutations
+                    + usize::from(!breaks(
+                        "the datagram runner recreating its conversation (control)",
+                        &DatagramRun::control(datagrams::Wrong::FreshConversation),
+                        datagrams::Property::InOrderOnce,
+                        |property| *property,
+                    ))
+                    + failed([
+                        check(
+                            "the datagram runner ignoring close (control)",
+                            &DatagramRun::control(datagrams::Wrong::Runner(
+                                DatagramMutation::KeepClosed,
+                            )),
+                            Expect::Deadlock,
+                        ),
+                        check(
+                            "the datagram runner ignoring deadlines (control)",
+                            &DatagramRun::control(datagrams::Wrong::Runner(
+                                DatagramMutation::IgnoreDeadline,
+                            )),
+                            Expect::Deadlock,
+                        ),
+                        check(
+                            "the datagram runner under a stack that rearms its timer forever (control)",
+                            &DatagramRun::control(datagrams::Wrong::RearmsForever),
+                            Expect::Recurrence,
+                        ),
+                    ])
             }
             Exploration::Arena => {
                 let met = check(
@@ -1220,7 +1286,9 @@ impl Exploration {
                     .into_iter()
                     .map(|kind| both(kind, Expect::Holds))
                     .sum();
-                family + both(Kind::Undeclared, Expect::Deadlock)
+                family
+                    + both(Kind::Undeclared, Expect::Deadlock)
+                    + both(Kind::RearmsForever, Expect::Recurrence)
             }
             Exploration::LabClock => {
                 let spins = check(
@@ -1816,6 +1884,21 @@ fn check<M: Model>(name: &str, model: &M, expect: Expect) -> bool {
     let met = expect.met_by(&report.verdict);
     let mark = if met { "ok" } else { "FAILED" };
     println!("{mark}: {name}, expected {expect:?}, in {took:.2?}, {report}");
+    met
+}
+
+/// As [`check`], with the key audited: every merge must step alike with
+/// the state it merged with ([`audit`]).
+fn audited<M: Model>(name: &str, model: &M, expect: Expect) -> bool
+where
+    M::Choice: PartialEq,
+{
+    let began = Instant::now();
+    let report = audit(model, BOUNDS);
+    let took = began.elapsed();
+    let met = expect.met_by(&report.verdict);
+    let mark = if met { "ok" } else { "FAILED" };
+    println!("{mark}: {name}, key audited, expected {expect:?}, in {took:.2?}, {report}");
     met
 }
 

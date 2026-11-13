@@ -31,6 +31,8 @@ pub enum Ceiling {
 pub enum Verdict<C, V> {
     /// Every state reached passed the check, no state is a deadlock, and
     /// no cycle keeps the clock still or stays among unsettled states.
+    /// Every execution satisfies the eventuality predicate under time
+    /// fairness.
     Holds,
     /// `path` leads from the start to a state that fails the check.
     Violated {
@@ -60,6 +62,23 @@ pub enum Verdict<C, V> {
         /// The choices round the cycle.
         cycle: Vec<C>,
     },
+    /// The predicate was false throughout `path`. An empty `cycle` means
+    /// the path ends with no choice. Otherwise repeating `cycle` returns
+    /// to the same key, advances time, and keeps the predicate false.
+    Eventually {
+        /// The choices from the start, avoiding the predicate.
+        path: Vec<C>,
+        /// The choices round the cycle, or empty for a terminal state.
+        cycle: Vec<C>,
+    },
+    /// `path` reaches a terminal state where the recurring predicate is
+    /// false, or a fair cycle on which it stays false.
+    Recurrence {
+        /// The choices from the start.
+        path: Vec<C>,
+        /// The choices round the cycle, or empty for a terminal state.
+        cycle: Vec<C>,
+    },
     /// Running `path` again from the start reached a state with another key
     /// than the first time: the model is not repeatable, so nothing it
     /// found can be trusted.
@@ -67,11 +86,23 @@ pub enum Verdict<C, V> {
         /// The choices from the start.
         path: Vec<C>,
     },
+    /// `path` and `other` reach two states with one key, but the two do
+    /// not step alike: they offer different choices (`after` is empty),
+    /// or taking `after` from each reaches states with different keys or
+    /// verdicts. The key merges states with different futures, so what
+    /// the exploration found cannot be trusted. Only [`audit`] looks.
+    KeyMerges {
+        /// The choices that reach the merged state.
+        path: Vec<C>,
+        /// The choices that first reached the state it merged with.
+        other: Vec<C>,
+        /// The choice after which the two differ, if any.
+        after: Vec<C>,
+    },
     /// From [`explore_to_depth`]: every state within `depth` choices of the
-    /// start passed the check, each reached by its shortest path, and no
-    /// state reached is a deadlock and no cycle among them keeps the clock
-    /// still or stays among unsettled states. States further out were not
-    /// explored.
+    /// start passed the check, each reached by its shortest path, and the
+    /// liveness checks found nothing in the graph of those states. States
+    /// further out were not explored.
     HoldsToDepth {
         /// The most choices from the start to a state explored.
         depth: usize,
@@ -124,9 +155,33 @@ impl<C: fmt::Debug, V: fmt::Debug> fmt::Display for Report<C, V> {
                 steps(f, "path", path)?;
                 steps(f, "cycle", cycle)
             }
+            Verdict::Eventually { path, cycle } => {
+                writeln!(f, "eventuality not reached: {counts}")?;
+                steps(f, "path", path)?;
+                if cycle.is_empty() {
+                    writeln!(f, "  no further choice")
+                } else {
+                    steps(f, "cycle", cycle)
+                }
+            }
+            Verdict::Recurrence { path, cycle } => {
+                writeln!(f, "recurring predicate not reached again: {counts}")?;
+                steps(f, "path", path)?;
+                if cycle.is_empty() {
+                    writeln!(f, "  no further choice")
+                } else {
+                    steps(f, "cycle", cycle)
+                }
+            }
             Verdict::Nondeterministic { path } => {
                 writeln!(f, "not repeatable: {counts}")?;
                 steps(f, "path", path)
+            }
+            Verdict::KeyMerges { path, other, after } => {
+                writeln!(f, "one key for states that step apart: {counts}")?;
+                steps(f, "path", path)?;
+                steps(f, "other", other)?;
+                steps(f, "after", after)
             }
             Verdict::HoldsToDepth { depth } => {
                 writeln!(f, "holds within {depth} choices of the start: {counts}")
@@ -149,7 +204,7 @@ pub fn replay<M: Model>(model: &M, path: &[M::Choice]) -> M::State {
 
 /// Explores `model` within `bounds`.
 pub fn explore<M: Model>(model: &M, bounds: Bounds) -> Report<M::Choice, M::Violation> {
-    run(model, bounds, false)
+    search(model, bounds, Walk::Depth, |_| None)
 }
 
 /// Explores every state of `model` within `depth` choices of the start,
@@ -164,27 +219,59 @@ pub fn explore_to_depth<M: Model>(
     states: usize,
     depth: usize,
 ) -> Report<M::Choice, M::Violation> {
-    run(model, Bounds { states, depth }, true)
+    search(model, Bounds { states, depth }, Walk::Breadth, |_| None)
 }
 
-fn run<M: Model>(model: &M, bounds: Bounds, shortest: bool) -> Report<M::Choice, M::Violation> {
+/// Explores `model` within `bounds` as [`explore`] does, and checks its
+/// key as well: wherever a state merged with one already kept, the two
+/// must offer the same choices, and each choice must take both to states
+/// with one key and the same verdicts. A key that merges states with
+/// different futures is [`Verdict::KeyMerges`]. Each merge is replayed
+/// once for every choice, so this costs more than [`explore`].
+pub fn audit<M: Model>(model: &M, bounds: Bounds) -> Report<M::Choice, M::Violation>
+where
+    M::Choice: PartialEq,
+{
+    search(model, bounds, Walk::Audited, |search| search.audit())
+}
+
+/// How the graph is built.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Walk {
+    /// Depth first, keeping only the transitions a liveness check reads.
+    Depth,
+    /// Breadth first to a depth, keeping the same transitions.
+    Breadth,
+    /// Depth first, keeping every transition and every merge for the audit.
+    Audited,
+}
+
+/// Builds the graph, then looks with `more` before reading it for liveness.
+fn search<M: Model>(
+    model: &M,
+    bounds: Bounds,
+    walk: Walk,
+    more: impl FnOnce(&Search<'_, M>) -> Option<Found<M>>,
+) -> Report<M::Choice, M::Violation> {
     let mut search = Search {
         model,
         nodes: Vec::new(),
         index: HashMap::new(),
         edges: Vec::new(),
+        merges: Vec::new(),
         transitions: 0,
         ceiling: None,
+        every_edge: walk == Walk::Audited,
     };
-    let walked = match shortest {
-        true => search.walk_breadth(bounds),
-        false => search.walk(bounds),
+    let walked = match walk {
+        Walk::Breadth => search.walk_breadth(bounds),
+        Walk::Depth | Walk::Audited => search.walk(bounds),
     };
     let verdict = match walked {
-        Ok(()) => match search.liveness() {
+        Ok(()) => match more(&search).unwrap_or_else(|| search.liveness()) {
             Verdict::Unfinished {
                 ceiling: Ceiling::Depth,
-            } if shortest => Verdict::HoldsToDepth {
+            } if walk == Walk::Breadth => Verdict::HoldsToDepth {
                 depth: bounds.depth,
             },
             verdict => verdict,
@@ -218,41 +305,28 @@ fn fingerprint<K: Hash>(key: &K) -> Fingerprint {
 
 /// One distinct state.
 struct Node<C> {
+    print: Fingerprint,
     settled: bool,
-    /// The state it was first reached from, and the choice taken there.
-    parent: Option<(usize, C)>,
+    eventually: bool,
+    recurring: bool,
+    fair_pending: bool,
+    /// The state it was first reached from, and the index of the choice.
+    parent: Option<(usize, usize)>,
     depth: usize,
-    /// It was expanded and had no choice.
-    stuck: bool,
+    /// Its choices, once it has been expanded.
+    choices: Option<Vec<C>>,
 }
 
 /// One transition between distinct states.
-struct Edge<C> {
+struct Edge {
     from: usize,
-    choice: C,
+    /// The index of the choice in `from`'s choices.
+    choice: usize,
     to: usize,
     /// The clock did not move.
     still: bool,
+    fair: bool,
 }
-
-/// A node on the current path, its choices once expanded, and the index
-/// of the next one to take.
-struct Frame<C> {
-    node: usize,
-    choices: Option<Vec<C>>,
-    next: usize,
-}
-
-struct Search<'m, M: Model> {
-    model: &'m M,
-    nodes: Vec<Node<M::Choice>>,
-    index: HashMap<Fingerprint, usize>,
-    edges: Vec<Edge<M::Choice>>,
-    transitions: usize,
-    ceiling: Option<Ceiling>,
-}
-
-type Found<M> = Verdict<<M as Model>::Choice, <M as Model>::Violation>;
 
 /// Where one transition led.
 enum Reached {
@@ -263,6 +337,21 @@ enum Reached {
     /// A new state past a bound, not kept.
     Cut,
 }
+
+struct Search<'m, M: Model> {
+    model: &'m M,
+    nodes: Vec<Node<M::Choice>>,
+    index: HashMap<Fingerprint, usize>,
+    edges: Vec<Edge>,
+    /// The edges that led to a state already kept, for the audit.
+    merges: Vec<usize>,
+    transitions: usize,
+    ceiling: Option<Ceiling>,
+    /// Keep every transition, not only those a liveness check reads.
+    every_edge: bool,
+}
+
+type Found<M> = Verdict<<M as Model>::Choice, <M as Model>::Violation>;
 
 impl<M: Model> Search<'_, M> {
     /// Keeps the start state, or finds it wrong.
@@ -284,33 +373,30 @@ impl<M: Model> Search<'_, M> {
         let mut state = self.begin()?;
         // The node the live state is a state of, if any.
         let mut live = Some(0);
-        let frame = |node| Frame {
-            node,
-            choices: None,
-            next: 0,
-        };
-        let mut stack = vec![frame(0)];
-        while let Some(top) = stack.last_mut() {
-            let node = top.node;
-            let choices = top.choices.get_or_insert_with(|| {
-                // A node is expanded right after it is pushed, while the
+        // Each node on the current path, with the index of its next choice.
+        let mut stack = vec![(0usize, 0usize)];
+        while let Some(&(node, next)) = stack.last() {
+            if self.nodes[node].choices.is_none() {
+                // A node is expanded right after it is added, while the
                 // live state is still its state.
                 debug_assert_eq!(live, Some(node));
-                self.expand(node, &state)
-            });
-            let Some(choice) = choices.get(top.next).cloned() else {
+                self.expand(node, &state);
+            }
+            if next == self.choices(node).len() {
                 stack.pop();
                 continue;
-            };
-            top.next += 1;
+            }
+            if let Some(top) = stack.last_mut() {
+                top.1 += 1;
+            }
             if live != Some(node) {
                 state = self.rebuild(node)?;
             }
-            match self.step(node, choice, &mut state, bounds)? {
+            match self.step(node, next, &mut state, bounds)? {
                 // Same key, same meaning: the live state serves as `to`'s.
                 Reached::Known(to) => live = Some(to),
                 Reached::New(to) => {
-                    stack.push(frame(to));
+                    stack.push((to, 0));
                     live = Some(to);
                 }
                 Reached::Cut => live = None,
@@ -332,14 +418,14 @@ impl<M: Model> Search<'_, M> {
                 Some(state) => state,
                 None => self.rebuild(node)?,
             };
-            let choices = self.expand(node, &state);
+            self.expand(node, &state);
             let mut live = Some(state);
-            for choice in choices {
+            for next in 0..self.choices(node).len() {
                 let mut state = match live.take() {
                     Some(state) => state,
                     None => self.rebuild(node)?,
                 };
-                if let Reached::New(to) = self.step(node, choice, &mut state, bounds)? {
+                if let Reached::New(to) = self.step(node, next, &mut state, bounds)? {
                     queue.push_back(to);
                 }
             }
@@ -347,36 +433,52 @@ impl<M: Model> Search<'_, M> {
         Ok(())
     }
 
-    /// `node`'s choices in `state`, its state.
-    fn expand(&mut self, node: usize, state: &M::State) -> Vec<M::Choice> {
+    /// Records `node`'s choices in `state`, its state.
+    fn expand(&mut self, node: usize, state: &M::State) {
         let mut choices = Vec::new();
         self.model.choices(state, &mut choices);
-        self.nodes[node].stuck = choices.is_empty();
-        choices
+        self.nodes[node].choices = Some(choices);
     }
 
-    /// Applies `choice` to `state`, which is `node`'s state, checks what it
-    /// reaches if it is new, and keeps it if it is within the bounds.
+    /// Applies `node`'s choice `next` to `state`, which is `node`'s state,
+    /// checks what it reaches, and keeps it if it is new and within the
+    /// bounds.
     fn step(
         &mut self,
         node: usize,
-        choice: M::Choice,
+        next: usize,
         state: &mut M::State,
         bounds: Bounds,
     ) -> Result<Reached, Found<M>> {
+        let choice = self.choices(node)[next].clone();
+        let fair = self.model.fair_choice(state, &choice);
         let before = state.clock();
-        self.model.apply(state, choice.clone());
+        self.model.apply(state, choice);
         self.transitions += 1;
         let still = state.clock() == before;
         let print = fingerprint(&state.key());
-        if let Some(&to) = self.index.get(&print) {
-            self.link(node, choice, to, still);
-            return Ok(Reached::Known(to));
-        }
         if let Err(violation) = self.model.check(state) {
             let mut path = self.path(node);
-            path.push(choice);
+            path.push(self.choices(node)[next].clone());
             return Err(Verdict::Violated { path, violation });
+        }
+        let edge = |to| Edge {
+            from: node,
+            choice: next,
+            to,
+            still,
+            fair,
+        };
+        if let Some(&to) = self.index.get(&print) {
+            if !self.agrees(state, to) {
+                let mut path = self.path(node);
+                path.push(self.choices(node)[next].clone());
+                return Err(Verdict::Nondeterministic { path });
+            }
+            if self.link(edge(to)) {
+                self.merges.push(self.edges.len() - 1);
+            }
+            return Ok(Reached::Known(to));
         }
         let depth = self.nodes[node].depth + 1;
         let reached = if self.nodes.len() >= bounds.states {
@@ -393,50 +495,73 @@ impl<M: Model> Search<'_, M> {
             }
             return Ok(Reached::Cut);
         }
-        let to = self.add(state, print, Some((node, choice.clone())), depth);
-        self.link(node, choice, to, still);
+        let to = self.add(state, print, Some((node, next)), depth);
+        self.link(edge(to));
         Ok(Reached::New(to))
     }
 
-    /// Keeps the transition if a cycle the liveness check looks for can
-    /// pass through it: one with the clock still, or one between unsettled
-    /// states. Any other transition can be in neither, so it is not kept.
-    fn link(&mut self, from: usize, choice: M::Choice, to: usize, still: bool) {
-        if still || (!self.nodes[from].settled && !self.nodes[to].settled) {
-            self.edges.push(Edge {
-                from,
-                choice,
-                to,
-                still,
-            });
+    /// Whether `state` has the verdicts kept for `node`, beside its key.
+    fn agrees(&self, state: &M::State, node: usize) -> bool {
+        let node = &self.nodes[node];
+        self.model.settled(state) == node.settled
+            && self.model.eventually(state) == node.eventually
+            && self.model.recurring(state) == node.recurring
+            && self.model.fair_pending(state) == node.fair_pending
+    }
+
+    /// Keeps `edge`, and says so, if the audit wants every transition or a
+    /// liveness check can read it: a cycle with the clock still, one among
+    /// unsettled states, a path that has not yet met the eventuality, or a
+    /// cycle where the recurring predicate is false. Fairness only narrows
+    /// those cycles. Any other transition is in none of them.
+    fn link(&mut self, edge: Edge) -> bool {
+        let (from, to) = (&self.nodes[edge.from], &self.nodes[edge.to]);
+        let read = edge.still
+            || (!from.settled && !to.settled)
+            || !to.eventually
+            || (!from.recurring && !to.recurring);
+        if self.every_edge || read {
+            self.edges.push(edge);
         }
+        self.every_edge || read
     }
 
     fn add(
         &mut self,
         state: &M::State,
         print: Fingerprint,
-        parent: Option<(usize, M::Choice)>,
+        parent: Option<(usize, usize)>,
         depth: usize,
     ) -> usize {
         let id = self.nodes.len();
         self.index.insert(print, id);
         self.nodes.push(Node {
+            print,
             settled: self.model.settled(state),
+            eventually: self.model.eventually(state),
+            recurring: self.model.recurring(state),
+            fair_pending: self.model.fair_pending(state),
             parent,
             depth,
-            stuck: false,
+            choices: None,
         });
         id
+    }
+
+    fn choices(&self, node: usize) -> &[M::Choice] {
+        self.nodes[node]
+            .choices
+            .as_deref()
+            .expect("a node on the path has been expanded")
     }
 
     /// The choices that first reached `node`.
     fn path(&self, node: usize) -> Vec<M::Choice> {
         let mut path = Vec::with_capacity(self.nodes[node].depth);
         let mut at = node;
-        while let Some((parent, choice)) = &self.nodes[at].parent {
-            path.push(choice.clone());
-            at = *parent;
+        while let Some((parent, choice)) = self.nodes[at].parent {
+            path.push(self.choices(parent)[choice].clone());
+            at = parent;
         }
         path.reverse();
         path
@@ -446,9 +571,7 @@ impl<M: Model> Search<'_, M> {
     fn rebuild(&self, node: usize) -> Result<M::State, Found<M>> {
         let path = self.path(node);
         let state = replay(self.model, &path);
-        // The index holds each fingerprint once; a node is known by its
-        // fingerprint there.
-        if self.index.get(&fingerprint(&state.key())) == Some(&node) {
+        if fingerprint(&state.key()) == self.nodes[node].print && self.agrees(&state, node) {
             Ok(state)
         } else {
             Err(Verdict::Nondeterministic { path })
@@ -460,22 +583,46 @@ impl<M: Model> Search<'_, M> {
         let deadlock = self
             .nodes
             .iter()
-            .position(|node| !node.settled && node.stuck);
+            .position(|node| !node.settled && node.choices.as_ref().is_some_and(|c| c.is_empty()));
         if let Some(node) = deadlock {
             return Verdict::Deadlock {
                 path: self.path(node),
             };
         }
-        if let Some((entry, cycle)) = self.cycle(|edge| edge.still) {
+        if let Some((entry, cycle)) = self.cycle(|edge| edge.still, false) {
             return Verdict::ClockStill {
                 path: self.path(entry),
                 cycle,
             };
         }
         let unsettled =
-            |edge: &Edge<M::Choice>| !self.nodes[edge.from].settled && !self.nodes[edge.to].settled;
-        if let Some((entry, cycle)) = self.cycle(unsettled) {
+            |edge: &Edge| !self.nodes[edge.from].settled && !self.nodes[edge.to].settled;
+        if let Some((entry, cycle)) = self.cycle(unsettled, false) {
             return Verdict::Livelock {
+                path: self.path(entry),
+                cycle,
+            };
+        }
+        if let Some(verdict) = self.eventuality() {
+            return verdict;
+        }
+        if let Some(node) = self.nodes.iter().position(|node| {
+            !node.recurring
+                && node
+                    .choices
+                    .as_ref()
+                    .is_some_and(|choices| choices.is_empty())
+        }) {
+            return Verdict::Recurrence {
+                path: self.path(node),
+                cycle: Vec::new(),
+            };
+        }
+        if let Some((entry, cycle)) = self.cycle(
+            |edge| !self.nodes[edge.from].recurring && !self.nodes[edge.to].recurring,
+            true,
+        ) {
+            return Verdict::Recurrence {
                 path: self.path(entry),
                 cycle,
             };
@@ -486,62 +633,194 @@ impl<M: Model> Search<'_, M> {
         }
     }
 
-    /// A cycle made only of edges that `keep` keeps: the node it starts
-    /// and ends at, and the choices round it. Depth first over those
-    /// edges; an edge back to a node on the current path closes a cycle,
-    /// and a graph with any cycle has such an edge.
-    fn cycle(&self, keep: impl Fn(&Edge<M::Choice>) -> bool) -> Option<(usize, Vec<M::Choice>)> {
+    /// Only paths that have never reached the predicate still owe it.
+    /// Their parents can differ from the graph's original search parents.
+    fn eventuality(&self) -> Option<Found<M>> {
+        if self.nodes[0].eventually {
+            return None;
+        }
+        let mut out = vec![Vec::new(); self.nodes.len()];
+        for (id, edge) in self.edges.iter().enumerate() {
+            if !self.nodes[edge.to].eventually {
+                out[edge.from].push(id);
+            }
+        }
+        let mut reached = vec![false; self.nodes.len()];
+        let mut parents = vec![None; self.nodes.len()];
+        let mut pending = vec![0];
+        reached[0] = true;
+        while let Some(node) = pending.pop() {
+            for &id in &out[node] {
+                let edge = &self.edges[id];
+                if !reached[edge.to] {
+                    reached[edge.to] = true;
+                    parents[edge.to] = Some(id);
+                    pending.push(edge.to);
+                }
+            }
+        }
+        let path = |mut node: usize| {
+            let mut path = Vec::new();
+            while let Some(id) = parents[node] {
+                let edge = &self.edges[id];
+                path.push(self.choices(edge.from)[edge.choice].clone());
+                node = edge.from;
+            }
+            path.reverse();
+            path
+        };
+        if let Some(node) = reached
+            .iter()
+            .enumerate()
+            .position(|(node, &reached)| reached && self.choices(node).is_empty())
+        {
+            return Some(Verdict::Eventually {
+                path: path(node),
+                cycle: Vec::new(),
+            });
+        }
+        // Still-clock cycles were already rejected, so any remaining
+        // cycle advances time and repeating it meets time fairness.
+        self.cycle(|edge| reached[edge.from] && reached[edge.to], true)
+            .map(|(entry, cycle)| Verdict::Eventually {
+                path: path(entry),
+                cycle,
+            })
+    }
+
+    /// Finds a cycle in a strongly connected component. A weakly fair
+    /// cycle must either take a selected choice or visit a state where
+    /// the obligation is not pending. Including such an edge in the witness ensures
+    /// that repeating the witness satisfies the fairness assumption.
+    fn cycle(&self, keep: impl Fn(&Edge) -> bool, fair: bool) -> Option<(usize, Vec<M::Choice>)> {
         let mut out: Vec<Vec<usize>> = vec![Vec::new(); self.nodes.len()];
+        let mut incoming = vec![Vec::new(); self.nodes.len()];
         for (i, edge) in self.edges.iter().enumerate() {
             if keep(edge) {
                 out[edge.from].push(i);
+                incoming[edge.to].push(edge.from);
             }
         }
-        #[derive(Clone, Copy, PartialEq)]
-        enum Mark {
-            New,
-            OnPath,
-            Done,
-        }
-        let mut mark = vec![Mark::New; self.nodes.len()];
+        let mut visited = vec![false; self.nodes.len()];
+        let mut finished = Vec::new();
         for root in 0..self.nodes.len() {
-            if mark[root] != Mark::New {
+            if visited[root] {
                 continue;
             }
-            // Nodes on the path with their next edge, and the edges taken.
             let mut stack = vec![(root, 0usize)];
-            let mut taken: Vec<usize> = Vec::new();
-            mark[root] = Mark::OnPath;
+            visited[root] = true;
             while let Some(&(node, next)) = stack.last() {
                 let Some(&e) = out[node].get(next) else {
-                    mark[node] = Mark::Done;
+                    finished.push(node);
                     stack.pop();
-                    taken.pop();
                     continue;
                 };
                 if let Some(top) = stack.last_mut() {
                     top.1 += 1;
                 }
                 let to = self.edges[e].to;
-                match mark[to] {
-                    Mark::New => {
-                        mark[to] = Mark::OnPath;
-                        stack.push((to, 0));
-                        taken.push(e);
+                if !visited[to] {
+                    visited[to] = true;
+                    stack.push((to, 0));
+                }
+            }
+        }
+        let mut component = vec![None; self.nodes.len()];
+        for root in finished.into_iter().rev() {
+            if component[root].is_some() {
+                continue;
+            }
+            component[root] = Some(root);
+            let mut pending = vec![root];
+            while let Some(node) = pending.pop() {
+                for &from in &incoming[node] {
+                    if component[from].is_none() {
+                        component[from] = Some(root);
+                        pending.push(from);
                     }
-                    Mark::OnPath => {
-                        let from = stack
-                            .iter()
-                            .position(|&(n, _)| n == to)
-                            .expect("a node on the path is on the stack");
-                        let cycle = taken[from..]
-                            .iter()
-                            .chain(std::iter::once(&e))
-                            .map(|&e| self.edges[e].choice.clone())
-                            .collect();
-                        return Some((to, cycle));
-                    }
-                    Mark::Done => {}
+                }
+            }
+        }
+        let (id, edge) = self.edges.iter().enumerate().find(|(_, edge)| {
+            keep(edge)
+                && component[edge.from] == component[edge.to]
+                && (!fair || edge.fair || !self.nodes[edge.from].fair_pending)
+        })?;
+        let mut parents = vec![None; self.nodes.len()];
+        visited.fill(false);
+        visited[edge.to] = true;
+        let mut pending = vec![edge.to];
+        while !visited[edge.from] {
+            let node = pending.pop().expect("the component has a return path");
+            for &id in &out[node] {
+                let next = &self.edges[id];
+                if component[next.to] == component[edge.from] && !visited[next.to] {
+                    visited[next.to] = true;
+                    parents[next.to] = Some(id);
+                    pending.push(next.to);
+                }
+            }
+        }
+        let mut cycle = Vec::new();
+        let mut at = edge.from;
+        while at != edge.to {
+            let id = parents[at].expect("every return path node has a parent");
+            let next = &self.edges[id];
+            cycle.push(self.choices(next.from)[next.choice].clone());
+            at = next.from;
+        }
+        cycle.push(self.choices(edge.from)[self.edges[id].choice].clone());
+        cycle.reverse();
+        Some((edge.from, cycle))
+    }
+}
+
+impl<M: Model> Search<'_, M>
+where
+    M::Choice: PartialEq,
+{
+    /// Replays each merge and steps it beside the state it merged with:
+    /// the first pair that offers other choices, or reaches another key or
+    /// verdict under one choice, is returned.
+    fn audit(&self) -> Option<Found<M>> {
+        let mut next = HashMap::new();
+        for edge in &self.edges {
+            next.insert((edge.from, edge.choice), edge.to);
+        }
+        // Every kept state passed the check; its other verdicts are kept.
+        let agrees = |state: &M::State, node: usize| {
+            self.model.check(state).is_ok() && self.agrees(state, node)
+        };
+        for &id in &self.merges {
+            let edge = &self.edges[id];
+            let mut path = self.path(edge.from);
+            path.push(self.choices(edge.from)[edge.choice].clone());
+            let other = self.path(edge.to);
+            let merged = replay(self.model, &path);
+            let mut offered = Vec::new();
+            self.model.choices(&merged, &mut offered);
+            let choices = self.choices(edge.to);
+            if offered != choices {
+                return Some(Verdict::KeyMerges {
+                    path,
+                    other,
+                    after: Vec::new(),
+                });
+            }
+            for (index, choice) in choices.iter().enumerate() {
+                // A step past a bound reached no kept state to compare.
+                let Some(&to) = next.get(&(edge.to, index)) else {
+                    continue;
+                };
+                let mut stepped = replay(self.model, &path);
+                self.model.apply(&mut stepped, choice.clone());
+
+                if fingerprint(&stepped.key()) != self.nodes[to].print || !agrees(&stepped, to) {
+                    return Some(Verdict::KeyMerges {
+                        path,
+                        other,
+                        after: vec![choice.clone()],
+                    });
                 }
             }
         }
@@ -562,7 +841,14 @@ mod tests {
         /// order, named by their index.
         rows: Vec<(u8, u8, u32)>,
         settled: Vec<u8>,
+        eventually: Option<Vec<u8>>,
+        recurring: Option<Vec<u8>>,
+        fair: Vec<usize>,
+        pending: Option<Vec<u8>>,
+        pending_after: Option<u32>,
         bad: Vec<u8>,
+        bad_after: Option<u32>,
+        eventually_after: Option<u32>,
         /// When set to `(calls, n)`, the `n`th call of `apply` lands 100
         /// states further on, so one path does not always reach one state.
         flaky: Option<(Cell<u32>, u32)>,
@@ -606,6 +892,7 @@ mod tests {
         }
         fn apply(&self, state: &mut At, choice: usize) {
             let mut row = self.rows[choice];
+            assert_eq!(state.node, row.0, "the witness choice must be enabled");
             if let Some((calls, n)) = &self.flaky {
                 calls.set(calls.get() + 1);
                 if calls.get() == *n {
@@ -616,7 +903,9 @@ mod tests {
             state.clock += row.2;
         }
         fn check(&self, state: &At) -> Result<(), Bad> {
-            match self.bad.contains(&state.node) {
+            match self.bad.contains(&state.node)
+                || self.bad_after.is_some_and(|clock| state.clock >= clock)
+            {
                 true => Err(Bad(state.node)),
                 false => Ok(()),
             }
@@ -624,13 +913,50 @@ mod tests {
         fn settled(&self, state: &At) -> bool {
             self.settled.contains(&state.node)
         }
+        fn eventually(&self, state: &At) -> bool {
+            self.eventually
+                .as_ref()
+                .is_none_or(|nodes| nodes.contains(&state.node))
+                && self
+                    .eventually_after
+                    .is_none_or(|clock| state.clock >= clock)
+        }
+        fn recurring(&self, state: &At) -> bool {
+            self.recurring
+                .as_ref()
+                .is_none_or(|nodes| nodes.contains(&state.node))
+        }
+        fn fair_choice(&self, _state: &At, choice: &usize) -> bool {
+            self.fair.contains(choice)
+        }
+        fn fair_pending(&self, state: &At) -> bool {
+            if let Some(clock) = self.pending_after {
+                return state.clock >= clock;
+            }
+            self.pending.as_ref().map_or_else(
+                || {
+                    self.rows
+                        .iter()
+                        .enumerate()
+                        .any(|(i, row)| row.0 == state.node && self.fair.contains(&i))
+                },
+                |nodes| nodes.contains(&state.node),
+            )
+        }
     }
 
     fn table(rows: &[(u8, u8, u32)], settled: &[u8]) -> Table {
         Table {
             rows: rows.to_vec(),
             settled: settled.to_vec(),
+            eventually: None,
+            recurring: None,
+            fair: Vec::new(),
+            pending: None,
+            pending_after: None,
             bad: Vec::new(),
+            bad_after: None,
+            eventually_after: None,
             flaky: None,
         }
     }
@@ -820,6 +1146,27 @@ mod tests {
     }
 
     #[test]
+    fn liveness_and_the_audit_see_the_same_graph_with_fewer_transitions_kept() {
+        // A loop at one instant among settled states: no cycle check of an
+        // unsettled loop reads it, but the clock check does, so it is kept.
+        let still = table(&[(0, 1, 1), (1, 2, 0), (2, 1, 0)], &[0, 1, 2]);
+        assert!(matches!(
+            explore(&still, WIDE).verdict,
+            Verdict::ClockStill { .. }
+        ));
+        // The same loop with time moving is in no cycle check and holds.
+        let moving = table(&[(0, 1, 1), (1, 2, 1), (2, 1, 1)], &[0, 1, 2]);
+        assert!(matches!(explore(&moving, WIDE).verdict, Verdict::Holds));
+        // A loop that never meets the eventuality is still found.
+        let mut owed = table(&[(0, 1, 1), (1, 2, 1), (2, 1, 1), (0, 3, 1)], &[0, 1, 2, 3]);
+        owed.eventually = Some(vec![3]);
+        assert!(matches!(
+            explore(&owed, WIDE).verdict,
+            Verdict::Eventually { .. }
+        ));
+    }
+
+    #[test]
     fn a_cycle_found_before_the_bound_still_counts() {
         // A loop at one instant early on, and a long chain after it.
         let mut rows = vec![(0, 1, 0), (1, 0, 0), (0, 2, 1)];
@@ -849,5 +1196,318 @@ mod tests {
             matches!(report.verdict, Verdict::Nondeterministic { .. }),
             "{report}"
         );
+    }
+
+    /// Replays a temporal counterexample and checks the predicate on
+    /// every state of its suffix, including both ends of the cycle.
+    fn misses(model: &Table, path: &[usize], cycle: &[usize], eventual: bool) {
+        let predicate = |state: &At| {
+            if eventual {
+                model.eventually(state)
+            } else {
+                model.recurring(state)
+            }
+        };
+        let mut state = model.start();
+        for &choice in path {
+            if eventual {
+                assert!(!predicate(&state));
+            }
+            model.apply(&mut state, choice);
+        }
+        assert!(!predicate(&state));
+        let key = state.key();
+        let clock = state.clock();
+        let mut fair = false;
+        for &choice in cycle {
+            fair |= !model.fair_pending(&state) || model.fair_choice(&state, &choice);
+            model.apply(&mut state, choice);
+            assert!(!predicate(&state));
+        }
+        if cycle.is_empty() {
+            let mut enabled = Vec::new();
+            model.choices(&state, &mut enabled);
+            assert!(enabled.is_empty());
+        } else {
+            assert_eq!(state.key(), key);
+            assert!(state.clock() > clock);
+            assert!(fair, "repeating the witness must meet weak fairness");
+        }
+    }
+
+    #[test]
+    fn settled_time_advancing_cycle_does_not_satisfy_eventuality() {
+        let mut model = table(&[(0, 1, 0), (1, 2, 1), (2, 1, 1)], &[1, 2]);
+        model.eventually = Some(vec![3]);
+        let report = explore(&model, WIDE);
+        let Verdict::Eventually { path, cycle } = &report.verdict else {
+            panic!("{report}");
+        };
+        misses(&model, path, cycle, true);
+    }
+
+    #[test]
+    fn a_settled_terminal_state_can_miss_eventuality() {
+        let mut model = table(&[(0, 1, 0)], &[1]);
+        model.eventually = Some(vec![2]);
+        let report = explore(&model, WIDE);
+        let Verdict::Eventually { path, cycle } = &report.verdict else {
+            panic!("{report}");
+        };
+        assert!(cycle.is_empty());
+        misses(&model, path, cycle, true);
+    }
+
+    #[test]
+    fn reaching_the_goal_once_discharges_eventuality() {
+        let mut model = table(&[(0, 1, 0), (1, 2, 1), (2, 2, 1)], &[2]);
+        model.eventually = Some(vec![1]);
+        let report = explore(&model, WIDE);
+        assert!(matches!(report.verdict, Verdict::Holds), "{report}");
+        model.recurring = Some(vec![1]);
+        let report = explore(&model, WIDE);
+        let Verdict::Recurrence { path, cycle } = &report.verdict else {
+            panic!("{report}");
+        };
+        misses(&model, path, cycle, false);
+    }
+
+    #[test]
+    fn a_goal_at_the_start_discharges_eventuality() {
+        let mut model = table(&[(0, 1, 1)], &[1]);
+        model.eventually = Some(vec![0]);
+        let report = explore(&model, WIDE);
+        assert!(matches!(report.verdict, Verdict::Holds), "{report}");
+    }
+
+    #[test]
+    fn a_merged_witness_uses_the_path_that_never_reached_the_goal() {
+        let mut model = table(
+            &[(0, 1, 0), (1, 3, 0), (0, 2, 0), (2, 3, 0), (3, 3, 1)],
+            &[3],
+        );
+        model.eventually = Some(vec![1]);
+        let report = explore(&model, WIDE);
+        let Verdict::Eventually { path, cycle } = &report.verdict else {
+            panic!("{report}");
+        };
+        misses(&model, path, cycle, true);
+    }
+
+    #[test]
+    fn weak_fairness_excludes_continuously_refusing_the_selected_action() {
+        let mut model = table(&[(0, 0, 1), (0, 1, 1)], &[0, 1]);
+        model.eventually = Some(vec![1]);
+        let report = explore(&model, WIDE);
+        assert!(
+            matches!(report.verdict, Verdict::Eventually { .. }),
+            "{report}"
+        );
+        model.fair = vec![1];
+        let report = explore(&model, WIDE);
+        assert!(matches!(report.verdict, Verdict::Holds), "{report}");
+    }
+
+    #[test]
+    fn weak_fairness_allows_refusal_when_the_action_is_disabled_repeatedly() {
+        let mut model = table(&[(0, 1, 1), (1, 0, 1), (0, 2, 1)], &[0, 1, 2]);
+        model.eventually = Some(vec![2]);
+        model.fair = vec![2];
+        let report = explore(&model, WIDE);
+        let Verdict::Eventually { path, cycle } = &report.verdict else {
+            panic!("{report}");
+        };
+        misses(&model, path, cycle, true);
+    }
+
+    #[test]
+    fn a_fair_witness_takes_the_selected_edge_even_if_an_unfair_loop_is_found_first() {
+        let mut model = table(&[(0, 0, 1), (0, 1, 1), (1, 0, 1)], &[0, 1]);
+        model.eventually = Some(vec![2]);
+        model.fair = vec![1, 2];
+        let report = explore(&model, WIDE);
+        let Verdict::Eventually { path, cycle } = &report.verdict else {
+            panic!("{report}");
+        };
+        misses(&model, path, cycle, true);
+    }
+
+    #[test]
+    fn fairness_does_not_hide_a_cycle_with_the_clock_still() {
+        let mut model = table(&[(0, 0, 0), (0, 1, 1)], &[0, 1]);
+        model.eventually = Some(vec![1]);
+        model.fair = vec![1];
+        let report = explore(&model, WIDE);
+        assert!(
+            matches!(report.verdict, Verdict::ClockStill { .. }),
+            "{report}"
+        );
+    }
+
+    #[test]
+    fn a_fair_obligation_can_persist_between_scheduler_turns() {
+        let mut model = table(&[(0, 1, 1), (1, 0, 1), (0, 2, 1)], &[0, 1, 2]);
+        model.eventually = Some(vec![2]);
+        model.fair = vec![2];
+        model.pending = Some(vec![0, 1]);
+        let report = explore(&model, WIDE);
+        assert!(matches!(report.verdict, Verdict::Holds), "{report}");
+        model.rows.push((2, 0, 1));
+        model.recurring = Some(vec![3]);
+        let report = explore(&model, WIDE);
+        let Verdict::Recurrence { path, cycle } = &report.verdict else {
+            panic!("{report}");
+        };
+        misses(&model, path, cycle, false);
+    }
+
+    #[test]
+    fn an_unexplored_goal_does_not_discharge_eventuality() {
+        let mut model = table(&[(0, 1, 1), (1, 2, 1)], &[0, 1, 2]);
+        model.eventually = Some(vec![2]);
+        let report = explore(
+            &model,
+            Bounds {
+                states: 2,
+                depth: 2,
+            },
+        );
+        assert!(
+            matches!(report.verdict, Verdict::Unfinished { .. }),
+            "{report}"
+        );
+    }
+
+    #[test]
+    fn safety_is_checked_before_merging_an_arrival() {
+        let mut model = table(&[(0, 0, 1)], &[0]);
+        model.bad_after = Some(1);
+        let report = explore(&model, WIDE);
+        let Verdict::Violated { path, .. } = &report.verdict else {
+            panic!("{report}");
+        };
+        assert!(model.check(&replay(&model, path)).is_err());
+    }
+
+    #[test]
+    fn equal_keys_must_agree_on_eventuality() {
+        let mut model = table(&[(0, 0, 1)], &[0]);
+        model.eventually_after = Some(1);
+        let report = explore(&model, WIDE);
+        assert!(
+            matches!(report.verdict, Verdict::Nondeterministic { .. }),
+            "{report}"
+        );
+    }
+
+    #[test]
+    fn equal_keys_must_agree_on_fair_obligations() {
+        let mut model = table(&[(0, 0, 1)], &[0]);
+        model.pending_after = Some(1);
+        let report = explore(&model, WIDE);
+        assert!(
+            matches!(report.verdict, Verdict::Nondeterministic { .. }),
+            "{report}"
+        );
+    }
+
+    #[test]
+    fn terminal_states_must_satisfy_recurrence() {
+        let mut model = table(&[(0, 1, 1)], &[1]);
+        model.recurring = Some(vec![0]);
+        let report = explore(&model, WIDE);
+        let Verdict::Recurrence { path, cycle } = &report.verdict else {
+            panic!("{report}");
+        };
+        misses(&model, path, cycle, false);
+    }
+
+    /// Two ways to state 1, which remembers the way in a bit its key
+    /// leaves out, or not, and then goes to 2 or 3 by that bit.
+    struct Forgetful {
+        /// Whether the key holds the bit.
+        keyed: bool,
+    }
+
+    #[derive(Debug)]
+    struct Remembers {
+        node: u8,
+        bit: bool,
+        keyed: bool,
+        clock: u32,
+    }
+
+    impl StateKey for Remembers {
+        type Key = (u8, Option<bool>);
+        type Clock = u32;
+        fn key(&self) -> (u8, Option<bool>) {
+            (self.node, self.keyed.then_some(self.bit))
+        }
+        fn clock(&self) -> u32 {
+            self.clock
+        }
+    }
+
+    impl Model for Forgetful {
+        type State = Remembers;
+        type Choice = bool;
+        type Violation = Bad;
+        fn start(&self) -> Remembers {
+            Remembers {
+                node: 0,
+                bit: false,
+                keyed: self.keyed,
+                clock: 0,
+            }
+        }
+        fn choices(&self, state: &Remembers, out: &mut Vec<bool>) {
+            match state.node {
+                0 => out.extend([false, true]),
+                1 => out.push(false),
+                _ => {}
+            }
+        }
+        fn apply(&self, state: &mut Remembers, choice: bool) {
+            state.clock += 1;
+            state.node = match state.node {
+                0 => {
+                    state.bit = choice;
+                    1
+                }
+                _ if state.bit => 2,
+                _ => 3,
+            };
+        }
+        fn check(&self, _: &Remembers) -> Result<(), Bad> {
+            Ok(())
+        }
+        fn settled(&self, _: &Remembers) -> bool {
+            true
+        }
+    }
+
+    #[test]
+    fn the_audit_finds_a_key_that_merges_different_futures() {
+        let model = Forgetful { keyed: false };
+        let report = explore(&model, WIDE);
+        assert!(matches!(report.verdict, Verdict::Holds), "{report}");
+        let report = audit(&model, WIDE);
+        let Verdict::KeyMerges { path, other, after } = &report.verdict else {
+            panic!("{report}");
+        };
+        let mut merged = replay(&model, path);
+        let mut kept = replay(&model, other);
+        assert_eq!(merged.key(), kept.key());
+        for &choice in after {
+            model.apply(&mut merged, choice);
+            model.apply(&mut kept, choice);
+        }
+        assert_ne!(merged.key(), kept.key());
+    }
+
+    #[test]
+    fn the_audit_passes_a_key_that_holds_the_state() {
+        let report = audit(&Forgetful { keyed: true }, WIDE);
+        assert!(matches!(report.verdict, Verdict::Holds), "{report}");
     }
 }
