@@ -426,6 +426,7 @@ name = "fictionet-buf"
 version = "0.1.0"
 dependencies = [
  "fictionet-derive",
+ "web-time",
 ]
 
 [[package]]
@@ -475,10 +476,14 @@ dependencies = [
 name = "fictionet-rustls"
 version = "0.23.46"
 dependencies = [
+ "fictionet-buf",
+ "p256",
+ "p384",
  "ring",
  "rustls-pki-types",
  "rustls-webpki",
  "subtle",
+ "x25519-dalek",
  "zeroize",
 ]
 
