@@ -90,7 +90,7 @@ mod engine;
 mod factory;
 
 pub(crate) use applications::Application;
-pub use engine::{TcpLayer, Verdict};
+pub use engine::{Bindings, TcpLayer, Verdict};
 pub use factory::{EndpointState, Factory, Opening, Stack};
 
 /// The MTU the endpoint assumes. Segments it sends are at most the smaller
