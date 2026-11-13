@@ -95,6 +95,7 @@ fn connection_retirement_keeps_a_retained_adapter_paid() {
         limit: bytes + crate::budget::SERVER_STATE_BYTES,
     });
     let config = crate::budget::tests::server_config();
+    let mut shared = crate::run_state::test_state();
     let mut costs = Costs::new("connection and retained adapter");
     costs.step(
         0,
@@ -118,7 +119,8 @@ fn connection_retirement_keeps_a_retained_adapter_paid() {
             })
             .unwrap();
             let server =
-                crate::ServerConnection::with_budget(config.clone(), handle.clone()).unwrap();
+                crate::ServerConnection::with_budget(config.clone(), handle.clone(), &mut shared)
+                    .unwrap();
             let charged = room.used.load(Ordering::Relaxed);
             drop(server);
             assert_eq!(room.used.load(Ordering::Relaxed), bytes);

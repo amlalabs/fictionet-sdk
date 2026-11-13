@@ -13,8 +13,8 @@ use rustls::server::{
 };
 use rustls::unbuffered::{ConnectionState, EncryptError, UnbufferedStatus};
 
-use super::HandshakeError;
 use super::budget::{Lent, TlsBudget};
+use super::{HandshakeError, RunClock, SessionStore};
 use fictionet::Cx;
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, Charge, Chunk, Env, Layer, StreamCommand, StreamEvent,
@@ -59,7 +59,27 @@ impl Hello {
 }
 
 /// A config on its way, picked for a client's hello.
-pub type Picking = Pin<Box<dyn Future<Output = Option<Arc<ServerConfig>>> + Send>>;
+pub type Picking = Pin<Box<dyn Future<Output = Option<SelectedConfig>> + Send>>;
+
+/// What a pick answers a hello with: the config, fixed for the run, and the
+/// session store the server's connections share, if it keeps sessions.
+#[derive(Clone)]
+pub struct SelectedConfig {
+    /// The connection's settings.
+    pub config: Arc<ServerConfig>,
+    /// Goes into the connection's run state as `server_sessions` before
+    /// the connection is made.
+    pub sessions: Option<SessionStore>,
+}
+
+impl From<Arc<ServerConfig>> for SelectedConfig {
+    fn from(config: Arc<ServerConfig>) -> Self {
+        Self {
+            config,
+            sessions: None,
+        }
+    }
+}
 
 /// How a [`TlsLayer`] gets its config once it has read the client's hello.
 #[derive(Audit, Clone)]
@@ -93,13 +113,13 @@ impl Pick {
 }
 
 impl Job for Pick {
-    type Done = Option<Arc<ServerConfig>>;
+    type Done = Option<SelectedConfig>;
 
     /// A layer that picks with the world's context refuses the name when
     /// there is no world to pick in.
     fn poll(&mut self, fcx: Option<&Cx>, cx: &mut Context<'_>) -> Poll<Self::Done> {
         let picking = match (&self.select, &mut self.picking, fcx) {
-            (Select::Config(config), _, _) => return Poll::Ready(Some(config.clone())),
+            (Select::Config(config), _, _) => return Poll::Ready(Some(config.clone().into())),
             (Select::With(_), Some(picking), _) => picking,
             (Select::With(select), picking @ None, Some(fcx)) => {
                 picking.insert(select(fcx.clone(), self.hello.clone()))
@@ -121,8 +141,12 @@ impl Job for Pick {
 /// picks for the hello ([`selecting`](Self::selecting)). No config refuses
 /// the name with `unrecognized_name`. A handshake that has not finished by
 /// its deadline ([`handshake_by`](Self::handshake_by)) fails with
-/// [`HandshakeError::TimedOut`] and the connection ends. The
-/// configuration's crypto provider supplies the connection's explicit entropy.
+/// [`HandshakeError::TimedOut`] and the connection ends. The layer holds
+/// the connection's [`rustls::RunState`] ([`run_state`](super::run_state)),
+/// which supplies its randomness, time and session storage. Its time moves
+/// on with the world's clock from the first event the layer sees. A store
+/// the pick carries ([`SelectedConfig::sessions`]) replaces the run state's
+/// server session store before the connection is made.
 /// A failure remains available while its alert drains, allowing the carrier to
 /// report the original TLS failure even if sending the alert also fails.
 ///
@@ -149,6 +173,12 @@ impl Job for Pick {
 /// transcript and certificates, is not a buffer and is not charged.
 #[derive(Audit)]
 pub struct TlsLayer {
+    /// The time, randomness and session storage rustls reads and changes,
+    /// handed to it on every call.
+    #[audit(skip)]
+    shared: rustls::RunState,
+    #[audit(skip)]
+    clock: RunClock,
     // rustls keeps the buffers it charged in its own state: what the
     // acceptor, the accepted hello and the connection hold is counted in
     // `lent`, through the adapter that charges them.
@@ -297,22 +327,28 @@ impl TlsLayer {
     /// whose parts need more fails the connection.
     pub const JOINED: usize = 0xffff;
 
-    /// Serves `config` to every client. Waits for a ClientHello without
-    /// allocating rustls state yet.
-    pub fn new(config: Arc<ServerConfig>) -> Self {
-        Self::with(Select::Config(config))
+    /// Serves `config` to every client, with the run state `shared`. Waits
+    /// for a ClientHello without allocating rustls state yet.
+    pub fn new(config: Arc<ServerConfig>, shared: rustls::RunState) -> Self {
+        Self::with(Select::Config(config), shared)
     }
 
     /// Serves the config `select` picks for the client's hello, with the
     /// world's context. It may take time: only this handshake waits for it.
     /// `None` refuses the name the client asked for.
-    pub fn selecting<F>(select: impl Fn(Cx, Arc<Hello>) -> F + Send + Sync + 'static) -> Self
+    pub fn selecting<F>(
+        select: impl Fn(Cx, Arc<Hello>) -> F + Send + Sync + 'static,
+        shared: rustls::RunState,
+    ) -> Self
     where
-        F: Future<Output = Option<Arc<ServerConfig>>> + Send + 'static,
+        F: Future<Output = Option<SelectedConfig>> + Send + 'static,
     {
-        Self::with(Select::With(Arc::new(move |fcx, hello| {
-            Box::pin(select(fcx, hello)) as Picking
-        })))
+        Self::with(
+            Select::With(Arc::new(move |fcx, hello| {
+                Box::pin(select(fcx, hello)) as Picking
+            })),
+            shared,
+        )
     }
 
     /// Fails the handshake if it has not finished at `at`, picking
@@ -322,8 +358,10 @@ impl TlsLayer {
         self
     }
 
-    fn with(select: Select) -> Self {
+    fn with(select: Select, shared: rustls::RunState) -> Self {
         Self {
+            shared,
+            clock: RunClock::default(),
             acceptor: None,
             accepted: None,
             unpaid_config: None,
@@ -450,12 +488,14 @@ impl TlsLayer {
         }
     }
 
-    /// Runs one of the layer's calls with its deadline kept around it.
+    /// Runs one of the layer's calls with its deadline kept around it,
+    /// after moving the run state's clock to the world's time.
     fn timed<R>(
         &mut self,
         env: &mut Env<'_, ()>,
         call: impl FnOnce(&mut Self, &mut Env<'_, ()>) -> R,
     ) -> R {
+        self.clock.tick(&mut self.shared, env.now());
         self.keep_deadline(env);
         let result = call(self, env);
         self.keep_deadline(env);
@@ -502,7 +542,7 @@ impl TlsLayer {
         let Some(acceptor) = self.acceptor.as_mut() else {
             return;
         };
-        match acceptor.accept() {
+        match acceptor.accept(&mut self.shared) {
             Ok(Some(accepted)) => {
                 self.accepted = Some(accepted);
                 self.acceptor = None;
@@ -531,7 +571,7 @@ impl TlsLayer {
         let Some(mut accepted) = self.accepted.take() else {
             return true;
         };
-        match accepted.into_unbuffered(config.clone()) {
+        match accepted.into_unbuffered(config.clone(), &mut self.shared) {
             Ok(tls) => self.tls = Some(tls),
             Err(IntoConnectionError::Unpaid) => {
                 self.accepted = Some(accepted);
@@ -610,7 +650,8 @@ impl TlsLayer {
         let mut sealed = None;
         let mut stopped = Step::Stop;
         loop {
-            let UnbufferedStatus { discard, state } = tls.process_tls_records(&mut bytes[done..]);
+            let UnbufferedStatus { discard, state } =
+                tls.process_tls_records(&mut bytes[done..], &mut self.shared);
             let step = match state {
                 Err(e) => {
                     error = Some(Self::protocol_error(e));
@@ -1070,7 +1111,7 @@ impl TlsLayer {
         }
     }
 
-    fn done(&mut self, config: Option<Arc<ServerConfig>>) -> Result<(), HandshakeError> {
+    fn done(&mut self, config: Option<SelectedConfig>) -> Result<(), HandshakeError> {
         if self.failed || self.reset {
             // A pick that finished after the handshake gave up.
             return Ok(());
@@ -1089,7 +1130,10 @@ impl TlsLayer {
         };
         // Without room for the flight, `advance` tries again when memory
         // frees.
-        self.connect(config);
+        if let Some(sessions) = config.sessions {
+            self.shared.server_sessions = Box::new(sessions);
+        }
+        self.connect(config.config);
         Ok(())
     }
 
@@ -1201,7 +1245,7 @@ impl Layer for TlsLayer {
     /// The handshake's deadline, the one timer.
     type Timer = ();
     type Work = Pick;
-    type Done = Option<Arc<ServerConfig>>;
+    type Done = Option<SelectedConfig>;
     type Error = HandshakeError;
 
     /// Terminal once its own direction is over below: its `close_notify`

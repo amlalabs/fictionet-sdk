@@ -80,6 +80,7 @@ fn mismatched_token_versions_leave_the_address_unvalidated() {
 
 #[test]
 fn oversized_cached_initial_token() {
+    let mut shared = crate::crypto::rustls::test_run_state();
     let _guard = subscribe();
     for (token_len, mtu, fits) in [
         (0, 1200, true),
@@ -103,7 +104,13 @@ fn oversized_cached_initial_token() {
         let mut endpoint = Endpoint::new(Arc::new(EndpointConfig::default()), None, true, None);
         let now = Instant::now();
         let (_, mut conn) = endpoint
-            .connect(now, config, "[::1]:4433".parse().unwrap(), "localhost")
+            .connect(
+                now,
+                config,
+                "[::1]:4433".parse().unwrap(),
+                "localhost",
+                &mut shared,
+            )
             .unwrap();
         let mut buf = Vec::new();
         assert_eq!(
@@ -128,6 +135,7 @@ fn oversized_cached_initial_token() {
 
 #[test]
 fn oversized_retry_token() {
+    let mut shared = crate::crypto::rustls::test_run_state();
     let _guard = subscribe();
     for (token_len, fits) in [
         (64, true),
@@ -141,7 +149,7 @@ fn oversized_retry_token() {
         let mut endpoint = Endpoint::new(Arc::new(EndpointConfig::default()), None, true, None);
         let now = Instant::now();
         let (_, mut conn) = endpoint
-            .connect(now, client_config(), address, "localhost")
+            .connect(now, client_config(), address, "localhost", &mut shared)
             .unwrap();
         let mut buf = Vec::new();
         let _ = conn.poll_transmit(now, 1, &mut buf).unwrap();
@@ -182,7 +190,7 @@ fn oversized_retry_token() {
         ) else {
             panic!("Retry must be routed to the client connection")
         };
-        conn.handle_event(event);
+        conn.handle_event(event, &mut shared);
         let now = now + Duration::from_secs(1);
         let crypto_before = conn.stats().frame_tx.crypto;
         buf.clear();

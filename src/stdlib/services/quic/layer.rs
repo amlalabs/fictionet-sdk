@@ -17,6 +17,7 @@ use crate::stdlib::layer::{
     DatagramCommand, DatagramEvent, Datagrams, Env, Layer, Mux, MuxCommand, MuxEvent, MuxOp, Port,
     ScopeSource, Slots, StreamCommand, StreamEvent,
 };
+use crate::stdlib::services::tls::RunClock;
 use crate::time::Instant;
 use fictionet_buf::Audit;
 
@@ -162,9 +163,15 @@ impl Channel {
 /// datagram carrier. Address metadata is the remote socket;
 /// this carrier has no ECN or local-destination metadata. MTU discovery is
 /// disabled at endpoint creation because it cannot promise no fragmentation.
-/// Crypto providers and calendar time belong to the supplied configuration;
-/// use the world's TLS provider for deterministic simulation.
+/// The crypto provider belongs to the supplied configuration; use the
+/// world's TLS provider for deterministic simulation. The layer owns the
+/// connection's [`rustls::RunState`] (see
+/// [`tls::run_state`](crate::stdlib::services::tls::run_state)), which
+/// supplies its TLS randomness, time and session storage. Its time moves on
+/// with the world's clock from the first event the layer sees.
 pub struct QuicLayer {
+    tls: rustls::RunState,
+    clock: RunClock,
     endpoint: Option<Endpoint>,
     connection: Option<(ConnectionHandle, Connection)>,
     epoch: EngineInstant,
@@ -380,7 +387,9 @@ impl QuicLayer {
     /// slots before drawing entropy or constructing the endpoint. `epoch`
     /// corresponds to the run's zero, not the time of this call. `cancel`
     /// supplies the application's error code for generic child closure;
-    /// QUIC defines no universal mapping for these causes.
+    /// QUIC defines no universal mapping for these causes. `run_state` is
+    /// the connection's TLS run state, handed to rustls on every step.
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         scopes: &ScopeSource,
         env: &mut Env<'_, ()>,
@@ -389,13 +398,20 @@ impl QuicLayer {
         epoch: EngineInstant,
         streams: usize,
         cancel: fn(Closing) -> VarInt,
+        run_state: rustls::RunState,
     ) -> Result<Self, Error> {
         let channels = Slots::with_budget(scopes, streams, env.budget()).ok_or(Error::Budget)?;
         let mut seed = [0; 32];
         env.entropy().fill_random(&mut seed);
         let mut endpoint = Endpoint::new(config, server, false, Some(seed));
         endpoint.set_budget(env.budget());
-        Ok(Self::with_channels(Some(endpoint), epoch, channels, cancel))
+        Ok(Self::with_channels(
+            Some(endpoint),
+            epoch,
+            channels,
+            cancel,
+            run_state,
+        ))
     }
 
     fn with_channels(
@@ -403,8 +419,11 @@ impl QuicLayer {
         epoch: EngineInstant,
         channels: Slots<Channel>,
         cancel: fn(Closing) -> VarInt,
+        tls: rustls::RunState,
     ) -> Self {
         Self {
+            tls,
+            clock: RunClock::default(),
             endpoint,
             connection: None,
             epoch,
@@ -456,11 +475,12 @@ impl QuicLayer {
     ) -> Result<(), Error> {
         assert!(self.connection.is_none() && !self.ending);
         let now = self.now(env)?;
+        self.clock.tick(&mut self.tls, env.now());
         self.connection = Some(
             self.endpoint
                 .as_mut()
                 .expect("standalone endpoint")
-                .connect(now, config, remote, server_name)
+                .connect(now, config, remote, server_name, &mut self.tls)
                 .map_err(Error::Connect)?,
         );
         self.schedule(env, now);
@@ -469,6 +489,15 @@ impl QuicLayer {
 
     fn now(&self, env: &Env<'_, ()>) -> Result<EngineInstant, Error> {
         engine_now(self.epoch, env.now())
+    }
+
+    /// Hands the connection an event from its endpoint, with the run
+    /// state's time moved on to `now`.
+    fn deliver(&mut self, event: quinn_proto::ConnectionEvent, now: Instant) {
+        self.clock.tick(&mut self.tls, now);
+        if let Some((_, connection)) = self.connection.as_mut() {
+            connection.handle_event(event, &mut self.tls);
+        }
     }
 
     fn wire(&mut self, budget: &Budget) -> Option<ChargedBytes> {
@@ -527,8 +556,9 @@ impl QuicLayer {
         now: EngineInstant,
         event: quinn_proto::ConnectionEvent,
     ) {
+        self.clock.tick(&mut self.tls, env.now());
         if let Some((_, connection)) = self.connection.as_mut() {
-            connection.handle_event(event);
+            connection.handle_event(event, &mut self.tls);
         }
         self.scan = self.channels.len();
         self.schedule(env, now);
@@ -750,6 +780,7 @@ impl Layer for QuicLayer {
         env: &mut Env<'_, ()>,
         event: DatagramEvent<SocketAddr>,
     ) -> Result<Admit<DatagramEvent<SocketAddr>>, Error> {
+        self.clock.tick(&mut self.tls, env.now());
         match event {
             DatagramEvent::Sent(count) => {
                 self.flight.complete(count)?;
@@ -812,7 +843,7 @@ impl Layer for QuicLayer {
                         if let Some((ours, connection)) = self.connection.as_mut()
                             && *ours == handle
                         {
-                            connection.handle_event(event);
+                            connection.handle_event(event, &mut self.tls);
                         }
                         None
                     }
@@ -839,7 +870,7 @@ impl Layer for QuicLayer {
                                         self.endpoint
                                             .as_mut()
                                             .expect("standalone endpoint")
-                                            .accept(incoming, now, buf, None, None),
+                                            .accept(incoming, now, buf, None, None, &mut self.tls),
                                     )
                                 })
                                 .expect("accept response fits a UDP payload")
@@ -1043,6 +1074,7 @@ impl Layer for QuicLayer {
     }
 
     fn advance(&mut self, env: &mut Env<'_, ()>) -> Result<bool, Error> {
+        self.clock.tick(&mut self.tls, env.now());
         let now = self.now(env)?;
         let mut moved = false;
         if let Some((handle, connection)) = self.connection.as_mut() {
@@ -1050,7 +1082,7 @@ impl Layer for QuicLayer {
                 && let Some(event) = connection.poll_endpoint_events()
             {
                 if let Some(event) = endpoint.handle_event(*handle, event) {
-                    connection.handle_event(event);
+                    connection.handle_event(event, &mut self.tls);
                 }
                 moved = true;
             }
@@ -1279,4 +1311,4 @@ impl Layer for QuicLayer {
 
 #[path = "listener.rs"]
 mod listener;
-pub use listener::{Accepted, Connections, Listener, ListenerConfig};
+pub use listener::{Accepted, Connections, Listener, ListenerConfig, MakeRunState};

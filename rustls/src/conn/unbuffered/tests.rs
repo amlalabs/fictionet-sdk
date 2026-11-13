@@ -18,20 +18,24 @@ use crate::server::{Acceptor, UnbufferedServerConnection};
 use crate::sync::Arc;
 use crate::unbuffered::{ConnectionState, UnbufferedStatus};
 use crate::version::{TLS12, TLS13};
-use crate::{ClientConfig, Error, SupportedCipherSuite, SupportedProtocolVersion};
+use crate::{ClientConfig, Error, RunState, SupportedCipherSuite, SupportedProtocolVersion};
 
 /// A server that accepted the hello in `wire` on the unbuffered API.
-fn accept(wire: &[u8]) -> UnbufferedServerConnection {
-    accept_with(Acceptor::default(), wire)
+fn accept(wire: &[u8], shared: &mut RunState) -> UnbufferedServerConnection {
+    accept_with(Acceptor::default(), wire, shared)
 }
 
-fn accept_with(mut acceptor: Acceptor, wire: &[u8]) -> UnbufferedServerConnection {
+fn accept_with(
+    mut acceptor: Acceptor,
+    wire: &[u8],
+    shared: &mut RunState,
+) -> UnbufferedServerConnection {
     let mut rest = wire;
     loop {
         acceptor.read_tls(&mut rest).unwrap();
-        if let Some(mut accepted) = acceptor.accept().unwrap() {
+        if let Some(mut accepted) = acceptor.accept(shared).unwrap() {
             assert!(rest.is_empty(), "bytes after the hello");
-            return accepted.into_unbuffered(server_config()).unwrap();
+            return accepted.into_unbuffered(server_config(), shared).unwrap();
         }
     }
 }
@@ -46,11 +50,16 @@ struct Served {
 
 /// Runs the server over `incoming` until it needs more, discarding as it
 /// is told. Ranges are counted from the start of `incoming` as given.
-fn serve(server: &mut UnbufferedServerConnection, incoming: &mut Vec<u8>) -> Served {
+fn serve(
+    server: &mut UnbufferedServerConnection,
+    incoming: &mut Vec<u8>,
+    shared: &mut RunState,
+) -> Served {
     let mut served = Served::default();
     let mut offset = 0;
     loop {
-        let UnbufferedStatus { discard, state } = server.process_tls_records(&mut incoming[..]);
+        let UnbufferedStatus { discard, state } =
+            server.process_tls_records(&mut incoming[..], shared);
         let mut extra = 0;
         // A failed connection is done once what it queued is out.
         let Ok(state) = state else {
@@ -89,29 +98,33 @@ fn serve(server: &mut UnbufferedServerConnection, incoming: &mut Vec<u8>) -> Ser
 }
 
 /// Gives the client what the server sent and returns what it answers.
-fn to_client(client: &mut ClientConnection, bytes: &[u8]) -> Vec<u8> {
+fn to_client(client: &mut ClientConnection, bytes: &[u8], shared: &mut RunState) -> Vec<u8> {
     let mut rest = bytes;
     while !rest.is_empty() {
         client.read_tls(&mut rest).unwrap();
-        client.process_new_packets().unwrap();
+        client.process_new_packets(shared).unwrap();
     }
     from_client(client)
 }
 
 /// A finished handshake between `client` and an unbuffered server.
-fn handshake(client: ClientConnection) -> (ClientConnection, UnbufferedServerConnection) {
-    handshake_with(Acceptor::default(), client)
+fn handshake(
+    client: ClientConnection,
+    shared: &mut RunState,
+) -> (ClientConnection, UnbufferedServerConnection) {
+    handshake_with(Acceptor::default(), client, shared)
 }
 
 fn handshake_with(
     acceptor: Acceptor,
     mut client: ClientConnection,
+    shared: &mut RunState,
 ) -> (ClientConnection, UnbufferedServerConnection) {
-    let mut server = accept_with(acceptor, &from_client(&mut client));
+    let mut server = accept_with(acceptor, &from_client(&mut client), shared);
     let mut incoming = Vec::new();
     for _ in 0..8 {
-        let served = serve(&mut server, &mut incoming);
-        let answer = to_client(&mut client, &served.sent);
+        let served = serve(&mut server, &mut incoming, shared);
+        let answer = to_client(&mut client, &served.sent, shared);
         incoming.extend_from_slice(&answer);
         if !client.is_handshaking() && !server.is_handshaking() && incoming.is_empty() {
             return (client, server);
@@ -136,6 +149,7 @@ fn records(wire: &[u8]) -> Vec<Range<usize>> {
 fn client_with(
     version: &'static SupportedProtocolVersion,
     suite: SupportedCipherSuite,
+    shared: &mut RunState,
 ) -> ClientConnection {
     let provider = CryptoProvider {
         cipher_suites: vec![suite],
@@ -147,7 +161,12 @@ fn client_with(
         .dangerous()
         .with_custom_certificate_verifier(Arc::new(TrustAnything::default()))
         .with_no_client_auth();
-    ClientConnection::new(Arc::new(config), "testserver.com".try_into().unwrap()).unwrap()
+    ClientConnection::new(
+        Arc::new(config),
+        "testserver.com".try_into().unwrap(),
+        shared,
+    )
+    .unwrap()
 }
 
 /// Several records in one buffer each come back as a range of that buffer,
@@ -155,8 +174,9 @@ fn client_with(
 /// wrote: decrypted where they arrived, with nothing copied out.
 #[test]
 fn records_are_decrypted_where_they_arrive() {
+    let mut shared = crate::run_state::test_state();
     for version in [&TLS12, &TLS13] {
-        let (mut client, mut server) = handshake(client(version));
+        let (mut client, mut server) = handshake(client(version, &mut shared), &mut shared);
         let messages: [&[u8]; 3] = [b"first", &[7; 3000], b"third and last"];
         for message in messages {
             client.writer().write_all(message).unwrap();
@@ -166,7 +186,7 @@ fn records_are_decrypted_where_they_arrive() {
         assert_eq!(carried.len(), messages.len());
 
         let mut incoming = wire.clone();
-        let served = serve(&mut server, &mut incoming);
+        let served = serve(&mut server, &mut incoming, &mut shared);
         assert!(incoming.is_empty(), "{version:?}: input left over");
         assert_eq!(served.records.len(), messages.len());
         for ((at, plain), (record, message)) in
@@ -186,6 +206,7 @@ fn records_are_decrypted_where_they_arrive() {
 /// reads back what was written.
 #[test]
 fn a_write_is_sealed_into_the_length_it_said() {
+    let mut shared = crate::run_state::test_state();
     let suites = [
         (&TLS13, cipher_suite::TLS13_AES_128_GCM_SHA256),
         (&TLS13, cipher_suite::TLS13_AES_256_GCM_SHA384),
@@ -198,12 +219,13 @@ fn a_write_is_sealed_into_the_length_it_said() {
         ),
     ];
     for (version, suite) in suites {
-        let (mut client, mut server) = handshake(client_with(version, suite));
+        let (mut client, mut server) =
+            handshake(client_with(version, suite, &mut shared), &mut shared);
         assert_eq!(server.negotiated_cipher_suite(), Some(suite));
         for len in [1, 100, 16384, 16385, 40000] {
             let data: Vec<u8> = (0..len).map(|i| i as u8).collect();
             let mut out = Vec::new();
-            let status = server.process_tls_records(&mut []);
+            let status = server.process_tls_records(&mut [], &mut shared);
             assert_eq!(status.discard, 0);
             let ConnectionState::WriteTraffic(mut write) = status.state.unwrap() else {
                 panic!("{suite:?}: not ready to write");
@@ -215,7 +237,7 @@ fn a_write_is_sealed_into_the_length_it_said() {
             let mut rest = &out[..];
             while !rest.is_empty() {
                 client.read_tls(&mut rest).unwrap();
-                client.process_new_packets().unwrap();
+                client.process_new_packets(&mut shared).unwrap();
                 let _ = client.reader().read_to_end(&mut read);
             }
             assert!(read == data, "{suite:?}: {len} bytes read back differently");
@@ -227,14 +249,23 @@ fn a_write_is_sealed_into_the_length_it_said() {
 /// next call offers it again, and the handshake still completes.
 #[test]
 fn an_encode_state_dropped_unencoded_loses_nothing() {
-    let mut client = client(&TLS13);
-    let mut server = accept(&from_client(&mut client));
-    let first = match server.process_tls_records(&mut []).state.unwrap() {
+    let mut shared = crate::run_state::test_state();
+    let mut client = client(&TLS13, &mut shared);
+    let mut server = accept(&from_client(&mut client), &mut shared);
+    let first = match server
+        .process_tls_records(&mut [], &mut shared)
+        .state
+        .unwrap()
+    {
         ConnectionState::EncodeTlsData(encode) => encode.len(),
         state => panic!("expected a record to encode, got {state:?}"),
     };
     assert!(first > 0);
-    let again = match server.process_tls_records(&mut []).state.unwrap() {
+    let again = match server
+        .process_tls_records(&mut [], &mut shared)
+        .state
+        .unwrap()
+    {
         ConnectionState::EncodeTlsData(encode) => encode.len(),
         state => panic!("the record was lost: {state:?}"),
     };
@@ -242,8 +273,8 @@ fn an_encode_state_dropped_unencoded_loses_nothing() {
 
     let mut incoming = Vec::new();
     for _ in 0..8 {
-        let served = serve(&mut server, &mut incoming);
-        incoming.extend_from_slice(&to_client(&mut client, &served.sent));
+        let served = serve(&mut server, &mut incoming, &mut shared);
+        incoming.extend_from_slice(&to_client(&mut client, &served.sent, &mut shared));
         if !client.is_handshaking() && !server.is_handshaking() {
             return;
         }
@@ -257,11 +288,13 @@ fn an_encode_state_dropped_unencoded_loses_nothing() {
 /// and the connection stays failed, reading nothing more.
 #[test]
 fn a_record_waits_for_room_and_a_bad_one_is_answered_with_an_alert() {
+    let mut shared = crate::run_state::test_state();
     for version in [&TLS12, &TLS13] {
         let limit = Limit::new(1 << 20);
         let (mut client, mut server) = handshake_with(
             Acceptor::with_budget(crate::budget::BudgetHandle::from_shared(limit.clone())),
-            client(version),
+            client(version, &mut shared),
+            &mut shared,
         );
         client.writer().write_all(b"tampered").unwrap();
         let mut incoming = from_client(&mut client);
@@ -270,7 +303,7 @@ fn a_record_waits_for_room_and_a_bad_one_is_answered_with_an_alert() {
 
         let idle = limit.used();
         limit.set_limit(idle);
-        let status = server.process_tls_records(&mut incoming[..]);
+        let status = server.process_tls_records(&mut incoming[..], &mut shared);
         assert_eq!(status.discard, 0, "{version:?}");
         assert!(
             matches!(status.state, Ok(ConnectionState::BlockedBudget)),
@@ -281,16 +314,19 @@ fn a_record_waits_for_room_and_a_bad_one_is_answered_with_an_alert() {
         assert_eq!(limit.used(), idle, "{version:?}");
 
         limit.set_limit(1 << 20);
-        let status = server.process_tls_records(&mut incoming[..]);
+        let status = server.process_tls_records(&mut incoming[..], &mut shared);
         assert_eq!(
             status.state.unwrap_err(),
             Error::DecryptError,
             "{version:?}"
         );
-        let served = serve(&mut server, &mut Vec::new());
+        let served = serve(&mut server, &mut Vec::new(), &mut shared);
         assert!(!served.sent.is_empty(), "{version:?}: no alert was sent");
         assert!(
-            server.process_tls_records(&mut []).state.is_err(),
+            server
+                .process_tls_records(&mut [], &mut shared)
+                .state
+                .is_err(),
             "{version:?}: the connection went on after it failed"
         );
 
@@ -301,7 +337,7 @@ fn a_record_waits_for_room_and_a_bad_one_is_answered_with_an_alert() {
             "{version:?}: more than one record went out"
         );
         assert_eq!(
-            client.process_new_packets().unwrap_err(),
+            client.process_new_packets(&mut shared).unwrap_err(),
             Error::AlertReceived(AlertDescription::BadRecordMac),
             "{version:?}"
         );

@@ -8,18 +8,26 @@ use upstream rustls through their transport libraries.
 
 The divergences from upstream are:
 
-- `CryptoProvider` owns `secure_random`, `key_provider`, and each entry in
-  `kx_groups` through `Arc` trait objects. Key exchange state and the
-  negotiated-group accessor retain shared ownership, allowing providers to
-  carry a world's entropy without static storage. ECH state also retains
-  its random provider through `Arc`.
+- `CryptoProvider` owns `key_provider` and each entry in `kx_groups`
+  through `Arc` trait objects. Key exchange state and the negotiated-group
+  accessor retain shared ownership.
+- The configs hold only what is fixed for the run. What changes during a
+  run is in `RunState`: the random stream, the time now, the server's
+  session store and ticketer, and the client's session store. The caller
+  hands it in on each call that reads input or writes handshake data, and
+  a fork of the world forks it once beside its connections. Upstream keeps
+  the stores, the ticketer, the clock and the random source in the configs
+  and the provider, behind locks. Key exchange, signing and ECH draw from
+  the stream they are given. `TimeProvider`, `builder_with_details` and
+  the configs' `session_storage`, `ticketer`, `time_provider` and
+  `secure_random` fields are removed.
 - Once `close_notify` or a fatal alert is sent, nothing more is queued:
   `send_fatal_alert` and the `no_renegotiation` warning do nothing then.
   Upstream queues the alert after `close_notify` and, in debug builds,
   fails a `debug_assert` when a peer sends a bad record after it.
 - Ring group constants expose their copyable `KxGroup` implementation so
   callers can construct owned groups. The default provider allocates its
-  three groups and random/key provider objects with `Arc`.
+  three groups and its key provider with `Arc`.
 - The AWS LC backend, its FIPS provider constructor, and the `aws-lc-rs`,
   `aws_lc_rs`, `fips`, and `prefer-post-quantum` features are removed.
   Ring replaces AWS LC in the default feature set. Provider-independent

@@ -3,9 +3,8 @@ use std::task::{Context, Poll};
 
 use fictionet::Cx;
 use fictionet::stdlib::layer::{
-    Admit, Audit, ByteStream, CommandOf, Env, EventOf, Layer, Port, Timetable, Top,
+    Admit, Armed, Audit, ByteStream, CommandOf, Env, EventOf, Layer, Port, Timetable, Top,
 };
-use fictionet::time::Instant;
 
 use super::Job;
 
@@ -177,7 +176,7 @@ impl<Lo: Port, Up: Port> Boxed<Lo, Up> {
             inner: Box::new(Kept {
                 layer: stack,
                 timers: Timetable::new(),
-                armed: None,
+                armed: Armed::default(),
             }),
         }
     }
@@ -187,9 +186,8 @@ impl<Lo: Port, Up: Port> Boxed<Lo, Up> {
 struct Kept<L: Layer> {
     layer: L,
     timers: Timetable<L::Timer>,
-    /// When the box's own timer is armed for, as it last armed it. Firing
-    /// takes the timer out, and so clears this.
-    armed: Option<Instant>,
+    /// The box's own timer.
+    armed: Armed,
 }
 
 /// The stack holds what it holds; its timers hold no charge.
@@ -260,32 +258,17 @@ where
         result
     }
 
-    /// Arms the box's timer for the stack's earliest. The box's timer is
-    /// never later than the earliest of the stack's: one of the stack's
-    /// that has come and not yet fired has the box's own due by then, so
-    /// it is left as it is. The box calls its environment only when the
-    /// earliest moves earlier or goes, or after its own timer fired.
+    /// Arms the box's timer for the stack's earliest. The box's timer has
+    /// only to fire no later than the earliest ([`Armed`]): an earliest
+    /// that moved later keeps it, and it fires, finds nothing of the
+    /// stack's due, and arms the later time. One of the stack's that has
+    /// come and not yet fired has the box's own due by then, so it is left
+    /// as it is. A stack with no timers has the box's disarmed.
     fn arm(&mut self, env: &mut BoxEnv<'_>) {
-        let next = self.timers.next();
-        if next == self.armed {
-            return;
-        }
-        // An earliest that moved later keeps the box's timer armed for the
-        // earlier time: when it fires, nothing of the stack's is due, and
-        // the box arms the later time then.
-        if let (Some(at), Some(armed)) = (next, self.armed)
-            && at > armed
-        {
-            return;
-        }
-        match next {
-            None => {
-                env.disarm(&());
-                self.armed = None;
-            }
+        match self.timers.next() {
+            None => self.armed.disarm(env, &()),
             Some(at) if at > env.now() => {
-                let _ = env.arm((), at);
-                self.armed = next;
+                let _ = self.armed.by(env, (), at);
             }
             Some(_) => {}
         }
@@ -332,7 +315,7 @@ where
     /// timer the stack arms meanwhile is for a later time, so this ends.
     fn on_timer(&mut self, env: &mut BoxEnv<'_>) -> Result<(), BoxError> {
         // The driver took the box's timer out to fire it.
-        self.armed = None;
+        self.armed.fired();
         while let Some(timer) = self.timers.take_due(env.now()) {
             self.call(env, |layer, env| layer.on_timer(env, timer))
                 .map_err(error)?;
