@@ -158,6 +158,9 @@ pub(super) struct Core {
     root: BudgetId,
     pub(super) attachments: Arena<Attached, ATTACHMENTS>,
     pub(super) asks: Arena<Asked, ASKS>,
+    /// The rule the explorer has taken out, if any.
+    #[cfg(feature = "explore")]
+    pub(super) mutation: super::Mutation,
 }
 
 /// Puts `id` on the ready queue, unless it is there already or gone.
@@ -184,6 +187,8 @@ impl Core {
             root,
             attachments: Arena::new(),
             asks: Arena::new(),
+            #[cfg(feature = "explore")]
+            mutation: super::Mutation::None,
         }
     }
 
@@ -262,10 +267,13 @@ impl Core {
     /// that retired after they were queued.
     #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
     pub(super) fn next_ready(&mut self) -> Option<ProcId> {
+        let unqueue = !without!(self, KeepsQueued);
         for _ in 0..self.ready.len() {
             let id = self.ready.pop_front()?;
             if let Some(proc) = self.procs.get_mut(id.0) {
-                proc.queued = false;
+                if unqueue {
+                    proc.queued = false;
+                }
                 return Some(id);
             }
         }
@@ -290,7 +298,9 @@ impl Core {
             if let Some(proc) = self.procs.get_mut(id.0) {
                 proc.wake = None;
             }
-            self.ready(id);
+            if !without!(self, FireSkipsReady) {
+                self.ready(id);
+            }
         }
     }
 
@@ -393,10 +403,13 @@ impl Core {
     /// ends without asking for one.
     #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
     pub(super) fn clear_waits(&mut self, id: ProcId) {
+        let keeps_arming = without!(self, KeepsArming);
         let Some(proc) = self.procs.get_mut(id.0) else {
             return;
         };
-        proc.wake = None;
+        if !keeps_arming {
+            proc.wake = None;
+        }
         let on_links = std::mem::take(&mut proc.on_links);
         let on_asks = std::mem::take(&mut proc.on_asks);
         if on_links {
@@ -445,9 +458,19 @@ impl Core {
         if !self.is_live(id) {
             return;
         }
+        // Without its rule, a wake armed again keeps the number of the wake
+        // the step began with, which `clear_waits` left in place.
+        let kept = if without!(self, KeepsArming) {
+            self.procs
+                .get(id.0)
+                .and_then(|proc| proc.wake)
+                .map(|wake| wake.arming)
+        } else {
+            None
+        };
         let wake = declared.wake.map(|at| Wake {
             at,
-            arming: self.next_arming(),
+            arming: kept.unwrap_or_else(|| self.next_arming()),
         });
         let proc = self.procs.get_mut(id.0).expect("checked above");
         proc.wake = wake;
@@ -526,8 +549,10 @@ impl Core {
                 }
             }
         }
-        for at in 0..owned.len() {
-            self.close(*owned.get(at).expect("within the length"));
+        if !without!(self, EndsLeftOpen) {
+            for at in 0..owned.len() {
+                self.close(*owned.get(at).expect("within the length"));
+            }
         }
         self.retire_budget(proc.budget);
         let mut asked: Seq<_, ASKS> = Seq::new();
@@ -890,6 +915,10 @@ impl Core {
     ///
     /// [`Closed`]: super::Closed
     pub(super) fn close(&mut self, end: LinkEnd) -> bool {
+        let (skips_owner, skips_peer) = (
+            without!(self, CloseSkipsOwner),
+            without!(self, CloseSkipsPeer),
+        );
         let Some(link) = self.links.get_mut(end.link) else {
             return false;
         };
@@ -903,9 +932,16 @@ impl Core {
             at.inbox.pop_front();
         }
         let held = std::mem::take(&mut at.held);
+        let skipped = |side: Side| {
+            if side == end.side {
+                skips_owner
+            } else {
+                skips_peer
+            }
+        };
         let waiting = [Side::Inside, Side::Outside].map(|side| {
             let at = link.end(side);
-            at.owner.filter(|_| at.waited())
+            at.owner.filter(|_| at.waited() && !skipped(side))
         });
         if !link.end(end.side.other()).open {
             self.links.remove(end.link);
