@@ -462,6 +462,7 @@ fn checking_an_ssh_signature_allocates_at_most_its_bound() {
                 algorithm: "ssh-ed25519".into(),
                 key,
                 host_key: None,
+                flag: 1,
                 signature: Some(Vec::new()),
             },
         };

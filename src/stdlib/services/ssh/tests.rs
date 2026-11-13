@@ -1412,6 +1412,7 @@ fn a_signature_that_does_not_verify_is_answered_with_failure() {
             algorithm: "ssh-ed25519".into(),
             key: string(&[b"ssh-ed25519", &[1; 32]]),
             host_key: None,
+            flag: 1,
             signature: Some(string(&[b"ssh-ed25519", &[2; 64]])),
         },
     );
@@ -1453,6 +1454,7 @@ fn signed_hostbound(host_key: &[u8]) -> Vec<u8> {
             algorithm: "ssh-ed25519".into(),
             key: string(&[b"ssh-ed25519", pair.public_key().as_ref()]),
             host_key: Some(host_key.to_vec()),
+            flag: 1,
             signature: Some(Vec::new()),
         },
     };
@@ -1971,4 +1973,79 @@ fn a_request_for_another_service_never_succeeds() {
         authenticate(observed, Arc::default(), Arc::new(Plain), &payloads);
     assert_eq!(replies, [ssh::msg::SERVICE_ACCEPT]);
     assert!(error.is_some() && ended);
+}
+
+/// With a failure the handler delays, as the honeypot's are, the failure
+/// that reaches [`Config::max_attempts`] is answered with the farewell for
+/// [`Fault::Attempts`] once its delay has passed, in place of its
+/// USERAUTH_FAILURE, and the request queued after it is never read.
+#[test]
+fn a_delayed_failure_that_reaches_the_limit_gets_the_farewell() {
+    let mut config = Config::new(
+        Arc::new(HostKeys::from(HostKey::ed25519_from_seed([7; 32]).unwrap())),
+        ssh::Identification::new("2.0", "test", None).unwrap(),
+    );
+    config.max_attempts = 2;
+    config.farewells = Arc::new(Plain);
+    let mut layer = Ssh::with_transport(
+        &ScopeSource::default(),
+        Arc::new(config),
+        Arc::new(Slow),
+        Arc::new(ConnInfo::default()),
+        Packets {
+            negotiated: negotiated(),
+            rekeying: false,
+            events: Default::default(),
+        },
+    );
+    let budget = Budget::new(4 << 20);
+    let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
+    let mut observations = Observations::new(8);
+    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observations);
+    assert!(layer.reserve(&budget) && layer.room(&budget));
+    layer.started = true;
+    for (sequence, payload) in [
+        service_request(),
+        password("guest"),
+        password("guest"),
+        password("guest"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let decoded = Owned::new(payload.clone(), budget.charge(payload.capacity()).unwrap());
+        assert!(
+            layer
+                .pending_packets
+                .push_back((sequence as u32, decoded))
+                .is_ok()
+        );
+    }
+    let mut replies = Vec::new();
+    let mut step = |layer: &mut Ssh<Slow, Packets>, env: &mut Env<'_, Ended>| {
+        let progressed = layer.advance(env).expect("the connection goes on");
+        while let Some(StreamCommand::Write(bytes)) = layer.take_command(env) {
+            replies.push(bytes[0]);
+        }
+        progressed
+    };
+    while step(&mut layer, &mut env) {}
+    for second in 1..=3 {
+        if layer.ended {
+            break;
+        }
+        let mut later = Env::new(
+            Instant::ZERO + Duration::from_secs(second),
+            &entropy,
+            &budget,
+            &mut observations,
+        );
+        let _ = layer.on_timer(&mut later, Timer::Failure);
+        while !layer.ended && step(&mut layer, &mut later) {}
+    }
+    assert_eq!(
+        replies,
+        [ssh::msg::SERVICE_ACCEPT, 51, ssh::msg::DISCONNECT]
+    );
+    assert!(layer.ended);
 }

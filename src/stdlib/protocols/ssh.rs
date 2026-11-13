@@ -1146,6 +1146,16 @@ impl Strings {
         }
     }
 
+    /// The bytes of a `string` whose bytes are its own, such as a
+    /// command or a password, as this rule reads them: any under RFC
+    /// 4251, or a C string's.
+    pub fn string(self, raw: &[u8]) -> Option<&[u8]> {
+        match self {
+            Self::Rfc4251 => Some(raw),
+            Self::Cstrings => cstring(raw),
+        }
+    }
+
     /// The text in `raw`, as this rule reads it, or `None` for text it
     /// refuses.
     pub fn text(self, raw: &[u8]) -> Option<&[u8]> {
@@ -1163,10 +1173,13 @@ impl Strings {
 fn held(bytes: &[u8]) -> String {
     match std::str::from_utf8(bytes) {
         Ok(text) => text.to_owned(),
-        Err(_) => bytes
-            .iter()
-            .map(|&byte| if byte.is_ascii() { byte as char } else { '?' })
-            .collect(),
+        Err(_) => {
+            let mut held = String::with_capacity(bytes.len());
+            for &byte in bytes {
+                held.push(if byte.is_ascii() { byte as char } else { '?' });
+            }
+            held
+        }
     }
 }
 
@@ -1176,12 +1189,18 @@ fn cstring(raw: &[u8]) -> Option<&[u8]> {
     (!text.contains(&0)).then_some(text)
 }
 
-impl Reader<'_> {
+impl<'a> Reader<'a> {
     /// A `string` holding a name, as `strings` reads it.
     pub fn name_as(&mut self, strings: Strings) -> Result<String, Error> {
         let raw = self.string()?;
         let name = strings.name(raw).ok_or(Error::Name)?;
         Ok(held(name))
+    }
+
+    /// A `string` of bytes, as `strings` reads it ([`Strings::string`]).
+    pub fn string_as(&mut self, strings: Strings) -> Result<&'a [u8], Error> {
+        let raw = self.string()?;
+        strings.string(raw).ok_or(Error::Name)
     }
 
     /// A `string` holding text, as `strings` reads it.
@@ -3123,6 +3142,7 @@ mod tests {
             (b",x", &[]),
             (b"a b,c", &["a b", "c"]),
             (b"x,\xff\xfe", &["x", "??"]),
+            (b"\xff,\xff,\xff", &["?", "?", "?"]),
             (b"a@b@c\0", &["a@b@c"]),
         ] {
             let payload = kexinit(kex);

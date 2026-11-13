@@ -36,7 +36,9 @@ one message:
                               the same, but with the user, service and
                               algorithm in SENT, and a signature over
                               those in SIGNED, each three hex strings
-                              joined by commas
+                              joined by commas, and a fourth for the byte
+                              that says a signature follows when it is
+                              not 01
     prove:REPLY:KEYS          GLOBAL_REQUEST hostkeys-prove-00@openssh.com,
                               wanting a reply if REPLY is 1, for KEYS of
                               those the server announced: "all", "none",
@@ -312,15 +314,17 @@ def signed_request(transport, sent, signed, path):
     data = Message()
     data.add_string(transport.session_id)
     data.add_byte(cMSG_USERAUTH_REQUEST)
-    user, service, algorithm = signed
+    user, service, algorithm, flag = (*signed, b"\x01")[:4]
     for part in (user, service, b"publickey"):
         data.add_string(part)
-    data.add_boolean(True)
+    data.add_byte(flag)
     data.add_string(algorithm)
     data.add_string(blob)
     signature = key.sign_ssh_data(data.asbytes(), "ssh-ed25519")
-    user, service, algorithm = sent
-    m = string_message(50, user, service, b"publickey", True, algorithm)
+    user, service, algorithm, flag = (*sent, b"\x01")[:4]
+    m = string_message(50, user, service, b"publickey")
+    m.add_byte(flag)
+    m.add_string(algorithm)
     m.add_string(blob)
     m.add_string(signature.asbytes())
     return m
