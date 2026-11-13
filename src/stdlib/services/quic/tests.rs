@@ -42,9 +42,9 @@ fn configs_with_protocol(
         entropy,
         datagrams,
         protocol,
-        quinn_proto::congestion::ControllerConfig::Cubic(Arc::new(
+        quinn_proto::congestion::ControllerConfig::Cubic(
             quinn_proto::congestion::CubicConfig::default(),
-        )),
+        ),
     )
 }
 
