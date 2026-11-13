@@ -1,7 +1,9 @@
-//! Tests of the combinators and of `steps!`, on the core primitives.
+//! Tests of the combinators and of scripts written with `steps!`, on the
+//! core primitives.
 
 use std::ops::ControlFlow::{self, Break, Continue};
 use std::task::Poll;
+use std::time::Duration;
 
 use fictionet_buf::Fork;
 
@@ -485,88 +487,110 @@ impl<S, P> Step<S, P> for Free {
     }
 }
 
-/// Sends 0, 1 and 2 from its end, 1 ms apart.
-type Counter = Repeat<
-    (LinkEnd, u8),
-    Then<
-        Seen,
-        Programs,
-        SendPacket,
-        (LinkEnd, u8),
-        Then<Seen, Programs, Sleep, (LinkEnd, u8), Done<ControlFlow<(), (LinkEnd, u8)>>>,
-    >,
->;
-
-fn counter(end: LinkEnd) -> Counter {
-    repeat((end, 0u8), |(end, n)| {
-        steps! {
-            [end, n]
-            <- send(end, Packet::new([n]));
-            <- sleep(ms(1));
-            done(if n == 2 { Break(()) } else { Continue((end, n + 1)) })
-        }
-    })
-}
-
-/// Reads its end and notes each byte, until nothing comes for 3 ms or
-/// the link closes.
-type Reader = Repeat<
-    LinkEnd,
-    Then<
-        Seen,
-        Programs,
-        Timeout<Recv>,
-        (LinkEnd,),
-        Then<Seen, Programs, Saw, (LinkEnd, Option<u8>), Done<ControlFlow<(), LinkEnd>>>,
-    >,
->;
-
-fn reader(end: LinkEnd) -> Reader {
-    repeat(end, |end| {
-        steps! {
-            [end]
-            let got = <- timeout(ms(3), recv(end));
-            let byte = match got {
-                Ok(Ok(packet)) => Some(packet[0]),
-                Ok(Err(Closed)) | Err(Elapsed) => None,
-            };
-            [end, byte]
-            <- Saw(byte);
-            done(match byte {
-                Some(_) => Continue(end),
-                None => Break(()),
-            })
-        }
-    })
-}
-
-/// Takes 64 bytes of its node, holds them 2 ms, gives them back, and
-/// notes 100.
-type Hog = Then<
-    Seen,
-    Programs,
-    Charging,
-    (),
-    Then<Seen, Programs, Sleep, (Charge,), Then<Seen, Programs, Free, (), Saw>>,
->;
-
-fn hog() -> Hog {
-    steps! {
-        let held = <- charge(64);
-        [held]
-        <- sleep(ms(2));
-        []
-        <- Free(Some(held));
-        Saw(Some(100))
+steps! {
+    /// One turn of the counter: sends `n`, naps 1 ms, and goes on with
+    /// the next number until it has sent 2.
+    #[derive(Fork)]
+    struct CountTurn: Step<Seen, Programs>(end: LinkEnd, n: u8) -> ControlFlow<(), (LinkEnd, u8)> {
+        <- send(end, Packet::new([n])): SendPacket;
+        <- sleep(ms(1)): Sleep;
+        if n == 2 { Break(()) } else { Continue((end, n + 1)) }
     }
 }
 
-/// The procs of the forking world.
+steps! {
+    /// One turn of the reader: notes the next byte, and goes on until
+    /// nothing comes for 3 ms or the link closes.
+    #[derive(Fork)]
+    struct ReadTurn: Step<Seen, Programs>(end: LinkEnd) -> ControlFlow<(), LinkEnd> {
+        let got = <- timeout(ms(3), recv(end)): Timeout<Recv>;
+        let byte: Option<u8> = match got {
+            Ok(Ok(packet)) => Some(packet[0]),
+            Ok(Err(Closed)) | Err(Elapsed) => None,
+        };
+        <- Saw(byte): Saw;
+        match byte {
+            Some(_) => Continue(end),
+            None => Break(()),
+        }
+    }
+}
+
+steps! {
+    /// Takes 64 bytes of its node, holds them 2 ms, gives them back, and
+    /// notes 100.
+    #[derive(Fork)]
+    struct Hog: Step<Seen, Programs>() -> () {
+        let held = <- charge(64): Charging;
+        <- sleep(ms(2)): Sleep;
+        <- Free(Some(held)): Free;
+        <- Saw(Some(100)): Saw;
+    }
+}
+
+steps! {
+    /// One request of the service and its reply. A request is a kind and
+    /// a tag. Kind 1 takes 32 bytes of room for 2 ms of work and answers
+    /// twice the tag; kind 2 works 1 ms and answers the tag and one; any
+    /// other kind is answered at once with 255. When no request comes for
+    /// 5 ms, or the link closes, it answers 0 and stops, with how many it
+    /// served. Each answer is noted.
+    #[derive(Fork)]
+    struct Serve: Step<Seen, Programs>(end: LinkEnd, served: u8) -> ControlFlow<u8, (LinkEnd, u8)> {
+        let got = <- timeout(ms(5), recv(end)): Timeout<Recv>;
+        let request: Option<Packet> = match got {
+            Ok(Ok(packet)) => Some(packet),
+            Ok(Err(Closed)) | Err(Elapsed) => None,
+        };
+        let kind: Option<u8> = request.as_ref().map(|packet| packet[0]);
+        let tag: u8 = request.as_ref().map_or(0, |packet| packet[1]);
+        let room: usize = if kind == Some(1) { 32 } else { 0 };
+        let held = <- charge(room): Charging;
+        let work: Duration = match kind {
+            Some(1) => ms(2),
+            Some(2) => ms(1),
+            Some(_) | None => Duration::ZERO,
+        };
+        <- sleep(work): Sleep;
+        <- Free(Some(held)): Free;
+        let reply: u8 = match kind {
+            Some(1) => tag.wrapping_mul(2),
+            Some(2) => tag.wrapping_add(1),
+            Some(_) => u8::MAX,
+            None => 0,
+        };
+        <- Saw(Some(reply)): Saw;
+        <- send(end, Packet::new([reply])): SendPacket;
+        match kind {
+            Some(_) => Continue((end, served + 1)),
+            None => Break(served),
+        }
+    }
+}
+
+steps! {
+    /// Asks the service three things in turn, each after the answer to
+    /// the last, then is done, which closes its end.
+    #[derive(Fork)]
+    struct Client: Step<Seen, Programs>(end: LinkEnd) -> () {
+        <- send(end, Packet::new([1, 7])): SendPacket;
+        let first = <- recv(end): Recv;
+        let next: u8 = first.map_or(0, |answer| answer[0] / 2);
+        <- send(end, Packet::new([2, next.wrapping_add(2)])): SendPacket;
+        let _second = <- recv(end): Recv;
+        <- send(end, Packet::new([5, 3])): SendPacket;
+        let _third = <- recv(end): Recv;
+    }
+}
+
+/// The procs of the forking worlds.
 #[derive(Fork)]
 enum Programs {
-    Counter(Counter),
-    Reader(Reader),
+    Counter(Repeat<(LinkEnd, u8), CountTurn>),
+    Reader(Repeat<LinkEnd, ReadTurn>),
     Hog(Hog),
+    Server(Repeat<(LinkEnd, u8), Serve>),
+    Client(Client),
 }
 
 impl Step<Seen, Programs> for Programs {
@@ -577,16 +601,41 @@ impl Step<Seen, Programs> for Programs {
             Programs::Counter(program) => program.step(env),
             Programs::Reader(program) => program.step(env),
             Programs::Hog(program) => program.step(env),
+            Programs::Server(program) => program.step(env).map(drop),
+            Programs::Client(program) => program.step(env),
+        }
+    }
+
+    fn cancel(self, env: &mut Env<'_, Seen, Programs>) {
+        match self {
+            Programs::Counter(program) => program.cancel(env),
+            Programs::Reader(program) => program.cancel(env),
+            Programs::Hog(program) => program.cancel(env),
+            Programs::Server(program) => program.cancel(env),
+            Programs::Client(program) => program.cancel(env),
         }
     }
 }
 
+/// A counter and a reader on a link, and a hog.
 fn programs() -> World<Seen, Programs> {
     let mut world = World::new(Seen::default());
     let (end, peer) = world.link(None);
-    spawn_with(&mut world, &[end], Programs::Counter(counter(end)));
-    spawn_with(&mut world, &[peer], Programs::Reader(reader(peer)));
-    world.spawn(None, Programs::Hog(hog()));
+    let counter = repeat((end, 0u8), |(end, n)| CountTurn::new(end, n));
+    spawn_with(&mut world, &[end], Programs::Counter(counter));
+    let reader = repeat(peer, ReadTurn::new);
+    spawn_with(&mut world, &[peer], Programs::Reader(reader));
+    world.spawn(None, Programs::Hog(Hog::new()));
+    world
+}
+
+/// The service and its client on a link.
+fn service() -> World<Seen, Programs> {
+    let mut world = World::new(Seen::default());
+    let (end, peer) = world.link(None);
+    let server = repeat((end, 0u8), |(end, served)| Serve::new(end, served));
+    spawn_with(&mut world, &[end], Programs::Server(server));
+    spawn_with(&mut world, &[peer], Programs::Client(Client::new(peer)));
     world
 }
 
@@ -601,8 +650,30 @@ fn run_turns(world: &mut World<Seen, Programs>, turns: usize) -> usize {
     turns
 }
 
+/// Forks the world `make` builds at every turn, runs each fork and its
+/// original to the end, and checks that each ends as the straight run.
+fn each_fork_goes_on_as_the_straight_run(make: fn() -> World<Seen, Programs>) {
+    const ENOUGH: usize = 100;
+    let mut straight = make();
+    let turns = run_turns(&mut straight, ENOUGH);
+    assert!(turns < ENOUGH, "the straight run ends");
+    assert_eq!(straight.live(), 0);
+    for turn in 0..=turns {
+        let mut world = make();
+        assert_eq!(run_turns(&mut world, turn), turn);
+        let mut fork = world.fork();
+        run_turns(&mut fork, ENOUGH);
+        run_turns(&mut world, ENOUGH);
+        for branch in [&fork, &world] {
+            assert_eq!(branch.state(), straight.state(), "forked at turn {turn}");
+            assert_eq!(branch.now(), straight.now());
+            assert_eq!(branch.live(), 0);
+        }
+    }
+}
+
 #[test]
-fn programs_of_steps_run_on_the_core_primitives() {
+fn scripts_run_on_the_core_primitives() {
     let mut world = programs();
     lab(&mut world, &mut Edge::new()).unwrap();
     let mut seen = world.state().0.clone();
@@ -619,21 +690,98 @@ fn programs_of_steps_run_on_the_core_primitives() {
 }
 
 #[test]
-fn a_program_of_steps_forked_mid_flight_goes_on_as_the_straight_run() {
-    const ENOUGH: usize = 100;
-    let mut straight = programs();
-    let turns = run_turns(&mut straight, ENOUGH);
-    assert!(turns < ENOUGH, "the straight run ends");
-    for turn in 0..=turns {
-        let mut world = programs();
-        assert_eq!(run_turns(&mut world, turn), turn);
-        let mut fork = world.fork();
-        run_turns(&mut fork, ENOUGH);
-        run_turns(&mut world, ENOUGH);
-        for branch in [&fork, &world] {
-            assert_eq!(branch.state(), straight.state(), "forked at turn {turn}");
-            assert_eq!(branch.now(), straight.now());
-            assert_eq!(branch.live(), 0);
+fn a_script_forked_mid_flight_goes_on_as_the_straight_run() {
+    each_fork_goes_on_as_the_straight_run(programs);
+}
+
+/// The client's three requests are answered in turn: the first after its
+/// 2 ms of work, the second after 1 ms more, the third at once. Then the
+/// client is done, its end closes, and the service answers 0 and stops.
+#[test]
+fn the_service_answers_each_request_in_turn() {
+    let mut world = service();
+    lab(&mut world, &mut Edge::new()).unwrap();
+    assert_eq!(
+        world.state().0,
+        [(14, at(2)), (10, at(3)), (u8::MAX, at(3)), (0, at(3))]
+    );
+    assert_eq!(world.live(), 0);
+}
+
+#[test]
+fn the_service_forked_at_every_turn_goes_on_as_the_straight_run() {
+    each_fork_goes_on_as_the_straight_run(service);
+}
+
+/// While the service works on its first request, the 32 bytes it took
+/// are held across its nap, and given back once the nap ends.
+#[test]
+fn the_service_holds_its_room_across_the_work_and_gives_it_back() {
+    let mut world = service();
+    let room = |world: &World<Seen, Programs>| {
+        let view = world.view();
+        let server = view.procs().next().expect("the server is spawned first");
+        view.room(server.budget)
+    };
+    world.step(at(0)).unwrap();
+    assert_eq!(room(&world), usize::MAX - 32);
+    world.step(at(2)).unwrap();
+    assert_eq!(room(&world), usize::MAX);
+}
+
+/// Each wait of the service keeps exactly the values used after it, in the
+/// order they were bound: this match compiles only if each variant holds
+/// those values, of those types.
+#[test]
+fn each_wait_keeps_only_what_is_used_after_it() {
+    fn kept(serve: &Serve) -> usize {
+        match serve {
+            Serve::Start(end, served) => {
+                let _: (&LinkEnd, &u8) = (end, served);
+                0
+            }
+            Serve::Wait1(_reading, end, served) => {
+                let _: (&LinkEnd, &u8) = (end, served);
+                1
+            }
+            Serve::Wait2(_charging, end, served, kind, tag) => {
+                let _: (&LinkEnd, &u8, &Option<u8>, &u8) = (end, served, kind, tag);
+                2
+            }
+            Serve::Wait3(_working, end, served, kind, tag, held) => {
+                let _: (&LinkEnd, &u8, &Option<u8>, &u8, &Charge) = (end, served, kind, tag, held);
+                3
+            }
+            Serve::Wait4(_freeing, end, served, kind, tag) => {
+                let _: (&LinkEnd, &u8, &Option<u8>, &u8) = (end, served, kind, tag);
+                4
+            }
+            Serve::Wait5(_noting, end, served, kind, reply) => {
+                let _: (&LinkEnd, &u8, &Option<u8>, &u8) = (end, served, kind, reply);
+                5
+            }
+            Serve::Wait6(_sending, end, served, kind) => {
+                let _: (&LinkEnd, &u8, &Option<u8>) = (end, served, kind);
+                6
+            }
+            Serve::Done(_) => 7,
         }
     }
+    let mut world = logged();
+    let (end, _peer) = world.link(None);
+    assert_eq!(kept(&Serve::new(end, 0)), 0);
+}
+
+steps! {
+    /// Takes [`BYTES`] and keeps the charge across a nap of 10 ms.
+    struct Keeps: Step<Log, super::super::tests::Proc<Log>>() -> () {
+        let held = <- charge(BYTES): Charging;
+        <- sleep(ms(10)): Sleep;
+        <- Free(Some(held)): Free;
+    }
+}
+
+#[test]
+fn a_cancelled_script_gives_back_what_it_keeps_across_a_wait() {
+    gives_back(Keeps::new());
 }
