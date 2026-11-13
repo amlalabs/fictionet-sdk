@@ -441,10 +441,12 @@ dependencies = [
 name = "fictionet-fv"
 version = "0.0.0"
 dependencies = [
+ "bytes",
  "fictionet",
  "fictionet-quinn-proto",
  "fictionet-rustls",
  "libfuzzer-sys",
+ "ring",
  "smoltcp",
 ]
 

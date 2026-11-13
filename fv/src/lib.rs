@@ -28,6 +28,8 @@
 
 pub mod checksum;
 pub mod input;
+pub mod quic;
+pub mod tls;
 
 #[cfg(fv_driver)]
 mod driver;
@@ -41,8 +43,20 @@ pub struct Target {
 }
 
 /// Every fuzz target, as `fuzz_targets/` and `Cargo.toml` name them.
-pub const TARGETS: &[Target] = &[Target {
-    name: "checksum",
-    run: checksum::run,
-    seeds: checksum::seeds,
-}];
+pub const TARGETS: &[Target] = &[
+    Target {
+        name: "checksum",
+        run: checksum::run,
+        seeds: checksum::seeds,
+    },
+    Target {
+        name: "tls",
+        run: tls::run,
+        seeds: tls::seeds,
+    },
+    Target {
+        name: "quic",
+        run: quic::run,
+        seeds: quic::seeds,
+    },
+];

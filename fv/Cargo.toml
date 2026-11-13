@@ -19,6 +19,11 @@ smoltcp = { path = "../smoltcp", default-features = false }
 # Without libFuzzer linked in: `cargo xtask fv` links its own driver, and
 # OSS Verify links its driver through $LIB_FUZZING_ENGINE.
 libfuzzer-sys = { version = "0.4", default-features = false }
+# The tls and quic harnesses open records with ring, the same ring rustls
+# and quinn-proto use, and seed key exchanges through it; quinn-proto
+# takes its datagrams as BytesMut.
+ring = "0.17"
+bytes = "1"
 
 # Not part of the SDK's workspace.
 [workspace]
@@ -34,6 +39,20 @@ debug = 1
 [[bin]]
 name = "checksum"
 path = "fuzz_targets/checksum.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "tls"
+path = "fuzz_targets/tls.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "quic"
+path = "fuzz_targets/quic.rs"
 test = false
 doc = false
 bench = false
