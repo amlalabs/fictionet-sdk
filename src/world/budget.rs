@@ -1,45 +1,61 @@
-//! Budget nodes: the world's tree of budgets, in the form today's
-//! [`Budget`] can carry.
+//! Budget nodes: the world's tree of byte counts, and the charges made
+//! against them.
 
-use std::collections::BTreeMap;
+use fictionet_buf::{Arena, Audit, Fork, Id};
 
-use fictionet_buf::{Arena, Audit, Budget, Fork, Id};
+use super::store::Seq;
 
-/// A node in the world's tree of budgets. Every proc has one, and
-/// [`Env::child_budget`](super::Env::child_budget) makes more.
+/// A node in the world's tree of budgets.
 ///
-/// Until the ledger replaces today's [`Budget`] (the ledger merge), a node
-/// is one of two things. A proc's own node shares the count and limit of
-/// its parent proc's node, or of the world's root for a proc with no
-/// parent, which never refuses. A node made with `child_budget` is a
-/// budget of its own, with its own limit and count: what is charged to it
-/// is not also counted in its parent. The tree still says what retiring a
-/// node ends: the node, and every node under it.
+/// A node is a limit and a count of bytes, under a parent. A charge to a
+/// node counts in it and in every node above it, and fits only while each
+/// of them has room for it, so a node holds no more than its limit and
+/// what its children hold counts against it. The root never refuses.
+///
+/// Every proc has a node of its own, with no limit, under the node it was
+/// spawned into ([`Env::spawn_in`](super::Env::spawn_in)), its parent
+/// proc's, or the root. [`Env::child_budget`](super::Env::child_budget)
+/// and [`World::budget`](super::World::budget) make nodes with a limit.
+/// Retiring a node, which a proc's retirement does for its own, takes out
+/// the node and every node under it, and gives what they held back to
+/// the nodes above.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Audit, Fork)]
 pub struct BudgetId(Id<Node>);
 
-/// One node: what pays for it, and where it sits in the tree.
+/// Bytes counted against a budget node, made by
+/// [`Env::charge`](super::Env::charge) or the [`charge`](super::charge)
+/// step, and given back with [`Env::release`](super::Env::release).
+///
+/// It is plain data: a node and a byte count. It has no `Drop`, so a
+/// charge that is dropped is not given back, and it is not `Clone`, so it
+/// is given back once. A fork of a world forks its charges with its
+/// counts, so a charge in a fork is given back to the fork's node. A
+/// charge against a node that has retired gives nothing back: retiring
+/// the node gave its bytes back already.
+#[must_use = "a charge is given back with Env::release, not dropped"]
+#[derive(Debug, PartialEq, Eq, Hash, Fork)]
+pub struct Charge {
+    node: BudgetId,
+    bytes: usize,
+}
+
+/// One node: plain integers.
 #[derive(Fork)]
 pub(super) struct Node {
-    pays: Pays,
+    /// The most it holds.
+    limit: usize,
+    /// What it holds: what was charged to it and to the nodes under it,
+    /// and not given back.
+    used: usize,
     parent: Option<BudgetId>,
-    children: Vec<BudgetId>,
+    /// How many procs wait for room in it.
+    waiting: usize,
 }
 
-/// What a node's charges count against.
-#[derive(Clone, Copy, Fork)]
-enum Pays {
-    /// A count of its own.
-    Own,
-    /// Its parent's count.
-    Parent,
-}
-
-/// Every budget node of a world, and the count behind each node that has
-/// one of its own.
+/// Every budget node of a world.
+#[derive(Fork)]
 pub(super) struct Budgets {
     nodes: Arena<Node>,
-    counts: BTreeMap<BudgetId, Budget>,
 }
 
 impl Budgets {
@@ -47,35 +63,19 @@ impl Budgets {
     pub(super) fn new() -> (Budgets, BudgetId) {
         let mut budgets = Budgets {
             nodes: Arena::new(),
-            counts: BTreeMap::new(),
         };
-        let root = budgets.own(None, usize::MAX);
+        let root = budgets.add(None, usize::MAX);
         (budgets, root)
     }
 
-    /// A node with a count of its own, of at most `limit` bytes, under
-    /// `parent`.
-    pub(super) fn own(&mut self, parent: Option<BudgetId>, limit: usize) -> BudgetId {
-        let id = self.add(parent, Pays::Own);
-        self.counts.insert(id, Budget::new(limit));
-        id
-    }
-
-    /// A node under `parent` that charges its parent's count.
-    pub(super) fn share(&mut self, parent: BudgetId) -> BudgetId {
-        self.add(Some(parent), Pays::Parent)
-    }
-
-    fn add(&mut self, parent: Option<BudgetId>, pays: Pays) -> BudgetId {
-        let id = BudgetId(self.nodes.insert(Node {
-            pays,
+    /// A new node of at most `limit` bytes, under `parent`.
+    pub(super) fn add(&mut self, parent: Option<BudgetId>, limit: usize) -> BudgetId {
+        BudgetId(self.nodes.insert(Node {
+            limit,
+            used: 0,
             parent,
-            children: Vec::new(),
-        }));
-        if let Some(parent) = parent.and_then(|parent| self.nodes.get_mut(parent.0)) {
-            parent.children.push(id);
-        }
-        id
+            waiting: 0,
+        }))
     }
 
     /// Whether `id` names a node that has not been retired.
@@ -83,28 +83,83 @@ impl Budgets {
         self.nodes.get(id.0).is_some()
     }
 
-    /// The count `id`'s charges go to, if the node is there.
-    pub(super) fn budget(&self, mut id: BudgetId) -> Option<&Budget> {
-        loop {
-            let node = self.nodes.get(id.0)?;
-            match node.pays {
-                Pays::Own => return self.counts.get(&id),
-                Pays::Parent => id = node.parent?,
-            }
+    /// The bytes a charge to `id` may take now: the least room of `id` and
+    /// every node above it. None if the node is gone.
+    pub(super) fn room(&self, id: BudgetId) -> usize {
+        let Some(mut node) = self.nodes.get(id.0) else {
+            return 0;
+        };
+        let mut room = node.limit - node.used;
+        for _ in 0..self.nodes.len() {
+            let Some(parent) = node.parent.and_then(|parent| self.nodes.get(parent.0)) else {
+                break;
+            };
+            room = room.min(parent.limit - parent.used);
+            node = parent;
+        }
+        room
+    }
+
+    /// Counts `bytes` against `id` and every node above it, if they fit.
+    pub(super) fn charge(&mut self, id: BudgetId, bytes: usize) -> Option<Charge> {
+        if self.room(id) < bytes {
+            return None;
+        }
+        self.count(id, bytes);
+        Some(Charge { node: id, bytes })
+    }
+
+    /// Counts `bytes` against `id` and every node above it, whatever room
+    /// they have. Only for bytes the root pays for, which always fit.
+    fn count(&mut self, id: BudgetId, bytes: usize) {
+        let mut at = Some(id);
+        for _ in 0..self.nodes.len() {
+            let Some(node) = at.and_then(|id| self.nodes.get_mut(id.0)) else {
+                break;
+            };
+            node.used += bytes;
+            at = node.parent;
         }
     }
 
-    /// The bytes that still fit in `id`'s count, or none if the node is
-    /// gone.
-    pub(super) fn room(&self, id: BudgetId) -> usize {
-        self.budget(id)
-            .map_or(0, |budget| budget.limit().saturating_sub(budget.used()))
+    /// Gives `charge` back to its node and every node above it. True if
+    /// that freed room; false if the node has retired, which gave its
+    /// bytes back already.
+    ///
+    /// # Panics
+    ///
+    /// If a node holds fewer bytes than the charge: a charge given back
+    /// twice, or to a world other than the one that made it.
+    pub(super) fn release(&mut self, charge: Charge) -> bool {
+        self.uncount(charge.node, charge.bytes)
+    }
+
+    /// Takes `bytes` off `id` and every node above it.
+    fn uncount(&mut self, id: BudgetId, bytes: usize) -> bool {
+        if !self.contains(id) {
+            return false;
+        }
+        let mut at = Some(id);
+        for _ in 0..self.nodes.len() {
+            let Some(node) = at.and_then(|id| self.nodes.get_mut(id.0)) else {
+                break;
+            };
+            node.used = node
+                .used
+                .checked_sub(bytes)
+                .expect("a charge is given back once, to the world that made it");
+            at = node.parent;
+        }
+        bytes > 0
     }
 
     /// Whether `id` is under `above`, and not `above` itself.
     pub(super) fn is_under(&self, id: BudgetId, above: BudgetId) -> bool {
         let mut at = id;
-        while let Some(parent) = self.nodes.get(at.0).and_then(|node| node.parent) {
+        for _ in 0..self.nodes.len() {
+            let Some(parent) = self.nodes.get(at.0).and_then(|node| node.parent) else {
+                return false;
+            };
             if parent == above {
                 return true;
             }
@@ -113,45 +168,75 @@ impl Budgets {
         false
     }
 
-    /// Takes out `id` and every node under it, children before their
-    /// parents, and gives each one to `gone`. Charges already made stay
-    /// valid and give their bytes back when they are released.
-    pub(super) fn retire(&mut self, id: BudgetId, gone: &mut impl FnMut(BudgetId)) {
-        let Some(node) = self.nodes.get(id.0) else {
-            return;
-        };
-        let (parent, children) = (node.parent, node.children.clone());
-        for child in children {
-            self.retire(child, gone);
+    /// Notes one more proc waiting for room in `id`.
+    pub(super) fn wait(&mut self, id: BudgetId) {
+        if let Some(node) = self.nodes.get_mut(id.0) {
+            node.waiting += 1;
         }
-        self.nodes.remove(id.0);
-        self.counts.remove(&id);
-        if let Some(parent) = parent.and_then(|parent| self.nodes.get_mut(parent.0)) {
-            parent.children.retain(|&child| child != id);
-        }
-        gone(id);
     }
-}
 
-/// A fork of the tree has every node in the same place. Until the ledger
-/// (its own merge) a count is today's [`Budget`], one count shared by
-/// every handle to it, which a fork must not touch, and the charges
-/// against it cannot be split. So each node with a count of its own gets
-/// a new count with the same limit in the fork, counting nothing: bytes
-/// the original's counts held at the fork are not counted in the fork,
-/// and what the fork charges or gives back never reaches the original.
-/// A forking world's parts hold no charge, so what the fork leaves out is
-/// what the original's queues held, which [`Packet`](crate::Packet)'s
-/// fork copies unpaid. The ledger forks its table whole, counts included.
-impl Fork for Budgets {
-    fn fork(&self) -> Budgets {
-        Budgets {
-            nodes: self.nodes.fork(),
-            counts: self
-                .counts
-                .iter()
-                .map(|(id, budget)| (*id, Budget::new(budget.limit())))
-                .collect(),
+    /// Notes one proc fewer waiting for room in `id`.
+    pub(super) fn unwait(&mut self, id: BudgetId) {
+        if let Some(node) = self.nodes.get_mut(id.0) {
+            node.waiting -= 1;
         }
+    }
+
+    /// Whether a proc waits for room in any node.
+    pub(super) fn anyone_waits(&self) -> bool {
+        self.nodes.iter().any(|(_, node)| node.waiting > 0)
+    }
+
+    /// Retires `id` and every node under it: what `id` held is given back
+    /// to the nodes above it, and the nodes are taken out. Returns the
+    /// nodes taken out.
+    pub(super) fn retire(&mut self, id: BudgetId) -> Seq<BudgetId> {
+        let mut gone = Seq::new();
+        let Some(&Node { parent, used, .. }) = self.nodes.get(id.0) else {
+            return gone;
+        };
+        if let Some(parent) = parent {
+            self.uncount(parent, used);
+        }
+        for (other, _) in self.nodes.iter() {
+            let other = BudgetId(other);
+            if other == id || self.is_under(other, id) {
+                gone.push(other);
+            }
+        }
+        for at in 0..gone.len() {
+            let gone = *gone.get(at).expect("within the length");
+            self.nodes.remove(gone.0);
+        }
+        gone
+    }
+
+    /// Counts `bytes` against the root, which always has room: the bytes
+    /// a retired node paid for that something still holds.
+    pub(super) fn count_at_root(&mut self, root: BudgetId, bytes: usize) {
+        debug_assert!(
+            self.nodes
+                .get(root.0)
+                .is_some_and(|node| node.parent.is_none()),
+            "only the root takes bytes without a charge"
+        );
+        self.count(root, bytes);
+    }
+
+    /// Takes `bytes` that something counted without a charge off `id`
+    /// and every node above it: the bytes a queue counted, as the packet
+    /// that held them leaves it. True if that freed room.
+    pub(super) fn uncount_held(&mut self, id: BudgetId, bytes: usize) -> bool {
+        self.uncount(id, bytes)
+    }
+
+    /// Counts `bytes` against `id` and every node above it if they fit,
+    /// for a queue that keeps the count itself.
+    pub(super) fn count_held(&mut self, id: BudgetId, bytes: usize) -> bool {
+        if self.room(id) < bytes {
+            return false;
+        }
+        self.count(id, bytes);
+        true
     }
 }

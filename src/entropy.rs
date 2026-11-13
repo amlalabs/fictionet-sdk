@@ -86,8 +86,8 @@ impl SeededEntropy {
     }
 }
 
-/// A ChaCha20 random stream, read in order: a world's
-/// [`Env::entropy`](crate::world::Env::entropy).
+/// A ChaCha20 random stream, read in order. A proc of a
+/// [`World`](crate::world::World) that draws holds its own.
 ///
 /// It is plain state, owned by whoever reads it, so a fork of it draws
 /// the same bytes next as the original.

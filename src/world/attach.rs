@@ -14,7 +14,10 @@ use crate::Packet;
 /// the sandbox come in through [`World::input`](super::World::input) and
 /// are read from the world's end ([`World::end`](super::World::end)), and
 /// what world code sends to that end waits inside the world until the
-/// adapter pulls it with [`World::egress`](super::World::egress).
+/// adapter pulls it with [`World::egress`](super::World::egress). Frames
+/// waiting either way count against the budget node that pays for the
+/// attachment, so a sandbox that does not read holds no more than that
+/// node's room.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Audit, Fork)]
 pub struct AttachId(pub(super) Id<Attached>);
 
@@ -44,6 +47,6 @@ pub(super) struct Attached {
     pub(super) link: Id<Link>,
     /// The budget node that pays for its frames, both ways.
     pub(super) payer: BudgetId,
-    /// What the frame it last refused needed, until a frame is admitted.
+    /// What the frame it last refused needs, until a frame is admitted.
     pub(super) refused: Option<usize>,
 }

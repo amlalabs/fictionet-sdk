@@ -1,14 +1,14 @@
 //! The real loop: a world run on the host's clock, waiting between turns
 //! for its deadline or for a device.
 
-use super::{Edge, Kind, World, WorldError};
+use super::{Edge, Step, World, WorldError};
 use crate::time::Instant;
 
 /// One turn of a loop: offers the edge's ingress lanes to the world,
 /// steps it at `now`, and pulls its egress into the edge's egress lanes.
 /// The lab and the real loop both run on it.
-pub fn turn<K: Kind>(
-    world: &mut World<K>,
+pub fn turn<S, P: Step<S, P, Output = ()>>(
+    world: &mut World<S, P>,
     edge: &mut Edge,
     now: Instant,
 ) -> Result<(), WorldError> {
@@ -53,7 +53,7 @@ mod host {
     use std::io;
 
     use super::super::poll::{Poller, Ringer};
-    use super::super::{Edge, Kind, World, WorldError};
+    use super::super::{Edge, Step, World, WorldError};
     use super::{RealClock, turn};
 
     /// What a device side rings to wake the real loop: when it puts a
@@ -137,9 +137,9 @@ mod host {
         }
 
         /// One turn at the clock's time now.
-        pub fn turn<K: Kind>(
+        pub fn turn<S, P: Step<S, P, Output = ()>>(
             &mut self,
-            world: &mut World<K>,
+            world: &mut World<S, P>,
             edge: &mut Edge,
         ) -> Result<(), WorldError> {
             turn(world, edge, self.clock.now())
@@ -149,7 +149,7 @@ mod host {
         /// comes first. Returns at once if frames can move or the deadline
         /// has come, and waits for a ring alone if the world has no
         /// deadline.
-        pub fn wait<K: Kind>(&mut self, world: &World<K>, edge: &Edge) -> io::Result<()> {
+        pub fn wait<S, P>(&mut self, world: &World<S, P>, edge: &Edge) -> io::Result<()> {
             if edge.busy(world) {
                 return Ok(());
             }
@@ -167,9 +167,9 @@ mod host {
         }
 
         /// Turns and waits until every proc is done.
-        pub fn run<K: Kind>(
+        pub fn run<S, P: Step<S, P, Output = ()>>(
             &mut self,
-            world: &mut World<K>,
+            world: &mut World<S, P>,
             edge: &mut Edge,
         ) -> Result<(), RealError> {
             loop {
@@ -193,13 +193,13 @@ mod host {
         use std::task::Poll;
         use std::time::Duration;
 
-        use super::super::super::tests::{Log, note, script};
+        use super::super::super::tests::{logged, note, script};
         use super::super::super::*;
-        use crate::{Packet, Seed};
+        use crate::Packet;
 
         #[test]
         fn the_real_loop_waits_for_the_deadline() {
-            let mut world = World::new(Seed::from_u64(1));
+            let mut world = logged();
             world.spawn(None, sleep(Duration::from_millis(30)));
             let mut real = Real::new().unwrap();
             let started = std::time::Instant::now();
@@ -210,15 +210,15 @@ mod host {
 
         #[test]
         fn a_ring_from_a_device_wakes_the_real_loop() {
-            let mut world = World::new(Seed::from_u64(1));
-            let attachment = world.attach("sandbox", 1500).unwrap();
+            let mut world = logged();
+            let payer = world.budget(usize::MAX);
+            let attachment = world.attach("sandbox", 1500, payer).unwrap();
             let end = world.end(attachment).unwrap();
-            let log = world.add_state(Log::default());
             world.spawn(
                 None,
                 script(move |env| match env.recv(end) {
                     Ok(Some(frame)) => {
-                        note(env, log, u32::from(frame[0]));
+                        note(env, u32::from(frame[0]));
                         Poll::Ready(())
                     }
                     Ok(None) => Poll::Pending,
@@ -240,7 +240,7 @@ mod host {
             });
             real.run(&mut world, &mut edge).unwrap();
             device.join().unwrap();
-            assert_eq!(world.state(log).unwrap().tags(), [5]);
+            assert_eq!(world.state().tags(), [5]);
             assert!(world.now().since_start() >= Duration::from_millis(20));
         }
     }

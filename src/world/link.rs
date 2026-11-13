@@ -1,9 +1,8 @@
 //! Links: two-ended packet queues kept in the world's arena.
 
-use std::collections::VecDeque;
-
 use fictionet_buf::{Audit, Fork, Id};
 
+use super::store::{Fifo, Seq};
 use super::{AttachId, ProcId};
 use crate::Packet;
 
@@ -14,8 +13,11 @@ use crate::Packet;
 /// A packet sent from one end comes out of the other, in order. Each
 /// direction is its own queue, with the link's limit, if it has one.
 ///
-/// An end belongs to the proc that last sent or received through it.
-/// Retiring a proc closes the ends that belong to it, and
+/// An end belongs to the proc that made it with `Env::link`, or that it
+/// was handed to with [`Env::give`](super::Env::give) or
+/// [`World::give`](super::World::give). Any proc may send and receive
+/// through an end it is handed by id; doing so does not make the end its
+/// own. Retiring a proc closes the ends that belong to it, and
 /// [`Env::close`](super::Env::close) closes one at once. Closing an end
 /// closes the link both ways: the packets queued for the closed end are
 /// lost, the other end reads what was already sent to it and then
@@ -26,18 +28,9 @@ pub struct LinkEnd {
     pub(super) side: Side,
 }
 
-impl LinkEnd {
-    /// The other end of the same link.
-    pub fn peer(self) -> LinkEnd {
-        LinkEnd {
-            link: self.link,
-            side: self.side.other(),
-        }
-    }
-}
-
 /// Which end of a link: the two are alike, apart from an attachment's
-/// link, whose [`Side::Outside`] end is the attachment's.
+/// link, whose [`Side::Outside`] end is the attachment's and is never
+/// handed to world code.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Audit, Fork)]
 pub(super) enum Side {
     /// The first end made. On an attachment's link, the world's end.
@@ -64,7 +57,7 @@ impl Side {
 
 /// The link of a [`LinkEnd`] is closed, and every packet sent to that end
 /// before it closed has been read.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Audit, Fork)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Audit, Fork)]
 pub struct Closed;
 
 impl std::fmt::Display for Closed {
@@ -76,44 +69,43 @@ impl std::fmt::Display for Closed {
 impl std::error::Error for Closed {}
 
 /// A link: one queue toward each end, and who waits on each.
-#[derive(Audit, Fork)]
+#[derive(Fork)]
 pub(super) struct Link {
-    /// The most each queue may hold, counted as
-    /// [`PACKET_COST`](crate::PACKET_COST) plus each packet's capacity.
+    /// The most each queue may hold, counted as [`cost`] of each packet.
     pub(super) limit: Option<usize>,
     ends: [End; 2],
     /// The attachment whose end is [`Side::Outside`], for an attachment's
-    /// link.
+    /// link. Its queues count against the budget node that pays for the
+    /// attachment.
     pub(super) attachment: Option<AttachId>,
 }
 
 /// One end of a link: the packets sent toward it, and the procs that wait
 /// to read them or to send more.
-#[derive(Audit, Fork)]
+#[derive(Fork)]
 pub(super) struct End {
     /// Packets sent to this end, oldest first.
-    pub(super) inbox: VecDeque<Packet>,
-    /// What `inbox` holds, counted against the limit, on a link with one.
+    pub(super) inbox: Fifo<Packet>,
+    /// What `inbox` holds, as the [`cost`] of each packet, on a link with
+    /// a limit or an attachment's link.
     pub(super) held: usize,
     /// Whether this end is still open.
     pub(super) open: bool,
-    /// The proc that last sent or received through this end.
-    pub(super) owner: Option<ProcId>,
     /// Procs that found `inbox` empty and wait to read.
-    pub(super) readers: Vec<ProcId>,
-    /// Procs refused room in `inbox` that wait to send.
-    pub(super) senders: Vec<ProcId>,
+    pub(super) readers: Seq<ProcId>,
+    /// Procs refused room in `inbox` that wait to send, with what the
+    /// packet each was refused needs.
+    pub(super) senders: Seq<(ProcId, usize)>,
 }
 
 impl End {
     fn new() -> End {
         End {
-            inbox: VecDeque::new(),
+            inbox: Fifo::new(),
             held: 0,
             open: true,
-            owner: None,
-            readers: Vec::new(),
-            senders: Vec::new(),
+            readers: Seq::new(),
+            senders: Seq::new(),
         }
     }
 }
@@ -137,13 +129,18 @@ impl Link {
 
     /// Whether both ends are open.
     pub(super) fn open(&self) -> bool {
-        self.ends.iter().all(|end| end.open)
+        self.ends[0].open && self.ends[1].open
+    }
+
+    /// Whether its queues count what they hold.
+    pub(super) fn counts(&self) -> bool {
+        self.limit.is_some() || self.attachment.is_some()
     }
 }
 
-/// What a queued packet counts against a link's limit: the memory it
-/// keeps alive and its place in the queue. `None` past what a count can
-/// hold, which no limit has room for.
+/// What a queued packet counts against a link's limit or an attachment's
+/// budget node: the memory it keeps alive and its place in the queue.
+/// `None` past what a count can hold, which nothing has room for.
 pub(super) fn cost(packet: &Packet) -> Option<usize> {
     crate::packet_queue::cost(packet)
 }

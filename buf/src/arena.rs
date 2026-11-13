@@ -32,6 +32,14 @@ impl<T> Id<T> {
             of: PhantomData,
         }
     }
+
+    /// The slot the id names. Ids of values that sat in the same slot,
+    /// one after another, have the same index, and an arena's slots are
+    /// numbered from zero with no gaps, so a value kept beside an arena
+    /// can sit at its id's index in a sequence.
+    pub const fn index(self) -> usize {
+        self.index as usize
+    }
 }
 
 impl<T> Clone for Id<T> {

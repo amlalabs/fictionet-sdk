@@ -1,13 +1,13 @@
-//! The core primitives: [`sleep`], [`recv`] and [`send`]. Each is a
-//! [`Step`] for any kind of world, holds ids and owned values and no
-//! borrow, and is [`Fork`] and [`Audit`].
+//! The core primitives: [`sleep`], [`recv`], [`send`] and [`charge`].
+//! Each is a [`Step`] for any world, holds ids and owned values and no
+//! borrow, and is [`Fork`].
 
 use std::task::Poll;
 use std::time::Duration;
 
-use fictionet_buf::{Audit, Fork};
+use fictionet_buf::Fork;
 
-use super::{Closed, Env, Kind, LinkEnd, Step};
+use super::{Charge, Closed, Env, LinkEnd, Step};
 use crate::Packet;
 use crate::time::Instant;
 
@@ -20,22 +20,22 @@ pub fn sleep(duration: Duration) -> Sleep {
 }
 
 /// The step [`sleep`] makes.
-#[derive(Debug, Audit, Fork)]
+#[derive(Debug, PartialEq, Eq, Hash, Fork)]
 pub struct Sleep {
     until: Until,
 }
 
 /// How long a [`Sleep`] waits: from its first step, then until a time.
-#[derive(Debug, Audit, Fork)]
+#[derive(Debug, PartialEq, Eq, Hash, Fork)]
 enum Until {
     Start(Duration),
     Time(Instant),
 }
 
-impl<K: Kind> Step<K> for Sleep {
+impl<S, P> Step<S, P> for Sleep {
     type Output = ();
 
-    fn step(&mut self, env: &mut Env<'_, K>) -> Poll<()> {
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<()> {
         let at = match self.until {
             Until::Start(duration) => {
                 // A time past the clock's range is one that never comes.
@@ -59,15 +59,15 @@ pub fn recv(end: LinkEnd) -> Recv {
 }
 
 /// The step [`recv`] makes.
-#[derive(Debug, Audit, Fork)]
+#[derive(Debug, PartialEq, Eq, Hash, Fork)]
 pub struct Recv {
     end: LinkEnd,
 }
 
-impl<K: Kind> Step<K> for Recv {
+impl<S, P> Step<S, P> for Recv {
     type Output = Result<Packet, Closed>;
 
-    fn step(&mut self, env: &mut Env<'_, K>) -> Poll<Result<Packet, Closed>> {
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Result<Packet, Closed>> {
         match env.recv(self.end) {
             Ok(Some(packet)) => Poll::Ready(Ok(packet)),
             Ok(None) => Poll::Pending,
@@ -87,16 +87,16 @@ pub fn send(end: LinkEnd, packet: Packet) -> SendPacket {
 }
 
 /// The step [`send`] makes. It holds the packet until it is sent.
-#[derive(Debug, Audit, Fork)]
+#[derive(Debug, PartialEq, Eq, Hash, Fork)]
 pub struct SendPacket {
     end: LinkEnd,
     packet: Option<Packet>,
 }
 
-impl<K: Kind> Step<K> for SendPacket {
+impl<S, P> Step<S, P> for SendPacket {
     type Output = ();
 
-    fn step(&mut self, env: &mut Env<'_, K>) -> Poll<()> {
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<()> {
         let packet = self
             .packet
             .take()
@@ -107,6 +107,32 @@ impl<K: Kind> Step<K> for SendPacket {
                 self.packet = Some(packet);
                 Poll::Pending
             }
+        }
+    }
+}
+
+/// Waits until `bytes` fit in the proc's budget node, and ends with the
+/// [`Charge`] for them: the allocator that waits. A charge larger than
+/// the node's whole limit waits until something else, such as the
+/// caller's own timer, ends the wait. A cancelled wait holds nothing, so
+/// it gives nothing back.
+pub fn charge(bytes: usize) -> Charging {
+    Charging { bytes }
+}
+
+/// The step [`charge`] makes.
+#[derive(Debug, PartialEq, Eq, Hash, Fork)]
+pub struct Charging {
+    bytes: usize,
+}
+
+impl<S, P> Step<S, P> for Charging {
+    type Output = Charge;
+
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Charge> {
+        match env.charge(self.bytes) {
+            Some(charge) => Poll::Ready(charge),
+            None => Poll::Pending,
         }
     }
 }

@@ -1,6 +1,6 @@
 //! The lab loop: a world run on a clock that jumps to its next deadline.
 
-use super::{Edge, Kind, World, turn};
+use super::{Edge, Step, World, turn};
 
 /// Why [`lab`] stopped before every proc was done.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,7 +34,10 @@ impl std::error::Error for LabError {}
 ///
 /// It uses no thread and no system call, so it runs anywhere the world
 /// does, a browser included.
-pub fn lab<K: Kind>(world: &mut World<K>, edge: &mut Edge) -> Result<(), LabError> {
+pub fn lab<S, P: Step<S, P, Output = ()>>(
+    world: &mut World<S, P>,
+    edge: &mut Edge,
+) -> Result<(), LabError> {
     let mut now = world.now();
     loop {
         turn(world, edge, now).expect("the lab's clock never moves back");
@@ -55,13 +58,13 @@ pub fn lab<K: Kind>(world: &mut World<K>, edge: &mut Edge) -> Result<(), LabErro
 mod tests {
     use std::task::Poll;
 
-    use super::super::tests::{Log, at, note, script};
+    use super::super::tests::{Log, at, logged, note, script};
     use super::super::*;
-    use crate::{Packet, Seed};
+    use crate::Packet;
 
     #[test]
     fn the_lab_moves_time_to_each_deadline_until_procs_are_done() {
-        let mut world = World::new(Seed::from_u64(1));
+        let mut world = logged();
         world.spawn(None, sleep(crate::time::ms(10)));
         world.spawn(None, sleep(crate::time::ms(25)));
         lab(&mut world, &mut Edge::new()).unwrap();
@@ -71,7 +74,7 @@ mod tests {
 
     #[test]
     fn a_proc_nothing_will_wake_stalls_the_lab() {
-        let mut world = World::new(Seed::from_u64(1));
+        let mut world = logged();
         let (end, _peer) = world.link(None);
         world.spawn(None, sleep(crate::time::ms(5)));
         world.spawn(None, recv(end));
@@ -83,17 +86,17 @@ mod tests {
 
     #[test]
     fn frames_a_lane_holds_keep_the_lab_going() {
-        let mut world = World::new(Seed::from_u64(1));
-        let attachment = world.attach("sandbox", 1500).unwrap();
+        let mut world = logged();
+        let payer = world.budget(usize::MAX);
+        let attachment = world.attach("sandbox", 1500, payer).unwrap();
         let end = world.end(attachment).unwrap();
-        let log = world.add_state(Log::default());
         world.spawn(
             None,
             script(move |env| {
                 loop {
                     match env.recv(end) {
                         Ok(Some(frame)) => {
-                            note(env, log, u32::from(frame[0]));
+                            note(env, u32::from(frame[0]));
                             if frame[0] == 3 {
                                 return Poll::Ready(());
                             }
@@ -111,29 +114,34 @@ mod tests {
         let mut edge = Edge::new();
         edge.add(attachment, ingress, Lane::default());
         lab(&mut world, &mut edge).unwrap();
-        assert_eq!(world.state(log).unwrap().tags(), [1, 2, 3]);
+        assert_eq!(world.state().tags(), [1, 2, 3]);
     }
 
     #[test]
     fn a_proc_that_arms_a_past_time_is_told_so() {
-        let mut world = World::new(Seed::from_u64(1));
-        let log = world.add_state(Log::default());
+        let mut world = logged();
         let mut armed = false;
         world.spawn(
             None,
-            script(move |env| {
+            script::<Log>(move |env| {
                 if !armed {
                     armed = true;
                     env.wake_at(at(10)).unwrap();
                     return Poll::Pending;
                 }
                 let refused = env.wake_at(at(4)).unwrap_err();
-                env.state(log).0.push((0, refused.at));
-                env.state(log).0.push((1, refused.now));
+                let now = env.now();
+                env.state().0.push((0, refused.at));
+                env.state().0.push((1, refused.now));
+                env.state().0.push((2, now));
                 Poll::Ready(())
             }),
         );
         lab(&mut world, &mut Edge::new()).unwrap();
-        assert_eq!(world.state(log).unwrap().0, [(0, at(4)), (1, at(10))]);
+        assert_eq!(
+            world.state().0,
+            [(0, at(4)), (1, at(10)), (2, at(10))],
+            "the refusal names the time asked for and the time of the step"
+        );
     }
 }

@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 
-use super::{AttachId, Frame, Input, Kind, World};
+use super::{AttachId, Frame, Input, World};
 use crate::sync::Mutex;
 
 /// How many frames a lane holds unless it is made with another capacity:
@@ -193,7 +193,7 @@ impl Edge {
     /// its lane, and that attachment is skipped until
     /// [`World::wants`] says the world has room for it, so the
     /// attachment's frames keep their order and the others go on.
-    pub fn offer<K: Kind>(&mut self, world: &mut World<K>) {
+    pub fn offer<S, P>(&mut self, world: &mut World<S, P>) {
         for (&attachment, port) in &mut self.ports {
             if port.skipping {
                 if !world.wants(attachment) {
@@ -222,7 +222,7 @@ impl Edge {
     /// Pulls each attachment's frames out of the world, at most [`TURN`]
     /// from each, and only while its egress lane has room: a frame the
     /// device cannot take yet stays queued in the world.
-    pub fn pull<K: Kind>(&mut self, world: &mut World<K>) {
+    pub fn pull<S, P>(&mut self, world: &mut World<S, P>) {
         for (&attachment, port) in &mut self.ports {
             for _ in 0..TURN {
                 if !port.egress.has_room() {
@@ -243,7 +243,7 @@ impl Edge {
     /// Whether frames can move now without time moving: a lane holds a
     /// frame for an attachment the world wants frames from, or the world
     /// holds a frame for an attachment whose egress lane has room.
-    pub fn busy<K: Kind>(&self, world: &World<K>) -> bool {
+    pub fn busy<S, P>(&self, world: &World<S, P>) -> bool {
         self.ports.iter().any(|(&attachment, port)| {
             let can_offer = !port.ingress.is_empty() && (!port.skipping || world.wants(attachment));
             let can_pull = port.egress.has_room() && world.has_egress(attachment);
