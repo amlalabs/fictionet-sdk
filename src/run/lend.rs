@@ -5,58 +5,55 @@
 //! [`Async`](super::Async) polls the task's future, and the future reaches
 //! the world through the same `Env` the step was given: the task lends it
 //! here before the poll and takes it back after. A [`Run`](crate::Run)
-//! inside the future borrows it for one step of its primitive and gives
-//! it back.
+//! inside the future, and the interfaces and waits of a `Cx`, borrow it
+//! for one call and give it back.
 //!
-//! The lend is a pointer in a mutex-guarded cell. It is set on entry to
-//! the poll and cleared on exit, a panic included, so nothing reaches the
-//! `Env` once the step that owns it has returned. Only the thread that
-//! lent it reaches it, and only one borrow at a time: a borrow takes the
-//! pointer out of the cell and puts it back when it is done, so a second
-//! borrow while the first is out finds nothing.
+//! The lend is a pointer in a cell, set on entry to the poll and cleared
+//! on exit, a panic included, so nothing reaches the `Env` once the step
+//! that owns it has returned. Only the thread that lent it reaches it, and
+//! only one borrow at a time: a borrow takes the pointer out of the cell
+//! and puts it back when it is done, so a second borrow while the first is
+//! out finds nothing. The cell is three atomics, not a mutex: the one
+//! thread that may follow the pointer is the one that set it, and another
+//! thread only reads which thread that is and which waker it polls with.
 
 use std::marker::PhantomData;
-use std::ptr::NonNull;
+use std::ptr::null_mut;
+use std::sync::atomic::{AtomicPtr, AtomicUsize, Ordering};
 use std::task::Waker;
-use std::thread::ThreadId;
 
-use crate::sync::Mutex;
 use crate::world::Env;
 
 /// A cell that holds a task's `Env` while the task is polled.
 pub(crate) struct Lend<S, P> {
-    cell: Mutex<Cell>,
+    /// The thread polling a task ([`thread`]), or zero when none is.
+    thread: AtomicUsize,
+    /// The data pointer of the polled task's waker, to tell its own waker
+    /// from any other. It is compared, never followed.
+    waker: AtomicPtr<()>,
+    /// The `Env`, while it is lent and no borrow has it out.
+    env: AtomicPtr<()>,
     of: PhantomData<fn(&mut Env<'_, S, P>)>,
 }
 
-/// What the cell holds.
-enum Cell {
-    /// No task is being polled.
-    Empty,
-    /// A task is being polled on `thread`, with its waker `waker`, and its
-    /// `Env` is at `env` when it is not out.
-    Lent {
-        thread: ThreadId,
-        /// The waker's data pointer, to tell the task's own waker from
-        /// any other. It is compared, never followed.
-        waker: *const (),
-        /// The `Env`, or `None` while a borrow has it out.
-        env: Option<NonNull<()>>,
-    },
+std::thread_local! {
+    /// A byte whose address names its thread, for as long as the thread
+    /// runs. It holds nothing.
+    static HERE: u8 = const { 0 };
 }
 
-// SAFETY: the pointers in a `Cell` are followed only on the thread that
-// lent them (`Lend::borrow` checks `thread`), and only between the lend and
-// its end, which `Lend::lend` keeps inside the borrow of the `Env` it was
-// given. Another thread only compares them.
-#[allow(unsafe_code)]
-unsafe impl Send for Cell {}
+/// This thread's name: the address of its [`HERE`], never zero.
+fn thread() -> usize {
+    HERE.with(|here| std::ptr::from_ref(here).addr())
+}
 
 impl<S, P> Lend<S, P> {
     /// An empty cell.
     pub(crate) fn new() -> Lend<S, P> {
         Lend {
-            cell: Mutex::new(Cell::Empty),
+            thread: AtomicUsize::new(0),
+            waker: AtomicPtr::new(null_mut()),
+            env: AtomicPtr::new(null_mut()),
             of: PhantomData,
         }
     }
@@ -76,26 +73,25 @@ impl<S, P> Lend<S, P> {
         poll: impl FnOnce() -> R,
     ) -> R {
         /// Empties the cell when the poll ends, however it ends.
-        struct Clear<'a>(&'a Mutex<Cell>);
-        impl Drop for Clear<'_> {
+        struct Clear<'a, S, P>(&'a Lend<S, P>);
+        impl<S, P> Drop for Clear<'_, S, P> {
             fn drop(&mut self) {
-                *self.0.lock() = Cell::Empty;
+                self.0.env.store(null_mut(), Ordering::Release);
+                self.0.waker.store(null_mut(), Ordering::Relaxed);
+                self.0.thread.store(0, Ordering::Release);
             }
         }
-        {
-            let mut cell = self.cell.lock();
-            assert!(
-                matches!(*cell, Cell::Empty),
-                "a run polls one task at a time"
-            );
-            *cell = Cell::Lent {
-                thread: std::thread::current().id(),
-                waker: waker.data(),
-                env: Some(NonNull::from(env).cast()),
-            };
-        }
-        let _clear = Clear(&self.cell);
-        poll()
+        let lent = self
+            .thread
+            .compare_exchange(0, thread(), Ordering::AcqRel, Ordering::Acquire);
+        assert!(lent.is_ok(), "a run polls one task at a time");
+        self.waker.store(waker.data().cast_mut(), Ordering::Relaxed);
+        let clear = Clear(self);
+        self.env
+            .store(std::ptr::from_mut(env).cast(), Ordering::Release);
+        let polled = poll();
+        drop(clear);
+        polled
     }
 
     /// Calls `use_env` with the lent `Env`, if a task is being polled on
@@ -108,41 +104,37 @@ impl<S, P> Lend<S, P> {
         /// Puts the `Env` back in the cell when the borrow ends, however
         /// it ends.
         struct Back<'a> {
-            cell: &'a Mutex<Cell>,
-            env: NonNull<()>,
+            cell: &'a AtomicPtr<()>,
+            env: *mut (),
         }
         impl Drop for Back<'_> {
             fn drop(&mut self) {
-                if let Cell::Lent { env, .. } = &mut *self.cell.lock() {
-                    *env = Some(self.env);
-                }
+                self.cell.store(self.env, Ordering::Release);
             }
         }
-        let here = std::thread::current().id();
-        let out = {
-            let mut cell = self.cell.lock();
-            match &mut *cell {
-                Cell::Lent { thread, env, .. } if *thread == here => env.take()?,
-                _ => return None,
-            }
-        };
+        if self.thread.load(Ordering::Acquire) != thread() {
+            return None;
+        }
+        let out = self.env.swap(null_mut(), Ordering::Acquire);
+        if out.is_null() {
+            return None;
+        }
         let back = Back {
-            cell: &self.cell,
+            cell: &self.env,
             env: out,
         };
         // SAFETY: `out` was made in `lend` from an `&mut Env` whose borrow
         // lasts until `lend` returns, and `lend` empties the cell before it
-        // returns. The cell held `out`, so `lend` has not returned, and the
-        // `Env` is alive. This thread is the one that lent it, so `lend` is
-        // further up this thread's stack, waiting for the poll to return,
-        // and touches the `Env` no more until then. The pointer was taken
-        // out of the cell above, so no other borrow has it until `back`
-        // puts it back. So this is the only reference to the `Env` while
-        // `use_env` runs. Its lifetime parameter is erased here, and
-        // `use_env` is generic over it, so it cannot keep the `Env` or
-        // anything borrowed from it past this call.
+        // returns. The cell held `out`, and this thread is the one that
+        // lent it, so `lend` is further up this thread's stack, waiting for
+        // the poll to return: the `Env` is alive, and `lend` touches it no
+        // more until then. The pointer was taken out of the cell above, so
+        // no other borrow has it until `back` puts it back. So this is the
+        // only reference to the `Env` while `use_env` runs. Its lifetime
+        // parameter is erased here, and `use_env` is generic over it, so it
+        // cannot keep the `Env` or anything borrowed from it past this call.
         #[allow(unsafe_code)]
-        let env = unsafe { out.cast::<Env<'_, S, P>>().as_mut() };
+        let env = unsafe { &mut *out.cast::<Env<'_, S, P>>() };
         let result = use_env(env);
         drop(back);
         Some(result)
@@ -150,10 +142,8 @@ impl<S, P> Lend<S, P> {
 
     /// Whether `waker` is the waker of the task being polled now.
     pub(crate) fn is_polling(&self, waker: &Waker) -> bool {
-        match &*self.cell.lock() {
-            Cell::Lent { waker: polled, .. } => std::ptr::eq(*polled, waker.data()),
-            Cell::Empty => false,
-        }
+        self.thread.load(Ordering::Acquire) != 0
+            && std::ptr::eq(self.waker.load(Ordering::Relaxed), waker.data())
     }
 }
 

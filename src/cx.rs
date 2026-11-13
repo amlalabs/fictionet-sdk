@@ -24,9 +24,10 @@ use crate::world::Step;
 /// only inside its run's own tasks, while the run polls them, and so do
 /// the interfaces and waits made with it. Used anywhere else, such as in
 /// a tokio task or on another thread, they panic with a message that says
-/// so. Four things work anywhere: [`now`](Cx::now), [`mode`](Cx::mode),
-/// the budgets and the randomness, and [`cancel`](Cx::cancel), which a
-/// harness may call from another thread to stop a world.
+/// so. These work anywhere: [`now`](Cx::now), [`mode`](Cx::mode),
+/// the budgets and the randomness, [`is_cancelled`](Cx::is_cancelled), and
+/// [`cancel`](Cx::cancel), which a harness may call from another thread to
+/// stop a world.
 ///
 /// [`Cx::run`] runs any [`Step`] of the world as a future: the waits of a
 /// `Cx` are such steps.
@@ -206,12 +207,9 @@ impl Cx {
         {
             return spare;
         }
-        let id = self
-            .run
-            .state(|state| state.regions.add(Some(self.region.id)));
         Cx {
             run: self.run.clone(),
-            region: RegionKey::new(id, &self.run),
+            region: self.child_region(),
             job_lease: Some(ContextLease::new(self.job_lease.clone())),
         }
     }
@@ -593,14 +591,18 @@ impl Cx {
         .await
     }
 
-    /// Whether this `Cx`'s [region](Cx#regions) has been cancelled.
-    ///
-    /// # Panics
-    ///
-    /// Outside the run's tasks.
+    /// Whether this `Cx`'s [region](Cx#regions) has been cancelled. It works
+    /// anywhere.
     pub fn is_cancelled(&self) -> bool {
-        let id = self.region.id;
-        self.run.state(|state| state.regions.is_cancelled(id))
+        self.region.is_cancelled()
+    }
+
+    /// A new region inside this one, and its key.
+    fn child_region(&self) -> Arc<RegionKey> {
+        self.run.state(|state| {
+            let id = state.regions.add(Some(self.region.id));
+            RegionKey::new(id, &state.regions, &self.run)
+        })
     }
 
     /// Stops this `Cx`'s [region](Cx#regions) on purpose: cancels it, and
@@ -669,15 +671,13 @@ impl Cx {
                 }
             }
         }
-        let id = self
-            .run
-            .state(|state| state.regions.add(Some(self.region.id)));
         let child = Cx {
             run: self.run.clone(),
-            region: RegionKey::new(id, &self.run),
+            region: self.child_region(),
             job_lease: self.job_lease.clone(),
         };
         let mut guard = CancelOnDrop(Some(child.clone()));
+        let id = child.region.id;
         // `f`'s future is dropped only after its error is kept: dropping it
         // can close interfaces, which can wake code that cancels.
         let mut work = Box::pin(f(child.clone()));
