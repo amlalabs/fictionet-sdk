@@ -16,11 +16,10 @@
 //!   that fails is dropped, with the ICMPv6 Parameter Problem answer sent
 //!   back down where the RFC asks for one;
 //! - fragments are put back together ([`Reassembly`]), with its limits on
-//!   overlap, size and waiting time, and the layer's
-//!   [deadline](fictionet::stdlib::layer::Layer::deadline) is when the
-//!   oldest unfinished packet expires; one that expires after its first
-//!   fragment came is answered with ICMP Time Exceeded, code 1, sent back
-//!   down (RFC 1122 section 3.3.2, RFC 8200 section 4.5);
+//!   overlap, size and waiting time, and the layer's timer is armed for
+//!   when the oldest unfinished packet expires; one that expires after its
+//!   first fragment came is answered with ICMP Time Exceeded, code 1, sent
+//!   back down (RFC 1122 section 3.3.2, RFC 8200 section 4.5);
 //! - a packet it cannot read, whose IPv4 header checksum is wrong, or whose
 //!   fragments can never make a packet is dropped and reported
 //!   ([`IpReport::Malformed`]), so it never reaches a transport;
@@ -554,12 +553,14 @@ impl IpLayer {
         let extended = before
             .as_ref()
             .is_some_and(|h| h.src.is_ipv6() && h.payload.start != 40);
+        // The packets whose time is up go before anything is taken in, as
+        // their timer would take them, so the oldest left waiting expires
+        // later than now.
+        self.reassembly.expire(env.now());
         // A whole IPv4 packet goes up as it came, in the buffer it came
-        // in: reassembly would hand it back unchanged. Only its expiry of
-        // waiting fragments is kept up. An IPv6 packet has its chain
-        // checked there first.
+        // in: reassembly would hand it back unchanged. An IPv6 packet has
+        // its chain checked there first.
         if before.as_ref().is_some_and(|h| h.src.is_ipv4()) && !fragment {
-            self.reassembly.expire(env.now());
             self.checked(env, bytes, Origin::Arrived, checksums);
             return;
         }
@@ -610,6 +611,28 @@ impl IpLayer {
             Err(_) => env.report(IpReport::Malformed),
         }
     }
+
+    /// Arms the layer's timer for when the oldest unfinished packet
+    /// expires, or disarms it when none waits. Called after the call
+    /// expired what was due, so the time armed is later than now.
+    fn rearm(&self, env: &mut Env<'_, IpReport>) {
+        match self.reassembly.next_expiry() {
+            Some(at) => {
+                let _ = env.arm((), at);
+            }
+            None => {
+                env.disarm(&());
+            }
+        }
+    }
+
+    /// Disarms the layer's timer once both ends are closed: fragments
+    /// still waiting then have nowhere to go.
+    fn closed(&self, env: &mut Env<'_, IpReport>) {
+        if self.is_terminal() {
+            env.disarm(&());
+        }
+    }
 }
 
 impl Layer for IpLayer {
@@ -641,10 +664,14 @@ impl Layer for IpLayer {
             return Ok(Admit::Blocked(event));
         }
         match event {
-            PacketEvent::Packet(raw) => self.take_in(env, raw),
+            PacketEvent::Packet(raw) => {
+                self.take_in(env, raw);
+                self.rearm(env);
+            }
             PacketEvent::Ended => {
                 self.input_closed = true;
                 self.up = Some(PacketEvent::Ended);
+                self.closed(env);
             }
         }
         Ok(Admit::Taken)
@@ -652,7 +679,7 @@ impl Layer for IpLayer {
 
     fn on_command(
         &mut self,
-        _env: &mut Env<'_, IpReport>,
+        env: &mut Env<'_, IpReport>,
         command: CommandOf<Self::Upper>,
     ) -> Result<Admit<CommandOf<Self::Upper>>, Infallible> {
         if self.output_closed {
@@ -663,12 +690,14 @@ impl Layer for IpLayer {
         }
         self.output_closed = matches!(command, PacketCommand::End);
         self.down = Some(command);
+        self.closed(env);
         Ok(Admit::Taken)
     }
 
-    fn on_timer(&mut self, env: &mut Env<'_, IpReport>, (): ()) -> Result<bool, Infallible> {
+    fn on_timer(&mut self, env: &mut Env<'_, IpReport>, (): ()) -> Result<(), Infallible> {
         self.reassembly.expire(env.now());
-        Ok(true)
+        self.rearm(env);
+        Ok(())
     }
 
     fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<CommandOf<Self::Lower>> {
@@ -692,15 +721,6 @@ impl Layer for IpLayer {
 
     fn take_event(&mut self) -> Option<EventOf<Self::Upper>> {
         self.up.take()
-    }
-
-    /// None once both ends are closed: fragments still waiting then have
-    /// nowhere to go.
-    fn deadline(&self) -> Option<(Instant, ())> {
-        if self.is_terminal() {
-            return None;
-        }
-        self.reassembly.next_expiry().map(|at| (at, ()))
     }
 }
 
@@ -925,6 +945,10 @@ mod tests {
             assert!(matches!(d.deliver(raw(p.clone())), Ok(Admit::Taken)));
         }
         assert!(up(&mut d).is_empty());
+        // The pieces that came late wait as a packet of their own, until
+        // a time later than now.
+        d.run().unwrap();
+        assert!(d.deadline().is_some_and(|at| at > due));
     }
 
     /// `packet`, an IPv6 packet with no extension headers, cut into
@@ -1141,6 +1165,27 @@ mod tests {
         });
         assert_eq!(ends, 1);
         assert!(d.layer().is_terminal());
+    }
+
+    /// Fragments that still wait when both ends have closed have nowhere
+    /// to go, so the layer disarms their timer itself, as the lower part
+    /// of a stack that is not terminal yet must.
+    #[test]
+    fn a_closed_layer_keeps_no_timer_for_waiting_fragments() {
+        let whole =
+            ip::packet(addr("10.0.0.2"), addr("10.0.0.1"), protocol::UDP, &udp(100)).into_vec();
+        let pieces = fragments(&whole, 32);
+        let mut d = driver();
+        assert!(matches!(
+            d.deliver(raw(pieces[0].clone())),
+            Ok(Admit::Taken)
+        ));
+        assert!(matches!(d.deliver(PacketEvent::Ended), Ok(Admit::Taken)));
+        // Its answer can still go down when it times out.
+        assert!(d.deadline().is_some());
+        assert!(matches!(d.command(PacketCommand::End), Ok(Admit::Taken)));
+        assert!(d.layer().is_terminal());
+        assert!(d.timers().is_empty());
     }
 
     #[test]

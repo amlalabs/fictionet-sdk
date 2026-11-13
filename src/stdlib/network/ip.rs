@@ -351,7 +351,8 @@ async fn split(
 /// UDP, ICMP and everything else. Each packet from port 0 goes into the
 /// layer, and each one the layer hands up goes to the port of its
 /// [`Sort`]. Packets from every other port, and the layer's answers,
-/// go out on port 0. The layer's deadline is the loop's.
+/// go out on port 0. The loop waits for the driver's deadline: the timer
+/// the layer armed.
 ///
 /// The layer is drained after every step, so it always has room for the
 /// next packet. What waits is bounded by the interfaces' own caps and by
