@@ -20,10 +20,14 @@
 //! A remove also hands back the value its id names, or nothing for an id
 //! whose value is gone.
 //!
+//! A state is the arena itself together with what the caller knows, so
+//! two orders of calls that leave the arena in different states are both
+//! explored, even when the caller cannot tell them apart.
+//!
 //! This is where the claims about orderings live. The Kani harnesses over
 //! the arena check one call at a time, on any state the calls can reach.
 
-use fictionet_buf::{Arena, Id};
+use fictionet_buf::{Arena, Fork, Id};
 
 use crate::{Model, StateKey};
 
@@ -77,28 +81,48 @@ pub struct State {
     fault: Option<Violation>,
 }
 
-/// The key: everything the caller did and knows. The arena is a function
-/// of it, since its ids, generations and free slots follow from the calls.
-type Key = (
-    u8,
-    Vec<Id<u32>>,
-    Vec<bool>,
-    Vec<Option<u32>>,
-    Option<Violation>,
-);
+/// The key: the arena itself, its slots, generations, free list and count,
+/// with everything the caller knows and how many calls are left. Two
+/// paths that end in the same caller's knowledge can leave the arena in
+/// different states, as removes in two orders do with a free list kept in
+/// the wrong order, so the arena is part of the key.
+#[derive(Debug, PartialEq, Eq, Hash)]
+pub struct Key {
+    arena: Arena<u32>,
+    made: u8,
+    given: Vec<Id<u32>>,
+    gone: Vec<bool>,
+    placed: Vec<Option<u32>>,
+    fault: Option<Violation>,
+}
+
+/// A key is copied with the arena's fork, which is a copy of its state.
+impl Clone for Key {
+    fn clone(&self) -> Key {
+        Key {
+            arena: self.arena.fork(),
+            made: self.made,
+            given: self.given.clone(),
+            gone: self.gone.clone(),
+            placed: self.placed.clone(),
+            fault: self.fault.clone(),
+        }
+    }
+}
 
 impl StateKey for State {
     type Key = Key;
     type Clock = u8;
 
     fn key(&self) -> Key {
-        (
-            self.made,
-            self.given.clone(),
-            self.gone.clone(),
-            self.placed.clone(),
-            self.fault.clone(),
-        )
+        Key {
+            arena: self.arena.fork(),
+            made: self.made,
+            given: self.given.clone(),
+            gone: self.gone.clone(),
+            placed: self.placed.clone(),
+            fault: self.fault.clone(),
+        }
     }
 
     /// The calls made: every call moves it, so no path comes back round.

@@ -57,7 +57,7 @@ the rules, and no generation may go down.
 
 | Harness | Call | What it checks | Time | Peak memory |
 | --- | --- | --- | --- | --- |
-| `an_insert_keeps_every_claim` | insert | the lowest free slot is taken, or a new one; the new id has that slot's generation and resolves to the new value; every other id resolves as before | 14 s | 0.9 GB |
+| `an_insert_keeps_every_claim` | insert | the lowest free slot is taken, or a new one; the new id has that slot's generation and resolves to the new value; every other id resolves as before | 11 s | 957 MB |
 | `a_remove_of_a_live_id_keeps_every_claim` | remove of a value that is there | the value comes back; the id then resolves to nothing; the slot's generation is higher than the id's, or the slot is not free; every other id resolves as before | 14 s | 1.0 GB |
 | `a_remove_through_a_dead_id_changes_nothing` | remove through an id that resolves to nothing | nothing comes back, and nothing changes | 7 s | 318 MB |
 | `a_get_finds_only_its_own_slots_value` | get and get_mut | an id finds a value only when its slot holds one at its generation, and then that slot's value | 2 s | 153 MB |
@@ -71,8 +71,8 @@ All five pass, and every cover is satisfied. All are inside the limit of
 | No generation bump in `remove` | `a_remove_of_a_live_id_keeps_every_claim` fails: "a removed slot is free at a generation no higher than its old id's", in 20 s. |
 | `insert` leaves the slot it takes on the free list | `an_insert_keeps_every_claim` fails: "the free list holds a slot that is not free", in 15 s. |
 | `remove` pushes its index unsorted | `a_remove_of_a_live_id_keeps_every_claim` fails: "the free list is not highest index first", in 12 s. |
-| The generation moves once, then stops (`next.min(1)`) | The any-generation harness fails on the rule. Run over `Vec`, before the arena moved to `Seq`. |
-| The last generation wraps to zero (`wrapping_add`) | The any-generation harness fails on the rule. Run over `Vec`, before the arena moved to `Seq`. |
+| The generation moves once, then stops (`next.min(1)`) | The any-generation harness fails on the rule: 1 of 572 checks, run over `Seq` in review. |
+| The last generation wraps to zero (`wrapping_add`) | The any-generation harness fails on the rule: 1 of 559 checks, run over `Seq` in review. |
 
 With each fault put back, the harnesses pass again.
 
@@ -85,15 +85,22 @@ runs a plain list of what each slot should hold, filled lowest index
 first. On every state, a removed id must resolve to nothing, every other
 id must resolve to its own value, and the count and the order of
 `iter` must match the list. It holds: 356 states, 609 transitions, in
-37 s with the build.
+29 s with the build.
 
-The same three faults, run once each against it:
+A state is the arena itself, its slots, generations, free list and count,
+together with what the caller knows. A first version keyed states on the
+caller's knowledge alone. Two orders of removes then reached one key, the
+explorer kept only the first, and a free list kept first in, first out
+passed. With the arena in the key, it fails.
+
+The same faults, run once each against it:
 
 | Fault | What the explorer reports |
 | --- | --- |
 | No generation bump | a removed id resolves, after five inserts, a remove and an insert |
 | A taken slot left free | a value is lost to another, after four inserts, a remove and two inserts |
 | Free list unsorted | the values come out in the wrong order, after four inserts, two removes and an insert |
+| Free list first in, first out | the values come out in the wrong order, after four inserts, the third and then the first value removed, and an insert |
 
 ### What was measured on the way
 

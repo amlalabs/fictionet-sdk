@@ -21,43 +21,49 @@ fn every_sequence(kinds: u32, steps: u32, mut run: impl FnMut(&[u32])) -> u32 {
     count
 }
 
-/// Every sequence of six calls (push, pop, insert in the middle, insert at
-/// the front, change the middle item) gives the same answers from both
-/// sequences: what each call returns, and after it the length, every
-/// index, the items in order, and, while the items are in order, where
-/// each value would go.
+/// Every sequence of six calls gives the same answers from both
+/// sequences. A call is a push, a pop, an insert at any index from the
+/// front to the end (one past the last item), or a change through
+/// `get_mut` at every index, past the end included. The answers are what
+/// each call returns, and after it the length, every index, the items in
+/// order, and, while the items are in order, where each value would go.
 #[test]
 fn the_array_sequence_answers_as_a_vec_does() {
-    let runs = every_sequence(5, 6, |calls| {
+    // Push, pop, an insert at each index up to the places, and a change
+    // at every index.
+    const KINDS: u32 = 3 + FIXED_PLACES as u32 + 1;
+    let runs = every_sequence(KINDS, 6, |calls| {
         let mut std = grown::Seq::new();
         let mut fixed = fixed::Seq::new();
         for (step, &call) in calls.iter().enumerate() {
             let value = step as u32 * 10;
             let room = std.len() < FIXED_PLACES;
             match call {
-                0 if room => {
-                    std.push(value);
-                    fixed.push(value);
+                0 => {
+                    if room {
+                        std.push(value);
+                        fixed.push(value);
+                    }
                 }
                 1 => assert_eq!(std.pop(), fixed.pop()),
-                2 if room => {
-                    std.insert(std.len() / 2, value);
-                    fixed.insert(fixed.len() / 2, value);
-                }
-                3 if room => {
-                    std.insert(0, value);
-                    fixed.insert(0, value);
-                }
-                4 => {
-                    let middle = std.len() / 2;
-                    if let Some(item) = std.get_mut(middle) {
-                        *item += 1;
-                    }
-                    if let Some(item) = fixed.get_mut(middle) {
-                        *item += 1;
+                2 => {
+                    for index in 0..=FIXED_PLACES {
+                        match (std.get_mut(index), fixed.get_mut(index)) {
+                            (Some(a), Some(b)) => {
+                                *a += 1;
+                                *b += 1;
+                            }
+                            (a, b) => assert_eq!(a, b),
+                        }
                     }
                 }
-                _ => {}
+                insert => {
+                    let index = (insert - 3) as usize;
+                    if room && index <= std.len() {
+                        std.insert(index, value);
+                        fixed.insert(index, value);
+                    }
+                }
             }
             assert_eq!(std.len(), fixed.len());
             assert_eq!(std.is_empty(), fixed.is_empty());
@@ -76,16 +82,16 @@ fn the_array_sequence_answers_as_a_vec_does() {
             }
         }
     });
-    assert_eq!(runs, 5u32.pow(6));
+    assert_eq!(runs, KINDS.pow(6));
 }
 
-/// Every sequence of ten calls of push and pop gives the same answers from
-/// both queues: what each call returns, and after it the length, the
-/// front and the items in order. Ten calls take the array's ring past its
-/// end and round again.
+/// Every sequence of twelve calls of push and pop gives the same answers
+/// from both queues: what each call returns, and after it the length, the
+/// front and the items in order. Twelve calls take the array's ring past
+/// its end and round again, from every start.
 #[test]
 fn the_array_queue_answers_as_a_vec_deque_does() {
-    let runs = every_sequence(2, 10, |calls| {
+    let runs = every_sequence(2, 12, |calls| {
         let mut std = grown::Fifo::new();
         let mut fixed = fixed::Fifo::new();
         for (step, &call) in calls.iter().enumerate() {
@@ -103,19 +109,23 @@ fn the_array_queue_answers_as_a_vec_deque_does() {
             assert!(std.iter().eq(fixed.iter()));
         }
     });
-    assert_eq!(runs, 2u32.pow(10));
+    assert_eq!(runs, 2u32.pow(12));
 }
 
-/// Every sequence of five calls (an insert under each of six keys, a
-/// remove of a key that may be there and of one that never is, taking
-/// the first entry, and changing the first entry's value) gives the same
-/// answers from both tables: what each call returns, and after it the
-/// length, the value under every key, the first entry and the entries in
-/// key order.
+/// Every sequence of five calls gives the same answers from both tables.
+/// A call is an insert under any of six keys, a remove of any of the six,
+/// so of an entry at any position, the last included, a remove of a key
+/// that is never there, taking the first entry, empty or not, or a change
+/// through `get_mut` under every key. The answers are what each call
+/// returns, and after it the length, the value under every key, the first
+/// entry and the entries in key order.
 #[test]
 fn the_array_table_answers_as_a_btree_map_does() {
     const KEYS: u32 = 6;
-    let runs = every_sequence(10, 5, |calls| {
+    // An insert under each key, a remove of each, a remove of a key never
+    // there, taking the first, and a change under every key.
+    const KINDS: u32 = 2 * KEYS + 3;
+    let runs = every_sequence(KINDS, 5, |calls| {
         let mut std = grown::Table::new();
         let mut fixed = fixed::Table::new();
         for (step, &call) in calls.iter().enumerate() {
@@ -126,14 +136,25 @@ fn the_array_table_answers_as_a_btree_map_does() {
                         assert_eq!(std.insert(key, value), fixed.insert(key, value));
                     }
                 }
-                6 => assert_eq!(std.remove(&2), fixed.remove(&2)),
-                7 => assert_eq!(std.remove(&99), fixed.remove(&99)),
-                8 => assert_eq!(std.pop_first(), fixed.pop_first()),
+                remove if remove < 2 * KEYS => {
+                    let key = remove - KEYS;
+                    assert_eq!(std.remove(&key), fixed.remove(&key));
+                }
+                absent if absent == 2 * KEYS => {
+                    assert_eq!(std.remove(&99), fixed.remove(&99));
+                }
+                first if first == 2 * KEYS + 1 => {
+                    assert_eq!(std.pop_first(), fixed.pop_first());
+                }
                 _ => {
-                    let first = std.first().map(|(key, _)| *key);
-                    if let Some(key) = first {
-                        *std.get_mut(&key).unwrap() += 1;
-                        *fixed.get_mut(&key).unwrap() += 1;
+                    for key in 0..=KEYS {
+                        match (std.get_mut(&key), fixed.get_mut(&key)) {
+                            (Some(a), Some(b)) => {
+                                *a += 1;
+                                *b += 1;
+                            }
+                            (a, b) => assert_eq!(a, b),
+                        }
                     }
                 }
             }
@@ -146,7 +167,7 @@ fn the_array_table_answers_as_a_btree_map_does() {
             assert!(std.iter().eq(fixed.iter()));
         }
     });
-    assert_eq!(runs, 10u32.pow(5));
+    assert_eq!(runs, KINDS.pow(5));
 }
 
 #[test]

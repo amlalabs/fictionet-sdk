@@ -44,7 +44,7 @@
 //! bound, which is kept at 7 for that reason.
 
 use super::*;
-use crate::FIXED_PLACES;
+use crate::store::FIXED_PLACES;
 
 /// The most slots a start state has. An insert may add one more, so this
 /// is one less than the places a `Seq` has under Kani.
@@ -194,6 +194,13 @@ fn an_insert_keeps_every_claim() {
     }
     kani::cover!(free >= 2, "the insert chose among two free slots");
     kani::cover!(lowest == slots, "the insert made a new slot");
+    kani::cover!(
+        before
+            .slots
+            .get(lowest)
+            .is_some_and(|slot| slot.generation == u32::MAX),
+        "the insert reused a free slot at the last generation"
+    );
 
     let id = arena.insert(INSERTED);
     assert_eq!(

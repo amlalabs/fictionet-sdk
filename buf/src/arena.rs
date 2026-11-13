@@ -109,8 +109,13 @@ impl<T> Audit for Id<T> {
 /// a slot never resolves again after its value has gone.
 ///
 /// The slots and the free list are [`Seq`]s, so under Kani an arena holds
-/// at most [`FIXED_PLACES`](crate::FIXED_PLACES) slots, and panics past
-/// that.
+/// at most five slots, and panics past that.
+///
+/// Two arenas are equal when they hold the same values in the same slots,
+/// at the same generations, with the same free slots in the same order.
+/// Equal arenas answer every call the same way, which is what lets a
+/// search over arenas tell two states apart.
+#[derive(PartialEq, Eq, Hash)]
 pub struct Arena<T> {
     slots: Seq<Slot<T>>,
     free: Seq<u32>,
@@ -119,7 +124,7 @@ pub struct Arena<T> {
 
 /// One place in an arena: the value it holds, if any, and the generation
 /// of the id that names it.
-#[derive(Fork)]
+#[derive(Fork, PartialEq, Eq, Hash)]
 struct Slot<T> {
     generation: u32,
     value: Option<T>,

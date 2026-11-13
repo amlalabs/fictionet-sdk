@@ -42,7 +42,7 @@ pub use chunk::{Chunk, Lease};
 pub use fictionet_derive::{Audit, Fork};
 pub use fork::Fork;
 pub use pool::Pool;
-pub use store::{FIXED_PLACES, Fifo, Seq, Table};
+pub use store::{Fifo, Seq, Table};
 
 #[cfg(test)]
 mod tests;
