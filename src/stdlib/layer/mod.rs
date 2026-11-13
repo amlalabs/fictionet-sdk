@@ -402,7 +402,8 @@ pub trait Layer: Sized {
     /// peer. Having sent its end while it still reads is not terminal.
     ///
     /// A layer that carries another, the lower part of a [`Chain`], is
-    /// terminal once its own end has gone down below. What the peer still
+    /// terminal once its own direction below is over: its end or a reset
+    /// has gone down, or the carrier below was reset. What the peer still
     /// sends is for the layer above, which decides whether it still wants
     /// it. A chain is terminal only when both of its parts are. So a lower
     /// part with a closing phase of its own, as a draining QUIC connection
@@ -462,9 +463,15 @@ pub trait Layer: Sized {
     ///
     /// A layer may return `false` only when the timer no longer applies, as
     /// when what it was armed for is gone. Its deadline is then `None` or
-    /// later than `env.now()`. A layer never returns `false` and leaves the
-    /// same timer due: nothing would move time forward. The driver checks
+    /// later than `env.now()`. A layer never returns `false` and leaves its
+    /// deadline due: nothing would move time forward. The driver checks
     /// this in every build ([`DriverError::Timer`]).
+    ///
+    /// A layer made of parts, such as a [`Chain`] or [`Children`], answers
+    /// for itself, not for the part whose timer it fired. When that part's
+    /// timer no longer applies and another part's timer is due, the layer's
+    /// own deadline is still due, so it returns `true`: its next timer is
+    /// the other part's, and the caller fires that one next.
     fn on_timer(
         &mut self,
         _env: &mut Env<'_, Self::Report>,

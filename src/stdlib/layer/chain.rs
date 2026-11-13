@@ -22,7 +22,10 @@ use fictionet::time::Instant;
 /// The chain reports the earlier of its parts' deadlines. A part that does
 /// nothing for its due timer, or is terminal and reports a deadline, ends
 /// the stack with an error that names the part
-/// ([`DriverError::Timer`](super::DriverError::Timer)).
+/// ([`DriverError::Timer`](super::DriverError::Timer)). When a part's timer
+/// no longer applies while the other part's is due, the chain's
+/// [`on_timer`](Layer::on_timer) answers `true`, since its own deadline is
+/// still due.
 pub struct Chain<A: Layer, B: Layer<Lower = A::Upper>> {
     lower: A,
     upper: B,
@@ -142,22 +145,25 @@ impl<A: Layer, B: Layer<Lower = A::Upper>> Layer for Chain<A, B> {
         self.lower_fired_last = matches!(timer, Side::Lower(_));
         // A part that breaks the deadline rule is noted with its own name,
         // and the driver ends the stack for it.
-        match timer {
+        let fired = match timer {
             Side::Lower(t) => {
                 let fired = env
                     .scoped(Side::Lower, |env| self.lower.on_timer(env, t))
                     .map_err(Side::Lower)?;
                 env.check_timer(&self.lower, fired);
-                Ok(fired)
+                fired
             }
             Side::Upper(t) => {
                 let fired = env
                     .scoped(Side::Upper, |env| self.upper.on_timer(env, t))
                     .map_err(Side::Upper)?;
                 env.check_timer(&self.upper, fired);
-                Ok(fired)
+                fired
             }
-        }
+        };
+        // The chain answers for itself: a part whose timer no longer
+        // applies leaves the chain's deadline due when the other part's is.
+        Ok(fired || env.is_due(self))
     }
 
     fn on_done(
@@ -328,19 +334,29 @@ mod tests {
         }
     }
 
-    /// A byte-stream layer with one timer: due at each millisecond from
-    /// `next` on, noting when it fired. One that `stalls` breaks the
-    /// deadline rule: it does nothing for the timer and keeps it due.
+    /// What a [`Tick`] does when its timer fires.
+    #[derive(Clone, Copy)]
+    enum Fire {
+        /// Notes the time and arms the next millisecond.
+        Acts,
+        /// Breaks the deadline rule: does nothing and keeps the timer due.
+        Stalls,
+        /// The timer no longer applies: it disarms it and answers `false`.
+        Lapses,
+    }
+
+    /// A byte-stream layer with one timer, first due at `next`, that does
+    /// what `fire` says when it fires, noting when it acted.
     struct Tick {
-        next: Instant,
-        stalls: bool,
+        next: Option<Instant>,
+        fire: Fire,
         fired: Vec<Instant>,
     }
     impl Tick {
-        fn new(first_ms: u64, stalls: bool) -> Tick {
+        fn new(first_ms: u64, fire: Fire) -> Tick {
             Tick {
-                next: Instant::ZERO + std::time::Duration::from_millis(first_ms),
-                stalls,
+                next: Some(Instant::ZERO + std::time::Duration::from_millis(first_ms)),
+                fire,
                 fired: Vec::new(),
             }
         }
@@ -374,15 +390,21 @@ mod tests {
             None
         }
         fn deadline(&self) -> Option<(Instant, ())> {
-            Some((self.next, ()))
+            self.next.map(|at| (at, ()))
         }
         fn on_timer(&mut self, env: &mut Env<'_, ()>, _: ()) -> Result<bool, Infallible> {
-            if self.stalls {
-                return Ok(false);
+            match self.fire {
+                Fire::Acts => {
+                    self.fired.push(env.now());
+                    self.next = Some(env.now() + std::time::Duration::from_millis(1));
+                    Ok(true)
+                }
+                Fire::Stalls => Ok(false),
+                Fire::Lapses => {
+                    self.next = None;
+                    Ok(false)
+                }
             }
-            self.fired.push(env.now());
-            self.next = env.now() + std::time::Duration::from_millis(1);
-            Ok(true)
         }
     }
 
@@ -409,7 +431,7 @@ mod tests {
     fn a_part_stuck_on_its_timer_ends_the_stack_with_its_name() {
         let ms = |n: u64| Instant::ZERO + std::time::Duration::from_millis(n);
         for stuck_below in [true, false] {
-            let (stuck, live) = (Tick::new(3, true), Tick::new(1, false));
+            let (stuck, live) = (Tick::new(3, Fire::Stalls), Tick::new(1, Fire::Acts));
             let chain = if stuck_below {
                 Chain::new(stuck, live)
             } else {
@@ -439,7 +461,7 @@ mod tests {
     #[test]
     fn both_parts_timers_fire_at_their_times() {
         let mut driver = Driver::new(
-            Chain::new(Tick::new(1, false), Tick::new(5, false)),
+            Chain::new(Tick::new(1, Fire::Acts), Tick::new(5, Fire::Acts)),
             Arc::new(SeededEntropy::new(Seed::from_u64(96))),
             Budget::new(1000),
             Instant::ZERO,
@@ -447,6 +469,57 @@ mod tests {
         run_to_100ms(&mut driver).unwrap();
         assert_eq!(driver.layer().lower().fired.len(), 100);
         assert_eq!(driver.layer().upper().fired.len(), 96);
+    }
+
+    /// The chain answers a timer for itself. On either side, a part whose
+    /// timer no longer applies answers `false`; the chain answers `true`
+    /// while the other part's timer is due, and `false` once it is not. A
+    /// driver then fires the other part's timer at the same time and ends
+    /// the run with no fault.
+    #[test]
+    fn a_part_whose_timer_lapses_leaves_the_chain_answering_for_itself() {
+        let ms = |n: u64| Instant::ZERO + std::time::Duration::from_millis(n);
+        let entropy = SeededEntropy::new(Seed::from_u64(98));
+        let budget = Budget::new(1000);
+        for lapses_below in [true, false] {
+            // The part that lapses is due first, so it is fired first.
+            let chain = |other_ms| {
+                let (lapses, acts) = (Tick::new(1, Fire::Lapses), Tick::new(other_ms, Fire::Acts));
+                if lapses_below {
+                    Chain::new(lapses, acts)
+                } else {
+                    Chain::new(acts, lapses)
+                }
+            };
+            for (other_ms, other_due) in [(2, true), (9, false)] {
+                let mut chain = chain(other_ms);
+                let (_, timer) = chain.deadline().unwrap();
+                assert_eq!(matches!(timer, Side::Lower(())), lapses_below);
+                let mut observer = crate::stdlib::layer::Discard;
+                let mut env = Env::new(ms(5), &entropy, &budget, &mut observer);
+                let answer = chain.on_timer(&mut env, timer).unwrap();
+                assert!(env.take_stuck().is_none());
+                assert_eq!(answer, other_due, "other part due at {other_ms} ms");
+                assert_eq!(
+                    chain.deadline().is_some_and(|(at, _)| at <= ms(5)),
+                    other_due
+                );
+            }
+            let mut driver = Driver::new(
+                chain(2),
+                Arc::new(SeededEntropy::new(Seed::from_u64(98))),
+                Budget::new(1000),
+                ms(5),
+            );
+            driver.run().expect("a timer that lapses is not a fault");
+            let acts = if lapses_below {
+                &driver.layer().upper().fired
+            } else {
+                &driver.layer().lower().fired
+            };
+            assert_eq!(*acts, [ms(5)]);
+            assert_eq!(driver.deadline(), Some(ms(6)));
+        }
     }
 
     #[test]

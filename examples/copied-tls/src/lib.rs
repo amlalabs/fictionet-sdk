@@ -348,8 +348,9 @@ impl Layer for TlsLayer {
 
     /// Terminal once its own direction is over below: its `close_notify`
     /// and the end of the stream went down, or a reset did, and the
-    /// carrier took them. What the peer still sends is for the layer
-    /// above, so a chain with this below it ends when that layer does.
+    /// carrier took them, or the carrier was reset. What the peer still
+    /// sends is for the layer above, so a chain with this below it ends
+    /// when that layer does.
     fn is_terminal(&self) -> bool {
         (self.end_sent || self.reset_sent) && self.below.is_none()
     }

@@ -172,7 +172,12 @@ impl Layer for HopLimit {
         self.up.take()
     }
 
+    /// None once both ends are closed, as in the core IP layer: fragments
+    /// still waiting then have nowhere to go.
     fn deadline(&self) -> Option<(Instant, ())> {
+        if self.is_terminal() {
+            return None;
+        }
         self.reassembly.next_expiry().map(|at| (at, ()))
     }
 }
@@ -248,6 +253,47 @@ mod tests {
             "expired fragments must release the reassembly capacity"
         );
         assert_eq!(answers, usize::from(rounds));
+    }
+
+    /// A first fragment waits for the rest, then both ends close. The layer
+    /// is terminal, and a driver ends the run without a timer fault: the
+    /// waiting fragment's expiry is no longer a deadline.
+    #[test]
+    fn a_closed_layer_keeps_no_deadline_for_waiting_fragments() {
+        let mut first = ip::packet(
+            "10.0.0.2".parse().unwrap(),
+            "10.0.0.1".parse().unwrap(),
+            ip::protocol::UDP,
+            &[0; 64],
+        )
+        .to_vec();
+        first[6..8].copy_from_slice(&0x2000u16.to_be_bytes());
+        ip::set_header_checksum(&mut first[..20]);
+        let mut driver = Driver::new(
+            HopLimit::new(std::num::NonZeroU8::new(32).unwrap()),
+            Arc::new(SeededEntropy::new(Seed::from_u64(1))),
+            Budget::unlimited(),
+            Instant::ZERO,
+        );
+        assert!(matches!(
+            driver.deliver(PacketEvent::Packet(Packet::new(first))),
+            Ok(Admit::Taken)
+        ));
+        driver.run().unwrap();
+        assert!(driver.deadline().is_some(), "the fragment waits");
+        assert!(matches!(
+            driver.deliver(PacketEvent::Ended),
+            Ok(Admit::Taken)
+        ));
+        assert!(matches!(
+            driver.command(PacketCommand::End),
+            Ok(Admit::Taken)
+        ));
+        driver
+            .run()
+            .expect("a closed layer has no deadline to keep");
+        assert!(driver.layer().is_terminal());
+        assert_eq!(driver.deadline(), None);
     }
 
     #[test]
