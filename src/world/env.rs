@@ -172,11 +172,13 @@ impl<'w, S, P> Env<'w, S, P> {
 
     /// A new link between two ends, each of whose queues holds at most
     /// `limit` bytes if there is a limit, counting each packet's capacity
-    /// and [`PACKET_COST`](crate::PACKET_COST). Both ends belong to this
-    /// proc until it hands them on with [`give`](Self::give).
+    /// and [`PACKET_COST`](crate::PACKET_COST). What its queues hold counts
+    /// against this proc's budget node, and a send waits while it has no
+    /// room. Both ends belong to this proc until it hands them on with
+    /// [`give`](Self::give).
     pub fn link(&mut self, limit: Option<usize>) -> (LinkEnd, LinkEnd) {
         self.declared.worked = true;
-        let (a, b) = self.core.link(limit, None);
+        let (a, b) = self.core.link(limit, Some(self.budget));
         self.core.give(a, self.me);
         self.core.give(b, self.me);
         (a, b)
@@ -211,16 +213,20 @@ impl<'w, S, P> Env<'w, S, P> {
     /// A charge of `bytes` to this proc's budget node, the only node a
     /// proc charges. `None` when it or a node above it has no room, which
     /// declares a wait for room for `bytes`: the proc is readied once that
-    /// many bytes fit, and not before. A charge larger than a node's whole
-    /// limit waits until the step's own timer ends the wait.
+    /// many bytes fit, and not before. Room goes to the procs that wait for
+    /// it in the order they came: while an older proc waits for room this
+    /// charge competes for, this charge waits behind it, even if it would
+    /// fit. A charge larger than a node's whole limit waits until the
+    /// step's own timer ends the wait, and holds no one back.
     pub fn charge(&mut self, bytes: usize) -> Option<Charge> {
-        match self.core.charge(self.budget, bytes) {
+        match self.core.charge(self.me, bytes) {
             Some(charge) => {
-                self.declared.worked = true;
+                self.declared.worked |= bytes > 0;
                 Some(charge)
             }
             None => {
-                self.core.wait_room(self.me, bytes);
+                self.core.wait_room(self.me, bytes, self.declared.room);
+                self.declared.room = true;
                 None
             }
         }
@@ -234,8 +240,7 @@ impl<'w, S, P> Env<'w, S, P> {
     /// If the charge was given back already, or was made in another
     /// world: its node holds fewer bytes than it.
     pub fn release(&mut self, charge: Charge) {
-        self.declared.worked = true;
-        self.core.release(charge);
+        self.declared.worked |= self.core.release(charge);
     }
 
     /// A new budget node under this proc's, of at most `limit` bytes.

@@ -26,7 +26,9 @@
 //! concrete world runs it inside its own step.
 //!
 //! A world forks when its state and its procs do: [`World::fork`] exists
-//! for a world whose `S` and `P` are [`Fork`].
+//! for a world whose `S` and `P` are [`Fork`]. A fork has the same asks in
+//! flight as its original ([`World::asks_in_flight`]), and the owner
+//! answers each in each world that goes on.
 //!
 //! ```
 //! use std::task::Poll;
@@ -220,9 +222,10 @@ impl<S, P> World<S, P> {
 
     /// A new link between two ends, each of whose queues holds at most
     /// `limit` bytes if there is a limit, counting each packet's capacity
-    /// and [`PACKET_COST`](crate::PACKET_COST). [`LinkEnd`] says how a link
-    /// behaves. Its ends belong to no proc until they are handed to one
-    /// with [`give`](Self::give).
+    /// and [`PACKET_COST`](crate::PACKET_COST). What its queues hold counts
+    /// against the world's root, which never refuses. [`LinkEnd`] says how a
+    /// link behaves. Its ends belong to no proc, and no proc uses them, until
+    /// they are handed to one with [`give`](Self::give).
     pub fn link(&mut self, limit: Option<usize>) -> (LinkEnd, LinkEnd) {
         self.core.link(limit, None)
     }
@@ -280,6 +283,21 @@ impl<S, P> World<S, P> {
     /// [`attach`](Self::attach).
     pub fn mtu(&self, id: AttachId) -> Option<u16> {
         self.core.mtu(id)
+    }
+
+    /// How many frames attachment `id` sent in that were larger than the
+    /// whole limit of the node that pays for its frames, and so could
+    /// never fit: [`input`](Self::input) drops such a frame and counts it,
+    /// and the frames behind it go on.
+    pub fn dropped(&self, id: AttachId) -> Option<u64> {
+        self.core.dropped(id)
+    }
+
+    /// The asks whose answers have not come. A fork of the world has the
+    /// same asks in flight, and its owner answers each in each world that
+    /// goes on: a proc whose ask is never answered waits for good.
+    pub fn asks_in_flight(&self) -> impl Iterator<Item = AskId> + '_ {
+        self.core.asks_in_flight()
     }
 
     /// Offers the world an input. A refusal hands it back: a frame the

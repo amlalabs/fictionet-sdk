@@ -2,7 +2,7 @@
 
 use fictionet_buf::{Audit, Fifo, Fork, Id};
 
-use super::{AttachId, ProcId};
+use super::{AttachId, BudgetId, ProcId};
 use crate::Packet;
 
 /// One end of a link made by [`World::link`](super::World::link) or
@@ -67,15 +67,18 @@ impl std::fmt::Display for Closed {
 
 impl std::error::Error for Closed {}
 
-/// A link: one queue toward each end, and who waits on each.
+/// A link: one queue toward each end, and what each end's owner waits for.
 #[derive(Fork)]
 pub(super) struct Link {
     /// The most each queue may hold, counted as [`cost`] of each packet.
     pub(super) limit: Option<usize>,
     ends: [End; 2],
+    /// The budget node the packets queued either way count against: the
+    /// node of the proc that made the link, the node that pays for an
+    /// attachment, or the world's root for a link the world's owner made.
+    pub(super) payer: BudgetId,
     /// The attachment whose end is [`Side::Outside`], for an attachment's
-    /// link. Its queues count against the budget node that pays for the
-    /// attachment.
+    /// link.
     pub(super) attachment: Option<AttachId>,
 }
 
@@ -86,8 +89,8 @@ pub(super) struct Link {
 pub(super) struct End {
     /// Packets sent to this end, oldest first.
     pub(super) inbox: Fifo<Packet>,
-    /// What `inbox` holds, as the [`cost`] of each packet, on a link with
-    /// a limit or an attachment's link.
+    /// What `inbox` holds, as the [`cost`] of each packet, counted against
+    /// the link's limit and its paying node.
     pub(super) held: usize,
     /// Whether this end is still open.
     pub(super) open: bool,
@@ -128,10 +131,11 @@ impl End {
 }
 
 impl Link {
-    pub(super) fn new(limit: Option<usize>, attachment: Option<AttachId>) -> Link {
+    pub(super) fn new(limit: Option<usize>, payer: BudgetId, attachment: Option<AttachId>) -> Link {
         Link {
             limit,
             ends: [End::new(), End::new()],
+            payer,
             attachment,
         }
     }
@@ -148,15 +152,10 @@ impl Link {
     pub(super) fn open(&self) -> bool {
         self.ends[0].open && self.ends[1].open
     }
-
-    /// Whether its queues count what they hold.
-    pub(super) fn counts(&self) -> bool {
-        self.limit.is_some() || self.attachment.is_some()
-    }
 }
 
-/// What a queued packet counts against a link's limit or an attachment's
-/// budget node: the memory it keeps alive and its place in the queue.
+/// What a queued packet counts against a link's limit and its paying
+/// node: the memory it keeps alive and its place in the queue.
 /// `None` past what a count can hold, which nothing has room for.
 pub(super) fn cost(packet: &Packet) -> Option<usize> {
     crate::packet_queue::cost(packet)

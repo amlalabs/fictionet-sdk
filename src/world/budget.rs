@@ -26,10 +26,14 @@ pub struct BudgetId(Id<Node>);
 ///
 /// It is plain data: a node and a byte count. It has no `Drop`, so a
 /// charge that is dropped is not given back, and it is not `Clone`, so it
-/// is given back once. A fork of a world forks its charges with its
-/// counts, so a charge in a fork is given back to the fork's node. A
-/// charge against a node that has retired gives nothing back: retiring
-/// the node gave its bytes back already.
+/// is given back once. A charge against a node that has retired gives
+/// nothing back: retiring the node gave its bytes back already.
+///
+/// It is [`Fork`] for one reason: a fork of a world forks the charges its
+/// procs and state hold together with its counts, so a charge in the fork
+/// is given back to the fork's node. Forking a charge in place, inside one
+/// world, makes a second charge for bytes counted once, and giving both
+/// back gives the bytes back twice.
 #[must_use = "a charge is given back with Env::release, not dropped"]
 #[derive(Debug, PartialEq, Eq, Hash, Fork)]
 pub struct Charge {
@@ -93,6 +97,40 @@ impl Budgets {
             node = parent;
         }
         room
+    }
+
+    /// The most a charge to `id` could ever take: the least limit of `id`
+    /// and every node above it. None if the node is gone.
+    pub(super) fn whole(&self, id: BudgetId) -> usize {
+        let Some(mut node) = self.nodes.get(id.0) else {
+            return 0;
+        };
+        let mut whole = node.limit;
+        for _ in 0..self.nodes.len() {
+            let Some(parent) = node.parent.and_then(|parent| self.nodes.get(parent.0)) else {
+                break;
+            };
+            whole = whole.min(parent.limit);
+            node = parent;
+        }
+        whole
+    }
+
+    /// Whether charges to `a` and to `b` compete for room: some node with
+    /// a limit is `a` or above it, and `b` or above it.
+    pub(super) fn compete(&self, a: BudgetId, b: BudgetId) -> bool {
+        let mut at = Some(a);
+        for _ in 0..self.nodes.len() {
+            let Some(node) = at.and_then(|id| self.nodes.get(id.0)) else {
+                return false;
+            };
+            let id = at.expect("looked up above");
+            if node.limit < usize::MAX && (id == b || self.is_under(b, id)) {
+                return true;
+            }
+            at = node.parent;
+        }
+        false
     }
 
     /// Counts `bytes` against `id` and every node above it, if they fit.
