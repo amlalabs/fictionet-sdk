@@ -58,15 +58,16 @@ enum Exploration {
     /// and removes, which must hold.
     Arena,
     /// Both runners over the whole family of layers, every one of which
-    /// must hold, and over the layer that never declares its timer, which
-    /// must be a deadlock.
+    /// must hold, the one that does nothing for its timer included, and
+    /// over the layer that never arms its timer, which must be a deadlock.
     Runners,
     /// A lab beside a task that spins, which must keep the clock still,
     /// beside one that waits for nothing, which must be a deadlock, and
     /// beside one that sleeps, which must hold.
     LabClock,
     /// The world core with each proc's step a free choice among the core's
-    /// primitives, which must hold, and its seven controls, each of which
+    /// primitives, which must hold, its cases of a shared node and of a
+    /// tree, which must hold, and its ten controls, each of which
     /// must break the property it names.
     WorldCore,
     /// Two attachments' frames through the lanes, the edge and a world
@@ -1273,6 +1274,28 @@ impl Exploration {
                         "world core with small charges passing a wait that never reserves (control)",
                         &core(Variant::Starves),
                         world_core::Property::NoStarvation,
+                        property,
+                    ),
+                    check(
+                        "world core with an end let go while a send on it waits for room",
+                        &core(Variant::LetsGo),
+                        Expect::Holds,
+                    ),
+                    check(
+                        "world core with a tree whose root ends its branch",
+                        &core(Variant::Tree),
+                        Expect::Holds,
+                    ),
+                    breaks(
+                        "world core with a root that says a twig under it is its branch's (control)",
+                        &core(Variant::Strays),
+                        world_core::Property::CancelReaches,
+                        property,
+                    ),
+                    breaks(
+                        "world core with a branch that notes its end before its twig's (control)",
+                        &core(Variant::EndsFirst),
+                        world_core::Property::ChildrenFirst,
                         property,
                     ),
                 ])

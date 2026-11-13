@@ -75,7 +75,7 @@ use fictionet::stdlib::codec::Wire;
 use fictionet::stdlib::codec::base64::{self, Padding};
 use fictionet::stdlib::layer::{
     Admit, Chain, Charge, Decoded, Env, Framed, Framing, Layer, MessageCommand, MessageEvent,
-    Owned, OwnedWork, Timers, Top, WorkOwner,
+    Owned, OwnedWork, Top, WorkOwner,
 };
 use fictionet::stdlib::network::{ConnInfo, Transport};
 use fictionet::stdlib::protocols::dns::op::Message;
@@ -88,7 +88,6 @@ use fictionet::stdlib::services::dns::Client;
 use fictionet::stdlib::services::stack::{self, Boxed, Job, StreamEnd, StreamLimits};
 use fictionet::stdlib::services::tls::{self, CertifiedKey};
 use fictionet::stdlib::web::httpd::{self, Body, Exchange, Handler, Reply};
-use fictionet::time::Instant;
 
 use super::super::{Application, Arrival, Host, Limits, Opening, Port, PortStack, Sni};
 use super::ResolverHandle;
@@ -440,7 +439,7 @@ impl From<Dot> for Port {
 type QueryPort = Framing<Queries, StreamMessage>;
 
 /// The timer of a DNS over TLS connection with no query waiting.
-#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct Quiet;
 
 /// One DNS over TLS connection's queries: each goes to the resolver as it
@@ -477,7 +476,8 @@ struct Queried {
     work: VecDeque<OwnedWork<Ask>>,
     /// Answers the framing below has not taken yet, in the order they came.
     answers: VecDeque<Owned<StreamMessage>>,
-    timers: Timers<Quiet>,
+    /// The idle time has started: the [`Quiet`] timer is armed.
+    quiet_armed: bool,
     /// No more queries are read: the client's input is over, the
     /// connection was quiet too long, or an answer did not fit.
     over: bool,
@@ -497,16 +497,23 @@ impl Queried {
             asking: Vec::new(),
             work: VecDeque::new(),
             answers: VecDeque::new(),
-            timers: Timers::new(),
+            quiet_armed: false,
             over: false,
             end_sent: false,
         }
     }
 
     /// Reads no more queries.
-    fn stop(&mut self) {
+    fn stop(&mut self, env: &mut Env<'_, Infallible, Quiet>) {
         self.over = true;
-        self.timers.cancel(&Quiet);
+        self.not_quiet(env);
+    }
+
+    /// Stops the idle time: a query is waiting, or none will be read.
+    fn not_quiet(&mut self, env: &mut Env<'_, Infallible, Quiet>) {
+        if std::mem::take(&mut self.quiet_armed) {
+            env.disarm(&Quiet);
+        }
     }
 
     /// Whether no query is waiting: none with the resolver, and no answer
@@ -531,7 +538,7 @@ impl Layer for Queried {
 
     fn on_event(
         &mut self,
-        _env: &mut Env<'_, Infallible>,
+        env: &mut Env<'_, Infallible, Quiet>,
         event: MessageEvent<Decoded<Queries>>,
     ) -> Result<Admit<MessageEvent<Decoded<Queries>>>, Infallible> {
         if self.over {
@@ -542,7 +549,7 @@ impl Layer for Queried {
                 if self.asking.len() + self.answers.len() >= QUERIES {
                     return Ok(Admit::Blocked(MessageEvent::Message(Ok(query))));
                 }
-                self.timers.cancel(&Quiet);
+                self.not_quiet(env);
                 let Some(client) = self.client.clone() else {
                     return Ok(Admit::Taken);
                 };
@@ -563,35 +570,35 @@ impl Layer for Queried {
             }
             // A stream of DNS messages fails only cut short: what came
             // whole is still answered.
-            MessageEvent::Message(Err(_)) | MessageEvent::Ended => self.stop(),
+            MessageEvent::Message(Err(_)) | MessageEvent::Ended => self.stop(env),
         }
         Ok(Admit::Taken)
     }
 
     fn on_command(
         &mut self,
-        _env: &mut Env<'_, Infallible>,
+        _env: &mut Env<'_, Infallible, Quiet>,
         command: Infallible,
     ) -> Result<Admit<Infallible>, Infallible> {
         match command {}
     }
 
+    /// The connection was quiet for the idle time: it reads no more.
     fn on_timer(
         &mut self,
-        _env: &mut Env<'_, Infallible>,
-        timer: Quiet,
-    ) -> Result<bool, Infallible> {
-        let mut fired = self.timers.cancel(&timer);
+        env: &mut Env<'_, Infallible, Quiet>,
+        _: Quiet,
+    ) -> Result<(), Infallible> {
+        self.quiet_armed = false;
         if !self.over && self.quiet() {
-            self.stop();
-            fired = true;
+            self.stop(env);
         }
-        Ok(fired)
+        Ok(())
     }
 
     fn on_done(
         &mut self,
-        _env: &mut Env<'_, Infallible>,
+        env: &mut Env<'_, Infallible, Quiet>,
         done: Answered,
     ) -> Result<(), Infallible> {
         let Some(at) = self.asking.iter().position(|g| *g == done.generation) else {
@@ -602,7 +609,7 @@ impl Layer for Queried {
             Outcome::Answer(answer) => self.answers.push_back(answer),
             Outcome::Unanswered => {}
             Outcome::Budget => {
-                self.stop();
+                self.stop(env);
                 self.owner.cancel();
                 self.owner = WorkOwner::new();
                 self.work.clear();
@@ -613,16 +620,17 @@ impl Layer for Queried {
     }
 
     /// Starts the idle time once no query is waiting.
-    fn advance(&mut self, env: &mut Env<'_, Infallible>) -> Result<bool, Infallible> {
-        if !self.over && self.quiet() && self.timers.get(&Quiet).is_none() {
-            self.timers.set(Quiet, env.now() + self.idle);
+    fn advance(&mut self, env: &mut Env<'_, Infallible, Quiet>) -> Result<bool, Infallible> {
+        if !self.over && self.quiet() && !self.quiet_armed {
+            self.quiet_armed = true;
+            let _ = env.arm(Quiet, env.now() + self.idle);
         }
         Ok(false)
     }
 
     fn take_command(
         &mut self,
-        _: &mut Env<'_, Self::Report>,
+        _: &mut Env<'_, Self::Report, Quiet>,
     ) -> Option<MessageCommand<Owned<StreamMessage>>> {
         if let Some(answer) = self.answers.pop_front() {
             return Some(MessageCommand::Send(answer));
@@ -640,10 +648,6 @@ impl Layer for Queried {
 
     fn take_work(&mut self) -> Option<OwnedWork<Ask>> {
         self.work.pop_front()
-    }
-
-    fn deadline(&self) -> Option<(Instant, Quiet)> {
-        self.timers.next()
     }
 }
 

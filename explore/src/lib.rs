@@ -52,11 +52,12 @@
 //!   id to its own value, and the count and order must match lowest-first
 //!   placement.
 //! - [`runners`]: the real datagram and stream runners over a small family
-//!   of layers, some of which do nothing for a due timer. The property is
-//!   that no cycle keeps the clock still, that the lab never stalls while a
+//!   of layers, some of which do nothing when their timer fires and one of
+//!   which asks for a timer at the time of its call. The property is that
+//!   no cycle keeps the clock still, that the lab never stalls while a
 //!   layer has a timer armed, and that a run ends the way its layer calls
-//!   for. A layer that never declares its timer is the control, and the
-//!   explorer must report it as a deadlock.
+//!   for. A layer that never gives its timer to its environment is the
+//!   control, and the explorer must report it as a deadlock.
 //! - [`lab_clock`]: a lab with a task that wakes itself on every poll. A lab
 //!   cannot stop a task from spinning, so the explorer must report a cycle
 //!   with the clock still. That one is a control, and it fails for good.
@@ -68,11 +69,12 @@
 //!   The step guarantee, no lost wake, a fired wake delivered once, no
 //!   wait naming a retired proc, a proc waiting for room readied once
 //!   its bytes fit, and a large wait at a shared node served or ended by
-//!   its timer in time must hold on every state, and no cycle may keep
-//!   the clock still. Two cases of a shared node, one whose only way out
-//!   is a timer, must hold too. Eight controls, a wrong proc, a wrong lab
-//!   or a skip bound never reached, must each break the one property they
-//!   name.
+//!   its timer in time must hold on every state, and so must a tree's
+//!   cancels reaching every proc under the one ended, children first;
+//!   no cycle may keep the clock still. Two cases of a shared node, one
+//!   whose only way out is a timer, and the tree must hold too. Ten
+//!   controls, a wrong proc, a wrong lab or a skip bound never reached,
+//!   must each break the one property they name.
 //! - [`world_edge`]: two attachments' frames through devices, lanes, the
 //!   core's edge and a world that may refuse. Frames must stay in order,
 //!   none may be lost, and what a device and the world hold must stay

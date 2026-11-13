@@ -182,21 +182,23 @@ impl GuestConsole {
         self.publish(cx, HostState::SshUp, vec![addr.to_string()], false, true);
         if let Some((_, command)) = self.desktop.clone() {
             let this = self.clone();
-            cx.spawn(move |cx| async move {
+            let cx = cx.clone();
+            // The desktop is polled over SSH from the host, outside the
+            // world's tasks, so this waits on the host's tokio runtime.
+            tokio::spawn(async move {
                 loop {
                     if this.session.lock().unwrap().stopped {
-                        return Ok(());
+                        return;
                     }
-                    let attempt = cx
-                        .race(
-                            Some(cx.now() + Duration::from_secs(5)),
-                            session.run_bounded(&command, 16 << 10),
-                        )
-                        .await;
+                    let attempt = tokio::time::timeout(
+                        Duration::from_secs(5),
+                        session.run_bounded(&command, 16 << 10),
+                    )
+                    .await;
                     {
                         let state = this.session.lock().unwrap();
                         if state.stopped {
-                            return Ok(());
+                            return;
                         }
                         let diagnostic = match attempt {
                             Ok(Ok(output)) if output.code == 0 => {
@@ -208,7 +210,7 @@ impl GuestConsole {
                                     true,
                                 );
                                 this.ready.send_replace(Readiness::Ready(boot.elapsed()));
-                                return Ok(());
+                                return;
                             }
                             Ok(Ok(output)) => format!(
                                 "exit code {}; stderr tail: {}",
@@ -218,14 +220,13 @@ impl GuestConsole {
                             Ok(Err(error)) => {
                                 format!("exit code unavailable; stderr unavailable: {error}")
                             }
-                            Err(fictionet::RaceError::Deadline) => {
+                            Err(_) => {
                                 "attempt exceeded 5 seconds; exit code unavailable; stderr unavailable".into()
                             }
-                            Err(fictionet::RaceError::Cancelled) => return Ok(()),
                         };
                         this.ready.send_replace(Readiness::Waiting(diagnostic));
                     }
-                    cx.sleep(Duration::from_secs(1)).await?;
+                    tokio::time::sleep(Duration::from_secs(1)).await;
                 }
             });
         }

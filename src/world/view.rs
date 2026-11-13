@@ -1,5 +1,6 @@
 //! [`View`]: what a world's core holds, read from outside the world.
 
+use super::budget::Want;
 use super::core::{Core, Poster};
 use super::link::Side;
 use fictionet_buf::Fork;
@@ -73,6 +74,8 @@ pub struct RoomView {
     pub through: BudgetId,
     /// The bytes it waits for.
     pub need: usize,
+    /// The end its packet is sent from, for a wait to send on a link.
+    pub from: Option<LinkEnd>,
     /// Whether its bytes would go through now, by the core's own rule for
     /// room and reservations, or its packet's link has closed.
     pub goes: bool,
@@ -174,6 +177,10 @@ impl<'w> View<'w> {
             by: wait.by,
             through: wait.through,
             need: wait.need,
+            from: match wait.want {
+                Want::Send(end) => Some(end),
+                Want::Charge | Want::Post(_) => None,
+            },
             goes: core.wait_goes(armed),
         })
     }

@@ -12,6 +12,7 @@ path = "src/main.rs"
 
 [dependencies]
 fictionet = { path = "../..", features = ["tokio"] }
+fictionet-extras = { path = "../../extras" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt", "time", "io-util", "macros"] }
