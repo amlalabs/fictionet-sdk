@@ -17,6 +17,8 @@ use fictionet_explore::arena::ArenaCalls;
 use fictionet_explore::lab_clock::{LabClock, Task};
 use fictionet_explore::runners::{Carrier, DatagramRunner, Kind, Runner, StreamRunner};
 use fictionet_explore::world_core::{self, Variant, WorldCore};
+use fictionet_explore::datagrams::{self, DatagramRun};
+use fictionet_explore::stream::{self, Stream};
 use fictionet_explore::world_edge::{self, Adapter, Device, WorldEdge};
 use fictionet_explore::{Bounds, Expect, Model, Report, Verdict, explore};
 
@@ -46,15 +48,23 @@ enum Exploration {
     /// Two attachments' frames through the lanes, the edge and a world
     /// that may refuse, which must hold, and its two controls.
     WorldEdge,
+    /// The stream runner over a connection that may refuse, split, close
+    /// and reset, which must hold in three setups, and its five controls.
+    Stream,
+    /// The datagram runner over a socket that queues and may close, which
+    /// must hold.
+    Datagrams,
 }
 
 impl Exploration {
-    const ALL: [Exploration; 5] = [
+    const ALL: [Exploration; 7] = [
         Exploration::Arena,
         Exploration::Runners,
         Exploration::LabClock,
         Exploration::WorldCore,
         Exploration::WorldEdge,
+        Exploration::Stream,
+        Exploration::Datagrams,
     ];
 
     fn named(name: &str) -> Option<Exploration> {
@@ -64,6 +74,8 @@ impl Exploration {
             "lab-clock" => Some(Exploration::LabClock),
             "world-core" => Some(Exploration::WorldCore),
             "world-edge" => Some(Exploration::WorldEdge),
+            "stream" => Some(Exploration::Stream),
+            "datagrams" => Some(Exploration::Datagrams),
             _ => None,
         }
     }
@@ -156,6 +168,64 @@ impl Exploration {
                         "world edge with a device that pulls into a full lane (control)",
                         &WorldEdge::new(Adapter::Edge, Device::Pulls),
                         world_edge::Property::Bounded,
+                        property,
+                    ),
+                ])
+            }
+            Exploration::Datagrams => {
+                let met = check(
+                    "the datagram runner",
+                    &DatagramRun {
+                        setup: datagrams::Setup::base(),
+                    },
+                    Expect::Holds,
+                );
+                usize::from(!met)
+            }
+            Exploration::Stream => {
+                let property = |property: &stream::Property| *property;
+                failed([
+                    check(
+                        "the stream runner",
+                        &Stream::new(stream::Setup::base()),
+                        Expect::Holds,
+                    ),
+                    check(
+                        "the stream runner with memory that runs out",
+                        &Stream::new(stream::Setup::memory()),
+                        Expect::Holds,
+                    ),
+                    check(
+                        "the stream runner under a stack that speaks on its timer",
+                        &Stream::new(stream::Setup::speaks()),
+                        Expect::Holds,
+                    ),
+                    breaks(
+                        "the stream runner under a stack that ends before it writes (control)",
+                        &Stream::control(stream::Wrong::EndBeforeWrites),
+                        stream::Property::EndAfterWrites,
+                        property,
+                    ),
+                    breaks(
+                        "the stream runner under a stack that hides its child's wait (control)",
+                        &Stream::control(stream::Wrong::HidesChildWait),
+                        stream::Property::IdleNeedsQuiet,
+                        property,
+                    ),
+                    check(
+                        "the stream runner under a stack whose child has no waiter (control)",
+                        &Stream::control(stream::Wrong::ChildNeverWakes),
+                        Expect::Deadlock,
+                    ),
+                    check(
+                        "the stream runner with no write limit (control)",
+                        &Stream::control(stream::Wrong::NoWriteLimit),
+                        Expect::Deadlock,
+                    ),
+                    breaks(
+                        "the stream runner under a stack terminal while it reads (control)",
+                        &Stream::control(stream::Wrong::TerminalWhileReading),
+                        stream::Property::FinishNeedsInput,
                         property,
                     ),
                 ])
