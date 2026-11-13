@@ -203,7 +203,7 @@ pub(crate) fn to_client(server: &mut ServerConnection, client: &mut ClientConnec
 
 /// Runs the handshake, returning the most the server's buffers held after
 /// any step of it.
-fn handshake(server: &mut ServerConnection, client: &mut ClientConnection) -> usize {
+pub(crate) fn handshake(server: &mut ServerConnection, client: &mut ClientConnection) -> usize {
     let mut most = 0;
     while client.is_handshaking() || server.is_handshaking() || server.wants_write() {
         let wire = from_client(client);
