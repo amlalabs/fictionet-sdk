@@ -751,11 +751,21 @@ impl Layer for Ends {
     }
 }
 
+/// The stack draws no entropy; a constant source keeps the seeded
+/// generator out of the proof.
+struct Zeros;
+
+impl fictionet::Entropy for Zeros {
+    fn fill_random(&self, out: &mut [u8]) {
+        out.fill(0);
+    }
+}
+
 /// After a run of a stack that is terminal, whatever it armed in the run,
 /// its table is empty and it has no deadline. One that is not keeps what
 /// it armed.
 #[kani::proof]
-#[kani::unwind(3)]
+#[kani::unwind(7)]
 fn a_terminal_stacks_table_is_empty() {
     let layer = Ends {
         terminal: kani::any(),
@@ -765,7 +775,7 @@ fn a_terminal_stacks_table_is_empty() {
     let (terminal, when) = (layer.terminal, layer.when);
     let mut driver = Driver::new(
         layer,
-        std::sync::Arc::new(fictionet::SeededEntropy::new(fictionet::Seed::from_u64(0))),
+        std::sync::Arc::new(Zeros),
         Budget::unlimited(),
         at(0),
     );
