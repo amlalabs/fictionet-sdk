@@ -231,7 +231,6 @@ impl<S, P> World<S, P> {
     /// closes when `to` retires. An end handed to a proc that has retired
     /// closes.
     pub fn give(&mut self, end: LinkEnd, to: ProcId) {
-        self.core.disown(end, None);
         self.core.give(end, to);
     }
 
