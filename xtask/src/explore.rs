@@ -42,6 +42,14 @@
 //! checks independently encrypted records through the passive TLS session.
 //! Their public adapters include wrong parts with named expected failures.
 //!
+//! `tls-layer` runs the real TLS layer against a rustls client: handshake,
+//! accounting, close, failure and cancellation. `tls-write` checks write
+//! cancellation and flush completion on the opened stream, `tls-contract`
+//! deferred secure application construction and listener selection,
+//! `tls-starttls` the mail session's STARTTLS handoff, and `tls-dns`
+//! encrypted DNS framing and response identity. Wrong public parts must
+//! break the properties they name.
+//!
 //! With no names it runs them all. It prints each report, with its time
 //! and the path to anything found, and fails if any exploration found
 //! other than what it expects. A failing path is a list of choices that
