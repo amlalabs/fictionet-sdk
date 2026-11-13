@@ -39,7 +39,7 @@ use smoltcp::wire::{IpAddress, IpRepr, TcpPacket, TcpRepr, TcpSeqNumber};
 use crate::checksum::{pseudo_header, rfc1071};
 use crate::input::Input;
 use crate::seed::Seed;
-use crate::spec::{self, Spec};
+use crate::spec::{self, Spec, Why};
 
 // ---------------------------------------------------------------------------
 // Sequence numbers (RFC 9293 section 3.4, RFC 1982 section 3.2)
@@ -74,7 +74,7 @@ fn sub(a: u32, n: u64) -> u32 {
     ((u64::from(a) + (1 << 32) - n % (1 << 32)) % (1 << 32)) as u32
 }
 
-fn numbers(a: u32, b: u32, n: u32) -> Result<(), String> {
+fn numbers(a: u32, b: u32, n: u32) -> Result<(), Why> {
     let (x, y) = (TcpSeqNumber::new(a), TcpSeqNumber::new(b));
     // mutant: smoltcp/src/wire/tcp.rs:97 `(distance != i32::MIN).then(|| distance.cmp(&0))` -> `Some(distance.cmp(&0))`
     // input: seed-0
@@ -468,7 +468,7 @@ fn at(ms: u64) -> Instant {
 
 impl Run {
     /// One `dispatch` at the current instant.
-    fn dispatch(&mut self) -> Result<Option<Sent>, String> {
+    fn dispatch(&mut self) -> Result<Option<Sent>, Why> {
         let mut out = None;
         self.cx.set_now(at(self.now));
         let _ = self
@@ -485,7 +485,7 @@ impl Run {
 
     /// RFC 9293 3.8.6.2.2 (SHLD-14) and the Lean `right_edge_kept`: the
     /// right edge a segment advertises never moves left.
-    fn advertised(&mut self, s: &Sent) -> Result<(), String> {
+    fn advertised(&mut self, s: &Sent) -> Result<(), Why> {
         if let Some(ack) = s.ack
             && s.flags & SYN == 0
         {
@@ -505,7 +505,7 @@ impl Run {
 
     /// The segment, as the engine hands it to the socket: the reply from
     /// `process`, or else from one `dispatch`.
-    fn deliver(&mut self, s: &Arriving) -> Result<Option<Sent>, String> {
+    fn deliver(&mut self, s: &Arriving) -> Result<Option<Sent>, Why> {
         let bytes = packet(s);
         let ip = IpRepr::parse(&bytes).expect("an IPv4 header the harness built");
         let tcp = TcpPacket::new_checked(&bytes[20..]).expect("a TCP header");
@@ -551,7 +551,7 @@ impl Run {
     }
 
     /// One segment from the peer, compared with the specification.
-    fn step(&mut self, s: Arriving) -> Result<(), String> {
+    fn step(&mut self, s: Arriving) -> Result<(), Why> {
         let (want, low, high) = self.tcb.arrive(&s);
         let got = self.deliver(&s)?;
         let state = St::of(self.socket.state()).expect("a synchronized state");
@@ -571,7 +571,7 @@ impl Run {
     }
 
     /// RCV.NXT and SND.UNA after a segment, as the socket shows them.
-    fn observe(&mut self, s: &Arriving, low: u32, high: u32) -> Result<(), String> {
+    fn observe(&mut self, s: &Arriving, low: u32, high: u32) -> Result<(), Why> {
         // RCV.NXT: the octets ready to read, the SYN and the peer's FIN.
         let ready = self.socket.recv_queue() as u32;
         let rcv_nxt = self
@@ -602,7 +602,7 @@ impl Run {
     }
 
     /// The reply, against the one the RFC asks for.
-    fn reply(&mut self, s: &Arriving, want: Reply, got: Option<Sent>) -> Result<(), String> {
+    fn reply(&mut self, s: &Arriving, want: Reply, got: Option<Sent>) -> Result<(), Why> {
         let want = match want {
             Reply::Challenge => {
                 let open = self.tcb.challenged.is_none_or(|t| self.now >= t + INTERVAL);
@@ -653,7 +653,7 @@ impl Run {
     }
 
     /// A segment the socket must send now, past any retransmission.
-    fn expect(&mut self, what: &str, check: impl Fn(&Sent) -> bool) -> Result<(), String> {
+    fn expect(&mut self, what: &str, check: impl Fn(&Sent) -> bool) -> Result<(), Why> {
         for _ in 0..4 {
             match self.dispatch()? {
                 Some(r) if check(&r) => return Ok(()),
@@ -667,7 +667,7 @@ impl Run {
     }
 
     /// SEND (3.10.2) of `n` octets, which go out at SND.NXT.
-    fn send(&mut self, n: u32) -> Result<(), String> {
+    fn send(&mut self, n: u32) -> Result<(), Why> {
         let pushed = self.socket.push(Chunk::unpaid(vec![b'z'; n as usize]));
         ensure!(pushed.is_ok(), "the send buffer has room");
         let (seq, ack) = (self.tcb.snd_nxt, self.tcb.rcv_nxt);
@@ -685,7 +685,7 @@ impl Run {
     }
 
     /// CLOSE (3.10.4): FIN-WAIT-1 or LAST-ACK, and a FIN at SND.NXT.
-    fn close(&mut self) -> Result<(), String> {
+    fn close(&mut self) -> Result<(), Why> {
         self.socket.close();
         self.tcb.st = match self.tcb.st {
             St::Established => St::FinWait1,
@@ -709,7 +709,7 @@ impl Run {
 }
 
 /// A socket opened actively or passively, checked through its handshake.
-fn opened(iss: u32, irs: u32, capacity: usize, passive: bool) -> (Run, Result<(), String>) {
+fn opened(iss: u32, irs: u32, capacity: usize, passive: bool) -> (Run, Result<(), Why>) {
     let config = Config {
         ip_addr: IpAddress::from(Ipv4Addr::from(LOCAL)),
         initial_seq: Box::new(move |_, _, _| iss),
@@ -748,7 +748,7 @@ fn opened(iss: u32, irs: u32, capacity: usize, passive: bool) -> (Run, Result<()
 
 impl Run {
     /// OPEN, and the handshake to SYN-RECEIVED or ESTABLISHED.
-    fn handshake(&mut self, iss: u32, irs: u32, passive: bool) -> Result<(), String> {
+    fn handshake(&mut self, iss: u32, irs: u32, passive: bool) -> Result<(), Why> {
         let run = self;
         let syn = Arriving {
             seq: irs,
@@ -1092,7 +1092,7 @@ pub struct State {
     /// Calls and segments since OPEN: at most [`STEPS`].
     steps: usize,
     /// What the checks said about the last step.
-    verdict: Result<(), String>,
+    verdict: Result<(), Why>,
 }
 
 /// The most calls and segments a run takes after OPEN.
@@ -1105,8 +1105,7 @@ const STEPS: usize = 32;
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Key {
     numbered: bool,
-    steps: usize,
-    verdict: Result<(), String>,
+    verdict: Result<(), Why>,
     socket: Option<(St, usize, usize)>,
     tcb: Option<(St, [u32; 7], bool, bool, Vec<u32>, bool)>,
 }
@@ -1162,7 +1161,7 @@ impl Spec for Seq {
             }
             return;
         };
-        if state.steps >= STEPS || !run.running() {
+        if !run.running() {
             return;
         }
         if run.may_call() {
@@ -1283,11 +1282,11 @@ impl Spec for Seq {
                 state.steps += 1;
                 run.close()
             }
-            (choice, _) => Err(format!("{choice:?} is not a choice here")),
+            (choice, _) => Err(why!("{choice:?} is not a choice here")),
         };
     }
 
-    fn check(&self, state: &State) -> Result<(), String> {
+    fn check(&self, state: &State) -> Result<(), Why> {
         state.verdict.clone()
     }
 
@@ -1295,7 +1294,6 @@ impl Spec for Seq {
         let run = state.run.as_ref();
         Key {
             numbered: state.numbered,
-            steps: state.steps,
             verdict: state.verdict.clone(),
             socket: run.map(|r| {
                 (
@@ -1321,8 +1319,11 @@ impl Spec for Seq {
         }
     }
 
+    /// Every choice is the environment acting, so each moves the
+    /// explorer's clock: a cycle of choices is the environment repeating
+    /// itself, not the code spinning. The count is not in the key.
     fn clock(&self, state: &State) -> u64 {
-        state.run.as_ref().map_or(0, |r| r.now)
+        state.steps as u64
     }
 }
 

@@ -32,7 +32,7 @@ use fictionet::stdlib::protocols::http1::{
 use fictionet::stdlib::test_support::{chunks, decode_all, decode_chunks};
 
 use crate::input::Input;
-use crate::spec::{self, Spec};
+use crate::spec::{self, Spec, Why};
 
 /// RFC 9112 message framing, as a recipient reads it. Each definition
 /// cites the text it follows, as `Rfc9112.lean` does.
@@ -510,7 +510,7 @@ struct Seen {
 
 /// The requests `RequestEvents` reads from `input`, given all of it and
 /// then its end, with the offsets of their events.
-fn events(input: &[u8]) -> Result<Vec<Seen>, String> {
+fn events(input: &[u8]) -> Result<Vec<Seen>, Why> {
     let mut stream = Stream::new(RequestEvents::with_limits(limits()));
     let mut seen: Vec<Seen> = Vec::new();
     let mut start = 0;
@@ -533,13 +533,12 @@ fn events(input: &[u8]) -> Result<Vec<Seen>, String> {
             let Ok((event, span)) = next else {
                 return Ok(seen);
             };
-            let at =
-                usize::try_from(span.end).map_err(|_| "an offset within the input".to_string())?;
+            let at = usize::try_from(span.end).map_err(|_| why!("an offset within the input"))?;
             match event {
                 Event::Head(head) => seen.push(Seen {
                     start,
                     head_start: usize::try_from(span.start)
-                        .map_err(|_| "an offset within the input".to_string())?,
+                        .map_err(|_| why!("an offset within the input"))?,
                     head_end: at,
                     method: head.method().as_bytes().to_vec(),
                     body: Vec::new(),
@@ -569,7 +568,7 @@ fn events(input: &[u8]) -> Result<Vec<Seen>, String> {
 
 /// The whole requests `Requests` reads from `input`: where each started,
 /// its method, its body, and where it ended.
-fn whole(input: &[u8]) -> Result<Vec<Seen>, String> {
+fn whole(input: &[u8]) -> Result<Vec<Seen>, Why> {
     let mut stream = Stream::new(Requests::with_limits(limits()));
     let mut seen: Vec<Seen> = Vec::new();
     let mut start = 0;
@@ -590,12 +589,11 @@ fn whole(input: &[u8]) -> Result<Vec<Seen>, String> {
             let Ok((request, span)) = next else {
                 return Ok(seen);
             };
-            let at =
-                usize::try_from(span.end).map_err(|_| "an offset within the input".to_string())?;
+            let at = usize::try_from(span.end).map_err(|_| why!("an offset within the input"))?;
             seen.push(Seen {
                 start,
                 head_start: usize::try_from(span.start)
-                    .map_err(|_| "an offset within the input".to_string())?,
+                    .map_err(|_| why!("an offset within the input"))?,
                 head_end: 0,
                 method: request.head.method().as_bytes().to_vec(),
                 body: request.body,
@@ -618,7 +616,7 @@ fn may_refuse(c: rfc::Choices) -> bool {
 }
 
 /// `head_agrees`: the head the decoder read, as every recipient reads it.
-fn check_head(input: &[u8], seen: &Seen) -> Result<(), String> {
+fn check_head(input: &[u8], seen: &Seen) -> Result<(), Why> {
     let bytes = &input[seen.start..];
     for c in rfc::Choices::all(MAX_EMPTY_LINES) {
         let Some(head) = rfc::request_head(c, bytes) else {
@@ -646,7 +644,7 @@ fn check_head(input: &[u8], seen: &Seen) -> Result<(), String> {
 
 /// `request_agrees` and `request_accepted`: the request the decoder read,
 /// as every recipient reads it.
-fn check_request(input: &[u8], seen: &Seen, end: usize) -> Result<(), String> {
+fn check_request(input: &[u8], seen: &Seen, end: usize) -> Result<(), Why> {
     let bytes = &input[seen.start..];
     for c in rfc::Choices::all(MAX_EMPTY_LINES) {
         let Some(request) = rfc::request(c, bytes) else {
@@ -674,7 +672,7 @@ fn check_request(input: &[u8], seen: &Seen, end: usize) -> Result<(), String> {
 
 /// The same for a whole request from `Requests`: `request_agrees` and
 /// `request_accepted` for its body and its end.
-fn check_whole(input: &[u8], seen: &Seen, end: usize) -> Result<(), String> {
+fn check_whole(input: &[u8], seen: &Seen, end: usize) -> Result<(), Why> {
     let bytes = &input[seen.start..];
     for c in rfc::Choices::all(MAX_EMPTY_LINES) {
         let Some(request) = rfc::request(c, bytes) else {
@@ -768,7 +766,7 @@ pub fn seeds() -> Vec<Vec<u8>> {
 /// Every check, on the stream so far: each request either decoder reads,
 /// as every recipient reads it, and the same requests however the stream
 /// is split.
-fn check_stream(bytes: &[u8], sizes: &[usize]) -> Result<(), String> {
+fn check_stream(bytes: &[u8], sizes: &[usize]) -> Result<(), Why> {
     // Every request either decoder reads, as every recipient reads it.
     let whole = whole(bytes)?;
     for seen in &whole {
@@ -833,7 +831,7 @@ fn same_split<D: Decode>(
     sizes: &[usize],
     capacity: usize,
     normal: impl Fn(Outcome<D>) -> Outcome<D>,
-) -> Result<(), String>
+) -> Result<(), Why>
 where
     D::Item: PartialEq + std::fmt::Debug,
     D::Error: Clone + PartialEq + std::fmt::Debug,
@@ -859,7 +857,7 @@ where
 
 /// What a decoder holds between pushes: nothing outside its buffer, and a
 /// buffer within twice its limit.
-fn held(held: usize, allocated: usize, capacity: usize) -> Result<(), String> {
+fn held(held: usize, allocated: usize, capacity: usize) -> Result<(), Why> {
     // mutant: src/stdlib/codec/mod.rs:379 `0` -> `1`
     // input: seed-1
     ensure_eq!(held, 0, "nothing held outside the buffer");
@@ -875,7 +873,7 @@ fn held(held: usize, allocated: usize, capacity: usize) -> Result<(), String> {
 /// `Requests` gives each message `RequestEvents` completes, with the same
 /// body and end, until one passes its documented limits: `Limits::body`
 /// body bytes, or `Limits::message` bytes on the wire.
-fn check_complete(events: &[Seen], whole: &[Seen]) -> Result<(), String> {
+fn check_complete(events: &[Seen], whole: &[Seen]) -> Result<(), Why> {
     let l = limits();
     let mut whole = whole.iter();
     for seen in events {
@@ -927,7 +925,8 @@ pub struct State {
     left: Option<usize>,
     bytes: Vec<u8>,
     done: bool,
-    verdict: Result<(), String>,
+    steps: usize,
+    verdict: Result<(), Why>,
 }
 
 /// The longest stream the checks read.
@@ -941,13 +940,7 @@ impl Spec for Framing {
     type Choice = Choice;
     /// The decoders start afresh on the stream in every check, so the
     /// stream and its split are the whole state.
-    type Key = (
-        Option<[usize; 3]>,
-        Option<usize>,
-        Vec<u8>,
-        bool,
-        Result<(), String>,
-    );
+    type Key = (Option<[usize; 3]>, Vec<u8>, Result<(), Why>);
 
     fn start(&self) -> State {
         State {
@@ -955,6 +948,7 @@ impl Spec for Framing {
             left: None,
             bytes: Vec::new(),
             done: false,
+            steps: 0,
             verdict: Ok(()),
         }
     }
@@ -969,7 +963,9 @@ impl Spec for Framing {
             }
             return;
         }
-        if state.done {
+        // The stream is the key, so its length bounds what the explorer
+        // tries: every piece is at least 16 bytes, so at most four go in.
+        if state.bytes.len() >= 64 {
             return;
         }
         for bytes in [
@@ -979,10 +975,8 @@ impl Spec for Framing {
             b"POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 3\r\nTransfer-Encoding: chunked\r\n\r\n",
             b"POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 2, 3\r\n\r\n",
             b"POST / HTTP/1.0\r\nTransfer-Encoding: chunked\r\n\r\n",
-            b"\r\n",
-            b"GET / HTTP/1.1\nHost: a\n\n",
-            b"5\r\nhello\r\n",
-            b"G",
+            b"\r\n\r\nGET / HTTP/1.1\nHost: a\n\n",
+            b"5\r\nhello\r\n0\r\n\r\n",
         ] {
             out.push(Choice::Bytes(bytes.to_vec()));
         }
@@ -1016,6 +1010,7 @@ impl Spec for Framing {
     }
 
     fn apply(&self, state: &mut State, choice: Choice) {
+        state.steps += 1;
         match choice {
             Choice::Sizes { sizes, requests } => {
                 state.sizes = Some(sizes);
@@ -1039,23 +1034,47 @@ impl Spec for Framing {
         state.verdict = check_stream(&state.bytes, &sizes);
     }
 
-    fn check(&self, state: &State) -> Result<(), String> {
+    fn check(&self, state: &State) -> Result<(), Why> {
         state.verdict.clone()
     }
 
     fn key(&self, state: &State) -> Self::Key {
-        (
-            state.sizes,
-            state.left,
-            state.bytes.clone(),
-            state.done,
-            state.verdict.clone(),
-        )
+        (state.sizes, state.bytes.clone(), state.verdict.clone())
+    }
+
+    /// Every choice is the environment acting, so each moves the
+    /// explorer's clock: a cycle of choices is the environment repeating
+    /// itself, not the code spinning. The count is not in the key.
+    fn clock(&self, state: &State) -> u64 {
+        state.steps as u64
     }
 }
 
 pub fn run(data: &[u8]) {
     spec::run(&Framing, data);
+}
+
+/// `n` in decimal, with no formatting machinery.
+fn decimal(n: usize) -> Vec<u8> {
+    in_base(n, 10, b"0123456789")
+}
+
+/// `n` in hexadecimal, in the digits given.
+fn hex(n: usize, digits: &[u8; 16]) -> Vec<u8> {
+    in_base(n, 16, digits)
+}
+
+fn in_base(mut n: usize, base: usize, digits: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    loop {
+        out.push(digits[n % base]);
+        n /= base;
+        if n == 0 {
+            break;
+        }
+    }
+    out.reverse();
+    out
 }
 
 /// One in sixteen: whether to put a fault here.
@@ -1136,10 +1155,10 @@ fn request(input: &mut Input, out: &mut Vec<u8>) {
     }
     let body = input.bytes(48).to_vec();
     let len = body.len();
-    let header = |name: &str, value: String, out: &mut Vec<u8>, input: &mut Input| {
+    let header = |name: &str, value: Vec<u8>, out: &mut Vec<u8>, input: &mut Input| {
         out.extend_from_slice(name.as_bytes());
         out.extend_from_slice(pick(input, &[b": ", b":", b" : ", b":\t"]));
-        out.extend_from_slice(value.as_bytes());
+        out.extend_from_slice(&value);
         out.extend_from_slice(eol(input));
     };
     let framing = if input.bool() {
@@ -1149,28 +1168,43 @@ fn request(input: &mut Input, out: &mut Vec<u8>) {
     };
     let chunked = matches!(framing, 2 | 3 | 6 | 7 | 8 | 9 | 10);
     match framing {
-        1 => header("Content-Length", format!("{len}"), out, input),
-        2 => header("Transfer-Encoding", "chunked".into(), out, input),
+        1 => header("Content-Length", decimal(len), out, input),
+        2 => header("Transfer-Encoding", b"chunked".to_vec(), out, input),
         3 => {
-            header("Content-Length", format!("{len}"), out, input);
-            header("Transfer-Encoding", "chunked".into(), out, input);
+            header("Content-Length", decimal(len), out, input);
+            header("Transfer-Encoding", b"chunked".to_vec(), out, input);
         }
         4 => {
-            header("Content-Length", format!("{len}"), out, input);
-            header("content-length", format!("0{len}"), out, input);
+            header("Content-Length", decimal(len), out, input);
+            header(
+                "content-length",
+                [&b"0"[..], &decimal(len)].concat(),
+                out,
+                input,
+            );
         }
-        5 => header("Content-Length", format!("{len}, {}", len + 1), out, input),
-        6 => header("Transfer-Encoding", "gzip".into(), out, input),
-        7 => header("Transfer-Encoding", "gzip, chunked".into(), out, input),
-        8 => header("Transfer-Encoding", "chunked, gzip".into(), out, input),
+        5 => header(
+            "Content-Length",
+            [decimal(len), b", ".to_vec(), decimal(len + 1)].concat(),
+            out,
+            input,
+        ),
+        6 => header("Transfer-Encoding", b"gzip".to_vec(), out, input),
+        7 => header("Transfer-Encoding", b"gzip, chunked".to_vec(), out, input),
+        8 => header("Transfer-Encoding", b"chunked, gzip".to_vec(), out, input),
         9 => {
-            header("Transfer-Encoding", "chunked".into(), out, input);
-            header("Transfer-Encoding", "chunked".into(), out, input);
+            header("Transfer-Encoding", b"chunked".to_vec(), out, input);
+            header("Transfer-Encoding", b"chunked".to_vec(), out, input);
         }
-        10 => header("TRANSFER-ENCODING", "Chunked;q=1, ".into(), out, input),
-        11 => header("Content-Length", "-1".into(), out, input),
-        12 => header("Content-Length", format!("{len},{len}"), out, input),
-        13 => header("Content-Length", format!("{}", len + 3), out, input),
+        10 => header("TRANSFER-ENCODING", b"Chunked;q=1, ".to_vec(), out, input),
+        11 => header("Content-Length", b"-1".to_vec(), out, input),
+        12 => header(
+            "Content-Length",
+            [decimal(len), b",".to_vec(), decimal(len)].concat(),
+            out,
+            input,
+        ),
+        13 => header("Content-Length", decimal(len + 3), out, input),
         _ => {}
     }
     out.extend_from_slice(eol(input));
@@ -1189,9 +1223,9 @@ fn request(input: &mut Input, out: &mut Vec<u8>) {
         let size = pick(input, &[b"x", b"X", b"0x", b" x", b"x ;a=b", b"x;", b"+x"]);
         for &b in size {
             if b == b'x' {
-                out.extend_from_slice(format!("{n:x}").as_bytes());
+                out.extend_from_slice(&hex(n, b"0123456789abcdef"));
             } else if b == b'X' {
-                out.extend_from_slice(format!("{n:X}").as_bytes());
+                out.extend_from_slice(&hex(n, b"0123456789ABCDEF"));
             } else {
                 out.push(b);
             }

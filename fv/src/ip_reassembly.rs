@@ -29,7 +29,7 @@ use fictionet::time::{Duration, Instant};
 use crate::checksum::{pseudo_header, rfc1071};
 use crate::input::Input;
 use crate::seed::Seed;
-use crate::spec::{self, Spec};
+use crate::spec::{self, Spec, Why};
 
 // ---------------------------------------------------------------------------
 // The IPv4 header (RFC 791 section 3.1)
@@ -93,7 +93,7 @@ fn same(h: &Header, r: &V4) -> bool {
 }
 
 /// The header readers on `b` against the reference.
-fn headers(b: &[u8]) -> Result<(), String> {
+fn headers(b: &[u8]) -> Result<(), Why> {
     // IPv6 has readers of its own, outside this target.
     if b.first().is_some_and(|v| v >> 4 == 6) {
         let _ = Header::check(b);
@@ -583,7 +583,7 @@ fn instant(ms: u64) -> Instant {
     Instant::from_since_start(Duration::from_millis(ms))
 }
 
-fn out(intake: Intake) -> Result<Out, String> {
+fn out(intake: Intake) -> Result<Out, Why> {
     Ok(match intake {
         Intake::Whole(p) => Out::Whole(p.to_vec()),
         Intake::Waiting => Out::Waiting,
@@ -599,7 +599,7 @@ fn out(intake: Intake) -> Result<Out, String> {
 /// the fragment's destination to its source, quoting as much of the
 /// fragment as fits in 576 bytes (RFC 1812 section 4.3.2.3) or the IPv6
 /// minimum MTU (RFC 4443 section 2.4 (c)), with a checksum that verifies.
-fn time_exceeded(first: &[u8]) -> Result<(), String> {
+fn time_exceeded(first: &[u8]) -> Result<(), Why> {
     let answer = reassembly_time_exceeded(first);
     let v4 = first[0] >> 4 == 4;
     // What the answer says, read from its bytes: source, destination,
@@ -677,7 +677,7 @@ fn time_exceeded(first: &[u8]) -> Result<(), String> {
 
 /// A fragment, or any packet, taken in at `now`, against the
 /// specification.
-fn push(r: &mut Reassembly, spec: &mut Rfc, packet: Vec<u8>, now: u64) -> Result<(), String> {
+fn push(r: &mut Reassembly, spec: &mut Rfc, packet: Vec<u8>, now: u64) -> Result<(), Why> {
     let want = spec.push(&packet, now);
     let got = out(r.push(Chunk::unpaid(packet), instant(now)))?;
     // mutant: src/stdlib/network/ip.rs:878 `if let Some((o, d)) = partial.pieces.range(..=frag.offset).next_back()` -> `if let Some((o, d)) = partial.pieces.range(..frag.offset).next_back()`
@@ -699,7 +699,7 @@ fn push(r: &mut Reassembly, spec: &mut Rfc, packet: Vec<u8>, now: u64) -> Result
 }
 
 /// Time passes to `now`, and the timer runs when it is due.
-fn wait(r: &mut Reassembly, spec: &mut Rfc, now: u64) -> Result<(), String> {
+fn wait(r: &mut Reassembly, spec: &mut Rfc, now: u64) -> Result<(), Why> {
     let due = r.next_expiry().is_some_and(|t| t <= instant(now));
     if due {
         r.expire(instant(now));
@@ -711,7 +711,7 @@ fn wait(r: &mut Reassembly, spec: &mut Rfc, now: u64) -> Result<(), String> {
 /// After every step: the first fragments of the datagrams that timed out
 /// are those the specification abandoned, each answered; the next deadline
 /// is the soonest buffer's; and memory is held exactly while a buffer is.
-fn after(r: &mut Reassembly, spec: &mut Rfc, now: u64) -> Result<(), String> {
+fn after(r: &mut Reassembly, spec: &mut Rfc, now: u64) -> Result<(), Why> {
     let mut got = Vec::new();
     while let Some(first) = r.take_expired() {
         got.push(first.to_vec());
@@ -753,7 +753,7 @@ fn after(r: &mut Reassembly, spec: &mut Rfc, now: u64) -> Result<(), String> {
 /// first (the code's documented choice, which RFC 1122 section 3.3.2's
 /// "give up for want of space" leaves open), and the newest still
 /// completes.
-fn flood(n: usize, len: usize) -> Result<(), String> {
+fn flood(n: usize, len: usize) -> Result<(), Why> {
     let mut r = Reassembly::default();
     let datagram = |id: usize| Datagram {
         v6: false,
@@ -1027,7 +1027,7 @@ pub struct State {
     rfc: Rfc,
     now: u64,
     steps: usize,
-    verdict: Result<(), String>,
+    verdict: Result<(), Why>,
 }
 
 /// The most steps after the datagrams.
@@ -1039,8 +1039,7 @@ const STEPS: usize = 48;
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Seen {
     phase: (bool, bool),
-    steps: usize,
-    verdict: Result<(), String>,
+    verdict: Result<(), Why>,
     datagrams: Option<Vec<Datagram>>,
     buffers: Vec<(
         Key,
@@ -1112,9 +1111,6 @@ impl Spec for Reassemble {
             }
             return;
         };
-        if state.steps >= STEPS {
-            return;
-        }
         for d in datagrams {
             for n in 0..d.cuts.len() {
                 out.push(Choice::Push(d.piece(n)));
@@ -1212,7 +1208,7 @@ impl Spec for Reassemble {
         };
     }
 
-    fn check(&self, state: &State) -> Result<(), String> {
+    fn check(&self, state: &State) -> Result<(), Why> {
         state.verdict.clone()
     }
 
@@ -1220,7 +1216,6 @@ impl Spec for Reassemble {
         let now = state.now;
         Seen {
             phase: (state.headers, state.flooded),
-            steps: state.steps,
             verdict: state.verdict.clone(),
             datagrams: state.datagrams.clone(),
             buffers: state
@@ -1251,8 +1246,11 @@ impl Spec for Reassemble {
         }
     }
 
+    /// Every choice is the environment acting, so each moves the
+    /// explorer's clock: a cycle of choices is the environment repeating
+    /// itself, not the code spinning. The count is not in the key.
     fn clock(&self, state: &State) -> u64 {
-        state.now
+        state.steps as u64
     }
 }
 

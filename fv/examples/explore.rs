@@ -36,7 +36,7 @@ impl<S: Spec> StateKey for Kept<S> {
 impl<S: Spec> Model for Explored<S> {
     type State = Kept<S>;
     type Choice = S::Choice;
-    type Violation = String;
+    type Violation = fictionet_fv::spec::Why;
 
     fn start(&self) -> Kept<S> {
         let state = self.0.start();
@@ -57,12 +57,24 @@ impl<S: Spec> Model for Explored<S> {
         state.clock = self.0.clock(&state.state);
     }
 
-    fn check(&self, state: &Kept<S>) -> Result<(), String> {
+    fn check(&self, state: &Kept<S>) -> Result<(), Self::Violation> {
         self.0.check(&state.state)
     }
 
     fn settled(&self, state: &Kept<S>) -> bool {
         self.0.settled(&state.state)
+    }
+
+    fn eventually(&self, state: &Kept<S>) -> bool {
+        self.0.eventually(&state.state)
+    }
+
+    fn recurring(&self, state: &Kept<S>) -> bool {
+        self.0.recurring(&state.state)
+    }
+
+    fn fair_choice(&self, state: &Kept<S>, choice: &S::Choice) -> bool {
+        self.0.fair_choice(&state.state, choice)
     }
 }
 
