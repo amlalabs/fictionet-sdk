@@ -30,8 +30,10 @@
 //! is reported as [`Verdict::Nondeterministic`]. Exploring by replay is slow
 //! next to forking a state, and it needs no change to the code under test.
 //!
-//! Five explorations of the real code live here, and `cargo xtask explore`
-//! runs them:
+//! Explorations of the real code live here, and `cargo xtask explore`
+//! runs them. The codec, observer and dissector modules replace the passive
+//! capture models with bounded calls on production types and exact keys.
+//! The other explorations cover the runtime and its containers:
 //!
 //! - [`arena`]: the real `Arena` from empty through every order of a few
 //!   inserts and removes. A removed id must resolve to nothing, every other
@@ -62,8 +64,12 @@
 //!   device that pulls into a full lane must break the bound.
 
 pub mod arena;
+pub mod codec;
+pub mod dissector;
+pub mod dissector_tls;
 pub mod lab;
 pub mod lab_clock;
+pub mod observer;
 pub mod runners;
 mod search;
 pub mod world;

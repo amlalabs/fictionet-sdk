@@ -16,3 +16,4 @@ unsafe_code = "forbid"
 [dependencies]
 fictionet = { path = ".." }
 fictionet-buf = { path = "../buf" }
+ring = "0.17"

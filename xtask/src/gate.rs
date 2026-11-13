@@ -141,19 +141,33 @@ pub fn run(args: &[String]) -> Result {
     })
 }
 
-/// Batch explicitly selected passing harnesses in one compiler invocation.
+/// Runs explicitly selected harnesses. Bounded mode allows one harness,
+/// four GiB and sixty seconds, including compilation, with a kill grace
+/// period of two seconds for descendants that ignore termination.
 pub fn kani(args: &[String]) -> Result {
+    let bounded = args.first().is_some_and(|arg| arg == "--bounded");
+    let args = if bounded { &args[1..] } else { args };
     let [package, target, harnesses @ ..] = args else {
-        return Err("expected kani PACKAGE lib|tests HARNESS...".into());
+        return Err("expected kani [--bounded] PACKAGE lib|tests HARNESS...".into());
     };
     if !matches!(target.as_str(), "lib" | "tests") || harnesses.is_empty() {
-        return Err("expected kani PACKAGE lib|tests HARNESS...".into());
+        return Err("expected kani [--bounded] PACKAGE lib|tests HARNESS...".into());
+    }
+    if bounded && harnesses.len() != 1 {
+        return Err("bounded Kani runs take exactly one harness".into());
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .ok_or("xtask lives in the repository")?;
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-    let mut command = scoped(cargo, KANI_MEMORY);
+    let memory = if bounded { Gib(4) } else { KANI_MEMORY };
+    let mut command = if bounded {
+        let mut command = scoped("timeout", memory);
+        command.args(["--kill-after=2s", "60s"]).arg(cargo);
+        command
+    } else {
+        scoped(cargo, memory)
+    };
     command.args([
         "kani",
         "-p",
@@ -172,7 +186,7 @@ pub fn kani(args: &[String]) -> Result {
     for harness in harnesses {
         command.arg("--harness").arg(harness);
     }
-    let _slot = crate::kani_slot::take(root, KANI_MEMORY)?;
+    let _slot = crate::kani_slot::take(root, memory)?;
     let status = command
         .current_dir(root)
         .env("CARGO_BUILD_JOBS", "8")
@@ -180,6 +194,6 @@ pub fn kani(args: &[String]) -> Result {
     if status.success() {
         Ok(())
     } else {
-        Err(format!("grouped Kani run failed: {status}").into())
+        Err(format!("Kani run failed: {status}").into())
     }
 }
