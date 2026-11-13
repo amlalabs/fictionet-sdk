@@ -5,8 +5,9 @@
 //! `compress_buffer` and `uncompress_buffer` do. Each new key begins a
 //! new stream.
 //!
-//! An inflated payload is held to [`MAX_PAYLOAD`] bytes, so a small
-//! packet cannot become a large allocation.
+//! An inflated payload is held to the transport's payload limit
+//! ([`super::Limits`]), so a small packet cannot become a larger
+//! allocation than that.
 
 use miniz_oxide::deflate::core::{CompressorOxide, create_comp_flags_from_zip_params};
 use miniz_oxide::deflate::stream::deflate;
@@ -110,16 +111,20 @@ impl Inflater {
         }
     }
 
-    /// The payload `compressed` inflates to, refusing one past
-    /// [`MAX_PAYLOAD`] bytes or a stream that is not zlib.
-    pub(super) fn decompress(&mut self, compressed: &[u8]) -> Result<Vec<u8>, TransportError> {
+    /// The payload `compressed` inflates to, refusing one past `most`
+    /// bytes or a stream that is not zlib.
+    pub(super) fn decompress(
+        &mut self,
+        compressed: &[u8],
+        most: usize,
+    ) -> Result<Vec<u8>, TransportError> {
         let mut out = Vec::new();
         let mut input = compressed;
         let mut chunk = [0u8; CHUNK];
         loop {
             let result = inflate(&mut self.state, input, &mut chunk, MZFlush::Sync);
             input = &input[result.bytes_consumed..];
-            if out.len() + result.bytes_written > MAX_PAYLOAD {
+            if out.len() + result.bytes_written > most {
                 return Err(Error::PayloadTooLong(
                     (out.len() + result.bytes_written).min(u32::MAX as usize) as u32,
                 )
@@ -212,7 +217,7 @@ mod tests {
                 "{len} bytes grew to {}",
                 out.len()
             );
-            assert_eq!(inflater.decompress(&out).unwrap(), payload);
+            assert_eq!(inflater.decompress(&out, MAX_PAYLOAD).unwrap(), payload);
         }
     }
 
@@ -283,8 +288,12 @@ mod tests {
         let mut inflater = Inflater::new();
         let mut both = first.clone();
         both.extend_from_slice(&second);
-        assert!(inflater.decompress(&both).is_err());
+        assert!(inflater.decompress(&both, MAX_PAYLOAD).is_err());
         let mut inflater = Inflater::new();
-        assert!(inflater.decompress(&[0x12, 0x34, 0x56]).is_err());
+        assert!(
+            inflater
+                .decompress(&[0x12, 0x34, 0x56], MAX_PAYLOAD)
+                .is_err()
+        );
     }
 }

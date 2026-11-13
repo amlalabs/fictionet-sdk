@@ -1081,13 +1081,13 @@ impl<'a> Reader<'a> {
     /// rules for algorithm names: 1 to [`MAX_NAME`] bytes of printable
     /// US-ASCII, and at most one `@`, with text on both sides of it.
     pub fn name_list(&mut self, max: usize) -> Result<Vec<String>, Error> {
-        self.list(max, is_name)
+        self.list(max.min(MAX_PAYLOAD), is_name)
     }
 
-    /// A name-list whose names pass `ok`.
+    /// A name-list of at most `max` bytes whose names pass `ok`.
     fn list(&mut self, max: usize, ok: fn(&[u8]) -> bool) -> Result<Vec<String>, Error> {
         let b = self.string()?;
-        if b.len() > max.min(MAX_PAYLOAD) {
+        if b.len() > max {
             return Err(Error::FieldTooLong);
         }
         if b.is_empty() {
@@ -1431,6 +1431,45 @@ pub struct KexInit {
 type KexList<'a> = (&'a Vec<String>, fn(&[u8]) -> bool);
 
 impl KexInit {
+    /// Reads a KEXINIT payload as [`Message::parse`] does, but one of up
+    /// to `most` bytes rather than [`MAX_PAYLOAD`], for a reader that
+    /// takes longer packets ([`transport::Limits`]): each name-list may
+    /// take what the payload has room for.
+    pub fn parse_within(payload: &[u8], most: usize) -> Result<Self, Error> {
+        if payload.len() > most {
+            return Err(Error::FieldTooLong);
+        }
+        let Some((&msg::KEXINIT, fields)) = payload.split_first() else {
+            return Err(Error::Unwritable);
+        };
+        let mut r = Reader::new(fields);
+        let k = Self::read(&mut r, most.saturating_sub(KEXINIT_FIXED))?;
+        r.finish()?;
+        Ok(k)
+    }
+
+    /// The fields after the message number, each name-list of at most
+    /// `list` bytes.
+    fn read(r: &mut Reader<'_>, list: usize) -> Result<Self, Error> {
+        let mut cookie = [0u8; 16];
+        cookie.copy_from_slice(r.take(16)?);
+        Ok(KexInit {
+            cookie,
+            kex_algorithms: r.list(list, is_name)?,
+            server_host_key_algorithms: r.list(list, is_name)?,
+            encryption_client_to_server: r.list(list, is_name)?,
+            encryption_server_to_client: r.list(list, is_name)?,
+            mac_client_to_server: r.list(list, is_name)?,
+            mac_server_to_client: r.list(list, is_name)?,
+            compression_client_to_server: r.list(list, is_name)?,
+            compression_server_to_client: r.list(list, is_name)?,
+            languages_client_to_server: r.list(list, is_tag)?,
+            languages_server_to_client: r.list(list, is_tag)?,
+            first_kex_packet_follows: r.boolean()?,
+            reserved: r.uint32()?,
+        })
+    }
+
     /// The first algorithm in the client's list that is also in the
     /// server's. For ciphers, MACs and compression this is the whole rule
     /// of RFC 4253 section 7.1, so it is the algorithm both sides use. For
@@ -1641,26 +1680,7 @@ impl Wire for Message {
             },
             msg::SERVICE_REQUEST => Message::ServiceRequest(r.text(MAX_NAME)?),
             msg::SERVICE_ACCEPT => Message::ServiceAccept(r.text(MAX_NAME)?),
-            msg::KEXINIT => {
-                let mut cookie = [0u8; 16];
-                cookie.copy_from_slice(r.take(16)?);
-                let k = KexInit {
-                    cookie,
-                    kex_algorithms: r.list(MAX_NAME_LIST, is_name)?,
-                    server_host_key_algorithms: r.list(MAX_NAME_LIST, is_name)?,
-                    encryption_client_to_server: r.list(MAX_NAME_LIST, is_name)?,
-                    encryption_server_to_client: r.list(MAX_NAME_LIST, is_name)?,
-                    mac_client_to_server: r.list(MAX_NAME_LIST, is_name)?,
-                    mac_server_to_client: r.list(MAX_NAME_LIST, is_name)?,
-                    compression_client_to_server: r.list(MAX_NAME_LIST, is_name)?,
-                    compression_server_to_client: r.list(MAX_NAME_LIST, is_name)?,
-                    languages_client_to_server: r.list(MAX_NAME_LIST, is_tag)?,
-                    languages_server_to_client: r.list(MAX_NAME_LIST, is_tag)?,
-                    first_kex_packet_follows: r.boolean()?,
-                    reserved: r.uint32()?,
-                };
-                Message::KexInit(k)
-            }
+            msg::KEXINIT => Message::KexInit(KexInit::read(&mut r, MAX_NAME_LIST)?),
             msg::NEWKEYS => Message::NewKeys,
             _ => {
                 let data = r.remaining().to_vec();

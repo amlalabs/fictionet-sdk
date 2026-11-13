@@ -456,7 +456,7 @@ fn checking_an_ssh_signature_allocates_at_most_its_bound() {
         string(&mut key, pair.public_key().as_ref());
         let session_id: Vec<u8> = (0..rng.random_below(65)).map(|b| b as u8).collect();
         let mut request = Request {
-            user: "u".repeat(rng.random_below(2000) as usize),
+            user: "u".repeat(rng.random_below(2000) as usize).into(),
             service: "ssh-connection".into(),
             method: Method::PublicKey {
                 algorithm: "ssh-ed25519".into(),

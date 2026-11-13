@@ -26,8 +26,12 @@
 //! sshd.c), except to the clients compat.c marks as unable to take them,
 //! and proves the keys a client names, reading each blob as
 //! `sshkey_from_blob` in [`sshkey.c`] does and finding the key by value.
-//! Each was checked against the Noble server running in QEMU
-//! (tests/ssh_diff.rs).
+//! It reads a user name as `input_userauth_request` does, the account
+//! ending at a colon. Its transport ([`OpenSsh::DISPATCH`] and
+//! [`OpenSsh::LIMITS`]) reads packets of up to `PACKET_MAX_SIZE`,
+//! answers a message out of place with UNIMPLEMENTED, and starts no new
+//! key exchange before login. Each was checked against the Noble server
+//! running in QEMU (tests/ssh_diff.rs).
 //!
 //! [`kex.c`]: https://github.com/openssh/openssh-portable/blob/V_9_6_P1/kex.c
 //! [`compat.c`]: https://github.com/openssh/openssh-portable/blob/V_9_6_P1/compat.c
@@ -38,12 +42,15 @@
 //! [`sshkey.c`]: https://github.com/openssh/openssh-portable/blob/V_9_6_P1/sshkey.c
 
 use fictionet::stdlib::protocols::ssh::Reader;
-use fictionet::stdlib::protocols::ssh::transport::{Curve, PublicKey, StrictKex};
+use fictionet::stdlib::protocols::ssh::transport::{
+    Curve, Dispatch, Limits, Misplaced, PublicKey, Rekeying, StrictKex,
+};
 use fictionet::stdlib::protocols::ssh::{
     CarriageReturns, DisconnectReason, Identification, Refusal, VersionRules,
 };
 use fictionet::stdlib::services::ssh::{
-    Announcement, Answer, Farewell, Farewells, Fault, HostKeyRotation, OutOfTurn, Stage, Unexpected,
+    Announcement, Answer, Farewell, Farewells, Fault, HostKeyRotation, OutOfTurn, Stage,
+    Unexpected, UserNames,
 };
 
 /// OpenSSH 9.6's server, as it meets clients that break its rules.
@@ -264,6 +271,46 @@ fn bignum<'a>(fields: &mut Reader<'a>) -> Option<&'a [u8]> {
     Some(&mpint[zeros..])
 }
 
+impl UserNames for OpenSsh {
+    /// `input_userauth_request` reads the name with `sshpkt_get_cstring`,
+    /// which refuses one holding NUL anywhere but at its end, where the
+    /// NUL is dropped, and closes without a word. Any other bytes are
+    /// taken. The name ends at its first colon, where an authentication
+    /// style begins (`strchr(user, ':')`); the part before it is the
+    /// account the server looks up and compares.
+    fn account<'a>(&self, name: &'a [u8]) -> Option<&'a [u8]> {
+        let name = cstring(name)?;
+        Some(name.split(|&byte| byte == b':').next().unwrap_or(name))
+    }
+}
+
+impl OpenSsh {
+    /// What the transport does with the messages RFC 4253 leaves to it.
+    /// Until the client has logged in, `do_authentication2` in auth2.c
+    /// hands a KEXINIT to `dispatch_protocol_error`, so no new exchange
+    /// starts then. A message out of place is answered with UNIMPLEMENTED
+    /// (`kex_protocol_error` in kex.c during an exchange, and
+    /// `dispatch_protocol_error` outside one), and during a later
+    /// exchange the server loop takes every other message as at any time.
+    pub const DISPATCH: Dispatch = Dispatch {
+        rekeying: Rekeying::AfterAuthentication,
+        misplaced: Misplaced::Unimplemented,
+    };
+
+    /// `PACKET_MAX_SIZE` in packet.c: `ssh_packet_read_poll2` reads a
+    /// packet whose length field says up to 256 KiB, before keys and
+    /// after, and holds a payload to no limit of its own. An inflated
+    /// payload is held to the same 256 KiB here, where OpenSSH's
+    /// `uncompress_buffer` lets one grow to `SSHBUF_SIZE_MAX`.
+    pub const LIMITS: Limits = Limits {
+        packet: PACKET_MAX_SIZE + 4,
+        payload: PACKET_MAX_SIZE,
+    };
+}
+
+/// `PACKET_MAX_SIZE` in packet.c.
+const PACKET_MAX_SIZE: usize = 256 * 1024;
+
 impl OutOfTurn for OpenSsh {
     /// `do_authentication2` answers every message it has no handler for
     /// with UNIMPLEMENTED (`dispatch_protocol_error` in dispatch.c), and so
@@ -339,20 +386,21 @@ impl Farewells for OpenSsh {
                 }
             }
             // `input_userauth_request`'s `ssh_packet_disconnect`, formatted
-            // into its room. It names each user up to a colon, where
-            // OpenSSH's authentication style begins.
+            // into its room. Each user is the account `UserNames` read,
+            // the name up to its style, in the bytes the client sent.
             Fault::Changed { from, to } => {
-                fn user(name: &str) -> &str {
-                    name.split_once(':').map_or(name, |(user, _)| user)
-                }
-                let mut description = format!(
-                    "Change of username or service not allowed: ({},{}) -> ({},{})",
-                    user(from.user),
-                    from.service,
-                    user(to.user),
-                    to.service
-                )
-                .into_bytes();
+                let mut description = [
+                    &b"Change of username or service not allowed: ("[..],
+                    from.user,
+                    b",",
+                    from.service.as_bytes(),
+                    b") -> (",
+                    to.user,
+                    b",",
+                    to.service.as_bytes(),
+                    b")",
+                ]
+                .concat();
                 description.truncate(DISCONNECT_TEXT - 1);
                 Farewell::Disconnect {
                     reason: DisconnectReason::ProtocolError,

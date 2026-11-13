@@ -11,8 +11,8 @@ use crate::stdlib::protocols::ssh::connection as wire;
 /// Context supplied once when a peer opens a channel.
 #[derive(Debug)]
 pub struct Opening {
-    /// Authenticated account.
-    pub user: String,
+    /// The account the client authenticated as, in the bytes it sent.
+    pub user: Vec<u8>,
     /// Server's wire channel number.
     pub channel: u32,
     /// Session or forwarding destination requested by the peer.

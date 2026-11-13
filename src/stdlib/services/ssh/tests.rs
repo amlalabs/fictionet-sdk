@@ -146,8 +146,8 @@ fn take(
 }
 
 /// An authenticated account name, charged on `budget`.
-fn guest(budget: &Budget) -> Owned<String> {
-    Owned::new("guest".to_owned(), budget.charge("guest".len()).unwrap())
+fn guest(budget: &Budget) -> Owned<Vec<u8>> {
+    Owned::new(b"guest".to_vec(), budget.charge("guest".len()).unwrap())
 }
 
 #[test]
@@ -478,7 +478,7 @@ fn a_channel_without_memory_is_refused_and_the_connection_goes_on() {
     let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observations);
     assert!(layer.reserve(&budget) && layer.room(&budget));
     layer.started = true;
-    let user = "u".repeat(1000);
+    let user = b"u".repeat(1000);
     let name = budget.charge(user.len()).unwrap();
     layer.user = Some(Owned::new(user, name));
     // Room for the packet's parse; everything else is held elsewhere.
@@ -1529,16 +1529,20 @@ impl Handler for ConnectionOnly {
 
 /// The farewells a server said, each fault's users and services kept.
 #[derive(Default)]
-struct Said(std::sync::Mutex<Vec<(String, String, String, String)>>);
+struct Said(std::sync::Mutex<Vec<[Vec<u8>; 4]>>);
 impl Farewells for Said {
     fn farewell(&self, fault: Fault<'_>) -> Farewell {
         let Fault::Changed { from, to } = fault else {
             panic!("only a change is said farewell to here: {fault:?}");
         };
         self.0.lock().unwrap().push(
-            [from.user, from.service, to.user, to.service]
-                .map(str::to_owned)
-                .into(),
+            [
+                from.user,
+                from.service.as_bytes(),
+                to.user,
+                to.service.as_bytes(),
+            ]
+            .map(<[u8]>::to_vec),
         );
         Plain.farewell(fault)
     }
@@ -1550,6 +1554,7 @@ impl Farewells for Said {
 fn authenticate<H: Handler>(
     handler: Arc<H>,
     farewells: Arc<Said>,
+    user_names: Arc<dyn UserNames>,
     payloads: &[Vec<u8>],
 ) -> (Vec<u8>, Option<Error>, bool) {
     let mut config = Config::new(
@@ -1557,6 +1562,7 @@ fn authenticate<H: Handler>(
         ssh::Identification::new("2.0", "test", None).unwrap(),
     );
     config.farewells = farewells;
+    config.user_names = user_names;
     let mut layer = Ssh::with_transport(
         &ScopeSource::default(),
         Arc::new(config),
@@ -1613,7 +1619,8 @@ fn a_change_of_user_or_service_ends_the_connection_with_its_farewell() {
         let said = Arc::new(Said::default());
         let handler = Arc::new(ConnectionOnly(Default::default()));
         let payloads = [service_request(), userauth("ubuntu", none()), second];
-        let (replies, error, ended) = authenticate(handler, said.clone(), &payloads);
+        let (replies, error, ended) =
+            authenticate(handler, said.clone(), Arc::new(Plain), &payloads);
         assert!(error.is_none(), "{error:?}");
         let said = said.0.lock().unwrap().clone();
         match change {
@@ -1627,11 +1634,103 @@ fn a_change_of_user_or_service_ends_the_connection_with_its_farewell() {
                     replies,
                     [ssh::msg::SERVICE_ACCEPT, 51, ssh::msg::DISCONNECT]
                 );
-                assert_eq!(said, [change.map(str::to_owned).into()]);
+                assert_eq!(said, [change.map(|part| part.as_bytes().to_vec())]);
                 assert!(ended);
             }
         }
     }
+}
+
+/// The account a request is for is what the server's [`UserNames`] reads
+/// from its user name, any bytes, and a change of account is found from
+/// the fields a request starts with, before its method's are read: a
+/// request for another account that stops after its method's name gets
+/// the change's farewell, and one for the same account that does is
+/// refused. A name the reader refuses ends the connection.
+#[test]
+fn a_change_is_found_by_account_before_the_method_is_read() {
+    /// Takes any name without NUL, the account ending at a colon.
+    struct Styled;
+    impl UserNames for Styled {
+        fn account<'a>(&self, name: &'a [u8]) -> Option<&'a [u8]> {
+            (!name.contains(&0)).then(|| name.split(|&byte| byte == b':').next().unwrap_or(name))
+        }
+    }
+    /// A request from `user` by `method`, with none of its fields.
+    fn bare(user: &[u8], method: &str) -> Vec<u8> {
+        let mut payload = vec![50];
+        for field in [user, b"ssh-connection", method.as_bytes()] {
+            payload.extend_from_slice(&(field.len() as u32).to_be_bytes());
+            payload.extend_from_slice(field);
+        }
+        payload
+    }
+    let connection = b"ssh-connection".as_slice();
+    let failure = 51;
+    for (first, second, change) in [
+        (bare(b"ubuntu:a", "none"), bare(b"ubuntu:b", "none"), None),
+        (bare(b"ubuntu:a", "none"), bare(b"ubuntu", "none"), None),
+        (
+            bare(b"ubuntu:a", "none"),
+            bare(b"root:a", "none"),
+            Some([b"ubuntu".as_slice(), connection, b"root", connection]),
+        ),
+        (
+            bare(b"ubuntu", "none"),
+            bare(b"root", "password"),
+            Some([b"ubuntu".as_slice(), connection, b"root", connection]),
+        ),
+        (
+            bare(&[0xff], "none"),
+            bare(&[0x7f], "none"),
+            Some([[0xff].as_slice(), connection, &[0x7f], connection]),
+        ),
+    ] {
+        let said = Arc::new(Said::default());
+        let handler = Arc::new(ConnectionOnly(Default::default()));
+        let payloads = [service_request(), first, second];
+        let (replies, error, ended) =
+            authenticate(handler, said.clone(), Arc::new(Styled), &payloads);
+        assert!(error.is_none(), "{error:?}");
+        let said = said.0.lock().unwrap().clone();
+        match change {
+            None => {
+                assert_eq!(replies, [ssh::msg::SERVICE_ACCEPT, failure, failure]);
+                assert!(said.is_empty() && !ended);
+            }
+            Some(change) => {
+                // The stand-in transport writes a DISCONNECT as its number.
+                assert_eq!(
+                    replies,
+                    [ssh::msg::SERVICE_ACCEPT, failure, ssh::msg::DISCONNECT]
+                );
+                assert_eq!(said, [change.map(<[u8]>::to_vec)]);
+                assert!(ended);
+            }
+        }
+    }
+    for payloads in [
+        [
+            service_request(),
+            bare(b"ubuntu", "none"),
+            bare(b"ubuntu", "password"),
+        ],
+        [
+            service_request(),
+            bare(b"ubuntu", "none"),
+            bare(b"ub\0untu", "none"),
+        ],
+    ] {
+        let said = Arc::new(Said::default());
+        let handler = Arc::new(ConnectionOnly(Default::default()));
+        let (_, error, ended) = authenticate(handler, said.clone(), Arc::new(Styled), &payloads);
+        assert!(error.is_some() && ended);
+        assert!(said.0.lock().unwrap().is_empty());
+    }
+    let handler = Arc::new(ConnectionOnly(Default::default()));
+    let payloads = [service_request(), bare(&[0xff], "none")];
+    let (_, error, _) = authenticate(handler, Arc::default(), Arc::new(Plain), &payloads);
+    assert!(error.is_some(), "Plain takes only UTF-8 names");
 }
 
 /// RFC 4252 section 5: a first request for a service the server does not
@@ -1653,7 +1752,8 @@ fn a_request_for_another_service_never_succeeds() {
         userauth_for("ubuntu", "x", password()),
         userauth("ubuntu", password()),
     ];
-    let (replies, error, ended) = authenticate(handler.clone(), said.clone(), &payloads);
+    let (replies, error, ended) =
+        authenticate(handler.clone(), said.clone(), Arc::new(Plain), &payloads);
     assert!(error.is_none(), "{error:?}");
     assert_eq!(
         replies,
@@ -1662,15 +1762,14 @@ fn a_request_for_another_service_never_succeeds() {
     assert_eq!(*handler.0.lock().unwrap(), [false, false]);
     assert_eq!(
         *said.0.lock().unwrap(),
-        [["ubuntu", "x", "ubuntu", "ssh-connection"]
-            .map(str::to_owned)
-            .into()]
+        [["ubuntu", "x", "ubuntu", "ssh-connection"].map(|part| part.as_bytes().to_vec())]
     );
     assert!(ended);
 
     let observed = Arc::new(tests::Observed(Default::default()));
     let payloads = [service_request(), userauth_for("ubuntu", "x", password())];
-    let (replies, error, ended) = authenticate(observed, Arc::default(), &payloads);
+    let (replies, error, ended) =
+        authenticate(observed, Arc::default(), Arc::new(Plain), &payloads);
     assert_eq!(replies, [ssh::msg::SERVICE_ACCEPT]);
     assert!(error.is_some() && ended);
 }

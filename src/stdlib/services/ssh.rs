@@ -22,7 +22,7 @@ use crate::stdlib::layer::{
     Slots, StreamCommand, StreamEvent, Timers, Top, WriteFailure,
 };
 use crate::stdlib::protocols::ssh::transport::{
-    Extensions, HostKey, HostKeys, Moduli, PublicKey, StrictKex, TransportError,
+    Dispatch, Extensions, HostKey, HostKeys, Limits, Moduli, PublicKey, StrictKex, TransportError,
 };
 use crate::stdlib::protocols::ssh::{self, auth, connection as wire};
 use crate::stdlib::world::net::{Application, Arrival, Port};
@@ -134,8 +134,9 @@ pub enum Program {
 /// Everything accepted before starting a session.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SessionRequest {
-    /// Authenticated account name.
-    pub user: String,
+    /// The account the client authenticated as ([`UserNames`]), in the
+    /// bytes it sent.
+    pub user: Vec<u8>,
     /// Server channel number.
     pub channel: u32,
     /// The program to start.
@@ -196,8 +197,9 @@ pub enum Event {
     AuthenticationDecision(AuthDecision),
     /// Authentication completed and the success response was queued.
     Authenticated {
-        /// Authenticated account name.
-        user: String,
+        /// The account the client authenticated as ([`UserNames`]), in
+        /// the bytes it sent.
+        user: Vec<u8>,
         /// The authentication method that completed login.
         method: String,
     },
@@ -535,9 +537,9 @@ pub enum Fault<'a> {
     /// The client sent a message the server did not expect, and the
     /// server's [`OutOfTurn`] drops the connection for it.
     Unexpected(Unexpected),
-    /// An authentication request named another user or service than the
-    /// client's first one did. RFC 4252 section 5 lets the server end the
-    /// connection for it, and this server does.
+    /// An authentication request named another account or service than
+    /// the client's first one did ([`UserNames`]). RFC 4252 section 5 lets
+    /// the server end the connection for it, and this server does.
     Changed {
         /// Whom the first request was for.
         from: Principal<'a>,
@@ -549,10 +551,22 @@ pub enum Fault<'a> {
 /// Whom an authentication request is for (RFC 4252 section 5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Principal<'a> {
-    /// The user name.
-    pub user: &'a str,
+    /// The account the user name names, as the server's [`UserNames`]
+    /// reads it, in the bytes the client sent.
+    pub user: &'a [u8],
     /// The service the client would start once authenticated.
     pub service: &'a str,
+}
+
+/// How a server reads the user name in an authentication request (RFC
+/// 4252 section 5): which names it takes, and the account each names,
+/// which every later request must name too. A world playing a particular
+/// server reads names as that server does; [`Plain`] takes a UTF-8 name
+/// whole.
+pub trait UserNames: Send + Sync + 'static {
+    /// The account `name` names, part of it or all of it, or `None` for a
+    /// name the server refuses, which ends the connection without a word.
+    fn account<'a>(&self, name: &'a [u8]) -> Option<&'a [u8]>;
 }
 
 /// A message that came where the server did not expect it.
@@ -647,6 +661,14 @@ impl OutOfTurn for Plain {
     }
 }
 
+impl UserNames for Plain {
+    /// RFC 4252 section 5: the user name is UTF-8 text, and it is the
+    /// account.
+    fn account<'a>(&self, name: &'a [u8]) -> Option<&'a [u8]> {
+        std::str::from_utf8(name).ok().map(str::as_bytes)
+    }
+}
+
 impl Farewells for Plain {
     fn farewell(&self, fault: Fault<'_>) -> Farewell {
         let (reason, description) = match fault {
@@ -725,8 +747,17 @@ pub struct Config {
     pub moduli: Option<Arc<dyn Moduli>>,
     /// The extensions EXT_INFO names; the transport's own when absent.
     pub extensions: Option<Extensions>,
+    /// What the transport does with the messages RFC 4253 leaves to it:
+    /// when a client may start a new key exchange, and what becomes of a
+    /// message out of place.
+    pub dispatch: Dispatch,
+    /// The most the transport reads in one packet.
+    pub limits: Limits,
     /// Which client version lines are taken.
     pub version_rules: Arc<dyn ssh::VersionRules>,
+    /// Which user names authentication requests may carry, and the
+    /// account each names.
+    pub user_names: Arc<dyn UserNames>,
     /// What the server says when it drops a connection for a fault.
     pub farewells: Arc<dyn Farewells>,
     /// What the server does with a message it did not expect.
@@ -748,8 +779,9 @@ pub struct Config {
 }
 impl Config {
     /// A protocol server with bounded channels and authentication
-    /// attempts, RFC 4253's version rules, and [`Plain`] farewells and answers
-    /// to messages out of turn.
+    /// attempts, RFC 4253's dispatch, packet limits and version rules,
+    /// and [`Plain`] user names, farewells and answers to messages out of
+    /// turn.
     pub fn new(host_keys: Arc<HostKeys>, identification: ssh::Identification) -> Self {
         Self {
             host_keys,
@@ -757,7 +789,10 @@ impl Config {
             proposal: None,
             moduli: None,
             extensions: None,
+            dispatch: Dispatch::default(),
+            limits: Limits::default(),
             version_rules: Arc::new(ssh::Rfc4253),
+            user_names: Arc::new(Plain),
             farewells: Arc::new(Plain),
             out_of_turn: Arc::new(Plain),
             host_key_rotation: None,
@@ -1076,11 +1111,13 @@ pub struct Ssh<H: Handler, T: PacketTransport = StandardTransport> {
     next_channel: u32,
     credit_turn: Option<ChildId>,
     control: ConnectionControl,
-    /// The authenticated account, charged for what it holds.
-    user: Option<Owned<String>>,
-    /// The account the client authenticates as, until it has, charged
-    /// for what it holds.
-    auth_user: Option<Owned<String>>,
+    /// The account the client authenticated as, charged for what it
+    /// holds.
+    user: Option<Owned<Vec<u8>>>,
+    /// The account the client's first request named ([`UserNames`]),
+    /// until it has authenticated, charged for what it holds. It becomes
+    /// [`user`](Self::user) once the client has.
+    auth_user: Option<Owned<Vec<u8>>>,
     /// The service its first request named, kept and charged alike.
     auth_service: Option<Owned<String>>,
     /// Whether `ssh-userauth` has been granted, which lets
@@ -1381,12 +1418,52 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
             TransportState::Pending => None,
         }
     }
-    /// A USERAUTH_REQUEST, or the answers to a challenge. What it takes is
-    /// paid for before anything changes: its parse, the observer's copies
-    /// of the request and the answers, the account names kept while and
-    /// once it authenticates, the service name kept with the first, the
-    /// method's name, the banner's copy, and what checking a signature
-    /// allocates. Refused, it waits unparsed.
+
+    /// Whether a USERAUTH_REQUEST is for whom the first one was, read from
+    /// the fields it starts with, before its method's, as OpenSSH's
+    /// `input_userauth_request` reads them: the account its user name
+    /// names ([`UserNames`]) and its service must be the first request's,
+    /// or the connection ends with the farewell for the change (RFC 4252
+    /// section 5). Nothing is allocated. `false` once the farewell is said.
+    fn same_principal(&mut self, payload: &[u8], env: &mut Env<'_, Ended>) -> Result<bool, Error> {
+        let head = auth::Head::parse(payload)?;
+        let account = self
+            .config
+            .user_names
+            .account(head.user)
+            .ok_or(TransportError::State)?;
+        let (Some(user), Some(service)) = (&self.auth_user, &self.auth_service) else {
+            return Ok(true);
+        };
+        if **user == account && **service == head.service {
+            return Ok(true);
+        }
+        let (Some(user), Some(service)) = (self.auth_user.take(), self.auth_service.take()) else {
+            return Err(TransportError::State.into());
+        };
+        let fault = Fault::Changed {
+            from: Principal {
+                user: &user,
+                service: &service,
+            },
+            to: Principal {
+                user: account,
+                service: head.service,
+            },
+        };
+        self.farewell(env, fault, Ended::Closed)?;
+        Ok(false)
+    }
+
+    /// A USERAUTH_REQUEST, or the answers to a challenge. A request is for
+    /// whom the first one was, or the connection ends, before its method's
+    /// fields are read ([`same_principal`](Self::same_principal)). What
+    /// it takes is paid for before anything changes: its parse, the
+    /// observer's copies of the request and the answers, the account kept
+    /// from the first request on and its copy for the observer on success,
+    /// the service name kept with the first, the method's name, the
+    /// banner's copy, and what checking a signature allocates. Refused, it
+    /// waits unparsed.
     fn authentication(
         &mut self,
         payload: &[u8],
@@ -1394,6 +1471,9 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
     ) -> Result<Handled, Error> {
         if !self.service_requested || self.failure.is_some() {
             return Err(TransportError::State.into());
+        }
+        if payload.first() != Some(&61) && !self.same_principal(payload, env)? {
+            return Ok(Handled::Done);
         }
         let budget = env.budget().clone();
         let (request, responses) = if payload.first() == Some(&61) {
@@ -1427,6 +1507,8 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
             ),
             _ => 0,
         };
+        // The account, part of the user name, is kept from the first
+        // request on, and copied for the observer on success.
         let need = pending.heap()
             + responses.as_deref().map_or(0, Heap::heap)
             + 2 * pending.user.len()
@@ -1458,39 +1540,14 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
                 (request.ok_or(TransportError::State)?, None)
             }
         };
-        // Every request is for whom the first one was, or the connection
-        // ends (RFC 4252 section 5).
-        if self
-            .auth_user
-            .as_deref()
-            .is_some_and(|user| *user != request.user)
-            || self
-                .auth_service
-                .as_deref()
-                .is_some_and(|service| *service != request.service)
-        {
-            let (Some(user), Some(service)) = (self.auth_user.take(), self.auth_service.take())
-            else {
-                return Err(TransportError::State.into());
-            };
-            let fault = Fault::Changed {
-                from: Principal {
-                    user: user.as_str(),
-                    service: service.as_str(),
-                },
-                to: Principal {
-                    user: &request.user,
-                    service: &request.service,
-                },
-            };
-            self.farewell(env, fault, Ended::Closed)?;
-            return Ok(Handled::Done);
-        }
         if self.auth_user.is_none() {
-            let name = paid
-                .split(request.user.len())
+            let account = self
+                .config
+                .user_names
+                .account(&request.user)
                 .ok_or(TransportError::State)?;
-            self.auth_user = Some(Owned::new(request.user.clone(), name));
+            let name = paid.split(account.len()).ok_or(TransportError::State)?;
+            self.auth_user = Some(Owned::new(account.to_vec(), name));
             let service = paid
                 .split(request.service.len())
                 .ok_or(TransportError::State)?;
@@ -1590,19 +1647,15 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
                         wire::write_host_keys(keys.iter().map(HostKey::public_key), out)
                     })?;
                 }
-                let name = paid
-                    .split(request.user.len())
-                    .ok_or(TransportError::State)?;
-                self.user = Some(Owned::new(request.user.clone(), name));
-                self.auth_user = None;
+                self.user = self.auth_user.take();
                 self.auth_service = None;
                 self.challenge = None;
                 self.timers.cancel(&Timer::Login);
-                let (request, _parsed) = request.into_parts();
+                let user = self.user.as_deref().ok_or(TransportError::State)?;
                 self.handler.observe(
                     &self.context(env.now()),
                     &Event::Authenticated {
-                        user: request.user,
+                        user: user.clone(),
                         method: request.method.name().to_owned(),
                     },
                 );
@@ -2713,12 +2766,17 @@ mod tests {
             }
             drop(client);
             let user = task.await.unwrap();
-            assert_eq!(user.as_deref(), (method != "invalid").then_some("guest"));
+            assert_eq!(
+                user.as_deref(),
+                (method != "invalid").then_some(&b"guest"[..])
+            );
             let events = observed.0.lock().unwrap();
             let completed: Vec<_> = events
                 .iter()
                 .filter_map(|event| match event {
-                    Event::Authenticated { user, method } => Some((user.as_str(), method.as_str())),
+                    Event::Authenticated { user, method } => {
+                        Some((user.as_slice(), method.as_str()))
+                    }
                     _ => None,
                 })
                 .collect();
@@ -2738,7 +2796,7 @@ mod tests {
                     }
                 )));
             } else {
-                assert_eq!(completed, [("guest", method)]);
+                assert_eq!(completed, [(&b"guest"[..], method)]);
             }
         }
     }

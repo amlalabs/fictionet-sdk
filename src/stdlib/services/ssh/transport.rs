@@ -9,7 +9,7 @@
 //! acknowledge delivery itself.
 
 use super::Config;
-use crate::stdlib::codec::{Heap, Stream, Wire};
+use crate::stdlib::codec::{Heap, Stream};
 use crate::stdlib::layer::{Budget, Charge, Owned};
 use crate::stdlib::network::ConnInfo;
 use crate::stdlib::protocols::ssh::transport::Transport;
@@ -211,6 +211,12 @@ impl StandardTransport {
         transport
             .set_version_rules(config.version_rules.clone())
             .expect("a transport not yet started");
+        transport
+            .set_dispatch(config.dispatch)
+            .expect("a transport not yet started");
+        transport
+            .set_limits(config.limits)
+            .expect("limits of at least RFC 4253's");
         if let Some(extensions) = &config.extensions {
             transport
                 .set_extensions(extensions.clone())
@@ -389,14 +395,14 @@ impl PacketTransport for StandardTransport {
         charge.shrink_to(need);
         match &event {
             TransportEvent::Version(version) => observe(Observation::Version(version.clone())),
-            // The observer's parse is gone before negotiation parses again.
+            // The observer's parse is gone before negotiation parses
+            // again. A KEXINIT that does not parse is not observed: the
+            // transport refuses it, or answers it as a message out of
+            // place without reading it.
             TransportEvent::Packet { payload, .. } if payload.first() == Some(&20) => {
-                let ssh::Message::KexInit(proposal) =
-                    ssh::Message::parse(payload).map_err(TransportError::from)?
-                else {
-                    return Err(TransportError::State.into());
-                };
-                observe(Observation::Proposal(Box::new(proposal)));
+                if let Ok(proposal) = self.stream.get_ref().read_proposal(payload) {
+                    observe(Observation::Proposal(Box::new(proposal)));
+                }
             }
             TransportEvent::Packet { .. } => {}
         }
@@ -429,6 +435,7 @@ impl PacketTransport for StandardTransport {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::stdlib::codec::Wire;
     use crate::stdlib::protocols::ssh::transport::{HostKey, HostKeys};
     use std::sync::Arc;
 

@@ -359,6 +359,88 @@ pub fn probes() -> Vec<Probe> {
     ] {
         probes.push(Probe::new(name, after_version(&input)));
     }
+    // Messages out of place during the first exchange, and PING and PONG,
+    // which the server reads at any time but during a strict exchange.
+    let not_strict = || kexinit("curve25519-sha256");
+    let ping = framed(&[&[192][..], &string(b"abc")].concat(), None);
+    let pong = framed(&[&[193][..], &string(b"abc")].concat(), None);
+    let service = framed(&[&[5][..], &string(b"ssh-userauth")].concat(), None);
+    for (name, input) in [
+        (
+            "not strict, then PING",
+            [not_strict(), ping.clone()].concat(),
+        ),
+        ("not strict, then PONG", [not_strict(), pong].concat()),
+        (
+            "PING, then not strict",
+            [ping.clone(), not_strict()].concat(),
+        ),
+        ("PING, then strict", [ping, kexinit(STRICT)].concat()),
+        (
+            "not strict, then PING without its data",
+            [not_strict(), framed(&[192], None)].concat(),
+        ),
+        (
+            "not strict, then a service request",
+            [not_strict(), service.clone()].concat(),
+        ),
+        (
+            "a service request, then not strict",
+            [service, not_strict()].concat(),
+        ),
+        (
+            "not strict, then EXT_INFO",
+            [not_strict(), framed(&[7, 0, 0, 0, 0], None)].concat(),
+        ),
+        (
+            "not strict, then KEXINIT again",
+            [not_strict(), not_strict()].concat(),
+        ),
+        (
+            "not strict, then a KEXINIT with no fields",
+            [not_strict(), framed(&[20], None)].concat(),
+        ),
+        (
+            "not strict, then NEWKEYS",
+            [not_strict(), framed(&[21], None)].concat(),
+        ),
+        (
+            "not strict, then message 49",
+            [not_strict(), framed(&[49], None)].concat(),
+        ),
+        (
+            "group exchange, then message 30",
+            [
+                kexinit(GEX),
+                framed(&[&[30][..], &2048u32.to_be_bytes()].concat(), None),
+            ]
+            .concat(),
+        ),
+    ] {
+        probes.push(Probe::new(name, after_version(&input)));
+    }
+    // Packets longer than RFC 4253's 35000 bytes, up to OpenSSH's
+    // PACKET_MAX_SIZE of 256 KiB, and one past it.
+    let ignore = |len: usize| framed(&[&[2][..], &string(&vec![0; len])].concat(), None);
+    let names = (0..6000).map(|i| format!("x{i:05}")).collect::<Vec<_>>();
+    for (name, input) in [
+        ("an IGNORE of 40000 bytes", ignore(40_000)),
+        ("an IGNORE of 262000 bytes", ignore(262_000)),
+        (
+            "not strict, then an IGNORE of 40000 bytes",
+            [not_strict(), ignore(40_000)].concat(),
+        ),
+        (
+            "a KEXINIT of 42000 bytes",
+            kexinit(&format!("curve25519-sha256,{}", names.join(","))),
+        ),
+        (
+            "length 262148",
+            [&262_148u32.to_be_bytes()[..], &[0; 12]].concat(),
+        ),
+    ] {
+        probes.push(Probe::new(name, after_version(&input)));
+    }
     let mut truncated = Probe::new(
         "a packet cut short, then the end of input",
         after_version(&[&100u32.to_be_bytes()[..], &[0; 20]].concat()),

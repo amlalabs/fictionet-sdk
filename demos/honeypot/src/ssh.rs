@@ -128,16 +128,12 @@ impl ssh::Handler for Application {
                         .wrapping_add(context.now.since_start().as_secs() as u32);
                     password_failure_delay(
                         self.delay_secret,
-                        attempt.request.user.as_bytes(),
+                        &attempt.request.user,
                         pam_seed,
                         Duration::ZERO,
                     )
                 } else {
-                    authentication_delay(
-                        self.delay_secret,
-                        attempt.request.user.as_bytes(),
-                        Duration::ZERO,
-                    )
+                    authentication_delay(self.delay_secret, &attempt.request.user, Duration::ZERO)
                 },
             }
         }
@@ -164,8 +160,9 @@ impl ssh::Handler for Application {
     ) -> Option<Shell> {
         let user: String = request
             .user
-            .chars()
-            .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
+            .iter()
+            .filter(|&&c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
+            .map(|&c| char::from(c))
             .take(32)
             .collect();
         let user = if user.is_empty() {

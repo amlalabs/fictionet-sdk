@@ -176,17 +176,22 @@ impl Profile {
     /// A server that looks like this installation: its identification,
     /// its ordered algorithms with `host_keys`', the group exchange over
     /// `moduli` (normally [`moduli::OpenSshModuli::ubuntu_24_04`], made
-    /// once and shared), its EXT_INFO, the version lines it takes, what it
-    /// says as it drops a connection, what it does with messages out of
-    /// turn and how it announces and proves its host keys
-    /// ([`openssh::OpenSsh`]), and its authentication limits and banner.
+    /// once and shared), its EXT_INFO, how its transport dispatches
+    /// messages and how long a packet it reads, the version lines and
+    /// user names it takes, what it says as it drops a connection, what it
+    /// does with messages out of turn and how it announces and proves its
+    /// host keys ([`openssh::OpenSsh`]), and its authentication limits and
+    /// banner.
     pub fn server_config(&self, host_keys: Arc<HostKeys>, moduli: Arc<dyn Moduli>) -> Config {
         let supported = Transport::new(host_keys.clone(), self.identification.clone());
         let mut config = Config::new(host_keys, self.identification.clone());
         config.proposal = Some(self.proposal(supported.proposal(), [0; 16]));
         config.moduli = Some(moduli);
         config.extensions = Some(self.extensions());
+        config.dispatch = openssh::OpenSsh::DISPATCH;
+        config.limits = openssh::OpenSsh::LIMITS;
         config.version_rules = Arc::new(openssh::OpenSsh);
+        config.user_names = Arc::new(openssh::OpenSsh);
         config.farewells = Arc::new(openssh::OpenSsh);
         config.out_of_turn = Arc::new(openssh::OpenSsh);
         config.host_key_rotation = Some(Arc::new(openssh::OpenSsh));
