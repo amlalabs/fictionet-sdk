@@ -164,12 +164,7 @@ pub fn network(
         };
         let inner = match &port.service {
             Service::Ssh => fictionet_extras::linux::with_ipv4_options(
-                ssh::server(
-                    fcx,
-                    config.ssh_auth.clone(),
-                    config.ssh_host_keys,
-                    observer.clone(),
-                ),
+                ssh::server(fcx, config, clock, observer.clone()),
                 timestamp,
             ),
             Service::Http if config.http_profile == HttpProfile::Caddy => listener(

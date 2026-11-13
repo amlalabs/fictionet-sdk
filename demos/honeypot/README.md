@@ -175,6 +175,14 @@ The executable needs no Rust toolchain, `fictionet` CLI or helper process
 where it runs. Dynamic system library dependencies still follow the chosen
 build target. `--version` prints the build version.
 
+Every run's `configuration` record names the world's seed (`world_seed`) and
+the commit the executable was built from (`build_commit`, with `modified`
+when tracked files had changes). `cargo xtask-host honeypot-aws deploy` passes
+the commit to the build in `HONEYPOT_COMMIT`; a build without it records
+none. With the frames, the seed is what is needed to run a recorded visit
+through the world again. Logs from before these fields read back without
+them.
+
 The primary command is `honeypot run --interface NAME`, configured on the
 command line only. `--help` lists options; unknown options fail. `--address`, `--address-v6`,
 `--gateway` and `--gateway-v6` set the server's addresses and the link's
@@ -206,7 +214,20 @@ MPTCP negotiation. Joined subflows are accepted and logged but do not form a
 complete multipath application data path. Bursts remain configurable heuristics.
 
 SSH implements real encrypted negotiation, authentication, channel requests,
-a simulated prompt and first-command disconnect. The default accepts supplied
+a simulated prompt and first-command disconnect. From login to that prompt
+it sends what Ubuntu 24.04 sends (`fictionet_extras::ssh::login`): the
+message of the day with the host's figures, `/etc/legal` on an account's
+first session, the previous terminal login after that, and bash's prompt
+with bracketed paste turned on. The honeypot shows it as Canonical's EC2 AMI
+shows it (`Image::Ec2`): the host name EC2 gives the `--address`
+(`ip-172-31-22-221` for 172.31.22.221), the address on `ens5`, kernel
+7.0.0-1014-aws, the news Canonical serves to AWS, and among the figures the
+AMI's disk use and the -273.1 C a Nitro instance's sensor reports. Every
+byte of a login matched a t3.nano launched from that AMI on 2026-11-12 by
+`cargo xtask-host honeypot-aws reference`, which compares the logins and
+deletes the instance; the same comparison against the generic cloud image
+in QEMU matches too. Memory use and load depend on the instance and the
+moment, and are the world's picks. The default accepts supplied
 passwords and correctly signed public keys; `none` is refused. `--ssh-auth
 reject` rejects credentials, and `password:VALUE` requires that password or a
 correctly signed public key. An actual authenticated transition is distinct
@@ -332,6 +353,7 @@ it stops and says to run `aws login`.
 | `dashboard` | Forwards `127.0.0.1:8700` here to the same port on the instance over SSH, until Ctrl-C. |
 | `stop`, `start` | Stops or starts the instance. Both addresses stay. |
 | `terminate` | Terminates the instance and deletes the data interface, both security groups, the key pair (in AWS and here) and both Elastic IPs. |
+| `reference` | Launches a t3.nano from Canonical's current Ubuntu 24.04 AMI, with its own key pair and a security group that admits SSH from this workstation only, all tagged `Name=fictionet-honeypot-reference` and `Purpose=honeypot-ssh-login-comparison`. Saves what it runs (`uname -a`, the message-of-the-day scripts and output, package versions) and the output of `tests/ssh_diff/login.rs` run against it with `SSH_DIFF_NOBLE_IMAGE=ec2` beside the state file, then terminates it, deletes the group and the key pair, and checks AWS no longer has them. Needs `SSH_DIFF_PYTHON`. `reference clean` finishes the deletions for a run that was cut short. It never touches the honeypot's own resources. |
 
 `launch` records the ID of each resource it creates in
 `~/.local/state/fictionet/honeypot-aws/state.json` (or under
@@ -405,7 +427,7 @@ systemd-run --user --scope -q --slice=fictionet-work.slice -p MemoryMax=8G -p Me
 | --- | --- |
 | `tests/port_zero.rs` | Sixteen probes, eleven with a literal zero port: the resets, the source-zero handshake and close, UDP delivery with the source kept, port unreachable quoting the probe, and one `port_zero` line per zero-port probe pointing at its packet in the IP capture |
 | `tests/initiated.rs` | TCP and UDP exchanges started through `Honeypot::program` between two honeypots, then inbound HTTP on the same attachment, and the capture of both directions |
-| `tests/ethernet.rs` | The same probes and exchanges through `start_raw`, over two in-memory raw attachments joined by a task that copies frames: ARP and gateway resolution, the Ethernet capture and its log lines, and the queue counters |
+| `tests/ethernet.rs` | The same probes and exchanges through `start_raw`, over two in-memory raw attachments joined by a task that copies frames: ARP and gateway resolution, the Ethernet capture and its log lines, and the queue counters; and the seed read back from a run's log runs the world again to the same KEXINIT cookies and padding, where another seed does not |
 | `tests/traps.rs` | The MCP, A2A and fleet gates, the 150-second retry hold, a client leaving a held answer, the trickled log, host-check counts, a full session table, input that is not HTTP, and the gate records read back from the log as typed values |
 | `tests/harness_clients.rs` | The MCP handshakes Claude Code, opencode, Hermes Agent and OpenClaw sent the live honeypot, replayed: each client reaches the tools over Streamable HTTP or HTTP+SSE and its verdict names its harness; a hand-written initialize still meets the model gate; a 2026-07-28 request is told to initialize |
 | `tests/attribution.rs` | A scripted agent's visit with live attribution on the writer: the verdicts it wrote equal the rules run offline over the same log, and the dashboard (in headless Chromium), fed the stored log, shows markup the visitor sent as text |
