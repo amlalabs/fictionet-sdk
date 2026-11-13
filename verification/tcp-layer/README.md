@@ -137,7 +137,7 @@ on the property or assertion it names.
 
 | Proof | Passing runs | Controls |
 | --- | --- | --- |
-| [`tcp-port-zero`](../tcp-port-zero/README.md), TLA+ | `Socket` (18,192 generated, 1,072 distinct), `Binding_allocation` (1,506, 288), `Binding_preparation` (233,258, 9,986) | `Socket_nonzero_reset`: `PassiveResetRestores` |
+| [`tcp-port-zero`](../tcp-port-zero/README.md), Rust exploration | Production socket lifecycle, port allocation and host preparation through `cargo xtask explore tcp-port-zero` | A public reset adapter breaks `PassiveResetRestores` |
 | `tcp-port-zero`, Kani | the socket, round-trip and renaming proofs (6,203, 452 and 739 checks, `8ef4c8781`) | each of the three fails on its one assertion |
 | [`lifecycle`](../lifecycle/README.md), TLA+ | `Conn` (2,476, 754), `Core_fixed` (508,676, 101,130), `Core_wide` (149,792, 24,000) | the five `Conn_without_*`; `Core_original_idle`: `IdleNeedsQuiet`; `Core_original_broken`: `ObservedCancel` |
 | `lifecycle`, Kani | the four `serve` proofs: timers (1,256 checks), budget (429), connection count (451), wake handle (813) | none: these proofs have no controls yet |

@@ -2,10 +2,11 @@
 //! it should. `cargo xtask explore` runs this.
 //!
 //! ```text
-//! explore [arena | runners | lab-clock | world-core | world-edge | codec | observer | dissector | dissector-tls]...
+//! explore [EXPLORATION]...
 //! ```
 //!
-//! With no names, it runs them all. It prints every report, with how long
+//! `explore --help` lists the explorations. With no names, it runs them
+//! all. It prints every report, with how long
 //! it took and the path to anything it found, and fails if any exploration
 //! found other than what it expects.
 
@@ -13,10 +14,24 @@ use std::fmt::Debug;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
+use clap::{Parser, ValueEnum};
+
+use fictionet::stdlib::codec::Side;
 use fictionet_explore::arena::ArenaCalls;
 use fictionet_explore::codec::{DemuxModel, Reply};
 use fictionet_explore::lab_clock::{LabClock, Task};
+use fictionet_explore::qpack_storage::{
+    Boundary, Caller as StorageCaller, Storage, Violation as StorageViolation,
+};
+use fictionet_explore::qpack_sync::{Feedback, FeedbackViolation, Queue, Synchronization};
+use fictionet_explore::qpack_table::{Reservation, TableCalls, Violation as TableViolation};
 use fictionet_explore::runners::{Carrier, DatagramRunner, Kind, Runner, StreamRunner};
+use fictionet_explore::ssh_channel::{Adjust, Claim, Policy, Violation};
+use fictionet_explore::tcp_port_zero_binding::{Allocation, Exhaustion, Preparation};
+use fictionet_explore::tcp_port_zero_socket::{SocketLifecycle, Violation as SocketViolation};
+use fictionet_explore::websocket_assembly::{self, Assembly, Implementation};
+use fictionet_explore::websocket_echo::{self, Echo, Style};
+use fictionet_explore::websocket_messages::{self, Caller, Receive};
 use fictionet_explore::world_core::{self, Variant, WorldCore};
 use fictionet_explore::world_edge::{self, Adapter, Device, WorldEdge};
 use fictionet_explore::{Bounds, Expect, Model, Report, Verdict, explore};
@@ -27,13 +42,10 @@ const BOUNDS: Bounds = Bounds {
     depth: 100_000,
 };
 
-/// The explorations, by name.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The explorations, by name: each variant's name in kebab case, such as
+/// `world-core`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 enum Exploration {
-    Codec,
-    Observer,
-    Dissector,
-    DissectorTls,
     /// The real arena from empty through every order of seven inserts
     /// and removes, which must hold.
     Arena,
@@ -51,36 +63,28 @@ enum Exploration {
     /// Two attachments' frames through the lanes, the edge and a world
     /// that may refuse, which must hold, and its two controls.
     WorldEdge,
+    /// TCP port identity, admission, resets, allocation and preparation.
+    TcpPortZero,
+    /// Receive credit and adjustments on the production SSH channel.
+    SshAdjust,
+    /// Message decoding, assembly allocation and the test echo handlers.
+    Websocket,
+    /// QPACK synchronization, feedback ownership and allocated table storage.
+    Qpack,
+    /// Demultiplexer accounting and scheduling, which must hold.
+    Codec,
+    /// Ordered bytes, holes and ends through the passive TCP observer,
+    /// which must hold, and its six controls.
+    Observer,
+    /// Stream framing and placement, HTTP pairing and passive HPACK
+    /// tables, which must hold, and their wrong public adapters.
+    Dissector,
+    /// Encrypted records through the passive TLS session, which must
+    /// hold, and its two controls.
+    DissectorTls,
 }
 
 impl Exploration {
-    const ALL: [Exploration; 9] = [
-        Exploration::Codec,
-        Exploration::Observer,
-        Exploration::Dissector,
-        Exploration::DissectorTls,
-        Exploration::Arena,
-        Exploration::Runners,
-        Exploration::LabClock,
-        Exploration::WorldCore,
-        Exploration::WorldEdge,
-    ];
-
-    fn named(name: &str) -> Option<Exploration> {
-        match name {
-            "codec" => Some(Exploration::Codec),
-            "observer" => Some(Exploration::Observer),
-            "dissector" => Some(Exploration::Dissector),
-            "dissector-tls" => Some(Exploration::DissectorTls),
-            "arena" => Some(Exploration::Arena),
-            "runners" => Some(Exploration::Runners),
-            "lab-clock" => Some(Exploration::LabClock),
-            "world-core" => Some(Exploration::WorldCore),
-            "world-edge" => Some(Exploration::WorldEdge),
-            _ => None,
-        }
-    }
-
     /// Runs it; returns how many of its cases did not find what they should.
     fn run(self) -> usize {
         match self {
@@ -178,6 +182,282 @@ impl Exploration {
                         .sum::<usize>()
                 })
                 .sum(),
+            Exploration::Qpack => {
+                let mut failures = failed([
+                    check("QPACK encoder and decoder", &Synchronization, Expect::Holds),
+                    check(
+                        "QPACK ordered feedback",
+                        &Feedback {
+                            queue: Queue::Ordered,
+                        },
+                        Expect::Holds,
+                    ),
+                    check(
+                        "QPACK table storage",
+                        &TableCalls {
+                            inserts: 6,
+                            reservation: Reservation::Full,
+                        },
+                        Expect::Holds,
+                    ),
+                ]);
+                for (queue, property) in [
+                    (Queue::DropAcknowledgments, FeedbackViolation::Accounting),
+                    (Queue::Reversed, FeedbackViolation::Accounting),
+                    (Queue::Unbounded, FeedbackViolation::PendingBound),
+                ] {
+                    failures += usize::from(!breaks(
+                        &format!("QPACK feedback {queue:?} (control)"),
+                        &Feedback { queue },
+                        property,
+                        Clone::clone,
+                    ));
+                }
+                for reservation in [Reservation::None, Reservation::PayloadOnly] {
+                    failures += usize::from(!breaks(
+                        &format!("QPACK table {reservation:?} (control)"),
+                        &TableCalls {
+                            inserts: 6,
+                            reservation,
+                        },
+                        TableViolation::TablePaid,
+                        Clone::clone,
+                    ));
+                }
+                for boundary in [Boundary::Empty, Boundary::Bytes, Boundary::Sections] {
+                    let calls = if boundary == Boundary::Empty { 3 } else { 2 };
+                    failures += usize::from(!check(
+                        &format!("QPACK blocked storage {boundary:?}"),
+                        &Storage {
+                            caller: StorageCaller::Bounded,
+                            boundary,
+                            calls,
+                        },
+                        Expect::Holds,
+                    ));
+                }
+                for (caller, boundary, calls, property) in [
+                    (
+                        StorageCaller::LateReservation,
+                        Boundary::Empty,
+                        1,
+                        StorageViolation::StoragePaid,
+                    ),
+                    (
+                        StorageCaller::UnpaidSlots,
+                        Boundary::Empty,
+                        1,
+                        StorageViolation::StoragePaid,
+                    ),
+                    (
+                        StorageCaller::UnpaidCopy,
+                        Boundary::Empty,
+                        1,
+                        StorageViolation::StoragePaid,
+                    ),
+                    (
+                        StorageCaller::UnboundedBytes,
+                        Boundary::Bytes,
+                        1,
+                        StorageViolation::BodiesBounded,
+                    ),
+                    (
+                        StorageCaller::UnboundedSections,
+                        Boundary::Sections,
+                        1,
+                        StorageViolation::SectionsBounded,
+                    ),
+                    (
+                        StorageCaller::UnboundedStreams,
+                        Boundary::Empty,
+                        3,
+                        StorageViolation::StreamsBounded,
+                    ),
+                    (
+                        StorageCaller::UnboundedOutput,
+                        Boundary::Empty,
+                        3,
+                        StorageViolation::FeedbackBounded,
+                    ),
+                ] {
+                    failures += usize::from(!breaks(
+                        &format!("QPACK blocked storage {caller:?} (control)"),
+                        &Storage {
+                            caller,
+                            boundary,
+                            calls,
+                        },
+                        property,
+                        Clone::clone,
+                    ));
+                }
+                failures
+            }
+            Exploration::Websocket => {
+                let messages: usize = [Side::Client, Side::Server]
+                    .into_iter()
+                    .map(|receiver| {
+                        let model = |caller| Receive {
+                            receiver,
+                            frames: 4,
+                            limit: 2,
+                            caller,
+                        };
+                        let base = usize::from(!check(
+                            &format!("websocket messages received by {receiver:?}"),
+                            &model(Caller::Retain),
+                            Expect::Holds,
+                        ));
+                        let controls: usize = [
+                            (
+                                Caller::RepairFragmentOrder,
+                                websocket_messages::Violation::FragmentOrder,
+                            ),
+                            (
+                                Caller::AcceptMalformedControl,
+                                websocket_messages::Violation::ControlAtomic,
+                            ),
+                            (
+                                Caller::AcceptShortClose,
+                                websocket_messages::Violation::CloseBody,
+                            ),
+                            (
+                                Caller::ExcessiveLimit,
+                                websocket_messages::Violation::ChargedBeforeGrowth,
+                            ),
+                            (
+                                Caller::RestartAfterClose,
+                                websocket_messages::Violation::DiscardAfterClose,
+                            ),
+                            (
+                                Caller::RestartForRepeatedClose,
+                                websocket_messages::Violation::OneReceivedClose,
+                            ),
+                            (
+                                Caller::ResetAfterControl,
+                                websocket_messages::Violation::ControlPreservesPartial,
+                            ),
+                            (
+                                Caller::ChargeControl,
+                                websocket_messages::Violation::ValidControlAccepted,
+                            ),
+                        ]
+                        .into_iter()
+                        .map(|(caller, property)| {
+                            usize::from(!breaks(
+                                &format!(
+                                    "websocket messages {receiver:?} with {caller:?} (control)"
+                                ),
+                                &model(caller),
+                                property,
+                                |violation| *violation,
+                            ))
+                        })
+                        .sum();
+                        base + controls
+                    })
+                    .sum();
+                let assembly = usize::from(!check(
+                    "websocket assembly",
+                    &Assembly {
+                        implementation: Implementation::Production,
+                    },
+                    Expect::Holds,
+                ));
+                let controls: usize = [
+                    (
+                        Implementation::CopyBeforeAdmission,
+                        websocket_assembly::Violation::StepPaid,
+                    ),
+                    (
+                        Implementation::UnclampedGrowth,
+                        websocket_assembly::Violation::RetainedPaid,
+                    ),
+                    (
+                        Implementation::ReportLength,
+                        websocket_assembly::Violation::HeldTracks,
+                    ),
+                ]
+                .into_iter()
+                .map(|(implementation, property)| {
+                    usize::from(!breaks(
+                        &format!("websocket assembly with {implementation:?} (control)"),
+                        &Assembly { implementation },
+                        property,
+                        |violation| *violation,
+                    ))
+                })
+                .sum();
+                let echo: usize = [Style::Plain, Style::Prefixed]
+                    .into_iter()
+                    .map(|style| {
+                        usize::from(!check(
+                            &format!("websocket echo {style:?}"),
+                            &Echo { steps: 4, style },
+                            Expect::Holds,
+                        ))
+                    })
+                    .sum();
+                let echo_controls: usize = websocket_echo::controls::EXPECTED
+                    .into_iter()
+                    .map(|(wrong, property)| {
+                        usize::from(!breaks(
+                            &format!("websocket echo with {wrong:?} (control)"),
+                            &websocket_echo::controls::Control { wrong, property },
+                            property,
+                            |violation| *violation,
+                        ))
+                    })
+                    .sum();
+                messages + assembly + controls + echo + echo_controls
+            }
+            Exploration::TcpPortZero => failed([
+                check("TCP port allocation", &Allocation, Expect::Holds),
+                check("TCP ephemeral range exhaustion", &Exhaustion, Expect::Holds),
+                check("TCP host preparation", &Preparation, Expect::Holds),
+                check(
+                    "TCP socket port identity and lifecycle",
+                    &SocketLifecycle {
+                        nonzero_reset: false,
+                    },
+                    Expect::Holds,
+                ),
+                breaks(
+                    "TCP socket with a nonzero reset guard (control)",
+                    &SocketLifecycle {
+                        nonzero_reset: true,
+                    },
+                    SocketViolation::PassiveResetRestores,
+                    Clone::clone,
+                ),
+            ]),
+            Exploration::SshAdjust => {
+                let model = |policy, claim| Adjust {
+                    window: 64,
+                    transfer: 64,
+                    policy,
+                    claim,
+                };
+                failed([
+                    check(
+                        "SSH full window adjustments",
+                        &model(Policy::HalfWindow, Claim::AtMost),
+                        Expect::Holds,
+                    ),
+                    breaks(
+                        "SSH adjustment bound is attainable",
+                        &model(Policy::HalfWindow, Claim::Below),
+                        Violation::BoundReached,
+                        |violation| *violation,
+                    ),
+                    breaks(
+                        "SSH with an adjustment after every release (control)",
+                        &model(Policy::EveryRelease, Claim::AtMost),
+                        Violation::Few,
+                        |violation| *violation,
+                    ),
+                ])
+            }
             Exploration::Arena => {
                 let met = check(
                     "arena through every order of seven calls",
@@ -224,6 +504,16 @@ impl Exploration {
                     check(
                         "world core with a proc that goes again for nothing (control)",
                         &core(Variant::Spins),
+                        Expect::ClockStill,
+                    ),
+                    check(
+                        "world core with a proc that goes again and arms a wake each step (control)",
+                        &core(Variant::ArmsAndSpins),
+                        Expect::ClockStill,
+                    ),
+                    check(
+                        "world core with a proc that goes again and spawns a child each step (control)",
+                        &core(Variant::SpawnsAndSpins),
                         Expect::ClockStill,
                     ),
                     check(
@@ -449,7 +739,7 @@ fn check<M: Model>(name: &str, model: &M, expect: Expect) -> bool {
 /// Explores `model`, prints the report, and says whether the first thing
 /// it found is a state that breaks `property`, which `of` reads from a
 /// violation.
-fn breaks<M: Model, P: Copy + Debug + PartialEq>(
+fn breaks<M: Model, P: Debug + PartialEq>(
     name: &str,
     model: &M,
     property: P,
@@ -465,25 +755,20 @@ fn breaks<M: Model, P: Copy + Debug + PartialEq>(
     met
 }
 
+/// Runs the named explorations, or all of them.
+#[derive(Parser)]
+struct Args {
+    /// The explorations to run. With none, every one runs.
+    #[arg(value_enum)]
+    explorations: Vec<Exploration>,
+}
+
 fn main() -> ExitCode {
-    let names: Vec<String> = std::env::args().skip(1).collect();
-    let chosen = if names.is_empty() {
-        Exploration::ALL.to_vec()
+    let Args { explorations } = Args::parse();
+    let chosen = if explorations.is_empty() {
+        Exploration::value_variants().to_vec()
     } else {
-        let mut chosen = Vec::new();
-        for name in &names {
-            match Exploration::named(name) {
-                Some(exploration) => chosen.push(exploration),
-                None => {
-                    eprintln!(
-                        "unknown exploration {name}: expected arena, runners, lab-clock, \
-                         world-core, world-edge, codec, observer, dissector or dissector-tls"
-                    );
-                    return ExitCode::FAILURE;
-                }
-            }
-        }
-        chosen
+        explorations
     };
     let failed: usize = chosen.into_iter().map(Exploration::run).sum();
     if failed == 0 {

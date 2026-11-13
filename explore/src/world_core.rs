@@ -39,8 +39,8 @@ use std::time::Duration;
 
 use fictionet::time::{Instant, ms};
 use fictionet::world::{
-    AskId, Charge, Charging, Closed, Elapsed, Env, LinkEnd, ProcId, Rebase, Recv, SendPacket,
-    Sleep, Step, Timeout, View, World, charge, recv, send, sleep, timeout,
+    AskId, Basis, Charge, Charging, Closed, Elapsed, Env, LinkEnd, ProcId, Rebase, Recv,
+    SendPacket, Sleep, Step, Timeout, View, World, charge, recv, send, sleep, timeout,
 };
 use fictionet::{PACKET_COST, Packet};
 use fictionet_buf::Fork;
@@ -63,6 +63,14 @@ pub enum Variant {
     /// a cycle. A proc that does nothing at all before `again()` is
     /// stopped sooner, by the world's own debug check of that rule.
     Spins,
+    /// [`Variant::Spins`], that also arms a wake 5 ms out on every step:
+    /// each wake is armed after more waits than the last, which a key
+    /// must not count. TimeMoves, as a cycle.
+    ArmsAndSpins,
+    /// A proc that calls `again()` forever and spawns a child that ends at
+    /// once on every step: each child takes a slot that held more values
+    /// before, which a key must not count. TimeMoves, as a cycle.
+    SpawnsAndSpins,
     /// Two procs that each hold the only end the other could be sent
     /// a packet through, and both wait to read: TimeMoves, as a deadlock.
     Crossed,
@@ -129,6 +137,13 @@ pub enum Part {
     Silent,
     /// The control that spins.
     Spins,
+    /// The control that spins and arms a wake 5 ms out on every step.
+    ArmsAndSpins,
+    /// The control that spins and spawns a child that ends at once on
+    /// every step.
+    SpawnsAndSpins,
+    /// Ends at its first step: the child [`Part::SpawnsAndSpins`] spawns.
+    Ends,
     /// Reads one packet: two of these are the crossed control, and one is
     /// the watcher's child.
     Reads(Recv),
@@ -176,6 +191,20 @@ impl Step<Seen, Part> for Part {
                 env.again();
                 Poll::Pending
             }
+            Part::ArmsAndSpins => {
+                let charge = env.charge(1).expect("a proc's own node has no limit");
+                env.release(charge);
+                env.wake_at(env.now() + ms(5))
+                    .expect("a time later than now");
+                env.again();
+                Poll::Pending
+            }
+            Part::SpawnsAndSpins => {
+                env.spawn(Part::Ends);
+                env.again();
+                Poll::Pending
+            }
+            Part::Ends => Poll::Ready(()),
             Part::Reads(reading) => reading.step(env).map(drop),
             Part::Watcher { end, until } => {
                 if let Some(end) = end.take() {
@@ -198,41 +227,69 @@ impl Step<Seen, Part> for Part {
             | Part::Asker { .. }
             | Part::Silent
             | Part::Spins
+            | Part::ArmsAndSpins
+            | Part::SpawnsAndSpins
+            | Part::Ends
             | Part::Reads(_)
             | Part::Watcher { .. } => {}
         }
     }
 }
 
-/// The times the procs hold are the times their sleeps wait for.
+/// The times the procs hold are the times their sleeps wait for, and
+/// their ids are their link ends, charges and asks.
 impl Rebase for Part {
-    fn rebase(&mut self, now: Instant) {
+    fn rebase(&mut self, basis: &mut Basis) {
         match self {
-            Part::Ping(ping) => match &mut ping.now {
-                Pinging::Sending(_) => {}
-                Pinging::Napping(nap) => nap.rebase(now),
-            },
-            Part::Pong(pong) => pong.reading.rebase(now),
-            Part::Naps { nap, .. } => nap.rebase(now),
-            Part::Budgeter(budgeter) => budgeter.until.rebase(now),
+            Part::Ping(ping) => {
+                ping.end.rebase(basis);
+                match &mut ping.now {
+                    Pinging::Sending(sending) => sending.rebase(basis),
+                    Pinging::Napping(nap) => nap.rebase(basis),
+                }
+            }
+            Part::Pong(pong) => {
+                pong.end.rebase(basis);
+                pong.reading.rebase(basis);
+            }
+            Part::Naps { nap, .. } => nap.rebase(basis),
+            Part::Budgeter(budgeter) => budgeter.until.rebase(basis),
             Part::Allocator(allocator) => match &mut allocator.now {
                 Allocating::Charging(_) => {}
-                Allocating::Holding(_, nap) | Allocating::Lingering(nap) => nap.rebase(now),
+                Allocating::Holding(charge, nap) => {
+                    charge.rebase(basis);
+                    nap.rebase(basis);
+                }
+                Allocating::Lingering(nap) => nap.rebase(basis),
             },
             Part::Poller(poller) => match poller {
                 Poller::Trying | Poller::Done => {}
-                Poller::Napping(nap) | Poller::Holding(_, nap) => nap.rebase(now),
+                Poller::Napping(nap) => nap.rebase(basis),
+                Poller::Holding(charge, nap) => {
+                    charge.rebase(basis);
+                    nap.rebase(basis);
+                }
             },
-            Part::Asker { gives_up, .. } => gives_up.rebase(now),
-            Part::Watcher { until, .. } => until.rebase(now),
-            Part::Silent | Part::Spins | Part::Reads(_) => {}
+            Part::Asker { ask, gives_up } => {
+                ask.rebase(basis);
+                gives_up.rebase(basis);
+            }
+            Part::Watcher { end, until } => {
+                end.rebase(basis);
+                until.rebase(basis);
+            }
+            Part::Reads(reading) => reading.rebase(basis),
+            Part::Silent | Part::Spins | Part::ArmsAndSpins | Part::SpawnsAndSpins | Part::Ends => {
+            }
         }
     }
 }
 
-/// What the procs saw holds no time.
+/// What the procs saw names the allocator that goes second.
 impl Rebase for Seen {
-    fn rebase(&mut self, _: Instant) {}
+    fn rebase(&mut self, basis: &mut Basis) {
+        self.wanter.rebase(basis);
+    }
 }
 
 /// A step that is never done: with [`timeout`], a plain wait of a
@@ -249,7 +306,7 @@ impl<S, P> Step<S, P> for Never {
 }
 
 impl Rebase for Never {
-    fn rebase(&mut self, _: Instant) {}
+    fn rebase(&mut self, _: &mut Basis) {}
 }
 
 /// Sends 0, naps 1 ms, sends 1 and 2, naps 1 ms, and sends 3, each
@@ -601,8 +658,9 @@ impl Lab {
 }
 
 /// What a state of the lab means: the world, and what the lab tracks of
-/// it, with every time taken relative to the world's clock, so that two
-/// states that differ only in when they are have one key. A state whose
+/// it, read by one [`Basis`]: every time relative to the world's clock,
+/// and every id relative to the values it names, so that two states that
+/// differ only in when they are, or in how they came about, have one key. A state whose
 /// last choice broke a property is kept apart from one that did not; what
 /// it broke is read from the state itself.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -617,16 +675,10 @@ impl StateKey for Lab {
     type Clock = Instant;
 
     fn key(&self) -> Key {
+        let (world, fired) = Snapshot::with(&self.world, self.fired.clone());
         Key {
-            world: Snapshot::of(&self.world),
-            fired: self
-                .fired
-                .iter()
-                .map(|&(proc, mut wake)| {
-                    wake.rebase(self.world.now());
-                    (proc, wake)
-                })
-                .collect(),
+            world,
+            fired,
             broken: self.broken.is_some(),
         }
     }
@@ -714,6 +766,12 @@ impl Model for WorldCore {
             }
             Variant::Spins => {
                 world.spawn(None, Part::Spins);
+            }
+            Variant::ArmsAndSpins => {
+                world.spawn(None, Part::ArmsAndSpins);
+            }
+            Variant::SpawnsAndSpins => {
+                world.spawn(None, Part::SpawnsAndSpins);
             }
             Variant::Crossed => {
                 let (one, other) = world.link(None);

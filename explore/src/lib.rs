@@ -31,9 +31,7 @@
 //! next to forking a state, and it needs no change to the code under test.
 //!
 //! Explorations of the real code live here, and `cargo xtask explore`
-//! runs them. The codec, observer and dissector modules replace the passive
-//! capture models with bounded calls on production types and exact keys.
-//! The other explorations cover the runtime and its containers:
+//! runs them:
 //!
 //! - [`arena`]: the real `Arena` from empty through every order of a few
 //!   inserts and removes. A removed id must resolve to nothing, every other
@@ -62,7 +60,32 @@
 //!   none may be lost, and what a device and the world hold must stay
 //!   bounded. An adapter with one shared queue must break the order, and a
 //!   device that pulls into a full lane must break the bound.
+//! - [`ssh_channel`]: every interleaving of receiving a full channel window,
+//!   returning child credit and advertising on the production SSH channel.
+//!   The adjustment count and receive credit properties hold; coverage
+//!   reaches the bound, and a per-release policy exceeds it.
+//! - [`websocket_messages`], [`websocket_assembly`] and [`websocket_echo`]:
+//!   receive rules on the message decoder, measured assembly allocations,
+//!   and the asynchronous echo handlers used by the transport tests.
+//! - [`qpack_sync`], [`qpack_table`] and [`qpack_storage`]: encoder and
+//!   decoder agreement, feedback ownership, and storage allocation through
+//!   the public QPACK API, including deliberately wrong callers.
+//! - [`codec`]: bounded owner calls on the production demultiplexer. Its
+//!   accounting, scheduling and ownership of excess bytes must hold.
+//! - [`observer`]: bounded captures through the production passive TCP
+//!   observer. Bytes must come once and in order with holes marked, FIN in
+//!   order, incomplete ends reported, and every child closed once capture
+//!   ends. Wrong event adapters must each break the property they name.
+//! - [`dissector`]: stream framing and placement, HTTP request pairing and
+//!   passive HPACK tables, on production drivers and readers. Wrong public
+//!   adapters must each break the property they name.
+//! - [`dissector_tls`]: independently encrypted records through the
+//!   production passive TLS session, with early and refused data and key
+//!   updates. Wrong inner protocols must break the property they name.
 
+#[allow(unsafe_code)]
+#[path = "../../verification/resources/alloc.rs"]
+mod alloc;
 pub mod arena;
 pub mod codec;
 pub mod dissector;
@@ -70,8 +93,17 @@ pub mod dissector_tls;
 pub mod lab;
 pub mod lab_clock;
 pub mod observer;
+pub mod qpack_storage;
+pub mod qpack_sync;
+pub mod qpack_table;
 pub mod runners;
 mod search;
+pub mod ssh_channel;
+pub mod tcp_port_zero_binding;
+pub mod tcp_port_zero_socket;
+pub mod websocket_assembly;
+pub mod websocket_echo;
+pub mod websocket_messages;
 pub mod world;
 pub mod world_core;
 pub mod world_edge;

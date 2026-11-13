@@ -2,9 +2,8 @@
 //!
 //! The `TransportParameters` type is used to represent the transport parameters
 //! negotiated by peers while establishing a QUIC connection. This process
-//! happens as part of the establishment of the TLS session. As such, the types
-//! contained in this modules should generally only be referred to by custom
-//! implementations of the `crypto::Session` trait.
+//! happens as part of the establishment of the TLS session, which reads and
+//! writes them (`crypto::rustls::TlsSession`).
 
 use std::{
     convert::TryFrom,

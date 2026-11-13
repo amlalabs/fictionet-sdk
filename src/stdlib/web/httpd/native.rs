@@ -138,6 +138,42 @@ enum Phase {
     Closed,
 }
 
+/// How HTTP/1 field names are written.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FieldCase {
+    /// Capitalize each word in the field name.
+    #[default]
+    Title,
+    /// Write every field name in lowercase.
+    Lower,
+}
+
+/// Where a generated field appears relative to application fields.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FieldPosition {
+    /// Before application fields. Date precedes length when both come first.
+    First,
+    /// After application fields.
+    #[default]
+    Last,
+    /// Before the named application field, or last if it is absent.
+    Before(&'static str),
+}
+
+/// Presentation of an HTTP/1 response head, independent of its semantics.
+/// Application fields keep their order, except for a date moved to the front.
+/// Framing fields are still calculated by the server from the body.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HeadFormat {
+    /// Case of all field names, including generated fields.
+    pub names: FieldCase,
+    /// `First` moves any date before application fields. Other positions append
+    /// generated dates and leaves application dates in their supplied position.
+    pub date: FieldPosition,
+    /// Position of the calculated content length. Chunked framing stays last.
+    pub length: FieldPosition,
+}
+
 /// HTTP/1.0 and 1.1 for one connection, answering with a [`Handler`]: a
 /// [`Layer`] over an ordered byte stream, with nothing above it.
 ///
@@ -171,6 +207,8 @@ pub struct Http1 {
     /// `Date` headers, from the world's date at the start of the run.
     #[audit(skip)]
     pub(super) dates: Dates,
+    #[audit(skip)]
+    head_format: HeadFormat,
     #[audit(skip)]
     conn: ConnInfo,
     #[audit(skip)]
@@ -221,6 +259,7 @@ impl Http1 {
             handler,
             opts,
             dates: Dates::new(None),
+            head_format: HeadFormat::default(),
             conn: ConnInfo::default(),
             site: Site::connection(&ConnInfo::default()),
             h2c: None,
@@ -254,6 +293,14 @@ impl Http1 {
     /// [Dates](super#dates).
     pub fn date(mut self, start: SystemTime) -> Http1 {
         self.dates = Dates::new(Some(start));
+        self
+    }
+
+    /// Chooses field case and the position of date and content length on
+    /// HTTP/1 response heads, including responses to rejected requests.
+    /// This has no effect after an upgrade to HTTP/2.
+    pub fn head_format(mut self, format: HeadFormat) -> Self {
+        self.head_format = format;
         self
     }
 
@@ -596,7 +643,7 @@ impl Http1 {
             StatusCode::BAD_REQUEST
         };
         env.report(Report::Failed(fail));
-        let Some(out) = simple_output(env, Version::HTTP_11, status, date) else {
+        let Some(out) = simple_output(env, Version::HTTP_11, status, date, self.head_format) else {
             return self.over_budget(env);
         };
         self.push_out(out);
@@ -734,7 +781,14 @@ impl Http1 {
         head.fill(|room| {
             let length = room.len();
             let mut out = room;
-            encoded = Some(encode(&mut out, r.version, &parts, &policy, r.close));
+            encoded = Some(encode(
+                &mut out,
+                r.version,
+                &parts,
+                &policy,
+                r.close,
+                self.head_format,
+            ));
             length - out.len()
         });
         match encoded {
@@ -1373,6 +1427,7 @@ fn encode(
     parts: &Response,
     policy: &ResponsePolicy,
     close: bool,
+    format: HeadFormat,
 ) -> std::io::Result<bool> {
     let status = parts.status;
     let v10 = version == Version::HTTP_10;
@@ -1392,7 +1447,29 @@ fn encode(
     out.write_all(b" ")?;
     out.write_all(status.canonical_reason().unwrap_or("").as_bytes())?;
     out.write_all(b"\r\n")?;
+    if format.date == FieldPosition::First {
+        if let Some(date) = parts.fields.get(b"date") {
+            field(out, format.names, b"date", date)?;
+        } else if let Some(date) = &policy.date {
+            field(out, format.names, b"date", date.as_bytes())?;
+        }
+    }
+    if format.length == FieldPosition::First
+        && let Some(n) = policy.len
+    {
+        field_name(out, format.names, b"content-length")?;
+        write!(out, ": {n}\r\n")?;
+    }
+    let mut length_written = format.length == FieldPosition::First;
     for (name, value) in parts.fields.iter() {
+        if matches!(format.length, FieldPosition::Before(field) if name.eq_ignore_ascii_case(field.as_bytes()))
+            && !length_written
+            && let Some(n) = policy.len
+        {
+            field_name(out, format.names, b"content-length")?;
+            write!(out, ": {n}\r\n")?;
+            length_written = true;
+        }
         if [
             b"content-length".as_slice(),
             b"transfer-encoding",
@@ -1401,49 +1478,57 @@ fn encode(
         ]
         .iter()
         .any(|skip| name.eq_ignore_ascii_case(skip))
+            || (format.date == FieldPosition::First && name.eq_ignore_ascii_case(b"date"))
         {
             continue;
         }
-        title_case(out, name)?;
-        out.write_all(b": ")?;
-        out.write_all(value)?;
-        out.write_all(b"\r\n")?;
+        field(out, format.names, name, value)?;
     }
-    if let Some(date) = &policy.date {
-        out.write_all(b"Date: ")?;
-        out.write_all(date.as_bytes())?;
-        out.write_all(b"\r\n")?;
+    if format.date != FieldPosition::First
+        && let Some(date) = &policy.date
+    {
+        field(out, format.names, b"date", date.as_bytes())?;
     }
     if let Some(alt_svc) = policy.alt_svc {
-        out.write_all(b"Alt-Svc: ")?;
-        out.write_all(alt_svc.value().as_bytes())?;
-        out.write_all(b"\r\n")?;
+        field(out, format.names, b"alt-svc", alt_svc.value().as_bytes())?;
     }
     match policy.len {
-        Some(n) => write!(out, "Content-Length: {n}\r\n")?,
+        Some(n) if !length_written => {
+            field_name(out, format.names, b"content-length")?;
+            write!(out, ": {n}\r\n")?;
+        }
+        Some(_) => {}
         None if policy.bodiless => {}
         None if v10 => close = true,
-        None => out.write_all(b"Transfer-Encoding: chunked\r\n")?,
+        None => field(out, format.names, b"transfer-encoding", b"chunked")?,
     }
     if status == StatusCode::SWITCHING_PROTOCOLS {
-        out.write_all(b"Connection: upgrade\r\n")?;
+        field(out, format.names, b"connection", b"upgrade")?;
     } else if close && !v10 {
-        out.write_all(b"Connection: close\r\n")?;
+        field(out, format.names, b"connection", b"close")?;
     } else if !close && v10 {
-        out.write_all(b"Connection: keep-alive\r\n")?;
+        field(out, format.names, b"connection", b"keep-alive")?;
     }
     out.write_all(b"\r\n")?;
     Ok(close)
 }
 
-/// Writes a field name with each word capitalized (`Content-Type`), as
-/// Apache, nginx and most other HTTP/1 servers do. The `http` crate keeps
-/// names in lowercase, and tools that recognize servers by their replies,
-/// such as `nmap -sV`, match `Server:` with its capital.
-fn title_case(out: &mut impl std::io::Write, name: &[u8]) -> std::io::Result<()> {
+fn field(
+    out: &mut impl std::io::Write,
+    case: FieldCase,
+    name: &[u8],
+    value: &[u8],
+) -> std::io::Result<()> {
+    field_name(out, case, name)?;
+    out.write_all(b": ")?;
+    out.write_all(value)?;
+    out.write_all(b"\r\n")
+}
+
+fn field_name(out: &mut impl std::io::Write, case: FieldCase, name: &[u8]) -> std::io::Result<()> {
     let mut start = true;
     for &b in name {
-        out.write_all(&[if start {
+        out.write_all(&[if case == FieldCase::Title && start {
             b.to_ascii_uppercase()
         } else {
             b.to_ascii_lowercase()
@@ -1458,11 +1543,12 @@ fn simple_output(
     version: Version,
     status: StatusCode,
     date: Option<HeaderValue>,
+    format: HeadFormat,
 ) -> Option<ChargedBytes> {
     let parts = status_only(status);
     let policy = ResponsePolicy::new(&parts, Some(0), Asked::Body, || date, None);
     let mut out = ChargedBytes::with_capacity(env.budget(), head_bound(&parts, &policy)?)?;
-    out.fill(|out| encode(out, version, &parts, &policy, true))
+    out.fill(|out| encode(out, version, &parts, &policy, true, format))
         .ok()?;
     Some(out)
 }

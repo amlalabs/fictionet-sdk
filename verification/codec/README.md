@@ -61,8 +61,9 @@ These counts describe the run, not an assertion about future runs.
 The existing proofs are retained, not claimed as newly verified here. Two
 one-shot parser proof attempts in the shared production crate exhausted the
 sixty-second compilation budget; see the [dissector report](../dissector/README.md).
-Use `cargo xtask kani --bounded fictionet lib <harness>` for the current
-four-GiB, sixty-second limit. The measurements below describe historical runs.
+Use `cargo xtask kani --memory-gib 4 --timeout-secs 60 fictionet lib <harness>`
+for the current four-GiB, sixty-second limit. The measurements below
+describe historical runs.
 
 The harnesses are included from `src/stdlib/codec/mod.rs` under
 `cfg(kani)`, so they call the real functions, not copies. Every symbolic

@@ -42,7 +42,7 @@ mod cid_queue;
 pub mod coding;
 mod constant_time;
 mod range_set;
-#[cfg(all(test, feature = "rustls-ring"))]
+#[cfg(test)]
 mod tests;
 pub mod transport_parameters;
 mod varint;
@@ -65,7 +65,6 @@ pub use crate::connection::{
 #[cfg(feature = "qlog")]
 pub use connection::qlog::QlogStream;
 
-#[cfg(feature = "rustls")]
 pub use rustls;
 
 mod config;

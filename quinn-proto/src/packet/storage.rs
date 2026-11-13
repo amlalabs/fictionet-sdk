@@ -112,7 +112,7 @@ impl PacketBuffer {
 
     pub(crate) fn decrypt(
         &mut self,
-        key: &dyn crate::crypto::PacketKey,
+        key: &crate::crypto::PacketKey,
         number: u64,
         header: &[u8],
     ) -> Result<(), crate::crypto::CryptoError> {

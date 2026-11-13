@@ -141,29 +141,47 @@ pub fn run(args: &[String]) -> Result {
     })
 }
 
-/// Runs explicitly selected harnesses. Bounded mode allows one harness,
-/// four GiB and sixty seconds, including compilation, with a kill grace
-/// period of two seconds for descendants that ignore termination.
+/// Batch explicitly selected passing harnesses in one compiler invocation.
+/// Optional leading memory and timeout limits apply to compilation and proof.
 pub fn kani(args: &[String]) -> Result {
-    let bounded = args.first().is_some_and(|arg| arg == "--bounded");
-    let args = if bounded { &args[1..] } else { args };
+    let mut args = args;
+    let mut memory = KANI_MEMORY;
+    let mut timeout = None;
+    while let [option, value, rest @ ..] = args {
+        match option.as_str() {
+            "--memory-gib" => {
+                let limit = value.parse::<u64>()?;
+                if limit == 0 || limit > u64::MAX >> 30 {
+                    return Err("memory limit must be a positive number of GiB".into());
+                }
+                memory = Gib(limit);
+            }
+            "--timeout-secs" => {
+                let limit = value.parse::<u64>()?;
+                if limit == 0 {
+                    return Err("timeout must be a positive number of seconds".into());
+                }
+                timeout = Some(limit);
+            }
+            _ => break,
+        }
+        args = rest;
+    }
     let [package, target, harnesses @ ..] = args else {
-        return Err("expected kani [--bounded] PACKAGE lib|tests HARNESS...".into());
+        return Err("expected kani PACKAGE lib|tests HARNESS...".into());
     };
     if !matches!(target.as_str(), "lib" | "tests") || harnesses.is_empty() {
-        return Err("expected kani [--bounded] PACKAGE lib|tests HARNESS...".into());
-    }
-    if bounded && harnesses.len() != 1 {
-        return Err("bounded Kani runs take exactly one harness".into());
+        return Err("expected kani PACKAGE lib|tests HARNESS...".into());
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .ok_or("xtask lives in the repository")?;
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-    let memory = if bounded { Gib(4) } else { KANI_MEMORY };
-    let mut command = if bounded {
+    let mut command = if let Some(seconds) = timeout {
         let mut command = scoped("timeout", memory);
-        command.args(["--kill-after=2s", "60s"]).arg(cargo);
+        // Kill the whole proof process group when its budget expires.
+        command.args(["--signal=KILL", &format!("{seconds}s")]);
+        command.arg(cargo);
         command
     } else {
         scoped(cargo, memory)
@@ -194,6 +212,6 @@ pub fn kani(args: &[String]) -> Result {
     if status.success() {
         Ok(())
     } else {
-        Err(format!("Kani run failed: {status}").into())
+        Err(format!("grouped Kani run failed: {status}").into())
     }
 }
