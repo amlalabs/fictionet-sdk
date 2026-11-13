@@ -126,6 +126,7 @@ fn waiting_beside(need: usize, under: bool) -> (Core, ProcId) {
     assert!(core.charge(waiter, need).is_none());
     waits_to_charge(&mut core, waiter, need);
     assert_eq!(core.budgets.reservation(limited), None);
+    assert!(core.budgets.waits_hold());
     (core, other)
 }
 
@@ -169,6 +170,7 @@ fn a_reservation_holds_back_exactly_the_charges_that_eat_into_its_room() {
     let bytes: usize = kani::any();
     assert_eq!(core.charge(other, bytes).is_some(), bytes <= LIMIT - need);
     assert!(core.charge(waiter, need).is_some());
+    assert!(core.budgets.waits_hold());
 }
 
 /// It holds back no charge that does not need room in that node: any

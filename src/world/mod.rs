@@ -269,6 +269,12 @@ impl<S, P> World<S, P> {
     /// soon as it waits. A count, not a time, so that a world with no
     /// traffic reserves nothing, and a run's reservations follow from its
     /// calls alone.
+    ///
+    /// A reservation stands until its wait ends, and nothing else ends it.
+    /// So a proc that waits for room with no timer of its own, at a node
+    /// where room frees only when another proc's charge goes through,
+    /// holds that node for good once it has the reservation: give every
+    /// wait for room a timer ([`timeout`]) where that can happen.
     pub fn with_room_skip_bound(mut self, skips: usize) -> World<S, P> {
         self.core.budgets.set_skips(skips);
         self

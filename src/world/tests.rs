@@ -1597,6 +1597,10 @@ fn in_step<T>(
     let out = body(&mut env);
     let declared = env.finish();
     core.install(who, declared);
+    assert!(
+        core.budgets.waits_hold(),
+        "the waits for room are indexed right"
+    );
     out
 }
 
@@ -1617,6 +1621,10 @@ fn send_in(
 
 /// The procs in the ready queue, front first, taken off it.
 fn readied(core: &mut super::core::Core) -> Vec<ProcId> {
+    assert!(
+        core.budgets.waits_hold(),
+        "the waits for room are indexed right"
+    );
     std::iter::from_fn(|| core.next_ready()).collect()
 }
 

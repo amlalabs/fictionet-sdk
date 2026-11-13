@@ -215,6 +215,7 @@ fn tables_agree<const N: usize>() {
             assert_eq!(hash(&tree), hash(&scan));
             for key in KEYS {
                 assert!(tree.matching(key).eq(scan.matching(key)));
+                assert!(tree.keyed(key..).eq(scan.keyed(key..)));
             }
         }
     });
