@@ -172,7 +172,12 @@ where
         OpenedSnapshot {
             // An opened stack has no limits, so no horizon applies.
             stream: probe.snapshot(now, std::time::Duration::ZERO),
-            bytes: self.above.bytes.iter().map(|chunk| chunk.to_vec()).collect(),
+            bytes: self
+                .above
+                .bytes
+                .iter()
+                .map(|chunk| chunk.to_vec())
+                .collect(),
             unwritten: self.above.unwritten,
             ended: self.above.ended,
             reset: self.above.reset,
@@ -301,11 +306,7 @@ where
         let command = StreamCommand::Write(Chunk::from(bytes));
         let taken = match self.live.driver().command(command).map_err(Into::into)? {
             Admit::Taken => n,
-            Admit::Partial(StreamCommand::Write(_))
-                if without!(self.above, ConfirmWhole) =>
-            {
-                n
-            }
+            Admit::Partial(StreamCommand::Write(_)) if without!(self.above, ConfirmWhole) => n,
             Admit::Partial(StreamCommand::Write(rest)) => n - rest.len(),
             Admit::Closed(_) => return Poll::Ready(Err(ConnError::Closed)),
             Admit::Blocked(_) => return Poll::Pending,

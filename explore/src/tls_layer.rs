@@ -41,10 +41,10 @@ use fictionet::stdlib::layer::{
     Admit, Budget, Chunk, Driver, DriverError, StreamCommand, StreamEvent,
 };
 use fictionet::stdlib::protocols::x509;
+use fictionet::stdlib::services::ca::Ca;
 use fictionet::stdlib::services::tls::{
     self, Handshake, Negotiation, TlsHeld, TlsMutation, TlsSnapshot,
 };
-use fictionet::stdlib::services::ca::Ca;
 use fictionet::time::Instant;
 use fictionet::{Seed, SeededEntropy};
 
@@ -603,10 +603,7 @@ impl State {
     /// reset that drops both.
     fn owing(&self) -> (bool, u64) {
         let layer = self.driver.layer().snapshot(self.driver.now());
-        (
-            layer.reset(),
-            layer.plaintext_pending() + layer.credit(),
-        )
+        (layer.reset(), layer.plaintext_pending() + layer.credit())
     }
 
     /// Counts what a reset dropped: what was owed before it.
@@ -744,7 +741,10 @@ impl State {
                     plaintext,
                     split: true,
                 };
-                (StreamEvent::Data(Chunk::unpaid(bytes[..1].to_vec())), Some(rest))
+                (
+                    StreamEvent::Data(Chunk::unpaid(bytes[..1].to_vec())),
+                    Some(rest),
+                )
             }
             Input::Bytes { bytes, .. } => (StreamEvent::Data(Chunk::unpaid(bytes.clone())), None),
             Input::Ended => (StreamEvent::Ended, None),
@@ -857,7 +857,10 @@ impl State {
         while !rest.is_empty() && !self.world.client_failed {
             let failed = match self.client.read_tls(&mut rest) {
                 Ok(0) | Err(_) => true,
-                Ok(_) => self.client.process_new_packets(&mut self.client_state).is_err(),
+                Ok(_) => self
+                    .client
+                    .process_new_packets(&mut self.client_state)
+                    .is_err(),
             };
             // What the client decrypted before it failed is still its.
             self.client_reads();
@@ -895,7 +898,9 @@ impl State {
                 }
                 StreamEvent::Written(n) => world.acked += n,
                 StreamEvent::Ended | StreamEvent::Reset => {}
-                StreamEvent::ReceiveReset(never) | StreamEvent::SendStopped(never) => match *never {},
+                StreamEvent::ReceiveReset(never) | StreamEvent::SendStopped(never) => {
+                    match *never {}
+                }
             }
             Admit::Taken
         });
@@ -967,7 +972,8 @@ impl Model for TlsLayerModel {
             return;
         }
         if !world.quiet {
-            let peer = world.input.is_none() && world.inputs < self.setup.inputs && !world.peer_gone;
+            let peer =
+                world.input.is_none() && world.inputs < self.setup.inputs && !world.peer_gone;
             if peer {
                 if state.client.wants_write() && !world.peer_closed {
                     out.push(Choice::Peer(Peer::Flush));
@@ -1127,83 +1133,5 @@ impl Model for TlsLayerModel {
 
     fn fair_choice(&self, _: &State, choice: &Choice) -> bool {
         choice.driver()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{Bounds, explore};
-
-    #[test]
-    fn probe() {
-        let model = TlsLayerModel::new(&rustls::version::TLS13, Setup::LIVE);
-        let began = std::time::Instant::now();
-        for _ in 0..50 {
-            drop(model.start());
-        }
-        eprintln!("start: {:?}", began.elapsed() / 50);
-        let path = [
-            Choice::Peer(Peer::Flush),
-            Choice::Deliver,
-            Choice::Run,
-            Choice::TakeWork,
-            Choice::Answer(Answer::Config),
-            Choice::Run,
-            Choice::TakeAll,
-            Choice::Report,
-            Choice::Peer(Peer::Flush),
-            Choice::Deliver,
-            Choice::Run,
-            Choice::TakeAll,
-            Choice::Report,
-            Choice::Write,
-            Choice::Run,
-            Choice::TakeAll,
-            Choice::Report,
-            Choice::Up,
-        ];
-        let began = std::time::Instant::now();
-        let mut state = model.start();
-        for choice in path {
-            let one = std::time::Instant::now();
-            model.apply(&mut state, choice);
-            let applied = one.elapsed();
-            let one = std::time::Instant::now();
-            let _ = state.key();
-            eprintln!("{choice:?}: {applied:?}, key {:?}", one.elapsed());
-        }
-        eprintln!("path: {:?}, {:?}", began.elapsed(), check(&state));
-        let states = std::env::var("PROBE_STATES").map_or(2_000, |s| s.parse().unwrap());
-        for version in [&rustls::version::TLS13, &rustls::version::TLS12] {
-            let began = std::time::Instant::now();
-            let setup = match std::env::var("PROBE_SETUP").as_deref() {
-                Ok("base") => Setup::BASE,
-                Ok("repeat") => Setup::REPEAT,
-                Ok("early") => Setup::EARLY,
-                _ => Setup::LIVE,
-            };
-            let model = TlsLayerModel::new(version, setup);
-            let report = explore(&model, Bounds { states, depth: 10_000 });
-            eprintln!("{:?} {:?}: {report}", version.version, began.elapsed());
-            if let crate::Verdict::Violated { path, .. } | crate::Verdict::Recurrence { path, .. } = &report.verdict {
-                let mut state = model.start();
-                for choice in path {
-                    model.apply(&mut state, *choice);
-                    let layer = state.driver.layer().snapshot(state.driver.now());
-                    eprintln!(
-                        "{choice:?}: {:?} owed {:?} pending {} credit {} cipher {:?} handshaking {} failed {}",
-                        state.world,
-                        owed(&state),
-                        layer.plaintext_pending(),
-                        layer.credit(),
-                        layer.ciphertext(),
-                        state.driver.layer().is_handshaking(),
-                        layer.failed()
-                    );
-                }
-                break;
-            }
-        }
     }
 }

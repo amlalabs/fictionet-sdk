@@ -503,11 +503,7 @@ impl Model for Contract {
         if case.failed {
             return Ok(());
         }
-        if !seen.finished
-            || !seen.ended
-            || seen.received.len() != 2
-            || seen.completed.len() != 2
-        {
+        if !seen.finished || !seen.ended || seen.received.len() != 2 || seen.completed.len() != 2 {
             return Err(Violation::Progress);
         }
         let ids: Vec<_> = seen.received.iter().map(|(_, id)| *id).collect();
