@@ -4082,6 +4082,14 @@ impl Connection {
         self.zero_rtt_crypto = self.zero_rtt_crypto.fork();
         self.prev_crypto = self.prev_crypto.fork();
         self.next_crypto = self.next_crypto.fork();
+        self.negotiation = self.negotiation.fork();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn negotiation_key_addresses(&self) -> Option<[*const (); 4]> {
+        self.negotiation
+            .keys_for(negotiation::Admission::Other)
+            .map(crypto::Keys::key_addresses)
     }
 
     /// Whether we have 1-RTT data to send
@@ -4188,7 +4196,7 @@ enum ConnectionSide {
         token_store: Arc<dyn TokenStore>,
         server_name: String,
         /// The crypto configuration, to start again in another version
-        crypto: Arc<dyn crypto::ClientConfig>,
+        crypto: Arc<crypto::rustls::QuicClientConfig>,
     },
     Server {
         server_config: Arc<ServerConfig>,
@@ -4243,7 +4251,7 @@ pub(crate) enum SideArgs {
     Client {
         token_store: Arc<dyn TokenStore>,
         server_name: String,
-        crypto: Arc<dyn crypto::ClientConfig>,
+        crypto: Arc<crypto::rustls::QuicClientConfig>,
     },
     Server {
         server_config: Arc<ServerConfig>,
