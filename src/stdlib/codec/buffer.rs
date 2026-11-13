@@ -77,6 +77,7 @@ impl Storage for Vec<u8> {
 /// consumed and refilled one byte at a time. Allocation grows on demand,
 /// and only as far as the storage allows.
 #[derive(fictionet_buf::Audit, Clone, Debug)]
+#[cfg_attr(feature = "explore", derive(PartialEq, Eq, Hash))]
 pub struct Buffer<S = Vec<u8>> {
     buf: S,
     start: usize,

@@ -537,6 +537,7 @@ pub struct Entry<'a> {
 /// Known dynamic entries, newest first, with shared name storage.
 /// Consumers supply the capacity and track whether older entries are known.
 #[derive(Clone, Debug, Default)]
+#[cfg_attr(feature = "explore", derive(PartialEq, Eq, Hash))]
 pub struct DynamicTable {
     entries: VecDeque<Slot>,
     size: usize,
@@ -727,6 +728,7 @@ fn largest_static() -> usize {
 /// Capture reconstruction uses the neutral [`Representations`] and [`DynamicTable`]
 /// primitives with its own incomplete evidence.
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "explore", derive(PartialEq, Eq, Hash))]
 pub struct Table {
     table: DynamicTable,
     max: usize,

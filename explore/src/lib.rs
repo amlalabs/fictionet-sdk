@@ -67,6 +67,10 @@
 //!   reaches the bound, and a per-release policy exceeds it.
 
 pub mod arena;
+pub mod http2_detect;
+pub mod http2_flow;
+pub mod http2_session;
+pub mod http2_session_streams;
 pub mod lab;
 pub mod lab_clock;
 pub mod runners;
