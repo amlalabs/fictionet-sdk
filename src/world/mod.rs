@@ -133,6 +133,23 @@
 //! [`World::egress`] only while the egress lane has room. A full lane
 //! holds its device back.
 
+/// Whether `$core`, a [`Core`](self::core::Core), runs without the rule
+/// that [`Mutation::$rule`](Mutation) takes out: only ever in a build with
+/// the `explore` feature, and false in every other build.
+#[cfg(feature = "explore")]
+macro_rules! without {
+    ($core:expr, $rule:ident) => {
+        $core.mutation == $crate::world::Mutation::$rule
+    };
+}
+
+#[cfg(not(feature = "explore"))]
+macro_rules! without {
+    ($core:expr, $rule:ident) => {
+        false
+    };
+}
+
 mod ask;
 mod attach;
 mod basis;
@@ -144,6 +161,8 @@ mod held;
 mod lab;
 mod lane;
 mod link;
+#[cfg(feature = "explore")]
+mod mutation;
 #[cfg(not(target_arch = "wasm32"))]
 #[allow(unsafe_code, reason = "the real loop's epoll wait and eventfd bell")]
 mod poll;
@@ -170,6 +189,8 @@ pub use self::held::{GiveBack, Rebase};
 pub use self::lab::{LabError, lab};
 pub use self::lane::{Edge, LANE, Lane, Popped, Pushed, TURN};
 pub use self::link::{Closed, LinkEnd};
+#[cfg(feature = "explore")]
+pub use self::mutation::Mutation;
 pub use self::primitives::{Charging, Recv, SendPacket, Sleep, charge, recv, send, sleep};
 #[cfg(not(target_arch = "wasm32"))]
 pub use self::real::{Bell, Real, RealError};
@@ -390,7 +411,7 @@ impl<S, P> World<S, P> {
         verus_spec(returns self.deadline()),
     )]
     pub fn deadline(&self) -> Option<Instant> {
-        if !self.core.ready.is_empty() {
+        if !self.core.ready.is_empty() && !without!(self.core, DeadlineIgnoresReady) {
             return Some(self.core.now);
         }
         self.core.first_wake()
@@ -404,6 +425,13 @@ impl<S, P> World<S, P> {
     /// How many procs have not retired.
     pub fn live(&self) -> usize {
         self.core.live()
+    }
+
+    /// Runs the world from now on without the rule `mutation` takes out,
+    /// or with every rule for [`Mutation::None`].
+    #[cfg(feature = "explore")]
+    pub fn set_mutation(&mut self, mutation: Mutation) {
+        self.core.mutation = mutation;
     }
 }
 
@@ -458,7 +486,7 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
     /// still while procs are ready.
     #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
     pub fn advance(&mut self, now: Instant) -> Result<(), WorldError> {
-        if now < self.core.now {
+        if now < self.core.now && !without!(self.core, MovesBack) {
             return Err(WorldError::Backwards {
                 last: self.core.now,
                 now,
@@ -536,17 +564,30 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
     /// [`cancel`](Step::cancel). A proc that has retired already is passed
     /// over.
     pub fn cancel(&mut self, id: ProcId) {
-        let children = self.core.children(id);
-        for at in 0..children.len() {
-            self.cancel(*children.get(at).expect("within the length"));
+        let parent_first = without!(self.core, ParentFirst);
+        if !parent_first {
+            self.cancel_children(id);
         }
-        if let Some(part) = self.parts.get_mut(id.index()).and_then(Option::take) {
+        if let Some(part) = self.parts.get_mut(id.index()).and_then(Option::take)
+            && !without!(self.core, DropsCancelled)
+        {
             let mut spawned = Fifo::new();
             let mut env = Env::new(&mut self.core, &mut self.state, &mut spawned, id, true);
             part.cancel(&mut env);
             // What a proc being retired declares, retiring it forgets.
         }
+        if parent_first {
+            self.cancel_children(id);
+        }
         self.core.retire_proc(id);
+    }
+
+    /// Cancels each of `id`'s children.
+    fn cancel_children(&mut self, id: ProcId) {
+        let children = self.core.children(id);
+        for at in 0..children.len() {
+            self.cancel(*children.get(at).expect("within the length"));
+        }
     }
 }
 
