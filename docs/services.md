@@ -127,17 +127,20 @@ A protocol is a layer: it sits between the carrier below it, such as a
 byte stream, and what it offers above, and it reads nothing and writes
 nothing itself. Events come up from below and commands come down, all
 synchronously, with the time, the entropy and the budget in an `Env`. A
-server is a stack with nothing above it (`Top`). Here a login prompt reads
-lines with a codec stream it owns, answers one password and closes:
+server is a stack with nothing above it (`Top`). A stack derives `Audit`,
+which lets tests and the lab check that the budget counts exactly the
+bytes the stack holds. Here a login prompt reads lines with a codec stream
+it owns, answers one password and closes:
 
 ```rust
 use std::collections::VecDeque;
 use std::convert::Infallible;
 use std::sync::Arc;
 use fictionet::stdlib::codec::{Ending, Lines, Stream};
-use fictionet::stdlib::layer::{Admit, ByteStream, Chunk, Env, Layer, StreamCommand, StreamEvent, Top};
+use fictionet::stdlib::layer::{Admit, Audit, ByteStream, Chunk, Env, Layer, StreamCommand, StreamEvent, Top};
 
 /// A login prompt that takes one password and closes.
+#[derive(Audit)]
 struct Prompt {
     password: Arc<str>, // the right password, shared by every connection
     lines: Stream<Lines>,
@@ -915,9 +918,10 @@ answers what it has read:
 
 ```rust
 use fictionet::stdlib::codec::Stream;
-use fictionet::stdlib::layer::{Chunk, StreamCommand};
+use fictionet::stdlib::layer::{Audit, Chunk, StreamCommand};
 use fictionet::stdlib::protocols::smtp;
 
+#[derive(Audit)]
 struct Mailbox {
     input: Stream<smtp::Inputs>,
     out: std::collections::VecDeque<StreamCommand>,

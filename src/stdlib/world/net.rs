@@ -19,9 +19,9 @@
 //! ```
 //! # use std::convert::Infallible;
 //! # use fictionet::{Attachments, Cx, Result};
-//! # use fictionet::stdlib::layer::{Admit, ByteStream, Env, Layer, StreamCommand, StreamEvent, Top};
+//! # use fictionet::stdlib::layer::{Admit, Audit, ByteStream, Env, Layer, StreamCommand, StreamEvent, Top};
 //! # use fictionet::stdlib::{web::httpd, world::net::{Host, Net}};
-//! # struct Ldap; struct Plc;
+//! # #[derive(Audit)] struct Ldap; #[derive(Audit)] struct Plc;
 //! # macro_rules! stack { ($t:ty) => {
 //! # impl Layer for $t {
 //! #     type Lower = ByteStream; type Upper = Top; type Report = Infallible; type Timer = ();
