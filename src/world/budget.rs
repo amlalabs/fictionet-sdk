@@ -127,15 +127,20 @@ impl Budgets {
     /// The tree with only its root, whose limit is `usize::MAX`.
     #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(result =>
         ensures result.0.storage_valid(), result.0.node_count() == 1, result.0.counts_fit(),
-            result.0.node_is(result.1, usize::MAX, 0, None)
+            result.0.node_is(result.1, usize::MAX, 0, None),
+            result.0.valid_tree(), result.0.tracks(vstd::seq::Seq::empty(), result.1)
     ))]
     pub(super) fn new() -> (Budgets, BudgetId) {
         let mut budgets = Budgets {
             nodes: Arena::new(),
         };
         #[cfg(all(verus_keep_ghost, verus_budget))]
-        proof! { budgets.empty_fits(); }
+        proof! { budgets.empty_fits(); budgets.empty_map(); }
+        #[cfg(all(verus_keep_ghost, verus_budget))]
+        let empty = verus_exec_expr!(Ghost(budgets));
         let root = budgets.add(None, usize::MAX);
+        #[cfg(all(verus_keep_ghost, verus_budget))]
+        proof! { Budgets::new_tracks(empty@, budgets, root); }
         (budgets, root)
     }
 }
@@ -149,7 +154,8 @@ impl Budgets {
             final(self).node_is(result, limit, 0, parent),
             final(self).node_count() == old(self).node_count() + 1,
             forall|other: BudgetId| other.0.slot_index() != result.0.slot_index() ==>
-                final(self).lookup(other) == old(self).lookup(other)
+                final(self).lookup(other) == old(self).lookup(other),
+            final(self).added_node(*old(self), result, limit, parent)
     ))]
     pub(super) fn add(&mut self, parent: Option<BudgetId>, limit: usize) -> BudgetId {
         let id = BudgetId(self.nodes.insert(Node {
@@ -158,7 +164,7 @@ impl Budgets {
             parent,
         }));
         #[cfg(all(verus_keep_ghost, verus_budget))]
-        proof! { Self::added(*old(self), *self, id); }
+        proof! { Self::added(*old(self), *self, id); Self::added_fresh(*old(self), id); }
         id
     }
 
