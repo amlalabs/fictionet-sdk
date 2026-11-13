@@ -416,8 +416,9 @@ impl Attached {
         let owner = context.bindings.new_owner();
         let budget = fcx.budget(context.sandbox_budget);
         // Only a connection from attach reads packets into blocks it pays
-        // for, and the browser build has none.
-        #[cfg(not(target_arch = "wasm32"))]
+        // for, and a build without `listen`, such as the browser's, has
+        // none.
+        #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
         sandbox.pay_from(&budget);
         context.hooks.attached.lock().insert(owner, Some(budget));
         context.hooks.attachment(

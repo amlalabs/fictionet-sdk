@@ -1083,10 +1083,7 @@ impl<Data: SideData> ConnectionCore<Data> {
             } else {
                 0.into()
             };
-            if unprocessed
-                && (!self.common_state.reserve_step()
-                    || !self.common_state.reserve_crypto(crypto_room))
-            {
+            if unprocessed && !self.common_state.reserve_step(crypto_room) {
                 break;
             }
 
