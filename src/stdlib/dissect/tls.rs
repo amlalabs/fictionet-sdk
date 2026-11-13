@@ -8,7 +8,7 @@ use fictionet::stdlib::dissect::{
 use fictionet::stdlib::layer::Termination;
 use fictionet::stdlib::network::Transport;
 use rustls::budget::crypto::{CryptoBox, CryptoRoom};
-use rustls::crypto::cipher::{InboundOpaqueMessage, MessageDecrypter};
+use rustls::crypto::cipher::{InboundOpaqueMessage, MessageDecrypter, RecordDecrypter};
 use rustls::crypto::tls13::OkmBlock;
 use rustls::internal::msgs::codec::Reader;
 use rustls::internal::msgs::enums::KeyUpdateRequest;
@@ -74,7 +74,111 @@ pub struct TlsSession {
     dirs: [Option<Observed<protocols::TlsRecords>>; 2],
     ended: [bool; 2],
 }
+
+/// The session's mutable state, apart from its fixed protocol registry.
+/// The selected inner protocol must be keyed separately by its owner.
+/// Cipher state is determined by the suite, secret and sequence number;
+/// the AEAD decrypter itself has no mutable state between records.
+#[doc(hidden)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct TlsSnapshot {
+    ports: (u16, u16),
+    client_random: Option<Vec<u8>>,
+    client: Option<usize>,
+    sni: Option<String>,
+    cipher: Option<u16>,
+    tls13: bool,
+    alpn: Option<String>,
+    keys: [Option<TrafficSnapshot>; 2],
+    inner: Option<super::SelectionState>,
+    inner_offsets: [u64; 2],
+    hs_plain: [HandshakeSnapshot; 2],
+    hs_sealed: [HandshakeSnapshot; 2],
+    key_update: [Option<u8>; 2],
+    unopened: [bool; 2],
+    key_log: super::KeyLogSnapshot,
+    live: Option<(Vec<u8>, super::TlsSessionId, usize)>,
+    dirs: [Option<super::ObservedSnapshot<protocols::TlsRecords>>; 2],
+    ended: [bool; 2],
+}
+
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct TrafficSnapshot {
+    suite: u16,
+    phase: TrafficPhase,
+    seq: u64,
+    secret: Vec<u8>,
+}
+
+impl std::fmt::Debug for TrafficSnapshot {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TrafficSnapshot")
+            .field("suite", &self.suite)
+            .field("phase", &self.phase)
+            .field("seq", &self.seq)
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+enum HandshakeSnapshot {
+    Idle,
+    Holding { bytes: Vec<u8>, capacity: usize },
+    Skipping(usize),
+}
+
+impl HandshakeState {
+    fn snapshot(&self) -> HandshakeSnapshot {
+        match self {
+            Self::Idle => HandshakeSnapshot::Idle,
+            Self::Holding(bytes) => HandshakeSnapshot::Holding {
+                bytes: bytes.clone(),
+                capacity: bytes.capacity(),
+            },
+            Self::Skipping(left) => HandshakeSnapshot::Skipping(*left),
+        }
+    }
+}
+
 impl TlsSession {
+    /// Copies the session state without opening records or consuming output.
+    #[doc(hidden)]
+    pub fn snapshot(&self) -> TlsSnapshot {
+        let tls = &self.tls;
+        TlsSnapshot {
+            ports: tls.ports,
+            client_random: tls.client_random.clone(),
+            client: tls.client,
+            sni: tls.sni.clone(),
+            cipher: tls.cipher,
+            tls13: tls.tls13,
+            alpn: tls.alpn.clone(),
+            keys: std::array::from_fn(|i| {
+                tls.keys[i].as_ref().map(|key| TrafficSnapshot {
+                    suite: u16::from(key.suite.common.suite),
+                    phase: key.phase,
+                    seq: key.seq,
+                    secret: key.secret.as_ref().to_vec(),
+                })
+            }),
+            inner: tls.inner.as_ref().map(Conversation::selection_state),
+            inner_offsets: tls.inner_offsets,
+            hs_plain: std::array::from_fn(|i| tls.hs_plain[i].snapshot()),
+            hs_sealed: std::array::from_fn(|i| tls.hs_sealed[i].snapshot()),
+            key_update: tls.key_update.map(|update| update.map(u8::from)),
+            unopened: tls.unopened,
+            key_log: tls.key_log.snapshot(),
+            live: tls.live.as_ref().map(|live| {
+                (
+                    live.random.clone(),
+                    live.session,
+                    live.lost.load(std::sync::atomic::Ordering::Acquire),
+                )
+            }),
+            dirs: std::array::from_fn(|i| self.dirs[i].as_ref().map(Observed::exploration_key)),
+            ended: self.ended,
+        }
+    }
     /// Registers `tls` for TCP starting with a TLS handshake record prefix.
     /// Each session clones the active registry to select decrypted
     /// protocols, and the capture's key log to decrypt.
@@ -258,7 +362,7 @@ impl HandshakeState {
 }
 
 /// The traffic phase authenticated by a direction's current key.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum TrafficPhase {
     Handshake,
     Application,
@@ -270,7 +374,7 @@ enum TrafficPhase {
 struct DirKeys {
     suite: &'static Tls13CipherSuite,
     phase: TrafficPhase,
-    key: CryptoBox<dyn MessageDecrypter>,
+    key: CryptoBox<RecordDecrypter>,
     seq: u64,
     secret: OkmBlock,
 }
@@ -285,10 +389,7 @@ fn suite(cipher: u16) -> Option<&'static Tls13CipherSuite> {
 
 /// Opens records protected with the key and IV of traffic secret
 /// `secret`.
-fn decrypter(
-    suite: &'static Tls13CipherSuite,
-    secret: &OkmBlock,
-) -> CryptoBox<dyn MessageDecrypter> {
+fn decrypter(suite: &'static Tls13CipherSuite, secret: &OkmBlock) -> CryptoBox<RecordDecrypter> {
     let mut room = CryptoRoom::new(None);
     assert!(room.reserve(suite.aead_alg.decrypter_size()));
     let expander = suite.hkdf_provider.expander_for_okm(secret);
@@ -304,7 +405,7 @@ fn decrypter(
 
 /// Decrypts one TLS 1.3 record body at sequence number `seq`: the inner
 /// content type and the plaintext.
-fn open_with(key: &mut dyn MessageDecrypter, seq: u64, body: &[u8]) -> Option<(u8, Vec<u8>)> {
+fn open_with(key: &mut RecordDecrypter, seq: u64, body: &[u8]) -> Option<(u8, Vec<u8>)> {
     let mut buf = body.to_vec();
     let message = InboundOpaqueMessage::new(
         ContentType::ApplicationData,
@@ -339,7 +440,7 @@ impl DirKeys {
     }
 
     fn open(&mut self, body: &[u8]) -> Option<(u8, Vec<u8>, bool)> {
-        let (kind, plain) = open_with(&mut *self.key, self.seq, body)?;
+        let (kind, plain) = open_with(&mut self.key, self.seq, body)?;
         self.seq = self.seq.checked_add(1)?;
         Some((kind, plain, self.phase == TrafficPhase::Application))
     }

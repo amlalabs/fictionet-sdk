@@ -351,7 +351,12 @@ pub trait SupportedKxGroup: Send + Sync + Debug {
     /// # Errors
     ///
     /// This can fail if the random source fails during ephemeral key generation.
-    fn start(&self, room: &mut crate::budget::crypto::CryptoRoom) -> Result<ActiveExchange, Error>;
+    /// The secret is drawn from `random`, the connection's provider's source.
+    fn start(
+        &self,
+        room: &mut crate::budget::crypto::CryptoRoom,
+        random: &dyn SecureRandom,
+    ) -> Result<ActiveExchange, Error>;
 
     /// Start and complete a key exchange, in one operation.
     ///
@@ -366,8 +371,9 @@ pub trait SupportedKxGroup: Send + Sync + Debug {
         &self,
         peer_pub_key: &[u8],
         room: &mut crate::budget::crypto::CryptoRoom,
+        random: &dyn SecureRandom,
     ) -> Result<CompletedKeyExchange, Error> {
-        let kx = self.start(room)?;
+        let kx = self.start(room, random)?;
         let mut pub_key = room.bytes(kx.pub_key().len())?.zeroed();
         pub_key.copy_from_slice(kx.pub_key());
 
@@ -651,8 +657,8 @@ impl Drop for SharedSecret {
     }
 }
 
-mod exchange;
-pub use exchange::ActiveExchange;
+pub(crate) mod exchange;
+pub use exchange::{ActiveExchange, KeyExchange};
 
 #[cfg(test)]
 mod tests {

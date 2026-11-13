@@ -1,8 +1,8 @@
-use std::any::Any;
 use std::cmp;
-use std::sync::Arc;
 
-use super::{Controller, ControllerFactory, BASE_DATAGRAM_SIZE};
+use fictionet_buf::Fork;
+
+use super::BASE_DATAGRAM_SIZE;
 use crate::connection::RttEstimator;
 use crate::{Duration, Instant};
 
@@ -17,7 +17,7 @@ const C: f64 = 0.4;
 ///
 /// We need to keep those variables across the connection.
 /// k, w_max are described in the RFC.
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Default, Clone, Fork)]
 pub(super) struct State {
     k: f64,
 
@@ -57,9 +57,9 @@ impl State {
 }
 
 /// The RFC8312 congestion controller, as widely used for TCP
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Fork)]
 pub struct Cubic {
-    config: Arc<CubicConfig>,
+    config: CubicConfig,
     /// Maximum number of bytes in flight that may be sent.
     window: u64,
     /// Slow start threshold in bytes. When the congestion window is below ssthresh, the mode is
@@ -74,7 +74,7 @@ pub struct Cubic {
 
 impl Cubic {
     /// Construct a state using the given `config` and current time `now`
-    pub fn new(config: Arc<CubicConfig>, _now: Instant, current_mtu: u16) -> Self {
+    pub fn new(config: CubicConfig, _now: Instant, current_mtu: u16) -> Self {
         Self {
             window: config.initial_window,
             ssthresh: u64::MAX,
@@ -88,10 +88,8 @@ impl Cubic {
     fn minimum_window(&self) -> u64 {
         2 * self.current_mtu
     }
-}
 
-impl Controller for Cubic {
-    fn on_ack(
+    pub(super) fn on_ack(
         &mut self,
         now: Instant,
         sent: Instant,
@@ -164,7 +162,7 @@ impl Controller for Cubic {
         }
     }
 
-    fn on_congestion_event(
+    pub(super) fn on_congestion_event(
         &mut self,
         now: Instant,
         sent: Instant,
@@ -214,16 +212,16 @@ impl Controller for Cubic {
         }
     }
 
-    fn on_mtu_update(&mut self, new_mtu: u16) {
+    pub(super) fn on_mtu_update(&mut self, new_mtu: u16) {
         self.current_mtu = new_mtu as u64;
         self.window = self.window.max(self.minimum_window());
     }
 
-    fn window(&self) -> u64 {
+    pub(super) fn window(&self) -> u64 {
         self.window
     }
 
-    fn metrics(&self) -> super::ControllerMetrics {
+    pub(super) fn metrics(&self) -> super::ControllerMetrics {
         super::ControllerMetrics {
             congestion_window: self.window(),
             ssthresh: Some(self.ssthresh),
@@ -231,21 +229,13 @@ impl Controller for Cubic {
         }
     }
 
-    fn clone_box(&self) -> Box<dyn Controller> {
-        Box::new(self.clone())
-    }
-
-    fn initial_window(&self) -> u64 {
+    pub(super) fn initial_window(&self) -> u64 {
         self.config.initial_window
-    }
-
-    fn into_any(self: Box<Self>) -> Box<dyn Any> {
-        self
     }
 }
 
 /// Configuration for the `Cubic` congestion controller
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy, Fork)]
 pub struct CubicConfig {
     initial_window: u64,
 }
@@ -268,17 +258,6 @@ impl Default for CubicConfig {
     }
 }
 
-impl ControllerFactory for CubicConfig {
-    fn build(
-        self: Arc<Self>,
-        now: Instant,
-        current_mtu: u16,
-        _rng: &mut dyn rand::Rng,
-    ) -> Box<dyn Controller> {
-        Box::new(Cubic::new(self, now, current_mtu))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -286,7 +265,7 @@ mod tests {
     #[test]
     fn fast_convergence_reduces_w_max_without_double_reducing_window() {
         let now = Instant::now();
-        let config = Arc::new(CubicConfig::default());
+        let config = CubicConfig::default();
         let mut cubic = Cubic::new(config, now, BASE_DATAGRAM_SIZE as u16);
         let window = 8 * BASE_DATAGRAM_SIZE;
 
@@ -308,7 +287,7 @@ mod tests {
     fn congestion_avoidance_does_not_overflow_after_long_lossless_period() {
         let now = Instant::now();
         let rtt = RttEstimator::new(Duration::from_millis(100));
-        let config = Arc::new(CubicConfig::default());
+        let config = CubicConfig::default();
         let mut cubic = Cubic::new(config, now, BASE_DATAGRAM_SIZE as u16);
 
         // Put CUBIC directly into congestion avoidance.

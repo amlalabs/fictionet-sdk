@@ -8,7 +8,7 @@ use crate::common_state::{CommonState, Side};
 use crate::conn::ConnectionRandoms;
 use crate::crypto;
 use crate::crypto::cipher::{
-    AeadKey, MessageDecrypter, MessageEncrypter, Tls12AeadAlgorithm, NONCE_LEN,
+    AeadKey, RecordDecrypter, RecordEncrypter, Tls12AeadAlgorithm, NONCE_LEN,
 };
 use crate::crypto::hash;
 use crate::enums::{AlertDescription, SignatureScheme};
@@ -232,6 +232,7 @@ impl ServerKxInput {
 }
 
 /// TLS1.2 per-connection keying material
+#[derive(fictionet_buf::Fork)]
 pub(crate) struct ConnectionSecrets {
     pub(crate) randoms: ConnectionRandoms,
     suite: &'static Tls12CipherSuite,
@@ -471,10 +472,7 @@ fn join_randoms(first: &[u8; 32], second: &[u8; 32]) -> [u8; 64] {
     randoms
 }
 
-type MessageCipherPair = (
-    CryptoBox<dyn MessageDecrypter>,
-    CryptoBox<dyn MessageEncrypter>,
-);
+type MessageCipherPair = (CryptoBox<RecordDecrypter>, CryptoBox<RecordEncrypter>);
 
 pub(crate) fn decode_kx_params<'a, T: KxDecode<'a>>(
     kx_algorithm: KeyExchangeAlgorithm,
@@ -508,7 +506,9 @@ mod tests {
     fn server_ecdhe_remaining_bytes() {
         let mut room = CryptoRoom::new(None);
         assert!(room.reserve(X25519.start_room()));
-        let key = X25519.start(&mut room).unwrap();
+        let key = X25519
+            .start(&mut room, &*provider::default_provider().secure_random)
+            .unwrap();
         let server_params = ServerEcdhParams::new(&*key);
         let mut server_buf = Vec::new();
         server_params.encode(&mut server_buf);
@@ -643,7 +643,9 @@ mod message_costs {
         for group in provider.kx_groups {
             let mut fixture_room = CryptoRoom::new(None);
             assert!(fixture_room.reserve(group.start_room()));
-            let exchange = group.start(&mut fixture_room).unwrap();
+            let exchange = group
+                .start(&mut fixture_room, &*provider.secure_random)
+                .unwrap();
             let declared =
                 server_kx_sizes(group.name(), group.public_key_len(), group.ffdhe_group()).unwrap();
             let bytes = declared.0 + 64 + declared.1;

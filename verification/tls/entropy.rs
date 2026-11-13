@@ -122,7 +122,7 @@ fn client(
     )
 }
 
-fn drain<D>(conn: &mut ConnectionCommon<D>) -> Vec<u8> {
+fn drain<D: rustls::SideData>(conn: &mut ConnectionCommon<D>) -> Vec<u8> {
     let mut bytes = Vec::new();
     while conn.wants_write() {
         conn.write_tls(&mut bytes).unwrap();
@@ -130,7 +130,7 @@ fn drain<D>(conn: &mut ConnectionCommon<D>) -> Vec<u8> {
     bytes
 }
 
-fn feed<D>(conn: &mut ConnectionCommon<D>, bytes: &[u8]) {
+fn feed<D: rustls::SideData>(conn: &mut ConnectionCommon<D>, bytes: &[u8]) {
     let mut rest = bytes;
     while !rest.is_empty() {
         conn.read_tls(&mut rest).unwrap();
@@ -253,9 +253,11 @@ fn the_provider_draws_only_from_its_own_entropy() {
     .unwrap();
 }
 
-/// Each part of the provider draws from it: a provider whose key
-/// exchange group, `SecureRandom` or signing key is the same apart from
-/// the entropy behind that one part sends different bytes.
+/// Each part of the provider that draws draws from its entropy: a provider
+/// whose `SecureRandom` or signing key is the same apart from the entropy
+/// behind that one part sends different bytes. The key-exchange groups
+/// draw their secrets from the `SecureRandom`, so groups taken from a
+/// provider with other entropy send the same bytes.
 #[test]
 fn each_part_of_the_provider_draws_from_its_entropy() {
     block_on(lab(Seed::from_u64(31), |fcx| async move {
@@ -294,7 +296,11 @@ fn each_part_of_the_provider_draws_from_its_entropy() {
                 Pair::new(&key, config, client(&key, Counted::new(2), group, version)).finish()
             };
             assert!(splice(0).1 != reference.1, "{}: SecureRandom", key.name);
-            assert!(splice(1).1 != reference.1, "{}: key exchange", key.name);
+            assert!(
+                splice(1).1 == reference.1,
+                "{}: key exchange drew from elsewhere",
+                key.name
+            );
             // ECDSA signatures are deterministic; RSA-PSS draws its salt.
             let signed = splice(2).1 != reference.1;
             assert_eq!(

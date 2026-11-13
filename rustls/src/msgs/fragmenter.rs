@@ -5,6 +5,7 @@ pub(crate) const MAX_FRAGMENT_LEN: usize = 16384;
 pub(crate) const PACKET_OVERHEAD: usize = 1 + 2 + 2;
 pub(crate) const MAX_FRAGMENT_SIZE: usize = MAX_FRAGMENT_LEN + PACKET_OVERHEAD;
 
+#[derive(fictionet_buf::Fork)]
 pub struct MessageFragmenter {
     max_frag: usize,
 }

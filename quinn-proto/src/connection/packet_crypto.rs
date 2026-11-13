@@ -1,3 +1,4 @@
+use fictionet_buf::Fork;
 use tracing::{debug, trace};
 
 use crate::connection::spaces::PacketSpace;
@@ -19,17 +20,17 @@ pub(super) fn unprotect_header(
     other_initial: Option<&Keys>,
 ) -> Option<UnprotectHeaderResult> {
     let header_crypto = if let Some(keys) = other_initial.filter(|_| partial_decode.is_initial()) {
-        Some(&*keys.header.remote)
+        Some(&keys.header.remote)
     } else if partial_decode.is_0rtt() {
         if let Some(crypto) = zero_rtt_crypto {
-            Some(&*crypto.header)
+            Some(&crypto.header)
         } else {
             debug!("dropping unexpected 0-RTT packet");
             return None;
         }
     } else if let Some(space) = partial_decode.space() {
         if let Some(ref crypto) = spaces[space].crypto {
-            Some(&*crypto.header.remote)
+            Some(&crypto.header.remote)
         } else {
             debug!(
                 "discarding unexpected {:?} packet ({} bytes)",
@@ -79,7 +80,7 @@ pub(super) fn decrypt_packet_body(
     zero_rtt_crypto: Option<&ZeroRttCrypto>,
     conn_key_phase: bool,
     prev_crypto: Option<&PrevCrypto>,
-    next_crypto: Option<&KeyPair<Box<dyn PacketKey>>>,
+    next_crypto: Option<&KeyPair<PacketKey>>,
     other_initial: Option<&Keys>,
 ) -> Result<Option<DecryptPacketResult>, Option<TransportError>> {
     if !packet.header.is_protected() {
@@ -116,7 +117,7 @@ pub(super) fn decrypt_packet_body(
 
     packet
         .payload
-        .decrypt(&**crypto, number, &packet.header_data)
+        .decrypt(crypto, number, &packet.header_data)
         .map_err(|_| {
             trace!("decryption failed with packet number {}", number);
             None
@@ -158,10 +159,11 @@ pub(super) struct DecryptPacketResult {
     pub(super) incoming_key_update: bool,
 }
 
+#[derive(Fork)]
 pub(super) struct PrevCrypto {
     /// The keys used for the previous key phase, temporarily retained to decrypt packets sent by
     /// the peer prior to its own key update.
-    pub(super) crypto: KeyPair<Box<dyn PacketKey>>,
+    pub(super) crypto: KeyPair<PacketKey>,
     /// The incoming packet that ends the interval for which these keys are applicable, and the time
     /// of its receipt.
     ///
@@ -173,7 +175,8 @@ pub(super) struct PrevCrypto {
     pub(super) update_unacked: bool,
 }
 
+#[derive(Fork)]
 pub(super) struct ZeroRttCrypto {
-    pub(super) header: Box<dyn HeaderKey>,
-    pub(super) packet: Box<dyn PacketKey>,
+    pub(super) header: HeaderKey,
+    pub(super) packet: PacketKey,
 }
