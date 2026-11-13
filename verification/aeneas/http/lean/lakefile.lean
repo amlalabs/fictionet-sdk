@@ -1,11 +1,11 @@
 import Lake
 open Lake DSL
 
-require aeneas from "../../../../../../../../tools/aeneas/backends/lean"
+require aeneas from "../../.aeneas-lean"
 require http_verification from "../../../http/lean"
 
 package httpSourceProofs where
-  packagesDir := "../../../../../../../../tools/aeneas/backends/lean/.lake/packages"
+  packagesDir := "../../.aeneas-lean/.lake/packages"
   leanOptions := #[⟨`warningAsError, true⟩]
 
 lean_lib HttpRust where

@@ -1,4 +1,4 @@
-import Checksum
+import Checksum.Funs
 import Ip.Checksum
 import Ip.Header
 
@@ -175,66 +175,80 @@ theorem block_spec : checksum.checksum.BLOCK ⦃ b => b.val = 1073741824 ⦄ := 
   · rw [hb, hsize]
     rcases System.Platform.numBits_eq with h | h <;> simp [h, Nat.shiftLeft_eq]
 
-theorem words_loop_spec (iter : core.slice.iter.ChunksExact U8) (acc : U64)
-    (hfour : ∀ c ∈ iter.chunks, c.val.length = 4)
-    (hroom : acc.val + iter.chunks.length * 4294967295 ≤ U64.max) :
+private theorem be32_array (w : Array U8 4#usize) :
+    (core.num.U32.from_be_bytes w).val = word (w.val.map UScalar.val) := by
+  have hl := w.property
+  match hw : w.val, hl with
+  | [a, b, c, d], _ =>
+    have : w = Array.make 4#usize [a, b, c, d] :=
+      Aeneas.Std.Array.ext _ _ (by rw [hw, Array.make_val])
+    rw [this, be32_val]
+    simp [word]
+
+/-- A slice iterator gives the element at its index, if any, and moves past it. -/
+private theorem next_spec (it : core.slice.iter.Iter (Array U8 4#usize)) :
+    core.slice.iter.IteratorSliceIter.next it ⦃ o it' =>
+      it'.slice = it.slice ∧ o = it.slice.val[it.i]? ∧
+      it'.i = if it.i < it.slice.val.length then it.i + 1 else it.i ⦄ := by
+  unfold core.slice.iter.IteratorSliceIter.next
+  split
+  · next h =>
+    have h' : it.i < it.slice.val.length := by scalar_tac
+    simp [WP.spec_ok, h']
+    rfl
+  · next h =>
+    have h' : ¬ it.i < it.slice.val.length := by scalar_tac
+    simp [WP.spec_ok, h']
+
+theorem words_loop_spec (iter : core.slice.iter.Iter (Array U8 4#usize)) (acc : U64)
+    (hroom : acc.val + (iter.slice.val.length - iter.i) * 4294967295 ≤ U64.max) :
     checksum.checksum.words_loop iter acc ⦃ r =>
-      r.val = acc.val + (iter.chunks.map (fun c => word (c.val.map UScalar.val))).sum ∧
-      r.val ≤ acc.val + iter.chunks.length * 4294967295 ⦄ := by
+      r.val = acc.val +
+        ((iter.slice.val.drop iter.i).map (fun w => word (w.val.map UScalar.val))).sum ∧
+      r.val ≤ acc.val + (iter.slice.val.length - iter.i) * 4294967295 ⦄ := by
   unfold checksum.checksum.words_loop
-  apply loop.spec_decr_nat (fun x => x.1.chunks.length)
-    (fun x => (∀ c ∈ x.1.chunks, c.val.length = 4) ∧
-      x.2.val + x.1.chunks.length * 4294967295 ≤ acc.val + iter.chunks.length * 4294967295 ∧
-      x.2.val + (x.1.chunks.map (fun c => word (c.val.map UScalar.val))).sum =
-        acc.val + (iter.chunks.map (fun c => word (c.val.map UScalar.val))).sum)
-  · rintro ⟨ it, current ⟩ ⟨ hf, hr, hs ⟩
-    dsimp only
+  apply loop.spec_decr_nat (fun x => x.1.slice.val.length - x.1.i)
+    (fun x => x.1.slice = iter.slice ∧
+      x.2.val + (x.1.slice.val.length - x.1.i) * 4294967295 ≤
+        acc.val + (iter.slice.val.length - iter.i) * 4294967295 ∧
+      x.2.val + ((x.1.slice.val.drop x.1.i).map (fun w => word (w.val.map UScalar.val))).sum =
+        acc.val + ((iter.slice.val.drop iter.i).map (fun w => word (w.val.map UScalar.val))).sum)
+  · rintro ⟨ it, current ⟩ ⟨ hslice, hr, hs ⟩
+    dsimp only at hslice hr hs ⊢
     unfold checksum.checksum.words_loop.body
-    simp only [core.slice.iter.IteratorChunksExact.next]
-    cases hc : it.chunks with
-    | nil =>
-      rw [hc] at hs hr
-      simp only [List.map_nil, List.sum_nil, List.length_nil, Nat.zero_mul, Nat.add_zero] at hs hr
-      simp [WP.spec_ok, hs]
-      omega
-    | cons w ws =>
-      simp only [bind_ok]
-      rw [hc] at hf hs hr
-      have hw : w.val.length = 4 := hf w (by simp)
-      obtain ⟨ a, b, c, d, tail, hwv ⟩ := four_bytes (by omega : 4 ≤ w.val.length)
-      have htail : tail = [] := by
-        rw [hwv] at hw
-        simpa using hw
-      subst htail
-      step as ⟨ a', ha ⟩
-      step as ⟨ b', hb ⟩
-      step as ⟨ c', hc' ⟩
-      step as ⟨ d', hd ⟩
-      have ha' : a' = a := by simpa [hwv] using ha
-      have hb' : b' = b := by simpa [hwv] using hb
-      have hc'' : c' = c := by simpa [hwv] using hc'
-      have hd' : d' = d := by simpa [hwv] using hd
-      subst ha' hb' hc'' hd'
-      simp only [lift, bind_ok]
-      have hword : (UScalar.cast .U64
-          (core.num.U32.from_be_bytes (Array.make 4#usize [a', b', c', d']))).val =
-          word (w.val.map UScalar.val) := by
-        rw [UScalar.cast_val_eq, be32_val, hwv]
-        simp only [List.map_cons, List.map_nil, word]
-        have := a'.hmax
-        have := b'.hmax
-        have := c'.hmax
-        have := d'.hmax
+    step with next_spec as ⟨ o, it', hsl, ho, hi' ⟩
+    by_cases hlt : it.i < it.slice.val.length
+    · rw [List.getElem?_eq_getElem hlt] at ho
+      subst ho
+      simp only [hlt, ite_true] at hi'
+      rw [List.drop_eq_getElem_cons hlt] at hs
+      simp only [List.map_cons, List.sum_cons] at hs
+      have hword := be32_array it.slice.val[it.i]
+      have hwle : word ((it.slice.val[it.i]).val.map UScalar.val) ≤ 4294967295 := by
+        rw [← hword]
         scalar_tac
-      have hwle := word_le w.val hw
-      simp only [List.map_cons, List.sum_cons, List.length_cons] at hs hr
+      have hcast : (UScalar.cast .U64 (core.num.U32.from_be_bytes it.slice.val[it.i])).val =
+          word ((it.slice.val[it.i]).val.map UScalar.val) := by
+        rw [UScalar.cast_val_eq, hword]
+        exact Nat.mod_eq_of_lt (by simp only [UScalarTy.numBits]; omega)
+      simp only [lift, bind_ok]
       step as ⟨ next, hnext ⟩
-      refine ⟨ fun x hx => hf x (by simp [hx]), ?_, ?_, by simp ⟩
-      · rw [hnext, hword]
+      refine ⟨ by rw [hsl, hslice], ?_, ?_, ?_ ⟩
+      · rw [hnext, hcast, hsl, hi']
         omega
-      · rw [hnext, hword]
+      · rw [hnext, hcast, hsl, hi', ← hs]
         omega
-  · exact ⟨ hfour, le_refl _, rfl ⟩
+      · rw [hsl, hi']
+        omega
+    · rw [List.getElem?_eq_none (by omega)] at ho
+      subst ho
+      rw [List.drop_eq_nil_of_le (by omega)] at hs
+      simp only [List.map_nil, List.sum_nil, Nat.add_zero] at hs
+      simp only [WP.spec_ok]
+      have : it.slice.val.length - it.i = 0 := by omega
+      rw [this] at hr
+      exact ⟨ hs, by omega ⟩
+  · exact ⟨ rfl, le_refl _, rfl ⟩
 
 private theorem fold32 (acc : U64) (low high : U64)
     (hlow : low.val = acc.val % 4294967296) (hhigh : high.val = acc.val / 4294967296) :
@@ -265,31 +279,25 @@ theorem words_spec (acc : U64) (data : Slice U8) (hlen : data.length ≤ 1073741
   obtain ⟨ hequiv, hsmall ⟩ := fold32 acc low high hlow' hhigh'
   step as ⟨ folded, hfolded ⟩
   obtain ⟨ hq1, hq2, hq3, hq4 ⟩ := quads_chunks data.val
-  simp only [core.slice.Slice.chunks_exact, show (4#usize).val > 0 by decide, ↓reduceDIte,
+  simp only [core.slice.Slice.as_chunks, show 0 < (4#usize).val by decide, ↓reduceDIte,
     bind_ok]
-  have hcount : (List.toChunksExact 4 (by decide) data.val).1.length ≤ 268435456 := by
-    rw [hq4]
-    scalar_tac
+  step as ⟨ iter, hiter, hi ⟩
+  have hwords : (iter.slice.val.drop iter.i).map (fun w => word (w.val.map UScalar.val)) =
+      (List.toChunksExact 4 (by decide) data.val).1.map (fun c => word (c.map UScalar.val)) := by
+    rw [hiter, hi]
+    simp
+  have hcount : iter.slice.val.length - iter.i = data.val.length / 4 := by
+    rw [hiter, hi]
+    simp [hq4]
   step with words_loop_spec as ⟨ r, hr, hrle ⟩
-  · intro c hc
-    simp only [List.mem_map, List.mem_attach, true_and] at hc
-    obtain ⟨ ⟨ x, hx ⟩, rfl ⟩ := hc
-    simpa using hq3 x hx
-  · simp only [List.length_map, List.length_attach]
-    rw [hfolded]
-    scalar_tac
-  · simp only [List.length_map, List.length_attach] at hrle
-    simp [List.map_attach_eq_pmap, List.map_pmap, List.pmap_eq_map] at hr
-    rw [← hq1] at hr
-    have h4 : (4#usize : Usize).val = 4 := rfl
-    simp only [h4] at hrle
-    rw [hq4] at hrle
-    refine ⟨ ?_, ?_ ⟩
-    · rw [hr, hfolded]
-      exact equivalent_add hequiv _
-    · have : data.val.length / 4 ≤ 268435456 := by scalar_tac
-      have := Nat.mul_le_mul_right 4294967295 this
-      omega
+  rw [hwords, ← hq1] at hr
+  rw [hcount] at hrle
+  refine ⟨ ?_, ?_ ⟩
+  · rw [hr, hfolded]
+    exact equivalent_add hequiv _
+  · have : data.val.length / 4 ≤ 268435456 := by scalar_tac
+    have := Nat.mul_le_mul_right 4294967295 this
+    omega
 
 @[step]
 theorem sum_loop_spec (acc : U64) (data : Slice U8) :

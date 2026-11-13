@@ -30,13 +30,16 @@ world are proved with Verus, not here.
   arguments that match the header words. Packet reads and writes are outside
   it.
 
-`sum` adds whole 32-bit words through `chunks_exact(4)`, which Aeneas
-models (it has no model of `as_chunks`), and folds the accumulator to 33
-bits before each block of 2^30 bytes, so no block can overflow it. The
-earlier `sum` left that room to its callers. The proof follows the
-model's own split into words (`quads`), a pair and an odd byte: `words_spec`,
-`sum_loop_spec`, and the lemmas `quads_chunks`, `quads_append` and
-`quads_rest` that tie `chunks_exact` and `split_at` to it.
+`sum` adds whole 32-bit words through `as_chunks::<4>`, as the earlier
+loop did, and folds the accumulator to 33 bits before each block of 2^30
+bytes, so no block can overflow it. The earlier `sum` left that room to its
+callers. Aeneas has no model of `as_chunks`, so `Checksum/FunsExternal.lean`
+defines it: the slice's leading four-byte arrays in order and the bytes
+after them. That definition is written by hand and trusted. The proof
+follows the model's own split into words (`quads`), a pair and an odd byte:
+`words_loop_spec`, `words_spec`, `sum_loop_spec`, and the lemmas
+`quads_chunks`, `quads_append` and `quads_rest` that tie `as_chunks` and
+`split_at` to it.
 
 ### HPACK integers (RFC 7541 section 5.1)
 
@@ -105,10 +108,12 @@ the two checks `fields` makes, `check_framing_fields` and
 ## Trust
 
 These proofs trust rustc's MIR, Charon's extraction, Aeneas's translation,
-Aeneas's Lean models of the standard library (slices, `split_at`,
-`chunks_exact`, integer operations) and Lean's kernel. Neither translator
+Aeneas's Lean models of the standard library (slices, slice iterators,
+`split_at`, integer operations) and Lean's kernel. Neither translator
 proves it preserves meaning. Extraction runs with overflow checks on, so
-every arithmetic overflow is a failure the proofs rule out. For HPACK,
+every arithmetic overflow is a failure the proofs rule out. For the
+checksum, `Checksum/FunsExternal.lean` defines `<[T]>::as_chunks`, by hand
+and trusted. For HPACK,
 `HpackRust/FunsExternal.lean` and `HpackRust/TypesExternal.lean` define the
 four standard library items Aeneas leaves to its user: `<[T]>::first`, and
 an array's `IntoIterator` and its iterator, which only carry each byte to
@@ -128,9 +133,10 @@ proofs; each prints its headline theorems' axioms, which are `propext`,
 | Lean | `leanprover/lean4:v4.36.0-rc2` | elan |
 | Backend mathlib | `v4.36.0-rc2` | Aeneas backend Lake dependency |
 
-Each `lakefile.lean` finds the Aeneas backend by a relative path that
-assumes the repository sits in a worktree under
-`/home/souvik/Projects/amlalabs/.fictionet-comp-work/`.
+Each `lakefile.lean` finds the Aeneas backend through
+`verification/aeneas/.aeneas-lean`, a link `xtask aeneas` makes to
+`~/tools/aeneas/backends/lean` (or to `AENEAS_LEAN` when set) before it
+builds, so the proofs build from any checkout.
 
 ## Rerunning
 
@@ -170,14 +176,19 @@ Charon's time for HPACK and HTTP includes compiling the `fictionet` crate.
 
 | Target | Charon | Aeneas | Lake build | Fresh Lean check | Bridge proof lines |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Checksum | 0.341 | 2.408 | 21.373 | 17.766 | 554 |
-| HPACK integers | 60.392 | 2.322 | 1.790 | 10.070 | 404 |
-| HTTP framing decision | 57.671 | 1.286 | 3.782 | 7.837 | 76 |
+| Checksum | 0.422 | 2.312 | 9.805 | 17.568 | 562 |
+| HPACK integers | 64.075 | 2.449 | 24.170 | 9.104 | 404 |
+| HTTP framing decision | 87.824 | 1.150 | 12.143 | 9.360 | 76 |
 
-Checksum throughput (`cargo bench --bench network -- checksum`, median) on
-the same machine:
+Checksum speed, timed with copies of the three loops in one harness on one
+machine under load: the earlier loop (`as_chunks` with no blocks), a
+`chunks_exact` form an earlier draft of this proof used, and the shipping
+loop. Each figure is the fastest of fifteen timed runs, and each range spans
+three such measurements; the draft's figures are the fastest of five, from
+two measurements. `cargo bench --bench network -- checksum` was too noisy
+under that load to tell the earlier and shipping loops apart.
 
-| Bytes | Earlier `as_chunks` loop | Shipping loop |
-| ---: | ---: | ---: |
-| 1500 | 70.5 ns, 21.3 GB/s | 78.9 ns, 19.0 GB/s |
-| 65535 | 2.91 µs, 22.6 GB/s | 3.14 µs, 20.9 GB/s |
+| Bytes | Earlier loop | `chunks_exact` draft | Shipping loop |
+| ---: | ---: | ---: | ---: |
+| 1500 | 61.5 to 63.0 ns | 76.6 to 77.2 ns | 60.8 to 63.0 ns |
+| 65535 | 2.62 to 2.69 µs | 3.14 to 3.16 µs | 1.79 to 2.60 µs |
