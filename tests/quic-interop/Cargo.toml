@@ -13,7 +13,7 @@ doctest = false
 fictionet = { path = "../.." }
 fictionet-buf = { path = "../../buf" }
 fictionet-extras = { path = "../../extras" }
-quinn-proto = { package = "fictionet-quinn-proto", path = "../../quinn-proto", default-features = false, features = ["rustls-ring"] }
+quinn-proto = { package = "fictionet-quinn-proto", path = "../../quinn-proto", default-features = false }
 rustls = { package = "fictionet-rustls", path = "../../rustls", default-features = false, features = ["std", "ring"] }
 ring = "0.17"
 quiche = "=0.30.1"

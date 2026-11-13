@@ -6,13 +6,64 @@ buffer and stream driver every protocol module is built from, in two ways:
 | Part | What it is | Where |
 |---|---|---|
 | Kani | Bounded proofs over the production Rust: no panics, round trips, and framing that loses and duplicates nothing, for every input up to a bound | [`kani/`](kani/) |
-| TLA+ | A model of `Demux`'s shared budget, checked with TLC, with three ablations that must fail | [`tla/`](tla/) |
+| Rust exploration | Finite owner sequences on the production `Demux`, including exact accounting and first refusal attribution | [`codec.rs`](../../explore/src/codec.rs) |
 
 [`VERIFICATION.md`](VERIFICATION.md) beside this file reports the results
 of the pass that added this directory, the two bugs it found, and their
 fixes.
 
+## Rust exploration
+
+`cargo test -p fictionet-explore codec:: --lib -- --nocapture` explores
+four owner calls with three keys, two stream slots and a three-byte shared
+budget. Each push supplies zero to two bytes and permits zero to three
+bytes of growth. Mutable access changes held bytes to zero, one, two or
+four, pushes two bytes, or shrinks storage, allowing one outstanding excess.
+The factory begins with zero to
+two held bytes. Four supplied decoders respectively yield items, need
+input, finish, or return a protocol error. Each search must finish below
+its state ceiling; an unfinished search fails the test.
+
+The state key includes initialized buffer contents, capacity, read and
+write cursors, offered space, limit, offset, decoder state, EOF, terminal
+state and error, every live or closed entry, pending errors, ready order,
+rotation cursor, cached total, dirty owner, excess owner and limits.
+Snapshots do not settle dirty accounting. The factory captures constants
+that never change within a search. The key also includes remaining calls
+and any transition violation. These are finite safety searches; they make
+no liveness claim and do not invent clock advancement.
+
+`Charged`, `BudgetKept`, `ExcessLive`, `PendingVisited` and `ReadyHasEntry`
+are checked after each call. `ExcessReleasedFirst` checks the actual next
+result, closure of the excess key, and preservation of other entries.
+An additional six-call replay grows one decoder, borrows an unchanged
+decoder, removes that innocent entry and checks that the grower is refused.
+
+The Rust search replaces the Demux model and its four configurations.
+It is bounded by sequence length and the supplied decoder family,
+whereas the old finite abstraction closed its reachable graph. The three
+old controls altered private owner bookkeeping: admission of factory-held
+bytes, settlement of an escaped excess, and assignment of blame to an
+unchanged stream. `Demux` exposes no policy trait through which those
+implementations can be supplied. A dishonest decoder would test a
+different contract and is not used as a replacement control. These three
+mutations are unavailable through the public API; no control claims to
+exercise them. The original wrong-blame sequence remains an ordinary test.
+
+All twelve searches completed with `Holds`, totaling 38,357 states and
+413,088 transitions in 4.77 seconds of exploration in the command run.
+Two ordinary tests also passed: the wrong-blame
+replay and delivery of a successful item before its pending refusal.
+These counts describe the run, not an assertion about future runs.
+
 ## Kani
+
+The existing proofs are retained, not claimed as newly verified here. Two
+one-shot parser proof attempts in the shared production crate exhausted the
+sixty-second compilation budget; see the [dissector report](../dissector/README.md).
+Use `cargo xtask kani --memory-gib 4 --timeout-secs 60 fictionet lib <harness>`
+for the current four-GiB, sixty-second limit. The measurements below
+describe historical runs.
 
 The harnesses are included from `src/stdlib/codec/mod.rs` under
 `cfg(kani)`, so they call the real functions, not copies. Every symbolic
@@ -53,7 +104,7 @@ frame, three driver steps, three buffer operations. Within them the proofs
 are exhaustive. They do not cover `Pipe` and `Spans` (`pipe.rs`),
 `Assemble`, `Lines`, `Collect` and `Map` (`combinators.rs`), which have
 their own tests in `src/stdlib/codec/tests.rs`, nor `write_checked`
-(`checked.rs`), nor `Demux`, which the TLA+ model covers.
+(`checked.rs`), nor `Demux`, which the Rust exploration covers.
 
 The last `stream.rs` harness, `an_honest_decoder_is_never_stuck`, gives
 the solver the `Decode` contract as the harness's `Chaos` decoder states
@@ -76,56 +127,3 @@ harness was not rerun on either the old or the fixed stream: the runs
 were stopped before they finished, so the pass recorded below predates
 the fix and the harness's verdict on the fix is not yet recorded. See
 `VERIFICATION.md`.
-
-## TLA+
-
-[`tla/Demux.tla`](tla/Demux.tla) models the shared budget of
-`Demux` (`src/stdlib/codec/demux.rs`): the cached `total` of every live
-stream's input allocation and decoder-held bytes, kept across
-`push_with_budget` (`push` is the same call with an unbounded growth),
-`next`, `end`, `remove`, `get_mut` and `shrink`. Streams are abstract;
-what a decoder does on `next` is nondeterministic. Each action names the
-method it stands for; `Mutate` is the caller's change to a stream it
-reached through `get_mut`.
-
-| Property | States |
-|---|---|
-| `Charged`: when no stream is out through `get_mut`, `total` is the sum over live streams | The cached charge is exact |
-| `BudgetKept`: with nothing out and no excess pending, `total` is within the budget | The budget holds through every owner operation |
-| `ExcessLive`: an excess always names a live stream | It can be released |
-| `PendingVisited`: an error waiting behind a delivered item sits on a closed key in the ready set | It will be delivered |
-| `ReadyHasEntry`: ready keys have entries, and entries never exceed the stream limit | |
-| `ExcessReleasedFirst` (action): the first visit after an excess releases that stream and no other | |
-
-Run with TLC:
-
-```sh
-cd verification/codec/tla
-java -Xmx6g -cp ~/.cache/adorably-fv/tla2tools.jar tlc2.TLC -workers auto -config Demux_base.cfg Demux.tla
-```
-
-`Demux_base.cfg` has three keys, two stream slots, a budget of three
-bytes and streams of at most two allocated and two held bytes. It passes
-every property: 1,246,857 states generated, 29,167 distinct, depth 11
-(the pass wrote 13; the run on main at e2858ccc4 and a one-worker rerun
-in this audit both report 11), empty queue. Each `Demux_without_*.cfg`
-switches one rule off and must violate `BudgetKept`:
-
-| Config | Rule off | Shortest violation |
-|---|---|---|
-| `Demux_without_chargeopenheld` | the factory's initial held bytes are not checked against the room | depth 3 |
-| `Demux_without_chargeexcess` | an over-budget direct change is not charged to its stream | depth 5 |
-| `Demux_without_blamegrower` | the excess is charged to whichever stream is settled while the total is over budget, as the code did before its fix | depth 7 |
-
-The model allows one unsettled excess at a time, which is the case the
-owner recovers from; two streams grown over the budget before a visit is
-outside the caller's contract and outside the model. Allocator overhead,
-provenance spans and the rotation order of the ready set (`cursor`,
-demux.rs:207-217; the model picks any ready key) are not modelled. The
-model has no EOF flag: after `End(k)` a `Push(k)` may still grow the
-allocation, where `Stream::push_with_budget` (stream.rs:101-103) takes and
-drops the bytes; and `Mutate` changes only `alloc` and `held`, where a
-caller holding the `&mut Stream` from `get_mut` may also call `next` or
-`end`. Both let the model do more than the code, never less, so no
-property can pass on a behaviour the code has and the model lacks. The
-code's saturating arithmetic is plain arithmetic in the model.
