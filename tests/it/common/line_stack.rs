@@ -86,6 +86,11 @@ impl<T, W, N> Out<'_, T, W, N> {
         *self.next = Some(next);
     }
 
+    /// The time of this call.
+    pub(crate) fn now(&self) -> Instant {
+        self.now
+    }
+
     /// A number from the stack's entropy.
     pub(crate) fn random_u64(&self) -> u64 {
         self.entropy.random_u64()
