@@ -18,6 +18,7 @@ use clap::{Parser, ValueEnum};
 
 use fictionet::stdlib::codec::Side;
 use fictionet_explore::arena::ArenaCalls;
+use fictionet_explore::children::{self, ChildrenOverMux};
 use fictionet_explore::codec::{DemuxModel, Reply};
 use fictionet_explore::lab_clock::{LabClock, Task};
 use fictionet_explore::qpack_storage::{
@@ -25,6 +26,9 @@ use fictionet_explore::qpack_storage::{
 };
 use fictionet_explore::qpack_sync::{Feedback, FeedbackViolation, Queue, Synchronization};
 use fictionet_explore::qpack_table::{Reservation, TableCalls, Violation as TableViolation};
+use fictionet_explore::route::{
+    self, ChainControl, ChainFlaw, Completion, Routing, Sends, SwitchControl, SwitchFlaw, Urgent,
+};
 use fictionet_explore::runners::{Carrier, DatagramRunner, Kind, Runner, StreamRunner};
 use fictionet_explore::ssh_channel::{Adjust, Claim, Policy, Violation};
 use fictionet_explore::tcp_port_zero_binding::{Allocation, Exhaustion, Preparation};
@@ -34,7 +38,7 @@ use fictionet_explore::websocket_echo::{self, Echo, Style};
 use fictionet_explore::websocket_messages::{self, Caller, Receive};
 use fictionet_explore::world_core::{self, Variant, WorldCore};
 use fictionet_explore::world_edge::{self, Adapter, Device, WorldEdge};
-use fictionet_explore::{Bounds, Expect, Model, Report, Verdict, explore};
+use fictionet_explore::{Bounds, Expect, Model, Report, Verdict, explore, replay};
 use fictionet_explore::{http2_detect, http2_flow, http2_session, http2_session_streams};
 
 /// Far more than any exploration here needs; reaching it is no verdict.
@@ -68,6 +72,13 @@ enum Exploration {
     TcpPortZero,
     /// Receive credit and adjustments on the production SSH channel.
     SshAdjust,
+    /// The real `Chain`, `Switch` and `Driver` routing tokens between
+    /// scripted parts, which must hold, the urgent edge, and their
+    /// controls.
+    Route,
+    /// The real `Children` over a mux in its setups, which must hold, and
+    /// its controls.
+    Children,
     /// Message decoding, assembly allocation and the test echo handlers.
     Websocket,
     /// QPACK synchronization, feedback ownership and allocated table storage.
@@ -562,9 +573,192 @@ impl Exploration {
                     ),
                 ])
             }
+            Exploration::Route => {
+                let property = |broken: &route::Broken| broken.property();
+                let chain = |flaw| Routing::<ChainControl> {
+                    up: ROUTE_UP,
+                    down: ROUTE_DOWN,
+                    flaw,
+                    sends: Sends::Keep,
+                };
+                let switch = |flaw| Routing::<SwitchControl> {
+                    up: ROUTE_UP,
+                    down: ROUTE_DOWN,
+                    flaw,
+                    sends: Sends::Keep,
+                };
+                failed([
+                    check(
+                        "route, three tokens up and two down",
+                        &Routing::real(ROUTE_UP, ROUTE_DOWN),
+                        Expect::Holds,
+                    ),
+                    breaks(
+                        "route with a part that drops what the switch refuses (control)",
+                        &chain(ChainFlaw::DropsBlocked),
+                        route::Property::UpConserved,
+                        property,
+                    ),
+                    breaks(
+                        "route with a part that keeps the whole of what the switch took part of (control)",
+                        &chain(ChainFlaw::KeepsWhole),
+                        route::Property::UpConserved,
+                        property,
+                    ),
+                    breaks(
+                        "route with a part that counts a refusal as progress (control)",
+                        &chain(ChainFlaw::BlockedMoves),
+                        route::Property::RunEnds,
+                        property,
+                    ),
+                    breaks(
+                        "route with a switch that lets new input pass the leftovers (control)",
+                        &switch(SwitchFlaw::NewFirst),
+                        route::Property::UpConserved,
+                        property,
+                    ),
+                    breaks(
+                        "route with a switch that puts a rest behind the leftovers (control)",
+                        &switch(SwitchFlaw::RestLast),
+                        route::Property::UpConserved,
+                        property,
+                    ),
+                    breaks(
+                        "route with a switch that drops the handover's commands (control)",
+                        &switch(SwitchFlaw::DropsCommands),
+                        route::Property::DownConserved,
+                        property,
+                    ),
+                    breaks(
+                        "route with a switch that keeps running the first part (control)",
+                        &switch(SwitchFlaw::KeepsFirst),
+                        route::Property::HandoverOnce,
+                        property,
+                    ),
+                    breaks(
+                        "route with a carrier side that drops the rest it hands back (control)",
+                        &Routing {
+                            sends: Sends::DropRest,
+                            ..Routing::real(ROUTE_UP, ROUTE_DOWN)
+                        },
+                        route::Property::UpConserved,
+                        property,
+                    ),
+                    check(
+                        "urgent edge",
+                        &Urgent {
+                            completion: Completion::Bypass,
+                        },
+                        Expect::Holds,
+                    ),
+                    stalls(
+                        "urgent edge with parts that hand the completion behind their data (control)",
+                        &Urgent {
+                            completion: Completion::Behind,
+                        },
+                        Expect::Deadlock,
+                        route::UrgentProperty::UrgentProgress,
+                        |state| state.pending(),
+                    ),
+                ])
+            }
+            Exploration::Children => {
+                let property = |broken: &children::Broken| broken.property();
+                let mut met: Vec<bool> = children::Setup::ALL
+                    .into_iter()
+                    .map(|setup| {
+                        check(
+                            &format!("children over a mux, {setup:?}"),
+                            &ChildrenOverMux::holds(setup),
+                            Expect::Holds,
+                        )
+                    })
+                    .collect();
+                for (name, variant, broken) in [
+                    (
+                        "a mux blind to generations",
+                        children::Variant::GenerationBlindMux,
+                        children::Property::NoStaleDelivery,
+                    ),
+                    (
+                        "results keyed by slot",
+                        children::Variant::SlotKeyedResults,
+                        children::Property::NoStaleDelivery,
+                    ),
+                    (
+                        "writes that say they cost nothing",
+                        children::Variant::FreeWrites,
+                        children::Property::CommandCredit,
+                    ),
+                    (
+                        "data that says it costs nothing, past credit",
+                        children::Variant::FreeData,
+                        children::Property::EventCredit,
+                    ),
+                    (
+                        "a runtime that polls cancelled work",
+                        children::Variant::PollsCancelled,
+                        children::Property::NoCancelledPoll,
+                    ),
+                    (
+                        "a runtime that forgets cancelled jobs",
+                        children::Variant::ForgetsCancelledJobs,
+                        children::Property::BoundedJobs,
+                    ),
+                ] {
+                    met.push(breaks(
+                        &format!("children over a mux with {name} (control)"),
+                        &ChildrenOverMux::control(variant),
+                        broken,
+                        property,
+                    ));
+                }
+                for (name, variant, pending) in [
+                    (
+                        "a runner deaf to credit",
+                        children::Variant::DeafToCredit,
+                        children::Property::CommandsGo,
+                    ),
+                    (
+                        "a runner deaf to room in the queue",
+                        children::Variant::DeafToRoom,
+                        children::Property::CommandsGo,
+                    ),
+                    (
+                        "a runner deaf to released payload",
+                        children::Variant::DeafToReleases,
+                        children::Property::CreditReturns,
+                    ),
+                    (
+                        "unmarked completions",
+                        children::Variant::UnmarkedCompletions,
+                        children::Property::CompletionProgress,
+                    ),
+                    (
+                        "a child's memory held for good",
+                        children::Variant::MemoryHeldForGood,
+                        children::Property::ConnectionProgress,
+                    ),
+                ] {
+                    let model = ChildrenOverMux::control(variant);
+                    met.push(stalls(
+                        &format!("children over a mux with {name} (control)"),
+                        &model,
+                        Expect::Deadlock,
+                        pending,
+                        |state| model.unmet(state).contains(&pending).then_some(pending),
+                    ));
+                }
+                met.into_iter().filter(|met| !met).count()
+            }
         }
     }
 }
+
+/// Tokens the routing exploration sends from below.
+const ROUTE_UP: u8 = 3;
+/// Tokens the routing exploration sends from above.
+const ROUTE_DOWN: u8 = 2;
 
 /// Runs the passive dissector cases and their wrong public adapters.
 fn dissectors() -> usize {
@@ -879,6 +1073,31 @@ fn breaks<M: Model, P: Debug + PartialEq>(
     );
     let mark = if met { "ok" } else { "FAILED" };
     println!("{mark}: {name}, expected a state that breaks {property:?}, in {took:.2?}, {report}");
+    met
+}
+
+/// Explores `model`, prints the report, and says whether it found the
+/// liveness failure `expect` (a deadlock or a livelock) at a state that
+/// still waits on `property`, which `pending` reads from the state its
+/// path replays to.
+fn stalls<M: Model, P: Copy + Debug + PartialEq>(
+    name: &str,
+    model: &M,
+    expect: Expect,
+    property: P,
+    pending: impl Fn(&M::State) -> Option<P>,
+) -> bool {
+    let (report, took) = timed(model);
+    let path = match &report.verdict {
+        Verdict::Deadlock { path } | Verdict::Livelock { path, .. } => Some(path),
+        _ => None,
+    };
+    let met = expect.met_by(&report.verdict)
+        && path.is_some_and(|path| pending(&replay(model, path)) == Some(property));
+    let mark = if met { "ok" } else { "FAILED" };
+    println!(
+        "{mark}: {name}, expected {expect:?} waiting on {property:?}, in {took:.2?}, {report}"
+    );
     met
 }
 
