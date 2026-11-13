@@ -125,12 +125,264 @@ enum Exploration {
     QuicFlight,
     /// Production path credit and whole-segment transmit batch reservations.
     QuicAmplification,
+    /// TLS write cancellation and flush completion on the opened stream.
+    TlsWrite,
+    /// Deferred TLS application construction and ordered plaintext.
+    TlsContract,
+    /// The real TLS layer against a rustls client.
+    TlsLayer,
+    /// STARTTLS parsing, write fence and discarded plaintext through Switch.
+    TlsStarttls,
+    /// Encrypted DNS application framing and response identity.
+    TlsDns,
 }
 
 impl Exploration {
     /// Runs it; returns how many of its cases did not find what they should.
     fn run(self) -> usize {
         match self {
+            Exploration::TlsDns => {
+                use fictionet_explore::tls_contract_dns::{Adapter, Contract, Mode, Violation};
+                let mut failures = 0;
+                for mode in [Mode::Dot, Mode::HttpOne, Mode::HttpTwo] {
+                    failures += usize::from(!check(
+                        &format!("encrypted DNS {mode:?}"),
+                        &Contract {
+                            mode,
+                            adapter: Adapter::Correct,
+                        },
+                        Expect::Holds,
+                    ));
+                }
+                for (mode, adapter, expected) in [
+                    (
+                        Mode::Dot,
+                        Adapter::PrematureEstablished,
+                        Violation::EstablishedOnly,
+                    ),
+                    (
+                        Mode::HttpTwo,
+                        Adapter::WrongIdentity,
+                        Violation::ResponseIdentity,
+                    ),
+                    (Mode::HttpTwo, Adapter::ReverseAnswer, Violation::ByteOrder),
+                    (Mode::Dot, Adapter::RequestOrder, Violation::RequestOrder),
+                    (
+                        Mode::HttpTwo,
+                        Adapter::RequestOrder,
+                        Violation::RequestOrder,
+                    ),
+                ] {
+                    failures += usize::from(!breaks(
+                        &format!("encrypted DNS {mode:?} {adapter:?}"),
+                        &Contract { mode, adapter },
+                        expected,
+                        |v| *v,
+                    ));
+                }
+                failures
+            }
+            Exploration::TlsStarttls => {
+                use fictionet_explore::tls_starttls::{Part, Property, Starttls};
+                let mut failures = 0;
+                for part in [Part::Careful, Part::HandsOver, Part::Refuses] {
+                    failures += usize::from(!check(
+                        &format!("STARTTLS {part:?}"),
+                        &Starttls::<false>::new(part),
+                        Expect::Holds,
+                    ));
+                }
+                for (part, expected) in [
+                    (Part::KeepsParsing, Property::NoPlainPastBoundary),
+                    (Part::SwitchesEarly, Property::PlaintextFence),
+                ] {
+                    failures += usize::from(!breaks(
+                        &format!("STARTTLS {part:?} (control)"),
+                        &Starttls::<false>::new(part),
+                        expected,
+                        |v| *v,
+                    ));
+                }
+                for part in [Part::HandsOver, Part::Refuses] {
+                    failures += usize::from(!breaks(
+                        &format!("STARTTLS inherits old plaintext {part:?} (control)"),
+                        &Starttls::<true>::new(part),
+                        Property::NoPlaintextReplay,
+                        |v| *v,
+                    ));
+                }
+                failures
+            }
+            Exploration::TlsWrite => {
+                use fictionet_explore::tls_write::{Violation, Writes};
+                failed([
+                    check(
+                        "opened stream with partial admission",
+                        &Writes {
+                            admission: 1,
+                            wakes: true,
+                        },
+                        Expect::Holds,
+                    ),
+                    check(
+                        "opened stream with whole admission",
+                        &Writes {
+                            admission: 2,
+                            wakes: true,
+                        },
+                        Expect::Holds,
+                    ),
+                    breaks(
+                        "opened stream with a carrier that loses wakes (control)",
+                        &Writes {
+                            admission: 2,
+                            wakes: false,
+                        },
+                        Violation::NoHang,
+                        |v| *v,
+                    ),
+                ])
+            }
+            Exploration::TlsContract => {
+                use fictionet_explore::tls_contract_secure::{Adapter, Contract, Violation};
+                let mut failures = usize::from(!check(
+                    "secure application contract",
+                    &Contract {
+                        adapter: Adapter::Correct,
+                    },
+                    Expect::Holds,
+                ));
+                for (adapter, expected) in [
+                    (Adapter::ReverseBytes, Violation::InOrder),
+                    (Adapter::DuplicateData, Violation::ExactlyOnce),
+                    (Adapter::DropData, Violation::Progress),
+                    (Adapter::WrongProtocol, Violation::NegotiatedValue),
+                    (Adapter::DropControl, Violation::ControlProgress),
+                    (Adapter::PrematureEstablished, Violation::Deferred),
+                    (
+                        Adapter::ConcealFailure,
+                        Violation::NoPlaintextOutsideEstablished,
+                    ),
+                    (Adapter::ConcealEstablishment, Violation::FactoryProgress),
+                ] {
+                    failures += usize::from(!breaks(
+                        &format!("secure application {adapter:?} (control)"),
+                        &Contract { adapter },
+                        expected,
+                        |v| *v,
+                    ));
+                }
+                use fictionet_explore::tls_contract_listener as listener;
+                failures += usize::from(!check(
+                    "TLS listener selection",
+                    &listener::Contract {
+                        adapter: listener::Adapter::Correct,
+                    },
+                    Expect::Holds,
+                ));
+                for (adapter, expected) in [
+                    (
+                        listener::Adapter::WrongCertificate,
+                        listener::Violation::CertificateIsolation,
+                    ),
+                    (
+                        listener::Adapter::WrongProtocols,
+                        listener::Violation::ProtocolIsolation,
+                    ),
+                    (
+                        listener::Adapter::RequestedApplication,
+                        listener::Violation::NegotiatedApplication,
+                    ),
+                ] {
+                    failures += usize::from(!breaks(
+                        &format!("TLS listener {adapter:?} (control)"),
+                        &listener::Contract { adapter },
+                        expected,
+                        |v| *v,
+                    ));
+                }
+                failures
+            }
+            Exploration::TlsLayer => {
+                use fictionet_explore::tls_layer::{
+                    Consumer, HandshakeProperty, Property, TlsFailureSchedules,
+                    TlsHandshakeSchedules, TlsLayerSchedules,
+                };
+                let mut failures = usize::from(!check(
+                    "TLS handshake failure and late selection",
+                    &TlsHandshakeSchedules::default(),
+                    Expect::Holds,
+                ));
+                for version in [&rustls::version::TLS12, &rustls::version::TLS13] {
+                    failures += usize::from(!check(
+                        &format!("TLS fatal record {:?}", version.version),
+                        &TlsFailureSchedules::new(version),
+                        Expect::Holds,
+                    ));
+                    failures += usize::from(!check(
+                        &format!("TLS layer {:?}", version.version),
+                        &TlsLayerSchedules::new(version),
+                        Expect::Holds,
+                    ));
+                }
+                for (consumer, property) in [
+                    (Consumer::DuplicateCompletion, Property::ExactlyOnce),
+                    (Consumer::DropPlaintext, Property::PlaintextDelivered),
+                    (Consumer::PrematureCarrier, Property::CreditAfterDelivery),
+                    (Consumer::RepeatEnd, Property::OneEnd),
+                    (
+                        Consumer::AcceptClosingWrite,
+                        Property::NoPlaintextAfterClose,
+                    ),
+                    (Consumer::DropCompletion, Property::FlushedMeansCredited),
+                    (Consumer::EndBeforeDrain, Property::EndAfterDrainInv),
+                    (Consumer::WriteAfterEnd, Property::NoWriteAfterEnd),
+                    (Consumer::WriteAfterReset, Property::ResetStops),
+                    (Consumer::UntrackedWrite, Property::Conservation),
+                    (Consumer::SuppressWritten, Property::PendingResolves),
+                ] {
+                    failures += usize::from(!breaks(
+                        &format!("TLS layer {consumer:?} (control)"),
+                        &TlsLayerSchedules::new(&rustls::version::TLS13).with_consumer(consumer),
+                        property,
+                        |v| *v,
+                    ));
+                }
+                for (consumer, property) in [
+                    (
+                        Consumer::AcceptEarlyWrite,
+                        HandshakeProperty::NoWriteBeforeHandshake,
+                    ),
+                    (
+                        Consumer::EarlyPlaintext,
+                        HandshakeProperty::NoReadBeforeHandshake,
+                    ),
+                    (Consumer::IgnoreExcessCompletion, HandshakeProperty::Bounded),
+                    (
+                        Consumer::LateAnswer,
+                        HandshakeProperty::Boundary(Property::NoWriteAfterEnd),
+                    ),
+                ] {
+                    failures += usize::from(!breaks(
+                        &format!("TLS handshake {consumer:?} (control)"),
+                        &TlsHandshakeSchedules::default().with_consumer(consumer),
+                        property,
+                        |v| *v,
+                    ));
+                }
+                for (consumer, property) in [
+                    (Consumer::DropCiphertext, HandshakeProperty::FailureReported),
+                    (Consumer::DropEnd, HandshakeProperty::CloseCompletes),
+                ] {
+                    failures += usize::from(!breaks(
+                        &format!("TLS failure {consumer:?} (control)"),
+                        &TlsFailureSchedules::new(&rustls::version::TLS13).with_consumer(consumer),
+                        property,
+                        |v| *v,
+                    ));
+                }
+                failures
+            }
             Exploration::QuicAmplification => usize::from(!check(
                 "QUIC amplification reservations",
                 &fictionet_explore::quic_protocol_amplification::Amplification,

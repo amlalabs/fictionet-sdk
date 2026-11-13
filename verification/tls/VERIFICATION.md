@@ -1,5 +1,10 @@
 # TLS layer: what was modeled and found
 
+This is the historical account of the abstract models and their results.
+The current behavioral checks run on Rust and are described in
+[README.md](README.md). References below to the retired Layer and Write
+models describe that earlier verification, not commands to run now.
+
 The three accounting Kani harnesses were rerun after the child-readiness
 changes to shared stream backing and work ownership, with the existing
 symbolic schedules and assertions. All passed under the 12 GiB memory cap:
@@ -134,7 +139,7 @@ with `Admit::Closed` and drops it.
 
 ## The layer: `Layer.tla`
 
-[`Layer.tla`](tla/Layer.tla) is `TlsLayer` as `Driver` runs it, with the
+The retired `Layer.tla` described `TlsLayer` as `Driver` runs it, with the
 driver's held command, a carrier that takes ciphertext as slowly as it
 likes (in parts) and reports completions with `StreamEvent::Written`, an
 application above that offers writes, End and Reset (and drops a refused
@@ -265,7 +270,7 @@ closed. On the branch, a pick finished after a reset returned
 
 ## Write cancellation: `Write.tla`
 
-[`Write.tla`](tla/Write.tla) is `Opened::poll_write`
+The retired `Write.tla` described `Opened::poll_write`
 (`src/stdlib/services/stack/open.rs:206-252`), the connection a TLS layer
 opened over TCP is, one call per step, as the synchronous function it is.
 Each `pump` inside it (`open.rs:131-142`) runs the stack and its
