@@ -7,6 +7,8 @@ use fictionet::stdlib::layer::{
     StreamEvent,
 };
 use fictionet::stdlib::network::{ConnError, Connection, Read};
+#[cfg(feature = "explore")]
+use fictionet::time::Instant;
 use fictionet::{Cx, Timer};
 
 use super::job::Jobs;
@@ -20,6 +22,97 @@ pub(super) const READ: usize = 16 * 1024;
 /// How many rounds one poll makes before it lets the rest of the world
 /// run.
 const ROUNDS: usize = 64;
+
+/// The stream runner's own state as its last poll left it, read for
+/// explorations. Every instant is microseconds from the time the snapshot
+/// is read, negative for one in the past.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StreamSnapshot {
+    /// Read and not yet taken by the stack.
+    input: Option<HeldStream>,
+    /// Handed down by the stack and not yet taken by the connection.
+    output: Option<HeldStream>,
+    /// The size of the read buffer the runner holds, paid for.
+    buffer: Option<usize>,
+    unflushed: u64,
+    unreported: u64,
+    /// When the idle limit started counting, and when output stalled.
+    idle_from: Option<i64>,
+    stalled_since: Option<i64>,
+    input_over: bool,
+    output_over: bool,
+    idled: bool,
+    memory: bool,
+    stopped: Option<super::StreamEnd>,
+    jobs: usize,
+    exhausted: bool,
+    /// The instant the runner's timer is registered to wake it at.
+    wake: Option<i64>,
+}
+
+/// Hashes every field but how the run stopped, which only says whether it
+/// has: equal snapshots still hash equally.
+#[cfg(feature = "explore")]
+impl std::hash::Hash for StreamSnapshot {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        (
+            &self.input,
+            &self.output,
+            self.buffer,
+            self.unflushed,
+            self.unreported,
+        )
+            .hash(state);
+        (self.idle_from, self.stalled_since, self.wake).hash(state);
+        (self.input_over, self.output_over, self.idled, self.memory).hash(state);
+        (self.stopped.is_some(), self.jobs, self.exhausted).hash(state);
+    }
+}
+
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+enum HeldStream {
+    Bytes(Vec<u8>),
+    Written(u64),
+    End,
+    Reset,
+}
+
+/// Where the runner leaves a [`StreamSnapshot`] after each poll.
+#[cfg(feature = "explore")]
+#[derive(Clone, Default)]
+pub struct StreamProbe(Arc<std::sync::Mutex<Option<StreamSnapshot>>>);
+
+#[cfg(feature = "explore")]
+impl StreamProbe {
+    /// The last snapshot, with its instants taken from `now`; `None` before
+    /// the runner's first poll. A limit's clock that started more than
+    /// `horizon` ago reads as `horizon` ago. The runner only asks whether a
+    /// limit has run out, so with no limit longer than `horizon` the two
+    /// behave the same.
+    pub fn snapshot(&self, now: Instant, horizon: std::time::Duration) -> Option<StreamSnapshot> {
+        let mut snapshot = self.0.lock().expect("stream snapshot lock").clone()?;
+        let now = micros(now);
+        let horizon = i64::try_from(horizon.as_micros()).expect("a short horizon");
+        for at in [&mut snapshot.idle_from, &mut snapshot.stalled_since]
+            .into_iter()
+            .flatten()
+        {
+            *at = (*at - now).max(-horizon);
+        }
+        if let Some(at) = &mut snapshot.wake {
+            *at -= now;
+        }
+        Some(snapshot)
+    }
+}
+
+/// `at` in microseconds from the start of the run.
+#[cfg(feature = "explore")]
+fn micros(at: Instant) -> i64 {
+    i64::try_from(at.since_start().as_micros()).expect("an explored run is short")
+}
 
 /// Why [`Live::poll`] stopped before it had to wait.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -81,6 +174,8 @@ pub(super) struct Live<L: Layer<Lower = ByteStream>, C> {
     memory: bool,
     /// How the run ended, once it has.
     stopped: Option<StreamEnd>,
+    #[cfg(feature = "explore")]
+    mutation: Option<super::StreamMutation>,
 }
 
 impl<L, C> Live<L, C>
@@ -89,6 +184,46 @@ where
     L::Work: Job<Done = L::Done>,
     C: Connection,
 {
+    /// Leaves a copy of the runner's state in `probe`.
+    #[cfg(feature = "explore")]
+    pub(super) fn observe(&self, probe: &StreamProbe) {
+        let held = |event: &StreamEvent| match event {
+            StreamEvent::Data(bytes) => HeldStream::Bytes(bytes.to_vec()),
+            StreamEvent::Written(n) => HeldStream::Written(*n),
+            StreamEvent::Ended => HeldStream::End,
+            StreamEvent::Reset => HeldStream::Reset,
+            StreamEvent::ReceiveReset(never) | StreamEvent::SendStopped(never) => match *never {},
+        };
+        let output = self.driver.held_command().map(|command| match command {
+            StreamCommand::Write(bytes) => HeldStream::Bytes(bytes.to_vec()),
+            StreamCommand::End => HeldStream::End,
+            StreamCommand::Reset => HeldStream::Reset,
+            StreamCommand::ResetSend(never) | StreamCommand::StopReceive(never) => match *never {},
+        });
+        let (idle_from, stalled_since) = self.lifetime.clocks();
+        *probe.0.lock().expect("stream snapshot lock") = Some(StreamSnapshot {
+            input: self.input.as_ref().map(held),
+            output,
+            buffer: self.buf.as_ref().map(ChargedBytes::capacity),
+            unflushed: self.unflushed,
+            unreported: self.unreported,
+            idle_from: idle_from.map(micros),
+            stalled_since: stalled_since.map(micros),
+            input_over: self.lifetime.input_over(),
+            output_over: self.lifetime.output_over(),
+            idled: self.lifetime.idled(),
+            memory: self.memory,
+            stopped: self.stopped,
+            jobs: self.jobs.len(),
+            exhausted: self.driver.exhausted(),
+            wake: self
+                .timer
+                .as_ref()
+                .and_then(Timer::registered_deadline)
+                .map(micros),
+        });
+    }
+
     /// Runs `stack` over `conn` in the world of `fcx`, charging `budget`.
     /// Nothing is charged yet: the first poll pays for the read buffer, or
     /// waits for memory to, as every later poll does.
@@ -114,7 +249,15 @@ where
             lifetime: Lifetime::new(limits),
             timer: None,
             memory: false,
+            #[cfg(feature = "explore")]
+            mutation: None,
         }
+    }
+
+    #[cfg(feature = "explore")]
+    pub(super) fn mutate(&mut self, mutation: Option<super::StreamMutation>) {
+        self.mutation = mutation;
+        self.lifetime.mutation = mutation;
     }
 
     pub(super) fn conn(&self) -> &C {
@@ -220,7 +363,9 @@ where
             // left behind.
             let mut read_failed = None;
             let mut moved = false;
-            if self.input.is_none() && !self.lifetime.input_over() {
+            if (self.input.is_none() || stream_mutation!(self.mutation, ReadWhileHeld))
+                && !self.lifetime.input_over()
+            {
                 // A read buffer that went to the stack is paid for again
                 // before the next read. Without room, the bytes stay in
                 // the connection, and the round's refusal gets the stack
@@ -244,7 +389,7 @@ where
                         Poll::Pending => {}
                     }
                 }
-                moved |= self.input.is_some();
+                moved |= self.input.is_some() && !stream_mutation!(self.mutation, ReadWhileHeld);
             }
             if self.driver.layer().is_terminal()
                 || (self.lifetime.input_over() && self.lifetime.output_over())
@@ -265,7 +410,9 @@ where
                     Admit::Blocked(_)
                 )
             {
-                self.unreported = 0;
+                if !stream_mutation!(self.mutation, KeepReported) {
+                    self.unreported = 0;
+                }
                 moved = true;
             }
             if let Some(event) = self.input.take() {
@@ -278,7 +425,9 @@ where
                         moved = true;
                     }
                     Admit::Partial(rest) => {
-                        self.input = Some(rest);
+                        if !stream_mutation!(self.mutation, DropPartial) {
+                            self.input = Some(rest);
+                        }
                         moved = true;
                     }
                     Admit::Blocked(event) => self.input = Some(event),
@@ -370,7 +519,9 @@ where
             // The one refusal that ends the run: a need no release can ever
             // meet, from the stack or from the runner's own read buffer or
             // table of work. Every other one waits for memory below.
-            if let Some(starved) = self.driver.budget().starved_since(refusals) {
+            if let Some(starved) = self.driver.budget().starved_since(refusals)
+                && !stream_mutation!(self.mutation, IgnoreStarvation)
+            {
                 return Poll::Ready(Ok(Halt::End(self.stop(StreamEnd::Budget(starved)))));
             }
             if moved {
@@ -381,7 +532,8 @@ where
             // stack wait for memory below, and that wait is not idle; nor
             // is a part's that waits on a view of its own, such as a child
             // of a multiplexed connection.
-            self.memory = self.driver.budget().refused_since(refusals)
+            self.memory = (self.driver.budget().refused_since(refusals)
+                && !stream_mutation!(self.mutation, IdleWhileMemory))
                 || self.driver.layer().waits_for_memory();
             self.lifetime.settle(now, self.outstanding());
             match self.lifetime.due(now) {
@@ -485,10 +637,12 @@ where
         self.lifetime.end_input();
         let end = self.stop(StreamEnd::Conn(e));
         // A stack that refuses the reset has already closed.
-        let _ = self
-            .driver
-            .deliver(StreamEvent::Reset)
-            .map_err(StackError::Layer)?;
+        if !stream_mutation!(self.mutation, OmitReset) {
+            let _ = self
+                .driver
+                .deliver(StreamEvent::Reset)
+                .map_err(StackError::Layer)?;
+        }
         for _ in 0..ROUNDS {
             let moved = self.driver.run()?;
             self.driver.observations().drain().for_each(&mut *report);
