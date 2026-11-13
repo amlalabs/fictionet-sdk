@@ -30,6 +30,7 @@ use fictionet::stdlib::services::ot::modbus;
 use fictionet::stdlib::services::ot::slmp as ot_slmp;
 use fictionet::stdlib::world::net::{Host, Net, Pools};
 use fictionet::tokio::ConnectionTokioExt;
+use fictionet_extras::world_thread::WorldThread;
 use fictionet_test_support::sandbox;
 
 /// The device's address in the world.
@@ -41,8 +42,10 @@ struct World {
     ports: Vec<u16>,
     /// The local UDP port that reaches each of the host's UDP ports.
     udp_ports: Vec<u16>,
-    stop: Option<fictionet::End>,
-    thread: Option<std::thread::JoinHandle<fictionet::Result>>,
+    /// The run, taken when the world stops.
+    run: Option<WorldThread>,
+    /// Runs the bridges' tokio work while the world runs.
+    _runtime: tokio::runtime::Runtime,
 }
 
 impl World {
@@ -69,22 +72,25 @@ impl World {
             .iter()
             .map(|(s, _)| s.local_addr().unwrap().port())
             .collect();
-        let (stop, stopped) = fictionet::pair();
-        let thread = std::thread::spawn(move || serve(host, listeners, sockets, stopped));
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let run = serve(runtime.handle().clone(), host, listeners, sockets);
         World {
             ports,
             udp_ports,
-            stop: Some(stop),
-            thread: Some(thread),
+            run: Some(run),
+            _runtime: runtime,
         }
     }
 }
 
 impl Drop for World {
     fn drop(&mut self) {
-        drop(self.stop.take());
-        if let Some(thread) = self.thread.take() {
-            let result = thread.join().unwrap();
+        if let Some(run) = self.run.take() {
+            run.stop();
+            let result = run.join();
             if !std::thread::panicking() {
                 result.unwrap();
             }
@@ -92,17 +98,16 @@ impl Drop for World {
     }
 }
 
+/// Starts the world on a thread of its own, with `runtime` entered. It runs
+/// until it is stopped.
 fn serve(
+    runtime: tokio::runtime::Handle,
     host: impl FnOnce(Host) -> Host + Send + 'static,
     listeners: Vec<(std::net::TcpListener, u16)>,
     sockets: Vec<(std::net::UdpSocket, u16)>,
-    mut stopped: fictionet::End,
-) -> fictionet::Result {
-    let runtime = tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()?;
-    let _entered = runtime.enter();
-    fictionet::block_on(fictionet::run(
+) -> WorldThread {
+    WorldThread::spawn_on(
+        runtime,
         fictionet::Seed::from_u64(1),
         move |fcx| async move {
             let (attacher, attachments) = fictionet::attachments();
@@ -118,11 +123,10 @@ fn serve(
             for (socket, port) in sockets {
                 bridge_udp(&fcx, socket, machine.udp.clone(), port)?;
             }
-            let _ = stopped.recv(&fcx).await;
-            fcx.cancel();
             Ok(())
         },
-    ))
+    )
+    .unwrap()
 }
 
 /// Copies each connection to `listener` to and from a new connection

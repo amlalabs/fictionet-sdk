@@ -33,7 +33,6 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 
-use fictionet::InterfaceExt;
 use fictionet::stdlib::network::tcp;
 use fictionet::stdlib::protocols::s7comm::{
     self, Area, Block, BlockCounts, BlockEntry, BlockFile, BlockInfo, BlockType, Client,
@@ -44,6 +43,7 @@ use fictionet::stdlib::protocols::s7comm::{
 };
 use fictionet::stdlib::world::net::{Net, Pools};
 use fictionet::tokio::ConnectionTokioExt;
+use fictionet_extras::world_thread::WorldThread;
 use fictionet_test_support::sandbox;
 use serde_json::Value;
 
@@ -271,17 +271,15 @@ fn script(name: &str) -> PathBuf {
 }
 
 /// Serves the world with the S7 server on port 102 of [`SITE`], bridged to
-/// `listener`, until `stopped` closes.
+/// `listener`, on a thread of its own with `runtime` entered. It runs until
+/// it is stopped.
 fn serve(
+    runtime: tokio::runtime::Handle,
     listener: std::net::TcpListener,
     plc: Shared,
-    mut stopped: fictionet::End,
-) -> fictionet::Result {
-    let runtime = tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()?;
-    let _entered = runtime.enter();
-    fictionet::block_on(fictionet::run(
+) -> WorldThread {
+    WorldThread::spawn_on(
+        runtime,
         fictionet::Seed::from_u64(102),
         move |fcx| async move {
             let (attacher, attachments) = fictionet::attachments();
@@ -309,11 +307,10 @@ fn serve(
                 Ipv4Addr::new(10, 0, 0, 2),
             );
             bridge(&fcx, listener, machine.tcp.clone())?;
-            let _ = stopped.recv(&fcx).await;
-            fcx.cancel();
             Ok(())
         },
-    ))
+    )
+    .unwrap()
 }
 
 /// Copies each connection to `listener` to and from a new connection from
@@ -374,17 +371,17 @@ fn snap7_and_nmap_against_the_server_and_the_client_against_snap7() {
     let state = Arc::new(Mutex::new(State::new()));
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
-    let (stop, stopped) = fictionet::pair();
-    let world = {
-        let plc = Shared(state.clone());
-        std::thread::spawn(move || serve(listener, plc, stopped))
-    };
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let world = serve(runtime.handle().clone(), listener, Shared(state.clone()));
 
     let mut failures = Vec::new();
     snap7_client(port, &state, &mut failures);
     nmap(port, &state, &mut failures);
-    drop(stop);
-    world.join().unwrap().unwrap();
+    world.stop();
+    world.join().unwrap();
     client_against_snap7(&mut failures);
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
