@@ -1,21 +1,23 @@
-//! The containers as wrappers around the standard ones.
+//! The containers as wrappers around the standard ones. Each takes its
+//! proof size `N`, which only the array form uses, and ignores it.
 
 use std::collections::{BTreeMap, VecDeque};
 
+use super::FIXED_PLACES;
 use crate::{Audit, Fork};
 
 /// A sequence of items, added and taken at the end.
 #[derive(Fork, Audit, PartialEq, Eq, Hash)]
-pub struct Seq<T>(Vec<T>);
+pub struct Seq<T, const N: usize = FIXED_PLACES>(Vec<T>);
 
-impl<T> Seq<T> {
+impl<T, const N: usize> Seq<T, N> {
     /// An empty sequence.
-    pub const fn new() -> Seq<T> {
+    pub const fn new() -> Seq<T, N> {
         Seq(Vec::new())
     }
 
     /// An empty sequence with room for `capacity` items before it grows.
-    pub fn with_capacity(capacity: usize) -> Seq<T> {
+    pub fn with_capacity(capacity: usize) -> Seq<T, N> {
         Seq(Vec::with_capacity(capacity))
     }
 
@@ -75,19 +77,19 @@ impl<T> Seq<T> {
     }
 }
 
-impl<T> Default for Seq<T> {
-    fn default() -> Seq<T> {
+impl<T, const N: usize> Default for Seq<T, N> {
+    fn default() -> Seq<T, N> {
         Seq::new()
     }
 }
 
 /// A queue: items go in at the back and come out at the front.
 #[derive(Fork, Audit)]
-pub struct Fifo<T>(VecDeque<T>);
+pub struct Fifo<T, const N: usize = FIXED_PLACES>(VecDeque<T>);
 
-impl<T> Fifo<T> {
+impl<T, const N: usize> Fifo<T, N> {
     /// An empty queue.
-    pub const fn new() -> Fifo<T> {
+    pub const fn new() -> Fifo<T, N> {
         Fifo(VecDeque::new())
     }
 
@@ -122,19 +124,19 @@ impl<T> Fifo<T> {
     }
 }
 
-impl<T> Default for Fifo<T> {
-    fn default() -> Fifo<T> {
+impl<T, const N: usize> Default for Fifo<T, N> {
+    fn default() -> Fifo<T, N> {
         Fifo::new()
     }
 }
 
 /// Values by key, kept in key order.
 #[derive(Fork, Audit)]
-pub struct Table<K, V>(BTreeMap<K, V>);
+pub struct Table<K, V, const N: usize = FIXED_PLACES>(BTreeMap<K, V>);
 
-impl<K: Ord, V> Table<K, V> {
+impl<K: Ord, V, const N: usize> Table<K, V, N> {
     /// An empty table.
-    pub const fn new() -> Table<K, V> {
+    pub const fn new() -> Table<K, V, N> {
         Table(BTreeMap::new())
     }
 
@@ -184,8 +186,8 @@ impl<K: Ord, V> Table<K, V> {
     }
 }
 
-impl<K: Ord, V> Default for Table<K, V> {
-    fn default() -> Table<K, V> {
+impl<K: Ord, V, const N: usize> Default for Table<K, V, N> {
+    fn default() -> Table<K, V, N> {
         Table::new()
     }
 }

@@ -3,6 +3,8 @@
 
 use fictionet_buf::{Arena, Audit, Fork, Id, Seq};
 
+use super::core::NODES;
+
 /// A node in the world's tree of budgets.
 ///
 /// A node is a limit and a count of bytes, under a parent. A charge to a
@@ -55,7 +57,7 @@ pub(super) struct Node {
 /// Every budget node of a world.
 #[derive(Fork)]
 pub(super) struct Budgets {
-    nodes: Arena<Node>,
+    nodes: Arena<Node, NODES>,
 }
 
 impl Budgets {
@@ -204,7 +206,7 @@ impl Budgets {
     /// Retires `id` and every node under it: what `id` held is given back
     /// to the nodes above it, and the nodes are taken out. Returns the
     /// nodes taken out.
-    pub(super) fn retire(&mut self, id: BudgetId) -> Seq<BudgetId> {
+    pub(super) fn retire(&mut self, id: BudgetId) -> Seq<BudgetId, NODES> {
         let mut gone = Seq::new();
         let Some(&Node { parent, used, .. }) = self.nodes.get(id.0) else {
             return gone;

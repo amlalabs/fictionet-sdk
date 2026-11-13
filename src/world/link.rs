@@ -2,6 +2,7 @@
 
 use fictionet_buf::{Audit, Fifo, Fork, Id};
 
+use super::core::QUEUED;
 use super::{AttachId, BudgetId, ProcId};
 use crate::Packet;
 
@@ -88,7 +89,7 @@ pub(super) struct Link {
 #[derive(Fork)]
 pub(super) struct End {
     /// Packets sent to this end, oldest first.
-    pub(super) inbox: Fifo<Packet>,
+    pub(super) inbox: Fifo<Packet, QUEUED>,
     /// What `inbox` holds, as the [`cost`] of each packet, counted against
     /// the link's limit and its paying node.
     pub(super) held: usize,

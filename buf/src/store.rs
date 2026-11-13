@@ -3,20 +3,26 @@
 //! of calls.
 //!
 //! In a normal build each is a thin wrapper around `Vec`, `VecDeque` or
-//! `BTreeMap`. Under Kani each is an array of `FIXED_PLACES` places with
-//! a length, and every call is a plain scan of the array. A proof over code
-//! that keeps its state in these then checks the code's own logic over a
-//! container that answers as the standard one does, without also proving
-//! the standard one, which is where a proof over `Vec` spends its time and
+//! `BTreeMap`. Under Kani each is an array of places with a length, and
+//! every call is a plain scan of the array. A proof over code that keeps
+//! its state in these then checks the code's own logic over a container
+//! that answers as the standard one does, without also proving the
+//! standard one, which is where a proof over `Vec` spends its time and
 //! memory. The array form panics when it is full, so a proof covers up to
-//! `FIXED_PLACES` of each thing and fails loudly past that, rather than
-//! passing by never getting there.
+//! its number of places of each thing and fails loudly past that, rather
+//! than passing by never getting there.
+//!
+//! How many places is the container's last type parameter, its proof
+//! size, chosen where the container is declared: [`FIXED_PLACES`] unless
+//! the declaration says otherwise. A normal build ignores it. Code that
+//! holds few of a thing in its proofs declares a small size there, so a
+//! proof does not pay for places it never fills.
 //!
 //! The switch between the two forms is in this module and nowhere else:
 //! code that uses the containers is the same text in both builds. Both
-//! forms are built for the tests, and a test in each pair checks that
-//! every sequence of a bounded number of calls gives the same answers from
-//! the two.
+//! forms are built for the tests, and a test in each pair checks, at two
+//! sizes, that every sequence of a bounded number of calls gives the same
+//! answers from the two.
 //!
 //! What only the standard form has is room: [`Seq::capacity`] is the
 //! `Vec`'s, and a fork keeps it. Claims about when storage grows are about
@@ -28,10 +34,10 @@ pub use grown::{Fifo, Seq, Table};
 #[cfg(kani)]
 pub use fixed::{Fifo, Seq, Table};
 
-/// How many items each container holds under Kani. The arena's harnesses
-/// need five slots, so this is five.
-#[cfg(any(kani, test))]
-pub(crate) const FIXED_PLACES: usize = 5;
+/// How many items a container holds under Kani when its declaration names
+/// no other proof size. The arena's harnesses need five slots, so this is
+/// five.
+pub const FIXED_PLACES: usize = 5;
 
 #[cfg(not(kani))]
 mod grown;
