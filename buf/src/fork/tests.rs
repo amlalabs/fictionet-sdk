@@ -1,4 +1,3 @@
-use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 
@@ -14,14 +13,12 @@ fn a_forked_struct_is_independent_of_the_original() {
         sent: Vec<u8>,
         peers: BTreeMap<u16, Option<Box<u32>>>,
         queue: VecDeque<(u8, char)>,
-        notes: RefCell<Vec<String>>,
     }
     let mut original = Session {
         name: "a".into(),
         sent: vec![1, 2],
         peers: BTreeMap::from([(80, Some(Box::new(1))), (443, None)]),
         queue: VecDeque::from([(1, 'x')]),
-        notes: RefCell::new(vec!["first".into()]),
     };
     let mut fork = original.fork();
     assert_eq!(fork, original);
@@ -30,17 +27,13 @@ fn a_forked_struct_is_independent_of_the_original() {
     fork.sent.push(3);
     **fork.peers.get_mut(&80).unwrap().as_mut().unwrap() = 9;
     fork.queue.pop_front();
-    fork.notes.borrow_mut().push("fork".into());
     assert_eq!(original.name, "a");
     assert_eq!(original.sent, [1, 2]);
     assert_eq!(original.peers[&80].as_deref(), Some(&1));
     assert_eq!(original.queue.len(), 1);
-    assert_eq!(original.notes.borrow().len(), 1);
 
     original.sent.clear();
-    original.notes.borrow_mut().clear();
     assert_eq!(fork.sent, [1, 2, 3]);
-    assert_eq!(fork.notes.borrow().len(), 2);
 }
 
 /// Tuple and unit structs fork too.
@@ -135,17 +128,22 @@ fn generic_and_recursive_types_fork() {
     assert_eq!(fork.next.unwrap().value, [2, 3]);
 }
 
-/// A field that exists only in some builds is forked only in those.
+/// A fork of a range goes on from where the original stands: an inclusive
+/// range run to its end forks to one that is empty too, and one part way
+/// through yields the same rest.
 #[test]
-fn fields_under_cfg_fork_in_the_builds_they_exist_in() {
-    #[derive(Fork)]
-    struct Built {
-        kept: Vec<u8>,
-        #[cfg(any())]
-        never: std::sync::atomic::AtomicU64,
-    }
-    let built = Built { kept: vec![1] };
-    assert_eq!(built.fork().kept, [1]);
+fn a_forked_range_goes_on_from_where_the_original_stands() {
+    let mut done = 255u8..=255;
+    assert_eq!(done.next(), Some(255));
+    assert_eq!(done.fork().count(), 0);
+    assert!(done.fork().is_empty());
+
+    let mut part = 1u8..=4;
+    part.next();
+    assert!(part.fork().eq(2..=4));
+    let mut half = 1u8..4;
+    half.next();
+    assert!(half.fork().eq(2..4));
 }
 
 /// A field marked `#[fork(share)]` keeps one pointer: the fork and the

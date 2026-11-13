@@ -11,7 +11,8 @@
 //! `#[derive(Fork)]` writes a `Fork` that forks every field. A field that
 //! is an `Arc` around something never written is marked `#[fork(share)]`,
 //! and its fork is a clone of the pointer. The mark is refused on a field
-//! that is not an `Arc`, and an `Arc` field without it is refused too.
+//! whose type is not written as an `Arc`, and a field written as an `Arc`
+//! without it is refused too.
 //!
 //! The written code names `::fictionet_buf`, so a crate that derives
 //! depends on `fictionet-buf` by that name.
@@ -103,10 +104,14 @@ fn audit(input: &DeriveInput) -> syn::Result<Tokens> {
 }
 
 /// Writes a `Fork` that forks each field, with the same bounds as the
-/// `Audit` derive. A field marked `#[fork(share)]` must be an `Arc`; its
-/// fork is a clone of the pointer, and it adds no bound. An `Arc` field
-/// without the mark is refused, since `Arc` has no `Fork`: the error says
-/// to mark it, or to hold the value itself.
+/// `Audit` derive. A field marked `#[fork(share)]` must have a type
+/// written as a path ending in `Arc` with one type argument, such as
+/// `Arc<T>` or `std::sync::Arc<T>`; an alias is refused, since a derive
+/// sees only how a type is written. Its fork is a clone of the pointer,
+/// which a type of that name that is not std's `Arc` fails to match, and
+/// it adds no bound. A field written as an `Arc` without the mark is
+/// refused, since `Arc` has no `Fork`: the error says to mark it, or to
+/// hold the value itself.
 #[proc_macro_derive(Fork, attributes(fork))]
 pub fn derive_fork(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
@@ -176,19 +181,8 @@ fn fork_fields(
     let mut forks = Vec::new();
     for (index, field) in fields.iter().enumerate() {
         let binding = format_ident!("__fork_{}", index);
-        let cfgs: Vec<_> = field
-            .attrs
-            .iter()
-            .filter(|a| a.path().is_ident("cfg"))
-            .collect();
         let (member, named) = match &field.ident {
             Some(name) => (syn::Member::Named(name.clone()), format!("`{name}`")),
-            None if !cfgs.is_empty() => {
-                return Err(syn::Error::new_spanned(
-                    field,
-                    "Fork cannot be derived for a tuple field under #[cfg]; name its fields",
-                ));
-            }
             None => (syn::Member::Unnamed(index.into()), format!("field {index}")),
         };
         let forked = if shared(field)? {
@@ -196,30 +190,33 @@ fn fork_fields(
                 return Err(syn::Error::new_spanned(
                     &field.ty,
                     format!(
-                        "{named} is marked #[fork(share)] but is not an `Arc`: only what an \
-                         `Arc` points to can be shared between forks"
+                        "{named} is marked #[fork(share)], but its type is not written as \
+                         `Arc<..>` or a path ending in `Arc<..>`, such as `std::sync::Arc<..>`: \
+                         only what an `Arc` points to can be shared between forks, and an alias \
+                         for one is not accepted, since the derive sees only how a type is \
+                         written"
                     ),
                 ));
             }
-            // A clone of the pointer, which a type that is not std's `Arc`
-            // fails to match, at the field.
+            // A clone of the pointer, which a type written as `Arc<..>`
+            // that is not std's `Arc` fails to match, at the field.
             quote_spanned!(field.ty.span()=> ::std::sync::Arc::clone(#binding))
         } else {
             if is_arc(&field.ty) {
                 return Err(syn::Error::new_spanned(
                     &field.ty,
                     format!(
-                        "{named} is an `Arc`, which has no Fork: mark it #[fork(share)] if what it \
-                         points to is never written, or hold the value itself so that each fork \
-                         has its own"
+                        "{named} is written as an `Arc`, which has no Fork: mark it \
+                         #[fork(share)] if what it points to is never written, or hold the value \
+                         itself so that each fork has its own"
                     ),
                 ));
             }
             bounds.note(&field.ty);
             quote!(::fictionet_buf::Fork::fork(#binding))
         };
-        parts.push(quote!(#(#cfgs)* #member: #binding));
-        forks.push(quote!(#(#cfgs)* #member: #forked));
+        parts.push(quote!(#member: #binding));
+        forks.push(quote!(#member: #forked));
     }
     Ok((quote!(#path { #(#parts,)* }), quote!(#path { #(#forks,)* })))
 }
@@ -241,8 +238,9 @@ fn shared(field: &syn::Field) -> syn::Result<bool> {
 }
 
 /// Whether a field's type is written as an `Arc`: a path whose last part
-/// is `Arc` with one type argument. What it names is checked by the
-/// compiler, through the clone the derive writes for it.
+/// is `Arc` with one type argument. An alias is not seen through. What
+/// the path names is checked by the compiler, through the clone the
+/// derive writes for it.
 fn is_arc(ty: &Type) -> bool {
     match ty {
         Type::Group(group) => is_arc(&group.elem),
