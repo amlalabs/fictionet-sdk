@@ -98,13 +98,12 @@ impl HeaderProtectionKey {
     }
 }
 
-/// The fork makes *ring*'s key again from the same secret and algorithm.
+/// The fork makes *ring*'s key again from a fork of the same secret and the
+/// same algorithm. The secret is copied from key to key only, so no copy of
+/// it is left that is not zeroized.
 impl Fork for HeaderProtectionKey {
     fn fork(&self) -> Self {
-        let mut secret = [0; AeadKey::MAX_LEN];
-        secret[..self.secret.as_ref().len()].copy_from_slice(self.secret.as_ref());
-        let secret = AeadKey::from(secret).with_length(self.secret.as_ref().len());
-        Self::new(secret, self.key.algorithm())
+        Self::new(self.secret.fork(), self.key.algorithm())
     }
 }
 

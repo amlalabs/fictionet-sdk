@@ -97,6 +97,45 @@ pub trait TokenStore: Send + Sync {
 /// Null implementation of [`TokenStore`], which does not store any tokens
 pub struct NoneTokenStore;
 
+/// Calls the production token encoder and decoder with deterministic fixture data.
+#[cfg(feature = "explore")]
+pub mod explore {
+    use super::*;
+
+    /// The two token payloads authenticated by the transport.
+    #[derive(Clone, Copy, Debug)]
+    pub enum Kind {
+        /// A token delivered in NEW_TOKEN.
+        Validation,
+        /// A token delivered in Retry.
+        Retry,
+    }
+
+    /// Encode either token payload for a fixed address and time.
+    pub fn issue(key: &dyn HandshakeTokenKey, version: u32, nonce: u128, kind: Kind) -> Vec<u8> {
+        Token {
+            payload: match kind {
+                Kind::Validation => TokenPayload::Validation {
+                    ip: std::net::Ipv4Addr::LOCALHOST.into(),
+                    issued: UNIX_EPOCH,
+                },
+                Kind::Retry => TokenPayload::Retry {
+                    address: SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, 4433)),
+                    orig_dst_cid: ConnectionId::new(&[3; 8]),
+                    issued: UNIX_EPOCH,
+                },
+            },
+            nonce,
+        }
+        .encode(key, version)
+    }
+
+    /// Decode using the exact wire version supplied by the peer.
+    pub fn accepts(key: &dyn HandshakeTokenKey, version: u32, bytes: &[u8]) -> bool {
+        Token::decode(key, version, bytes).is_some()
+    }
+}
+
 impl TokenStore for NoneTokenStore {
     fn insert(&self, _: &str, _: u32, _: Bytes) {}
     fn take(&self, _: &str, _: u32) -> Option<Bytes> {
@@ -383,7 +422,7 @@ fn decode_unix_secs<B: Buf>(buf: &mut B) -> Option<SystemTime> {
 ///
 /// Used for an endpoint to securely communicate that it has lost state for a connection.
 #[allow(clippy::derived_hash_with_manual_eq)] // Custom PartialEq impl matches derived semantics
-#[derive(Debug, Copy, Clone, Hash)]
+#[derive(fictionet_buf::Fork, Debug, Copy, Clone, Hash)]
 pub(crate) struct ResetToken([u8; RESET_TOKEN_SIZE]);
 
 impl ResetToken {

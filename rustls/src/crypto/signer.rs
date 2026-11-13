@@ -100,6 +100,12 @@ pub trait Signer: Debug + Send + Sync {
 
     /// Reveals which scheme will be used when you call [`Self::sign()`].
     fn scheme(&self) -> SignatureScheme;
+
+    /// A copy of this signer for a fork of the connection that holds it.
+    ///
+    /// A signer is fixed once chosen: the copy signs as this one does, with
+    /// the same key, which it may share.
+    fn fork(&self) -> alloc::boxed::Box<dyn Signer>;
 }
 
 /// Server certificate resolver which always resolves to the same certificate and key.

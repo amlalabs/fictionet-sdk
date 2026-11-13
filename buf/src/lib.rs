@@ -36,11 +36,15 @@ mod sync;
 
 pub use arena::{Arena, Id};
 pub use audit::{Audit, Held, Unaccounted};
+#[cfg(feature = "explore")]
+pub use budget::BudgetSnapshot;
 pub use budget::{Budget, Charge, Refusals, Starved, Waiter};
 pub use budgets::{Budgets, Counting, StillCharged};
 pub use chunk::{Chunk, Lease};
 pub use fictionet_derive::{Audit, Fork};
 pub use fork::Fork;
+#[doc(hidden)]
+pub use fork::share as __fork_share;
 pub use pool::Pool;
 pub use store::{FIXED_PLACES, Fifo, Seq, Table};
 
