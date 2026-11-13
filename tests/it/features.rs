@@ -246,34 +246,6 @@ mod http {
             codec::{Side, Stream, Wire},
             protocols::websocket::{self, Message, Messages},
         };
-        /// Echoes data and handles control messages on the upgraded connection.
-        async fn echo(
-            fcx: &fictionet::Cx,
-            mut conn: Box<dyn fictionet::stdlib::network::Connection>,
-        ) -> fictionet::Result {
-            let mut stream = Stream::new(Messages::for_receiver(Side::Server));
-            loop {
-                while let Some(message) = stream.next() {
-                    let message = match message.map_err(|e| fictionet::Error::msg(e.to_string()))? {
-                        Message::Ping(payload) => Message::Pong(payload),
-                        Message::Pong(_) => continue,
-                        other => other,
-                    };
-                    let closing = matches!(message, Message::Close(_));
-                    conn.write_all(fcx, &message.to_frame(None)?.to_bytes()?)
-                        .await?;
-                    if closing {
-                        return Ok(());
-                    }
-                }
-                let mut buf = [0; 1024];
-                let n = conn.read(fcx, &mut buf).await?;
-                if n == 0 {
-                    return Ok(());
-                }
-                let _ = stream.push(&buf[..n]);
-            }
-        }
         fictionet::block_on(fictionet::lab(Seed::from_u64(3), |fcx| async move {
             let router = fictionet_test_support::handler(|ex: &mut fictionet::stdlib::web::httpd::Exchange<'_>, request: http::Request<bytes::Bytes>| {
                 let headers: Vec<_> = request.headers().iter().map(|(n, v)| (n.as_str(), v.to_str().unwrap())).collect();
@@ -283,7 +255,7 @@ mod http {
                 for (name, value) in upgrade.response_headers(None).unwrap() { response = response.header(name, value); }
                 let mut response = response.body(bytes::Bytes::new()).unwrap();
                 response.extensions_mut().insert(httpd::UpgradeHandler::new(move |fcx, conn| async move {
-                    let _ = echo(&fcx, conn).await;
+                    let _ = fictionet_test_support::websocket_echo::echo(&fcx, conn, fictionet_test_support::websocket_echo::Style::Plain).await;
                 }));
                 response
             });

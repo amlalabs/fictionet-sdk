@@ -11,6 +11,9 @@
 //! | `world-edge` | two attachments' frames from their devices through the lanes and the core's edge to a world that echoes them and may refuse, and back | holds: in order, none lost, and bounded; an adapter with one shared queue that skips a refused frame breaks the order, and a device that pulls into a full lane breaks the bound (both controls) |
 //! | `stream` | the real stream runner over a connection that may refuse, split, close and reset, under an echo stack that may pause, end early, reset, starve or have a child wait for memory, with a budget others fill and free and a region that may be cancelled, in three setups; then five controls | holds: reads only while the stack took what it read, input kept in order, writes reported once, the end after every write, the idle and write limits only after their whole time, one reset on a break, every end earned, a finish only with input over, a cancelled run ends cancelled, and every run ends; a stack that ends before it writes breaks the end after writes, one that hides its child's wait breaks the idle rule, one whose child has no waiter and no write limit are deadlocks, and one terminal while it reads breaks the finish (controls) |
 //! | `datagrams` | the real datagram runner over a socket that queues and may close, under a time-server stack that answers, waits on its timer, closes, and owes more replies than one turn's rounds, with a budget others fill and free and a region that may be cancelled | holds: every datagram taken in order once unless dropped, every return with its reason, what the stack hands down sent at once in order, nothing after its close, everything sent before a closed socket returns, a cancelled run ends cancelled, every timer fires and a closed socket ends the run |
+//! | `websocket` | the message decoder, measured assembly allocations and the echo handlers used by the transport tests | the receive, storage and close properties hold; wrong decoders and handlers break their named properties |
+//! | `qpack` | the encoder and decoder pair, feedback queues, dynamic table allocation, and caller-owned blocked sections at production limits | agreement, ordered accounting, protected references, capacity bounds, and paid storage hold; wrong caller controls must violate their named ownership or bound property |
+//! | `http2-layer` | the HTTP/2 version detector under every fragmentation of a preface, an HTTP/1 prefix and a cut preface; the frame reader over every byte partition of fourteen frames; the directional session over bounded peer schedules and stream-rule witnesses | holds: input conserved through the handoff, frame errors scoped as specified, windows, SETTINGS and acknowledgments accounted, and the stream rules kept; each wrong caller breaks the property it names |
 //!
 //! `tcp-port-zero` checks socket lifecycle, port reservations and host
 //! preparation through production APIs. Its reset adapter control must
@@ -21,6 +24,12 @@
 //! returning child credit and advertising on the production channel.
 //! It expects the adjustment bound and credit properties to hold, coverage
 //! to reach the bound, and the per-release policy to exceed it.
+//!
+//! `codec` checks demultiplexer accounting and scheduling. `observer`
+//! checks ordered bytes, holes and ends. `dissector` checks stream framing,
+//! placement, HTTP pairing and passive HPACK tables. `dissector-tls`
+//! checks independently encrypted records through the passive TLS session.
+//! Their public adapters include wrong parts with named expected failures.
 //!
 //! With no names it runs them all. It prints each report, with its time
 //! and the path to anything found, and fails if any exploration found
@@ -39,6 +48,8 @@ pub fn run(args: &[String]) -> Result {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let status = Command::new(cargo)
         .current_dir(root)
+        // The test profile keeps assertions and overflow checks while
+        // avoiding unoptimized graph traversal on the larger captures.
         .args([
             "run",
             "--quiet",

@@ -31,7 +31,7 @@ counted_proof! {
         let supported = [QUIC_V1, QUIC_V2];
         let (client, made) = measure(|| {
             let preference = VersionList::new(&[QUIC_V2, QUIC_V1]).unwrap();
-            let client =
+            let client: ClientNegotiation =
                 ClientNegotiation::new(QUIC_V1, preference, reacted, TransportParameters::default());
             let lists = |v: u32| payload.chunks_exact(4).any(|x| x == v.to_be_bytes());
             let reaction = client.react(lists, &supported);
@@ -47,7 +47,7 @@ counted_proof! {
         let ((), cost) = measure(|| {
             let _ = client.admit(QUIC_V1, ty, version);
             let _ = client.decodable(QUIC_V1);
-            let server = Negotiation::server(QUIC_V1);
+            let server: Negotiation = Negotiation::server(QUIC_V1);
             let _ = server.admit(version, ty, QUIC_V1);
         });
         assert!(cost.requested <= 0);
