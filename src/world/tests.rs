@@ -834,10 +834,10 @@ fn a_release_too_small_wakes_nothing_and_waiters_go_oldest_first() {
     // Thirty bytes free: none of the three fits, so none is stepped.
     world.step(at(10)).unwrap();
     assert_eq!(world.state().tags(), [11, 12, 13]);
-    // A hundred: each fits alone, and they are stepped oldest first. The
-    // first two take the room, and the third waits again.
+    // A hundred: the oldest is stepped and takes 50, then the next, whose
+    // 50 fit in what is left. The third, whose 80 do not, is not stepped.
     world.step(at(20)).unwrap();
-    assert_eq!(world.state().tags(), [11, 12, 13, 11, 1, 12, 2, 13]);
+    assert_eq!(world.state().tags(), [11, 12, 13, 11, 1, 12, 2]);
 }
 
 #[test]
@@ -882,6 +882,142 @@ impl AsMut<Log> for Nodes {
     fn as_mut(&mut self) -> &mut Log {
         &mut self.log
     }
+}
+
+#[test]
+fn what_a_link_queues_counts_against_the_node_of_the_proc_that_made_it() {
+    let mut world = logged();
+    let each = roomy(0).chunk().capacity() + PACKET_COST;
+    // In a node with room for three packets, sends until one is refused,
+    // at most ten, and notes how many went; then notes whether a charge of
+    // one packet's worth fits.
+    let part = script(move |env| {
+        let (mine, _theirs) = env.link(None);
+        let mut sent = 0;
+        while sent < 10 && env.send(mine, roomy(0)).is_ok() {
+            sent += 1;
+        }
+        note(env, sent);
+        let charge = env.charge(each);
+        note(env, u32::from(charge.is_some()));
+        if let Some(charge) = charge {
+            env.release(charge);
+        }
+        env.wake_at(at(100)).unwrap();
+        Poll::Pending
+    });
+    world.spawn(None, in_budget(3 * each, vec![part]));
+    world.step(at(0)).unwrap();
+    // Three went, and the node had no room left for the charge.
+    assert_eq!(world.state().tags(), [3, 0]);
+}
+
+#[test]
+fn a_large_waiter_gets_its_room_before_smaller_procs_that_came_later() {
+    let mut world = logged();
+    // Holds 50 for 10 ms (11 for the second), gives it back and charges
+    // again, until 200.
+    let small = |slower: u64| {
+        let mut held: Option<Charge> = None;
+        script(move |env| {
+            if let Some(charge) = held.take() {
+                env.release(charge);
+            }
+            if env.now() >= at(200) {
+                return Poll::Ready(());
+            }
+            if let Some(charge) = env.charge(50) {
+                held = Some(charge);
+                env.wake_at(env.now() + ms(10 + slower)).unwrap();
+            }
+            Poll::Pending
+        })
+    };
+    // Waits for 80, and notes when it gets them.
+    let big = script(|env| match env.charge(80) {
+        Some(charge) => {
+            note(env, 80);
+            env.release(charge);
+            Poll::Ready(())
+        }
+        None => Poll::Pending,
+    });
+    world.spawn(None, in_budget(100, vec![small(0), small(1), big]));
+    while let Some(now) = world.deadline().filter(|&now| now < at(200)) {
+        world.step(now).unwrap();
+    }
+    // The two small procs held all 100 when it came, and it got its 80 as
+    // soon as they had given them back, ahead of their next charges.
+    assert_eq!(world.state().tags(), [80]);
+    assert!(world.state().0[0].1 <= at(11));
+}
+
+/// Asks the outside once, and counts the answer.
+#[derive(Debug, Default, PartialEq, Eq, Hash, Fork)]
+struct Asks {
+    requests: Vec<AskId>,
+    got: u32,
+}
+
+#[derive(Debug, PartialEq, Eq, Hash, Fork)]
+struct Asker(Option<AskId>);
+
+impl Step<Asks, Asker> for Asker {
+    type Output = ();
+
+    fn step(&mut self, env: &mut Env<'_, Asks, Asker>) -> Poll<()> {
+        let id = match self.0 {
+            Some(id) => id,
+            None => {
+                let id = env.ask();
+                env.state().requests.push(id);
+                self.0 = Some(id);
+                id
+            }
+        };
+        if !env.answered(id) {
+            return Poll::Pending;
+        }
+        env.state().got += 1;
+        Poll::Ready(())
+    }
+}
+
+#[test]
+fn a_fork_whose_owner_answers_its_asks_in_flight_goes_on() {
+    let mut world: World<Asks, Asker> = World::new(Asks::default());
+    world.spawn(None, Asker(None));
+    world.step(at(0)).unwrap();
+    // The owner took the request before the fork.
+    let request = world.state_mut().requests.pop().unwrap();
+    let mut fork = world.fork();
+    for branch in [&mut world, &mut fork] {
+        let in_flight: Vec<AskId> = branch.asks_in_flight().collect();
+        assert_eq!(in_flight, [request]);
+        for ask in in_flight {
+            branch.answer(ask);
+        }
+        assert_eq!(lab(branch, &mut Edge::new()), Ok(()));
+        assert_eq!(branch.state().got, 1);
+        assert_eq!(branch.asks_in_flight().count(), 0);
+    }
+}
+
+#[cfg(debug_assertions)]
+#[test]
+#[should_panic(expected = "called again()")]
+fn a_charge_of_nothing_and_its_release_are_not_work() {
+    let mut world = logged();
+    world.spawn(
+        None,
+        script(|env| {
+            let charge = env.charge(0).unwrap();
+            env.release(charge);
+            env.again();
+            Poll::Pending
+        }),
+    );
+    let _ = world.step(at(0));
 }
 
 #[test]

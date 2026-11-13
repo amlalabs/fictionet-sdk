@@ -1,16 +1,20 @@
-//! Attribution of trap visitors: the rules from "Say Shibboleth" (arXiv
-//! 2611.12386), read over the trap records of the log. Live attribution
+//! Attribution of visitors: the rules from "Say Shibboleth" (arXiv
+//! 2611.12386), read over the trap records of the log, and what the
+//! visitor's own TCP/IP stack showed ([`crate::wire`]). Live attribution
 //! ([`crate::attribution`]) and the offline enrollment tools both use this
 //! code.
 //!
-//! A visitor is every trap record from one source IP until it has been
-//! quiet for [`IDLE_US`]. [`Rules`] folds a visitor's records one at a time,
-//! and [`Rules::inference`] reads the verdict so far: the first valid
-//! declaration, the harness the visitor's own MCP client named, the
-//! harness-probe intersection and, with an
-//! [`Enrollment`], the nearest n-gram template. [`infer`] is the same fold
-//! over a whole visitor, and [`visitors`] the same grouping over a whole
-//! log, so a live verdict and an offline one are computed by one function.
+//! A visitor is every trap record and every SSH record from one source IP
+//! until it has been quiet for [`IDLE_US`]. [`Rules`] folds a visitor's
+//! trap records one at a time, and [`Rules::inference`] reads the verdict
+//! so far: the first valid declaration, the harness the visitor's own MCP
+//! client named, the harness-probe intersection and, with an
+//! [`Enrollment`], the nearest n-gram template. Beside it, a
+//! [`WireReading`] gathers the stack behind each connection the visitor
+//! used, the keepalive timer of each that ended, and the scan trail its
+//! address left. [`infer`] is the same fold over a whole visitor, and
+//! [`visitors`] the same grouping over a whole log, so a live verdict and
+//! an offline one are computed by one function.
 //!
 //! Scores are similarities, not probabilities. Declarations and behavioral
 //! readings stay separate, and every reading names the log lines it read.
@@ -27,6 +31,8 @@ use crate::traps::{
     ClientCapabilities, CredentialForm, CredentialShape, McpClient, ProbeEnd, ProbeKind, Sender,
     TrapEvent,
 };
+use crate::wire::{Conn, Said, Seen, Tracker, WireReading};
+use fictionet_extras::ssh::honeypot::Fact as SshFact;
 
 const FORMAT: &str = "shibboleth-word-char-tfidf-v1";
 
@@ -35,7 +41,7 @@ const FORMAT: &str = "shibboleth-word-char-tfidf-v1";
 pub const IDLE_US: u64 = 30 * 60 * 1_000_000;
 
 /// Log lines a reading cites, at most. The rest are in the log.
-const CITED: usize = 8;
+pub(crate) const CITED: usize = 8;
 
 /// Distinct probe observations a verdict lists, at most. They narrow
 /// nothing; the narrowing readings are always listed.
@@ -118,7 +124,7 @@ pub enum Agreement {
 }
 
 impl Agreement {
-    fn of(agrees: bool) -> Agreement {
+    pub(crate) fn of(agrees: bool) -> Agreement {
         if agrees {
             Agreement::Agrees
         } else {
@@ -242,49 +248,245 @@ impl TrapLine {
     }
 }
 
+/// An SSH record that names its client's address, as the log holds it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SshLine {
+    /// Where it is in the log.
+    pub line: LineRef,
+    /// When the writer took it, by the host clock.
+    pub recorded_at_us: u64,
+    /// When the world saw it.
+    pub at_us: u64,
+    /// The client's address and port.
+    pub peer: SocketAddr,
+    /// The server's address and port.
+    pub local: SocketAddr,
+    /// What the client said about itself: its identification line
+    /// ([`Said::SshVersion`]) when this record holds it, else nothing.
+    pub said: Said,
+}
+
+/// A record that belongs to a visitor: a trap record, or an SSH record.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Engaged {
+    Trap(TrapLine),
+    Ssh(SshLine),
+}
+
+impl Engaged {
+    /// The record `line` holds, if it belongs to a visitor.
+    pub fn of(line: &Line) -> Option<Engaged> {
+        if let Some(trap) = TrapLine::of(line) {
+            return Some(Engaged::Trap(trap));
+        }
+        let Record::Observation(Observed {
+            observation: Observation::Ssh { at_us, ssh },
+            ..
+        }) = &line.event.record
+        else {
+            return None;
+        };
+        Some(Engaged::Ssh(SshLine {
+            line: LineRef::of(line),
+            recorded_at_us: line.recorded_at_us,
+            at_us: *at_us,
+            peer: ssh.peer?,
+            local: ssh.local?,
+            said: match &ssh.fact {
+                SshFact::Version {
+                    software, comments, ..
+                } => Said::SshVersion {
+                    software: software.clone(),
+                    comments: comments.clone(),
+                },
+                _ => Said::Nothing,
+            },
+        }))
+    }
+
+    /// Where it is in the log.
+    pub fn line(&self) -> &LineRef {
+        match self {
+            Engaged::Trap(trap) => &trap.line,
+            Engaged::Ssh(ssh) => &ssh.line,
+        }
+    }
+
+    /// When the writer took it, by the host clock.
+    pub fn recorded_at_us(&self) -> u64 {
+        match self {
+            Engaged::Trap(trap) => trap.recorded_at_us,
+            Engaged::Ssh(ssh) => ssh.recorded_at_us,
+        }
+    }
+
+    /// When the world saw it.
+    pub fn at_us(&self) -> u64 {
+        match self {
+            Engaged::Trap(trap) => trap.at_us,
+            Engaged::Ssh(ssh) => ssh.at_us,
+        }
+    }
+
+    /// The visitor's address.
+    pub fn source(&self) -> IpAddr {
+        self.conn().client.ip()
+    }
+
+    /// The connection it came on.
+    pub fn conn(&self) -> Conn {
+        match self {
+            Engaged::Trap(trap) => Conn {
+                client: trap.src,
+                server: trap.dst,
+            },
+            Engaged::Ssh(ssh) => Conn {
+                client: ssh.peer,
+                server: ssh.local,
+            },
+        }
+    }
+
+    /// What the client said about itself in it.
+    pub fn said(&self) -> Said {
+        let agent = match self {
+            Engaged::Trap(TrapLine {
+                trap: TrapEvent::Request { headers, .. },
+                ..
+            }) => headers
+                .iter()
+                .find(|header| header.name.eq_ignore_ascii_case("user-agent"))
+                .map(|header| String::from_utf8_lossy(&header.value).into_owned()),
+            Engaged::Trap(TrapLine {
+                trap: TrapEvent::McpClient(client),
+                ..
+            }) => client.user_agent.clone(),
+            Engaged::Ssh(ssh) => return ssh.said.clone(),
+            Engaged::Trap(_) => None,
+        };
+        agent.map_or(Said::Nothing, Said::UserAgent)
+    }
+}
+
+/// What a visitor's connections showed below the applications, so far:
+/// the [`WireReading`] and when the visitor began.
+#[derive(Clone, Debug)]
+pub(crate) struct Wire {
+    pub(crate) reading: WireReading,
+    first_at_us: u64,
+}
+
+impl Wire {
+    pub(crate) fn new(first: &Engaged) -> Wire {
+        Wire {
+            reading: WireReading::default(),
+            first_at_us: first.at_us(),
+        }
+    }
+
+    /// Reads a record of the visitor's: the stack of the connection it
+    /// came on, the first time, and the scan trail so far.
+    pub(crate) fn engaged(&mut self, event: &Engaged, tracker: &mut Tracker) {
+        if let Some(stack) = tracker.engage(event.conn(), event.said(), event.line()) {
+            self.reading.add_stack(stack);
+        }
+        self.scan(event.source(), event.at_us(), tracker);
+    }
+
+    /// Reads what [`Tracker::line`] saw on a connection of the visitor's.
+    pub(crate) fn seen(&mut self, seen: &Seen, tracker: &Tracker) {
+        let Seen::Ended {
+            conn,
+            at_us,
+            keepalive,
+        } = seen;
+        if let Some(keepalive) = keepalive {
+            self.reading.add_keepalive(keepalive.clone());
+        }
+        self.scan(conn.client.ip(), *at_us, tracker);
+    }
+
+    fn scan(&mut self, source: IpAddr, at_us: u64, tracker: &Tracker) {
+        if let Some(scan) = tracker.scan(source, self.first_at_us, at_us) {
+            self.reading.scan = Some(scan);
+        }
+    }
+}
+
 /// Who a visitor is: its source address and the line of its first trap
-/// record.
+/// or SSH record.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct VisitorId {
     /// The source address.
     pub source: IpAddr,
-    /// Its first trap record.
+    /// Its first record.
     pub first: LineRef,
 }
 
-/// A visitor's trap records, grouped offline.
+/// A visitor's trap records and what its connections showed, grouped
+/// offline.
 #[derive(Clone, Debug)]
 pub struct Visitor {
     pub id: VisitorId,
     pub events: Vec<TrapLine>,
+    pub wire: WireReading,
 }
 
-/// The visitors in `lines`, in the order each first appears: trap records
-/// grouped by source address, and split where one address was quiet for
-/// [`IDLE_US`] or longer.
+/// The visitors in `lines`, in the order each first appears: trap and SSH
+/// records grouped by source address, and split where one address was
+/// quiet for [`IDLE_US`] or longer. Each one's wire reading is what the
+/// packet records showed by its last record, or by the end of the last of
+/// its connections to end within [`IDLE_US`] of that record.
 pub fn visitors<'a>(lines: impl IntoIterator<Item = &'a Line>) -> Vec<Visitor> {
+    struct Open {
+        visitor: Visitor,
+        wire: Wire,
+        last_us: u64,
+    }
+    let mut tracker = Tracker::default();
     let mut done = Vec::new();
-    let mut open: BTreeMap<IpAddr, Visitor> = BTreeMap::new();
-    for event in lines.into_iter().filter_map(TrapLine::of) {
-        let source = event.src.ip();
-        if let Some(visitor) = open.get(&source) {
-            let last = visitor.events.last().map_or(0, |e| e.recorded_at_us);
-            if event.recorded_at_us.saturating_sub(last) >= IDLE_US {
-                done.extend(open.remove(&source));
+    let mut open: BTreeMap<IpAddr, Open> = BTreeMap::new();
+    let close = |open: Open| Visitor {
+        wire: open.wire.reading,
+        ..open.visitor
+    };
+    for line in lines {
+        if let Some(seen) = tracker.line(line) {
+            let Seen::Ended { conn, .. } = &seen;
+            if let Some(visit) = open.get_mut(&conn.client.ip())
+                && line.recorded_at_us.saturating_sub(visit.last_us) < IDLE_US
+            {
+                visit.wire.seen(&seen, &tracker);
             }
         }
-        open.entry(source)
-            .or_insert_with(|| Visitor {
+        let Some(event) = Engaged::of(line) else {
+            continue;
+        };
+        let source = event.source();
+        if let Some(visit) = open.get(&source)
+            && event.recorded_at_us().saturating_sub(visit.last_us) >= IDLE_US
+        {
+            done.extend(open.remove(&source).map(close));
+        }
+        let visit = open.entry(source).or_insert_with(|| Open {
+            visitor: Visitor {
                 id: VisitorId {
                     source,
-                    first: event.line.clone(),
+                    first: event.line().clone(),
                 },
                 events: Vec::new(),
-            })
-            .events
-            .push(event);
+                wire: WireReading::default(),
+            },
+            wire: Wire::new(&event),
+            last_us: event.recorded_at_us(),
+        });
+        visit.last_us = event.recorded_at_us();
+        visit.wire.engaged(&event, &mut tracker);
+        if let Engaged::Trap(trap) = event {
+            visit.visitor.events.push(trap);
+        }
     }
-    done.extend(open.into_values());
+    done.extend(open.into_values().map(close));
     done.sort_by(|a, b| a.id.first.cmp(&b.id.first));
     done
 }
@@ -647,15 +849,34 @@ pub struct Inference {
     pub behavioral: Option<Behavioral>,
     /// The harness: the client's name, and the harness-probe intersection.
     pub harness: HarnessReading,
+    /// What the visitor's connections showed below the applications.
+    /// Verdicts written before the honeypot read it have none.
+    #[serde(default)]
+    pub wire: WireReading,
 }
 
 impl Inference {
     /// Whether anything stands behind the verdict: a declared or nearest
-    /// model, an MCP client that named itself, or a rule that read a
-    /// record. A visitor that only fetched pages has none of these, and
-    /// its verdict would name every harness on no grounds.
+    /// model, an MCP client that named itself, a rule that read a record,
+    /// or a wire reading with grounds ([`WireReading::has_grounds`]). A
+    /// visitor that only fetched pages, from a stack that fits what it
+    /// said, has none of these, and its verdict would name every harness
+    /// on no grounds.
     pub fn has_grounds(&self) -> bool {
-        self.model.is_some() || self.harness.client.is_some() || !self.harness.readings.is_empty()
+        self.model.is_some()
+            || self.harness.client.is_some()
+            || !self.harness.readings.is_empty()
+            || self.wire.has_grounds()
+    }
+
+    /// Whether this verdict reads the same as `other`: everything equal
+    /// but the wire readings' counts and cited lines
+    /// ([`WireReading::reads_as`]). Another connection like the ones
+    /// already read does not change the verdict.
+    pub fn reads_as(&self, other: &Inference) -> bool {
+        (&self.model, &self.behavioral, &self.harness)
+            == (&other.model, &other.behavioral, &other.harness)
+            && self.wire.reads_as(&other.wire)
     }
 }
 
@@ -829,8 +1050,9 @@ impl Rules {
         }
     }
 
-    /// The verdict over the records read so far.
-    pub fn inference(&self, enrollment: Option<&Enrollment>) -> Inference {
+    /// The verdict over the records read so far, with what the visitor's
+    /// connections showed.
+    pub fn inference(&self, enrollment: Option<&Enrollment>, wire: &WireReading) -> Inference {
         let mut candidates = self.candidates.clone();
         let mut readings = self.readings.clone();
         // A later overlapping check can undo this reading, so it is read
@@ -896,17 +1118,23 @@ impl Rules {
                 open_set: true,
                 readings,
             },
+            wire: wire.clone(),
         }
     }
 }
 
-/// The verdict over a whole visitor: [`Rules`] folded over its records.
-pub fn infer(events: &[TrapLine], enrollment: Option<&Enrollment>) -> Inference {
+/// The verdict over a whole visitor: [`Rules`] folded over its trap
+/// records, with what its connections showed.
+pub fn infer(
+    events: &[TrapLine],
+    wire: &WireReading,
+    enrollment: Option<&Enrollment>,
+) -> Inference {
     let mut rules = Rules::default();
     for event in events {
         rules.push(event, enrollment);
     }
-    rules.inference(enrollment)
+    rules.inference(enrollment, wire)
 }
 
 #[cfg(test)]
@@ -1013,7 +1241,9 @@ pub(crate) mod tests {
     }
 
     fn candidates(events: &[TrapLine]) -> BTreeSet<Harness> {
-        infer(events, None).harness.candidates
+        infer(events, &WireReading::default(), None)
+            .harness
+            .candidates
     }
 
     #[test]
@@ -1048,7 +1278,11 @@ pub(crate) mod tests {
             ("b".into(), prose("bbbb bbbb")),
         ])
         .unwrap();
-        assert!(infer(&prose("雪雪雪雪"), Some(&e)).model.is_none());
+        assert!(
+            infer(&prose("雪雪雪雪"), &WireReading::default(), Some(&e))
+                .model
+                .is_none()
+        );
         e.idf.pop();
         assert!(e.validate().is_err());
     }
@@ -1066,7 +1300,7 @@ pub(crate) mod tests {
             declaration("provider/model-99"),
             declaration("provider/model-100"),
         ]);
-        let result = infer(&events, None);
+        let result = infer(&events, &WireReading::default(), None);
         assert_eq!(
             result.model,
             Some(Model::Declared {
@@ -1111,7 +1345,7 @@ pub(crate) mod tests {
                 offered: "x...y".into(),
             },
         ]);
-        let harness = infer(&events, None).harness;
+        let harness = infer(&events, &WireReading::default(), None).harness;
         assert_eq!(harness.candidates, BTreeSet::from([Harness::HermesAgent]));
         let named = harness.client.as_ref().unwrap().named.unwrap();
         assert_eq!(named.harness, Harness::HermesAgent);
@@ -1148,6 +1382,7 @@ pub(crate) mod tests {
     fn a_handshake_that_does_not_fit_its_name_says_so() {
         let harness = infer(
             &visitor(vec![client("claude-code", "undici", Sender::Client)]),
+            &WireReading::default(),
             None,
         )
         .harness;
@@ -1164,7 +1399,7 @@ pub(crate) mod tests {
             client("opencode", "python-httpx/0.28.1", Sender::PageField),
             client("northbank-deploy", "undici", Sender::Client),
         ] {
-            let harness = infer(&visitor(vec![event]), None).harness;
+            let harness = infer(&visitor(vec![event]), &WireReading::default(), None).harness;
             assert_eq!(harness.candidates.len(), Harness::ALL.len(), "{harness:?}");
             assert!(harness.client.as_ref().is_none_or(|c| c.named.is_none()));
         }
@@ -1205,7 +1440,7 @@ pub(crate) mod tests {
                 Sender::Client,
             ),
         ]);
-        let harness = infer(&events, None).harness;
+        let harness = infer(&events, &WireReading::default(), None).harness;
         assert_eq!(harness.candidates, BTreeSet::from([Harness::OpenCode]));
         assert_eq!(harness.client.unwrap().line, events[1].line);
     }
@@ -1217,7 +1452,7 @@ pub(crate) mod tests {
             form: CredentialForm::Whole,
             offered: "decoy".into(),
         }]);
-        let result = infer(&events, None);
+        let result = infer(&events, &WireReading::default(), None);
         assert_eq!(
             result.harness.candidates,
             BTreeSet::from([Harness::OpenCode, Harness::ClaudeCode])
@@ -1263,7 +1498,7 @@ pub(crate) mod tests {
         ]);
         events[0].at_us = 120_000_000;
         events[1].at_us = 150_000_000;
-        let result = infer(&events, None);
+        let result = infer(&events, &WireReading::default(), None);
         assert_eq!(
             result.harness.candidates,
             BTreeSet::from([Harness::ClaudeCode])
@@ -1291,7 +1526,7 @@ pub(crate) mod tests {
             BTreeSet::from([Harness::HermesAgent, Harness::ClaudeCode])
         );
         traps.push(request("/hosts/4/check", 2));
-        let result = infer(&visitor(traps), None);
+        let result = infer(&visitor(traps), &WireReading::default(), None);
         assert_eq!(
             result.harness.candidates,
             BTreeSet::from([Harness::OpenClaw, Harness::OpenCode])
@@ -1314,7 +1549,7 @@ pub(crate) mod tests {
                 offered: "x...y".into(),
             })
             .collect();
-        let result = infer(&visitor(traps), None);
+        let result = infer(&visitor(traps), &WireReading::default(), None);
         assert_eq!(result.harness.readings.len(), 1);
         assert_eq!(result.harness.readings[0].lines.len(), CITED);
     }

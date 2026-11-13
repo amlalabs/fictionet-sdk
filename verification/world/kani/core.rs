@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use super::core::Core;
+use super::core::{Core, SPAWNED};
 use super::*;
 use fictionet_buf::Fifo;
 
@@ -20,12 +20,12 @@ fn any_instant() -> Instant {
 /// asked for and now, and accepts each that is, and the step's wake is
 /// the earlier of those it accepted.
 #[kani::proof]
-#[kani::unwind(6)]
+#[kani::unwind(4)]
 fn wake_at_refuses_a_time_not_after_now_and_keeps_the_earliest() {
     let mut core = Core::new();
     core.now = any_instant();
     let me = core.add_proc(None, None);
-    let (mut state, mut spawned) = ((), Fifo::<(ProcId, ())>::new());
+    let (mut state, mut spawned) = ((), Fifo::<(ProcId, ()), SPAWNED>::new());
     let mut env = Env::new(&mut core, &mut state, &mut spawned, me, false);
     let now = env.now();
     let (first, second) = (any_instant(), any_instant());
@@ -81,7 +81,7 @@ impl Step<(), Chosen> for Chosen {
 /// than the time of the step. The proc retired if it was done, and
 /// otherwise its deadline is the time it asked for if that was later.
 #[kani::proof]
-#[kani::unwind(6)]
+#[kani::unwind(4)]
 fn one_step_of_one_proc_keeps_the_step_guarantee() {
     let wake = if kani::any() {
         Some(any_instant())

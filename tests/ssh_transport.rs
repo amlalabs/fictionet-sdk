@@ -52,10 +52,21 @@ impl PacketTransport for RestrictedTransport {
     fn authentication_requested(&mut self, out: &mut Vec<u8>) -> Result<(), TransportError> {
         self.inner.authentication_requested(out)
     }
+    fn proof_cost(&self, keys: &[u8], read: &dyn Fn(&[u8]) -> Option<PublicKey<'_>>) -> ProofCost {
+        self.inner.proof_cost(keys, read)
+    }
+    fn prove_host_keys(
+        &mut self,
+        keys: &[u8],
+        read: &dyn Fn(&[u8]) -> Option<PublicKey<'_>>,
+        out: &mut Vec<u8>,
+    ) -> Result<bool, TransportError> {
+        self.inner.prove_host_keys(keys, read, out)
+    }
     fn disconnect(
         &mut self,
         reason: wire::DisconnectReason,
-        description: &str,
+        description: &[u8],
         out: &mut Vec<u8>,
     ) -> Result<(), TransportError> {
         self.inner.disconnect(reason, description, out)

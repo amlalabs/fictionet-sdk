@@ -8,11 +8,11 @@ use aes::cipher::{Array, BlockCipherEncrypt, KeyInit};
 use rand_chacha::{ChaCha20Rng, rand_core::Rng};
 use ring::aead;
 
-use super::super::{Error, MAX_PACKET, MAX_PAYLOAD, Packet};
+use super::super::{Error, MAX_PAYLOAD};
 use super::mac::{KeyedMac, MAX_TAG};
-use super::zlib::{Deflater, Inflater, MAX_GROWTH, Zlib};
-use super::{Cipher, Compression, Mac, TransportError, TransportEvent};
-use fictionet::stdlib::codec::{Step, Wire};
+use super::zlib::{Deflater, Inflater, Zlib, growth};
+use super::{Cipher, Compression, Limits, Mac, TransportError, TransportEvent};
+use fictionet::stdlib::codec::Step;
 
 /// Each key is limited to one GiB or one billion packets.
 pub(super) const KEY_BYTES: u64 = 1 << 30;
@@ -275,6 +275,14 @@ impl Direction {
         })
     }
 
+    /// The most bytes a packet with a payload of `len` bytes takes in the
+    /// output: its length and padding length, the payload, deflated if the
+    /// direction compresses, the most padding, and the AEAD tag or MAC.
+    pub(super) fn packet_room(&self, len: usize) -> usize {
+        let most = len + if self.compresses() { growth(len) } else { 0 };
+        4 + 1 + most + 4 + self.block() + self.trailer()
+    }
+
     /// Writes one packet whose payload is the `len` bytes `fill` appends
     /// to `out`, compressed if the direction compresses. A `fill` that
     /// appends another length leaves `out` as it was and fails, as a write
@@ -286,20 +294,49 @@ impl Direction {
         out: &mut Vec<u8>,
         fill: impl FnOnce(&mut Vec<u8>),
     ) -> Result<(), TransportError> {
-        if len == 0 {
-            return Err(Error::Empty.into());
-        }
         if len > MAX_PAYLOAD {
             return Err(Error::PayloadTooLong(len.min(u32::MAX as usize) as u32).into());
+        }
+        self.seal(len, rng, out, fill)
+    }
+
+    /// Writes one packet carrying `payload`, which may pass
+    /// [`MAX_PAYLOAD`], the most RFC 4253 section 6.1 has every peer read:
+    /// a reply whose length the peer chose by what it asked for, up to
+    /// what the packet's length field can say. Section 6.1 has
+    /// implementations support longer packets where they might be needed.
+    pub(super) fn write_long(
+        &mut self,
+        payload: &[u8],
+        rng: &mut ChaCha20Rng,
+        out: &mut Vec<u8>,
+    ) -> Result<(), TransportError> {
+        self.seal(payload.len(), rng, out, |out| {
+            out.extend_from_slice(payload);
+        })
+    }
+
+    /// [`write_with`](Self::write_with) without its limit.
+    fn seal(
+        &mut self,
+        len: usize,
+        rng: &mut ChaCha20Rng,
+        out: &mut Vec<u8>,
+        fill: impl FnOnce(&mut Vec<u8>),
+    ) -> Result<(), TransportError> {
+        if len == 0 {
+            return Err(Error::Empty.into());
         }
         if matches!(self.zlib, Zlib::Due) {
             self.zlib = Zlib::Deflating(Box::new(Deflater::new()));
         }
         let block = self.block();
         let trailer = self.trailer();
-        let most = len + if self.compresses() { MAX_GROWTH } else { 0 };
-        out.try_reserve(4 + 1 + most + 4 + block + trailer)
-            .map_err(|_| Error::Unwritable)?;
+        let room = self.packet_room(len);
+        if u32::try_from(room).is_err() {
+            return Err(Error::PayloadTooLong(len.min(u32::MAX as usize) as u32).into());
+        }
+        out.try_reserve(room).map_err(|_| Error::Unwritable)?;
         // The packet is built and sealed where it goes, in `out`: nothing
         // else is allocated for it. A compressed payload is written first
         // into the stream's own buffer, then deflated into `out`.
@@ -308,12 +345,18 @@ impl Direction {
         let len = match &mut self.zlib {
             Zlib::Deflating(deflater) => {
                 deflater.payload.clear();
+                deflater.payload.reserve_exact(len);
                 fill(&mut deflater.payload);
                 if deflater.payload.len() != len {
                     out.truncate(start);
                     return Err(Error::Unwritable.into());
                 }
-                if let Err(error) = deflater.compress(out) {
+                let compressed = deflater.compress(out);
+                // A payload past the buffer's room grew it; the room it
+                // keeps is what its charge covers.
+                deflater.payload.clear();
+                deflater.payload.shrink_to(MAX_PAYLOAD);
+                if let Err(error) = compressed {
                     out.truncate(start);
                     return Err(error);
                 }
@@ -379,7 +422,12 @@ impl Direction {
         Ok(())
     }
 
-    pub(super) fn read(&mut self, input: &[u8]) -> Result<Step<TransportEvent>, TransportError> {
+    /// Reads the packet at the start of `input`, within `limits`.
+    pub(super) fn read(
+        &mut self,
+        input: &[u8],
+        limits: &Limits,
+    ) -> Result<Step<TransportEvent>, TransportError> {
         let Some(head) = input.get(..4) else {
             return Ok(Step::Need);
         };
@@ -400,7 +448,7 @@ impl Direction {
         };
         let length = u32::from_be_bytes(head) as usize;
         let encrypted = !matches!(self.protection, Protection::Plain);
-        if length > MAX_PACKET - 4 || length < if encrypted { 8 } else { 12 } {
+        if length > limits.packet - 4 || length < if encrypted { 8 } else { 12 } {
             return Err(Error::PacketLength(length as u32).into());
         }
         let aligned = if self.length_apart() {
@@ -419,8 +467,9 @@ impl Direction {
         let sequence = self.sequence;
         // An encrypted packet is opened in the one vector that then holds
         // its payload: nothing else is allocated for it.
+        let most = limits.payload;
         let payload = match &mut self.protection {
-            Protection::Plain => Packet::parse(input)?.payload,
+            Protection::Plain => unpad(input.to_vec(), 4, most)?,
             Protection::Chacha { open, .. } => {
                 let mut packet = input[..length + 4].to_vec();
                 let tag = input[length + 4..]
@@ -428,7 +477,7 @@ impl Direction {
                     .map_err(|_| TransportError::Crypto)?;
                 open.open_in_place(sequence, &mut packet, tag)
                     .map_err(|_| TransportError::Crypto)?;
-                unpad(packet, 4)?
+                unpad(packet, 4, most)?
             }
             Protection::Gcm { key, nonce } => {
                 let mut packet = input[4..].to_vec();
@@ -441,7 +490,7 @@ impl Direction {
                     .map_err(|_| TransportError::Crypto)?
                     .len();
                 packet.truncate(body);
-                unpad(packet, 0)?
+                unpad(packet, 0, most)?
             }
             Protection::Ctr { cipher, mac } => {
                 let (packet, tag) = input.split_at(length + 4);
@@ -451,14 +500,14 @@ impl Direction {
                     }
                     let mut packet = packet[4..].to_vec();
                     cipher.apply(&mut packet);
-                    unpad(packet, 0)?
+                    unpad(packet, 0, most)?
                 } else {
                     let mut packet = packet.to_vec();
                     cipher.apply(&mut packet);
                     if !mac.verify(sequence, &packet, tag) {
                         return Err(TransportError::Crypto);
                     }
-                    unpad(packet, 4)?
+                    unpad(packet, 4, most)?
                 }
             }
         };
@@ -470,7 +519,7 @@ impl Direction {
         }
         let payload = match &mut self.zlib {
             Zlib::Inflating(inflater) => {
-                let inflated = inflater.decompress(&payload)?;
+                let inflated = inflater.decompress(&payload, most)?;
                 drop(payload);
                 if inflated.is_empty() {
                     return Err(Error::Empty.into());
@@ -497,15 +546,20 @@ pub(super) fn padding(length_apart: bool, len: usize, block: usize) -> usize {
 }
 
 /// The payload of an opened packet whose body (padding length, payload,
-/// padding) starts at `at`, in place in the packet's own vector.
-pub(super) fn unpad(mut packet: Vec<u8>, at: usize) -> Result<Vec<u8>, TransportError> {
+/// padding) starts at `at`, in place in the packet's own vector: at least
+/// four bytes of padding, at least one of payload, and at most `most`.
+pub(super) fn unpad(
+    mut packet: Vec<u8>,
+    at: usize,
+    most: usize,
+) -> Result<Vec<u8>, TransportError> {
     let body = &packet[at..];
     let padding = *body.first().ok_or(Error::Empty)?;
     if padding < 4 || usize::from(padding) + 1 >= body.len() {
         return Err(Error::Padding(padding).into());
     }
     let payload = body.len() - 1 - usize::from(padding);
-    if payload > MAX_PAYLOAD {
+    if payload > most {
         return Err(Error::PayloadTooLong(payload as u32).into());
     }
     packet.truncate(at + 1 + payload);
@@ -563,7 +617,7 @@ mod tests {
                     let mut end = 0;
                     while end < bytes.len() {
                         end = (end + (rng.next_u32() as usize % 512) + 1).min(bytes.len());
-                        match receiver.read(&bytes[..end]).unwrap() {
+                        match receiver.read(&bytes[..end], &Limits::default()).unwrap() {
                             Step::Need => {}
                             Step::Item(event, used) => {
                                 assert_eq!(used, bytes.len());
@@ -601,7 +655,10 @@ mod tests {
                     Direction::encrypted(Cipher::Aes128Ctr, Some(mac), &key, &[9; 16], &key)
                         .unwrap();
                 assert!(
-                    !matches!(receiver.read(&changed), Ok(Step::Item(..))),
+                    !matches!(
+                        receiver.read(&changed, &Limits::default()),
+                        Ok(Step::Item(..))
+                    ),
                     "{mac}: a flip at byte {at} was taken"
                 );
             }
@@ -609,7 +666,10 @@ mod tests {
                 Direction::encrypted(Cipher::Aes128Ctr, Some(mac), &key, &[9; 16], &key).unwrap();
             receiver.sequence = 1;
             assert!(
-                matches!(receiver.read(&bytes), Err(TransportError::Crypto)),
+                matches!(
+                    receiver.read(&bytes, &Limits::default()),
+                    Err(TransportError::Crypto)
+                ),
                 "{mac}"
             );
         }

@@ -140,9 +140,13 @@ async fn run(
         },
         vec![Box::new(engine), Box::new(board)],
     )?;
-    writer.lifecycle(Lifecycle::Configuration(Box::new(options.configuration())))?;
+    // The log names the seed, so a recorded visit can be run again.
+    let seed = fictionet::Seed::random();
+    writer.lifecycle(Lifecycle::Configuration(Box::new(
+        options.configuration(seed),
+    )))?;
     let result = tokio::select! {
-        result = serve(&options, &writer, events, raw, backend, notifier) => result,
+        result = serve(&options, seed, &writer, events, raw, backend, notifier) => result,
         () = health(&writer, pump) => Ok(()),
     };
     writer.set_ready(false);
@@ -184,8 +188,10 @@ async fn health(writer: &Writer, pump: &Pump) {
     }
 }
 
+/// Runs the world from `seed`, the seed the configuration record names.
 async fn serve(
     options: &Options,
+    seed: fictionet::Seed,
     writer: &Writer,
     events: EventSink,
     raw: RawAttachment,
@@ -197,7 +203,7 @@ async fn serve(
     let config = options.args.config.clone();
     let clock = Clock::starting_now();
     writer.lifecycle(Lifecycle::BackendAttached { backend })?;
-    fictionet::run(fictionet::Seed::random(), move |fcx| {
+    fictionet::run(seed, move |fcx| {
         let started = honeypot_world::start_raw(&fcx, &config, clock, events, raw);
         if started.is_ok() {
             fcx.spawn(move |fcx| async move {
