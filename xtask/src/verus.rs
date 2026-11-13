@@ -1,4 +1,4 @@
-//! Runs the pinned Verus release against the shipping world and budget code.
+//! Runs the pinned Verus release against the shipping containers, budgets and world.
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -11,6 +11,9 @@ const TOOLCHAIN: &str = "1.99.1";
 
 #[derive(Clone, Copy)]
 enum Subject {
+    Store,
+    Fixed,
+    Arena,
     World,
     Budget,
 }
@@ -18,6 +21,9 @@ enum Subject {
 impl Subject {
     fn module(self) -> &'static str {
         match self {
+            Self::Store => "store",
+            Self::Fixed => "store::fixed",
+            Self::Arena => "arena",
             Self::World => "world",
             Self::Budget => "world::budget",
         }
@@ -25,18 +31,39 @@ impl Subject {
 
     fn cfg(self) -> &'static str {
         match self {
+            Self::Store => "verus_store",
+            Self::Fixed => "verus_fixed",
+            Self::Arena => "verus_arena",
             Self::World => "verus_world",
             Self::Budget => "verus_budget",
+        }
+    }
+
+    fn package(self) -> &'static str {
+        match self {
+            Self::Store | Self::Fixed | Self::Arena => "fictionet-buf",
+            Self::World | Self::Budget => "fictionet",
         }
     }
 }
 
 pub fn run(args: &[String]) -> Result {
     let subjects: &[Subject] = match args {
-        [] => &[Subject::World, Subject::Budget],
+        [] => &[
+            Subject::Store,
+            Subject::Fixed,
+            Subject::Arena,
+            Subject::Budget,
+            Subject::World,
+        ],
+        [subject] if subject == "store" => &[Subject::Store],
+        [subject] if subject == "fixed" => &[Subject::Fixed],
+        [subject] if subject == "arena" => &[Subject::Arena],
         [subject] if subject == "world" => &[Subject::World],
         [subject] if subject == "budget" => &[Subject::Budget],
-        _ => return Err("expected cargo xtask verus [world|budget]".into()),
+        _ => {
+            return Err("expected cargo xtask verus [store|fixed|arena|budget|world]".into());
+        }
     };
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
@@ -74,52 +101,82 @@ pub fn run(args: &[String]) -> Result {
     let mut failed = false;
     for &subject in subjects {
         let module = subject.module();
+        let selection = subject.cfg();
         let started = Instant::now();
-        println!("Verifying {module}");
-        let status = scoped(install.join("cargo-verus"), Gib(16))
+        println!("Verifying {module} with {selection}");
+        let mut command = scoped(install.join("cargo-verus"), Gib(16));
+        command
             .env("RUSTUP_TOOLCHAIN", TOOLCHAIN)
             .env("CARGO_BUILD_JOBS", "8")
-            .env("CARGO_TARGET_DIR", &target)
+            .env("CARGO_INCREMENTAL", "0")
+            .env("CARGO_TARGET_DIR", target.join(subject.cfg()))
             .env("TMPDIR", &temporary)
             .env("PATH", &path)
             .current_dir(root)
             .args([
-                "focus",
+                if matches!(subject, Subject::Budget) {
+                    "verify"
+                } else {
+                    "focus"
+                },
                 "-p",
-                "fictionet",
+                subject.package(),
                 "--fwd-verus-args-to",
-                "roots",
+                if matches!(subject, Subject::Budget) {
+                    "all"
+                } else {
+                    "roots"
+                },
                 "--lib",
                 "--",
             ])
             .args([
-                "--verify-module",
-                module,
                 "--num-threads",
                 "8",
                 "--time",
                 "--cfg",
                 subject.cfg(),
+                "--cfg",
+                "verus_store",
                 "--extern",
             ])
             .arg(format!("vstd={}", install.join("libvstd.rlib").display()))
             .arg("-L")
             .arg(format!("dependency={}", install.display()))
             .arg("--import")
-            .arg(format!("vstd={}", install.join("vstd.vir").display()))
-            .status();
+            .arg(format!("vstd={}", install.join("vstd.vir").display()));
+        if matches!(subject, Subject::Budget) {
+            command.args(["--cfg", "verus_arena"]);
+            let mut flags = match std::env::var("CARGO_ENCODED_RUSTFLAGS") {
+                Ok(flags) => flags
+                    .split('\u{1f}')
+                    .filter(|flag| !flag.is_empty())
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>(),
+                Err(_) => std::env::var("RUSTFLAGS")
+                    .unwrap_or_default()
+                    .split_whitespace()
+                    .map(str::to_owned)
+                    .collect(),
+            };
+            flags.extend(["-L".to_owned(), format!("dependency={}", install.display())]);
+            command.env("CARGO_ENCODED_RUSTFLAGS", flags.join("\u{1f}"));
+        } else {
+            command.args(["--verify-module", module]);
+        }
+        let status = command.status();
         println!(
-            "Verus {module} elapsed: {:.3}s",
+            "Verus {selection} ({module}) elapsed: {:.3}s",
             started.elapsed().as_secs_f64()
         );
         match status {
-            Ok(status) if status.success() => println!("Verus {module}: {status}"),
+            Ok(status) if status.success() => println!("Verus {selection} ({module}): {status}"),
             Ok(status) => {
-                eprintln!("Verus {module}: {status}");
+                eprintln!("Verus {selection} ({module}): {status}");
                 failed = true;
             }
             Err(error) => {
-                eprintln!("Verus {module} could not start: {error}");
+                eprintln!("Verus {selection} ({module}) could not start: {error}");
                 failed = true;
             }
         }

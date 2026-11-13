@@ -11,9 +11,12 @@ description = "Bytes on their way through a Fictionet world, and what pays for t
 license = "MIT OR Apache-2.0"
 publish = false
 
+[package.metadata.verus]
+verify = true
+
 [lints.rust]
 unsafe_code = "forbid"
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(verus_keep_ghost)", "cfg(verus_store)", "cfg(verus_fixed)", "cfg(verus_arena)"] }
 
 [dependencies]
 fictionet-derive = { path = "../derive" }

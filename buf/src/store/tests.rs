@@ -190,6 +190,18 @@ fn the_array_table_answers_as_a_btree_map_does() {
     tables_agree::<SMALL>();
 }
 
+#[test]
+fn a_zero_capacity_table_has_no_first_entry() {
+    let mut table = fixed::Table::<u32, u32, 0>::new();
+    assert_eq!(table.len(), 0);
+    assert!(table.is_empty());
+    assert_eq!(table.first(), None);
+    assert_eq!(table.pop_first(), None);
+    assert_eq!(table.first(), None);
+    assert_eq!(table.len(), 0);
+    assert!(table.is_empty());
+}
+
 fn tables_agree<const N: usize>() {
     const KEYS: u32 = 6;
     // An insert under each key, a remove of each, a remove of a key never

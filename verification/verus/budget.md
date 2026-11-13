@@ -1,4 +1,23 @@
-# Budget ledger trial
+# Budget ledger verification
+
+The exact numeric update contracts now pass over proved `fictionet-buf`
+dependencies: ancestor charging, limit preservation, release, subtree
+retirement and root transfers, under explicit caller conditions. Their
+helper implementations and loop invariants are proved too. The old opaque
+container declarations described below have been removed. Run
+`cargo xtask verus budget`; current timings, coverage and assumptions are
+recorded in [README.md](README.md).
+
+The complete lifecycle theorem relating counts to owned holdings remains
+open. Numeric refundability is not ownership or one-time release. Callers
+still need to establish legal parents, a unique world root, valid transfers
+and charge ownership across forks. These are not silently supplied by the
+successful numeric contracts.
+
+## Original trial
+
+The remainder of this document records the original trial, before the
+container contracts were added.
 
 The entry is the shipping `fictionet` library, selected with
 `cargo xtask verus budget`. Verus reads `src/world/budget.rs` through the
