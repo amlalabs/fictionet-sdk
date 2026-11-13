@@ -88,6 +88,8 @@ pub use layer::{Hello, Pick, Picking, SelectedConfig, TlsLayer};
 #[cfg(feature = "explore")]
 pub use layer::{TlsHeld, TlsMutation, TlsSnapshot};
 pub use secure::Secure;
+#[cfg(feature = "explore")]
+pub use secure::SecureSnapshot;
 
 use std::future::poll_fn;
 use std::sync::Arc;

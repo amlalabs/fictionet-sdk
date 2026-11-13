@@ -143,6 +143,7 @@ impl Exploration {
     fn run(self) -> usize {
         match self {
             Exploration::TlsDns => {
+                use fictionet::stdlib::world::net::dns::encrypted::DnsMutation;
                 use fictionet_explore::tls_contract_dns::{Adapter, Contract, Mode, Violation};
                 let mut failures = 0;
                 for mode in [Mode::Dot, Mode::HttpOne, Mode::HttpTwo] {
@@ -151,6 +152,7 @@ impl Exploration {
                         &Contract {
                             mode,
                             adapter: Adapter::Correct,
+                            mutation: None,
                         },
                         Expect::Holds,
                     ));
@@ -176,7 +178,26 @@ impl Exploration {
                 ] {
                     failures += usize::from(!breaks(
                         &format!("encrypted DNS {mode:?} {adapter:?}"),
-                        &Contract { mode, adapter },
+                        &Contract {
+                            mode,
+                            adapter,
+                            mutation: None,
+                        },
+                        expected,
+                        |v| *v,
+                    ));
+                }
+                for (mutation, expected) in [
+                    (DnsMutation::KeepAsked, Violation::Progress),
+                    (DnsMutation::NewestFirst, Violation::ResponseOrder),
+                ] {
+                    failures += usize::from(!breaks(
+                        &format!("encrypted DNS Dot {mutation:?} (control)"),
+                        &Contract {
+                            mode: Mode::Dot,
+                            adapter: Adapter::Correct,
+                            mutation: Some(mutation),
+                        },
                         expected,
                         |v| *v,
                     ));
@@ -215,64 +236,95 @@ impl Exploration {
                 failures
             }
             Exploration::TlsWrite => {
+                use fictionet::stdlib::services::stack::WriteMutation;
                 use fictionet_explore::tls_write::{Violation, Writes};
-                failed([
-                    check(
-                        "opened stream with partial admission",
-                        &Writes {
-                            admission: 1,
-                            wakes: true,
-                        },
+                let writes = |admission, wakes, mutation| Writes {
+                    admission,
+                    wakes,
+                    mutation,
+                };
+                let mut failures = failed([
+                    audited(
+                        "opened stream, a stack that takes two bytes a write (Write_base)",
+                        &writes(2, true, None),
                         Expect::Holds,
                     ),
-                    check(
-                        "opened stream with whole admission",
-                        &Writes {
-                            admission: 2,
-                            wakes: true,
-                        },
+                    audited(
+                        "opened stream, a stack that takes one byte a write",
+                        &writes(1, true, None),
                         Expect::Holds,
                     ),
                     breaks(
                         "opened stream with a carrier that loses wakes (control)",
-                        &Writes {
-                            admission: 2,
-                            wakes: false,
-                        },
+                        &writes(2, false, None),
                         Violation::NoHang,
                         |v| *v,
                     ),
-                ])
+                ]);
+                for (mutation, admission, expected) in [
+                    (
+                        WriteMutation::ConfirmWhole,
+                        1,
+                        Violation::ConfirmedIsTheCallers,
+                    ),
+                    (WriteMutation::SettleAll, 2, Violation::NoDuplicate),
+                    (WriteMutation::ForgetWrite, 2, Violation::NoDuplicate),
+                    (WriteMutation::LookFirst, 2, Violation::NoHang),
+                ] {
+                    failures += usize::from(!breaks(
+                        &format!("opened stream {mutation:?} (control)"),
+                        &writes(admission, true, Some(mutation)),
+                        expected,
+                        |v| *v,
+                    ));
+                }
+                failures
             }
             Exploration::TlsContract => {
-                use fictionet_explore::tls_contract_secure::{Adapter, Contract, Violation};
-                let mut failures = usize::from(!check(
-                    "secure application contract",
-                    &Contract {
-                        adapter: Adapter::Correct,
-                    },
+                use fictionet_explore::tls_contract_secure::{self, Adapter, Contract, Violation};
+                let mut failures = usize::from(!audited(
+                    "secure application contract (Secure_base, Secure_live)",
+                    &Contract::new(Adapter::Correct),
                     Expect::Holds,
                 ));
                 for (adapter, expected) in [
                     (Adapter::ReverseBytes, Violation::InOrder),
                     (Adapter::DuplicateData, Violation::ExactlyOnce),
-                    (Adapter::DropData, Violation::Progress),
                     (Adapter::WrongProtocol, Violation::NegotiatedValue),
-                    (Adapter::DropControl, Violation::ControlProgress),
                     (Adapter::PrematureEstablished, Violation::Deferred),
                     (
                         Adapter::ConcealFailure,
                         Violation::NoPlaintextOutsideEstablished,
                     ),
-                    (Adapter::ConcealEstablishment, Violation::FactoryProgress),
                 ] {
                     failures += usize::from(!breaks(
                         &format!("secure application {adapter:?} (control)"),
-                        &Contract { adapter },
+                        &Contract::new(adapter),
                         expected,
                         |v| *v,
                     ));
                 }
+                for (adapter, expected) in [
+                    (Adapter::DropData, Violation::Progress),
+                    (Adapter::DropControl, Violation::ControlProgress),
+                    (Adapter::ConcealEstablishment, Violation::FactoryProgress),
+                ] {
+                    failures += usize::from(!owes(
+                        &format!("secure application {adapter:?} (control)"),
+                        &Contract::new(adapter),
+                        &[expected],
+                        tls_contract_secure::owed,
+                    ));
+                }
+                failures += usize::from(!breaks(
+                    "secure application with its factory kept after use (control)",
+                    &Contract {
+                        adapter: Adapter::Correct,
+                        keeps_factory: true,
+                    },
+                    Violation::FactoryOnce,
+                    |v| *v,
+                ));
                 use fictionet_explore::tls_contract_listener as listener;
                 failures += usize::from(!check(
                     "TLS listener selection",
@@ -322,6 +374,11 @@ impl Exploration {
                         ));
                     }
                 }
+                failures += usize::from(!audited(
+                    "TLS layer TLSv1_3, Layer_base with early data",
+                    &TlsLayerModel::new(tls13, Setup::EARLY),
+                    Expect::Holds,
+                ));
                 for (mutation, setup, property) in [
                     (
                         TlsMutation::LoudAfterClose,
@@ -353,6 +410,11 @@ impl Exploration {
                         TlsMutation::WriteWhileHandshaking,
                         Setup::BASE,
                         Property::NoWriteBeforeHandshake,
+                    ),
+                    (
+                        TlsMutation::TakeEarlyData,
+                        Setup::EARLY,
+                        Property::NoReadBeforeHandshake,
                     ),
                     (
                         TlsMutation::WriteWhileClosing,

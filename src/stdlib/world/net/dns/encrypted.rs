@@ -158,6 +158,8 @@ pub struct Fronts<Q = ResolverHandle> {
     at: Option<IpAddr>,
     date: Option<SystemTime>,
     fallback: Option<Arc<dyn Handler>>,
+    #[cfg(feature = "explore")]
+    mutation: Option<DnsMutation>,
 }
 
 impl<Q> Clone for Fronts<Q> {
@@ -170,6 +172,8 @@ impl<Q> Clone for Fronts<Q> {
             at: self.at,
             date: self.date,
             fallback: self.fallback.clone(),
+            #[cfg(feature = "explore")]
+            mutation: self.mutation,
         }
     }
 }
@@ -190,6 +194,8 @@ impl<Q: QueryService> Fronts<Q> {
             at: None,
             date: None,
             fallback: None,
+            #[cfg(feature = "explore")]
+            mutation: None,
         }
     }
 
@@ -198,6 +204,14 @@ impl<Q: QueryService> Fronts<Q> {
     /// that listener; certificate selection remains per name.
     pub fn tls_layer(mut self, factory: tls::Factory) -> Self {
         self.tls_layer = factory;
+        self
+    }
+
+    /// Breaks `mutation` on purpose in every DNS over TLS connection, for
+    /// explorations.
+    #[cfg(feature = "explore")]
+    pub fn mutate(mut self, mutation: Option<DnsMutation>) -> Self {
+        self.mutation = mutation;
         self
     }
 
@@ -212,6 +226,8 @@ impl<Q: QueryService> Fronts<Q> {
             at: self.at,
             date: self.date,
             fallback: self.fallback,
+            #[cfg(feature = "explore")]
+            mutation: self.mutation,
         }
     }
 
@@ -337,6 +353,8 @@ impl<Q: QueryService> Fronts<Q> {
         Front {
             resolver: self.resolver.clone(),
             at: self.at,
+            #[cfg(feature = "explore")]
+            mutation: self.mutation,
         }
     }
 }
@@ -345,6 +363,34 @@ impl<Q: QueryService> Fronts<Q> {
 struct Front {
     resolver: Arc<dyn QueryService>,
     at: Option<IpAddr>,
+    #[cfg(feature = "explore")]
+    mutation: Option<DnsMutation>,
+}
+
+/// One rule of a DNS over TLS connection broken on purpose, for the
+/// explorations that show their checks fail without it.
+#[cfg(feature = "explore")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum DnsMutation {
+    /// A query answered stays counted as with the resolver.
+    KeepAsked,
+    /// The newest answer goes down first.
+    NewestFirst,
+}
+
+/// Whether an exploration broke the connection's rule `$variant` on
+/// purpose: always false in a build without the `explore` feature.
+macro_rules! dns_broken {
+    ($front:expr, $variant:ident) => {{
+        #[cfg(feature = "explore")]
+        {
+            $front.mutation == Some(DnsMutation::$variant)
+        }
+        #[cfg(not(feature = "explore"))]
+        {
+            false
+        }
+    }};
 }
 
 impl Front {
@@ -604,7 +650,9 @@ impl Layer for Queried {
         let Some(at) = self.asking.iter().position(|g| *g == done.generation) else {
             return Ok(());
         };
-        self.asking.swap_remove(at);
+        if !dns_broken!(self.front, KeepAsked) {
+            self.asking.swap_remove(at);
+        }
         match done.outcome {
             Outcome::Answer(answer) => self.answers.push_back(answer),
             Outcome::Unanswered => {}
@@ -632,7 +680,11 @@ impl Layer for Queried {
         &mut self,
         _: &mut Env<'_, Self::Report, Quiet>,
     ) -> Option<MessageCommand<Owned<StreamMessage>>> {
-        if let Some(answer) = self.answers.pop_front() {
+        let answer = match dns_broken!(self.front, NewestFirst) {
+            true => self.answers.pop_back(),
+            false => self.answers.pop_front(),
+        };
+        if let Some(answer) = answer {
             return Some(MessageCommand::Send(answer));
         }
         if self.over && self.asking.is_empty() && !self.end_sent {
