@@ -176,6 +176,7 @@ pub fn run(args: &[String]) -> Result {
             Area::Seq => command.args(["-namespace", "ContainersSeq"]),
             Area::GrownSeq => command.args(["-namespace", "ContainersGrownSeq"]),
             Area::TableFifo => command.args(["-split-files", "-subdir", "TableFifo"]),
+            Area::Checksum => command.args(["-split-files", "-subdir", "Checksum"]),
             _ => &mut command,
         };
         command.arg("-warnings-as-errors");
@@ -211,6 +212,16 @@ pub fn run(args: &[String]) -> Result {
             Area::GrownSeq => "GrownSeqProofs",
             _ => "Proofs",
         };
+        let backend = std::env::var_os("AENEAS_LEAN")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join("tools/aeneas/backends/lean"));
+        backend_link(&root.join("verification/aeneas/.aeneas-lean"), &backend)?;
+        // Lake keeps using the dependency paths a manifest recorded, which
+        // may predate the link; resolve them afresh through it.
+        let manifest = lean.join("lake-manifest.json");
+        if manifest.exists() {
+            std::fs::remove_file(manifest)?;
+        }
         let mut command = scoped(&lake, Gib(16));
         command.current_dir(&lean).arg("build");
         command.arg(proof);
@@ -233,6 +244,27 @@ pub fn run(args: &[String]) -> Result {
         measured(&mut command, &target, &output, "lean")?;
         axioms(&output.join("lean.log"))?;
     }
+    Ok(())
+}
+
+/// Points `link`, which every proof package's lakefile names, at the Aeneas
+/// Lean backend, so the packages build wherever the repository is checked
+/// out.
+fn backend_link(link: &Path, backend: &Path) -> Result {
+    if !backend.join("lakefile.lean").exists() {
+        return Err(format!(
+            "no Aeneas Lean backend at {}; set AENEAS_LEAN",
+            backend.display()
+        )
+        .into());
+    }
+    if std::fs::read_link(link).ok().as_deref() == Some(backend) {
+        return Ok(());
+    }
+    if link.symlink_metadata().is_ok() {
+        std::fs::remove_file(link)?;
+    }
+    std::os::unix::fs::symlink(backend, link)?;
     Ok(())
 }
 

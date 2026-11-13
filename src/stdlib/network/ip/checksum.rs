@@ -30,14 +30,10 @@ const BLOCK: usize = 4 << 28;
 /// Folds `acc` to at most 33 bits, keeping it modulo 2^16 - 1 since 2^32 is
 /// 1 there, then adds the whole 32-bit big-endian words of `data`.
 #[inline]
-#[expect(
-    clippy::chunks_exact_to_as_chunks,
-    reason = "Aeneas models chunks_exact and not as_chunks, and the checksum proof translates this loop"
-)]
 fn words(acc: u64, data: &[u8]) -> u64 {
     let mut acc = (acc & 0xffff_ffff) + (acc >> 32);
-    for w in data.chunks_exact(4) {
-        acc += u32::from_be_bytes([w[0], w[1], w[2], w[3]]) as u64;
+    for w in data.as_chunks::<4>().0 {
+        acc += u32::from_be_bytes(*w) as u64;
     }
     acc
 }
