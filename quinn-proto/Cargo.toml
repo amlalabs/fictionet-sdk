@@ -27,6 +27,7 @@ features = [
 ]
 
 [features]
+explore = ["fictionet-buf/explore"]
 __rustls-post-quantum-test = []
 bloom = ["dep:fastbloom"]
 default = [

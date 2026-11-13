@@ -18,6 +18,8 @@
 //! stream and flow-control limits do not constitute a heap bound.
 
 mod layer;
+#[cfg(feature = "explore")]
+pub use layer::{FlightProbe, FlightSnapshot, PreparedSnapshot};
 
 pub use layer::{
     Accepted, AddressValidation, Connections, Control, ControlCommand, ControlEvent, Epoch, Error,

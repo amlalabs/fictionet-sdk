@@ -1,6 +1,7 @@
 extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::vec::Vec;
 use core::{
     cell::Cell,
     ops::Bound::{Excluded, Unbounded},
@@ -31,7 +32,59 @@ pub struct Demux<K: Ord, D: Decode, F = fn(&K) -> D> {
     max_streams: usize,
     max_bytes: usize,
 }
+/// One live or closed entry for exhaustive exploration.
+#[doc(hidden)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct EntryKey<K, D, E> {
+    pub key: K,
+    pub stream: Option<super::StreamKey<D, E>>,
+    pub error: Option<Fail<E>>,
+}
+
+/// Owner state, excluding the caller's factory, for exhaustive exploration.
+#[doc(hidden)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct DemuxKey<K, D, E> {
+    pub entries: Vec<EntryKey<K, D, E>>,
+    pub ready: Vec<K>,
+    pub cursor: Option<K>,
+    pub total: usize,
+    pub dirty: Option<(K, usize)>,
+    pub excess: Option<K>,
+    pub max_streams: usize,
+    pub max_bytes: usize,
+}
+
 impl<K: Ord + Clone, D: Decode, F: FnMut(&K) -> D> Demux<K, D, F> {
+    /// Captures scheduling and accounting without settling an escaped stream.
+    /// The caller must also key any state retained by its factory.
+    #[doc(hidden)]
+    pub fn exploration_key(&self) -> DemuxKey<K, D, D::Error>
+    where
+        K: Copy,
+        D: Clone,
+        D::Error: Clone,
+    {
+        DemuxKey {
+            entries: self
+                .streams
+                .iter()
+                .map(|(key, entry)| EntryKey {
+                    key: *key,
+                    stream: entry.stream.as_ref().map(Stream::exploration_key),
+                    error: entry.error.clone(),
+                })
+                .collect(),
+            ready: self.ready.iter().copied().collect(),
+            cursor: self.cursor,
+            total: self.total.get(),
+            dirty: self.dirty.get(),
+            excess: self.excess.get(),
+            max_streams: self.max_streams,
+            max_bytes: self.max_bytes,
+        }
+    }
+
     /// Sets the stream count and shared byte limits. The factory is called
     /// only when an absent key has a free stream slot. The factory's type
     /// determines whether this owner can move between threads.
