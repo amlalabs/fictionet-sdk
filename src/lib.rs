@@ -303,10 +303,10 @@
 //!
 //! What needs an operating system is left out of that build: [`listen`],
 //! [`WorldSocket`]. The clocks come from `performance.now()` and
-//! `Date.now()`, and random bytes from `crypto.getRandomValues`. A thread
-//! cannot wait there, so a run is polled with [`block_on`], which polls it
-//! over and over until its next deadline comes, in a Web Worker or a
-//! test. Opt-in axum upgrades still use hyper, whose internal clock is
+//! `Date.now()`, random bytes from `crypto.getRandomValues`, and timers
+//! from `setTimeout`. In a page, hand [`run`] to the event loop with
+//! `wasm_bindgen_futures`. [`block_on`] also works, but spins between
+//! timers. Opt-in axum upgrades still use hyper, whose internal clock is
 //! unavailable on this target. [`httpd`](stdlib::web::httpd) says how the
 //! native HTTP/2 server keeps time.
 
