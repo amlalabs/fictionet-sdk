@@ -1,9 +1,12 @@
 use crate::budget::crypto::{CryptoBox, CryptoRoom, InvalidCryptoBudget};
 
 use super::ring_like::aead;
+use fictionet_buf::Fork;
+
 use crate::crypto::cipher::{
     make_tls12_aad, AeadKey, InboundOpaqueMessage, Iv, KeyBlockShape, MessageDecrypter,
-    MessageEncrypter, Nonce, Tls12AeadAlgorithm, UnsupportedOperationError, NONCE_LEN,
+    MessageEncrypter, Nonce, RecordDecrypter, RecordEncrypter, Tls12AeadAlgorithm,
+    UnsupportedOperationError, NONCE_LEN,
 };
 use crate::crypto::tls12::PrfUsingHmac;
 use crate::crypto::KeyExchangeAlgorithm;
@@ -124,10 +127,10 @@ pub(crate) struct GcmAlgorithm(&'static aead::Algorithm);
 
 impl Tls12AeadAlgorithm for GcmAlgorithm {
     fn encrypter_size(&self) -> usize {
-        size_of::<GcmMessageEncrypter>()
+        size_of::<RecordEncrypter>()
     }
     fn decrypter_size(&self) -> usize {
-        size_of::<GcmMessageDecrypter>()
+        size_of::<RecordDecrypter>()
     }
 
     fn decrypter(
@@ -135,8 +138,8 @@ impl Tls12AeadAlgorithm for GcmAlgorithm {
         dec_key: AeadKey,
         dec_iv: &[u8],
         room: &mut CryptoRoom,
-    ) -> Result<CryptoBox<dyn MessageDecrypter>, InvalidCryptoBudget> {
-        let payment = room.boxed::<GcmMessageDecrypter>()?;
+    ) -> Result<CryptoBox<RecordDecrypter>, InvalidCryptoBudget> {
+        let payment = room.boxed::<RecordDecrypter>()?;
         let dec_key =
             aead::LessSafeKey::new(aead::UnboundKey::new(self.0, dec_key.as_ref()).unwrap());
 
@@ -147,7 +150,7 @@ impl Tls12AeadAlgorithm for GcmAlgorithm {
 
         debug_assert_eq!(dec_iv.len(), 4);
         ret.dec_salt.copy_from_slice(dec_iv);
-        Ok(payment.build(ret).erase::<dyn MessageDecrypter>())
+        Ok(payment.build(ret.into()))
     }
 
     fn encrypter(
@@ -156,14 +159,12 @@ impl Tls12AeadAlgorithm for GcmAlgorithm {
         write_iv: &[u8],
         explicit: &[u8],
         room: &mut CryptoRoom,
-    ) -> Result<CryptoBox<dyn MessageEncrypter>, InvalidCryptoBudget> {
-        let payment = room.boxed::<GcmMessageEncrypter>()?;
+    ) -> Result<CryptoBox<RecordEncrypter>, InvalidCryptoBudget> {
+        let payment = room.boxed::<RecordEncrypter>()?;
         let enc_key =
             aead::LessSafeKey::new(aead::UnboundKey::new(self.0, enc_key.as_ref()).unwrap());
         let iv = gcm_iv(write_iv, explicit);
-        Ok(payment
-            .build(GcmMessageEncrypter { enc_key, iv })
-            .erase::<dyn MessageEncrypter>())
+        Ok(payment.build(GcmMessageEncrypter { enc_key, iv }.into()))
     }
 
     fn key_block_shape(&self) -> KeyBlockShape {
@@ -197,10 +198,10 @@ pub(crate) struct ChaCha20Poly1305;
 
 impl Tls12AeadAlgorithm for ChaCha20Poly1305 {
     fn encrypter_size(&self) -> usize {
-        size_of::<ChaCha20Poly1305MessageEncrypter>()
+        size_of::<RecordEncrypter>()
     }
     fn decrypter_size(&self) -> usize {
-        size_of::<ChaCha20Poly1305MessageDecrypter>()
+        size_of::<RecordDecrypter>()
     }
 
     fn decrypter(
@@ -208,17 +209,18 @@ impl Tls12AeadAlgorithm for ChaCha20Poly1305 {
         dec_key: AeadKey,
         iv: &[u8],
         room: &mut CryptoRoom,
-    ) -> Result<CryptoBox<dyn MessageDecrypter>, InvalidCryptoBudget> {
-        let payment = room.boxed::<ChaCha20Poly1305MessageDecrypter>()?;
+    ) -> Result<CryptoBox<RecordDecrypter>, InvalidCryptoBudget> {
+        let payment = room.boxed::<RecordDecrypter>()?;
         let dec_key = aead::LessSafeKey::new(
             aead::UnboundKey::new(&aead::CHACHA20_POLY1305, dec_key.as_ref()).unwrap(),
         );
-        Ok(payment
-            .build(ChaCha20Poly1305MessageDecrypter {
+        Ok(payment.build(
+            ChaCha20Poly1305MessageDecrypter {
                 dec_key,
                 dec_offset: Iv::copy(iv),
-            })
-            .erase::<dyn MessageDecrypter>())
+            }
+            .into(),
+        ))
     }
 
     fn encrypter(
@@ -227,17 +229,18 @@ impl Tls12AeadAlgorithm for ChaCha20Poly1305 {
         enc_iv: &[u8],
         _: &[u8],
         room: &mut CryptoRoom,
-    ) -> Result<CryptoBox<dyn MessageEncrypter>, InvalidCryptoBudget> {
-        let payment = room.boxed::<ChaCha20Poly1305MessageEncrypter>()?;
+    ) -> Result<CryptoBox<RecordEncrypter>, InvalidCryptoBudget> {
+        let payment = room.boxed::<RecordEncrypter>()?;
         let enc_key = aead::LessSafeKey::new(
             aead::UnboundKey::new(&aead::CHACHA20_POLY1305, enc_key.as_ref()).unwrap(),
         );
-        Ok(payment
-            .build(ChaCha20Poly1305MessageEncrypter {
+        Ok(payment.build(
+            ChaCha20Poly1305MessageEncrypter {
                 enc_key,
                 enc_offset: Iv::copy(enc_iv),
-            })
-            .erase::<dyn MessageEncrypter>())
+            }
+            .into(),
+        ))
     }
 
     fn key_block_shape(&self) -> KeyBlockShape {
@@ -268,13 +271,13 @@ impl Tls12AeadAlgorithm for ChaCha20Poly1305 {
 }
 
 /// A `MessageEncrypter` for AES-GCM AEAD ciphersuites. TLS 1.2 only.
-struct GcmMessageEncrypter {
+pub(crate) struct GcmMessageEncrypter {
     enc_key: aead::LessSafeKey,
     iv: Iv,
 }
 
 /// A `MessageDecrypter` for AES-GCM AEAD ciphersuites.  TLS1.2 only.
-struct GcmMessageDecrypter {
+pub(crate) struct GcmMessageDecrypter {
     dec_key: aead::LessSafeKey,
     dec_salt: [u8; 4],
 }
@@ -383,7 +386,7 @@ impl MessageEncrypter for GcmMessageEncrypter {
 /// The RFC7905/RFC7539 ChaCha20Poly1305 construction.
 /// This implementation does the AAD construction required in TLS1.2.
 /// TLS1.3 uses `TLS13MessageEncrypter`.
-struct ChaCha20Poly1305MessageEncrypter {
+pub(crate) struct ChaCha20Poly1305MessageEncrypter {
     enc_key: aead::LessSafeKey,
     enc_offset: Iv,
 }
@@ -391,9 +394,47 @@ struct ChaCha20Poly1305MessageEncrypter {
 /// The RFC7905/RFC7539 ChaCha20Poly1305 construction.
 /// This implementation does the AAD construction required in TLS1.2.
 /// TLS1.3 uses `TLS13MessageDecrypter`.
-struct ChaCha20Poly1305MessageDecrypter {
+pub(crate) struct ChaCha20Poly1305MessageDecrypter {
     dec_key: aead::LessSafeKey,
     dec_offset: Iv,
+}
+
+/// A fork of a TLS 1.2 cipher holds a copy of the same key: ring's keys are
+/// values.
+impl Fork for GcmMessageEncrypter {
+    fn fork(&self) -> Self {
+        Self {
+            enc_key: self.enc_key.clone(),
+            iv: self.iv.fork(),
+        }
+    }
+}
+
+impl Fork for GcmMessageDecrypter {
+    fn fork(&self) -> Self {
+        Self {
+            dec_key: self.dec_key.clone(),
+            dec_salt: self.dec_salt,
+        }
+    }
+}
+
+impl Fork for ChaCha20Poly1305MessageEncrypter {
+    fn fork(&self) -> Self {
+        Self {
+            enc_key: self.enc_key.clone(),
+            enc_offset: self.enc_offset.fork(),
+        }
+    }
+}
+
+impl Fork for ChaCha20Poly1305MessageDecrypter {
+    fn fork(&self) -> Self {
+        Self {
+            dec_key: self.dec_key.clone(),
+            dec_offset: self.dec_offset.fork(),
+        }
+    }
 }
 
 const CHACHAPOLY1305_OVERHEAD: usize = 16;

@@ -12,13 +12,19 @@ pub use crate::msgs::message::{
 };
 use crate::suites::ConnectionTrafficSecrets;
 
+mod record;
+
+#[cfg(all(test, feature = "std"))]
+pub(crate) use record::fakes;
+pub use record::{RecordDecrypter, RecordEncrypter};
+
 /// Factory trait for building `MessageEncrypter` and `MessageDecrypter` for a TLS1.3 cipher suite.
 pub trait Tls13AeadAlgorithm: Send + Sync {
-    /// Concrete encrypter allocation, before type erasure.
+    /// The encrypter's allocation: a [`RecordEncrypter`]'s size.
     /// This query is stable and does not allocate.
     fn encrypter_size(&self) -> usize;
 
-    /// Concrete decrypter allocation, before type erasure.
+    /// The decrypter's allocation: a [`RecordDecrypter`]'s size.
     /// This query is stable and does not allocate.
     fn decrypter_size(&self) -> usize;
 
@@ -28,7 +34,7 @@ pub trait Tls13AeadAlgorithm: Send + Sync {
         key: AeadKey,
         iv: Iv,
         room: &mut CryptoRoom,
-    ) -> Result<CryptoBox<dyn MessageEncrypter>, InvalidCryptoBudget>;
+    ) -> Result<CryptoBox<RecordEncrypter>, InvalidCryptoBudget>;
 
     /// Build a `MessageDecrypter` for the given key/iv.
     fn decrypter(
@@ -36,7 +42,7 @@ pub trait Tls13AeadAlgorithm: Send + Sync {
         key: AeadKey,
         iv: Iv,
         room: &mut CryptoRoom,
-    ) -> Result<CryptoBox<dyn MessageDecrypter>, InvalidCryptoBudget>;
+    ) -> Result<CryptoBox<RecordDecrypter>, InvalidCryptoBudget>;
 
     /// The length of key in bytes required by `encrypter()` and `decrypter()`.
     fn key_len(&self) -> usize;
@@ -59,11 +65,11 @@ pub trait Tls13AeadAlgorithm: Send + Sync {
 
 /// Factory trait for building `MessageEncrypter` and `MessageDecrypter` for a TLS1.2 cipher suite.
 pub trait Tls12AeadAlgorithm: Send + Sync + 'static {
-    /// Concrete encrypter allocation, before type erasure.
+    /// The encrypter's allocation: a [`RecordEncrypter`]'s size.
     /// This query is stable and does not allocate.
     fn encrypter_size(&self) -> usize;
 
-    /// Concrete decrypter allocation, before type erasure.
+    /// The decrypter's allocation: a [`RecordDecrypter`]'s size.
     /// This query is stable and does not allocate.
     fn decrypter_size(&self) -> usize;
 
@@ -81,7 +87,7 @@ pub trait Tls12AeadAlgorithm: Send + Sync + 'static {
         iv: &[u8],
         extra: &[u8],
         room: &mut CryptoRoom,
-    ) -> Result<CryptoBox<dyn MessageEncrypter>, InvalidCryptoBudget>;
+    ) -> Result<CryptoBox<RecordEncrypter>, InvalidCryptoBudget>;
 
     /// Build a `MessageDecrypter` for the given key/iv.
     ///
@@ -93,7 +99,7 @@ pub trait Tls12AeadAlgorithm: Send + Sync + 'static {
         key: AeadKey,
         iv: &[u8],
         room: &mut CryptoRoom,
-    ) -> Result<CryptoBox<dyn MessageDecrypter>, InvalidCryptoBudget>;
+    ) -> Result<CryptoBox<RecordDecrypter>, InvalidCryptoBudget>;
 
     /// Return a `KeyBlockShape` that defines how large the `key_block` is and how it
     /// is split up prior to calling `encrypter()`, `decrypter()` and/or `extract_keys()`.
@@ -217,7 +223,7 @@ pub trait MessageEncrypter: Send + Sync {
 }
 
 /// A write or read IV.
-#[derive(Default)]
+#[derive(Default, fictionet_buf::Fork)]
 pub struct Iv([u8; NONCE_LEN]);
 
 impl Iv {
@@ -331,6 +337,17 @@ const TLS12_AAD_SIZE: usize = 8 + 1 + 2 + 2;
 pub struct AeadKey {
     buf: [u8; Self::MAX_LEN],
     used: usize,
+}
+
+/// A fork copies the bytes straight into a key of its own, which zeroizes
+/// them when dropped, as this one does.
+impl fictionet_buf::Fork for AeadKey {
+    fn fork(&self) -> Self {
+        Self {
+            buf: self.buf,
+            used: self.used,
+        }
+    }
 }
 
 impl AeadKey {

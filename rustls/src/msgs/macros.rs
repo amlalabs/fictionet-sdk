@@ -54,6 +54,13 @@ macro_rules! enum_builder {
             }
         }
 
+        /// A plain value: its fork is a copy.
+        impl fictionet_buf::Fork for $enum_name {
+            fn fork(&self) -> Self {
+                *self
+            }
+        }
+
         impl Codec<'_> for $enum_name {
             // NOTE(allow) fully qualified Vec is only needed in no-std mode
             #[allow(unused_qualifications)]

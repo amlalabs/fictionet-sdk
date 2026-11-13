@@ -1,5 +1,6 @@
 use alloc::boxed::Box;
 use alloc::vec::Vec;
+use fictionet_buf::Fork;
 
 pub(super) use client_hello::CompleteClientHelloHandling;
 use pki_types::{CertificateDer, UnixTime};
@@ -546,7 +547,11 @@ mod client_hello {
         let (share, kxgroup) = share_and_kxgroup;
         debug_assert_eq!(kxgroup.name(), share.group);
         let ckx = kxgroup
-            .start_and_complete(&share.payload.0, &mut cx.common.crypto_room)
+            .start_and_complete(
+                &share.payload.0,
+                &mut cx.common.crypto_room,
+                &*config.provider.secure_random,
+            )
             .map_err(|err| {
                 cx.common
                     .send_fatal_alert(AlertDescription::IllegalParameter, err)
@@ -870,6 +875,7 @@ mod client_hello {
     }
 }
 
+#[derive(Fork)]
 pub(crate) struct ExpectAndSkipRejectedEarlyData {
     skip_data_left: usize,
     next: hs::ExpectClientHello,
@@ -904,7 +910,9 @@ impl State<ServerConnectionData> for ExpectAndSkipRejectedEarlyData {
     }
 }
 
+#[derive(Fork)]
 pub(crate) struct ExpectCertificateOrCompressedCertificate {
+    #[fork(share)]
     config: Arc<ServerConfig>,
     transcript: HandshakeHash,
     suite: &'static Tls13CipherSuite,
@@ -959,7 +967,9 @@ impl State<ServerConnectionData> for ExpectCertificateOrCompressedCertificate {
     }
 }
 
+#[derive(Fork)]
 pub(crate) struct ExpectCompressedCertificate {
+    #[fork(share)]
     config: Arc<ServerConfig>,
     transcript: HandshakeHash,
     suite: &'static Tls13CipherSuite,
@@ -1014,7 +1024,9 @@ impl State<ServerConnectionData> for ExpectCompressedCertificate {
     }
 }
 
+#[derive(Fork)]
 pub(crate) struct ExpectCertificate {
+    #[fork(share)]
     config: Arc<ServerConfig>,
     transcript: HandshakeHash,
     suite: &'static Tls13CipherSuite,
@@ -1116,7 +1128,9 @@ impl State<ServerConnectionData> for ExpectCertificate {
     }
 }
 
+#[derive(Fork)]
 pub(crate) struct ExpectCertificateVerify {
+    #[fork(share)]
     config: Arc<ServerConfig>,
     transcript: HandshakeHash,
     suite: &'static Tls13CipherSuite,
@@ -1172,7 +1186,9 @@ impl State<ServerConnectionData> for ExpectCertificateVerify {
 // --- Process (any number of) early ApplicationData messages,
 //     followed by a terminating handshake EndOfEarlyData message ---
 
+#[derive(Fork)]
 pub(crate) struct ExpectEarlyData {
+    #[fork(share)]
     config: Arc<ServerConfig>,
     transcript: HandshakeHash,
     suite: &'static Tls13CipherSuite,
@@ -1261,7 +1277,9 @@ fn get_server_session_value<'a>(
     value
 }
 
+#[derive(Fork)]
 pub(crate) struct ExpectFinished {
+    #[fork(share)]
     config: Arc<ServerConfig>,
     transcript: HandshakeHash,
     suite: &'static Tls13CipherSuite,
@@ -1394,6 +1412,7 @@ impl State<ServerConnectionData> for ExpectFinished {
 }
 
 // --- Process traffic ---
+#[derive(Fork)]
 pub(crate) struct ExpectTraffic {
     key_schedule: KeyScheduleTraffic,
     _fin_verified: verify::FinishedMessageVerified,
@@ -1498,6 +1517,7 @@ impl KernelState for ExpectTraffic {
     }
 }
 
+#[derive(Fork)]
 pub(crate) struct ExpectQuicTraffic {
     key_schedule: KeyScheduleTraffic,
     _fin_verified: verify::FinishedMessageVerified,

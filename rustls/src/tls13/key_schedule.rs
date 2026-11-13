@@ -4,7 +4,7 @@ use core::ops::Deref;
 
 use crate::budget::crypto::{CryptoBox, CryptoRoom, InvalidCryptoBudget};
 use crate::common_state::{CommonState, Side};
-use crate::crypto::cipher::{AeadKey, Iv, MessageDecrypter, MessageEncrypter, Tls13AeadAlgorithm};
+use crate::crypto::cipher::{AeadKey, Iv, RecordDecrypter, RecordEncrypter, Tls13AeadAlgorithm};
 use crate::crypto::tls13::{expand, Expander, Hkdf, OkmBlock, OutputLengthError};
 use crate::crypto::{hash, hmac, SharedSecret};
 use crate::error::Error;
@@ -25,6 +25,7 @@ use crate::{quic, ConnectionTrafficSecrets, KeyLog, Tls13CipherSuite};
 /// "early_exporter_master_secret".
 ///
 /// See [`KeySchedulePreHandshake`] for more information.
+#[derive(fictionet_buf::Fork)]
 pub(crate) struct KeyScheduleEarly {
     ks: KeySchedule,
 }
@@ -260,6 +261,7 @@ impl KeyScheduleHandshakeStart {
     }
 }
 
+#[derive(fictionet_buf::Fork)]
 pub(crate) struct KeyScheduleHandshake {
     ks: KeySchedule,
     client_handshake_traffic_secret: OkmBlock,
@@ -352,6 +354,7 @@ impl KeyScheduleHandshake {
 }
 
 /// Keys derived (but not installed) before client's Finished message.
+#[derive(fictionet_buf::Fork)]
 pub(crate) struct KeyScheduleBeforeFinished {
     ks: KeySchedule,
     current_client_traffic_secret: OkmBlock,
@@ -431,6 +434,7 @@ impl KeyScheduleBeforeFinished {
 /// This differs from `KeyScheduleTrafficWithClientFinishedPending` because
 /// none of the final traffic secrets are installed yet.  After the finished
 /// message is sent, `into_traffic()` does that.
+#[derive(fictionet_buf::Fork)]
 pub(crate) struct KeyScheduleClientBeforeFinished(KeyScheduleBeforeFinished);
 
 impl KeyScheduleClientBeforeFinished {
@@ -468,6 +472,7 @@ impl KeyScheduleClientBeforeFinished {
 /// KeySchedule during traffic stage, retaining the ability to calculate the client's
 /// finished verify_data. The traffic stage key schedule can be extracted from it
 /// through signing the client finished hash.
+#[derive(fictionet_buf::Fork)]
 pub(crate) struct KeyScheduleTrafficWithClientFinishedPending {
     handshake_client_traffic_secret: OkmBlock,
     before_finished: KeyScheduleBeforeFinished,
@@ -503,6 +508,7 @@ impl KeyScheduleTrafficWithClientFinishedPending {
 
 /// KeySchedule during traffic stage.  All traffic & exporter keys are guaranteed
 /// to be available.
+#[derive(fictionet_buf::Fork)]
 pub(crate) struct KeyScheduleTraffic {
     ks: KeyScheduleSuite,
     current_client_traffic_secret: OkmBlock,
@@ -633,6 +639,7 @@ impl KeyScheduleTraffic {
     }
 }
 
+#[derive(fictionet_buf::Fork)]
 pub(crate) struct KeyScheduleResumption {
     ks: KeyScheduleSuite,
     resumption_master_secret: OkmBlock,
@@ -657,6 +664,7 @@ fn expand_secret(secret: &OkmBlock, hkdf: &'static dyn Hkdf, aead_key_len: usize
 /// This is the TLS1.3 key schedule.  It stores the current secret and
 /// the type of hash.  This isn't used directly; but only through the
 /// typestates.
+#[derive(fictionet_buf::Fork)]
 struct KeySchedule {
     current: Expander,
     inner: KeyScheduleSuite,
@@ -760,7 +768,7 @@ impl Deref for KeySchedule {
 
 /// This is a component part of `KeySchedule`, and groups operations
 /// that do not depend on the root key schedule secret.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, fictionet_buf::Fork)]
 struct KeyScheduleSuite {
     suite: &'static Tls13CipherSuite,
 }
@@ -778,7 +786,7 @@ impl KeyScheduleSuite {
         &self,
         secret: &OkmBlock,
         room: &mut CryptoRoom,
-    ) -> Result<CryptoBox<dyn MessageEncrypter>, InvalidCryptoBudget> {
+    ) -> Result<CryptoBox<RecordEncrypter>, InvalidCryptoBudget> {
         let expander = self.suite.hkdf_provider.expander_for_okm(secret);
         let key = derive_traffic_key(&expander, self.suite.aead_alg);
         let iv = derive_traffic_iv(&expander);
@@ -796,7 +804,7 @@ impl KeyScheduleSuite {
         &self,
         secret: &OkmBlock,
         room: &mut CryptoRoom,
-    ) -> Result<CryptoBox<dyn MessageDecrypter>, InvalidCryptoBudget> {
+    ) -> Result<CryptoBox<RecordDecrypter>, InvalidCryptoBudget> {
         let expander = self.suite.hkdf_provider.expander_for_okm(secret);
         let key = derive_traffic_key(&expander, self.suite.aead_alg);
         let iv = derive_traffic_iv(&expander);

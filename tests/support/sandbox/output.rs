@@ -15,7 +15,7 @@ pub(crate) struct Output {
 
 impl Output {
     /// Moves what rustls wants to send into `bytes`.
-    pub(crate) fn take_output<Data>(
+    pub(crate) fn take_output<Data: simulated_rustls::SideData>(
         &mut self,
         tls: &mut ConnectionCommon<Data>,
     ) -> Result<(), ConnError> {

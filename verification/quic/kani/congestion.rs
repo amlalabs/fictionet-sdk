@@ -12,7 +12,7 @@ use super::*;
 #[kani::unwind(17)]
 fn bbr_startup_respects_its_target_window() {
     let mut rng = Pcg32::from_seed([0; 16]);
-    let mut bbr = Bbr::new(Arc::new(BbrConfig::default()), 1200, &mut rng);
+    let mut bbr = Bbr::new(BbrConfig::default(), 1200, &mut rng);
     let window: u64 = kani::any();
     kani::assume(window >= bbr.init_cwnd);
     bbr.cwnd = window;
