@@ -234,7 +234,14 @@ impl Pair {
         let _guard = span.enter();
         let (client_ch, client_conn) = self
             .client
-            .connect(self.time, config, self.server.addr, "localhost")
+            .endpoint
+            .connect(
+                self.time,
+                config,
+                self.server.addr,
+                "localhost",
+                &mut self.client.shared,
+            )
             .unwrap();
         self.client.connections.insert(client_ch, client_conn);
         client_ch
@@ -324,6 +331,9 @@ pub(super) struct TestEndpoint {
     pub(super) capture_inbound_packets: bool,
     pub(super) handle_incoming: Box<dyn FnMut(&Incoming) -> IncomingConnectionBehavior>,
     pub(super) waiting_incoming: Vec<Incoming>,
+    /// The TLS run state of this endpoint's host, which its connections
+    /// share: a second connection resumes a session the first kept.
+    pub(super) shared: rustls::RunState,
 }
 
 #[derive(Debug, Copy, Clone)]
@@ -365,6 +375,7 @@ impl TestEndpoint {
             capture_inbound_packets: false,
             handle_incoming: Box::new(|_| IncomingConnectionBehavior::Accept),
             waiting_incoming: Vec::new(),
+            shared: crate::crypto::rustls::test_run_state(),
         }
     }
 
@@ -434,7 +445,7 @@ impl TestEndpoint {
 
                 if let Some(events) = self.conn_events.get_mut(ch) {
                     for event in events.drain(..) {
-                        conn.handle_event(event);
+                        conn.handle_event(event, &mut self.shared);
                     }
                 }
 
@@ -457,7 +468,7 @@ impl TestEndpoint {
             for (ch, event) in endpoint_events {
                 if let Some(event) = self.handle_event(ch, event) {
                     if let Some(conn) = self.connections.get_mut(&ch) {
-                        conn.handle_event(event);
+                        conn.handle_event(event, &mut self.shared);
                     }
                 }
             }
@@ -488,7 +499,10 @@ impl TestEndpoint {
         now: Instant,
     ) -> Result<ConnectionHandle, ConnectionError> {
         let mut buf = Vec::new();
-        match self.endpoint.accept(incoming, now, &mut buf, None, None) {
+        match self
+            .endpoint
+            .accept(incoming, now, &mut buf, None, None, &mut self.shared)
+        {
             Ok((ch, conn)) => {
                 self.connections.insert(ch, conn);
                 self.accepted = Some(Ok(ch));

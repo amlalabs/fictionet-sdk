@@ -169,9 +169,6 @@ pub struct CryptoProvider {
     /// [`client::WebPkiServerVerifier::builder_with_provider()`].
     pub signature_verification_algorithms: WebPkiSupportedAlgorithms,
 
-    /// Source of cryptographically secure random numbers.
-    pub secure_random: Arc<dyn SecureRandom>,
-
     /// Provider for loading private [`SigningKey`]s from [`PrivateKeyDer`].
     pub key_provider: Arc<dyn KeyProvider>,
 }
@@ -262,13 +259,11 @@ impl CryptoProvider {
             cipher_suites,
             kx_groups,
             signature_verification_algorithms,
-            secure_random,
             key_provider,
         } = self;
         cipher_suites.iter().all(|cs| cs.fips())
             && kx_groups.iter().all(|kx| kx.fips())
             && signature_verification_algorithms.fips()
-            && secure_random.fips()
             && key_provider.fips()
     }
 }
@@ -282,10 +277,11 @@ pub trait SecureRandom: Send + Sync + Debug {
     ///
     /// This is used for all randomness required by rustls, but not necessarily
     /// randomness required by the underlying cryptography library.  For example:
-    /// [`SupportedKxGroup::start()`] requires random material to generate
-    /// an ephemeral key exchange key, but this is not included in the interface with
-    /// rustls: it is assumed that the cryptography library provides for this itself.
-    fn fill(&self, buf: &mut [u8]) -> Result<(), GetRandomFailed>;
+    /// Key exchange and signing receive this stream from the caller.
+    fn fill(&mut self, buf: &mut [u8]) -> Result<(), GetRandomFailed>;
+
+    /// Copy the stream without sharing state that changes during a run.
+    fn fork(&self) -> Box<dyn SecureRandom>;
 
     /// Return `true` if this is backed by a FIPS-approved implementation.
     fn fips(&self) -> bool {
@@ -358,7 +354,7 @@ pub trait SupportedKxGroup: Send + Sync + Debug {
     fn start(
         &self,
         room: &mut crate::budget::crypto::CryptoRoom,
-        random: &dyn SecureRandom,
+        random: &mut dyn SecureRandom,
     ) -> Result<ActiveExchange, Error>;
 
     /// Start and complete a key exchange, in one operation.
@@ -374,7 +370,7 @@ pub trait SupportedKxGroup: Send + Sync + Debug {
         &self,
         peer_pub_key: &[u8],
         room: &mut crate::budget::crypto::CryptoRoom,
-        random: &dyn SecureRandom,
+        random: &mut dyn SecureRandom,
     ) -> Result<CompletedKeyExchange, Error> {
         let kx = self.start(room, random)?;
         let mut pub_key = room.bytes(kx.pub_key().len())?.zeroed();
