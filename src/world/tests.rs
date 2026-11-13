@@ -194,6 +194,45 @@ fn procs_run_in_spawn_order_then_in_wake_order() {
 }
 
 #[test]
+fn a_part_view_does_not_follow_a_retired_id_into_a_reused_slot() {
+    let mut world = logged();
+    let retired = world.spawn(None, Naps::new(1, &[]));
+    assert!(matches!(world.part(retired), Some(Proc::Naps(_))));
+    world.step(at(0)).unwrap();
+    assert!(world.part(retired).is_none());
+    let replacement = world.spawn(None, Naps::new(2, &[1]));
+    assert_eq!(retired.index(), replacement.index());
+    assert!(world.part(retired).is_none());
+    assert!(matches!(world.part(replacement), Some(Proc::Naps(_))));
+    assert!(!world.view().room_fits(retired, 0));
+}
+
+#[test]
+fn work_view_counts_core_changes_and_starts_fresh_each_step() {
+    let mut world = logged();
+    let mut again = false;
+    world.spawn(
+        None,
+        script(move |env| {
+            assert!(!env.worked());
+            if again {
+                return Poll::Ready(());
+            }
+            env.wake_at(env.now() + ms(1)).unwrap();
+            assert!(!env.worked());
+            let charge = env.charge(1).unwrap();
+            assert!(env.worked());
+            env.release(charge);
+            env.again();
+            again = true;
+            Poll::Pending
+        }),
+    );
+    world.step(at(0)).unwrap();
+    assert_eq!(world.live(), 0);
+}
+
+#[test]
 fn procs_spawned_in_a_step_run_after_it_in_spawn_order() {
     let mut world = logged();
     world.spawn(
@@ -783,6 +822,53 @@ fn a_refused_charge_waits_until_room_frees() {
     // The first gave its charge back at 10, and the second got one then.
     assert_eq!(world.state().0, [(1, at(0)), (2, at(10))]);
     assert_eq!(world.deadline(), Some(at(20)));
+}
+
+/// The view's room fit says what the core does: a proc waiting for room
+/// whose charge the view says fits is ready, and a proc stepped while it
+/// waits takes its charge exactly when the view said it fits.
+#[test]
+fn the_room_fit_view_says_what_a_charge_does() {
+    let mut world = logged();
+    world.spawn(
+        None,
+        in_budget(
+            10,
+            vec![
+                charger(1, 6, at(10)),
+                charger(2, 8, at(20)),
+                charger(3, 1, at(30)),
+            ],
+        ),
+    );
+    let mut waits = 0;
+    for now in [0, 10, 20, 30] {
+        world.advance(at(now)).unwrap();
+        loop {
+            let view = world.view();
+            for proc in view.procs() {
+                if let Some(need) = proc.room {
+                    waits += 1;
+                    assert!(!view.room_fits(proc.id, need) || proc.queued);
+                }
+            }
+            let Some(next) = view.ready().find(|&id| view.is_live(id)) else {
+                break;
+            };
+            let fits = view
+                .procs()
+                .find(|proc| proc.id == next)
+                .and_then(|proc| proc.room)
+                .map(|need| view.room_fits(next, need));
+            let charged = world.state().tags().len();
+            assert_eq!(world.step_one(), Some(next));
+            if let Some(fits) = fits {
+                assert_eq!(world.state().tags().len() > charged, fits);
+            }
+        }
+    }
+    assert!(waits > 0, "a charge waited for room");
+    assert_eq!(world.state().tags().len(), 3, "every charge went through");
 }
 
 #[test]
@@ -1615,6 +1701,32 @@ fn posters_to_a_full_inbox_wait_and_are_readied_oldest_first() {
     assert_eq!(world.state().log.tags(), [101, 1, 102, 2, 103]);
     world.step(at(15)).unwrap();
     assert_eq!(world.state().log.tags(), [101, 1, 102, 2, 103, 3]);
+}
+
+/// A poster readied for room that ends without posting leaves the room to
+/// the poster behind it, which is readied and posts.
+#[test]
+fn a_poster_that_gives_up_its_turn_readies_the_next() {
+    let mut world = mail(1, &[5], &[1]);
+    let mut tried = false;
+    world.spawn(
+        None,
+        script::<Mail>(move |env| {
+            if tried {
+                return Poll::Ready(());
+            }
+            tried = true;
+            let (_, post) = env.state().inbox.unwrap();
+            assert!(env.send(post, Packet::new([2])).is_err());
+            Poll::Pending
+        }),
+    );
+    world.spawn(None, poster(3));
+    world.step(at(0)).unwrap();
+    assert_eq!(world.state().log.tags(), [101]);
+    world.step(at(5)).unwrap();
+    assert_eq!(world.state().log.tags(), [101, 1, 103]);
+    assert_eq!(world.live(), 1, "only the reader is left");
 }
 
 #[test]
