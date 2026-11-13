@@ -6,7 +6,8 @@
 //! outside and gives up after a while, and a proc that makes a budget node
 //! with room for one of two allocations and spawns two allocators into
 //! it, so that the second waits for room with the `charge` step until the
-//! first gives its bytes back. Every proc ends.
+//! first gives its bytes back, and a proc that is done while its child
+//! still waits to read a link nothing is sent on. Every proc ends.
 //!
 //! The lab is the explorer's: a choice steps the next ready proc
 //! ([`World::step_one`]), or, once none is ready, moves the clock to the
@@ -128,8 +129,17 @@ pub enum Part {
     Silent,
     /// The control that spins.
     Spins,
-    /// Reads one packet: two of these are the crossed control.
+    /// Reads one packet: two of these are the crossed control, and one is
+    /// the watcher's child.
     Reads(Recv),
+    /// Hands `end` to a child that reads it, and is done at 3 ms, which
+    /// cancels the child while it waits there: nothing is sent to it.
+    Watcher {
+        /// The end, until it is handed on.
+        end: Option<LinkEnd>,
+        /// When it is done.
+        until: Sleep,
+    },
 }
 
 impl Step<Seen, Part> for Part {
@@ -167,6 +177,13 @@ impl Step<Seen, Part> for Part {
                 Poll::Pending
             }
             Part::Reads(reading) => reading.step(env).map(drop),
+            Part::Watcher { end, until } => {
+                if let Some(end) = end.take() {
+                    let child = env.spawn(Part::Reads(recv(end)));
+                    env.give(end, child);
+                }
+                until.step(env)
+            }
         }
     }
 
@@ -181,7 +198,8 @@ impl Step<Seen, Part> for Part {
             | Part::Asker { .. }
             | Part::Silent
             | Part::Spins
-            | Part::Reads(_) => {}
+            | Part::Reads(_)
+            | Part::Watcher { .. } => {}
         }
     }
 }
@@ -319,24 +337,29 @@ impl Step<Seen, Part> for Budgeter {
     }
 }
 
-/// Charges [`TAKES`] bytes with the `charge` step, holds them 2 ms, and
-/// gives them back. One that says so notes in the world's state what it
-/// waits for while it waits.
+/// Charges [`TAKES`] bytes with the `charge` step, holds them 2 ms, gives
+/// them back, and goes on 1 ms more before it ends, so that what readies
+/// a proc waiting for that room is the release and not the end of the
+/// proc that gave it back. One that says so notes in the world's state
+/// what it waits for while it waits.
 #[derive(Debug, PartialEq, Eq, Hash, Fork)]
 pub struct Allocator {
     says: bool,
-    charging: Charging,
-    held: Option<Charge>,
-    hold: Sleep,
+    now: Allocating,
+}
+
+#[derive(Debug, PartialEq, Eq, Hash, Fork)]
+enum Allocating {
+    Charging(Charging),
+    Holding(Charge, Sleep),
+    Lingering(Sleep),
 }
 
 impl Allocator {
     fn new(says: bool) -> Allocator {
         Allocator {
             says,
-            charging: charge(TAKES),
-            held: None,
-            hold: sleep(ms(2)),
+            now: Allocating::Charging(charge(TAKES)),
         }
     }
 }
@@ -345,27 +368,38 @@ impl Step<Seen, Part> for Allocator {
     type Output = ();
 
     fn step(&mut self, env: &mut Env<'_, Seen, Part>) -> Poll<()> {
-        if self.held.is_none() {
-            let Poll::Ready(charge) = self.charging.step(env) else {
-                if self.says {
-                    env.state().wants = Some(TAKES);
+        loop {
+            match &mut self.now {
+                Allocating::Charging(charging) => {
+                    let Poll::Ready(charge) = charging.step(env) else {
+                        if self.says {
+                            env.state().wants = Some(TAKES);
+                        }
+                        return Poll::Pending;
+                    };
+                    if self.says {
+                        env.state().wants = None;
+                    }
+                    self.now = Allocating::Holding(charge, sleep(ms(2)));
                 }
-                return Poll::Pending;
-            };
-            if self.says {
-                env.state().wants = None;
+                Allocating::Holding(_, hold) => {
+                    if hold.step(env).is_pending() {
+                        return Poll::Pending;
+                    }
+                    let lingering = Allocating::Lingering(sleep(ms(1)));
+                    if let Allocating::Holding(charge, _) =
+                        std::mem::replace(&mut self.now, lingering)
+                    {
+                        env.release(charge);
+                    }
+                }
+                Allocating::Lingering(linger) => return linger.step(env),
             }
-            self.held = Some(charge);
         }
-        if self.hold.step(env).is_pending() {
-            return Poll::Pending;
-        }
-        env.release(self.held.take().expect("held above"));
-        Poll::Ready(())
     }
 
     fn cancel(self, env: &mut Env<'_, Seen, Part>) {
-        if let Some(charge) = self.held {
+        if let Allocating::Holding(charge, _) = self.now {
             env.release(charge);
         }
     }
@@ -618,6 +652,15 @@ impl Model for WorldCore {
             Part::Asker {
                 ask: None,
                 gives_up: timeout(ms(3), Never),
+            },
+        );
+        let (watched, _unwritten) = world.link(None);
+        spawn_with(
+            &mut world,
+            watched,
+            Part::Watcher {
+                end: Some(watched),
+                until: sleep(ms(3)),
             },
         );
         match self.variant {
