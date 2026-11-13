@@ -55,7 +55,13 @@ fn new_client() -> Client {
 }
 
 fn trusted_client(tls: Arc<rustls::ClientConfig>) -> Client {
-    Client::with_config((*tls).clone(), &fictionet::Budget::unlimited(), Duration::from_secs(30), 64).unwrap()
+    Client::with_config(
+        (*tls).clone(),
+        &fictionet::Budget::unlimited(),
+        Duration::from_secs(30),
+        64,
+    )
+    .unwrap()
 }
 
 fn forward(
@@ -974,7 +980,9 @@ fn malformed_heads_record_bad_gateway_responses() {
 #[test]
 fn stalled_connections_time_out_with_bad_gateway_responses() {
     let quick = || {
-        let client = Client::with_timeout(&fictionet::Budget::unlimited(), Duration::from_millis(100)).unwrap();
+        let client =
+            Client::with_timeout(&fictionet::Budget::unlimited(), Duration::from_millis(100))
+                .unwrap();
         Arc::new(client)
     };
     run(async move |fcx| {
