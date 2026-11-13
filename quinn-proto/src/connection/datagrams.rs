@@ -346,6 +346,97 @@ struct ReceivedDatagrams {
     charge: Charge,
 }
 
+/// Direct access to the production receive path for bounded exploration.
+#[cfg(feature = "explore")]
+pub mod receive_exploration {
+    use super::*;
+
+    /// State of the receive ring, including reserved capacity and its budget.
+    #[derive(Clone, Debug, PartialEq, Eq, Hash)]
+    pub struct Snapshot {
+        bytes: Vec<u8>,
+        capacity: usize,
+        first_slice: usize,
+        // Both slices belong to the ring allocation. Their relative offset
+        // preserves the head position without retaining an allocation address.
+        head: usize,
+        count: usize,
+        payload: usize,
+        charge: usize,
+        budget: fictionet_buf::BudgetSnapshot,
+    }
+
+    /// A receive-only datagram state. The outgoing half remains empty.
+    pub struct Receiver(DatagramState);
+
+    impl Default for Receiver {
+        fn default() -> Self {
+            Self(DatagramState::new(&Budget::unlimited()))
+        }
+    }
+
+    impl Receiver {
+        /// The production per-message storage allowance.
+        pub const METADATA: usize = size_of::<Datagram>();
+
+        /// Pass a decoded frame and its actual encoded length to admission.
+        pub fn receive(&mut self, payload: &[u8], encoded: usize, window: Option<usize>) -> bool {
+            self.0
+                .received(
+                    Datagram {
+                        data: Bytes::copy_from_slice(payload),
+                    },
+                    encoded,
+                    &window,
+                )
+                .is_ok()
+        }
+
+        /// Read the next received frame, if any.
+        pub fn read(&mut self) -> Option<Vec<u8>> {
+            self.0.recv().map(|bytes| bytes.to_vec())
+        }
+
+        /// Snapshot the complete state reachable by this receive-only API.
+        pub fn snapshot(&self) -> Snapshot {
+            assert!(self.0.outgoing.queue.is_empty());
+            assert_eq!(self.0.outgoing.payload_bytes, 0);
+            assert!(!self.0.send_blocked && self.0.chunk.0.is_none());
+            let ring = &self.0.incoming;
+            Snapshot {
+                bytes: ring.bytes.iter().copied().collect(),
+                capacity: ring.bytes.capacity(),
+                first_slice: ring.bytes.as_slices().0.len(),
+                head: ring
+                    .bytes
+                    .as_slices()
+                    .0
+                    .as_ptr()
+                    .addr()
+                    .wrapping_sub(ring.bytes.as_slices().1.as_ptr().addr()),
+                count: ring.count,
+                payload: ring.payload,
+                charge: ring.charge.bytes(),
+                budget: ring.charge.budget().explore_snapshot(),
+            }
+        }
+
+        /// Current messages, decoded without consuming them.
+        pub fn messages(&self) -> Vec<Vec<u8>> {
+            let mut bytes = self.0.incoming.bytes.iter().copied();
+            (0..self.0.incoming.count)
+                .map(|_| {
+                    let mut length = [0; size_of::<usize>()];
+                    for byte in &mut length {
+                        *byte = bytes.next().expect("ring length word");
+                    }
+                    bytes.by_ref().take(usize::from_le_bytes(length)).collect()
+                })
+                .collect()
+        }
+    }
+}
+
 impl ReceivedDatagrams {
     fn new(budget: &Budget) -> Self {
         Self {

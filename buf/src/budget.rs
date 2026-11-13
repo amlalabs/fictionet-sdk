@@ -206,6 +206,26 @@ impl std::fmt::Debug for Budget {
 }
 
 impl Budget {
+    /// Read every counter of a budget that has no registered waiters.
+    ///
+    /// Storage explorations never register waiters. Refuse that domain if a
+    /// caller does, rather than silently merging different wake destinations.
+    #[cfg(feature = "explore")]
+    pub fn explore_snapshot(&self) -> BudgetSnapshot {
+        assert!(self.inner.waiters.lock().is_empty());
+        BudgetSnapshot {
+            used: self.inner.used.load(Ordering::Acquire),
+            limit: self.inner.limit,
+            wanted: self.inner.wanted.load(Ordering::Acquire),
+            wakes: self.inner.wakes.load(Ordering::Acquire),
+            refused: self.view.refused.load(Ordering::Acquire),
+            starved: self.view.starved.load(Ordering::Acquire),
+            need: self.view.need.load(Ordering::Acquire),
+            owners: Arc::strong_count(&self.inner),
+            viewers: Arc::strong_count(&self.view),
+        }
+    }
+
     /// At most `limit` bytes.
     pub fn new(limit: usize) -> Budget {
         Budget {
@@ -502,6 +522,23 @@ impl Budget {
             waiter.wake();
         }
     }
+}
+
+/// Every counter and ownership count of a budget without registered waiters.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct BudgetSnapshot {
+    /// Bytes currently reserved.
+    pub used: usize,
+    /// The reservation limit.
+    pub limit: usize,
+    wanted: usize,
+    wakes: u64,
+    refused: u64,
+    starved: u64,
+    need: usize,
+    owners: usize,
+    viewers: usize,
 }
 
 /// Bytes charged to a [`Budget`], given back when dropped.

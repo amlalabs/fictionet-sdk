@@ -45,6 +45,8 @@
 mod applications;
 mod sockets;
 mod wire;
+#[cfg(feature = "explore")]
+pub use sockets::CompletionState;
 pub use sockets::{Dropped, Overrun, UdpLayer, UdpReport};
 pub use wire::{Datagram, Error, encode, encoded_len};
 
