@@ -19,7 +19,7 @@ use fictionet_host::xdp::{Attached, Pump, Requirements, XdpSocket, XskStatistics
 use honeypot_world::Clock;
 use honeypot_world::attribution::Engine;
 use honeypot_world::dashboard::{self, Dashboard};
-use honeypot_world::evidence::{EventSink, RecordConsumer, Writer, WriterConfig, read_log};
+use honeypot_world::evidence::{RecordConsumer, Writer, WriterConfig, read_log};
 use honeypot_world::inference::Enrollment;
 use honeypot_world::options::{self, Options};
 use honeypot_world::record::{
@@ -145,10 +145,41 @@ async fn run(
     writer.lifecycle(Lifecycle::Configuration(Box::new(
         options.configuration(seed),
     )))?;
+    let config = options.args.config.clone();
+    let clock = Clock::starting_now();
+    supervise(
+        writer,
+        || pump.statistics().map(statistics),
+        move |writer| async move {
+            writer.lifecycle(Lifecycle::BackendAttached { backend })?;
+            serve(seed, writer, notifier, move |fcx| {
+                honeypot_world::start_raw(&fcx, &config, clock, events, raw).map(drop)
+            })
+            .await
+        },
+    )
+    .await
+}
+
+/// Runs `serve` beside the health lines until it ends, then writes the
+/// shutdown record and drains the log. `statistics` reads the backend's
+/// loss counters for the health and shutdown records.
+async fn supervise<F, Fut>(
+    writer: Writer,
+    statistics: impl Fn() -> Option<BackendStatistics>,
+    serve: F,
+) -> fictionet::Result
+where
+    F: FnOnce(Arc<Writer>) -> Fut,
+    Fut: Future<Output = fictionet::Result>,
+{
+    let writer = Arc::new(writer);
     let result = tokio::select! {
-        result = serve(&options, seed, &writer, events, raw, backend, notifier) => result,
-        () = health(&writer, pump) => Ok(()),
+        result = serve(writer.clone()) => result,
+        () = health(&writer, &statistics) => Ok(()),
     };
+    // The run's thread has ended, and the world's copy went with it.
+    let writer = Arc::into_inner(writer).expect("the world kept its writer");
     writer.set_ready(false);
     let _ = writer.lifecycle(Lifecycle::Shutdown {
         status: if result.is_ok() {
@@ -157,7 +188,7 @@ async fn run(
             Stopped::Failed
         },
         error: result.as_ref().err().map(ShutdownError::from),
-        backend_statistics: pump.statistics().map(statistics),
+        backend_statistics: statistics(),
     });
     let metrics = writer.metrics_handle();
     let run_id = writer.run_id().clone();
@@ -178,34 +209,35 @@ async fn run(
 
 /// Writes the sensor's health into the log every [`HEALTH_PERIOD`]. A full
 /// lifecycle queue drops one sample; the next one follows.
-async fn health(writer: &Writer, pump: &Pump) {
+async fn health(writer: &Writer, statistics: &impl Fn() -> Option<BackendStatistics>) {
     loop {
         tokio::time::sleep(HEALTH_PERIOD).await;
         let _ = writer.lifecycle(Lifecycle::Health {
             writer: writer.metrics(),
-            backend_statistics: pump.statistics().map(statistics),
+            backend_statistics: statistics(),
         });
     }
 }
 
-/// Runs the world from `seed`, the seed the configuration record names.
+/// Runs the world from `seed`, the seed the configuration record names,
+/// with `start` as its first step. The run has a thread of its own under
+/// [`fictionet::block_on`], inside this tokio runtime, and SIGINT or
+/// SIGTERM stops it.
 async fn serve(
-    options: &Options,
     seed: fictionet::Seed,
-    writer: &Writer,
-    events: EventSink,
-    raw: RawAttachment,
-    backend: Backend,
+    writer: Arc<Writer>,
     notifier: Option<Arc<Notifier>>,
+    start: impl FnOnce(fictionet::Cx) -> fictionet::Result + Send + 'static,
 ) -> fictionet::Result {
     let mut interrupt = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::interrupt())?;
     let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
-    let config = options.args.config.clone();
-    let clock = Clock::starting_now();
-    writer.lifecycle(Lifecycle::BackendAttached { backend })?;
-    fictionet::run(seed, move |fcx| {
-        let started = honeypot_world::start_raw(&fcx, &config, clock, events, raw);
-        if started.is_ok() {
+    let handle = tokio::runtime::Handle::current();
+    let (done, finished) = tokio::sync::oneshot::channel();
+    let thread = std::thread::spawn(move || {
+        let _guard = handle.enter();
+        // The world starts inside its first task: a `Cx` works only there.
+        let result = fictionet::block_on(fictionet::run(seed, move |fcx| async move {
+            start(fcx.clone())?;
             fcx.spawn(move |fcx| async move {
                 fcx.race(None, async {
                     tokio::select! { _ = interrupt.recv() => {}, _ = terminate.recv() => {} }
@@ -218,18 +250,11 @@ async fn serve(
                 run_id: writer.run_id().clone(),
             };
             let line = serde_json::to_string(&ready);
-            if let Err(error) = writer.lifecycle(ready) {
-                return std::future::ready(Err(error.into()));
-            }
+            writer.lifecycle(ready)?;
             writer.set_ready(true);
-            match line {
-                Ok(line) => println!("{line}"),
-                Err(error) => return std::future::ready(Err(error.into())),
-            }
+            println!("{}", line?);
             if let Some(notifier) = notifier {
-                if let Err(error) = notifier.notify(Notification::Ready) {
-                    return std::future::ready(Err(error.into()));
-                }
+                notifier.notify(Notification::Ready)?;
                 if let Some(period) = notifier.watchdog_period() {
                     // A world task, so a stalled world stops the pings.
                     fcx.spawn(move |fcx| async move {
@@ -240,8 +265,135 @@ async fn serve(
                     });
                 }
             }
+            Ok(())
+        }));
+        let _ = done.send(result);
+    });
+    let result = finished.await;
+    if let Err(panic) = thread.join() {
+        std::panic::resume_unwind(panic);
+    }
+    result?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use honeypot_world::evidence::Line;
+    use honeypot_world::record::Record;
+    use std::net::Ipv4Addr;
+    use std::process::Command;
+
+    /// Set in the environment of the test started again as a process of
+    /// its own, so that the SIGTERM it sends reaches no other test.
+    const CHILD: &str = "HONEYPOT_QUIET_SHUTDOWN_CHILD";
+
+    /// Sends this process SIGTERM once the second health line is written.
+    struct TerminateAfterTwoHealthLines {
+        seen: usize,
+    }
+
+    impl RecordConsumer for TerminateAfterTwoHealthLines {
+        fn record(&mut self, line: &Line, _emit: &mut Vec<Record>) {
+            if matches!(
+                line.event.record,
+                Record::Lifecycle(Lifecycle::Health { .. })
+            ) {
+                self.seen += 1;
+                if self.seen == 2 {
+                    let sent = Command::new("kill")
+                        .args(["-TERM", &std::process::id().to_string()])
+                        .status()
+                        .expect("kill did not start");
+                    assert!(sent.success(), "kill failed: {sent}");
+                }
+            }
         }
-        std::future::ready(started.map(drop))
-    })
-    .await
+    }
+
+    /// The honeypot's world on an attachment that carries no packets, run
+    /// as `main` runs it: the health lines keep coming while the world is
+    /// quiet, and a SIGTERM ends the run cleanly with the shutdown record
+    /// written.
+    #[test]
+    fn quiet_world_keeps_health_and_stops_on_sigterm() {
+        if std::env::var_os(CHILD).is_none() {
+            let output = Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "tests::quiet_world_keeps_health_and_stops_on_sigterm",
+                    "--nocapture",
+                ])
+                .env(CHILD, "1")
+                .output()
+                .unwrap();
+            assert!(output.status.success(), "{output:?}");
+            return;
+        }
+        let directory = std::env::temp_dir().join(format!("honeypot-quiet-{}", std::process::id()));
+        let (writer, events) = Writer::open(
+            WriterConfig {
+                state_dir: directory.clone(),
+                ..WriterConfig::default()
+            },
+            vec![Box::new(TerminateAfterTwoHealthLines { seen: 0 })],
+        )
+        .unwrap();
+        let config = honeypot_world::Config {
+            address: Ipv4Addr::new(192, 0, 2, 10),
+            gateway: Ipv4Addr::new(192, 0, 2, 2),
+            ..honeypot_world::Config::default()
+        };
+        // The wire stays open and sends nothing.
+        let (raw, _wire) = RawAttachment::in_memory([2, 0, 0, 0, 0, 10]);
+        let stopped = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(async move {
+                let run = supervise(
+                    writer,
+                    || None,
+                    move |writer| {
+                        serve(fictionet::Seed::from_u64(1), writer, None, move |fcx| {
+                            honeypot_world::start_raw(
+                                &fcx,
+                                &config,
+                                Clock::starting_now(),
+                                events,
+                                raw,
+                            )
+                            .map(drop)
+                        })
+                    },
+                );
+                tokio::time::timeout(HEALTH_PERIOD * 6, run).await
+            })
+            .expect("the quiet world did not stop after SIGTERM");
+        stopped.unwrap();
+
+        let mut ready = false;
+        let mut health = Vec::new();
+        let mut shutdown = None;
+        read_log(&directory, |line| match line.event.record {
+            Record::Lifecycle(Lifecycle::LocalReady { .. }) => ready = true,
+            Record::Lifecycle(Lifecycle::Health { writer, .. }) => {
+                assert!(ready, "a health line came before the world was ready");
+                assert!(writer.backend_ready);
+                health.push(line.elapsed_us);
+            }
+            Record::Lifecycle(Lifecycle::Shutdown { status, error, .. }) => {
+                shutdown = Some((status, error, line.elapsed_us));
+            }
+            _ => {}
+        })
+        .unwrap();
+        std::fs::remove_dir_all(&directory).unwrap();
+        assert!(health.len() >= 2, "health lines: {health:?}");
+        assert!(health.windows(2).all(|pair| pair[1] > pair[0]));
+        let (status, error, at) = shutdown.expect("no shutdown record");
+        assert_eq!(status, Stopped::Stopped);
+        assert!(error.is_none(), "{error:?}");
+        assert!(at > health[1]);
+    }
 }
