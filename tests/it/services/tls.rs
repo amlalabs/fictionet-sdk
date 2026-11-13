@@ -1,10 +1,11 @@
 use super::*;
+use crate::tls::RustlsClient;
 use fictionet_test_support::sandbox::TlsClient;
 use std::io::{ErrorKind, Read, Write};
 
 use fictionet::stdlib::layer::{Budget, Chain, Harness, Side, Switch};
 use fictionet::stdlib::services::stack::{self, Polling, StreamLimits};
-use fictionet::stdlib::services::tls::{Secure, TlsLayer};
+use fictionet::stdlib::services::tls::{self, Secure, SelectedConfig, TlsLayer};
 
 #[path = "../../support/starttls.rs"]
 mod session;
@@ -14,15 +15,29 @@ use session::*;
 // TLS by name
 
 /// A server config for `names`, and roots that trust it.
-fn tls_pair(fcx: &Cx, names: &[&str]) -> (Arc<rustls::ServerConfig>, Arc<rustls::RootCertStore>) {
+fn tls_pair(fcx: &Cx, names: &[&str]) -> (SelectedConfig, Arc<rustls::RootCertStore>) {
     let (ca, leaf) = certs::issue(fcx, "Test CA", names).unwrap();
     let mut roots = rustls::RootCertStore::empty();
     roots.add(ca.cert_der()).unwrap();
     (
-        leaf.server_config(fcx, std::time::SystemTime::now(), &Budget::unlimited())
-            .unwrap(),
+        leaf.server_config(&Budget::unlimited()).unwrap(),
         Arc::new(roots),
     )
+}
+
+/// A connection's run state: the run's randomness and the world's date
+/// now.
+fn run_state(fcx: &Cx) -> rustls::RunState {
+    tls::run_state(fcx, std::time::SystemTime::now())
+}
+
+/// The run state of a connection serving `config`, with its session store.
+fn serving_state(fcx: &Cx, config: &SelectedConfig) -> rustls::RunState {
+    let mut shared = run_state(fcx);
+    if let Some(sessions) = &config.sessions {
+        shared.server_sessions = Box::new(sessions.clone());
+    }
+    shared
 }
 
 /// A connection whose TLS handshake is cut short by a cancel ends as
@@ -44,7 +59,10 @@ fn a_cancel_during_the_tls_handshake_is_a_cancel() {
                         stopper.cancel();
                         Ok(())
                     });
-                    let tls = Chain::new(TlsLayer::new(config), Mail::secure(ConnInfo::default()));
+                    let tls = Chain::new(
+                        TlsLayer::new(config.config.clone(), serving_state(&region_fcx, &config)),
+                        Mail::secure(ConnInfo::default()),
+                    );
                     let served = stack::stream(
                         &region_fcx,
                         conn,
@@ -153,16 +171,14 @@ fn net_routes_tls_by_name_to_each_service() {
 // STARTTLS
 
 /// A server config for `mail.test`, and a client config that trusts it.
-fn mail_configs(fcx: &Cx) -> (Arc<rustls::ServerConfig>, Arc<rustls::ClientConfig>) {
+fn mail_configs(fcx: &Cx) -> (SelectedConfig, Arc<rustls::ClientConfig>) {
     let (config, roots) = tls_pair(fcx, &["mail.test"]);
-    let start = std::time::SystemTime::now();
-    let client = fictionet_test_support::sandbox::client_config(fcx, start, Some(&roots), &[]);
+    let client = fictionet_test_support::sandbox::client_config(Some(&roots), &[]);
     (config, client.unwrap())
 }
 
-fn mail_client(config: Arc<rustls::ClientConfig>) -> rustls::ClientConnection {
-    let name = rustls::pki_types::ServerName::try_from("mail.test").unwrap();
-    rustls::ClientConnection::new(config, name).unwrap()
+fn mail_client(fcx: &Cx, config: Arc<rustls::ClientConfig>) -> RustlsClient {
+    RustlsClient::with(config, "mail.test", run_state(fcx)).unwrap()
 }
 
 /// The client's ciphertext waiting to go out.
@@ -176,7 +192,7 @@ fn ciphertext(client: &mut rustls::ClientConnection) -> Vec<u8> {
 
 /// Gives the client the server's ciphertext and returns the plaintext it
 /// decrypts.
-fn decrypt(client: &mut rustls::ClientConnection, mut bytes: &[u8]) -> Vec<u8> {
+fn decrypt(client: &mut RustlsClient, mut bytes: &[u8]) -> Vec<u8> {
     let mut plaintext = Vec::new();
     while !bytes.is_empty() {
         assert!(client.read_tls(&mut bytes).unwrap() > 0);
@@ -190,12 +206,18 @@ fn decrypt(client: &mut rustls::ClientConnection, mut bytes: &[u8]) -> Vec<u8> {
 
 /// The plaintext session of connection 1, offering STARTTLS and
 /// subscribing to fills in `book`.
-fn starttls(config: Arc<rustls::ServerConfig>, book: Book) -> Harness<Starttls> {
+fn starttls(fcx: &Cx, config: &SelectedConfig, book: Book) -> Harness<Starttls> {
     let conn = ConnInfo {
         id: Some(1),
         ..ConnInfo::default()
     };
-    let mail = Mail::plain(conn, config, Duration::from_secs(10)).subscribing(book);
+    let mail = Mail::plain(
+        conn,
+        config.config.clone(),
+        serving_state(fcx, config),
+        Duration::from_secs(10),
+    )
+    .subscribing(book);
     Harness::new(fictionet::Seed::from_u64(0), Switch::new(mail)).with_worker(Polling::new())
 }
 
@@ -207,7 +229,7 @@ fn a_subscription_made_before_starttls_wakes_the_session_after_it() {
     block_on(lab(fictionet::Seed::from_u64(4), |fcx| async move {
         let (config, client_config) = mail_configs(&fcx);
         let book = Book::default();
-        let mut h = starttls(config, book.clone());
+        let mut h = starttls(&fcx, &config, book.clone());
         h.settle()?;
         h.take_output();
         h.push(b"SUB\r\n")?;
@@ -217,7 +239,7 @@ fn a_subscription_made_before_starttls_wakes_the_session_after_it() {
         assert_eq!(h.take_output(), b"250 fill 7@100\r\n");
         h.push(b"STARTTLS\r\n")?;
         assert_eq!(h.take_output(), b"220 go ahead\r\n");
-        let mut client = mail_client(client_config);
+        let mut client = mail_client(&fcx, client_config);
         for _ in 0..16 {
             h.push(&ciphertext(&mut client))?;
             decrypt(&mut client, &h.take_output());
@@ -236,7 +258,7 @@ fn a_subscription_made_before_starttls_wakes_the_session_after_it() {
 fn starttls_hands_the_session_to_tls_once_its_go_ahead_is_written() {
     block_on(lab(fictionet::Seed::from_u64(1), |fcx| async move {
         let (config, client_config) = mail_configs(&fcx);
-        let mut h = starttls(config, Book::default());
+        let mut h = starttls(&fcx, &config, Book::default());
         h.settle()?;
         assert_eq!(h.take_output(), b"220 mail ready\r\n");
         // While the go-ahead is not written, plaintext stays in charge.
@@ -246,7 +268,7 @@ fn starttls_hands_the_session_to_tls_once_its_go_ahead_is_written() {
         h.allow_all()?;
         assert_eq!(h.take_output(), b"220 go ahead\r\n");
         assert!(h.layer().then().is_some());
-        let mut client = mail_client(client_config);
+        let mut client = mail_client(&fcx, client_config);
         for _ in 0..16 {
             h.push(&ciphertext(&mut client))?;
             decrypt(&mut client, &h.take_output());
@@ -280,7 +302,7 @@ fn starttls_hands_the_session_to_tls_once_its_go_ahead_is_written() {
 fn plaintext_pipelined_after_starttls_is_never_read() {
     block_on(lab(fictionet::Seed::from_u64(2), |fcx| async move {
         let (config, client_config) = mail_configs(&fcx);
-        let mut h = starttls(config, Book::default());
+        let mut h = starttls(&fcx, &config, Book::default());
         h.settle()?;
         h.take_output();
         h.withhold();
@@ -290,7 +312,7 @@ fn plaintext_pipelined_after_starttls_is_never_read() {
         h.push(b"EHLO\r\n")?;
         h.allow_all()?;
         assert_eq!(h.take_output(), b"220 go ahead\r\n");
-        let mut client = mail_client(client_config);
+        let mut client = mail_client(&fcx, client_config);
         for _ in 0..16 {
             h.push(&ciphertext(&mut client))?;
             decrypt(&mut client, &h.take_output());
@@ -323,7 +345,12 @@ fn a_careless_session_cannot_pass_pipelined_plaintext_to_tls() {
     for (careless, pushes) in cases {
         block_on(lab(fictionet::Seed::from_u64(5), move |fcx| async move {
             let (config, client_config) = mail_configs(&fcx);
-            let mut mail = Mail::plain(ConnInfo::default(), config, Duration::from_secs(10));
+            let mut mail = Mail::plain(
+                ConnInfo::default(),
+                config.config.clone(),
+                serving_state(&fcx, &config),
+                Duration::from_secs(10),
+            );
             mail.careless = Some(careless);
             let mut h = Harness::new(fictionet::Seed::from_u64(0), Starttls::new(mail))
                 .with_worker(Polling::new());
@@ -336,7 +363,7 @@ fn a_careless_session_cannot_pass_pipelined_plaintext_to_tls() {
             h.allow_all()?;
             assert_eq!(h.take_output(), b"220 go ahead\r\n");
             assert!(h.layer().then().is_some());
-            let mut client = mail_client(client_config);
+            let mut client = mail_client(&fcx, client_config);
             for _ in 0..16 {
                 h.push(&ciphertext(&mut client))?;
                 decrypt(&mut client, &h.take_output());
@@ -360,7 +387,7 @@ fn a_careless_session_cannot_pass_pipelined_plaintext_to_tls() {
 fn a_failed_starttls_handshake_ends_the_connection() {
     block_on(lab(fictionet::Seed::from_u64(3), |fcx| async move {
         let (config, _client_config) = mail_configs(&fcx);
-        let mut h = starttls(config, Book::default());
+        let mut h = starttls(&fcx, &config, Book::default());
         h.push(b"STARTTLS\r\n")?;
         assert!(h.layer().then().is_some());
         let failed = h.push(b"EHLO\r\nEHLO\r\nEHLO\r\n");
@@ -379,6 +406,7 @@ fn net_performs_starttls_for_a_session_that_asks() {
         fictionet::Seed::from_u64(1),
         move |fcx| async move {
             let (config, roots) = tls_pair(&fcx, &["mail.test"]);
+            let world = fcx.clone();
             let (attacher, attachments) = fictionet::attachments();
             let addr = Ipv4Addr::new(10, 40, 0, 25);
             let handshake = fictionet::stdlib::world::net::Limits::default().handshake;
@@ -389,7 +417,12 @@ fn net_performs_starttls_for_a_session_that_asks() {
                         25,
                         fictionet::stdlib::layer::Discard,
                         move |conn: &ConnInfo| {
-                            Starttls::new(Mail::plain(conn.clone(), config.clone(), handshake))
+                            Starttls::new(Mail::plain(
+                                conn.clone(),
+                                config.config.clone(),
+                                serving_state(&world, &config),
+                                handshake,
+                            ))
                         },
                     )
                 })
@@ -427,6 +460,7 @@ fn net_performs_starttls_for_a_session_that_asks() {
 fn net_limits_a_starttls_handshake() {
     fictionet_test_support::world::world(Duration::from_secs(60), move |fcx| async move {
         let (config, _roots) = tls_pair(&fcx, &["mail.test"]);
+        let world = fcx.clone();
         let (attacher, attachments) = fictionet::attachments();
         let addr = Ipv4Addr::new(10, 40, 0, 25);
         let limits = fictionet::stdlib::world::net::Limits {
@@ -441,7 +475,12 @@ fn net_limits_a_starttls_handshake() {
                     25,
                     fictionet::stdlib::layer::Discard,
                     move |conn: &ConnInfo| {
-                        Starttls::new(Mail::plain(conn.clone(), config.clone(), limits.handshake))
+                        Starttls::new(Mail::plain(
+                            conn.clone(),
+                            config.config.clone(),
+                            serving_state(&world, &config),
+                            limits.handshake,
+                        ))
                     },
                 )
             })

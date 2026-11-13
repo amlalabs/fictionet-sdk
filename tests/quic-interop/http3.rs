@@ -117,7 +117,7 @@ pub(super) fn sees_settings(profile: &dyn httpd::Http3Profile, received: &[(u64,
 fn exchange<P: httpd::Http3Profile + Copy + 'static>(streamed: bool, uni: u64, profile: P) {
     let child_scopes = ScopeSource::default();
     let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(71)));
-    let (_, server, endpoint) = configs_with_protocol(entropy.clone(), false, b"h3");
+    let (_, server, endpoint) = configs_with_protocol(false, b"h3");
     let budget = Budget::new(32 << 20);
     let mut observations = Observations::new(0);
     let mut timers = Timetable::<()>::new();
@@ -128,6 +128,7 @@ fn exchange<P: httpd::Http3Profile + Copy + 'static>(streamed: bool, uni: u64, p
         &mut observations,
         &mut timers,
     );
+    let shared = run_state(&env);
     let transport = QuicLayer::new(
         &child_scopes,
         &mut env,
@@ -136,6 +137,7 @@ fn exchange<P: httpd::Http3Profile + Copy + 'static>(streamed: bool, uni: u64, p
         std::time::Instant::now(),
         16,
         |_| 0x10cu32.into(),
+        shared,
     )
     .unwrap();
     let observations = Arc::new(std::sync::Mutex::new(Vec::new()));
@@ -414,7 +416,7 @@ fn dynamic_request(case: DynamicRequest) {
         }
     }
     let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(812)));
-    let (_, mut server, endpoint) = configs_with_protocol(entropy.clone(), false, b"h3");
+    let (_, mut server, endpoint) = configs_with_protocol(false, b"h3");
     if case == DynamicRequest::BlockedLimit {
         let mut transport = quinn_proto::TransportConfig::default();
         transport.max_concurrent_bidi_streams(32u32.into());
@@ -430,6 +432,7 @@ fn dynamic_request(case: DynamicRequest) {
         &mut observations,
         &mut timers,
     );
+    let shared = run_state(&env);
     let transport = QuicLayer::new(
         &child_scopes,
         &mut env,
@@ -438,6 +441,7 @@ fn dynamic_request(case: DynamicRequest) {
         std::time::Instant::now(),
         32,
         |_| 0x10cu32.into(),
+        shared,
     )
     .unwrap();
     let seen = Arc::new(std::sync::Mutex::new(Vec::new()));

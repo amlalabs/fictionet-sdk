@@ -502,15 +502,29 @@ enum SessionTimer {
     Logon,
 }
 
+/// The session's heartbeat period.
+const BEAT: Duration = Duration::from_millis(10);
+
 #[derive(fictionet_buf::Audit)]
 struct Session {
     lines: u64,
     beats: u64,
+    /// When the heartbeat is due next.
+    next_beat: Option<Instant>,
 }
 
 impl Session {
     fn stack() -> Lined<Session> {
-        Lined::new(Session { lines: 0, beats: 0 })
+        Lined::new(Session {
+            lines: 0,
+            beats: 0,
+            next_beat: None,
+        })
+    }
+
+    fn beat_after(&mut self, out: &mut LineOut<'_, Self>) {
+        out.set_timer(SessionTimer::Heartbeat, BEAT);
+        self.next_beat = Some(out.now() + BEAT);
     }
 }
 
@@ -522,7 +536,7 @@ impl LineApp for Session {
     type Error = Infallible;
 
     fn open(&mut self, out: &mut LineOut<'_, Self>) -> Result<(), Infallible> {
-        out.set_timer(SessionTimer::Heartbeat, Duration::from_millis(10));
+        self.beat_after(out);
         out.set_timer(SessionTimer::Logon, Duration::from_millis(25));
         Ok(())
     }
@@ -534,12 +548,14 @@ impl LineApp for Session {
     ) -> Result<(), Infallible> {
         self.lines += 1;
         if line.as_deref() == Ok(b"step") {
-            assert_eq!(
-                self.beats,
-                self.lines - 2,
-                "due heartbeat before the next line"
+            // A heartbeat whose time has come goes before this line.
+            let due = self.next_beat.expect("the heartbeat is armed");
+            assert!(
+                out.now() < due,
+                "a heartbeat due at {:?} waited behind a line read at {:?}",
+                due.since_start(),
+                out.now().since_start()
             );
-            out.set_timer(SessionTimer::Heartbeat, Duration::ZERO);
         }
         if line.as_deref() == Ok(b"logon") {
             out.cancel_timer(SessionTimer::Logon);
@@ -560,7 +576,7 @@ impl LineApp for Session {
         match timer {
             SessionTimer::Heartbeat => {
                 self.beats += 1;
-                out.set_timer(SessionTimer::Heartbeat, Duration::from_millis(10));
+                self.beat_after(out);
             }
             SessionTimer::Logon => {
                 out.write(b"logon timed out\n");
@@ -595,8 +611,10 @@ fn named_timers_run_side_by_side() {
     assert!(h.ended());
 }
 
-/// A client that never stops sending cannot starve the heartbeat: due
-/// timers go before more input.
+/// A client that never stops sending cannot starve the heartbeat: a
+/// heartbeat whose time has come goes before more input, which each line
+/// checks as it is read. Lines come every millisecond for 300 ms, and
+/// then ten thousand at once.
 #[test]
 fn continuous_input_cannot_starve_a_timer() {
     world(Duration::from_secs(60), |fcx| async move {
@@ -610,7 +628,14 @@ fn continuous_input_cannot_starve_a_timer() {
         let mut conn = client
             .connect(&fcx, SocketAddr::new(SERVER.into(), 7))
             .await?;
-        let mut flood = b"logon\n".to_vec();
+        conn.write_all(&fcx, b"logon\n").await?;
+        let start = fcx.now();
+        for _ in 0..300 {
+            conn.write_all(&fcx, b"step\n").await?;
+            fcx.sleep(Duration::from_millis(1)).await?;
+        }
+        let span = fcx.now().since_start() - start.since_start();
+        let mut flood = Vec::new();
         for _ in 0..10_000 {
             flood.extend_from_slice(b"step\n");
         }
@@ -634,7 +659,22 @@ fn continuous_input_cannot_starve_a_timer() {
             .unwrap(),
         )
         .unwrap();
-        assert_eq!(reply, "logged on\nend lines=10002 beats=10000\n");
+        let counts = reply
+            .strip_prefix("logged on\nend ")
+            .and_then(|rest| rest.strip_suffix('\n'))
+            .expect("the session logged on and ended");
+        let [lines, beats] = [counts.split(' ').next(), counts.split(' ').nth(1)].map(|field| {
+            field
+                .and_then(|f| f.split('=').nth(1))
+                .and_then(|n| n.parse::<u128>().ok())
+        });
+        assert_eq!(lines, Some(10_302), "every line was read");
+        // Every heartbeat that came due while the lines kept coming went off.
+        let beats = beats.expect("a count of beats");
+        assert!(
+            beats >= span.as_millis() / BEAT.as_millis(),
+            "{beats} beats in {span:?}"
+        );
         Ok(())
     });
 }

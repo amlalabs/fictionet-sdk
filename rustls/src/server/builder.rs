@@ -3,7 +3,7 @@ use core::marker::PhantomData;
 
 use pki_types::{CertificateDer, PrivateKeyDer};
 
-use super::{handy, ResolvesServerCert, ServerConfig};
+use super::{ResolvesServerCert, ServerConfig};
 use crate::builder::{ConfigBuilder, WantsVerifier};
 use crate::error::Error;
 use crate::sign::{CertifiedKey, SingleCertAndKey};
@@ -23,7 +23,6 @@ impl ConfigBuilder<ServerConfig, WantsVerifier> {
                 verifier: client_cert_verifier,
             },
             provider: self.provider,
-            time_provider: self.time_provider,
             side: PhantomData,
         }
     }
@@ -109,11 +108,6 @@ impl ConfigBuilder<ServerConfig, WantsServerCert> {
             cert_resolver,
             ignore_client_order: false,
             max_fragment_size: None,
-            #[cfg(feature = "std")]
-            session_storage: handy::ServerSessionMemoryCache::new(256),
-            #[cfg(not(feature = "std"))]
-            session_storage: Arc::new(handy::NoServerSessionStorage {}),
-            ticketer: Arc::new(handy::NeverProducesTickets {}),
             alpn_protocols: Vec::new(),
             versions: self.state.versions,
             key_log: Arc::new(NoKeyLog {}),
@@ -124,7 +118,6 @@ impl ConfigBuilder<ServerConfig, WantsServerCert> {
             max_tls13_tickets: 0,
             #[cfg(feature = "tls12")]
             require_ems,
-            time_provider: self.time_provider,
             cert_compressors: compress::default_cert_compressors().to_vec(),
             cert_compression_cache: Arc::new(compress::CompressionCache::default()),
             cert_decompressors: compress::default_cert_decompressors().to_vec(),

@@ -144,13 +144,15 @@ fn a_client_hello_past_the_sandbox_budget_does_not_stall_the_world() {
             .expect("an address for the site");
         let mut roots = rustls::RootCertStore::empty();
         roots.add(ca.cert_der())?;
-        let client = fictionet::stdlib::services::tls::client_config_builder(&fcx, start)
+        let mut shared = fictionet::stdlib::services::tls::run_state(&fcx, start);
+        let client = fictionet::stdlib::services::tls::client_config_builder()
             .with_safe_default_protocol_versions()?
             .with_root_certificates(roots)
             .with_no_client_auth();
         let mut tls = rustls::ClientConnection::new(
             Arc::new(client),
             "site.test".try_into().expect("a server name"),
+            &mut shared,
         )?;
         let mut hello = Vec::new();
         tls.write_tls(&mut hello)?;

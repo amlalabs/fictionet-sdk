@@ -45,7 +45,7 @@ impl SupportedKxGroup for KxGroup {
     fn start(
         &self,
         room: &mut CryptoRoom,
-        random: &dyn SecureRandom,
+        random: &mut dyn SecureRandom,
     ) -> Result<ActiveExchange, Error> {
         let payment = room.boxed::<crate::crypto::KeyExchange>()?;
         let output = room.bytes(self.secret_len)?;
@@ -285,9 +285,7 @@ mod benchmarks {
         b.iter(|| {
             let mut room = CryptoRoom::new(None);
             assert!(room.reserve(kxg.start_room()));
-            let akx = kxg
-                .start(&mut room, &*super::super::default_provider().secure_random)
-                .unwrap();
+            let akx = kxg.start(&mut room, &mut super::super::Ring).unwrap();
             let pub_key = akx.pub_key().to_vec();
             test::black_box(akx.complete(&pub_key).unwrap());
         });
@@ -330,12 +328,12 @@ mod costs {
             den: 1,
             fixed: 0,
         };
-        let random = super::super::default_provider().secure_random;
+        let mut random = super::super::Ring;
         for group in [X25519, SECP256R1, SECP384R1] {
             let bytes = group.start_room();
             let mut peer_room = CryptoRoom::new(None);
             assert!(peer_room.reserve(bytes));
-            let peer = group.start(&mut peer_room, &*random).unwrap();
+            let peer = group.start(&mut peer_room, &mut random).unwrap();
             for valid in [false, true] {
                 let limit = Limit::new(bytes - 1);
                 let checked = Arc::new(Checked {
@@ -347,12 +345,12 @@ mod costs {
                 costs.step(0, 0, no_requests, || {
                     assert!(!room.reserve(bytes));
                     assert!(matches!(
-                        group.start(&mut room, &*random),
+                        group.start(&mut room, &mut random),
                         Err(Error::InvalidCryptoBudget)
                     ));
                     assert!(room.reserve(bytes - 1));
                     assert!(matches!(
-                        group.start(&mut room, &*random),
+                        group.start(&mut room, &mut random),
                         Err(Error::InvalidCryptoBudget)
                     ));
                     room.release();
@@ -362,7 +360,7 @@ mod costs {
                 limit.set_limit(bytes);
                 let exchange = costs.step(0, 0, no_requests, || {
                     assert!(room.reserve(bytes));
-                    let exchange = group.start(&mut room, &*random).unwrap();
+                    let exchange = group.start(&mut room, &mut random).unwrap();
                     assert_eq!(exchange.pub_key().len(), group.public_key_len());
                     assert_eq!(limit.used(), bytes);
                     Charged::new(exchange, bytes)

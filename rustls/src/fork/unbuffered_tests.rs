@@ -20,6 +20,7 @@ struct Run {
     server: Server,
     #[fork(share)]
     config: Arc<ServerConfig>,
+    shared: RunState,
     to_client: Vec<u8>,
     to_server: Vec<u8>,
     client_out: Vec<u8>,
@@ -96,30 +97,30 @@ fn step<Data: SideData>(
 }
 
 impl Run {
-    fn new(version: &'static SupportedProtocolVersion) -> (Self, Randoms) {
-        let (client, config, randoms) = configs(version);
-        (
-            Self {
-                client: UnbufferedClientConnection::new(
-                    client,
-                    ServerName::try_from("testserver.com").unwrap(),
-                )
-                .unwrap(),
-                server: Server::Accepting(Box::default()),
-                config,
-                to_client: Vec::new(),
-                to_server: Vec::new(),
-                client_out: Vec::new(),
-                server_out: Vec::new(),
-                client_sent: false,
-                server_sent: false,
-                client_closed: false,
-                server_closed: false,
-                turn: 0,
-                finished: false,
-            },
-            randoms,
-        )
+    fn new(version: &'static SupportedProtocolVersion) -> Self {
+        let (client, config) = configs(version);
+        let mut shared = run_state(Sessions::Stored);
+        Self {
+            client: UnbufferedClientConnection::new(
+                client,
+                ServerName::try_from("testserver.com").unwrap(),
+                &mut shared,
+            )
+            .unwrap(),
+            server: Server::Accepting(Box::default()),
+            config,
+            shared,
+            to_client: Vec::new(),
+            to_server: Vec::new(),
+            client_out: Vec::new(),
+            server_out: Vec::new(),
+            client_sent: false,
+            server_sent: false,
+            client_closed: false,
+            server_closed: false,
+            turn: 0,
+            finished: false,
+        }
     }
 
     fn step(&mut self) -> Event {
@@ -132,7 +133,8 @@ impl Run {
         self.turn += 1;
         if self.turn % 2 == 1 {
             let (event, discard) = step(
-                self.client.process_tls_records(&mut self.to_client),
+                self.client
+                    .process_tls_records(&mut self.to_client, &mut self.shared),
                 &mut self.client_out,
                 &mut self.to_server,
                 &mut self.client_sent,
@@ -151,7 +153,7 @@ impl Run {
                 };
                 let read = acceptor.read_tls(&mut &self.to_server[..n]).unwrap();
                 self.to_server.drain(..read);
-                match acceptor.accept().unwrap() {
+                match acceptor.accept(&mut self.shared).unwrap() {
                     Some(accepted) => {
                         self.server = Server::Accepted(Box::new(accepted));
                         Event::Accepted
@@ -161,13 +163,15 @@ impl Run {
             }
             Server::Accepted(accepted) => {
                 self.server = Server::Connected(Box::new(
-                    accepted.into_unbuffered(self.config.clone()).unwrap(),
+                    accepted
+                        .into_unbuffered(self.config.clone(), &mut self.shared)
+                        .unwrap(),
                 ));
                 Event::Answered
             }
             Server::Connected(server) => {
                 let (event, discard) = step(
-                    server.process_tls_records(&mut self.to_server),
+                    server.process_tls_records(&mut self.to_server, &mut self.shared),
                     &mut self.server_out,
                     &mut self.to_client,
                     &mut self.server_sent,
@@ -195,7 +199,7 @@ impl Run {
 #[test]
 fn acceptor_and_unbuffered_connections_fork_at_every_step() {
     for version in [&TLS12, &TLS13] {
-        let (mut run, _) = Run::new(version);
+        let mut run = Run::new(version);
         let straight = run.finish();
         assert!(straight.contains(&Event::HalfHello));
         assert!(straight.contains(&Event::Accepted));
@@ -207,14 +211,12 @@ fn acceptor_and_unbuffered_connections_fork_at_every_step() {
             2
         );
         for at in 0..straight.len() {
-            let (mut run, randoms) = Run::new(version);
+            let mut run = Run::new(version);
             for expected in &straight[..at] {
                 assert_eq!(&run.step(), expected);
             }
             let mut fork = run.fork();
-            let mark = randoms.mark();
             assert_eq!(run.finish(), straight[at..]);
-            randoms.rewind(mark);
             assert_eq!(fork.finish(), straight[at..]);
         }
     }
@@ -226,7 +228,7 @@ fn accepted_alert_forks_with_its_remaining_output() {
     // The record frames a ClientHello whose one-byte body cannot parse.
     let hello = [0x16, 0x03, 0x03, 0x00, 0x05, 0x01, 0x00, 0x00, 0x01, 0x00];
     assert_eq!(acceptor.read_tls(&mut &hello[..]).unwrap(), hello.len());
-    assert!(acceptor.accept().is_err());
+    assert!(acceptor.accept(&mut run_state(Sessions::Stored)).is_err());
     let mut alert: AcceptedAlert = acceptor.take_alert().unwrap();
     let mut first = [0; 1];
     assert_eq!(alert.write(&mut &mut first[..]).unwrap(), 1);

@@ -210,7 +210,11 @@ impl KernelConnection<ClientConnectionData> {
     /// - An error occurs while the connection updates the session ticket store.
     ///
     /// [0]: https://datatracker.ietf.org/doc/html/rfc8446#section-4
-    pub fn handle_new_session_ticket(&mut self, payload: &[u8]) -> Result<(), Error> {
+    pub fn handle_new_session_ticket(
+        &mut self,
+        payload: &[u8],
+        shared: &mut crate::RunState,
+    ) -> Result<(), Error> {
         // We want to return a more specific error here first if this is called
         // on a non-TLS 1.3 connection since a parsing error isn't the real issue
         // here.
@@ -222,6 +226,7 @@ impl KernelConnection<ClientConnectionData> {
 
         let nst = NewSessionTicketPayloadTls13::read_bytes(payload)?;
         let mut cx = KernelContext {
+            shared,
             peer_certificates: self.peer_certificates.as_ref(),
             protocol: self.protocol,
             quic: &self.quic,
@@ -246,6 +251,7 @@ pub(crate) trait KernelState: Send + Sync {
 }
 
 pub(crate) struct KernelContext<'a> {
+    pub(crate) shared: &'a mut crate::RunState,
     pub(crate) peer_certificates: Option<&'a crate::budget::keep::PeerChain>,
     pub(crate) protocol: Protocol,
     pub(crate) quic: &'a Quic,
