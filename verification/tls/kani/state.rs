@@ -94,7 +94,11 @@ counted_proof! {
                 version: crate::ProtocolVersion::TLSv1_3,
                 payload: crate::msgs::message::MessagePayload::ApplicationData(crate::msgs::base::Payload::Borrowed(&input)),
             };
-            assert!(matches!(state.handle(&mut cx, message), Err(Error::HandshakeNotComplete)));
+            let result = state.handle(&mut cx, message);
+            assert!(matches!(result, Err(Error::HandshakeNotComplete)));
+            // This variant owns no heap; skipping its drop glue keeps CBMC
+            // from unwinding the error's other variants.
+            core::mem::forget(result);
             assert_eq!(room.used.load(Ordering::Relaxed), 0);
         });
         assert!(cost.peak <= bytes);

@@ -1,21 +1,21 @@
-//! A client and a server forked mid-handshake and after it go on as the
-//! straight run does: the original and the fork each send the same records,
-//! and read the same plaintext, as a run that was never forked.
+//! A client and a server forked at any step of a conversation, before the
+//! handshake, in the middle of it and after it, go on as the straight run
+//! does: the original and the fork each send the same records, and read the
+//! same plaintext, as a run that was never forked. The same holds for a
+//! QUIC server forked while it waits for its ClientHello and after.
 //!
 //! Every run draws its randomness from a seeded source and signs with
 //! Ed25519, which is deterministic, so two runs of the same steps are the
 //! same run.
 //!
-//! The random source lives in each side's config, and a fork of a
-//! connection shares its config with the original (see the module above).
-//! So a fork taken before a draw would draw the bytes after the original's.
-//! The forks here are taken at every step after the last draw, which is in
-//! the middle of the handshake, and the test checks that neither run draws
-//! again. The server sends no TLS 1.3 tickets for the same reason: issuing
-//! one draws from the random source and writes the config's session store.
+//! The random source lives in each side's config, which a fork of a
+//! connection shares with its original (see the module above): it is the
+//! world's, and a fork of the world forks it once for all its connections.
+//! The test stands in for that: after the original has run on, it puts the
+//! random sources back where they stood at the fork, and then runs the fork.
 
 use alloc::vec::Vec;
-use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicU64, Ordering};
 use std::io::{ErrorKind, Read, Write};
 
 use fictionet_buf::Fork;
@@ -30,30 +30,16 @@ use crate::{
     ClientConfig, ClientConnection, ServerConfig, ServerConnection, SupportedProtocolVersion,
 };
 
-/// The same bytes from the same seed: a counter run through splitmix64. It
-/// counts its draws.
+/// The same bytes from the same seed: a counter run through splitmix64.
 #[derive(Debug)]
-struct Seeded {
-    state: AtomicU64,
-    draws: AtomicUsize,
-}
-
-impl Seeded {
-    fn new(seed: u64) -> Arc<Self> {
-        Arc::new(Self {
-            state: AtomicU64::new(seed),
-            draws: AtomicUsize::new(0),
-        })
-    }
-}
+struct Seeded(AtomicU64);
 
 impl SecureRandom for Seeded {
     fn fill(&self, buf: &mut [u8]) -> Result<(), GetRandomFailed> {
         const GAMMA: u64 = 0x9E37_79B9_7F4A_7C15;
-        self.draws.fetch_add(1, Ordering::Relaxed);
         for chunk in buf.chunks_mut(8) {
             let mut z = self
-                .state
+                .0
                 .fetch_add(GAMMA, Ordering::Relaxed)
                 .wrapping_add(GAMMA);
             z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
@@ -69,12 +55,22 @@ impl SecureRandom for Seeded {
 struct Randoms([Arc<Seeded>; 2]);
 
 impl Randoms {
-    /// How many draws both have made.
-    fn draws(&self) -> usize {
-        self.0
-            .iter()
-            .map(|random| random.draws.load(Ordering::Relaxed))
-            .sum()
+    fn new() -> Self {
+        Self([1, 2].map(|seed| Arc::new(Seeded(AtomicU64::new(seed)))))
+    }
+
+    /// Where both sources stand.
+    fn mark(&self) -> [u64; 2] {
+        let [client, server] = &self.0;
+        [client, server].map(|random| random.0.load(Ordering::Relaxed))
+    }
+
+    /// Puts both sources back to `mark`, as a fork of the world would have
+    /// them.
+    fn rewind(&self, mark: [u64; 2]) {
+        for (random, at) in self.0.iter().zip(mark) {
+            random.0.store(at, Ordering::Relaxed);
+        }
     }
 }
 
@@ -90,7 +86,7 @@ fn provider(random: &Arc<Seeded>) -> Arc<CryptoProvider> {
 fn configs(
     version: &'static SupportedProtocolVersion,
 ) -> (Arc<ClientConfig>, Arc<ServerConfig>, Randoms) {
-    let randoms = Randoms([Seeded::new(1), Seeded::new(2)]);
+    let randoms = Randoms::new();
     let chain = alloc::vec![CertificateDer::from(
         &include_bytes!("../../../tests/it/fixtures/tls/ed25519.cert.der")[..]
     )];
@@ -99,13 +95,12 @@ fn configs(
     )
     .unwrap()
     .clone_key();
-    let mut server = ServerConfig::builder_with_provider(provider(&randoms.0[0]))
+    let server = ServerConfig::builder_with_provider(provider(&randoms.0[0]))
         .with_protocol_versions(&[version])
         .unwrap()
         .with_no_client_auth()
         .with_single_cert(chain, key)
         .unwrap();
-    server.send_tls13_tickets = 0;
     let client = ClientConfig::builder_with_provider(provider(&randoms.0[1]))
         .with_protocol_versions(&[version])
         .unwrap()
@@ -234,23 +229,11 @@ const STEPS: &[Step] = &[
 ];
 
 #[test]
-fn a_fork_mid_handshake_and_after_it_goes_on_as_the_straight_run_does() {
+fn a_fork_at_any_step_goes_on_as_the_straight_run_does() {
     for version in [&TLS12, &TLS13] {
-        // The straight run, a step at a time, noting after each step whether
-        // either end is still in the handshake and how many draws were made.
-        let (mut client, mut server, randoms) = pair(version);
-        let mut straight = Vec::new();
-        let mut handshaking = Vec::new();
-        let mut draws = Vec::new();
-        for step in STEPS {
-            straight.extend(run(&mut client, &mut server, core::slice::from_ref(step)));
-            handshaking.push(client.is_handshaking() || server.is_handshaking());
-            draws.push(randoms.draws());
-        }
-        assert!(
-            !handshaking[STEPS.len() - 1],
-            "{version:?}: the handshake ended"
-        );
+        let (mut client, mut server, _) = pair(version);
+        let straight = run(&mut client, &mut server, STEPS);
+        assert!(!client.is_handshaking() && !server.is_handshaking());
         assert!(
             straight.iter().any(
                 |seen| matches!(seen, Seen::Crossed { read, .. } if read == b"under new keys")
@@ -258,30 +241,15 @@ fn a_fork_mid_handshake_and_after_it_goes_on_as_the_straight_run_does() {
             "{version:?}: the run reached its traffic"
         );
 
-        // Fork after step `at - 1`, from the first step after the last draw.
-        let quiet = draws
-            .iter()
-            .rposition(|&made| made != draws[STEPS.len() - 1])
-            .map_or(0, |last_different| last_different + 1)
-            + 1;
-        assert!(
-            handshaking[quiet - 1],
-            "{version:?}: the first fork is taken mid-handshake"
-        );
-        for at in quiet..=STEPS.len() {
+        for at in 0..=STEPS.len() {
             let (mut client, mut server, randoms) = pair(version);
             let before = run(&mut client, &mut server, &STEPS[..at]);
             assert_eq!(before[..], straight[..at], "{version:?}, before step {at}");
-            let drawn = randoms.draws();
-
             let (mut forked_client, mut forked_server) = (client.fork(), server.fork());
+            let mark = randoms.mark();
             let original = run(&mut client, &mut server, &STEPS[at..]);
+            randoms.rewind(mark);
             let forked = run(&mut forked_client, &mut forked_server, &STEPS[at..]);
-            assert_eq!(
-                randoms.draws(),
-                drawn,
-                "{version:?}: a draw after step {at}"
-            );
             assert_eq!(
                 original[..],
                 straight[at..],
@@ -292,6 +260,124 @@ fn a_fork_mid_handshake_and_after_it_goes_on_as_the_straight_run_does() {
                 straight[at..],
                 "{version:?}, fork from step {at}"
             );
+        }
+    }
+}
+
+mod quic {
+    use super::*;
+    use crate::quic::{ClientConnection, KeyChange, ServerAnswer, ServerConnection, Version};
+
+    /// What one flight showed: each piece of handshake data its sender
+    /// wrote and the keys it moved to after it, then what the receiver
+    /// holds once it has read them all.
+    #[derive(Debug, PartialEq)]
+    struct Flight {
+        written: Vec<(Vec<u8>, Option<&'static str>)>,
+        handshaking: bool,
+        peer_parameters: Option<Vec<u8>>,
+        version: Version,
+    }
+
+    fn kind(change: &KeyChange) -> &'static str {
+        match change {
+            KeyChange::Handshake { .. } => "handshake",
+            KeyChange::OneRtt { .. } => "one-rtt",
+        }
+    }
+
+    /// A QUIC client and server that have not spoken yet. The server
+    /// answers the client's transport parameters with its own, in the
+    /// version the client began in.
+    fn pair() -> (ClientConnection, ServerConnection, Randoms) {
+        let (client_config, server_config, randoms) = configs(&TLS13);
+        let mut server_config = (*server_config).clone();
+        server_config.max_early_data_size = 0;
+        let client = ClientConnection::new(
+            client_config,
+            Version::V1,
+            ServerName::try_from("testserver.com").unwrap(),
+            b"client parameters".to_vec(),
+        )
+        .unwrap();
+        let server = ServerConnection::new(
+            Arc::new(server_config),
+            Version::V1,
+            Arc::new(|client: &[u8]| ServerAnswer {
+                version: Version::V1,
+                params: [b"answering ", client].concat(),
+            }),
+        )
+        .unwrap();
+        (client, server, randoms)
+    }
+
+    /// Moves `from`'s handshake data to `to`, a piece at a time, as QUIC
+    /// carries each encryption level's data apart.
+    fn flight(from: &mut crate::quic::Connection, to: &mut crate::quic::Connection) -> Flight {
+        let mut written = Vec::new();
+        loop {
+            let mut data = Vec::new();
+            let change = from.write_hs(&mut data);
+            if data.is_empty() && change.is_none() {
+                break;
+            }
+            if !data.is_empty() {
+                to.read_hs(&data).unwrap();
+            }
+            written.push((data, change.as_ref().map(kind)));
+        }
+        Flight {
+            written,
+            handshaking: to.is_handshaking(),
+            peer_parameters: to.quic_transport_parameters().map(<[u8]>::to_vec),
+            version: match to {
+                crate::quic::Connection::Server(server) => server.negotiated_version(),
+                crate::quic::Connection::Client(_) => Version::V1,
+            },
+        }
+    }
+
+    /// Flights in turn, the client's first, `steps` of them.
+    fn run(
+        client: &mut crate::quic::Connection,
+        server: &mut crate::quic::Connection,
+        steps: core::ops::Range<usize>,
+    ) -> Vec<Flight> {
+        steps
+            .map(|step| match step % 2 {
+                0 => flight(client, server),
+                _ => flight(server, client),
+            })
+            .collect()
+    }
+
+    const FLIGHTS: usize = 4;
+
+    #[test]
+    fn a_server_forked_waiting_for_its_hello_and_after_goes_on_as_the_straight_run_does() {
+        let (client, server, _) = pair();
+        let (mut client, mut server) = (client.into(), server.into());
+        let straight = run(&mut client, &mut server, 0..FLIGHTS);
+        assert!(!client.is_handshaking() && !server.is_handshaking());
+        assert_eq!(
+            client.quic_transport_parameters(),
+            Some(&b"answering client parameters"[..]),
+            "the server's answer reached the client"
+        );
+
+        for at in 0..=FLIGHTS {
+            let (client, server, randoms) = pair();
+            let (mut client, mut server) = (client.into(), server.into());
+            let before = run(&mut client, &mut server, 0..at);
+            assert_eq!(before[..], straight[..at], "before flight {at}");
+            let (mut forked_client, mut forked_server) = (client.fork(), server.fork());
+            let mark = randoms.mark();
+            let original = run(&mut client, &mut server, at..FLIGHTS);
+            randoms.rewind(mark);
+            let forked = run(&mut forked_client, &mut forked_server, at..FLIGHTS);
+            assert_eq!(original[..], straight[at..], "original from flight {at}");
+            assert_eq!(forked[..], straight[at..], "fork from flight {at}");
         }
     }
 }

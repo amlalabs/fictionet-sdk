@@ -1,8 +1,8 @@
 //! Forks of a connection's parts run on as the originals would
 //!
-//! A connection does not fork whole yet: its budget charges and its TLS
-//! session have no `Fork` so far. The parts that do are its congestion
-//! controllers and its keys. A seeded run is repeated with one end's parts
+//! A connection does not fork whole yet: its budget charges have no `Fork`
+//! so far. The parts that do are its congestion controllers, its TLS
+//! session and its keys. A seeded run is repeated with one end's parts
 //! replaced by their forks at one turn, right after the handshake or in the
 //! middle of a transfer, and the run that follows must be the straight
 //! run's turn for turn. One end at a time, so the other end's original keys

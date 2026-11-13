@@ -120,31 +120,8 @@ impl Fork for crate::msgs::handshake::ServerExtensionsInput<'static> {
 // Secrets a QUIC connection hands on: plain values and its fixed suite.
 fork_by_clone!(crate::quic::Secrets);
 
-/// A connection's QUIC state forks as its parts do.
-///
-/// A QUIC server holds, until it reads the ClientHello, the closure that
-/// answers the client's transport parameters, which cannot be copied. A QUIC
-/// connection has no `Fork` in this crate, and a TCP connection never holds
-/// one, so the state forked here has none.
-impl Fork for crate::quic::Quic {
-    fn fork(&self) -> Self {
-        debug_assert!(self.answer.is_none(), "only a QUIC server holds an answer");
-        Self {
-            params: self.params.fork(),
-            alert: self.alert.fork(),
-            hs_queue: self.hs_queue.fork(),
-            early_secret: self.early_secret.fork(),
-            hs_secrets: self.hs_secrets.fork(),
-            traffic_secrets: self.traffic_secrets.fork(),
-            #[cfg(feature = "std")]
-            returned_traffic_keys: self.returned_traffic_keys,
-            version: self.version,
-            early_version: self.early_version,
-            handshake_secrets_derived: self.handshake_secrets_derived,
-            answer: None,
-        }
-    }
-}
+// The suite a QUIC session's Initial keys come from: fixed for the run.
+fork_by_copy!(crate::quic::Suite);
 
 #[cfg(all(test, feature = "std"))]
 mod tests;

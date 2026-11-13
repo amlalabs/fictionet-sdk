@@ -8,7 +8,7 @@ use super::*;
 use crate::budget::BufferBudget;
 use crate::counting::{counted_proof, measure, so_far};
 use crate::crypto::exchange::fakes::FakeExchange;
-use crate::crypto::ActiveExchange;
+use crate::crypto::{ActiveExchange, SharedSecret};
 use crate::sync::Arc;
 
 struct Room {
@@ -79,8 +79,20 @@ counted_proof! {
     }
 }
 
+/// The exchange below is the fake one, so completing a real group's never
+/// runs. Its arithmetic is no part of what this proves, so it is stubbed
+/// with this, which fails the proof if it is ever reached.
+fn no_group_exchange(
+    _: crate::crypto::ring::kx::KeyExchange,
+    _: &[u8],
+    _: BytePayment,
+) -> Result<SharedSecret, Error> {
+    unreachable!("the harness completes only its fake exchange")
+}
+
 counted_proof! {
     #[kani::unwind(10)]
+    #[kani::stub(crate::crypto::ring::kx::KeyExchange::complete_value, no_group_exchange)]
     fn exchange_output_outlives_its_consumed_owner_and_refunds_after_free() {
         let size = size_of::<crate::crypto::KeyExchange>();
         let room = Arc::new(Room { used: AtomicUsize::new(0), limit: size + 8 });

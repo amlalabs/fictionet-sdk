@@ -557,7 +557,7 @@ impl ExpectClientHello {
             let quic::ServerAnswer {
                 version: quic_version,
                 params,
-            } = answer(client);
+            } = (answer.0)(client);
             cx.common.quic.version = quic_version;
             self.extra_exts.transport_parameters = Some(match quic_version {
                 quic::Version::V1Draft => TransportParameters::QuicDraft(Payload::new(params)),
