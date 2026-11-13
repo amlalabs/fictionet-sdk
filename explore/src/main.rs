@@ -2,7 +2,7 @@
 //! it should. `cargo xtask explore` runs this.
 //!
 //! ```text
-//! explore [arena | runners | lab-clock | world-core | world-edge]...
+//! explore [arena | runners | lab-clock | world-core | world-edge | route]...
 //! ```
 //!
 //! With no names, it runs them all. It prints every report, with how long
@@ -15,14 +15,17 @@ use std::time::{Duration, Instant};
 
 use fictionet_explore::arena::ArenaCalls;
 use fictionet_explore::lab_clock::{LabClock, Task};
+use fictionet_explore::route::{
+    self, ChainControl, ChainFlaw, Completion, Routing, Sends, SwitchControl, SwitchFlaw, Urgent,
+};
 use fictionet_explore::runners::{Carrier, DatagramRunner, Kind, Runner, StreamRunner};
 use fictionet_explore::world_core::{self, Variant, WorldCore};
 use fictionet_explore::world_edge::{self, Adapter, Device, WorldEdge};
-use fictionet_explore::{Bounds, Expect, Model, Report, Verdict, explore};
+use fictionet_explore::{Bounds, Expect, Model, Report, Verdict, explore, replay};
 
 /// Far more than any exploration here needs; reaching it is no verdict.
 const BOUNDS: Bounds = Bounds {
-    states: 1_000_000,
+    states: 4_000_000,
     depth: 100_000,
 };
 
@@ -46,15 +49,20 @@ enum Exploration {
     /// Two attachments' frames through the lanes, the edge and a world
     /// that may refuse, which must hold, and its two controls.
     WorldEdge,
+    /// The real `Chain`, `Switch` and `Driver` routing tokens between
+    /// scripted parts, which must hold, the urgent edge, and their
+    /// controls.
+    Route,
 }
 
 impl Exploration {
-    const ALL: [Exploration; 5] = [
+    const ALL: [Exploration; 6] = [
         Exploration::Arena,
         Exploration::Runners,
         Exploration::LabClock,
         Exploration::WorldCore,
         Exploration::WorldEdge,
+        Exploration::Route,
     ];
 
     fn named(name: &str) -> Option<Exploration> {
@@ -64,6 +72,7 @@ impl Exploration {
             "lab-clock" => Some(Exploration::LabClock),
             "world-core" => Some(Exploration::WorldCore),
             "world-edge" => Some(Exploration::WorldEdge),
+            "route" => Some(Exploration::Route),
             _ => None,
         }
     }
@@ -160,9 +169,103 @@ impl Exploration {
                     ),
                 ])
             }
+            Exploration::Route => {
+                let property = |broken: &route::Broken| broken.property();
+                let chain = |flaw| Routing::<ChainControl> {
+                    up: ROUTE_UP,
+                    down: ROUTE_DOWN,
+                    flaw,
+                    sends: Sends::Keep,
+                };
+                let switch = |flaw| Routing::<SwitchControl> {
+                    up: ROUTE_UP,
+                    down: ROUTE_DOWN,
+                    flaw,
+                    sends: Sends::Keep,
+                };
+                failed([
+                    check(
+                        "route, three tokens up and two down",
+                        &Routing::real(ROUTE_UP, ROUTE_DOWN),
+                        Expect::Holds,
+                    ),
+                    breaks(
+                        "route with a part that drops what the switch refuses (control)",
+                        &chain(ChainFlaw::DropsBlocked),
+                        route::Property::UpConserved,
+                        property,
+                    ),
+                    breaks(
+                        "route with a part that keeps the whole of what the switch took part of (control)",
+                        &chain(ChainFlaw::KeepsWhole),
+                        route::Property::UpConserved,
+                        property,
+                    ),
+                    breaks(
+                        "route with a part that counts a refusal as progress (control)",
+                        &chain(ChainFlaw::BlockedMoves),
+                        route::Property::RunEnds,
+                        property,
+                    ),
+                    breaks(
+                        "route with a switch that lets new input pass the leftovers (control)",
+                        &switch(SwitchFlaw::NewFirst),
+                        route::Property::UpConserved,
+                        property,
+                    ),
+                    breaks(
+                        "route with a switch that puts a rest behind the leftovers (control)",
+                        &switch(SwitchFlaw::RestLast),
+                        route::Property::UpConserved,
+                        property,
+                    ),
+                    breaks(
+                        "route with a switch that drops the handover's commands (control)",
+                        &switch(SwitchFlaw::DropsCommands),
+                        route::Property::DownConserved,
+                        property,
+                    ),
+                    breaks(
+                        "route with a switch that keeps running the first part (control)",
+                        &switch(SwitchFlaw::KeepsFirst),
+                        route::Property::HandoverOnce,
+                        property,
+                    ),
+                    breaks(
+                        "route with a carrier side that drops the rest it hands back (control)",
+                        &Routing {
+                            sends: Sends::DropRest,
+                            ..Routing::real(ROUTE_UP, ROUTE_DOWN)
+                        },
+                        route::Property::UpConserved,
+                        property,
+                    ),
+                    check(
+                        "urgent edge",
+                        &Urgent {
+                            completion: Completion::Bypass,
+                        },
+                        Expect::Holds,
+                    ),
+                    stalls(
+                        "urgent edge with parts that hand the completion behind their data (control)",
+                        &Urgent {
+                            completion: Completion::Behind,
+                        },
+                        Expect::Deadlock,
+                        route::UrgentProperty::UrgentProgress,
+                        |state| state.pending(),
+                    ),
+                ])
+            }
         }
     }
 }
+
+/// Tokens the routing exploration sends from below.
+const ROUTE_UP: u8 = 3;
+/// Tokens the routing exploration sends from above.
+const ROUTE_DOWN: u8 = 2;
 
 /// How many of `met` are false.
 fn failed<const N: usize>(met: [bool; N]) -> usize {
@@ -216,6 +319,31 @@ fn breaks<M: Model, P: Copy + Debug + PartialEq>(
     met
 }
 
+/// Explores `model`, prints the report, and says whether it found the
+/// liveness failure `expect` (a deadlock or a livelock) at a state that
+/// still waits on `property`, which `pending` reads from the state its
+/// path replays to.
+fn stalls<M: Model, P: Copy + Debug + PartialEq>(
+    name: &str,
+    model: &M,
+    expect: Expect,
+    property: P,
+    pending: impl Fn(&M::State) -> Option<P>,
+) -> bool {
+    let (report, took) = timed(model);
+    let path = match &report.verdict {
+        Verdict::Deadlock { path } | Verdict::Livelock { path, .. } => Some(path),
+        _ => None,
+    };
+    let met = expect.met_by(&report.verdict)
+        && path.is_some_and(|path| pending(&replay(model, path)) == Some(property));
+    let mark = if met { "ok" } else { "FAILED" };
+    println!(
+        "{mark}: {name}, expected {expect:?} waiting on {property:?}, in {took:.2?}, {report}"
+    );
+    met
+}
+
 fn main() -> ExitCode {
     let names: Vec<String> = std::env::args().skip(1).collect();
     let chosen = if names.is_empty() {
@@ -228,7 +356,7 @@ fn main() -> ExitCode {
                 None => {
                     eprintln!(
                         "unknown exploration {name}: expected arena, runners, lab-clock, \
-                         world-core or world-edge"
+                         world-core, world-edge or route"
                     );
                     return ExitCode::FAILURE;
                 }

@@ -48,7 +48,7 @@ Three kinds of artifact appear:
 
 | Area | Claim and status | Tied to the code by | Rerun |
 | --- | --- | --- | --- |
-| [`layer`](layer/README.md) | `Chain`, `Switch` and `Driver` route every byte once and in order (`Route.tla`); `Children` keep stale ids, credit and control progress right (`Children.tla`); `Slots`, `Budget`, `Timers`, `WorkOwner` in Kani | the real routing code's steps are replayed against `Route.tla` (`RouteTrace.tla`, `src/stdlib/layer/route_trace.rs`); Kani harnesses with no stubs | `cargo xtask layer-verify trace`; TLC per config; `cargo kani -p fictionet --harness <name>` |
+| [`layer`](layer/README.md) | In the explorer, on the real code: `Chain`, `Switch` and `Driver` carry every token once and in order across a handover, hand over once, and end every run with nothing moving, and a write completion passes data that waits for it (holds, with nine controls); `Children` keep stale ids, credit and control progress right (CHILDREN). The memory rules in TLA+ (`BudgetWake.tla`, `ChildMemory.tla`, `Growth.tla`); `Slots`, `Budget`, `Timers`, `WorkOwner` in Kani | the explorations run the production `Chain`, `Switch`, `Driver` and `Children` with scripted parts; Kani harnesses with no stubs | `cargo xtask explore route children`; TLC per config; `cargo kani -p fictionet --harness <name>` |
 | [`buf`](buf/README.md) | Chunks and packets in Kani, over the short call sequences the area README gives. Chunks, over four-byte backings: the cursor, pieces and headroom; a pooled backing is paid by one budget at a time and goes back only from its last piece. Packets, over three steps: checksum flags clear on any byte change. Arenas, in Kani, for one call on any reachable state of up to four slots at any generations, and in the explorer, for every order of up to seven calls from empty: a removed id never resolves; no id resolves to another value; the count matches the slots in use; an insert takes the lowest free slot. The empty-view and arena harnesses and the arena exploration pass. The others have never finished. | production `fictionet-buf` and `Packet` APIs, without stubs | `cargo xtask verify buf`; `cargo xtask explore arena` |
 | [`layer-runtime`](layer-runtime/README.md) | the stream and datagram runners that run layer stacks on live sockets (`StreamRunner.tla`, `DatagramRunner.tla`) and `Framed` | models named to `services/stack/live.rs` and `layer/framed.rs` | TLC per config |
 | [`runtime`](runtime/README.md) | the runtime's state machines: executor, job context, regions, timers and the lab clock | each locked section of `src/run.rs`, `src/cx/*.rs` and `src/timer.rs` is one step; `JobContext.tla` was brought to the code (the cancellation guards it never had are gone) | TLC per config |
@@ -464,10 +464,11 @@ fixed with a test that fails before its fix:
   successful proofs from harnesses that have never finished.
   The buffer, TCP store, and world dispatch commands report their actual
   verdicts; their presence in this index does not claim a successful proof.
-- **The trace check covers data only.** `RouteTrace.tla` replays bytes
-  through `Chain`, `Switch` and `Driver`; the urgent path (`Written`,
-  `Reset`), ends of input, timers and work are checked by `Route_urgent`
-  and the unit tests, not by replay. Besides it, `ssh-layer`'s
+- **The routing exploration covers data, refusals and closed inputs.**
+  `cargo xtask explore route` runs the real `Chain`, `Switch` and
+  `Driver` over those, and the urgent edge over one write completion;
+  resets, ends of input, timers and work are checked by the unit tests.
+  Besides the explorations, `ssh-layer`'s
   `Transport.tla` traces are replayed on the production SSH transport and
   `tls-rfc` has trace checks (handshakes and record-layer schedules of the
   vendored rustls); Lean vectors tie DNS, MPTCP, HPACK, the HTTP/1
