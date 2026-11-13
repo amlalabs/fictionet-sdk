@@ -2,10 +2,11 @@
 //! it should. `cargo xtask explore` runs this.
 //!
 //! ```text
-//! explore [arena | runners | lab-clock | world-core | world-edge | route]...
+//! explore [EXPLORATION]...
 //! ```
 //!
-//! With no names, it runs them all. It prints every report, with how long
+//! `explore --help` lists the explorations. With no names, it runs them
+//! all. It prints every report, with how long
 //! it took and the path to anything it found, and fails if any exploration
 //! found other than what it expects.
 
@@ -13,24 +14,31 @@ use std::fmt::Debug;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
+use clap::{Parser, ValueEnum};
+
 use fictionet_explore::arena::ArenaCalls;
+use fictionet_explore::children::{self, ChildrenOverMux};
 use fictionet_explore::lab_clock::{LabClock, Task};
 use fictionet_explore::route::{
     self, ChainControl, ChainFlaw, Completion, Routing, Sends, SwitchControl, SwitchFlaw, Urgent,
 };
 use fictionet_explore::runners::{Carrier, DatagramRunner, Kind, Runner, StreamRunner};
+use fictionet_explore::ssh_channel::{Adjust, Claim, Policy, Violation};
+use fictionet_explore::tcp_port_zero_binding::{Allocation, Exhaustion, Preparation};
+use fictionet_explore::tcp_port_zero_socket::{SocketLifecycle, Violation as SocketViolation};
 use fictionet_explore::world_core::{self, Variant, WorldCore};
 use fictionet_explore::world_edge::{self, Adapter, Device, WorldEdge};
 use fictionet_explore::{Bounds, Expect, Model, Report, Verdict, explore, replay};
 
 /// Far more than any exploration here needs; reaching it is no verdict.
 const BOUNDS: Bounds = Bounds {
-    states: 4_000_000,
+    states: 1_000_000,
     depth: 100_000,
 };
 
-/// The explorations, by name.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The explorations, by name: each variant's name in kebab case, such as
+/// `world-core`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 enum Exploration {
     /// The real arena from empty through every order of seven inserts
     /// and removes, which must hold.
@@ -49,37 +57,70 @@ enum Exploration {
     /// Two attachments' frames through the lanes, the edge and a world
     /// that may refuse, which must hold, and its two controls.
     WorldEdge,
+    /// TCP port identity, admission, resets, allocation and preparation.
+    TcpPortZero,
+    /// Receive credit and adjustments on the production SSH channel.
+    SshAdjust,
     /// The real `Chain`, `Switch` and `Driver` routing tokens between
     /// scripted parts, which must hold, the urgent edge, and their
     /// controls.
     Route,
+    /// The real `Children` over a mux in its setups, which must hold, and
+    /// its controls.
+    Children,
 }
 
 impl Exploration {
-    const ALL: [Exploration; 6] = [
-        Exploration::Arena,
-        Exploration::Runners,
-        Exploration::LabClock,
-        Exploration::WorldCore,
-        Exploration::WorldEdge,
-        Exploration::Route,
-    ];
-
-    fn named(name: &str) -> Option<Exploration> {
-        match name {
-            "arena" => Some(Exploration::Arena),
-            "runners" => Some(Exploration::Runners),
-            "lab-clock" => Some(Exploration::LabClock),
-            "world-core" => Some(Exploration::WorldCore),
-            "world-edge" => Some(Exploration::WorldEdge),
-            "route" => Some(Exploration::Route),
-            _ => None,
-        }
-    }
-
     /// Runs it; returns how many of its cases did not find what they should.
     fn run(self) -> usize {
         match self {
+            Exploration::TcpPortZero => failed([
+                check("TCP port allocation", &Allocation, Expect::Holds),
+                check("TCP ephemeral range exhaustion", &Exhaustion, Expect::Holds),
+                check("TCP host preparation", &Preparation, Expect::Holds),
+                check(
+                    "TCP socket port identity and lifecycle",
+                    &SocketLifecycle {
+                        nonzero_reset: false,
+                    },
+                    Expect::Holds,
+                ),
+                breaks(
+                    "TCP socket with a nonzero reset guard (control)",
+                    &SocketLifecycle {
+                        nonzero_reset: true,
+                    },
+                    SocketViolation::PassiveResetRestores,
+                    Clone::clone,
+                ),
+            ]),
+            Exploration::SshAdjust => {
+                let model = |policy, claim| Adjust {
+                    window: 64,
+                    transfer: 64,
+                    policy,
+                    claim,
+                };
+                failed([
+                    check(
+                        "SSH full window adjustments",
+                        &model(Policy::HalfWindow, Claim::AtMost),
+                        Expect::Holds,
+                    ),
+                    breaks(
+                        "SSH adjustment bound is attainable",
+                        &model(Policy::HalfWindow, Claim::Below),
+                        Violation::BoundReached,
+                        |violation| *violation,
+                    ),
+                    breaks(
+                        "SSH with an adjustment after every release (control)",
+                        &model(Policy::EveryRelease, Claim::AtMost),
+                        Violation::Few,
+                        |violation| *violation,
+                    ),
+                ])
+            }
             Exploration::Arena => {
                 let met = check(
                     "arena through every order of seven calls",
@@ -126,6 +167,16 @@ impl Exploration {
                     check(
                         "world core with a proc that goes again for nothing (control)",
                         &core(Variant::Spins),
+                        Expect::ClockStill,
+                    ),
+                    check(
+                        "world core with a proc that goes again and arms a wake each step (control)",
+                        &core(Variant::ArmsAndSpins),
+                        Expect::ClockStill,
+                    ),
+                    check(
+                        "world core with a proc that goes again and spawns a child each step (control)",
+                        &core(Variant::SpawnsAndSpins),
                         Expect::ClockStill,
                     ),
                     check(
@@ -258,6 +309,95 @@ impl Exploration {
                     ),
                 ])
             }
+            Exploration::Children => {
+                let property = |broken: &children::Broken| broken.property();
+                let mut met: Vec<bool> = children::Setup::ALL
+                    .into_iter()
+                    .map(|setup| {
+                        check(
+                            &format!("children over a mux, {setup:?}"),
+                            &ChildrenOverMux::holds(setup),
+                            Expect::Holds,
+                        )
+                    })
+                    .collect();
+                for (name, variant, broken) in [
+                    (
+                        "a mux blind to generations",
+                        children::Variant::GenerationBlindMux,
+                        children::Property::NoStaleDelivery,
+                    ),
+                    (
+                        "results keyed by slot",
+                        children::Variant::SlotKeyedResults,
+                        children::Property::NoStaleDelivery,
+                    ),
+                    (
+                        "writes that say they cost nothing",
+                        children::Variant::FreeWrites,
+                        children::Property::CommandCredit,
+                    ),
+                    (
+                        "data that says it costs nothing, past credit",
+                        children::Variant::FreeData,
+                        children::Property::EventCredit,
+                    ),
+                    (
+                        "a runtime that polls cancelled work",
+                        children::Variant::PollsCancelled,
+                        children::Property::NoCancelledPoll,
+                    ),
+                    (
+                        "a runtime that forgets cancelled jobs",
+                        children::Variant::ForgetsCancelledJobs,
+                        children::Property::BoundedJobs,
+                    ),
+                ] {
+                    met.push(breaks(
+                        &format!("children over a mux with {name} (control)"),
+                        &ChildrenOverMux::control(variant),
+                        broken,
+                        property,
+                    ));
+                }
+                for (name, variant, pending) in [
+                    (
+                        "a runner deaf to credit",
+                        children::Variant::DeafToCredit,
+                        children::Property::CommandsGo,
+                    ),
+                    (
+                        "a runner deaf to room in the queue",
+                        children::Variant::DeafToRoom,
+                        children::Property::CommandsGo,
+                    ),
+                    (
+                        "a runner deaf to released payload",
+                        children::Variant::DeafToReleases,
+                        children::Property::CreditReturns,
+                    ),
+                    (
+                        "unmarked completions",
+                        children::Variant::UnmarkedCompletions,
+                        children::Property::CompletionProgress,
+                    ),
+                    (
+                        "a child's memory held for good",
+                        children::Variant::MemoryHeldForGood,
+                        children::Property::ConnectionProgress,
+                    ),
+                ] {
+                    let model = ChildrenOverMux::control(variant);
+                    met.push(stalls(
+                        &format!("children over a mux with {name} (control)"),
+                        &model,
+                        Expect::Deadlock,
+                        pending,
+                        |state| model.unmet(state).contains(&pending).then_some(pending),
+                    ));
+                }
+                met.into_iter().filter(|met| !met).count()
+            }
         }
     }
 }
@@ -344,25 +484,20 @@ fn stalls<M: Model, P: Copy + Debug + PartialEq>(
     met
 }
 
+/// Runs the named explorations, or all of them.
+#[derive(Parser)]
+struct Args {
+    /// The explorations to run. With none, every one runs.
+    #[arg(value_enum)]
+    explorations: Vec<Exploration>,
+}
+
 fn main() -> ExitCode {
-    let names: Vec<String> = std::env::args().skip(1).collect();
-    let chosen = if names.is_empty() {
-        Exploration::ALL.to_vec()
+    let Args { explorations } = Args::parse();
+    let chosen = if explorations.is_empty() {
+        Exploration::value_variants().to_vec()
     } else {
-        let mut chosen = Vec::new();
-        for name in &names {
-            match Exploration::named(name) {
-                Some(exploration) => chosen.push(exploration),
-                None => {
-                    eprintln!(
-                        "unknown exploration {name}: expected arena, runners, lab-clock, \
-                         world-core, world-edge or route"
-                    );
-                    return ExitCode::FAILURE;
-                }
-            }
-        }
-        chosen
+        explorations
     };
     let failed: usize = chosen.into_iter().map(Exploration::run).sum();
     if failed == 0 {
