@@ -5,8 +5,8 @@
 use std::time::Duration;
 
 use super::core::Core;
-use super::store::Fifo;
 use super::*;
+use fictionet_buf::Fifo;
 
 /// Any time the clock can hold: whole seconds and the nanoseconds within
 /// one.
@@ -20,7 +20,7 @@ fn any_instant() -> Instant {
 /// asked for and now, and accepts each that is, and the step's wake is
 /// the earlier of those it accepted.
 #[kani::proof]
-#[kani::unwind(3)]
+#[kani::unwind(6)]
 fn wake_at_refuses_a_time_not_after_now_and_keeps_the_earliest() {
     let mut core = Core::new();
     core.now = any_instant();
@@ -81,7 +81,7 @@ impl Step<(), Chosen> for Chosen {
 /// than the time of the step. The proc retired if it was done, and
 /// otherwise its deadline is the time it asked for if that was later.
 #[kani::proof]
-#[kani::unwind(3)]
+#[kani::unwind(6)]
 fn one_step_of_one_proc_keeps_the_step_guarantee() {
     let wake = if kani::any() {
         Some(any_instant())
