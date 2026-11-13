@@ -181,7 +181,15 @@ where
         region: key,
         job_lease: None,
     };
+    // The world function runs before any task: what it does with its `Cx`
+    // reaches the state through the run's setup slot.
+    *shared.setup.lock() = Some(std::mem::take(state.world.state_mut()));
     let future = world(cx);
+    *state.world.state_mut() = shared
+        .setup
+        .lock()
+        .take()
+        .expect("the setup slot holds the state until the world function returns");
     let admitted = state.world.state_mut().admit(root, Box::pin(future));
     debug_assert!(
         admitted.is_some(),
@@ -204,6 +212,10 @@ pub(crate) struct RunShared {
     queue: Mutex<Queue>,
     /// The `Env` of the task being polled, lent to the steps it runs.
     pub(crate) lend: Lend<AsyncState, RunProc>,
+    /// The run's state while the world function itself runs, before the
+    /// run's first turn: its setup reaches the state here, since no task
+    /// is polled yet. `None` from then on.
+    setup: Mutex<Option<AsyncState>>,
 }
 
 /// What reaches a run from outside its tasks' steps, for its next turn.
@@ -275,7 +287,8 @@ impl RunShared {
         polled.unwrap_or_else(|| panic!("{OUTSIDE}"))
     }
 
-    /// Calls `with` with the run's state, from inside one of its tasks.
+    /// Calls `with` with the run's state, from inside one of its tasks or
+    /// from the world function, before the run's first turn.
     ///
     /// # Panics
     ///
@@ -285,9 +298,20 @@ impl RunShared {
     }
 
     /// Calls `with` with the run's state if this is inside one of its
-    /// tasks, and gives back what it returns; `None` outside.
+    /// tasks, or in the world function before the run's first turn, and gives
+    /// back what it returns; `None` elsewhere.
     pub(crate) fn try_state<R>(&self, with: impl FnOnce(&mut AsyncState) -> R) -> Option<R> {
-        self.lend.borrow(|env| with(env.state()))
+        let mut with = Some(with);
+        let lent = self
+            .lend
+            .borrow(|env| with.take().map(|with| with(env.state())));
+        match lent.flatten() {
+            Some(result) => Some(result),
+            None => {
+                let with = with?;
+                self.setup.lock().as_mut().map(with)
+            }
+        }
     }
 
     /// Notes that task `seq` was woken, for the next turn to answer its
@@ -353,6 +377,7 @@ impl RunState {
             lab_now: LabNow::default(),
             queue: Mutex::new(Queue::default()),
             lend: Lend::new(),
+            setup: Mutex::new(None),
         });
         RunState {
             wait: Arc::default(),

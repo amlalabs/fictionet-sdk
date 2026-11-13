@@ -551,3 +551,27 @@ fn a_waker_on_another_thread_wakes_a_waiting_real_run() {
     }));
     assert!(out.is_ok(), "{out:?}");
 }
+
+/// The world function sets the run up before any task is polled: what it
+/// does with its `Cx` there, such as spawning a task or making a region's
+/// work, reaches the run, and the tasks it spawned run first.
+#[test]
+fn the_world_function_sets_the_run_up_before_its_first_turn() {
+    let order = Arc::new(Mutex::new(Vec::new()));
+    let seen = order.clone();
+    block_on(lab(Seed::from_u64(0), move |fcx| {
+        let early = seen.clone();
+        fcx.spawn(move |fcx| async move {
+            fcx.sleep(ms(1)).await?;
+            early.lock().push("spawned");
+            Ok(())
+        });
+        assert!(!fcx.is_cancelled());
+        async move {
+            seen.lock().push("world");
+            Ok(())
+        }
+    }))
+    .unwrap();
+    assert_eq!(*order.lock(), ["world", "spawned"]);
+}
