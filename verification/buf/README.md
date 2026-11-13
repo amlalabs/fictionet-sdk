@@ -10,26 +10,6 @@ slots). Every harness calls the production code through its API and stubs
 nothing. Backings are four bytes, as in the layer proofs these came from:
 a symbolic allocation size took the solver past the memory cap there.
 
-Each arena claim has two harnesses, with two bounds. One runs every
-order of three calls from an empty arena. The other runs every order of
-two calls after three inserts and then two removes, of the first and the
-last value in both orders, which leave two slots free, so that an insert
-must choose between them; three calls from empty never free two slots. A
-call is an insert, a remove of a value that is there, or a remove
-through an id that resolves to nothing, with the value removed and the
-id tried left symbolic; the claim is checked after the last call. A get
-changes nothing, so the check covers it. Within those same bounds, every
-harness also checks at each insert that it takes the lowest free slot,
-or a new slot when none is free, with the free slots read from the
-slots themselves rather than from the free list. Covers show that an
-insert after the start chose among two free slots and that an insert
-took a slot freed before the last one, in the harnesses with two free
-slots; in those from empty the same covers are unreachable, as they
-must be. The order of calls is concrete
-so that the arena's vectors have a fixed length in each run: with the
-kind of each call symbolic, with four calls from empty, or with both
-starts in one formula, CBMC ran out of memory at the 12 GiB cap.
-
 | Harness | Claim | Status |
 | --- | --- | --- |
 | `empty_views_do_not_need_a_backing_or_a_charge` | empty views can be cloned, split and edited without storage or a charge | Passed |
@@ -42,25 +22,76 @@ starts in one formula, CBMC ran out of memory at the 12 GiB cap.
 | `a_pooled_backing_is_charged_to_one_budget_at_every_instant` | taken by either budget, admitted by either, shared or not, dropped in either order: after every step the budgets hold the pool's charge plus one slot while a piece lives, and a live chunk's charge is its capacity | Never finished |
 | `recycle_happens_only_for_the_sole_owner` | with up to three pieces, made by cloning or splitting, the free list stays empty until the last piece is dropped | Never finished |
 | `checksum_flags_clear_on_any_byte_change` | over any three steps of verifying, editing, editing the header and moving the packet, a flag is set only if the stack set it and no later edit could have changed what it covers | Never finished |
-| `a_removed_id_never_resolves` | over every order of three calls from empty: once a value is removed, `get`, `get_mut` and `remove` through its id find nothing, including after an insert reuses its slot (cover satisfied); every insert takes the lowest free slot | Passed, 65 s |
-| `a_removed_id_never_resolves_with_two_free` | the same, over every order of two calls after two of three slots are freed (all three covers satisfied) | Passed, 269 s |
-| `an_id_never_resolves_to_another_values_slot` | over every order of three calls from empty: an id, given out or not, resolves only to the value whose insert returned that very id, and only while it is there; each value is reached by its own id; every insert takes the lowest free slot (covers that `get` and `get_mut` resolve satisfied) | Passed, 45 s |
-| `an_id_never_resolves_to_another_values_slot_with_two_free` | the same, over every order of two calls after two of three slots are freed (all four covers satisfied) | Passed, 133 s |
-| `live_matches_the_slots_in_use` | over every order of three calls from empty: the arena's count is the number of slots holding a value, and the number of values put in and not taken out; every insert takes the lowest free slot | Passed, 29 s |
-| `live_matches_the_slots_in_use_with_two_free` | the same, over every order of two calls after two of three slots are freed (both covers satisfied) | Passed, 97 s |
-| control: no generation bump | the generation bump taken out of `Arena::remove`, by hand and once, run on both `a_removed_id_never_resolves` harnesses | Failed as it must, each on 1 check, the assertion "a removed id resolved": from empty 1 of 922 in 38 s, with two free 1 of 922 in 129 s. With the bump put back, both passed |
-| control: a taken slot left free | `insert` made to leave the slot it takes on the free list (`free.last().copied()` for `free.pop()`), by hand and once, so the next insert overwrites a live value | Failed as it must: `an_id_never_resolves_to_another_values_slot_with_two_free` on "a value is not reached by its own id", 1 of 968 in 107 s, and `live_matches_the_slots_in_use_with_two_free` on "the count is not the slots in use", 1 of 933 in 3 s. Put back, both passed. The harnesses from empty cannot see it, which is why the start with two free slots exists. This control and the one above ran before the check that each insert takes the lowest free slot was added |
-| control: free indices left unsorted | `remove` made to push its index on the free list unsorted (`free.push` for the binary search and `free.insert`), by hand and once, so an insert takes the slot freed last and not the lowest | Failed as it must: `live_matches_the_slots_in_use_with_two_free` on "an insert did not take the lowest free slot", 1 of 1018 in 3 s. Put back, all six arena harnesses passed with the check, the times above. Before the check, this mutation passed the harnesses with two free slots |
+
+## Arena
+
+Each of the three claims has two harnesses with different bounds.
+
+- From empty: every order of three calls.
+- With two free: every order of two calls, after three inserts and two
+  removes. The removes take the first and the last value, in both
+  orders. Three calls from empty never leave two slots free.
+
+A call is an insert, a remove of a value that is there, or a remove
+through an id that resolves to nothing. Which value is removed, and which
+id is tried, are symbolic. Each claim is checked after the last call.
+Every insert also checks that it took the lowest free slot. It reads the
+free slots from the slots, not from the free list.
+
+The order of calls is fixed in each run, so the arena's vectors have a
+fixed length. In one formula, these did not fit the 12 GiB cap: four
+calls from empty, a start with symbolic removes, and both starts
+together. The kind of each of three calls left symbolic did fit, for the
+count claim: 60 s and a 6.7 GiB peak, in a review run.
+
+Every one of those runs starts its slots at generation zero. A seventh
+harness starts one slot at any generation, the last one included.
+
+A min-heap free list was tried, to make removes cheaper. With it, the
+harnesses did not fit under the 12 GiB cap, so the free list stays
+sorted.
+
+| Harness | Bound | Claim | Time | Peak memory |
+| --- | --- | --- | --- | --- |
+| `a_removed_id_never_resolves` | from empty | after a remove, `get`, `get_mut` and `remove` through the old id find nothing, even once its slot is reused | 65 s | not measured |
+| `a_removed_id_never_resolves_with_two_free` | with two free | the same | 269 s | not measured; a review run died at a 10 GiB cap |
+| `an_id_never_resolves_to_another_values_slot` | from empty | an id resolves only to the value its insert returned, and only while it is there; each value is reached by its own id | 45 s | not measured |
+| `an_id_never_resolves_to_another_values_slot_with_two_free` | with two free | the same | 133 s | not measured |
+| `live_matches_the_slots_in_use` | from empty | the count equals the slots holding a value, and the values put in and not taken out | 29 s | not measured |
+| `live_matches_the_slots_in_use_with_two_free` | with two free | the same | 97 s | not measured |
+| `a_removed_id_never_resolves_at_any_generation` | one slot at any generation, one remove, one insert | after a remove, the slot's generation is higher than the old id's, or the slot is not free; the old id then resolves to nothing | 6 s | 307 MB |
+
+All seven pass. Every cover is satisfied where it can be reached. The
+two-free covers are unreachable from empty, as they must be.
+
+Controls. Each was made by hand, run once and put back. After each was
+put back, the harnesses passed again.
+
+| Fault | Result |
+| --- | --- |
+| No generation bump in `remove` | Both removed-id harnesses fail: "a removed id resolved". |
+| `insert` leaves the slot it takes on the free list | Both two-free harnesses fail on the value or the count. The ones from empty cannot see it. |
+| `remove` pushes its index unsorted | `live_matches_the_slots_in_use_with_two_free` fails: "an insert did not take the lowest free slot". |
+| The generation moves once, then stops (`next.min(1)`) | The any-generation harness fails on the rule, in 4 s. |
+| The last generation wraps to zero (`wrapping_add`) | The any-generation harness fails on the rule, in 5 s. |
+
+The first two controls ran before the lowest-slot check was added. The
+six harnesses' times are from their last run before M1 merged. Their
+code, and the arena's, are unchanged since, so they were not run again.
+Only the seventh harness has a measured memory peak.
+
+## Running
 
 Run the area with `cargo xtask verify buf`; `cargo xtask verify buf kani`
 runs the same production harnesses. The command discovers both crates
 from their module inclusions and checks each harness separately. Run one
 with `cargo xtask kani fictionet-buf lib arena::proofs::<harness>`.
 
-The command fails overall. The empty-view harness and the six arena
+The command fails overall. The empty-view harness and the seven arena
 harnesses have passed. The others have never finished: the checksum and
 recycling harnesses ran for hours without a verdict, near the 12 GiB
-cap, and the rest were not run to the end. No counterexample and no proof is claimed for any of them.
+cap, and the rest were not run to the end. No counterexample and no
+proof is claimed for any of them.
 
 The recycling claim requires room for the backing and the free list
 places. Its budget includes `slots * size_of::<Arc<Backing>>()`, matching

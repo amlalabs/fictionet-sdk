@@ -202,3 +202,108 @@ fn an_arena_holds_what_its_values_hold() {
     assert_eq!(held.of(&budget), 20);
     assert_eq!(held.accounts_for(&budget), Ok(()));
 }
+
+/// A small deterministic stream of choices, so a failing order repeats.
+struct Choices(u64);
+
+impl Choices {
+    fn below(&mut self, n: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 % n as u64) as usize
+    }
+}
+
+/// In long mixed runs of inserts and removes, every insert takes the
+/// lowest slot that is free at that moment, whatever order the slots were
+/// freed in.
+#[test]
+fn the_lowest_free_slot_comes_out_first_in_any_order() {
+    for seed in 1..=32u64 {
+        let mut choose = Choices(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        let mut arena = Arena::new();
+        let mut live: Vec<Id<u32>> = Vec::new();
+        let mut free: BTreeSet<u32> = BTreeSet::new();
+        let mut slots = 0u32;
+        for step in 0..2_000u32 {
+            if live.is_empty() || choose.below(5) < 2 {
+                let id = arena.insert(step);
+                let expected = free.pop_first().unwrap_or_else(|| {
+                    slots += 1;
+                    slots - 1
+                });
+                assert_eq!(id.index, expected, "seed {seed}, step {step}");
+                live.push(id);
+            } else {
+                let id = live.swap_remove(choose.below(live.len()));
+                assert!(arena.remove(id).is_some());
+                free.insert(id.index);
+            }
+        }
+    }
+}
+
+/// An arena made with room for some values takes that many without
+/// allocating again.
+#[test]
+fn an_arena_with_room_takes_that_many_without_growing() {
+    let mut arena = Arena::with_capacity(10);
+    let room = arena.slots.capacity();
+    assert!(room >= 10);
+    for n in 0..room {
+        arena.insert(n);
+    }
+    assert_eq!(arena.slots.capacity(), room);
+    assert_eq!(arena.len(), room);
+}
+
+/// Ids of one slot order by generation: a later value in a slot has a
+/// greater id than an earlier one.
+#[test]
+fn ids_of_one_slot_order_by_generation() {
+    let mut arena = Arena::new();
+    let first = arena.insert('a');
+    arena.remove(first);
+    let second = arena.insert('b');
+    arena.remove(second);
+    let third = arena.insert('c');
+    assert_eq!((first.index, second.index), (third.index, third.index));
+    assert!(first < second && second < third);
+}
+
+/// A forked arena has the room its original has, in its slots and its
+/// free list, and the same calls make the two allocate again at the same
+/// calls.
+#[test]
+fn a_forked_arena_keeps_its_room_and_grows_when_it_would() {
+    let mut arena = Arena::with_capacity(16);
+    let ids: Vec<Id<u32>> = (0..12).map(|n| arena.insert(n)).collect();
+    for &i in &[3, 7, 1, 9, 5] {
+        arena.remove(ids[i]);
+    }
+    let mut fork = arena.fork();
+    assert_eq!(fork.slots.capacity(), arena.slots.capacity());
+    assert_eq!(fork.free.capacity(), arena.free.capacity());
+
+    fn grow(arena: &mut Arena<u32>, steps: u32) -> Vec<(bool, bool)> {
+        let mut seen = Vec::new();
+        let mut kept = Vec::new();
+        for step in 0..steps {
+            let before = (arena.slots.capacity(), arena.free.capacity());
+            if step % 4 == 3 {
+                if let Some(id) = kept.pop() {
+                    arena.remove(id);
+                }
+            } else {
+                kept.push(arena.insert(step));
+            }
+            let after = (arena.slots.capacity(), arena.free.capacity());
+            seen.push((after.0 != before.0, after.1 != before.1));
+        }
+        seen
+    }
+    let straight = grow(&mut arena, 200);
+    assert!(straight.iter().any(|&(slots, _)| slots));
+    assert_eq!(grow(&mut fork, 200), straight);
+}
