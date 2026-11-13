@@ -1984,6 +1984,48 @@ fn migration() {
     );
 }
 
+/// RFC 9000 sections 8 and 9.3: until a new path is validated, the server
+/// sends to its address at most three times what it received from that
+/// address. A datagram from any other address adds nothing to the path's
+/// credit.
+#[test]
+fn datagrams_from_another_address_add_no_path_credit() {
+    let _guard = subscribe();
+    let mut pair = Pair::default();
+    let (client_ch, server_ch) = pair.connect();
+    pair.drive();
+
+    // The client moves; its ping moves the server's path to the new
+    // address, which is not validated yet.
+    pair.client.addr = SocketAddr::new(
+        Ipv4Addr::new(127, 0, 0, 1).into(),
+        CLIENT_PORTS.lock().unwrap().next().unwrap(),
+    );
+    pair.client_conn_mut(client_ch).ping();
+    pair.drive_client();
+    let ping = pair.server.inbound.back().unwrap().clone();
+    pair.drive_server();
+    assert_eq!(
+        pair.server_conn_mut(server_ch).remote_address(),
+        pair.client.addr
+    );
+    let credit = pair.server_conn_mut(server_ch).total_recvd();
+    assert_ne!(credit, 0);
+
+    // The same datagram again, from an address that is not the path's.
+    let elsewhere = SocketAddr::new(
+        Ipv4Addr::new(127, 0, 0, 1).into(),
+        CLIENT_PORTS.lock().unwrap().next().unwrap(),
+    );
+    pair.server.inbound.push_back(ping);
+    pair.server.drive(pair.time, elsewhere);
+    assert_eq!(
+        pair.server_conn_mut(server_ch).remote_address(),
+        pair.client.addr
+    );
+    assert_eq!(pair.server_conn_mut(server_ch).total_recvd(), credit);
+}
+
 fn test_flow_control(config: TransportConfig, window_size: usize) {
     let _guard = subscribe();
     let mut pair = Pair::new(
