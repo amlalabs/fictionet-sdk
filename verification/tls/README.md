@@ -281,7 +281,11 @@ scheme. Some claims are replays only, because CBMC does not finish them in
 10 GiB: an error made from a handshake message, encoding a retry request
 for its ECH confirmation, a TLS 1.2 client keeping the server's exchange
 and signature past the parsing reservation, and ECH retry descriptor
-growth against `parse_room`.
+growth against `parse_room`. One more is a replay only because its
+harness passed 4 GiB, the limit a harness must finish in, even with the
+real groups left out of the exchange: a shared secret outlives the
+exchange that made it and refunds its payment after it is freed
+(`crypto::ring::kx::costs`). That claim is open for Kani.
 
 The SDK's RSA scratch bound (`rsa_signing_storage`) is derived from the
 rsa crate's working set, not measured. At 4096 bits it charges about

@@ -2,6 +2,8 @@
 //! has no type parameter: it is ids, integers and packets.
 
 use fictionet_buf::{Arena, Audit, Fifo, Fork, Id, Seq};
+#[cfg(all(verus_keep_ghost, any(verus_world, verus_budget)))]
+use vstd::prelude::*;
 
 use super::ask::{AskId, Asked};
 use super::attach::{AttachId, Attached, Input};
@@ -24,6 +26,10 @@ use crate::{AttachError, Packet};
 pub(super) const PROCS: usize = 1;
 
 /// Budget nodes: the root and the one proc's own node.
+#[cfg_attr(
+    all(verus_keep_ghost, any(verus_world, verus_budget)),
+    vstd::prelude::verus_verify
+)]
 pub(super) const NODES: usize = 2;
 
 /// Links: neither harness makes one, and one keeps the type usable.
@@ -47,6 +53,7 @@ const ENDS: usize = 2 * LINKS;
 /// The name of a proc: a part a world runs, spawned with
 /// [`World::spawn`](super::World::spawn) or [`Env::spawn`](super::Env::spawn).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Audit, Fork)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
 pub struct ProcId(pub(super) Id<Proc>);
 
 impl ProcId {
@@ -59,6 +66,7 @@ impl ProcId {
 /// A proc's wake time, with the number of wakes armed before it, which
 /// orders wakes at one time.
 #[derive(Clone, Copy, Fork, PartialEq, Eq, Hash)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
 pub(super) struct Wake {
     pub(super) at: Instant,
     arming: u64,
@@ -77,6 +85,7 @@ pub(super) struct Room {
 /// part, which the world keeps at the same index, and its link ends, each
 /// of which names it as its owner. Nothing in it is a list.
 #[derive(Fork, PartialEq, Eq, Hash)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
 pub(super) struct Proc {
     parent: Option<ProcId>,
     /// The budget node it charges, its own. It charges no other, so it
@@ -98,6 +107,7 @@ pub(super) struct Proc {
 /// to the core when the step returns `Pending`. Waits at link ends, for
 /// room and for answers are registered as they are refused.
 #[derive(Default)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
 pub(super) struct Declared {
     /// The earliest wake time asked for.
     pub(super) wake: Option<Instant>,
@@ -129,6 +139,7 @@ pub(super) enum Taken {
 /// procs, the ready queue, links, budgets, attachments, and the asks in
 /// flight.
 #[derive(Fork, PartialEq, Eq, Hash)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
 pub(super) struct Core {
     /// The time of the current or last step.
     pub(super) now: Instant,
@@ -140,13 +151,14 @@ pub(super) struct Core {
     pub(super) ready: Fifo<ProcId, PROCS>,
     pub(super) links: Arena<Link, LINKS>,
     pub(super) budgets: Budgets,
-    /// The root of the budget tree, which never refuses.
+    /// The root of the budget tree, whose limit is `usize::MAX`.
     root: BudgetId,
     pub(super) attachments: Arena<Attached, ATTACHMENTS>,
     pub(super) asks: Arena<Asked, ASKS>,
 }
 
 /// Puts `id` on the ready queue, unless it is there already or gone.
+#[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
 fn ready_in(procs: &mut Arena<Proc, PROCS>, ready: &mut Fifo<ProcId, PROCS>, id: ProcId) {
     if let Some(proc) = procs.get_mut(id.0)
         && !proc.queued
@@ -245,6 +257,7 @@ impl Core {
 
     /// Takes the next proc to step off the ready queue, skipping procs
     /// that retired after they were queued.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
     pub(super) fn next_ready(&mut self) -> Option<ProcId> {
         for _ in 0..self.ready.len() {
             let id = self.ready.pop_front()?;
@@ -258,6 +271,7 @@ impl Core {
 
     /// Readies every proc whose wake time is at or before `now`, in time
     /// and then arming order, taking each wake out.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
     pub(super) fn fire(&mut self, now: Instant) {
         let mut due: Seq<(Instant, u64, ProcId), PROCS> = Seq::new();
         for (id, proc) in self.procs.iter() {
@@ -278,6 +292,7 @@ impl Core {
     }
 
     /// The earliest wake time of any proc.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
     pub(super) fn first_wake(&self) -> Option<Instant> {
         self.procs
             .iter()
@@ -373,6 +388,7 @@ impl Core {
     /// about to be stepped, or retired. Its wait for room it keeps, so it
     /// keeps its place in line, until it gets its charge or a step of it
     /// ends without asking for one.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
     pub(super) fn clear_waits(&mut self, id: ProcId) {
         let Some(proc) = self.procs.get_mut(id.0) else {
             return;
@@ -421,6 +437,7 @@ impl Core {
 
     /// Registers what `id` declared in a step that returned `Pending`,
     /// and readies it at once if it asked to go again.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
     pub(super) fn install(&mut self, id: ProcId, declared: Declared) {
         if !self.is_live(id) {
             return;
