@@ -28,6 +28,10 @@ libfuzzer-sys = { version = "0.4", default-features = false }
 ring = "0.17"
 bytes = "1"
 
+# The explore example drives the same specifications through the explorer.
+[dev-dependencies]
+fictionet-explore = { path = "../explore" }
+
 [features]
 libfuzzer = ["libfuzzer-sys/link_libfuzzer"]
 
