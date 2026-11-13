@@ -264,9 +264,10 @@ the world's state, scheduler, budget or allocation properties.
 ## Production checks and assessment
 
 The shipping changes are a checksum module move with an inline update
-helper, and the zero-capacity array Table correction. The latter replaces
-unchecked access at slot zero with checked access and has a focused empty
-table regression test. The checksum algorithm and its accumulation
+helper, and the zero-capacity array Table correction. The latter, which
+the Verus work found too and whose form is kept, returns `None` from an
+empty table before it reaches slot zero, and has a focused empty table
+regression test. The checksum algorithm and its accumulation
 precondition are unchanged.
 
 The affected buffer store tests and the shipping checksum/hop regressions
