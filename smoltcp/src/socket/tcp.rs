@@ -226,7 +226,7 @@ const RTTE_MIN_RTO: u32 = 1000;
 // seconds
 const RTTE_MAX_RTO: u32 = 60_000;
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct RttEstimator {
     /// true if we have made at least one rtt measurement.
     have_measurement: bool,
@@ -328,7 +328,7 @@ impl RttEstimator {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Timer {
     Idle {
         keep_alive_at: Option<Instant>,
@@ -498,6 +498,8 @@ struct Tuple {
 /// attempts will be reset.
 #[derive(Debug)]
 pub struct Socket {
+    #[cfg(feature = "explore")]
+    nonzero_listener_reset: bool,
     state: State,
     timer: Timer,
     rtte: RttEstimator,
@@ -613,6 +615,185 @@ pub struct Socket {
     rx_waker: WakerRegistration,
 
     tx_waker: WakerRegistration,
+}
+
+/// Structural state for explorations whose sockets never carry payload or
+/// install callbacks. The packet stores must be empty, and their fixed
+/// capacities are retained. Pool identity and unregistered wakers do not
+/// affect this environment.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EmptySocketState {
+    nonzero_listener_reset: bool,
+    state: State,
+    timer: Timer,
+    rtte: RttEstimator,
+    rx_capacity: usize,
+    tx_capacity: usize,
+    rx_fin_received: bool,
+    timeout: Option<Duration>,
+    keep_alive: Option<Duration>,
+    hop_limit: Option<u8>,
+    syn_mss: SynMss,
+    remote_syn_mss: Option<u16>,
+    listen_endpoint: Option<IpListenEndpoint>,
+    tuple: Option<Tuple>,
+    local_seq_no: TcpSeqNumber,
+    remote_seq_no: TcpSeqNumber,
+    remote_last_seq: TcpSeqNumber,
+    local_seq_max: TcpSeqNumber,
+    remote_last_ack: Option<TcpSeqNumber>,
+    remote_last_win: u16,
+    remote_win_end: Option<TcpSeqNumber>,
+    remote_win_shift: u8,
+    remote_win_len: usize,
+    remote_win_scale: Option<u8>,
+    remote_has_sack: bool,
+    remote_mss: usize,
+    remote_last_ts: Option<Instant>,
+    local_rx_last_seq: Option<TcpSeqNumber>,
+    local_rx_last_ack: Option<TcpSeqNumber>,
+    local_rx_dup_acks: u8,
+    pending_fast_retransmit: bool,
+    closed_before_syn_ack: bool,
+    ack_delay: Option<Duration>,
+    ack_delay_timer: AckDelayTimer,
+    challenge_ack_timer: Instant,
+    nagle: bool,
+    congestion_controller: reno::Reno,
+    timestamps_enabled: bool,
+    timestamp_offset: u32,
+    ipv4_identification: Option<u16>,
+    settings: Settings,
+    last_remote_tsval: u32,
+    syn_options: Vec<u8>,
+    syn_ipv4_options: crate::wire::Ipv4OptionBytes,
+    syn_ipv4_destination: Option<core::net::Ipv4Addr>,
+    segment_extra: Vec<u8>,
+    ack_asked: bool,
+    rst_options: Option<Vec<u8>>,
+}
+
+#[cfg(feature = "explore")]
+impl core::hash::Hash for EmptySocketState {
+    fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
+        core::mem::discriminant(&self.state).hash(state);
+        self.listen_endpoint.hash(state);
+        self.tuple
+            .map(|tuple| (tuple.local, tuple.remote))
+            .hash(state);
+        self.local_seq_no.0.hash(state);
+        self.remote_seq_no.0.hash(state);
+        self.remote_last_seq.0.hash(state);
+        self.local_seq_max.0.hash(state);
+    }
+}
+
+#[cfg(feature = "explore")]
+impl Socket {
+    /// Reads the retained passive listener independently of the active tuple.
+    pub fn listener_endpoint(&self) -> Option<IpListenEndpoint> {
+        self.listen_endpoint
+    }
+
+    /// Deliberately requires a nonzero listener port when restoring after reset.
+    pub fn require_nonzero_listener_reset(&mut self) {
+        self.nonzero_listener_reset = true;
+    }
+
+    /// Read the actual private state of an empty socket, with every instant
+    /// it holds taken relative to `now`. The socket only compares its
+    /// instants with each other and with the time it is given, so two
+    /// sockets whose states differ by a shift of time behave the same. The
+    /// one exception is the challenge ACK limit, which is only compared
+    /// with now: any instant at or before now reads as now. Keep-alive and
+    /// the zero window probe also arm at the instant zero to mean "at
+    /// once", which a shift would change; neither runs without a keep-alive
+    /// interval and payload. This projection is restricted to callers that
+    /// set no keep-alive, never install wakers, timestamp clocks or segment
+    /// callbacks and never enqueue or receive payload.
+    pub fn empty_state(&self, now: Instant) -> EmptySocketState {
+        assert!(self.rx.is_empty() && self.rx.descriptors() == 0);
+        assert!(self.tx.is_empty() && self.tx.held() == 0);
+        assert!(self.assembler.is_empty());
+        assert!(self.tsval_generator.is_none() && self.segment_options.is_none());
+        assert!(self.keep_alive.is_none());
+        let shift = |at: Instant| Instant::from_micros(at.total_micros() - now.total_micros());
+        let timer = match self.timer {
+            Timer::Idle { keep_alive_at } => Timer::Idle {
+                keep_alive_at: keep_alive_at.map(shift),
+            },
+            Timer::Retransmit { expires_at } => Timer::Retransmit {
+                expires_at: shift(expires_at),
+            },
+            Timer::FastRetransmit => Timer::FastRetransmit,
+            Timer::ZeroWindowProbe { expires_at, delay } => Timer::ZeroWindowProbe {
+                expires_at: shift(expires_at),
+                delay,
+            },
+            Timer::Close { expires_at } => Timer::Close {
+                expires_at: shift(expires_at),
+            },
+        };
+        let rtte = RttEstimator {
+            timestamp: self.rtte.timestamp.map(|(at, seq)| (shift(at), seq)),
+            ..self.rtte
+        };
+        let ack_delay_timer = match self.ack_delay_timer {
+            AckDelayTimer::Waiting(at) => AckDelayTimer::Waiting(shift(at)),
+            other => other,
+        };
+        EmptySocketState {
+            nonzero_listener_reset: self.nonzero_listener_reset,
+            state: self.state,
+            timer,
+            rtte,
+            rx_capacity: self.rx.capacity(),
+            tx_capacity: self.tx.capacity(),
+            rx_fin_received: self.rx_fin_received,
+            timeout: self.timeout,
+            keep_alive: self.keep_alive,
+            hop_limit: self.hop_limit,
+            syn_mss: self.syn_mss,
+            remote_syn_mss: self.remote_syn_mss,
+            listen_endpoint: self.listen_endpoint,
+            tuple: self.tuple,
+            local_seq_no: self.local_seq_no,
+            remote_seq_no: self.remote_seq_no,
+            remote_last_seq: self.remote_last_seq,
+            local_seq_max: self.local_seq_max,
+            remote_last_ack: self.remote_last_ack,
+            remote_last_win: self.remote_last_win,
+            remote_win_end: self.remote_win_end,
+            remote_win_shift: self.remote_win_shift,
+            remote_win_len: self.remote_win_len,
+            remote_win_scale: self.remote_win_scale,
+            remote_has_sack: self.remote_has_sack,
+            remote_mss: self.remote_mss,
+            remote_last_ts: self.remote_last_ts.map(shift),
+            local_rx_last_seq: self.local_rx_last_seq,
+            local_rx_last_ack: self.local_rx_last_ack,
+            local_rx_dup_acks: self.local_rx_dup_acks,
+            pending_fast_retransmit: self.pending_fast_retransmit,
+            closed_before_syn_ack: self.closed_before_syn_ack,
+            ack_delay: self.ack_delay,
+            ack_delay_timer,
+            challenge_ack_timer: shift(self.challenge_ack_timer.max(now)),
+            nagle: self.nagle,
+            congestion_controller: self.congestion_controller.clone(),
+            timestamps_enabled: self.timestamps_enabled,
+            timestamp_offset: self.timestamp_offset,
+            ipv4_identification: self.ipv4_identification,
+            settings: self.settings,
+            last_remote_tsval: self.last_remote_tsval,
+            syn_options: self.syn_options.clone(),
+            syn_ipv4_options: self.syn_ipv4_options,
+            syn_ipv4_destination: self.syn_ipv4_destination,
+            segment_extra: self.segment_extra.clone(),
+            ack_asked: self.ack_asked,
+            rst_options: self.rst_options.clone(),
+        }
+    }
 }
 
 const DEFAULT_MSS: usize = 536;
@@ -860,6 +1041,8 @@ impl Socket {
         let rx_cap_log2 = mem::size_of::<usize>() * 8 - rx_capacity.leading_zeros() as usize;
 
         Socket {
+            #[cfg(feature = "explore")]
+            nonzero_listener_reset: false,
             state: State::Closed,
             timer: Timer::new(),
             rtte: RttEstimator::default(),
@@ -2221,6 +2404,13 @@ impl Socket {
         } else {
             control
         };
+        let restore_listener = self.listen_endpoint.is_some();
+        #[cfg(feature = "explore")]
+        let restore_listener = restore_listener
+            && (!self.nonzero_listener_reset
+                || self
+                    .listen_endpoint
+                    .is_some_and(|endpoint| endpoint.port != 0));
         match (self.state, state_control) {
             // RSTs are not accepted in the LISTEN state.
             (State::Listen, TcpControl::Rst) => return None,
@@ -2230,7 +2420,7 @@ impl Socket {
             // that SYN-RECEIVED was actually converted from the LISTEN state (another possible
             // reason is TCP simultaneous open).
             // Nothing of the old peer's connection carries over to the next one.
-            (State::SynReceived, TcpControl::Rst) if self.listen_endpoint.is_some() => {
+            (State::SynReceived, TcpControl::Rst) if restore_listener => {
                 let listen_endpoint = self.listen_endpoint;
                 self.reset();
                 self.listen_endpoint = listen_endpoint;

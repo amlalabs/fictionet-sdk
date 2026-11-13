@@ -15,8 +15,7 @@ use web_time::SystemTime as EngineTime;
 
 use rustls::server::{ClientHello, ResolvesServerCert};
 
-use fictionet::Cx;
-use fictionet::stdlib::layer::{Budget, Closing, Datagrams, Env};
+use fictionet::stdlib::layer::{Budget, Closing, Datagrams};
 use fictionet::stdlib::network::ConnInfo;
 use fictionet::stdlib::protocols::http3::error_code as code;
 use fictionet::stdlib::services::quic::{
@@ -25,6 +24,8 @@ use fictionet::stdlib::services::quic::{
 use fictionet::stdlib::services::stack::Boxed;
 use fictionet::stdlib::services::tls::{self, CertifiedKey};
 use fictionet::stdlib::world::net::{DatagramServer, PreparedShare};
+use fictionet::time::Instant;
+use fictionet::{Cx, Entropy};
 
 use super::sites::HTTP3_CONNECTIONS;
 use super::{CheckedHttp3Profile, Handler, Limits, Observe, Responder, VHost, VirtualHosts};
@@ -107,8 +108,8 @@ impl Http3Sites {
         // The connections on this socket share its session store.
         let sessions =
             tls::session_store(budget).expect("a new socket's budget holds its session store");
-        let run_state = move |env: &mut Env<'_, ()>| {
-            let mut shared = tls::run_state_from(env.entropy(), env.now(), start);
+        let run_state = move |entropy: &dyn Entropy, now: Instant| {
+            let mut shared = tls::run_state_from(entropy, now, start);
             shared.server_sessions = Box::new(sessions.clone());
             shared
         };

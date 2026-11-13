@@ -861,6 +861,7 @@ impl ConnectionCore<ClientConnectionData> {
 /// Unbuffered version of `ClientConnection`
 ///
 /// See the [`crate::unbuffered`] module docs for more details
+#[derive(fictionet_buf::Fork)]
 pub struct UnbufferedClientConnection {
     inner: UnbufferedConnectionCommon<ClientConnectionData>,
 }

@@ -66,6 +66,11 @@ fork_by_clone!(crate::msgs::persist::Tls12ClientSessionValue);
 // A name the client offered: plain bytes it owns.
 fork_by_clone!(crate::msgs::handshake::ProtocolName);
 
+fork_by_clone!(
+    crate::msgs::handshake::CertificateChain<'static>,
+    crate::msgs::handshake::EchConfigPayload,
+);
+
 // The error a connection failed with: a value that is never written, and
 // what it shares, an error from elsewhere, is never written either.
 fork_by_clone!(crate::Error);

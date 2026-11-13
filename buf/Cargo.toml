@@ -1,7 +1,8 @@
 # Fictionet's bytes and budgets: Chunk, Budget, Charge, Waiter and Pool;
 # ids and arenas; and the Audit and Fork traits.
 # Standard library and its own derives only, so the vendored smoltcp can
-# hold chunks.
+# hold chunks. In the browser it also takes web-time, whose clocks stand in
+# for the standard ones there and are plain data like them.
 [package]
 name = "fictionet-buf"
 version.workspace = true
@@ -11,12 +12,20 @@ description = "Bytes on their way through a Fictionet world, and what pays for t
 license = "MIT OR Apache-2.0"
 publish = false
 
+[package.metadata.verus]
+verify = true
+
 [features]
 explore = []
 
 [lints.rust]
 unsafe_code = "forbid"
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(verus_keep_ghost)", "cfg(verus_store)", "cfg(verus_fixed)", "cfg(verus_arena)"] }
 
 [dependencies]
 fictionet-derive = { path = "../derive" }
+
+# web-time has clocks of its own only on this target; elsewhere it
+# re-exports the standard ones, which the plain list already covers.
+[target.'cfg(all(target_family = "wasm", target_os = "unknown"))'.dependencies]
+web-time = "1"

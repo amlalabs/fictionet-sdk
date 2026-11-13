@@ -45,14 +45,16 @@ pub struct Versions<'a> {
 /// `DATE` at the run's start, and rustls's in-memory session stores on both
 /// sides.
 fn run_state(env: &Env<'_, ()>) -> rustls::RunState {
+    run_state_at(env.entropy(), env.now())
+}
+
+/// [`run_state`] from the run's `entropy` at the world's instant `now`, as
+/// a listener makes one for each connection it admits.
+fn run_state_at(entropy: &dyn Entropy, now: Instant) -> rustls::RunState {
     rustls::RunState {
         server_sessions: Box::new(rustls::server::ServerSessionMemoryCache::new(256)),
         client_sessions: Box::new(rustls::client::ClientSessionMemoryCache::new(256)),
-        ..tls::run_state_from(
-            env.entropy(),
-            env.now(),
-            UNIX_EPOCH + Duration::from_secs(DATE),
-        )
+        ..tls::run_state_from(entropy, now, UNIX_EPOCH + Duration::from_secs(DATE))
     }
 }
 
@@ -368,19 +370,30 @@ impl SdkHq {
         let (client, server, endpoint) = configs(b"hq-interop", versions);
         let budget = Budget::new(64 << 20);
         let mut observations = Observations::new(0);
-        let mut env = Env::new(Instant::ZERO, entropy.as_ref(), &budget, &mut observations);
+        let mut timers = Timetable::<()>::new();
+        let mut env = Env::new(
+            Instant::ZERO,
+            entropy.as_ref(),
+            &budget,
+            &mut observations,
+            &mut timers,
+        );
         let (server, remote) = match side {
             Side::Client => (None, SERVER),
             Side::Server => (Some(server), CLIENT),
         };
-        let mut quic = layer(&mut env, endpoint, server, validation);
+        let quic = layer(&mut env, endpoint, server, validation);
+        let mut driver = Driver::new(quic, entropy, budget, Instant::ZERO);
         if side == Side::Client {
-            quic.connect(&mut env, client, SERVER.parse().unwrap(), "localhost")
+            driver
+                .with_layer(|quic, env| {
+                    quic.connect(env, client, SERVER.parse().unwrap(), "localhost")
+                })
                 .unwrap();
         }
         Self {
             sdk: Sdk {
-                driver: Driver::new(quic, entropy, budget, Instant::ZERO),
+                driver,
                 remote: remote.parse().unwrap(),
             },
             app: Hq::new(side),
@@ -495,7 +508,7 @@ impl SdkH3 {
             &child_scopes,
             &fictionet::stdlib::layer::Budgets::default(),
             ListenerConfig {
-                run_state: Arc::new(|env: &mut Env<'_, ()>| run_state(env)),
+                run_state: Arc::new(run_state_at),
                 endpoint,
                 server: Arc::new(server),
                 connections: CONNECTIONS,

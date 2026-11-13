@@ -385,6 +385,21 @@ https://docs.rs/rustls/latest/rustls/manual/_03_howto/index.html#unexpected-eof"
             failed.map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))
         }
 
+        /// [`Self::check_error`], and fails with [`Error::SendingClosed`]
+        /// once this side may send nothing more: plaintext is not taken
+        /// after a `close_notify` or a fatal alert (RFC 8446 sections 6.1
+        /// and 6.2).
+        fn check_writable(&self) -> io::Result<()> {
+            self.check_error()?;
+            match self.core.common_state.sending_closed() {
+                true => Err(io::Error::new(
+                    io::ErrorKind::BrokenPipe,
+                    Error::SendingClosed,
+                )),
+                false => Ok(()),
+            }
+        }
+
         /// Send or buffer as much of `payload` as possible.
         ///
         /// This updates the TLS 1.3 traffic keys as needed between records.
@@ -414,12 +429,12 @@ https://docs.rs/rustls/latest/rustls/manual/_03_howto/index.html#unexpected-eof"
 
     impl<T: SideData> PlaintextSink for ConnectionCommon<T> {
         fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-            self.check_error()?;
+            self.check_writable()?;
             Ok(self.send_plaintext(buf.into()))
         }
 
         fn write_vectored(&mut self, bufs: &[io::IoSlice<'_>]) -> io::Result<usize> {
-            self.check_error()?;
+            self.check_writable()?;
             let payload_owner: Vec<&[u8]>;
             let payload = match bufs.len() {
                 0 => return Ok(0),
@@ -971,6 +986,7 @@ impl<Data: SideData> ConnectionCommon<Data> {
 }
 
 /// Interface shared by unbuffered client and server connections.
+#[derive(fictionet_buf::Fork)]
 pub struct UnbufferedConnectionCommon<Data: SideData> {
     pub(crate) core: ConnectionCore<Data>,
     wants_write: bool,
@@ -1090,10 +1106,7 @@ impl<Data: SideData> ConnectionCore<Data> {
             } else {
                 0.into()
             };
-            if unprocessed
-                && (!self.common_state.reserve_step()
-                    || !self.common_state.reserve_crypto(crypto_room))
-            {
+            if unprocessed && !self.common_state.reserve_step(crypto_room) {
                 break;
             }
 
@@ -1605,6 +1618,11 @@ impl<Data: SideData> ConnectionCore<Data> {
             Ok(st) => st,
             Err(e) => return Err(e.clone()),
         };
+        // RFC 8446 sections 6.1 and 6.2: no KeyUpdate, and no new sending
+        // keys, after this side's final alert or a fatal alert from the peer.
+        if self.common_state.sending_closed() {
+            return Err(Error::SendingClosed);
+        }
         let mut sent = Ok(());
         if !self
             .common_state

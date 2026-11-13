@@ -67,7 +67,7 @@ use std::sync::{Arc, LazyLock};
 
 use fictionet::stdlib::layer::{
     Admit, Audit, Budget, Chain, CommandOf, Driver, Env, EventOf, Handoff, Handover, Held, Layer,
-    Port, Side, Successor, Switch, Top,
+    Lower as LowerSide, Port, Side, Successor, Switch, Top, Upper as UpperSide,
 };
 use fictionet::time::Instant;
 use fictionet::{Seed, SeededEntropy};
@@ -622,7 +622,7 @@ where
 
     fn on_event(
         &mut self,
-        env: &mut Env<'_, U::Report>,
+        env: &mut Env<'_, U::Report, U::Timer>,
         event: EventOf<U::Lower>,
     ) -> Result<Admit<EventOf<U::Lower>>, U::Error> {
         let whole = event.clone();
@@ -640,30 +640,37 @@ where
 
     fn on_command(
         &mut self,
-        env: &mut Env<'_, U::Report>,
+        env: &mut Env<'_, U::Report, U::Timer>,
         command: CommandOf<U::Upper>,
     ) -> Result<Admit<CommandOf<U::Upper>>, U::Error> {
         self.part.on_command(env, command)
     }
 
-    fn advance(&mut self, env: &mut Env<'_, U::Report>) -> Result<bool, U::Error> {
+    fn advance(&mut self, env: &mut Env<'_, U::Report, U::Timer>) -> Result<bool, U::Error> {
         let moved = self.part.advance(env)?;
         Ok(moved || std::mem::take(&mut self.refused))
     }
 
     fn on_timer(
         &mut self,
-        env: &mut Env<'_, U::Report>,
+        env: &mut Env<'_, U::Report, U::Timer>,
         timer: U::Timer,
-    ) -> Result<bool, U::Error> {
+    ) -> Result<(), U::Error> {
         self.part.on_timer(env, timer)
     }
 
-    fn on_done(&mut self, env: &mut Env<'_, U::Report>, done: U::Done) -> Result<(), U::Error> {
+    fn on_done(
+        &mut self,
+        env: &mut Env<'_, U::Report, U::Timer>,
+        done: U::Done,
+    ) -> Result<(), U::Error> {
         self.part.on_done(env, done)
     }
 
-    fn take_command(&mut self, env: &mut Env<'_, U::Report>) -> Option<CommandOf<U::Lower>> {
+    fn take_command(
+        &mut self,
+        env: &mut Env<'_, U::Report, U::Timer>,
+    ) -> Option<CommandOf<U::Lower>> {
         self.part.take_command(env)
     }
 
@@ -677,10 +684,6 @@ where
 
     fn take_work(&mut self) -> Option<U::Work> {
         self.part.take_work()
-    }
-
-    fn deadline(&self) -> Option<(Instant, U::Timer)> {
-        self.part.deadline()
     }
 
     fn is_terminal(&self) -> bool {
@@ -796,43 +799,50 @@ where
 
     fn on_event(
         &mut self,
-        env: &mut Env<'_, Self::Report>,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
         event: EventOf<A::Lower>,
     ) -> Result<Admit<EventOf<A::Lower>>, Self::Error> {
         let new_first = self.flaw == SwitchFlaw::NewFirst;
         match &mut self.phase {
             Phase::First(a) => env
-                .scoped(Side::Lower, |env| a.on_event(env, event))
+                .scoped(a, Side::Lower, LowerSide, |a, env| a.on_event(env, event))
                 .map_err(Side::Lower),
             Phase::Then(_) if !self.below.is_empty() && !new_first => Ok(Admit::Blocked(event)),
             Phase::Then(b) => env
-                .scoped(Side::Upper, |env| b.on_event(env, event))
+                .scoped(b, Side::Upper, UpperSide, |b, env| b.on_event(env, event))
                 .map_err(Side::Upper),
         }
     }
 
     fn on_command(
         &mut self,
-        env: &mut Env<'_, Self::Report>,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
         command: CommandOf<A::Upper>,
     ) -> Result<Admit<CommandOf<A::Upper>>, Self::Error> {
         match &mut self.phase {
             Phase::First(a) => env
-                .scoped(Side::Lower, |env| a.on_command(env, command))
+                .scoped(a, Side::Lower, LowerSide, |a, env| {
+                    a.on_command(env, command)
+                })
                 .map_err(Side::Lower),
             Phase::Then(_) if !self.above.is_empty() => Ok(Admit::Blocked(command)),
             Phase::Then(b) => env
-                .scoped(Side::Upper, |env| b.on_command(env, command))
+                .scoped(b, Side::Upper, UpperSide, |b, env| {
+                    b.on_command(env, command)
+                })
                 .map_err(Side::Upper),
         }
     }
 
-    fn advance(&mut self, env: &mut Env<'_, Self::Report>) -> Result<bool, Self::Error> {
+    fn advance(
+        &mut self,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
+    ) -> Result<bool, Self::Error> {
         let rest_last = self.flaw == SwitchFlaw::RestLast;
         match &mut self.phase {
             Phase::First(a) => {
                 let moved = env
-                    .scoped(Side::Lower, |env| a.advance(env))
+                    .scoped(a, Side::Lower, LowerSide, |a, env| a.advance(env))
                     .map_err(Side::Lower)?;
                 let Some(handover) = a.handover() else {
                     return Ok(moved);
@@ -848,17 +858,19 @@ where
             }
             Phase::Then(b) => {
                 let mut moved = env
-                    .scoped(Side::Upper, |env| b.advance(env))
+                    .scoped(b, Side::Upper, UpperSide, |b, env| b.advance(env))
                     .map_err(Side::Upper)?;
                 if let Some(event) = self.below.pop_front() {
                     let admit = env
-                        .scoped(Side::Upper, |env| b.on_event(env, event))
+                        .scoped(b, Side::Upper, UpperSide, |b, env| b.on_event(env, event))
                         .map_err(Side::Upper)?;
                     moved |= Self::feed(&mut self.below, admit, rest_last);
                 }
                 if let Some(command) = self.above.pop_front() {
                     let admit = env
-                        .scoped(Side::Upper, |env| b.on_command(env, command))
+                        .scoped(b, Side::Upper, UpperSide, |b, env| {
+                            b.on_command(env, command)
+                        })
                         .map_err(Side::Upper)?;
                     moved |= Self::feed(&mut self.above, admit, rest_last);
                 }
@@ -867,10 +879,13 @@ where
         }
     }
 
-    fn take_command(&mut self, env: &mut Env<'_, Self::Report>) -> Option<CommandOf<A::Lower>> {
+    fn take_command(
+        &mut self,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<CommandOf<A::Lower>> {
         match &mut self.phase {
-            Phase::First(a) => env.scoped(Side::Lower, |env| a.take_command(env)),
-            Phase::Then(b) => env.scoped(Side::Upper, |env| b.take_command(env)),
+            Phase::First(a) => env.scoped(a, Side::Lower, LowerSide, |a, env| a.take_command(env)),
+            Phase::Then(b) => env.scoped(b, Side::Upper, UpperSide, |b, env| b.take_command(env)),
         }
     }
 

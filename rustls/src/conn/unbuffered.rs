@@ -117,10 +117,7 @@ impl<Data: SideData> UnbufferedConnectionCommon<Data> {
             } else {
                 0.into()
             };
-            if unprocessed
-                && (!self.core.common_state.reserve_step()
-                    || !self.core.common_state.reserve_crypto(crypto_room))
-            {
+            if unprocessed && !self.core.common_state.reserve_step(crypto_room) {
                 break (buffer.pending_discard(), ConnectionState::BlockedBudget);
             }
 
@@ -712,6 +709,11 @@ pub enum EncryptError {
 
     /// Encrypter has been exhausted
     EncryptExhausted,
+
+    /// This side sent its `close_notify` or a fatal alert, or received a
+    /// fatal alert: nothing more is encrypted (RFC 8446 sections 6.1 and
+    /// 6.2).
+    SendingClosed,
 }
 
 impl From<InsufficientSizeError> for EncryptError {
@@ -728,6 +730,7 @@ impl fmt::Display for EncryptError {
                 "cannot encrypt due to insufficient size, {required_size} bytes are required"
             ),
             Self::EncryptExhausted => f.write_str("encrypter has been exhausted"),
+            Self::SendingClosed => f.write_str("close_notify or a fatal alert ended sending"),
         }
     }
 }

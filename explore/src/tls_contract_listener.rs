@@ -158,26 +158,30 @@ impl Layer for Transport {
     type Error = Infallible;
     fn on_event(
         &mut self,
-        _: &mut Env<'_, ()>,
+        _: &mut Env<'_, (), Infallible>,
         _: StreamEvent,
     ) -> Result<Admit<StreamEvent>, Infallible> {
         Ok(Admit::Taken)
     }
     fn on_command(
         &mut self,
-        _: &mut Env<'_, ()>,
+        _: &mut Env<'_, (), Infallible>,
         command: StreamCommand,
     ) -> Result<Admit<StreamCommand>, Infallible> {
         Ok(Admit::Blocked(command))
     }
-    fn on_done(&mut self, _: &mut Env<'_, ()>, selected: Self::Done) -> Result<(), Infallible> {
+    fn on_done(
+        &mut self,
+        _: &mut Env<'_, (), Infallible>,
+        selected: Self::Done,
+    ) -> Result<(), Infallible> {
         self.failed = selected.is_none();
         self.selected = selected.is_some();
         self.seen.lock().unwrap().established = self.selected;
         self.protocol = selected.and_then(|s| s.alpn.into_iter().next());
         Ok(())
     }
-    fn take_command(&mut self, _: &mut Env<'_, ()>) -> Option<StreamCommand> {
+    fn take_command(&mut self, _: &mut Env<'_, (), Infallible>) -> Option<StreamCommand> {
         if self.failed && !self.reset {
             self.reset = true;
             Some(StreamCommand::Reset)

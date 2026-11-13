@@ -1252,8 +1252,12 @@ impl Connection {
                 // The current `path` might have changed inside `handle_decode`,
                 // since the packet could have triggered a migration. Make sure
                 // the data received is accounted for the most recent path by accessing
-                // `path` after `handle_decode`.
-                self.path.amplification.receive(data_len as u64);
+                // `path` after `handle_decode`. Only a datagram from the path's own
+                // address adds to its anti-amplification credit (RFC 9000 sections
+                // 8 and 9.3): bytes from any other address say nothing about it.
+                if remote == self.path.remote {
+                    self.path.amplification.receive(data_len as u64);
+                }
 
                 if let Some(data) = remaining {
                     self.stats.udp_rx.bytes += data.len() as u64;

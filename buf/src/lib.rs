@@ -1,3 +1,4 @@
+#![cfg_attr(verus_keep_ghost, feature(proc_macro_hygiene, allocator_api))]
 //! Bytes on their way through a Fictionet world, and what pays for them.
 //!
 //! One buffer type carries a packet from the wire to the code that reads
@@ -16,7 +17,9 @@
 //! Kani, so a proof checks the world's logic and not the standard library.
 //!
 //! The crate depends on nothing but the standard library and its own
-//! derives, so the TCP stack Fictionet vendors can hold chunks too.
+//! derives, so the TCP stack Fictionet vendors can hold chunks too. In the
+//! browser it also depends on `web-time`, so that the clocks code reads
+//! there are plain data like the standard ones.
 //! Fictionet re-exports it as `fictionet::buf` and at
 //! `fictionet::stdlib::layer`.
 

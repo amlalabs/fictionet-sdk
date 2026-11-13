@@ -62,6 +62,12 @@ impl CryptoRoom {
         true
     }
 
+    /// The bytes more that [`reserve`](Self::reserve) would charge for an
+    /// operation of `bytes`.
+    pub(crate) fn more_for(&self, bytes: usize) -> usize {
+        bytes.saturating_sub(self.remaining)
+    }
+
     /// Checks a whole operation against its existing admission without
     /// charging, consuming or refunding any part of it.
     pub fn require(&self, bytes: usize) -> Result<(), InvalidCryptoBudget> {
@@ -86,7 +92,10 @@ impl CryptoRoom {
         Ok(Paid(self.paid.split(bytes)))
     }
 
-    fn reclaim(&mut self, paid: Paid, bytes: usize) {
+    /// Takes in `paid` as `bytes` more of unused storage: a payment taken
+    /// from this room and given back, or one charged with other room in a
+    /// single charge, as [`reserve`](Self::reserve) would have charged it.
+    pub(crate) fn reclaim(&mut self, paid: Paid, bytes: usize) {
         assert!(self.paid.absorb(paid.0));
         self.remaining = self
             .remaining
@@ -533,12 +542,19 @@ impl<T> PaidShared<T> {
     }
 }
 
-/// A shared value is never written once shared, so a fork shares it with its
-/// original, as the original's other owners do. Its payment stays with the
-/// one allocation, until its last owner, in any fork, drops it.
-impl<T> fictionet_buf::Fork for PaidShared<T> {
+/// A fork of a shared value is a new allocation holding a fork of the value,
+/// paid as a fork pays (see [`Paid`]): it charges nothing. Sharing the
+/// original's allocation would keep the original's budget charged until the
+/// last owner in either branch dropped it, so what one branch did would decide
+/// what the other's budget has free.
+impl<T: fictionet_buf::Fork> fictionet_buf::Fork for PaidShared<T> {
     fn fork(&self) -> Self {
-        self.clone()
+        Self {
+            value: self
+                .value
+                .as_ref()
+                .map(|value| Arc::new(PaidValue::fork(value))),
+        }
     }
 }
 

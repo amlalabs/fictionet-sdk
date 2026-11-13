@@ -56,8 +56,15 @@ publish = false
 all-features = true
 rustdoc-args = ["--cfg", "docsrs"]
 
+[package.metadata.verus]
+verify = true
+
 [features]
-explore = ["fictionet-buf/explore"]
+default = ["listen"]
+# `fictionet::listen`: worlds that `fictionet attach` reaches over a Unix
+# socket. Without it no socket system call is linked in.
+listen = []
+explore =["fictionet-buf/explore", "smoltcp/explore"]
 tokio = ["dep:tokio"]
 web-proxy = []
 page = ["tokio", "dep:axum", "dep:serde", "dep:tokio-stream"]
@@ -66,7 +73,8 @@ page = ["tokio", "dep:axum", "dep:serde", "dep:tokio-stream"]
 unsafe_op_in_unsafe_fn = "deny"
 # `cargo fuzz` builds with `--cfg fuzzing`, which adds `fictionet::fuzzing`;
 # `cargo kani` with `--cfg kani`, which adds the proofs in `verification/`.
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)", "cfg(kani)"] }
+# The Verus runner selects guarded annotations for one trial target.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)", "cfg(kani)", "cfg(verus_keep_ghost)", "cfg(verus_world)", "cfg(verus_budget)"] }
 
 [dependencies]
 axum = { version = "0.8", optional = true, default-features = false, features = ["http1", "tokio", "json"] }

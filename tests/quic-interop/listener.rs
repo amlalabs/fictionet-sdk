@@ -145,7 +145,7 @@ fn listener_config(
 ) -> ListenerConfig {
     let (_, server, endpoint) = configs_with_controller(false, b"h3", controller);
     ListenerConfig {
-        run_state: Arc::new(|env: &mut Env<'_, ()>| run_state(env)),
+        run_state: Arc::new(run_state_at),
         endpoint,
         server: Arc::new(server),
         connections,
@@ -454,9 +454,16 @@ fn refused_listener_admission_allocates_nothing() {
         let (_, server, endpoint) = configs_with_protocol(false, b"h3");
         let budget = Budget::new(0);
         let mut reports = Observations::new(0);
-        let mut env = Env::new(Instant::ZERO, entropy.as_ref(), &budget, &mut reports);
+        let mut timers = Timetable::<<Listener as Layer>::Timer>::new();
+        let mut env = Env::new(
+            Instant::ZERO,
+            entropy.as_ref(),
+            &budget,
+            &mut reports,
+            &mut timers,
+        );
         let config = ListenerConfig {
-            run_state: Arc::new(|env: &mut Env<'_, ()>| run_state(env)),
+            run_state: Arc::new(run_state_at),
             endpoint,
             server: Arc::new(server),
             connections: 3,
@@ -540,7 +547,7 @@ fn an_unread_connection_does_not_block_another_http3_handler() {
         &child_scopes,
         &fictionet::stdlib::layer::Budgets::default(),
         ListenerConfig {
-            run_state: Arc::new(|env: &mut Env<'_, ()>| run_state(env)),
+            run_state: Arc::new(run_state_at),
             endpoint,
             server: Arc::new(server),
             connections: 2,
