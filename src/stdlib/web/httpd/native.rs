@@ -58,6 +58,22 @@ pub enum Timer {
     Body,
 }
 
+/// A time for each of a head and a body.
+#[derive(Clone, Copy, Debug, Default)]
+struct Waits {
+    head: Option<Instant>,
+    body: Option<Instant>,
+}
+
+impl Waits {
+    fn get(&mut self, timer: Timer) -> &mut Option<Instant> {
+        match timer {
+            Timer::Head => &mut self.head,
+            Timer::Body => &mut self.body,
+        }
+    }
+}
+
 /// What [`Http1`] reports about a connection.
 #[derive(Audit, Debug)]
 pub enum Report {
@@ -216,6 +232,14 @@ pub struct Http1 {
     /// Whether `Upgrade: h2c` hands the connection to HTTP/2.
     h2c: Option<crate::stdlib::layer::ScopeSource>,
     pub(super) first_head_deadline: Option<Instant>,
+    /// When the head and the body waited for now are due, if they are.
+    #[audit(skip)]
+    due: Waits,
+    /// When each timer is armed for, as this layer last armed it: no later
+    /// than what it is waited for, if that is waited for. Firing takes a
+    /// timer out, and so clears its time here.
+    #[audit(skip)]
+    armed: Waits,
     stream: http1::RequestStream,
     /// Bytes past the end of HTTP, kept for what comes next.
     after: ChargedBytes,
@@ -263,6 +287,8 @@ impl Http1 {
             site: Site::connection(&ConnInfo::default()),
             h2c: None,
             first_head_deadline: None,
+            due: Waits::default(),
+            armed: Waits::default(),
             stream: http1::RequestStream::new(http1::RequestEvents::with_limits(opts.head)),
             after: ChargedBytes::new(&Budget::unlimited()),
             charge: None,
@@ -377,12 +403,34 @@ impl Http1 {
     /// connection at once: the first head's, counted from the connection's
     /// start, can have come by the time HTTP/1 opens, and so has one of no
     /// time at all.
+    ///
+    /// The timer is armed only when it has no time or a later one than
+    /// `at`: one armed for an earlier time stays, fires, finds the wait
+    /// not run out, and arms `at` then. Each request moves the head
+    /// deadline later, and this keeps that from re-arming every time.
     fn set(&mut self, env: &mut Env<'_, Report, Timer>, timer: Timer, at: Instant) {
-        if at > env.now() {
-            let _ = env.arm(timer, at);
-        } else {
-            self.close(env, Closing::Timeout(timer));
+        if at <= env.now() {
+            return self.close(env, Closing::Timeout(timer));
         }
+        *self.due.get(timer) = Some(at);
+        let armed = self.armed.get(timer);
+        if armed.is_none_or(|armed| armed > at) {
+            let _ = env.arm(timer, at);
+            *armed = Some(at);
+        }
+    }
+
+    /// What `timer` was armed for has come. Its timer stays armed, and
+    /// when it fires it finds nothing waited for.
+    fn stop(&mut self, timer: Timer) {
+        *self.due.get(timer) = None;
+    }
+
+    /// Disarms both timers.
+    fn disarm_all(&mut self, env: &mut Env<'_, Report, Timer>) {
+        env.disarm_where(|_| true);
+        self.due = Waits::default();
+        self.armed = Waits::default();
     }
 
     /// Queues bytes whose allocation was reserved before encoding.
@@ -403,7 +451,7 @@ impl Http1 {
             return;
         }
         env.report(Report::Closing(why));
-        env.disarm_where(|_| true);
+        self.disarm_all(env);
         self.head = None;
         self.body = Chunk::default();
         self.responding = None;
@@ -439,7 +487,7 @@ impl Http1 {
             }
             None => false,
             Some(Ok(H1::Head(head))) => {
-                env.disarm(&Timer::Head);
+                self.stop(Timer::Head);
                 if head.expects_continue() {
                     let bytes = b"HTTP/1.1 100 Continue\r\n\r\n";
                     let Some(out) = ChargedBytes::copy_of(env.budget(), bytes) else {
@@ -599,7 +647,7 @@ impl Http1 {
                 Stage::Making
             }
         };
-        env.disarm(&Timer::Body);
+        self.stop(Timer::Body);
         self.responding = Some(Responding {
             delivery,
             version,
@@ -859,7 +907,7 @@ impl Http1 {
     /// Gathers what the successor reads first: the bytes past the request,
     /// with their charge, and the client's end if it came.
     fn hand_on(&mut self, env: &mut Env<'_, Report, Timer>) {
-        env.disarm_where(|_| true);
+        self.disarm_all(env);
         let unread = self.stream.unread();
         if !unread.is_empty() {
             let Some(bytes) = ChargedBytes::copy_of(env.budget(), unread) else {
@@ -1044,7 +1092,7 @@ impl Layer for Http1 {
                 // Before the work is dropped, so what it owns can tell.
                 self.client_end.end();
                 self.out.clear();
-                env.disarm_where(|_| true);
+                self.disarm_all(env);
                 self.responding = None;
                 self.work = None;
                 self.work_owner.cancel();
@@ -1064,15 +1112,21 @@ impl Layer for Http1 {
         match command {}
     }
 
-    /// A request's head or body took longer than its deadline. Each is
-    /// disarmed once what it waits for has come, so the one that fires is
-    /// still waited for.
+    /// A request's head or body took longer than its deadline, if it is
+    /// still waited for and its deadline has come; a timer armed for a
+    /// deadline that has since moved later arms the later one.
     fn on_timer(
         &mut self,
         env: &mut Env<'_, Report, Timer>,
         timer: Timer,
     ) -> Result<(), Self::Error> {
-        self.close(env, Closing::Timeout(timer));
+        // The driver took the timer out to fire it.
+        *self.armed.get(timer) = None;
+        match *self.due.get(timer) {
+            Some(at) if at <= env.now() => self.close(env, Closing::Timeout(timer)),
+            Some(at) => self.set(env, timer, at),
+            None => {}
+        }
         Ok(())
     }
 
@@ -2213,36 +2267,30 @@ mod tests {
         }
     }
 
-    /// The head deadline is armed while a head is waited for, the body
-    /// deadline while a body is, and neither once the request is answered
-    /// but the next head's.
+    /// The head deadline closes the connection only while a head is waited
+    /// for, and the body deadline only while a body is: a head that came
+    /// in time is not timed out at the deadline it beat, and the next
+    /// head's deadline counts from the answer to the last request.
     #[test]
-    fn each_request_deadline_is_armed_while_it_is_waited_for() {
+    fn each_request_deadline_acts_only_while_it_is_waited_for() {
         let limits = Limits::default();
         let mut h = Harness::new(fictionet::Seed::from_u64(0), Http1::new(Hello));
         h.settle().unwrap();
-        let start = Instant::ZERO;
-        assert_eq!(
-            h.driver().timers().get(&Timer::Head),
-            Some(start + limits.header_timeout)
-        );
-        assert_eq!(h.driver().timers().get(&Timer::Body), None);
+        let ten = Duration::from_secs(10);
+        // The head comes ten seconds in, with half its body.
+        h.advance(ten).unwrap();
         h.push(b"POST /u HTTP/1.1\r\nHost: a\r\nContent-Length: 4\r\n\r\nab")
             .unwrap();
-        assert_eq!(h.driver().timers().get(&Timer::Head), None);
-        assert_eq!(
-            h.driver().timers().get(&Timer::Body),
-            Some(start + limits.body_timeout)
-        );
-        let later = Duration::from_secs(1);
-        h.advance(later).unwrap();
+        // Past the first head deadline, at 35 s, and short of the body's, at 40 s.
+        h.advance(limits.header_timeout - ten / 2).unwrap();
+        assert!(!h.ended(), "the head came in time");
         h.push(b"cd").unwrap();
         assert!(h.output().starts_with(b"HTTP/1.1 200 OK\r\n"));
-        assert_eq!(h.driver().timers().get(&Timer::Body), None);
-        assert_eq!(
-            h.driver().timers().get(&Timer::Head),
-            Some(start + later + limits.header_timeout)
-        );
+        // Past the body deadline, short of the next head's.
+        h.advance(limits.header_timeout - ten / 2).unwrap();
+        assert!(!h.ended(), "the body came in time, and the next head waits");
+        h.advance(ten).unwrap();
+        assert!(h.ended(), "the next head's deadline closes the connection");
     }
 
     /// A first head deadline counted from the connection's start that has
