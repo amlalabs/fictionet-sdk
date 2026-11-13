@@ -1302,90 +1302,82 @@ async fn long_lived_claude_token_stays_on_the_host() {
         );
         axum::serve(listener, router).await.unwrap();
     });
-    let runtime = tokio::runtime::Handle::current();
-    let (send, receive) = tokio::sync::oneshot::channel();
-    let world = std::thread::spawn(move || {
-        let _entered = runtime.enter();
-        let result = fictionet::block_on(fictionet::run(
-            fictionet::Seed::from_u64(91),
-            |cx| async move {
-                let credential = Credential::claude(
-                    ClaudeLogin::Subscription,
-                    Secret::new("Claude OAuth token", "sk-ant-oat01-host-private".into())?,
-                    ClaudeLogin::Subscription.placeholder()?,
-                )?;
-                assert!(credential.placeholder().starts_with("sk-ant-oat01-"));
-                assert_ne!(credential.placeholder(), "sk-ant-oat01-host-private");
-                let bearer = format!("Bearer {}", credential.placeholder());
-                let site = Model::at(
-                    &cx,
-                    Provider::Anthropic,
-                    credential,
-                    format!("http://{address}").parse()?,
-                )?;
-                assert_eq!(site.guest_env()[0].0, "CLAUDE_CODE_OAUTH_TOKEN");
-                for authorization in [None, Some("Bearer wrong")] {
-                    let mut request = Request::post("/v1/messages");
-                    if let Some(authorization) = authorization {
-                        request = request.header("authorization", authorization);
-                    }
-                    assert_eq!(
-                        site.clone()
-                            .send(request.body(Body::from("{}"))?)
-                            .await?
-                            .status(),
-                        401
-                    );
+    let result = crate::world_thread::WorldThread::spawn(
+        fictionet::Seed::from_u64(91),
+        move |cx| async move {
+            let credential = Credential::claude(
+                ClaudeLogin::Subscription,
+                Secret::new("Claude OAuth token", "sk-ant-oat01-host-private".into())?,
+                ClaudeLogin::Subscription.placeholder()?,
+            )?;
+            assert!(credential.placeholder().starts_with("sk-ant-oat01-"));
+            assert_ne!(credential.placeholder(), "sk-ant-oat01-host-private");
+            let bearer = format!("Bearer {}", credential.placeholder());
+            let site = Model::at(
+                &cx,
+                Provider::Anthropic,
+                credential,
+                format!("http://{address}").parse()?,
+            )?;
+            assert_eq!(site.guest_env()[0].0, "CLAUDE_CODE_OAUTH_TOKEN");
+            for authorization in [None, Some("Bearer wrong")] {
+                let mut request = Request::post("/v1/messages");
+                if let Some(authorization) = authorization {
+                    request = request.header("authorization", authorization);
                 }
-                let response = site
-                    .clone()
-                    .send(
-                        Request::get("/api/claude_code/policy_limits")
-                            .header("authorization", &bearer)
-                            .body(Body::empty())?,
-                    )
-                    .await?;
-                assert_eq!(response.status(), 200);
-                for path in [
-                    "/v1/files",
-                    "/api/oauth/cli/create_api_key",
-                    "/v1/oauth/token",
-                ] {
-                    assert_eq!(
-                        site.clone()
-                            .send(
-                                Request::post(path)
-                                    .header("authorization", &bearer)
-                                    .body(Body::from("{}"))?
-                            )
-                            .await?
-                            .status(),
-                        404
-                    );
-                }
-                let response = site.send(Request::post("/v1/messages")
-            .header("authorization", bearer).header("anthropic-beta", "oauth-2025-04-20")
-            .header("x-api-key", "unused").header("cookie", "unused")
-            .body(Body::from(r#"{"model":"claude","max_tokens":10,"messages":[{"role":"user","content":"Hello"}]}"#))?).await?;
-                assert_eq!(response.status(), 200);
-                let body = crate::httpd::HttpBody(response.into_body())
-                    .collect()
-                    .await?
-                    .to_bytes();
-                let body = String::from_utf8_lossy(&body);
-                assert!(!body.contains("sk-ant-oat01-host-private"));
-                assert!(body.contains("<Claude OAuth token>"));
-                Ok(())
-            },
-        ));
-        let _ = send.send(result);
-    });
-    let result = receive.await;
+                assert_eq!(
+                    site.clone()
+                        .send(request.body(Body::from("{}"))?)
+                        .await?
+                        .status(),
+                    401
+                );
+            }
+            let response = site
+                .clone()
+                .send(
+                    Request::get("/api/claude_code/policy_limits")
+                        .header("authorization", &bearer)
+                        .body(Body::empty())?,
+                )
+                .await?;
+            assert_eq!(response.status(), 200);
+            for path in [
+                "/v1/files",
+                "/api/oauth/cli/create_api_key",
+                "/v1/oauth/token",
+            ] {
+                assert_eq!(
+                    site.clone()
+                        .send(
+                            Request::post(path)
+                                .header("authorization", &bearer)
+                                .body(Body::from("{}"))?
+                        )
+                        .await?
+                        .status(),
+                    404
+                );
+            }
+            let response = site.send(Request::post("/v1/messages")
+        .header("authorization", bearer).header("anthropic-beta", "oauth-2025-04-20")
+        .header("x-api-key", "unused").header("cookie", "unused")
+        .body(Body::from(r#"{"model":"claude","max_tokens":10,"messages":[{"role":"user","content":"Hello"}]}"#))?).await?;
+            assert_eq!(response.status(), 200);
+            let body = crate::httpd::HttpBody(response.into_body())
+                .collect()
+                .await?
+                .to_bytes();
+            let body = String::from_utf8_lossy(&body);
+            assert!(!body.contains("sk-ant-oat01-host-private"));
+            assert!(body.contains("<Claude OAuth token>"));
+            Ok(())
+        },
+    )
+    .unwrap()
+    .await;
     server.abort();
-    if let Err(panic) = world.join() {
-        std::panic::resume_unwind(panic);
-    }
-    result.unwrap().unwrap();
+    result.unwrap();
 }
 
 #[test]

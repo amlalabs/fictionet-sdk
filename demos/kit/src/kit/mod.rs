@@ -19,6 +19,8 @@ pub mod vm;
 use fictionet::stdlib::network::ethernet::Family;
 use fictionet::stdlib::network::ethernet::frame::Mac;
 use fictionet::{Attachments, Cx, Seed};
+use fictionet_extras::world_thread::WorldThread;
+use futures_util::FutureExt;
 pub use page::{PAGE_PORT, PageAccess};
 use std::future::Future;
 use std::io;
@@ -672,39 +674,6 @@ pub struct Run {
     mirror: Arc<Mutex<Option<mirror::Mirror<fictionet::stdlib::web::Proxy>>>>,
 }
 
-struct WorldThread {
-    thread: Option<std::thread::JoinHandle<()>>,
-    done: oneshot::Receiver<fictionet::Result>,
-    abort: futures_util::future::AbortHandle,
-}
-
-impl WorldThread {
-    fn spawn(future: impl Future<Output = fictionet::Result> + Send + 'static) -> io::Result<Self> {
-        let runtime = tokio::runtime::Handle::current();
-        let (send, done) = oneshot::channel();
-        let (abort, registration) = futures_util::future::AbortHandle::new_pair();
-        let thread = std::thread::Builder::new().spawn(move || {
-            let _runtime = runtime.enter();
-            let result =
-                fictionet::block_on(futures_util::future::Abortable::new(future, registration));
-            if let Ok(result) = result {
-                let _ = send.send(result);
-            }
-        })?;
-        Ok(Self {
-            thread: Some(thread),
-            done,
-            abort,
-        })
-    }
-}
-
-impl Drop for WorldThread {
-    fn drop(&mut self) {
-        self.abort.abort();
-    }
-}
-
 impl Run {
     /// Returns the named guest, panicking if it was not declared.
     pub fn guest(&self, name: &str) -> &GuestHandle {
@@ -762,25 +731,22 @@ impl Run {
             }
         }
         self.jump.take();
-        if let Some(cx) = self.fcx.lock().unwrap().take() {
-            cx.cancel();
+        self.fcx.lock().unwrap().take();
+        if let Some(world) = &self.world {
+            world.stop();
         }
         for guest in &mut self.guests {
             guest.backend.take();
         }
-        if let Some(mut world) = self.world.take() {
-            match tokio::time::timeout(Duration::from_secs(5), &mut world.done).await {
+        if let Some(world) = self.world.take() {
+            // A world still running after five seconds is left to its
+            // thread, which ends when the world does.
+            let ended = std::panic::AssertUnwindSafe(world).catch_unwind();
+            match tokio::time::timeout(Duration::from_secs(5), ended).await {
                 Ok(Ok(Ok(()))) => {}
                 Ok(Ok(Err(error))) => failures.push(format!("world failed: {error}")),
-                Ok(Err(error)) => failures.push(format!("world task failed: {error}")),
-                Err(_) => {
-                    world.abort.abort();
-                    let _ = (&mut world.done).await;
-                    failures.push("world did not stop within five seconds".into());
-                }
-            }
-            if world.thread.take().unwrap().join().is_err() {
-                failures.push("world thread panicked".into());
+                Ok(Err(_)) => failures.push("world thread panicked".into()),
+                Err(_) => failures.push("world did not stop within five seconds".into()),
             }
         }
         self.mirror.lock().unwrap().take();
@@ -843,11 +809,9 @@ impl Run {
 impl Drop for Run {
     fn drop(&mut self) {
         self.stop_status();
-        if let Some(cx) = self.fcx.lock().unwrap().take() {
-            cx.cancel();
-        }
+        self.fcx.lock().unwrap().take();
         if let Some(world) = &self.world {
-            world.abort.abort();
+            world.stop();
         }
         // Child's kill-on-drop is also active if the caller cancels boot.
         for guest in &mut self.guests {
@@ -1061,28 +1025,25 @@ impl Run {
             .iter()
             .map(|g| (g.console.clone(), g.addr()))
             .collect();
-        self.world = Some(WorldThread::spawn(fictionet::run(
-            options,
-            move |fcx| async move {
-                *fcx_slot.lock().unwrap() = Some(fcx.clone());
-                for (console, address) in consoles {
-                    console.booting(&fcx, address);
-                }
-                let jump = jump::Jump::new(&fcx, prepared.jump_link);
-                for b in prepared.bridges {
-                    fcx.spawn(move |fcx| async move {
-                        bridge::run(
-                            b.frames, b.queue, b.link, fcx, b.gateway, b.family, b.address,
-                        )
-                        .await;
-                        Ok(())
-                    });
-                }
-                let result = start(fcx, world).await;
-                let _ = ready.send(result.as_ref().map(|_| jump).map_err(|e| e.to_string()));
-                result
-            },
-        ))?);
+        self.world = Some(WorldThread::spawn(options, move |fcx| async move {
+            *fcx_slot.lock().unwrap() = Some(fcx.clone());
+            for (console, address) in consoles {
+                console.booting(&fcx, address);
+            }
+            let jump = jump::Jump::new(&fcx, prepared.jump_link);
+            for b in prepared.bridges {
+                fcx.spawn(move |fcx| async move {
+                    bridge::run(
+                        b.frames, b.queue, b.link, fcx, b.gateway, b.family, b.address,
+                    )
+                    .await;
+                    Ok(())
+                });
+            }
+            let result = start(fcx, world).await;
+            let _ = ready.send(result.as_ref().map(|_| jump).map_err(|e| e.to_string()));
+            result
+        })?);
         let jump = receive
             .await
             .map_err(io::Error::other)?

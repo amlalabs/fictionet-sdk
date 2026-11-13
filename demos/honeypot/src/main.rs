@@ -14,6 +14,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use deploy::State;
+use fictionet_extras::world_thread::WorldThread;
 use fictionet_host::raw::RawAttachment;
 use fictionet_host::xdp::{Attached, Pump, Requirements, XdpSocket, XskStatistics};
 use honeypot_world::Clock;
@@ -220,9 +221,8 @@ async fn health(writer: &Writer, statistics: &impl Fn() -> Option<BackendStatist
 }
 
 /// Runs the world from `seed`, the seed the configuration record names,
-/// with `start` as its first step. The run has a thread of its own under
-/// [`fictionet::block_on`], inside this tokio runtime, and SIGINT or
-/// SIGTERM stops it.
+/// with `start` as its first step. The run has a thread of its own, inside
+/// this tokio runtime, and SIGINT or SIGTERM stops it.
 async fn serve(
     seed: fictionet::Seed,
     writer: Arc<Writer>,
@@ -231,49 +231,37 @@ async fn serve(
 ) -> fictionet::Result {
     let mut interrupt = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::interrupt())?;
     let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
-    let handle = tokio::runtime::Handle::current();
-    let (done, finished) = tokio::sync::oneshot::channel();
-    let thread = std::thread::spawn(move || {
-        let _guard = handle.enter();
-        // The world starts inside its first task: a `Cx` works only there.
-        let result = fictionet::block_on(fictionet::run(seed, move |fcx| async move {
-            start(fcx.clone())?;
-            fcx.spawn(move |fcx| async move {
-                fcx.race(None, async {
-                    tokio::select! { _ = interrupt.recv() => {}, _ = terminate.recv() => {} }
-                })
-                .await?;
-                fcx.cancel();
-                Ok(())
-            });
-            let ready = Lifecycle::LocalReady {
-                run_id: writer.run_id().clone(),
-            };
-            let line = serde_json::to_string(&ready);
-            writer.lifecycle(ready)?;
-            writer.set_ready(true);
-            println!("{}", line?);
-            if let Some(notifier) = notifier {
-                notifier.notify(Notification::Ready)?;
-                if let Some(period) = notifier.watchdog_period() {
-                    // A world task, so a stalled world stops the pings.
-                    fcx.spawn(move |fcx| async move {
-                        loop {
-                            notifier.notify(Notification::Watchdog)?;
-                            fcx.sleep(period).await?;
-                        }
-                    });
-                }
+    // The world starts inside its first task: a `Cx` works only there.
+    let mut world = WorldThread::spawn(seed, move |fcx| async move {
+        start(fcx.clone())?;
+        let ready = Lifecycle::LocalReady {
+            run_id: writer.run_id().clone(),
+        };
+        let line = serde_json::to_string(&ready);
+        writer.lifecycle(ready)?;
+        writer.set_ready(true);
+        println!("{}", line?);
+        if let Some(notifier) = notifier {
+            notifier.notify(Notification::Ready)?;
+            if let Some(period) = notifier.watchdog_period() {
+                // A world task, so a stalled world stops the pings.
+                fcx.spawn(move |fcx| async move {
+                    loop {
+                        notifier.notify(Notification::Watchdog)?;
+                        fcx.sleep(period).await?;
+                    }
+                });
             }
-            Ok(())
-        }));
-        let _ = done.send(result);
-    });
-    let result = finished.await;
-    if let Err(panic) = thread.join() {
-        std::panic::resume_unwind(panic);
+        }
+        Ok(())
+    })?;
+    tokio::select! {
+        result = &mut world => return result,
+        _ = interrupt.recv() => {}
+        _ = terminate.recv() => {}
     }
-    result?
+    world.stop();
+    world.await
 }
 
 #[cfg(test)]
