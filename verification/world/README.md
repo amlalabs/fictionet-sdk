@@ -76,5 +76,33 @@ relative to what they name, as the key of a state. Run them with
 
 | Exploration | Claim | Controls | Status |
 | --- | --- | --- | --- |
-| `world-core` | A world of a pinger and a ponger on a link with room for one packet, a napper, an asker, two allocators that share a node with room for one and give their bytes back before they end, a proc that is done while its child waits to read, and a reader that makes an inbox with room for one packet, spawns two posters to it and reads both after a nap, stepped one proc at a time, with time moved to the deadline or one or two milliseconds past it and the ask answered at any turn. On every state: once the ready queue is empty the deadline is none or later than now (StepPost); a proc waiting to read an end with a packet, or a closed link, is ready, and so is the oldest poster to an inbox once its packet fits there (NoLostWake); a fired wake is out of its slot and is delivered before time moves again (WakeOnce); no wait, post or ask names a retired proc (NoStale); a proc waiting for room that fits is ready (RoomFits). On the graph: no cycle keeps the clock still, and no state with procs left has nothing to do (TimeMoves). | a proc that declares nothing (deadlock); a proc that goes again for nothing, one that also arms a wake on every step, and one that also spawns a child on every step (each a cycle with the clock still); two procs that each wait for the other (deadlock); a lab that moves time with procs ready (WakeOnce); an allocator that sleeps and retries (RoomFits) | Holds: 196 states, 241 transitions, 4 ms. Each control finds what it names. |
+| `world-core` | Free procs on the core's primitives, stepped one at a time. At each step of each proc the explorer chooses what it does: sleep 1 or 2 ms, read, send or close on the link it holds, charge 1 or 8 bytes or give the charge back, spawn a child into a node of 10 bytes its children share or into its own, read or close the inbox its children post to, post to its parent's inbox, ask the outside or look for the answer, or end, which cancels its children. A step that did work goes again; a step that waits does so with a wake 2 ms out. The bound: three procs at the start, two of them on a link with room for one packet; two spawns; five steps in all, after which the procs may only end. The lab moves time to the deadline or one or two milliseconds past it once no proc is ready, and answers asks at any turn. On every state: once the ready queue is empty the deadline is none or later than now (StepPost); a proc waiting to read an end with a packet, or a closed link, is ready, and so is the oldest poster to an inbox once its packet fits there (NoLostWake, with PostLost); a fired wake is out of its slot and is delivered before time moves again (WakeOnce); no wait, post or ask names a retired proc (NoStale); a proc waiting for room that the core's `View::room_fits` says fits, or to send a packet `View::fits` says fits, is ready (RoomFits). On the graph: no cycle keeps the clock still, and no state with procs left has nothing to do (TimeMoves). | beside two free procs, one spawn and two steps: a proc that declares nothing (deadlock); a proc that goes again for nothing, one that also arms a wake on every step, and one that also spawns a child on every step (each a cycle with the clock still); two procs that each wait for the other (deadlock); a lab that moves time with procs ready (WakeOnce); an allocator that sleeps and retries (RoomFits) | Holds: 1,168,811 states, 2,799,352 transitions, depth 12, 91 s. Each control finds what it names. |
 | `world-edge` | Two attachments of four frames each, through devices, lanes, the core's `Edge` and a world that echoes them, paid by nodes with room for one frame. On every state: each attachment's frames reach the world and come back in order (InOrder); every frame sent is in its device, a lane, the adapter, the world or back in its sandbox, once (NoLoss); a device and its ingress lane hold no more than the lane, and the world no more than the paying node (Bounded). | an adapter with one shared queue that puts a refused frame at the back and goes on (InOrder); a device that pulls into a full lane (Bounded) | Holds: 2,410 states, 6,803 transitions, 285 ms. Each control finds what it names. |
+
+### Beside the runtime's TLC models
+
+The models in `verification/runtime/tla` let any task of the old runtime
+do anything within a bound. The free procs of `world-core` do the same on
+the new core. What each config had, and the world-core bound beside it:
+
+| Config | Bound | Distinct states | Depth | World core |
+| --- | --- | ---: | ---: | --- |
+| `Executor_base` | two tasks, spawned and woken from outside, and a cancel of all | 1,369 | 16 | Three procs, two spawns, and a parent's end that cancels its children while they wait. |
+| `LabClock_base` | two tasks and a harness timer, deadlines 1 and 2, one stale wake, two harness arms | 526,048 | 39 | Three procs; sleeps of 1 and 2 ms and waits of 2 ms, so a wake on any step; a proc readied by a packet or an answer before its wake, which the core takes out, as a stale wake readies a task early. |
+| `Timers_base` | instants 0 to 3, deadlines 1 to 3 | not run | | Wakes 1 and 2 ms from any instant, so every instant 1 to 3 and past it. |
+
+Procs, spawns, cancels, deadlines and wakes reach the configs, and the
+world core has more distinct states than any of them: 1,168,811. Its
+depth does not: 12, against 16 and 39. One choice of the explorer is a
+whole step of a proc, where TLC counts each locked section of a poll, so
+the depths do not count the same thing, but 12 is short either way. Each
+step added multiplies the states by about eight: with two procs at the
+start, five steps give 400,957 states in 13 s, and six steps passed
+1,500,000 states in 70 s without finishing. A key that keeps only a
+fingerprint of each state, as TLC's does, would make room for a step or
+two more, not for a depth of 39.
+
+The free steps found a lost wake the scripted world did not reach: a
+poster readied for room in a full inbox that then ended, or posted
+nothing, left the posters behind it waiting while the room was there.
+A proc that stops waiting to post now readies the posters behind it.

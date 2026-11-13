@@ -1,51 +1,54 @@
-//! The world core, `World<S, P>`, explored one proc's step at a time.
+//! The world core, `World<S, P>`, explored one proc's step at a time, with
+//! every step of every proc a free choice among the core's primitives.
 //!
-//! The world here has a few small procs on the core primitives: a pinger
-//! that sends four packets over a link with room for one, a ponger that
-//! reads them with a timeout, a proc that naps, a proc that asks the
-//! outside and gives up after a while, and a proc that makes a budget node
-//! with room for one of two allocations and spawns two allocators into
-//! it, so that the second waits for room with the `charge` step until the
-//! first gives its bytes back, and a proc that is done while its child
-//! still waits to read a link nothing is sent on, and a proc that makes
-//! an inbox with room for one packet, spawns two procs that post to it,
-//! and reads both after a nap, so that the second waits for room in the
-//! full inbox until the first post is read. Every proc ends.
+//! The world starts with [`Bound::procs`] free procs ([`Free`]), the first
+//! two holding the two ends of a link with room for one packet. At each
+//! step of a free proc the explorer chooses what it does ([`Action`]):
+//! sleep 1 or 2 ms, read or send on the link or close its end, charge 1
+//! or 8 bytes or give the charge back, spawn a child (into a node of 10
+//! bytes its children share, or into its own), read or close the inbox
+//! its children post to, post to its parent's inbox, ask the outside or
+//! look for the answer, or end, which cancels its children. A step that
+//! did work goes again; one that waits does so with a wake 2 ms out, so
+//! that no free proc waits for good. All free procs together take at most
+//! [`Bound::steps`] steps, after which ending is all they may do, and
+//! spawn at most [`Bound::spawns`] children: every path ends.
 //!
-//! The lab is the explorer's: a choice steps the next ready proc
-//! ([`World::step_one`]), or, once none is ready, moves the clock to the
-//! world's deadline or one or two milliseconds past it
-//! ([`World::advance`]), as a late real loop may, or answers an ask still
-//! in flight. These properties are checked on every state, through the
-//! world's [`View`]:
+//! The lab is the explorer's too: a choice steps the proc at the front of
+//! the ready queue ([`World::step_one`]) with the action chosen for it,
+//! or, once none is ready, moves the clock to the world's deadline or one
+//! or two milliseconds past it ([`World::advance`]), as a late real loop
+//! may, or answers an ask in flight, at any turn. These properties are
+//! checked on every state, through the world's [`View`]:
 //!
 //! - **StepPost.** Once the ready queue is empty, which is when
 //!   `World::step` would return, the deadline is none or later than now.
 //! - **NoLostWake.** A proc that waits to read an end is ready once a
 //!   packet is queued there, or the link is closed; and the oldest proc
 //!   that waits to post to an inbox is ready once its packet fits there,
-//!   or the inbox has closed.
+//!   or the inbox has closed (PostLost).
 //! - **WakeOnce.** A wake that fires is taken out of its proc's slot at
 //!   once, and the proc is stepped for it before time moves again.
 //! - **NoStale.** No wait at a link end or to post, and no ask, names a
 //!   proc that has retired.
-//! - **RoomFits.** A proc waiting for room is ready once its bytes fit:
-//!   one refused a charge, one refused a send for room, and, by its own
-//!   account in the world's state, the proc that allocates second.
+//! - **RoomFits.** A proc waiting for room is ready once the core says
+//!   its charge fits ([`View::room_fits`]), and one waiting to send is
+//!   ready once the core says its packet fits ([`View::fits`]); and so is
+//!   a proc that says in the world's state what it waits for.
 //!
 //! On the graph, **TimeMoves**: with a wake armed, no cycle keeps the
 //! clock still, and no state that has procs left has nothing to do.
 //!
-//! Each [`Variant`] but [`Variant::Holds`] is a control: one wrong proc,
-//! or a wrong lab, that must break exactly the property it names.
+//! Each [`Variant`] but [`Variant::Holds`] is a control: one wrong proc
+//! beside the free ones, whose steps are fixed, or a wrong lab, that must
+//! break exactly the property it names.
 
 use std::task::Poll;
-use std::time::Duration;
 
 use fictionet::time::{Instant, ms};
 use fictionet::world::{
-    AskId, Basis, Charge, Charging, Closed, Elapsed, Env, LinkEnd, ProcId, Rebase, Recv,
-    SendPacket, Sleep, Step, Timeout, View, World, charge, recv, send, sleep, timeout,
+    AskId, Basis, Charge, Charging, Env, LinkEnd, ProcId, Rebase, Recv, Sleep, Step, View, World,
+    charge, recv, sleep,
 };
 use fictionet::{PACKET_COST, Packet};
 use fictionet_buf::Fork;
@@ -53,10 +56,47 @@ use fictionet_buf::Fork;
 use crate::world::Snapshot;
 use crate::{Model, StateKey};
 
+mod free;
+pub use free::{Action, CHARGES, Free, ROOM, SLEEPS, WAIT};
+
+/// How much the free procs may do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Bound {
+    /// The free procs the world starts with. The first two hold the ends
+    /// of a link with room for one packet.
+    pub procs: u8,
+    /// The children all free procs together may spawn.
+    pub spawns: u8,
+    /// The steps all free procs together may take, each but an end: once
+    /// they are taken, ending is all a free proc may do.
+    pub steps: u8,
+}
+
+impl Bound {
+    /// The bound the world must hold in: three procs, as many as the
+    /// tasks and the harness of the runtime models' `LabClock_base`, two
+    /// spawns, as `Executor_base` spawns its two tasks, and five steps,
+    /// the most whose search finishes in a minute. How it stands beside
+    /// the TLC configs is in `verification/world/README.md`.
+    pub const HOLDS: Bound = Bound {
+        procs: 3,
+        spawns: 2,
+        steps: 5,
+    };
+
+    /// The bound the controls run in: enough for the free procs to arm
+    /// wakes, wait and spawn around the wrong part.
+    pub const CONTROLS: Bound = Bound {
+        procs: 2,
+        spawns: 1,
+        steps: 2,
+    };
+}
+
 /// The world as it holds, or with one wrong part.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Variant {
-    /// The world as described: every property must hold.
+    /// The free procs alone: every property must hold.
     Holds,
     /// A proc that returns `Pending` having declared nothing. Once the
     /// rest are done, it is left with nothing to wake it: TimeMoves, as a
@@ -64,7 +104,7 @@ pub enum Variant {
     Silent,
     /// A proc that calls `again()` forever and gets nowhere: each step
     /// takes a charge of one byte and gives it back. Time stands still
-    /// while it is ready, with the other procs' wakes armed: TimeMoves, as
+    /// while it is ready, with the free procs' wakes armed: TimeMoves, as
     /// a cycle. A proc that does nothing at all before `again()` is
     /// stopped sooner, by the world's own debug check of that rule.
     Spins,
@@ -81,65 +121,46 @@ pub enum Variant {
     Crossed,
     /// A lab that may move time while procs are ready: WakeOnce.
     HastyLab,
-    /// The second allocator, refused, sleeps 3 ms and tries again instead
-    /// of waiting for room with the `charge` step: RoomFits.
+    /// A proc that makes a node of 10 bytes and spawns into it an
+    /// allocator that holds 8 for 2 ms and one that, refused, sleeps 3 ms
+    /// and tries again instead of waiting for room with the `charge`
+    /// step, and says what it waits for: RoomFits.
     Polls,
 }
 
-/// The world core with one [`Variant`] of the world.
+/// The world core with one [`Variant`] of the world, in a [`Bound`].
 pub struct WorldCore {
     /// Which world, or which control.
     pub variant: Variant,
+    /// How much the free procs may do.
+    pub bound: Bound,
 }
 
-/// What the procs saw, and what the allocator that goes second says it
-/// waits for.
+/// What the procs share: the action the explorer chose for the next free
+/// step, what is left of the steps and the spawns, and what the polling
+/// allocator says it waits for.
 #[derive(Debug, Default, PartialEq, Eq, Hash, Fork)]
 pub struct Seen {
-    /// The bytes the ponger read, in order.
-    pub read: Vec<u8>,
-    /// The allocator that goes second, once spawned.
+    /// The action of the next free proc's step, until it takes it.
+    pub action: Option<Action>,
+    /// The children the free procs may still spawn.
+    pub spawns_left: u8,
+    /// The steps the free procs may still take, all together.
+    pub steps_left: u8,
+    /// The polling allocator, once spawned.
     pub wanter: Option<ProcId>,
     /// The bytes it waits to charge, by its own account, while it waits.
     pub wants: Option<usize>,
-    /// The bytes the inbox's reader read, in order.
-    pub mail: Vec<u8>,
 }
 
-/// The room in the allocators' node.
-const ROOM: usize = 10;
-
-/// What each allocator takes: only one fits at a time.
+/// What each fixed allocator takes: only one fits in [`ROOM`] at a time.
 const TAKES: usize = 8;
 
 /// The procs of the world.
 #[derive(Debug, PartialEq, Eq, Hash, Fork)]
 pub enum Part {
-    /// Sends 0, naps 1 ms, sends 1 and 2, naps 1 ms, and sends 3.
-    Ping(Ping),
-    /// Reads until nothing comes for 2 ms, or the link closes.
-    Pong(Pong),
-    /// Naps 1 ms, `left` times.
-    Naps {
-        /// Naps still to take.
-        left: u8,
-        /// The nap under way.
-        nap: Sleep,
-    },
-    /// Makes the allocators' node and spawns two allocators into it, then
-    /// waits until they are surely done.
-    Budgeter(Budgeter),
-    /// Charges, holds what it took, and gives it back.
-    Allocator(Allocator),
-    /// The control for RoomFits.
-    Poller(Poller),
-    /// Asks the outside, and waits for the answer or 3 ms.
-    Asker {
-        /// Its ask, once made.
-        ask: Option<AskId>,
-        /// When it gives up.
-        gives_up: Timeout<Never>,
-    },
+    /// A proc whose every step the explorer chooses.
+    Free(Free),
     /// The control that declares nothing.
     Silent,
     /// The control that spins.
@@ -151,21 +172,15 @@ pub enum Part {
     SpawnsAndSpins,
     /// Ends at its first step: the child [`Part::SpawnsAndSpins`] spawns.
     Ends,
-    /// Reads one packet: two of these are the crossed control, and one is
-    /// the watcher's child.
+    /// Reads one packet: two of these are the crossed control.
     Reads(Recv),
-    /// Hands `end` to a child that reads it, and is done at 3 ms, which
-    /// cancels the child while it waits there: nothing is sent to it.
-    Watcher {
-        /// The end, until it is handed on.
-        end: Option<LinkEnd>,
-        /// When it is done.
-        until: Sleep,
-    },
-    /// Makes an inbox, spawns two posters to it, and reads both posts.
-    Mailbox(Mailbox),
-    /// Posts one packet to an inbox, waiting while it is full.
-    Posts(SendPacket),
+    /// Makes the allocators' node and spawns the two allocators of the
+    /// polling control into it, then waits until they are surely done.
+    Budgeter(Budgeter),
+    /// Charges, holds what it took, and gives it back.
+    Allocator(Allocator),
+    /// The allocator that polls.
+    Poller(Poller),
 }
 
 impl Step<Seen, Part> for Part {
@@ -173,28 +188,7 @@ impl Step<Seen, Part> for Part {
 
     fn step(&mut self, env: &mut Env<'_, Seen, Part>) -> Poll<()> {
         match self {
-            Part::Ping(ping) => ping.step(env),
-            Part::Pong(pong) => pong.step(env),
-            Part::Naps { left, nap } => loop {
-                if nap.step(env).is_pending() {
-                    return Poll::Pending;
-                }
-                if *left == 0 {
-                    return Poll::Ready(());
-                }
-                *left -= 1;
-                *nap = sleep(ms(1));
-            },
-            Part::Budgeter(budgeter) => budgeter.step(env),
-            Part::Allocator(allocator) => allocator.step(env),
-            Part::Poller(poller) => poller.step(env),
-            Part::Asker { ask, gives_up } => {
-                let id = *ask.get_or_insert_with(|| env.ask());
-                if env.answered(id) || gives_up.step(env).is_ready() {
-                    return Poll::Ready(());
-                }
-                Poll::Pending
-            }
+            Part::Free(free) => free.step(env),
             Part::Silent => Poll::Pending,
             Part::Spins => {
                 let charge = env.charge(1).expect("a proc's own node has no limit");
@@ -217,57 +211,20 @@ impl Step<Seen, Part> for Part {
             }
             Part::Ends => Poll::Ready(()),
             Part::Reads(reading) => reading.step(env).map(drop),
-            Part::Watcher { end, until } => {
-                if let Some(end) = end.take() {
-                    let child = env.spawn(Part::Reads(recv(end)));
-                    env.give(end, child);
-                }
-                until.step(env)
-            }
-            Part::Mailbox(mailbox) => mailbox.step(env),
-            Part::Posts(posting) => posting.step(env),
-        }
-    }
-
-    fn cancel(self, env: &mut Env<'_, Seen, Part>) {
-        match self {
-            Part::Allocator(allocator) => allocator.cancel(env),
-            Part::Poller(poller) => poller.cancel(env),
-            Part::Ping(_)
-            | Part::Pong(_)
-            | Part::Naps { .. }
-            | Part::Budgeter(_)
-            | Part::Asker { .. }
-            | Part::Silent
-            | Part::Spins
-            | Part::ArmsAndSpins
-            | Part::SpawnsAndSpins
-            | Part::Ends
-            | Part::Reads(_)
-            | Part::Watcher { .. }
-            | Part::Mailbox(_)
-            | Part::Posts(_) => {}
+            Part::Budgeter(budgeter) => budgeter.step(env),
+            Part::Allocator(allocator) => allocator.step(env),
+            Part::Poller(poller) => poller.step(env),
         }
     }
 }
 
-/// The times the procs hold are the times their sleeps wait for, and
-/// their ids are their link ends, charges and asks.
+/// The ids the procs hold are their link ends, nodes, charges and asks,
+/// and their times are the times their sleeps wait for.
 impl Rebase for Part {
     fn rebase(&mut self, basis: &mut Basis) {
         match self {
-            Part::Ping(ping) => {
-                ping.end.rebase(basis);
-                match &mut ping.now {
-                    Pinging::Sending(sending) => sending.rebase(basis),
-                    Pinging::Napping(nap) => nap.rebase(basis),
-                }
-            }
-            Part::Pong(pong) => {
-                pong.end.rebase(basis);
-                pong.reading.rebase(basis);
-            }
-            Part::Naps { nap, .. } => nap.rebase(basis),
+            Part::Free(free) => free.rebase(basis),
+            Part::Reads(reading) => reading.rebase(basis),
             Part::Budgeter(budgeter) => budgeter.until.rebase(basis),
             Part::Allocator(allocator) => match &mut allocator.now {
                 Allocating::Charging(_) => {}
@@ -285,236 +242,51 @@ impl Rebase for Part {
                     nap.rebase(basis);
                 }
             },
-            Part::Asker { ask, gives_up } => {
-                ask.rebase(basis);
-                gives_up.rebase(basis);
-            }
-            Part::Watcher { end, until } => {
-                end.rebase(basis);
-                until.rebase(basis);
-            }
-            Part::Reads(reading) => reading.rebase(basis),
-            Part::Mailbox(mailbox) => {
-                mailbox.read.rebase(basis);
-                mailbox.nap.rebase(basis);
-            }
-            Part::Posts(posting) => posting.rebase(basis),
             Part::Silent | Part::Spins | Part::ArmsAndSpins | Part::SpawnsAndSpins | Part::Ends => {
             }
         }
     }
 }
 
-/// What the procs saw names the allocator that goes second.
+/// What the procs share names the polling allocator.
 impl Rebase for Seen {
     fn rebase(&mut self, basis: &mut Basis) {
+        self.action.rebase(basis);
         self.wanter.rebase(basis);
     }
 }
 
-/// A step that is never done: with [`timeout`], a plain wait of a
-/// duration that can be cancelled.
-#[derive(Debug, PartialEq, Eq, Hash, Fork)]
-pub struct Never;
-
-impl<S, P> Step<S, P> for Never {
-    type Output = ();
-
-    fn step(&mut self, _: &mut Env<'_, S, P>) -> Poll<()> {
-        Poll::Pending
-    }
-}
-
-impl Rebase for Never {
-    fn rebase(&mut self, _: &mut Basis) {}
-}
-
-/// Sends 0, naps 1 ms, sends 1 and 2, naps 1 ms, and sends 3, each
-/// waiting for room.
-#[derive(Debug, PartialEq, Eq, Hash, Fork)]
-pub struct Ping {
-    end: LinkEnd,
-    sent: u8,
-    now: Pinging,
-}
-
-#[derive(Debug, PartialEq, Eq, Hash, Fork)]
-enum Pinging {
-    Sending(SendPacket),
-    Napping(Sleep),
-}
-
-impl Ping {
-    fn new(end: LinkEnd) -> Ping {
-        Ping {
-            end,
-            sent: 0,
-            now: Pinging::Sending(send(end, Packet::new([0]))),
-        }
-    }
-}
-
-impl Step<Seen, Part> for Ping {
-    type Output = ();
-
-    fn step(&mut self, env: &mut Env<'_, Seen, Part>) -> Poll<()> {
-        loop {
-            match &mut self.now {
-                Pinging::Sending(sending) => {
-                    if sending.step(env).is_pending() {
-                        return Poll::Pending;
-                    }
-                    self.sent += 1;
-                    self.now = match self.sent {
-                        1 | 3 => Pinging::Napping(sleep(ms(1))),
-                        4 => return Poll::Ready(()),
-                        _ => Pinging::Sending(send(self.end, Packet::new([self.sent]))),
-                    };
-                }
-                Pinging::Napping(nap) => {
-                    if nap.step(env).is_pending() {
-                        return Poll::Pending;
-                    }
-                    self.now = Pinging::Sending(send(self.end, Packet::new([self.sent])));
-                }
-            }
-        }
-    }
-}
-
-/// Reads its end until nothing comes for 2 ms or the link closes, and
-/// notes each byte.
-#[derive(Debug, PartialEq, Eq, Hash, Fork)]
-pub struct Pong {
-    end: LinkEnd,
-    reading: Timeout<Recv>,
-}
-
-/// How long the ponger waits for each packet.
-const PATIENCE: Duration = Duration::from_millis(2);
-
-impl Step<Seen, Part> for Pong {
-    type Output = ();
-
-    fn step(&mut self, env: &mut Env<'_, Seen, Part>) -> Poll<()> {
-        loop {
-            match self.reading.step(env) {
-                Poll::Pending => return Poll::Pending,
-                Poll::Ready(Ok(Ok(packet))) => {
-                    env.state().read.push(packet[0]);
-                    self.reading = timeout(PATIENCE, recv(self.end));
-                }
-                Poll::Ready(Ok(Err(Closed)) | Err(Elapsed)) => return Poll::Ready(()),
-            }
-        }
-    }
-}
-
-/// Makes an inbox with room for one packet and spawns two procs that each
-/// post one to it, then naps 1 ms, by which time the inbox is full and
-/// the second waits, and reads both posts.
-#[derive(Debug, PartialEq, Eq, Hash, Fork)]
-pub struct Mailbox {
-    /// The inbox's read end, once made.
-    read: Option<LinkEnd>,
-    /// The nap, until it is over.
-    nap: Option<Sleep>,
-    /// Posts still to read.
-    left: u8,
-}
-
-impl Mailbox {
-    fn new() -> Mailbox {
-        Mailbox {
-            read: None,
-            nap: Some(sleep(ms(1))),
-            left: 2,
-        }
-    }
-}
-
-impl Step<Seen, Part> for Mailbox {
-    type Output = ();
-
-    fn step(&mut self, env: &mut Env<'_, Seen, Part>) -> Poll<()> {
-        let read = match self.read {
-            Some(read) => read,
-            None => {
-                let (read, post) = env.inbox(Some(one_packet()));
-                for tag in [10, 11] {
-                    env.spawn(Part::Posts(send(post, Packet::new([tag]))));
-                }
-                self.read = Some(read);
-                read
-            }
-        };
-        if let Some(nap) = &mut self.nap {
-            if nap.step(env).is_pending() {
-                return Poll::Pending;
-            }
-            self.nap = None;
-        }
-        while self.left > 0 {
-            match env.recv(read) {
-                Ok(Some(packet)) => {
-                    env.state().mail.push(packet[0]);
-                    self.left -= 1;
-                }
-                Ok(None) => return Poll::Pending,
-                Err(Closed) => return Poll::Ready(()),
-            }
-        }
-        Poll::Ready(())
-    }
-}
-
-/// Makes a node with room for one allocation and spawns two allocators
-/// into it, the second of the kind `second` names, then waits 8 ms, by
-/// which time both are done.
+/// Makes a node with room for one allocation and spawns into it an
+/// [`Allocator`] and a [`Poller`], then waits 8 ms, by which time both
+/// are done.
 #[derive(Debug, PartialEq, Eq, Hash, Fork)]
 pub struct Budgeter {
-    /// The second allocator, until they are spawned.
-    second: Option<Second>,
+    /// Whether it has spawned them.
+    spawned: bool,
     until: Sleep,
-}
-
-/// Which allocator goes second.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Fork)]
-pub enum Second {
-    /// An [`Allocator`] that waits for room with the `charge` step.
-    Charges,
-    /// A [`Poller`].
-    Polls,
 }
 
 impl Step<Seen, Part> for Budgeter {
     type Output = ();
 
     fn step(&mut self, env: &mut Env<'_, Seen, Part>) -> Poll<()> {
-        if let Some(second) = self.second.take() {
+        if !self.spawned {
+            self.spawned = true;
             let node = env.child_budget(ROOM);
-            env.spawn_in(node, Part::Allocator(Allocator::new(false)));
-            let id = env.spawn_in(
-                node,
-                match second {
-                    Second::Charges => Part::Allocator(Allocator::new(true)),
-                    Second::Polls => Part::Poller(Poller::Trying),
-                },
-            );
+            env.spawn_in(node, Part::Allocator(Allocator::new()));
+            let id = env.spawn_in(node, Part::Poller(Poller::Trying));
             env.state().wanter = Some(id);
         }
         self.until.step(env)
     }
 }
 
-/// Charges `TAKES` bytes with the `charge` step, holds them 2 ms, gives
+/// Charges [`TAKES`] bytes with the `charge` step, holds them 2 ms, gives
 /// them back, and goes on 1 ms more before it ends, so that what readies
 /// a proc waiting for that room is the release and not the end of the
-/// proc that gave it back. One that says so notes in the world's state
-/// what it waits for while it waits.
+/// proc that gave it back.
 #[derive(Debug, PartialEq, Eq, Hash, Fork)]
 pub struct Allocator {
-    says: bool,
     now: Allocating,
 }
 
@@ -526,9 +298,8 @@ enum Allocating {
 }
 
 impl Allocator {
-    fn new(says: bool) -> Allocator {
+    fn new() -> Allocator {
         Allocator {
-            says,
             now: Allocating::Charging(charge(TAKES)),
         }
     }
@@ -542,14 +313,8 @@ impl Step<Seen, Part> for Allocator {
             match &mut self.now {
                 Allocating::Charging(charging) => {
                     let Poll::Ready(charge) = charging.step(env) else {
-                        if self.says {
-                            env.state().wants = Some(TAKES);
-                        }
                         return Poll::Pending;
                     };
-                    if self.says {
-                        env.state().wants = None;
-                    }
                     self.now = Allocating::Holding(charge, sleep(ms(2)));
                 }
                 Allocating::Holding(_, hold) => {
@@ -567,17 +332,11 @@ impl Step<Seen, Part> for Allocator {
             }
         }
     }
-
-    fn cancel(self, env: &mut Env<'_, Seen, Part>) {
-        if let Allocating::Holding(charge, _) = self.now {
-            env.release(charge);
-        }
-    }
 }
 
 /// The RoomFits control: an allocator that, refused, sleeps 3 ms and
-/// tries again, instead of waiting for room. It says what it waits for,
-/// as the allocator in its place does.
+/// tries again, instead of waiting for room, and says in the world's
+/// state what it waits for.
 #[derive(Debug, PartialEq, Eq, Hash, Fork)]
 pub enum Poller {
     /// Tries to charge at its next step.
@@ -625,18 +384,15 @@ impl Step<Seen, Part> for Poller {
             }
         }
     }
-
-    fn cancel(self, env: &mut Env<'_, Seen, Part>) {
-        if let Poller::Holding(charge, _) = self {
-            env.release(charge);
-        }
-    }
 }
 
 /// What the environment does next.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Choice {
-    /// Steps the proc at the front of the ready queue.
+    /// Steps the free proc at the front of the ready queue, which takes
+    /// this action.
+    Act(Action),
+    /// Steps the fixed proc at the front of the ready queue.
     Next,
     /// Moves the clock to this time, firing the wakes that are due.
     Advance(Instant),
@@ -744,9 +500,9 @@ impl Lab {
 /// What a state of the lab means: the world, and what the lab tracks of
 /// it, read by one [`Basis`]: every time relative to the world's clock,
 /// and every id relative to the values it names, so that two states that
-/// differ only in when they are, or in how they came about, have one key. A state whose
-/// last choice broke a property is kept apart from one that did not; what
-/// it broke is read from the state itself.
+/// differ only in when they are, or in how they came about, have one key.
+/// A state whose last choice broke a property is kept apart from one that
+/// did not; what it broke is read from the state itself.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Key {
     world: Snapshot<Seen, Part>,
@@ -793,59 +549,11 @@ fn queued(view: &View<'_>, id: ProcId) -> bool {
     proc(view, id).is_some_and(|proc| proc.queued)
 }
 
-impl Model for WorldCore {
-    type State = Lab;
-    type Choice = Choice;
-    type Violation = Broken;
-
-    fn start(&self) -> Lab {
-        let mut world = World::new(Seen::default());
-        let (ping, pong) = world.link(Some(one_packet()));
-        spawn_with(&mut world, ping, Part::Ping(Ping::new(ping)));
-        spawn_with(
-            &mut world,
-            pong,
-            Part::Pong(Pong {
-                end: pong,
-                reading: timeout(PATIENCE, recv(pong)),
-            }),
-        );
-        world.spawn(
-            None,
-            Part::Naps {
-                left: 1,
-                nap: sleep(ms(1)),
-            },
-        );
-        let second = match self.variant {
-            Variant::Polls => Second::Polls,
-            _ => Second::Charges,
-        };
-        world.spawn(
-            None,
-            Part::Budgeter(Budgeter {
-                second: Some(second),
-                until: sleep(ms(8)),
-            }),
-        );
-        world.spawn(
-            None,
-            Part::Asker {
-                ask: None,
-                gives_up: timeout(ms(3), Never),
-            },
-        );
-        let (watched, _unwritten) = world.link(None);
-        spawn_with(
-            &mut world,
-            watched,
-            Part::Watcher {
-                end: Some(watched),
-                until: sleep(ms(3)),
-            },
-        );
-        world.spawn(None, Part::Mailbox(Mailbox::new()));
+impl WorldCore {
+    /// The variant's fixed procs, beside the free ones.
+    fn add_fixed(&self, world: &mut World<Seen, Part>) {
         match self.variant {
+            Variant::Holds | Variant::HastyLab => {}
             Variant::Silent => {
                 world.spawn(None, Part::Silent);
             }
@@ -860,11 +568,52 @@ impl Model for WorldCore {
             }
             Variant::Crossed => {
                 let (one, other) = world.link(None);
-                spawn_with(&mut world, one, Part::Reads(recv(one)));
-                spawn_with(&mut world, other, Part::Reads(recv(other)));
+                spawn_with(world, one, Part::Reads(recv(one)));
+                spawn_with(world, other, Part::Reads(recv(other)));
             }
-            Variant::Holds | Variant::HastyLab | Variant::Polls => {}
+            Variant::Polls => {
+                world.spawn(
+                    None,
+                    Part::Budgeter(Budgeter {
+                        spawned: false,
+                        until: sleep(ms(8)),
+                    }),
+                );
+            }
         }
+    }
+
+    /// Whether the property checks and the explorer see a wrong lab.
+    fn hasty(&self) -> bool {
+        self.variant == Variant::HastyLab
+    }
+}
+
+impl Model for WorldCore {
+    type State = Lab;
+    type Choice = Choice;
+    type Violation = Broken;
+
+    fn start(&self) -> Lab {
+        let Bound {
+            procs,
+            spawns,
+            steps,
+        } = self.bound;
+        let mut world = World::new(Seen {
+            spawns_left: spawns,
+            steps_left: steps,
+            ..Seen::default()
+        });
+        let (one, other) = world.link(Some(one_packet()));
+        for at in 0..procs {
+            let end = [one, other].get(usize::from(at)).copied();
+            let id = world.spawn(None, Part::Free(Free::new(end)));
+            if let Some(end) = end {
+                world.give(end, id);
+            }
+        }
+        self.add_fixed(&mut world);
         Lab {
             world,
             fired: Vec::new(),
@@ -875,18 +624,27 @@ impl Model for WorldCore {
     fn choices(&self, lab: &Lab, out: &mut Vec<Choice>) {
         let view = lab.world.view();
         if view.ready().next().is_some() {
-            out.push(Choice::Next);
-            if self.variant == Variant::HastyLab
+            // `step_one` passes over procs that retired once queued, and
+            // steps the first that has not, if any.
+            match view
+                .ready()
+                .find(|&id| view.is_live(id))
+                .and_then(|id| lab.world.part(id))
+            {
+                Some(Part::Free(free)) => {
+                    let mut actions = Vec::new();
+                    free.choices(lab.world.state(), &mut actions);
+                    out.extend(actions.into_iter().map(Choice::Act));
+                }
+                _ => out.push(Choice::Next),
+            }
+            if self.hasty()
                 && let Some(at) = view.procs().filter_map(|proc| proc.wake).min()
             {
                 out.push(Choice::Advance(at));
             }
-            return;
-        }
-        if let Some(at) = lab.world.deadline() {
-            out.push(Choice::Advance(at));
-            out.push(Choice::Advance(at + ms(1)));
-            out.push(Choice::Advance(at + ms(2)));
+        } else if let Some(at) = lab.world.deadline() {
+            out.extend([at, at + ms(1), at + ms(2)].map(Choice::Advance));
         }
         out.extend(
             view.asks()
@@ -897,15 +655,16 @@ impl Model for WorldCore {
 
     fn apply(&self, lab: &mut Lab, choice: Choice) {
         match choice {
-            Choice::Next => {
-                if let Some(id) = lab.world.step_one() {
-                    lab.fired.retain(|&(proc, _)| proc != id);
-                }
-                // A proc cancelled before it was stepped for its wake has
-                // retired with it.
-                let view = lab.world.view();
-                lab.fired.retain(|&(proc, _)| view.is_live(proc));
+            Choice::Act(action) => {
+                lab.world.state_mut().action = Some(action);
+                self.step(lab);
+                assert_eq!(
+                    lab.world.state().action,
+                    None,
+                    "the free proc at the front took its action"
+                );
             }
+            Choice::Next => self.step(lab),
             Choice::Advance(at) => {
                 if let Some(&(proc, wake)) = lab.fired.first() {
                     lab.broken.get_or_insert(Broken::WakeNotDelivered {
@@ -932,79 +691,12 @@ impl Model for WorldCore {
             return Err(broken);
         }
         let view = lab.world.view();
-        let now = lab.world.now();
-        if view.ready().next().is_none()
-            && let Some(deadline) = lab.world.deadline().filter(|&at| at <= now)
-        {
-            return Err(Broken::StepPost { now, deadline });
-        }
-        for &(id, wake) in &lab.fired {
-            if proc(&view, id).is_some_and(|proc| proc.wake.is_some()) {
-                return Err(Broken::WakeKept { proc: id, wake });
-            }
-        }
-        for link in view.links() {
-            for (side, end) in link.ends.iter().enumerate() {
-                let other = &link.ends[1 - side];
-                if (end.recv_wait || end.send_wait.is_some())
-                    && !end.owner.is_some_and(|owner| view.is_live(owner))
-                {
-                    return Err(Broken::NoStale { by: end.owner });
-                }
-                let Some(owner) = end.owner else { continue };
-                let has_news = end.queued > 0 || !end.open || !other.open;
-                if end.recv_wait && has_news && !queued(&view, owner) {
-                    return Err(Broken::NoLostWake { reader: owner });
-                }
-                if let (Some(need), Some(from)) = (end.send_wait, end.end)
-                    && view.fits(from, need)
-                    && !queued(&view, owner)
-                {
-                    return Err(Broken::RoomFits {
-                        waiter: owner,
-                        need,
-                    });
-                }
-            }
-        }
-        // The posts wait by inbox, oldest first: the first of each inbox
-        // is the one its reader's take readies.
-        let mut inbox = None;
-        for post in view.posts() {
-            if !view.is_live(post.by) {
-                return Err(Broken::NoStale { by: Some(post.by) });
-            }
-            if inbox == Some(post.to) {
-                continue;
-            }
-            inbox = Some(post.to);
-            if view.fits(post.to, post.need) && !queued(&view, post.by) {
-                return Err(Broken::PostLost { poster: post.by });
-            }
-        }
-        if let Some(ask) = view.asks().find(|ask| !view.is_live(ask.by)) {
-            return Err(Broken::NoStale { by: Some(ask.by) });
-        }
-        for proc in view.procs() {
-            if let Some(need) = proc.room
-                && view.room(proc.budget) >= need
-                && !proc.queued
-            {
-                return Err(Broken::RoomFits {
-                    waiter: proc.id,
-                    need,
-                });
-            }
-        }
-        let seen = lab.world.state();
-        if let (Some(id), Some(need)) = (seen.wanter, seen.wants)
-            && let Some(waiter) = proc(&view, id)
-            && view.room(waiter.budget) >= need
-            && !waiter.queued
-        {
-            return Err(Broken::RoomFits { waiter: id, need });
-        }
-        Ok(())
+        step_post(lab)?;
+        wake_once(lab, &view)?;
+        links(&view)?;
+        posts(&view)?;
+        asks(&view)?;
+        room_fits(lab, &view)
     }
 
     /// Every proc of every variant ends, but for the controls' own: a
@@ -1012,6 +704,124 @@ impl Model for WorldCore {
     fn settled(&self, lab: &Lab) -> bool {
         lab.world.live() == 0
     }
+
+    /// A fork of the world, which goes on as the world would.
+    fn copy(&self, lab: &Lab) -> Option<Lab> {
+        Some(Lab {
+            world: lab.world.fork(),
+            fired: lab.fired.clone(),
+            broken: lab.broken,
+        })
+    }
+}
+
+impl WorldCore {
+    /// Steps the proc at the front of the ready queue, and notes that a
+    /// wake it was readied for is delivered, as is the wake of a proc
+    /// that was cancelled before it was stepped.
+    fn step(&self, lab: &mut Lab) {
+        if let Some(id) = lab.world.step_one() {
+            lab.fired.retain(|&(proc, _)| proc != id);
+        }
+        let view = lab.world.view();
+        lab.fired.retain(|&(proc, _)| view.is_live(proc));
+    }
+}
+
+/// StepPost.
+fn step_post(lab: &Lab) -> Result<(), Broken> {
+    let now = lab.world.now();
+    if lab.world.view().ready().next().is_none()
+        && let Some(deadline) = lab.world.deadline().filter(|&at| at <= now)
+    {
+        return Err(Broken::StepPost { now, deadline });
+    }
+    Ok(())
+}
+
+/// WakeOnce, for the wakes the last advance fired: each is out of its
+/// slot. That each is delivered before time moves again is checked as
+/// time moves.
+fn wake_once(lab: &Lab, view: &View<'_>) -> Result<(), Broken> {
+    for &(id, wake) in &lab.fired {
+        if proc(view, id).is_some_and(|proc| proc.wake.is_some()) {
+            return Err(Broken::WakeKept { proc: id, wake });
+        }
+    }
+    Ok(())
+}
+
+/// NoStale, NoLostWake and RoomFits at the ends of links: a reader with
+/// news is ready, a sender whose packet fits is ready, and neither is a
+/// proc that has retired.
+fn links(view: &View<'_>) -> Result<(), Broken> {
+    for link in view.links() {
+        for (side, end) in link.ends.iter().enumerate() {
+            let other = &link.ends[1 - side];
+            if (end.recv_wait || end.send_wait.is_some())
+                && !end.owner.is_some_and(|owner| view.is_live(owner))
+            {
+                return Err(Broken::NoStale { by: end.owner });
+            }
+            let Some(owner) = end.owner else { continue };
+            let has_news = end.queued > 0 || !end.open || !other.open;
+            if end.recv_wait && has_news && !queued(view, owner) {
+                return Err(Broken::NoLostWake { reader: owner });
+            }
+            if let (Some(need), Some(from)) = (end.send_wait, end.end)
+                && view.fits(from, need)
+                && !queued(view, owner)
+            {
+                return Err(Broken::RoomFits {
+                    waiter: owner,
+                    need,
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+/// NoStale and PostLost for the posts that wait: by inbox, oldest first,
+/// the first of each inbox is the one its reader's take readies.
+fn posts(view: &View<'_>) -> Result<(), Broken> {
+    let mut inbox = None;
+    for post in view.posts() {
+        if !view.is_live(post.by) {
+            return Err(Broken::NoStale { by: Some(post.by) });
+        }
+        if inbox == Some(post.to) {
+            continue;
+        }
+        inbox = Some(post.to);
+        if view.fits(post.to, post.need) && !queued(view, post.by) {
+            return Err(Broken::PostLost { poster: post.by });
+        }
+    }
+    Ok(())
+}
+
+/// NoStale for asks.
+fn asks(view: &View<'_>) -> Result<(), Broken> {
+    match view.asks().find(|ask| !view.is_live(ask.by)) {
+        Some(ask) => Err(Broken::NoStale { by: Some(ask.by) }),
+        None => Ok(()),
+    }
+}
+
+/// RoomFits for charges: a proc waiting for room, by the core's account
+/// or by its own in the world's state, is ready once the core says its
+/// charge fits.
+fn room_fits(lab: &Lab, view: &View<'_>) -> Result<(), Broken> {
+    let seen = lab.world.state();
+    let said = seen.wanter.zip(seen.wants);
+    let waits = view.procs().filter_map(|proc| Some((proc.id, proc.room?)));
+    for (waiter, need) in waits.chain(said) {
+        if view.room_fits(waiter, need) && !queued(view, waiter) {
+            return Err(Broken::RoomFits { waiter, need });
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

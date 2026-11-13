@@ -481,6 +481,18 @@ impl Core {
         refusing
     }
 
+    /// Whether a charge of `bytes` by `id` would go through now, by the
+    /// rule [`charge`](Self::charge) applies. False for a retired proc.
+    pub(super) fn room_fits(&self, id: ProcId, bytes: usize) -> bool {
+        let Some(proc) = self.procs.get(id.0) else {
+            return false;
+        };
+        self.budgets.room(proc.budget) >= bytes
+            && self
+                .refusing(proc.budget, bytes, proc.room.map(|room| room.armed))
+                .is_empty()
+    }
+
     /// A charge of `bytes` to `id`'s own node, if every node it needs
     /// room in has it and no older wait stands in their lines. A proc that
     /// waited and gets its charge waits no more, and the next in line is
@@ -558,6 +570,9 @@ impl Core {
         for at in 0..posts.len() {
             let (link, armed) = *posts.get(at).expect("within the length");
             self.unpost(link, armed);
+            // It may have been readied for room it will not use: the
+            // posters behind it get their turn at that room.
+            self.ready_posters(link);
         }
         if on_links {
             let mine = self.owned(id);
