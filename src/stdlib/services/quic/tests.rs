@@ -13,33 +13,36 @@ const DATE: u64 = 1_893_456_000;
 
 #[derive(Debug)]
 struct Calendar;
-impl rustls::time_provider::TimeProvider for Calendar {
-    fn current_time(&self) -> Option<rustls::pki_types::UnixTime> {
-        Some(rustls::pki_types::UnixTime::since_unix_epoch(
-            Duration::from_secs(DATE),
-        ))
-    }
-}
 impl quinn_proto::TimeSource for Calendar {
     fn now(&self) -> SystemTime {
         UNIX_EPOCH + Duration::from_secs(DATE)
     }
 }
 
-pub(super) fn configs(
-    entropy: Arc<dyn Entropy>,
-    datagrams: bool,
-) -> (ClientConfig, ServerConfig, Arc<EndpointConfig>) {
-    configs_with_protocol(entropy, datagrams, b"fictionet-test")
+/// A connection's run state for these tests: randomness from the run's
+/// entropy, the time `DATE` at the run's start, and rustls's in-memory
+/// session stores on both sides.
+pub(super) fn run_state(env: &Env<'_, ()>) -> rustls::RunState {
+    rustls::RunState {
+        server_sessions: Box::new(rustls::server::ServerSessionMemoryCache::new(256)),
+        client_sessions: Box::new(rustls::client::ClientSessionMemoryCache::new(256)),
+        ..tls::run_state_from(
+            env.entropy(),
+            env.now(),
+            UNIX_EPOCH + Duration::from_secs(DATE),
+        )
+    }
+}
+
+pub(super) fn configs(datagrams: bool) -> (ClientConfig, ServerConfig, Arc<EndpointConfig>) {
+    configs_with_protocol(datagrams, b"fictionet-test")
 }
 
 fn configs_with_protocol(
-    entropy: Arc<dyn Entropy>,
     datagrams: bool,
     protocol: &[u8],
 ) -> (ClientConfig, ServerConfig, Arc<EndpointConfig>) {
     configs_with_controller(
-        entropy,
         datagrams,
         protocol,
         quinn_proto::congestion::ControllerConfig::Cubic(
@@ -49,7 +52,6 @@ fn configs_with_protocol(
 }
 
 fn configs_with_controller(
-    entropy: Arc<dyn Entropy>,
     datagrams: bool,
     protocol: &[u8],
     controller: quinn_proto::congestion::ControllerConfig,
@@ -63,14 +65,13 @@ fn configs_with_controller(
     .unwrap();
     let mut roots = rustls::RootCertStore::empty();
     roots.add(cert.clone()).unwrap();
-    let provider = Arc::new(tls::crypto_provider(entropy));
-    let mut client =
-        rustls::ClientConfig::builder_with_details(provider.clone(), Arc::new(Calendar))
-            .with_protocol_versions(&[&rustls::version::TLS13])
-            .unwrap()
-            .with_root_certificates(roots)
-            .with_no_client_auth();
-    let mut server = rustls::ServerConfig::builder_with_details(provider, Arc::new(Calendar))
+    let provider = Arc::new(tls::crypto_provider());
+    let mut client = rustls::ClientConfig::builder_with_provider(provider.clone())
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .unwrap()
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    let mut server = rustls::ServerConfig::builder_with_provider(provider)
         .with_protocol_versions(&[&rustls::version::TLS13])
         .unwrap()
         .with_no_client_auth()
@@ -165,7 +166,7 @@ impl Pair {
 
     fn with_datagrams(datagrams: bool) -> Self {
         let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(7)));
-        let (client, server, endpoint) = configs(entropy.clone(), datagrams);
+        let (client, server, endpoint) = configs(datagrams);
         Self::build(
             entropy,
             client,
@@ -186,7 +187,7 @@ impl Pair {
         validation: AddressValidation,
     ) -> Self {
         let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(7)));
-        let (mut client, server, endpoint) = configs(entropy.clone(), false);
+        let (mut client, server, endpoint) = configs(false);
         client
             .version(version)
             .preferred_versions(VersionList::new(preferred).unwrap());
@@ -217,12 +218,19 @@ impl Pair {
             let budget = Budget::new(8 << 20);
             let mut observe = Observations::new(0);
             let mut env = Env::new(Instant::ZERO, entropy.as_ref(), &budget, &mut observe);
-            let mut layer =
-                QuicLayer::new(&child_scopes, &mut env, endpoint, server, epoch, 16, |_| {
-                    0u32.into()
-                })
-                .unwrap()
-                .with_address_validation(validation);
+            let shared = run_state(&env);
+            let mut layer = QuicLayer::new(
+                &child_scopes,
+                &mut env,
+                endpoint,
+                server,
+                epoch,
+                16,
+                |_| 0u32.into(),
+                shared,
+            )
+            .unwrap()
+            .with_address_validation(validation);
             if let Some(client) = client {
                 layer
                     .connect(&mut env, client, address, "localhost")

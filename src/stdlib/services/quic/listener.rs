@@ -22,9 +22,16 @@ pub struct Accepted {
     pub budget: Budget,
 }
 
+/// Makes an admitted connection's TLS run state, from the listener's
+/// [`Env`] when it admits the connection.
+pub type MakeRunState = Arc<dyn Fn(&mut Env<'_, ()>) -> rustls::RunState + Send + Sync>;
+
 /// Limits and configuration shared by connections on a listener.
 #[derive(Clone)]
 pub struct ListenerConfig {
+    /// Makes each admitted connection's TLS run state: its randomness, its
+    /// time, and the session store the listener's connections share.
+    pub run_state: MakeRunState,
     /// Packet protection, connection identifiers and wire admission.
     pub endpoint: Arc<quinn_proto::EndpointConfig>,
     /// TLS and transport settings for new connections.
@@ -422,7 +429,7 @@ impl Layer for Listener {
                     Some(quinn_proto::DatagramEvent::ConnectionEvent(handle, event)) => {
                         if let Some(id) = self.routed(handle) {
                             let layer = &mut self.sessions.get_mut(id).unwrap().layer;
-                            layer.connection.as_mut().unwrap().1.handle_event(event);
+                            layer.deliver(event, env.now());
                             layer.update_deadline();
                             layer.scan = layer.channels.len();
                         }
@@ -440,6 +447,14 @@ impl Layer for Listener {
                                 .map_err(|refused| endpoint.ignore(refused.into_incoming()))
                                 .ok()
                         } else if let Some((share, channels)) = self.admit(env) {
+                            let mut layer = QuicLayer::with_channels(
+                                None,
+                                self.epoch,
+                                channels,
+                                self.config.cancel,
+                                (self.config.run_state)(env),
+                            );
+                            layer.clock.tick(&mut layer.tls, env.now());
                             match response
                                 .fill(|buf| {
                                     Ok::<_, ()>(self.endpoint.as_mut().unwrap().accept(
@@ -448,17 +463,12 @@ impl Layer for Listener {
                                         buf,
                                         None,
                                         Some(&share.budget),
+                                        &mut layer.tls,
                                     ))
                                 })
                                 .expect("accept response fits a UDP payload")
                             {
                                 Ok(connection) => {
-                                    let mut layer = QuicLayer::with_channels(
-                                        None,
-                                        self.epoch,
-                                        channels,
-                                        self.config.cancel,
-                                    );
                                     layer.connection = Some(connection);
                                     layer.update_deadline();
                                     let child = self
@@ -572,7 +582,7 @@ impl Layer for Listener {
                     session.routing = false;
                 }
                 if let Some(event) = self.endpoint.as_mut().unwrap().handle_event(*handle, event) {
-                    connection.handle_event(event);
+                    session.layer.deliver(event, env.now());
                 }
                 moved = true;
             }
