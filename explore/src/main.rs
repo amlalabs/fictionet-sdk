@@ -120,6 +120,16 @@ impl Exploration {
                         Expect::ClockStill,
                     ),
                     check(
+                        "world core with a proc that goes again and arms a wake each step (control)",
+                        &core(Variant::ArmsAndSpins),
+                        Expect::ClockStill,
+                    ),
+                    check(
+                        "world core with a proc that goes again and spawns a child each step (control)",
+                        &core(Variant::SpawnsAndSpins),
+                        Expect::ClockStill,
+                    ),
+                    check(
                         "world core with two procs that wait for each other (control)",
                         &core(Variant::Crossed),
                         Expect::Deadlock,
