@@ -12,6 +12,8 @@ use super::super::*;
 use crate::Packet;
 use crate::time::{Instant, ms};
 
+mod scripts;
+
 /// Sleeps as its `inner` does, and notes its tag in the log if it is
 /// cancelled, so a test sees which steps a combinator cancelled.
 struct Watch {

@@ -144,6 +144,75 @@
 //! }
 //! ```
 //!
+//! Generic scripts put their bounds after the output type. A completed
+//! wait runs straight into the next one in the same call to `step`:
+//!
+//! ```
+//! use fictionet::world::{Done, GiveBack, Step, done, steps};
+//!
+//! steps! {
+//!     pub struct Twice<S, P, T>: Step<S, P>(value: T) -> T
+//!     where T: GiveBack + std::ops::Add<Output = T> + Copy
+//!     {
+//!         let first = <- done(value): Done<T>;
+//!         let second = <- done(first + first): Done<T>;
+//!         second
+//!     }
+//! }
+//! let _script = Twice::<(), (), u32>::new(3);
+//! ```
+//!
+//! A kept value must be bound by itself. Destructuring is fine when its
+//! bindings stay between waits:
+//!
+//! ```compile_fail
+//! use fictionet::world::{Sleep, sleep, steps};
+//! steps! {
+//!     struct Pattern: Step<(), Pattern>() -> u32 {
+//!         let (value, _): (u32, u32) = (1, 2);
+//!         <- sleep(std::time::Duration::ZERO): Sleep;
+//!         value
+//!     }
+//! }
+//! ```
+//!
+//! Inputs and kept values are owned. Explicit reference types and
+//! lifetime parameters are refused; Rust also checks types hidden in
+//! aliases and outputs of steps:
+//!
+//! ```compile_fail
+//! use fictionet::world::{Sleep, sleep, steps};
+//! steps! {
+//!     struct Borrow: Step<(), Borrow>() -> usize {
+//!         let owned = String::from("hello");
+//!         let borrowed: &str = &owned;
+//!         <- sleep(std::time::Duration::ZERO): Sleep;
+//!         borrowed.len()
+//!     }
+//! }
+//! ```
+//!
+//! A script's last expression is its result. A `return` cannot leave
+//! the generated step; closures and local functions can use their own
+//! `return` and `?`:
+//!
+//! ```compile_fail
+//! use fictionet::world::{Sleep, sleep, steps};
+//! steps! {
+//!     struct Early: Step<(), Early>() -> () {
+//!         <- sleep(std::time::Duration::ZERO): Sleep;
+//!         return;
+//!     }
+//! }
+//! ```
+//!
+//! There are no `async` blocks in the script itself. A top-level `let`
+//! needs an initializer and cannot have an `else`. `break` and `continue`
+//! must target the script's own loops or labelled blocks. The macro does
+//! not expand other macros: it conservatively treats their argument
+//! names and format captures as uses. Bindings, control flow and uses
+//! hidden inside another macro belong in a function or a separate step.
+//!
 //! # Cancelling
 //!
 //! [`select`] and [`timeout`] cancel the step that lost as soon as the

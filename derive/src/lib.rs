@@ -55,9 +55,10 @@ use proc_macro::TokenStream;
 ///
 /// Which values cross each wait is worked out from the script: a value
 /// bound before a wait and used after it is kept in that wait's variant,
-/// and nothing else is. A kept value needs a type the enum can name: an
-/// input's, the type written in its `let`, or, for what a wait binds,
-/// the output of the step waited on.
+/// respecting shadowing by the wait's output and by local scopes. A
+/// kept value needs a type the enum can name: an input's, the type
+/// written in its `let`, or, for what a wait binds, the output of the
+/// step waited on.
 ///
 /// The script's limits, each refused with an error that names the value
 /// or the construct:
@@ -66,12 +67,25 @@ use proc_macro::TokenStream;
 ///   loops that do not wait. A wait is a statement of the script itself:
 ///   a loop that waits goes through `repeat`, whose body is a script of
 ///   its own.
-/// - No `return` and no `?`: the script runs inside a step, a part
-///   between waits at a time. Its value is its last expression.
+/// - No `return` and no `?` in the script itself: it runs inside a step,
+///   a part between waits at a time. Closures and local functions have
+///   their own control flow. Its value is its last expression.
+///   `break` and `continue` must target a loop or labelled block written
+///   in the script. There are no `async` blocks in the script itself.
 /// - Nothing is borrowed across a wait: kept values are moved into the
-///   enum, which has no lifetime.
+///   enum, which has no lifetime parameters. Explicit reference types
+///   in inputs and kept values are refused by name; Rust checks types
+///   hidden behind aliases and step outputs.
 /// - A value kept across a wait is bound by itself, not inside a larger
 ///   pattern, and its type is known as above.
+/// - A top-level `let` has an initializer and no `else`.
+///
+/// Macros are not expanded during this analysis. Their argument names
+/// and format captures (including named widths and precisions) are
+/// conservatively treated as uses. Do not hide bindings, control flow,
+/// or uses absent from their arguments inside macros; put such code in
+/// a function or a separate step. Ordinary Rust expressions keep only
+/// the values they use after the wait.
 ///
 /// The enum's `Step` steps the wait it is at, and when that is done runs
 /// the code up to the next wait and steps that at once. Its `cancel`
