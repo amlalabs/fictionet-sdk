@@ -670,7 +670,8 @@ impl Layer for Listener {
                     self.flight = Transmission::Connection(id);
                     return Some(DatagramCommand::Send(datagram));
                 }
-                Some(DatagramCommand::End) | None => {}
+                Some(DatagramCommand::End) => env.waker().wake_by_ref(),
+                None => {}
             }
         }
         None

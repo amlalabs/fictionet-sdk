@@ -85,7 +85,7 @@ impl Lab {
     }
 
     /// Moves both drivers to the listener's next timer and fires it.
-    fn to_deadline(&mut self) -> Instant {
+    fn fire_next_timer(&mut self) -> Instant {
         let deadline = self.listener.deadline().expect("a connection timer");
         self.listener.set_now(deadline);
         self.client.set_now(deadline);
@@ -148,7 +148,7 @@ fn draining_send_owner_survives_until_its_completion() {
             .unwrap(),
         Admit::Taken
     ));
-    lab.to_deadline();
+    lab.fire_next_timer();
     for _ in 0..20 {
         lab.listener.run().unwrap();
         assert!(lab.listener.take_command().is_none());
@@ -188,6 +188,41 @@ fn draining_send_owner_survives_until_its_completion() {
 }
 
 #[test]
+fn a_drained_connection_wakes_the_listener_to_retire_it() {
+    let mut lab = Lab::new(1);
+    let id = lab.initial();
+    assert!(matches!(
+        lab.listener
+            .command(MuxCommand::from_op(MuxOp::Close(id, Closing::Done)))
+            .unwrap(),
+        Admit::Taken
+    ));
+    lab.listener.run().unwrap();
+    assert!(matches!(
+        lab.listener.take_command(),
+        Some(DatagramCommand::Send(_))
+    ));
+    assert!(matches!(
+        lab.listener.deliver(DatagramEvent::Sent(1)).unwrap(),
+        Admit::Taken
+    ));
+    let drained_at = lab.fire_next_timer();
+    assert!(!lab.listener.woken());
+    assert!(lab.listener.layer().sessions.get(id).is_some());
+    assert_eq!(lab.listener.deadline(), None);
+
+    // The connection ends its own carrier without ending the shared socket.
+    // That consumed command must wake the listener to retire the connection.
+    assert!(lab.listener.take_command().is_none());
+    assert!(lab.listener.woken());
+    assert!(lab.listener.run().unwrap());
+    assert!(lab.listener.layer().sessions.get(id).is_none());
+    assert_eq!(lab.listener.now(), drained_at);
+    assert_eq!(lab.listener.deadline(), None);
+    assert!(!lab.listener.layer().ended);
+}
+
+#[test]
 fn recycled_engine_handle_routes_only_to_the_new_generation() {
     let mut lab = Lab::new(2);
     let old = lab.initial();
@@ -201,7 +236,7 @@ fn recycled_engine_handle_routes_only_to_the_new_generation() {
             .unwrap(),
         Admit::Taken
     ));
-    let deadline = lab.to_deadline();
+    let deadline = lab.fire_next_timer();
     for _ in 0..20 {
         lab.listener.run().unwrap();
     }
@@ -456,7 +491,7 @@ impl Lab {
         let _ = self
             .listener
             .command(MuxCommand::from_op(MuxOp::Close(id, Closing::Done)));
-        self.to_deadline();
+        self.fire_next_timer();
         for _ in 0..40 {
             self.listener.run().unwrap();
             if let Some(DatagramCommand::Send(_)) = self.listener.take_command() {
