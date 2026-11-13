@@ -404,14 +404,38 @@ impl ChunkVecBuffer {
     /// fit.
     #[must_use = "a refused reservation leaves no room"]
     pub(crate) fn reserve(&mut self, bytes: usize, chunks: usize) -> bool {
+        self.reserve_and(bytes, chunks, 0)
+    }
+
+    /// As [`reserve`](Self::reserve), and `more` bytes besides in the same
+    /// charge, returned for their owner. `None`, changing nothing, if they
+    /// do not all fit. One charge reports the whole need when it is
+    /// refused: a part taken and given back after a refusal of the rest
+    /// would wake the runner for room that its next try takes again, and
+    /// it would try at once, forever.
+    #[must_use = "a refused reservation leaves no room"]
+    pub(crate) fn reserve_with(
+        &mut self,
+        bytes: usize,
+        chunks: usize,
+        more: usize,
+    ) -> Option<Paid> {
+        self.reserve_and(bytes, chunks, more)
+            .then(|| self.paid.split_off(more))
+    }
+
+    /// Reserves room for `chunks` more chunks of `bytes` in all, and
+    /// charges `more` bytes besides, kept in this buffer's charge, in one
+    /// charge. Refuses, changing nothing, if they do not fit.
+    fn reserve_and(&mut self, bytes: usize, chunks: usize, more: usize) -> bool {
         let wanted = self.room_for(bytes, chunks);
-        if wanted <= self.reserve {
-            return true;
-        }
-        if !self.paid.grow_by(wanted - self.reserve) {
+        let Some(total) = wanted.saturating_sub(self.reserve).checked_add(more) else {
+            return false;
+        };
+        if !self.paid.grow_by(total) {
             return false;
         }
-        self.reserve = wanted;
+        self.reserve = self.reserve.max(wanted);
         true
     }
 

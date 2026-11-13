@@ -113,10 +113,7 @@ impl<Data: SideData> UnbufferedConnectionCommon<Data> {
             } else {
                 0.into()
             };
-            if unprocessed
-                && (!self.core.common_state.reserve_step()
-                    || !self.core.common_state.reserve_crypto(crypto_room))
-            {
+            if unprocessed && !self.core.common_state.reserve_step(crypto_room) {
                 break (buffer.pending_discard(), ConnectionState::BlockedBudget);
             }
 
