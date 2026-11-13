@@ -31,8 +31,10 @@ pub mod checksum;
 pub mod hpack;
 pub mod http1_framing;
 pub mod input;
+pub mod quic;
 pub mod sandbox;
 pub mod tcp_stream;
+pub mod tls;
 
 #[cfg(fv_driver)]
 mod driver;
@@ -76,5 +78,15 @@ pub const TARGETS: &[Target] = &[
         name: "sandbox",
         run: sandbox::run,
         seeds: sandbox::seeds,
+    },
+    Target {
+        name: "tls",
+        run: tls::run,
+        seeds: tls::seeds,
+    },
+    Target {
+        name: "quic",
+        run: quic::run,
+        seeds: quic::seeds,
     },
 ];
