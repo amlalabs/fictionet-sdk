@@ -49,7 +49,7 @@ pub const MAX_EMPTY_LINES: usize = 8;
 /// includes every CRLF and the final empty line. Decoders clamp byte limits
 /// to [`Buffer::MAX_LIMIT`] and raise a zero body block size to one.
 /// Ignored empty lines before a request do not count toward its head limit.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Limits {
     /// Maximum start-line content bytes. Default: 8192.
     pub start_line: usize,
@@ -894,6 +894,7 @@ impl Decode for ResponseEvents {
 /// assert!(stream.next().is_none());
 /// assert!(stream.is_done());
 /// ```
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct BodyEvents {
     core: Reader,
 }
@@ -1624,7 +1625,7 @@ pub enum Framing {
     /// The response body ends at connection EOF.
     Close,
 }
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum State {
     Head,
     Length(u64),
@@ -1638,6 +1639,7 @@ enum State {
     End,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct Reader {
     limits: Limits,
     lines: Lines,

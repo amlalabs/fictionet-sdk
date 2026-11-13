@@ -248,7 +248,7 @@ pub const MAX_DEPTH: usize = 32;
 pub use carrier::{
     ByteStream, Child, ChildId, Closing, CreditLease, Credited, Datagram, DatagramCommand,
     DatagramEvent, Datagrams, MessageCommand, MessageEvent, Messages, Mux, MuxCommand, MuxEvent,
-    MuxOp, ScopeSource, Slots, StreamCommand, StreamEvent,
+    MuxOp, ScopeSource, Slots, SlotsKey, StreamCommand, StreamEvent,
 };
 pub use chain::Chain;
 pub use children::{ChildReport, ChildWork, Children, Overrun};
