@@ -2,10 +2,10 @@
 //! `fv/` as static riscv64 Linux programs and runs each one under
 //! `qemu-riscv64` on its seeds and on N random inputs (256 by default).
 //!
-//! The programs are the shape of the ones Theorem's OSS Verify proves
-//! things about: static, linked against musl, the standard library
-//! compiled again (`-Zbuild-std`) for RV64G, with no compressed
-//! instructions in the Rust code. The musl `libc.a` and `libunwind.a` come
+//! The programs are the shape of the ones the binary proofs are about:
+//! static, linked against musl, the standard library compiled again
+//! (`-Zbuild-std`) for RV64G with panics that abort at once, and no
+//! compressed instructions in the Rust code. The musl `libc.a` and `libunwind.a` come
 //! from rustup's riscv64gc target and have compressed instructions; OSS
 //! Verify's builder links its own RV64G musl instead. The program's `main`
 //! is `fv/src/driver.rs`, which reads OSS Verify's input files: six bytes
@@ -28,6 +28,12 @@ const TARGET: &str = "riscv64gc-unknown-linux-musl";
 const LIMIT: Duration = Duration::from_secs(120);
 
 pub fn run(args: &[String]) -> Result {
+    if args.first().map(String::as_str) == Some("breakages") {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .ok_or("xtask lives in the repository")?;
+        return crate::fv_breakages::run(root, &args[1..]);
+    }
     let mut random = "256".to_string();
     let mut only = Vec::new();
     let mut args = args.iter();
@@ -70,6 +76,9 @@ pub fn run(args: &[String]) -> Result {
     let gcc_ld = Path::new(sysroot.trim()).join(format!("lib/rustlib/{host}/bin/gcc-ld"));
     let rustflags = [
         "--cfg fv_driver",
+        // A panic aborts at once: no message, formatting or backtrace code
+        // in the binary, which a proof would otherwise have to carry.
+        "-Zunstable-options -Cpanic=immediate-abort",
         "-C target-feature=-c,-zca,-zcd,+crt-static",
         "-C relocation-model=static",
         "-C link-self-contained=yes",

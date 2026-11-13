@@ -19,6 +19,8 @@
 //! `StackError::Timer`. A lab that stalls while the layer has a timer
 //! armed and its run is still going has lost that timer's wake, and the
 //! explorer reports it as a deadlock.
+//! The recurring target additionally requires a finished run or an open
+//! carrier with no timer armed, even across cycles containing idle points.
 //!
 //! Before the deadline rule, the runners spun on a layer that kept a due
 //! timer and did nothing for it: the timer was due, so the runner's wait
@@ -70,11 +72,16 @@ pub enum Kind {
     /// it. This is a control: the lab stalls with the timer armed, and the
     /// explorer must report a deadlock.
     Undeclared,
+    /// Arms a timer 1 ms after the start and again 1 ms after each firing,
+    /// for ever. This is a control: time moves and the runner fires every
+    /// timer, but the layer always has one armed, so the recurring target
+    /// is never met again and the explorer must report it.
+    RearmsForever,
 }
 
 impl Kind {
-    /// The family the property is about. [`Kind::Undeclared`], the
-    /// control, is left out.
+    /// The family the property is about. The controls, [`Kind::Undeclared`]
+    /// and [`Kind::RearmsForever`], are left out.
     pub const ALL: [Kind; 5] = [
         Kind::Answers,
         Kind::Ticks,
@@ -343,7 +350,7 @@ impl LayerState {
             return;
         }
         match self.kind {
-            Kind::Ticks | Kind::Ignores => self.arm(env, env.now() + ms(1)),
+            Kind::Ticks | Kind::Ignores | Kind::RearmsForever => self.arm(env, env.now() + ms(1)),
             Kind::Answers | Kind::IgnoresInput | Kind::ArmsNow | Kind::Undeclared => {}
         }
     }
@@ -358,7 +365,11 @@ impl LayerState {
                 self.armed.get_or_insert(now + ms(1));
             }
             Kind::ArmsNow => self.arm(env, now),
-            Kind::Answers | Kind::IgnoresInput | Kind::Ticks | Kind::Ignores => {}
+            Kind::Answers
+            | Kind::IgnoresInput
+            | Kind::Ticks
+            | Kind::Ignores
+            | Kind::RearmsForever => {}
         }
     }
 
@@ -374,6 +385,7 @@ impl LayerState {
                     self.arm(env, env.now() + ms(1));
                 }
             }
+            Kind::RearmsForever => self.arm(env, env.now() + ms(1)),
             Kind::Ignores | Kind::IgnoresInput => self.ignored = true,
             Kind::ArmsNow | Kind::Undeclared => unreachable!("{:?} arms nothing", self.kind),
         }
@@ -822,6 +834,11 @@ impl<C: Carrier> Model for Runner<C> {
     fn settled(&self, world: &World) -> bool {
         world.waits() && !world.lost_timer()
     }
+
+    fn recurring(&self, world: &World) -> bool {
+        let shared = lock(&world.shared);
+        shared.ending.is_some() || (!shared.carrier.closed && shared.layer.armed.is_none())
+    }
 }
 
 impl World {
@@ -934,7 +951,11 @@ mod tests {
         match kind {
             Kind::Answers => 1,
             Kind::Ticks => 2,
-            Kind::Ignores | Kind::IgnoresInput | Kind::ArmsNow | Kind::Undeclared => 0,
+            Kind::Ignores
+            | Kind::IgnoresInput
+            | Kind::ArmsNow
+            | Kind::Undeclared
+            | Kind::RearmsForever => 0,
         }
     }
 

@@ -1,3 +1,4 @@
+#![cfg_attr(verus_keep_ghost, feature(proc_macro_hygiene, allocator_api))]
 //! Bytes on their way through a Fictionet world, and what pays for them.
 //!
 //! One buffer type carries a packet from the wire to the code that reads

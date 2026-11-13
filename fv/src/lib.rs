@@ -36,6 +36,7 @@ pub mod mptcp;
 pub mod quic;
 pub mod sandbox;
 pub mod seed;
+pub mod spec;
 pub mod tcp_seq;
 pub mod tcp_stream;
 pub mod tls;

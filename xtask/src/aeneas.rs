@@ -14,7 +14,9 @@ enum Area {
     TableFifo,
     Arena,
     Checksum,
-    ChecksumArithmetic,
+    Http,
+    HttpDecoder,
+    Hpack,
 }
 
 impl Area {
@@ -23,7 +25,9 @@ impl Area {
             Self::Containers | Self::Seq | Self::GrownSeq | Self::TableFifo | Self::Arena => {
                 "containers"
             }
-            Self::Checksum | Self::ChecksumArithmetic => "checksum",
+            Self::Checksum => "checksum",
+            Self::Http | Self::HttpDecoder => "http",
+            Self::Hpack => "hpack",
         }
     }
 
@@ -31,13 +35,14 @@ impl Area {
         match self {
             Self::Containers | Self::Seq | Self::TableFifo => "fictionet-containers-verification",
             Self::Arena | Self::GrownSeq => "fictionet-buf",
-            Self::Checksum | Self::ChecksumArithmetic => "checksum",
+            Self::Checksum => "checksum",
+            Self::Http | Self::HttpDecoder | Self::Hpack => "fictionet",
         }
     }
 
     fn output(&self) -> &str {
         match self {
-            Self::ChecksumArithmetic => "checksum-arithmetic",
+            Self::HttpDecoder => "http-decoder",
             Self::Seq => "seq",
             Self::GrownSeq => "grown-seq",
             Self::TableFifo => "table-fifo",
@@ -55,10 +60,12 @@ pub fn run(args: &[String]) -> Result {
         Some("table-fifo") => Area::TableFifo,
         Some("arena") => Area::Arena,
         Some("checksum") => Area::Checksum,
-        Some("checksum-arithmetic") => Area::ChecksumArithmetic,
+        Some("http") => Area::Http,
+        Some("http-decoder") => Area::HttpDecoder,
+        Some("hpack") => Area::Hpack,
         _ => {
             return Err(
-                "expected aeneas seq|grown-seq|table-fifo|checksum-arithmetic|containers|arena|checksum [translate|lean|all]"
+                "expected aeneas seq|grown-seq|table-fifo|containers|arena|checksum|http|http-decoder|hpack [translate|lean|all]"
                     .into(),
             );
         }
@@ -66,13 +73,15 @@ pub fn run(args: &[String]) -> Result {
     let stage = args.get(1).map(String::as_str).unwrap_or("all");
     if args.len() > 2 || !matches!(stage, "translate" | "lean" | "all") {
         return Err(
-            "expected aeneas seq|grown-seq|table-fifo|checksum-arithmetic|containers|arena|checksum [translate|lean|all]".into(),
+            "expected aeneas seq|grown-seq|table-fifo|containers|arena|checksum|http|http-decoder|hpack [translate|lean|all]".into(),
         );
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let source = root.join("verification/aeneas").join(area.directory());
     let rust = if matches!(area, Area::Arena | Area::GrownSeq) {
         root.join("buf")
+    } else if matches!(area, Area::Http | Area::HttpDecoder | Area::Hpack) {
+        root.to_path_buf()
     } else {
         source.clone()
     };
@@ -95,19 +104,30 @@ pub fn run(args: &[String]) -> Result {
         Area::TableFifo => "TableFifo.llbc",
         Area::Arena => "Arena.llbc",
         Area::Containers => "Containers.llbc",
+        Area::Http => "Http.llbc",
+        Area::HttpDecoder => "HttpDecoder.llbc",
+        Area::Hpack => "Hpack.llbc",
         _ => "checksum.llbc",
     });
     let lean = match area {
-        Area::Checksum | Area::ChecksumArithmetic => source.join("lean"),
+        Area::Checksum | Area::Http | Area::Hpack => source.join("lean"),
         _ => source.clone(),
     };
     if matches!(stage, "translate" | "all") {
         let mut command = scoped(charon, Gib(16));
         command.current_dir(&rust).arg("cargo");
         match area {
-            Area::ChecksumArithmetic => command.args([
+            Area::HttpDecoder => command.arg("--start-from=crate::stdlib::protocols::http1::RequestEvents::scan_request"),
+            Area::Hpack => command.arg(
+                "--start-from=crate::stdlib::protocols::prefix_int::read,crate::stdlib::protocols::prefix_int::write",
+            ),
+            Area::Http => command.args([
+                "--include=core::option",
+                "--start-from=crate::stdlib::protocols::http1::request_framing,crate::stdlib::protocols::http1::check_framing_fields,crate::stdlib::protocols::http1::complete_transfer",
+            ]),
+            Area::Checksum => command.args([
                 "--start-from",
-                "checksum::checksum::fold,checksum::checksum::update",
+                "checksum::checksum::sum,checksum::checksum::checksum,checksum::checksum::fold,checksum::checksum::update",
             ]),
             Area::Seq => command.args([
                 "--include=core::option",
@@ -139,16 +159,38 @@ pub fn run(args: &[String]) -> Result {
         measured(&mut command, &target, &output, "charon")?;
         let mut command = scoped(aeneas, Gib(16));
         match area {
+            Area::Hpack => command.args([
+                "-namespace",
+                "HpackRust",
+                "-split-files",
+                "-subdir",
+                "HpackRust",
+            ]),
+            Area::Http => command.args([
+                "-namespace",
+                "HttpRust",
+                "-split-files",
+                "-subdir",
+                "HttpRust",
+            ]),
             Area::Seq => command.args(["-namespace", "ContainersSeq"]),
             Area::GrownSeq => command.args(["-namespace", "ContainersGrownSeq"]),
             Area::TableFifo => command.args(["-split-files", "-subdir", "TableFifo"]),
+            Area::Checksum => command.args(["-split-files", "-subdir", "Checksum"]),
             _ => &mut command,
         };
         command.arg("-warnings-as-errors");
-        let extracted = if matches!(area, Area::Containers | Area::Arena | Area::Checksum) {
-            output.join("lean")
-        } else {
+        // Translate in place only when asked to; a full run translates
+        // afresh and fails if the checked-in Lean no longer matches the Rust.
+        let checked_in = !matches!(area, Area::Containers | Area::Arena | Area::HttpDecoder);
+        let extracted = if checked_in && stage == "translate" {
             lean.clone()
+        } else {
+            let fresh = output.join("lean");
+            if fresh.exists() {
+                std::fs::remove_dir_all(&fresh)?;
+            }
+            fresh
         };
         std::fs::create_dir_all(&extracted)?;
         command
@@ -157,16 +199,29 @@ pub fn run(args: &[String]) -> Result {
             .arg(&extracted)
             .arg(&llbc);
         measured(&mut command, &target, &output, "aeneas")?;
+        if checked_in && stage == "all" {
+            unchanged(&extracted, &lean, &extracted, args[0].as_str())?;
+        }
     }
     if matches!(stage, "lean" | "all") {
-        if matches!(area, Area::Containers | Area::Arena | Area::Checksum) {
-            return Err("this full target has open proof obligations; use its documented narrower proof target".into());
+        if matches!(area, Area::Containers | Area::Arena | Area::HttpDecoder) {
+            return Err("this target has open proof obligations; see verification/aeneas/README.md for its scope".into());
         }
         let proof = match area {
             Area::TableFifo => "TableFifoProofs",
             Area::GrownSeq => "GrownSeqProofs",
             _ => "Proofs",
         };
+        let backend = std::env::var_os("AENEAS_LEAN")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join("tools/aeneas/backends/lean"));
+        backend_link(&root.join("verification/aeneas/.aeneas-lean"), &backend)?;
+        // Lake keeps using the dependency paths a manifest recorded, which
+        // may predate the link; resolve them afresh through it.
+        let manifest = lean.join("lake-manifest.json");
+        if manifest.exists() {
+            std::fs::remove_file(manifest)?;
+        }
         let mut command = scoped(&lake, Gib(16));
         command.current_dir(&lean).arg("build");
         command.arg(proof);
@@ -187,6 +242,89 @@ pub fn run(args: &[String]) -> Result {
             ])
             .arg(format!("{proof}.lean"));
         measured(&mut command, &target, &output, "lean")?;
+        axioms(&output.join("lean.log"))?;
+    }
+    Ok(())
+}
+
+/// Points `link`, which every proof package's lakefile names, at the Aeneas
+/// Lean backend, so the packages build wherever the repository is checked
+/// out.
+fn backend_link(link: &Path, backend: &Path) -> Result {
+    if !backend.join("lakefile.lean").exists() {
+        return Err(format!(
+            "no Aeneas Lean backend at {}; set AENEAS_LEAN",
+            backend.display()
+        )
+        .into());
+    }
+    if std::fs::read_link(link).ok().as_deref() == Some(backend) {
+        return Ok(());
+    }
+    if link.symlink_metadata().is_ok() {
+        std::fs::remove_file(link)?;
+    }
+    std::os::unix::fs::symlink(backend, link)?;
+    Ok(())
+}
+
+/// Fails unless every generated Lean file under `fresh` has a byte-equal
+/// copy under `checked_in`, at the same path relative to `root`. Aeneas's
+/// templates for hand-written definitions are not compared.
+fn unchanged(root: &Path, checked_in: &Path, fresh: &Path, target: &str) -> Result {
+    for entry in std::fs::read_dir(fresh)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            unchanged(root, checked_in, &path, target)?;
+            continue;
+        }
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default();
+        if !name.ends_with(".lean") || name.ends_with("_Template.lean") {
+            continue;
+        }
+        let relative = path.strip_prefix(root)?;
+        let kept = checked_in.join(relative);
+        if std::fs::read(&kept).ok() != Some(std::fs::read(&path)?) {
+            return Err(format!(
+                "{} does not match a fresh translation of the Rust; run `cargo xtask aeneas {target} translate`, then fix the proofs",
+                kept.display()
+            )
+            .into());
+        }
+    }
+    Ok(())
+}
+
+/// Prints the axioms each `#print axioms` in the proof check reports, and
+/// fails on `sorry` or on any axiom beyond Lean's three standard ones.
+fn axioms(log: &Path) -> Result {
+    const STANDARD: [&str; 3] = ["propext", "Classical.choice", "Quot.sound"];
+    let text = std::fs::read_to_string(log)?;
+    if text.contains("declaration uses `sorry`") {
+        return Err(format!("a proof uses sorry; see {}", log.display()).into());
+    }
+    let marker = "depends on axioms: [";
+    let mut rest = text.as_str();
+    while let Some(at) = rest.find(marker) {
+        let line_start = rest[..at].rfind('\n').map_or(0, |n| n + 1);
+        let theorem = rest[line_start..at].trim();
+        let list_start = at + marker.len();
+        let list_end = list_start
+            + rest[list_start..]
+                .find(']')
+                .ok_or_else(|| format!("unterminated axiom list in {}", log.display()))?;
+        let used: Vec<&str> = rest[list_start..list_end]
+            .split(',')
+            .map(str::trim)
+            .collect();
+        println!("{theorem} axioms: {}", used.join(", "));
+        if let Some(extra) = used.iter().find(|axiom| !STANDARD.contains(axiom)) {
+            return Err(format!("{theorem} depends on {extra}; see {}", log.display()).into());
+        }
+        rest = &rest[list_end..];
     }
     Ok(())
 }
