@@ -80,6 +80,20 @@ must produce `Violated(BudgetKept)`.
 The wrong-blame replay and delivery of a successful item before its pending
 refusal remain ordinary tests and use the same property check.
 
+`cargo xtask explore codec` completed on 2026-11-13, in the test profile, on a
+loaded workstation. These counts describe the run; no test asserts them.
+
+| Exploration | Verdict | States | Transitions | Time |
+| --- | --- | ---: | ---: | ---: |
+| Every order of eleven owner calls | holds within eleven calls | 7,940,524 | 710,328,248 | 1,411 s |
+| `AdmitUnchargedFactory` | `BudgetKept` | 82 | 395 | 0.6 ms |
+| `ForgetExcess` | `BudgetKept` | 483 | 4,200 | 6 ms |
+| `BlameUnchanged` | `BudgetKept` | 29,468 | 462,750 | 0.9 s |
+
+TLC kept 29,167 distinct abstract states. The Rust count is larger because
+each real state holds buffer cursors, capacities and offsets where the model
+held one allocation count per stream.
+
 ## Kani
 
 The existing proofs are retained, not claimed as newly verified here. Two
