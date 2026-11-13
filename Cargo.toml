@@ -96,6 +96,7 @@ rustls-pki-types = "1"
 rustls = { package = "fictionet-rustls", path = "rustls", default-features = false, features = ["std", "ring", "tls12"] }
 smoltcp = { path = "smoltcp", default-features = false }
 fictionet-buf = { path = "buf" }
+fictionet-derive = { path = "derive" }
 quinn-proto = { package = "fictionet-quinn-proto", path = "quinn-proto", default-features = false, features = ["rustls-ring"] }
 tokio = { version = "1", optional = true, default-features = false, features = ["io-util"] }
 

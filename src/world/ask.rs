@@ -1,0 +1,31 @@
+//! Asks: requests a world makes of the outside.
+
+use fictionet_buf::{Audit, Fork, Id};
+
+use super::ProcId;
+
+/// The name of a request a proc makes of the outside, such as a fetch
+/// from the real internet or a model call, from
+/// [`Env::ask`](super::Env::ask).
+///
+/// The core keeps only the plain half of an ask: its id, the proc that
+/// asked, and whether the answer has come. The request and the answer
+/// are the author's, in the world's state: a proc puts the request there
+/// with the id, the world's owner takes it with
+/// [`World::state_mut`](super::World::state_mut), does the work, puts
+/// the answer back, and calls [`World::answer`](super::World::answer),
+/// which readies the proc. The proc learns the answer has come from
+/// [`Env::answered`](super::Env::answered).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Audit, Fork)]
+pub struct AskId(pub(super) Id<Asked>);
+
+/// What the core keeps of an ask until its proc learns it was answered.
+#[derive(Fork, PartialEq, Eq, Hash)]
+pub(super) struct Asked {
+    /// The proc that asked.
+    pub(super) by: ProcId,
+    /// Whether the answer has come.
+    pub(super) answered: bool,
+    /// Whether the proc waits for it.
+    pub(super) waited: bool,
+}

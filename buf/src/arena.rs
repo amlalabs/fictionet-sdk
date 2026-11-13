@@ -6,7 +6,7 @@ use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::marker::PhantomData;
 
-use crate::{Audit, Fork, Held, Seq};
+use crate::{Audit, FIXED_PLACES, Fork, Held, Seq};
 
 /// The name of a value in an [`Arena`]: the slot it sits in, and which of
 /// the values that slot has held.
@@ -31,6 +31,14 @@ impl<T> Id<T> {
             generation,
             of: PhantomData,
         }
+    }
+
+    /// The slot the id names. Ids of values that sat in the same slot,
+    /// one after another, have the same index, and an arena's slots are
+    /// numbered from zero with no gaps, so a value kept beside an arena
+    /// can sit at its id's index in a sequence.
+    pub const fn index(self) -> usize {
+        self.index as usize
     }
 }
 
@@ -108,17 +116,18 @@ impl<T> Audit for Id<T> {
 /// its value is removed: a generation never repeats, so an id taken from
 /// a slot never resolves again after its value has gone.
 ///
-/// The slots and the free list are [`Seq`]s, so under Kani an arena holds
-/// at most five slots, and panics past that.
+/// The slots and the free list are [`Seq`]s of proof size `N`, so under
+/// Kani an arena holds at most `N` slots, [`FIXED_PLACES`] unless its
+/// declaration says otherwise, and panics past that.
 ///
 /// Two arenas are equal when they hold the same values in the same slots,
 /// at the same generations, with the same free slots in the same order.
 /// Equal arenas answer every call the same way, which is what lets a
 /// search over arenas tell two states apart.
 #[derive(PartialEq, Eq, Hash)]
-pub struct Arena<T> {
-    slots: Seq<Slot<T>>,
-    free: Seq<u32>,
+pub struct Arena<T, const N: usize = FIXED_PLACES> {
+    slots: Seq<Slot<T>, N>,
+    free: Seq<u32, N>,
     live: u32,
 }
 
@@ -130,9 +139,9 @@ struct Slot<T> {
     value: Option<T>,
 }
 
-impl<T> Arena<T> {
+impl<T, const N: usize> Arena<T, N> {
     /// An arena with nothing in it.
-    pub const fn new() -> Arena<T> {
+    pub const fn new() -> Arena<T, N> {
         Arena {
             slots: Seq::new(),
             free: Seq::new(),
@@ -142,7 +151,7 @@ impl<T> Arena<T> {
 
     /// An arena with nothing in it and room for `capacity` values before
     /// it allocates again.
-    pub fn with_capacity(capacity: usize) -> Arena<T> {
+    pub fn with_capacity(capacity: usize) -> Arena<T, N> {
         Arena {
             slots: Seq::with_capacity(capacity),
             free: Seq::with_capacity(capacity),
@@ -238,13 +247,13 @@ impl<T> Arena<T> {
     }
 }
 
-impl<T> Default for Arena<T> {
-    fn default() -> Arena<T> {
+impl<T, const N: usize> Default for Arena<T, N> {
+    fn default() -> Arena<T, N> {
         Arena::new()
     }
 }
 
-impl<T: fmt::Debug> fmt::Debug for Arena<T> {
+impl<T: fmt::Debug, const N: usize> fmt::Debug for Arena<T, N> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_map().entries(self.iter()).finish()
     }
@@ -254,8 +263,8 @@ impl<T: fmt::Debug> fmt::Debug for Arena<T> {
 /// generation, with the same slots free and the same room for more: every
 /// id resolves in the fork as it does here, the fork gives the next value
 /// the id this arena would, and it allocates again when this arena would.
-impl<T: Fork> Fork for Arena<T> {
-    fn fork(&self) -> Arena<T> {
+impl<T: Fork, const N: usize> Fork for Arena<T, N> {
+    fn fork(&self) -> Arena<T, N> {
         Arena {
             slots: self.slots.fork(),
             free: self.free.fork(),
@@ -265,7 +274,7 @@ impl<T: Fork> Fork for Arena<T> {
 }
 
 /// An arena holds what its values hold.
-impl<T: Audit> Audit for Arena<T> {
+impl<T: Audit, const N: usize> Audit for Arena<T, N> {
     fn audit(&self, held: &mut Held) {
         for (_, value) in self.iter() {
             value.audit(held);

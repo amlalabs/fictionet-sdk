@@ -1,0 +1,1425 @@
+//! Tests of the world core: the step algorithm and its order, the
+//! guarantee at the end of a step, wakes, retiring, links and who owns
+//! their ends, state, asks, budgets and forks. The lanes and the loops
+//! have their own.
+
+use std::collections::VecDeque;
+use std::task::Poll;
+use std::time::Duration;
+
+use fictionet_buf::Fork;
+
+use super::*;
+use crate::time::{Instant, ms};
+use crate::{PACKET_COST, Packet};
+
+/// `n` milliseconds after the start.
+pub(super) fn at(n: u64) -> Instant {
+    Instant::from_since_start(ms(n))
+}
+
+/// What procs did, in order: a tag each, with the time.
+#[derive(Debug, Default)]
+pub(super) struct Log(pub(super) Vec<(u32, Instant)>);
+
+impl Log {
+    pub(super) fn tags(&self) -> Vec<u32> {
+        self.0.iter().map(|&(tag, _)| tag).collect()
+    }
+}
+
+impl AsMut<Log> for Log {
+    fn as_mut(&mut self) -> &mut Log {
+        self
+    }
+}
+
+/// Notes `tag` in the world's log, at the step's time.
+pub(super) fn note<S: AsMut<Log>, P>(env: &mut Env<'_, S, P>, tag: u32) {
+    let now = env.now();
+    env.state().as_mut().0.push((tag, now));
+}
+
+/// The procs of the tests' worlds, whose state is `S`.
+pub(super) enum Proc<S> {
+    Script(Script<S>),
+    Naps(Naps),
+    Spawner(Spawner),
+    Parent(Parent),
+    Middle(Middle),
+    Leaf(Leaf),
+    Sleep(Sleep),
+    Recv(Recv),
+}
+
+/// A step written as a closure.
+pub(super) struct Script<S>(Box<dyn Body<S>>);
+
+/// What a [`Script`] runs each time it is stepped.
+pub(super) trait Body<S>: FnMut(&mut Env<'_, S, Proc<S>>) -> Poll<()> {}
+
+impl<S, F: FnMut(&mut Env<'_, S, Proc<S>>) -> Poll<()>> Body<S> for F {}
+
+pub(super) fn script<S>(f: impl FnMut(&mut Env<'_, S, Proc<S>>) -> Poll<()> + 'static) -> Proc<S> {
+    Proc::Script(Script(Box::new(f)))
+}
+
+impl<S: AsMut<Log>> Step<S, Proc<S>> for Proc<S> {
+    type Output = ();
+
+    fn step(&mut self, env: &mut Env<'_, S, Proc<S>>) -> Poll<()> {
+        match self {
+            Proc::Script(script) => (script.0)(env),
+            Proc::Naps(naps) => naps.step(env),
+            Proc::Spawner(spawner) => spawner.step(env),
+            Proc::Parent(parent) => parent.step(env),
+            Proc::Middle(middle) => middle.step(env),
+            Proc::Leaf(leaf) => leaf.step(env),
+            Proc::Sleep(sleep) => sleep.step(env),
+            Proc::Recv(recv) => recv.step(env).map(drop),
+        }
+    }
+
+    fn cancel(self, env: &mut Env<'_, S, Proc<S>>) {
+        match self {
+            Proc::Middle(middle) => middle.cancel(env),
+            Proc::Leaf(leaf) => leaf.cancel(env),
+            Proc::Script(_)
+            | Proc::Naps(_)
+            | Proc::Spawner(_)
+            | Proc::Parent(_)
+            | Proc::Sleep(_)
+            | Proc::Recv(_) => {}
+        }
+    }
+}
+
+macro_rules! arms {
+    ($($arm:ident),*) => {
+        $(impl<S> From<$arm> for Proc<S> {
+            fn from(part: $arm) -> Proc<S> {
+                Proc::$arm(part)
+            }
+        })*
+    };
+}
+
+arms!(Naps, Spawner, Parent, Middle, Leaf, Sleep, Recv);
+
+/// A world of the tests' procs, with a log for its state.
+pub(super) fn logged() -> World<Log, Proc<Log>> {
+    World::new(Log::default())
+}
+
+/// Spawns `part` with no parent and hands it `ends`, which it uses: a
+/// proc uses only ends that belong to it.
+pub(super) fn spawn_with<S, P: Step<S, P, Output = ()>>(
+    world: &mut World<S, P>,
+    ends: &[LinkEnd],
+    part: impl Into<P>,
+) -> ProcId {
+    let id = world.spawn(None, part);
+    for &end in ends {
+        world.give(end, id);
+    }
+    id
+}
+
+/// Notes its tag each time it is stepped, then naps for the next of its
+/// naps, and is done when it has none left.
+pub(super) struct Naps {
+    tag: u32,
+    naps: VecDeque<Duration>,
+}
+
+impl Naps {
+    fn new(tag: u32, naps: &[u64]) -> Naps {
+        Naps {
+            tag,
+            naps: naps.iter().map(|&n| ms(n)).collect(),
+        }
+    }
+}
+
+impl<S: AsMut<Log>, P> Step<S, P> for Naps {
+    type Output = ();
+
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<()> {
+        note(env, self.tag);
+        match self.naps.pop_front() {
+            Some(nap) => {
+                env.wake_at(env.now() + nap)
+                    .expect("every nap is longer than zero");
+                Poll::Pending
+            }
+            None => Poll::Ready(()),
+        }
+    }
+}
+
+/// Notes its tag, spawns a [`Naps`] with no naps for each of its tags,
+/// and waits until 100, so that its children are not cancelled.
+pub(super) struct Spawner {
+    tag: u32,
+    children: Vec<u32>,
+}
+
+impl<S: AsMut<Log>, P: From<Naps>> Step<S, P> for Spawner {
+    type Output = ();
+
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<()> {
+        note(env, self.tag);
+        for tag in std::mem::take(&mut self.children) {
+            env.spawn(Naps::new(tag, &[]));
+        }
+        match env.wake_at(at(100)) {
+            Ok(()) => Poll::Pending,
+            Err(_) => Poll::Ready(()),
+        }
+    }
+}
+
+#[test]
+fn procs_run_in_spawn_order_then_in_wake_order() {
+    let mut world = logged();
+    world.spawn(None, Naps::new(1, &[10]));
+    world.spawn(None, Naps::new(2, &[5]));
+    world.spawn(None, Naps::new(3, &[10]));
+    world.step(at(0)).unwrap();
+    // Due at 5, 10 and 10: by time, then in the order they were armed.
+    world.step(at(10)).unwrap();
+    assert_eq!(world.state().tags(), [1, 2, 3, 2, 1, 3]);
+    assert!(world.state().0[3..].iter().all(|&(_, time)| time == at(10)));
+    assert_eq!(world.live(), 0);
+}
+
+#[test]
+fn procs_spawned_in_a_step_run_after_it_in_spawn_order() {
+    let mut world = logged();
+    world.spawn(
+        None,
+        Spawner {
+            tag: 1,
+            children: vec![11, 12],
+        },
+    );
+    world.spawn(None, Naps::new(2, &[]));
+    world.step(at(0)).unwrap();
+    // The spawned procs follow the ones already ready.
+    assert_eq!(world.state().tags(), [1, 2, 11, 12]);
+}
+
+#[test]
+fn a_proc_that_finishes_cancels_the_children_it_leaves() {
+    let mut world = logged();
+    let mut spawned = false;
+    world.spawn(
+        None,
+        script(move |env| {
+            if !spawned {
+                spawned = true;
+                env.spawn(Naps::new(11, &[50]));
+                env.wake_at(at(10)).unwrap();
+                return Poll::Pending;
+            }
+            Poll::Ready(())
+        }),
+    );
+    world.step(at(0)).unwrap();
+    assert_eq!(world.live(), 2);
+    world.step(at(10)).unwrap();
+    assert_eq!(world.live(), 0);
+    assert_eq!(world.deadline(), None);
+    assert_eq!(world.state().tags(), [11]);
+}
+
+#[test]
+fn after_a_step_nothing_is_ready_and_the_deadline_is_later() {
+    let mut world = logged();
+    assert_eq!(world.deadline(), None);
+    world.spawn(None, Naps::new(1, &[7, 3]));
+    // A proc spawned from outside is due now.
+    assert_eq!(world.deadline(), Some(at(0)));
+    world.step(at(0)).unwrap();
+    assert_eq!(world.deadline(), Some(at(7)));
+    // A step before the deadline finds nothing to do and keeps it.
+    world.step(at(5)).unwrap();
+    assert_eq!(world.deadline(), Some(at(7)));
+    world.step(at(7)).unwrap();
+    assert_eq!(world.deadline(), Some(at(10)));
+    world.step(at(12)).unwrap();
+    assert_eq!(world.deadline(), None);
+    assert_eq!(world.state().tags(), [1, 1, 1]);
+}
+
+#[test]
+fn a_step_earlier_than_the_last_is_refused() {
+    let mut world = logged();
+    world.step(at(10)).unwrap();
+    assert_eq!(
+        world.step(at(5)),
+        Err(WorldError::Backwards {
+            last: at(10),
+            now: at(5),
+        })
+    );
+    assert_eq!(world.now(), at(10));
+}
+
+#[test]
+fn wake_at_refuses_a_time_not_after_now() {
+    let mut world = logged();
+    world.spawn(
+        None,
+        script(|env| {
+            let now = env.now();
+            for time in [at(3), now] {
+                let refused = env.wake_at(time);
+                assert_eq!(refused, Err(NotAfterNow { at: time, now }));
+                note(env, 0);
+            }
+            assert_eq!(env.wake_at(now + ms(1)), Ok(()));
+            Poll::Ready(())
+        }),
+    );
+    world.step(at(10)).unwrap();
+    assert_eq!(world.state().0.len(), 2);
+}
+
+#[test]
+fn a_proc_has_one_wake_the_earliest_asked() {
+    let mut world = logged();
+    let mut armed = false;
+    world.spawn(
+        None,
+        script(move |env| {
+            if armed {
+                note(env, 1);
+                return Poll::Ready(());
+            }
+            armed = true;
+            env.wake_at(at(30)).unwrap();
+            env.wake_at(at(20)).unwrap();
+            env.wake_at(at(25)).unwrap();
+            Poll::Pending
+        }),
+    );
+    world.step(at(0)).unwrap();
+    assert_eq!(world.deadline(), Some(at(20)));
+    world.step(at(20)).unwrap();
+    // Woken once, at the earliest time, and nothing is left armed.
+    assert_eq!(world.state().0, [(1, at(20))]);
+    assert_eq!(world.deadline(), None);
+}
+
+#[test]
+fn a_fired_wake_is_taken_out() {
+    let mut world = logged();
+    let (end, _peer) = world.link(None);
+    let mut woken = false;
+    spawn_with(
+        &mut world,
+        &[end],
+        script(move |env| {
+            if !woken {
+                woken = true;
+                env.wake_at(at(10)).unwrap();
+            } else {
+                // Waits on the link alone now.
+                assert_eq!(env.recv(end), Ok(None));
+            }
+            Poll::Pending
+        }),
+    );
+    world.step(at(0)).unwrap();
+    assert_eq!(world.deadline(), Some(at(10)));
+    world.step(at(10)).unwrap();
+    assert_eq!(world.deadline(), None);
+}
+
+/// Spawns a [`Middle`], hands it the end it was handed, and is done at
+/// 10.
+pub(super) struct Parent {
+    end: LinkEnd,
+    started: bool,
+}
+
+impl<S: AsMut<Log>, P: From<Middle>> Step<S, P> for Parent {
+    type Output = ();
+
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<()> {
+        if self.started {
+            return Poll::Ready(());
+        }
+        self.started = true;
+        let middle = env.spawn(Middle {
+            end: self.end,
+            started: false,
+        });
+        env.give(self.end, middle);
+        env.wake_at(at(10)).unwrap();
+        Poll::Pending
+    }
+}
+
+/// Spawns a [`Leaf`], sends a packet through its end, and waits until
+/// 100. Notes its cancel as 2.
+pub(super) struct Middle {
+    end: LinkEnd,
+    started: bool,
+}
+
+impl<S: AsMut<Log>, P: From<Leaf>> Step<S, P> for Middle {
+    type Output = ();
+
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<()> {
+        if !self.started {
+            self.started = true;
+            env.spawn(Leaf);
+            env.send(self.end, Packet::new([7])).unwrap();
+        }
+        env.wake_at(at(100)).unwrap();
+        Poll::Pending
+    }
+
+    fn cancel(self, env: &mut Env<'_, S, P>) {
+        note(env, 2);
+    }
+}
+
+/// Waits until 200. Notes its cancel as 3.
+pub(super) struct Leaf;
+
+impl<S: AsMut<Log>, P> Step<S, P> for Leaf {
+    type Output = ();
+
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<()> {
+        env.wake_at(at(200)).unwrap();
+        Poll::Pending
+    }
+
+    fn cancel(self, env: &mut Env<'_, S, P>) {
+        note(env, 3);
+    }
+}
+
+#[test]
+fn retiring_cancels_children_first_takes_wakes_out_and_closes_ends() {
+    let mut world = logged();
+    let (end, peer) = world.link(None);
+    let parent = world.spawn(
+        None,
+        Parent {
+            end,
+            started: false,
+        },
+    );
+    world.give(end, parent);
+    // Reads what the middle proc sent, then notes the close as 9.
+    spawn_with(
+        &mut world,
+        &[peer],
+        script(move |env| {
+            loop {
+                match env.recv(peer) {
+                    Ok(Some(packet)) => note(env, u32::from(packet[0])),
+                    Ok(None) => return Poll::Pending,
+                    Err(Closed) => {
+                        note(env, 9);
+                        return Poll::Ready(());
+                    }
+                }
+            }
+        }),
+    );
+    world.step(at(0)).unwrap();
+    assert_eq!(world.live(), 4);
+    assert_eq!(world.deadline(), Some(at(10)));
+    world.step(at(10)).unwrap();
+    // The leaf is cancelled before the middle proc, its parent, and the
+    // end the middle proc was handed closed with it, which the reader
+    // saw.
+    assert_eq!(world.state().tags(), [7, 3, 2, 9]);
+    assert_eq!(world.live(), 0);
+    assert_eq!(world.deadline(), None);
+    assert!(!world.core.is_open(end));
+}
+
+#[test]
+fn an_end_closes_when_the_proc_it_belongs_to_retires() {
+    let mut world = logged();
+    let (end, peer) = world.link(None);
+    // Reads what comes, then notes the close as 9.
+    spawn_with(
+        &mut world,
+        &[peer],
+        script(move |env| {
+            loop {
+                match env.recv(peer) {
+                    Ok(Some(packet)) => note(env, u32::from(packet[0])),
+                    Ok(None) => return Poll::Pending,
+                    Err(Closed) => {
+                        note(env, 9);
+                        return Poll::Ready(());
+                    }
+                }
+            }
+        }),
+    );
+    // Sends at 0 and at 10, and is done at 20.
+    let owner = world.spawn(
+        None,
+        script(move |env| {
+            let now = env.now();
+            if now == at(20) {
+                return Poll::Ready(());
+            }
+            env.send(end, Packet::new([1])).unwrap();
+            env.wake_at(now + ms(10)).unwrap();
+            Poll::Pending
+        }),
+    );
+    world.give(end, owner);
+    world.step(at(0)).unwrap();
+    assert!(world.core.is_open(end));
+    world.step(at(10)).unwrap();
+    assert!(world.core.is_open(end));
+    world.step(at(20)).unwrap();
+    // The proc it was handed to is done, and the end closed with it.
+    assert_eq!(world.state().tags(), [1, 1, 9]);
+    assert!(!world.core.is_open(end));
+    assert_eq!(world.live(), 0);
+}
+
+#[test]
+#[should_panic(expected = "an end that belongs to it")]
+fn a_proc_uses_only_its_own_ends() {
+    let mut world = logged();
+    let (end, _peer) = world.link(None);
+    spawn_with(&mut world, &[end], sleep(ms(5)));
+    // A proc that sends through an end another proc owns.
+    world.spawn(
+        None,
+        script(move |env| {
+            env.send(end, Packet::new([2])).unwrap();
+            Poll::Ready(())
+        }),
+    );
+    let _ = world.step(at(0));
+}
+
+#[test]
+fn ends_a_proc_makes_are_its_own_until_it_hands_them_on() {
+    let mut world = logged();
+    let (kept, _other) = world.link(None);
+    let mut made = None;
+    let maker = world.spawn(
+        None,
+        script(move |env| {
+            let Some(mine) = made else {
+                let (mine, theirs) = env.link(None);
+                made = Some(mine);
+                let reader = env.spawn(recv(theirs));
+                env.give(theirs, reader);
+                env.send(mine, Packet::new([1])).unwrap();
+                env.wake_at(at(5)).unwrap();
+                return Poll::Pending;
+            };
+            // The reader read its packet and is done, and the end it was
+            // handed closed with it.
+            if env.recv(mine) == Err(Closed) {
+                note(env, 1);
+            }
+            Poll::Ready(())
+        }),
+    );
+    world.give(kept, maker);
+    world.step(at(0)).unwrap();
+    assert_eq!(world.live(), 1);
+    world.step(at(5)).unwrap();
+    assert_eq!(world.state().tags(), [1]);
+    // The end it was handed closed when it was done.
+    assert!(!world.core.is_open(kept));
+}
+
+#[test]
+#[should_panic(expected = "an end that belongs to it")]
+fn a_proc_hands_on_only_its_own_ends() {
+    let mut world = logged();
+    let (end, _peer) = world.link(None);
+    world.spawn(
+        None,
+        script(move |env| {
+            let other = env.spawn(sleep(ms(5)));
+            env.give(end, other);
+            Poll::Ready(())
+        }),
+    );
+    let _ = world.step(at(0));
+}
+
+#[test]
+fn a_full_link_refuses_and_a_read_wakes_the_sender() {
+    let mut world = logged();
+    // Room for one one-byte packet.
+    let (end, peer) = world.link(Some(PACKET_COST + 1));
+    let mut queued: VecDeque<u8> = VecDeque::from([1, 2, 3]);
+    spawn_with(
+        &mut world,
+        &[end],
+        script(move |env| {
+            while let Some(&byte) = queued.front() {
+                match env.send(end, Packet::new([byte])) {
+                    Ok(()) => {
+                        queued.pop_front();
+                        note(env, u32::from(byte));
+                    }
+                    Err(packet) => {
+                        assert_eq!(packet[0], byte, "a refused packet is handed back");
+                        return Poll::Pending;
+                    }
+                }
+            }
+            Poll::Ready(())
+        }),
+    );
+    let mut napped = false;
+    spawn_with(
+        &mut world,
+        &[peer],
+        script(move |env| {
+            if !napped {
+                napped = true;
+                env.wake_at(at(10)).unwrap();
+                return Poll::Pending;
+            }
+            loop {
+                match env.recv(peer) {
+                    Ok(Some(packet)) => note(env, 100 + u32::from(packet[0])),
+                    Ok(None) => return Poll::Pending,
+                    Err(Closed) => return Poll::Ready(()),
+                }
+            }
+        }),
+    );
+    world.step(at(0)).unwrap();
+    assert_eq!(world.state().tags(), [1]);
+    world.step(at(10)).unwrap();
+    // Each read made room, and the sender sent the next in the same step.
+    assert_eq!(world.state().tags(), [1, 101, 2, 102, 3, 103]);
+}
+
+#[test]
+fn a_closed_link_gives_what_was_sent_then_closed() {
+    let mut world = logged();
+    let (end, peer) = world.link(None);
+    spawn_with(
+        &mut world,
+        &[end],
+        script(move |env| {
+            env.send(end, Packet::new([1])).unwrap();
+            env.send(end, Packet::new([2])).unwrap();
+            env.close(end);
+            // Sent into a closed link: dropped.
+            assert!(env.send(end, Packet::new([3])).is_ok());
+            assert_eq!(env.recv(end), Err(Closed));
+            Poll::Ready(())
+        }),
+    );
+    spawn_with(
+        &mut world,
+        &[peer],
+        script(move |env| {
+            loop {
+                match env.recv(peer) {
+                    Ok(Some(packet)) => note(env, u32::from(packet[0])),
+                    Ok(None) => return Poll::Pending,
+                    Err(Closed) => break,
+                }
+            }
+            // Sent toward the closed end: dropped too.
+            assert!(env.send(peer, Packet::new([4])).is_ok());
+            note(env, 9);
+            Poll::Ready(())
+        }),
+    );
+    world.step(at(0)).unwrap();
+    assert_eq!(world.state().tags(), [1, 2, 9]);
+}
+
+/// A world's state with a queue of what its procs have for its owner.
+#[derive(Default)]
+struct Outbox {
+    log: Log,
+    sent: VecDeque<u32>,
+}
+
+impl AsMut<Log> for Outbox {
+    fn as_mut(&mut self) -> &mut Log {
+        &mut self.log
+    }
+}
+
+#[test]
+fn procs_and_the_owner_share_the_state() {
+    let mut world: World<Outbox, Proc<Outbox>> = World::new(Outbox::default());
+    world.state_mut().sent.push_back(1);
+    world.spawn(
+        None,
+        script::<Outbox>(|env| {
+            let first = env.state().sent.pop_front().unwrap();
+            env.state().sent.push_back(first + 10);
+            env.state().sent.push_back(first + 20);
+            Poll::Ready(())
+        }),
+    );
+    world.step(at(0)).unwrap();
+    // What the proc left comes out in the order it was put in.
+    assert_eq!(world.state_mut().sent.pop_front(), Some(11));
+    assert_eq!(world.state_mut().sent.pop_front(), Some(21));
+    assert_eq!(world.state_mut().sent.pop_front(), None);
+}
+
+/// A world's state with requests of the outside and their answers.
+#[derive(Default)]
+struct Asking {
+    log: Log,
+    requests: VecDeque<(AskId, u32)>,
+    answers: Vec<(AskId, u64)>,
+}
+
+impl AsMut<Log> for Asking {
+    fn as_mut(&mut self) -> &mut Log {
+        &mut self.log
+    }
+}
+
+#[test]
+fn an_ask_is_answered_and_its_proc_readied() {
+    let mut world: World<Asking, Proc<Asking>> = World::new(Asking::default());
+    let mut asked = None;
+    world.spawn(
+        None,
+        script::<Asking>(move |env| {
+            let id = *asked.get_or_insert_with(|| {
+                let id = env.ask();
+                env.state().requests.push_back((id, 7));
+                id
+            });
+            if !env.answered(id) {
+                return Poll::Pending;
+            }
+            let &(_, answer) = env
+                .state()
+                .answers
+                .iter()
+                .find(|(answered, _)| *answered == id)
+                .unwrap();
+            note(env, u32::try_from(answer).unwrap());
+            Poll::Ready(())
+        }),
+    );
+    world.step(at(0)).unwrap();
+    assert_eq!(world.deadline(), None);
+    let (id, request) = world.state_mut().requests.pop_front().unwrap();
+    world.state_mut().answers.push((id, u64::from(request) * 2));
+    world.answer(id);
+    assert_eq!(world.deadline(), Some(at(0)));
+    world.step(at(5)).unwrap();
+    assert_eq!(world.state().log.0, [(14, at(5))]);
+    assert_eq!(world.live(), 0);
+    // An answer to an ask whose proc is gone readies nothing.
+    world.answer(id);
+    assert_eq!(world.deadline(), None);
+}
+
+/// Charges `need` bytes, holds them until `until`, then gives them back.
+/// Notes its tag when it gets its charge.
+fn charger(tag: u32, need: usize, until: Instant) -> Proc<Log> {
+    let mut held = None;
+    script(move |env| {
+        if let Some(charge) = held.take() {
+            env.release(charge);
+            return Poll::Ready(());
+        }
+        let Some(charge) = env.charge(need) else {
+            return Poll::Pending;
+        };
+        note(env, tag);
+        held = Some(charge);
+        env.wake_at(until).unwrap();
+        Poll::Pending
+    })
+}
+
+/// A proc that makes a node of `limit` bytes and spawns `parts` into it,
+/// then waits until 1000.
+fn in_budget(limit: usize, parts: Vec<Proc<Log>>) -> Proc<Log> {
+    let mut parts = Some(parts);
+    script(move |env| {
+        if let Some(parts) = parts.take() {
+            let budget = env.child_budget(limit);
+            for part in parts {
+                env.spawn_in(budget, part);
+            }
+        }
+        env.wake_at(at(1000)).unwrap();
+        Poll::Pending
+    })
+}
+
+#[test]
+fn a_refused_charge_waits_until_room_frees() {
+    let mut world = logged();
+    world.spawn(
+        None,
+        in_budget(100, vec![charger(1, 60, at(10)), charger(2, 60, at(20))]),
+    );
+    world.step(at(0)).unwrap();
+    // The second charge did not fit beside the first.
+    assert_eq!(world.state().0, [(1, at(0))]);
+    assert_eq!(world.deadline(), Some(at(10)));
+    world.step(at(10)).unwrap();
+    // The first gave its charge back at 10, and the second got one then.
+    assert_eq!(world.state().0, [(1, at(0)), (2, at(10))]);
+    assert_eq!(world.deadline(), Some(at(20)));
+}
+
+#[test]
+fn a_release_too_small_wakes_nothing_and_waiters_go_oldest_first() {
+    let mut world = logged();
+    // Holds 30 until 10 and 70 until 20, filling the node.
+    let mut held: Vec<Charge> = Vec::new();
+    let holder = script(move |env| {
+        if held.is_empty() {
+            held.push(env.charge(30).unwrap());
+            held.push(env.charge(70).unwrap());
+            env.wake_at(at(10)).unwrap();
+            return Poll::Pending;
+        }
+        let charge = held.remove(0);
+        env.release(charge);
+        if held.is_empty() {
+            return Poll::Ready(());
+        }
+        env.wake_at(at(20)).unwrap();
+        Poll::Pending
+    });
+    // Notes 10 plus its tag each time it is stepped, and its tag once it
+    // has its charge, which it keeps.
+    let waiter = |tag: u32, need: usize| {
+        let mut charge = None;
+        script(move |env| {
+            note(env, 10 + tag);
+            match env.charge(need) {
+                Some(got) => {
+                    note(env, tag);
+                    charge = Some(got);
+                    env.wake_at(at(1000)).unwrap();
+                }
+                None => assert!(charge.is_none()),
+            }
+            Poll::Pending
+        })
+    };
+    world.spawn(
+        None,
+        in_budget(
+            100,
+            vec![holder, waiter(1, 50), waiter(2, 50), waiter(3, 80)],
+        ),
+    );
+    world.step(at(0)).unwrap();
+    assert_eq!(world.state().tags(), [11, 12, 13]);
+    // Thirty bytes free: none of the three fits, so none is stepped.
+    world.step(at(10)).unwrap();
+    assert_eq!(world.state().tags(), [11, 12, 13]);
+    // A hundred: the oldest is stepped and takes 50, then the next, whose
+    // 50 fit in what is left. The third, whose 80 do not, is not stepped.
+    world.step(at(20)).unwrap();
+    assert_eq!(world.state().tags(), [11, 12, 13, 11, 1, 12, 2]);
+}
+
+#[test]
+fn a_charge_larger_than_the_whole_limit_waits_for_its_own_timer() {
+    let mut world = logged();
+    let mut waiting = charge(200);
+    let mut armed = false;
+    let part = script(move |env| {
+        if let Poll::Ready(got) = waiting.step(env) {
+            env.release(got);
+            note(env, 1);
+            return Poll::Ready(());
+        }
+        if !armed {
+            armed = true;
+            env.wake_at(at(50)).unwrap();
+            return Poll::Pending;
+        }
+        if env.now() >= at(50) {
+            note(env, 2);
+            return Poll::Ready(());
+        }
+        Poll::Pending
+    });
+    world.spawn(None, in_budget(100, vec![part]));
+    world.step(at(0)).unwrap();
+    assert_eq!(world.deadline(), Some(at(50)));
+    world.step(at(50)).unwrap();
+    // Nothing refused it: it waited, and its timer ended the wait.
+    assert_eq!(world.state().0, [(2, at(50))]);
+}
+
+/// A world's state with a budget node and a charge its procs leave there.
+#[derive(Default)]
+struct Nodes {
+    log: Log,
+    outer: Option<BudgetId>,
+    stray: Option<Charge>,
+}
+
+impl AsMut<Log> for Nodes {
+    fn as_mut(&mut self) -> &mut Log {
+        &mut self.log
+    }
+}
+
+#[test]
+fn what_a_link_queues_counts_against_the_node_of_the_proc_that_made_it() {
+    let mut world = logged();
+    let each = roomy(0).chunk().capacity() + PACKET_COST;
+    // In a node with room for three packets, sends until one is refused,
+    // at most ten, and notes how many went; then notes whether a charge of
+    // one packet's worth fits.
+    let part = script(move |env| {
+        let (mine, _theirs) = env.link(None);
+        let mut sent = 0;
+        while sent < 10 && env.send(mine, roomy(0)).is_ok() {
+            sent += 1;
+        }
+        note(env, sent);
+        let charge = env.charge(each);
+        note(env, u32::from(charge.is_some()));
+        if let Some(charge) = charge {
+            env.release(charge);
+        }
+        env.wake_at(at(100)).unwrap();
+        Poll::Pending
+    });
+    world.spawn(None, in_budget(3 * each, vec![part]));
+    world.step(at(0)).unwrap();
+    // Three went, and the node had no room left for the charge.
+    assert_eq!(world.state().tags(), [3, 0]);
+}
+
+#[test]
+fn a_large_waiter_gets_its_room_before_smaller_procs_that_came_later() {
+    let mut world = logged();
+    // Holds 50 for 10 ms (11 for the second), gives it back and charges
+    // again, until 200.
+    let small = |slower: u64| {
+        let mut held: Option<Charge> = None;
+        script(move |env| {
+            if let Some(charge) = held.take() {
+                env.release(charge);
+            }
+            if env.now() >= at(200) {
+                return Poll::Ready(());
+            }
+            if let Some(charge) = env.charge(50) {
+                held = Some(charge);
+                env.wake_at(env.now() + ms(10 + slower)).unwrap();
+            }
+            Poll::Pending
+        })
+    };
+    // Waits for 80, and notes when it gets them.
+    let big = script(|env| match env.charge(80) {
+        Some(charge) => {
+            note(env, 80);
+            env.release(charge);
+            Poll::Ready(())
+        }
+        None => Poll::Pending,
+    });
+    world.spawn(None, in_budget(100, vec![small(0), small(1), big]));
+    while let Some(now) = world.deadline().filter(|&now| now < at(200)) {
+        world.step(now).unwrap();
+    }
+    // The two small procs held all 100 when it came, and it got its 80 as
+    // soon as they had given them back, ahead of their next charges.
+    assert_eq!(world.state().tags(), [80]);
+    assert!(world.state().0[0].1 <= at(11));
+}
+
+/// Asks the outside once, and counts the answer.
+#[derive(Debug, Default, PartialEq, Eq, Hash, Fork)]
+struct Asks {
+    requests: Vec<AskId>,
+    got: u32,
+}
+
+#[derive(Debug, PartialEq, Eq, Hash, Fork)]
+struct Asker(Option<AskId>);
+
+impl Step<Asks, Asker> for Asker {
+    type Output = ();
+
+    fn step(&mut self, env: &mut Env<'_, Asks, Asker>) -> Poll<()> {
+        let id = match self.0 {
+            Some(id) => id,
+            None => {
+                let id = env.ask();
+                env.state().requests.push(id);
+                self.0 = Some(id);
+                id
+            }
+        };
+        if !env.answered(id) {
+            return Poll::Pending;
+        }
+        env.state().got += 1;
+        Poll::Ready(())
+    }
+}
+
+#[test]
+fn a_fork_whose_owner_answers_its_asks_in_flight_goes_on() {
+    let mut world: World<Asks, Asker> = World::new(Asks::default());
+    world.spawn(None, Asker(None));
+    world.step(at(0)).unwrap();
+    // The owner took the request before the fork.
+    let request = world.state_mut().requests.pop().unwrap();
+    let mut fork = world.fork();
+    for branch in [&mut world, &mut fork] {
+        let in_flight: Vec<AskId> = branch.asks_in_flight().collect();
+        assert_eq!(in_flight, [request]);
+        for ask in in_flight {
+            branch.answer(ask);
+        }
+        assert_eq!(lab(branch, &mut Edge::new()), Ok(()));
+        assert_eq!(branch.state().got, 1);
+        assert_eq!(branch.asks_in_flight().count(), 0);
+    }
+}
+
+#[cfg(debug_assertions)]
+#[test]
+#[should_panic(expected = "called again()")]
+fn a_charge_of_nothing_and_its_release_are_not_work() {
+    let mut world = logged();
+    world.spawn(
+        None,
+        script(|env| {
+            let charge = env.charge(0).unwrap();
+            env.release(charge);
+            env.again();
+            Poll::Pending
+        }),
+    );
+    let _ = world.step(at(0));
+}
+
+#[test]
+fn a_child_node_counts_in_its_parent_and_retiring_it_gives_its_bytes_back() {
+    let mut world: World<Nodes, Proc<Nodes>> = World::new(Nodes::default());
+    let mut started = false;
+    world.spawn(
+        None,
+        script::<Nodes>(move |env| {
+            if started {
+                // Gives back a charge whose node has retired: nothing.
+                let stray = env.state().stray.take().unwrap();
+                env.release(stray);
+                return Poll::Ready(());
+            }
+            started = true;
+            let outer = env.child_budget(100);
+            env.state().outer = Some(outer);
+            // Makes a node of 80 under the outer one, spawns a proc into
+            // it that charges all 80 and keeps them, and is done at 10.
+            env.spawn_in(
+                outer,
+                script(|env| {
+                    if env.now() == at(10) {
+                        return Poll::Ready(());
+                    }
+                    let inner = env.child_budget(80);
+                    env.spawn_in(
+                        inner,
+                        script::<Nodes>(|env| {
+                            let charge = env.charge(80).unwrap();
+                            env.state().stray = Some(charge);
+                            env.wake_at(at(100)).unwrap();
+                            Poll::Pending
+                        }),
+                    );
+                    env.wake_at(at(10)).unwrap();
+                    Poll::Pending
+                }),
+            );
+            env.wake_at(at(20)).unwrap();
+            Poll::Pending
+        }),
+    );
+    world.step(at(0)).unwrap();
+    let outer = world.state().outer.unwrap();
+    // The inner node's charge counts in the outer one.
+    assert_eq!(world.core.room(outer), 20);
+    // The proc that made the inner node is done at 10, which retires its
+    // own node and the inner one under it, and gives the 80 back.
+    world.step(at(10)).unwrap();
+    assert_eq!(world.core.room(outer), 100);
+    world.step(at(20)).unwrap();
+    assert_eq!(world.live(), 0);
+}
+
+/// Calls `again` without doing anything.
+struct Idle;
+
+impl Step<(), Idle> for Idle {
+    type Output = ();
+
+    fn step(&mut self, env: &mut Env<'_, (), Idle>) -> Poll<()> {
+        env.again();
+        Poll::Pending
+    }
+}
+
+#[cfg(debug_assertions)]
+#[test]
+#[should_panic(expected = "Idle")]
+fn again_with_no_work_fails_naming_the_step() {
+    let mut world: World<(), Idle> = World::new(());
+    world.spawn(None, Idle);
+    let _ = world.step(at(0));
+}
+
+/// Closes an end that is closed already, and calls `again`.
+struct ClosesTwice(LinkEnd);
+
+impl Step<(), ClosesTwice> for ClosesTwice {
+    type Output = ();
+
+    fn step(&mut self, env: &mut Env<'_, (), ClosesTwice>) -> Poll<()> {
+        env.close(self.0);
+        env.again();
+        Poll::Pending
+    }
+}
+
+#[cfg(debug_assertions)]
+#[test]
+#[should_panic(expected = "ClosesTwice")]
+fn closing_a_closed_end_is_not_work() {
+    let mut world: World<(), ClosesTwice> = World::new(());
+    let (end, _peer) = world.link(None);
+    spawn_with(&mut world, &[end], ClosesTwice(end));
+    // The first step closes it and goes again; the second does nothing.
+    let _ = world.step(at(0));
+}
+
+/// Sends into a closed link, and calls `again`.
+struct SendsIntoClosed(LinkEnd);
+
+impl Step<(), SendsIntoClosed> for SendsIntoClosed {
+    type Output = ();
+
+    fn step(&mut self, env: &mut Env<'_, (), SendsIntoClosed>) -> Poll<()> {
+        env.send(self.0, Packet::new([1])).unwrap();
+        env.again();
+        Poll::Pending
+    }
+}
+
+#[cfg(debug_assertions)]
+#[test]
+#[should_panic(expected = "SendsIntoClosed")]
+fn sending_into_a_closed_link_is_not_work() {
+    let mut world: World<(), SendsIntoClosed> = World::new(());
+    let (end, peer) = world.link(None);
+    world.core.close(peer);
+    spawn_with(&mut world, &[end], SendsIntoClosed(end));
+    let _ = world.step(at(0));
+}
+
+#[test]
+fn again_after_work_steps_once_more_in_the_same_step() {
+    let mut world = logged();
+    let (end, _peer) = world.link(None);
+    let mut left = 3u32;
+    spawn_with(
+        &mut world,
+        &[end],
+        script(move |env| {
+            env.send(end, Packet::new([0])).unwrap();
+            note(env, left);
+            left -= 1;
+            if left == 0 {
+                return Poll::Ready(());
+            }
+            env.again();
+            Poll::Pending
+        }),
+    );
+    world.step(at(0)).unwrap();
+    assert_eq!(world.state().tags(), [3, 2, 1]);
+    assert_eq!(world.live(), 0);
+}
+
+#[test]
+fn a_world_is_send_when_its_state_and_procs_are() {
+    fn send<T: Send>() {}
+    send::<World<Trace, Part>>();
+}
+
+// Forks.
+
+/// What the procs of a forking world saw, in order.
+#[derive(Debug, Default, PartialEq, Eq, Hash, Fork)]
+struct Trace(Vec<(u32, Instant)>);
+
+impl Trace {
+    fn note<P>(env: &mut Env<'_, Trace, P>, tag: u32) {
+        let now = env.now();
+        env.state().0.push((tag, now));
+    }
+}
+
+/// A packet whose capacity is well past its one byte, as a packet a stack
+/// made in a larger buffer is: a queue counts its capacity.
+fn roomy(byte: u8) -> Packet {
+    let mut bytes = Vec::with_capacity(64);
+    bytes.push(byte);
+    Packet::new(bytes)
+}
+
+/// The procs of the forking test world, each built from the primitives.
+#[derive(Debug, PartialEq, Eq, Hash, Fork)]
+enum Part {
+    /// Sends `left` roomy packets, numbered down, through a limited link,
+    /// each as the link has room, then closes its end.
+    Pinger {
+        end: LinkEnd,
+        left: u8,
+        sending: Option<SendPacket>,
+    },
+    /// Reads a packet, notes it, and naps 3, until the link closes.
+    Ponger {
+        end: LinkEnd,
+        reading: Recv,
+        napping: Option<Sleep>,
+    },
+    /// Waits for `need` bytes in its node, notes its tag, holds them for
+    /// `hold`, then gives them back.
+    Hog {
+        tag: u32,
+        hold: u64,
+        charging: Charging,
+        holding: Option<(Charge, Sleep)>,
+    },
+    /// Makes a node of `limit` bytes, spawns a hog into it for each of
+    /// `hogs` (tag, need, hold), and stays until they are done.
+    Boss {
+        limit: usize,
+        hogs: Vec<(u32, usize, u64)>,
+        waiting: Sleep,
+    },
+}
+
+/// A boss of `limit` bytes over `hogs`.
+fn boss(limit: usize, hogs: &[(u32, usize, u64)]) -> Part {
+    Part::Boss {
+        limit,
+        hogs: hogs.to_vec(),
+        waiting: sleep(ms(100)),
+    }
+}
+
+impl Step<Trace, Part> for Part {
+    type Output = ();
+
+    fn step(&mut self, env: &mut Env<'_, Trace, Part>) -> Poll<()> {
+        match self {
+            Part::Pinger { end, left, sending } => loop {
+                if let Some(send) = sending {
+                    if send.step(env).is_pending() {
+                        return Poll::Pending;
+                    }
+                    *sending = None;
+                }
+                if *left == 0 {
+                    env.close(*end);
+                    return Poll::Ready(());
+                }
+                *sending = Some(send(*end, roomy(*left)));
+                *left -= 1;
+            },
+            Part::Ponger {
+                end,
+                reading,
+                napping,
+            } => loop {
+                if let Some(nap) = napping {
+                    if nap.step(env).is_pending() {
+                        return Poll::Pending;
+                    }
+                    *napping = None;
+                }
+                match reading.step(env) {
+                    Poll::Pending => return Poll::Pending,
+                    Poll::Ready(Ok(packet)) => {
+                        Trace::note(env, u32::from(packet[0]));
+                        *reading = recv(*end);
+                        *napping = Some(sleep(ms(3)));
+                    }
+                    Poll::Ready(Err(Closed)) => return Poll::Ready(()),
+                }
+            },
+            Part::Hog {
+                tag,
+                hold,
+                charging,
+                holding,
+            } => {
+                if holding.is_none() {
+                    let Poll::Ready(charge) = charging.step(env) else {
+                        return Poll::Pending;
+                    };
+                    Trace::note(env, *tag);
+                    *holding = Some((charge, sleep(ms(*hold))));
+                }
+                let (_, nap) = holding.as_mut().expect("set above");
+                if nap.step(env).is_pending() {
+                    return Poll::Pending;
+                }
+                let (charge, _) = holding.take().expect("set above");
+                env.release(charge);
+                Poll::Ready(())
+            }
+            Part::Boss {
+                limit,
+                hogs,
+                waiting,
+            } => {
+                if !hogs.is_empty() {
+                    let node = env.child_budget(*limit);
+                    for (tag, need, hold) in hogs.drain(..) {
+                        env.spawn_in(
+                            node,
+                            Part::Hog {
+                                tag,
+                                hold,
+                                charging: charge(need),
+                                holding: None,
+                            },
+                        );
+                    }
+                }
+                waiting.step(env)
+            }
+        }
+    }
+}
+
+/// A world with a pinger and a ponger on a link with room for one roomy
+/// packet, set up by `more` too.
+fn forking(more: impl FnOnce(&mut World<Trace, Part>)) -> World<Trace, Part> {
+    let mut world = World::new(Trace::default());
+    let limit = roomy(0).chunk().capacity() + PACKET_COST;
+    let (end, peer) = world.link(Some(limit));
+    spawn_with(
+        &mut world,
+        &[end],
+        Part::Pinger {
+            end,
+            left: 4,
+            sending: None,
+        },
+    );
+    spawn_with(
+        &mut world,
+        &[peer],
+        Part::Ponger {
+            end: peer,
+            reading: recv(peer),
+            napping: None,
+        },
+    );
+    more(&mut world);
+    world
+}
+
+/// Steps `world` at its deadline `turns` times, or until it has none.
+fn run_turns<S, P: Step<S, P, Output = ()>>(world: &mut World<S, P>, turns: usize) -> usize {
+    for turn in 0..turns {
+        let Some(now) = world.deadline() else {
+            return turn;
+        };
+        world.step(now).unwrap();
+    }
+    turns
+}
+
+/// Forks the world `make` builds at every turn, runs each fork and its
+/// original to the end, and checks that each equals the straight run.
+fn each_fork_goes_on_as_the_straight_run(make: impl Fn() -> World<Trace, Part>) {
+    const ENOUGH: usize = 1000;
+    let mut straight = make();
+    let turns = run_turns(&mut straight, ENOUGH);
+    assert!(turns < ENOUGH, "the straight run ends");
+    assert!(!straight.state().0.is_empty());
+    for turn in 0..=turns {
+        let mut world = make();
+        assert_eq!(run_turns(&mut world, turn), turn);
+        let mut fork = world.fork();
+        run_turns(&mut fork, ENOUGH);
+        run_turns(&mut world, ENOUGH);
+        for branch in [&fork, &world] {
+            assert_eq!(branch.state(), straight.state(), "forked at turn {turn}");
+            assert_eq!(branch.now(), straight.now());
+            assert_eq!(branch.live(), straight.live());
+            assert_eq!(branch.deadline(), straight.deadline());
+        }
+    }
+}
+
+#[test]
+fn a_fork_at_every_turn_goes_on_as_the_straight_run() {
+    each_fork_goes_on_as_the_straight_run(|| {
+        forking(|world| {
+            world.spawn(None, boss(100, &[(21, 60, 4), (22, 60, 4), (23, 30, 2)]));
+        })
+    });
+}
+
+#[test]
+fn a_fork_of_a_limited_link_goes_on_as_the_straight_run() {
+    each_fork_goes_on_as_the_straight_run(|| forking(|_| {}));
+}
+
+#[test]
+fn a_fork_of_a_paying_budget_goes_on_as_the_straight_run() {
+    each_fork_goes_on_as_the_straight_run(|| {
+        let mut world = World::new(Trace::default());
+        world.spawn(None, boss(100, &[(1, 70, 5), (2, 70, 5), (3, 70, 5)]));
+        world
+    });
+}
+
+#[test]
+fn a_fork_and_its_original_go_their_own_ways() {
+    let mut world = forking(|_| {});
+    world.step(at(0)).unwrap();
+    let mut fork = world.fork();
+    run_turns(&mut world, 1000);
+    // None of that reached the fork.
+    assert!(fork.state().0.len() < world.state().0.len());
+    let before = fork.state().0.clone();
+    // And a fork that runs further changes nothing in its source.
+    let mut again = fork.fork();
+    run_turns(&mut again, 1000);
+    assert_eq!(fork.state().0, before);
+    run_turns(&mut fork, 1000);
+    assert_eq!(fork.state(), world.state());
+}
