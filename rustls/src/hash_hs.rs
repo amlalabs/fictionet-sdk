@@ -3,6 +3,7 @@ use alloc::vec::Vec;
 use crate::budget::crypto::{CryptoBox, CryptoRoom};
 use crate::budget::{Account, Paid};
 use crate::crypto::hash;
+use crate::crypto::hash::Context as _;
 use crate::enums::HandshakeType;
 use crate::msgs::enums::HashAlgorithm;
 use crate::msgs::message::{Message, MessagePayload};
@@ -21,6 +22,7 @@ use crate::Error;
 /// lost, which fails what needed it with [`Error::BudgetExhausted`].
 ///
 /// Not `Clone`: a copy needs a payment of its own.
+#[derive(fictionet_buf::Fork)]
 pub(crate) struct TranscriptBytes {
     bytes: Vec<u8>,
     paid: Paid,
@@ -123,6 +125,7 @@ fn message_hash_header(hash: &[u8]) -> [u8; 4] {
 /// Before we know the hash algorithm to use to verify the handshake, we just buffer the messages.
 /// During the handshake, we may restart the transcript due to a HelloRetryRequest, reverting
 /// from the `HandshakeHash` to a `HandshakeHashBuffer` again.
+#[derive(fictionet_buf::Fork)]
 pub(crate) struct HandshakeHashBuffer {
     buffer: TranscriptBytes,
     client_auth_enabled: bool,
@@ -239,9 +242,10 @@ impl HandshakeHashBuffer {
 ///
 /// For client auth, we also need to buffer all the messages.
 /// This is disabled in cases where client auth is not possible.
+#[derive(fictionet_buf::Fork)]
 pub(crate) struct HandshakeHash {
     provider: &'static dyn hash::Hash,
-    ctx: CryptoBox<dyn hash::Context>,
+    ctx: CryptoBox<hash::HashContext>,
 
     /// buffer for client-auth.
     client_auth: Option<TranscriptBytes>,

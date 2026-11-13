@@ -214,6 +214,14 @@ impl Signer for RsaSigner {
     fn scheme(&self) -> SignatureScheme {
         self.scheme
     }
+
+    fn fork(&self) -> alloc::boxed::Box<dyn Signer> {
+        alloc::boxed::Box::new(Self {
+            key: self.key.clone(),
+            scheme: self.scheme,
+            encoding: self.encoding,
+        })
+    }
 }
 
 impl Debug for RsaSigner {
@@ -387,6 +395,13 @@ impl Signer for EcdsaSigner {
     fn scheme(&self) -> SignatureScheme {
         self.scheme
     }
+
+    fn fork(&self) -> alloc::boxed::Box<dyn Signer> {
+        alloc::boxed::Box::new(Self {
+            key: self.key.clone(),
+            scheme: self.scheme,
+        })
+    }
 }
 
 impl Debug for EcdsaSigner {
@@ -490,6 +505,13 @@ impl Signer for Ed25519Signer {
 
     fn scheme(&self) -> SignatureScheme {
         self.scheme
+    }
+
+    fn fork(&self) -> alloc::boxed::Box<dyn Signer> {
+        alloc::boxed::Box::new(Self {
+            key: self.key.clone(),
+            scheme: self.scheme,
+        })
     }
 }
 

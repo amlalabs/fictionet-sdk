@@ -9,7 +9,7 @@ use crate::msgs::codec::{u24, Codec};
 use crate::msgs::message::InboundPlainMessage;
 use crate::{ContentType, ProtocolVersion};
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, fictionet_buf::Fork)]
 pub(crate) struct HandshakeDeframer {
     /// Spans covering individual handshake payloads, in order of receipt.
     /// Capacity is paid until the flight has been handed out.
@@ -449,7 +449,7 @@ impl Drop for HandshakeIter<'_, '_> {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, fictionet_buf::Fork)]
 pub(crate) struct FragmentSpan {
     /// version taken from containing message.
     version: ProtocolVersion,
@@ -468,7 +468,7 @@ pub(crate) struct FragmentSpan {
 }
 
 /// What a [`FragmentSpan`] covers.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, fictionet_buf::Fork)]
 enum Covers {
     /// One handshake message, or the start of one.
     Message,

@@ -1,4 +1,5 @@
 use alloc::vec::Vec;
+use fictionet_buf::Fork;
 
 pub(super) use server_hello::CompleteServerHelloHandling;
 use subtle::ConstantTimeEq;
@@ -207,7 +208,9 @@ mod server_hello {
     }
 }
 
+#[derive(Fork)]
 pub(crate) struct ExpectCertificate {
+    #[fork(share)]
     config: Arc<ClientConfig>,
     resuming_session: Option<persist::Tls12ClientSessionValue>,
     session_id: SessionId,
@@ -276,7 +279,9 @@ impl State<ClientConnectionData> for ExpectCertificate {
     }
 }
 
+#[derive(Fork)]
 pub(crate) struct ExpectCertificateStatusOrServerKx {
+    #[fork(share)]
     config: Arc<ClientConfig>,
     resuming_session: Option<persist::Tls12ClientSessionValue>,
     session_id: SessionId,
@@ -350,7 +355,9 @@ impl State<ClientConnectionData> for ExpectCertificateStatusOrServerKx {
     }
 }
 
+#[derive(Fork)]
 pub(crate) struct ExpectCertificateStatus {
+    #[fork(share)]
     config: Arc<ClientConfig>,
     resuming_session: Option<persist::Tls12ClientSessionValue>,
     session_id: SessionId,
@@ -409,7 +416,9 @@ impl State<ClientConnectionData> for ExpectCertificateStatus {
     }
 }
 
+#[derive(Fork)]
 pub(crate) struct ExpectServerKx {
+    #[fork(share)]
     config: Arc<ClientConfig>,
     resuming_session: Option<persist::Tls12ClientSessionValue>,
     session_id: SessionId,
@@ -546,10 +555,11 @@ fn emit_finished(
     );
 }
 
+#[derive(Fork)]
 struct ServerKxDetails {
     kx_params: Vec<u8>,
     kx_sig: DigitallySignedStruct,
-    _payment: Option<crate::budget::BufferCharge>,
+    _payment: crate::budget::Paid,
 }
 
 impl ServerKxDetails {
@@ -601,7 +611,7 @@ impl ServerKxDetails {
         Self {
             kx_params: params,
             kx_sig: sig,
-            _payment: payment,
+            _payment: payment.into(),
         }
     }
 }
@@ -609,7 +619,9 @@ impl ServerKxDetails {
 // --- Either a CertificateRequest, or a ServerHelloDone. ---
 // Existence of the CertificateRequest tells us the server is asking for
 // client auth.  Otherwise we go straight to ServerHelloDone.
+#[derive(Fork)]
 pub(crate) struct ExpectServerDoneOrCertReq {
+    #[fork(share)]
     config: Arc<ClientConfig>,
     resuming_session: Option<persist::Tls12ClientSessionValue>,
     session_id: SessionId,
@@ -696,7 +708,9 @@ impl State<ClientConnectionData> for ExpectServerDoneOrCertReq {
     }
 }
 
+#[derive(Fork)]
 pub(crate) struct ExpectCertificateRequest {
+    #[fork(share)]
     config: Arc<ClientConfig>,
     resuming_session: Option<persist::Tls12ClientSessionValue>,
     session_id: SessionId,
@@ -789,7 +803,9 @@ impl State<ClientConnectionData> for ExpectCertificateRequest {
     }
 }
 
+#[derive(Fork)]
 pub(crate) struct ExpectServerDone {
+    #[fork(share)]
     config: Arc<ClientConfig>,
     resuming_session: Option<persist::Tls12ClientSessionValue>,
     session_id: SessionId,
@@ -962,7 +978,10 @@ impl State<ClientConnectionData> for ExpectServerDone {
             ));
         };
         cx.common.kx_state = KxState::Start(skxg.clone());
-        let kx = skxg.start(&mut cx.common.crypto_room)?;
+        let kx = skxg.start(
+            &mut cx.common.crypto_room,
+            &*st.config.provider.secure_random,
+        )?;
         if kx.group() != skxg.name() || kx.pub_key().len() > skxg.public_key_len() {
             return Err(Error::InvalidCryptoBudget);
         }
@@ -1044,7 +1063,9 @@ impl State<ClientConnectionData> for ExpectServerDone {
     }
 }
 
+#[derive(Fork)]
 pub(crate) struct ExpectNewTicket {
+    #[fork(share)]
     config: Arc<ClientConfig>,
     secrets: ConnectionSecrets,
     resuming_session: Option<persist::Tls12ClientSessionValue>,
@@ -1099,13 +1120,16 @@ impl State<ClientConnectionData> for ExpectNewTicket {
 }
 
 /// A ticket the server sent, kept until the session is saved.
+#[derive(Fork)]
 struct ReceivedTicket {
     ticket: CryptoBytes,
     lifetime: u32,
 }
 
 // -- Waiting for their CCS --
+#[derive(Fork)]
 pub(crate) struct ExpectCcs {
+    #[fork(share)]
     config: Arc<ClientConfig>,
     secrets: ConnectionSecrets,
     resuming_session: Option<persist::Tls12ClientSessionValue>,
@@ -1161,7 +1185,9 @@ impl State<ClientConnectionData> for ExpectCcs {
     }
 }
 
+#[derive(Fork)]
 pub(crate) struct ExpectFinished {
+    #[fork(share)]
     config: Arc<ClientConfig>,
     resuming_session: Option<persist::Tls12ClientSessionValue>,
     session_id: SessionId,
@@ -1296,6 +1322,7 @@ impl State<ClientConnectionData> for ExpectFinished {
 }
 
 // -- Traffic transit state --
+#[derive(Fork)]
 pub(crate) struct ExpectTraffic {
     secrets: ConnectionSecrets,
     _cert_verified: verify::ServerCertVerified,
@@ -1411,7 +1438,9 @@ mod retained_costs {
         for group in provider.kx_groups {
             let mut fixture_room = CryptoRoom::new(None);
             assert!(fixture_room.reserve(group.start_room() + key.signing_size().unwrap()));
-            let exchange = group.start(&mut fixture_room).unwrap();
+            let exchange = group
+                .start(&mut fixture_room, &*provider.secure_random)
+                .unwrap();
             let params = ServerKeyExchangeParams::new(&*exchange);
             let params_len = params.encoded_len();
             let mut message = ::alloc::vec![0; 64];

@@ -68,9 +68,7 @@ mod tests {
 
     use super::super::*;
     use crate::common_state::KxState;
-    use crate::crypto::{
-        ActiveKeyExchange, CryptoProvider, KeyExchangeAlgorithm, SupportedKxGroup,
-    };
+    use crate::crypto::{CryptoProvider, KeyExchangeAlgorithm, SupportedKxGroup};
     use crate::enums::CertificateType;
     use crate::msgs::codec::{Codec, Reader};
     use crate::msgs::handshake::{
@@ -526,49 +524,35 @@ mod tests {
         }
 
         fn start_room(&self) -> usize {
-            size_of::<ActiveFakeFfdhe>() + 256
+            size_of::<crate::crypto::KeyExchange>() + 256
         }
 
         fn public_key_len(&self) -> usize {
-            b"ActiveFakeFfdhe pub key".len()
+            FAKE_FFDHE_PUBLIC.len()
         }
 
         fn start(
             &self,
             room: &mut crate::budget::crypto::CryptoRoom,
+            _random: &dyn crate::crypto::SecureRandom,
         ) -> Result<crate::crypto::ActiveExchange, Error> {
-            let payment = room.boxed::<ActiveFakeFfdhe>()?;
+            let payment = room.boxed::<crate::crypto::KeyExchange>()?;
             let output = room.bytes(256)?;
             Ok(crate::crypto::ActiveExchange::new(
-                payment
-                    .build(ActiveFakeFfdhe)
-                    .erase::<dyn ActiveKeyExchange>(),
+                payment.build(
+                    crate::crypto::exchange::fakes::FakeExchange {
+                        secret: [0; 8],
+                        public: FAKE_FFDHE_PUBLIC,
+                        group: NamedGroup::FFDHE2048,
+                    }
+                    .into(),
+                ),
                 output,
             ))
         }
     }
 
-    #[derive(Debug)]
-    struct ActiveFakeFfdhe;
-
-    impl ActiveKeyExchange for ActiveFakeFfdhe {
-        #[cfg_attr(coverage_nightly, coverage(off))]
-        fn complete(
-            self: Box<Self>,
-            _peer_pub_key: &[u8],
-            _output: crate::budget::crypto::BytePayment,
-        ) -> Result<crate::crypto::SharedSecret, Error> {
-            todo!()
-        }
-
-        fn pub_key(&self) -> &[u8] {
-            b"ActiveFakeFfdhe pub key"
-        }
-
-        fn group(&self) -> NamedGroup {
-            NamedGroup::FFDHE2048
-        }
-    }
+    const FAKE_FFDHE_PUBLIC: &[u8] = b"ActiveFakeFfdhe pub key";
 
     static TLS_DHE_RSA_WITH_AES_128_GCM_SHA256: SupportedCipherSuite =
         SupportedCipherSuite::Tls12(&TLS12_DHE_RSA_WITH_AES_128_GCM_SHA256);

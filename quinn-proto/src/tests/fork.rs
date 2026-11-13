@@ -1,21 +1,21 @@
 //! Forks of a connection's parts run on as the originals would
 //!
-//! A connection does not fork whole yet: its budget charges and its TLS
-//! session have no `Fork` so far. The parts that do are its congestion
-//! controllers and its keys. A seeded run is repeated with one end's parts
-//! replaced by their forks at one turn, during or right after the handshake or in the
-//! middle of a transfer, and the run that follows must be the straight
-//! run's turn for turn. One end at a time, so the other end's original keys
-//! check every packet the forks protect, and protect every packet the forks
-//! open. Nothing in a pair's runs differs but the TLS randomness, and the
-//! server signs with Ed25519, so every packet has the same size in each
-//! run.
+//! A connection does not fork whole yet: its budget charges have no `Fork`
+//! so far. The parts that do are its congestion controllers, its TLS
+//! session and its keys. A seeded run is repeated with one end's parts
+//! replaced by their forks at one turn, during or right after the handshake
+//! or in the middle of a transfer, and the run that follows must be the
+//! straight run's turn for turn. One end at a time, so the other end's
+//! original keys check every packet the forks protect, and protect every
+//! packet the forks open. Nothing in a pair's runs differs but the TLS
+//! randomness, and the server signs with Ed25519, so every packet has the
+//! same size in each run.
 
 use std::sync::Arc;
 
 use super::*;
 use crate::congestion::{BbrConfig, ControllerConfig, CubicConfig, NewRenoConfig};
-use crate::version::{VersionList, QUIC_V1, QUIC_V2};
+use crate::version::{QUIC_V1, QUIC_V2, VersionList};
 
 /// What one turn of a run left on both ends
 #[derive(Debug, PartialEq)]

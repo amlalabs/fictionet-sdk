@@ -22,7 +22,7 @@ pub(crate) const FIRST_PLACES: usize = 4;
 /// chunks after it are allocated as they are needed. The last chunk a
 /// queue ever takes, its connection's final alert, is held in place too,
 /// so it never needs a place.
-#[derive(Default)]
+#[derive(Default, fictionet_buf::Fork)]
 struct Chunks {
     /// Invariant: `None` only if `rest` is empty and `last` is `None`.
     first: Option<Vec<u8>>,
@@ -106,6 +106,7 @@ impl Chunks {
 /// as they grow; and room may be paid ahead for output a caller is about to
 /// make ([`Self::reserve`]). Chunks leaving give their bytes back. A record
 /// decrypted in its own buffer joins with its charge ([`Self::push_charged`]).
+#[derive(fictionet_buf::Fork)]
 pub(crate) struct ChunkVecBuffer {
     /// How many bytes have been consumed in the first chunk.
     ///
@@ -139,7 +140,7 @@ pub(crate) struct ChunkVecBuffer {
 
 /// The room a queue keeps paid for its connection's final alert: a fatal
 /// alert or a `close_notify`, after which nothing more goes out.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, fictionet_buf::Fork)]
 enum AlertRoom {
     /// Not paid for yet.
     Unpaid,

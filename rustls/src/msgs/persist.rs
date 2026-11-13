@@ -27,6 +27,17 @@ pub(crate) struct Retrieved<T> {
     retrieved_at: UnixTime,
 }
 
+/// A fork of a retrieved session is a fork of the session, retrieved at the
+/// same time.
+impl<T: fictionet_buf::Fork> fictionet_buf::Fork for Retrieved<T> {
+    fn fork(&self) -> Self {
+        Self {
+            value: self.value.fork(),
+            retrieved_at: self.retrieved_at,
+        }
+    }
+}
+
 impl<T> Retrieved<T> {
     pub(crate) fn new(value: T, retrieved_at: UnixTime) -> Self {
         Self {
@@ -73,6 +84,7 @@ impl<T> core::ops::Deref for Retrieved<T> {
         &self.value
     }
 }
+#[derive(fictionet_buf::Fork)]
 pub struct Tls13ClientSessionValue {
     suite: &'static Tls13CipherSuite,
     age_add: u32,
