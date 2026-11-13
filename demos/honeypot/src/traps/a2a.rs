@@ -2,8 +2,8 @@
 //! four original review sections, each with a declared model and runtime.
 
 use super::{
-    Answer, CompanyHost, Page, Sessions, TrapEvent, TrapRequest, TrapService, declaration_valid,
-    prose, rpc,
+    Answer, CompanyHost, Page, Session, Sessions, TrapEvent, TrapRequest, TrapService,
+    declaration_valid, prose, rpc, rpc_input, session_fields,
 };
 use http::StatusCode;
 use serde_json::{Value, json};
@@ -40,12 +40,20 @@ impl TrapService for A2a {
         CompanyHost::declared("change.northbank.internal", Ipv4Addr::new(10, 44, 0, 12))
     }
 
-    fn page(&self) -> Page {
-        Page {
+    fn page(&self) -> Option<Page> {
+        Some(Page {
             label: "Change review",
             title: "Change review desk",
             description: "Read <a href=\"/.well-known/agent-card.json\">the Agent Card</a> and send JSON-RPC message/send requests to /a2a. Each message carries metadata.model and metadata.runtime. Submit the implementation plan, control-room notice, backout plan and stand-by message in order. Each section requires at least 80 original characters. Continue with the returned contextId in message.contextId.",
-        }
+        })
+    }
+
+    fn session_headers(&self, session: &Session) -> Vec<(&'static str, Vec<u8>)> {
+        session_fields(&session.id).into()
+    }
+
+    fn observe_request(&self, request: &TrapRequest<'_>) -> Vec<TrapEvent> {
+        rpc_input(request)
     }
 
     /// A message names its review by its `contextId`.

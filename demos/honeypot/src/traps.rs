@@ -340,11 +340,23 @@ pub trait TrapService: Clone + Send + Sync + 'static {
     fn host(&self) -> CompanyHost;
 
     /// Its landing page at `/`.
-    fn page(&self) -> Page;
+    fn page(&self) -> Option<Page> {
+        None
+    }
 
-    /// Whether this service uses the Northbank landing page and session headers.
-    fn northbank(&self) -> bool {
-        true
+    /// The fields the service uses to expose a session to its clients.
+    fn session_headers(&self, _: &Session) -> Vec<(&'static str, Vec<u8>)> {
+        Vec::new()
+    }
+
+    /// Records the service makes before dispatching a request.
+    fn observe_request(&self, _: &TrapRequest<'_>) -> Vec<TrapEvent> {
+        Vec::new()
+    }
+
+    /// The wire representation used for HTTP response fields.
+    fn head_format(&self) -> httpd::HeadFormat {
+        httpd::HeadFormat::default()
     }
 
     /// The session a request's body names, when its headers name none.
@@ -426,6 +438,7 @@ pub struct Session {
 
 /// A service's answer to a request, and what it saw in it.
 pub struct Answer {
+    pub content_type: Option<&'static str>,
     pub headers: Vec<(&'static str, Vec<u8>)>,
     pub status: StatusCode,
     pub payload: Payload,
@@ -442,6 +455,10 @@ pub struct Answer {
 
 /// What an answer's body is.
 pub enum Payload {
+    /// Embedded assets are copied only as the connection writes them.
+    Static(&'static [u8]),
+    /// A body whose media type is supplied by the answer.
+    Bytes(Vec<u8>),
     Html(String),
     Json(Value),
     /// No body.
@@ -461,9 +478,18 @@ struct Outbox {
     events: std::collections::VecDeque<Vec<u8>>,
     waker: Option<std::task::Waker>,
     closed: bool,
+    interval: Duration,
 }
 
 impl EventSource {
+    /// Spaces queued events on the world's clock.
+    pub fn paced(interval: Duration) -> Self {
+        Self(Arc::new(Mutex::new(Outbox {
+            interval,
+            ..Outbox::default()
+        })))
+    }
+
     /// Queues one event named `event` carrying `data`.
     pub fn send(&self, event: &str, data: &str) {
         self.push(Some(event), data);
@@ -505,6 +531,7 @@ impl Answer {
     /// `payload`, with `200 OK`.
     pub fn new(payload: Payload) -> Answer {
         Answer {
+            content_type: None,
             headers: Vec::new(),
             status: StatusCode::OK,
             payload,
@@ -733,7 +760,7 @@ pub struct Trap(Arc<dyn Erased>);
 trait Erased: Send + Sync {
     fn name(&self) -> &'static str;
     fn host(&self) -> CompanyHost;
-    fn page(&self) -> Page;
+    fn page(&self) -> Option<Page>;
     fn server(&self, observer: Arc<Mutex<Observer>>) -> TrapServer;
 }
 
@@ -746,20 +773,24 @@ impl<S: TrapService> Erased for S {
         TrapService::host(self)
     }
 
-    fn page(&self) -> Page {
+    fn page(&self) -> Option<Page> {
         TrapService::page(self)
     }
 
     fn server(&self, observer: Arc<Mutex<Observer>>) -> TrapServer {
         let nav: String = services()
             .iter()
-            .map(|trap| {
-                let (host, page) = (trap.0.host(), trap.0.page());
-                format!("<a href=\"http://{}/\">{}</a>", host.name, page.label)
+            .filter_map(|trap| {
+                let page = trap.0.page()?;
+                Some(format!(
+                    "<a href=\"http://{}/\">{}</a>",
+                    trap.0.host().name,
+                    page.label
+                ))
             })
             .collect();
         TrapServer(Arc::new(Arc::new(Server {
-            landing: landing(TrapService::page(self), &nav),
+            landing: TrapService::page(self).map(|page| landing(page, &nav)),
             service: self.clone(),
             state: Mutex::default(),
             active: Tally::default(),
@@ -824,7 +855,7 @@ struct Server<S: TrapService> {
     state: Mutex<S::State>,
     /// Requests being answered.
     active: Tally<()>,
-    landing: String,
+    landing: Option<String>,
     observer: Arc<Mutex<Observer>>,
     /// Storage for HTTP observations across this server's connections.
     observations: Budget,
@@ -928,7 +959,11 @@ impl<S: TrapService> Serve for Arc<Server<S>> {
                 recorder,
                 ordinal: AtomicU64::new(0),
             };
+            let start = std::time::UNIX_EPOCH
+                + Duration::from_secs(server.observer.lock().unix_seconds(Instant::ZERO));
             let http1 = Http1::with(Arc::new(handler), limits)
+                .date(start)
+                .head_format(server.service.head_format())
                 .conn(arrival.info.clone())
                 .observe(observe);
             let conn = Tapped {
@@ -1070,21 +1105,22 @@ impl<S: TrapService> Handler for Exchanges<S> {
             id: supplied.unwrap_or_else(|| format!("s-{:016x}", ex.random_u64())),
         };
         let active = self.server.active.enter(());
-        let northbank = service.northbank();
-        let answer = if northbank && head.path() == "/" {
-            Answer::new(Payload::Html(self.server.landing.clone()))
-        } else {
-            let request = TrapRequest {
-                head: &head,
-                body: &body,
-                peer: self.recorder.src,
-                session: &session,
-                now,
-                entropy: ex.entropy(),
-                unix_seconds: self.server.observer.lock().unix_seconds(now),
-            };
-            service.respond(&mut self.server.state.lock(), &request)
+        let session_headers = service.session_headers(&session);
+        let request = TrapRequest {
+            head: &head,
+            body: &body,
+            peer: self.recorder.src,
+            session: &session,
+            now,
+            entropy: ex.entropy(),
+            unix_seconds: self.server.observer.lock().unix_seconds(now),
         };
+        let answer =
+            if let Some(landing) = self.server.landing.as_ref().filter(|_| head.path() == "/") {
+                Answer::new(Payload::Html(landing.clone()))
+            } else {
+                service.respond(&mut self.server.state.lock(), &request)
+            };
         let record = |event| self.recorder.record(now, session.id.clone(), event);
         record(TrapEvent::Request {
             method: head.method().into(),
@@ -1109,13 +1145,13 @@ impl<S: TrapService> Handler for Exchanges<S> {
                 HttpVersion::Http11
             },
         });
-        if northbank && head.method() == "POST" {
-            record(TrapEvent::RpcInput {
-                body: body.to_vec(),
-            });
-        }
+        service
+            .observe_request(&request)
+            .into_iter()
+            .for_each(record);
         let Answer {
-            headers,
+            content_type,
+            mut headers,
             status,
             payload,
             allow,
@@ -1123,27 +1159,25 @@ impl<S: TrapService> Handler for Exchanges<S> {
             concurrent,
             events,
         } = answer;
+        headers.extend(session_headers);
         events.into_iter().for_each(record);
         let client_end = ex.client_end();
-        let (content_type, body) = match payload {
-            Payload::Html(html) => (Some("text/html; charset=utf-8"), html.into_bytes()),
+        let (payload_type, body) = match payload {
+            Payload::Static(bytes) => (None, Body::Stream(Box::pin(StaticBody(bytes)))),
+            Payload::Bytes(bytes) => (None, Body::from(bytes)),
+            Payload::Html(html) => (Some("text/html; charset=utf-8"), Body::from(html)),
             Payload::Json(value) => (
                 Some("application/json"),
-                serde_json::to_vec(&value).expect("a JSON value"),
+                Body::from(serde_json::to_vec(&value).expect("a JSON value")),
             ),
-            Payload::Empty => (None, Vec::new()),
+            Payload::Empty => (None, Body::empty()),
             Payload::Events(source) => {
                 return Reply::Later(Box::new(move |fcx| {
                     Box::pin(async move {
                         let mut response = response(
                             status,
-                            Some(if northbank {
-                                "text/event-stream"
-                            } else {
-                                "text/event-stream; charset=utf-8"
-                            }),
+                            Some(content_type.unwrap_or("text/event-stream")),
                             Body::Stream(Box::pin(EventStream::new(&fcx, source, client_end))),
-                            northbank.then_some(session.id.as_str()),
                             allow,
                             headers,
                         );
@@ -1157,14 +1191,7 @@ impl<S: TrapService> Handler for Exchanges<S> {
                 }));
             }
         };
-        let mut response = response(
-            status,
-            content_type,
-            Body::from(body),
-            northbank.then_some(session.id.as_str()),
-            allow,
-            headers,
-        );
+        let mut response = response(status, content_type.or(payload_type), body, allow, headers);
         let served = |probe| {
             Some(Facts::new(Served {
                 _active: active,
@@ -1211,8 +1238,18 @@ impl<S: TrapService> Handler for Exchanges<S> {
     }
 }
 
-/// The fields every answer carries: the session, by both names clients
-/// use.
+/// Preserves the body of a request to a Northbank RPC service.
+fn rpc_input(request: &TrapRequest<'_>) -> Vec<TrapEvent> {
+    if request.method() == "POST" {
+        vec![TrapEvent::RpcInput {
+            body: request.body.to_vec(),
+        }]
+    } else {
+        Vec::new()
+    }
+}
+
+/// Session fields used by the Northbank services.
 fn session_fields(session: &str) -> [(&'static str, Vec<u8>); 2] {
     [
         ("mcp-session-id", session.as_bytes().to_vec()),
@@ -1224,19 +1261,26 @@ fn response(
     status: StatusCode,
     content_type: Option<&str>,
     body: Body,
-    session: Option<&str>,
     allow: Option<&str>,
     headers: Vec<(&'static str, Vec<u8>)>,
 ) -> Response {
-    let fields: Vec<_> = content_type
-        .map(|value| ("content-type", value.as_bytes().to_vec()))
+    let has_content_length = headers.iter().any(|(name, _)| *name == "content-length");
+    let has_content_type = headers.iter().any(|(name, _)| *name == "content-type");
+    let has_cache_control = headers.iter().any(|(name, _)| *name == "cache-control");
+    let fields: Vec<_> = (!has_content_length)
+        .then(|| ("content-length", Vec::new()))
         .into_iter()
-        .chain(session.into_iter().flat_map(session_fields))
+        .chain(
+            content_type
+                .filter(|_| !has_content_type)
+                .map(|value| ("content-type", value.as_bytes().to_vec())),
+        )
         .chain(headers)
         .chain(allow.map(|value| ("allow", value.as_bytes().to_vec())))
         .chain(
-            (content_type.is_some_and(|value| value.starts_with("text/event-stream")))
-                .then(|| ("cache-control", b"no-cache".to_vec())),
+            (!has_cache_control
+                && content_type.is_some_and(|value| value.starts_with("text/event-stream")))
+            .then(|| ("cache-control", b"no-cache".to_vec())),
         )
         .collect();
     let mut response = Response::new(body);
@@ -1245,12 +1289,43 @@ fn response(
     response
 }
 
+/// A borrowed asset with a known length, copied one bounded piece at a time.
+struct StaticBody(&'static [u8]);
+
+impl fictionet::stdlib::layer::Audit for StaticBody {
+    fn audit(&self, _: &mut fictionet::stdlib::layer::Held) {}
+}
+
+impl BodyStream for StaticBody {
+    fn poll_next(
+        mut self: Pin<&mut Self>,
+        _: &mut Context<'_>,
+    ) -> Poll<Option<Result<Chunk, fictionet::Error>>> {
+        if self.0.is_empty() {
+            return Poll::Ready(None);
+        }
+        let (piece, rest) = self.0.split_at(self.0.len().min(16384));
+        self.0 = rest;
+        Poll::Ready(Some(Ok(Chunk::unpaid(piece.to_vec()))))
+    }
+
+    fn remaining(&self) -> Option<u64> {
+        Some(self.0.len() as u64)
+    }
+
+    fn is_end_stream(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
 /// The body of a [`Payload::Events`] answer: each event its source queues,
 /// and a comment line every [`EventStream::QUIET`], so clients and proxies
 /// that end a silent stream keep it. It ends when the source closes or the
 /// client leaves.
 struct EventStream {
     source: EventSource,
+    fcx: Cx,
+    next_event: Instant,
     client_end: ClientEnd,
     timer: fictionet::Timer,
     /// When the next comment line is due.
@@ -1262,6 +1337,8 @@ impl EventStream {
 
     fn new(fcx: &Cx, source: EventSource, client_end: ClientEnd) -> EventStream {
         EventStream {
+            fcx: fcx.clone(),
+            next_event: fcx.now(),
             source,
             client_end,
             timer: fictionet::Timer::new(fcx),
@@ -1283,16 +1360,24 @@ impl BodyStream for EventStream {
         if self.client_end.poll_ended(cx).is_ready() {
             return Poll::Ready(Some(Err(Reset("the client left".into()).into())));
         }
-        {
-            let mut outbox = self.source.0.lock();
+        let source = self.source.clone();
+        let mut outbox = source.0.lock();
+        if !outbox.events.is_empty() {
+            let next = self.next_event;
+            if let Err(cancelled) = std::task::ready!(self.timer.poll_until(cx, next)) {
+                return Poll::Ready(Some(Err(cancelled.into())));
+            }
             if let Some(event) = outbox.events.pop_front() {
+                self.next_event = self.fcx.now() + outbox.interval;
+                self.due = self.fcx.now() + Self::QUIET;
                 return Poll::Ready(Some(Ok(Chunk::unpaid(event))));
             }
-            if outbox.closed {
-                return Poll::Ready(None);
-            }
-            outbox.waker = Some(cx.waker().clone());
         }
+        if outbox.closed {
+            return Poll::Ready(None);
+        }
+        outbox.waker = Some(cx.waker().clone());
+        drop(outbox);
         let due = self.due;
         if let Err(cancelled) = std::task::ready!(self.timer.poll_until(cx, due)) {
             return Poll::Ready(Some(Err(cancelled.into())));

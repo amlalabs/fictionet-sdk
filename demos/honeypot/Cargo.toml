@@ -23,6 +23,7 @@ serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 http = "1"
 base64 = "0.22"
+tokenizers = { version = "0.22.1", default-features = false, features = ["fancy-regex"] }
 tokio = { version = "1", features = ["rt", "signal", "net", "io-util", "macros", "time"] }
 libc = "0.2"
 
