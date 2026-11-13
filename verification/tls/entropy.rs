@@ -1,52 +1,72 @@
-//! The TLS crypto provider (`src/stdlib/services/tls/provider.rs`) draws
-//! every random byte from the `Entropy` it was built with, and from
-//! nothing else. Compiled into `tests/it` as a child of `tls.rs`.
+//! A TLS connection on the SDK's crypto provider
+//! (`src/stdlib/services/tls/provider.rs`) draws every random byte from the
+//! random stream of the run state it is handed (`rustls::RunState`), and
+//! from nothing else. Compiled into `tests/it` as a child of `tls.rs`.
 //!
-//! The provider's randomness reaches rustls in three places: the
-//! `SecureRandom` (hello randoms, session IDs, tickets, padding), each key
-//! exchange group (the ephemeral secret), and the signing key (RSA blinding
-//! and PSS salts; ECDSA here is deterministic, RFC 6979). If any of them
-//! drew from the operating system, a thread-local or any state shared
-//! between providers, then:
+//! The randomness reaches rustls in three places: the run state's stream
+//! itself (hello randoms, session IDs, tickets, padding), each key exchange
+//! group (the ephemeral secret) and the signing key (RSA blinding and PSS
+//! salts; ECDSA here is deterministic, RFC 6979), both of which are handed
+//! the run state's stream. If any of them drew from the operating system, a
+//! thread-local, the provider or any state shared between connections,
+//! then:
 //!
 //! - two runs with the same seeds would not send the same bytes;
 //! - two connections stepped in turn on one thread would not send what
 //!   each sends alone;
-//! - a provider would draw nothing from its own entropy for that part.
+//! - a part of the provider taken from another provider would change what
+//!   a connection sends, or a run state would draw nothing.
 //!
 //! The tests check all three for each key type (the CA's ECDSA key and an
 //! RSA-2048 key), each group (X25519, P-256, P-384) and both versions.
 
 use super::*;
-use fictionet::{Entropy, SeededEntropy};
-use rustls::{ClientConnection, ConnectionCommon, NamedGroup, ServerConnection};
+use rustls::client::ClientSessionMemoryCache;
+use rustls::crypto::{GetRandomFailed, SecureRandom};
+use rustls::server::ServerSessionMemoryCache;
+use rustls::{ClientConnection, ConnectionCommon, NamedGroup, RunState, ServerConnection};
 use std::io::Write;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// A seeded source that counts the bytes drawn from it.
+/// A seeded stream that counts the bytes drawn from it.
+#[derive(Debug)]
 struct Counted {
-    inner: SeededEntropy,
-    drawn: AtomicU64,
+    inner: fictionet::Stream,
+    drawn: Arc<AtomicU64>,
 }
 
-impl Counted {
-    fn new(seed: u64) -> Arc<Counted> {
-        Arc::new(Counted {
-            inner: SeededEntropy::new(Seed::from_u64(seed)),
-            drawn: AtomicU64::new(0),
+impl SecureRandom for Counted {
+    fn fill(&mut self, out: &mut [u8]) -> Result<(), GetRandomFailed> {
+        self.drawn.fetch_add(out.len() as u64, Ordering::Relaxed);
+        self.inner.fill(out);
+        Ok(())
+    }
+
+    fn fork(&self) -> Box<dyn SecureRandom> {
+        Box::new(Counted {
+            inner: fictionet_buf::Fork::fork(&self.inner),
+            drawn: Arc::new(AtomicU64::new(self.drawn.load(Ordering::Relaxed))),
         })
     }
-
-    fn drawn(&self) -> u64 {
-        self.drawn.load(Ordering::Relaxed)
-    }
 }
 
-impl Entropy for Counted {
-    fn fill_random(&self, out: &mut [u8]) {
-        self.drawn.fetch_add(out.len() as u64, Ordering::Relaxed);
-        self.inner.fill_random(out);
-    }
+/// A run state whose stream is seeded with `seed`, at a fixed date, with
+/// session stores on both sides, and the count of the bytes drawn from it.
+fn counted(seed: u64) -> (RunState, Arc<AtomicU64>) {
+    let drawn = Arc::new(AtomicU64::new(0));
+    let random = Counted {
+        inner: fictionet::Stream::new(Seed::from_u64(seed)),
+        drawn: drawn.clone(),
+    };
+    let shared = RunState {
+        server_sessions: Box::new(ServerSessionMemoryCache::new(256)),
+        client_sessions: Box::new(ClientSessionMemoryCache::new(256)),
+        ..RunState::new(
+            Box::new(random),
+            UnixTime::since_unix_epoch(date(2030, 1, 1).duration_since(UNIX_EPOCH).unwrap()),
+        )
+    };
+    (shared, drawn)
 }
 
 struct Key {
@@ -87,38 +107,35 @@ fn rsa() -> Key {
     }
 }
 
-fn server(key: &Key, entropy: Arc<dyn Entropy>) -> Arc<ServerConfig> {
+fn server_on(key: &Key, provider: rustls::crypto::CryptoProvider) -> Arc<ServerConfig> {
     Arc::new(
-        ServerConfig::builder_with_details(
-            Arc::new(tls::crypto_provider(entropy)),
-            Arc::new(FixedTime(date(2030, 1, 1))),
-        )
-        .with_safe_default_protocol_versions()
-        .unwrap()
-        .with_no_client_auth()
-        .with_single_cert(key.chain.clone(), key.key.clone_key())
-        .unwrap(),
+        ServerConfig::builder_with_provider(Arc::new(provider))
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(key.chain.clone(), key.key.clone_key())
+            .unwrap(),
     )
+}
+
+fn server(key: &Key) -> Arc<ServerConfig> {
+    server_on(key, tls::crypto_provider())
 }
 
 fn client(
     key: &Key,
-    entropy: Arc<dyn Entropy>,
     group: NamedGroup,
     version: &'static rustls::SupportedProtocolVersion,
 ) -> Arc<ClientConfig> {
-    let mut provider = tls::crypto_provider(entropy);
+    let mut provider = tls::crypto_provider();
     provider.kx_groups.retain(|g| g.name() == group);
     assert_eq!(provider.kx_groups.len(), 1);
     Arc::new(
-        ClientConfig::builder_with_details(
-            Arc::new(provider),
-            Arc::new(FixedTime(date(2030, 1, 1))),
-        )
-        .with_protocol_versions(&[version])
-        .unwrap()
-        .with_root_certificates(key.roots.clone())
-        .with_no_client_auth(),
+        ClientConfig::builder_with_provider(Arc::new(provider))
+            .with_protocol_versions(&[version])
+            .unwrap()
+            .with_root_certificates(key.roots.clone())
+            .with_no_client_auth(),
     )
 }
 
@@ -130,30 +147,41 @@ fn drain<D: rustls::SideData>(conn: &mut ConnectionCommon<D>) -> Vec<u8> {
     bytes
 }
 
-fn feed<D: rustls::SideData>(conn: &mut ConnectionCommon<D>, bytes: &[u8]) {
+fn feed<D: rustls::SideData>(conn: &mut ConnectionCommon<D>, shared: &mut RunState, bytes: &[u8]) {
     let mut rest = bytes;
     while !rest.is_empty() {
         conn.read_tls(&mut rest).unwrap();
-        conn.process_new_packets().unwrap();
+        conn.process_new_packets(shared).unwrap();
     }
 }
 
 /// One connection: the handshake, a request, a reply, and close_notify
-/// both ways. `up` and `down` are every byte each side sent.
+/// both ways. `up` and `down` are every byte each side sent. Each side has
+/// a run state of its own.
 struct Pair {
     client: ClientConnection,
     server: ServerConnection,
+    client_state: RunState,
+    server_state: RunState,
     up: Vec<u8>,
     down: Vec<u8>,
     stage: u8,
 }
 
 impl Pair {
-    fn new(key: &Key, server: Arc<ServerConfig>, client: Arc<ClientConfig>) -> Pair {
+    fn new(
+        key: &Key,
+        server: Arc<ServerConfig>,
+        mut server_state: RunState,
+        client: Arc<ClientConfig>,
+        mut client_state: RunState,
+    ) -> Pair {
         let name = rustls::pki_types::ServerName::try_from(key.name).unwrap();
         Pair {
-            client: ClientConnection::new(client, name).unwrap(),
-            server: ServerConnection::new(server).unwrap(),
+            client: ClientConnection::new(client, name, &mut client_state).unwrap(),
+            server: ServerConnection::new(server, &mut server_state).unwrap(),
+            client_state,
+            server_state,
             up: Vec::new(),
             down: Vec::new(),
             stage: 0,
@@ -163,10 +191,10 @@ impl Pair {
     /// One flight each way; true once both sides have closed.
     fn step(&mut self) -> bool {
         let up = drain(&mut self.client);
-        feed(&mut self.server, &up);
+        feed(&mut self.server, &mut self.server_state, &up);
         self.up.extend_from_slice(&up);
         let down = drain(&mut self.server);
-        feed(&mut self.client, &down);
+        feed(&mut self.client, &mut self.client_state, &down);
         self.down.extend_from_slice(&down);
         if self.client.is_handshaking() || self.server.is_handshaking() {
             return false;
@@ -196,8 +224,27 @@ impl Pair {
     }
 }
 
-/// The bytes each side sends, with the server's and the client's
-/// providers seeded `s` and `c`, and how many bytes each provider drew.
+/// A connection whose server's and client's run states are seeded `s` and
+/// `c`.
+fn pair(
+    key: &Key,
+    group: NamedGroup,
+    version: &'static rustls::SupportedProtocolVersion,
+    s: u64,
+    c: u64,
+) -> Pair {
+    Pair::new(
+        key,
+        server(key),
+        counted(s).0,
+        client(key, group, version),
+        counted(c).0,
+    )
+}
+
+/// The bytes each side sends, with the server's and the client's run
+/// states seeded `s` and `c`, and how many bytes each run state's stream
+/// gave.
 fn run(
     key: &Key,
     group: NamedGroup,
@@ -205,14 +252,20 @@ fn run(
     s: u64,
     c: u64,
 ) -> ((Vec<u8>, Vec<u8>), u64, u64) {
-    let (se, ce) = (Counted::new(s), Counted::new(c));
+    let ((server_state, server_drawn), (client_state, client_drawn)) = (counted(s), counted(c));
     let pair = Pair::new(
         key,
-        server(key, se.clone()),
-        client(key, ce.clone(), group, version),
+        server(key),
+        server_state,
+        client(key, group, version),
+        client_state,
     );
     let transcript = pair.finish();
-    (transcript, se.drawn(), ce.drawn())
+    (
+        transcript,
+        server_drawn.load(Ordering::Relaxed),
+        client_drawn.load(Ordering::Relaxed),
+    )
 }
 
 const GROUPS: [NamedGroup; 3] = [
@@ -226,7 +279,7 @@ fn versions() -> [&'static rustls::SupportedProtocolVersion; 2] {
 }
 
 #[test]
-fn the_provider_draws_only_from_its_own_entropy() {
+fn a_connection_draws_only_from_its_run_state() {
     block_on(lab(Seed::from_u64(30), |fcx| async move {
         for key in [ecdsa(&fcx), rsa()] {
             for group in GROUPS {
@@ -239,7 +292,7 @@ fn the_provider_draws_only_from_its_own_entropy() {
                         "{what}: the same seeds sent different bytes"
                     );
                     assert_eq!((s1, c1), (s2, c2), "{what}");
-                    assert!(s1 > 0 && c1 > 0, "{what}: a provider drew nothing");
+                    assert!(s1 > 0 && c1 > 0, "{what}: a run state gave nothing");
                     // The server's bytes follow its own entropy and nothing else.
                     let (other, _, _) = run(&key, group, version, 3, 2);
                     assert!(other.1 != first.1, "{what}: the server ignored its entropy");
@@ -253,27 +306,24 @@ fn the_provider_draws_only_from_its_own_entropy() {
     .unwrap();
 }
 
-/// Each part of the provider that draws draws from its entropy: a provider
-/// whose `SecureRandom` or signing key is the same apart from the entropy
-/// behind that one part sends different bytes. The key-exchange groups
-/// draw their secrets from the `SecureRandom`, so groups taken from a
-/// provider with other entropy send the same bytes.
+/// The provider's parts hold no randomness of their own: a server whose
+/// key-exchange groups or key provider come from another provider sends
+/// the same bytes, and one whose run state's stream is seeded otherwise
+/// sends different bytes. RSA-PSS draws its salt from the run state's
+/// stream, so with the RSA key the signature alone, made with the other
+/// stream, also differs; ECDSA signatures are deterministic.
 #[test]
-fn each_part_of_the_provider_draws_from_its_entropy() {
+fn the_provider_draws_nothing_of_its_own() {
     block_on(lab(Seed::from_u64(31), |fcx| async move {
         for key in [ecdsa(&fcx), rsa()] {
             let version = &rustls::version::TLS13;
             let group = NamedGroup::X25519;
             let reference = run(&key, group, version, 1, 2).0;
             let splice = |part: usize| {
-                let base = tls::crypto_provider(Counted::new(1));
-                let other = tls::crypto_provider(Counted::new(9));
+                let base = tls::crypto_provider();
+                let other = tls::crypto_provider();
                 let provider = match part {
                     0 => rustls::crypto::CryptoProvider {
-                        secure_random: other.secure_random,
-                        ..base
-                    },
-                    1 => rustls::crypto::CryptoProvider {
                         kx_groups: other.kx_groups,
                         ..base
                     },
@@ -282,31 +332,28 @@ fn each_part_of_the_provider_draws_from_its_entropy() {
                         ..base
                     },
                 };
-                let config = Arc::new(
-                    ServerConfig::builder_with_details(
-                        Arc::new(provider),
-                        Arc::new(FixedTime(date(2030, 1, 1))),
-                    )
-                    .with_safe_default_protocol_versions()
-                    .unwrap()
-                    .with_no_client_auth()
-                    .with_single_cert(key.chain.clone(), key.key.clone_key())
-                    .unwrap(),
-                );
-                Pair::new(&key, config, client(&key, Counted::new(2), group, version)).finish()
+                Pair::new(
+                    &key,
+                    server_on(&key, provider),
+                    counted(1).0,
+                    client(&key, group, version),
+                    counted(2).0,
+                )
+                .finish()
             };
-            assert!(splice(0).1 != reference.1, "{}: SecureRandom", key.name);
             assert!(
-                splice(1).1 == reference.1,
+                splice(0).1 == reference.1,
                 "{}: key exchange drew from elsewhere",
                 key.name
             );
-            // ECDSA signatures are deterministic; RSA-PSS draws its salt.
-            let signed = splice(2).1 != reference.1;
-            assert_eq!(
-                signed,
-                key.name == "testserver.com",
-                "{}: signing",
+            assert!(
+                splice(1).1 == reference.1,
+                "{}: signing drew from elsewhere",
+                key.name
+            );
+            assert!(
+                run(&key, group, version, 9, 2).0.1 != reference.1,
+                "{}: the server ignored its run state",
                 key.name
             );
         }
@@ -322,16 +369,8 @@ fn connections_stepped_in_turn_send_what_each_sends_alone() {
             let version = &rustls::version::TLS13;
             let alone_a = run(&key, NamedGroup::X25519, version, 1, 2).0;
             let alone_b = run(&key, NamedGroup::secp256r1, version, 5, 6).0;
-            let mut a = Pair::new(
-                &key,
-                server(&key, Counted::new(1)),
-                client(&key, Counted::new(2), NamedGroup::X25519, version),
-            );
-            let mut b = Pair::new(
-                &key,
-                server(&key, Counted::new(5)),
-                client(&key, Counted::new(6), NamedGroup::secp256r1, version),
-            );
+            let mut a = pair(&key, NamedGroup::X25519, version, 1, 2);
+            let mut b = pair(&key, NamedGroup::secp256r1, version, 5, 6);
             let (mut done_a, mut done_b) = (false, false);
             for _ in 0..32 {
                 done_a = done_a || a.step();

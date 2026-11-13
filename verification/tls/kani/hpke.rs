@@ -43,7 +43,7 @@ counted_proof! {
         let ((), refused) = measure(|| {
             let mut operation = CryptoRoom::new(Some(handle.clone()));
             assert!(operation.reserve(required - 1));
-            let Err(error) = Provider.seal(&[], &aad, &plaintext, &[], &mut operation) else {
+            let Err(error) = Provider.seal(&[], &aad, &plaintext, &[], &mut operation, &mut UnusedRandom) else {
                 panic!("sealed without room");
             };
             assert!(matches!(error, Error::InvalidCryptoBudget));
@@ -59,7 +59,7 @@ counted_proof! {
         let ((), cost) = measure(|| {
             let mut operation = CryptoRoom::new(Some(handle.clone()));
             assert!(operation.reserve(required));
-            let result = Provider.seal(&[], &aad, &plaintext, &[], &mut operation);
+            let result = Provider.seal(&[], &aad, &plaintext, &[], &mut operation, &mut UnusedRandom);
             assert_eq!(STARTS.load(Ordering::Relaxed), 1);
             assert_eq!(SEALS.load(Ordering::Relaxed), 1);
             drop(operation);

@@ -37,6 +37,7 @@ mod version_budget;
 
 #[test]
 fn tls_checks_authenticated_version_information_in_both_roles() {
+    let mut shared = crate::crypto::rustls::test_run_state();
     use crate::coding::BufMutExt;
 
     for wire_version in [1, 0xff00_001d, 0xff00_0021] {
@@ -68,6 +69,7 @@ fn tls_checks_authenticated_version_information_in_both_roles() {
                                 params,
                                 preference: crate::version::VersionList::EMPTY,
                             },
+                            &mut shared,
                         ),
                         rustls::quic::Connection::Client(
                             rustls::quic::ClientConnection::new(
@@ -75,6 +77,7 @@ fn tls_checks_authenticated_version_information_in_both_roles() {
                                 tls_version,
                                 "localhost".try_into().unwrap(),
                                 encoded,
+                                &mut shared,
                             )
                             .unwrap(),
                         ),
@@ -86,6 +89,7 @@ fn tls_checks_authenticated_version_information_in_both_roles() {
                             wire_version,
                             "localhost",
                             &params,
+                            &mut shared,
                         )
                         .unwrap(),
                         rustls::quic::Connection::Server(
@@ -96,6 +100,7 @@ fn tls_checks_authenticated_version_information_in_both_roles() {
                                     version: tls_version,
                                     params: encoded.clone(),
                                 }),
+                                &mut shared,
                             )
                             .unwrap(),
                         ),
@@ -106,12 +111,12 @@ fn tls_checks_authenticated_version_information_in_both_roles() {
                     let mut flight = Vec::new();
                     session.write_handshake(&mut flight);
                     if !flight.is_empty() {
-                        peer.read_hs(&flight).unwrap();
+                        peer.read_hs(&flight, &mut shared).unwrap();
                     }
                     flight.clear();
                     peer.write_hs(&mut flight);
                     if !flight.is_empty() {
-                        session.read_handshake(&flight).unwrap();
+                        session.read_handshake(&flight, &mut shared).unwrap();
                     }
                     match session.transport_parameters() {
                         Ok(None) => {}
@@ -251,7 +256,7 @@ fn charged_wire_storage_survives_decryption_and_partial_stream_reads() {
             .connections
             .get_mut(&server)
             .unwrap()
-            .handle_event(event);
+            .handle_event(event, &mut pair.server.shared);
     }
     assert_eq!(pair.server_streams(server).accept(Dir::Uni), Some(stream));
     assert!(budget.used() > 0);
@@ -304,6 +309,7 @@ fn charged_stream_write_survives_a_lost_flight() {
 fn seeded_initials_keep_their_routing_ids() {
     let now = Instant::now();
     let routing = |seed| {
+        let mut shared = crate::crypto::rustls::test_run_state();
         let mut endpoint_config = EndpointConfig::default();
         endpoint_config.rng_seed(Some([seed; 32]));
         let mut endpoint = Endpoint::new(Arc::new(endpoint_config), None, false, None);
@@ -313,6 +319,7 @@ fn seeded_initials_keep_their_routing_ids() {
                 client_config(),
                 "[::1]:443".parse().unwrap(),
                 "localhost",
+                &mut shared,
             )
             .unwrap();
         let mut packet = Vec::new();
@@ -437,6 +444,7 @@ fn version_negotiate_server() {
 
 #[test]
 fn version_negotiate_client() {
+    let mut shared = crate::crypto::rustls::test_run_state();
     let _guard = subscribe();
     let server_addr = "[::2]:7890".parse().unwrap();
     // Configure client to use empty CIDs so we can easily hardcode a server version negotiation
@@ -453,7 +461,13 @@ fn version_negotiate_client() {
         None,
     );
     let (_, mut client_ch) = client
-        .connect(Instant::now(), client_config(), server_addr, "localhost")
+        .connect(
+            Instant::now(),
+            client_config(),
+            server_addr,
+            "localhost",
+            &mut shared,
+        )
         .unwrap();
     let now = Instant::now();
     let mut buf = Vec::with_capacity(client.config().get_max_udp_payload_size() as usize);
@@ -471,7 +485,7 @@ fn version_negotiate_client() {
         &mut buf,
     );
     if let Some(DatagramEvent::ConnectionEvent(_, event)) = opt_event {
-        client_ch.handle_event(event);
+        client_ch.handle_event(event, &mut shared);
     }
     assert_matches!(
         client_ch.poll(),
@@ -4754,7 +4768,11 @@ fn path_changes_unblock_oversized_datagrams() {
                     panic!("expected a connection event");
                 };
                 assert_eq!(ch, server_ch);
-                pair.server_conn_mut(ch).handle_event(event);
+                pair.server
+                    .connections
+                    .get_mut(&ch)
+                    .unwrap()
+                    .handle_event(event, &mut pair.server.shared);
             }
             assert_eq!(
                 pair.server_conn_mut(server_ch).remote_address(),
