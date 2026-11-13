@@ -232,10 +232,8 @@ shows it (`Image::Ec2`): the host name EC2 gives the `--address`
 (`ip-172-31-22-221` for 172.31.22.221), the address on `ens5`, kernel
 7.0.0-1014-aws, the news Canonical serves to AWS, and among the figures the
 AMI's disk use and the -273.1 C a Nitro instance's sensor reports. Every
-byte of a login matched a t3.nano launched from that AMI on 2026-11-12 by
-`cargo xtask-host honeypot-aws reference`, which compares the logins and
-deletes the instance; the same comparison against the generic cloud image
-in QEMU matches too. Memory use and load depend on the instance and the
+byte of a login matched a t3.nano launched from that AMI on 2026-11-12, and
+the same comparison against the generic cloud image in QEMU matched too. Memory use and load depend on the instance and the
 moment, and are the world's picks. The default accepts supplied
 passwords and correctly signed public keys; `none` is refused. `--ssh-auth
 reject` rejects credentials, and `password:VALUE` requires that password or a
@@ -266,7 +264,7 @@ line, a broken packet, a strict key exchange broken, the login grace time
 run out. These were compared with that server running in QEMU. Every
 listed algorithm works with at least one of OpenSSH, paramiko, Go's
 x/crypto/ssh and libssh2, and each of them reaches the shell through a
-terminal (`tests/ssh_diff.rs` in the SDK).
+terminal.
 
 `Honeypot::program` runs trusted application code on the server machine. It
 receives the server's TCP and UDP endpoints; `tcp.connect` and a bound UDP
@@ -362,7 +360,6 @@ it stops and says to run `aws login`.
 | `dashboard` | Forwards `127.0.0.1:8700` here to the same port on the instance over SSH, until Ctrl-C. |
 | `stop`, `start` | Stops or starts the instance. Both addresses stay. |
 | `terminate` | Terminates the instance and deletes the data interface, both security groups, the key pair (in AWS and here) and both Elastic IPs. |
-| `reference` | Launches a t3.nano from Canonical's current Ubuntu 24.04 AMI, with its own key pair and a security group that admits SSH from this workstation only, all tagged `Name=fictionet-honeypot-reference` and `Purpose=honeypot-ssh-login-comparison`. Saves what it runs (`uname -a`, the message-of-the-day scripts and output, package versions) and the output of `tests/ssh_diff/login.rs` run against it with `SSH_DIFF_NOBLE_IMAGE=ec2` beside the state file, then terminates it, deletes the group and the key pair, and checks AWS no longer has them. Needs `SSH_DIFF_PYTHON`. `reference clean` finishes the deletions for a run that was cut short. It never touches the honeypot's own resources. |
 
 `launch` records the ID of each resource it creates in
 `~/.local/state/fictionet/honeypot-aws/state.json` (or under

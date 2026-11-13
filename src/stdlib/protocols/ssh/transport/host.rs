@@ -78,12 +78,171 @@ impl Curve {
         1 + 2 * self.scalar_len()
     }
 
+    /// Whether `point` is an uncompressed point on the curve, other than
+    /// the point at infinity (SEC1 sections 2.3.4 and 3.2.2.1), as RFC 5656
+    /// section 3.1 has an ECDSA public key be.
+    pub fn holds(self, point: &[u8]) -> bool {
+        point.len() == self.point_len()
+            && point.first() == Some(&4)
+            && match self {
+                Curve::P256 => p256::ecdsa::VerifyingKey::from_sec1_bytes(point).is_ok(),
+                Curve::P384 => p384::ecdsa::VerifyingKey::from_sec1_bytes(point).is_ok(),
+                Curve::P521 => p521::ecdsa::VerifyingKey::from_sec1_bytes(point).is_ok(),
+            }
+    }
+
+    /// The order of the curve's base point, big-endian, in
+    /// [`scalar_len`](Self::scalar_len) bytes (SEC 2 section 2.4).
+    pub fn order(self) -> &'static [u8] {
+        match self {
+            Curve::P256 => &P256_ORDER,
+            Curve::P384 => &P384_ORDER,
+            Curve::P521 => &P521_ORDER,
+        }
+    }
+
     fn algorithm(self) -> HostAlgorithm {
         match self {
             Curve::P256 => HostAlgorithm::EcdsaP256,
             Curve::P384 => HostAlgorithm::EcdsaP384,
             Curve::P521 => HostAlgorithm::EcdsaP521,
         }
+    }
+}
+
+/// The orders of the NIST curves' base points (SEC 2 section 2.4).
+const P256_ORDER: [u8; 32] =
+    hex("ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551");
+const P384_ORDER: [u8; 48] = hex(concat!(
+    "ffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf",
+    "581a0db248b0a77aecec196accc52973"
+));
+const P521_ORDER: [u8; 66] = hex(concat!(
+    "01ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "fffa51868783bf2f966b7fcc0148f709a5d03bb5c9b8899c47aebb6fb71e9138",
+    "6409"
+));
+
+/// The bytes the hex digits in `text` spell.
+const fn hex<const N: usize>(text: &str) -> [u8; N] {
+    const fn digit(c: u8) -> u8 {
+        match c {
+            b'0'..=b'9' => c - b'0',
+            b'a'..=b'f' => c - b'a' + 10,
+            _ => panic!("a hex digit"),
+        }
+    }
+    let text = text.as_bytes();
+    assert!(text.len() == 2 * N);
+    let mut out = [0; N];
+    let mut i = 0;
+    while i < N {
+        out[i] = digit(text[2 * i]) << 4 | digit(text[2 * i + 1]);
+        i += 1;
+    }
+    out
+}
+
+/// How a server reads the key and signature blobs a client sends: the
+/// user keys and signatures of `publickey` authentication (RFC 4252
+/// section 7) and the host keys a proof is asked for. A world playing a
+/// particular server reads them as that server does; [`Rfc4253Keys`]
+/// reads them as the RFCs write them.
+pub trait KeyBlobs: Send + Sync + 'static {
+    /// The key in `blob`, or `None` for a blob the server refuses.
+    fn key<'a>(&self, blob: &'a [u8]) -> Option<PublicKey<'a>>;
+    /// The signature by `algorithm` in `blob`, or `None` for a blob the
+    /// server refuses or one that names another algorithm.
+    fn signature<'a>(&self, blob: &'a [u8], algorithm: &str) -> Option<UserSignature<'a>>;
+}
+
+/// A signature from a signature blob (RFC 4253 section 6.6), its fields
+/// read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UserSignature<'a> {
+    /// An Ed25519 signature's bytes (RFC 8709 section 6).
+    Ed25519(&'a [u8]),
+    /// An RSA signature's bytes (RFC 8332 section 3).
+    Rsa(&'a [u8]),
+    /// An ECDSA signature's two integers, big-endian, with no leading
+    /// zero bytes (RFC 5656 section 3.1.2).
+    Ecdsa {
+        /// r.
+        r: &'a [u8],
+        /// s.
+        s: &'a [u8],
+    },
+}
+
+/// Key and signature blobs as RFC 4253 section 6.6, RFC 5656 section 3.1,
+/// RFC 8332 and RFC 8709 write them: a key named exactly by its type, an
+/// RSA key's integers as mpints in their shortest form, positive, an ECDSA
+/// key's point on its curve ([`Curve::holds`]), and a signature named
+/// exactly by its algorithm, with nothing after its fields.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Rfc4253Keys;
+
+impl KeyBlobs for Rfc4253Keys {
+    fn key<'a>(&self, blob: &'a [u8]) -> Option<PublicKey<'a>> {
+        let mut r = Reader::new(blob);
+        let key = match r.string().ok()? {
+            b"ssh-ed25519" => {
+                let key = r.string().ok()?;
+                (key.len() == 32).then_some(PublicKey::Ed25519(key))?
+            }
+            b"ssh-rsa" => {
+                let e = positive(&mut r)?;
+                PublicKey::Rsa {
+                    e,
+                    n: positive(&mut r)?,
+                }
+            }
+            name => {
+                let curve = [Curve::P256, Curve::P384, Curve::P521]
+                    .into_iter()
+                    .find(|curve| name == curve.algorithm().name().as_bytes())?;
+                if r.string().ok()? != curve.identifier() {
+                    return None;
+                }
+                let point = r.string().ok()?;
+                curve
+                    .holds(point)
+                    .then_some(PublicKey::Ecdsa { curve, point })?
+            }
+        };
+        r.finish().ok()?;
+        Some(key)
+    }
+
+    fn signature<'a>(&self, blob: &'a [u8], algorithm: &str) -> Option<UserSignature<'a>> {
+        let mut r = Reader::new(blob);
+        if r.string().ok()? != algorithm.as_bytes() {
+            return None;
+        }
+        let bytes = r.string().ok()?;
+        r.finish().ok()?;
+        Some(match algorithm {
+            "ssh-ed25519" => UserSignature::Ed25519(bytes),
+            "rsa-sha2-256" | "rsa-sha2-512" => UserSignature::Rsa(bytes),
+            _ => {
+                let mut scalars = Reader::new(bytes);
+                let r = positive(&mut scalars)?;
+                let s = positive(&mut scalars)?;
+                scalars.finish().ok()?;
+                UserSignature::Ecdsa { r, s }
+            }
+        })
+    }
+}
+
+/// An mpint in its shortest form that is above zero (RFC 4251 section 5),
+/// as its magnitude.
+fn positive<'a>(r: &mut Reader<'a>) -> Option<&'a [u8]> {
+    let raw = r.string().ok()?;
+    match raw {
+        [0, rest @ ..] => rest.first().is_some_and(|&top| top >= 0x80).then_some(rest),
+        [top, ..] if *top < 0x80 => Some(raw),
+        _ => None,
     }
 }
 
@@ -495,5 +654,96 @@ mod tests {
             assert!(std::ptr::eq(keys.find(value).unwrap(), key));
         }
         assert!(keys.find(PublicKey::Ed25519(&[0; 32])).is_none());
+    }
+    /// Each curve's order is the one its arithmetic has: the order less
+    /// one is the scalar that is minus one.
+    #[test]
+    fn curve_orders_are_the_curves_own() {
+        let less_one = |order: &[u8]| {
+            let mut less = order.to_vec();
+            *less.last_mut().unwrap() -= 1;
+            less
+        };
+        assert_eq!(
+            less_one(Curve::P256.order()),
+            (-p256::Scalar::ONE).to_bytes().to_vec()
+        );
+        assert_eq!(
+            less_one(Curve::P384.order()),
+            (-p384::Scalar::ONE).to_bytes().to_vec()
+        );
+        assert_eq!(
+            less_one(Curve::P521.order()),
+            (-p521::Scalar::ONE).to_bytes().to_vec()
+        );
+    }
+
+    /// RFC 4253's reading takes a key named exactly by its type, an RSA
+    /// key's integers as positive mpints in their shortest form, and an
+    /// ECDSA point on its curve; and a signature named exactly by its
+    /// algorithm with nothing after it. Each key the host keys hold reads
+    /// as its own value.
+    #[test]
+    fn rfc4253_reads_keys_and_signatures_as_written() {
+        let string = |bytes: &[u8]| [&(bytes.len() as u32).to_be_bytes()[..], bytes].concat();
+        let keys = HostKeys::new(vec![
+            HostKey::ed25519_from_seed([1; 32]).unwrap(),
+            HostKey::ecdsa_from_seed(Curve::P256, [2; 32]).unwrap(),
+        ])
+        .unwrap();
+        for key in keys.iter() {
+            assert_eq!(Rfc4253Keys.key(key.public_key()), Some(key.public()));
+        }
+        let ed25519 = keys.iter().next().unwrap().public_key().to_vec();
+        let renamed = [string(b"ED25519"), ed25519[15..].to_vec()].concat();
+        let trailing = [&ed25519[..], b"x"].concat();
+        let off_curve = [
+            string(b"ecdsa-sha2-nistp256"),
+            string(b"nistp256"),
+            string(&[&[4][..], &[0; 64]].concat()),
+        ]
+        .concat();
+        let padded_rsa = [
+            string(b"ssh-rsa"),
+            string(&[0, 3]),
+            string(&[&[0][..], &[0x80; 256]].concat()),
+        ]
+        .concat();
+        for blob in [renamed, trailing, off_curve, padded_rsa] {
+            assert_eq!(Rfc4253Keys.key(&blob), None);
+        }
+        let signature = [string(b"ssh-ed25519"), string(&[9; 64])].concat();
+        assert_eq!(
+            Rfc4253Keys.signature(&signature, "ssh-ed25519"),
+            Some(UserSignature::Ed25519(&[9; 64]))
+        );
+        for (blob, algorithm) in [
+            (signature.clone(), "rsa-sha2-256"),
+            ([&signature[..], b"x"].concat(), "ssh-ed25519"),
+            (
+                [string(b"ssh-ed25519\0"), string(&[9; 64])].concat(),
+                "ssh-ed25519",
+            ),
+        ] {
+            assert_eq!(Rfc4253Keys.signature(&blob, algorithm), None);
+        }
+        let scalars = |r: &[u8], s: &[u8]| {
+            [
+                string(b"ecdsa-sha2-nistp256"),
+                string(&[string(r), string(s)].concat()),
+            ]
+            .concat()
+        };
+        assert_eq!(
+            Rfc4253Keys.signature(&scalars(&[1], &[0, 0x80]), "ecdsa-sha2-nistp256"),
+            Some(UserSignature::Ecdsa {
+                r: &[1],
+                s: &[0x80]
+            })
+        );
+        assert_eq!(
+            Rfc4253Keys.signature(&scalars(&[0, 1], &[2]), "ecdsa-sha2-nistp256"),
+            None
+        );
     }
 }
