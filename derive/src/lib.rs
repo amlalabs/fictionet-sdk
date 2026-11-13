@@ -1,4 +1,5 @@
-//! Derives for the traits in `fictionet-buf`.
+//! Derives for the traits in `fictionet-buf`, and `steps!` for the world
+//! core.
 //!
 //! `#[derive(Audit)]` writes an `Audit` that visits every field of a
 //! struct, or every field of the variant an enum holds, so the charges a
@@ -16,8 +17,74 @@
 //!
 //! The written code names `::fictionet_buf`, so a crate that derives
 //! depends on `fictionet-buf` by that name.
+//!
+//! `steps!` writes a script of waits as a plain enum that is a step of a
+//! Fictionet world, with one variant for each wait. Its code names
+//! `::fictionet::world`, and `fictionet` re-exports it there.
+
+mod steps;
 
 use proc_macro::TokenStream;
+
+/// Writes a script of waits as a plain enum: a step of a Fictionet world
+/// with a variant for each wait, which holds the step waited on and the
+/// values kept across it.
+///
+/// ```text
+/// steps! {
+///     /// What the script does.
+///     #[derive(Fork)]
+///     pub struct Echo: Step<State, Procs>(end: LinkEnd) -> u8 {
+///         let got = <- recv(end): Recv;          // waits on a step, and binds its output
+///         let byte: u8 = match got {             // an ordinary statement, with a branch
+///             Ok(packet) => packet[0],
+///             Err(Closed) => 0,
+///         };
+///         <- send(end, Packet::new([byte])): SendPacket;   // waits for ()
+///         byte                                   // the script's value
+///     }
+/// }
+/// ```
+///
+/// The head names the enum, the world it runs in as `Step<State, Procs>`
+/// (generic parameters go after the name, as in `Echo<S, P>: Step<S, P>`,
+/// with a `where` clause after the output), the script's inputs, which
+/// `new` takes, and its output. Attributes, such as a derive of `Fork`
+/// for a script whose steps and kept values fork, go on the enum. A wait
+/// is `<- step: Type;`, with the type of the step it waits on.
+///
+/// Which values cross each wait is worked out from the script: a value
+/// bound before a wait and used after it is kept in that wait's variant,
+/// and nothing else is. A kept value needs a type the enum can name: an
+/// input's, the type written in its `let`, or, for what a wait binds,
+/// the output of the step waited on.
+///
+/// The script's limits, each refused with an error that names the value
+/// or the construct:
+///
+/// - Code between waits is straight-line, with ordinary branches and
+///   loops that do not wait. A wait is a statement of the script itself:
+///   a loop that waits goes through `repeat`, whose body is a script of
+///   its own.
+/// - No `return` and no `?`: the script runs inside a step, a part
+///   between waits at a time. Its value is its last expression.
+/// - Nothing is borrowed across a wait: kept values are moved into the
+///   enum, which has no lifetime.
+/// - A value kept across a wait is bound by itself, not inside a larger
+///   pattern, and its type is known as above.
+///
+/// The enum's `Step` steps the wait it is at, and when that is done runs
+/// the code up to the next wait and steps that at once. Its `cancel`
+/// cancels the step it waits on and gives back every value it keeps,
+/// each of which is `GiveBack`. It is `Rebase` when its steps and kept
+/// values are. The written code names `::fictionet::world`.
+#[proc_macro]
+pub fn steps(input: TokenStream) -> TokenStream {
+    let script = parse_macro_input!(input as steps::Script);
+    steps::expand(script)
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
+}
 use proc_macro2::TokenStream as Tokens;
 use quote::{format_ident, quote, quote_spanned};
 use syn::spanned::Spanned;

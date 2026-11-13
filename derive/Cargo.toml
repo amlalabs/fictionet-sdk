@@ -1,5 +1,6 @@
-# Derives for the traits in fictionet-buf: Audit and Fork. Build-time
-# only: the code it writes uses nothing but fictionet-buf.
+# Derives for the traits in fictionet-buf, Audit and Fork, and the steps!
+# macro of the world core. Build-time only: the code it writes uses
+# fictionet-buf, and for steps!, fictionet's world.
 [package]
 name = "fictionet-derive"
 version.workspace = true
@@ -18,4 +19,4 @@ unsafe_code = "forbid"
 [dependencies]
 proc-macro2 = "1"
 quote = "1"
-syn = { version = "2", default-features = false, features = ["clone-impls", "derive", "extra-traits", "parsing", "printing", "proc-macro", "visit"] }
+syn = { version = "2", default-features = false, features = ["clone-impls", "derive", "extra-traits", "full", "parsing", "printing", "proc-macro", "visit"] }

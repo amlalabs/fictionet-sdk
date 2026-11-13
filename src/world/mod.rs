@@ -108,8 +108,8 @@
 //!
 //! A step that waits for several things in turn is written from the
 //! primitives with the [combinators](then), each a small struct over its
-//! parts, or with [`steps!`](crate::steps), which writes the nested ones
-//! for a short script.
+//! parts, or with [`steps!`](steps), which writes one from a script, as
+//! a plain enum with a variant for each wait.
 //!
 //! # Budgets
 //!
@@ -172,6 +172,7 @@ pub use self::real::{Bell, Real, RealError};
 pub use self::real::{RealClock, turn};
 pub use self::step::Step;
 pub use self::view::{AskView, EndView, LinkView, ProcView, View};
+pub use fictionet_derive::steps;
 
 use self::core::Core;
 use crate::AttachError;

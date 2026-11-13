@@ -1531,6 +1531,7 @@ dependencies = [
  "fictionet-buf",
  "fictionet-codegen",
  "fictionet-codegen-golden",
+ "fictionet-derive",
  "fictionet-extras",
  "fictionet-host",
  "fictionet-quinn-proto",

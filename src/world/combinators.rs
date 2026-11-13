@@ -1,5 +1,5 @@
-//! Combinators: steps made of other steps, and [`steps!`](crate::steps),
-//! which writes the nested ones for a short script.
+//! Combinators: steps made of other steps. [`steps!`](super::steps)
+//! writes one from a script.
 //!
 //! Each combinator is a small struct over its parts, written once as a
 //! [`Step`] for every world, and is [`Fork`] when its parts are:
@@ -60,6 +60,88 @@
 //! world.give(end, echo);
 //! world.step(world.now()).unwrap();
 //! assert_eq!(world.live(), 1, "it waits for a packet");
+//! ```
+//!
+//! # Scripts
+//!
+//! For a step that waits for several things in turn,
+//! [`steps!`](super::steps) writes the step from a script: one plain
+//! enum, named by the script, with a variant for each wait that holds
+//! the step waited on and the values kept across it. The macro works out
+//! which values those are, from the names the script uses after each
+//! wait. A wait is `<- step: Type;`, with the type of the step, which
+//! the enum holds while it waits:
+//!
+//! ```
+//! use fictionet::Packet;
+//! use fictionet::world::{LinkEnd, Recv, SendPacket, World, recv, send, steps};
+//! use fictionet_buf::Fork;
+//!
+//! steps! {
+//!     /// Reads two packets, and sends back the sum of their first bytes.
+//!     #[derive(Fork)]
+//!     pub struct Sum: Step<(), Sum>(end: LinkEnd) -> () {
+//!         let first = <- recv(end): Recv;
+//!         let a: u8 = first.map_or(0, |packet| packet[0]);
+//!         let second = <- recv(end): Recv;
+//!         let b = second.map_or(0, |packet| packet[0]);
+//!         <- send(end, Packet::new([a.wrapping_add(b)])): SendPacket;
+//!     }
+//! }
+//!
+//! // Across the first wait it keeps `end`, across the second `end` and
+//! // `a`, and across the third nothing.
+//! let mut world: World<(), Sum> = World::new(());
+//! let (end, _peer) = world.link(None);
+//! let sum = world.spawn(None, Sum::new(end));
+//! world.give(end, sum);
+//! world.step(world.now()).unwrap();
+//! assert_eq!(world.live(), 1, "it waits for its first packet");
+//! let _copy = world.fork();
+//! ```
+//!
+//! A value kept across a wait needs a type the enum can name: one written
+//! in its `let`, an input's, or, for what a wait binds, the step's
+//! output. One that has none is refused, by name:
+//!
+//! ```compile_fail
+//! use fictionet::world::{Sleep, sleep, steps};
+//!
+//! steps! {
+//!     struct Late: Step<(), Late>() -> u32 {
+//!         let late = 5u32;
+//!         <- sleep(std::time::Duration::from_millis(1)): Sleep;
+//!         late
+//!     }
+//! }
+//! ```
+//!
+//! A wait is a statement of the script itself, not inside a branch or a
+//! loop; a loop that waits goes through [`repeat`]:
+//!
+//! ```compile_fail
+//! use fictionet::world::{Sleep, sleep, steps};
+//!
+//! steps! {
+//!     struct Maybe: Step<(), Maybe>(nap: bool) -> () {
+//!         if nap {
+//!             <- sleep(std::time::Duration::from_millis(1)): Sleep;
+//!         }
+//!     }
+//! }
+//! ```
+//!
+//! And a script has no `return` and no `?`, since it runs inside a step:
+//!
+//! ```compile_fail
+//! use fictionet::world::{LinkEnd, Recv, recv, steps};
+//!
+//! steps! {
+//!     struct First: Step<(), First>(end: LinkEnd) -> u8 {
+//!         let got = <- recv(end): Recv;
+//!         got.ok()?[0]
+//!     }
+//! }
 //! ```
 //!
 //! # Cancelling
@@ -560,156 +642,6 @@ impl<St, B: Fork> Fork for Repeat<St, B> {
             body: self.body,
         }
     }
-}
-
-/// Writes a short script of steps as nested [`then`]s: each wait is a
-/// step written after `<-`, and the ordinary statements between waits
-/// run in the step in which the wait before them ends.
-///
-/// ```text
-/// steps! {
-///     [names kept across every wait]
-///     <- step;                   // waits for a step whose output is ()
-///     let pattern = <- step;     // waits, and binds its output
-///     let pattern = value;       // an ordinary statement
-///     expression;                // another
-///     [a new list of names]      // what is kept from here on
-///     last_step                  // the script's last step, and its output
-/// }
-/// ```
-///
-/// The script is one step, a [`Then`] of [`Then`]s, which is
-/// [`Fork`] when its steps and its kept values are.
-///
-/// # What crosses a wait
-///
-/// The code after a wait runs in a plain function, which captures
-/// nothing (see the [module](self)): the names in the brackets at the
-/// head are carried across every wait, and so is what a wait binds, up to
-/// the next wait. A name used after a wait that is neither kept nor bound
-/// by that wait does not compile, and the error names it. To keep a value
-/// a later wait needs, list it in a new bracket before that wait. A step
-/// written after `<-` may use what it keeps, so long as it does not take
-/// a kept value that is not `Copy`.
-///
-/// # Its limits
-///
-/// - A loop that waits goes through [`repeat`], whose body is a script
-///   of its own: an ordinary `for` or `while` cannot hold a wait.
-/// - A `return` or a `?` cannot cross a wait: written after one, it
-///   returns from the function that runs that part of the script, which
-///   does not compile. End the script with [`done`] of a value instead.
-/// - Nothing is borrowed across a wait: kept values are moved.
-/// - A `let` takes a pattern and a value, with no type written after
-///   the pattern.
-///
-/// A value used after a wait that does not keep it does not compile:
-///
-/// ```compile_fail,E0308
-/// use std::time::Duration;
-/// use fictionet::steps;
-/// use fictionet::world::{Done, Sleep, Then, done, sleep};
-///
-/// let late = 5u32;
-/// let _script: Then<(), (), Sleep, (), Done<u32>> = steps! {
-///     <- sleep(Duration::from_millis(1));
-///     done(late)
-/// };
-/// ```
-///
-/// And a script that keeps a value that is not [`Fork`] does not fork:
-///
-/// ```compile_fail,E0277
-/// use std::rc::Rc;
-/// use std::time::Duration;
-/// use fictionet::steps;
-/// use fictionet::world::{Done, Sleep, Then, done, sleep};
-/// use fictionet_buf::Fork;
-///
-/// fn forks<T: Fork>(_: &T) {}
-///
-/// let shared = Rc::new(5u32);
-/// let script: Then<(), (), Sleep, (Rc<u32>,), Done<u32>> = steps! {
-///     [shared]
-///     <- sleep(Duration::from_millis(1));
-///     done(*shared)
-/// };
-/// forks(&script);
-/// ```
-///
-/// ```
-/// use std::task::Poll;
-/// use fictionet::world::{Done, Env, LinkEnd, Recv, SendPacket, Step, Then, World};
-/// use fictionet::world::{done, recv, send};
-/// use fictionet::{Packet, steps};
-///
-/// /// Reads two packets, then sends their first bytes back as one.
-/// struct Sum(
-///     Then<(), Sum, Recv, (LinkEnd,), Then<(), Sum, Recv, (LinkEnd, u8), Then<(), Sum, SendPacket, (), Done<()>>>>,
-/// );
-///
-/// impl Step<(), Sum> for Sum {
-///     type Output = ();
-///     fn step(&mut self, env: &mut Env<'_, (), Sum>) -> Poll<()> {
-///         self.0.step(env)
-///     }
-/// }
-///
-/// fn sum(end: LinkEnd) -> Sum {
-///     Sum(steps! {
-///         [end]
-///         let first = <- recv(end);
-///         let a = first.map_or(0, |packet| packet[0]);
-///         [end, a]
-///         let second = <- recv(end);
-///         let b = second.map_or(0, |packet| packet[0]);
-///         []
-///         <- send(end, Packet::new([a + b]));
-///         done(())
-///     })
-/// }
-/// # let mut world: World<(), Sum> = World::new(());
-/// # let (end, _peer) = world.link(None);
-/// # let id = world.spawn(None, sum(end));
-/// # world.give(end, id);
-/// world.step(world.now()).unwrap();
-/// assert_eq!(world.live(), 1, "it waits for its first packet");
-/// ```
-#[macro_export]
-macro_rules! steps {
-    ([$($keep:ident),*] <- $step:expr; $($rest:tt)+) => {
-        $crate::world::then(
-            $step,
-            ($($keep,)*),
-            |($($keep,)*), ()| $crate::steps!([$($keep),*] $($rest)+),
-        )
-    };
-    ([$($keep:ident),*] let $bound:pat = <- $step:expr; $($rest:tt)+) => {
-        $crate::world::then(
-            $step,
-            ($($keep,)*),
-            |($($keep,)*), $bound| $crate::steps!([$($keep),*] $($rest)+),
-        )
-    };
-    ([$($keep:ident),*] [$($new:ident),*] $($rest:tt)+) => {
-        $crate::steps!([$($new),*] $($rest)+)
-    };
-    ([$($keep:ident),*] let $bound:pat = $value:expr; $($rest:tt)+) => {{
-        let $bound = $value;
-        $crate::steps!([$($keep),*] $($rest)+)
-    }};
-    ([$($keep:ident),*] $statement:expr; $($rest:tt)+) => {{
-        $statement;
-        $crate::steps!([$($keep),*] $($rest)+)
-    }};
-    // The last part of a script need not use every kept value.
-    ([$($keep:ident),*] $last:expr) => {{
-        $(let _ = &$keep;)*
-        $last
-    }};
-    ($($script:tt)+) => {
-        $crate::steps!([] $($script)+)
-    };
 }
 
 #[cfg(test)]
