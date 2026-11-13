@@ -242,6 +242,100 @@ fn valid_final_size(known: Option<u64>, received_end: u64, end: u64, fin: bool) 
     }
 }
 
+/// The receive state exposed to the finite final size exploration.
+#[cfg(feature = "explore")]
+pub mod exploration {
+    use super::*;
+
+    /// A production receiver accepting empty STREAM frames and resets.
+    pub struct Receiver(Box<Recv>);
+
+    /// Every varying field of the receiver in the empty payload domain.
+    #[derive(Clone, Debug, Eq, PartialEq, Hash)]
+    pub struct Snapshot {
+        /// The highest STREAM end accepted.
+        pub end: u64,
+        /// The declared final size, if any.
+        pub final_size: Option<u64>,
+        /// The reset code distinguishes reset from receiving states.
+        pub reset_code: Option<u64>,
+        /// Whether the application stopped the receiver.
+        pub stopped: bool,
+        /// The advertised stream limit.
+        pub limit: u64,
+        /// The assembler's highest end, which survives clearing.
+        pub assembled_end: u64,
+        /// The assembler's full budget state and ownership counts.
+        pub budget: fictionet_buf::BudgetSnapshot,
+    }
+
+    impl Receiver {
+        /// Create a receiver with a finite advertised window.
+        pub fn new(limit: u64) -> Self {
+            Self(Recv::new(limit, &Budget::unlimited()))
+        }
+
+        /// Feed a peer's empty STREAM frame through the production checks.
+        pub fn receive(&mut self, end: u64, fin: bool) -> Result<bool, TransportError> {
+            self.0
+                .ingest(
+                    frame::Stream {
+                        id: StreamId::new(crate::Side::Client, crate::Dir::Uni, 0),
+                        offset: end,
+                        fin,
+                        data: bytes::Bytes::new(),
+                    },
+                    0,
+                    self.0.end,
+                    u64::MAX,
+                )
+                .map(|(_, closed)| closed)
+        }
+
+        /// Feed a RESET_STREAM declaration through the production checks.
+        pub fn reset(&mut self, end: u32) -> Result<bool, TransportError> {
+            self.0.reset(
+                VarInt::from_u32(0),
+                VarInt::from_u32(end),
+                self.0.end,
+                u64::MAX,
+            )
+        }
+
+        /// Stop the receiver through the production operation.
+        pub fn stop(&mut self) {
+            let _ = self.0.stop();
+        }
+
+        /// Snapshot all varying fields, asserting the empty assembler domain.
+        pub fn snapshot(&self) -> Snapshot {
+            let Recv {
+                state,
+                assembler,
+                sent_max_stream_data,
+                end,
+                stopped,
+            } = &*self.0;
+            let (final_size, reset_code) = match state {
+                RecvState::Recv { size } => (*size, None),
+                RecvState::ResetRecvd { size, error_code } => {
+                    (Some(*size), Some(error_code.into_inner()))
+                }
+            };
+            let (assembled_end, budget) = assembler.empty_snapshot();
+            Snapshot {
+                end: *end,
+                final_size,
+                reset_code,
+                stopped: *stopped,
+                limit: *sent_max_stream_data,
+                assembled_end,
+                budget,
+            }
+        }
+    }
+}
+
 #[cfg(kani)]
 #[path = "../../../../verification/quic/kani/final_size.rs"]
 mod final_size_proofs;
