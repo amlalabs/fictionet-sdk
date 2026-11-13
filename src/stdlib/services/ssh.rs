@@ -19,7 +19,7 @@ use crate::stdlib::codec::{Heap, Wire, parse_paid};
 use crate::stdlib::layer::{
     Admit, Budget, ByteStream, Chain, Charge, ChargedBytes, ChargedDeque, ChildId, Children,
     Chunk as Bytes, Closing, Env, Layer, Mux, MuxCommand, MuxEvent, MuxOp, Owned, ScopeSource,
-    Slots, StreamCommand, StreamEvent, Timers, Top, WriteFailure,
+    Slots, StreamCommand, StreamEvent, Top, WriteFailure,
 };
 use crate::stdlib::protocols::ssh::transport::{
     Dispatch, Extensions, HostKey, HostKeys, KeyBlobs, Limits, Moduli, Rfc4253Keys, StrictKex,
@@ -494,7 +494,7 @@ impl ConnectionControl {
     /// stays good for the connection's life ([`Env::waker`]). Called before
     /// the connection reads [`requested`](Self::requested), so a request
     /// either finds the waker or is read after it.
-    fn watch(&self, env: &Env<'_, Ended>) {
+    fn watch(&self, env: &SshEnv<'_>) {
         let mut waker = self.0.waker.lock();
         if waker.is_none() {
             *waker = Some(env.waker());
@@ -815,7 +815,9 @@ pub struct Config {
     /// the host key a bound request names, and the host keys a proof is
     /// asked for.
     pub keys: Arc<dyn KeyBlobs>,
-    /// Maximum time to authenticate.
+    /// Maximum time to authenticate. It must be more than zero: a timer
+    /// for no time is refused, and the connection ends with
+    /// [`StackError::Timer`](stack::StackError::Timer).
     pub login_grace: Duration,
     /// Maximum failed attempts before disconnecting. Independently, a
     /// connection allows at most 1024 authentication requests, including probes
@@ -1070,13 +1072,16 @@ impl std::fmt::Display for Error {
 impl std::error::Error for Error {}
 
 /// Authentication deadlines owned by one SSH layer.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Timer {
     /// Maximum authentication time.
     Login,
     /// Delayed authentication failure.
     Failure,
 }
+
+/// The SSH layer's environment: its reports and its timers.
+type SshEnv<'e> = Env<'e, Ended, Timer>;
 
 #[derive(Audit)]
 struct Channel {
@@ -1159,7 +1164,6 @@ pub struct Ssh<H: Handler, T: PacketTransport = StandardTransport> {
     #[audit(skip)]
     connection: Arc<ConnInfo>,
     transport: T,
-    timers: Timers<Timer>,
     started: bool,
     ended: bool,
     end_sent: bool,
@@ -1287,7 +1291,6 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
             handler,
             connection,
             transport,
-            timers: Timers::new(),
             started: false,
             ended: false,
             end_sent: false,
@@ -1428,16 +1431,17 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
         }
         seal(&mut self.out, &mut self.transport, payload)
     }
-    fn close(&mut self, env: &mut Env<'_, Ended>, reason: Ended) {
+    fn close(&mut self, env: &mut SshEnv<'_>, reason: Ended) {
         if !self.ended {
             self.ended = true;
-            self.timers = Timers::new();
+            env.disarm(&Timer::Login);
+            env.disarm(&Timer::Failure);
             env.report(reason);
         }
     }
     fn disconnect(
         &mut self,
-        env: &mut Env<'_, Ended>,
+        env: &mut SshEnv<'_>,
         reason: ssh::DisconnectReason,
         description: &[u8],
     ) -> Result<(), Error> {
@@ -1449,7 +1453,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
     /// The step made sure of room for it first ([`Ssh::room`]).
     fn farewell(
         &mut self,
-        env: &mut Env<'_, Ended>,
+        env: &mut SshEnv<'_>,
         fault: Fault<'_>,
         end: Ended,
     ) -> Result<(), Error> {
@@ -1497,7 +1501,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
     /// names ([`UserNames`]) and its service must be the first request's,
     /// or the connection ends with the farewell for the change (RFC 4252
     /// section 5). Nothing is allocated. `false` once the farewell is said.
-    fn same_principal(&mut self, payload: &[u8], env: &mut Env<'_, Ended>) -> Result<bool, Error> {
+    fn same_principal(&mut self, payload: &[u8], env: &mut SshEnv<'_>) -> Result<bool, Error> {
         let (head, _) = self.head(payload)?;
         let account = self
             .config
@@ -1580,11 +1584,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
     /// the service name kept with the first, the method's name, the
     /// banner's copy, and what checking a signature allocates. Refused, it
     /// waits unparsed.
-    fn authentication(
-        &mut self,
-        payload: &[u8],
-        env: &mut Env<'_, Ended>,
-    ) -> Result<Handled, Error> {
+    fn authentication(&mut self, payload: &[u8], env: &mut SshEnv<'_>) -> Result<Handled, Error> {
         if !self.service_requested || self.failure.is_some() {
             return Err(TransportError::State.into());
         }
@@ -1793,7 +1793,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
                 self.user = Some(Owned::new(name, charge));
                 self.auth_service = None;
                 self.challenge = None;
-                self.timers.cancel(&Timer::Login);
+                env.disarm(&Timer::Login);
                 let user = self.user.as_deref().ok_or(TransportError::State)?;
                 self.handler.observe(
                     &self.context(env.now()),
@@ -1822,7 +1822,8 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
                 } else {
                     self.failure = Some((methods, partial_success));
                     self.failure_ready = false;
-                    self.timers.set(Timer::Failure, env.now() + delay);
+                    // The delay is not zero, so its time is later than now.
+                    let _ = env.arm(Timer::Failure, env.now() + delay);
                 }
             }
             AuthDecision::Challenge {
@@ -1848,7 +1849,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
 
     /// Parses a connection message, paid for before it is parsed, and
     /// takes it. Refused, it waits unparsed.
-    fn connection(&mut self, payload: &[u8], env: &mut Env<'_, Ended>) -> Result<Handled, Error> {
+    fn connection(&mut self, payload: &[u8], env: &mut SshEnv<'_>) -> Result<Handled, Error> {
         let strings = self.config.strings;
         let Some(message) = parse_paid(env.budget(), payload, |payload| {
             wire::Message::parse_as(payload, strings)
@@ -1867,7 +1868,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
     fn connection_message(
         &mut self,
         message: Owned<wire::Message>,
-        env: &mut Env<'_, Ended>,
+        env: &mut SshEnv<'_>,
     ) -> Result<Handled, Error> {
         // How the server reads the key blobs a proof is asked for.
         let keys = &*self.config.keys;
@@ -2103,7 +2104,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
     /// in `paid` before the message was taken.
     fn input(
         &mut self,
-        env: &Env<'_, Ended>,
+        env: &SshEnv<'_>,
         paid: &mut Charge,
         recipient: u32,
         kind: Option<u32>,
@@ -2147,7 +2148,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
         &mut self,
         sequence: u32,
         payload: &[u8],
-        env: &mut Env<'_, Ended>,
+        env: &mut SshEnv<'_>,
     ) -> Result<Handled, Error> {
         if self.control.requested() != Requested::Open {
             return match payload.first() {
@@ -2202,7 +2203,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
     /// where the server did not expect it, as its [`OutOfTurn`] says.
     fn unexpected(
         &mut self,
-        env: &mut Env<'_, Ended>,
+        env: &mut SshEnv<'_>,
         sequence: u32,
         message: u8,
     ) -> Result<Handled, Error> {
@@ -2224,7 +2225,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
     /// One step. Storage a step needs that the budget cannot pay for now
     /// makes it wait for memory, changing nothing (layer rule 9): the fixed
     /// storage first, and room for output before each action that writes.
-    fn progress(&mut self, env: &mut Env<'_, Ended>) -> Result<bool, Error> {
+    fn progress(&mut self, env: &mut SshEnv<'_>) -> Result<bool, Error> {
         if !self.ended && !self.reserve(env.budget()) {
             return Ok(false);
         }
@@ -2249,8 +2250,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
             let mut seed = [0; 32];
             env.entropy().fill_random(&mut seed);
             self.written(|transport, out| transport.start(seed, out))??;
-            self.timers
-                .set(Timer::Login, env.now() + self.config.login_grace);
+            let _ = env.arm(Timer::Login, env.now() + self.config.login_grace);
             self.started = true;
             return Ok(true);
         }
@@ -2432,13 +2432,13 @@ impl<H: Handler, T: PacketTransport> Layer for Ssh<H, T> {
     type Work = ();
     type Done = ();
     type Error = Error;
-    fn advance(&mut self, env: &mut Env<'_, Ended>) -> Result<bool, Error> {
+    fn advance(&mut self, env: &mut SshEnv<'_>) -> Result<bool, Error> {
         self.control.watch(env);
         self.progress(env)
     }
     fn on_event(
         &mut self,
-        env: &mut Env<'_, Ended>,
+        env: &mut SshEnv<'_>,
         event: StreamEvent,
     ) -> Result<Admit<StreamEvent>, Error> {
         match event {
@@ -2493,7 +2493,7 @@ impl<H: Handler, T: PacketTransport> Layer for Ssh<H, T> {
     }
     fn on_command(
         &mut self,
-        env: &mut Env<'_, Ended>,
+        env: &mut SshEnv<'_>,
         command: MuxCommand<ChannelPort, Top>,
     ) -> Result<Admit<MuxCommand<ChannelPort, Top>>, Error> {
         if self.ended {
@@ -2654,7 +2654,7 @@ impl<H: Handler, T: PacketTransport> Layer for Ssh<H, T> {
         })?;
         self.up.remove(position)
     }
-    fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
+    fn take_command(&mut self, _: &mut SshEnv<'_>) -> Option<StreamCommand> {
         if let Some(bytes) = self.out.take_if(|out| !out.is_empty()) {
             assert!(
                 self.flights
@@ -2672,28 +2672,25 @@ impl<H: Handler, T: PacketTransport> Layer for Ssh<H, T> {
         }
         None
     }
-    fn deadline(&self) -> Option<(Instant, Timer)> {
-        self.timers.next()
-    }
-    fn on_timer(&mut self, env: &mut Env<'_, Ended>, timer: Timer) -> Result<bool, Error> {
-        let fired = self.timers.fire(&timer, env.now());
-        if fired {
-            match timer {
-                Timer::Login if self.room(env.budget()) => {
-                    self.farewell(env, Fault::LoginGrace, Ended::Closed)?
-                }
-                // Without memory to say why, the connection closes all the same.
-                Timer::Login => self.close(env, Ended::Closed),
-                Timer::Failure => self.failure_ready = true,
+    /// Each timer is armed only while it applies: the login timer from the
+    /// start until authentication succeeds, the failure timer while a
+    /// delayed failure waits, and neither once the connection has ended.
+    fn on_timer(&mut self, env: &mut SshEnv<'_>, timer: Timer) -> Result<(), Error> {
+        match timer {
+            Timer::Login if self.room(env.budget()) => {
+                self.farewell(env, Fault::LoginGrace, Ended::Closed)?
             }
+            // Without memory to say why, the connection closes all the same.
+            Timer::Login => self.close(env, Ended::Closed),
+            Timer::Failure => self.failure_ready = true,
         }
-        Ok(fired)
+        Ok(())
     }
 }
 impl<H: Handler, T: PacketTransport> Ssh<H, T> {
     fn channel_write(
         &mut self,
-        env: &Env<'_, Ended>,
+        env: &SshEnv<'_>,
         id: ChildId,
         kind: Option<u32>,
         data: Bytes,
