@@ -106,7 +106,7 @@ use fictionet::stdlib::network::transport::{ObservedConnection, TcpObserver};
 use flow::{ACK, Flow, RST, SYN, Segment, Step, Store};
 
 /// Bounds on what an [`Observer`] keeps. No storage is reserved in advance.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Limits {
     /// Payload bytes held out of order across every connection. The
     /// default is 8 MiB. Zero turns out-of-order holding off.
@@ -288,7 +288,139 @@ pub struct Observer {
     finished: bool,
 }
 
+/// A captured event's value, independent of its buffer allocation.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum EventKey {
+    /// Ordered payload and its capture provenance.
+    Data(Direction, Vec<u8>, u64, Option<Source>),
+    /// Missing sequence positions.
+    Gap(Direction, u64, Option<u64>),
+    /// A direction's termination.
+    End(Direction, Termination),
+}
+
+impl From<&ObservedEvent> for EventKey {
+    fn from(event: &ObservedEvent) -> Self {
+        match event {
+            ObservedEvent::Data {
+                direction,
+                bytes,
+                sequence,
+                source,
+            } => Self::Data(*direction, bytes.to_vec(), *sequence, *source),
+            ObservedEvent::Gap {
+                direction,
+                sequence,
+                missing,
+            } => Self::Gap(*direction, *sequence, *missing),
+            ObservedEvent::End { direction, cause } => Self::End(*direction, *cause),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct ConnectionKey {
+    info: ObservedConnection,
+    flows: [Option<flow::FlowKey>; 2],
+    emitted: [bool; 2],
+    ended: [bool; 2],
+    child: Option<ChildId>,
+    age: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct OutputKey {
+    key: Key,
+    credit: u64,
+    pending: Vec<EventKey>,
+    weight: usize,
+    delivered_end: [bool; 2],
+    closing: bool,
+    queued: bool,
+}
+
+/// Complete observer state, with packet ages relative to its current tick.
+/// The observer has no wall clock or timer.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct ObserverKey {
+    limits: Limits,
+    held: usize,
+    connections: Vec<(Key, ConnectionKey)>,
+    children: fictionet::stdlib::layer::SlotsKey<OutputKey>,
+    ready: Vec<ChildId>,
+    waiting: usize,
+    opened: Vec<(ChildId, ObservedConnection, u64)>,
+    finished: bool,
+}
+
 impl Observer {
+    /// Events already produced for a child, in delivery order.
+    pub fn pending_events(&self, child: ChildId) -> impl Iterator<Item = &ObservedEvent> {
+        self.outputs
+            .children
+            .get(child)
+            .into_iter()
+            .flat_map(|output| output.pending.iter())
+    }
+    /// Whether taking an event now can return one with the current credit.
+    pub fn event_ready(&self) -> bool {
+        !self.opened.is_empty()
+            || self.outputs.ready.iter().any(|id| {
+                self.outputs.children.get(*id).is_some_and(|output| {
+                    output
+                        .pending
+                        .front()
+                        .map_or(output.closing, |event| event.credit() <= output.credit)
+                })
+            })
+    }
+    /// Reads all state that affects subsequent packets, commands and events.
+    pub fn state_key(&self) -> ObserverKey {
+        ObserverKey {
+            limits: self.store.limits,
+            held: self.store.held,
+            connections: self
+                .connections
+                .iter()
+                .map(|(key, connection)| {
+                    (
+                        *key,
+                        ConnectionKey {
+                            info: connection.info,
+                            flows: connection
+                                .flows
+                                .each_ref()
+                                .map(|flow| flow.as_ref().map(Flow::key)),
+                            emitted: connection.emitted,
+                            ended: connection.ended,
+                            child: connection.child,
+                            age: self.tick - connection.last,
+                        },
+                    )
+                })
+                .collect(),
+            children: self.outputs.children.uncharged_key(|output| OutputKey {
+                key: output.key,
+                credit: output.credit,
+                pending: output.pending.iter().map(EventKey::from).collect(),
+                weight: output.weight,
+                delivered_end: output.delivered_end,
+                closing: output.closing,
+                queued: output.queued,
+            }),
+            ready: self.outputs.ready.iter().copied().collect(),
+            waiting: self.outputs.waiting,
+            opened: self
+                .opened
+                .iter()
+                .map(|event| match event {
+                    MuxEvent::Opened(child, info, credit) => (child.id(), *info, *credit),
+                    _ => unreachable!("only opened events enter this queue"),
+                })
+                .collect(),
+            finished: self.finished,
+        }
+    }
     /// An observer within `limits`, with `connections` raised to one.
     pub fn new(scopes: &ScopeSource, mut limits: Limits) -> Observer {
         limits.connections = limits.connections.max(1);
