@@ -88,7 +88,8 @@ where
             .enable_all()
             .build()
             .unwrap();
-        let result = rt.block_on(fictionet::run(options, move |fcx| async move {
+        let _entered = rt.enter();
+        let result = fictionet::block_on(fictionet::run(options, move |fcx| async move {
             f(fcx).await?;
             Err(fictionet::Error::from(Done))
         }));
