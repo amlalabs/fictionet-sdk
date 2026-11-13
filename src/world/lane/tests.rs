@@ -4,7 +4,7 @@
 
 use std::task::Poll;
 
-use super::super::tests::{Log, Proc, at, logged, note, script};
+use super::super::tests::{Log, Proc, at, logged, note, script, spawn_with};
 use super::super::*;
 use crate::{PACKET_COST, Packet};
 
@@ -211,8 +211,9 @@ fn egress_is_pulled_only_into_a_lane_with_room() {
     let mut world = logged();
     let attachment = attach(&mut world, "sandbox", usize::MAX);
     let end = world.end(attachment).unwrap();
-    world.spawn(
-        None,
+    spawn_with(
+        &mut world,
+        &[end],
         script(move |env| {
             for tag in 1..=3 {
                 env.send(end, frame(tag, 10)).unwrap();
@@ -251,8 +252,9 @@ fn a_send_to_a_full_attachment_waits_until_its_bytes_fit() {
     let attachment = attach(&mut world, "sandbox", cost(&roomy(0)));
     let end = world.end(attachment).unwrap();
     let mut next = 1u8;
-    world.spawn(
-        None,
+    spawn_with(
+        &mut world,
+        &[end],
         script(move |env| {
             while next <= 3 {
                 if env.send(end, roomy(next)).is_err() {
@@ -285,6 +287,83 @@ fn a_send_to_a_full_attachment_waits_until_its_bytes_fit() {
     edge.pull(&mut world);
     assert_eq!(drain(&egress), [2]);
     assert_eq!(world.state().tags(), [1, 2, 3]);
+}
+
+/// A proc charges only its own node, so it waits for room in one node at
+/// most. Room for a frame to an attachment it waits for at its end of the
+/// attachment. A proc refused both in one step keeps both waits, and
+/// either one readies it.
+#[test]
+fn a_proc_waits_for_room_in_its_node_and_at_its_end_and_loses_neither() {
+    let mut world = logged();
+    // Room in the world for one roomy frame to the device.
+    let attachment = attach(&mut world, "sandbox", cost(&roomy(0)));
+    let end = world.end(attachment).unwrap();
+    // Fills a node of 100 until 20.
+    let mut held = None;
+    let holder = script(move |env| {
+        if let Some(charge) = held.take() {
+            env.release(charge);
+            return Poll::Ready(());
+        }
+        held = Some(env.charge(100).unwrap());
+        env.wake_at(at(20)).unwrap();
+        Poll::Pending
+    });
+    // Sends two frames and takes a charge of 10, noting 1 for its second
+    // frame and 2 for its charge.
+    let mut first = false;
+    let mut sent = false;
+    let mut charged = None;
+    let waiter = script(move |env| {
+        if !first {
+            first = true;
+            env.send(end, roomy(1)).unwrap();
+        }
+        if !sent && env.send(end, roomy(2)).is_ok() {
+            sent = true;
+            note(env, 1);
+        }
+        if charged.is_none()
+            && let Some(charge) = env.charge(10)
+        {
+            charged = Some(charge);
+            note(env, 2);
+        }
+        if sent && charged.is_some() {
+            return Poll::Ready(());
+        }
+        Poll::Pending
+    });
+    let mut parts = Some((holder, waiter));
+    spawn_with(
+        &mut world,
+        &[end],
+        script(move |env| {
+            if let Some((holder, waiter)) = parts.take() {
+                let node = env.child_budget(100);
+                env.spawn_in(node, holder);
+                let waiter = env.spawn_in(node, waiter);
+                env.give(end, waiter);
+            }
+            env.wake_at(at(1000)).unwrap();
+            Poll::Pending
+        }),
+    );
+    world.step(at(0)).unwrap();
+    // Refused both: the frame has no room, and neither has the charge.
+    assert!(world.state().0.is_empty());
+    assert_eq!(world.deadline(), Some(at(20)));
+
+    // The device takes the first frame: room at the end readies it.
+    assert!(world.egress(attachment).is_some());
+    assert_eq!(world.deadline(), Some(world.now()));
+    world.step(at(5)).unwrap();
+    assert_eq!(world.state().tags(), [1]);
+
+    // The holder gives its 100 back: room in its node readies it.
+    world.step(at(20)).unwrap();
+    assert_eq!(world.state().tags(), [1, 2]);
 }
 
 #[test]
@@ -320,14 +399,25 @@ fn a_turn_moves_at_most_turn_frames_each_way() {
     let mut world = logged();
     let attachment = attach(&mut world, "sandbox", usize::MAX);
     let end = world.end(attachment).unwrap();
-    sink(&mut world, attachment, 0);
-    world.spawn(
-        None,
+    // Sends a hundred frames out at its first step, and reads every frame
+    // that comes in, until 100.
+    let mut sent = false;
+    spawn_with(
+        &mut world,
+        &[end],
         script(move |env| {
-            for _ in 0..100 {
-                env.send(end, frame(0, 1)).unwrap();
+            if !sent {
+                sent = true;
+                for _ in 0..100 {
+                    env.send(end, frame(0, 1)).unwrap();
+                }
             }
-            env.wake_at(at(100)).unwrap();
+            while let Ok(Some(frame)) = env.recv(end) {
+                note(env, u32::from(frame[0]));
+            }
+            if env.wake_at(at(100)).is_err() {
+                return Poll::Ready(());
+            }
             Poll::Pending
         }),
     );

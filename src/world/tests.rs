@@ -111,6 +111,20 @@ pub(super) fn logged() -> World<Log, Proc<Log>> {
     World::new(Log::default())
 }
 
+/// Spawns `part` with no parent and hands it `ends`, which it uses: a
+/// proc uses only ends that belong to it.
+pub(super) fn spawn_with<S, P: Step<S, P, Output = ()>>(
+    world: &mut World<S, P>,
+    ends: &[LinkEnd],
+    part: impl Into<P>,
+) -> ProcId {
+    let id = world.spawn(None, part);
+    for &end in ends {
+        world.give(end, id);
+    }
+    id
+}
+
 /// Notes its tag each time it is stepped, then naps for the next of its
 /// naps, and is done when it has none left.
 pub(super) struct Naps {
@@ -303,8 +317,9 @@ fn a_fired_wake_is_taken_out() {
     let mut world = logged();
     let (end, _peer) = world.link(None);
     let mut woken = false;
-    world.spawn(
-        None,
+    spawn_with(
+        &mut world,
+        &[end],
         script(move |env| {
             if !woken {
                 woken = true;
@@ -401,8 +416,9 @@ fn retiring_cancels_children_first_takes_wakes_out_and_closes_ends() {
     );
     world.give(end, parent);
     // Reads what the middle proc sent, then notes the close as 9.
-    world.spawn(
-        None,
+    spawn_with(
+        &mut world,
+        &[peer],
         script(move |env| {
             loop {
                 match env.recv(peer) {
@@ -434,8 +450,9 @@ fn an_end_closes_when_the_proc_it_belongs_to_retires() {
     let mut world = logged();
     let (end, peer) = world.link(None);
     // Reads what comes, then notes the close as 9.
-    world.spawn(
-        None,
+    spawn_with(
+        &mut world,
+        &[peer],
         script(move |env| {
             loop {
                 match env.recv(peer) {
@@ -463,8 +480,24 @@ fn an_end_closes_when_the_proc_it_belongs_to_retires() {
         }),
     );
     world.give(end, owner);
-    // A short proc that sends through the end, and is done: the end does
-    // not become its own, and does not close with it.
+    world.step(at(0)).unwrap();
+    assert!(world.core.is_open(end));
+    world.step(at(10)).unwrap();
+    assert!(world.core.is_open(end));
+    world.step(at(20)).unwrap();
+    // The proc it was handed to is done, and the end closed with it.
+    assert_eq!(world.state().tags(), [1, 1, 9]);
+    assert!(!world.core.is_open(end));
+    assert_eq!(world.live(), 0);
+}
+
+#[test]
+#[should_panic(expected = "an end that belongs to it")]
+fn a_proc_uses_only_its_own_ends() {
+    let mut world = logged();
+    let (end, _peer) = world.link(None);
+    spawn_with(&mut world, &[end], sleep(ms(5)));
+    // A proc that sends through an end another proc owns.
     world.spawn(
         None,
         script(move |env| {
@@ -472,15 +505,7 @@ fn an_end_closes_when_the_proc_it_belongs_to_retires() {
             Poll::Ready(())
         }),
     );
-    world.step(at(0)).unwrap();
-    assert!(world.core.is_open(end));
-    world.step(at(10)).unwrap();
-    assert!(world.core.is_open(end));
-    world.step(at(20)).unwrap();
-    // The proc it was handed to is done, and the end closed with it.
-    assert_eq!(world.state().tags(), [1, 2, 1, 9]);
-    assert!(!world.core.is_open(end));
-    assert_eq!(world.live(), 0);
+    let _ = world.step(at(0));
 }
 
 #[test]
@@ -539,8 +564,9 @@ fn a_full_link_refuses_and_a_read_wakes_the_sender() {
     // Room for one one-byte packet.
     let (end, peer) = world.link(Some(PACKET_COST + 1));
     let mut queued: VecDeque<u8> = VecDeque::from([1, 2, 3]);
-    world.spawn(
-        None,
+    spawn_with(
+        &mut world,
+        &[end],
         script(move |env| {
             while let Some(&byte) = queued.front() {
                 match env.send(end, Packet::new([byte])) {
@@ -558,8 +584,9 @@ fn a_full_link_refuses_and_a_read_wakes_the_sender() {
         }),
     );
     let mut napped = false;
-    world.spawn(
-        None,
+    spawn_with(
+        &mut world,
+        &[peer],
         script(move |env| {
             if !napped {
                 napped = true;
@@ -586,8 +613,9 @@ fn a_full_link_refuses_and_a_read_wakes_the_sender() {
 fn a_closed_link_gives_what_was_sent_then_closed() {
     let mut world = logged();
     let (end, peer) = world.link(None);
-    world.spawn(
-        None,
+    spawn_with(
+        &mut world,
+        &[end],
         script(move |env| {
             env.send(end, Packet::new([1])).unwrap();
             env.send(end, Packet::new([2])).unwrap();
@@ -598,8 +626,9 @@ fn a_closed_link_gives_what_was_sent_then_closed() {
             Poll::Ready(())
         }),
     );
-    world.spawn(
-        None,
+    spawn_with(
+        &mut world,
+        &[peer],
         script(move |env| {
             loop {
                 match env.recv(peer) {
@@ -949,7 +978,7 @@ impl Step<(), ClosesTwice> for ClosesTwice {
 fn closing_a_closed_end_is_not_work() {
     let mut world: World<(), ClosesTwice> = World::new(());
     let (end, _peer) = world.link(None);
-    world.spawn(None, ClosesTwice(end));
+    spawn_with(&mut world, &[end], ClosesTwice(end));
     // The first step closes it and goes again; the second does nothing.
     let _ = world.step(at(0));
 }
@@ -974,7 +1003,7 @@ fn sending_into_a_closed_link_is_not_work() {
     let mut world: World<(), SendsIntoClosed> = World::new(());
     let (end, peer) = world.link(None);
     world.core.close(peer);
-    world.spawn(None, SendsIntoClosed(end));
+    spawn_with(&mut world, &[end], SendsIntoClosed(end));
     let _ = world.step(at(0));
 }
 
@@ -983,8 +1012,9 @@ fn again_after_work_steps_once_more_in_the_same_step() {
     let mut world = logged();
     let (end, _peer) = world.link(None);
     let mut left = 3u32;
-    world.spawn(
-        None,
+    spawn_with(
+        &mut world,
+        &[end],
         script(move |env| {
             env.send(end, Packet::new([0])).unwrap();
             note(env, left);
@@ -1162,16 +1192,18 @@ fn forking(more: impl FnOnce(&mut World<Trace, Part>)) -> World<Trace, Part> {
     let mut world = World::new(Trace::default());
     let limit = roomy(0).chunk().capacity() + PACKET_COST;
     let (end, peer) = world.link(Some(limit));
-    world.spawn(
-        None,
+    spawn_with(
+        &mut world,
+        &[end],
         Part::Pinger {
             end,
             left: 4,
             sending: None,
         },
     );
-    world.spawn(
-        None,
+    spawn_with(
+        &mut world,
+        &[peer],
         Part::Ponger {
             end: peer,
             reading: recv(peer),

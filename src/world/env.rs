@@ -1,6 +1,6 @@
 //! [`Env`]: what a step reaches the world through.
 
-use super::core::{Core, Declared, Put, Refused, Taken, Wait};
+use super::core::{Core, Declared, Put, Taken};
 use fictionet_buf::Fifo;
 
 use super::{AskId, BudgetId, Charge, Closed, LinkEnd, ProcId};
@@ -113,17 +113,30 @@ impl<'w, S, P> Env<'w, S, P> {
         &mut *self.state
     }
 
+    /// Checks that `end` is this proc's to use.
+    fn mine(&self, end: LinkEnd) {
+        assert!(
+            self.core.may_use(self.me, end),
+            "a proc uses only an end that belongs to it"
+        );
+    }
+
     /// The next packet sent to `end`. `Ok(None)` when there is none yet,
     /// which declares a wait for one. [`Closed`] once the link is closed
     /// and every packet sent to `end` has been read.
+    ///
+    /// # Panics
+    ///
+    /// If `end` does not belong to this proc.
     pub fn recv(&mut self, end: LinkEnd) -> Result<Option<Packet>, Closed> {
+        self.mine(end);
         match self.core.take(end) {
             Taken::Packet(packet) => {
                 self.declared.worked = true;
                 Ok(Some(packet))
             }
             Taken::Empty => {
-                self.declared.waits.push(Wait::Recv(end));
+                self.core.wait_recv(self.me, end);
                 Ok(None)
             }
             Taken::Closed => Err(Closed),
@@ -138,20 +151,20 @@ impl<'w, S, P> Env<'w, S, P> {
     /// that pays for the attachment. A packet sent into a closed link is
     /// dropped, and so is a packet larger than the link's whole limit,
     /// which could never fit: both count as sent.
+    ///
+    /// # Panics
+    ///
+    /// If `end` does not belong to this proc.
     pub fn send(&mut self, end: LinkEnd, packet: Packet) -> Result<(), Packet> {
+        self.mine(end);
         match self.core.put(end, packet) {
             Ok(Put::Queued) => {
                 self.declared.worked = true;
                 Ok(())
             }
             Ok(Put::Dropped) => Ok(()),
-            Err((packet, Refused::Limit(need))) => {
-                self.declared.waits.push(Wait::Send(end, need));
-                Err(packet)
-            }
-            Err((packet, Refused::Room(node, need))) => {
-                self.declared.waits.push(Wait::Send(end, need));
-                self.declared.waits.push(Wait::Room(node, need));
+            Err((packet, need)) => {
+                self.core.wait_send(self.me, end, need);
                 Err(packet)
             }
         }
@@ -169,8 +182,14 @@ impl<'w, S, P> Env<'w, S, P> {
         (a, b)
     }
 
-    /// Closes `end`, and the link with it.
+    /// Closes `end`, and the link with it. The end stays this proc's: it
+    /// reads what was sent to it before, then [`Closed`].
+    ///
+    /// # Panics
+    ///
+    /// If `end` does not belong to this proc.
     pub fn close(&mut self, end: LinkEnd) {
+        self.mine(end);
         if self.core.close(end) {
             self.declared.worked = true;
         }
@@ -184,19 +203,16 @@ impl<'w, S, P> Env<'w, S, P> {
     ///
     /// If `end` does not belong to this proc.
     pub fn give(&mut self, end: LinkEnd, to: ProcId) {
-        assert!(
-            self.core.owns(self.me, end),
-            "a proc hands on only an end that belongs to it"
-        );
+        self.mine(end);
         self.declared.worked = true;
         self.core.give(end, to);
     }
 
-    /// A charge of `bytes` to this proc's budget node. `None` when it or a
-    /// node above it has no room, which declares a wait for room for
-    /// `bytes`: the proc is readied once that many bytes fit, and not
-    /// before. A charge larger than a node's whole limit waits until the
-    /// step's own timer ends the wait.
+    /// A charge of `bytes` to this proc's budget node, the only node a
+    /// proc charges. `None` when it or a node above it has no room, which
+    /// declares a wait for room for `bytes`: the proc is readied once that
+    /// many bytes fit, and not before. A charge larger than a node's whole
+    /// limit waits until the step's own timer ends the wait.
     pub fn charge(&mut self, bytes: usize) -> Option<Charge> {
         match self.core.charge(self.budget, bytes) {
             Some(charge) => {
@@ -204,7 +220,7 @@ impl<'w, S, P> Env<'w, S, P> {
                 Some(charge)
             }
             None => {
-                self.declared.waits.push(Wait::Room(self.budget, bytes));
+                self.core.wait_room(self.me, bytes);
                 None
             }
         }
@@ -309,7 +325,7 @@ impl<'w, S, P> Env<'w, S, P> {
                 true
             }
             Some(false) => {
-                self.declared.waits.push(Wait::Answer(id));
+                self.core.wait_answer(self.me, id);
                 false
             }
             None => true,

@@ -58,7 +58,7 @@ pub fn lab<S, P: Step<S, P, Output = ()>>(
 mod tests {
     use std::task::Poll;
 
-    use super::super::tests::{Log, at, logged, note, script};
+    use super::super::tests::{Log, at, logged, note, script, spawn_with};
     use super::super::*;
     use crate::Packet;
 
@@ -77,7 +77,7 @@ mod tests {
         let mut world = logged();
         let (end, _peer) = world.link(None);
         world.spawn(None, sleep(crate::time::ms(5)));
-        world.spawn(None, recv(end));
+        spawn_with(&mut world, &[end], recv(end));
         assert_eq!(lab(&mut world, &mut Edge::new()), Err(LabError::Stalled));
         // It ran what it could first.
         assert_eq!(world.now(), at(5));
@@ -90,8 +90,9 @@ mod tests {
         let payer = world.budget(usize::MAX);
         let attachment = world.attach("sandbox", 1500, payer).unwrap();
         let end = world.end(attachment).unwrap();
-        world.spawn(
-            None,
+        spawn_with(
+            &mut world,
+            &[end],
             script(move |env| {
                 loop {
                     match env.recv(end) {
