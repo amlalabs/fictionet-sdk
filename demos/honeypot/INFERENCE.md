@@ -101,19 +101,31 @@ carries them under `wire`, with the log lines behind each one.
   that browser itself.
 - **Keepalive timers.** A program sets its TCP keepalive timer, and its
   kernel sends a probe each time the connection is quiet that long. The
-  server's kernel answers it, so no application on either side sees it. The
-  reading says when the first probe came, or how long the connection sat
+  server's kernel answers it, so no application on either side sees it. If
+  no answer comes back, the kernel probes again at a set interval, and
+  after a set count of unanswered probes it resets the connection. The
+  reading says when the first probe came, how many came, and the longest
   quiet without one, and which measured programs fit. Measured on Linux on
-  2026-11-12: curl, Node's `fetch`, and Claude Code's MCP client probe after
-  60 seconds; Chromium after 45; Python's `urllib` and httpx never. Claude
-  Code's was read from its socket's timer; the others from their probes
-  through the honeypot. A probe
-  can come up to 5.2 seconds late, as the kernel's timer wheel fires
-  timers that far off at its coarse ticks. The reading also says whether the
-  program the `User-Agent` names fits. A connection quiet for 150 seconds
-  under curl's `User-Agent` was not held by curl. The 60-second programs
-  cannot be told apart this way, and a harness's model running curl holds
-  its connection the way curl does.
+  2026-11-12, from the socket options each program sets and from its
+  probes through the honeypot: curl probes after 60 seconds, then every 60
+  seconds up to 9 times; Node's `fetch` and Claude Code's MCP client after
+  60 seconds, then every second up to 10 times; Chromium after 45 seconds,
+  then every 45 up to the kernel's default of 9; Python's `urllib` and
+  httpx never. Every probe must fit the program's timer: a minute after the
+  world's last packet, or an interval later for each probe the network lost
+  before it, or an interval after the previous probe when its answer was
+  lost. A probe that crossed the world's last data on the way says nothing
+  of the timer, and a probe the network delivered twice counts once. A
+  probe may come late by the coarse tick of the kernel's timer wheel, up to
+  5.13 seconds for a minute, and by the handshake's round trip. A quiet
+  with no probe rules a program out only once its kernel would have reset
+  the connection however many probes were lost, and only when a later
+  packet from the client shows its socket was still open: 70 seconds for
+  Node and Claude Code, 10 minutes for curl, 7.5 for Chromium. The reading
+  also says whether the program the `User-Agent` names fits. A connection
+  quiet for 150 seconds under Node's `User-Agent` was not held by Node.
+  The 60-second programs cannot be told apart by their first probe, and a
+  harness's model running curl holds its connection the way curl does.
 - **The scan trail.** SYNs from the visitor's address that no kernel's
   `connect` builds (no options, or an MSS alone) are a raw-socket tool's,
   such as nmap's half-open scan. SYNs the world refused with a reset went to

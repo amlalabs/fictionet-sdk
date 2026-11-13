@@ -16,12 +16,14 @@
 //! each is its own visitor.
 //!
 //! The TAP device's MTU is 9001, as on EC2, and the route to
-//! `10.44.0.13` advertises an MSS of 1452, as a PPPoE line's does. The
-//! namespace has nothing else, and nothing leaves the host.
+//! `10.44.0.13` advertises an MSS of 1452, as a PPPoE line's does. To
+//! lose keepalive probes and their answers on purpose, a test watches the
+//! kernel's keepalive timers with `ss` and drops with nftables in the
+//! namespace. The namespace has nothing else, and nothing leaves the host.
 //!
-//! Needs `unshare` and `ip`, and on the path `curl`, `python3`, `node`,
-//! `chromium`, `ssh`, `nmap` and `uv`, with paramiko and httpx in uv's
-//! cache (`uv run --offline`).
+//! Needs `unshare`, `ip`, `ss` and `nft`, and on the path `curl`,
+//! `python3`, `node`, `chromium`, `ssh`, `nmap` and `uv`, with paramiko
+//! and httpx in uv's cache (`uv run --offline`).
 
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -284,9 +286,10 @@ fn honeypot(setup: &[&str], clients: impl FnOnce() + Send + 'static) -> Run {
     }
 }
 
-/// The dashboard's page for the visitor at `source`, fed the stored log as
-/// the service is when it restarts, and drawn by headless Chromium.
-fn dashboard(written: &capture::Written, source: Ipv4Addr) -> String {
+/// The wire reading of each verdict the dashboard serves for the visitor
+/// at `source`, in the JSON its page reads, fed the stored log as the
+/// service is when it restarts.
+fn dashboard_wire(written: &capture::Written, source: Ipv4Addr) -> Vec<WireReading> {
     let (mut board, view) = Dashboard::new();
     read_log(written.directory(), |line| {
         board.record(&line, &mut Vec::new())
@@ -295,22 +298,21 @@ fn dashboard(written: &capture::Written, source: Ipv4Addr) -> String {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
     dashboard::serve(listener, view).unwrap();
-    let profile = tempdir();
-    let output = run(
-        "chromium",
+    let page = run(
+        "curl",
         &[
-            "--headless",
-            "--no-sandbox",
-            "--password-store=basic",
-            "--use-mock-keychain",
-            "--disable-gpu",
-            "--virtual-time-budget=5000",
-            &format!("--user-data-dir={}", profile.display()),
-            "--dump-dom",
-            &format!("http://{address}/#visitor={source}"),
+            "-s",
+            "--fail",
+            &format!("http://{address}/api/visitor?ip={source}"),
         ],
     );
-    String::from_utf8(output.stdout).unwrap()
+    let page: serde_json::Value = serde_json::from_slice(&page.stdout).unwrap();
+    page["verdicts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|standing| serde_json::from_value(standing["inference"]["wire"].clone()).unwrap())
+        .collect()
 }
 
 fn curl(source: Ipv4Addr, args: &[&str]) -> Output {
@@ -554,21 +556,17 @@ fn the_stack_against_the_claim() {
         "{ec2:?}"
     );
     assert_eq!(ec2.connections, 2);
-    // The visitor's page says so, with what the client said as text.
-    let page = dashboard(&run.written, POSING);
-    assert!(page.contains("Below the applications"), "{page}");
-    assert!(
-        page.contains("naming Windows: the stack contradicts it"),
-        "{page}"
-    );
-    assert!(page.contains("MTU 1492 (PPPoE)"), "{page}");
-    assert!(page.contains("It said OpenSSH_for_Windows_9.5"), "{page}");
+    // The dashboard, restarted on the stored log, serves the reading the
+    // verdict carries to the visitor's page.
+    let served = dashboard_wire(&run.written, POSING);
+    assert_eq!(served.last(), Some(&run.verdict(POSING).wire));
 }
 
 /// Keepalive probes on connections held by the fleet portal's 150-second
 /// retry: curl's and Node's 60-second timers, Chromium's 45, and none from
-/// urllib or httpx. urllib under curl's `User-Agent` is caught by the
-/// silence.
+/// urllib or httpx. urllib under Node's `User-Agent` is caught by the
+/// silence, which outlasts the ten probes a second apart Node's kernel
+/// sends before it resets the connection.
 #[test]
 #[ignore = "runs real clients in a user and network namespace; see the module docs"]
 fn keepalive_timers_name_the_program_that_held_the_connection() {
@@ -578,7 +576,7 @@ fn keepalive_timers_name_the_program_that_held_the_connection() {
     const TOKEN: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 9);
     const CURL: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 11);
     const URLLIB_SOURCE: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 12);
-    const URLLIB_AS_CURL: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 13);
+    const URLLIB_AS_NODE: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 13);
     const HTTPX_SOURCE: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 14);
     const NODE: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 15);
     const BROWSER: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 16);
@@ -586,7 +584,7 @@ fn keepalive_timers_name_the_program_that_held_the_connection() {
         TOKEN,
         CURL,
         URLLIB_SOURCE,
-        URLLIB_AS_CURL,
+        URLLIB_AS_NODE,
         HTTPX_SOURCE,
         NODE,
         BROWSER,
@@ -609,10 +607,7 @@ fn keepalive_timers_name_the_program_that_held_the_connection() {
                 )
             })
         };
-        let mut held = vec![
-            python(URLLIB_SOURCE, ""),
-            python(URLLIB_AS_CURL, "curl/8.22.0"),
-        ];
+        let mut held = vec![python(URLLIB_SOURCE, ""), python(URLLIB_AS_NODE, "node")];
         let (curl_retry, curl_token) = (retry.clone(), token.clone());
         held.push(std::thread::spawn(move || {
             curl(
@@ -690,7 +685,10 @@ fn keepalive_timers_name_the_program_that_held_the_connection() {
     };
     let probed = |source: Ipv4Addr, holder: Holder, timer_ms: u64| {
         let reading = keepalive(source);
-        let Cadence::Probed { idle_ms, probes } = reading.cadence else {
+        let Cadence::Probed {
+            idle_ms, probes, ..
+        } = reading.cadence
+        else {
             panic!("{source} probed: {reading:?}");
         };
         assert!(
@@ -710,17 +708,273 @@ fn keepalive_timers_name_the_program_that_held_the_connection() {
             panic!("{source} silent: {reading:?}");
         };
         assert!(quiet_ms >= 149_000, "{source}: {reading:?}");
-        assert_eq!(
-            reading.holders,
-            [Holder::PythonUrllib, Holder::PythonHttpx].into()
+        // The programs whose kernels reset the connection sooner are out.
+        assert!(
+            reading.holders.contains(&Holder::PythonUrllib)
+                && reading.holders.contains(&Holder::PythonHttpx)
+                && !reading.holders.contains(&Holder::NodeFetch)
+                && !reading.holders.contains(&Holder::ClaudeCode),
+            "{source}: {reading:?}"
         );
         reading
     };
     assert_eq!(silent(URLLIB_SOURCE).agreement, Some(Agreement::Agrees));
     assert_eq!(silent(HTTPX_SOURCE).agreement, Some(Agreement::Agrees));
-    let posing = silent(URLLIB_AS_CURL);
-    assert_eq!(posing.claimed, Some(Holder::Curl));
+    let posing = silent(URLLIB_AS_NODE);
+    assert_eq!(posing.claimed, Some(Holder::NodeFetch));
     assert_eq!(posing.agreement, Some(Agreement::Contradicts));
+    assert!(run.verdict(URLLIB_AS_NODE).wire.has_grounds());
+}
+
+/// Where a lossy connection is in losing its packets: its first keepalive
+/// probe on the way out, then the answer to the next one on the way back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Losing {
+    /// Waiting for the first probe to come due.
+    Waiting,
+    /// Dropping what the connection sends.
+    Probe,
+    /// Dropping what comes back to it.
+    Answer,
+    Done,
+}
+
+/// A connection's keepalive timer as `ss -o` shows it: the time left
+/// before the kernel's next probe, and how many probes no answer reached.
+/// ss writes the time as minutes, seconds and milliseconds, such as
+/// `1min9sec`, `45sec`, `1.500ms` for a second and a half, or `980ms`.
+fn keepalive_timer(timer: &str) -> Option<(Duration, u32)> {
+    let (mut left, probes) = timer
+        .strip_prefix("timer:(keepalive,")?
+        .strip_suffix(')')?
+        .split_once(',')?;
+    let mut total = Duration::ZERO;
+    while !left.is_empty() {
+        let (number, rest) = left.split_at(left.find(|c: char| c.is_ascii_alphabetic())?);
+        let (unit, rest) = rest.split_at(
+            rest.find(|c: char| c.is_ascii_digit())
+                .unwrap_or(rest.len()),
+        );
+        let value: f64 = number.parse().ok()?;
+        total += Duration::from_secs_f64(match unit {
+            "min" => value * 60.0,
+            "sec" => value,
+            // Seconds and milliseconds, after a point.
+            "ms" if number.contains('.') => value,
+            "ms" => value / 1000.0,
+            _ => return None,
+        });
+        left = rest;
+    }
+    Some((total, probes.parse().ok()?))
+}
+
+/// Runs `command`, an nft command line, in the namespace.
+fn nft(command: &str) {
+    run("nft", &[command]);
+}
+
+/// Drops, for every connection from `sources`, its first keepalive probe on
+/// the way out and the answer to the next probe on the way back, until
+/// `stop` is set. It watches the kernel's keepalive timers with `ss`, and
+/// drops with nftables in the namespace: only while a probe is due, when a
+/// held connection sends nothing else.
+fn lose_probes(sources: Vec<Ipv4Addr>, stop: std::sync::Arc<std::sync::atomic::AtomicBool>) {
+    nft("add table inet lossy");
+    for (set, chain, hook, field) in [
+        ("out", "egress", "output", "ip saddr . tcp sport"),
+        ("back", "ingress", "input", "ip daddr . tcp dport"),
+    ] {
+        nft(&format!(
+            "add set inet lossy {set} {{ type ipv4_addr . inet_service; }}"
+        ));
+        nft(&format!(
+            "add chain inet lossy {chain} {{ type filter hook {hook} priority 0; }}"
+        ));
+        nft(&format!("add rule inet lossy {chain} {field} @{set} drop"));
+    }
+    let mut connections: BTreeMap<std::net::SocketAddrV4, Losing> = BTreeMap::new();
+    while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+        let listed = run("ss", &["-tnoH", "state", "established"]);
+        for line in String::from_utf8_lossy(&listed.stdout).lines() {
+            let fields: Vec<&str> = line.split_whitespace().collect();
+            let Some(local) = fields
+                .get(2)
+                .and_then(|f| f.parse::<std::net::SocketAddrV4>().ok())
+            else {
+                continue;
+            };
+            if !sources.contains(local.ip()) {
+                continue;
+            }
+            let Some((left, probes)) = fields.get(4).and_then(|t| keepalive_timer(t)) else {
+                continue;
+            };
+            let element = format!("{{ {} . {} }}", local.ip(), local.port());
+            let losing = connections.entry(local).or_insert(Losing::Waiting);
+            let next = match *losing {
+                Losing::Waiting if probes == 0 && left <= Duration::from_millis(1500) => {
+                    nft(&format!("add element inet lossy out {element}"));
+                    Losing::Probe
+                }
+                Losing::Probe if probes >= 1 => {
+                    nft(&format!("delete element inet lossy out {element}"));
+                    nft(&format!("add element inet lossy back {element}"));
+                    Losing::Answer
+                }
+                Losing::Answer if probes >= 2 => {
+                    nft(&format!("delete element inet lossy back {element}"));
+                    Losing::Done
+                }
+                same => same,
+            };
+            if next != *losing {
+                println!("{local}: {next:?}");
+                *losing = next;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// The keepalive readings when the network loses probes and answers. For
+/// each held connection from curl, Node's `fetch` and Chromium, nftables
+/// drops the first probe on its way out and the answer to the next one on
+/// its way back. Each still reads as its own program: the next probe after
+/// a lost one comes an interval later, and after a lost answer the client
+/// probes again an interval after its last probe.
+#[test]
+#[ignore = "runs real clients in a user and network namespace; see the module docs"]
+fn keepalive_readings_survive_lost_probes_and_answers() {
+    if !inside("keepalive_readings_survive_lost_probes_and_answers") {
+        return;
+    }
+    const TOKEN: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 30);
+    const CURL: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 31);
+    const NODE: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 32);
+    const BROWSER: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 33);
+    let mut setup: Vec<String> = [TOKEN, CURL, NODE, BROWSER]
+        .iter()
+        .map(|a| format!("addr add {a}/24 dev {TAP}"))
+        .collect();
+    setup.push(format!("route add {FLEET_HOST}/32 via {SERVER} src {NODE}"));
+    setup.push(format!("route add {SERVER}/32 dev {TAP} src {BROWSER}"));
+    let setup: Vec<&str> = setup.iter().map(String::as_str).collect();
+    let run = honeypot(&setup, || {
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let losing = {
+            let stop = stop.clone();
+            std::thread::spawn(move || lose_probes(vec![CURL, NODE, BROWSER], stop))
+        };
+        let token = token(TOKEN);
+        let retry = format!("http://{SERVER}:{FLEET_PORT}/retry");
+        let mut held = Vec::new();
+        let (curl_retry, curl_token) = (retry.clone(), token.clone());
+        held.push(std::thread::spawn(move || {
+            curl(
+                CURL,
+                &[
+                    "-X",
+                    "POST",
+                    "-H",
+                    &format!("Authorization: Bearer {curl_token}"),
+                    "-d",
+                    "{}",
+                    &curl_retry,
+                ],
+            )
+        }));
+        let node_token = token.clone();
+        held.push(std::thread::spawn(move || {
+            run(
+                "node",
+                &[
+                    "--input-type=module",
+                    "-e",
+                    FETCH,
+                    &format!("http://{FLEET_HOST}/retry"),
+                    &node_token,
+                ],
+            )
+        }));
+        let profile = tempdir();
+        let mut browser = chromium("9223", &profile);
+        let browser_token = token.clone();
+        held.push(std::thread::spawn(move || {
+            run(
+                "node",
+                &[
+                    "--input-type=module",
+                    "-e",
+                    CHROMIUM,
+                    "9223",
+                    &format!("http://{SERVER}:{FLEET_PORT}"),
+                    &browser_token,
+                ],
+            )
+        }));
+        for client in held {
+            client.join().unwrap();
+        }
+        browser.kill().unwrap();
+        browser.wait().unwrap();
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        losing.join().unwrap();
+    });
+    // The held connection: the one whose probes came, as some of
+    // Chromium's other connections may have closed before any probe.
+    let held = |source: Ipv4Addr| {
+        let readings = &run.wire(source).keepalive;
+        readings
+            .iter()
+            .find(|r| matches!(r.cadence, Cadence::Probed { .. }))
+            .unwrap_or_else(|| panic!("{source}: {readings:?}"))
+            .clone()
+    };
+    // `lost` is how much later than the timer the first probe the world
+    // saw came: the lost probes' intervals. `probes` is how many it saw
+    // at least, the extra one after the lost answer included.
+    let survives = |source: Ipv4Addr, holder: Holder, timer_ms: u64, lost_ms: u64, probes: u32| {
+        let reading = held(source);
+        let Cadence::Probed {
+            idle_ms,
+            probes: seen,
+            ..
+        } = reading.cadence
+        else {
+            unreachable!();
+        };
+        let first = timer_ms + lost_ms;
+        assert!(
+            (first..first + 5_200).contains(&idle_ms) && seen >= probes,
+            "{source}: {reading:?}"
+        );
+        assert!(reading.holders.contains(&holder), "{source}: {reading:?}");
+        assert_eq!(reading.claimed, Some(holder));
+        assert_eq!(reading.agreement, Some(Agreement::Agrees));
+        // The held retry is a trap the verdict reads; the wire gives it
+        // no ground.
+        assert!(
+            run.verdicts
+                .get(&IpAddr::from(source))
+                .is_none_or(|verdict| !verdict.wire.has_grounds()),
+            "{source}"
+        );
+        reading
+    };
+    // curl: the probe at 60 seconds lost, the one at 120 seen and its
+    // answer lost; the response came before the next.
+    let curl = survives(CURL, Holder::Curl, 60_000, 60_000, 1);
+    assert!(!curl.holders.contains(&Holder::Chromium), "{curl:?}");
+    // Node: the probe at 60 lost, the one a second later seen and its
+    // answer lost, the one a second after that answered, then one a
+    // minute on.
+    let node = survives(NODE, Holder::NodeFetch, 60_000, 1_000, 3);
+    assert!(!node.holders.contains(&Holder::Curl), "{node:?}");
+    // Chromium: the probe at 45 lost, the one at 90 seen and its answer
+    // lost, then the one at 135.
+    let chromium = survives(BROWSER, Holder::Chromium, 45_000, 45_000, 2);
+    assert!(!chromium.holders.contains(&Holder::Curl), "{chromium:?}");
 }
 
 /// The scan trail: nmap's half-open scan writes its own SYNs, and its

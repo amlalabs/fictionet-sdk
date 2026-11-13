@@ -573,8 +573,10 @@ mod tests {
         let urllib = &wire[&IpAddr::from([198, 51, 100, 22])].keepalive;
         assert!(
             matches!(&urllib[..], [r] if matches!(r.cadence, Cadence::Silent { quiet_ms } if quiet_ms > 149_000)
-                && r.holders == [Holder::PythonUrllib, Holder::PythonHttpx].into()
-                && r.claimed == Some(Holder::PythonUrllib)),
+                && r.holders.contains(&Holder::PythonUrllib)
+                && !r.holders.contains(&Holder::NodeFetch)
+                && r.claimed == Some(Holder::PythonUrllib)
+                && r.agreement == Some(crate::inference::Agreement::Agrees)),
             "{urllib:?}"
         );
     }

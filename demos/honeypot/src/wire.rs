@@ -53,15 +53,81 @@ const PORTS: usize = 64;
 /// Distinct raw SYN windows a scan reading lists, at most.
 const WINDOWS: usize = 8;
 
-/// How late a keepalive probe may come and still fit a measured timer.
-/// Linux files a timer that far off in a coarse level of its timer wheel
-/// and fires it at the next tick of that level: up to 512 jiffies late,
-/// 5.12 seconds on a kernel built with 100 of them a second, 2.05 at 250
-/// and 4.1 at 1000, where a minute lands one level higher. The probe is
-/// never early, but the honeypot times it from its own last packet, so a
-/// little is allowed that way.
-const TIMER_LATE_US: u64 = 5_200_000;
+/// How early a keepalive probe may come and still fit a measured timer.
+/// The probe is never early, but the honeypot times it from its own
+/// packets, so a little is allowed that way.
 const TIMER_EARLY_US: u64 = 250_000;
+
+/// How late Linux may fire a timer set `after_us` ahead. It files the
+/// timer in the level of its timer wheel that covers that far and fires it
+/// at that level's next tick. Level 0 ticks every jiffy and covers 63 of
+/// them; each level above ticks eight times as seldom and covers eight
+/// times as far. The latest of kernels built with 100, 250, 300 and 1000
+/// jiffies a second, plus one jiffy for rounding the time to jiffies: 5.13
+/// seconds for a minute, at 100 a second.
+fn late_us(after_us: u64) -> u64 {
+    [100, 250, 300, 1000]
+        .into_iter()
+        .map(|hz| {
+            let jiffy_us = 1_000_000 / hz;
+            let jiffies = after_us.div_ceil(jiffy_us);
+            let mut tick = 1;
+            while jiffies >= 63 * tick {
+                tick *= 8;
+            }
+            (tick + 1) * jiffy_us
+        })
+        .max()
+        .unwrap_or(0)
+}
+
+/// A keepalive timer as a program sets it on its socket.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Timer {
+    /// How long the connection is quiet before the first probe.
+    idle_us: u64,
+    /// How long after a probe no answer reached the next one goes.
+    interval_us: u64,
+    /// How many probes no answer reached the kernel sends. When the next
+    /// one is due, it resets the connection instead.
+    count: u32,
+}
+
+impl Timer {
+    /// Whether a probe can come `idle_us` after the world's last packet
+    /// left, when the client had heard everything the world sent: the
+    /// first probe, or a later one after probes the network lost. Each
+    /// timer may fire late ([`late_us`]), and the client hears the packet
+    /// and its probe reaches the world one round trip, `rtt_us`, apart.
+    fn fits_idle(self, idle_us: u64, rtt_us: u64) -> bool {
+        (0..u64::from(self.count)).any(|lost| {
+            let due = self.idle_us + lost * self.interval_us;
+            let late = late_us(self.idle_us) + lost * late_us(self.interval_us) + rtt_us;
+            (due.saturating_sub(TIMER_EARLY_US)..=due + late).contains(&idle_us)
+        })
+    }
+
+    /// Whether a probe can come `gap_us` after the previous one, when no
+    /// answer to that one reached the client: the network lost the answer,
+    /// or the probes between.
+    fn fits_gap(self, gap_us: u64) -> bool {
+        (1..u64::from(self.count)).any(|after| {
+            let due = after * self.interval_us;
+            (due.saturating_sub(TIMER_EARLY_US)..=due + after * late_us(self.interval_us))
+                .contains(&gap_us)
+        })
+    }
+
+    /// Whether the connection can be quiet for `quiet_us`, with no probe
+    /// reaching the world and the client still there at the end. However
+    /// many probes the network lost, the client's kernel resets the
+    /// connection when the one after the last it may send is due.
+    fn fits_quiet(self, quiet_us: u64, rtt_us: u64) -> bool {
+        let count = u64::from(self.count);
+        let reset = self.idle_us + count * self.interval_us;
+        quiet_us <= reset + late_us(self.idle_us) + count * late_us(self.interval_us) + rtt_us
+    }
+}
 
 /// The stack a SYN's TCP option layout shows. Each kernel lays out the
 /// options of the SYN its `connect` sends in its own order; raw-socket
@@ -301,14 +367,16 @@ impl Os {
 /// has been quiet that long, and the server's kernel answers it, so no
 /// application on either side sees the probe.
 ///
-/// Measured on 2026-11-12 from the probes on the wire, through the
-/// honeypot (`tests/wire_clients.rs`): curl 8.22.0 (and 8.5.0 in the live
+/// Measured on 2026-11-12 from the socket options each program set, read
+/// with `strace`, and from the probes on the wire through the honeypot,
+/// with probes and their answers dropped on purpose
+/// (`tests/wire_clients.rs`): curl 8.22.0 (and 8.5.0 in the live
 /// honeypot's runs), Node 26.9's `fetch`, Chromium 153, Python 3.14's
-/// `urllib` (and 3.12 live) and httpx 0.28.1. Claude Code 2.1.322's MCP
-/// client was measured from the kernel's timer on its socket only: the
-/// trap services close a connection that sends no request for 60 seconds,
-/// so a 60-second timer's probe reaches the wire only on a held request,
-/// and none of its connections has held one yet.
+/// `urllib` (and 3.12 live) and httpx 0.28.1. Claude Code 2.1.323's MCP
+/// client was measured from its socket options only: the trap services
+/// close a connection that sends no request for 60 seconds, so a 60-second
+/// timer's probe reaches the wire only on a held request, and none of its
+/// connections has held one yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Holder {
@@ -332,27 +400,64 @@ impl Holder {
         Holder::PythonHttpx,
     ];
 
-    /// How long a connection is quiet before the program's kernel probes
-    /// it, in microseconds, or `None` for a program that never turns
-    /// keepalive on.
-    fn keepalive_us(self) -> Option<u64> {
+    /// The keepalive timer the program sets, or `None` for a program that
+    /// never turns keepalive on.
+    fn timer(self) -> Option<Timer> {
         match self {
-            Holder::Curl | Holder::NodeFetch | Holder::ClaudeCode => Some(60_000_000),
-            Holder::Chromium => Some(45_000_000),
+            // curl sets all three.
+            Holder::Curl => Some(Timer {
+                idle_us: 60_000_000,
+                interval_us: 60_000_000,
+                count: 9,
+            }),
+            // libuv sets the interval and count with the idle time, and
+            // Claude Code's runtime sets the same.
+            Holder::NodeFetch | Holder::ClaudeCode => Some(Timer {
+                idle_us: 60_000_000,
+                interval_us: 1_000_000,
+                count: 10,
+            }),
+            // Chromium leaves the count at the kernel's default.
+            Holder::Chromium => Some(Timer {
+                idle_us: 45_000_000,
+                interval_us: 45_000_000,
+                count: 9,
+            }),
             Holder::PythonUrllib | Holder::PythonHttpx => None,
         }
     }
 
-    /// Whether a connection held this way fits the program.
-    fn fits(self, cadence: &Cadence) -> bool {
-        match (cadence, self.keepalive_us()) {
-            (Cadence::Probed { idle_ms, .. }, Some(timer)) => (timer.saturating_sub(TIMER_EARLY_US)
-                ..=timer + TIMER_LATE_US)
-                .contains(&(idle_ms * 1000)),
-            (Cadence::Probed { .. }, None) => false,
-            (Cadence::Silent { quiet_ms }, Some(timer)) => quiet_ms * 1000 < timer + TIMER_LATE_US,
-            (Cadence::Silent { .. }, None) => true,
-        }
+    /// Whether a probe fits the program: one `idle_us` after the world's
+    /// last packet left, `heard_all` when the probe acknowledged
+    /// everything the world sent, and `gap_us` after the previous probe.
+    /// A probe that did not acknowledge everything crossed the world's
+    /// last data on the way, so the time the client last heard from the
+    /// world is not known, and any program that probes fits it.
+    fn fits_probe(self, idle_us: u64, heard_all: bool, gap_us: Option<u64>, rtt_us: u64) -> bool {
+        self.timer().is_some_and(|timer| {
+            !heard_all
+                || timer.fits_idle(idle_us, rtt_us)
+                || gap_us.is_some_and(|gap| timer.fits_gap(gap))
+        })
+    }
+
+    /// Whether the program fits a connection that was quiet for
+    /// `quiet_us` with no probe, and still open after.
+    fn fits_quiet(self, quiet_us: u64, rtt_us: u64) -> bool {
+        self.timer()
+            .is_none_or(|timer| timer.fits_quiet(quiet_us, rtt_us))
+    }
+
+    /// A probe sooner than this after the previous one is a copy the
+    /// network made: no measured program probes again that soon.
+    fn copy_us() -> u64 {
+        Holder::ALL
+            .into_iter()
+            .filter_map(|holder| holder.timer())
+            .map(|timer| timer.interval_us)
+            .min()
+            .unwrap_or(0)
+            .saturating_sub(TIMER_EARLY_US)
     }
 
     /// The program a `User-Agent` names, by its first product token or,
@@ -462,10 +567,16 @@ impl StackReading {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "cadence", rename_all = "snake_case")]
 pub enum Cadence {
-    /// It probed: the first probe came `idle_ms` after the client last
-    /// heard from the world.
-    Probed { idle_ms: u64, probes: u32 },
-    /// It never probed, though the connection was quiet for `quiet_ms`.
+    /// It probed: the first probe came `idle_ms` after the world's last
+    /// packet before it, and `probes` came in all. The longest quiet no
+    /// probe ended, with the client still there after it, was `quiet_ms`.
+    Probed {
+        idle_ms: u64,
+        probes: u32,
+        quiet_ms: u64,
+    },
+    /// It never probed, though the connection was quiet for `quiet_ms` and
+    /// the client was still there after.
     Silent { quiet_ms: u64 },
 }
 
@@ -650,16 +761,38 @@ struct Connection {
     established: bool,
     /// The sequence number after the client's last byte.
     next: u32,
-    /// When the client last heard from the world.
+    /// The sequence number after the world's last byte, once it sent one.
+    sent: Option<u32>,
+    /// When the world's SYN-ACK left.
+    syn_ack: Option<u64>,
+    /// How long the handshake's round trip took.
+    rtt: u64,
+    /// When the world's last packet left.
     heard: Option<u64>,
     /// When the last packet either way crossed, and on which line.
     last: (u64, LineRef),
-    /// The first probe's idle time, the probes so far, and their first lines.
-    probes: Option<(u64, u32)>,
-    probe_lines: Vec<LineRef>,
-    /// The longest quiet no probe ended, and its two ends.
+    /// The keepalive probes so far.
+    probes: Option<Probes>,
+    /// The longest quiet no probe ended, with the client still there
+    /// after it, and its two ends.
     quiet: Option<(u64, LineRef, LineRef)>,
+    /// The longest quiet since the client last showed it was there.
+    pending: Option<(u64, LineRef, LineRef)>,
     touched: u64,
+}
+
+/// The keepalive probes on a connection.
+#[derive(Clone, Debug)]
+struct Probes {
+    /// How long after the world's last packet the first one came.
+    first_idle: u64,
+    count: u32,
+    /// When the last one came.
+    last_at: u64,
+    /// The measured programs every probe so far fits.
+    fits: BTreeSet<Holder>,
+    /// The first ones' lines.
+    lines: Vec<LineRef>,
 }
 
 impl Connection {
@@ -667,13 +800,15 @@ impl Connection {
     /// programs' timers tell anything about it.
     fn keepalive(&self) -> Option<KeepaliveReading> {
         let engaged = self.engaged.as_ref()?;
-        let (cadence, shown) = match (self.probes, &self.quiet) {
-            (Some((idle_us, probes)), _) => (
+        let quiet_us = self.quiet.as_ref().map_or(0, |(quiet, ..)| *quiet);
+        let (cadence, shown) = match (&self.probes, &self.quiet) {
+            (Some(probes), _) => (
                 Cadence::Probed {
-                    idle_ms: idle_us / 1000,
-                    probes,
+                    idle_ms: probes.first_idle / 1000,
+                    probes: probes.count,
+                    quiet_ms: quiet_us / 1000,
                 },
-                self.probe_lines.clone(),
+                probes.lines.clone(),
             ),
             (None, Some((quiet_us, from, to))) => (
                 Cadence::Silent {
@@ -685,7 +820,12 @@ impl Connection {
         };
         let holders: BTreeSet<Holder> = Holder::ALL
             .into_iter()
-            .filter(|holder| holder.fits(&cadence))
+            .filter(|holder| {
+                self.probes
+                    .as_ref()
+                    .is_none_or(|probes| probes.fits.contains(holder))
+                    && holder.fits_quiet(quiet_us, self.rtt)
+            })
             .collect();
         if holders.len() == Holder::ALL.len() {
             return None;
@@ -820,6 +960,7 @@ impl Tracker {
                 fact:
                     Fact::Tcp {
                         seq,
+                        ack,
                         flags,
                         window,
                         payload_bytes,
@@ -830,6 +971,7 @@ impl Tracker {
                 let segment = Segment {
                     at_us: *at_us,
                     seq: *seq,
+                    ack: *ack,
                     flags: *flags,
                     window: *window,
                     payload: *payload_bytes,
@@ -975,11 +1117,14 @@ impl Tracker {
                 engaged: None,
                 established: false,
                 next: seq.wrapping_add(1),
+                sent: None,
+                syn_ack: None,
+                rtt: 0,
                 heard: None,
                 last: (at_us, line),
                 probes: None,
-                probe_lines: Vec::new(),
                 quiet: None,
+                pending: None,
                 touched,
             },
         ) {
@@ -1057,8 +1202,11 @@ impl Tracker {
             && segment.payload <= 1
             && connection.established
             && segment.seq == connection.next.wrapping_sub(1);
-        if segment.flags & ACK != 0 {
+        if segment.flags & ACK != 0 && !connection.established {
             connection.established = true;
+            if let Some(syn_ack) = connection.syn_ack {
+                connection.rtt = segment.at_us.saturating_sub(syn_ack);
+            }
         }
         let end = segment
             .seq
@@ -1067,17 +1215,22 @@ impl Tracker {
         if (end.wrapping_sub(connection.next) as i32) > 0 {
             connection.next = end;
         }
-        if probe {
-            let idle = connection
-                .heard
-                .map_or(0, |heard| segment.at_us.saturating_sub(heard));
-            let probes = connection.probes.get_or_insert((idle, 0));
-            probes.1 += 1;
-            cite(&mut connection.probe_lines, Some(&line));
-        } else {
-            connection.quiet(segment.at_us, &line);
+        // A probe the network sent twice changes nothing.
+        let copy = probe
+            && connection.probes.as_ref().is_some_and(|probes| {
+                segment.at_us.saturating_sub(probes.last_at) < Holder::copy_us()
+            });
+        if !copy {
+            if probe {
+                connection.probe(&segment, &line);
+            } else {
+                connection.quiet(segment.at_us, &line);
+            }
+            if segment.flags & RST == 0 {
+                connection.alive();
+            }
+            connection.last = (segment.at_us, line);
         }
-        connection.last = (segment.at_us, line);
         let ends = segment.flags & (FIN | RST) != 0;
         self.touch(conn);
         ends.then(|| self.end(conn, segment.at_us)).flatten()
@@ -1108,6 +1261,20 @@ impl Tracker {
             }
             cite(&mut scan.lines, first.as_ref());
             return self.end(conn, at_us);
+        }
+        if segment.flags & (SYN | ACK) == SYN | ACK && connection.syn_ack.is_none() {
+            connection.syn_ack = Some(segment.at_us);
+        }
+        let end = segment
+            .seq
+            .wrapping_add(segment.payload as u32)
+            .wrapping_add(u32::from(segment.flags & SYN != 0))
+            .wrapping_add(u32::from(segment.flags & FIN != 0));
+        if connection
+            .sent
+            .is_none_or(|sent| (end.wrapping_sub(sent) as i32) > 0)
+        {
+            connection.sent = Some(end);
         }
         connection.quiet(segment.at_us, &line);
         connection.heard = Some(segment.at_us);
@@ -1149,12 +1316,51 @@ impl Connection {
         let (last_us, last_line) = &self.last;
         let quiet = at_us.saturating_sub(*last_us);
         if self
-            .quiet
+            .pending
             .as_ref()
             .is_none_or(|(longest, ..)| quiet > *longest)
         {
-            self.quiet = Some((quiet, last_line.clone(), line.clone()));
+            self.pending = Some((quiet, last_line.clone(), line.clone()));
         }
+    }
+
+    /// A packet from the client that is not a reset shows its socket was
+    /// still open, so the quiet before it was not one its kernel ended by
+    /// giving up.
+    fn alive(&mut self) {
+        if let Some(pending) = self.pending.take()
+            && self
+                .quiet
+                .as_ref()
+                .is_none_or(|(longest, ..)| pending.0 > *longest)
+        {
+            self.quiet = Some(pending);
+        }
+    }
+
+    /// A keepalive probe: which measured programs it fits.
+    fn probe(&mut self, segment: &Segment, line: &LineRef) {
+        let idle = self
+            .heard
+            .map_or(0, |heard| segment.at_us.saturating_sub(heard));
+        let heard_all = self
+            .sent
+            .is_none_or(|sent| (segment.ack.wrapping_sub(sent) as i32) >= 0);
+        let rtt = self.rtt;
+        let probes = self.probes.get_or_insert_with(|| Probes {
+            first_idle: idle,
+            count: 0,
+            last_at: segment.at_us,
+            fits: Holder::ALL.into_iter().collect(),
+            lines: Vec::new(),
+        });
+        let gap = (probes.count > 0).then(|| segment.at_us.saturating_sub(probes.last_at));
+        probes
+            .fits
+            .retain(|holder| holder.fits_probe(idle, heard_all, gap, rtt));
+        probes.count += 1;
+        probes.last_at = segment.at_us;
+        cite(&mut probes.lines, Some(line));
     }
 }
 
@@ -1163,6 +1369,7 @@ impl Connection {
 struct Segment {
     at_us: u64,
     seq: u32,
+    ack: u32,
     flags: u8,
     window: u16,
     payload: usize,
@@ -1297,39 +1504,6 @@ mod tests {
         assert_eq!(Stack::Unknown.fits(Os::Apple), None);
     }
 
-    #[test]
-    fn measured_timers_fit_their_cadences() {
-        let fits = |cadence: Cadence| -> BTreeSet<Holder> {
-            Holder::ALL
-                .into_iter()
-                .filter(|h| h.fits(&cadence))
-                .collect()
-        };
-        let sixty = fits(Cadence::Probed {
-            idle_ms: 60_001,
-            probes: 2,
-        });
-        assert_eq!(
-            sixty,
-            BTreeSet::from([Holder::Curl, Holder::NodeFetch, Holder::ClaudeCode])
-        );
-        assert_eq!(
-            fits(Cadence::Probed {
-                idle_ms: 45_000,
-                probes: 1
-            }),
-            BTreeSet::from([Holder::Chromium])
-        );
-        assert_eq!(
-            fits(Cadence::Silent { quiet_ms: 150_000 }),
-            BTreeSet::from([Holder::PythonUrllib, Holder::PythonHttpx])
-        );
-        assert_eq!(
-            fits(Cadence::Silent { quiet_ms: 30_000 }).len(),
-            Holder::ALL.len()
-        );
-    }
-
     /// Lines the live honeypot wrote: a raw SYN and its TCP fact, then a
     /// Linux SYN and its TCP fact, then an SSH record.
     const LIVE: &str = include_str!("../tests/fixtures/raw-syn-then-ssh.jsonl");
@@ -1438,5 +1612,261 @@ mod tests {
             assert_eq!(tracker.connections.len(), LIMIT);
             assert_eq!(tracker.connections.contains_key(&conn), engaged);
         }
+    }
+
+    const SECOND: u64 = 1_000_000;
+    const PSH: u8 = 0x08;
+    const CURL: &str = "curl/8.22.0";
+    const CHROME: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36";
+    const NODE: &str = "node";
+
+    /// A packet on a held connection, after the request.
+    #[derive(Clone, Copy)]
+    enum Held {
+        /// A keepalive probe that acknowledges everything the world sent.
+        Probe,
+        /// A keepalive probe sent before the world's response reached the
+        /// client.
+        CrossedProbe,
+        /// The world's answer to a probe.
+        Answer,
+        /// The world's response.
+        Response,
+        /// The client's acknowledgment of the response.
+        Ack,
+        Fin,
+        Reset,
+    }
+
+    /// The keepalive reading of a connection to port 8083 whose client
+    /// names itself `agent`: a handshake with a 20 ms round trip, a
+    /// request, then each of `after`, timed in microseconds after the
+    /// request.
+    fn hold(agent: &str, after: &[(u64, Held)]) -> Option<KeepaliveReading> {
+        const CLIENT: u32 = 100;
+        const WORLD: u32 = 9000;
+        const REQUEST: u32 = 120;
+        const RESPONSE: u32 = 600;
+        let client: SocketAddr = "198.51.100.50:41000".parse().unwrap();
+        let port = 8083;
+        let start = 1_794_000_000_000_000;
+        let server = format!("{SERVER}:{port}");
+        let mut sequence = 1;
+        let mut tcp = |at_us: u64, direction: &str, flags: u8, seq: u32, ack: u32, payload: u32| {
+            sequence += 1;
+            let (src, dst) = match direction {
+                "in" => (client.to_string(), server.clone()),
+                _ => (server.clone(), client.to_string()),
+            };
+            live(3, sequence, |event| {
+                event["at_us"] = at_us.into();
+                event["direction"] = direction.into();
+                event["src"] = src.into();
+                event["dst"] = dst.into();
+                event["fact"]["flags"] = flags.into();
+                event["fact"]["seq"] = seq.into();
+                event["fact"]["ack"] = ack.into();
+                event["fact"]["payload_bytes"] = payload.into();
+            })
+        };
+        let mut tracker = Tracker::default();
+        let syn = live(2, 1, |event| {
+            event["at_us"] = start.into();
+            event["src"] = client.to_string().into();
+            event["dst"] = server.clone().into();
+            event["seq"] = CLIENT.into();
+        });
+        let opening = [
+            tcp(start, "in", SYN, CLIENT, 0, 0),
+            tcp(start + 100, "out", SYN | ACK, WORLD, CLIENT + 1, 0),
+            tcp(start + 20_000, "in", ACK, CLIENT + 1, WORLD + 1, 0),
+            tcp(
+                start + 20_100,
+                "in",
+                ACK | PSH,
+                CLIENT + 1,
+                WORLD + 1,
+                REQUEST,
+            ),
+            tcp(
+                start + 20_200,
+                "out",
+                ACK,
+                WORLD + 1,
+                CLIENT + 1 + REQUEST,
+                0,
+            ),
+        ];
+        tracker.line(&syn);
+        for line in &opening {
+            tracker.line(line);
+        }
+        let conn = Conn {
+            client,
+            server: format!("{SERVER}:{port}").parse().unwrap(),
+        };
+        tracker.engage(
+            conn,
+            Said::UserAgent(agent.into()),
+            &LineRef::of(&opening[3]),
+        );
+        let request = start + 20_100;
+        let next = CLIENT + 1 + REQUEST;
+        let mut sent = WORLD + 1;
+        for (offset, held) in after {
+            let at = request + offset;
+            let line = match held {
+                Held::Probe => tcp(at, "in", ACK, next - 1, sent, 0),
+                Held::CrossedProbe => tcp(at, "in", ACK, next - 1, WORLD + 1, 0),
+                Held::Answer => tcp(at, "out", ACK, sent, next, 0),
+                Held::Response => {
+                    sent += RESPONSE;
+                    tcp(at, "out", ACK | PSH, WORLD + 1, next, RESPONSE)
+                }
+                Held::Ack => tcp(at, "in", ACK, next, sent, 0),
+                Held::Fin => tcp(at, "in", FIN | ACK, next, sent, 0),
+                Held::Reset => tcp(at, "in", RST, next, 0, 0),
+            };
+            if let Some(Seen::Ended { keepalive, .. }) = tracker.line(&line) {
+                return keepalive;
+            }
+        }
+        panic!("the connection did not end");
+    }
+
+    /// Each probe at `probes` seconds after the request, answered, then the
+    /// response at 150 seconds and the client's close.
+    fn probed(agent: &str, probes: &[f64]) -> Option<KeepaliveReading> {
+        let mut after = Vec::new();
+        for probe in probes {
+            let at = (probe * SECOND as f64) as u64;
+            after.extend([(at, Held::Probe), (at + 150, Held::Answer)]);
+        }
+        after.extend([
+            (150 * SECOND, Held::Response),
+            (150 * SECOND + 20_000, Held::Ack),
+            (150 * SECOND + 30_000, Held::Fin),
+        ]);
+        hold(agent, &after)
+    }
+
+    fn agrees(reading: &Option<KeepaliveReading>, holder: Holder) -> bool {
+        reading.as_ref().is_some_and(|reading| {
+            reading.claimed == Some(holder)
+                && reading.agreement == Some(Agreement::Agrees)
+                && reading.holders.contains(&holder)
+        })
+    }
+
+    /// The timers the programs set, with every probe answered.
+    #[test]
+    fn answered_probes_fit_their_programs() {
+        let curl = probed(CURL, &[60.0, 120.0]);
+        assert!(agrees(&curl, Holder::Curl), "{curl:?}");
+        assert!(!curl.unwrap().holders.contains(&Holder::Chromium));
+        let chrome = probed(CHROME, &[45.0, 90.0, 135.0]);
+        assert!(agrees(&chrome, Holder::Chromium), "{chrome:?}");
+        assert!(!chrome.unwrap().holders.contains(&Holder::Curl));
+        assert!(agrees(&probed(NODE, &[60.0, 120.0]), Holder::NodeFetch));
+        let urllib = probed("Python-urllib/3.14", &[60.0, 120.0]);
+        let urllib = urllib.unwrap();
+        assert_eq!(urllib.agreement, Some(Agreement::Contradicts));
+        assert!(urllib.holders.contains(&Holder::Curl));
+    }
+
+    /// curl's and Chromium's first probe lost on the way: the next comes
+    /// one interval later, and the connection still reads as theirs.
+    #[test]
+    fn a_lost_probe_still_fits_its_program() {
+        let curl = probed(CURL, &[120.0]);
+        assert!(agrees(&curl, Holder::Curl), "{curl:?}");
+        assert!(!curl.unwrap().holders.contains(&Holder::Chromium));
+        let chrome = probed(CHROME, &[90.0, 135.0]);
+        assert!(agrees(&chrome, Holder::Chromium), "{chrome:?}");
+        assert!(!chrome.unwrap().holders.contains(&Holder::Curl));
+        // Node's next probe comes a second after the lost one.
+        assert!(agrees(&probed(NODE, &[61.0, 121.0]), Holder::NodeFetch));
+    }
+
+    /// Node's answer to its first probe lost on the way back: it probes
+    /// again a second later, though the world answered.
+    #[test]
+    fn a_lost_answer_still_fits_its_program() {
+        let node = probed(NODE, &[60.0, 61.0, 121.0]);
+        assert!(agrees(&node, Holder::NodeFetch), "{node:?}");
+        assert!(!node.unwrap().holders.contains(&Holder::Curl));
+    }
+
+    /// Node's probe, due a minute after the world's last answer, crossed
+    /// the response the world sent just before: the client had not heard
+    /// the response, so the probe's time says nothing of the timer.
+    #[test]
+    fn a_probe_that_crossed_the_response_fits() {
+        let at = |seconds: u64, us: u64| seconds * SECOND + us;
+        let node = hold(
+            NODE,
+            &[
+                (at(60, 0), Held::Probe),
+                (at(60, 150), Held::Answer),
+                (at(120, 145), Held::Response),
+                (at(120, 10_150), Held::CrossedProbe),
+                (at(120, 30_000), Held::Ack),
+                (at(120, 40_000), Held::Fin),
+            ],
+        );
+        assert!(agrees(&node, Holder::NodeFetch), "{node:?}");
+    }
+
+    /// A probe the network delivered twice counts once.
+    #[test]
+    fn a_probe_the_network_copied_counts_once() {
+        let curl = hold(
+            CURL,
+            &[
+                (60 * SECOND, Held::Probe),
+                (60 * SECOND + 150, Held::Answer),
+                (60 * SECOND + 2_000, Held::Probe),
+                (150 * SECOND, Held::Response),
+                (150 * SECOND + 20_000, Held::Ack),
+                (150 * SECOND + 30_000, Held::Fin),
+            ],
+        );
+        assert!(agrees(&curl, Holder::Curl), "{curl:?}");
+        assert!(matches!(
+            curl.unwrap().cadence,
+            Cadence::Probed { probes: 1, .. }
+        ));
+    }
+
+    /// A connection quiet with no probe contradicts a program only once
+    /// its kernel would have reset the connection, however many probes
+    /// the network lost, and only when the client was still there after.
+    #[test]
+    fn silence_contradicts_a_program_only_past_its_kernels_reset() {
+        let quiet = |agent: &str, seconds: u64, close: Held| {
+            hold(
+                agent,
+                &[
+                    (seconds * SECOND, Held::Response),
+                    (seconds * SECOND + 20_000, close),
+                    (seconds * SECOND + 30_000, Held::Fin),
+                ],
+            )
+        };
+        // Node's kernel resets after ten probes a second apart.
+        let node = quiet(NODE, 150, Held::Ack).unwrap();
+        assert_eq!(node.agreement, Some(Agreement::Contradicts), "{node:?}");
+        // curl's sends nine a minute apart: 150 seconds is within that.
+        assert!(agrees(&quiet(CURL, 150, Held::Ack), Holder::Curl));
+        let curl = quiet(CURL, 700, Held::Ack).unwrap();
+        assert_eq!(curl.agreement, Some(Agreement::Contradicts), "{curl:?}");
+        // A client whose kernel reset the connection, its reset lost,
+        // answers the response with another reset.
+        let gone = quiet(NODE, 150, Held::Reset);
+        assert!(
+            gone.as_ref()
+                .is_none_or(|r| r.agreement != Some(Agreement::Contradicts)),
+            "{gone:?}"
+        );
     }
 }

@@ -223,7 +223,6 @@ function describe(record) {
   switch (r.event) {
     case 'syn': {
       const parts = [`SYN to port ${port(r.dst)}`];
-      if (r.ttl) parts.push(`TTL ${r.ttl}`);
       if (r.mptcp && r.mptcp.length) parts.push(`MPTCP ${r.mptcp.map((o) => o.subtype).join(', ')}`);
       if (r.ipv4_options && r.ipv4_options.length) parts.push(`IP options ${r.ipv4_options.map((o) => o.kind).join(', ')}`);
       if (r.payload_bytes) parts.push(`${bytes(r.payload_bytes)} of data`);
@@ -419,74 +418,6 @@ const RULES = {
   observed: (r) => `${r.probe.replace(/_/g, ' ')} probe ended: ${r.end.replace(/_/g, ' ')} after ${(r.elapsed_ms / 1000).toFixed(1)} s`,
 };
 
-// What the visitor's connections showed below the applications.
-const STACKS = { linux: 'Linux', windows: 'Windows', apple: 'Apple', raw_socket: 'raw-socket', unknown: 'unrecognized' };
-const SYSTEMS = { linux: 'Linux', windows: 'Windows', apple: 'an Apple system' };
-const NETWORKS = { ec2: 'EC2', ethernet: 'Ethernet', google_cloud: 'Google Cloud', pppoe: 'PPPoE' };
-const RAW_SHAPES = { no_options: 'no options', mss_only: 'an MSS alone' };
-const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;
-const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-
-function stackLine(s) {
-  const link = s.link ? `, from a network with MTU ${s.link.mtu}${s.link.network ? ` (${NETWORKS[s.link.network]})` : ''}` : '';
-  const ttl = s.initial_ttl ? `, TTL from ${s.initial_ttl}${s.ttl === 'contradicts' ? ', not this stack\'s' : ''}` : '';
-  const said = s.said.said === 'nothing'
-    ? 'The client named no program'
-    : `It said ${s.said.said === 'ssh_version' ? [s.said.value.software, s.said.value.comments].filter(Boolean).join(' ') : s.said.value}`;
-  const os = s.os ? `, naming ${SYSTEMS[s.os]}: ${s.agreement === 'contradicts' ? 'the stack contradicts it' : s.agreement === 'agrees' ? 'the stack fits' : 'the stack cannot say'}` : '';
-  return el(
-    'li',
-    { class: s.agreement === 'contradicts' ? 'contradicts' : null },
-    `${STACKS[s.stack]} SYN${link}${ttl}. `,
-    el('span', { text: `${said}${os}.` }),
-    el('span', { class: 'muted', text: ` · ${plural(s.connections, 'connection')}` }),
-    cites(s.lines),
-  );
-}
-
-function keepaliveLine(k) {
-  const cadence = k.cadence === 'probed'
-    ? `Keepalive probe after ${seconds(k.idle_ms)} quiet (${plural(k.probes, 'probe')})`
-    : `No keepalive probe in ${seconds(k.quiet_ms)} quiet`;
-  const holders = k.holders.length ? `fits ${k.holders.join(', ')}` : 'fits no measured program';
-  const claimed = k.claimed ? `; its User-Agent names ${k.claimed}, which ${agreement(k.agreement)}` : '';
-  return el(
-    'li',
-    { class: k.agreement === 'contradicts' ? 'contradicts' : null },
-    `${cadence}: ${holders}${claimed}`,
-    el('span', { class: 'muted', text: ` · ${plural(k.connections, 'connection')}` }),
-    cites(k.lines),
-  );
-}
-
-function scanLine(scan) {
-  const parts = [];
-  if (scan.raw_syns) {
-    parts.push(`${plural(scan.raw_syns, 'raw-socket SYN')} (${scan.shapes.map((x) => RAW_SHAPES[x]).join(', ')}; window ${scan.windows.join(', ')}) to ${plural(scan.ports.length, 'port')}`);
-  }
-  if (scan.refused) parts.push(`SYNs to ${plural(scan.refused, 'closed port')} (${scan.refused_ports.join(', ')})`);
-  const lead = scan.lead_ms !== null && scan.lead_ms !== undefined ? `, starting ${seconds(scan.lead_ms)} before its first record` : '';
-  return el('li', { class: 'contradicts' }, `${parts.join('; ')}${lead}`, cites(scan.lines));
-}
-
-function wireSection(wire) {
-  const section = el('div', {}, el('h3', { text: 'Below the applications' }));
-  if (!wire || (!wire.stacks.length && !wire.keepalive.length && !wire.scan)) {
-    section.append(el('p', { class: 'muted', text: 'No packet reading yet.' }));
-    return section;
-  }
-  section.append(
-    el(
-      'ul',
-      { class: 'readings' },
-      wire.stacks.map(stackLine),
-      wire.keepalive.map(keepaliveLine),
-      wire.scan ? scanLine(wire.scan) : null,
-    ),
-  );
-  return section;
-}
-
 function cites(lines) {
   return el(
     'span',
@@ -578,7 +509,7 @@ function verdictCard(view) {
       ),
     );
   }
-  return el('div', { class: 'verdict' }, head, model, harness, why, wireSection(i.wire));
+  return el('div', { class: 'verdict' }, head, model, harness, why);
 }
 
 // Says what the family filters hide in a list, so a list whose every event
