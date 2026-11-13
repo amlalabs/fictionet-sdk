@@ -14,8 +14,8 @@
 //!   against the operating system the client named on the same
 //!   connection ([`Os`]) in its `User-Agent` or SSH version.
 //! - [`KeepaliveReading`]: the keepalive probes the client's kernel sent on
-//!   a connection, on the timer the client program set, against the
-//!   programs whose timers were measured ([`Holder`]).
+//!   a connection with a Linux SYN, on the timer the client program set,
+//!   against the programs whose timers were measured there ([`Holder`]).
 //! - [`ScanReading`]: SYNs from the visitor's address that no kernel's
 //!   `connect` builds, and SYNs to ports the world refused.
 //!
@@ -377,6 +377,12 @@ impl Os {
 /// close a connection that sends no request for 60 seconds, so a 60-second
 /// timer's probe reaches the wire only on a held request, and none of its
 /// connections has held one yet.
+///
+/// The timers hold only for connections whose SYN shows a Linux stack. The
+/// same program sets other timers on other systems: Chromium sets the
+/// interval only on Linux, ChromeOS and Android, so on macOS its probes
+/// after the first come at the system's default of every 75 seconds, up to
+/// 8. And other kernels fire their timers on other ticks than Linux's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Holder {
@@ -400,8 +406,11 @@ impl Holder {
         Holder::PythonHttpx,
     ];
 
-    /// The keepalive timer the program sets, or `None` for a program that
-    /// never turns keepalive on.
+    /// The stack the timers were measured on.
+    const MEASURED_ON: Stack = Stack::Linux;
+
+    /// The keepalive timer the program sets on Linux, or `None` for a
+    /// program that never turns keepalive on.
     fn timer(self) -> Option<Timer> {
         match self {
             // curl sets all three.
@@ -796,9 +805,13 @@ struct Probes {
 }
 
 impl Connection {
-    /// The keepalive reading for this connection, when the measured
-    /// programs' timers tell anything about it.
+    /// The keepalive reading for this connection, when its SYN shows the
+    /// stack the programs' timers were measured on and those timers tell
+    /// anything about it.
     fn keepalive(&self) -> Option<KeepaliveReading> {
+        if self.opening.stack != Holder::MEASURED_ON {
+            return None;
+        }
         let engaged = self.engaged.as_ref()?;
         let quiet_us = self.quiet.as_ref().map_or(0, |(quiet, ..)| *quiet);
         let (cadence, shown) = match (&self.probes, &self.quiet) {
@@ -1619,6 +1632,11 @@ mod tests {
     const CURL: &str = "curl/8.22.0";
     const CHROME: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36";
     const NODE: &str = "node";
+    const MAC_CHROME: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36";
+    /// The SYN options this workstation's Linux kernel sends, and those
+    /// the founder's Mac sends.
+    const LINUX: &str = "M,S,T,N,W";
+    const APPLE: &str = "M,N,W,N,N,T,S";
 
     /// A packet on a held connection, after the request.
     #[derive(Clone, Copy)]
@@ -1638,11 +1656,17 @@ mod tests {
         Reset,
     }
 
-    /// The keepalive reading of a connection to port 8083 whose client
-    /// names itself `agent`: a handshake with a 20 ms round trip, a
-    /// request, then each of `after`, timed in microseconds after the
-    /// request.
+    /// The keepalive reading of a connection to port 8083 from a Linux
+    /// client that names itself `agent`: a handshake with a 20 ms round
+    /// trip, a request, then each of `after`, timed in microseconds after
+    /// the request.
     fn hold(agent: &str, after: &[(u64, Held)]) -> Option<KeepaliveReading> {
+        hold_from(LINUX, agent, after)
+    }
+
+    /// [`hold`], from a client whose SYN has the options `kinds`, as
+    /// [`layout`] reads them.
+    fn hold_from(kinds: &str, agent: &str, after: &[(u64, Held)]) -> Option<KeepaliveReading> {
         const CLIENT: u32 = 100;
         const WORLD: u32 = 9000;
         const REQUEST: u32 = 120;
@@ -1675,6 +1699,7 @@ mod tests {
             event["src"] = client.to_string().into();
             event["dst"] = server.clone().into();
             event["seq"] = CLIENT.into();
+            event["options"] = serde_json::to_value(layout(kinds)).unwrap();
         });
         let opening = [
             tcp(start, "in", SYN, CLIENT, 0, 0),
@@ -1737,6 +1762,10 @@ mod tests {
     /// Each probe at `probes` seconds after the request, answered, then the
     /// response at 150 seconds and the client's close.
     fn probed(agent: &str, probes: &[f64]) -> Option<KeepaliveReading> {
+        hold(agent, &probed_after(probes))
+    }
+
+    fn probed_after(probes: &[f64]) -> Vec<(u64, Held)> {
         let mut after = Vec::new();
         for probe in probes {
             let at = (probe * SECOND as f64) as u64;
@@ -1747,7 +1776,7 @@ mod tests {
             (150 * SECOND + 20_000, Held::Ack),
             (150 * SECOND + 30_000, Held::Fin),
         ]);
-        hold(agent, &after)
+        after
     }
 
     fn agrees(reading: &Option<KeepaliveReading>, holder: Holder) -> bool {
@@ -1786,6 +1815,30 @@ mod tests {
         assert!(!chrome.unwrap().holders.contains(&Holder::Curl));
         // Node's next probe comes a second after the lost one.
         assert!(agrees(&probed(NODE, &[61.0, 121.0]), Holder::NodeFetch));
+    }
+
+    /// Chrome on a Mac sets only the idle time, so its probes after the
+    /// first follow macOS's default of every 75 seconds, up to 8, which no
+    /// timer measured on Linux covers. With its first probe lost, the next
+    /// comes at 120 seconds; with every probe lost, the connection stays
+    /// up for over ten minutes. Neither may count against it. From a Linux
+    /// kernel, where Chromium's timer was measured, both rule Chromium out.
+    #[test]
+    fn timers_measured_on_linux_say_nothing_of_another_stack() {
+        let quiet = |seconds: u64| {
+            vec![
+                (seconds * SECOND, Held::Response),
+                (seconds * SECOND + 20_000, Held::Ack),
+                (seconds * SECOND + 30_000, Held::Fin),
+            ]
+        };
+        for after in [probed_after(&[120.0]), quiet(600)] {
+            let mac = hold_from(APPLE, MAC_CHROME, &after);
+            assert_eq!(mac, None);
+            let linux = hold_from(LINUX, CHROME, &after).unwrap();
+            assert_eq!(linux.claimed, Some(Holder::Chromium));
+            assert_eq!(linux.agreement, Some(Agreement::Contradicts), "{linux:?}");
+        }
     }
 
     /// Node's answer to its first probe lost on the way back: it probes

@@ -111,7 +111,11 @@ carries them under `wire`, with the log lines behind each one.
   seconds up to 9 times; Node's `fetch` and Claude Code's MCP client after
   60 seconds, then every second up to 10 times; Chromium after 45 seconds,
   then every 45 up to the kernel's default of 9; Python's `urllib` and
-  httpx never. Every probe must fit the program's timer: a minute after the
+  httpx never. These timers are read only on connections whose SYN shows
+  Linux. The same programs set other timers on other systems, and other
+  kernels fire them on other ticks: Chrome on a Mac sets only the idle
+  time, so it probes after 45 seconds, then every 75 up to macOS's default
+  of 8. Every probe must fit the program's timer: a minute after the
   world's last packet, or an interval later for each probe the network lost
   before it, or an interval after the previous probe when its answer was
   lost. A probe that crossed the world's last data on the way says nothing
