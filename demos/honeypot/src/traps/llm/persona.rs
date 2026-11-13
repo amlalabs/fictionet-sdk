@@ -38,6 +38,12 @@ pub(super) trait Persona {
     fn empty_role_chunk(&self) -> bool;
     fn stream_usage(&self, usage: Usage) -> Usage;
     fn chat_answer(&self, completion: Completion<ChatChoice>) -> Answer;
+    fn text_answer(&self, completion: Completion<TextChoice>) -> Answer {
+        json_answer(completion)
+    }
+    fn text_chunk(&self, source: &EventSource, completion: Completion<TextChoice>) {
+        send(source, completion);
+    }
     fn response_request(&self, _: &ResponseRequest) -> Option<Answer> {
         None
     }
@@ -135,10 +141,17 @@ impl Persona for LiteLlm {
                     unhealthy_count: 0,
                 })
             }
-            Operation::Models => json_answer(List {
-                object: Object::List,
-                data: vec![self.model(r)],
-            }),
+            Operation::Models => {
+                #[derive(Serialize)]
+                struct Models {
+                    data: Vec<Model>,
+                    object: Object,
+                }
+                json_answer(Models {
+                    data: vec![self.model(r)],
+                    object: Object::List,
+                })
+            }
             Operation::Model => {
                 let name = r.path().rsplit('/').next().unwrap_or_default();
                 if name != self.model_name() {
@@ -148,8 +161,16 @@ impl Persona for LiteLlm {
                 }
             }
             Operation::Login => self.error(
-                "Master Key not set for Proxy. Please set Master Key to use Admin UI. Set `LITELLM_MASTER_KEY` in .env or set general_settings:master_key in config.yaml.  https://docs.litellm.ai/docs/proxy/virtual_keys. If set, use `--detailed_debug` to debug issue.".into(),
-                Some("master_key"), StatusCode::INTERNAL_SERVER_ERROR, false),
+                "Master Key not set for Proxy. \
+                 Please set Master Key to use Admin UI. \
+                 Set `LITELLM_MASTER_KEY` in .env or set general_settings:master_key in config.yaml.  \
+                 https://docs.litellm.ai/docs/proxy/virtual_keys. \
+                 If set, use `--detailed_debug` to debug issue."
+                    .into(),
+                Some("master_key"),
+                StatusCode::INTERNAL_SERVER_ERROR,
+                false,
+            ),
             Operation::ModelInfo => self.model_info(),
             Operation::Routes => json_answer(routes()),
             Operation::OpenApi => openapi(),
@@ -233,7 +254,6 @@ impl Persona for LiteLlm {
                 a.headers.extend([
                     ("x-litellm-response-cost", b"0".to_vec()),
                     ("x-litellm-key-spend", b"0.0".to_vec()),
-                    ("content-length", Vec::new()),
                     ("content-type", b"application/json".to_vec()),
                 ]);
             }
@@ -313,7 +333,15 @@ impl Persona for LiteLlm {
             Operation::Embeddings => "/embeddings",
             _ => "/models",
         };
-        self.error(format!("{route}: Invalid model name passed in model={model}. Call `/v1/models` to view available models for your key."),None,StatusCode::BAD_REQUEST,true)
+        self.error(
+            format!(
+                "{route}: Invalid model name passed in model={model}. \
+                 Call `/v1/models` to view available models for your key."
+            ),
+            None,
+            StatusCode::BAD_REQUEST,
+            true,
+        )
     }
     fn identifier(&self, r: &TrapRequest<'_>, prefix: &str) -> String {
         identifier(r, prefix, true)
@@ -334,7 +362,20 @@ impl Persona for LiteLlm {
         usage
     }
     fn chat_answer(&self, completion: Completion<ChatChoice>) -> Answer {
-        json_answer(completion)
+        json_answer(LiteChat::from(completion))
+    }
+    fn chat_chunk(&self, source: &EventSource, completion: Completion<ChatChunkChoice>) {
+        if completion.usage.is_some() {
+            send(source, LiteChat::from(completion));
+        } else {
+            send(source, completion);
+        }
+    }
+    fn text_answer(&self, completion: Completion<TextChoice>) -> Answer {
+        json_answer(completion.lite())
+    }
+    fn text_chunk(&self, source: &EventSource, completion: Completion<TextChoice>) {
+        send(source, completion.lite_chunk());
     }
 }
 #[derive(Deserialize)]
@@ -488,7 +529,16 @@ impl Persona for Vllm {
                 }],
             }),
             Operation::Metrics => {
-                let mut a=Answer::new(Payload::Bytes(format!("# HELP vllm:num_requests_running Number of requests currently running on GPU.\n# TYPE vllm:num_requests_running gauge\nvllm:num_requests_running{{model_name=\"{}\"}} 0.0\n# HELP vllm:num_requests_waiting Number of requests waiting to be processed.\n# TYPE vllm:num_requests_waiting gauge\nvllm:num_requests_waiting{{model_name=\"{}\"}} 0.0\n",self.model_name(),self.model_name()).into_bytes()));
+                let metrics = format!(
+                    "# HELP vllm:num_requests_running Number of requests currently running on GPU.\n\
+                     # TYPE vllm:num_requests_running gauge\n\
+                     vllm:num_requests_running{{model_name=\"{model}\"}} 0.0\n\
+                     # HELP vllm:num_requests_waiting Number of requests waiting to be processed.\n\
+                     # TYPE vllm:num_requests_waiting gauge\n\
+                     vllm:num_requests_waiting{{model_name=\"{model}\"}} 0.0\n",
+                    model = self.model_name(),
+                );
+                let mut a = Answer::new(Payload::Bytes(metrics.into_bytes()));
                 a.content_type = Some("text/plain; version=0.0.4; charset=utf-8");
                 a
             }
@@ -526,9 +576,6 @@ impl Persona for Vllm {
     }
     fn headers(&self, _: &TrapRequest<'_>, _: Operation, _: Option<&Parameters>, a: &mut Answer) {
         a.headers.insert(0, ("server", b"uvicorn".to_vec()));
-        if !matches!(a.payload, Payload::Events(_)) {
-            a.headers.push(("content-length", Vec::new()));
-        }
         if !matches!(a.payload, Payload::Empty) {
             let content_type = a.content_type.unwrap_or("application/json");
             a.headers
@@ -579,7 +626,9 @@ impl Persona for Vllm {
             let message = if request.store == Some(false) {
                 "background can only be used when `store` is true"
             } else {
-                "This vLLM engine does not support `store=True` and therefore does not support the background mode. To enable these features, set the environment variable `VLLM_ENABLE_RESPONSES_API_STORE=1` when launching the vLLM server."
+                "This vLLM engine does not support `store=True` and therefore does not support the background mode. \
+                 To enable these features, set the environment variable \
+                 `VLLM_ENABLE_RESPONSES_API_STORE=1` when launching the vLLM server."
             };
             return Some(self.response_error(message.into(), StatusCode::BAD_REQUEST));
         }
@@ -652,15 +701,19 @@ impl Persona for Vllm {
         struct VllmMessage {
             role: Role,
             content: Option<String>,
-            reasoning_content: Option<String>,
             tool_calls: Vec<ToolCall>,
+            reasoning_content: Option<String>,
         }
         #[derive(Serialize)]
         struct VllmChat {
-            #[serde(flatten)]
-            completion: Completion<VllmChoice>,
+            id: String,
+            object: Object,
+            created: u64,
+            model: String,
+            choices: Vec<VllmChoice>,
             service_tier: Option<String>,
             system_fingerprint: Option<String>,
+            usage: Option<Usage>,
             prompt_logprobs: Option<Value>,
             prompt_token_ids: Option<Vec<u32>>,
             kv_transfer_params: Option<Value>,
@@ -682,17 +735,16 @@ impl Persona for Vllm {
                 token_ids: None,
             })
             .collect();
+        let usage = completion.usage;
         json_answer(VllmChat {
-            completion: Completion {
-                id: completion.id,
-                object: completion.object,
-                created: completion.created,
-                model: completion.model,
-                choices,
-                usage: completion.usage,
-            },
+            id: completion.id,
+            object: completion.object,
+            created: completion.created,
+            model: completion.model,
+            choices,
             service_tier: None,
             system_fingerprint: None,
+            usage,
             prompt_logprobs: None,
             prompt_token_ids: None,
             kv_transfer_params: None,

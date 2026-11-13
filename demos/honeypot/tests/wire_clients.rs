@@ -1336,6 +1336,17 @@ for port in (4000,8000):
         assert response.status_code == 405 and response.headers.get('allow') == 'POST'
         response = raw.post(base+'/chat/completions',content='{')
         assert response.status_code == 400 and isinstance(response.json()['error'],dict)
+        import subprocess
+        with subprocess.Popen(
+            ['curl', '--silent', '--show-error', '--no-buffer', '--max-time', '15',
+             '-H', 'Content-Type: application/json', '-d',
+             json.dumps({'model':model,'messages':messages,'stream':True}),
+             base+'/chat/completions'], stdout=subprocess.PIPE, text=True,
+        ) as process:
+            arrivals = [time.monotonic() for line in process.stdout if line.startswith('data: ')]
+            assert process.wait() == 0
+        print('curl stream gaps', port, [round(b-a, 4) for a,b in zip(arrivals, arrivals[1:])])
+        assert len(arrivals) > 8 and arrivals[7] - arrivals[0] > 0.1
         with raw.stream('POST',base+'/chat/completions',json={'model':model,'messages':messages,'stream':True}) as response:
             lines, arrivals = [], []
             for line in response.iter_lines():
