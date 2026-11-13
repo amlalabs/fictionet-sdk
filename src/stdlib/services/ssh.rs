@@ -744,7 +744,7 @@ impl Farewells for Plain {
 }
 
 /// What a server sends, unasked, right after USERAUTH_SUCCESS.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Audit, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Announcement {
     /// Nothing more.
     #[default]

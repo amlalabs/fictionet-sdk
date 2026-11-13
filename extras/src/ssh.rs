@@ -38,6 +38,7 @@ use fictionet::stdlib::protocols::ssh::{Identification, KexInit};
 use fictionet::stdlib::services::ssh::{AuthMethod, Config, NoneMethod};
 
 pub mod honeypot;
+pub mod login;
 pub mod moduli;
 pub mod openssh;
 pub mod terminal;
@@ -77,9 +78,6 @@ pub struct Profile {
     pub max_attempts: u32,
     /// Optional authentication banner, sent before the first authentication result.
     pub banner: Option<String>,
-    /// Caller-supplied login text, normally rendered by Ubuntu's PAM session.
-    /// No host file or program is read or executed to populate it.
-    pub motd: Vec<u8>,
 }
 
 impl Profile {
@@ -88,8 +86,8 @@ impl Profile {
     /// Public-key and password authentication are enabled; keyboard-interactive
     /// and GSSAPI server authentication are disabled. There is no default
     /// authentication banner. Ubuntu disables sshd's `PrintMotd` and uses PAM
-    /// to display dynamic and static login text instead. This profile leaves
-    /// that text empty for the world to supply, without inventing host details.
+    /// to display dynamic and static login text instead; [`login`] makes that
+    /// text, and bash's prompt, from what the world supplies.
     pub fn ubuntu_24_04() -> Self {
         Self {
             identification: Identification::new(
@@ -102,7 +100,6 @@ impl Profile {
             login_grace: Duration::from_secs(120),
             max_attempts: 6,
             banner: None,
-            motd: Vec::new(),
         }
     }
 
@@ -245,14 +242,6 @@ impl Profile {
             preferred.retain(|name| available.contains(name));
         }
         proposal
-    }
-
-    /// Login text for a shell request, suppressed by a quiet login or a command.
-    /// PAM's login text can appear even without a PTY; exec and subsystem
-    /// requests must pass `shell = false`. The application supplies hush-login
-    /// policy through `quiet` and sends these bytes after authentication.
-    pub fn login_text(&self, shell: bool, quiet: bool) -> &[u8] {
-        if shell && !quiet { &self.motd } else { &[] }
     }
 }
 

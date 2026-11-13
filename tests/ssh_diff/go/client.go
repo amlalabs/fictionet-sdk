@@ -10,6 +10,11 @@
 //	client PORT shell
 //	    logs in the same way, asks for a terminal, starts a shell, types
 //	    "echo hello" into it and prints what came back.
+//	client login HOST:PORT USER KEYFILE TERM
+//	    logs in to HOST:PORT as USER with the private key in KEYFILE, asks
+//	    for a TERM terminal with the modes the library's documentation
+//	    uses, starts a shell and prints what the server sent until it was
+//	    quiet for two seconds.
 package main
 
 import (
@@ -34,6 +39,10 @@ func main() {
 				fmt.Println(family, name)
 			}
 		}
+		return
+	}
+	if os.Args[1] == "login" {
+		login(os.Args[2], os.Args[3], os.Args[4], os.Args[5])
 		return
 	}
 	port, family := os.Args[1], os.Args[2]
@@ -98,4 +107,60 @@ func shell(session *ssh.Session) {
 	check(err)
 	check(session.Wait())
 	fmt.Print(out.String())
+}
+
+func login(address, user, keyfile, term string) {
+	check := func(err error) {
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+	}
+	key, err := os.ReadFile(keyfile)
+	check(err)
+	signer, err := ssh.ParsePrivateKey(key)
+	check(err)
+	client, err := ssh.Dial("tcp", address, &ssh.ClientConfig{
+		User:            user,
+		Auth:            []ssh.AuthMethod{ssh.PublicKeys(signer)},
+		HostKeyCallback: ssh.InsecureIgnoreHostKey(),
+		Timeout:         60 * time.Second,
+	})
+	check(err)
+	defer client.Close()
+	session, err := client.NewSession()
+	check(err)
+	modes := ssh.TerminalModes{ssh.ECHO: 0, ssh.TTY_OP_ISPEED: 14400, ssh.TTY_OP_OSPEED: 14400}
+	check(session.RequestPty(term, 40, 80, modes))
+	stdout, err := session.StdoutPipe()
+	check(err)
+	check(session.Shell())
+	chunks := make(chan []byte)
+	go func() {
+		for {
+			chunk := make([]byte, 65536)
+			n, err := stdout.Read(chunk)
+			if n > 0 {
+				chunks <- chunk[:n]
+			}
+			if err != nil {
+				close(chunks)
+				return
+			}
+		}
+	}()
+	var out []byte
+	for {
+		select {
+		case chunk, open := <-chunks:
+			if !open {
+				os.Stdout.Write(out)
+				return
+			}
+			out = append(out, chunk...)
+		case <-time.After(2 * time.Second):
+			os.Stdout.Write(out)
+			return
+		}
+	}
 }

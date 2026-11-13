@@ -18,6 +18,7 @@ mod evidence;
 mod exposure;
 mod prober;
 mod provision;
+mod reference;
 
 use std::io::Write;
 use std::net::Ipv4Addr;
@@ -50,8 +51,11 @@ const MUSL: &str = "x86_64-unknown-linux-musl";
 /// Set in the environment of the musl build, where this executable stands in
 /// for the C compiler.
 pub const MUSL_CC: &str = "FICTIONET_XTASK_MUSL_CC";
+/// Names the commit a build is made from, which the honeypot records in
+/// every run's configuration (`BuildCommit::THIS_BUILD`).
+const COMMIT_VARIABLE: &str = "HONEYPOT_COMMIT";
 
-const USAGE: &str = "expected honeypot-aws launch, deploy, expose, unexpose, status, dashboard, stop, start, terminate, check DIR, or probe launch|terminate";
+const USAGE: &str = "expected honeypot-aws launch, deploy, expose, unexpose, status, dashboard, stop, start, terminate, check DIR, probe launch|terminate, or reference [clean]";
 
 pub fn run(args: &[String]) -> Result {
     let files = Files::locate()?;
@@ -59,6 +63,11 @@ pub fn run(args: &[String]) -> Result {
         && command == "check"
     {
         return check::run(&files, Path::new(directory));
+    }
+    if let [command, rest @ ..] = args
+        && command == "reference"
+    {
+        return reference::run(&files, rest);
     }
     if let [probe, action] = args
         && probe == "probe"
@@ -954,7 +963,8 @@ fn build(root: &Path, binary: Binary, log: Option<&Path>) -> Result<PathBuf> {
         ])
         .env("CARGO_TARGET_DIR", &target_dir)
         .env(format!("CC_{}", MUSL.replace('-', "_")), &compiler)
-        .env(MUSL_CC, "1");
+        .env(MUSL_CC, "1")
+        .env(COMMIT_VARIABLE, commit(root)?);
     if let Some(log) = log {
         let file = std::fs::File::create(log)?;
         command.stdout(file.try_clone()?).stderr(file);

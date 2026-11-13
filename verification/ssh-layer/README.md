@@ -688,7 +688,25 @@ passwords with a NUL, which the Noble VM
 does not read.
 
 Each client also
-asks for a terminal and a shell, and types a command into it. What each exchange
+asks for a terminal and a shell, and types a command into it. From login to
+the first prompt, `tests/ssh_diff/login.rs` has OpenSSH, paramiko and Go start
+a shell on the Noble server and on ours, as root and as `ubuntu`, in `vt100`,
+`xterm`, `xterm-256color` and `dumb` terminals and without one, and every
+byte agrees: the message of the day with the time, figures and addresses the
+Noble server showed, the last login, the sudo hint, bracketed paste and the
+prompt, and bash's answers to an empty line, Control-C and Control-D
+(`logins_show_what_the_noble_server_shows`). The same logins shown as in a
+`dumb` terminal, which has no bracketed paste, are told apart
+(`a_prompt_without_bracketed_paste_is_told_apart`). The honeypot shows
+Canonical's EC2 AMI, which differs from that image in its kernel, the news
+it caches, a temperature among its figures and the note on old package
+lists. With `SSH_DIFF_NOBLE_IMAGE=ec2` the same comparison runs against a
+real instance, which `cargo xtask-host honeypot-aws reference` launches,
+compares and deletes; on 2026-11-12 every login on a t3.nano from the
+current AMI matched. Before the logins it waits for the instance to settle
+and runs the news fetch its timer would run, and the test takes the disk
+reading together with fresh system figures, since a new instance's disk
+still fills in its first minutes. What each exchange
 allocates is held to the transport's stated scratch for every method, host
 key type and cipher family, and for a group exchange that falls back to a
 group larger than the request's largest (`tests/it/heap_measure.rs`); the
@@ -708,8 +726,10 @@ systemd-run --user --scope -q --slice=fictionet-work.slice -p MemoryMax=10G \
 
 and the real clients with `SSH_DIFF_PYTHON=<python with paramiko>
 SSH_DIFF_NOBLE=<host:port of a stock Noble server>
-SSH_DIFF_NOBLE_KEY=<Ed25519 key its ubuntu account takes> cargo test
---features tokio --test ssh_diff`.
+SSH_DIFF_NOBLE_KEY=<Ed25519 key its ubuntu and root accounts take> cargo test
+--features tokio --test ssh_diff`. The Noble server is the cloud image booted
+with cloud-init `users: [default]`, `disable_root: false` and the key in
+`ssh_authorized_keys`, so both accounts are the image's own.
 
 Not covered: `sk-*` security key signatures, which the persona names in
 `server-sig-algs` as Ubuntu does but the server does not verify; Kani on the

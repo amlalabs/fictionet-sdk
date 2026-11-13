@@ -1249,7 +1249,9 @@ mod tests {
         let options =
             honeypot_world::options::Options::parse(service.command()[1..].to_vec()).unwrap();
         writer
-            .lifecycle(Lifecycle::Configuration(Box::new(options.configuration())))
+            .lifecycle(Lifecycle::Configuration(Box::new(
+                options.configuration(fictionet::Seed::from_u64(1)),
+            )))
             .unwrap();
         writer
             .lifecycle(Lifecycle::BackendAttached {

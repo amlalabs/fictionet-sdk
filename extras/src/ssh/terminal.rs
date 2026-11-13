@@ -38,6 +38,20 @@ pub struct Terminal {
     after_cr: bool,
     discarding: bool,
     ended: bool,
+    escape: Escape,
+}
+
+/// How far into an escape sequence the input is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Escape {
+    /// Not in one.
+    Outside,
+    /// After ESC.
+    Started,
+    /// In a control sequence (`ESC [`), until its final byte.
+    Control,
+    /// After `ESC O`, which one more byte ends.
+    Shift,
 }
 
 impl Terminal {
@@ -50,6 +64,7 @@ impl Terminal {
             after_cr: false,
             discarding: false,
             ended: false,
+            escape: Escape::Outside,
         }
     }
 
@@ -72,8 +87,14 @@ impl Terminal {
     ///
     /// CR, LF and CRLF each terminate one line, including across reads.
     /// Backspace and DEL erase a byte, Control-U kills the line, and Control-C
-    /// interrupts it. Control-D submits a nonempty line without echoing a newline;
-    /// on an empty line it ends input. Other controls except tab are ignored.
+    /// interrupts it, echoing `^C` as a terminal does; the newline after it
+    /// is the program's to write. Control-D submits a nonempty line without
+    /// echoing a newline; on an empty line it ends input. Other controls
+    /// except tab are ignored. An escape sequence is dropped whole: ESC and
+    /// a control sequence (`ESC [` up to its final byte), ESC `O` and one
+    /// byte, or ESC and any other byte. So arrow keys, and the
+    /// bracketed-paste markers a terminal puts around a paste, never reach
+    /// the line.
     ///
     /// An overlong line reports one error and discards input until a terminator,
     /// Control-C or Control-U. No partial line event is emitted. After `End`,
@@ -83,6 +104,20 @@ impl Terminal {
             return Ok(None);
         }
         let after_cr = std::mem::replace(&mut self.after_cr, byte == b'\r');
+        let escape = self.escape;
+        self.escape = match (escape, byte) {
+            (Escape::Outside, 0x1b) => Escape::Started,
+            (Escape::Outside, _) => Escape::Outside,
+            (Escape::Started, b'[') => Escape::Control,
+            (Escape::Started, b'O') => Escape::Shift,
+            (Escape::Control, 0x40..=0x7e) | (Escape::Started | Escape::Shift, _) => {
+                Escape::Outside
+            }
+            (Escape::Control, _) => Escape::Control,
+        };
+        if escape != Escape::Outside || self.escape != Escape::Outside {
+            return Ok(None);
+        }
         if byte == b'\n' && after_cr {
             return Ok(None);
         }
@@ -101,7 +136,7 @@ impl Terminal {
             3 => {
                 self.line.clear();
                 self.discarding = false;
-                self.echo_bytes(output, b"^C\r\n");
+                self.echo_bytes(output, b"^C");
                 Ok(Some(Event::Interrupt))
             }
             4 if self.line.is_empty() => {
