@@ -18,6 +18,7 @@
 
 use std::cmp::Ordering;
 use std::hash::{Hash, Hasher};
+use std::ops::RangeBounds;
 
 use super::FIXED_PLACES;
 use crate::{Audit, Fork};
@@ -215,7 +216,7 @@ impl<T: Hash, const N: usize> Hash for Fifo<T, N> {
 
 /// Values by key. The entries are kept in key order in the places below
 /// the length.
-#[derive(Fork, Audit)]
+#[derive(Fork, Audit, PartialEq, Eq, Hash)]
 pub struct Table<K, V, const N: usize = FIXED_PLACES> {
     entries: [Option<(K, V)>; N],
     len: usize,
@@ -315,10 +316,22 @@ impl<K: Ord, V, const N: usize> Table<K, V, N> {
         Some(entry)
     }
 
+    /// The entries are the places up to the first empty one, as a
+    /// sequence's items are, so each step of the iterator looks at one
+    /// place.
     pub fn iter(&self) -> impl Iterator<Item = (&K, &V)> {
-        (0..N)
-            .filter(|&at| at < self.len)
-            .filter_map(|at| self.entries[at].as_ref().map(|(key, value)| (key, value)))
+        self.entries
+            .iter()
+            .map_while(|entry| entry.as_ref().map(|(key, value)| (key, value)))
+    }
+
+    /// # Panics
+    ///
+    /// Never: an empty range gives no entries. The standard form panics
+    /// for a range that starts after it ends, which code over both forms
+    /// does not ask for.
+    pub fn range(&self, range: impl RangeBounds<K>) -> impl Iterator<Item = (&K, &V)> {
+        self.iter().filter(move |(key, _)| range.contains(*key))
     }
 }
 

@@ -17,11 +17,14 @@ use crate::Packet;
 /// was handed to with [`Env::give`](super::Env::give) or
 /// [`World::give`](super::World::give), and only that proc uses it: a
 /// proc that sends, receives, closes or hands on an end that is not its
-/// own panics. Retiring a proc closes the ends that belong to it, and
-/// [`Env::close`](super::Env::close) closes one at once. Closing an end
-/// closes the link both ways: the packets queued for the closed end are
-/// lost, the other end reads what was already sent to it and then
-/// [`Closed`], and packets sent either way after that are dropped.
+/// own panics. The post end of an inbox, made by
+/// [`Env::inbox`](super::Env::inbox), belongs to no proc: any proc sends
+/// through it, and only through it. Retiring a proc closes the ends that
+/// belong to it, and [`Env::close`](super::Env::close) closes one at
+/// once. Closing an end closes the link both ways: the packets queued
+/// for the closed end are lost, the other end reads what was already sent
+/// to it and then [`Closed`], and packets sent either way after that are
+/// dropped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Audit, Fork)]
 pub struct LinkEnd {
     pub(super) link: Id<Link>,
@@ -78,6 +81,10 @@ pub(super) struct Link {
     /// node of the proc that made the link, the node that pays for an
     /// attachment, or the world's root for a link the world's owner made.
     pub(super) payer: BudgetId,
+    /// Whether it is an inbox: its [`Side::Inside`] end belongs to the proc
+    /// that reads it, and any proc may send through its [`Side::Outside`]
+    /// end, which belongs to no proc.
+    pub(super) inbox: bool,
     /// The attachment whose end is [`Side::Outside`], for an attachment's
     /// link.
     pub(super) attachment: Option<AttachId>,
@@ -132,12 +139,13 @@ impl End {
 }
 
 impl Link {
-    pub(super) fn new(limit: Option<usize>, payer: BudgetId, attachment: Option<AttachId>) -> Link {
+    pub(super) fn new(limit: Option<usize>, payer: BudgetId, inbox: bool) -> Link {
         Link {
             limit,
             ends: [End::new(), End::new()],
             payer,
-            attachment,
+            inbox,
+            attachment: None,
         }
     }
 

@@ -7,7 +7,10 @@
 //! with room for one of two allocations and spawns two allocators into
 //! it, so that the second waits for room with the `charge` step until the
 //! first gives its bytes back, and a proc that is done while its child
-//! still waits to read a link nothing is sent on. Every proc ends.
+//! still waits to read a link nothing is sent on, and a proc that makes
+//! an inbox with room for one packet, spawns two procs that post to it,
+//! and reads both after a nap, so that the second waits for room in the
+//! full inbox until the first post is read. Every proc ends.
 //!
 //! The lab is the explorer's: a choice steps the next ready proc
 //! ([`World::step_one`]), or, once none is ready, moves the clock to the
@@ -19,11 +22,13 @@
 //! - **StepPost.** Once the ready queue is empty, which is when
 //!   `World::step` would return, the deadline is none or later than now.
 //! - **NoLostWake.** A proc that waits to read an end is ready once a
-//!   packet is queued there, or the link is closed.
+//!   packet is queued there, or the link is closed; and the oldest proc
+//!   that waits to post to an inbox is ready once its packet fits there,
+//!   or the inbox has closed.
 //! - **WakeOnce.** A wake that fires is taken out of its proc's slot at
 //!   once, and the proc is stepped for it before time moves again.
-//! - **NoStale.** No wait at a link end, and no ask, names a proc that
-//!   has retired.
+//! - **NoStale.** No wait at a link end or to post, and no ask, names a
+//!   proc that has retired.
 //! - **RoomFits.** A proc waiting for room is ready once its bytes fit:
 //!   one refused a charge, one refused a send for room, and, by its own
 //!   account in the world's state, the proc that allocates second.
@@ -89,6 +94,8 @@ pub struct Seen {
     pub wanter: Option<ProcId>,
     /// The bytes it waits to charge, by its own account, while it waits.
     pub wants: Option<usize>,
+    /// The bytes the inbox's reader read, in order.
+    pub mail: Vec<u8>,
 }
 
 /// The room in the allocators' node.
@@ -140,6 +147,10 @@ pub enum Part {
         /// When it is done.
         until: Sleep,
     },
+    /// Makes an inbox, spawns two posters to it, and reads both posts.
+    Mailbox(Mailbox),
+    /// Posts one packet to an inbox, waiting while it is full.
+    Posts(SendPacket),
 }
 
 impl Step<Seen, Part> for Part {
@@ -184,6 +195,8 @@ impl Step<Seen, Part> for Part {
                 }
                 until.step(env)
             }
+            Part::Mailbox(mailbox) => mailbox.step(env),
+            Part::Posts(posting) => posting.step(env),
         }
     }
 
@@ -199,7 +212,9 @@ impl Step<Seen, Part> for Part {
             | Part::Silent
             | Part::Spins
             | Part::Reads(_)
-            | Part::Watcher { .. } => {}
+            | Part::Watcher { .. }
+            | Part::Mailbox(_)
+            | Part::Posts(_) => {}
         }
     }
 }
@@ -225,7 +240,12 @@ impl Rebase for Part {
             },
             Part::Asker { gives_up, .. } => gives_up.rebase(now),
             Part::Watcher { until, .. } => until.rebase(now),
-            Part::Silent | Part::Spins | Part::Reads(_) => {}
+            Part::Mailbox(mailbox) => {
+                if let Some(nap) = &mut mailbox.nap {
+                    nap.rebase(now);
+                }
+            }
+            Part::Silent | Part::Spins | Part::Reads(_) | Part::Posts(_) => {}
         }
     }
 }
@@ -330,6 +350,64 @@ impl Step<Seen, Part> for Pong {
                 Poll::Ready(Ok(Err(Closed)) | Err(Elapsed)) => return Poll::Ready(()),
             }
         }
+    }
+}
+
+/// Makes an inbox with room for one packet and spawns two procs that each
+/// post one to it, then naps 1 ms, by which time the inbox is full and
+/// the second waits, and reads both posts.
+#[derive(Debug, PartialEq, Eq, Hash, Fork)]
+pub struct Mailbox {
+    /// The inbox's read end, once made.
+    read: Option<LinkEnd>,
+    /// The nap, until it is over.
+    nap: Option<Sleep>,
+    /// Posts still to read.
+    left: u8,
+}
+
+impl Mailbox {
+    fn new() -> Mailbox {
+        Mailbox {
+            read: None,
+            nap: Some(sleep(ms(1))),
+            left: 2,
+        }
+    }
+}
+
+impl Step<Seen, Part> for Mailbox {
+    type Output = ();
+
+    fn step(&mut self, env: &mut Env<'_, Seen, Part>) -> Poll<()> {
+        let read = match self.read {
+            Some(read) => read,
+            None => {
+                let (read, post) = env.inbox(Some(one_packet()));
+                for tag in [10, 11] {
+                    env.spawn(Part::Posts(send(post, Packet::new([tag]))));
+                }
+                self.read = Some(read);
+                read
+            }
+        };
+        if let Some(nap) = &mut self.nap {
+            if nap.step(env).is_pending() {
+                return Poll::Pending;
+            }
+            self.nap = None;
+        }
+        while self.left > 0 {
+            match env.recv(read) {
+                Ok(Some(packet)) => {
+                    env.state().mail.push(packet[0]);
+                    self.left -= 1;
+                }
+                Ok(None) => return Poll::Pending,
+                Err(Closed) => return Poll::Ready(()),
+            }
+        }
+        Poll::Ready(())
     }
 }
 
@@ -525,6 +603,12 @@ pub enum Broken {
         /// The proc.
         reader: ProcId,
     },
+    /// The oldest proc that waits to post to an inbox has room there, or
+    /// the inbox has closed, and is not ready.
+    PostLost {
+        /// The proc.
+        poster: ProcId,
+    },
     /// A wake that fired is still in its proc's slot.
     WakeKept {
         /// The proc.
@@ -575,7 +659,7 @@ impl Broken {
     pub fn property(&self) -> Property {
         match self {
             Broken::StepPost { .. } => Property::StepPost,
-            Broken::NoLostWake { .. } => Property::NoLostWake,
+            Broken::NoLostWake { .. } | Broken::PostLost { .. } => Property::NoLostWake,
             Broken::WakeKept { .. } | Broken::WakeNotDelivered { .. } => Property::WakeOnce,
             Broken::NoStale { .. } => Property::NoStale,
             Broken::RoomFits { .. } => Property::RoomFits,
@@ -708,6 +792,7 @@ impl Model for WorldCore {
                 until: sleep(ms(3)),
             },
         );
+        world.spawn(None, Part::Mailbox(Mailbox::new()));
         match self.variant {
             Variant::Silent => {
                 world.spawn(None, Part::Silent);
@@ -822,6 +907,21 @@ impl Model for WorldCore {
                         need,
                     });
                 }
+            }
+        }
+        // The posts wait by inbox, oldest first: the first of each inbox
+        // is the one its reader's take readies.
+        let mut inbox = None;
+        for post in view.posts() {
+            if !view.is_live(post.by) {
+                return Err(Broken::NoStale { by: Some(post.by) });
+            }
+            if inbox == Some(post.to) {
+                continue;
+            }
+            inbox = Some(post.to);
+            if view.fits(post.to, post.need) && !queued(&view, post.by) {
+                return Err(Broken::PostLost { poster: post.by });
             }
         }
         if let Some(ask) = view.asks().find(|ask| !view.is_live(ask.by)) {

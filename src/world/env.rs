@@ -152,11 +152,19 @@ impl<'w, S, P> Env<'w, S, P> {
     /// dropped, and so is a packet larger than the link's whole limit,
     /// which could never fit: both count as sent.
     ///
+    /// `end` may also be the post end of an inbox ([`inbox`](Self::inbox)),
+    /// which any proc sends through. A post the inbox has no room for
+    /// waits on this proc, in the inbox's line of posters, and the proc
+    /// is readied, oldest poster first, when the reader takes from it.
+    ///
     /// # Panics
     ///
-    /// If `end` does not belong to this proc.
+    /// If `end` does not belong to this proc, and is no inbox's post end.
     pub fn send(&mut self, end: LinkEnd, packet: Packet) -> Result<(), Packet> {
-        self.mine(end);
+        let post = self.core.is_post(end);
+        if !post {
+            self.mine(end);
+        }
         match self.core.put(end, packet) {
             Ok(Put::Queued) => {
                 self.declared.worked = true;
@@ -164,7 +172,11 @@ impl<'w, S, P> Env<'w, S, P> {
             }
             Ok(Put::Dropped) => Ok(()),
             Err((packet, need)) => {
-                self.core.wait_send(self.me, end, need);
+                if post {
+                    self.core.wait_post(self.me, end, need);
+                } else {
+                    self.core.wait_send(self.me, end, need);
+                }
                 Err(packet)
             }
         }
@@ -177,11 +189,41 @@ impl<'w, S, P> Env<'w, S, P> {
     /// room. Both ends belong to this proc until it hands them on with
     /// [`give`](Self::give).
     pub fn link(&mut self, limit: Option<usize>) -> (LinkEnd, LinkEnd) {
+        self.link_in(self.budget, limit)
+    }
+
+    /// A new link as [`link`](Self::link) makes, whose queues count
+    /// against `node`, this proc's node or one under it, such as the node
+    /// of a proc it spawns into it with [`spawn_in`](Self::spawn_in): what
+    /// waits in a link to a connection counts against the connection.
+    ///
+    /// # Panics
+    ///
+    /// If `node` is neither this proc's node nor under it.
+    pub fn link_in(&mut self, node: BudgetId, limit: Option<usize>) -> (LinkEnd, LinkEnd) {
+        assert!(
+            node == self.budget || self.core.budgets.is_under(node, self.budget),
+            "a proc's links are paid for by its own node or one under it"
+        );
         self.declared.worked = true;
-        let (a, b) = self.core.link(limit, Some(self.budget));
+        let (a, b) = self.core.link(limit, Some(node));
         self.core.give(a, self.me);
         self.core.give(b, self.me);
         (a, b)
+    }
+
+    /// A new inbox that this proc reads and any proc may send to: its read
+    /// end, which belongs to this proc, and its post end, which belongs to
+    /// no proc and which others send through with [`send`](Self::send).
+    /// It holds at most `limit` bytes if there is a limit, counting each
+    /// packet as a link does, and what it holds counts against this
+    /// proc's node, which is what it costs the reader to keep. It closes
+    /// with its read end.
+    pub fn inbox(&mut self, limit: Option<usize>) -> (LinkEnd, LinkEnd) {
+        self.declared.worked = true;
+        let (read, post) = self.core.inbox(limit, self.budget);
+        self.core.give(read, self.me);
+        (read, post)
     }
 
     /// Closes `end`, and the link with it. The end stays this proc's: it

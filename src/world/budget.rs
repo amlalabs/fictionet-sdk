@@ -1,9 +1,9 @@
 //! Budget nodes: the world's tree of byte counts, and the charges made
 //! against them.
 
-use fictionet_buf::{Arena, Audit, Fork, Id, Seq};
+use fictionet_buf::{Arena, Audit, Fork, Id, Seq, Table};
 
-use super::core::NODES;
+use super::core::{Mark, NODES, of};
 
 /// A node in the world's tree of budgets.
 ///
@@ -52,12 +52,18 @@ pub(super) struct Node {
     /// and not given back.
     used: usize,
     parent: Option<BudgetId>,
+    /// How many procs that have not retired have their own node here or
+    /// under here: while any has, the node is charged and does not retire.
+    held_by: usize,
 }
 
-/// Every budget node of a world.
+/// Every budget node of a world, and each node's children.
 #[derive(Fork, PartialEq, Eq, Hash)]
 pub(super) struct Budgets {
     nodes: Arena<Node, NODES>,
+    /// Each node's children, by parent: a retire finds the nodes under it
+    /// here, without a look at every node.
+    children: Table<(BudgetId, Mark<BudgetId>), (), NODES>,
 }
 
 impl Budgets {
@@ -65,6 +71,7 @@ impl Budgets {
     pub(super) fn new() -> (Budgets, BudgetId) {
         let mut budgets = Budgets {
             nodes: Arena::new(),
+            children: Table::new(),
         };
         let root = budgets.add(None, usize::MAX);
         (budgets, root)
@@ -72,11 +79,16 @@ impl Budgets {
 
     /// A new node of at most `limit` bytes, under `parent`.
     pub(super) fn add(&mut self, parent: Option<BudgetId>, limit: usize) -> BudgetId {
-        BudgetId(self.nodes.insert(Node {
+        let id = BudgetId(self.nodes.insert(Node {
             limit,
             used: 0,
             parent,
-        }))
+            held_by: 0,
+        }));
+        if let Some(parent) = parent {
+            self.children.insert((parent, Mark::At(id)), ());
+        }
+        id
     }
 
     /// Whether `id` names a node that has not been retired.
@@ -118,21 +130,35 @@ impl Budgets {
         whole
     }
 
-    /// Whether charges to `a` and to `b` compete for room: some node with
-    /// a limit is `a` or above it, and `b` or above it.
-    pub(super) fn compete(&self, a: BudgetId, b: BudgetId) -> bool {
-        let mut at = Some(a);
+    /// Whether `id` itself, apart from the nodes above it, has room for
+    /// `bytes` more.
+    pub(super) fn has_room(&self, id: BudgetId, bytes: usize) -> bool {
+        self.nodes
+            .get(id.0)
+            .is_some_and(|node| node.limit - node.used >= bytes)
+    }
+
+    /// The parent of `id`, if it has one and is there.
+    pub(super) fn parent(&self, id: BudgetId) -> Option<BudgetId> {
+        self.nodes.get(id.0)?.parent
+    }
+
+    /// The nodes with a limit among `id` and the nodes above it, `id`
+    /// first: the nodes a charge to `id` needs room in.
+    pub(super) fn limited(&self, id: BudgetId) -> Seq<BudgetId, NODES> {
+        let mut limited = Seq::new();
+        let mut at = Some(id);
         for _ in 0..self.nodes.len() {
-            let Some(node) = at.and_then(|id| self.nodes.get(id.0)) else {
-                return false;
+            let Some(here) = at else { break };
+            let Some(node) = self.nodes.get(here.0) else {
+                break;
             };
-            let id = at.expect("looked up above");
-            if node.limit < usize::MAX && (id == b || self.is_under(b, id)) {
-                return true;
+            if node.limit < usize::MAX {
+                limited.push(here);
             }
             at = node.parent;
         }
-        false
+        limited
     }
 
     /// Counts `bytes` against `id` and every node above it, if they fit.
@@ -157,16 +183,17 @@ impl Budgets {
         }
     }
 
-    /// Gives `charge` back to its node and every node above it. True if
-    /// that freed room; false if the node has retired, which gave its
-    /// bytes back already.
+    /// Gives `charge` back to its node and every node above it. The node
+    /// if that freed room; `None` for a charge of nothing, or one whose
+    /// node has retired, which gave its bytes back already.
     ///
     /// # Panics
     ///
     /// If a node holds fewer bytes than the charge: a charge given back
     /// twice, or to a world other than the one that made it.
-    pub(super) fn release(&mut self, charge: Charge) -> bool {
+    pub(super) fn release(&mut self, charge: Charge) -> Option<BudgetId> {
         self.uncount(charge.node, charge.bytes)
+            .then_some(charge.node)
     }
 
     /// Takes `bytes` off `id` and every node above it.
@@ -203,28 +230,76 @@ impl Budgets {
         false
     }
 
+    /// Notes a proc whose own node is `id`, if `held`, or that proc's
+    /// retirement: `id` and every node above it count it.
+    pub(super) fn hold(&mut self, id: BudgetId, held: bool) {
+        let mut at = Some(id);
+        for _ in 0..self.nodes.len() {
+            let Some(node) = at.and_then(|id| self.nodes.get_mut(id.0)) else {
+                break;
+            };
+            if held {
+                node.held_by += 1;
+            } else {
+                node.held_by -= 1;
+            }
+            at = node.parent;
+        }
+    }
+
+    /// Whether a proc that has not retired has its own node at `id` or
+    /// under it.
+    pub(super) fn held(&self, id: BudgetId) -> bool {
+        self.nodes.get(id.0).is_some_and(|node| node.held_by > 0)
+    }
+
     /// Retires `id` and every node under it: what `id` held is given back
     /// to the nodes above it, and the nodes are taken out. Returns the
     /// nodes taken out.
     pub(super) fn retire(&mut self, id: BudgetId) -> Seq<BudgetId, NODES> {
-        let mut gone = Seq::new();
+        let gone = self.under(id);
         let Some(&Node { parent, used, .. }) = self.nodes.get(id.0) else {
             return gone;
         };
         if let Some(parent) = parent {
             self.uncount(parent, used);
-        }
-        for (other, _) in self.nodes.iter() {
-            let other = BudgetId(other);
-            if other == id || self.is_under(other, id) {
-                gone.push(other);
-            }
+            self.children.remove(&(parent, Mark::At(id)));
         }
         for at in 0..gone.len() {
-            let gone = *gone.get(at).expect("within the length");
-            self.nodes.remove(gone.0);
+            let node = *gone.get(at).expect("within the length");
+            let mut under: Seq<BudgetId, NODES> = Seq::new();
+            for (&(_, child), ()) in self.children.range(of(node)) {
+                if let Mark::At(child) = child {
+                    under.push(child);
+                }
+            }
+            for at in 0..under.len() {
+                let child = *under.get(at).expect("within the length");
+                self.children.remove(&(node, Mark::At(child)));
+            }
+            self.nodes.remove(node.0);
         }
         gone
+    }
+
+    /// `id` and every node under it, found through each node's children:
+    /// every node found is listed once, and each is looked at once. Empty
+    /// if `id` is gone.
+    pub(super) fn under(&self, id: BudgetId) -> Seq<BudgetId, NODES> {
+        let mut under: Seq<BudgetId, NODES> = Seq::new();
+        if !self.contains(id) {
+            return under;
+        }
+        under.push(id);
+        for at in 0..self.nodes.len() {
+            let Some(&node) = under.get(at) else { break };
+            for (&(_, child), ()) in self.children.range(of(node)) {
+                if let Mark::At(child) = child {
+                    under.push(child);
+                }
+            }
+        }
+        under
     }
 
     /// Counts `bytes` against the root, which always has room: the bytes

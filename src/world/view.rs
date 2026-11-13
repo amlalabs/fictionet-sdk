@@ -2,7 +2,7 @@
 
 use super::core::{Core, PROCS};
 use super::link::Side;
-use fictionet_buf::{Fork, Seq};
+use fictionet_buf::{Fork, Seq, Table};
 
 use super::{AskId, AttachId, BudgetId, LinkEnd, ProcId, Rebase, World};
 use crate::time::Instant;
@@ -36,6 +36,9 @@ pub struct ProcView {
 pub struct LinkView {
     /// The attachment whose link this is, for an attachment's link.
     pub attachment: Option<AttachId>,
+    /// Whether it is an inbox: its first end is the reader's, and its
+    /// second, the post end, belongs to no proc.
+    pub inbox: bool,
     /// Its ends: the first made, which is the world's end of an
     /// attachment's link, and the second.
     pub ends: [EndView; 2],
@@ -58,6 +61,17 @@ pub struct EndView {
     /// The bytes its owner waits to send from it, if a send was refused
     /// for room.
     pub send_wait: Option<usize>,
+}
+
+/// A proc that waits to post to an inbox that had no room for its packet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PostView {
+    /// The proc.
+    pub by: ProcId,
+    /// The inbox's post end it sends through.
+    pub to: LinkEnd,
+    /// The bytes its packet needs.
+    pub need: usize,
 }
 
 /// What the core keeps of an ask.
@@ -95,6 +109,9 @@ impl<S: Fork + Rebase, P: Fork + Rebase> World<S, P> {
         for (id, _) in world.core.procs.iter() {
             procs.push(id);
         }
+        // The wake table is keyed by time, so it is built again from the
+        // rebased wakes.
+        world.core.wakes = Table::new();
         for at in 0..procs.len() {
             let id = *procs.get(at).expect("within the length");
             if let Some(wake) = world
@@ -104,6 +121,8 @@ impl<S: Fork + Rebase, P: Fork + Rebase> World<S, P> {
                 .and_then(|proc| proc.wake.as_mut())
             {
                 wake.at.rebase(now);
+                let key = (wake.at, wake.arming);
+                world.core.wakes.insert(key, ProcId(id));
             }
         }
         world.state.rebase(now);
@@ -146,6 +165,7 @@ impl<'w> View<'w> {
     pub fn links(&self) -> impl Iterator<Item = LinkView> + 'w {
         self.core.links.iter().map(|(link, of)| LinkView {
             attachment: of.attachment,
+            inbox: of.inbox,
             ends: [Side::Inside, Side::Outside].map(|side| {
                 let at = of.end(side);
                 let outside = of.attachment.is_some() && side == Side::Outside;
@@ -159,6 +179,22 @@ impl<'w> View<'w> {
                 }
             }),
         })
+    }
+
+    /// Every wait to post to an inbox, by inbox and, within one, oldest
+    /// first, which is the order its posters are readied in.
+    pub fn posts(&self) -> impl Iterator<Item = PostView> + 'w {
+        self.core
+            .posts
+            .iter()
+            .map(|(&(link, _), &(by, need))| PostView {
+                by,
+                to: LinkEnd {
+                    link,
+                    side: Side::Outside,
+                },
+                need,
+            })
     }
 
     /// Every ask the core keeps: each until its proc learns it was

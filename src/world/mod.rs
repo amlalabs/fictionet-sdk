@@ -173,7 +173,7 @@ pub use self::primitives::{Charging, Recv, SendPacket, Sleep, charge, recv, send
 pub use self::real::{Bell, Real, RealError};
 pub use self::real::{RealClock, turn};
 pub use self::step::Step;
-pub use self::view::{AskView, EndView, LinkView, ProcView, View};
+pub use self::view::{AskView, EndView, LinkView, PostView, ProcView, View};
 pub use fictionet_derive::steps;
 
 use self::core::{Core, PROCS};

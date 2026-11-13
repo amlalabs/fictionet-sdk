@@ -1,7 +1,16 @@
 //! The core: everything in a world but its state and its procs' parts. It
 //! has no type parameter: it is ids, integers and packets.
+//!
+//! What the core looks up often it keeps in tables: the wakes in time
+//! order, the line of waits for room at each node with a limit, and who
+//! owns each link end, each child proc, each ask and each paid link. A
+//! table is a `BTreeMap` in a normal build and an array it scans under
+//! Kani, so no call walks every proc or every link in a normal build, and
+//! the code is the same text in both.
 
-use fictionet_buf::{Arena, Audit, Fifo, Fork, Id, Seq};
+use std::ops::RangeInclusive;
+
+use fictionet_buf::{Arena, Audit, Fifo, Fork, Id, Seq, Table};
 
 use super::ask::{AskId, Asked};
 use super::attach::{AttachId, Attached, Input};
@@ -12,36 +21,51 @@ use crate::{AttachError, Packet};
 
 // Proof sizes. Each container in the core is an array of a fixed number of
 // places under Kani and grows as it needs in every other build, where these
-// numbers mean nothing. Each is the fewest places the core's own harnesses
-// fill: one proc stepped once, which is the claim they check, with the root
-// node and the proc's own. A harness that needs more fails loudly when a
-// container fills, and raises the number here. A list the core makes while
-// it works is as long as what it lists can be.
+// numbers mean nothing. Each is the fewest places the core's harnesses
+// fill, and the largest harness sets it: the room harness, with two procs,
+// a limited node, the root and each proc's own node. The step and
+// `wake_at` harnesses run one proc and leave the rest of the places empty.
+// A harness that needs more fails loudly when a container fills, and
+// raises the number here. A list the core makes while it works is as long
+// as what it lists can be.
 
-/// Procs: the step and `wake_at` harnesses run one. Each proc's part, its
-/// place in the ready queue, and the procs a scan lists are bounded by it.
-pub(super) const PROCS: usize = 1;
+/// Procs: the room harness runs two. Each proc's part, its place in the
+/// ready queue, its wake, its place in a line for room, and the procs a
+/// scan lists are bounded by it.
+pub(super) const PROCS: usize = 2;
 
-/// Budget nodes: the root and the one proc's own node.
-pub(super) const NODES: usize = 2;
+/// Budget nodes: the root, a limited node, and two procs' own nodes.
+pub(super) const NODES: usize = 4;
 
-/// Links: neither harness makes one, and one keeps the type usable.
+/// Links: no harness makes one, and one keeps the type usable.
 pub(super) const LINKS: usize = 1;
 
-/// Packets queued at one end of a link: neither harness queues one.
+/// Packets queued at one end of a link: no harness queues one.
 pub(super) const QUEUED: usize = 1;
 
-/// Attachments: neither harness attaches a sandbox.
+/// Attachments: no harness attaches a sandbox.
 pub(super) const ATTACHMENTS: usize = 1;
 
-/// Asks in flight: neither harness asks.
+/// Asks in flight: no harness asks.
 pub(super) const ASKS: usize = 1;
 
-/// Procs one step spawns: the harnesses' proc spawns none.
+/// Procs one step spawns: no harness spawns one in a step.
 pub(super) const SPAWNED: usize = 1;
 
 /// Link ends, two to a link.
 const ENDS: usize = 2 * LINKS;
+
+/// Places in the lines for room: a waiting proc stands in the line of each
+/// limited node that refused it, and the room harness's waiter in one.
+const LINED: usize = PROCS;
+
+/// Adds `id` to `procs` unless it is there: a proc is readied, or lined
+/// up again, once.
+fn once(procs: &mut Seq<ProcId, PROCS>, id: ProcId) {
+    if !procs.iter().any(|&listed| listed == id) {
+        procs.push(id);
+    }
+}
 
 /// The name of a proc: a part a world runs, spawned with
 /// [`World::spawn`](super::World::spawn) or [`Env::spawn`](super::Env::spawn).
@@ -55,12 +79,33 @@ impl ProcId {
     }
 }
 
+/// A place in a table keyed by an owner and what it owns: below
+/// everything the owner owns, at one thing, or above everything. A table
+/// so keyed lists what one owner owns as a range, from its `Low` to its
+/// `High`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Fork)]
+pub(super) enum Mark<T> {
+    Low,
+    At(T),
+    High,
+}
+
+/// Every key of `owner` in a table keyed by an owner and a [`Mark`].
+pub(super) fn of<A: Copy, T>(owner: A) -> RangeInclusive<(A, Mark<T>)> {
+    (owner, Mark::Low)..=(owner, Mark::High)
+}
+
+/// Every key of `node` in a line keyed by a node and an age.
+fn line_of(node: BudgetId) -> RangeInclusive<(BudgetId, u64)> {
+    (node, 0)..=(node, u64::MAX)
+}
+
 /// A proc's wake time, with the number of wakes armed before it, which
 /// orders wakes at one time.
 #[derive(Clone, Copy, Fork, PartialEq, Eq, Hash)]
 pub(super) struct Wake {
     pub(super) at: Instant,
-    arming: u64,
+    pub(super) arming: u64,
 }
 
 /// A proc's wait for room in its own budget node: the bytes the charge it
@@ -91,6 +136,9 @@ pub(super) struct Proc {
     on_links: bool,
     /// Whether it waits for the answer to one of its asks, which say so.
     on_asks: bool,
+    /// Whether it waits to post to an inbox, which its entries in the
+    /// posting table say.
+    on_posts: bool,
 }
 
 /// What a step declared, collected by its [`Env`](super::Env) and handed
@@ -125,8 +173,8 @@ pub(super) enum Taken {
 }
 
 /// Everything in a world but its state and its parts: the clock, the
-/// procs, the ready queue, links, budgets, attachments, and the asks in
-/// flight.
+/// procs, the ready queue, links, budgets, attachments, the asks in
+/// flight, and the tables that find what the core looks up.
 #[derive(Fork, PartialEq, Eq, Hash)]
 pub(super) struct Core {
     /// The time of the current or last step.
@@ -143,6 +191,30 @@ pub(super) struct Core {
     root: BudgetId,
     pub(super) attachments: Arena<Attached, ATTACHMENTS>,
     pub(super) asks: Arena<Asked, ASKS>,
+    /// Every proc's wake, by time and then arming: the earliest first.
+    pub(super) wakes: Table<(Instant, u64), ProcId, PROCS>,
+    /// The line of procs waiting for room at each node with a limit, by
+    /// node and then age: a proc waits in the line of each limited node
+    /// that refused it, for want of room or behind an older wait there.
+    lines: Table<(BudgetId, u64), ProcId, LINED>,
+    /// The procs waiting for room to send, by each limited node at or
+    /// above the paying node of the link they send on, and then age: who
+    /// waits, the end it sends from, and what its packet needs.
+    sends: Table<(BudgetId, u64), (ProcId, LinkEnd, usize), { ENDS + PROCS }>,
+    /// The procs waiting to post to each inbox, by inbox and then age,
+    /// with what each one's packet needs.
+    pub(super) posts: Table<(Id<Link>, u64), (ProcId, usize), PROCS>,
+    /// The posts each proc waits to make, by proc and age: the inbox's
+    /// end it posts through.
+    posting: Table<(ProcId, Mark<u64>), LinkEnd, PROCS>,
+    /// The link ends each proc owns.
+    owned: Table<(ProcId, Mark<LinkEnd>), (), ENDS>,
+    /// Each proc's children.
+    children: Table<(ProcId, Mark<ProcId>), (), PROCS>,
+    /// Each proc's asks.
+    asked: Table<(ProcId, Mark<AskId>), (), ASKS>,
+    /// The links each budget node pays for.
+    paid: Table<(BudgetId, Mark<Id<Link>>), (), LINKS>,
 }
 
 /// Puts `id` on the ready queue, unless it is there already or gone.
@@ -168,6 +240,15 @@ impl Core {
             root,
             attachments: Arena::new(),
             asks: Arena::new(),
+            wakes: Table::new(),
+            lines: Table::new(),
+            sends: Table::new(),
+            posts: Table::new(),
+            posting: Table::new(),
+            owned: Table::new(),
+            children: Table::new(),
+            asked: Table::new(),
+            paid: Table::new(),
         }
     }
 
@@ -198,7 +279,8 @@ impl Core {
             (None, None) => self.root,
         };
         let budget = self.budgets.add(Some(above), usize::MAX);
-        ProcId(self.procs.insert(Proc {
+        self.budgets.hold(budget, true);
+        let id = ProcId(self.procs.insert(Proc {
             parent,
             budget,
             queued: false,
@@ -206,7 +288,12 @@ impl Core {
             room: None,
             on_links: false,
             on_asks: false,
-        }))
+            on_posts: false,
+        }));
+        if let Some(parent) = parent {
+            self.children.insert((parent, Mark::At(id)), ());
+        }
+        id
     }
 
     /// Whether `id` names a proc that has not retired.
@@ -222,17 +309,15 @@ impl Core {
     /// Whether a proc that has not retired charges `node` or a node under
     /// it.
     pub(super) fn charged(&self, node: BudgetId) -> bool {
-        self.procs
-            .iter()
-            .any(|(_, proc)| proc.budget == node || self.budgets.is_under(proc.budget, node))
+        self.budgets.held(node)
     }
 
-    /// `id`'s children, in the order of their slots.
+    /// `id`'s children, in the order of their ids.
     pub(super) fn children(&self, id: ProcId) -> Seq<ProcId, PROCS> {
         let mut children = Seq::new();
-        for (child, proc) in self.procs.iter() {
-            if proc.parent == Some(id) {
-                children.push(ProcId(child));
+        for (&(_, child), ()) in self.children.range(of(id)) {
+            if let Mark::At(child) = child {
+                children.push(child);
             }
         }
         children
@@ -258,17 +343,14 @@ impl Core {
     /// Readies every proc whose wake time is at or before `now`, in time
     /// and then arming order, taking each wake out.
     pub(super) fn fire(&mut self, now: Instant) {
-        let mut due: Seq<(Instant, u64, ProcId), PROCS> = Seq::new();
-        for (id, proc) in self.procs.iter() {
-            if let Some(Wake { at, arming }) = proc.wake
-                && at <= now
-            {
-                let place = due.partition_point(|&(time, order, _)| (time, order) < (at, arming));
-                due.insert(place, (at, arming, ProcId(id)));
+        for _ in 0..self.wakes.len() {
+            let Some((&(at, _), _)) = self.wakes.first() else {
+                break;
+            };
+            if at > now {
+                break;
             }
-        }
-        for place in 0..due.len() {
-            let (.., id) = *due.get(place).expect("within the length");
+            let (_, id) = self.wakes.pop_first().expect("looked at above");
             if let Some(proc) = self.procs.get_mut(id.0) {
                 proc.wake = None;
             }
@@ -278,131 +360,205 @@ impl Core {
 
     /// The earliest wake time of any proc.
     pub(super) fn first_wake(&self) -> Option<Instant> {
-        self.procs
-            .iter()
-            .filter_map(|(_, proc)| proc.wake.map(|wake| wake.at))
-            .min()
+        self.wakes.first().map(|(&(at, _), _)| at)
     }
 
-    /// Readies, oldest wait first, every proc waiting for room that now
-    /// has room for the bytes it needs: a proc refused a charge, when its
-    /// node has room for it, and the owner of an attachment's world end
-    /// refused a send, when the node that pays for the attachment has.
-    fn rooms_freed(&mut self) {
-        // Procs waiting to charge, oldest first. Each is readied only if
-        // its charge fits and no older one it competes with waits: room in
-        // a node goes to the procs waiting for it in the order they came.
-        let mut waiting: Seq<(u64, ProcId, BudgetId, usize), PROCS> = Seq::new();
-        for (id, proc) in self.procs.iter() {
-            if let Some(Room { need, armed }) = proc.room {
-                let place = waiting.partition_point(|&(before, ..)| before < armed);
-                waiting.insert(place, (armed, ProcId(id), proc.budget, need));
+    /// Readies whoever waits for room that the release of bytes at `node`
+    /// may have freed: in the line of each limited node at or above it,
+    /// the proc at the front, if no older wait stands ahead of it in the
+    /// line of any node its charge needs room in and its charge fits; and
+    /// the owner of each end waiting there to send whose packet fits. A
+    /// proc further back waits for those ahead of it, so room in a node
+    /// goes in the order procs came. A proc at the front that is still
+    /// refused moves to the lines of the nodes that refuse it now, so the
+    /// release that frees them readies it.
+    fn rooms_freed(&mut self, node: BudgetId) {
+        let limited = self.budgets.limited(node);
+        let mut fit: Seq<ProcId, PROCS> = Seq::new();
+        let mut refused: Seq<ProcId, PROCS> = Seq::new();
+        for at in 0..limited.len() {
+            let line = *limited.get(at).expect("within the length");
+            if let Some((_, &id)) = self.lines.range(line_of(line)).next()
+                && let Some(proc) = self.procs.get(id.0)
+                && let Some(room) = proc.room
+            {
+                if self.first_in_line(id) && self.budgets.room(proc.budget) >= room.need {
+                    once(&mut fit, id);
+                } else {
+                    once(&mut refused, id);
+                }
             }
-        }
-        let mut fit: Seq<ProcId, { PROCS + ENDS }> = Seq::new();
-        for place in 0..waiting.len() {
-            let (_, id, node, need) = *waiting.get(place).expect("within the length");
-            let first = (0..place).all(|before| {
-                let &(_, _, other, other_need) = waiting.get(before).expect("within the length");
-                !self.blocks(other, other_need, node)
-            });
-            if first && self.budgets.room(node) >= need {
-                fit.push(id);
-            }
-        }
-        // Owners of ends refused room to send, whose packets fit now.
-        for (link, of) in self.links.iter() {
-            for side in [Side::Inside, Side::Outside] {
-                let end = of.end(side);
-                if let (Some(owner), Some(SendWait { need, .. })) = (end.owner, end.send_wait)
-                    && self.fits(LinkEnd { link, side }, need)
-                {
-                    fit.push(owner);
+            for (_, &(who, end, need)) in self.sends.range(line_of(line)) {
+                if self.fits(end, need) {
+                    once(&mut fit, who);
                 }
             }
         }
-        for place in 0..fit.len() {
-            self.ready(*fit.get(place).expect("within the length"));
+        for at in 0..fit.len() {
+            self.ready(*fit.get(at).expect("within the length"));
+        }
+        for at in 0..refused.len() {
+            self.line_up(*refused.get(at).expect("within the length"));
         }
     }
 
-    /// Whether a proc that waits for `need` bytes in node `waits` holds a
-    /// charge to `node` back: the two compete for room, and its charge can
-    /// fit at all. A charge larger than the whole limit waits, but holds no
-    /// one back.
-    fn blocks(&self, waits: BudgetId, need: usize, node: BudgetId) -> bool {
-        need <= self.budgets.whole(waits) && self.budgets.compete(waits, node)
-    }
-
-    /// Whether `id` must wait behind an older proc for room: one that
-    /// waits for room it competes for, and that has waited longer than
-    /// `id`, if `id` waits too.
-    fn behind(&self, id: ProcId) -> bool {
-        let Some(me) = self.procs.get(id.0) else {
+    /// Whether `id`, waiting for room, has no older wait ahead of it in
+    /// the line of any node its charge needs room in.
+    fn first_in_line(&self, id: ProcId) -> bool {
+        let Some(proc) = self.procs.get(id.0) else {
             return false;
         };
-        let mine = me.room.map(|room| room.armed);
-        self.procs.iter().any(|(other, proc)| {
-            ProcId(other) != id
-                && proc.room.is_some_and(|room| {
-                    mine.is_none_or(|mine| room.armed < mine)
-                        && self.blocks(proc.budget, room.need, me.budget)
-                })
+        let Some(room) = proc.room else {
+            return false;
+        };
+        !self.behind_at(proc.budget, Some(room.armed))
+    }
+
+    /// Whether a charge to `node` by a proc that has waited since `armed`,
+    /// or not at all, must wait behind an older wait in the line of a
+    /// limited node at or above it.
+    fn behind_at(&self, node: BudgetId, armed: Option<u64>) -> bool {
+        let limited = self.budgets.limited(node);
+        (0..limited.len()).any(|at| {
+            let line = *limited.get(at).expect("within the length");
+            self.lines
+                .range(line_of(line))
+                .next()
+                .is_some_and(|(&(_, first), _)| armed.is_none_or(|armed| first < armed))
         })
     }
 
-    /// A charge of `bytes` to `id`'s own node, if it has room and no older
-    /// proc waits for that room. A proc that waited and gets its charge
-    /// waits no more, and the next in line is readied if its charge fits.
+    /// The limited nodes at or above `node` that refuse a charge of `need`
+    /// bytes by a proc that has waited since `armed`, or not at all: those
+    /// with no room for it, and those in whose line an older wait stands.
+    /// A wait holds back only charges that need room in a node that
+    /// refused it, so one full node does not hold back its siblings while
+    /// the nodes above them have room. A charge larger than the whole
+    /// limit is refused by none of them: it waits, and holds no one back.
+    fn refusing(&self, node: BudgetId, need: usize, armed: Option<u64>) -> Seq<BudgetId, NODES> {
+        let mut refusing = Seq::new();
+        if need > self.budgets.whole(node) {
+            return refusing;
+        }
+        let limited = self.budgets.limited(node);
+        for at in 0..limited.len() {
+            let line = *limited.get(at).expect("within the length");
+            let older = self
+                .lines
+                .range(line_of(line))
+                .next()
+                .is_some_and(|(&(_, first), _)| armed.is_none_or(|armed| first < armed));
+            if older || !self.budgets.has_room(line, need) {
+                refusing.push(line);
+            }
+        }
+        refusing
+    }
+
+    /// A charge of `bytes` to `id`'s own node, if every node it needs
+    /// room in has it and no older wait stands in their lines. A proc that
+    /// waited and gets its charge waits no more, and the next in line is
+    /// readied if its charge fits.
     pub(super) fn charge(&mut self, id: ProcId, bytes: usize) -> Option<super::Charge> {
-        if self.behind(id) {
+        let proc = self.procs.get(id.0)?;
+        let node = proc.budget;
+        if !self
+            .refusing(node, bytes, proc.room.map(|room| room.armed))
+            .is_empty()
+        {
             return None;
         }
-        let proc = self.procs.get(id.0)?;
-        let charge = self.budgets.charge(proc.budget, bytes)?;
-        if let Some(proc) = self.procs.get_mut(id.0)
-            && proc.room.take().is_some()
-        {
-            self.rooms_freed();
+        let charge = self.budgets.charge(node, bytes)?;
+        if self.leave_line(id) {
+            self.rooms_freed(node);
         }
         Some(charge)
     }
 
-    /// Forgets what `id` waits for at its ends and for answers: it is
-    /// about to be stepped, or retired. Its wait for room it keeps, so it
-    /// keeps its place in line, until it gets its charge or a step of it
-    /// ends without asking for one.
+    /// Takes `id` out of the lines it waits in for room. True if it waited.
+    fn leave_line(&mut self, id: ProcId) -> bool {
+        let Some(proc) = self.procs.get_mut(id.0) else {
+            return false;
+        };
+        let Some(room) = proc.room.take() else {
+            return false;
+        };
+        let node = proc.budget;
+        let limited = self.budgets.limited(node);
+        for at in 0..limited.len() {
+            let line = *limited.get(at).expect("within the length");
+            self.lines.remove(&(line, room.armed));
+        }
+        true
+    }
+
+    /// Puts `id`, waiting for room, in the lines of the nodes that refuse
+    /// its charge now, and in no others, keeping its age.
+    fn line_up(&mut self, id: ProcId) {
+        let Some(proc) = self.procs.get(id.0) else {
+            return;
+        };
+        let (node, Some(room)) = (proc.budget, proc.room) else {
+            return;
+        };
+        self.leave_line(id);
+        let refusing = self.refusing(node, room.need, Some(room.armed));
+        for at in 0..refusing.len() {
+            let line = *refusing.get(at).expect("within the length");
+            self.lines.insert((line, room.armed), id);
+        }
+        let proc = self.procs.get_mut(id.0).expect("looked up above");
+        proc.room = Some(room);
+    }
+
+    /// Forgets what `id` waits for at its ends and for answers, and its
+    /// wake: it is about to be stepped, or retired. Its wait for room it
+    /// keeps, so it keeps its place in line, until it gets its charge or a
+    /// step of it ends without asking for one.
     pub(super) fn clear_waits(&mut self, id: ProcId) {
         let Some(proc) = self.procs.get_mut(id.0) else {
             return;
         };
-        proc.wake = None;
+        let wake = proc.wake.take();
         let on_links = std::mem::take(&mut proc.on_links);
         let on_asks = std::mem::take(&mut proc.on_asks);
-        if on_links {
-            let mut mine: Seq<LinkEnd, ENDS> = Seq::new();
-            for (link, of) in self.links.iter() {
-                for side in [Side::Inside, Side::Outside] {
-                    if of.end(side).owner == Some(id) && of.end(side).waited() {
-                        mine.push(LinkEnd { link, side });
-                    }
+        let on_posts = std::mem::take(&mut proc.on_posts);
+        if let Some(wake) = wake {
+            self.wakes.remove(&(wake.at, wake.arming));
+        }
+        if on_posts {
+            let mut mine: Seq<(u64, LinkEnd), PROCS> = Seq::new();
+            for (&(_, armed), &end) in self.posting.range(of(id)) {
+                if let Mark::At(armed) = armed {
+                    mine.push((armed, end));
                 }
             }
             for at in 0..mine.len() {
-                let end = *mine.get(at).expect("within the length");
-                self.unwait_at(end);
+                let (armed, end) = *mine.get(at).expect("within the length");
+                self.unpost(id, armed, end);
+            }
+        }
+        if on_links {
+            let mut mine: Seq<LinkEnd, ENDS> = Seq::new();
+            for (&(_, end), ()) in self.owned.range(of(id)) {
+                if let Mark::At(end) = end {
+                    mine.push(end);
+                }
+            }
+            for at in 0..mine.len() {
+                self.unwait_at(*mine.get(at).expect("within the length"));
             }
         }
         if on_asks {
-            let mut mine: Seq<_, ASKS> = Seq::new();
-            for (ask, of) in self.asks.iter() {
-                if of.by == id && of.waited {
+            let mut mine: Seq<AskId, ASKS> = Seq::new();
+            for (&(_, ask), ()) in self.asked.range(of(id)) {
+                if let Mark::At(ask) = ask {
                     mine.push(ask);
                 }
             }
             for at in 0..mine.len() {
                 let ask = *mine.get(at).expect("within the length");
-                if let Some(ask) = self.asks.get_mut(ask) {
+                if let Some(ask) = self.asks.get_mut(ask.0) {
                     ask.waited = false;
                 }
             }
@@ -411,10 +567,18 @@ impl Core {
 
     /// Forgets what the owner of `end` waits for there.
     fn unwait_at(&mut self, end: LinkEnd) {
-        if let Some(link) = self.links.get_mut(end.link) {
-            let at = link.end_mut(end.side);
-            at.recv_wait = false;
-            at.send_wait = None;
+        let Some(link) = self.links.get_mut(end.link) else {
+            return;
+        };
+        let payer = link.payer;
+        let at = link.end_mut(end.side);
+        at.recv_wait = false;
+        if let Some(wait) = at.send_wait.take() {
+            let limited = self.budgets.limited(payer);
+            for at in 0..limited.len() {
+                let line = *limited.get(at).expect("within the length");
+                self.sends.remove(&(line, wait.armed));
+            }
         }
     }
 
@@ -424,19 +588,23 @@ impl Core {
         if !self.is_live(id) {
             return;
         }
-        let wake = declared.wake.map(|at| Wake {
-            at,
-            arming: self.next_arming(),
-        });
-        let proc = self.procs.get_mut(id.0).expect("checked above");
-        proc.wake = wake;
+        if let Some(at) = declared.wake {
+            let wake = Wake {
+                at,
+                arming: self.next_arming(),
+            };
+            self.wakes.insert((wake.at, wake.arming), id);
+            let proc = self.procs.get_mut(id.0).expect("checked above");
+            proc.wake = Some(wake);
+        }
         // A proc that asked for no charge this step leaves the line.
-        let left = !declared.room && proc.room.take().is_some();
+        let left = !declared.room && self.leave_line(id);
         if declared.again {
             self.ready(id);
         }
         if left {
-            self.rooms_freed();
+            let node = self.procs.get(id.0).expect("checked above").budget;
+            self.rooms_freed(node);
         }
     }
 
@@ -451,14 +619,83 @@ impl Core {
     }
 
     /// Notes that `id`, refused room for a packet that needs `need` bytes
-    /// at the other end of `end`, waits for that room.
+    /// at the other end of `end`, waits for that room, in the send lines
+    /// of the limited nodes at or above the link's paying node.
     pub(super) fn wait_send(&mut self, id: ProcId, end: LinkEnd, need: usize) {
+        self.unwait_at(end);
         let armed = self.next_arming();
-        if let Some(link) = self.links.get_mut(end.link) {
-            link.end_mut(end.side).send_wait = Some(SendWait { need, armed });
+        let Some(link) = self.links.get_mut(end.link) else {
+            return;
+        };
+        let payer = link.payer;
+        link.end_mut(end.side).send_wait = Some(SendWait { need, armed });
+        let limited = self.budgets.limited(payer);
+        for at in 0..limited.len() {
+            let line = *limited.get(at).expect("within the length");
+            self.sends.insert((line, armed), (id, end, need));
         }
         if let Some(proc) = self.procs.get_mut(id.0) {
             proc.on_links = true;
+        }
+    }
+
+    /// Notes that `id`, refused room for a packet that needs `need` bytes
+    /// in the inbox `end` posts to, waits for that room: in the inbox's
+    /// line of posters, and in the send lines of the limited nodes at or
+    /// above the inbox's paying node.
+    pub(super) fn wait_post(&mut self, id: ProcId, end: LinkEnd, need: usize) {
+        let armed = self.next_arming();
+        let Some(link) = self.links.get(end.link) else {
+            return;
+        };
+        let payer = link.payer;
+        self.posts.insert((end.link, armed), (id, need));
+        self.posting.insert((id, Mark::At(armed)), end);
+        let limited = self.budgets.limited(payer);
+        for at in 0..limited.len() {
+            let line = *limited.get(at).expect("within the length");
+            self.sends.insert((line, armed), (id, end, need));
+        }
+        if let Some(proc) = self.procs.get_mut(id.0) {
+            proc.on_posts = true;
+        }
+    }
+
+    /// Forgets the post `id` waited to make since `armed`, through `end`.
+    fn unpost(&mut self, id: ProcId, armed: u64, end: LinkEnd) {
+        self.posting.remove(&(id, Mark::At(armed)));
+        self.posts.remove(&(end.link, armed));
+        if let Some(link) = self.links.get(end.link) {
+            let limited = self.budgets.limited(link.payer);
+            for at in 0..limited.len() {
+                let line = *limited.get(at).expect("within the length");
+                self.sends.remove(&(line, armed));
+            }
+        }
+    }
+
+    /// Readies the procs waiting to post to the inbox `link`, oldest
+    /// first, as many as the room now there takes: the first whose packet
+    /// does not fit, and those after it, wait on.
+    fn ready_posters(&mut self, link: Id<Link>) {
+        let Some(of) = self.links.get(link) else {
+            return;
+        };
+        let held = of.end(Side::Inside).held;
+        let mut left = of
+            .limit
+            .map_or(usize::MAX, |limit| limit.saturating_sub(held))
+            .min(self.budgets.room(of.payer));
+        let mut fit: Seq<ProcId, PROCS> = Seq::new();
+        for (_, &(who, need)) in self.posts.range((link, 0)..=(link, u64::MAX)) {
+            if need > left {
+                break;
+            }
+            left -= need;
+            fit.push(who);
+        }
+        for at in 0..fit.len() {
+            self.ready(*fit.get(at).expect("within the length"));
         }
     }
 
@@ -468,15 +705,21 @@ impl Core {
     /// when that fits. `again` is whether it was refused before in this
     /// step.
     pub(super) fn wait_room(&mut self, id: ProcId, need: usize, again: bool) {
-        let armed = self.next_arming();
-        if let Some(proc) = self.procs.get_mut(id.0) {
-            let need = match proc.room {
-                Some(room) if again => room.need.min(need),
-                _ => need,
-            };
-            let armed = proc.room.map_or(armed, |room| room.armed);
-            proc.room = Some(Room { need, armed });
-        }
+        let Some(proc) = self.procs.get(id.0) else {
+            return;
+        };
+        let before = proc.room;
+        let need = match before {
+            Some(room) if again => room.need.min(need),
+            _ => need,
+        };
+        let armed = match before {
+            Some(room) => room.armed,
+            None => self.next_arming(),
+        };
+        let proc = self.procs.get_mut(id.0).expect("looked up above");
+        proc.room = Some(Room { need, armed });
+        self.line_up(id);
     }
 
     /// Notes that `id` waits for the answer to `ask`.
@@ -490,33 +733,41 @@ impl Core {
     }
 
     /// Takes out `id`'s bookkeeping once its part is done or cancelled and
-    /// its children are retired: its wake and waits, its link ends, which
-    /// close, its budget node and the nodes under it, and its asks.
+    /// its children are retired: its wake and waits, its place in line,
+    /// its link ends, which close, its budget node and the nodes under it,
+    /// and its asks.
     pub(super) fn retire_proc(&mut self, id: ProcId) {
         self.clear_waits(id);
+        self.leave_line(id);
         let Some(proc) = self.procs.remove(id.0) else {
             return;
         };
+        if let Some(parent) = proc.parent {
+            self.children.remove(&(parent, Mark::At(id)));
+        }
         let mut owned: Seq<LinkEnd, ENDS> = Seq::new();
-        for (link, of) in self.links.iter() {
-            for side in [Side::Inside, Side::Outside] {
-                if of.end(side).owner == Some(id) {
-                    owned.push(LinkEnd { link, side });
-                }
+        for (&(_, end), ()) in self.owned.range(of(id)) {
+            if let Mark::At(end) = end {
+                owned.push(end);
             }
         }
         for at in 0..owned.len() {
-            self.close(*owned.get(at).expect("within the length"));
+            let end = *owned.get(at).expect("within the length");
+            self.close(end);
+            self.owned.remove(&(id, Mark::At(end)));
         }
+        self.budgets.hold(proc.budget, false);
         self.retire_budget(proc.budget);
-        let mut asked: Seq<_, ASKS> = Seq::new();
-        for (ask, of) in self.asks.iter() {
-            if of.by == id {
+        let mut asked: Seq<AskId, ASKS> = Seq::new();
+        for (&(_, ask), ()) in self.asked.range(of(id)) {
+            if let Mark::At(ask) = ask {
                 asked.push(ask);
             }
         }
         for at in 0..asked.len() {
-            self.asks.remove(*asked.get(at).expect("within the length"));
+            let ask = *asked.get(at).expect("within the length");
+            self.asks.remove(ask.0);
+            self.asked.remove(&(id, Mark::At(ask)));
         }
     }
 
@@ -536,7 +787,8 @@ impl Core {
         payer: Option<BudgetId>,
     ) -> (LinkEnd, LinkEnd) {
         let payer = payer.unwrap_or(self.root);
-        let link = self.links.insert(Link::new(limit, payer, None));
+        let link = self.links.insert(Link::new(limit, payer, false));
+        self.paid.insert((payer, Mark::At(link)), ());
         (
             LinkEnd {
                 link,
@@ -547,6 +799,30 @@ impl Core {
                 side: Side::Outside,
             },
         )
+    }
+
+    /// A new inbox: a link whose first end its reader reads, and whose
+    /// second end any proc may send through. It holds at most `limit`
+    /// bytes if there is a limit, and what it holds counts against
+    /// `payer`, the reader's node.
+    pub(super) fn inbox(&mut self, limit: Option<usize>, payer: BudgetId) -> (LinkEnd, LinkEnd) {
+        let link = self.links.insert(Link::new(limit, payer, true));
+        self.paid.insert((payer, Mark::At(link)), ());
+        (
+            LinkEnd {
+                link,
+                side: Side::Inside,
+            },
+            LinkEnd {
+                link,
+                side: Side::Outside,
+            },
+        )
+    }
+
+    /// Whether `end` is the end of an inbox that any proc posts through.
+    pub(super) fn is_post(&self, end: LinkEnd) -> bool {
+        end.side == Side::Outside && self.links.get(end.link).is_some_and(|link| link.inbox)
     }
 
     /// Whether `end` is open.
@@ -565,12 +841,14 @@ impl Core {
             self.close(end);
             return;
         }
+        // What the last owner waited for here is its own.
+        self.unwait_at(end);
         if let Some(link) = self.links.get_mut(end.link) {
             let at = link.end_mut(end.side);
-            // What the last owner waited for here is its own.
-            at.recv_wait = false;
-            at.send_wait = None;
-            at.owner = Some(to);
+            if let Some(before) = at.owner.replace(to) {
+                self.owned.remove(&(before, Mark::At(end)));
+            }
+            self.owned.insert((to, Mark::At(end)), ());
         }
     }
 
@@ -588,7 +866,7 @@ impl Core {
         let Some(link) = self.links.get_mut(at.link) else {
             return Taken::Closed;
         };
-        let (open, payer) = (link.open(), link.payer);
+        let (open, payer, inbox) = (link.open(), link.payer, link.inbox);
         let end = link.end_mut(at.side);
         let Some(packet) = end.inbox.pop_front() else {
             return if open { Taken::Empty } else { Taken::Closed };
@@ -596,9 +874,13 @@ impl Core {
         let held = cost(&packet).expect("a queued packet was counted");
         end.held -= held;
         let freed = self.budgets.uncount_held(payer, held);
-        self.ready_sender(at);
+        if inbox {
+            self.ready_posters(at.link);
+        } else {
+            self.ready_sender(at);
+        }
         if freed {
-            self.rooms_freed();
+            self.rooms_freed(payer);
         }
         Taken::Packet(packet)
     }
@@ -694,8 +976,9 @@ impl Core {
     /// Closes `end`, and with it the link both ways. The packets queued
     /// for `end` are lost, and the owner of either end that waits there is
     /// readied. The end stays its owner's, which reads [`Closed`] from it.
-    /// A link both of whose ends are closed is taken out. False if `end`
-    /// was closed already, which changes nothing.
+    /// A link both of whose ends are closed is taken out, and its ends
+    /// belong to no one. False if `end` was closed already, which changes
+    /// nothing.
     ///
     /// [`Closed`]: super::Closed
     pub(super) fn close(&mut self, end: LinkEnd) -> bool {
@@ -716,16 +999,48 @@ impl Core {
             let at = link.end(side);
             at.owner.filter(|_| at.waited())
         });
+        // An inbox's post end belongs to no proc, so none closes it: it
+        // closes with the reader's end.
+        let post = (link.inbox && end.side == Side::Inside).then_some(LinkEnd {
+            link: end.link,
+            side: Side::Outside,
+        });
         if !link.end(end.side.other()).open {
-            self.links.remove(end.link);
+            self.remove_link(end.link);
         }
         for owner in waiting.into_iter().flatten() {
             self.ready(owner);
         }
         if self.budgets.uncount_held(payer, held) {
-            self.rooms_freed();
+            self.rooms_freed(payer);
+        }
+        if let Some(post) = post {
+            self.close(post);
         }
         true
+    }
+
+    /// Takes out a link both of whose ends are closed, with its entries
+    /// in the tables: who owns its ends, what waits there to send, and
+    /// which node pays for it.
+    fn remove_link(&mut self, id: Id<Link>) {
+        // Whoever waited to send on it, at an end or to post to an inbox,
+        // is readied, to find it gone.
+        let mut waiting: Seq<ProcId, { ENDS + PROCS }> = Seq::new();
+        self.forget_sends(id, &mut waiting);
+        for side in [Side::Inside, Side::Outside] {
+            let end = LinkEnd { link: id, side };
+            let owner = self.links.get(id).and_then(|link| link.end(side).owner);
+            if let Some(owner) = owner {
+                self.owned.remove(&(owner, Mark::At(end)));
+            }
+        }
+        if let Some(link) = self.links.remove(id) {
+            self.paid.remove(&(link.payer, Mark::At(id)));
+        }
+        for at in 0..waiting.len() {
+            self.ready(*waiting.get(at).expect("within the length"));
+        }
     }
 
     // Budgets.
@@ -734,11 +1049,13 @@ impl Core {
     /// that freed room: false for a charge of nothing, or one whose node
     /// has retired.
     pub(super) fn release(&mut self, charge: super::Charge) -> bool {
-        let freed = self.budgets.release(charge);
-        if freed {
-            self.rooms_freed();
+        match self.budgets.release(charge) {
+            Some(node) => {
+                self.rooms_freed(node);
+                true
+            }
+            None => false,
         }
-        freed
     }
 
     /// A new budget node of at most `limit` bytes under `parent`, or under
@@ -748,31 +1065,82 @@ impl Core {
     }
 
     /// Retires `node` and every node under it. A link paid for by one of
-    /// them, an attachment's included, is paid for by the root from now
-    /// on, which takes on what its queues hold. No proc waits for room in
-    /// one of them: a proc waits only in its own node, which retires with
-    /// it.
+    /// them, an attachment's and an inbox's included, is paid for by the
+    /// root from now on, which takes on what its queues hold, and whoever
+    /// waited to send on it is readied, since the root has room. No proc
+    /// waits for room in one of them: a proc waits only in its own node,
+    /// which retires with it.
     pub(super) fn retire_budget(&mut self, node: BudgetId) {
-        let gone = self.budgets.retire(node);
-        if gone.is_empty() {
-            return;
-        }
-        let mut moved: Seq<_, LINKS> = Seq::new();
-        for (id, link) in self.links.iter() {
-            if gone.iter().any(|&gone| gone == link.payer) {
-                moved.push(id);
+        let parent = self.budgets.parent(node);
+        let gone = self.budgets.under(node);
+        // The links they pay for. Their waits to send leave the lines of
+        // the nodes above first, while those can still be found from them.
+        let mut moved: Seq<Id<Link>, LINKS> = Seq::new();
+        for at in 0..gone.len() {
+            let gone = *gone.get(at).expect("within the length");
+            let mut paid: Seq<Id<Link>, LINKS> = Seq::new();
+            for (&(_, link), ()) in self.paid.range(of(gone)) {
+                if let Mark::At(link) = link {
+                    paid.push(link);
+                }
+            }
+            for at in 0..paid.len() {
+                let link = *paid.get(at).expect("within the length");
+                self.paid.remove(&(gone, Mark::At(link)));
+                moved.push(link);
             }
         }
+        let mut waiting: Seq<ProcId, { ENDS + PROCS }> = Seq::new();
+        for at in 0..moved.len() {
+            let link = *moved.get(at).expect("within the length");
+            self.forget_sends(link, &mut waiting);
+        }
+        self.budgets.retire(node);
+        let root = self.root;
         for at in 0..moved.len() {
             let id = *moved.get(at).expect("within the length");
             let Some(link) = self.links.get_mut(id) else {
                 continue;
             };
-            link.payer = self.root;
+            link.payer = root;
             let held = link.end(Side::Inside).held + link.end(Side::Outside).held;
-            self.budgets.count_at_root(self.root, held);
+            self.budgets.count_at_root(root, held);
+            self.paid.insert((root, Mark::At(id)), ());
         }
-        self.rooms_freed();
+        for at in 0..waiting.len() {
+            self.ready(*waiting.get(at).expect("within the length"));
+        }
+        if let Some(parent) = parent {
+            self.rooms_freed(parent);
+        }
+    }
+
+    /// Forgets every wait to send on `link`, at its ends and to post to it,
+    /// and lists the procs that waited in `waiting`.
+    fn forget_sends<const N: usize>(&mut self, link: Id<Link>, waiting: &mut Seq<ProcId, N>) {
+        for side in [Side::Inside, Side::Outside] {
+            let end = LinkEnd { link, side };
+            if let Some(of) = self.links.get(link)
+                && of.end(side).send_wait.is_some()
+                && let Some(owner) = of.end(side).owner
+            {
+                waiting.push(owner);
+            }
+            self.unwait_at(end);
+        }
+        let mut posters: Seq<(u64, ProcId), PROCS> = Seq::new();
+        for (&(_, armed), &(who, _)) in self.posts.range((link, 0)..=(link, u64::MAX)) {
+            posters.push((armed, who));
+        }
+        let end = LinkEnd {
+            link,
+            side: Side::Outside,
+        };
+        for at in 0..posters.len() {
+            let (armed, who) = *posters.get(at).expect("within the length");
+            self.unpost(who, armed, end);
+            waiting.push(who);
+        }
     }
 
     // Attachments.
@@ -797,7 +1165,8 @@ impl Core {
         {
             return Err(AttachError::Taken);
         }
-        let link = self.links.insert(Link::new(None, payer, None));
+        let link = self.links.insert(Link::new(None, payer, false));
+        self.paid.insert((payer, Mark::At(link)), ());
         let id = AttachId(self.attachments.insert(Attached {
             name: name.to_owned(),
             mtu,
@@ -929,11 +1298,13 @@ impl Core {
     // Asks.
 
     pub(super) fn ask(&mut self, by: ProcId) -> AskId {
-        AskId(self.asks.insert(Asked {
+        let id = AskId(self.asks.insert(Asked {
             by,
             answered: false,
             waited: false,
-        }))
+        }));
+        self.asked.insert((by, Mark::At(id)), ());
+        id
     }
 
     /// The asks whose answers have not come, in the order of their slots.
@@ -962,9 +1333,11 @@ impl Core {
     /// Whether ask `id` was answered, taking it out if it was. `None` if
     /// the core keeps no such ask.
     pub(super) fn answered(&mut self, id: AskId) -> Option<bool> {
-        let answered = self.asks.get(id.0)?.answered;
+        let ask = self.asks.get(id.0)?;
+        let (answered, by) = (ask.answered, ask.by);
         if answered {
             self.asks.remove(id.0);
+            self.asked.remove(&(by, Mark::At(id)));
         }
         Some(answered)
     }

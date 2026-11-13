@@ -15,15 +15,16 @@ fn choices(model: &WorldCore, lab: &Lab) -> Vec<Choice> {
 /// The world runs to its end on the first choice of every state, and on
 /// the way each wait the properties are about is taken: the pinger waits
 /// for room on its link, the ponger waits to read, a wake fires, and the
-/// second allocator waits for room by the core's account and its own.
+/// second allocator waits for room by the core's account and its own,
+/// and the second poster waits for room in the full inbox.
 #[test]
 fn the_world_waits_in_every_way_the_properties_check() {
     let model = WorldCore {
         variant: Variant::Holds,
     };
     let mut lab = model.start();
-    let (mut sent_wait, mut read_wait, mut fired, mut room_wait, mut says) =
-        (false, false, false, false, false);
+    let (mut sent_wait, mut read_wait, mut fired, mut room_wait, mut says, mut posts) =
+        (false, false, false, false, false, false);
     for _ in 0..1000 {
         assert_eq!(model.check(&lab), Ok(()));
         let view = lab.world().view();
@@ -34,6 +35,7 @@ fn the_world_waits_in_every_way_the_properties_check() {
         fired |= !lab.fired.is_empty();
         room_wait |= view.procs().any(|proc| proc.room.is_some());
         says |= lab.world().state().wants.is_some();
+        posts |= view.posts().next().is_some();
         let Some(&choice) = choices(&model, &lab).first() else {
             break;
         };
@@ -41,7 +43,8 @@ fn the_world_waits_in_every_way_the_properties_check() {
     }
     assert!(model.settled(&lab), "every proc ended");
     assert_eq!(lab.world().state().read, [0, 1, 2, 3]);
-    assert!(sent_wait && read_wait && fired && room_wait && says);
+    assert_eq!(lab.world().state().mail, [10, 11]);
+    assert!(sent_wait && read_wait && fired && room_wait && says && posts);
 }
 
 #[test]
