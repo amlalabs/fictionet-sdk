@@ -1,7 +1,7 @@
 use std::ops::Deref;
 
 use crate::{Budget, Chunk};
-use fictionet_buf::Audit;
+use fictionet_buf::{Audit, Fork};
 
 /// One IPv4 or IPv6 packet, exactly the bytes on the wire.
 ///
@@ -127,6 +127,21 @@ impl Packet {
     }
 }
 
+/// A fork of a packet is a copy of its bytes in a backing of its own, with
+/// what was verified of them, and nothing pays for it: a fork must not
+/// share a backing, or the charge that pays for one, with the world it
+/// was forked from. The backing has the original's capacity, since a
+/// queue counts a packet by its capacity, and a fork counts what the
+/// original counts. Until the chunk merge, the copy is paid for again
+/// when a receiver admits it.
+impl Fork for Packet {
+    fn fork(&self) -> Packet {
+        let mut bytes = Vec::with_capacity(self.bytes.capacity().max(self.len()));
+        bytes.extend_from_slice(&self.bytes);
+        Packet::verified(Chunk::unpaid(bytes), self.checksums)
+    }
+}
+
 impl Deref for Packet {
     type Target = [u8];
     fn deref(&self) -> &[u8] {
@@ -157,6 +172,13 @@ impl PartialEq for Packet {
 }
 
 impl Eq for Packet {}
+
+impl std::hash::Hash for Packet {
+    /// The bytes, as equality compares them.
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        (**self).hash(state);
+    }
+}
 
 impl PartialEq<[u8]> for Packet {
     fn eq(&self, other: &[u8]) -> bool {
@@ -235,6 +257,22 @@ mod tests {
         assert_eq!(verified(), Packet::new(vec![0x45, 0, 0, 20]));
         assert_ne!(verified(), Packet::new(vec![0x45, 0, 0, 21]));
         assert_eq!(*verified(), [0x45, 0, 0, 20]);
+    }
+
+    #[test]
+    fn a_fork_keeps_the_bytes_their_capacity_and_the_flags() {
+        let mut roomy = Vec::with_capacity(64);
+        roomy.extend_from_slice(&[0x45, 0, 0, 20]);
+        let all = Checksums {
+            ip_header: true,
+            transport: true,
+        };
+        let packet = Packet::verified(Chunk::unpaid(roomy), all);
+        let fork = Fork::fork(&packet);
+        assert_eq!(fork, packet);
+        assert_eq!(fork.chunk().capacity(), packet.chunk().capacity());
+        assert_eq!(fork.checksums(), all);
+        assert!(!fork.chunk().shares(packet.chunk()));
     }
 }
 

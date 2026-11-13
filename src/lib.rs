@@ -356,7 +356,7 @@ mod packet_queue;
 #[cfg(not(target_arch = "wasm32"))]
 #[doc(hidden)]
 pub mod relay;
-pub use entropy::{Entropy, Seed, SeededEntropy};
+pub use entropy::{Entropy, Seed, SeededEntropy, Stream};
 mod run;
 pub mod stdlib;
 pub mod sync;
@@ -366,6 +366,7 @@ pub mod time;
 mod timer;
 #[cfg(feature = "tokio")]
 pub mod tokio;
+pub mod world;
 
 /// The extension traits. Import this to call methods such as
 /// [`recv`](InterfaceExt::recv) and [`read`](stdlib::network::ConnectionExt::read).

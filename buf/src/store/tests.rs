@@ -1,9 +1,13 @@
 //! Each array form against the standard form it stands in for: every
 //! sequence of a bounded number of calls gives the same answers from both,
-//! while the array form has room.
+//! while the array form has room. Each comparison runs at the default
+//! proof size and at a smaller one, two places.
 
 use super::{FIXED_PLACES, fixed, grown};
 use crate::{Audit, Budget, Charge, Fork, Held};
+
+/// The smaller proof size the comparisons also run at.
+const SMALL: usize = 2;
 
 /// Calls `run` with every sequence of `steps` numbers below `kinds`.
 fn every_sequence(kinds: u32, steps: u32, mut run: impl FnMut(&[u32])) -> u32 {
@@ -29,15 +33,20 @@ fn every_sequence(kinds: u32, steps: u32, mut run: impl FnMut(&[u32])) -> u32 {
 /// order, and, while the items are in order, where each value would go.
 #[test]
 fn the_array_sequence_answers_as_a_vec_does() {
+    sequences_agree::<FIXED_PLACES>();
+    sequences_agree::<SMALL>();
+}
+
+fn sequences_agree<const N: usize>() {
     // Push, pop, an insert at each index up to the places, and a change
     // at every index.
-    const KINDS: u32 = 3 + FIXED_PLACES as u32 + 1;
-    let runs = every_sequence(KINDS, 6, |calls| {
-        let mut std = grown::Seq::new();
-        let mut fixed = fixed::Seq::new();
+    let kinds = 3 + N as u32 + 1;
+    let runs = every_sequence(kinds, 6, |calls| {
+        let mut std = grown::Seq::<u32, N>::new();
+        let mut fixed = fixed::Seq::<u32, N>::new();
         for (step, &call) in calls.iter().enumerate() {
             let value = step as u32 * 10;
-            let room = std.len() < FIXED_PLACES;
+            let room = std.len() < N;
             match call {
                 0 => {
                     if room {
@@ -47,7 +56,7 @@ fn the_array_sequence_answers_as_a_vec_does() {
                 }
                 1 => assert_eq!(std.pop(), fixed.pop()),
                 2 => {
-                    for index in 0..=FIXED_PLACES {
+                    for index in 0..=N {
                         match (std.get_mut(index), fixed.get_mut(index)) {
                             (Some(a), Some(b)) => {
                                 *a += 1;
@@ -67,7 +76,7 @@ fn the_array_sequence_answers_as_a_vec_does() {
             }
             assert_eq!(std.len(), fixed.len());
             assert_eq!(std.is_empty(), fixed.is_empty());
-            for index in 0..=FIXED_PLACES {
+            for index in 0..=N {
                 assert_eq!(std.get(index), fixed.get(index));
             }
             assert!(std.iter().eq(fixed.iter()));
@@ -82,7 +91,7 @@ fn the_array_sequence_answers_as_a_vec_does() {
             }
         }
     });
-    assert_eq!(runs, KINDS.pow(6));
+    assert_eq!(runs, kinds.pow(6));
 }
 
 /// Every sequence of twelve calls of push and pop gives the same answers
@@ -91,12 +100,17 @@ fn the_array_sequence_answers_as_a_vec_does() {
 /// its end and round again, from every start.
 #[test]
 fn the_array_queue_answers_as_a_vec_deque_does() {
+    queues_agree::<FIXED_PLACES>();
+    queues_agree::<SMALL>();
+}
+
+fn queues_agree<const N: usize>() {
     let runs = every_sequence(2, 12, |calls| {
-        let mut std = grown::Fifo::new();
-        let mut fixed = fixed::Fifo::new();
+        let mut std = grown::Fifo::<usize, N>::new();
+        let mut fixed = fixed::Fifo::<usize, N>::new();
         for (step, &call) in calls.iter().enumerate() {
             match call {
-                0 if std.len() < FIXED_PLACES => {
+                0 if std.len() < N => {
                     std.push_back(step);
                     fixed.push_back(step);
                 }
@@ -112,6 +126,57 @@ fn the_array_queue_answers_as_a_vec_deque_does() {
     assert_eq!(runs, 2u32.pow(12));
 }
 
+/// Two queues are equal, and hash alike, when they hold the same items in
+/// the same order, wherever the array form's ring starts, as two
+/// `VecDeque`s are. Every sequence of twelve pushes and pops is compared
+/// with a queue filled afresh with the items it ends with, and with that
+/// queue once more item is pushed.
+#[test]
+fn the_array_queue_compares_as_a_vec_deque_does() {
+    queues_compare::<FIXED_PLACES>();
+    queues_compare::<SMALL>();
+}
+
+fn queues_compare<const N: usize>() {
+    fn hash(value: &impl std::hash::Hash) -> u64 {
+        use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
+        BuildHasherDefault::<DefaultHasher>::default().hash_one(value)
+    }
+    let runs = every_sequence(2, 12, |calls| {
+        let mut std = grown::Fifo::<usize, N>::new();
+        let mut fixed = fixed::Fifo::<usize, N>::new();
+        for (step, &call) in calls.iter().enumerate() {
+            match call {
+                0 if std.len() < N => {
+                    std.push_back(step);
+                    fixed.push_back(step);
+                }
+                1 => {
+                    std.pop_front();
+                    fixed.pop_front();
+                }
+                _ => {}
+            }
+        }
+        let (mut std_afresh, mut fixed_afresh) = (
+            grown::Fifo::<usize, N>::new(),
+            fixed::Fifo::<usize, N>::new(),
+        );
+        for &item in std.iter() {
+            std_afresh.push_back(item);
+            fixed_afresh.push_back(item);
+        }
+        assert!(std == std_afresh && fixed == fixed_afresh);
+        assert_eq!(hash(&fixed), hash(&fixed_afresh));
+        if fixed.len() < N {
+            std_afresh.push_back(usize::MAX);
+            fixed_afresh.push_back(usize::MAX);
+            assert!(std != std_afresh && fixed != fixed_afresh);
+        }
+    });
+    assert_eq!(runs, 2u32.pow(12));
+}
+
 /// Every sequence of five calls gives the same answers from both tables.
 /// A call is an insert under any of six keys, a remove of any of the six,
 /// so of an entry at any position, the last included, a remove of a key
@@ -121,18 +186,23 @@ fn the_array_queue_answers_as_a_vec_deque_does() {
 /// entry and the entries in key order.
 #[test]
 fn the_array_table_answers_as_a_btree_map_does() {
+    tables_agree::<FIXED_PLACES>();
+    tables_agree::<SMALL>();
+}
+
+fn tables_agree<const N: usize>() {
     const KEYS: u32 = 6;
     // An insert under each key, a remove of each, a remove of a key never
     // there, taking the first, and a change under every key.
     const KINDS: u32 = 2 * KEYS + 3;
     let runs = every_sequence(KINDS, 5, |calls| {
-        let mut std = grown::Table::new();
-        let mut fixed = fixed::Table::new();
+        let mut std = grown::Table::<u32, u32, N>::new();
+        let mut fixed = fixed::Table::<u32, u32, N>::new();
         for (step, &call) in calls.iter().enumerate() {
             let value = step as u32 * 10;
             match call {
                 key @ 0..KEYS => {
-                    if std.get(&key).is_some() || std.len() < FIXED_PLACES {
+                    if std.get(&key).is_some() || std.len() < N {
                         assert_eq!(std.insert(key, value), fixed.insert(key, value));
                     }
                 }
@@ -173,7 +243,7 @@ fn the_array_table_answers_as_a_btree_map_does() {
 #[test]
 #[should_panic(expected = "full")]
 fn a_full_array_sequence_refuses_one_more() {
-    let mut seq = fixed::Seq::new();
+    let mut seq = fixed::Seq::<_>::new();
     for item in 0..=FIXED_PLACES {
         seq.push(item);
     }
@@ -182,7 +252,7 @@ fn a_full_array_sequence_refuses_one_more() {
 #[test]
 #[should_panic(expected = "full")]
 fn a_full_array_queue_refuses_one_more() {
-    let mut queue = fixed::Fifo::new();
+    let mut queue = fixed::Fifo::<_>::new();
     for item in 0..=FIXED_PLACES {
         queue.push_back(item);
     }
@@ -191,7 +261,7 @@ fn a_full_array_queue_refuses_one_more() {
 #[test]
 #[should_panic(expected = "full")]
 fn a_full_array_table_refuses_a_new_key() {
-    let mut table = fixed::Table::new();
+    let mut table = fixed::Table::<_, _>::new();
     for key in 0..=FIXED_PLACES {
         table.insert(key, ());
     }
@@ -202,7 +272,7 @@ fn a_full_array_table_refuses_a_new_key() {
 #[test]
 fn the_array_sequence_holds_its_places_whatever_was_asked() {
     for asked in [0, 1, FIXED_PLACES + 3] {
-        let mut seq = fixed::Seq::with_capacity(asked);
+        let mut seq = fixed::Seq::<_>::with_capacity(asked);
         for item in 0..seq.capacity() {
             seq.push(item);
         }
@@ -213,7 +283,7 @@ fn the_array_sequence_holds_its_places_whatever_was_asked() {
 /// A full array table still takes a value under a key it holds.
 #[test]
 fn a_full_array_table_still_takes_a_known_key() {
-    let mut table = fixed::Table::new();
+    let mut table = fixed::Table::<_, _>::new();
     for key in 0..FIXED_PLACES {
         table.insert(key, key);
     }
@@ -225,25 +295,25 @@ fn a_full_array_table_still_takes_a_known_key() {
 /// is changed apart from it.
 #[test]
 fn forks_of_the_containers_are_their_own() {
-    let mut seq = grown::Seq::with_capacity(16);
+    let mut seq = grown::Seq::<_>::with_capacity(16);
     seq.push(vec![1u8]);
     let mut fork = seq.fork();
     assert_eq!(fork.capacity(), seq.capacity());
     fork.get_mut(0).unwrap().push(2);
     assert_eq!(seq.get(0), Some(&vec![1]));
 
-    let mut seq = fixed::Seq::new();
+    let mut seq = fixed::Seq::<_>::new();
     seq.push(vec![1u8]);
     let mut fork = seq.fork();
     fork.get_mut(0).unwrap().push(2);
     assert_eq!(seq.get(0), Some(&vec![1]));
 
-    let mut queue = grown::Fifo::new();
+    let mut queue = grown::Fifo::<_>::new();
     queue.push_back(1u8);
     let mut fork = queue.fork();
     fork.push_back(2);
     assert!(queue.iter().eq([1].iter()));
-    let mut queue = fixed::Fifo::new();
+    let mut queue = fixed::Fifo::<_>::new();
     queue.push_back(1u8);
     queue.pop_front();
     queue.push_back(3);
@@ -252,12 +322,12 @@ fn forks_of_the_containers_are_their_own() {
     fork.push_back(4);
     assert!(queue.iter().eq([3].iter()));
 
-    let mut table = grown::Table::new();
+    let mut table = grown::Table::<_, _>::new();
     table.insert(1u8, String::from("a"));
     let mut fork = table.fork();
     fork.get_mut(&1).unwrap().push('b');
     assert_eq!(table.get(&1).map(String::as_str), Some("a"));
-    let mut table = fixed::Table::new();
+    let mut table = fixed::Table::<_, _>::new();
     table.insert(1u8, String::from("a"));
     let mut fork = table.fork();
     fork.get_mut(&1).unwrap().push('b');
@@ -270,17 +340,17 @@ fn the_audit_finds_what_the_containers_hold() {
     let budget = Budget::new(1000);
     let charge = |bytes| -> Charge { budget.charge(bytes).unwrap() };
 
-    let mut seq = grown::Seq::new();
+    let mut seq = grown::Seq::<_>::new();
     seq.push(charge(1));
-    let mut fixed_seq = fixed::Seq::new();
+    let mut fixed_seq = fixed::Seq::<_>::new();
     fixed_seq.push(charge(2));
-    let mut queue = grown::Fifo::new();
+    let mut queue = grown::Fifo::<_>::new();
     queue.push_back(charge(4));
-    let mut fixed_queue = fixed::Fifo::new();
+    let mut fixed_queue = fixed::Fifo::<_>::new();
     fixed_queue.push_back(charge(8));
-    let mut table = grown::Table::new();
+    let mut table = grown::Table::<_, _>::new();
     table.insert(0u8, charge(16));
-    let mut fixed_table = fixed::Table::new();
+    let mut fixed_table = fixed::Table::<_, _>::new();
     fixed_table.insert(0u8, charge(32));
 
     let mut held = Held::new();

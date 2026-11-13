@@ -1,0 +1,163 @@
+//! Links: two-ended packet queues kept in the world's arena.
+
+use fictionet_buf::{Audit, Fifo, Fork, Id};
+
+use super::core::QUEUED;
+use super::{AttachId, BudgetId, ProcId};
+use crate::Packet;
+
+/// One end of a link made by [`World::link`](super::World::link) or
+/// [`Env::link`](super::Env::link). It is an id: copying it copies the
+/// name, not the end.
+///
+/// A packet sent from one end comes out of the other, in order. Each
+/// direction is its own queue, with the link's limit, if it has one.
+///
+/// An end belongs to the proc that made it with `Env::link`, or that it
+/// was handed to with [`Env::give`](super::Env::give) or
+/// [`World::give`](super::World::give), and only that proc uses it: a
+/// proc that sends, receives, closes or hands on an end that is not its
+/// own panics. Retiring a proc closes the ends that belong to it, and
+/// [`Env::close`](super::Env::close) closes one at once. Closing an end
+/// closes the link both ways: the packets queued for the closed end are
+/// lost, the other end reads what was already sent to it and then
+/// [`Closed`], and packets sent either way after that are dropped.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Audit, Fork)]
+pub struct LinkEnd {
+    pub(super) link: Id<Link>,
+    pub(super) side: Side,
+}
+
+/// Which end of a link: the two are alike, apart from an attachment's
+/// link, whose [`Side::Outside`] end is the attachment's and is never
+/// handed to world code.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Audit, Fork)]
+pub(super) enum Side {
+    /// The first end made. On an attachment's link, the world's end.
+    Inside,
+    /// The second end made. On an attachment's link, the attachment's.
+    Outside,
+}
+
+impl Side {
+    pub(super) fn other(self) -> Side {
+        match self {
+            Side::Inside => Side::Outside,
+            Side::Outside => Side::Inside,
+        }
+    }
+
+    fn index(self) -> usize {
+        match self {
+            Side::Inside => 0,
+            Side::Outside => 1,
+        }
+    }
+}
+
+/// The link of a [`LinkEnd`] is closed, and every packet sent to that end
+/// before it closed has been read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Audit, Fork)]
+pub struct Closed;
+
+impl std::fmt::Display for Closed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the link is closed")
+    }
+}
+
+impl std::error::Error for Closed {}
+
+/// A link: one queue toward each end, and what each end's owner waits for.
+#[derive(Fork, PartialEq, Eq, Hash)]
+pub(super) struct Link {
+    /// The most each queue may hold, counted as [`cost`] of each packet.
+    pub(super) limit: Option<usize>,
+    ends: [End; 2],
+    /// The budget node the packets queued either way count against: the
+    /// node of the proc that made the link, the node that pays for an
+    /// attachment, or the world's root for a link the world's owner made.
+    pub(super) payer: BudgetId,
+    /// The attachment whose end is [`Side::Outside`], for an attachment's
+    /// link.
+    pub(super) attachment: Option<AttachId>,
+}
+
+/// One end of a link: the packets sent toward it, the proc it belongs to,
+/// and what that proc waits for here. Only the owner uses an end, so the
+/// end needs no list of who waits.
+#[derive(Fork, PartialEq, Eq, Hash)]
+pub(super) struct End {
+    /// Packets sent to this end, oldest first.
+    pub(super) inbox: Fifo<Packet, QUEUED>,
+    /// What `inbox` holds, as the [`cost`] of each packet, counted against
+    /// the link's limit and its paying node.
+    pub(super) held: usize,
+    /// Whether this end is still open.
+    pub(super) open: bool,
+    /// The proc the end belongs to, if any: the only proc that uses it,
+    /// and it closes when that proc retires.
+    pub(super) owner: Option<ProcId>,
+    /// The owner found `inbox` empty and waits for a packet.
+    pub(super) recv_wait: bool,
+    /// The owner was refused room at the other end, and waits for it.
+    pub(super) send_wait: Option<SendWait>,
+}
+
+/// What an end's owner waits for to send: room for a packet that needs
+/// `need` bytes, armed after `armed` other waits, so that of the waits for
+/// room in one budget node, the oldest is readied first.
+#[derive(Clone, Copy, Fork, PartialEq, Eq, Hash)]
+pub(super) struct SendWait {
+    pub(super) need: usize,
+    pub(super) armed: u64,
+}
+
+impl End {
+    fn new() -> End {
+        End {
+            inbox: Fifo::new(),
+            held: 0,
+            open: true,
+            owner: None,
+            recv_wait: false,
+            send_wait: None,
+        }
+    }
+
+    /// Whether the owner waits for anything here.
+    pub(super) fn waited(&self) -> bool {
+        self.recv_wait || self.send_wait.is_some()
+    }
+}
+
+impl Link {
+    pub(super) fn new(limit: Option<usize>, payer: BudgetId, attachment: Option<AttachId>) -> Link {
+        Link {
+            limit,
+            ends: [End::new(), End::new()],
+            payer,
+            attachment,
+        }
+    }
+
+    pub(super) fn end(&self, side: Side) -> &End {
+        &self.ends[side.index()]
+    }
+
+    pub(super) fn end_mut(&mut self, side: Side) -> &mut End {
+        &mut self.ends[side.index()]
+    }
+
+    /// Whether both ends are open.
+    pub(super) fn open(&self) -> bool {
+        self.ends[0].open && self.ends[1].open
+    }
+}
+
+/// What a queued packet counts against a link's limit and its paying
+/// node: the memory it keeps alive and its place in the queue.
+/// `None` past what a count can hold, which nothing has room for.
+pub(super) fn cost(packet: &Packet) -> Option<usize> {
+    crate::packet_queue::cost(packet)
+}
