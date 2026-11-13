@@ -31,8 +31,7 @@ has none.
 
 Orderings are checked by `fictionet-explore` on the real `World<S, P>`,
 with the world itself, its times taken relative to its clock and its ids
-relative to what they name, as the key
-of a state. Run them with
+relative to what they name, as the key of a state. Run them with
 `cargo xtask explore world-core world-edge`.
 
 | Exploration | Claim | Controls | Status |
