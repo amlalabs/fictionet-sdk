@@ -3,6 +3,7 @@ use std::io::{Read, Write};
 use crate::budget::costs::cost::{Charged, Costs, Linear};
 use crate::budget::testing::Limit;
 use crate::budget::tests::{client, from_client, server_config, to_client, to_server};
+use crate::common_state::State;
 use crate::{ClientConnection, Error, ServerConnection};
 
 fn connected() -> (ServerConnection, ClientConnection, crate::sync::Arc<Limit>) {
@@ -21,7 +22,7 @@ fn connected() -> (ServerConnection, ClientConnection, crate::sync::Arc<Limit>) 
 }
 
 fn state_address(server: &ServerConnection) -> *const () {
-    let state: *const dyn crate::common_state::State<crate::server::ServerConnectionData> =
+    let state: *const crate::server::state::NextState<'static> =
         &**server.core.state.as_ref().unwrap();
     state.cast()
 }
