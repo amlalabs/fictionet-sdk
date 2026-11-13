@@ -1,3 +1,4 @@
+use alloc::boxed::Box;
 use alloc::vec;
 use pki_types::PrivateKeyDer;
 pub(crate) use ring as ring_like;
@@ -39,22 +40,25 @@ pub fn default_provider() -> CryptoProvider {
             Arc::new(*kx::SECP384R1),
         ],
         signature_verification_algorithms: SUPPORTED_SIG_ALGS,
-        secure_random: Arc::new(Ring),
         key_provider: Arc::new(Ring),
     }
 }
 
 /// Default crypto provider.
 #[derive(Debug)]
-struct Ring;
+pub struct Ring;
 
 impl SecureRandom for Ring {
-    fn fill(&self, buf: &mut [u8]) -> Result<(), GetRandomFailed> {
+    fn fill(&mut self, buf: &mut [u8]) -> Result<(), GetRandomFailed> {
         use ring_like::rand::SecureRandom;
 
         ring_like::rand::SystemRandom::new()
             .fill(buf)
             .map_err(|_| GetRandomFailed)
+    }
+
+    fn fork(&self) -> Box<dyn SecureRandom> {
+        Box::new(Self)
     }
 }
 

@@ -16,6 +16,9 @@ pub struct Stream<'a, C: 'a + ?Sized, T: 'a + Read + Write + ?Sized> {
 
     /// The underlying transport, like a socket
     pub sock: &'a mut T,
+
+    /// The state of this run.
+    pub shared: &'a mut crate::RunState,
 }
 
 impl<'a, C, T, S> Stream<'a, C, T>
@@ -26,19 +29,19 @@ where
 {
     /// Make a new Stream using the Connection `conn` and socket-like object
     /// `sock`.  This does not fail and does no IO.
-    pub fn new(conn: &'a mut C, sock: &'a mut T) -> Self {
-        Self { conn, sock }
+    pub fn new(conn: &'a mut C, sock: &'a mut T, shared: &'a mut crate::RunState) -> Self {
+        Self { conn, sock, shared }
     }
 
     /// If we're handshaking, complete all the IO for that.
     /// If we have data to write, write it all.
     fn complete_prior_io(&mut self) -> Result<()> {
         if self.conn.is_handshaking() {
-            self.conn.complete_io(self.sock)?;
+            self.conn.complete_io(self.sock, self.shared)?;
         }
 
         if self.conn.wants_write() {
-            self.conn.complete_io(self.sock)?;
+            self.conn.complete_io(self.sock, self.shared)?;
         }
 
         Ok(())
@@ -59,7 +62,7 @@ where
         // records). A full packet is needed to get more plaintext, which we
         // must do if EOF has not been hit.
         while self.conn.wants_read() {
-            let (read, written) = self.conn.complete_io(self.sock)?;
+            let (read, written) = self.conn.complete_io(self.sock, self.shared)?;
             if read == 0 && written == 0 {
                 break;
             }
@@ -107,6 +110,7 @@ where
         Stream {
             conn: self.conn,
             sock: self.sock,
+            shared: self.shared,
         }
         .fill_buf()
     }
@@ -130,7 +134,7 @@ where
         // Try to write the underlying transport here, but don't let
         // any errors mask the fact we've consumed `len` bytes.
         // Callers will learn of permanent errors on the next call.
-        let _ = self.conn.complete_io(self.sock);
+        let _ = self.conn.complete_io(self.sock, self.shared);
 
         Ok(len)
     }
@@ -143,7 +147,7 @@ where
         // Try to write the underlying transport here, but don't let
         // any errors mask the fact we've consumed `len` bytes.
         // Callers will learn of permanent errors on the next call.
-        let _ = self.conn.complete_io(self.sock);
+        let _ = self.conn.complete_io(self.sock, self.shared);
 
         Ok(len)
     }
@@ -185,6 +189,9 @@ pub struct StreamOwned<C: Sized, T: Read + Write + Sized> {
 
     /// The underlying transport, like a socket
     pub sock: T,
+
+    /// The state of this run.
+    pub shared: crate::RunState,
 }
 
 impl<C, T, S> StreamOwned<C, T>
@@ -198,8 +205,8 @@ where
     ///
     /// This is the same as `Stream::new` except `conn` and `sock` are
     /// moved into the StreamOwned.
-    pub fn new(conn: C, sock: T) -> Self {
-        Self { conn, sock }
+    pub fn new(conn: C, sock: T, shared: crate::RunState) -> Self {
+        Self { conn, sock, shared }
     }
 
     /// Get a reference to the underlying socket
@@ -213,8 +220,8 @@ where
     }
 
     /// Extract the `conn` and `sock` parts from the `StreamOwned`
-    pub fn into_parts(self) -> (C, T) {
-        (self.conn, self.sock)
+    pub fn into_parts(self) -> (C, T, crate::RunState) {
+        (self.conn, self.sock, self.shared)
     }
 }
 
@@ -228,6 +235,7 @@ where
         Stream {
             conn: &mut self.conn,
             sock: &mut self.sock,
+            shared: &mut self.shared,
         }
     }
 }

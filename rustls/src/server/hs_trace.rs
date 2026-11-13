@@ -21,6 +21,7 @@
 //! handshake-trace`). Runs that show a known departure from the RFC write
 //! `HsDeparture_<name>`: those logs must not be behaviors of the spec.
 
+use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec;
@@ -63,7 +64,8 @@ use crate::tls13::key_schedule::{
 use crate::tls13::Tls13CipherSuite;
 use crate::version::{TLS12, TLS13};
 use crate::{
-    DigitallySignedStruct, DistinguishedName, Error, KeyLog, Side, SupportedProtocolVersion,
+    DigitallySignedStruct, DistinguishedName, Error, KeyLog, RunState, Side,
+    SupportedProtocolVersion,
 };
 
 // ---------------------------------------------------------------------------
@@ -249,11 +251,7 @@ impl Default for ServerSetup {
     }
 }
 
-fn server_config(
-    setup: &ServerSetup,
-    storage: &Arc<dyn crate::server::StoresServerSessions>,
-    keys: &Arc<Keys>,
-) -> Arc<ServerConfig> {
+fn server_config(setup: &ServerSetup, keys: &Arc<Keys>) -> Arc<ServerConfig> {
     let builder = ServerConfig::builder_with_provider(provider(&setup.groups))
         .with_protocol_versions(&[&TLS13, &TLS12])
         .unwrap();
@@ -268,13 +266,9 @@ fn server_config(
     };
     let mut config = builder.with_single_cert(chain(), key()).unwrap();
     config.key_log = keys.clone();
-    config.session_storage = storage.clone();
     config.max_early_data_size = setup.early;
     config.send_half_rtt_data = setup.half_rtt;
     config.send_tls13_tickets = 1;
-    if setup.ticketer {
-        config.ticketer = Ticketer::new().unwrap();
-    }
     Arc::new(config)
 }
 
@@ -342,8 +336,13 @@ fn client_config(
     Arc::new(config)
 }
 
-fn client(config: Arc<ClientConfig>) -> ClientConnection {
-    ClientConnection::new(config, ServerName::try_from("testserver.com").unwrap()).unwrap()
+fn client(config: Arc<ClientConfig>, shared: &mut RunState) -> ClientConnection {
+    ClientConnection::new(
+        config,
+        ServerName::try_from("testserver.com").unwrap(),
+        shared,
+    )
+    .unwrap()
 }
 
 // ---------------------------------------------------------------------------
@@ -401,24 +400,32 @@ fn drain_server(server: &mut ServerConnection) -> Vec<u8> {
 }
 
 /// Reads stop at the end of each record: process between reads.
-fn feed_server(server: &mut ServerConnection, mut bytes: &[u8]) -> Result<(), Error> {
+fn feed_server(
+    server: &mut ServerConnection,
+    mut bytes: &[u8],
+    shared: &mut RunState,
+) -> Result<(), Error> {
     while !bytes.is_empty() {
         match server.read_tls(&mut bytes) {
             Ok(_) => {}
             Err(error) => assert_eq!(error.kind(), io::ErrorKind::Other),
         }
-        server.process_new_packets()?;
+        server.process_new_packets(shared)?;
     }
     Ok(())
 }
 
-fn feed_client(client: &mut ClientConnection, mut bytes: &[u8]) -> Result<(), Error> {
+fn feed_client(
+    client: &mut ClientConnection,
+    mut bytes: &[u8],
+    shared: &mut RunState,
+) -> Result<(), Error> {
     while !bytes.is_empty() {
         match client.read_tls(&mut bytes) {
             Ok(_) => {}
             Err(error) => assert_eq!(error.kind(), io::ErrorKind::Other),
         }
-        client.process_new_packets()?;
+        client.process_new_packets(shared)?;
     }
     Ok(())
 }
@@ -459,20 +466,22 @@ impl Run {
         &mut self,
         client: &mut ClientConnection,
         server: &mut ServerConnection,
+        shared: &mut RunState,
     ) -> Result<(), Error> {
         let bytes = drain_client(client);
         self.note(Dir::In, &bytes);
-        feed_server(server, &bytes)
+        feed_server(server, &bytes, shared)
     }
 
     fn send_to_client(
         &mut self,
         server: &mut ServerConnection,
         client: &mut ClientConnection,
+        shared: &mut RunState,
     ) -> Result<(), Error> {
         let bytes = drain_server(server);
         self.note(Dir::Out, &bytes);
-        feed_client(client, &bytes)
+        feed_client(client, &bytes, shared)
     }
 
     /// What the server has queued, noted and dropped: it goes nowhere.
@@ -481,10 +490,15 @@ impl Run {
         self.note(Dir::Out, &bytes);
     }
 
-    fn handshake(&mut self, client: &mut ClientConnection, server: &mut ServerConnection) {
+    fn handshake(
+        &mut self,
+        client: &mut ClientConnection,
+        server: &mut ServerConnection,
+        shared: &mut RunState,
+    ) {
         loop {
-            self.send_to_server(client, server).unwrap();
-            self.send_to_client(server, client).unwrap();
+            self.send_to_server(client, server, shared).unwrap();
+            self.send_to_client(server, client, shared).unwrap();
             if !client.is_handshaking()
                 && !server.is_handshaking()
                 && !client.wants_write()
@@ -496,9 +510,15 @@ impl Run {
     }
 
     /// The client sends `data`, the server reads it and sends it back.
-    fn echo(&mut self, client: &mut ClientConnection, server: &mut ServerConnection, data: &[u8]) {
+    fn echo(
+        &mut self,
+        client: &mut ClientConnection,
+        server: &mut ServerConnection,
+        data: &[u8],
+        shared: &mut RunState,
+    ) {
         client.writer().write_all(data).unwrap();
-        self.send_to_server(client, server).unwrap();
+        self.send_to_server(client, server, shared).unwrap();
         let mut got = Vec::new();
         let _ = server.reader().read_to_end(&mut got);
         assert!(
@@ -507,7 +527,7 @@ impl Run {
             self.name
         );
         server.writer().write_all(&got).unwrap();
-        self.send_to_client(server, client).unwrap();
+        self.send_to_client(server, client, shared).unwrap();
         let mut back = Vec::new();
         let _ = client.reader().read_to_end(&mut back);
         assert!(back == data, "{}: the client read the echo", self.name);
@@ -1004,8 +1024,18 @@ fn tla_bool(b: bool) -> &'static str {
 // ---------------------------------------------------------------------------
 // The runs
 
-fn memory_storage() -> Arc<dyn crate::server::StoresServerSessions> {
-    crate::server::ServerSessionMemoryCache::new(32)
+/// The world the runs share: its session stores, and a ticketer if the
+/// server is set up to seal its sessions in tickets.
+fn world(server: &ServerSetup) -> RunState {
+    let mut shared = RunState {
+        server_sessions: Box::new(crate::server::ServerSessionMemoryCache::new(32)),
+        client_sessions: Box::new(crate::client::ClientSessionMemoryCache::new(8)),
+        ..RunState::new(Box::new(crate::crypto::ring::Ring), UnixTime::now())
+    };
+    if server.ticketer {
+        shared.ticketer = Ticketer::new(shared.random.as_mut(), shared.now).unwrap();
+    }
+    shared
 }
 
 /// A whole handshake and an echo each way.
@@ -1013,28 +1043,28 @@ fn plain_run(
     name: &str,
     server: &ServerSetup,
     client_setup: &ClientSetup,
-    storage: &Arc<dyn crate::server::StoresServerSessions>,
+    shared: &mut RunState,
     resumption: &Resumption,
 ) -> Run {
     let keys = Arc::new(Keys::default());
     let mut run = Run::new(name, &keys, server);
-    let mut s = ServerConnection::new(server_config(server, storage, &keys)).unwrap();
-    let mut c = client(client_config(client_setup, resumption, &keys));
-    run.handshake(&mut c, &mut s);
-    run.echo(&mut c, &mut s, b"hello");
+    let mut s = ServerConnection::new(server_config(server, &keys), shared).unwrap();
+    let mut c = client(client_config(client_setup, resumption, &keys), shared);
+    run.handshake(&mut c, &mut s, shared);
+    run.echo(&mut c, &mut s, b"hello", shared);
     run
 }
 
 #[test]
 fn tls13_full_hrr_and_resumption() {
-    let storage = memory_storage();
-    let resumption = Resumption::in_memory_sessions(8);
+    let mut shared = world(&ServerSetup::default());
+    let resumption = Resumption::default();
     let server = ServerSetup::default();
     let first = plain_run(
         "tls13_full",
         &server,
         &ClientSetup::new(&TLS13),
-        &storage,
+        &mut shared,
         &resumption,
     );
     first.write(false);
@@ -1042,7 +1072,7 @@ fn tls13_full_hrr_and_resumption() {
         "tls13_resumed",
         &server,
         &ClientSetup::new(&TLS13),
-        &storage,
+        &mut shared,
         &resumption,
     );
     let entries = again.write(false);
@@ -1066,8 +1096,8 @@ fn tls13_full_hrr_and_resumption() {
         "tls13_hrr",
         &server,
         &client_setup,
-        &memory_storage(),
-        &Resumption::in_memory_sessions(8),
+        &mut world(&server),
+        &Resumption::default(),
     );
     let entries = hrr.write(false);
     assert!(entries.iter().any(|e| e.m == "HRR"));
@@ -1091,8 +1121,8 @@ fn tls13_client_auth_and_half_rtt() {
             name,
             &server,
             &client_setup,
-            &memory_storage(),
-            &Resumption::in_memory_sessions(8),
+            &mut world(&server),
+            &Resumption::default(),
         );
         run.write(false);
     }
@@ -1103,17 +1133,17 @@ fn tls13_client_auth_and_half_rtt() {
         half_rtt: true,
         ..ServerSetup::default()
     };
+    let mut shared = world(&server);
     let mut run = Run::new("tls13_half_rtt", &keys, &server);
-    let mut s = ServerConnection::new(server_config(&server, &memory_storage(), &keys)).unwrap();
-    let mut c = client(client_config(
-        &ClientSetup::new(&TLS13),
-        &Resumption::in_memory_sessions(8),
-        &keys,
-    ));
-    run.send_to_server(&mut c, &mut s).unwrap();
+    let mut s = ServerConnection::new(server_config(&server, &keys), &mut shared).unwrap();
+    let mut c = client(
+        client_config(&ClientSetup::new(&TLS13), &Resumption::default(), &keys),
+        &mut shared,
+    );
+    run.send_to_server(&mut c, &mut s, &mut shared).unwrap();
     assert!(s.is_handshaking());
     assert_eq!(s.writer().write(b"early answer").unwrap(), 12);
-    run.handshake(&mut c, &mut s);
+    run.handshake(&mut c, &mut s, &mut shared);
     let mut got = Vec::new();
     let _ = c.reader().read_to_end(&mut got);
     assert!(got == b"early answer");
@@ -1124,27 +1154,27 @@ fn tls13_client_auth_and_half_rtt() {
 fn tls13_key_updates_both_ways() {
     let keys = Arc::new(Keys::default());
     let server = ServerSetup::default();
+    let mut shared = world(&server);
     let mut run = Run::new("tls13_key_update", &keys, &server);
-    let mut s = ServerConnection::new(server_config(&server, &memory_storage(), &keys)).unwrap();
-    let mut c = client(client_config(
-        &ClientSetup::new(&TLS13),
-        &Resumption::in_memory_sessions(8),
-        &keys,
-    ));
-    run.handshake(&mut c, &mut s);
+    let mut s = ServerConnection::new(server_config(&server, &keys), &mut shared).unwrap();
+    let mut c = client(
+        client_config(&ClientSetup::new(&TLS13), &Resumption::default(), &keys),
+        &mut shared,
+    );
+    run.handshake(&mut c, &mut s, &mut shared);
     // The client asks for an update; the server answers before its data.
     c.refresh_traffic_keys().unwrap();
-    run.echo(&mut c, &mut s, b"after the client's update");
+    run.echo(&mut c, &mut s, b"after the client's update", &mut shared);
     // The server asks; the client answers before its data.
     s.refresh_traffic_keys().unwrap();
-    run.send_to_client(&mut s, &mut c).unwrap();
-    run.echo(&mut c, &mut s, b"after the server's update");
+    run.send_to_client(&mut s, &mut c, &mut shared).unwrap();
+    run.echo(&mut c, &mut s, b"after the server's update", &mut shared);
     let entries = run.write(false);
     assert_eq!(entries.iter().filter(|e| e.m == "KU").count(), 4);
 }
 
 /// A first connection that leaves the client a ticket good for early data.
-fn early_ticket(storage: &Arc<dyn crate::server::StoresServerSessions>, resumption: &Resumption) {
+fn early_ticket(shared: &mut RunState, resumption: &Resumption) {
     let server = ServerSetup {
         early: 1024,
         ..ServerSetup::default()
@@ -1157,7 +1187,7 @@ fn early_ticket(storage: &Arc<dyn crate::server::StoresServerSessions>, resumpti
         "tls13_early_ticket",
         &server,
         &client_setup,
-        storage,
+        shared,
         resumption,
     );
 }
@@ -1171,38 +1201,41 @@ fn early_run(
     groups: Vec<&'static dyn SupportedKxGroup>,
     coalesce: bool,
 ) -> (Run, bool) {
-    let storage = memory_storage();
-    let resumption = Resumption::in_memory_sessions(8);
-    early_ticket(&storage, &resumption);
+    let mut shared = world(&ServerSetup::default());
+    let resumption = Resumption::default();
+    early_ticket(&mut shared, &resumption);
     let keys = Arc::new(Keys::default());
     let mut run = Run::new(name, &keys, server);
-    let mut s = ServerConnection::new(server_config(server, &storage, &keys)).unwrap();
+    let mut s = ServerConnection::new(server_config(server, &keys), &mut shared).unwrap();
     let client_setup = ClientSetup {
         early: true,
         groups,
         ..ClientSetup::new(&TLS13)
     };
-    let mut c = client(client_config(&client_setup, &resumption, &keys));
+    let mut c = client(
+        client_config(&client_setup, &resumption, &keys),
+        &mut shared,
+    );
     let written = c
         .early_data()
         .expect("the ticket allows early data")
         .write(b"early")
         .unwrap();
     assert_eq!(written, 5);
-    run.send_to_server(&mut c, &mut s).unwrap();
-    run.send_to_client(&mut s, &mut c).unwrap();
+    run.send_to_server(&mut c, &mut s, &mut shared).unwrap();
+    run.send_to_client(&mut s, &mut c, &mut shared).unwrap();
     if coalesce {
         let bytes = drain_client(&mut c);
         let bytes = coalesce_eoed(&keys, &run, &bytes);
         run.note(Dir::In, &bytes);
-        if feed_server(&mut s, &bytes).is_err() {
+        if feed_server(&mut s, &bytes, &mut shared).is_err() {
             run.server_output(&mut s);
             return (run, false);
         }
-        run.send_to_client(&mut s, &mut c).unwrap();
+        run.send_to_client(&mut s, &mut c, &mut shared).unwrap();
     }
-    run.handshake(&mut c, &mut s);
-    run.echo(&mut c, &mut s, b"after");
+    run.handshake(&mut c, &mut s, &mut shared);
+    run.echo(&mut c, &mut s, b"after", &mut shared);
     let accepted = c.is_early_data_accepted();
     (run, accepted)
 }
@@ -1423,14 +1456,14 @@ mod cipher_admission_costs {
         (suite, cipher)
     }
 
-    fn finish(client: &mut ClientConnection, server: &mut ServerConnection) {
+    fn finish(client: &mut ClientConnection, server: &mut ServerConnection, shared: &mut RunState) {
         while client.is_handshaking()
             || server.is_handshaking()
             || client.wants_write()
             || server.wants_write()
         {
-            feed_server(server, &drain_client(client)).unwrap();
-            feed_client(client, &drain_server(server)).unwrap();
+            feed_server(server, &drain_client(client), shared).unwrap();
+            feed_client(client, &drain_server(server), shared).unwrap();
         }
     }
 
@@ -1440,8 +1473,8 @@ mod cipher_admission_costs {
             .iter()
             .filter_map(SupportedCipherSuite::tls13)
         {
-            let storage = memory_storage();
-            let resumption = Resumption::in_memory_sessions(8);
+            let mut shared = world(&ServerSetup::default());
+            let resumption = Resumption::default();
             let keys = Arc::new(Keys::default());
             let (client_suite, client_cipher) = counted_suite(original);
             let (server_suite, server_cipher) = counted_suite(original);
@@ -1461,7 +1494,6 @@ mod cipher_admission_costs {
                     early: 1024,
                     ..Default::default()
                 },
-                &storage,
                 &keys,
             ))
             .clone();
@@ -1481,9 +1513,10 @@ mod cipher_admission_costs {
             .unwrap();
             server_config.cert_resolver =
                 Arc::new(crate::sign::SingleCertAndKey::from(certified_key));
-            let mut first_client = client(client_config.clone());
-            let mut first_server = ServerConnection::new(Arc::new(server_config.clone())).unwrap();
-            finish(&mut first_client, &mut first_server);
+            let mut first_client = client(client_config.clone(), &mut shared);
+            let mut first_server =
+                ServerConnection::new(Arc::new(server_config.clone()), &mut shared).unwrap();
+            finish(&mut first_client, &mut first_server, &mut shared);
             drop((first_client, first_server));
 
             client_cipher.active.store(true, Ordering::Relaxed);
@@ -1495,6 +1528,7 @@ mod cipher_admission_costs {
                 client_config,
                 ServerName::try_from("testserver.com").unwrap(),
                 BudgetHandle::from_shared(client_limit.clone()),
+                &mut shared,
             )
             .unwrap();
             assert_eq!(client_cipher.encryptions.load(Ordering::Relaxed), 1);
@@ -1507,13 +1541,14 @@ mod cipher_admission_costs {
             let mut server = ServerConnection::with_budget(
                 Arc::new(server_config),
                 BudgetHandle::from_shared(server_limit.clone()),
+                &mut shared,
             )
             .unwrap();
-            feed_server(&mut server, &drain_client(&mut client)).unwrap();
+            feed_server(&mut server, &drain_client(&mut client), &mut shared).unwrap();
             assert_eq!(server.handshake_kind(), Some(HandshakeKind::Resumed));
             assert_eq!(server_cipher.encryptions.load(Ordering::Relaxed), 2);
             assert_eq!(server_cipher.decryptions.load(Ordering::Relaxed), 2);
-            finish(&mut client, &mut server);
+            finish(&mut client, &mut server, &mut shared);
             assert!(!client.is_early_data_accepted());
             assert_eq!(client.handshake_kind(), Some(HandshakeKind::Resumed));
             drop((client, server));
@@ -1548,14 +1583,14 @@ fn tls13_end_of_early_data_sharing_a_record() {
 
 #[test]
 fn tls12_full_auth_and_resumption() {
-    let storage = memory_storage();
-    let resumption = Resumption::in_memory_sessions(8);
+    let mut shared = world(&ServerSetup::default());
+    let resumption = Resumption::default();
     let server = ServerSetup::default();
     plain_run(
         "tls12_full",
         &server,
         &ClientSetup::new(&TLS12),
-        &storage,
+        &mut shared,
         &resumption,
     )
     .write(false);
@@ -1563,7 +1598,7 @@ fn tls12_full_auth_and_resumption() {
         "tls12_resumed",
         &server,
         &ClientSetup::new(&TLS12),
-        &storage,
+        &mut shared,
         &resumption,
     );
     again.session = "ems";
@@ -1582,23 +1617,23 @@ fn tls12_full_auth_and_resumption() {
         "tls12_client_auth",
         &server,
         &client_setup,
-        &memory_storage(),
-        &Resumption::in_memory_sessions(8),
+        &mut world(&server),
+        &Resumption::default(),
     )
     .write(false);
 
     // Tickets instead of session ids.
-    let storage = memory_storage();
-    let resumption = Resumption::in_memory_sessions(8);
+    let resumption = Resumption::default();
     let server = ServerSetup {
         ticketer: true,
         ..ServerSetup::default()
     };
+    let mut shared = world(&server);
     plain_run(
         "tls12_ticket_full",
         &server,
         &ClientSetup::new(&TLS12),
-        &storage,
+        &mut shared,
         &resumption,
     )
     .write(false);
@@ -1606,7 +1641,7 @@ fn tls12_full_auth_and_resumption() {
         "tls12_ticket_resumed",
         &server,
         &ClientSetup::new(&TLS12),
-        &storage,
+        &mut shared,
         &resumption,
     );
     again.session = "ems";
@@ -1642,26 +1677,29 @@ fn without_ems(bytes: &[u8]) -> Vec<u8> {
 /// and the client's Finished then fails against the server's transcript.
 #[test]
 fn tls12_extended_master_secret_mismatch() {
-    let storage = memory_storage();
-    let resumption = Resumption::in_memory_sessions(8);
+    let mut shared = world(&ServerSetup::default());
+    let resumption = Resumption::default();
     let server = ServerSetup::default();
     plain_run(
         "tls12_ems_session",
         &server,
         &ClientSetup::new(&TLS12),
-        &storage,
+        &mut shared,
         &resumption,
     );
 
     let keys = Arc::new(Keys::default());
     let mut run = Run::new("tls12_ems_mismatch", &keys, &server);
     run.session = "ems";
-    let mut s = ServerConnection::new(server_config(&server, &storage, &keys)).unwrap();
-    let mut c = client(client_config(&ClientSetup::new(&TLS12), &resumption, &keys));
+    let mut s = ServerConnection::new(server_config(&server, &keys), &mut shared).unwrap();
+    let mut c = client(
+        client_config(&ClientSetup::new(&TLS12), &resumption, &keys),
+        &mut shared,
+    );
     let bytes = without_ems(&drain_client(&mut c));
     run.note(Dir::In, &bytes);
     assert!(
-        feed_server(&mut s, &bytes).is_err(),
+        feed_server(&mut s, &bytes, &mut shared).is_err(),
         "the server refuses to resume"
     );
     run.server_output(&mut s);
@@ -1674,20 +1712,19 @@ fn tls12_extended_master_secret_mismatch() {
     let keys = Arc::new(Keys::default());
     let mut run = Run::new("tls12_bad_finished", &keys, &server);
     run.finished_ok = false;
-    let mut s = ServerConnection::new(server_config(&server, &memory_storage(), &keys)).unwrap();
-    let mut c = client(client_config(
-        &ClientSetup::new(&TLS12),
-        &Resumption::disabled(),
-        &keys,
-    ));
+    let mut s = ServerConnection::new(server_config(&server, &keys), &mut shared).unwrap();
+    let mut c = client(
+        client_config(&ClientSetup::new(&TLS12), &Resumption::disabled(), &keys),
+        &mut shared,
+    );
     let bytes = without_ems(&drain_client(&mut c));
     run.note(Dir::In, &bytes);
-    feed_server(&mut s, &bytes).unwrap();
-    run.send_to_client(&mut s, &mut c).unwrap();
+    feed_server(&mut s, &bytes, &mut shared).unwrap();
+    run.send_to_client(&mut s, &mut c, &mut shared).unwrap();
     let bytes = drain_client(&mut c);
     run.note(Dir::In, &bytes);
     assert!(
-        feed_server(&mut s, &bytes).is_err(),
+        feed_server(&mut s, &bytes, &mut shared).is_err(),
         "the server refuses the Finished"
     );
     run.server_output(&mut s);
@@ -1704,42 +1741,41 @@ fn tls12_extended_master_secret_mismatch() {
 fn a_refused_flight_retried_does_what_the_first_would_have() {
     for (name, version) in [("budget_retry13", &TLS13), ("budget_retry12", &TLS12)] {
         let server = ServerSetup::default();
-        let storage = memory_storage();
+        let mut shared = world(&ServerSetup::default());
         let mut logs = Vec::new();
         for refuse in [true, false] {
             let keys = Arc::new(Keys::default());
             let mut run = Run::new(name, &keys, &server);
-            let config = server_config(&server, &storage, &keys);
+            let config = server_config(&server, &keys);
             let limit = Limit::new(1 << 20);
             let mut acceptor =
                 Acceptor::with_budget(crate::budget::BudgetHandle::from_shared(limit.clone()));
-            let mut c = client(client_config(
-                &ClientSetup::new(version),
-                &Resumption::disabled(),
-                &keys,
-            ));
+            let mut c = client(
+                client_config(&ClientSetup::new(version), &Resumption::disabled(), &keys),
+                &mut shared,
+            );
             let bytes = drain_client(&mut c);
             run.note(Dir::In, &bytes);
             let mut rest = &bytes[..];
             let mut accepted = loop {
                 acceptor.read_tls(&mut rest).unwrap();
-                if let Some(accepted) = acceptor.accept().unwrap() {
+                if let Some(accepted) = acceptor.accept(&mut shared).unwrap() {
                     break accepted;
                 }
             };
             if refuse {
                 limit.set_limit(limit.used());
                 for _ in 0..2 {
-                    match accepted.into_connection(config.clone()) {
+                    match accepted.into_connection(config.clone(), &mut shared) {
                         Err(IntoConnectionError::Unpaid) => {}
                         _ => panic!("{name}: the flight went without room"),
                     };
                 }
                 limit.set_limit(1 << 20);
             }
-            let mut s = accepted.into_connection(config).unwrap();
-            run.handshake(&mut c, &mut s);
-            run.echo(&mut c, &mut s, b"paid");
+            let mut s = accepted.into_connection(config, &mut shared).unwrap();
+            run.handshake(&mut c, &mut s, &mut shared);
+            run.echo(&mut c, &mut s, b"paid", &mut shared);
             logs.push(if refuse {
                 run.write(false)
             } else {
@@ -1780,19 +1816,24 @@ impl crate::server::ResolvesServerCert for Unbounded {
 #[test]
 fn a_refused_flight_inside_the_connection_fails_it_silently() {
     let server = ServerSetup::default();
+    let mut shared = world(&server);
     let fixture_keys = Arc::new(Keys::default());
-    let mut fixture_client = client(client_config(
-        &ClientSetup::new(&TLS13),
-        &Resumption::disabled(),
-        &fixture_keys,
-    ));
+    let mut fixture_client = client(
+        client_config(
+            &ClientSetup::new(&TLS13),
+            &Resumption::disabled(),
+            &fixture_keys,
+        ),
+        &mut shared,
+    );
     let hello = drain_client(&mut fixture_client);
-    let mut fixture_config = (*server_config(&server, &memory_storage(), &fixture_keys)).clone();
+    let mut fixture_config = (*server_config(&server, &fixture_keys)).clone();
     fixture_config.cert_resolver = Arc::new(Unbounded(fixture_config.cert_resolver.clone()));
     let fixture_limit = Limit::new(1 << 20);
     let mut fixture = ServerConnection::with_budget(
         Arc::new(fixture_config),
         crate::budget::BudgetHandle::from_shared(fixture_limit.clone()),
+        &mut shared,
     )
     .unwrap();
     let before_output = fixture_limit.used();
@@ -1822,24 +1863,24 @@ fn a_refused_flight_inside_the_connection_fails_it_silently() {
         let keys = Arc::new(Keys::default());
         let mut run = Run::new("budget_refused_in_connection", &keys, &server);
         let limit = Limit::new(1 << 20);
-        let mut config = (*server_config(&server, &memory_storage(), &keys)).clone();
+        let mut config = (*server_config(&server, &keys)).clone();
         config.cert_resolver = Arc::new(Unbounded(config.cert_resolver.clone()));
         let mut s = ServerConnection::with_budget(
             Arc::new(config),
             crate::budget::BudgetHandle::from_shared(limit.clone()),
+            &mut shared,
         )
         .unwrap();
-        let mut c = client(client_config(
-            &ClientSetup::new(&TLS13),
-            &Resumption::disabled(),
-            &keys,
-        ));
+        let mut c = client(
+            client_config(&ClientSetup::new(&TLS13), &Resumption::disabled(), &keys),
+            &mut shared,
+        );
         let bytes = drain_client(&mut c);
         let mut rest = &bytes[..];
         s.read_tls(&mut rest).unwrap();
         assert!(rest.is_empty());
         limit.set_limit(limit.used() + room);
-        match s.process_new_packets() {
+        match s.process_new_packets(&mut shared) {
             Err(Error::BudgetExhausted) => {
                 run.note(Dir::In, &bytes);
                 assert!(!s.wants_write(), "nothing is sent");

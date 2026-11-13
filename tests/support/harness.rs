@@ -128,15 +128,16 @@ pub async fn lookup(fcx: &Cx, m: &Machine, name: &str) -> (ResponseCode, Vec<Ipv
     (r.metadata.response_code, addrs)
 }
 
-/// Connects to the site's TLS port.
+/// Connects to the site's TLS port, with the connection's run state.
 pub async fn tls(
     fcx: &Cx,
     m: &Machine,
     addr: Ipv4Addr,
     sni: &str,
     config: Arc<ClientConfig>,
+    shared: rustls::RunState,
 ) -> fictionet::Result<sandbox::TlsClient<tcp::TcpConnection>> {
-    m.tls_with_config(fcx, SocketAddr::new(addr.into(), 443), sni, config)
+    m.tls_with_config(fcx, SocketAddr::new(addr.into(), 443), sni, config, shared)
         .await
 }
 
