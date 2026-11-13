@@ -25,6 +25,7 @@ mod target;
 
 use fictionet::stdlib::network::tcp;
 use fictionet::{Cx, Seed, WorldSocket};
+use fictionet_extras::world_thread::WorldThread;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -143,34 +144,23 @@ fn in_world(o: Options) -> Result<(), String> {
             .map_err(|e| format!("sandbox: {e}"))?;
         let outcome = std::sync::Arc::new(std::sync::Mutex::new(Ok(())));
         let out = outcome.clone();
-        let (finished, result) = tokio::sync::oneshot::channel();
-        let runtime = tokio::runtime::Handle::current();
-        let world = std::thread::spawn(move || {
-            let _runtime = runtime.enter();
-            let result = fictionet::block_on(fictionet::run(
-                Seed::from_u64(SEED),
-                move |fcx| async move {
-                    let attachment = attachments.get(&fcx, "target").await?;
-                    let endpoint = tcp::endpoint(&fcx, attachment, target::WORLD_ADDR.parse()?);
-                    let mut w = World {
-                        fcx: fcx.clone(),
-                        endpoint,
-                        dirs,
-                        sandbox,
-                        serial: 0,
-                    };
-                    *out.lock().unwrap() = w.command(&o).await;
-                    fcx.cancel();
-                    Ok(())
-                },
-            ));
-            let _ = finished.send(result);
-        });
-        let result = result.await;
-        world.join().map_err(|_| "the world thread panicked")?;
-        result
-            .map_err(|_| "the world stopped without a result")?
-            .map_err(|e| e.to_string())?;
+        WorldThread::spawn(Seed::from_u64(SEED), move |fcx| async move {
+            let attachment = attachments.get(&fcx, "target").await?;
+            let endpoint = tcp::endpoint(&fcx, attachment, target::WORLD_ADDR.parse()?);
+            let mut w = World {
+                fcx: fcx.clone(),
+                endpoint,
+                dirs,
+                sandbox,
+                serial: 0,
+            };
+            *out.lock().unwrap() = w.command(&o).await;
+            fcx.cancel();
+            Ok(())
+        })
+        .map_err(|e| format!("world thread: {e}"))?
+        .await
+        .map_err(|e| e.to_string())?;
         outcome.lock().unwrap().clone()
     });
     let _ = fs::remove_dir_all(&dir);

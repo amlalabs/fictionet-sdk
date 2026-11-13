@@ -447,10 +447,21 @@ async fn host_connections_and_guest_frames_cross_the_world_boundary() {
 async fn shutdown_reports_world_failure_after_cleanup() {
     let (mut run, _) = prepare("cleanup", vec![Guest::ubuntu("station", "analyst")]).unwrap();
     let path = run.path().to_owned();
+    let (ended, failed) = std::sync::mpsc::channel::<()>();
     run.world = Some(
-        WorldThread::spawn(async { Err(fictionet::Error::msg("world stopped unexpectedly")) })
-            .unwrap(),
+        WorldThread::spawn(Seed::from_u64(1), |fcx| async move {
+            // The world's failure cancels this task, so its end tells the
+            // test that the world failed before shutdown began.
+            fcx.spawn(move |fcx| async move {
+                let _ = fcx.sleep(Duration::from_secs(3600)).await;
+                drop(ended);
+                Ok(())
+            });
+            Err(fictionet::Error::msg("world stopped unexpectedly"))
+        })
+        .unwrap(),
     );
+    assert!(failed.recv().is_err());
     let error = run.shutdown().await.unwrap_err();
     assert!(error.to_string().contains("world stopped unexpectedly"));
     assert!(!path.exists());
