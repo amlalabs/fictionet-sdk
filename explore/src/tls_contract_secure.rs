@@ -123,7 +123,7 @@ impl Layer for Transport {
 
     fn on_event(
         &mut self,
-        _: &mut Env<'_, ()>,
+        _: &mut Env<'_, (), Infallible>,
         event: StreamEvent,
     ) -> Result<Admit<StreamEvent>, Infallible> {
         if self.adapter == Adapter::DuplicateData
@@ -136,19 +136,19 @@ impl Layer for Transport {
     }
     fn on_command(
         &mut self,
-        _: &mut Env<'_, ()>,
+        _: &mut Env<'_, (), Infallible>,
         command: StreamCommand,
     ) -> Result<Admit<StreamCommand>, Infallible> {
         Ok(Admit::Blocked(command))
     }
-    fn on_done(&mut self, _: &mut Env<'_, ()>, phase: Phase) -> Result<(), Infallible> {
+    fn on_done(&mut self, _: &mut Env<'_, (), Infallible>, phase: Phase) -> Result<(), Infallible> {
         self.phase = phase;
         if let Phase::Established(protocol) = phase {
             self.established = Some(protocol);
         }
         Ok(())
     }
-    fn take_command(&mut self, _: &mut Env<'_, ()>) -> Option<StreamCommand> {
+    fn take_command(&mut self, _: &mut Env<'_, (), Infallible>) -> Option<StreamCommand> {
         None
     }
     fn take_event(&mut self) -> Option<StreamEvent> {
@@ -178,7 +178,7 @@ impl Layer for Application {
 
     fn on_event(
         &mut self,
-        _: &mut Env<'_, ()>,
+        _: &mut Env<'_, (), Infallible>,
         event: StreamEvent,
     ) -> Result<Admit<StreamEvent>, Infallible> {
         let mut seen = self.seen.lock().unwrap();
@@ -202,12 +202,12 @@ impl Layer for Application {
     }
     fn on_command(
         &mut self,
-        _: &mut Env<'_, ()>,
+        _: &mut Env<'_, (), Infallible>,
         command: Infallible,
     ) -> Result<Admit<Infallible>, Infallible> {
         match command {}
     }
-    fn take_command(&mut self, _: &mut Env<'_, ()>) -> Option<StreamCommand> {
+    fn take_command(&mut self, _: &mut Env<'_, (), Infallible>) -> Option<StreamCommand> {
         None
     }
     fn take_event(&mut self) -> Option<Infallible> {

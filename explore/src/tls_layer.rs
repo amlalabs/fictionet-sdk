@@ -316,11 +316,8 @@ impl Layer for Observed {
         }
         self.inner.on_done(env, done)
     }
-    fn on_timer(&mut self, env: &mut Env<'_, ()>, timer: ()) -> Result<bool, Self::Error> {
+    fn on_timer(&mut self, env: &mut Env<'_, ()>, timer: ()) -> Result<(), Self::Error> {
         self.inner.on_timer(env, timer)
-    }
-    fn deadline(&self) -> Option<(fictionet::time::Instant, ())> {
-        self.inner.deadline()
     }
     fn take_work(&mut self) -> Option<tls::Pick> {
         self.inner.take_work()

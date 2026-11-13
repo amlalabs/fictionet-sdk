@@ -69,6 +69,16 @@ fn answered(
     version: &'static rustls::SupportedProtocolVersion,
     budget: &Budget,
 ) -> (rustls::ClientConnection, Harness<TlsLayer>) {
+    answered_by(cx, version, budget, TlsLayer::new)
+}
+
+/// [`answered`], with the layer `layer` makes for the server's config.
+fn answered_by(
+    cx: &Cx,
+    version: &'static rustls::SupportedProtocolVersion,
+    budget: &Budget,
+    layer: impl FnOnce(Arc<ServerConfig>) -> TlsLayer,
+) -> (rustls::ClientConnection, Harness<TlsLayer>) {
     let start = UNIX_EPOCH + Duration::from_secs(1_800_000_000);
     let ca = Ca::new(cx, "Layer CA").unwrap();
     let validity = x509::Validity {
@@ -92,11 +102,7 @@ fn answered(
     let mut client =
         rustls::ClientConnection::new(Arc::new(client_config), "layer.example".try_into().unwrap())
             .unwrap();
-    let mut h = Harness::with_budget(
-        Seed::from_u64(7),
-        TlsLayer::new(config.clone()),
-        budget.clone(),
-    );
+    let mut h = Harness::with_budget(Seed::from_u64(7), layer(config.clone()), budget.clone());
     h.push(&from_client(&mut client)).unwrap();
     drop(h.work());
     h.complete(Some(config)).unwrap();
@@ -110,7 +116,15 @@ fn connected(
     version: &'static rustls::SupportedProtocolVersion,
     budget: &Budget,
 ) -> (rustls::ClientConnection, Harness<TlsLayer>) {
-    let (mut client, mut h) = answered(cx, version, budget);
+    finished(answered(cx, version, budget), version)
+}
+
+/// Runs the handshake of a layer and a client that `answered` it, in
+/// `version`, to its end.
+fn finished(
+    (mut client, mut h): (rustls::ClientConnection, Harness<TlsLayer>),
+    version: &'static rustls::SupportedProtocolVersion,
+) -> (rustls::ClientConnection, Harness<TlsLayer>) {
     for _ in 0..8 {
         let out = h.take_output();
         assert!(to_client(&mut client, &out).is_empty());
@@ -471,5 +485,40 @@ fn a_message_joined_from_many_records_is_held_to_the_limit() {
             matches!(failure, Some(HandshakeError::Failed(_))),
             "{failure:?}"
         );
+    });
+}
+
+/// A handshake given a deadline has a timer until it finishes. One that
+/// has not finished when the timer goes off fails with
+/// [`HandshakeError::TimedOut`]; one that has finished keeps no timer and
+/// goes on past the deadline. A deadline already passed when the layer is
+/// first called fails the handshake at once.
+#[test]
+fn the_handshake_deadline_fails_only_an_unfinished_handshake() {
+    lab_test(9, |cx| {
+        // Each connection has a budget of its own.
+        let version = &rustls::version::TLS13;
+        let grace = Duration::from_secs(5);
+        let by = Instant::ZERO + grace;
+        let timed = |config| TlsLayer::new(config).handshake_by(by);
+
+        let (_client, mut h) = answered_by(&cx, version, &Budget::unlimited(), timed);
+        assert_eq!(h.driver().deadline(), Some(by));
+        let late = h.advance(grace);
+        assert!(matches!(late, Err(HandshakeError::TimedOut)), "{late:?}");
+
+        let (_client, mut h) = finished(
+            answered_by(&cx, version, &Budget::unlimited(), timed),
+            version,
+        );
+        assert_eq!(h.driver().deadline(), None);
+        h.advance(grace).unwrap();
+        assert!(h.layer().failure().is_none());
+
+        let passed = TlsLayer::selecting(|_, _| async { None }).handshake_by(Instant::ZERO);
+        let mut h = Harness::new(Seed::from_u64(7), passed);
+        let late = h.settle();
+        assert!(matches!(late, Err(HandshakeError::TimedOut)), "{late:?}");
+        assert_eq!(h.driver().deadline(), None);
     });
 }
