@@ -53,13 +53,13 @@ sorted.
 
 | Harness | Bound | Claim | Time | Peak memory |
 | --- | --- | --- | --- | --- |
-| `a_removed_id_never_resolves` | from empty | after a remove, `get`, `get_mut` and `remove` through the old id find nothing, even once its slot is reused | 65 s | not measured |
-| `a_removed_id_never_resolves_with_two_free` | with two free | the same | 269 s | not measured; a review run died at a 10 GiB cap |
-| `an_id_never_resolves_to_another_values_slot` | from empty | an id resolves only to the value its insert returned, and only while it is there; each value is reached by its own id | 45 s | not measured |
-| `an_id_never_resolves_to_another_values_slot_with_two_free` | with two free | the same | 133 s | not measured |
-| `live_matches_the_slots_in_use` | from empty | the count equals the slots holding a value, and the values put in and not taken out | 29 s | not measured |
-| `live_matches_the_slots_in_use_with_two_free` | with two free | the same | 97 s | not measured |
-| `a_removed_id_never_resolves_at_any_generation` | one slot at any generation, one remove, one insert | after a remove, the slot's generation is higher than the old id's, or the slot is not free; the old id then resolves to nothing | 6 s | 307 MB |
+| `a_removed_id_never_resolves` | from empty | after a remove, `get`, `get_mut` and `remove` through the old id find nothing, even once its slot is reused | 72 s | 3.5 GB |
+| `a_removed_id_never_resolves_with_two_free` | with two free | the same | 331 s | 11.5 GB; a review run died at a 10 GiB cap |
+| `an_id_never_resolves_to_another_values_slot` | from empty | an id resolves only to the value its insert returned, and only while it is there; each value is reached by its own id | 65 s | 2.3 GB |
+| `an_id_never_resolves_to_another_values_slot_with_two_free` | with two free | the same | 162 s | 4.5 GB |
+| `live_matches_the_slots_in_use` | from empty | the count equals the slots holding a value, and the values put in and not taken out | 37 s | 2.2 GB |
+| `live_matches_the_slots_in_use_with_two_free` | with two free | the same | 118 s | 4.9 GB |
+| `a_removed_id_never_resolves_at_any_generation` | one slot at any generation, one remove, one insert | after a remove, the slot's generation is higher than the old id's, or the slot is not free; the old id then resolves to nothing | 5 s | 321 MB |
 
 All seven pass. Every cover is satisfied where it can be reached. The
 two-free covers are unreachable from empty, as they must be.
@@ -76,9 +76,10 @@ put back, the harnesses passed again.
 | The last generation wraps to zero (`wrapping_add`) | The any-generation harness fails on the rule, in 5 s. |
 
 The first two controls ran before the lowest-slot check was added. The
-six harnesses' times are from their last run before M1 merged. Their
-code, and the arena's, are unchanged since, so they were not run again.
-Only the seventh harness has a measured memory peak.
+times and peaks are from one run of each harness, one at a time. The
+peak is the memory peak of the scope `cargo xtask kani` runs Kani in, as
+systemd reports it when the scope ends. The heaviest harness peaks at
+11.5 GB, close to the 12 GiB cap.
 
 ## Running
 

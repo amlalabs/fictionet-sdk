@@ -11,10 +11,13 @@ use std::task::Poll;
 ///
 /// The contract every `Fork` keeps, derived or written by hand: from the
 /// moment of the fork on, the fork behaves as the original would have,
-/// under the same calls. That covers more than equal contents. A fork has
-/// the room its original has, so a vector that would take the next item
-/// without growing does so in the fork too, and is charged, or not, the
-/// same way.
+/// under the same calls. That covers two things. The fork has the same
+/// contents, in the same order. And a type that has a capacity forks with
+/// the same capacity, so it grows at the same calls as the original, and
+/// a charge for its room sees the same bytes. It does not cover how the
+/// storage is laid out: the ring of a `VecDeque` may start at another
+/// place, and a B-tree may hold its nodes differently and allocate at
+/// other calls.
 ///
 /// A fork is taken of the whole world at once, together with the arenas
 /// its ids point into. An [`Id`](crate::Id) forks to itself, and names the
@@ -39,12 +42,12 @@ use std::task::Poll;
 /// The standard containers fork their items, keeping their order. A
 /// `Vec`, a `VecDeque` and a `String` fork into storage with the
 /// original's capacity. A `LinkedList`, a `BTreeMap` and a `BTreeSet`
-/// have no capacity to keep: they allocate a node at a time, as the
-/// original does. Hash maps and sets have no `Fork`: a map built from the forked entries need
-/// not iterate in the same order as the original, since the order depends
-/// on the table's history, so a fork and a straight run could part. World
-/// state keeps its tables in an [`Arena`](crate::Arena) or a `BTreeMap`.
-/// Binary heaps have none only because nothing has needed one yet.
+/// have no capacity to keep. Hash maps and sets have no `Fork`: a map
+/// built from the forked entries need not iterate in the same order as
+/// the original, since the order depends on the table's history, so a
+/// fork and a straight run could part. World state keeps its tables in an
+/// [`Arena`](crate::Arena) or a `BTreeMap`. Binary heaps have none only
+/// because nothing has needed one yet.
 ///
 /// # The derive
 ///

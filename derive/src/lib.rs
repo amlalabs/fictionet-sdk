@@ -134,7 +134,8 @@ fn fork(input: &DeriveInput) -> syn::Result<Tokens> {
     };
     let kind = match &input.data {
         Data::Enum(_) => "an enum",
-        Data::Struct(_) | Data::Union(_) => "a struct",
+        Data::Struct(_) => "a struct",
+        Data::Union(_) => "a union",
     };
     misplaced(&input.attrs, kind)?;
     let body = match &input.data {
