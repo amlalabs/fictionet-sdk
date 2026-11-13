@@ -11,10 +11,10 @@
 //! The random source lives in each side's config, which a fork of a
 //! connection shares with its original (see the module above): it is the
 //! world's, and a fork of the world forks it once for all its connections.
-//! The test stands in for that: after the original has run on, it puts the
-//! random sources back where they stood at the fork, and then runs the fork.
+//! The test stands in for that by restoring each branch's random sources
+//! before it runs, including when the branches take turns at each record.
 
-use alloc::vec::Vec;
+use alloc::{collections::VecDeque, vec::Vec};
 use core::sync::atomic::{AtomicU64, Ordering};
 use std::io::{ErrorKind, Read, Write};
 
@@ -29,6 +29,9 @@ use crate::version::{TLS12, TLS13};
 use crate::{
     ClientConfig, ClientConnection, ServerConfig, ServerConnection, SupportedProtocolVersion,
 };
+
+#[path = "unbuffered_tests.rs"]
+mod unbuffered;
 
 /// The same bytes from the same seed: a counter run through splitmix64.
 #[derive(Debug)]
@@ -86,6 +89,85 @@ fn provider(random: &Arc<Seeded>) -> Arc<CryptoProvider> {
 fn configs(
     version: &'static SupportedProtocolVersion,
 ) -> (Arc<ClientConfig>, Arc<ServerConfig>, Randoms) {
+    shaped_configs(version, Shape::Ordinary)
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Shape {
+    Ordinary,
+    Retry,
+    ClientAuth,
+}
+
+#[derive(Debug)]
+struct ClientVerifier;
+
+#[derive(Debug)]
+struct FixedTime;
+
+impl crate::time_provider::TimeProvider for FixedTime {
+    fn current_time(&self) -> Option<pki_types::UnixTime> {
+        Some(pki_types::UnixTime::since_unix_epoch(
+            core::time::Duration::from_secs(1_700_000_000),
+        ))
+    }
+}
+
+impl crate::server::danger::ClientCertVerifier for ClientVerifier {
+    fn root_hint_subjects(&self) -> &[crate::DistinguishedName] {
+        &[]
+    }
+
+    fn verify_client_cert(
+        &self,
+        end_entity: &CertificateDer<'_>,
+        _: &[CertificateDer<'_>],
+        _: pki_types::UnixTime,
+    ) -> Result<crate::server::danger::ClientCertVerified, crate::Error> {
+        assert_eq!(
+            end_entity.as_ref(),
+            include_bytes!("../../../tests/it/fixtures/tls/ed25519.cert.der")
+        );
+        Ok(crate::server::danger::ClientCertVerified::assertion())
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        signature: &crate::DigitallySignedStruct,
+    ) -> Result<crate::client::danger::HandshakeSignatureValid, crate::Error> {
+        crate::crypto::verify_tls12_signature(
+            message,
+            cert,
+            signature,
+            &default_provider().signature_verification_algorithms,
+        )
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        signature: &crate::DigitallySignedStruct,
+    ) -> Result<crate::client::danger::HandshakeSignatureValid, crate::Error> {
+        crate::crypto::verify_tls13_signature(
+            message,
+            cert,
+            signature,
+            &default_provider().signature_verification_algorithms,
+        )
+    }
+
+    fn supported_verify_schemes(&self) -> &[crate::SignatureScheme] {
+        &[crate::SignatureScheme::ED25519]
+    }
+}
+
+fn shaped_configs(
+    version: &'static SupportedProtocolVersion,
+    shape: Shape,
+) -> (Arc<ClientConfig>, Arc<ServerConfig>, Randoms) {
     let randoms = Randoms::new();
     let chain = alloc::vec![CertificateDer::from(
         &include_bytes!("../../../tests/it/fixtures/tls/ed25519.cert.der")[..]
@@ -95,18 +177,42 @@ fn configs(
     )
     .unwrap()
     .clone_key();
-    let server = ServerConfig::builder_with_provider(provider(&randoms.0[0]))
+    let mut server_provider = provider(&randoms.0[0]);
+    if matches!(shape, Shape::Retry) {
+        Arc::make_mut(&mut server_provider).kx_groups =
+            alloc::vec![Arc::new(*crate::crypto::ring::kx_group::SECP384R1)];
+    }
+    let server = ServerConfig::builder_with_provider(server_provider)
         .with_protocol_versions(&[version])
-        .unwrap()
-        .with_no_client_auth()
-        .with_single_cert(chain, key)
         .unwrap();
-    let client = ClientConfig::builder_with_provider(provider(&randoms.0[1]))
+    let server = match shape {
+        Shape::ClientAuth => server.with_client_cert_verifier(Arc::new(ClientVerifier)),
+        _ => server.with_no_client_auth(),
+    };
+    let mut server = server
+        .with_single_cert(chain.clone(), key.clone_key())
+        .unwrap();
+    if matches!(shape, Shape::ClientAuth) && version.version == crate::ProtocolVersion::TLSv1_3 {
+        server.max_fragment_size = Some(64);
+    }
+    let mut client_provider = provider(&randoms.0[1]);
+    if matches!(shape, Shape::Retry) {
+        Arc::make_mut(&mut client_provider).kx_groups = alloc::vec![
+            Arc::new(*crate::crypto::ring::kx_group::X25519),
+            Arc::new(*crate::crypto::ring::kx_group::SECP384R1),
+        ];
+    }
+    let client = ClientConfig::builder_with_provider(client_provider)
         .with_protocol_versions(&[version])
         .unwrap()
         .dangerous()
-        .with_custom_certificate_verifier(Arc::new(TrustAnything::default()))
-        .with_no_client_auth();
+        .with_custom_certificate_verifier(Arc::new(TrustAnything::default()));
+    let mut client = match shape {
+        Shape::ClientAuth => client.with_client_auth_cert(chain, key).unwrap(),
+        _ => client.with_no_client_auth(),
+    };
+    client.time_provider = Arc::new(FixedTime);
+    server.time_provider = Arc::new(FixedTime);
     (Arc::new(client), Arc::new(server), randoms)
 }
 
@@ -118,12 +224,7 @@ fn client(config: Arc<ClientConfig>) -> ClientConnection {
 fn pair(
     version: &'static SupportedProtocolVersion,
 ) -> (ClientConnection, ServerConnection, Randoms) {
-    let (client_config, server_config, randoms) = configs(version);
-    (
-        client(client_config),
-        ServerConnection::new(server_config).unwrap(),
-        randoms,
-    )
+    shaped_pair(version, Shape::Ordinary)
 }
 
 /// One thing the two ends do.
@@ -133,6 +234,8 @@ enum Step {
     ToServer,
     /// The server's queued records go to the client, which reads them.
     ToClient,
+    /// One server record reaches the client, preserving intermediate handshake states.
+    ToClientRecord,
     ClientWrites(&'static [u8]),
     ServerWrites(&'static [u8]),
     /// The client asks for new traffic keys, in TLS 1.3.
@@ -168,6 +271,15 @@ fn read_all(reader: &mut dyn Read) -> Vec<u8> {
 }
 
 fn run(client: &mut ClientConnection, server: &mut ServerConnection, steps: &[Step]) -> Vec<Seen> {
+    run_with_records(client, server, steps, &mut VecDeque::new())
+}
+
+fn run_with_records(
+    client: &mut ClientConnection,
+    server: &mut ServerConnection,
+    steps: &[Step],
+    pending: &mut VecDeque<Vec<u8>>,
+) -> Vec<Seen> {
     steps
         .iter()
         .map(|step| match *step {
@@ -194,6 +306,52 @@ fn run(client: &mut ClientConnection, server: &mut ServerConnection, steps: &[St
                     client.read_tls(&mut rest).unwrap();
                     client.process_new_packets().unwrap();
                 }
+                let read = read_all(&mut client.reader());
+                Seen::Crossed { records, read }
+            }
+            Step::ToClientRecord => {
+                if pending.is_empty() {
+                    let mut header = [0; 5];
+                    let mut output = &mut header[..];
+                    while !output.is_empty() {
+                        assert!(server.write_tls(&mut output).unwrap() > 0);
+                    }
+                    let size = usize::from(u16::from_be_bytes([header[3], header[4]]));
+                    let mut records = header.to_vec();
+                    records.resize(5 + size, 0);
+                    let mut output = &mut records[5..];
+                    while !output.is_empty() {
+                        assert!(server.write_tls(&mut output).unwrap() > 0);
+                    }
+                    if server.protocol_version() == Some(crate::ProtocolVersion::TLSv1_2)
+                        && !client.core.common_state.record_layer.is_decrypting()
+                        && header[0] == u8::from(crate::ContentType::Handshake)
+                    {
+                        // Plaintext handshake messages can occupy separate records without
+                        // changing the transcript. Keep the certificate request separate
+                        // from the server's hello done so the client retains its signer.
+                        let mut messages = &records[5..];
+                        while !messages.is_empty() {
+                            assert!(messages.len() >= 4);
+                            let size = 4
+                                + ((usize::from(messages[1]) << 16)
+                                    | (usize::from(messages[2]) << 8)
+                                    | usize::from(messages[3]));
+                            assert!(size <= messages.len());
+                            let mut record = header.to_vec();
+                            record[3..5]
+                                .copy_from_slice(&u16::try_from(size).unwrap().to_be_bytes());
+                            record.extend_from_slice(&messages[..size]);
+                            pending.push_back(record);
+                            messages = &messages[size..];
+                        }
+                    } else {
+                        pending.push_back(records);
+                    }
+                }
+                let records = pending.pop_front().unwrap();
+                client.read_tls(&mut &records[..]).unwrap();
+                client.process_new_packets().unwrap();
                 let read = read_all(&mut client.reader());
                 Seen::Crossed { records, read }
             }
@@ -261,6 +419,148 @@ fn a_fork_at_any_step_goes_on_as_the_straight_run_does() {
                 "{version:?}, fork from step {at}"
             );
         }
+    }
+}
+
+fn shaped_pair(
+    version: &'static SupportedProtocolVersion,
+    shape: Shape,
+) -> (ClientConnection, ServerConnection, Randoms) {
+    let (client_config, server_config, randoms) = shaped_configs(version, shape);
+    (
+        client(client_config),
+        ServerConnection::new(server_config).unwrap(),
+        randoms,
+    )
+}
+
+fn check_interleaved_handshake(version: &'static SupportedProtocolVersion, shape: Shape) {
+    let (mut client, mut server, _) = shaped_pair(version, shape);
+    let mut steps = Vec::new();
+    let mut straight = Vec::new();
+    let mut pending = VecDeque::new();
+    let mut retained_client_auth = false;
+    while client.is_handshaking()
+        || server.is_handshaking()
+        || client.wants_write()
+        || server.wants_write()
+        || !pending.is_empty()
+    {
+        let step = if client.wants_write() {
+            Step::ToServer
+        } else {
+            assert!(
+                server.wants_write() || !pending.is_empty(),
+                "the handshake must make progress"
+            );
+            Step::ToClientRecord
+        };
+        straight.extend(run_with_records(
+            &mut client,
+            &mut server,
+            &[step],
+            &mut pending,
+        ));
+        retained_client_auth |= match version.version {
+            crate::ProtocolVersion::TLSv1_2 => matches!(
+                &**client.core.state.as_ref().unwrap(),
+                crate::client::state::NextState::Tls12ServerDone(_)
+            ),
+            crate::ProtocolVersion::TLSv1_3 => matches!(
+                &**client.core.state.as_ref().unwrap(),
+                crate::client::state::NextState::Tls13Finished(_)
+            ),
+            _ => unreachable!(),
+        };
+        steps.push(step);
+    }
+    match shape {
+        Shape::Retry => {
+            assert_eq!(
+                client.negotiated_key_exchange_group().unwrap().name(),
+                crate::NamedGroup::secp384r1
+            );
+            assert_eq!(
+                client.handshake_kind(),
+                Some(crate::HandshakeKind::FullWithHelloRetryRequest)
+            );
+            assert_eq!(
+                server.handshake_kind(),
+                Some(crate::HandshakeKind::FullWithHelloRetryRequest)
+            );
+        }
+        Shape::ClientAuth => {
+            assert!(
+                retained_client_auth,
+                "a fork point retains the client's authentication details"
+            );
+            assert!(server
+                .peer_certificates()
+                .is_some_and(|chain| !chain.is_empty()));
+        }
+        Shape::Ordinary => unreachable!(),
+    }
+    let traffic = &STEPS[6..];
+    straight.extend(run(&mut client, &mut server, traffic));
+    steps.extend_from_slice(traffic);
+    assert!(straight
+        .iter()
+        .any(|seen| matches!(seen, Seen::Crossed { read, .. } if read == b"under new keys")));
+
+    for at in 0..=steps.len() {
+        let (mut client, mut server, randoms) = shaped_pair(version, shape);
+        let mut pending = VecDeque::new();
+        assert_eq!(
+            run_with_records(&mut client, &mut server, &steps[..at], &mut pending),
+            straight[..at]
+        );
+        let (mut forked_client, mut forked_server) = (client.fork(), server.fork());
+        let mut forked_pending = pending.clone();
+        let mut original_randoms = randoms.mark();
+        let mut forked_randoms = original_randoms;
+        for (index, step) in steps.iter().enumerate().skip(at) {
+            randoms.rewind(original_randoms);
+            let original = run_with_records(&mut client, &mut server, &[*step], &mut pending);
+            original_randoms = randoms.mark();
+            randoms.rewind(forked_randoms);
+            let forked = run_with_records(
+                &mut forked_client,
+                &mut forked_server,
+                &[*step],
+                &mut forked_pending,
+            );
+            forked_randoms = randoms.mark();
+            assert_eq!(
+                original[0], straight[index],
+                "{version:?}, {shape:?}, original at {index}, forked at {at}"
+            );
+            assert_eq!(
+                forked[0], straight[index],
+                "{version:?}, {shape:?}, fork at {index}, forked at {at}"
+            );
+        }
+        for (client, server) in [(&client, &server), (&forked_client, &forked_server)] {
+            assert!(!client.is_handshaking() && !server.is_handshaking());
+            assert_eq!(client.protocol_version(), Some(version.version));
+            assert_eq!(server.protocol_version(), Some(version.version));
+            if matches!(shape, Shape::ClientAuth) {
+                assert!(server
+                    .peer_certificates()
+                    .is_some_and(|chain| !chain.is_empty()));
+            }
+        }
+    }
+}
+
+#[test]
+fn retry_handshake_forks_interleave_at_each_record() {
+    check_interleaved_handshake(&TLS13, Shape::Retry);
+}
+
+#[test]
+fn authenticated_handshake_forks_interleave_at_each_record() {
+    for version in [&TLS12, &TLS13] {
+        check_interleaved_handshake(version, Shape::ClientAuth);
     }
 }
 
