@@ -336,7 +336,7 @@ verus! {
             self.lookup(id) == Some(Node { limit, used, parent })
         }
 
-        pub(super) open spec fn node_map(&self) -> Map<NodeKey, Node> {
+        pub(in crate::world) open(super) spec fn node_map(&self) -> Map<NodeKey, Node> {
             self.nodes.values()
         }
 
@@ -655,7 +655,7 @@ verus! {
     }
 
     /// A node's count remains within its declared limit.
-    pub(super) open spec fn within_limit(node: Node) -> bool {
+    pub(in crate::world) open(super) spec fn within_limit(node: Node) -> bool {
         node.used <= node.limit
     }
 
@@ -682,7 +682,7 @@ verus! {
     }
 
     /// Follows live parents, with enough fuel for every live node.
-    pub(super) open spec fn ancestor(
+    pub(in crate::world) open(super) spec fn ancestor(
         nodes: Map<NodeKey, Node>, below: NodeKey, above: NodeKey, fuel: nat,
     ) -> bool
         decreases fuel,
@@ -699,7 +699,7 @@ verus! {
     }
 
     /// The live holdings charged to a node or any of its descendants.
-    pub(super) open spec fn held_under(
+    pub(in crate::world) open(super) spec fn held_under(
         nodes: Map<NodeKey, Node>, holdings: vstd::seq::Seq<(NodeKey, nat)>, id: NodeKey,
     ) -> nat
         decreases holdings.len(),
@@ -715,12 +715,12 @@ verus! {
 
     /// The intended invariant uses semantic slot identities and owned holdings.
     /// The ownership relation and preservation over updates remain obligations.
-    pub(super) open spec fn ledger(
+    pub(in crate::world) open(super) spec fn ledger(
         nodes: Map<NodeKey, Node>, holdings: vstd::seq::Seq<(NodeKey, nat)>, root: NodeKey,
     ) -> bool {
         &&& nodes.contains_key(root)
         &&& nodes[root].parent.is_none()
-        &&& forall|id: NodeKey| nodes.contains_key(id) ==> {
+        &&& forall|id: NodeKey| #[trigger] nodes.contains_key(id) ==> {
             &&& within_limit(nodes[id])
             &&& nodes[id].used == held_under(nodes, holdings, id)
             &&& ancestor(nodes, id, root, nodes.dom().len())
@@ -763,7 +763,7 @@ verus! {
     }
 
     /// Retirement removes the whole subtree and returns its old total once.
-    pub(super) open spec fn retired_tree(
+    pub(in crate::world) open(super) spec fn retired_tree(
         before: Map<NodeKey, Node>, after: Map<NodeKey, Node>, id: NodeKey,
     ) -> bool {
         &&& after.dom() == before.dom().filter(
@@ -810,6 +810,40 @@ verus! {
                     }
                 }
             }
+        }
+
+        /// The arena puts a new node in a slot no live node holds, so its
+        /// identity is new to the tree.
+        pub(super) proof fn added_fresh(before: Self, id: BudgetId)
+            requires before.storage_valid(),
+                forall|other: Id<Node>| before.nodes.resolve(other).is_some() ==>
+                    other.slot_index() != id.0.slot_index(),
+            ensures !before.node_map().contains_key(id.identity()),
+        {
+            if before.node_map().contains_key(id.identity()) {
+                before.nodes.values_id(id.identity());
+                let other = choose|other: Id<Node>| other.slot_index() == id.identity().0
+                    && other.slot_generation() == id.identity().1
+                    && before.nodes.resolve(other) == Some(before.node_map()[id.identity()]);
+                assert(before.nodes.resolve(other).is_some());
+            }
+        }
+
+        /// `self` is `before` with one new node, `id`, which holds nothing.
+        pub(in crate::world) open(super) spec fn added_node(
+            &self, before: Self, id: BudgetId, limit: usize, parent: Option<BudgetId>,
+        ) -> bool {
+            &&& !before.node_map().contains_key(id.identity())
+            &&& self.node_map() == before.node_map().insert(id.identity(), Node { limit, used: 0, parent })
+        }
+
+        /// An arena with no slots has no node.
+        pub(super) proof fn empty_map(&self)
+            requires self.storage_valid(), self.nodes.slot_view().len() == 0,
+            ensures self.node_map() == Map::<NodeKey, Node>::empty(),
+        {
+            self.nodes.values_slots();
+            assert(self.node_map() =~= Map::<NodeKey, Node>::empty());
         }
 
         /// A live node's count is within its limit.
@@ -1331,3 +1365,7 @@ verus! {
         }
     }
 }
+
+/// The ledger: the counts are exactly the holdings, after every call.
+#[path = "ledger.rs"]
+mod ledger;
