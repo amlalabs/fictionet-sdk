@@ -435,13 +435,35 @@ mod tests {
             );
             axum::serve(server, router).await.unwrap();
         });
-        fictionet::run(fictionet::Seed::from_u64(8), |cx| async move {
-            let client = Https::at(&cx, format!("http://{address}").parse()?, "/v1/responses")?;
-            let body = br#"{"tools":[{"type":"web_search_preview"}],"input":[{"type":"input_image","image_url":"https://remote.invalid/img"}],"tools":[{"type":"function","name":"local","parameters":{}}],"input":"local text"}"#;
-            assert_eq!(client.post(&cx, vec![], body.to_vec()).await.map_err(Error::msg)?.0, 200);
-            Ok(())
-        }).await.unwrap();
+        let runtime = tokio::runtime::Handle::current();
+        let (send, receive) = tokio::sync::oneshot::channel();
+        let world = std::thread::spawn(move || {
+            let _entered = runtime.enter();
+            let result = fictionet::block_on(fictionet::run(
+                fictionet::Seed::from_u64(8),
+                |cx| async move {
+                    let client =
+                        Https::at(&cx, format!("http://{address}").parse()?, "/v1/responses")?;
+                    let body = br#"{"tools":[{"type":"web_search_preview"}],"input":[{"type":"input_image","image_url":"https://remote.invalid/img"}],"tools":[{"type":"function","name":"local","parameters":{}}],"input":"local text"}"#;
+                    assert_eq!(
+                        client
+                            .post(&cx, vec![], body.to_vec())
+                            .await
+                            .map_err(Error::msg)?
+                            .0,
+                        200
+                    );
+                    Ok(())
+                },
+            ));
+            let _ = send.send(result);
+        });
+        let result = receive.await;
         work.abort();
+        if let Err(panic) = world.join() {
+            std::panic::resume_unwind(panic);
+        }
+        result.unwrap().unwrap();
     }
 
     #[test]
