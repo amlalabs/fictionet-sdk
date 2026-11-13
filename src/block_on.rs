@@ -29,6 +29,10 @@ struct Deadline {
     clock: crate::world::RealClock,
     at: crate::time::Instant,
     waker: Waker,
+    /// In a page, the `setTimeout` that wakes the run at the deadline.
+    /// Dropping the deadline clears it.
+    #[cfg(target_arch = "wasm32")]
+    _timeout: Option<browser::Timeout>,
 }
 
 impl Deadline {
@@ -52,29 +56,89 @@ impl Drop for Deadlines {
 }
 
 /// A pending real run reports its deadline to the executor polling it.
+///
+/// Outside `block_on`, a page's event loop polls the run, so the run arms
+/// a `setTimeout` for its deadline. Anywhere else that panics.
 pub(crate) fn deadline(
     wait: &Arc<Wait>,
     clock: crate::world::RealClock,
     at: crate::time::Instant,
     waker: &Waker,
 ) {
-    DEADLINES.with_borrow_mut(|deadlines| {
-        let waits = deadlines.as_mut().expect(
-            "a real run with a timer must be polled with fictionet::block_on on a thread of its own: \
-             std::thread::spawn(|| fictionet::block_on(fictionet::run(..)))",
-        );
+    let driven = DEADLINES.with_borrow_mut(|deadlines| {
+        let Some(waits) = deadlines.as_mut() else {
+            return false;
+        };
         let weak = Arc::downgrade(wait);
         if !waits.iter().any(|old| old.ptr_eq(&weak)) {
             waits.push(weak);
         }
+        true
     });
+    #[cfg(not(target_arch = "wasm32"))]
+    assert!(
+        driven,
+        "a real run with a timer must be polled with fictionet::block_on on a thread of its own: \
+         std::thread::spawn(|| fictionet::block_on(fictionet::run(..)))"
+    );
     let deadline = Deadline {
         clock,
         at,
         waker: waker.clone(),
+        #[cfg(target_arch = "wasm32")]
+        _timeout: (!driven).then(|| {
+            browser::Timeout::arm(
+                clock.remaining(at, crate::sys::Instant::now()),
+                Arc::downgrade(wait),
+            )
+        }),
     };
     let old = wait.0.lock().replace(deadline);
     drop(old);
+}
+
+/// The `setTimeout` that wakes a run in a page.
+#[cfg(target_arch = "wasm32")]
+mod browser {
+    use std::sync::Weak;
+
+    use wasm_bindgen::prelude::*;
+
+    use super::Wait;
+
+    #[wasm_bindgen]
+    extern "C" {
+        #[wasm_bindgen(js_name = setTimeout)]
+        fn set_timeout(handler: &JsValue, millis: f64) -> JsValue;
+        #[wasm_bindgen(js_name = clearTimeout)]
+        fn clear_timeout(id: &JsValue);
+    }
+
+    /// An armed `setTimeout`. Dropping it clears it.
+    pub(super) struct Timeout(JsValue);
+
+    impl Timeout {
+        /// Wakes the run waiting on `wait` after `left`, unless its
+        /// deadline is cleared or replaced first.
+        pub(super) fn arm(left: std::time::Duration, wait: Weak<Wait>) -> Timeout {
+            let fire = Closure::once_into_js(move || {
+                let Some(wait) = wait.upgrade() else {
+                    return;
+                };
+                let due = wait.0.lock().take();
+                if let Some(due) = due {
+                    due.waker.wake_by_ref();
+                }
+            });
+            Timeout(set_timeout(&fire, left.as_secs_f64() * 1000.0))
+        }
+    }
+
+    impl Drop for Timeout {
+        fn drop(&mut self) {
+            clear_timeout(&self.0);
+        }
+    }
 }
 
 /// Wakes due runs through their own wakers, including runs inside a
@@ -129,7 +193,10 @@ fn timeout() -> Option<std::time::Duration> {
 /// In a browser (wasm32-unknown-unknown) a thread cannot sleep. There
 /// `block_on` polls the future over and over, and a run steps its world
 /// each time its next deadline has come, which holds the page's thread for
-/// as long as the world runs. It suits a test, a Web Worker or Node.js.
+/// as long as the world runs. It suits a test, a Web Worker or Node.js. A
+/// page hands [`run`](crate::run) to its event loop instead, for example
+/// with `wasm_bindgen_futures::spawn_local`, and the run's timers fire from
+/// `setTimeout`.
 ///
 /// `block_on` is not a tokio runtime. From tokio, give the run its own
 /// thread with `std::thread::spawn(|| fictionet::block_on(fictionet::run(..)))`.
