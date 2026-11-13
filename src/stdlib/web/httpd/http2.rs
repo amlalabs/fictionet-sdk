@@ -2865,11 +2865,15 @@ fn valid_name(name: &[u8]) -> bool {
         && !connection_specific(name)
 }
 
-/// A field value with no control characters but horizontal tab.
+/// A field value with no control characters but horizontal tab, which
+/// neither starts nor ends with a space or tab (RFC 9113 section 8.2.1).
 fn valid_value(value: &[u8]) -> bool {
-    value
-        .iter()
-        .all(|&b| (b >= 0x20 && b != 0x7f) || b == b'\t')
+    let whitespace = |b: &u8| matches!(b, b' ' | b'\t');
+    !value.first().is_some_and(whitespace)
+        && !value.last().is_some_and(whitespace)
+        && value
+            .iter()
+            .all(|&b| (b >= 0x20 && b != 0x7f) || b == b'\t')
 }
 
 /// A scheme's characters (RFC 3986 section 3.1), at most 64 of them.
@@ -4184,6 +4188,63 @@ mod tests {
         assert!(output.iter().any(|f| matches!(f, Frame::Reset(r)
             if r.stream == 1 && r.code == ErrorCode::ProtocolError as u32)));
         assert!(!harness.ended());
+    }
+
+    /// RFC 9113 section 8.2.1: a field value must not start or end with a
+    /// space or tab, and a request with one is malformed: its stream is
+    /// reset with PROTOCOL_ERROR (section 8.1.1). Whitespace inside a value
+    /// is fine.
+    #[test]
+    fn a_value_with_whitespace_at_either_end_is_malformed() {
+        for (value, valid) in [
+            (" v", false),
+            ("v ", false),
+            ("\tv", false),
+            ("v\t", false),
+            ("a b\tc", true),
+            ("", true),
+        ] {
+            let server = fictionet::stdlib::layer::Chain::new(
+                Http2::new(&ScopeSource::default(), Limits::default()),
+                fictionet::stdlib::layer::Children::new(16, Http2::WINDOW, |_, opening, _| {
+                    Some(Picky::new(opening))
+                }),
+            );
+            let mut harness = Harness::new(fictionet::Seed::from_u64(2), server);
+            harness.push(&client_preface()).unwrap();
+            harness.take_output();
+            let mut fragment = Vec::new();
+            hpack::Encoder::default()
+                .encode_block(
+                    &[
+                        hpack::Field::new(":method", "GET"),
+                        hpack::Field::new(":scheme", "http"),
+                        hpack::Field::new(":path", "/"),
+                        hpack::Field::new("x-field", value),
+                    ],
+                    &mut fragment,
+                )
+                .unwrap();
+            let mut input = Vec::new();
+            write(
+                &wire::Headers {
+                    stream: 1,
+                    flags: 5,
+                    fragment,
+                    priority: None,
+                    padding: None,
+                },
+                &mut input,
+            );
+            harness.push(&input).unwrap();
+            let output = frames(&harness.take_output());
+            assert_eq!(
+                output.iter().any(|f| matches!(f, Frame::Reset(r)
+                if r.stream == 1 && r.code == ErrorCode::ProtocolError as u32)),
+                !valid,
+                "value {value:?}"
+            );
+        }
     }
 
     #[test]
