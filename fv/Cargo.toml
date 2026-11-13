@@ -14,7 +14,7 @@ cargo-fuzz = true
 [dependencies]
 fictionet = { path = ".." }
 rustls = { package = "fictionet-rustls", path = "../rustls", default-features = false, features = ["std", "ring", "tls12"] }
-quinn-proto = { package = "fictionet-quinn-proto", path = "../quinn-proto", default-features = false, features = ["rustls-ring"] }
+quinn-proto = { package = "fictionet-quinn-proto", path = "../quinn-proto", default-features = false }
 smoltcp = { path = "../smoltcp", default-features = false }
 # Without libFuzzer linked in: `cargo xtask fv` links its own driver, and
 # OSS Verify links its driver through $LIB_FUZZING_ENGINE. The `libfuzzer`
