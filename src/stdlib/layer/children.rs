@@ -445,6 +445,11 @@ struct Kid<B: Layer> {
     waiter: ChildWaker,
     /// Its places in the ready and work lists.
     links: [Link; 2],
+    /// The names of the timers it asked to arm and has not disarmed, or
+    /// seen fire: what closing it disarms. Names are fixed protocol
+    /// identifiers, a handful per layer, and hold no charge.
+    #[audit(skip)]
+    timers: Vec<B::Timer>,
     /// What pays for the memory of the bytes in its receive window, shared
     /// by every chunk that waits in it.
     window: Arc<Charge>,
@@ -502,6 +507,7 @@ impl<B: Layer> Kid<B> {
             wake,
             waiter,
             links: _,
+            timers: _,
             mut window,
             lent: _,
             max_command: _,
@@ -827,6 +833,40 @@ impl<Q> Nest<(ChildId, Q), Q> for ChildId {
     }
 }
 
+/// A child's place among its router's timers: named by the child's id,
+/// keeping the names the child arms, so closing the child disarms them
+/// without a look through every timer of the stack.
+struct Named<'k, Q> {
+    id: ChildId,
+    names: &'k mut Vec<Q>,
+}
+
+impl<'k, Q> Named<'k, Q> {
+    fn new(id: ChildId, names: &'k mut Vec<Q>) -> Named<'k, Q> {
+        Named { id, names }
+    }
+}
+
+impl<Q: Clone + Eq> Nest<(ChildId, Q), Q> for Named<'_, Q> {
+    fn wrap(&self, timer: Q) -> (ChildId, Q) {
+        (self.id, timer)
+    }
+
+    fn unwrap<'t>(&self, (id, timer): &'t (ChildId, Q)) -> Option<&'t Q> {
+        (*id == self.id).then_some(timer)
+    }
+
+    fn armed(&mut self, timer: &Q) {
+        if !self.names.contains(timer) {
+            self.names.push(timer.clone());
+        }
+    }
+
+    fn disarmed(&mut self, timer: &Q) {
+        self.names.retain(|name| name != timer);
+    }
+}
+
 /// The router's environment: its reports and its children's timers.
 type RouterEnv<'e, B> =
     Env<'e, ChildReport<<B as Layer>::Report, <B as Layer>::Error>, (ChildId, <B as Layer>::Timer)>;
@@ -921,8 +961,10 @@ where
         let key = self.places.order.remove(at).1;
         self.ready.unlink(&mut self.places.kids, key);
         self.work.unlink(&mut self.places.kids, key);
-        env.disarm_where(|(child, _)| *child == id);
-        let kid = self.places.kids.remove(key);
+        let mut kid = self.places.kids.remove(key);
+        for name in kid.timers.drain(..) {
+            env.disarm(&(id, name));
+        }
         kid.wake.close();
         self.waiting -= usize::from(kid.memory);
         Some(kid)
@@ -1100,7 +1142,7 @@ where
             &kid.waiter,
             &mut kid.layer,
             report,
-            id,
+            Named::new(id, &mut kid.timers),
             |layer, env| layer.advance(env),
         ) {
             Ok(moved) => moved,
@@ -1115,7 +1157,7 @@ where
                 &kid.waiter,
                 &mut kid.layer,
                 report,
-                id,
+                Named::new(id, &mut kid.timers),
                 |layer, env| layer.on_event(env, event),
             ) {
                 Ok(Admit::Taken | Admit::Closed(_)) => moved = true,
@@ -1133,7 +1175,7 @@ where
                 &kid.waiter,
                 &mut kid.layer,
                 report,
-                id,
+                Named::new(id, &mut kid.timers),
                 |layer, env| layer.on_event(env, event),
             ) {
                 Ok(Admit::Taken | Admit::Closed(_)) => {
@@ -1164,7 +1206,7 @@ where
                 &kid.waiter,
                 &mut kid.layer,
                 report,
-                id,
+                Named::new(id, &mut kid.timers),
                 |layer, env| layer.take_command(env),
             );
             moved |= kid.outbox.is_some();
@@ -1345,6 +1387,7 @@ where
                     id,
                     handle: child,
                     links: [Link::default(); 2],
+                    timers: Vec::new(),
                     layer,
                     inbox: ChargedDeque::new(&budget, QUEUE),
                     budget,
@@ -1385,11 +1428,13 @@ where
                                 &kid.waiter,
                                 &mut kid.layer,
                                 |event| ChildReport::Event(id, event),
-                                id,
+                                Named::new(id, &mut kid.timers),
                                 |layer, env| layer.on_event(env, event),
                             )
                         });
-                        env.disarm_where(|(child, _)| *child == id);
+                        for name in kid.timers.drain(..) {
+                            env.disarm(&(id, name));
+                        }
                         if let Err(error) = heard {
                             env.report(ChildReport::Failed(id, error));
                         }
@@ -1507,6 +1552,8 @@ where
             return Ok(());
         };
         let kid = &mut self.places.kids[key];
+        // The driver took the timer out to fire it.
+        kid.timers.retain(|armed| *armed != timer);
         let since = kid.budget.refusals();
         // A timer the child arms for a time not later than now ends the
         // child, not the stack.
@@ -1517,7 +1564,7 @@ where
                     &kid.waiter,
                     &mut kid.layer,
                     move |e| ChildReport::Event(id, e),
-                    id,
+                    Named::new(id, &mut kid.timers),
                     |layer, env| layer.on_timer(env, timer),
                 )
             })
@@ -1543,7 +1590,7 @@ where
                     &kid.waiter,
                     &mut kid.layer,
                     move |e| ChildReport::Event(id, e),
-                    id,
+                    Named::new(id, &mut kid.timers),
                     |layer, env| layer.on_done(env, done),
                 )
             })

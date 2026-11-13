@@ -421,31 +421,33 @@ impl<L: Layer> Driver<L> {
         }
         self.exhausted = true;
         let mut moved = false;
+        // One environment for every step: the time stands still in a run,
+        // so a timer armed during it is not due in it.
+        let mut env = env!(self);
         for _ in 0..self.steps {
-            // Time stands still in a run, so a timer armed during it is
-            // not due in it.
-            let due = self.timers.take_due(self.now);
+            let due = env.take_due();
             let step = due.is_some();
             if let Some(timer) = due {
-                let mut env = env!(self);
                 self.layer
                     .on_timer(&mut env, timer)
                     .map_err(DriverError::Layer)?;
             }
             // The stack ends at a refusal: nothing runs after it.
-            if let Some(refused) = self.timers.take_refused() {
-                return Err(refused.into());
+            if env.refused() {
+                break;
             }
-            let mut env = env!(self);
             let step = self.layer.advance(&mut env).map_err(DriverError::Layer)? || step;
-            if let Some(refused) = self.timers.take_refused() {
-                return Err(refused.into());
+            if env.refused() {
+                break;
             }
             if !step {
                 self.exhausted = false;
                 break;
             }
             moved = true;
+        }
+        if let Some(refused) = self.timers.take_refused() {
+            return Err(refused.into());
         }
         settle(&self.layer, &mut self.timers);
         Ok(moved)

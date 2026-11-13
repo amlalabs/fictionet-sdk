@@ -25,7 +25,7 @@ pub struct Timetable<T, const N: usize = FIXED_PLACES> {
 }
 
 /// The armed timers themselves.
-struct Entries<T, const N: usize> {
+pub(super) struct Entries<T, const N: usize> {
     /// Each armed timer, with when it is due and the arming that orders
     /// it among the timers due at that time.
     by_timer: Table<T, (Instant, u64), N>,
@@ -92,14 +92,7 @@ impl<T: Ord + Clone, const N: usize> Timetable<T, N> {
 
     /// Takes out the timer due first, if it is due at `now`.
     pub fn take_due(&mut self, now: Instant) -> Option<T> {
-        let entries = &mut self.entries;
-        let (&(at, _), _) = entries.by_time.first()?;
-        if at > now {
-            return None;
-        }
-        let (_, timer) = entries.by_time.pop_first()?;
-        entries.by_timer.remove(&timer);
-        Some(timer)
+        self.entries.take_due(now)
     }
 
     /// When the timer due first goes off.
@@ -135,11 +128,72 @@ impl<T: Ord + Clone, const N: usize> Timetable<T, N> {
     pub fn take_refused(&mut self) -> Option<Refused> {
         self.refused.take()
     }
+}
 
+impl<T: Ord + Clone> Timetable<T> {
     /// The timers and the note of what was refused, apart, for an
     /// environment that borrows both.
-    pub(super) fn split(&mut self) -> (&mut dyn Alarms<T>, &mut Option<Refused>) {
-        (&mut self.entries, &mut self.refused)
+    pub(super) fn split(&mut self) -> (Sink<'_, T>, &mut Option<Refused>) {
+        (Sink::Table(&mut self.entries), &mut self.refused)
+    }
+}
+
+impl<T: Ord + Clone, const N: usize> Entries<T, N> {
+    fn take_due(&mut self, now: Instant) -> Option<T> {
+        let (&(at, _), _) = self.by_time.first()?;
+        if at > now {
+            return None;
+        }
+        let (_, timer) = self.by_time.pop_first()?;
+        self.by_timer.remove(&timer);
+        Some(timer)
+    }
+}
+
+/// Where an environment's timers go: a stack's table itself, reached
+/// directly, or a part's place in its layer's timers.
+pub(super) enum Sink<'a, T> {
+    Table(&'a mut Entries<T, FIXED_PLACES>),
+    Part(&'a mut dyn Alarms<T>),
+}
+
+impl<T: Ord + Clone> Sink<'_, T> {
+    pub(super) fn arm(&mut self, timer: T, at: Instant, now: Instant) -> Result<(), NotAfterNow> {
+        match self {
+            Sink::Table(entries) => entries.arm(timer, at, now),
+            Sink::Part(alarms) => alarms.arm(timer, at, now),
+        }
+    }
+
+    pub(super) fn disarm(&mut self, timer: &T) -> bool {
+        match self {
+            Sink::Table(entries) => entries.disarm(timer),
+            Sink::Part(alarms) => alarms.disarm(timer),
+        }
+    }
+
+    pub(super) fn disarm_where(&mut self, which: &mut dyn FnMut(&T) -> bool) {
+        match self {
+            Sink::Table(entries) => entries.disarm_where(which),
+            Sink::Part(alarms) => alarms.disarm_where(which),
+        }
+    }
+
+    /// The timer due first, taken out, if this is a stack's table and it
+    /// is due at `now`: what a driver fires.
+    pub(super) fn take_due(&mut self, now: Instant) -> Option<T> {
+        match self {
+            Sink::Table(entries) => entries.take_due(now),
+            Sink::Part(_) => None,
+        }
+    }
+
+    /// The same sink, borrowed for a part's call.
+    pub(super) fn alarms(&mut self) -> &mut dyn Alarms<T> {
+        match self {
+            Sink::Table(entries) => &mut **entries,
+            Sink::Part(alarms) => &mut **alarms,
+        }
     }
 }
 
@@ -207,6 +261,12 @@ pub trait Nest<T, Q> {
     fn wrap(&self, timer: Q) -> T;
     /// The part's own name for `timer`, if it is one of the part's.
     fn unwrap<'t>(&self, timer: &'t T) -> Option<&'t Q>;
+    /// The part asked for `timer` to be armed: for a layer that keeps the
+    /// names of what each part armed, so it can disarm them when the part
+    /// ends without looking through every timer of its stack.
+    fn armed(&mut self, _timer: &Q) {}
+    /// The part disarmed `timer`.
+    fn disarmed(&mut self, _timer: &Q) {}
 }
 
 /// The lower part of a [`Side`](super::Side): the lower layer of a
@@ -264,10 +324,12 @@ pub(super) struct Nested<'b, T, N> {
 
 impl<T, Q: Clone, N: Nest<T, Q>> Alarms<Q> for Nested<'_, T, N> {
     fn arm(&mut self, timer: Q, at: Instant, now: Instant) -> Result<(), NotAfterNow> {
+        self.nest.armed(&timer);
         self.outer.arm(self.nest.wrap(timer), at, now)
     }
 
     fn disarm(&mut self, timer: &Q) -> bool {
+        self.nest.disarmed(timer);
         self.outer.disarm(&self.nest.wrap(timer.clone()))
     }
 
