@@ -3,23 +3,30 @@
 //!
 //! [`stack::datagrams`] and [`stack::stream`] run a layer stack inside a
 //! lab, over a socket or a connection that the explorer feeds. The layer is
-//! one of the family in [`Kind`]: two act on every timer that comes due,
-//! and three keep a due timer and do nothing for it. A peer task stands for
-//! the environment. Whenever every task waits, the peer delivers one more
-//! input, closes its side, or lets time pass, as the explorer chooses.
+//! one of the family in [`Kind`]: two act on every timer that fires, two do
+//! nothing when theirs fires, and one asks for a timer at the time of its
+//! call. A peer task stands for the environment. Whenever every task
+//! waits, the peer delivers one more input, closes its side, or lets time
+//! pass, as the explorer chooses.
 //!
 //! The property is that no cycle keeps the clock still, and that a run
-//! ends the way its layer calls for: a layer that acts on every timer ends
-//! with [`Ending::Finished`] once its peer closes, and a layer that kept a
-//! due timer and did nothing for it is ended by its runner with
-//! `StackError::Timer`, which the deadline rule adds. A lab that stalls
-//! while the layer has a timer armed and its run is still going has lost
-//! that timer's wake, and the explorer reports it as a deadlock.
+//! ends the way its layer calls for. Timers are pushed: a layer arms them
+//! through its environment, and the driver takes a timer out when it
+//! fires. So a layer that does nothing for a timer that fired has no timer
+//! left and ends with [`Ending::Finished`] once its peer closes, like a
+//! layer that acts on its timers; and a layer that asks for a timer at the
+//! time of its call is refused, and its runner ends it with
+//! `StackError::Timer`. A lab that stalls while the layer has a timer
+//! armed and its run is still going has lost that timer's wake, and the
+//! explorer reports it as a deadlock.
 //!
-//! Before the deadline rule, the runners spun on such a layer: the timer
-//! was due, so the runner's wait for it ended at once, the layer did
-//! nothing, and the runner waited again, with the lab's clock never moving.
-//! The explorer reported that as a cycle with the clock still.
+//! Before the deadline rule, the runners spun on a layer that kept a due
+//! timer and did nothing for it: the timer was due, so the runner's wait
+//! for it ended at once, the layer did nothing, and the runner waited
+//! again, with the lab's clock never moving. The explorer reported that as
+//! a cycle with the clock still. Under the deadline rule the runner ended
+//! such a layer with `StackError::Timer`. Under pushed timers it cannot
+//! keep a timer due: the same layer now finishes.
 
 use std::collections::VecDeque;
 use std::future::{Future, poll_fn};
@@ -31,7 +38,7 @@ use std::time::Duration;
 
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, Chunk, CommandOf, Datagram, DatagramCommand, DatagramEvent,
-    Datagrams, Env, EventOf, Layer, Port, StreamCommand, StreamEvent, TimerFault, Top,
+    Datagrams, Env, EventOf, Layer, Port, StreamCommand, StreamEvent, Top,
 };
 use fictionet::stdlib::network::{ConnError, ConnInfo, Connection, DatagramSocket};
 use fictionet::stdlib::services::stack::{self, DatagramEnd, StackError, StreamEnd, StreamLimits};
@@ -49,16 +56,17 @@ pub enum Kind {
     /// Fires 1 ms after the start and 1 ms after that, answering each
     /// time, then stops.
     Ticks,
-    /// Has a timer due from the start, and does nothing for it.
-    IdleOnDue,
-    /// Has no timer until an input comes, then one due at once, and does
-    /// nothing for it.
-    IdleAfterInput,
-    /// Keeps one timer due for ever and works for it once at each instant,
-    /// declining it until time moves.
-    OncePerTime,
+    /// Arms a timer 1 ms after the start, and does nothing when it fires.
+    /// Under the deadline rule the same layer kept that timer due and was
+    /// ended for it.
+    Ignores,
+    /// Arms a timer 1 ms after an input, and does nothing when it fires.
+    IgnoresInput,
+    /// Asks for a timer at the time of the call that brings it an input:
+    /// a timer that would be due for ever, which is refused.
+    ArmsNow,
     /// Arms a timer 1 ms after an input, as [`Kind::Answers`] does, but
-    /// never declares it as its deadline, so the runner never sleeps until
+    /// never gives it to its environment, so the runner never sleeps until
     /// it. This is a control: the lab stalls with the timer armed, and the
     /// explorer must report a deadlock.
     Undeclared,
@@ -70,29 +78,18 @@ impl Kind {
     pub const ALL: [Kind; 5] = [
         Kind::Answers,
         Kind::Ticks,
-        Kind::IdleOnDue,
-        Kind::IdleAfterInput,
-        Kind::OncePerTime,
+        Kind::Ignores,
+        Kind::IgnoresInput,
+        Kind::ArmsNow,
     ];
-
-    /// Whether the layer may keep a due timer and do nothing for it.
-    pub fn faulty(self) -> bool {
-        matches!(
-            self,
-            Kind::IdleOnDue | Kind::IdleAfterInput | Kind::OncePerTime
-        )
-    }
 }
 
 /// How a runner returned.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Ending {
-    /// `StackError::Timer` with `TimerFault::DueAndIdle`: the ending a layer
-    /// that kept a due timer and did nothing for it calls for.
-    DueAndIdle,
-    /// `StackError::Timer` with `TimerFault::TerminalWithDeadline`, which no
-    /// layer of the family calls for.
-    TerminalWithDeadline,
+    /// `StackError::Timer`: a layer asked for a timer at a time not later
+    /// than its call's.
+    Timer,
     /// `DatagramEnd::Finished` or `StreamEnd::Finished`.
     Finished,
     /// `StreamEnd::Idle`.
@@ -113,20 +110,16 @@ impl Ending {
             Ok(done) => end(done),
             Err(StackError::Cancelled) => Ending::Cancelled,
             Err(StackError::Layer(never)) => match never {},
-            Err(StackError::Timer { fault, .. }) => match fault {
-                TimerFault::DueAndIdle => Ending::DueAndIdle,
-                TimerFault::TerminalWithDeadline => Ending::TerminalWithDeadline,
-            },
+            Err(StackError::Timer { .. }) => Ending::Timer,
         }
     }
 
     /// Whether a run that ended so ended as its layer calls for, given
-    /// whether the layer kept a due timer and did nothing for it.
-    fn as_called_for(self, stuck: bool) -> bool {
+    /// whether a timer the layer asked for was refused.
+    fn as_called_for(self, refused: bool) -> bool {
         match self {
-            Ending::Finished => !stuck,
-            Ending::DueAndIdle => stuck,
-            Ending::TerminalWithDeadline => false,
+            Ending::Finished => !refused,
+            Ending::Timer => refused,
             Ending::Idle | Ending::Reset | Ending::Budget | Ending::Conn | Ending::Cancelled => {
                 false
             }
@@ -293,16 +286,21 @@ pub struct Probe<C> {
 /// The state of a layer of the family.
 struct LayerState {
     kind: Kind,
+    /// Whether it has armed what it arms at the start.
+    started: bool,
+    /// Its timer, from when it is armed until it fires: the layer's own
+    /// note of what it armed, which the driver's table also holds, except
+    /// for [`Kind::Undeclared`]'s.
     armed: Option<Instant>,
     /// Replies owed to the peer.
     replies: u8,
     end: End,
-    /// The instant at which an [`Kind::OncePerTime`] layer last worked.
-    worked: Option<Instant>,
     /// Timers a [`Kind::Ticks`] layer has acted on.
     ticks: u8,
-    /// It was offered a due timer and did nothing for it.
-    stuck: bool,
+    /// A timer fired and the layer did nothing for it.
+    ignored: bool,
+    /// A timer it asked for was refused.
+    refused: bool,
 }
 
 /// How far a layer is with ending its side.
@@ -319,58 +317,65 @@ enum End {
 
 impl LayerState {
     fn new(kind: Kind) -> LayerState {
-        let armed = match kind {
-            Kind::Ticks => Some(Instant::ZERO + ms(1)),
-            Kind::IdleOnDue | Kind::OncePerTime => Some(Instant::ZERO),
-            Kind::Answers | Kind::IdleAfterInput | Kind::Undeclared => None,
-        };
         LayerState {
             kind,
-            armed,
+            started: false,
+            armed: None,
             replies: 0,
             end: End::Open,
-            worked: None,
             ticks: 0,
-            stuck: false,
+            ignored: false,
+            refused: false,
         }
     }
 
-    fn input(&mut self, now: Instant) {
+    /// Arms the timer for `at`, noting it, or noting the refusal.
+    fn arm(&mut self, env: &mut Env<'_, ()>, at: Instant) {
+        match env.arm((), at) {
+            Ok(()) => self.armed = Some(at),
+            Err(_) => self.refused = true,
+        }
+    }
+
+    /// What it arms at the start, in its first call.
+    fn start(&mut self, env: &mut Env<'_, ()>) {
+        if std::mem::replace(&mut self.started, true) {
+            return;
+        }
         match self.kind {
-            Kind::Answers | Kind::Undeclared => {
+            Kind::Ticks | Kind::Ignores => self.arm(env, env.now() + ms(1)),
+            Kind::Answers | Kind::IgnoresInput | Kind::ArmsNow | Kind::Undeclared => {}
+        }
+    }
+
+    fn input(&mut self, env: &mut Env<'_, ()>) {
+        let now = env.now();
+        match self.kind {
+            Kind::Answers | Kind::IgnoresInput if self.armed.is_none() => {
+                self.arm(env, now + ms(1));
+            }
+            Kind::Undeclared => {
                 self.armed.get_or_insert(now + ms(1));
             }
-            Kind::IdleAfterInput => self.armed = Some(now),
-            Kind::Ticks | Kind::IdleOnDue | Kind::OncePerTime => {}
+            Kind::ArmsNow => self.arm(env, now),
+            Kind::Answers | Kind::IgnoresInput | Kind::Ticks | Kind::Ignores => {}
         }
     }
 
-    /// The due timer: whether the layer did anything for it.
-    fn timer(&mut self, now: Instant) -> bool {
+    /// The timer fired: the driver took it out.
+    fn timer(&mut self, env: &mut Env<'_, ()>) {
+        self.armed = None;
         match self.kind {
-            Kind::Answers | Kind::Undeclared => {
-                self.armed = None;
-                self.replies += 1;
-                true
-            }
+            Kind::Answers => self.replies += 1,
             Kind::Ticks => {
                 self.ticks += 1;
                 self.replies += 1;
-                self.armed = (self.ticks < 2).then(|| now + ms(1));
-                true
+                if self.ticks < 2 {
+                    self.arm(env, env.now() + ms(1));
+                }
             }
-            Kind::IdleOnDue | Kind::IdleAfterInput => {
-                self.stuck = true;
-                false
-            }
-            Kind::OncePerTime if self.worked == Some(now) => {
-                self.stuck = true;
-                false
-            }
-            Kind::OncePerTime => {
-                self.worked = Some(now);
-                true
-            }
+            Kind::Ignores | Kind::IgnoresInput => self.ignored = true,
+            Kind::ArmsNow | Kind::Undeclared => unreachable!("{:?} arms nothing", self.kind),
         }
     }
 }
@@ -396,7 +401,7 @@ impl<C: Carrier> Layer for Probe<C> {
         let mut shared = lock(&self.shared);
         shared.ran.layer = true;
         match C::input(event) {
-            Input::Data => shared.layer.input(env.now()),
+            Input::Data => shared.layer.input(env),
             Input::Ended if shared.layer.end == End::Open => shared.layer.end = End::Wanted,
             Input::Ended | Input::Other => {}
         }
@@ -411,10 +416,18 @@ impl<C: Carrier> Layer for Probe<C> {
         match command {}
     }
 
-    fn on_timer(&mut self, env: &mut Env<'_, ()>, (): ()) -> Result<bool, Never> {
+    fn on_timer(&mut self, env: &mut Env<'_, ()>, (): ()) -> Result<(), Never> {
         let mut shared = lock(&self.shared);
         shared.ran.layer = true;
-        Ok(shared.layer.timer(env.now()))
+        shared.layer.timer(env);
+        Ok(())
+    }
+
+    fn advance(&mut self, env: &mut Env<'_, ()>) -> Result<bool, Never> {
+        let mut shared = lock(&self.shared);
+        shared.ran.layer = true;
+        shared.layer.start(env);
+        Ok(false)
     }
 
     fn take_command(&mut self, env: &mut Env<'_, ()>) -> Option<CommandOf<C::Port>> {
@@ -435,18 +448,6 @@ impl<C: Carrier> Layer for Probe<C> {
 
     fn take_event(&mut self) -> Option<std::convert::Infallible> {
         None
-    }
-
-    fn deadline(&self) -> Option<(Instant, ())> {
-        let shared = lock(&self.shared);
-        match shared.layer.kind {
-            Kind::Undeclared => None,
-            Kind::Answers
-            | Kind::Ticks
-            | Kind::IdleOnDue
-            | Kind::IdleAfterInput
-            | Kind::OncePerTime => shared.layer.armed.map(|at| (at, ())),
-        }
     }
 }
 
@@ -643,9 +644,10 @@ pub struct Key {
     armed: Option<Duration>,
     replies: u8,
     end: End,
-    worked_now: bool,
+    started: bool,
     ticks: u8,
-    stuck: bool,
+    ignored: bool,
+    refused: bool,
     inbox: usize,
     closed: bool,
     sent: u8,
@@ -671,9 +673,10 @@ impl StateKey for World {
                 .map(|at| at.since_start().saturating_sub(now.since_start())),
             replies: layer.replies,
             end: layer.end,
-            worked_now: layer.worked == Some(now),
+            started: layer.started,
             ticks: layer.ticks,
-            stuck: layer.stuck,
+            ignored: layer.ignored,
+            refused: layer.refused,
             inbox: carrier.inbox.len(),
             closed: carrier.closed,
             sent: carrier.sent,
@@ -697,12 +700,12 @@ pub enum Violation {
     Ended {
         /// How it ended.
         ending: Ending,
-        /// Whether the layer kept a due timer and did nothing for it.
-        stuck: bool,
+        /// Whether a timer the layer asked for was refused.
+        refused: bool,
     },
-    /// The layer kept a due timer and did nothing for it, and every task
-    /// waits again, or the lab has stopped, with its run still going.
-    StuckAndRunning,
+    /// A timer the layer asked for was refused, and every task waits
+    /// again, or the lab has stopped, with its run still going.
+    RefusedAndRunning,
 }
 
 impl<C: Carrier> Model for Runner<C> {
@@ -802,11 +805,11 @@ impl<C: Carrier> Model for Runner<C> {
     fn check(&self, world: &World) -> Result<(), Violation> {
         let shared = lock(&world.shared);
         match shared.ending {
-            Some(ending) if !ending.as_called_for(shared.layer.stuck) => Err(Violation::Ended {
+            Some(ending) if !ending.as_called_for(shared.layer.refused) => Err(Violation::Ended {
                 ending,
-                stuck: shared.layer.stuck,
+                refused: shared.layer.refused,
             }),
-            None if shared.layer.stuck && world.waits() => Err(Violation::StuckAndRunning),
+            None if shared.layer.refused && world.waits() => Err(Violation::RefusedAndRunning),
             _ => Ok(()),
         }
     }
@@ -852,18 +855,45 @@ mod tests {
     /// with its answers sent.
     #[test]
     fn layers_that_act_on_their_timers_hold_under_both_runners() {
-        for kind in Kind::ALL.into_iter().filter(|kind| !kind.faulty()) {
-            holds(&Runner::<DatagramRunner>::new(kind, 2));
-            holds(&Runner::<StreamRunner>::new(kind, 2));
+        for kind in [Kind::Answers, Kind::Ticks] {
+            finishes(&Runner::<DatagramRunner>::new(kind, 2));
+            finishes(&Runner::<StreamRunner>::new(kind, 2));
         }
     }
 
-    /// The control for a lost wake: a layer that arms a timer and never
-    /// declares it leaves the lab nothing to wake, so the lab stalls with the
-    /// run still going, and the explorer reports a deadlock under both
-    /// runners.
+    /// The control the deadline rule was written for, a layer that does
+    /// nothing for its timer, now meets the property and finishes: the
+    /// timer fired once and is gone, so nothing keeps the clock still and
+    /// nothing has to end the run. Under the deadline rule its runner ended
+    /// it with `StackError::Timer`, and before that rule the explorer
+    /// found a cycle with the clock still.
     #[test]
-    fn a_timer_the_layer_never_declares_is_a_deadlock() {
+    fn layers_that_do_nothing_for_their_timer_finish_under_both_runners() {
+        for kind in [Kind::Ignores, Kind::IgnoresInput] {
+            for world in [
+                finishes(&Runner::<DatagramRunner>::new(kind, 2)),
+                finishes(&Runner::<StreamRunner>::new(kind, 2)),
+            ] {
+                assert!(lock(&world.shared).layer.ignored, "{kind:?}");
+            }
+        }
+    }
+
+    /// A layer that asks for a timer at the time of its call meets the
+    /// property under both runners, and a run of it by hand is ended by
+    /// its runner with `StackError::Timer`.
+    #[test]
+    fn a_layer_that_asks_for_a_timer_now_is_ended_by_its_runner() {
+        ended_for_its_timer(&Runner::<DatagramRunner>::new(Kind::ArmsNow, 2));
+        ended_for_its_timer(&Runner::<StreamRunner>::new(Kind::ArmsNow, 2));
+    }
+
+    /// The control for a lost wake: a layer that arms a timer and never
+    /// gives it to its environment leaves the lab nothing to wake, so the
+    /// lab stalls with the run still going, and the explorer reports a
+    /// deadlock under both runners.
+    #[test]
+    fn a_timer_the_layer_never_arms_is_a_deadlock() {
         lost_wake::<DatagramRunner>();
         lost_wake::<StreamRunner>();
     }
@@ -881,31 +911,30 @@ mod tests {
         assert!(shared.layer.armed.is_some());
     }
 
-    fn holds<C: Carrier>(model: &Runner<C>) {
+    /// The property holds, and a run by hand ends finished with the
+    /// layer's answers sent.
+    fn finishes<C: Carrier>(model: &Runner<C>) -> World {
         explored_holds(model);
         let world = by_hand(model);
-        let shared = lock(&world.shared);
-        assert_eq!(world.run.state(), LabState::Ended);
-        assert_eq!(shared.ending, Some(Ending::Finished));
-        let answers = match model.kind {
-            Kind::Answers => 1,
-            _ => 2,
-        };
-        assert!(
-            shared.carrier.sent >= answers,
-            "{} sent",
-            shared.carrier.sent
-        );
+        {
+            let shared = lock(&world.shared);
+            assert_eq!(world.run.state(), LabState::Ended);
+            assert_eq!(shared.ending, Some(Ending::Finished), "{:?}", model.kind);
+            assert!(
+                shared.carrier.sent >= answers(model.kind),
+                "{} sent",
+                shared.carrier.sent
+            );
+        }
+        world
     }
 
-    /// A layer that keeps a due timer and does nothing for it meets the
-    /// property under both runners too, and a run of it by hand is ended
-    /// by its runner with `StackError::Timer`.
-    #[test]
-    fn layers_that_skip_a_due_timer_are_ended_by_their_runner() {
-        for kind in Kind::ALL.into_iter().filter(|kind| kind.faulty()) {
-            ended_for_its_timer(&Runner::<DatagramRunner>::new(kind, 2));
-            ended_for_its_timer(&Runner::<StreamRunner>::new(kind, 2));
+    /// How many answers a run in which the peer sends one input gets.
+    fn answers(kind: Kind) -> u8 {
+        match kind {
+            Kind::Answers => 1,
+            Kind::Ticks => 2,
+            Kind::Ignores | Kind::IgnoresInput | Kind::ArmsNow | Kind::Undeclared => 0,
         }
     }
 
@@ -914,8 +943,8 @@ mod tests {
         let world = by_hand(model);
         let shared = lock(&world.shared);
         assert_eq!(world.run.state(), LabState::Ended);
-        assert!(shared.layer.stuck);
-        assert_eq!(shared.ending, Some(Ending::DueAndIdle));
+        assert!(shared.layer.refused);
+        assert_eq!(shared.ending, Some(Ending::Timer));
     }
 
     fn explored_holds<C: Carrier>(model: &Runner<C>) {
