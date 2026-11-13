@@ -120,6 +120,11 @@
 //!   HTTP/3 critical stream guards and send descriptor lifetimes. Wrong
 //!   adapters must each break the property they name, and one that
 //!   withholds urgent completion must deadlock.
+//! - [`tls_layer`] and [`tls_write`]: TLS handshake, accounting, close,
+//!   failure and cancellation through the production layer and opened stream.
+//! - [`tls_contract_secure`], [`tls_contract_listener`], [`tls_contract_dns`]
+//!   and [`tls_starttls`]: replacement negotiation, listener selection,
+//!   encrypted DNS and the actual mail session's STARTTLS handoff.
 
 #[allow(unsafe_code)]
 #[path = "../../verification/resources/alloc.rs"]
@@ -156,6 +161,12 @@ pub mod ssh_channel;
 pub mod stream;
 pub mod tcp_port_zero_binding;
 pub mod tcp_port_zero_socket;
+pub mod tls_contract_dns;
+pub mod tls_contract_listener;
+pub mod tls_contract_secure;
+pub mod tls_layer;
+pub mod tls_starttls;
+pub mod tls_write;
 pub mod websocket_assembly;
 pub mod websocket_echo;
 pub mod websocket_messages;

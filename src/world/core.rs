@@ -151,7 +151,7 @@ pub(super) struct Core {
     pub(super) ready: Fifo<ProcId, PROCS>,
     pub(super) links: Arena<Link, LINKS>,
     pub(super) budgets: Budgets,
-    /// The root of the budget tree, which never refuses.
+    /// The root of the budget tree, whose limit is `usize::MAX`.
     root: BudgetId,
     pub(super) attachments: Arena<Attached, ATTACHMENTS>,
     pub(super) asks: Arena<Asked, ASKS>,
