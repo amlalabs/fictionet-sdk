@@ -788,7 +788,7 @@ pub(crate) fn expand(script: Script) -> syn::Result<Tokens> {
     let env = Ident::new("env", Span::mixed_site());
     let step = Ident::new("step", Span::mixed_site());
     let done = Ident::new("output", Span::mixed_site());
-    let now = Ident::new("now", Span::mixed_site());
+    let now = Ident::new("basis", Span::mixed_site());
     let world = quote!(::fictionet::world);
     let phantom = quote!(::core::marker::PhantomData<fn(&mut #state, &mut #procs)>);
 
@@ -996,7 +996,7 @@ pub(crate) fn expand(script: Script) -> syn::Result<Tokens> {
         impl #impl_generics #world::Rebase for #name #type_generics
         where #(#user_where,)* #(#rebase_bounds,)*
         {
-            fn rebase(&mut self, #now: ::fictionet::time::Instant) {
+            fn rebase(&mut self, #now: &mut #world::Basis) {
                 match self {
                     #name::Start(#(#input_names),*) => {
                         #(#world::Rebase::rebase(#input_names, #now);)*
