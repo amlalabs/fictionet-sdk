@@ -40,6 +40,20 @@ impl<T> Id<T> {
     pub const fn index(self) -> usize {
         self.index as usize
     }
+
+    /// Which of the values its slot has held the id names: the slot's
+    /// generation when the value was put in.
+    pub const fn generation(self) -> u32 {
+        self.generation
+    }
+
+    /// The id of the same slot at `generation`. For a checker that
+    /// renumbers the generations in a state it keys, through
+    /// [`Arena::renumber`]; an id made this way names whatever the slot
+    /// holds at that generation, which is no value an arena gave it.
+    pub const fn renumbered(self, generation: u32) -> Id<T> {
+        Id::new(self.index, generation)
+    }
 }
 
 impl<T> Clone for Id<T> {
@@ -244,6 +258,29 @@ impl<T, const N: usize> Arena<T, N> {
     /// Whether no value is here.
     pub fn is_empty(&self) -> bool {
         self.live == 0
+    }
+
+    /// The generation of the value in slot `index`, if a value is there:
+    /// an id names it when its generation is this one.
+    pub fn live_generation(&self, index: usize) -> Option<u32> {
+        let slot = self.slots.get(index)?;
+        slot.value.as_ref().map(|_| slot.generation)
+    }
+
+    /// Sets every slot's generation to zero, so that two arenas that hold
+    /// the same values in the same slots are equal whatever they held
+    /// before. For a checker that keys states on what they hold: it
+    /// renumbers every id into the arena with it, the ids of values here
+    /// to generation zero, through [`Id::renumbered`]. After it, ids taken
+    /// before no longer name what they named, and a slot's generations
+    /// may repeat, so it is not an arena to go on with.
+    pub fn renumber(&mut self) {
+        for at in 0..self.slots.len() {
+            self.slots
+                .get_mut(at)
+                .expect("within the length")
+                .generation = 0;
+        }
     }
 }
 

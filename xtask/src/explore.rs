@@ -1,6 +1,6 @@
-//! `cargo xtask explore [arena | runners | lab-clock | world-core |
-//! world-edge]...`: the explorations of the real code in
-//! `fictionet-explore`, each with the verdict it expects.
+//! `cargo xtask explore [EXPLORATION]...`: the explorations of the real
+//! code in `fictionet-explore`, each with the verdict it expects. `cargo
+//! xtask explore --help` lists them.
 //!
 //! | Exploration | Explores | Expects |
 //! | --- | --- | --- |
@@ -11,6 +11,16 @@
 //! | `world-edge` | two attachments' frames from their devices through the lanes and the core's edge to a world that echoes them and may refuse, and back | holds: in order, none lost, and bounded; an adapter with one shared queue that skips a refused frame breaks the order, and a device that pulls into a full lane breaks the bound (both controls) |
 //! | `stream` | the real stream runner over a connection that may refuse, split, close and reset, under an echo stack that may pause, end early, reset, starve or have a child wait for memory, with a budget others fill and free and a region that may be cancelled, in three setups; then five controls | holds: reads only while the stack took what it read, input kept in order, writes reported once, the end after every write, the idle and write limits only after their whole time, one reset on a break, every end earned, a finish only with input over, a cancelled run ends cancelled, and every run ends; a stack that ends before it writes breaks the end after writes, one that hides its child's wait breaks the idle rule, one whose child has no waiter and no write limit are deadlocks, and one terminal while it reads breaks the finish (controls) |
 //! | `datagrams` | the real datagram runner over a socket that queues and may close, under a time-server stack that answers, waits on its timer, closes, and owes more replies than one turn's rounds, with a budget others fill and free and a region that may be cancelled | holds: every datagram taken in order once unless dropped, every return with its reason, what the stack hands down sent at once in order, nothing after its close, everything sent before a closed socket returns, a cancelled run ends cancelled, every timer fires and a closed socket ends the run |
+//!
+//! `tcp-port-zero` checks socket lifecycle, port reservations and host
+//! preparation through production APIs. Its reset adapter control must
+//! break passive listener restoration.
+//!
+//! The test profile runs the checks with the same optimization as tests.
+//! `ssh-adjust` explores every order of receiving one full SSH window,
+//! returning child credit and advertising on the production channel.
+//! It expects the adjustment bound and credit properties to hold, coverage
+//! to reach the bound, and the per-release policy to exceed it.
 //!
 //! With no names it runs them all. It prints each report, with its time
 //! and the path to anything found, and fails if any exploration found
@@ -29,7 +39,15 @@ pub fn run(args: &[String]) -> Result {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let status = Command::new(cargo)
         .current_dir(root)
-        .args(["run", "--quiet", "--package", "fictionet-explore", "--"])
+        .args([
+            "run",
+            "--quiet",
+            "--profile",
+            "test",
+            "--package",
+            "fictionet-explore",
+            "--",
+        ])
         .args(args)
         .status()?;
     if status.success() {
