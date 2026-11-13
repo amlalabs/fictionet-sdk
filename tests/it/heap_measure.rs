@@ -440,6 +440,7 @@ fn moduli_that_understate_their_groups_are_refused() {
 fn checking_an_ssh_signature_allocates_at_most_its_bound() {
     use fictionet::stdlib::codec::Wire;
     use fictionet::stdlib::protocols::ssh::auth::{Method, Request};
+    use fictionet::stdlib::protocols::ssh::transport::Rfc4253Keys;
     use ring::signature::{Ed25519KeyPair, KeyPair};
 
     fn string(out: &mut Vec<u8>, bytes: &[u8]) {
@@ -478,7 +479,8 @@ fn checking_an_ssh_signature_allocates_at_most_its_bound() {
             *signature = Some(blob);
         }
         let raw = request.to_bytes().unwrap();
-        let (verified, stats) = measuring(|| request.verify_public_key(&session_id));
+        let (verified, stats) =
+            measuring(|| request.verify_public_key(&session_id, &request.user, &Rfc4253Keys));
         assert!(verified.unwrap());
         let bound = Request::most_verify_heap(raw.len(), session_id.len());
         assert!(

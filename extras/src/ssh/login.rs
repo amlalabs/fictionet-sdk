@@ -27,11 +27,10 @@
 //! `\n`s and no prompt follows.
 //!
 //! Two images share most of this ([`Image`]): Noble's generic cloud image,
-//! running in QEMU, and Canonical's EC2 AMI, running on a t3.nano that
-//! `cargo xtask-host honeypot-aws reference` launches. They differ in the
+//! running in QEMU, and Canonical's EC2 AMI, running on a t3.nano. They differ in the
 //! kernel, the news, a temperature among the system figures, and the note
 //! on old package lists. For each, OpenSSH, paramiko and Go logged in as
-//! root and as `ubuntu` and every byte agreed (`tests/ssh_diff.rs`).
+//! root and as `ubuntu` and every byte agreed.
 //!
 //! Nothing here reads the host: the world supplies the account, the host
 //! name, the times, the addresses, the news and the system's figures.

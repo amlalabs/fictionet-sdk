@@ -22,7 +22,8 @@ use crate::stdlib::layer::{
     Slots, StreamCommand, StreamEvent, Timers, Top, WriteFailure,
 };
 use crate::stdlib::protocols::ssh::transport::{
-    Dispatch, Extensions, HostKey, HostKeys, Limits, Moduli, PublicKey, StrictKex, TransportError,
+    Dispatch, Extensions, HostKey, HostKeys, KeyBlobs, Limits, Moduli, Rfc4253Keys, StrictKex,
+    TransportError,
 };
 use crate::stdlib::protocols::ssh::{self, auth, connection as wire};
 use crate::stdlib::world::net::{Application, Arrival, Port};
@@ -582,9 +583,9 @@ pub struct Principal<'a> {
 /// later request must name it too. A world playing a particular server
 /// reads names as that server does; [`Plain`] takes the name whole.
 pub trait UserNames: Send + Sync + 'static {
-    /// The account the user name `name` names, part of it or all of it,
-    /// or `None` for a name the server refuses, which ends the connection
-    /// without a word.
+    /// The account the user name `name` names, its first bytes or all of
+    /// it, or `None` for a name the server refuses, which ends the
+    /// connection without a word.
     fn account<'a>(&self, name: &'a [u8]) -> Option<&'a [u8]>;
 }
 
@@ -764,10 +765,6 @@ pub trait HostKeyRotation: Send + Sync + 'static {
     /// What the client whose version line is `client` is sent after
     /// USERAUTH_SUCCESS.
     fn announcement(&self, client: &ssh::Identification) -> Announcement;
-    /// The key a host key blob in `hostkeys-prove-00@openssh.com` names,
-    /// read as this server reads key blobs, or `None` for a blob it
-    /// refuses. The server proves the host key equal to it as a value.
-    fn key<'a>(&self, blob: &'a [u8]) -> Option<PublicKey<'a>>;
 }
 
 /// SSH identity and per-connection resource limits.
@@ -810,8 +807,14 @@ pub struct Config {
     pub out_of_turn: Arc<dyn OutOfTurn>,
     /// OpenSSH's host key rotation, or `None` for RFC 4254's server,
     /// which announces nothing and hands `hostkeys-prove-00@openssh.com`
-    /// to the handler like any global request.
+    /// to the handler like any global request. The host keys a proof is
+    /// asked for are read by [`keys`](Self::keys), and proved when one
+    /// equals a host key as a value.
     pub host_key_rotation: Option<Arc<dyn HostKeyRotation>>,
+    /// How key and signature blobs are read: user keys and signatures,
+    /// the host key a bound request names, and the host keys a proof is
+    /// asked for.
+    pub keys: Arc<dyn KeyBlobs>,
     /// Maximum time to authenticate.
     pub login_grace: Duration,
     /// Maximum failed attempts before disconnecting. Independently, a
@@ -849,6 +852,7 @@ impl Config {
             farewells: Arc::new(Plain),
             out_of_turn: Arc::new(Plain),
             host_key_rotation: None,
+            keys: Arc::new(Rfc4253Keys),
             login_grace: Duration::from_secs(120),
             max_attempts: 6,
             max_channels: 16,
@@ -1177,9 +1181,11 @@ pub struct Ssh<H: Handler, T: PacketTransport = StandardTransport> {
     /// The account the client authenticated as, charged for what it
     /// holds.
     user: Option<Owned<Vec<u8>>>,
-    /// The account the client's first request named ([`UserNames`]),
-    /// until it has authenticated, charged for what it holds. It becomes
-    /// [`user`](Self::user) once the client has.
+    /// The user name the client's first request gave, as read, until it
+    /// has authenticated, charged for what it holds: a signature covers it,
+    /// style and all, and its account ([`UserNames`]) is the one every
+    /// request must name. Its account becomes [`user`](Self::user) once the
+    /// client has authenticated.
     auth_user: Option<Owned<Vec<u8>>>,
     /// The service its first request named, kept and charged alike.
     auth_service: Option<Owned<Vec<u8>>>,
@@ -1501,15 +1507,20 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
         let (Some(user), Some(service)) = (&self.auth_user, &self.auth_service) else {
             return Ok(true);
         };
-        if **user == account && **service == head.service {
+        if self.config.user_names.account(user) == Some(account) && **service == head.service {
             return Ok(true);
         }
         let (Some(user), Some(service)) = (self.auth_user.take(), self.auth_service.take()) else {
             return Err(TransportError::State.into());
         };
+        let from = self
+            .config
+            .user_names
+            .account(&user)
+            .ok_or(TransportError::State)?;
         let fault = Fault::Changed {
             from: Principal {
-                user: &user,
+                user: from,
                 service: &service,
             },
             to: Principal {
@@ -1556,6 +1567,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
             fields,
             runs,
             self.config.strings,
+            &*self.config.keys,
         )?)
     }
 
@@ -1618,8 +1630,8 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
             ),
             _ => 0,
         };
-        // The account, part of the user name, is kept from the first
-        // request on, and copied for the observer on success.
+        // The user name is kept from the first request on, and its
+        // account copied for the observer on success.
         let need = pending.heap()
             + responses.as_deref().map_or(0, Heap::heap)
             + 2 * pending.user.len()
@@ -1651,13 +1663,10 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
             }
         };
         if self.auth_user.is_none() {
-            let account = self
-                .config
-                .user_names
-                .account(&request.user)
+            let name = paid
+                .split(request.user.len())
                 .ok_or(TransportError::State)?;
-            let name = paid.split(account.len()).ok_or(TransportError::State)?;
-            self.auth_user = Some(Owned::new(account.to_vec(), name));
+            self.auth_user = Some(Owned::new(request.user.clone(), name));
             let service = paid
                 .split(request.service.len())
                 .ok_or(TransportError::State)?;
@@ -1681,17 +1690,28 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
             .map_err(Error::Protocol)?;
         }
         // A host-bound request names the host key the first exchange was
-        // signed with; another one ends the connection, as OpenSSH's
+        // signed with, read as a key and compared as a value; another one,
+        // or a blob that is no key, ends the connection, as OpenSSH's
         // `userauth_pubkey` ends it, before it looks at the algorithm, so
         // also for a request whose key it does not check.
         if self.config.methods.contains(&AuthMethod::PublicKey)
             && let Some(named) = request.bound_host_key()
-            && self.host_key() != Some(named)
+            && self
+                .config
+                .keys
+                .key(named)
+                .and_then(|key| self.config.host_keys.find(key))
+                .is_none_or(|held| Some(held.public_key()) != self.host_key())
         {
             return Err(TransportError::Crypto.into());
         }
+        let user = self.auth_user.as_deref().ok_or(TransportError::State)?;
         let verified = request
-            .verify_public_key(self.session_id().ok_or(TransportError::State)?)
+            .verify_public_key(
+                self.session_id().ok_or(TransportError::State)?,
+                user,
+                &*self.config.keys,
+            )
             .unwrap_or(false);
         self.handler.observe(
             &self.context(env.now()),
@@ -1756,7 +1776,21 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
                         wire::write_host_keys(keys.iter().map(HostKey::public_key), out)
                     })?;
                 }
-                self.user = self.auth_user.take();
+                // The account the user name names, its first bytes, in
+                // the room the name was charged.
+                let (mut name, charge) = self
+                    .auth_user
+                    .take()
+                    .ok_or(TransportError::State)?
+                    .into_parts();
+                let account = self
+                    .config
+                    .user_names
+                    .account(&name)
+                    .ok_or(TransportError::State)?
+                    .len();
+                name.truncate(account);
+                self.user = Some(Owned::new(name, charge));
                 self.auth_service = None;
                 self.challenge = None;
                 self.timers.cancel(&Timer::Login);
@@ -1836,14 +1870,12 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
         env: &mut Env<'_, Ended>,
     ) -> Result<Handled, Error> {
         // How the server reads the key blobs a proof is asked for.
-        let rotation = self.config.host_key_rotation.as_deref();
+        let keys = &*self.config.keys;
         let proof = match &*message {
             wire::Message::GlobalRequest {
                 want_reply: true,
                 request: wire::GlobalRequest::Other { name, data },
-            } if self.proves(name) => Some(self.transport.proof_cost(data, &|blob| {
-                rotation.and_then(|rotation| rotation.key(blob))
-            })),
+            } if self.proves(name) => Some(self.transport.proof_cost(data, &|blob| keys.key(blob))),
             _ => None,
         };
         let copies = message.heap()
@@ -1888,11 +1920,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
                         return Err(TransportError::State.into());
                     }
                     let proved = fill(&mut self.out, &mut self.transport, |transport, out| {
-                        transport.prove_host_keys(
-                            &data,
-                            &|blob| rotation.and_then(|rotation| rotation.key(blob)),
-                            out,
-                        )
+                        transport.prove_host_keys(&data, &|blob| keys.key(blob), out)
                     })?
                     .map_err(Error::Protocol)?;
                     if !proved {
