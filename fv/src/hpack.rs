@@ -32,7 +32,7 @@ use fictionet::stdlib::protocols::hpack::{
 use fictionet::stdlib::protocols::{huffman, prefix_int};
 
 use crate::input::Input;
-use crate::spec::{self, Spec};
+use crate::spec::{self, Spec, Why};
 
 /// RFC 7541, as a decoder and an encoder read it.
 pub mod rfc {
@@ -774,7 +774,7 @@ fn remember(history: &mut Vec<rfc::Field>, given: &[hpack::Field]) {
 }
 
 /// One encoded block, read by the reference and by the decoder.
-fn encode(pair: &mut Pair, huffman: bool, given: &[hpack::Field]) -> Result<(), String> {
+fn encode(pair: &mut Pair, huffman: bool, given: &[hpack::Field]) -> Result<(), Why> {
     pair.encoder.set_huffman(huffman);
     let expected: Vec<rfc::Field> = given
         .iter()
@@ -835,7 +835,7 @@ fn encode(pair: &mut Pair, huffman: bool, given: &[hpack::Field]) -> Result<(), 
 }
 
 /// A block of any bytes, read by the decoder and the reference.
-fn decode(lone: &mut Lone, bytes: &[u8]) -> Result<(), String> {
+fn decode(lone: &mut Lone, bytes: &[u8]) -> Result<(), Why> {
     let mut out = Fields::new();
     let read = lone
         .decoder
@@ -900,7 +900,7 @@ fn decode(lone: &mut Lone, bytes: &[u8]) -> Result<(), String> {
 }
 
 /// Section 5.1 on any bytes, for every prefix width.
-fn integers(bytes: &[u8]) -> Result<(), String> {
+fn integers(bytes: &[u8]) -> Result<(), Why> {
     for p in 1..=8 {
         let expected = match rfc::int(p, bytes) {
             Some(_) => rfc::bounded_int(p, bytes).ok_or(prefix_int::Error::Overflow),
@@ -929,7 +929,7 @@ fn integers(bytes: &[u8]) -> Result<(), String> {
 }
 
 /// Section 5.1 for one value, every prefix width and any flags above it.
-fn integer(value: u64, flags: u8, tail: &[u8]) -> Result<(), String> {
+fn integer(value: u64, flags: u8, tail: &[u8]) -> Result<(), Why> {
     for p in 1..=8u8 {
         let flags = flags & !(((1u16 << p) - 1) as u8);
         let expected = rfc::encode_int(p, flags, value);
@@ -961,7 +961,7 @@ fn integer(value: u64, flags: u8, tail: &[u8]) -> Result<(), String> {
 }
 
 /// Section 5.2: string literals read from any bytes, and written.
-fn strings(bytes: &[u8], value: &[u8]) -> Result<(), String> {
+fn strings(bytes: &[u8], value: &[u8]) -> Result<(), Why> {
     let expected = rfc::string(bytes)
         .filter(|&(_, n)| n == bytes.len())
         .map(|(v, _)| v);
@@ -1014,7 +1014,7 @@ fn strings(bytes: &[u8], value: &[u8]) -> Result<(), String> {
 }
 
 /// Appendix B: the Huffman code, on any bytes and any string.
-fn huffman_code(bytes: &[u8], value: &[u8]) -> Result<(), String> {
+fn huffman_code(bytes: &[u8], value: &[u8]) -> Result<(), Why> {
     // `decode_exact`: the decoder accepts exactly the encodings of strings,
     // with fewer than eight bits of ones after them, and no EOS.
     // mutant: src/stdlib/protocols/huffman.rs:263 `if len < 8 && code` -> `if len <= 8 && code`
@@ -1098,20 +1098,17 @@ pub struct State {
     started: Option<(Pair, Lone)>,
     history: Vec<rfc::Field>,
     steps: usize,
-    verdict: Result<(), String>,
+    verdict: Result<(), Why>,
 }
 
 /// The most steps a run takes.
 const STEPS: usize = 64;
 
 /// The key: the references' tables (which the checks hold the code's to),
-/// the code's table sizes, the encoder's maximum and limit, and the fields
-/// a later block may repeat.
+/// the code's table sizes, and the encoder's maximum and limit.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Key {
-    steps: usize,
-    verdict: Result<(), String>,
-    history: Vec<rfc::Field>,
+    verdict: Result<(), Why>,
     tables: Option<(rfc::Decoder, rfc::Decoder, [usize; 7])>,
 }
 
@@ -1135,9 +1132,6 @@ impl Spec for Hpack {
     fn choices(&self, state: &State, out: &mut Vec<Choice>) {
         if state.started.is_none() {
             out.extend([Choice::Start(4096), Choice::Start(64)]);
-            return;
-        }
-        if state.steps >= STEPS {
             return;
         }
         out.extend([
@@ -1232,15 +1226,13 @@ impl Spec for Hpack {
         state.verdict = step(state, choice);
     }
 
-    fn check(&self, state: &State) -> Result<(), String> {
+    fn check(&self, state: &State) -> Result<(), Why> {
         state.verdict.clone()
     }
 
     fn key(&self, state: &State) -> Key {
         Key {
-            steps: state.steps,
             verdict: state.verdict.clone(),
-            history: state.history.clone(),
             tables: state.started.as_ref().map(|(pair, lone)| {
                 (
                     pair.reference.clone(),
@@ -1258,10 +1250,17 @@ impl Spec for Hpack {
             }),
         }
     }
+
+    /// Every choice is the environment acting, so each moves the
+    /// explorer's clock: a cycle of choices is the environment repeating
+    /// itself, not the code spinning. The count is not in the key.
+    fn clock(&self, state: &State) -> u64 {
+        state.steps as u64
+    }
 }
 
 /// One step, with the checks it is followed by.
-fn step(state: &mut State, choice: Choice) -> Result<(), String> {
+fn step(state: &mut State, choice: Choice) -> Result<(), Why> {
     let Some((pair, lone)) = &mut state.started else {
         let Choice::Start(limit) = choice else {
             fail!("{choice:?} before the start");

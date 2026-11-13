@@ -22,15 +22,15 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use fictionet::stdlib::codec::Wire;
 use fictionet::stdlib::protocols::mptcp::{
-    AddAddr, Capable, DataLevel, DataSequence, Dss, Error, Join, Keys, Mapping, MptcpOption,
-    Sequence, dss_checksum, idsn, join_hmac, token,
+    AddAddr, Capable, DataError, DataLevel, DataSequence, Dss, Error, Join, Keys, Mapping,
+    MptcpOption, Sequence, dss_checksum, idsn, join_hmac, token,
 };
 use fictionet::{Budget, Chunk};
 
 use crate::checksum::rfc1071;
 use crate::input::Input;
 use crate::seed::Seed;
-use crate::spec::{self, Spec};
+use crate::spec::{self, Spec, Why};
 
 /// The longest option Length: the 40 bytes a TCP header has for options.
 const MAX_LEN: usize = 40;
@@ -649,20 +649,28 @@ fn stream<'a>(pattern: &'a [u8], offset: u64, len: usize) -> &'a [u8] {
 /// the SYN (so the first byte is 1), the Data-Level Length counts the
 /// DATA_FIN, a DATA_FIN alone has subflow sequence number 0, and the
 /// checksum covers the mapping's data.
-fn expected_mapping(idsn: u64, offset: u64, data: &[u8], fin: bool, checksums: bool) -> Mapping {
+fn expected_mapping(
+    idsn: u64,
+    offset: u64,
+    data: &[u8],
+    fin: bool,
+    checksums: bool,
+) -> Result<Mapping, Why> {
     let dsn = idsn.wrapping_add(1).wrapping_add(offset);
     let ssn = if data.is_empty() {
         0
     } else {
         (offset.wrapping_add(1)) as u32
     };
-    let length = (data.len() + usize::from(fin)) as u16;
-    Mapping {
+    let Ok(length) = u16::try_from(data.len() + usize::from(fin)) else {
+        fail!("a segment no larger than a TCP payload has a Data-Level Length");
+    };
+    Ok(Mapping {
         data_sequence_number: Sequence::Long(DataSequence::new(dsn)),
         subflow_sequence_number: ssn,
         data_level_length: length,
         checksum: checksums.then(|| dss_sum(dsn, ssn, length, data)),
-    }
+    })
 }
 
 /// The largest window TCP can advertise (RFC 7323 section 2.3): a sender
@@ -676,6 +684,7 @@ const MAX_WINDOW: u64 = 1 << 30;
 /// ACK one past the last byte it has, and one past the DATA_FIN once it
 /// has that.
 struct Connection {
+    keys: (u64, u64),
     a: DataLevel,
     b: DataLevel,
     iss_a: u32,
@@ -697,11 +706,20 @@ struct Connection {
     received: Vec<u8>,
 }
 
+/// The largest TCP payload: 65,535 octets of IPv6 payload less the 20 of
+/// the TCP header (over IPv4 it is 65,495). A segment of DATA_FIN and that
+/// much data has a Data-Level Length of 65,516, which fits its 16 bits.
+const MOST_PAYLOAD: usize = 65_515;
+
 /// The most segments a run sends, and the largest: delivered segments are
 /// short; a sender alone may send 4 GiB, enough to take the subflow
 /// sequence number round once.
 fn most(deliver: bool) -> (usize, usize) {
-    if deliver { (32, 64) } else { (70_000, 65_535) }
+    if deliver {
+        (32, 64)
+    } else {
+        (70_000, MOST_PAYLOAD)
+    }
 }
 
 impl Connection {
@@ -717,6 +735,7 @@ impl Connection {
         let idsn_b = u64::from_be_bytes(sha256(&key_b.to_be_bytes())[24..].try_into().unwrap());
         let (_, most_len) = most(deliver);
         Connection {
+            keys: (key_a, key_b),
             a: DataLevel::new(key_a, key_b, iss_a, iss_b, checksums, None),
             b: DataLevel::new(key_b, key_a, iss_b, iss_a, checksums, None),
             iss_a,
@@ -738,7 +757,7 @@ impl Connection {
 
     /// One segment: new data, or a retransmission `back` octets from the
     /// newest, within the window.
-    fn segment(&mut self, back: Option<u64>, size: usize, end_now: bool) -> Result<(), String> {
+    fn segment(&mut self, back: Option<u64>, size: usize, end_now: bool) -> Result<(), Why> {
         let c = self;
         c.n += 1;
         let retransmit = back.is_some();
@@ -758,12 +777,12 @@ impl Connection {
         if data.is_empty() && !fin {
             return Ok(());
         }
-        let want = expected_mapping(c.idsn_a, offset, data, fin, c.checksums);
+        let want = expected_mapping(c.idsn_a, offset, data, fin, c.checksums)?;
         // RFC 8684 sections 3.3.1 and 3.7: data is sent under a mapping the
         // receiver knows, and A, which has had no Data ACK, puts a mapping
         // in every segment. Each mapping here covers only its own segment.
-        // the code as it is breaks it (65,535 bytes with DATA_FIN: no DSS at all)
-        // input: findings/mptcp/no-dss-for-65535-bytes-and-data-fin
+        // mutant: src/stdlib/protocols/mptcp.rs:1070 `if length == 0 {` -> `if length <= 1 {`
+        // input: seed-9
         let Some(dss) = dss else {
             fail!("RFC 8684 3.3.1: a segment with data or DATA_FIN has a DSS");
         };
@@ -824,7 +843,7 @@ impl Connection {
     }
 
     /// At the end, A's own Data ACK, with nothing from B: B's IDSN + 1.
-    fn end(&mut self) -> Result<(), String> {
+    fn end(&mut self) -> Result<(), Why> {
         let c = self;
         if !c.deliver {
             return Ok(());
@@ -957,15 +976,15 @@ pub fn seeds() -> Vec<Vec<u8>> {
     seeds.push(s.take());
 
     // seed-7: a sender alone through a full 32-bit subflow wrap: 66,000
-    // segments of 65,535 bytes, one shaped segment in four a
+    // segments of 65,515 bytes, one shaped segment in four a
     // retransmission within the window.
     s.bytes(&[0x50]).u8(5).bool(false);
     middle(&mut s);
     s.u64(key_a).u64(key_b).u32(0xffff_ff00).u32(9).bool(false);
-    s.u32(66_000).u16(65_535);
+    s.u32(66_000).u16(65_515);
     for n in 0..1100u64 {
         let retransmit = n % 4 == 0 && n > 0;
-        s.u8(if retransmit { 0 } else { 1 }).u16(65_535).u8(1);
+        s.u8(if retransmit { 0 } else { 1 }).u16(65_515).u8(1);
         if retransmit {
             s.u64(n * 977_777 + 5);
         }
@@ -1061,17 +1080,41 @@ pub struct State {
     phase: u8,
     near: u64,
     connection: Option<Connection>,
-    verdict: Result<(), String>,
+    steps: usize,
+    verdict: Result<(), Why>,
 }
 
-/// The key: the phase and the connection as both data levels show
-/// themselves, with what was sent and received.
+/// The key: the phase, and the connection's settings and stream as the
+/// reference holds them, with what the data levels say of their state.
+/// Both data levels are deterministic in their settings and the stream
+/// sent and received, retransmissions aside, which change neither.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Key {
     phase: u8,
     near: u64,
-    verdict: Result<(), String>,
-    connection: Option<(String, String, [u64; 3], bool, Vec<u8>)>,
+    verdict: Result<(), Why>,
+    connection: Option<Connected>,
+}
+
+/// A connection's part of the key.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Connected {
+    settings: (u64, u64, u32, u32, bool, bool),
+    sent: u64,
+    finished: bool,
+    received: usize,
+    /// A's error, B's error, and whether B fell back.
+    levels: (u8, u8, bool),
+}
+
+/// A data level's error, as a number for the key.
+fn error(level: &DataLevel) -> u8 {
+    match level.error() {
+        None => 0,
+        Some(DataError::ChecksumMode) => 1,
+        Some(DataError::Checksum) => 2,
+        Some(DataError::Mapping) => 3,
+    }
 }
 
 /// MPTCP (RFC 8684).
@@ -1095,6 +1138,7 @@ impl Spec for Mptcp {
             phase: READ,
             near: 0,
             connection: None,
+            steps: 0,
             verdict: Ok(()),
         }
     }
@@ -1166,13 +1210,6 @@ impl Spec for Mptcp {
                 let Some(c) = &state.connection else {
                     return;
                 };
-                if c.n >= c.segments {
-                    return;
-                }
-                if !c.deliver && c.n % 64 != 0 {
-                    out.push(Choice::Segment(None));
-                    return;
-                }
                 for (back, size, end) in [
                     (None, 5, false),
                     (None, 0, true),
@@ -1249,6 +1286,7 @@ impl Spec for Mptcp {
 
     fn apply(&self, state: &mut State, choice: Choice) {
         state.phase = (state.phase + 1).min(SEGMENTS);
+        state.steps += 1;
         state.verdict = match choice {
             Choice::Read(bytes) => read(&bytes),
             Choice::Write(value) => write(&value),
@@ -1285,16 +1323,16 @@ impl Spec for Mptcp {
                     let (back, size, end_now) = shape.unwrap_or((None, c.fixed, false));
                     c.segment(back, size, end_now)
                 }
-                None => Err("a segment before the connection".to_string()),
+                None => Err(why!("a segment before the connection")),
             },
         };
     }
 
-    fn check(&self, state: &State) -> Result<(), String> {
+    fn check(&self, state: &State) -> Result<(), Why> {
         state.verdict.clone()
     }
 
-    fn finish(&self, state: &mut State) -> Result<(), String> {
+    fn finish(&self, state: &mut State) -> Result<(), Why> {
         match &mut state.connection {
             Some(c) => c.end(),
             None => Ok(()),
@@ -1306,21 +1344,26 @@ impl Spec for Mptcp {
             phase: state.phase,
             near: state.near,
             verdict: state.verdict.clone(),
-            connection: state.connection.as_ref().map(|c| {
-                (
-                    format!("{:?}", c.a),
-                    format!("{:?}", c.b),
-                    [c.n as u64, c.segments as u64, c.sent],
-                    c.finished,
-                    c.received.clone(),
-                )
+            connection: state.connection.as_ref().map(|c| Connected {
+                settings: (c.keys.0, c.keys.1, c.iss_a, c.iss_b, c.deliver, c.checksums),
+                sent: c.sent,
+                finished: c.finished,
+                received: c.received.len(),
+                levels: (error(&c.a), error(&c.b), c.b.fallen_back()),
             }),
         }
+    }
+
+    /// Every choice is the environment acting, so each moves the
+    /// explorer's clock: a cycle of choices is the environment repeating
+    /// itself, not the code spinning. The count is not in the key.
+    fn clock(&self, state: &State) -> u64 {
+        state.steps as u64
     }
 }
 
 /// An option's data read as the figures say, and written back.
-fn read(bytes: &[u8]) -> Result<(), String> {
+fn read(bytes: &[u8]) -> Result<(), Why> {
     let read = MptcpOption::parse(bytes);
     // mutant: src/stdlib/protocols/mptcp.rs:599 `Some(n) if rest.len() == 1 + ack_len + n + 6 => false,` -> `Some(n) if rest.len() == 1 + ack_len + n + 4 => false,`
     // input: seed-1
@@ -1342,7 +1385,7 @@ fn read(bytes: &[u8]) -> Result<(), String> {
 
 /// A value of any subtype: it writes as the figures say, and reads back as
 /// itself.
-fn write(value: &MptcpOption) -> Result<(), String> {
+fn write(value: &MptcpOption) -> Result<(), Why> {
     let written = value.to_bytes();
     if let Ok(bytes) = &written {
         // mutant: src/stdlib/protocols/mptcp.rs:834 `address_ids.len() > MAX_REMOVE_IDS` -> `address_ids.len() > MAX_REMOVE_IDS + 3`
@@ -1372,7 +1415,7 @@ fn write(value: &MptcpOption) -> Result<(), String> {
 }
 
 /// Serial order, advance, and the expansion of a 4-octet DSN.
-fn serial(near: u64, low: u32, other: u64) -> Result<(), String> {
+fn serial(near: u64, low: u32, other: u64) -> Result<(), Why> {
     let n = DataSequence::new(near);
     // mutant: src/stdlib/protocols/mptcp.rs:330 `(distance != i64::MIN).then_some(distance)` -> `Some(distance)`
     // input: seed-6
@@ -1415,7 +1458,7 @@ fn serial(near: u64, low: u32, other: u64) -> Result<(), String> {
 }
 
 /// The token, IDSN and join HMAC of a key.
-fn keys(key: u64, peer: u64, r_own: u32, r_peer: u32) -> Result<(), String> {
+fn keys(key: u64, peer: u64, r_own: u32, r_peer: u32) -> Result<(), Why> {
     let digest = sha256(&key.to_be_bytes());
     // mutant: src/stdlib/protocols/mptcp.rs:887 `u32::from_be_bytes([d[0], d[1], d[2], d[3]])` -> `u32::from_be_bytes([d[1], d[2], d[3], d[4]])`
     // input: seed-6
@@ -1472,7 +1515,7 @@ fn keys(key: u64, peer: u64, r_own: u32, r_peer: u32) -> Result<(), String> {
 }
 
 /// The DSS checksum over any data.
-fn checksum(near: u64, ssn: u32, length: u16, covered: &[u8]) -> Result<(), String> {
+fn checksum(near: u64, ssn: u32, length: u16, covered: &[u8]) -> Result<(), Why> {
     // mutant: src/stdlib/protocols/mptcp.rs:955 `header[12..14].copy_from_slice(&data_level_length.to_be_bytes());` -> `header[14..16].copy_from_slice(&data_level_length.to_be_bytes());`
     // input: seed-6
     ensure_eq!(
