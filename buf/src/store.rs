@@ -3,7 +3,7 @@
 //! of calls.
 //!
 //! In a normal build each is a thin wrapper around `Vec`, `VecDeque` or
-//! `BTreeMap`. Under Kani each is an array of [`FIXED_PLACES`] places with
+//! `BTreeMap`. Under Kani each is an array of `FIXED_PLACES` places with
 //! a length, and every call is a plain scan of the array. A proof over code
 //! that keeps its state in these then checks the code's own logic over a
 //! container that answers as the standard one does, without also proving
@@ -30,7 +30,8 @@ pub use fixed::{Fifo, Seq, Table};
 
 /// How many items each container holds under Kani. The arena's harnesses
 /// need five slots, so this is five.
-pub const FIXED_PLACES: usize = 5;
+#[cfg(any(kani, test))]
+pub(crate) const FIXED_PLACES: usize = 5;
 
 #[cfg(not(kani))]
 mod grown;

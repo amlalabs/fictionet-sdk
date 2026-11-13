@@ -21,7 +21,7 @@ use super::FIXED_PLACES;
 use crate::{Audit, Fork};
 
 /// A sequence of items, added and taken at the end.
-#[derive(Fork, Audit)]
+#[derive(Fork, Audit, PartialEq, Eq, Hash)]
 pub struct Seq<T> {
     items: [Option<T>; FIXED_PLACES],
     len: usize,
