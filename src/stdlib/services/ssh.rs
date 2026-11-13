@@ -61,6 +61,16 @@ impl AuthMethod {
             Self::KeyboardInteractive => "keyboard-interactive",
         }
     }
+
+    /// The method a request's method name names: its protocol name, or
+    /// for [`PublicKey`](Self::PublicKey) a signature bound to the host
+    /// key too (OpenSSH's PROTOCOL section 2.5).
+    pub fn named(name: &[u8]) -> Option<Self> {
+        [Self::Password, Self::PublicKey, Self::KeyboardInteractive]
+            .into_iter()
+            .find(|method| method.name().as_bytes() == name)
+            .or((name == auth::HOSTBOUND.as_bytes()).then_some(Self::PublicKey))
+    }
 }
 
 /// An authentication attempt, including cryptographic proof when supplied.
@@ -134,7 +144,7 @@ pub enum Program {
 /// Everything accepted before starting a session.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SessionRequest {
-    /// The account the client authenticated as ([`UserNames`]), in the
+    /// The account the client authenticated as ([`AuthNames`]), in the
     /// bytes it sent.
     pub user: Vec<u8>,
     /// Server channel number.
@@ -197,10 +207,11 @@ pub enum Event {
     AuthenticationDecision(AuthDecision),
     /// Authentication completed and the success response was queued.
     Authenticated {
-        /// The account the client authenticated as ([`UserNames`]), in
+        /// The account the client authenticated as ([`AuthNames`]), in
         /// the bytes it sent.
         user: Vec<u8>,
-        /// The authentication method that completed login.
+        /// The authentication method that completed login, any bytes of its
+        /// name that are not UTF-8 replaced.
         method: String,
     },
     /// A connection protocol request or channel lifecycle message.
@@ -538,7 +549,7 @@ pub enum Fault<'a> {
     /// server's [`OutOfTurn`] drops the connection for it.
     Unexpected(Unexpected),
     /// An authentication request named another account or service than
-    /// the client's first one did ([`UserNames`]). RFC 4252 section 5 lets
+    /// the client's first one did ([`AuthNames`]). RFC 4252 section 5 lets
     /// the server end the connection for it, and this server does.
     Changed {
         /// Whom the first request was for.
@@ -551,22 +562,28 @@ pub enum Fault<'a> {
 /// Whom an authentication request is for (RFC 4252 section 5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Principal<'a> {
-    /// The account the user name names, as the server's [`UserNames`]
+    /// The account the user name names, as the server's [`AuthNames`]
     /// reads it, in the bytes the client sent.
     pub user: &'a [u8],
-    /// The service the client would start once authenticated.
-    pub service: &'a str,
+    /// The service the client would start once authenticated, as the
+    /// server's [`AuthNames`] reads it.
+    pub service: &'a [u8],
 }
 
-/// How a server reads the user name in an authentication request (RFC
-/// 4252 section 5): which names it takes, and the account each names,
-/// which every later request must name too. A world playing a particular
-/// server reads names as that server does; [`Plain`] takes a UTF-8 name
-/// whole.
-pub trait UserNames: Send + Sync + 'static {
-    /// The account `name` names, part of it or all of it, or `None` for a
-    /// name the server refuses, which ends the connection without a word.
+/// How a server reads the three strings an authentication request starts
+/// with (RFC 4252 section 5): the user name, which names an account every
+/// later request must name too, and the service and method names. A
+/// world playing a particular server reads them as that server does;
+/// [`Plain`] reads them as RFC 4252 writes them.
+pub trait AuthNames: Send + Sync + 'static {
+    /// The account the user name `name` names, part of it or all of it,
+    /// or `None` for a name the server refuses, which ends the connection
+    /// without a word.
     fn account<'a>(&self, name: &'a [u8]) -> Option<&'a [u8]>;
+    /// The service or method name `name` as the server reads it, or
+    /// `None` for one it refuses, which ends the connection without a
+    /// word.
+    fn name<'a>(&self, name: &'a [u8]) -> Option<&'a [u8]>;
 }
 
 /// A message that came where the server did not expect it.
@@ -588,6 +605,20 @@ pub enum Stage {
     Authenticating,
     /// The client has authenticated.
     Authenticated,
+}
+
+/// How often a server runs the `none` method (RFC 4252 section 5.2).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum NoneMethod {
+    /// Every time a client asks for it.
+    #[default]
+    Always,
+    /// Only the first time. A later request for it is for a method the
+    /// server does not run ([`Config::methods`]), failed with its fields
+    /// never read, as OpenSSH's `userauth_none` turns itself off
+    /// (`none_enabled` in auth2-none.c) and `authmethod_lookup` then finds
+    /// no method.
+    Once,
 }
 
 /// What a server does with a message it did not expect.
@@ -661,11 +692,16 @@ impl OutOfTurn for Plain {
     }
 }
 
-impl UserNames for Plain {
+impl AuthNames for Plain {
     /// RFC 4252 section 5: the user name is UTF-8 text, and it is the
     /// account.
     fn account<'a>(&self, name: &'a [u8]) -> Option<&'a [u8]> {
         std::str::from_utf8(name).ok().map(str::as_bytes)
+    }
+    /// RFC 4252 section 5: the service and the method are names (RFC
+    /// 4251 section 6).
+    fn name<'a>(&self, name: &'a [u8]) -> Option<&'a [u8]> {
+        ssh::is_name(name).then_some(name)
     }
 }
 
@@ -755,9 +791,15 @@ pub struct Config {
     pub limits: Limits,
     /// Which client version lines are taken.
     pub version_rules: Arc<dyn ssh::VersionRules>,
-    /// Which user names authentication requests may carry, and the
-    /// account each names.
-    pub user_names: Arc<dyn UserNames>,
+    /// How authentication requests' user, service and method names are
+    /// read, and the account each user name names.
+    pub auth_names: Arc<dyn AuthNames>,
+    /// The authentication methods the server runs. A request for another
+    /// one is handed to the handler as [`auth::Method::Other`], its fields
+    /// never read, for the handler to fail (RFC 4252 section 5).
+    pub methods: Vec<AuthMethod>,
+    /// How often the server runs the `none` method.
+    pub none: NoneMethod,
     /// What the server says when it drops a connection for a fault.
     pub farewells: Arc<dyn Farewells>,
     /// What the server does with a message it did not expect.
@@ -792,7 +834,13 @@ impl Config {
             dispatch: Dispatch::default(),
             limits: Limits::default(),
             version_rules: Arc::new(ssh::Rfc4253),
-            user_names: Arc::new(Plain),
+            auth_names: Arc::new(Plain),
+            methods: vec![
+                AuthMethod::PublicKey,
+                AuthMethod::Password,
+                AuthMethod::KeyboardInteractive,
+            ],
+            none: NoneMethod::Always,
             farewells: Arc::new(Plain),
             out_of_turn: Arc::new(Plain),
             host_key_rotation: None,
@@ -1114,12 +1162,14 @@ pub struct Ssh<H: Handler, T: PacketTransport = StandardTransport> {
     /// The account the client authenticated as, charged for what it
     /// holds.
     user: Option<Owned<Vec<u8>>>,
-    /// The account the client's first request named ([`UserNames`]),
+    /// The account the client's first request named ([`AuthNames`]),
     /// until it has authenticated, charged for what it holds. It becomes
     /// [`user`](Self::user) once the client has.
     auth_user: Option<Owned<Vec<u8>>>,
     /// The service its first request named, kept and charged alike.
-    auth_service: Option<Owned<String>>,
+    auth_service: Option<Owned<Vec<u8>>>,
+    /// Whether the server has run the `none` method ([`NoneMethod`]).
+    none_run: bool,
     /// Whether `ssh-userauth` has been granted, which lets
     /// authentication requests through.
     service_requested: bool,
@@ -1233,6 +1283,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
             user: None,
             auth_user: None,
             auth_service: None,
+            none_run: false,
             service_requested: false,
             announcement: Announcement::Nothing,
             attempts: 0,
@@ -1422,14 +1473,14 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
     /// Whether a USERAUTH_REQUEST is for whom the first one was, read from
     /// the fields it starts with, before its method's, as OpenSSH's
     /// `input_userauth_request` reads them: the account its user name
-    /// names ([`UserNames`]) and its service must be the first request's,
+    /// names ([`AuthNames`]) and its service must be the first request's,
     /// or the connection ends with the farewell for the change (RFC 4252
     /// section 5). Nothing is allocated. `false` once the farewell is said.
     fn same_principal(&mut self, payload: &[u8], env: &mut Env<'_, Ended>) -> Result<bool, Error> {
-        let head = auth::Head::parse(payload)?;
+        let (head, _) = self.head(payload)?;
         let account = self
             .config
-            .user_names
+            .auth_names
             .account(head.user)
             .ok_or(TransportError::State)?;
         let (Some(user), Some(service)) = (&self.auth_user, &self.auth_service) else {
@@ -1453,6 +1504,34 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
         };
         self.farewell(env, fault, Ended::Closed)?;
         Ok(false)
+    }
+
+    /// A USERAUTH_REQUEST's head with its service and method names as the
+    /// server reads them ([`AuthNames`]), and the method's fields. A name
+    /// the server refuses, or a user name it refuses, ends the connection.
+    fn head<'a>(&self, payload: &'a [u8]) -> Result<(auth::Head<'a>, &'a [u8]), Error> {
+        let (head, fields) = auth::Head::split(payload)?;
+        let names = &self.config.auth_names;
+        let head = auth::Head {
+            user: head.user,
+            service: names.name(head.service).ok_or(TransportError::State)?,
+            method: names.name(head.method).ok_or(TransportError::State)?,
+        };
+        names.account(head.user).ok_or(TransportError::State)?;
+        Ok((head, fields))
+    }
+
+    /// The request in `payload`, read as the server reads it: its head by
+    /// its [`AuthNames`], and the method's fields only for a method it
+    /// runs ([`Config::methods`], [`NoneMethod`]).
+    fn request(&self, payload: &[u8]) -> Result<auth::Request, Error> {
+        let (head, fields) = self.head(payload)?;
+        let runs = match head.method {
+            b"none" => !(self.config.none == NoneMethod::Once && self.none_run),
+            method => AuthMethod::named(method)
+                .is_some_and(|method| self.config.methods.contains(&method)),
+        };
+        Ok(auth::Request::read(head, fields, runs)?)
     }
 
     /// A USERAUTH_REQUEST, or the answers to a challenge. A request is for
@@ -1485,7 +1564,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
             };
             (None, Some(Owned::new(responses, charge)))
         } else {
-            let Some(parsed) = parse_paid(&budget, payload, auth::Request::parse) else {
+            let Some(parsed) = parse_paid(&budget, payload, |payload| self.request(payload)) else {
                 return Ok(Handled::Waiting);
             };
             (Some(parsed?), None)
@@ -1537,13 +1616,15 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
             }
             None => {
                 self.challenge = None;
-                (request.ok_or(TransportError::State)?, None)
+                let request = request.ok_or(TransportError::State)?;
+                self.none_run |= matches!(request.method, auth::Method::None);
+                (request, None)
             }
         };
         if self.auth_user.is_none() {
             let account = self
                 .config
-                .user_names
+                .auth_names
                 .account(&request.user)
                 .ok_or(TransportError::State)?;
             let name = paid.split(account.len()).ok_or(TransportError::State)?;
@@ -1591,7 +1672,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
                 verified,
             },
         );
-        let service_available = request.service == "ssh-connection";
+        let service_available = request.service == b"ssh-connection";
         let attempt = AuthAttempt {
             request: &request,
             signature_verified: verified,
@@ -1656,7 +1737,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
                     &self.context(env.now()),
                     &Event::Authenticated {
                         user: user.clone(),
-                        method: request.method.name().to_owned(),
+                        method: String::from_utf8_lossy(request.method.name()).into_owned(),
                     },
                 );
             }

@@ -283,7 +283,9 @@ pub enum Misplaced {
     /// above that comes during a later exchange goes up as at any other
     /// time, as OpenSSH's packet layer hands every message to its
     /// dispatch table; one during the first exchange, which no table
-    /// takes then, ends the connection.
+    /// takes then, ends the connection. Under strict KEX a NEWKEYS out of
+    /// place still sets the incoming sequence number back to zero, as
+    /// every NEWKEYS does there.
     Unimplemented,
 }
 
@@ -1034,6 +1036,15 @@ impl Transport {
             number,
             super::msg::KEXINIT | super::msg::NEWKEYS | KEX_INIT | GEX_INIT | GEX_REQUEST
         );
+        // Under strict KEX every NEWKEYS read sets the incoming sequence
+        // number back to zero (OpenSSH's PROTOCOL, section 1.10), one that
+        // comes out of place too, as `ssh_packet_read_poll2` in OpenSSH's
+        // packet.c resets it before the message is dispatched. Keys stay
+        // as they were, so a client that goes on counting fails the MAC of
+        // its next packet.
+        if number == super::msg::NEWKEYS && self.strict {
+            self.incoming.sequence = 0;
+        }
         if key_exchange || (exchanging && number < USERAUTH_REQUEST) {
             return match self.dispatch.misplaced {
                 Misplaced::Close => Err(TransportError::State),

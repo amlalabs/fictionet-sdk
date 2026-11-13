@@ -95,10 +95,10 @@ impl ssh::Handler for Server {
                 if attempt.service_available && (signature.is_none() || attempt.signature_verified)
                 {
                     if signature.is_some() {
-                        self.signed
-                            .lock()
-                            .unwrap()
-                            .push((attempt.request.method.name().to_owned(), algorithm.clone()));
+                        self.signed.lock().unwrap().push((
+                            String::from_utf8_lossy(attempt.request.method.name()).into_owned(),
+                            algorithm.clone(),
+                        ));
                     }
                     return ssh::AuthDecision::Accept;
                 }
@@ -1031,13 +1031,84 @@ fn long_host_key_proofs_are_answered_as_the_noble_server_answers_them() {
 /// the user name `user`, any bytes, for `ssh-connection` by `method`,
 /// with none of the method's own fields after it.
 fn request_without_fields(user: &[u8], method: &str) -> String {
+    request_hex([user, b"ssh-connection", method.as_bytes()], &[])
+}
+
+/// A `hex:` step (paramiko/script.py) carrying a USERAUTH_REQUEST whose
+/// user, service and method are the strings `head`, any bytes, followed
+/// by the bytes `rest`.
+fn request_hex(head: [&[u8]; 3], rest: &[u8]) -> String {
     let mut payload = vec![50];
-    for field in [user, b"ssh-connection", method.as_bytes()] {
+    for field in head {
         payload.extend_from_slice(&(field.len() as u32).to_be_bytes());
         payload.extend_from_slice(field);
     }
+    payload.extend_from_slice(rest);
     let hex: String = payload.iter().map(|byte| format!("{byte:02x}")).collect();
     format!("hex:{hex}")
+}
+
+/// The service and method names of an authentication request are read
+/// as the Noble server reads them (`sshpkt_get_cstring` in
+/// `input_userauth_request`): any bytes, one NUL at the end dropped and
+/// one elsewhere closing the connection. A service read so is compared
+/// with the first request's as read, and named in the change's
+/// DISCONNECT as read. A method the server does not run, such as
+/// keyboard-interactive in Ubuntu's stock configuration, or `none` after
+/// its first request, is failed with its fields never read. Each script
+/// that should leave the connection open ends with message 254, whose
+/// UNIMPLEMENTED shows it is.
+#[test]
+fn authentication_requests_are_read_as_the_noble_server_reads_them() {
+    let noble = noble();
+    let world = World::start();
+    let ours = format!("127.0.0.1:{}", world.port);
+    let service = "service:ssh-userauth";
+    let connection = b"ssh-connection".as_slice();
+    let request = |service: &[u8], method: &[u8], rest: &[u8]| {
+        request_hex([b"ubuntu", service, method], rest)
+    };
+    let nul_service = request(b"ssh-connection\0", b"none", &[]);
+    let nul_method = request(connection, b"none\0", &[]);
+    let empty_method = request(connection, b"", &[]);
+    let space = request(b"ssh connection", b"none", &[]);
+    let latin1 = request(b"ssh-conn\xff", b"none", &[]);
+    let nul_inside_service = request(b"ssh\0connection", b"none", &[]);
+    let nul_inside_method = request(connection, b"no\0ne", &[]);
+    let interactive = request(connection, b"keyboard-interactive", &[]);
+    let interactive_odd = request(
+        connection,
+        b"keyboard-interactive",
+        &[0, 0, 0, 0, 0, 0, 0, 1, 0xff],
+    );
+    let interactive_junk = request(connection, b"keyboard-interactive", b"xyz");
+    let none_trailing = request(connection, b"none", &[0]);
+    let scripts: [&[&str]; 16] = [
+        &[service, &nul_service, "bare:254"],
+        &[service, &nul_method, "bare:254"],
+        &[service, &empty_method, "bare:254"],
+        &[service, &space, "bare:254"],
+        &[service, "none:ubuntu", &nul_service, "bare:254"],
+        &[service, &space, "none:ubuntu"],
+        &[service, &latin1, "none:ubuntu"],
+        &[service, &nul_inside_service, "bare:254"],
+        &[service, &nul_inside_method, "bare:254"],
+        &[service, &interactive, "bare:254"],
+        &[service, &interactive_odd, "bare:254"],
+        &[service, "none:ubuntu", &interactive_junk, "bare:254"],
+        &[service, "none:ubuntu", &none_trailing, "bare:254"],
+        &[service, &nul_method, &none_trailing, "bare:254"],
+        &[service, &none_trailing, "bare:254"],
+        &[
+            service,
+            "none:ubuntu",
+            "none:ubuntu",
+            &none_trailing,
+            "bare:254",
+        ],
+    ];
+    let differences = script_differences(&noble, &ours, &scripts);
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
 }
 
 /// Authentication requests after the first one name the same user and
@@ -1133,7 +1204,11 @@ fn key_exchanges_are_answered_as_the_noble_server_answers_them() {
 /// and after login; one without the fields it is defined with closes the
 /// connection. PING gets no PONG before login, as Ubuntu's fix for
 /// CVE-2025-26466 has it, and one after. Each script ends with message
-/// 254, whose UNIMPLEMENTED shows the connection still open.
+/// 254, whose UNIMPLEMENTED shows the connection still open, but for a
+/// NEWKEYS out of place under strict KEX: it is answered with
+/// UNIMPLEMENTED, and it sets the incoming sequence number back to zero
+/// (`ssh_packet_read_poll2`), so the client's next packet fails its MAC
+/// and the connection closes, before login and after.
 #[test]
 fn transport_messages_are_read_as_the_noble_server_reads_them() {
     let noble = noble();
@@ -1142,7 +1217,7 @@ fn transport_messages_are_read_as_the_noble_server_reads_them() {
     let service = "service:ssh-userauth";
     let login = format!("publickey:ubuntu:{}", noble_key().display());
     let ping = "hex:c000000003616263";
-    let scripts: [&[&str]; 16] = [
+    let scripts: [&[&str]; 18] = [
         &["bare:2", "bare:254"],
         &["hex:0200000000ff", "bare:254"],
         &["hex:0300000001ff", "bare:254"],
@@ -1168,6 +1243,8 @@ fn transport_messages_are_read_as_the_noble_server_reads_them() {
             "bare:254",
         ],
         &[service, &login, "hex:040100000001", "bare:254"],
+        &[service, "bare:21", "bare:254"],
+        &[service, &login, "bare:21", "bare:254"],
     ];
     let differences = script_differences(&noble, &ours, &scripts);
     assert!(differences.is_empty(), "{}", differences.join("\n"));

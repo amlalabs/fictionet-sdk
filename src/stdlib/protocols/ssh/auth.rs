@@ -36,8 +36,9 @@ pub struct Request {
     /// The user name, as the client sent it. RFC 4252 asks for UTF-8; a
     /// server decides which names it takes.
     pub user: Vec<u8>,
-    /// Requested service, normally `ssh-connection`.
-    pub service: String,
+    /// Requested service, normally `ssh-connection`, as the server read
+    /// it. RFC 4252 asks for a name; a server decides which it takes.
+    pub service: Vec<u8>,
     /// Credentials or a method probe.
     pub method: Method,
 }
@@ -73,11 +74,13 @@ pub enum Method {
         /// Comma separated submethod preferences.
         submethods: String,
     },
-    /// A method interpreted by the caller.
+    /// A method interpreted by the caller: one this module does not know,
+    /// or one the server does not run, whose fields it never reads
+    /// ([`Request::read`]).
     Other {
-        /// Method name.
-        name: String,
-        /// Method specific fields.
+        /// Method name, as the server read it.
+        name: Vec<u8>,
+        /// Method specific fields, as the client sent them.
         data: Vec<u8>,
     },
 }
@@ -86,23 +89,26 @@ impl std::fmt::Debug for Request {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Request")
             .field("user", &format_args!("{}", self.user.escape_ascii()))
-            .field("service", &self.service)
-            .field("method", &self.method.name())
+            .field("service", &format_args!("{}", self.service.escape_ascii()))
+            .field(
+                "method",
+                &format_args!("{}", self.method.name().escape_ascii()),
+            )
             .finish_non_exhaustive()
     }
 }
 
 impl Method {
     /// Wire method name.
-    pub fn name(&self) -> &str {
+    pub fn name(&self) -> &[u8] {
         match self {
-            Self::None => "none",
-            Self::Password { .. } => "password",
-            Self::PublicKey { host_key: None, .. } => "publickey",
+            Self::None => b"none",
+            Self::Password { .. } => b"password",
+            Self::PublicKey { host_key: None, .. } => b"publickey",
             Self::PublicKey {
                 host_key: Some(_), ..
-            } => HOSTBOUND,
-            Self::KeyboardInteractive { .. } => "keyboard-interactive",
+            } => HOSTBOUND.as_bytes(),
+            Self::KeyboardInteractive { .. } => b"keyboard-interactive",
             Self::Other { name, .. } => name,
         }
     }
@@ -146,12 +152,61 @@ impl Wire for Request {
     type ParseError = Error;
     type WriteError = Error;
 
+    /// The request as RFC 4252 reads it: the service and the method are
+    /// names, and every method this module knows is read by its fields.
     fn parse(payload: &[u8]) -> Result<Self, Error> {
-        let (head, mut r) = Head::read(payload)?;
+        let (head, fields) = Head::split(payload)?;
+        if !is_name_field(head.service) || !is_name_field(head.method) {
+            return Err(Error::Name);
+        }
+        Self::read(head, fields, true)
+    }
+
+    /// The request as RFC 4252 writes it. A service or method name that
+    /// is not a name, or a method this module knows held as
+    /// [`Method::Other`], is refused, so the bytes parse back to the
+    /// request; [`read_payload`](Request::read_payload) writes any.
+    fn write(&self, out: &mut Vec<u8>) -> Result<(), Error> {
+        let mut w = Payload::new(out, 50)?;
+        if !is_name_field(&self.service)
+            || !is_name_field(self.method.name())
+            || matches!(&self.method, Method::Other { name, .. } if known(name))
+        {
+            return Err(Error::Unwritable);
+        }
+        self.put(&mut w)?;
+        w.finish();
+        Ok(())
+    }
+}
+
+/// Whether `name` is a method this module reads by its fields.
+fn known(name: &[u8]) -> bool {
+    matches!(
+        name,
+        b"none" | b"password" | b"publickey" | b"keyboard-interactive"
+    ) || name == HOSTBOUND.as_bytes()
+}
+
+/// Whether a field is a name (RFC 4251 section 6), as RFC 4252 has the
+/// service and the method be.
+fn is_name_field(field: &[u8]) -> bool {
+    field.len() <= MAX_NAME && super::is_name(field)
+}
+
+impl Request {
+    /// The request whose head the server read as `head`, with the
+    /// method's `fields` after it. A method this module knows that the
+    /// server `runs` is read by its fields, which must end the payload.
+    /// Any other method is held as [`Method::Other`], its
+    /// fields kept as they came and never read, as RFC 4252 section 5
+    /// lets a server fail a method it does not support.
+    pub fn read(head: Head<'_>, fields: &[u8], runs: bool) -> Result<Self, Error> {
+        let mut r = Reader::new(fields);
         let method_name = head.method;
         let method = match method_name {
-            "none" => Method::None,
-            "password" => {
+            b"none" if runs => Method::None,
+            b"password" if runs => {
                 let change = r.boolean()?;
                 Method::Password {
                     password: r.string()?.to_vec(),
@@ -162,45 +217,42 @@ impl Wire for Request {
                     },
                 }
             }
-            "publickey" | HOSTBOUND => {
-                let signed = r.boolean()?;
-                Method::PublicKey {
-                    algorithm: name(&mut r)?,
-                    key: r.string()?.to_vec(),
-                    host_key: if method_name == HOSTBOUND {
-                        Some(r.string()?.to_vec())
-                    } else {
-                        None
-                    },
-                    signature: if signed {
-                        Some(r.string()?.to_vec())
-                    } else {
-                        None
-                    },
-                }
-            }
-            "keyboard-interactive" => Method::KeyboardInteractive {
+            b"publickey" if runs => public_key(&mut r, false)?,
+            _ if runs && method_name == HOSTBOUND.as_bytes() => public_key(&mut r, true)?,
+            b"keyboard-interactive" if runs => Method::KeyboardInteractive {
                 language: r.text(MAX_PAYLOAD)?,
                 submethods: r.text(MAX_PAYLOAD)?,
             },
             _ => Method::Other {
-                name: method_name.to_owned(),
+                name: method_name.to_vec(),
                 data: rest(&mut r),
             },
         };
         r.finish()?;
         Ok(Self {
             user: head.user.to_vec(),
-            service: head.service.to_owned(),
+            service: head.service.to_vec(),
             method,
         })
     }
 
-    fn write(&self, out: &mut Vec<u8>) -> Result<(), Error> {
-        let mut w = Payload::new(out, 50)?;
+    /// The payload as the server read the request: each field as the
+    /// request holds it, with no rule on names and no limit on length, so
+    /// a method held as [`Method::Other`] comes back with its fields as
+    /// the client sent them.
+    pub fn read_payload(&self) -> Result<Vec<u8>, Error> {
+        let mut out = Vec::new();
+        let mut w = Payload::within(&mut out, 50, usize::MAX)?;
+        self.put(&mut w)?;
+        w.finish();
+        Ok(out)
+    }
+
+    /// Writes the fields after the message number.
+    fn put(&self, w: &mut Payload<'_>) -> Result<(), Error> {
         w.string(&self.user)?;
-        w.name(&self.service)?;
-        w.name(self.method.name())?;
+        w.string(&self.service)?;
+        w.string(self.method.name())?;
         match &self.method {
             Method::None => (),
             Method::Password {
@@ -236,44 +288,52 @@ impl Wire for Request {
                 w.string(language.as_bytes())?;
                 w.string(submethods.as_bytes())?;
             }
-            Method::Other { name, data } => {
-                if matches!(
-                    name.as_str(),
-                    "none" | "password" | "publickey" | HOSTBOUND | "keyboard-interactive"
-                ) {
-                    return Err(Error::Unwritable);
-                }
-                w.raw(data)?;
-            }
+            Method::Other { data, .. } => w.raw(data)?,
         }
-        w.finish();
         Ok(())
     }
+}
+
+/// A `publickey` request's fields, with the host key for one bound to it.
+fn public_key(r: &mut Reader<'_>, hostbound: bool) -> Result<Method, Error> {
+    let signed = r.boolean()?;
+    Ok(Method::PublicKey {
+        algorithm: name(r)?,
+        key: r.string()?.to_vec(),
+        host_key: if hostbound {
+            Some(r.string()?.to_vec())
+        } else {
+            None
+        },
+        signature: if signed {
+            Some(r.string()?.to_vec())
+        } else {
+            None
+        },
+    })
 }
 
 /// The fields an authentication request starts with, read before the
 /// method's own (RFC 4252 section 5): a server checks them first, as
 /// OpenSSH's `input_userauth_request` does, before it reads further.
+/// Each is the string as the client sent it; the server reads them its
+/// own way before it reads the request ([`Request::read`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Head<'a> {
-    /// The user name, as the client sent it.
+    /// The user name.
     pub user: &'a [u8],
     /// The service the client would start once authenticated.
-    pub service: &'a str,
+    pub service: &'a [u8],
     /// The method's name.
-    pub method: &'a str,
+    pub method: &'a [u8],
 }
 
 impl<'a> Head<'a> {
-    /// Reads the head of a USERAUTH_REQUEST payload, borrowing from it:
-    /// nothing is allocated. The service and the method must be names.
-    pub fn parse(payload: &'a [u8]) -> Result<Self, Error> {
-        Ok(Self::read(payload)?.0)
-    }
-
-    /// The head, and a reader at the method's fields. The payload is as
-    /// long as the transport that read it allows.
-    fn read(payload: &'a [u8]) -> Result<(Self, Reader<'a>), Error> {
+    /// Splits a USERAUTH_REQUEST payload into its head and the method's
+    /// fields after it, borrowing from it: nothing is allocated, and no
+    /// rule is put on the three strings. The payload is as long as the
+    /// transport that read it allows.
+    pub fn split(payload: &'a [u8]) -> Result<(Self, &'a [u8]), Error> {
         let (&number, fields) = payload.split_first().ok_or(Error::Empty)?;
         if number != 50 {
             return Err(Error::Unwritable);
@@ -281,10 +341,10 @@ impl<'a> Head<'a> {
         let mut r = Reader::new(fields);
         let head = Self {
             user: r.string()?,
-            service: name_in(&mut r)?,
-            method: name_in(&mut r)?,
+            service: r.string()?,
+            method: r.string()?,
         };
-        Ok((head, r))
+        Ok((head, r.remaining()))
     }
 }
 
@@ -710,18 +770,6 @@ pub(super) fn name(r: &mut Reader<'_>) -> Result<String, Error> {
     Ok(name)
 }
 
-/// [`name`], borrowed from the payload.
-fn name_in<'a>(r: &mut Reader<'a>) -> Result<&'a str, Error> {
-    let name = r.string()?;
-    if name.len() > MAX_NAME {
-        return Err(Error::FieldTooLong);
-    }
-    if !super::is_name(name) {
-        return Err(Error::Name);
-    }
-    std::str::from_utf8(name).map_err(|_| Error::Utf8)
-}
-
 pub(super) fn rest(r: &mut Reader<'_>) -> Vec<u8> {
     let data = r.remaining().to_vec();
     *r = Reader::new(&[]);
@@ -764,11 +812,14 @@ pub fn write_failure<'a>(
 }
 
 /// A payload written in place at the end of `out`, at most
-/// [`MAX_PAYLOAD`] bytes of it. Dropped before [`finish`](Self::finish),
-/// as on an error, it takes back what it wrote, so `out` is unchanged.
+/// [`MAX_PAYLOAD`] bytes of it, or the limit [`within`](Self::within)
+/// sets. Dropped before
+/// [`finish`](Self::finish), as on an error, it takes back what it wrote,
+/// so `out` is unchanged.
 pub(super) struct Payload<'a> {
     out: &'a mut Vec<u8>,
     start: usize,
+    limit: usize,
     finished: bool,
 }
 
@@ -782,17 +833,23 @@ impl Drop for Payload<'_> {
 
 impl<'a> Payload<'a> {
     pub(super) fn new(out: &'a mut Vec<u8>, number: u8) -> Result<Self, Error> {
+        Self::within(out, number, MAX_PAYLOAD)
+    }
+    /// A payload of at most `limit` bytes, each string's length within a
+    /// `uint32`.
+    pub(super) fn within(out: &'a mut Vec<u8>, number: u8, limit: usize) -> Result<Self, Error> {
         let start = out.len();
         let mut payload = Self {
             out,
             start,
+            limit,
             finished: false,
         };
         payload.byte(number)?;
         Ok(payload)
     }
     pub(super) fn raw(&mut self, bytes: &[u8]) -> Result<(), Error> {
-        if bytes.len() > MAX_PAYLOAD - (self.out.len() - self.start) {
+        if bytes.len() > self.limit - (self.out.len() - self.start) {
             return Err(Error::Unwritable);
         }
         self.out
@@ -808,10 +865,11 @@ impl<'a> Payload<'a> {
         self.raw(&value.to_be_bytes())
     }
     pub(super) fn string(&mut self, bytes: &[u8]) -> Result<(), Error> {
-        if bytes.len() > MAX_PAYLOAD {
+        let length = u32::try_from(bytes.len()).map_err(|_| Error::Unwritable)?;
+        if bytes.len() > self.limit {
             return Err(Error::Unwritable);
         }
-        self.uint32(bytes.len() as u32)?;
+        self.uint32(length)?;
         self.raw(bytes)
     }
     pub(super) fn name(&mut self, name: &str) -> Result<(), Error> {
@@ -821,7 +879,7 @@ impl<'a> Payload<'a> {
         self.string(name.as_bytes())
     }
     pub(super) fn count(&mut self, count: usize, minimum_size: usize) -> Result<(), Error> {
-        if count > MAX_PAYLOAD / minimum_size {
+        if count > self.limit / minimum_size {
             return Err(Error::Unwritable);
         }
         self.uint32(count as u32)
