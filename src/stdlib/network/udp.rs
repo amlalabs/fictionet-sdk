@@ -55,7 +55,6 @@ use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::task::{Poll, Waker};
 
-use fictionet::CancelWait;
 use fictionet::stdlib::layer::{
     self, Admit, Budget, Child, ChildId, Chunk, Closing, DatagramCommand, DatagramEvent, Driver,
     MessageCommand, MessageEvent, MuxCommand, MuxEvent, PacketCommand, PacketEvent,
@@ -642,7 +641,6 @@ impl Endpoint {
             Ok(port) => Ok(Socket {
                 shared: self.shared.clone(),
                 port,
-                wait: CancelWait::default(),
             }),
             Err(()) if port == 0 => Err(fictionet::Error::msg("all ephemeral UDP ports are bound")),
             Err(()) => Err(fictionet::Error::msg(format!(
@@ -657,7 +655,6 @@ impl Endpoint {
 pub struct Socket {
     shared: Arc<Shared>,
     port: u16,
-    wait: CancelWait,
 }
 
 impl fictionet::stdlib::network::DatagramSocket for Socket {
@@ -710,7 +707,6 @@ impl Socket {
     pub async fn recv(&mut self, fcx: &Cx) -> Result<(Vec<u8>, SocketAddr), RecvError> {
         let port = self.port;
         let shared = &self.shared;
-        let wait = &mut self.wait;
         poll_fn(|cx| {
             if fcx.is_cancelled() {
                 return Poll::Ready(Err(RecvError::Cancelled));
@@ -740,9 +736,6 @@ impl Socket {
             });
             if let Some(got) = got {
                 return Poll::Ready(got);
-            }
-            if fcx.register_cancel(cx.waker(), wait) {
-                return Poll::Ready(Err(RecvError::Cancelled));
             }
             Poll::Pending
         })

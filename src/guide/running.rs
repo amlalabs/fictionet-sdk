@@ -67,8 +67,9 @@
 //!    with [`Cx::spawn`](crate::Cx::spawn), and every stdlib task, is polled
 //!    inside this same future.
 //! 4. **[`block_on`](crate::block_on)** polls the future on the current
-//!    thread, and sleeps while there is nothing to do. The helper threads
-//!    wake it when a packet arrives or a timer is due.
+//!    thread. While the world has nothing to do, the run waits on that
+//!    thread for its next deadline, or for the listener's helper thread to
+//!    wake it when a packet arrives.
 //!
 //! The world process has the host's real network, so world code can also
 //! reach the internet or a database. There is no central daemon: each world
@@ -124,7 +125,7 @@
 //! | A task panics | The panic is not caught. It unwinds out of the future from `run`, and the run ends there, as when the future is dropped. | A panic is a bug in the world, and the world's author handles it. Nothing in Fictionet catches it to keep the world running. |
 //! | A [`Task`](crate::Task) handle is dropped | Nothing. The task is detached and keeps running. | The region owns the task, not the handle. |
 //! | A sandbox detaches | Its [`Attachment`](crate::Attachment) hands over the packets that already arrived, and then `recv` returns [`RecvError::Closed`](crate::RecvError::Closed). Packets sent to it are dropped. Stdlib tasks that read it each stop by their own rule, listed under [Three kinds of functions](crate::stdlib#three-kinds-of-functions). A [`delay`](crate::stdlib::network::delay), [`bottleneck`](crate::stdlib::network::bottleneck) or [`filter`](crate::stdlib::network::filter) stops as soon as either of its interfaces closes. A `filter` has passed on every packet by then, but packets that a `delay` or `bottleneck` still holds are lost, so a detach can cut off the packets in flight in a pipeline. The sandbox's name is free to attach again. | A detach closes an interface. It is not an error, so the region is not cancelled. A task of your own that passes `Closed` up with `?` does fail the world, so a world that should outlive one sandbox ends that loop on `Closed` instead. |
-//! | The future from `run` is dropped | Everything stops immediately. The tasks are dropped without being polled again, so their own code gets no chance to clean up. A wait outside the run, such as in a tokio task, returns [`Cancelled`](crate::Cancelled) if it waited on a clone of one of the run's `Cx`s, or [`RecvError::Closed`](crate::RecvError::Closed) if it waited on an interface whose other end was inside the run. `Task::join` on a task that had not ended returns `Cancelled`. | Dropping a future is how Rust abandons work, for example when a timeout around it fires. |
+//! | The future from `run` is dropped | Everything stops immediately. The tasks are dropped without being polled again, in the order they were spawned, so their own code gets no chance to clean up. A `Cx` or an interface works only inside its run's tasks, so nothing outside the run waits on them. | Dropping a future is how Rust abandons work, for example when a timeout around it fires. |
 //! | A region is cancelled, by [`Cx::cancel`](crate::Cx::cancel) or by an error | Every Fictionet wait in the region returns `Cancelled`, and each task ends through its own code. Regions inside it are cancelled too. The region ends when its last task ends. After an error, `run` returns that error. After `Cx::cancel`, it returns `Ok(())`, unless a task failed before the cancel. A region made with [`Cx::region`](crate::Cx::region) that was cancelled because the region around it was returns `Cancelled`. | Cancellation is cooperative, as the next section explains. |
 //! | A region made with [`Cx::region`](crate::Cx::region) returns | A [`Cx`](crate::Cx) kept from it can start no more tasks there. [`Cx::spawn`](crate::Cx::spawn) on it gives a [`Task`](crate::Task) whose [`join`](crate::Task::join) returns [`JoinError::Cancelled`](crate::JoinError::Cancelled). The work never runs. A cancelled region that has not yet ended still accepts tasks, so cleanup work can run. | Once the region has returned, nothing is left to receive the task's failure. |
 //!
@@ -218,7 +219,12 @@
 //! feature. One that hands a connection to a library built on tokio's I/O
 //! traits, such as hyper, enables that opt-in feature for
 //! [`into_tokio`](crate::tokio::ConnectionTokioExt::into_tokio). Steps
-//! 1 to 3 stay the same. The `web_fixture` example does this:
+//! 1 to 3 stay the same. A real run waits on the thread that polls it
+//! while its world has nothing to do, so use a multi-thread runtime: its
+//! workers drive tokio's sockets and timers, and their wakes reach the
+//! run. Work on tokio reaches the world by waking a task that awaits it;
+//! a `Cx` and the interfaces work only inside the run's own tasks. The
+//! `web_fixture` example does this:
 //!
 //! ```no_run
 //! # use fictionet::{Attachments, Cx, Result};

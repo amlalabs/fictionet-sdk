@@ -121,6 +121,16 @@ impl<'w, S, P> Env<'w, S, P> {
         );
     }
 
+    /// The bytes waiting to be read at `end`, as its link's limit counts
+    /// them: each packet's capacity and [`PACKET_COST`](crate::PACKET_COST).
+    /// Zero once the link is gone.
+    pub fn queued(&self, end: LinkEnd) -> usize {
+        self.core
+            .links
+            .get(end.link)
+            .map_or(0, |link| link.end(end.side).held)
+    }
+
     /// The next packet sent to `end`. `Ok(None)` when there is none yet,
     /// which declares a wait for one. [`Closed`] once the link is closed
     /// and every packet sent to `end` has been read.
@@ -208,6 +218,46 @@ impl<'w, S, P> Env<'w, S, P> {
         self.mine(end);
         self.declared.worked = true;
         self.core.give(end, to);
+    }
+
+    /// Makes `end` this proc's, from whichever proc it belonged to, if any,
+    /// as when a value that holds it moves from one piece of code to
+    /// another: what the last owner waited for there is forgotten, and the
+    /// end closes when this proc retires. A closed end stays closed.
+    pub fn take(&mut self, end: LinkEnd) {
+        self.core.adopt(end, self.me);
+    }
+
+    /// Hands `end`, which belongs to this proc, to no proc: this proc no
+    /// longer waits there, and the end no longer closes when it retires.
+    /// A proc takes it back with [`take`](Self::take) to use it.
+    ///
+    /// # Panics
+    ///
+    /// If `end` does not belong to this proc.
+    pub fn let_go(&mut self, end: LinkEnd) {
+        self.mine(end);
+        self.core.let_go(end);
+    }
+
+    /// Ends proc `id`, a proc under this one: once this step returns, the
+    /// world cancels it, its own children first, and retires it, as it
+    /// would on this proc's retirement. A proc that has retired already is
+    /// passed over.
+    ///
+    /// # Panics
+    ///
+    /// If `id` is a live proc that is not under this one.
+    pub fn cancel(&mut self, id: ProcId) {
+        if !self.core.is_live(id) {
+            return;
+        }
+        assert!(
+            self.core.is_under(id, self.me),
+            "a proc ends only a proc under it"
+        );
+        self.declared.worked = true;
+        self.declared.ended.push(id);
     }
 
     /// A charge of `bytes` to this proc's budget node, the only node a

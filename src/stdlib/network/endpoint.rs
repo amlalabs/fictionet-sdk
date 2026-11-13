@@ -220,13 +220,10 @@ pub(crate) async fn drive(
         if busy || ip.exhausted() {
             cx.waker().wake_by_ref();
         }
-        match deadlines.into_iter().flatten().min() {
-            Some(deadline) if timer.poll_until(cx, deadline).is_ready() => {
-                timer.clear();
-                cx.waker().wake_by_ref();
-            }
-            Some(_) => {}
-            None => timer.clear(),
+        if let Some(deadline) = deadlines.into_iter().flatten().min()
+            && timer.poll_until(cx, deadline).is_ready()
+        {
+            cx.waker().wake_by_ref();
         }
         Poll::Pending
     })

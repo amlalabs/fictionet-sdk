@@ -265,6 +265,13 @@ impl<S, P> World<S, P> {
         self.core.give(end, to);
     }
 
+    /// Closes `end`, and the link with it, whichever proc it belongs to, as
+    /// [`Env::close`] does: for an end held by something outside the procs'
+    /// steps when that goes away.
+    pub fn close(&mut self, end: LinkEnd) {
+        self.core.close(end);
+    }
+
     /// A new budget node under the world's root, of at most `limit`
     /// bytes, such as the one that pays for an attachment.
     pub fn budget(&mut self, limit: usize) -> BudgetId {
@@ -473,6 +480,10 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
             let (child, part) = spawned.pop_front().expect("within the length");
             self.place(child, part);
         }
+        for at in 0..declared.ended.len() {
+            let ended = *declared.ended.get(at).expect("within the length");
+            self.cancel(ended);
+        }
         match poll {
             Poll::Pending => self.core.install(id, declared),
             Poll::Ready(()) => self.retire(id),
@@ -505,8 +516,9 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
     }
 
     /// Cancels `id` and retires it: its children first, then its part's
-    /// [`cancel`](Step::cancel).
-    fn cancel(&mut self, id: ProcId) {
+    /// [`cancel`](Step::cancel). A proc that has retired already is passed
+    /// over.
+    pub fn cancel(&mut self, id: ProcId) {
         let children = self.core.children(id);
         for at in 0..children.len() {
             self.cancel(*children.get(at).expect("within the length"));
