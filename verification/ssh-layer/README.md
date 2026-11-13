@@ -496,7 +496,40 @@ every CR until the LF instead of the line alone (40000 CRs, and
 second review: proof blobs matched byte for byte (the blob script, where
 ours refused every key written another way); an authentication request
 after success ignored (its script); and `OpenSsh` answering message 255
-with UNIMPLEMENTED (the three scripts that send it). Each client also
+with UNIMPLEMENTED (the three scripts that send it). After the third
+review four more comparisons agree. A proof for one Ed25519 key named
+400 times, and 595 times (the most one request to ours can carry), comes
+back from both as one REQUEST_SUCCESS of 400 or 595 signatures that
+check, with `zlib@openssh.com` on or off
+(`long_host_key_proofs_are_answered_as_the_noble_server_answers_them`).
+A second authentication request for another user, or for the same user
+and another service, gets DISCONNECT 2 "Change of username or service
+not allowed: (ubuntu,ssh-connection) -> (root,ssh-connection)" from
+both, cut to 1023 bytes for a 1100-byte name; a first request for
+service `x` gets USERAUTH_FAILURE, again for the same, and the change
+DISCONNECT once a request names `ssh-connection` or another user
+(`changes_of_user_or_service_are_answered_as_the_noble_server_answers_them`).
+Both take a bare IGNORE, and IGNORE, UNIMPLEMENTED, DEBUG, PING and PONG
+with a byte after their fields, and answer the message 254 that follows
+with UNIMPLEMENTED; both close on UNIMPLEMENTED or DEBUG without their
+fields and on a bare PONG. Neither answers PING before login, after a
+failed attempt either, as Ubuntu's `CVE-2025-26466.patch` has it, and
+both answer it after login
+(`transport_messages_are_read_as_the_noble_server_reads_them`). Each fix
+was taken out again: the 32768-byte limit on a proof (all four proof
+scripts, and `a_proof_longer_than_a_payload_goes_in_one_packet`); the
+old silent close on a change (all six change scripts and both unit
+tests in `services/ssh/tests.rs`); the old silent close on another
+service (the two scripts that name `x`, and both unit tests); a handler
+obeyed when it accepts another service
+(`a_request_for_another_service_never_succeeds`); the strict reading of
+messages 2, 3, 4, 192 and 193 (the seven scripts that send extra bytes
+or a bare IGNORE, and `transport_messages_are_read_only_as_far_as_their_fields`);
+and PONG before login (the three scripts that ping before login, the
+one with a byte after PING's data, and
+`pong_after_authentication_waits_for_login`). With a fixed 64 bytes of
+deflate growth for any length, a compressed payload of eight times 32768
+bytes ran out of room (`long_payloads_deflate_within_their_bound`). Each client also
 asks for a terminal and a shell, and types a command into it. What each exchange
 allocates is held to the transport's stated scratch for every method, host
 key type and cipher family, and for a group exchange that falls back to a
@@ -523,10 +556,16 @@ SSH_DIFF_NOBLE_KEY=<Ed25519 key its ubuntu account takes> cargo test
 Not covered: `sk-*` security key signatures, which the persona names in
 `server-sig-algs` as Ubuntu does but the server does not verify; Kani on the
 ciphers and MACs themselves, whose arithmetic is `aes`, `ring` and the UMAC
-code checked by its RFC vectors. A host key proof whose signatures do not
-fit in one payload (a client naming one key hundreds of times) is refused
-by ours, after the first signature past the limit; OpenSSH sends it in one
-large REQUEST_SUCCESS. This was not compared with the Noble server. The group
+code checked by its RFC vectors. Four differences from the Noble server
+remain open. Ours reads packets of at most 35000 bytes, and OpenSSH of up
+to 256 KiB, so a longer packet closes ours and not Noble's. Ours closes
+on a user name that is not UTF-8, and the Noble server answers
+USERAUTH_FAILURE (a name of the byte 0xff was compared). OpenSSH treats
+the text after a colon in a user name as its authentication style and
+compares only what comes before it, so "ubuntu:a" then "ubuntu:b" is no
+change to it and is one to ours; this was not compared. A PING during a
+key exchange after the first is read and dropped by OpenSSH and closes
+ours; this was not compared. The group
 exchange limits compat.c sets for Cisco 1.x clients (`SSH_BUG_DHGEX_LARGE`)
 and for old PuTTY, FuTTY and WinSCP (`SSH_OLD_DHGEX`) are not followed and
 were not compared.
