@@ -14,11 +14,15 @@
 //! symbolic; the removes of the start are fixed. The value put in at the
 //! `n`th insert is `n`, so a value says which insert put it there.
 //!
-//! The start with two free slots is there because three calls from empty
-//! never leave two slots free, so which free slot an insert takes, and
-//! whether it takes it off the free list, would go unchecked. Two inserts
-//! after it take both free slots. Covers show that two slots are free at
-//! once, and that an insert takes a slot freed before the last one.
+//! Every insert, in the start and after it, checks that it took the
+//! lowest free slot, or a new slot when none was free, with the free
+//! slots read from the slots themselves. The start with two free slots is
+//! there because three calls from empty never leave two slots free, so
+//! that check would never have a choice to make, and whether an insert
+//! takes its slot off the free list would go unchecked. Two inserts after
+//! the start take both free slots. Covers show that an insert after the
+//! start chose among two free slots, and that an insert took a slot freed
+//! before the last one.
 //!
 //! The kinds of call are run in every order, one order after another,
 //! and the choices inside them are left to the solver. That keeps the
@@ -62,8 +66,9 @@ const MOST: usize = START_INSERTS + AFTER_START;
 
 /// An arena and what its callers know: the id each insert returned, by
 /// the value it put in, and whether that value has been taken out. It
-/// also notes, for the covers, whether two slots were ever free at once,
-/// and whether an insert took a slot freed before the last one.
+/// also notes, for the covers, whether an insert had two or more free
+/// slots to choose from, and whether an insert took a slot freed before
+/// the last one.
 struct Run {
     arena: Arena<u32>,
     given: [Id<u32>; MOST],
@@ -71,7 +76,7 @@ struct Run {
     inserts: usize,
     removes: usize,
     last_freed: Option<u32>,
-    two_free: bool,
+    chose: bool,
     older_reused: bool,
 }
 
@@ -87,7 +92,7 @@ impl Run {
             inserts: 0,
             removes: 0,
             last_freed: None,
-            two_free: false,
+            chose: false,
             older_reused: false,
         };
         let calls = match start {
@@ -124,12 +129,32 @@ impl Run {
         Some(run)
     }
 
+    /// Inserts the next value, and checks that it took the lowest free
+    /// slot, or a new slot after the last when none was free. Which slots
+    /// are free is read from the slots themselves, not from the free list:
+    /// a slot is free when it holds no value and its generation has not
+    /// run out.
     fn insert(&mut self) {
         let slots = self.arena.slots.len();
+        let mut lowest = slots;
+        let mut free = 0;
+        for (index, slot) in self.arena.slots.iter().enumerate() {
+            if slot.value.is_none() && slot.generation < u32::MAX {
+                lowest = lowest.min(index);
+                free += 1;
+            }
+        }
         let value = self.inserts as u32;
         let id = self.arena.insert(value);
+        assert_eq!(
+            id.index as usize, lowest,
+            "an insert did not take the lowest free slot"
+        );
         self.given[self.inserts] = id;
         self.inserts += 1;
+        if free >= 2 {
+            self.chose = true;
+        }
         if (id.index as usize) < slots && self.last_freed != Some(id.index) {
             self.older_reused = true;
         }
@@ -142,9 +167,6 @@ impl Run {
         self.gone[value] = true;
         self.removes += 1;
         self.last_freed = Some(id.index);
-        if self.arena.free.len() >= 2 {
-            self.two_free = true;
-        }
     }
 
     /// A value put in and not taken out, by the insert that put it in.
@@ -173,8 +195,9 @@ impl Run {
 
 /// Runs every order of calls after each of `starts`, and hands each run
 /// that keeps to its calls to `check`. After a start with two free slots,
-/// covers show that they are reached, and that an insert takes a slot
-/// freed before the last one.
+/// covers show that an insert in the calls that follow chose among two
+/// or more free slots, and that an insert took a slot freed before the
+/// last one.
 fn every_run(starts: &[Option<[usize; 2]>], check: fn(Run)) {
     for &start in starts {
         let calls = if start.is_some() {
@@ -187,7 +210,7 @@ fn every_run(starts: &[Option<[usize; 2]>], check: fn(Run)) {
                 continue;
             };
             if start.is_some() {
-                kani::cover!(run.two_free, "two slots were free at once");
+                kani::cover!(run.chose, "an insert chose among two free slots");
                 kani::cover!(
                     run.older_reused,
                     "an insert took a slot freed before the last one"
