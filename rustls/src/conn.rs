@@ -95,10 +95,13 @@ mod connection {
         /// Processes any new packets read by a previous call to [`Connection::read_tls`].
         ///
         /// See [`ConnectionCommon::process_new_packets()`] for more information.
-        pub fn process_new_packets(&mut self) -> Result<IoState, Error> {
+        pub fn process_new_packets(
+            &mut self,
+            shared: &mut crate::RunState,
+        ) -> Result<IoState, Error> {
             match self {
-                Self::Client(conn) => conn.process_new_packets(),
-                Self::Server(conn) => conn.process_new_packets(),
+                Self::Client(conn) => conn.process_new_packets(shared),
+                Self::Server(conn) => conn.process_new_packets(shared),
             }
         }
 
@@ -120,14 +123,18 @@ mod connection {
         /// This function uses `io` to complete any outstanding IO for this connection.
         ///
         /// See [`ConnectionCommon::complete_io()`] for more information.
-        pub fn complete_io<T>(&mut self, io: &mut T) -> Result<(usize, usize), io::Error>
+        pub fn complete_io<T>(
+            &mut self,
+            io: &mut T,
+            shared: &mut crate::RunState,
+        ) -> Result<(usize, usize), io::Error>
         where
             Self: Sized,
             T: Read + io::Write,
         {
             match self {
-                Self::Client(conn) => conn.complete_io(io),
-                Self::Server(conn) => conn.complete_io(io),
+                Self::Client(conn) => conn.complete_io(io, shared),
+                Self::Server(conn) => conn.complete_io(io, shared),
             }
         }
 
@@ -378,6 +385,21 @@ https://docs.rs/rustls/latest/rustls/manual/_03_howto/index.html#unexpected-eof"
             failed.map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))
         }
 
+        /// [`Self::check_error`], and fails with [`Error::SendingClosed`]
+        /// once this side may send nothing more: plaintext is not taken
+        /// after a `close_notify` or a fatal alert (RFC 8446 sections 6.1
+        /// and 6.2).
+        fn check_writable(&self) -> io::Result<()> {
+            self.check_error()?;
+            match self.core.common_state.sending_closed() {
+                true => Err(io::Error::new(
+                    io::ErrorKind::BrokenPipe,
+                    Error::SendingClosed,
+                )),
+                false => Ok(()),
+            }
+        }
+
         /// Send or buffer as much of `payload` as possible.
         ///
         /// This updates the TLS 1.3 traffic keys as needed between records.
@@ -407,12 +429,12 @@ https://docs.rs/rustls/latest/rustls/manual/_03_howto/index.html#unexpected-eof"
 
     impl<T: SideData> PlaintextSink for ConnectionCommon<T> {
         fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-            self.check_error()?;
+            self.check_writable()?;
             Ok(self.send_plaintext(buf.into()))
         }
 
         fn write_vectored(&mut self, bufs: &[io::IoSlice<'_>]) -> io::Result<usize> {
-            self.check_error()?;
+            self.check_writable()?;
             let payload_owner: Vec<&[u8]>;
             let payload = match bufs.len() {
                 0 => return Ok(0),
@@ -478,9 +500,12 @@ impl<Data: SideData> ConnectionCommon<Data> {
     /// [`read_tls`]: Connection::read_tls
     /// [`process_new_packets`]: Connection::process_new_packets
     #[inline]
-    pub fn process_new_packets(&mut self) -> Result<IoState, Error> {
-        self.core
-            .process_new_packets(&mut self.deframer_buffer, &mut self.sendable_plaintext)
+    pub fn process_new_packets(&mut self, shared: &mut crate::RunState) -> Result<IoState, Error> {
+        self.core.process_new_packets(
+            &mut self.deframer_buffer,
+            &mut self.sendable_plaintext,
+            shared,
+        )
     }
 
     /// Derives key material from the agreed connection secrets.
@@ -642,7 +667,11 @@ impl<Data: SideData> ConnectionCommon<Data> {
     /// [`write_tls`]: ConnectionCommon::write_tls
     /// [`read_tls`]: ConnectionCommon::read_tls
     /// [`process_new_packets`]: ConnectionCommon::process_new_packets
-    pub fn complete_io<T>(&mut self, io: &mut T) -> Result<(usize, usize), io::Error>
+    pub fn complete_io<T>(
+        &mut self,
+        io: &mut T,
+        shared: &mut crate::RunState,
+    ) -> Result<(usize, usize), io::Error>
     where
         Self: Sized,
         T: io::Read + io::Write,
@@ -712,7 +741,7 @@ impl<Data: SideData> ConnectionCommon<Data> {
                 }
             }
 
-            if let Err(e) = self.process_new_packets() {
+            if let Err(e) = self.process_new_packets(shared) {
                 // In case we have an alert to send describing this error, try a last-gasp
                 // write -- but don't predate the primary error.
                 let _ignored = self.write_tls(io);
@@ -756,7 +785,10 @@ impl<Data: SideData> ConnectionCommon<Data> {
     /// room is kept while the message is ([`CommonState::release_parse`]).
     /// `None` until then; [`CommonState::wants_budget`] says when the
     /// room is what it waits for.
-    pub(crate) fn first_handshake_message(&mut self) -> Result<Option<Message<'static>>, Error> {
+    pub(crate) fn first_handshake_message(
+        &mut self,
+        shared: &mut crate::RunState,
+    ) -> Result<Option<Message<'static>>, Error> {
         self.core.common_state.start_step();
         let mut buffer_progress = self.core.hs_deframer.progress();
 
@@ -766,6 +798,7 @@ impl<Data: SideData> ConnectionCommon<Data> {
                 None,
                 self.deframer_buffer.filled_mut(),
                 &mut buffer_progress,
+                shared,
             )
             .map(|opt| opt.map(|pm| Message::try_from(pm).map(|m| m.into_owned())));
 
@@ -857,9 +890,13 @@ impl<Data: SideData> ConnectionCommon<Data> {
     }
 }
 
-impl<'a, Data: SideData> From<&'a mut ConnectionCommon<Data>> for Context<'a, Data> {
-    fn from(conn: &'a mut ConnectionCommon<Data>) -> Self {
+impl<'a, Data: SideData> Context<'a, Data> {
+    pub(crate) fn new(
+        conn: &'a mut ConnectionCommon<Data>,
+        shared: &'a mut crate::RunState,
+    ) -> Self {
         Self {
+            shared,
             common: &mut conn.core.common_state,
             data: &mut conn.core.data,
             sendable_plaintext: Some(&mut conn.sendable_plaintext),
@@ -1029,6 +1066,7 @@ impl<Data: SideData> ConnectionCore<Data> {
         &mut self,
         deframer_buffer: &mut DeframerVecBuffer,
         sendable_plaintext: &mut ChunkVecBuffer,
+        shared: &mut crate::RunState,
     ) -> Result<IoState, Error> {
         // Output that went unpaid outside this call, as a write's, fails the
         // connection here too.
@@ -1068,10 +1106,7 @@ impl<Data: SideData> ConnectionCore<Data> {
             } else {
                 0.into()
             };
-            if unprocessed
-                && (!self.common_state.reserve_step()
-                    || !self.common_state.reserve_crypto(crypto_room))
-            {
+            if unprocessed && !self.common_state.reserve_step(crypto_room) {
                 break;
             }
 
@@ -1080,6 +1115,7 @@ impl<Data: SideData> ConnectionCore<Data> {
                 Some(&mut *state),
                 deframer_buffer.filled_mut(),
                 &mut buffer_progress,
+                shared,
             );
 
             let opt_msg = match res {
@@ -1100,7 +1136,7 @@ impl<Data: SideData> ConnectionCore<Data> {
             let plaintext =
                 (msg.typ == ContentType::ApplicationData).then(|| locator.locate(msg.payload));
             let processed = self
-                .process_msg(msg, state, Some(sendable_plaintext))
+                .process_msg(msg, state, Some(sendable_plaintext), shared)
                 .and_then(|new| {
                     self.keep_plaintext(deframer_buffer, plaintext, &mut buffer_progress)?;
                     self.common_state.output_paid().map(|()| new)
@@ -1166,12 +1202,13 @@ impl<Data: SideData> ConnectionCore<Data> {
         state: Option<&mut Data::State>,
         buffer: &'b mut [u8],
         buffer_progress: &mut BufferProgress,
+        shared: &mut crate::RunState,
     ) -> Result<Option<InboundPlainMessage<'b>>, Error> {
         // before processing any more of `buffer`, return any extant messages from `hs_deframer`
         if self.hs_deframer.has_message_ready() {
             Ok(self.take_handshake_message(state, buffer, buffer_progress))
         } else {
-            self.process_more_input(state, buffer, buffer_progress)
+            self.process_more_input(state, buffer, buffer_progress, shared)
         }
     }
 
@@ -1218,6 +1255,7 @@ impl<Data: SideData> ConnectionCore<Data> {
         state: Option<&mut Data::State>,
         buffer: &'b mut [u8],
         buffer_progress: &mut BufferProgress,
+        shared: &mut crate::RunState,
     ) -> Result<Option<InboundPlainMessage<'b>>, Error> {
         let version_is_tls13 = matches!(
             self.common_state.negotiated_version,
@@ -1241,7 +1279,9 @@ impl<Data: SideData> ConnectionCore<Data> {
                         buffer_progress.skip(skipped);
                         return Ok(None);
                     }
-                    Err(err) => return Err(self.handle_deframe_error(err, state.as_deref())),
+                    Err(err) => {
+                        return Err(self.handle_deframe_error(err, state.as_deref(), shared))
+                    }
                 };
 
                 let allowed_plaintext = match message.typ {
@@ -1285,6 +1325,7 @@ impl<Data: SideData> ConnectionCore<Data> {
                         return Err(self.handle_deframe_error(
                             Error::PeerSentOversizedRecord,
                             state.as_deref(),
+                            shared,
                         ));
                     }
                     break (message.into_plain_message(), iter.bytes_consumed());
@@ -1296,9 +1337,11 @@ impl<Data: SideData> ConnectionCore<Data> {
                     && self.common_state.record_layer.is_decrypting()
                     && message.payload.len() > MAX_TLS13_CIPHERTEXT_LEN
                 {
-                    return Err(
-                        self.handle_deframe_error(Error::PeerSentOversizedRecord, state.as_deref())
-                    );
+                    return Err(self.handle_deframe_error(
+                        Error::PeerSentOversizedRecord,
+                        state.as_deref(),
+                        shared,
+                    ));
                 }
 
                 // Room for a place in the plaintext queue, in case this is
@@ -1329,7 +1372,9 @@ impl<Data: SideData> ConnectionCore<Data> {
 
                     Ok(Some(message)) => message,
 
-                    Err(err) => return Err(self.handle_deframe_error(err, state.as_deref())),
+                    Err(err) => {
+                        return Err(self.handle_deframe_error(err, state.as_deref(), shared))
+                    }
                 };
 
                 let Decrypted {
@@ -1400,7 +1445,12 @@ impl<Data: SideData> ConnectionCore<Data> {
         }
     }
 
-    fn handle_deframe_error(&mut self, error: Error, state: Option<&Data::State>) -> Error {
+    fn handle_deframe_error(
+        &mut self,
+        error: Error,
+        state: Option<&Data::State>,
+        shared: &mut crate::RunState,
+    ) -> Error {
         match error {
             Error::InvalidMessage(invalid) => {
                 let error = Error::InvalidMessage(invalid);
@@ -1419,7 +1469,7 @@ impl<Data: SideData> ConnectionCore<Data> {
                 .send_fatal_alert(AlertDescription::RecordOverflow, error),
             Error::DecryptError => {
                 if let Some(state) = state {
-                    state.handle_decrypt_error();
+                    state.handle_decrypt_error(shared);
                 }
                 self.common_state
                     .send_fatal_alert(AlertDescription::BadRecordMac, error)
@@ -1437,6 +1487,7 @@ impl<Data: SideData> ConnectionCore<Data> {
         msg: InboundPlainMessage<'_>,
         state: StateBox<Data>,
         sendable_plaintext: Option<&mut ChunkVecBuffer>,
+        shared: &mut crate::RunState,
     ) -> Result<StateBox<Data>, Error> {
         // Drop CCS messages during handshake in TLS1.3
         if msg.typ == ContentType::ChangeCipherSpec
@@ -1474,8 +1525,13 @@ impl<Data: SideData> ConnectionCore<Data> {
             return Ok(state);
         }
 
-        self.common_state
-            .process_main_protocol(msg, state, &mut self.data, sendable_plaintext)
+        self.common_state.process_main_protocol(
+            msg,
+            state,
+            &mut self.data,
+            sendable_plaintext,
+            shared,
+        )
     }
 
     pub(crate) fn dangerous_extract_secrets(self) -> Result<ExtractedSecrets, Error> {
@@ -1562,6 +1618,11 @@ impl<Data: SideData> ConnectionCore<Data> {
             Ok(st) => st,
             Err(e) => return Err(e.clone()),
         };
+        // RFC 8446 sections 6.1 and 6.2: no KeyUpdate, and no new sending
+        // keys, after this side's final alert or a fatal alert from the peer.
+        if self.common_state.sending_closed() {
+            return Err(Error::SendingClosed);
+        }
         let mut sent = Ok(());
         if !self
             .common_state

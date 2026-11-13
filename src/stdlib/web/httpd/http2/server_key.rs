@@ -101,7 +101,6 @@ where
         |connection, storage| connection.exploration_key(storage, now),
         |router, storage| {
             router.exploration_key(
-                now,
                 storage,
                 (),
                 layer,

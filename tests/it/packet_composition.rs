@@ -565,6 +565,7 @@ fn a_custom_ip_stack_can_wait_for_a_timer_with_output_backpressured() {
     struct TimedDatagrams {
         at: Instant,
         fired: Arc<Mutex<Option<Instant>>>,
+        armed: bool,
     }
     impl Layer for TimedDatagrams {
         type Lower = Datagrams<SocketAddr>;
@@ -588,16 +589,15 @@ fn a_custom_ip_stack_can_wait_for_a_timer_with_output_backpressured() {
         ) -> Result<Admit<Infallible>, Infallible> {
             match command {}
         }
-        fn on_timer(&mut self, env: &mut Env<'_, Infallible>, _: ()) -> Result<bool, Infallible> {
+        fn on_timer(&mut self, env: &mut Env<'_, Infallible>, _: ()) -> Result<(), Infallible> {
             *self.fired.lock().unwrap() = Some(env.now());
-            Ok(true)
+            Ok(())
         }
-        fn deadline(&self) -> Option<(Instant, ())> {
-            self.fired
-                .lock()
-                .unwrap()
-                .is_none()
-                .then_some((self.at, ()))
+        fn advance(&mut self, env: &mut Env<'_, Infallible>) -> Result<bool, Infallible> {
+            if !std::mem::replace(&mut self.armed, true) {
+                env.arm((), self.at).expect("the timer is for later");
+            }
+            Ok(false)
         }
         fn take_event(&mut self) -> Option<Infallible> {
             None
@@ -613,6 +613,7 @@ fn a_custom_ip_stack_can_wait_for_a_timer_with_output_backpressured() {
     #[derive(fictionet_buf::Audit)]
     struct Gate {
         at: Instant,
+        armed: bool,
         ready: bool,
         blocked: Arc<AtomicBool>,
         up: Option<PacketEvent<packet::CheckedIpPacket>>,
@@ -652,12 +653,15 @@ fn a_custom_ip_stack_can_wait_for_a_timer_with_output_backpressured() {
             self.down = Some(command);
             Ok(Admit::Taken)
         }
-        fn on_timer(&mut self, _: &mut Env<'_, Infallible>, _: ()) -> Result<bool, Infallible> {
+        fn on_timer(&mut self, _: &mut Env<'_, Infallible>, _: ()) -> Result<(), Infallible> {
             self.ready = true;
-            Ok(true)
+            Ok(())
         }
-        fn deadline(&self) -> Option<(Instant, ())> {
-            (!self.ready).then_some((self.at, ()))
+        fn advance(&mut self, env: &mut Env<'_, Infallible>) -> Result<bool, Infallible> {
+            if !std::mem::replace(&mut self.armed, true) {
+                env.arm((), self.at).expect("the gate opens later");
+            }
+            Ok(false)
         }
         fn take_event(&mut self) -> Option<PacketEvent<packet::CheckedIpPacket>> {
             self.up.take()
@@ -677,6 +681,7 @@ fn a_custom_ip_stack_can_wait_for_a_timer_with_output_backpressured() {
                 Gate {
                     at: opening.cx.now() + delay,
                     ready: false,
+                    armed: false,
                     blocked: observed.clone(),
                     up: None,
                     down: None,
@@ -702,6 +707,7 @@ fn a_custom_ip_stack_can_wait_for_a_timer_with_output_backpressured() {
                             move |_| TimedDatagrams {
                                 at: application_at,
                                 fired: fired.clone(),
+                                armed: false,
                             }
                         },
                     )

@@ -6,8 +6,11 @@
 //! outside and gives up after a while, and a proc that makes a budget node
 //! with room for one of two allocations and spawns two allocators into
 //! it, so that the second waits for room with the `charge` step until the
-//! first gives its bytes back, and a proc that is done while its child
-//! still waits to read a link nothing is sent on. Every proc ends.
+//! first gives its bytes back, a proc that is done while its child
+//! still waits to read a link nothing is sent on, and a tree: a root
+//! with a branch under it, a twig under the branch and a twig of its own,
+//! which ends the branch at 2 ms with [`Env::cancel`] and is done at 3 ms.
+//! Every proc ends.
 //!
 //! The lab is the explorer's: a choice steps the next ready proc
 //! ([`World::step_one`]), or, once none is ready, moves the clock to the
@@ -27,6 +30,12 @@
 //! - **RoomFits.** A proc waiting for room is ready once its bytes fit:
 //!   one refused a charge, one refused a send for room, and, by its own
 //!   account in the world's state, the proc that allocates second.
+//! - **CancelReaches.** A proc that has retired, by ending or by being
+//!   ended, has no live proc under it: the tree's procs, as each that
+//!   spawned another says in the world's state.
+//! - **ChildrenFirst.** A parent ends after its children: of the tree's
+//!   procs that are cancelled, each child's cancel comes before its
+//!   parent's, by the order they note them in the world's state.
 //!
 //! On the graph, **TimeMoves**: with a wake armed, no cycle keeps the
 //! clock still, and no state that has procs left has nothing to do.
@@ -79,6 +88,15 @@ pub enum Variant {
     /// The second allocator, refused, sleeps 3 ms and tries again instead
     /// of waiting for room with the `charge` step: RoomFits.
     Polls,
+    /// The root spawns the branch's twig itself, under the root, and says
+    /// it is the branch's, as a program that thinks it made a proc under
+    /// another does: when the branch is ended, the twig goes on.
+    /// CancelReaches.
+    Strays,
+    /// The branch ends itself at 1 ms: it notes its own end, then ends its
+    /// twig, as a program that announces its end before it has ended its
+    /// children does. ChildrenFirst.
+    EndsFirst,
 }
 
 /// The world core with one [`Variant`] of the world.
@@ -97,6 +115,41 @@ pub struct Seen {
     pub wanter: Option<ProcId>,
     /// The bytes it waits to charge, by its own account, while it waits.
     pub wants: Option<usize>,
+    /// The tree's root, its branch, the branch's twig and the root's own
+    /// twig, as the procs that spawned them say.
+    pub tree: [Option<ProcId>; 4],
+    /// The tree's procs that were cancelled, in the order their cancels
+    /// came: the branch and the two twigs note theirs.
+    pub ended: Vec<Role>,
+}
+
+/// A proc of the tree, by where it is in it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Fork)]
+pub enum Role {
+    /// The tree's root.
+    Root,
+    /// The branch under the root.
+    Branch,
+    /// The twig under the branch.
+    BranchTwig,
+    /// The root's own twig.
+    RootTwig,
+}
+
+impl Role {
+    /// Its place in [`Seen::tree`].
+    fn at(self) -> usize {
+        self as usize
+    }
+
+    /// Its parent.
+    fn parent(self) -> Option<Role> {
+        match self {
+            Role::Root => None,
+            Role::Branch | Role::RootTwig => Some(Role::Root),
+            Role::BranchTwig => Some(Role::Branch),
+        }
+    }
 }
 
 /// The room in the allocators' node.
@@ -155,6 +208,80 @@ pub enum Part {
         /// When it is done.
         until: Sleep,
     },
+    /// The tree's root.
+    Root(Root),
+    /// The tree's branch: spawns its twig, and waits 10 ms.
+    Branch {
+        /// Whether it has spawned its twig.
+        grown: bool,
+        /// How long it waits: 10 ms, or 1 ms for [`Variant::EndsFirst`].
+        until: Sleep,
+        /// Whether it ends itself when its wait is over.
+        ends_first: bool,
+    },
+    /// A twig of the tree: waits 10 ms.
+    Twig {
+        /// Which twig.
+        role: Role,
+        /// Its wait.
+        until: Sleep,
+    },
+}
+
+/// Spawns the branch and its own twig, ends the branch at 2 ms, and is
+/// done at 3 ms, which cancels its twig.
+#[derive(Debug, PartialEq, Eq, Hash, Fork)]
+pub struct Root {
+    /// The branch, once spawned.
+    branch: Option<ProcId>,
+    /// Whether it has ended the branch.
+    pruned: bool,
+    /// Its wait for the next of 2 ms and 3 ms.
+    until: Sleep,
+    /// Whether it spawns the branch's twig itself.
+    strays: bool,
+    /// Whether the branch ends itself, at 1 ms.
+    ends_first: bool,
+}
+
+impl Step<Seen, Part> for Root {
+    type Output = ();
+
+    fn step(&mut self, env: &mut Env<'_, Seen, Part>) -> Poll<()> {
+        if self.branch.is_none() {
+            let branch = env.spawn(Part::Branch {
+                grown: self.strays,
+                until: sleep(ms(if self.ends_first { 1 } else { 10 })),
+                ends_first: self.ends_first,
+            });
+            self.branch = Some(branch);
+            env.state().tree[Role::Branch.at()] = Some(branch);
+            let twig = env.spawn(Part::Twig {
+                role: Role::RootTwig,
+                until: sleep(ms(10)),
+            });
+            env.state().tree[Role::RootTwig.at()] = Some(twig);
+            if self.strays {
+                // Under the root, though the root says it is the branch's.
+                let twig = env.spawn(Part::Twig {
+                    role: Role::BranchTwig,
+                    until: sleep(ms(10)),
+                });
+                env.state().tree[Role::BranchTwig.at()] = Some(twig);
+            }
+        }
+        loop {
+            if self.until.step(env).is_pending() {
+                return Poll::Pending;
+            }
+            if self.pruned {
+                return Poll::Ready(());
+            }
+            self.pruned = true;
+            env.cancel(self.branch.expect("spawned above"));
+            self.until = sleep(ms(1));
+        }
+    }
 }
 
 impl Step<Seen, Part> for Part {
@@ -213,6 +340,32 @@ impl Step<Seen, Part> for Part {
                 }
                 until.step(env)
             }
+            Part::Root(root) => root.step(env),
+            Part::Branch {
+                grown,
+                until,
+                ends_first,
+            } => {
+                if !*grown {
+                    *grown = true;
+                    let twig = env.spawn(Part::Twig {
+                        role: Role::BranchTwig,
+                        until: sleep(ms(10)),
+                    });
+                    env.state().tree[Role::BranchTwig.at()] = Some(twig);
+                }
+                if until.step(env).is_pending() {
+                    return Poll::Pending;
+                }
+                if *ends_first {
+                    env.state().ended.push(Role::Branch);
+                    if let Some(twig) = env.state().tree[Role::BranchTwig.at()] {
+                        env.cancel(twig);
+                    }
+                }
+                Poll::Ready(())
+            }
+            Part::Twig { until, .. } => until.step(env),
         }
     }
 
@@ -220,6 +373,9 @@ impl Step<Seen, Part> for Part {
         match self {
             Part::Allocator(allocator) => allocator.cancel(env),
             Part::Poller(poller) => poller.cancel(env),
+            Part::Branch { .. } => env.state().ended.push(Role::Branch),
+            Part::Twig { role, .. } => env.state().ended.push(role),
+            Part::Root(_) => {}
             Part::Ping(_)
             | Part::Pong(_)
             | Part::Naps { .. }
@@ -279,16 +435,23 @@ impl Rebase for Part {
                 until.rebase(basis);
             }
             Part::Reads(reading) => reading.rebase(basis),
+            Part::Root(root) => {
+                root.branch.rebase(basis);
+                root.until.rebase(basis);
+            }
+            Part::Branch { until, .. } | Part::Twig { until, .. } => until.rebase(basis),
             Part::Silent | Part::Spins | Part::ArmsAndSpins | Part::SpawnsAndSpins | Part::Ends => {
             }
         }
     }
 }
 
-/// What the procs saw names the allocator that goes second.
+/// What the procs saw names the allocator that goes second, and the
+/// tree's procs.
 impl Rebase for Seen {
     fn rebase(&mut self, basis: &mut Basis) {
         self.wanter.rebase(basis);
+        self.tree.rebase(basis);
     }
 }
 
@@ -610,6 +773,20 @@ pub enum Broken {
         /// The bytes it waits for.
         need: usize,
     },
+    /// A proc of the tree has retired while a proc under it lives.
+    CancelReaches {
+        /// The proc that retired.
+        parent: Role,
+        /// The proc under it that lives.
+        child: Role,
+    },
+    /// A proc of the tree was cancelled before its child.
+    ChildrenFirst {
+        /// The parent, cancelled first.
+        parent: Role,
+        /// Its child, cancelled after.
+        child: Role,
+    },
 }
 
 /// The properties a state may break.
@@ -625,6 +802,10 @@ pub enum Property {
     NoStale,
     /// See the module.
     RoomFits,
+    /// See the module.
+    CancelReaches,
+    /// See the module.
+    ChildrenFirst,
 }
 
 impl Broken {
@@ -636,6 +817,8 @@ impl Broken {
             Broken::WakeKept { .. } | Broken::WakeNotDelivered { .. } => Property::WakeOnce,
             Broken::NoStale { .. } => Property::NoStale,
             Broken::RoomFits { .. } => Property::RoomFits,
+            Broken::CancelReaches { .. } => Property::CancelReaches,
+            Broken::ChildrenFirst { .. } => Property::ChildrenFirst,
         }
     }
 }
@@ -778,8 +961,23 @@ impl Model for WorldCore {
                 spawn_with(&mut world, one, Part::Reads(recv(one)));
                 spawn_with(&mut world, other, Part::Reads(recv(other)));
             }
-            Variant::Holds | Variant::HastyLab | Variant::Polls => {}
+            Variant::Holds
+            | Variant::HastyLab
+            | Variant::Polls
+            | Variant::Strays
+            | Variant::EndsFirst => {}
         }
+        let root = world.spawn(
+            None,
+            Part::Root(Root {
+                branch: None,
+                pruned: false,
+                until: sleep(ms(2)),
+                strays: self.variant == Variant::Strays,
+                ends_first: self.variant == Variant::EndsFirst,
+            }),
+        );
+        world.state_mut().tree[Role::Root.at()] = Some(root);
         Lab {
             world,
             fired: Vec::new(),
@@ -903,6 +1101,22 @@ impl Model for WorldCore {
             && !waiter.queued
         {
             return Err(Broken::RoomFits { waiter: id, need });
+        }
+        for child in [Role::Branch, Role::BranchTwig, Role::RootTwig] {
+            let parent = child.parent().expect("only the root has no parent");
+            if let (Some(above), Some(under)) = (seen.tree[parent.at()], seen.tree[child.at()])
+                && !view.is_live(above)
+                && view.is_live(under)
+            {
+                return Err(Broken::CancelReaches { parent, child });
+            }
+        }
+        for (at, &child) in seen.ended.iter().enumerate() {
+            if let Some(parent) = child.parent()
+                && seen.ended[..at].contains(&parent)
+            {
+                return Err(Broken::ChildrenFirst { parent, child });
+            }
         }
         Ok(())
     }

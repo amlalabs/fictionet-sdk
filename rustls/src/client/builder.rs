@@ -72,7 +72,6 @@ impl ConfigBuilder<ClientConfig, WantsVerifier> {
                 client_ech_mode: self.state.client_ech_mode,
             },
             provider: self.provider,
-            time_provider: self.time_provider,
             side: PhantomData,
         }
     }
@@ -112,7 +111,6 @@ pub(super) mod danger {
                     client_ech_mode: self.cfg.state.client_ech_mode,
                 },
                 provider: self.cfg.provider,
-                time_provider: self.cfg.time_provider,
                 side: PhantomData,
             }
         }
@@ -177,7 +175,6 @@ impl ConfigBuilder<ClientConfig, WantsClientCert> {
             enable_early_data: false,
             #[cfg(feature = "tls12")]
             require_ems,
-            time_provider: self.time_provider,
             cert_compressors: compress::default_cert_compressors().to_vec(),
             cert_compression_cache: Arc::new(compress::CompressionCache::default()),
             cert_decompressors: compress::default_cert_decompressors().to_vec(),

@@ -194,8 +194,17 @@ impl RsaSigner {
     }
 }
 
+// *ring* takes RSA-PSS salts from the operating system and leaves `random`
+// unused: its random trait is closed to other sources. A provider whose
+// signatures must repeat with the run, as the SDK's does, signs with its own
+// RSA and draws the salt from `random`.
 impl Signer for RsaSigner {
-    fn sign(&self, message: &[u8], room: &mut CryptoRoom) -> Result<CryptoBytes, Error> {
+    fn sign(
+        &self,
+        message: &[u8],
+        room: &mut CryptoRoom,
+        _random: &mut dyn crate::crypto::SecureRandom,
+    ) -> Result<CryptoBytes, Error> {
         let len = self.key.public().modulus_len();
         SigningStorage::new(
             room,
@@ -377,8 +386,15 @@ struct EcdsaSigner {
     scheme: SignatureScheme,
 }
 
+// *ring* mixes randomness from the operating system into its ECDSA nonces,
+// for the reason given at `RsaSigner`.
 impl Signer for EcdsaSigner {
-    fn sign(&self, message: &[u8], room: &mut CryptoRoom) -> Result<CryptoBytes, Error> {
+    fn sign(
+        &self,
+        message: &[u8],
+        room: &mut CryptoRoom,
+        _random: &mut dyn crate::crypto::SecureRandom,
+    ) -> Result<CryptoBytes, Error> {
         SigningStorage::new(room, ecdsa_signature_size(self.scheme), 0)?.run(room, |payment| {
             let signature = self
                 .key
@@ -492,7 +508,12 @@ struct Ed25519Signer {
 }
 
 impl Signer for Ed25519Signer {
-    fn sign(&self, message: &[u8], room: &mut CryptoRoom) -> Result<CryptoBytes, Error> {
+    fn sign(
+        &self,
+        message: &[u8],
+        room: &mut CryptoRoom,
+        _random: &mut dyn crate::crypto::SecureRandom,
+    ) -> Result<CryptoBytes, Error> {
         SigningStorage::new(room, 64, 0)?.run(room, |payment| {
             let signature = self.key.sign(message);
             let bytes = signature.as_ref();
@@ -643,12 +664,22 @@ mod tests {
                         let signer = key.choose_scheme(&[scheme], &mut room).unwrap().unwrap();
                         let one_short = room.bytes(1).unwrap();
                         assert_eq!(
-                            signer.sign(b"TLS certificate signature", &mut room).err(),
+                            signer
+                                .sign(
+                                    b"TLS certificate signature",
+                                    &mut room,
+                                    &mut super::super::Ring
+                                )
+                                .err(),
                             Some(Error::InvalidCryptoBudget)
                         );
                         one_short.recycle(&mut room);
                         let signature = signer
-                            .sign(b"TLS certificate signature", &mut room)
+                            .sign(
+                                b"TLS certificate signature",
+                                &mut room,
+                                &mut super::super::Ring,
+                            )
                             .unwrap();
                         assert!(!signature.is_empty());
                         room.release();
@@ -736,7 +767,7 @@ mod tests {
         assert_eq!(s.scheme(), SignatureScheme::ECDSA_NISTP256_SHA256);
         // nb. signature is variable length and asn.1-encoded
         assert!(s
-            .sign(b"hello", &mut room(&*k))
+            .sign(b"hello", &mut room(&*k), &mut super::super::Ring)
             .unwrap()
             .starts_with(&[0x30]));
     }
@@ -789,7 +820,7 @@ mod tests {
         assert_eq!(s.scheme(), SignatureScheme::ECDSA_NISTP384_SHA384);
         // nb. signature is variable length and asn.1-encoded
         assert!(s
-            .sign(b"hello", &mut room(&*k))
+            .sign(b"hello", &mut room(&*k), &mut super::super::Ring)
             .unwrap()
             .starts_with(&[0x30]));
     }
@@ -825,7 +856,12 @@ mod tests {
             .unwrap();
         assert_eq!(format!("{:?}", &*s), "Ed25519Signer { scheme: ED25519 }");
         assert_eq!(s.scheme(), SignatureScheme::ED25519);
-        assert_eq!(s.sign(b"hello", &mut room(&*k)).unwrap().len(), 64);
+        assert_eq!(
+            s.sign(b"hello", &mut room(&*k), &mut super::super::Ring)
+                .unwrap()
+                .len(),
+            64
+        );
     }
 
     #[test]
@@ -872,7 +908,12 @@ mod tests {
             .unwrap();
         assert_eq!(format!("{:?}", &*s), "RsaSigner { scheme: RSA_PSS_SHA256 }");
         assert_eq!(s.scheme(), SignatureScheme::RSA_PSS_SHA256);
-        assert_eq!(s.sign(b"hello", &mut room(&*k)).unwrap().len(), 256);
+        assert_eq!(
+            s.sign(b"hello", &mut room(&*k), &mut super::super::Ring)
+                .unwrap()
+                .len(),
+            256
+        );
 
         for scheme in &[
             SignatureScheme::RSA_PKCS1_SHA256,
@@ -929,7 +970,15 @@ mod benchmarks {
             .unwrap();
 
         b.iter(|| {
-            test::black_box(signer.sign(SAMPLE_TLS13_MESSAGE, &mut room(&*sk)).unwrap());
+            test::black_box(
+                signer
+                    .sign(
+                        SAMPLE_TLS13_MESSAGE,
+                        &mut room(&*sk),
+                        &mut super::super::Ring,
+                    )
+                    .unwrap(),
+            );
         });
     }
 
@@ -945,7 +994,15 @@ mod benchmarks {
             .unwrap();
 
         b.iter(|| {
-            test::black_box(signer.sign(SAMPLE_TLS13_MESSAGE, &mut room(&*sk)).unwrap());
+            test::black_box(
+                signer
+                    .sign(
+                        SAMPLE_TLS13_MESSAGE,
+                        &mut room(&*sk),
+                        &mut super::super::Ring,
+                    )
+                    .unwrap(),
+            );
         });
     }
 
@@ -961,7 +1018,15 @@ mod benchmarks {
             .unwrap();
 
         b.iter(|| {
-            test::black_box(signer.sign(SAMPLE_TLS13_MESSAGE, &mut room(&*sk)).unwrap());
+            test::black_box(
+                signer
+                    .sign(
+                        SAMPLE_TLS13_MESSAGE,
+                        &mut room(&*sk),
+                        &mut super::super::Ring,
+                    )
+                    .unwrap(),
+            );
         });
     }
 
@@ -977,7 +1042,15 @@ mod benchmarks {
             .unwrap();
 
         b.iter(|| {
-            test::black_box(signer.sign(SAMPLE_TLS13_MESSAGE, &mut room(&*sk)).unwrap());
+            test::black_box(
+                signer
+                    .sign(
+                        SAMPLE_TLS13_MESSAGE,
+                        &mut room(&*sk),
+                        &mut super::super::Ring,
+                    )
+                    .unwrap(),
+            );
         });
     }
 
@@ -993,7 +1066,15 @@ mod benchmarks {
             .unwrap();
 
         b.iter(|| {
-            test::black_box(signer.sign(SAMPLE_TLS13_MESSAGE, &mut room(&*sk)).unwrap());
+            test::black_box(
+                signer
+                    .sign(
+                        SAMPLE_TLS13_MESSAGE,
+                        &mut room(&*sk),
+                        &mut super::super::Ring,
+                    )
+                    .unwrap(),
+            );
         });
     }
 

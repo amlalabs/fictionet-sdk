@@ -12,7 +12,7 @@
 
 use super::*;
 use fictionet::Entropy;
-use fictionet::stdlib::layer::{Budget, Observations};
+use fictionet::stdlib::layer::{Budget, Observations, Timetable};
 use fictionet::time::Instant;
 use std::mem::ManuallyDrop;
 
@@ -25,15 +25,35 @@ impl Entropy for NoEntropy {
     }
 }
 
+/// The run state's random stream. No harness builds a connection, so
+/// rustls never draws from it; any draw is a failure.
+#[derive(Debug)]
+struct NoRandom;
+
+impl rustls::crypto::SecureRandom for NoRandom {
+    fn fill(&mut self, _buf: &mut [u8]) -> Result<(), rustls::crypto::GetRandomFailed> {
+        panic!("the TLS layer drew from its run state");
+    }
+
+    fn fork(&self) -> Box<dyn rustls::crypto::SecureRandom> {
+        Box::new(NoRandom)
+    }
+}
+
 /// A layer before any hello. It picks its config as work, which no
 /// harness runs, so no `ServerConfig` is built. It is never dropped:
 /// dropping its picker is a call through a vtable, which CBMC expands to
 /// every function of that shape, and dropping is not what these proofs
 /// are about.
 fn fresh() -> ManuallyDrop<TlsLayer> {
-    ManuallyDrop::new(TlsLayer::with(Select::With(Arc::new(|_, _| {
-        unreachable!("no harness picks a config")
-    }))))
+    let shared = rustls::RunState::new(
+        Box::new(NoRandom),
+        rustls::pki_types::UnixTime::since_unix_epoch(std::time::Duration::ZERO),
+    );
+    ManuallyDrop::new(TlsLayer::with(
+        Select::With(Arc::new(|_, _| unreachable!("no harness picks a config"))),
+        shared,
+    ))
 }
 
 /// Cumulative byte counts stay below 2^62: a connection does not move
@@ -89,7 +109,15 @@ fn accounting() -> ManuallyDrop<TlsLayer> {
 fn a_completion_credits_the_pending_write_once_at_its_fence() {
     let budget = Budget::unlimited();
     let mut observed = Observations::new(0);
-    let mut env = Env::new(Instant::ZERO, &NoEntropy, &budget, &mut observed);
+    // The layer has one timer, its handshake's deadline, and none here.
+    let mut timers: Timetable<()> = Timetable::new();
+    let mut env = Env::new(
+        Instant::ZERO,
+        &NoEntropy,
+        &budget,
+        &mut observed,
+        &mut timers,
+    );
     let mut layer = accounting();
     let (emitted, completed) = (layer.ciphertext_emitted, layer.ciphertext_completed);
     let (waiting, end, credit) = (
@@ -149,7 +177,15 @@ fn a_completion_credits_the_pending_write_once_at_its_fence() {
 fn a_write_is_acknowledged_once_after_its_ciphertext_completes() {
     let budget = Budget::unlimited();
     let mut observed = Observations::new(0);
-    let mut env = Env::new(Instant::ZERO, &NoEntropy, &budget, &mut observed);
+    // The layer has one timer, its handshake's deadline, and none here.
+    let mut timers: Timetable<()> = Timetable::new();
+    let mut env = Env::new(
+        Instant::ZERO,
+        &NoEntropy,
+        &budget,
+        &mut observed,
+        &mut timers,
+    );
     let mut layer = fresh();
     let start: u64 = kani::any();
     let c: u64 = kani::any();
@@ -205,7 +241,15 @@ fn a_write_is_acknowledged_once_after_its_ciphertext_completes() {
 fn a_reset_drops_what_is_owed_and_sends_only_a_reset() {
     let budget = Budget::unlimited();
     let mut observed = Observations::new(0);
-    let mut env = Env::new(Instant::ZERO, &NoEntropy, &budget, &mut observed);
+    // The layer has one timer, its handshake's deadline, and none here.
+    let mut timers: Timetable<()> = Timetable::new();
+    let mut env = Env::new(
+        Instant::ZERO,
+        &NoEntropy,
+        &budget,
+        &mut observed,
+        &mut timers,
+    );
     let mut layer = accounting();
 
     assert!(matches!(

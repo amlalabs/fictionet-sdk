@@ -23,8 +23,9 @@ impl UnbufferedConnectionCommon<ClientConnectionData> {
     pub fn process_tls_records<'c, 'i>(
         &'c mut self,
         incoming_tls: &'i mut [u8],
+        shared: &mut crate::RunState,
     ) -> UnbufferedStatus<'c, 'i, ClientConnectionData> {
-        self.process_tls_records_common(incoming_tls, |_| false, |_, _| unreachable!())
+        self.process_tls_records_common(incoming_tls, |_| false, |_, _| unreachable!(), shared)
     }
 }
 
@@ -34,11 +35,13 @@ impl UnbufferedConnectionCommon<ServerConnectionData> {
     pub fn process_tls_records<'c, 'i>(
         &'c mut self,
         incoming_tls: &'i mut [u8],
+        shared: &mut crate::RunState,
     ) -> UnbufferedStatus<'c, 'i, ServerConnectionData> {
         self.process_tls_records_common(
             incoming_tls,
             |conn| conn.peek_early_data().is_some(),
             |conn, incoming_tls| ReadEarlyData::new(conn, incoming_tls).into(),
+            shared,
         )
     }
 }
@@ -49,6 +52,7 @@ impl<Data: SideData> UnbufferedConnectionCommon<Data> {
         incoming_tls: &'i mut [u8],
         mut early_data_available: impl FnMut(&mut Self) -> bool,
         early_data_state: impl FnOnce(&'c mut Self, &'i mut [u8]) -> ConnectionState<'c, 'i, Data>,
+        shared: &mut crate::RunState,
     ) -> UnbufferedStatus<'c, 'i, Data> {
         let mut buffer = DeframerSliceBuffer::new(incoming_tls);
         let mut buffer_progress = self.core.hs_deframer.progress();
@@ -113,10 +117,7 @@ impl<Data: SideData> UnbufferedConnectionCommon<Data> {
             } else {
                 0.into()
             };
-            if unprocessed
-                && (!self.core.common_state.reserve_step()
-                    || !self.core.common_state.reserve_crypto(crypto_room))
-            {
+            if unprocessed && !self.core.common_state.reserve_step(crypto_room) {
                 break (buffer.pending_discard(), ConnectionState::BlockedBudget);
             }
 
@@ -128,7 +129,7 @@ impl<Data: SideData> UnbufferedConnectionCommon<Data> {
             } else {
                 match self
                     .core
-                    .deframe(None, buffer.filled_mut(), &mut buffer_progress)
+                    .deframe(None, buffer.filled_mut(), &mut buffer_progress, shared)
                 {
                     Err(err) => {
                         buffer.queue_discard(buffer_progress.take_discard());
@@ -166,7 +167,7 @@ impl<Data: SideData> UnbufferedConnectionCommon<Data> {
 
                 let processed = self
                     .core
-                    .process_msg(msg, state, None)
+                    .process_msg(msg, state, None, shared)
                     .and_then(|new| self.core.common_state.output_paid().map(|()| new));
                 // What the message made is paid from the room; the rest of
                 // the room goes back.
@@ -708,6 +709,11 @@ pub enum EncryptError {
 
     /// Encrypter has been exhausted
     EncryptExhausted,
+
+    /// This side sent its `close_notify` or a fatal alert, or received a
+    /// fatal alert: nothing more is encrypted (RFC 8446 sections 6.1 and
+    /// 6.2).
+    SendingClosed,
 }
 
 impl From<InsufficientSizeError> for EncryptError {
@@ -724,6 +730,7 @@ impl fmt::Display for EncryptError {
                 "cannot encrypt due to insufficient size, {required_size} bytes are required"
             ),
             Self::EncryptExhausted => f.write_str("encrypter has been exhausted"),
+            Self::SendingClosed => f.write_str("close_notify or a fatal alert ended sending"),
         }
     }
 }

@@ -3421,6 +3421,7 @@ dependencies = [
  "bytes",
  "fictionet",
  "fictionet-buf",
+ "fictionet-extras",
  "fictionet-test-support",
  "http",
  "http-body-util",
@@ -4461,6 +4462,7 @@ name = "rapid-reset"
 version = "0.0.0"
 dependencies = [
  "fictionet",
+ "fictionet-extras",
  "serde",
  "serde_json",
  "tokio",

@@ -184,3 +184,68 @@ fn an_allocator_that_polls_breaks_room_fits() {
         "it no longer waits by the core's account"
     );
 }
+
+/// The tree runs as it is meant to: the root ends the branch, whose twig
+/// is cancelled first, and its own end cancels its twig.
+#[test]
+fn the_tree_ends_children_first() {
+    let model = WorldCore {
+        variant: Variant::Holds,
+    };
+    let mut lab = model.start();
+    while let Some(&choice) = choices(&model, &lab).first() {
+        assert_eq!(model.check(&lab), Ok(()));
+        model.apply(&mut lab, choice);
+    }
+    assert_eq!(
+        lab.world().state().ended,
+        [Role::BranchTwig, Role::Branch, Role::RootTwig]
+    );
+}
+
+/// A root that says a twig it spawned under itself is the branch's sees
+/// the branch end with that twig still alive.
+#[test]
+fn a_proc_said_to_be_under_another_that_is_not_breaks_cancel_reaches() {
+    let model = WorldCore {
+        variant: Variant::Strays,
+    };
+    let report = explore(&model, BOUNDS);
+    let Verdict::Violated { path, violation } = &report.verdict else {
+        panic!("{report}");
+    };
+    assert_eq!(
+        *violation,
+        Broken::CancelReaches {
+            parent: Role::Branch,
+            child: Role::BranchTwig,
+        }
+    );
+    let lab = replay(&model, path);
+    let tree = lab.world().state().tree;
+    let view = lab.world().view();
+    let (branch, twig) = (tree[Role::Branch.at()], tree[Role::BranchTwig.at()]);
+    assert!(!view.is_live(branch.unwrap()) && view.is_live(twig.unwrap()));
+}
+
+/// A branch that notes its own end before it ends its twig ends before
+/// its child.
+#[test]
+fn a_proc_that_ends_before_its_children_breaks_children_first() {
+    let model = WorldCore {
+        variant: Variant::EndsFirst,
+    };
+    let report = explore(&model, BOUNDS);
+    let Verdict::Violated { path, violation } = &report.verdict else {
+        panic!("{report}");
+    };
+    assert_eq!(
+        *violation,
+        Broken::ChildrenFirst {
+            parent: Role::Branch,
+            child: Role::BranchTwig,
+        }
+    );
+    let lab = replay(&model, path);
+    assert_eq!(lab.world().state().ended, [Role::Branch, Role::BranchTwig]);
+}

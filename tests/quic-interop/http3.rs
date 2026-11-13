@@ -117,10 +117,18 @@ pub(super) fn sees_settings(profile: &dyn httpd::Http3Profile, received: &[(u64,
 fn exchange<P: httpd::Http3Profile + Copy + 'static>(streamed: bool, uni: u64, profile: P) {
     let child_scopes = ScopeSource::default();
     let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(71)));
-    let (_, server, endpoint) = configs_with_protocol(entropy.clone(), false, b"h3");
+    let (_, server, endpoint) = configs_with_protocol(false, b"h3");
     let budget = Budget::new(32 << 20);
     let mut observations = Observations::new(0);
-    let mut env = Env::new(Instant::ZERO, entropy.as_ref(), &budget, &mut observations);
+    let mut timers = Timetable::<()>::new();
+    let mut env = Env::new(
+        Instant::ZERO,
+        entropy.as_ref(),
+        &budget,
+        &mut observations,
+        &mut timers,
+    );
+    let shared = run_state(&env);
     let transport = QuicLayer::new(
         &child_scopes,
         &mut env,
@@ -129,14 +137,17 @@ fn exchange<P: httpd::Http3Profile + Copy + 'static>(streamed: bool, uni: u64, p
         std::time::Instant::now(),
         16,
         |_| 0x10cu32.into(),
+        shared,
     )
     .unwrap();
     let observations = Arc::new(std::sync::Mutex::new(Vec::new()));
     let seen = observations.clone();
     let responder = httpd::Responder::new(Echo { streamed })
-        .observe(httpd::Observe::new(256 * 1024, move |event| {
-            seen.lock().unwrap().push(event)
-        }, |_| panic!("unexpected observation loss")))
+        .observe(httpd::Observe::new(
+            256 * 1024,
+            move |event| seen.lock().unwrap().push(event),
+            |_| panic!("unexpected observation loss"),
+        ))
         .http3_profile(profile)
         .unwrap();
     // The streams the server needs; a reserved stream is optional.
@@ -317,7 +328,8 @@ fn http3_connection_storage_is_reserved_before_growth() {
             let budget = Budget::new(limit);
             let entropy = SeededEntropy::new(Seed::from_u64(93));
             let mut reports = Observations::new(0);
-            let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports);
+            let mut timers = Timetable::<<httpd::Http3 as Layer>::Timer>::new();
+            let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports, &mut timers);
             let mut costs = Costs::new("HTTP/3 connection admission");
             // Construction and admission make only the two slot stores. Their
             // reservations are fixed by the stream limit, independent of input.
@@ -404,7 +416,7 @@ fn dynamic_request(case: DynamicRequest) {
         }
     }
     let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(812)));
-    let (_, mut server, endpoint) = configs_with_protocol(entropy.clone(), false, b"h3");
+    let (_, mut server, endpoint) = configs_with_protocol(false, b"h3");
     if case == DynamicRequest::BlockedLimit {
         let mut transport = quinn_proto::TransportConfig::default();
         transport.max_concurrent_bidi_streams(32u32.into());
@@ -412,7 +424,15 @@ fn dynamic_request(case: DynamicRequest) {
     }
     let budget = Budget::new(32 << 20);
     let mut observations = Observations::new(0);
-    let mut env = Env::new(Instant::ZERO, entropy.as_ref(), &budget, &mut observations);
+    let mut timers = Timetable::<()>::new();
+    let mut env = Env::new(
+        Instant::ZERO,
+        entropy.as_ref(),
+        &budget,
+        &mut observations,
+        &mut timers,
+    );
+    let shared = run_state(&env);
     let transport = QuicLayer::new(
         &child_scopes,
         &mut env,
@@ -421,6 +441,7 @@ fn dynamic_request(case: DynamicRequest) {
         std::time::Instant::now(),
         32,
         |_| 0x10cu32.into(),
+        shared,
     )
     .unwrap();
     let seen = Arc::new(std::sync::Mutex::new(Vec::new()));

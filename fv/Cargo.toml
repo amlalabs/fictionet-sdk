@@ -12,7 +12,9 @@ description = "Fictionet's specifications as fuzz targets, for proofs about the 
 cargo-fuzz = true
 
 [dependencies]
-fictionet = { path = ".." }
+# No default features: the real socket link (`listen`) stays out of every
+# binary we prove, so none can make a network system call through it.
+fictionet = { path = "..", default-features = false }
 rustls = { package = "fictionet-rustls", path = "../rustls", default-features = false, features = ["std", "ring", "tls12"] }
 quinn-proto = { package = "fictionet-quinn-proto", path = "../quinn-proto", default-features = false }
 smoltcp = { path = "../smoltcp", default-features = false }
@@ -27,6 +29,13 @@ libfuzzer-sys = { version = "0.4", default-features = false }
 # takes its datagrams as BytesMut.
 ring = "0.17"
 bytes = "1"
+# The quic harness keeps a fork of every packet key rustls makes, to open
+# each datagram with it as well as with ring.
+fictionet-buf = { path = "../buf" }
+
+# The explore example drives the same specifications through the explorer.
+[dev-dependencies]
+fictionet-explore = { path = "../explore" }
 
 [features]
 libfuzzer = ["libfuzzer-sys/link_libfuzzer"]

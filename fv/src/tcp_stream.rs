@@ -17,7 +17,7 @@
 //!   The stream ends only where the peer sent a FIN.
 //! * **No reading before the handshake.** A connection is accepted only
 //!   after the peer acknowledged the SYN-ACK with an acceptable segment
-//!   (RFC 9293 section 3.10.7.3), and the SYN-ACK acknowledges a SYN the
+//!   (RFC 9293 section 3.10.7.4), and the SYN-ACK acknowledges a SYN the
 //!   peer sent (section 3.10.7.2). `Layer.tla`'s `BytesAfterHandshake`.
 //! * **A segment outside the receive window is not accepted** (section
 //!   3.10.7.4; `Rfc9293.tla`'s `WindowFits` and `HeldInWindow`). The
@@ -306,9 +306,10 @@ struct Model {
     fins: BTreeSet<u64>,
     /// A RST was sent that RFC 5961 lets reset the connection.
     rst_ok: bool,
-    /// The acknowledgment and sequence numbers of the peer's segments
-    /// with ACK set, to check the handshake.
-    acks: Vec<(u32, u32)>,
+    /// The acknowledgment and sequence numbers and the length in sequence
+    /// space (SYN, data and FIN) of the peer's segments with ACK set, to
+    /// check the handshake.
+    acks: Vec<(u32, u32, u32)>,
     /// The most of the world's stream the peer acknowledged, among
     /// acknowledgments of bytes the world had sent.
     acked: u64,
@@ -323,7 +324,9 @@ struct Model {
     got_fin: bool,
     /// One past the last position of the world's stream it sent.
     sent: u64,
-    /// The world's last acknowledgment number.
+    /// The world's last acknowledgment number, its SYN-ACK's first: the
+    /// end's rounds need it, also when the world sent nothing after the
+    /// SYN-ACK.
     world_ack: Option<u32>,
     /// The world segments still to lose.
     lose: u8,
@@ -335,7 +338,9 @@ impl Model {
     fn take(&mut self, s: &Sent, sent: u64) {
         let base = self.base.expect("the stream's start is known");
         if s.flags & ACK != 0 {
-            self.acks.push((s.ack, s.seq));
+            let len =
+                s.data.len() as u32 + u32::from(s.flags & SYN != 0) + u32::from(s.flags & FIN != 0);
+            self.acks.push((s.ack, s.seq, len));
             if let Some(isn) = self.world_isn {
                 let a = dist(s.ack, isn.wrapping_add(1));
                 if a >= 0 && a as u64 <= sent {
@@ -387,9 +392,13 @@ impl Model {
     /// Takes in one segment the world sent.
     fn world(&mut self, w: &Seen, lost: bool) {
         if w.flags & (SYN | ACK) == SYN | ACK {
-            // The SYN-ACK acknowledges a SYN the peer sent.
+            // The SYN-ACK acknowledges a SYN the peer sent, with a right
+            // checksum: the receiver checks it and drops the segment when
+            // it is wrong (RFC 9293 section 3.1, MUST-3).
             // mutant: smoltcp/src/socket/tcp.rs:2256 `self.remote_seq_no = repr.seq_number + 1;` -> `self.remote_seq_no = repr.seq_number + 2;`
             // input: seed-1
+            // mutant: smoltcp/src/wire/tcp.rs:945 `if sum == Sum::Check && !packet.verify_checksum(src_addr, dst_addr) {` -> `if false {`
+            // input: findings/tcp_stream/syn-with-bad-checksum-answered
             assert!(
                 self.syns.contains(&w.ack.wrapping_sub(1)),
                 "a SYN-ACK acknowledges {} which no SYN of the peer's had",
@@ -397,6 +406,7 @@ impl Model {
             );
             match (self.base, self.world_isn) {
                 (None, _) => {
+                    self.world_ack = Some(w.ack);
                     self.base = Some(w.ack);
                     self.world_isn = Some(w.seq);
                     for s in std::mem::take(&mut self.pending) {
@@ -459,13 +469,21 @@ impl Model {
 
     /// Whether the peer acknowledged the SYN-ACK with a segment the world
     /// may accept: the acknowledgment one past the world's initial
-    /// sequence number, from a sequence number in the window.
+    /// sequence number (RFC 9293 section 3.10.7.4, fifth, in SYN-RECEIVED),
+    /// on a segment that passes the acceptance test of section 3.10.7.4,
+    /// first. RCV.NXT is the stream's start and RCV.WND at most the
+    /// buffer, which nothing has filled yet. A segment of no length is
+    /// acceptable when RCV.NXT =< SEG.SEQ < RCV.NXT+RCV.WND; one with
+    /// length when its first or its last octet, SEG.SEQ+SEG.LEN-1, is in
+    /// that range, so it may start before RCV.NXT.
     fn handshake_acked(&self) -> bool {
         let (Some(base), Some(isn)) = (self.base, self.world_isn) else {
             return false;
         };
-        self.acks.iter().any(|&(ack, seq)| {
-            ack == isn.wrapping_add(1) && (0..=BUFFER as i64).contains(&dist(seq, base))
+        let in_window = |seq: u32| (0..BUFFER as i64).contains(&dist(seq, base));
+        self.acks.iter().any(|&(ack, seq, len)| {
+            ack == isn.wrapping_add(1)
+                && (in_window(seq) || (len > 0 && in_window(seq.wrapping_add(len - 1))))
         })
     }
 
@@ -910,7 +928,7 @@ pub fn run(data: &[u8]) {
     ));
     // The world does not fail on its own: the run ends only when the
     // harness ends it.
-    // mutant: src/run.rs:642 `Ok(due) => due,` -> `Ok(_) => return Poll::Ready(Err(crate::Error::msg("mutant"))),`
+    // mutant: src/run/mod.rs:477 `self.shared.lab_now.set(at.since_start());` -> `return Poll::Ready(Err(std::io::Error::other("mutant").into()));`
     // input: seed-1
     assert_eq!(
         result.map_err(|e| e.to_string()),

@@ -74,14 +74,16 @@ impl Verdict {
 /// A server and its client in the read state named, past the handshake
 /// for a TLS version.
 fn pair(state: &str) -> (ServerConnection, ClientConnection) {
+    let mut shared = crate::run_state::test_state_without_sessions();
     let version = match state {
         "plain" => {
             let server = ServerConnection::with_budget(
                 server_config(),
                 crate::budget::BudgetHandle::from_shared(Limit::new(1 << 20)),
+                &mut shared,
             )
             .unwrap();
-            return (server, client(&TLS13));
+            return (server, client(&TLS13, &mut shared));
         }
         "tls12" => &TLS12,
         "tls13" => &TLS13,
@@ -90,10 +92,11 @@ fn pair(state: &str) -> (ServerConnection, ClientConnection) {
     let mut server = ServerConnection::with_budget(
         server_config(),
         crate::budget::BudgetHandle::from_shared(Limit::new(1 << 20)),
+        &mut shared,
     )
     .unwrap();
-    let mut client = client(version);
-    handshake(&mut server, &mut client);
+    let mut client = client(version, &mut shared);
+    handshake(&mut server, &mut client, &mut shared);
     assert!(!server.is_handshaking());
     (server, client)
 }
@@ -109,6 +112,7 @@ fn wire(typ: u8, version: u16, len: usize) -> Vec<u8> {
 
 /// The alert the client receives from what the server queued.
 fn alert_received(server: &mut ServerConnection, client: &mut ClientConnection) -> Option<Error> {
+    let mut shared = crate::run_state::test_state_without_sessions();
     let mut out = Vec::new();
     while server.wants_write() {
         server.write_tls(&mut out).unwrap();
@@ -118,7 +122,7 @@ fn alert_received(server: &mut ServerConnection, client: &mut ClientConnection) 
         if client.read_tls(&mut rest).is_err() {
             return None;
         }
-        if let Err(error) = client.process_new_packets() {
+        if let Err(error) = client.process_new_packets(&mut shared) {
             return Some(error);
         }
     }
@@ -145,6 +149,7 @@ fn record_vectors() {
         cases += 1;
 
         let (mut server, mut client) = pair(state);
+        let mut shared = crate::run_state::test_state_without_sessions();
         let mut rest = &wire(typ, version, len)[..];
         let mut result = Ok(());
         while !rest.is_empty() && result.is_ok() {
@@ -152,7 +157,7 @@ fn record_vectors() {
                 Ok(n) => assert!(n > 0),
                 Err(error) => panic!("{line}: read failed: {error}"),
             }
-            result = server.process_new_packets().map(|_| ());
+            result = server.process_new_packets(&mut shared).map(|_| ());
         }
         let got = match &result {
             Ok(()) => Verdict::Accept,

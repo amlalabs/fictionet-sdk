@@ -218,6 +218,7 @@ pub use http2::{Http2Flow, Http2StreamFlow};
 pub use http3::{
     Checked as CheckedHttp3Profile, Http3, Local as Http3Stream, Profile as Http3Profile,
     ProfileError as Http3ProfileError, Setting as Http3Setting, Standard as Http3Standard,
+    Timer as Http3Timer,
 };
 /// HTTP/3 with the SDK handler on each exchange.
 pub type Http3Server = fictionet::stdlib::layer::Chain<

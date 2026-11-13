@@ -254,7 +254,8 @@ pub struct Http2Key {
     last_stream: u32,
     received_settings: bool,
     awaiting_ack: bool,
-    settings_deadline: Option<i128>,
+    /// The time the stalled-response timer is armed for, relative to now.
+    stall: Option<i128>,
     continuations: usize,
     error_resets: usize,
     pending_resets: usize,
@@ -280,12 +281,12 @@ pub struct Http2Key {
 
 impl Http2 {
     /// Exercises the same terminal refusal used when retained storage cannot grow.
-    pub fn exploration_budget_refused(&mut self, env: &mut Env<'_, Report>) {
+    pub fn exploration_budget_refused(&mut self, env: &mut Env<'_, Report, Timer>) {
         self.over_budget(env);
     }
 
     /// Exercises the shared refusal path for peer abuse limits.
-    pub fn exploration_limit_exceeded(&mut self, env: &mut Env<'_, Report>) {
+    pub fn exploration_limit_exceeded(&mut self, env: &mut Env<'_, Report, Timer>) {
         if self.phase == Phase::Open {
             self.fail(
                 env,
@@ -375,7 +376,7 @@ impl Http2 {
             last_stream: self.last_stream,
             received_settings: self.received_settings,
             awaiting_ack: self.awaiting_ack,
-            settings_deadline: self.settings_deadline.map(|at| relative(at, now)),
+            stall: self.stall.exploration_key(now),
             continuations: self.continuations,
             error_resets: self.error_resets,
             pending_resets: self.pending_resets,

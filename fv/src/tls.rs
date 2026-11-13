@@ -11,13 +11,16 @@
 //! The specification is stated three ways, each independent of the code
 //! under test:
 //!
-//! * Every TLS 1.3 record either side protects goes through an AEAD
-//!   wrapper written here. It checks the sequence number rustls passes
-//!   against its own count for that key (RFC 8446 section 5.3), opens the
-//!   record rustls produced with *ring* under the nonce the RFC defines,
-//!   and keeps every (key, nonce) pair used. Every record rustls opens is
-//!   opened again here under the next sequence number, so plaintext that
-//!   does not authenticate there is caught.
+//! * Every traffic key either side makes passes through an AEAD written
+//!   here around rustls's, which keeps the key and a fork of the encrypter
+//!   or decrypter rustls makes under it. Every record either side puts on
+//!   the wire is opened here with *ring* under the side's key in use at
+//!   the next sequence number this harness counts for it (RFC 8446
+//!   section 5.3), or under a newer key from 0, and every (key, nonce)
+//!   pair used is kept. Every protected record either side takes is opened
+//!   the same way, with *ring* and with the fork of rustls's decrypter, so
+//!   an authentic record rustls refuses, or plaintext from one that does
+//!   not authenticate, is caught.
 //! * The plaintext each side's application reads is compared with what the
 //!   other side's application wrote.
 //! * The bytes on the wire are parsed here as RFC 8446 section 5.1
@@ -41,25 +44,26 @@
 //! the clock is fixed.
 
 use std::cell::RefCell;
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use ring::{aead, agreement};
-use rustls::budget::crypto::{BytePayment, CryptoBox, CryptoRoom, InvalidCryptoBudget};
+use fictionet_buf::Fork;
+use ring::aead;
+use rustls::budget::crypto::{CryptoBox, CryptoRoom, InvalidCryptoBudget};
 use rustls::client::ClientConnection;
 use rustls::crypto::cipher::{
-    AeadKey, InboundOpaqueMessage, InboundPlainMessage, Iv, MessageDecrypter, MessageEncrypter,
-    OutboundOpaqueMessage, OutboundPlainMessage, Tls13AeadAlgorithm, UnsupportedOperationError,
+    AeadKey, InboundOpaqueMessage, Iv, MessageDecrypter, MessageEncrypter, OutboundChunks,
+    OutboundPlainMessage, RecordDecrypter, RecordEncrypter, Tls13AeadAlgorithm,
+    UnsupportedOperationError,
 };
 use rustls::crypto::{
-    ActiveExchange, ActiveKeyExchange, CipherSuiteCommon, CryptoProvider, GetRandomFailed,
-    SecureRandom, SharedSecret, SupportedKxGroup,
+    CipherSuiteCommon, CryptoProvider, GetRandomFailed, SecureRandom, SupportedKxGroup,
 };
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName, UnixTime};
 use rustls::server::ServerConnection;
 use rustls::time_provider::TimeProvider;
 use rustls::{
-    ClientConfig, ConnectionTrafficSecrets, Error, NamedGroup, PeerMisbehaved, RootCertStore,
+    ClientConfig, ConnectionTrafficSecrets, ContentType, ProtocolVersion, RootCertStore,
     ServerConfig, SupportedCipherSuite, Tls13CipherSuite,
 };
 
@@ -174,8 +178,8 @@ impl TimeProvider for FixedTime {
     }
 }
 
-/// A key exchange group whose private keys come from [`Random`]. *ring*'s
-/// own groups draw theirs from the operating system.
+/// A key exchange group. *ring*'s groups draw their private keys from the
+/// provider's random numbers, here [`Random`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Group {
     X25519,
@@ -183,102 +187,11 @@ pub enum Group {
 }
 
 impl Group {
-    fn name(self) -> NamedGroup {
+    fn kx(self) -> Arc<dyn SupportedKxGroup> {
         match self {
-            Group::X25519 => NamedGroup::X25519,
-            Group::P256 => NamedGroup::secp256r1,
+            Group::X25519 => Arc::new(*rustls::crypto::ring::kx_group::X25519),
+            Group::P256 => Arc::new(*rustls::crypto::ring::kx_group::SECP256R1),
         }
-    }
-
-    fn algorithm(self) -> &'static agreement::Algorithm {
-        match self {
-            Group::X25519 => &agreement::X25519,
-            Group::P256 => &agreement::ECDH_P256,
-        }
-    }
-
-    fn public_len(self) -> usize {
-        match self {
-            Group::X25519 => 32,
-            Group::P256 => 65,
-        }
-    }
-
-    /// RFC 8446 section 4.2.8.2: X25519 shares are 32 bytes, P-256 shares
-    /// are uncompressed points.
-    fn valid_share(self, share: &[u8]) -> bool {
-        match self {
-            Group::X25519 => share.len() == 32,
-            Group::P256 => share.first() == Some(&4),
-        }
-    }
-}
-
-#[derive(Debug)]
-struct SeededGroup {
-    group: Group,
-    random: Arc<Random>,
-}
-
-struct SeededExchange {
-    group: Group,
-    private: agreement::EphemeralPrivateKey,
-    public: agreement::PublicKey,
-}
-
-impl SupportedKxGroup for SeededGroup {
-    fn start_room(&self) -> usize {
-        size_of::<SeededExchange>() + 32
-    }
-
-    fn public_key_len(&self) -> usize {
-        self.group.public_len()
-    }
-
-    fn start(&self, room: &mut CryptoRoom) -> Result<ActiveExchange, Error> {
-        let payment = room.boxed::<SeededExchange>()?;
-        let output = room.bytes(32)?;
-        let mut seed = [0u8; 32];
-        self.random.bytes(&mut seed);
-        #[allow(deprecated)]
-        let rng = ring::test::rand::FixedSliceRandom { bytes: &seed };
-        let private = agreement::EphemeralPrivateKey::generate(self.group.algorithm(), &rng)
-            .map_err(|_| GetRandomFailed)?;
-        let public = private.compute_public_key().map_err(|_| GetRandomFailed)?;
-        let exchange = payment.build(SeededExchange {
-            group: self.group,
-            private,
-            public,
-        });
-        Ok(ActiveExchange::new(
-            exchange.erase::<dyn ActiveKeyExchange>(),
-            output,
-        ))
-    }
-
-    fn name(&self) -> NamedGroup {
-        self.group.name()
-    }
-}
-
-impl ActiveKeyExchange for SeededExchange {
-    fn complete(self: Box<Self>, peer: &[u8], output: BytePayment) -> Result<SharedSecret, Error> {
-        if !self.group.valid_share(peer) {
-            return Err(PeerMisbehaved::InvalidKeyShare.into());
-        }
-        let peer = agreement::UnparsedPublicKey::new(self.group.algorithm(), peer);
-        agreement::agree_ephemeral(self.private, &peer, |secret| {
-            SharedSecret::new(secret, output)
-        })
-        .map_err(|_| Error::from(PeerMisbehaved::InvalidKeyShare))?
-    }
-
-    fn group(&self) -> NamedGroup {
-        self.group.name()
-    }
-
-    fn pub_key(&self) -> &[u8] {
-        self.public.as_ref()
     }
 }
 
@@ -292,15 +205,7 @@ pub fn provider(
     let ring = rustls::crypto::ring::default_provider();
     CryptoProvider {
         cipher_suites: suites,
-        kx_groups: groups
-            .iter()
-            .map(|&group| {
-                Arc::new(SeededGroup {
-                    group,
-                    random: random.clone(),
-                }) as Arc<dyn SupportedKxGroup>
-            })
-            .collect(),
+        kx_groups: groups.iter().map(|&group| group.kx()).collect(),
         signature_verification_algorithms: ring.signature_verification_algorithms,
         secure_random: random.clone(),
         key_provider: ring.key_provider,
@@ -331,11 +236,19 @@ enum Side {
     Server = 1,
 }
 
+/// What rustls made under a key: a fork of its encrypter or decrypter,
+/// which seals or opens as rustls's does.
+enum Cipher {
+    Seal(RecordEncrypter),
+    Open(RecordDecrypter),
+}
+
 /// One traffic key, one way, as RFC 8446 section 5.3 uses it.
 struct Epoch {
     key: Vec<u8>,
     iv: [u8; 12],
     alg: &'static aead::Algorithm,
+    rustls: Cipher,
     /// The sequence number of the next record under this key.
     next: u64,
     /// A KeyUpdate went under this key: nothing more may.
@@ -348,6 +261,9 @@ struct Epoch {
 struct SideLog {
     send: Vec<Epoch>,
     recv: Vec<Epoch>,
+    /// The keys in use: indices in `send` and `recv`.
+    send_at: Option<usize>,
+    recv_at: Option<usize>,
     /// process_new_packets has returned an error.
     failed: bool,
     sent_close: bool,
@@ -357,7 +273,7 @@ struct SideLog {
     peer_finished: bool,
     /// Opened a KeyUpdate with update_requested and has not answered it.
     reply_owed: bool,
-    /// Records opened or refused, and the one that held the peer's Finished.
+    /// Protected records taken, and the one that held the peer's Finished.
     opened: usize,
     finished_at: Option<usize>,
 }
@@ -367,6 +283,9 @@ struct Log {
     sides: [SideLog; 2],
     /// Every (key, nonce) pair used to protect a record.
     nonces: BTreeSet<(Vec<u8>, [u8; 12])>,
+    /// Every record either side protected, by its bytes on the wire: the
+    /// side and its key (an index in `send`).
+    sealed: BTreeMap<Vec<u8>, (Side, usize)>,
 }
 
 thread_local! {
@@ -401,21 +320,54 @@ pub(crate) fn nonce(iv: &[u8; 12], seq: u64) -> [u8; 12] {
 }
 
 /// RFC 8446 section 5.2: opens a whole protected record (header and
-/// payload) and splits TLSInnerPlaintext into its type and content.
-/// `None` if it does not authenticate or has no non-zero type byte.
+/// payload) with *ring* and splits TLSInnerPlaintext into its type and
+/// content. `None` if it does not authenticate or has no non-zero type
+/// byte. The additional data is the section's: opaque_type
+/// application_data, legacy_record_version 0x0303 and the length,
+/// whatever the header on the wire says.
 fn open(epoch: &Epoch, seq: u64, record: &[u8]) -> Option<(u8, Vec<u8>)> {
     let (header, payload) = record.split_at_checked(5)?;
+    let additional = [APPDATA, 3, 3, header[3], header[4]];
     let key = aead::LessSafeKey::new(aead::UnboundKey::new(epoch.alg, &epoch.key).ok()?);
     let mut payload = payload.to_vec();
     let plain = key
         .open_in_place(
             aead::Nonce::assume_unique_for_key(nonce(&epoch.iv, seq)),
-            aead::Aad::from(header),
+            aead::Aad::from(additional),
             &mut payload,
         )
         .ok()?;
     let at = plain.iter().rposition(|&b| b != 0)?;
     Some((plain[at], plain[..at].to_vec()))
+}
+
+/// What rustls's decrypter for `epoch` opens a whole record to.
+fn rustls_open(epoch: &mut Epoch, seq: u64, record: &[u8]) -> Option<(u8, Vec<u8>)> {
+    let Cipher::Open(decrypter) = &mut epoch.rustls else {
+        return None;
+    };
+    let (header, payload) = record.split_at_checked(5)?;
+    let mut payload = payload.to_vec();
+    let msg = InboundOpaqueMessage::new(
+        ContentType::from(header[0]),
+        ProtocolVersion::from(u16::from_be_bytes([header[1], header[2]])),
+        &mut payload,
+    );
+    let plain = decrypter.decrypt(msg, seq).ok()?;
+    Some((u8::from(plain.typ), plain.payload.to_vec()))
+}
+
+/// The record rustls's encrypter for `epoch` makes of `content` at `seq`.
+fn rustls_seal(epoch: &mut Epoch, seq: u64, typ: u8, content: &[u8]) -> Option<Vec<u8>> {
+    let Cipher::Seal(encrypter) = &mut epoch.rustls else {
+        return None;
+    };
+    let msg = OutboundPlainMessage {
+        typ: ContentType::from(typ),
+        version: ProtocolVersion::TLSv1_2,
+        payload: OutboundChunks::Single(content),
+    };
+    Some(encrypter.encrypt(msg, seq).ok()?.encode())
 }
 
 /// Whole handshake messages (type, body) taken from the front of `buf`.
@@ -436,10 +388,50 @@ fn with_log<R>(f: impl FnOnce(&mut Log) -> R) -> R {
     LOG.with(|log| f(&mut log.borrow_mut()))
 }
 
-/// A record `side` protected under its `epoch`-th sending key.
-fn protected(side: Side, epoch: usize, seq: u64, typ: u8, content: &[u8], record: &[u8]) {
+/// The side's log and its peer's.
+fn pair(sides: &mut [SideLog; 2], side: Side) -> (&mut SideLog, &mut SideLog) {
+    let [client, server] = sides;
+    match side {
+        Side::Client => (client, server),
+        Side::Server => (server, client),
+    }
+}
+
+/// A record `side` put on the wire. It is opened with *ring* under the
+/// side's key in use at that key's next sequence number, or under a newer
+/// key from 0; failing that, under any of its keys at any sequence number
+/// up to `ROUNDS` past the key's next.
+fn sent(side: Side, record: &[u8]) {
     with_log(|log| {
-        let s = &mut log.sides[side as usize];
+        let Log {
+            sides,
+            nonces,
+            sealed,
+        } = log;
+        let s = &mut sides[side as usize];
+        let expected = |s: &SideLog, i: usize| {
+            if Some(i) == s.send_at {
+                s.send[i].next
+            } else {
+                0
+            }
+        };
+        let newer = s.send_at.map_or(0, |a| a + 1)..s.send.len();
+        let mut found = s.send_at.into_iter().chain(newer).find_map(|i| {
+            let n = expected(s, i);
+            open(&s.send[i], n, record).map(|o| (i, n, o))
+        });
+        let protected = record.first() == Some(&APPDATA);
+        if found.is_none() && protected {
+            found = (0..s.send.len()).find_map(|i| {
+                (0..=s.send[i].next + ROUNDS as u64)
+                    .find_map(|n| open(&s.send[i], n, record).map(|o| (i, n, o)))
+            });
+        }
+        if found.is_none() && !protected {
+            // A record in the clear.
+            return;
+        }
         // RFC 8446 section 6.2, Record.tla FatalEnds: after a fatal error
         // the connection is closed and nothing more is protected.
         // the code as it is breaks it (close_notify after a received fatal alert)
@@ -447,37 +439,54 @@ fn protected(side: Side, epoch: usize, seq: u64, typ: u8, content: &[u8], record
         assert!(!s.failed, "a record is protected after a fatal error");
         // RFC 8446 section 6.1, Record.tla NoSendAfterClose: close_notify
         // says the sender will send no more messages.
-        // the code as it is breaks it (data, and the KeyUpdate reply, after close_notify)
-        // input: seed-14, findings/tls/keyupdate-reply-after-close_notify
+        // mutant: rustls/src/vecbuf.rs:342 `if self.ended {` -> `if false {`
+        // input: seed-14
         assert!(!s.sent_close, "a record is protected after close_notify");
-        let e = &mut s.send[epoch];
+        // RFC 8446 section 5.2: a protected record opens under one of the
+        // side's keys at the nonce of section 5.3 for its sequence number.
+        // mutant: rustls/src/crypto/ring/tls13.rs:307 `Nonce::new(&self.iv, seq)` -> `Nonce::new(&self.iv, seq + 1)`
+        // input: seed-0
+        let Some((i, at, (typ, content))) = found else {
+            panic!("a protected record opens under the RFC's nonce to what was sent");
+        };
         // RFC 8446 section 4.6.3, Record.tla KUOrder: every record after a
         // KeyUpdate is protected under the new key.
-        // mutant: rustls/src/tls13/key_schedule.rs:552 `.set_message_encrypter(encrypter, self.ks.suite.common.confidentiality_limit);` -> `.encrypted_len(0); drop(encrypter);`
+        // mutant: rustls/src/tls13/key_schedule.rs:558 `.set_message_encrypter(encrypter, self.ks.suite.common.confidentiality_limit);` -> `.encrypted_len(0); drop(encrypter);`
         // input: seed-0
         assert!(
-            !e.retired,
+            !s.send[i].retired,
             "a record is protected under a key after its KeyUpdate"
         );
+        let n = expected(s, i);
+        if at != n {
+            // The record opens at another sequence number than the key's
+            // next: either rustls's encrypter, given `n`, seals under the
+            // nonce of `at`, or rustls gave it `at`.
+            let resealed = rustls_seal(&mut s.send[i], n, typ, &content);
+            assert!(
+                resealed.as_deref() != Some(record),
+                "a protected record opens under the RFC's nonce to what was sent"
+            );
+        }
         // RFC 8446 section 5.3, Record.tla NoGap: the sequence number is 0
         // for the first record under a key and goes up by one per record.
-        // mutant: rustls/src/record_layer.rs:133 `self.write_seq += 1;` -> `self.write_seq += 2;`
+        // mutant: rustls/src/record_layer.rs:136 `self.write_seq += 1;` -> `self.write_seq += 2;`
         // input: seed-0
-        assert_eq!(seq, e.next, "the sequence number of a record sent");
-        e.next += 1;
-        let nonce = nonce(&e.iv, seq);
+        assert_eq!(at, n, "the sequence number of a record sent");
+        s.send_at = Some(i);
+        let e = &mut s.send[i];
+        e.next = n + 1;
         // RFC 8446 section 5.3, Record.tla NonceUnique: no (key, nonce)
         // pair protects two records.
-        // mutant: rustls/src/tls13/key_schedule.rs:547 `derive_encrypter(&secret,` -> `derive_encrypter(self.current_secret(common.side),`
+        // mutant: rustls/src/tls13/key_schedule.rs:553 `derive_encrypter(&secret,` -> `derive_encrypter(self.current_secret(common.side),`
         // input: seed-0
         assert!(
-            log.nonces.insert((e.key.clone(), nonce)),
+            nonces.insert((e.key.clone(), nonce(&e.iv, n))),
             "a (key, nonce) pair is used twice"
         );
         // RFC 8446 section 5.2: the record is TLSCiphertext, of type
-        // application_data and version 0x0303, and it opens under the
-        // nonce of section 5.3 to the content and its type.
-        // mutant: rustls/src/crypto/ring/tls13.rs:294 `ContentType::ApplicationData,` -> `ContentType::Handshake,`
+        // application_data and version 0x0303.
+        // mutant: rustls/src/crypto/ring/tls13.rs:317 `ContentType::ApplicationData,` -> `ContentType::Handshake,`
         // input: seed-0
         assert_eq!(
             record.get(..3),
@@ -487,17 +496,10 @@ fn protected(side: Side, epoch: usize, seq: u64, typ: u8, content: &[u8], record
         // mutant: rustls/src/msgs/fragmenter.rs:4 `16384` -> `17000`
         // input: seed-0
         assert!(record.len() - 5 <= (1 << 14) + 256, "a record's length");
-        let opened = open(e, seq, record);
-        // mutant: rustls/src/crypto/ring/tls13.rs:284 `Nonce::new(&self.iv, seq)` -> `Nonce::new(&self.iv, seq + 1)`
-        // input: seed-0
-        assert_eq!(
-            opened.as_ref().map(|(t, c)| (*t, c.as_slice())),
-            Some((typ, content)),
-            "a protected record opens under the RFC's nonce to what was sent"
-        );
+        sealed.insert(record.to_vec(), (side, i));
         match typ {
             HANDSHAKE => {
-                e.handshake.extend_from_slice(content);
+                e.handshake.extend_from_slice(&content);
                 for (msg, body) in messages(&mut e.handshake) {
                     match msg {
                         KEY_UPDATE => {
@@ -515,7 +517,7 @@ fn protected(side: Side, epoch: usize, seq: u64, typ: u8, content: &[u8], record
                 // RFC 8446 section 4.6.3, Record.tla KUReplyFirst: the
                 // answer to update_requested goes before the next
                 // application data record.
-                // mutant: rustls/src/server/tls13.rs:1417 `if common.should_update_key(key_update_request)? {` -> `if common.should_update_key(key_update_request)? && false {`
+                // mutant: rustls/src/server/tls13.rs:1436 `if common.should_update_key(key_update_request)? {` -> `if common.should_update_key(key_update_request)? && false {`
                 // input: seed-0
                 assert!(
                     !s.reply_owed,
@@ -528,49 +530,97 @@ fn protected(side: Side, epoch: usize, seq: u64, typ: u8, content: &[u8], record
     })
 }
 
-/// A record `side` tried to open under its `epoch`-th receiving key.
-fn opened(side: Side, epoch: usize, record: &[u8], result: Option<(u8, &[u8])>) {
+/// A record `side` took from the wire. A protected one is opened under the
+/// side's key in use at that key's next sequence number, and under each
+/// newer key from 0, with *ring* and with rustls's decrypter. Returns
+/// whether rustls goes on to the records after it: it stops at a record it
+/// cannot open, and at a record in the clear once it has keys, other than
+/// a change_cipher_spec during the handshake.
+fn received(side: Side, record: &[u8]) -> bool {
     with_log(|log| {
-        let s = &mut log.sides[side as usize];
+        let Log { sides, sealed, .. } = log;
+        let (s, peer) = pair(sides, side);
+        if s.recv.is_empty() {
+            return true;
+        }
+        if record.first() != Some(&APPDATA) {
+            return s.recv_at.is_none() || record.first() == Some(&CCS) && !s.peer_finished;
+        }
         let ordinal = s.opened;
         s.opened += 1;
-        let e = &mut s.recv[epoch];
-        // RFC 8446 section 4.6.3: the receiver of a KeyUpdate reads every
-        // later record under the new key.
-        // mutant: rustls/src/server/tls13.rs:1422 `self.key_schedule.update_decrypter(common)?;` -> `let _ = &mut self.key_schedule;`
-        // input: seed-0
-        assert!(
-            !e.retired,
-            "a record is opened under a key after its KeyUpdate"
-        );
-        let reference = open(e, e.next, record);
-        let Some((typ, content)) = result else {
-            // Record.tla NoFalseReject: a record that authenticates under
-            // the current key at the next sequence number, and is within
-            // the limits of section 5.2, is not refused.
-            if let Some((_, c)) = &reference {
-                // mutant: rustls/src/crypto/ring/tls13.rs:354 `Nonce::new(&self.iv, seq)` -> `Nonce::new(&self.iv, seq + 1)`
+        // A key in use after its KeyUpdate is not tried.
+        let current = s
+            .recv_at
+            .filter(|&a| !s.recv[a].retired)
+            .map(|a| (a, s.recv[a].next));
+        let newer = (s.recv_at.map_or(0, |a| a + 1)..s.recv.len()).map(|i| (i, 0));
+        let tries: Vec<(usize, u64)> = current.into_iter().chain(newer).collect();
+        let mut found = None;
+        for (i, n) in tries {
+            let reference = open(&s.recv[i], n, record);
+            let rustls = rustls_open(&mut s.recv[i], n, record);
+            if let (Some((_, c)), None) = (&reference, &rustls) {
+                // Record.tla NoFalseReject: a record that authenticates
+                // under the current key at the next sequence number, and
+                // is within the limits of section 5.2, is not refused.
+                // mutant: rustls/src/crypto/ring/tls13.rs:377 `Nonce::new(&self.iv, seq)` -> `Nonce::new(&self.iv, seq + 1)`
                 // input: seed-0
                 assert!(
                     c.len() > 1 << 14 || record.len() - 5 > (1 << 14) + 256,
                     "an authentic record is refused"
                 );
             }
-            return;
+            if rustls.is_some() {
+                // RFC 8446 sections 5.2 and 5.3, Record.tla
+                // AuthBeforeDeliver: a record yields plaintext only if it
+                // authenticates under the read key at the sequence number.
+                // mutant: rustls/src/crypto/ring/tls13.rs:377 `Nonce::new(&self.iv, seq).0` -> `Nonce::new(&self.iv, if self.dec_key.open_in_place(aead::Nonce::assume_unique_for_key(Nonce::new(&self.iv, seq).0), aead::Aad::from(make_tls13_aad(payload.len())), &mut payload.to_vec()).is_ok() { seq } else { seq.saturating_sub(1) }).0`
+                // input: seed-6
+                assert_eq!(
+                    reference, rustls,
+                    "plaintext from a record that does not authenticate"
+                );
+            }
+            if found.is_none()
+                && let Some(plain) = rustls
+            {
+                found = Some((i, n, plain));
+            }
+        }
+        let Some((i, n, (typ, content))) = found else {
+            // RFC 8446 section 4.6.3: the receiver of a KeyUpdate reads
+            // every later record under the new key. A record the peer
+            // protected under the key after the one the receiver's KeyUpdate
+            // retired opens under a newer key of the receiver's.
+            if let Some(a) = s.recv_at.filter(|&a| s.recv[a].retired)
+                && let Some(&(by, j)) = sealed.get(record)
+                && by != side
+            {
+                let old = &s.recv[a];
+                let updated = peer
+                    .send
+                    .iter()
+                    .position(|e| e.key == old.key && e.iv == old.iv)
+                    .is_some_and(|k| j == k + 1);
+                if updated {
+                    let new = &peer.send[j];
+                    // mutant: rustls/src/server/tls13.rs:1441 `self.key_schedule.update_decrypter(common)?;` -> `let _ = &mut self.key_schedule;`
+                    // input: seed-0
+                    assert!(
+                        s.recv[a + 1..]
+                            .iter()
+                            .any(|e| e.key == new.key && e.iv == new.iv),
+                        "a record is opened under a key after its KeyUpdate"
+                    );
+                }
+            }
+            return false;
         };
-        // RFC 8446 sections 5.2 and 5.3, Record.tla AuthBeforeDeliver: a
-        // record yields plaintext only if it authenticates under the
-        // current read key at the next sequence number.
-        // mutant: fv/src/tls.rs:546 `open(e, e.next, record)` -> `open(e, e.next + 1, record)`
-        // input: seed-0
-        assert_eq!(
-            reference.as_ref().map(|(t, c)| (*t, c.as_slice())),
-            Some((typ, content)),
-            "plaintext from a record that does not authenticate"
-        );
-        e.next += 1;
+        s.recv_at = Some(i);
+        let e = &mut s.recv[i];
+        e.next = n + 1;
         if typ == HANDSHAKE {
-            e.handshake.extend_from_slice(content);
+            e.handshake.extend_from_slice(&content);
             for (msg, body) in messages(&mut e.handshake) {
                 match msg {
                     CERTIFICATE_VERIFY => s.peer_verify = true,
@@ -588,10 +638,12 @@ fn opened(side: Side, epoch: usize, record: &[u8], result: Option<(u8, &[u8])>) 
                 }
             }
         }
+        true
     })
 }
 
-/// *ring*'s TLS 1.3 AEAD, with every record checked as above.
+/// *ring*'s TLS 1.3 AEAD, with every key it makes kept, and a fork of the
+/// encrypter or decrypter rustls makes under it.
 struct Watched {
     side: Side,
     inner: &'static dyn Tls13AeadAlgorithm,
@@ -599,11 +651,13 @@ struct Watched {
 }
 
 impl Watched {
-    fn epoch(&self, send: bool, key: &AeadKey, iv: &Iv) -> usize {
+    fn epoch(&self, key: Vec<u8>, iv: [u8; 12], rustls: Cipher) {
+        let send = matches!(rustls, Cipher::Seal(_));
         let epoch = Epoch {
-            key: key.as_ref().to_vec(),
-            iv: iv.as_ref().try_into().expect("a 12-byte IV"),
+            key,
+            iv,
             alg: self.alg,
+            rustls,
             next: 0,
             retired: false,
             handshake: Vec::new(),
@@ -612,30 +666,17 @@ impl Watched {
             let s = &mut log.sides[self.side as usize];
             let list = if send { &mut s.send } else { &mut s.recv };
             list.push(epoch);
-            list.len() - 1
         })
     }
 }
 
-struct WatchedEncrypter {
-    side: Side,
-    epoch: usize,
-    inner: CryptoBox<dyn MessageEncrypter>,
-}
-
-struct WatchedDecrypter {
-    side: Side,
-    epoch: usize,
-    inner: CryptoBox<dyn MessageDecrypter>,
-}
-
 impl Tls13AeadAlgorithm for Watched {
     fn encrypter_size(&self) -> usize {
-        self.inner.encrypter_size() + size_of::<WatchedEncrypter>()
+        self.inner.encrypter_size()
     }
 
     fn decrypter_size(&self) -> usize {
-        self.inner.decrypter_size() + size_of::<WatchedDecrypter>()
+        self.inner.decrypter_size()
     }
 
     fn encrypter(
@@ -643,17 +684,12 @@ impl Tls13AeadAlgorithm for Watched {
         key: AeadKey,
         iv: Iv,
         room: &mut CryptoRoom,
-    ) -> Result<CryptoBox<dyn MessageEncrypter>, InvalidCryptoBudget> {
-        let epoch = self.epoch(true, &key, &iv);
-        let inner = self.inner.encrypter(key, iv, room)?;
-        let payment = room.boxed::<WatchedEncrypter>()?;
-        Ok(payment
-            .build(WatchedEncrypter {
-                side: self.side,
-                epoch,
-                inner,
-            })
-            .erase())
+    ) -> Result<CryptoBox<RecordEncrypter>, InvalidCryptoBudget> {
+        let k = key.as_ref().to_vec();
+        let v: [u8; 12] = iv.as_ref().try_into().expect("a 12-byte IV");
+        let made = self.inner.encrypter(key, iv, room)?;
+        self.epoch(k, v, Cipher::Seal((*made).fork()));
+        Ok(made)
     }
 
     fn decrypter(
@@ -661,17 +697,12 @@ impl Tls13AeadAlgorithm for Watched {
         key: AeadKey,
         iv: Iv,
         room: &mut CryptoRoom,
-    ) -> Result<CryptoBox<dyn MessageDecrypter>, InvalidCryptoBudget> {
-        let epoch = self.epoch(false, &key, &iv);
-        let inner = self.inner.decrypter(key, iv, room)?;
-        let payment = room.boxed::<WatchedDecrypter>()?;
-        Ok(payment
-            .build(WatchedDecrypter {
-                side: self.side,
-                epoch,
-                inner,
-            })
-            .erase())
+    ) -> Result<CryptoBox<RecordDecrypter>, InvalidCryptoBudget> {
+        let k = key.as_ref().to_vec();
+        let v: [u8; 12] = iv.as_ref().try_into().expect("a 12-byte IV");
+        let made = self.inner.decrypter(key, iv, room)?;
+        self.epoch(k, v, Cipher::Open((*made).fork()));
+        Ok(made)
     }
 
     fn key_len(&self) -> usize {
@@ -684,61 +715,6 @@ impl Tls13AeadAlgorithm for Watched {
         iv: Iv,
     ) -> Result<ConnectionTrafficSecrets, UnsupportedOperationError> {
         self.inner.extract_keys(key, iv)
-    }
-}
-
-impl MessageEncrypter for WatchedEncrypter {
-    fn encrypt(
-        &mut self,
-        msg: OutboundPlainMessage<'_>,
-        seq: u64,
-    ) -> Result<OutboundOpaqueMessage, Error> {
-        let typ = u8::from(msg.typ);
-        let content = msg.payload.to_vec();
-        let out = self.inner.encrypt(msg, seq)?;
-        protected(
-            self.side,
-            self.epoch,
-            seq,
-            typ,
-            &content,
-            &out.clone().encode(),
-        );
-        Ok(out)
-    }
-
-    fn encrypted_payload_len(&self, payload_len: usize) -> usize {
-        self.inner.encrypted_payload_len(payload_len)
-    }
-
-    fn encrypt_into(
-        &mut self,
-        msg: OutboundPlainMessage<'_>,
-        seq: u64,
-        record: &mut [u8],
-    ) -> Result<(), Error> {
-        let typ = u8::from(msg.typ);
-        let content = msg.payload.to_vec();
-        self.inner.encrypt_into(msg, seq, record)?;
-        protected(self.side, self.epoch, seq, typ, &content, record);
-        Ok(())
-    }
-}
-
-impl MessageDecrypter for WatchedDecrypter {
-    fn decrypt<'a>(
-        &mut self,
-        msg: InboundOpaqueMessage<'a>,
-        seq: u64,
-    ) -> Result<InboundPlainMessage<'a>, Error> {
-        let mut record = vec![u8::from(msg.typ)];
-        record.extend_from_slice(&u16::from(msg.version).to_be_bytes());
-        record.extend_from_slice(&(msg.payload.len() as u16).to_be_bytes());
-        record.extend_from_slice(&msg.payload);
-        let result = self.inner.decrypt(msg, seq);
-        let seen = result.as_ref().ok().map(|p| (u8::from(p.typ), p.payload));
-        opened(self.side, self.epoch, &record, seen);
-        result
     }
 }
 
@@ -812,6 +788,7 @@ fn clear_messages(stream: &[u8]) -> Vec<Clear> {
             APPDATA => break,
             HANDSHAKE => {
                 buf.extend_from_slice(payload);
+                let before = out.len();
                 for (typ, body) in messages(&mut buf) {
                     out.push(Clear {
                         typ,
@@ -819,7 +796,10 @@ fn clear_messages(stream: &[u8]) -> Vec<Clear> {
                         aligned: false,
                     });
                 }
-                if let Some(last) = out.last_mut() {
+                // Only a message this record completes can end with it.
+                if out.len() > before
+                    && let Some(last) = out.last_mut()
+                {
                     last.aligned = buf.is_empty();
                 }
             }
@@ -845,6 +825,12 @@ struct Party {
     /// Every byte rustls took from the wire, and every byte it produced.
     inbound: Vec<u8>,
     outbound: Vec<u8>,
+    /// How much of `inbound` and `outbound` has been read as records.
+    inbound_read: usize,
+    outbound_read: usize,
+    /// rustls stopped at a record it took: the records after it are not
+    /// read.
+    stopped: bool,
     /// Produced and not yet on the wire.
     pending: Vec<u8>,
     /// process_new_packets has returned an error, and the output it
@@ -872,6 +858,13 @@ fn pattern(side: Side, at: usize) -> u8 {
     (x >> 53) as u8
 }
 
+/// The length of the whole record at the front of `stream`, if it is all
+/// there.
+fn whole_record(stream: &[u8]) -> Option<usize> {
+    let len = 5 + usize::from(u16::from_be_bytes([*stream.get(3)?, *stream.get(4)?]));
+    (stream.len() >= len).then_some(len)
+}
+
 impl Party {
     fn new(side: Side, conn: rustls::Connection) -> Party {
         Party {
@@ -881,13 +874,16 @@ impl Party {
             read: Vec::new(),
             inbound: Vec::new(),
             outbound: Vec::new(),
+            inbound_read: 0,
+            outbound_read: 0,
+            stopped: false,
             pending: Vec::new(),
             failed: false,
             silent: false,
         }
     }
 
-    /// Takes what rustls has to send.
+    /// Takes what rustls has to send, and reads each whole record of it.
     fn drain(&mut self) {
         let mut out = Vec::new();
         for _ in 0..ROUNDS {
@@ -895,6 +891,38 @@ impl Party {
                 Ok(0) | Err(_) => break,
                 Ok(_) => {}
             }
+        }
+        self.outbound.extend_from_slice(&out);
+        self.pending.extend_from_slice(&out);
+        while let Some(len) = whole_record(&self.outbound[self.outbound_read..]) {
+            let at = self.outbound_read;
+            sent(self.side, &self.outbound[at..at + len]);
+            self.outbound_read += len;
+        }
+        // rustls drops what it protects after its final alert, so a record
+        // protected after close_notify may never reach the wire. rustls's
+        // own sending key and count of records under it say what it
+        // protected: all of it went out, under the key in use on the wire.
+        if with_log(|log| log.sides[self.side as usize].sent_close)
+            && let Some((key, iv, count)) = self.sending()
+        {
+            with_log(|log| {
+                let s = &log.sides[self.side as usize];
+                let on_wire = s
+                    .send_at
+                    .map(|a| &s.send[a])
+                    .filter(|e| e.key == key && e.iv == iv)
+                    .map(|e| e.next);
+                // RFC 8446 section 6.1, Record.tla NoSendAfterClose:
+                // close_notify says the sender will send no more messages.
+                // the code as it is breaks it (data, and the KeyUpdate reply, after close_notify)
+                // input: seed-14, findings/tls/keyupdate-reply-after-close_notify
+                assert_eq!(
+                    on_wire,
+                    Some(count),
+                    "a record is protected after close_notify"
+                );
+            });
         }
         // RFC 8446 section 6.2, Layer.tla: after a fatal error nothing more
         // goes out, whatever the application asks for.
@@ -904,26 +932,46 @@ impl Party {
             !(self.silent && !out.is_empty()),
             "bytes are sent after a fatal error"
         );
-        self.outbound.extend_from_slice(&out);
-        self.pending.extend_from_slice(&out);
         if self.failed {
             self.silent = true;
         }
+    }
+
+    /// rustls's sending key and IV, and the number of records it protected
+    /// under them, read from a fork of the connection. `None` before the
+    /// handshake completes and after a failure.
+    fn sending(&self) -> Option<(Vec<u8>, [u8; 12], u64)> {
+        let fork = match &self.conn {
+            rustls::Connection::Client(c) => rustls::Connection::Client(c.fork()),
+            rustls::Connection::Server(s) => rustls::Connection::Server(s.fork()),
+        };
+        let (count, secrets) = fork.dangerous_extract_secrets().ok()?.tx;
+        let (ConnectionTrafficSecrets::Aes128Gcm { key, iv }
+        | ConnectionTrafficSecrets::Aes256Gcm { key, iv }
+        | ConnectionTrafficSecrets::Chacha20Poly1305 { key, iv }) = secrets
+        else {
+            unreachable!("the suites are *ring*'s three TLS 1.3 suites");
+        };
+        Some((key.as_ref().to_vec(), iv.as_ref().try_into().ok()?, count))
     }
 
     fn process(&mut self) {
         let result = self.conn.process_new_packets();
         // RFC 8446 section 6.2, Layer.tla: a failure is sticky. Every call
         // after the first error fails too.
-        // mutant: rustls/src/conn.rs:1027 `return Err(e);` -> `return Ok(self.common_state.current_io_state());`
+        // mutant: rustls/src/conn.rs:1041 `return Err(e);` -> `return Ok(self.common_state.current_io_state());`
         // input: seed-6
         assert!(
             !(self.failed && result.is_ok()),
             "processing succeeds after a fatal error"
         );
-        if result.is_err() && !self.failed {
-            self.failed = true;
-            with_log(|log| log.sides[self.side as usize].failed = true);
+        // The records rustls took, up to the one it stopped at.
+        while !self.stopped
+            && let Some(len) = whole_record(&self.inbound[self.inbound_read..])
+        {
+            let at = self.inbound_read;
+            self.stopped = !received(self.side, &self.inbound[at..at + len]);
+            self.inbound_read += len;
         }
         let mut buf = vec![0u8; 1 << 14];
         for _ in 0..ROUNDS {
@@ -932,7 +980,15 @@ impl Party {
                 Ok(n) => self.read.extend_from_slice(&buf[..n]),
             }
         }
+        // What rustls queued while it processed, the alert of an error
+        // included, went out before the error.
         self.drain();
+        if result.is_err() && !self.failed {
+            self.failed = true;
+            self.stopped = true;
+            self.silent = true;
+            with_log(|log| log.sides[self.side as usize].failed = true);
+        }
     }
 
     fn deliver(&mut self, bytes: &[u8]) {
@@ -969,7 +1025,7 @@ fn check(me: &Party, peer: &Party, name_ok: bool) {
     // Record.tla AuthBeforeDeliver, Layer.tla ordered plaintext: every
     // byte the application reads is the peer's, in the order written,
     // once.
-    // mutant: rustls/src/vecbuf.rs:566 `self.consume(used);` -> `self.consume(used.saturating_sub(1));`
+    // mutant: rustls/src/vecbuf.rs:567 `self.consume(used);` -> `self.consume(used.saturating_sub(1));`
     // input: seed-0
     assert!(
         peer.written.starts_with(&me.read),
@@ -979,7 +1035,7 @@ fn check(me: &Party, peer: &Party, name_ok: bool) {
     if !me.read.is_empty() {
         // Handshake.tla NoDataBeforeFinished: no application data reaches
         // the application before the peer's Finished.
-        // mutant: fv/src/tls.rs:384 `const FINISHED: u8 = 20;` -> `const FINISHED: u8 = 21;`
+        // mutant: fv/src/tls.rs:303 `const FINISHED: u8 = 20;` -> `const FINISHED: u8 = 21;`
         // input: seed-0
         assert!(
             me_log(&|s| s.peer_finished),
@@ -988,13 +1044,13 @@ fn check(me: &Party, peer: &Party, name_ok: bool) {
         if me.side == Side::Client {
             // RFC 8446 sections 4.4.2 and 4.4.3: the client reads only
             // from a server that proved it holds the certificate's key.
-            // mutant: fv/src/tls.rs:383 `const CERTIFICATE_VERIFY: u8 = 15;` -> `const CERTIFICATE_VERIFY: u8 = 16;`
+            // mutant: fv/src/tls.rs:302 `const CERTIFICATE_VERIFY: u8 = 15;` -> `const CERTIFICATE_VERIFY: u8 = 16;`
             // input: seed-0
             assert!(
                 me_log(&|s| s.peer_verify),
                 "plaintext read before CertificateVerify"
             );
-            // mutant: fv/src/tls.rs:1001 `END_DER` -> `CA_DER`
+            // mutant: fv/src/tls.rs:1057 `END_DER` -> `CA_DER`
             // input: seed-0
             assert_eq!(
                 me.conn.peer_certificates(),
@@ -1021,7 +1077,7 @@ fn check(me: &Party, peer: &Party, name_ok: bool) {
             // RFC 8446 section 4.1.4, ServerHs.tla OneHrr: at most one
             // HelloRetryRequest.
             let answers: Vec<&Clear> = outbound.iter().filter(|m| m.typ == SERVER_HELLO).collect();
-            // mutant: rustls/src/server/tls13.rs:233 `if self.previous_hello.is_some() {` -> `if false {`
+            // mutant: rustls/src/server/tls13.rs:234 `if self.previous_hello.is_some() {` -> `if false {`
             // input: seed-13
             assert!(
                 answers.iter().filter(|m| is_hrr(m)).count() <= 1,
@@ -1033,7 +1089,7 @@ fn check(me: &Party, peer: &Party, name_ok: bool) {
             // is to the n-th ClientHello.
             let hellos: Vec<&Clear> = inbound.iter().filter(|m| m.typ == CLIENT_HELLO).collect();
             if let Some(n) = answers.iter().position(|m| !is_hrr(m)) {
-                // mutant: rustls/src/common_state.rs:729 `if !self.aligned_handshake {` -> `if false {`
+                // mutant: rustls/src/common_state.rs:779 `if !self.aligned_handshake {` -> `if false {`
                 // input: seed-10
                 assert!(
                     hellos.get(n).is_some_and(|m| m.aligned),
@@ -1049,8 +1105,8 @@ fn check(me: &Party, peer: &Party, name_ok: bool) {
             if server_hellos.len() >= 2 && is_hrr(server_hellos[0]) && is_hrr(server_hellos[1]) {
                 // rustls refuses a repeated HelloRetryRequest twice over, by its state and by the
                 // offered-group rule, so the mutant takes two lines:
-                // mutant: rustls/src/client/hs.rs:1084 `Ok(if supported_versions.tls13 && retryreq.is_none() {` -> `Ok(if supported_versions.tls13 {`
-                // mutant: rustls/src/client/hs.rs:1460 `if req_group == offered_key_share.group() || Some(req_group) == offered_hybrid {` -> `if false {`
+                // mutant: rustls/src/client/hs.rs:1089 `Ok(if supported_versions.tls13 && retryreq.is_none() {` -> `Ok(if supported_versions.tls13 {`
+                // mutant: rustls/src/client/hs.rs:1465 `if req_group == offered_key_share.group() || Some(req_group) == offered_hybrid {` -> `if false {`
                 // input: seed-12
                 assert!(
                     me.failed,
@@ -1060,7 +1116,7 @@ fn check(me: &Party, peer: &Party, name_ok: bool) {
             // RFC 8446 section 5.1: a ServerHello precedes a key change, so
             // it ends its record, or the client takes no keys from it.
             if server_hellos.iter().any(|m| !is_hrr(m) && !m.aligned) {
-                // mutant: rustls/src/client/tls13.rs:215 `cx.common.check_aligned_handshake()?;` -> `let _ = &cx;`
+                // mutant: rustls/src/client/tls13.rs:216 `cx.common.check_aligned_handshake()?;` -> `let _ = &cx;`
                 // input: seed-11
                 assert!(
                     with_log(|log| log.sides[0].send.is_empty() && log.sides[0].recv.is_empty()),
@@ -1082,9 +1138,9 @@ fn check(me: &Party, peer: &Party, name_ok: bool) {
                 let late = finished_at.is_some_and(|f| f < protected_before);
                 let early = me.side == Side::Server && !handshake_before;
                 if late || early {
-                    // mutant: rustls/src/conn.rs:1429 `&& !self.common_state.may_receive_application_data` -> `&& true`
+                    // mutant: rustls/src/conn.rs:1443 `&& !self.common_state.may_receive_application_data` -> `&& true`
                     // input: seed-8, seed-19
-                    // mutant: rustls/src/conn.rs:1430 `&& self.common_state.is_tls13()` -> `&& true`
+                    // mutant: rustls/src/conn.rs:1444 `&& self.common_state.is_tls13()` -> `&& true`
                     // input: seed-9
                     assert!(
                         me.failed,
@@ -1158,13 +1214,16 @@ pub fn run(data: &[u8]) {
     .expect("TLS 1.3")
     .with_no_client_auth();
     let (chain, key) = server_chain();
-    let server = server.with_single_cert(chain, key).expect("the key fits");
+    let mut server = server.with_single_cert(chain, key).expect("the key fits");
+    // Secret extraction lets the harness read rustls's sending key and
+    // its count of records under it, from a fork of the connection.
+    server.enable_secret_extraction = true;
     let groups: &[Group] = if retry {
         &[Group::P256, Group::X25519]
     } else {
         &[Group::X25519, Group::P256]
     };
-    let client = ClientConfig::builder_with_details(
+    let mut client = ClientConfig::builder_with_details(
         Arc::new(provider(
             &random,
             watched_suites(Side::Client).to_vec(),
@@ -1176,6 +1235,7 @@ pub fn run(data: &[u8]) {
     .expect("TLS 1.3")
     .with_root_certificates(roots())
     .with_no_client_auth();
+    client.enable_secret_extraction = true;
     let name = if name_ok { NAME } else { "other.test" };
     let client = ClientConnection::new(
         Arc::new(client),
