@@ -67,7 +67,7 @@ macro_rules! apply_params {
 macro_rules! make_struct {
     {$($(#[$doc:meta])* $name:ident ($id:ident) = $default:expr,)*} => {
         /// Transport parameters used to negotiate connection-level preferences between peers
-        #[derive(Debug, Copy, Clone, Eq, PartialEq)]
+        #[derive(fictionet_buf::Fork, Debug, Copy, Clone, Eq, PartialEq)]
         pub struct TransportParameters {
             $($(#[$doc])* pub(crate) $name : VarInt,)*
 
@@ -221,7 +221,7 @@ impl TransportParameters {
 /// A server's preferred address
 ///
 /// This is communicated as a transport parameter during TLS session establishment.
-#[derive(Debug, Copy, Clone, Eq, PartialEq)]
+#[derive(fictionet_buf::Fork, Debug, Copy, Clone, Eq, PartialEq)]
 pub(crate) struct PreferredAddress {
     pub(crate) address_v4: Option<SocketAddrV4>,
     pub(crate) address_v6: Option<SocketAddrV6>,
@@ -634,7 +634,7 @@ mod version_information_proofs;
 /// It may be included in transport parameters sent to the peer, and should be ignored when received.
 ///
 /// See spec: <https://www.rfc-editor.org/rfc/rfc9000.html#section-18.1>
-#[derive(Debug, Copy, Clone, Eq, PartialEq)]
+#[derive(fictionet_buf::Fork, Debug, Copy, Clone, Eq, PartialEq)]
 pub(crate) struct ReservedTransportParameter {
     /// The reserved identifier of the transport parameter
     id: VarInt,
