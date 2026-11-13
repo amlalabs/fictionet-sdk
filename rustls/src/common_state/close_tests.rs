@@ -15,18 +15,19 @@ use crate::server::ServerConnection;
 use crate::suites::ConnectionTrafficSecrets;
 use crate::sync::Arc;
 use crate::version::TLS13;
-use crate::Error;
+use crate::{Error, RunState};
 
 /// A TLS 1.3 server and client past the handshake. The server's secrets
 /// can be extracted, so a test can read the key it sends under.
-fn connected() -> (ServerConnection, ClientConnection) {
+fn connected() -> (ServerConnection, ClientConnection, RunState) {
+    let mut shared = crate::run_state::test_state();
     let mut config = (*server_config()).clone();
     config.enable_secret_extraction = true;
-    let mut server = ServerConnection::new(Arc::new(config)).unwrap();
-    let mut client = client(&TLS13);
-    handshake(&mut server, &mut client);
+    let mut server = ServerConnection::new(Arc::new(config), &mut shared).unwrap();
+    let mut client = client(&TLS13, &mut shared);
+    handshake(&mut server, &mut client, &mut shared);
     assert!(!server.is_handshaking() && !client.is_handshaking());
-    (server, client)
+    (server, client, shared)
 }
 
 /// Everything `server` has to send.
@@ -53,7 +54,7 @@ fn sending_key(server: &ServerConnection) -> Vec<u8> {
 /// key, and has nothing more to send.
 #[test]
 fn a_key_update_request_after_close_notify_is_not_answered() {
-    let (mut server, mut client) = connected();
+    let (mut server, mut client, mut shared) = connected();
     assert!(server.send_close_notify());
     assert!(!from_server(&mut server).is_empty());
     let key = sending_key(&server);
@@ -62,7 +63,7 @@ fn a_key_update_request_after_close_notify_is_not_answered() {
     let mut wire = &from_client(&mut client)[..];
     while !wire.is_empty() {
         server.read_tls(&mut wire).unwrap();
-        server.process_new_packets().unwrap();
+        server.process_new_packets(&mut shared).unwrap();
     }
 
     assert_eq!(
@@ -82,7 +83,7 @@ fn a_key_update_request_after_close_notify_is_not_answered() {
 /// Plaintext written after close_notify is refused, and nothing is sent.
 #[test]
 fn plaintext_written_after_close_notify_is_refused() {
-    let (mut server, mut client) = connected();
+    let (mut server, mut client, _) = connected();
     assert!(client.send_close_notify());
     assert!(!from_client(&mut client).is_empty());
 
@@ -102,12 +103,13 @@ fn plaintext_written_after_close_notify_is_refused() {
 #[test]
 fn no_close_notify_after_a_received_fatal_alert() {
     // During the handshake: a fatal handshake_failure in the clear.
-    let mut client = client(&TLS13);
+    let mut shared = crate::run_state::test_state();
+    let mut client = client(&TLS13, &mut shared);
     from_client(&mut client);
     let alert = [0x15, 0x03, 0x03, 0x00, 0x02, 0x02, 40];
     client.read_tls(&mut &alert[..]).unwrap();
     assert_eq!(
-        client.process_new_packets().unwrap_err(),
+        client.process_new_packets(&mut shared).unwrap_err(),
         Error::AlertReceived(AlertDescription::HandshakeFailure)
     );
     assert!(client.send_close_notify());
@@ -115,17 +117,17 @@ fn no_close_notify_after_a_received_fatal_alert() {
 
     // After it: the server fails on a corrupted record and sends a
     // protected bad_record_mac.
-    let (mut server, mut client) = connected();
+    let (mut server, mut client, mut shared) = connected();
     client.writer().write_all(b"some data").unwrap();
     let mut record = from_client(&mut client);
     let last = record.len() - 1;
     record[last] ^= 1;
     server.read_tls(&mut &record[..]).unwrap();
-    assert!(server.process_new_packets().is_err());
+    assert!(server.process_new_packets(&mut shared).is_err());
     let alert = from_server(&mut server);
     client.read_tls(&mut &alert[..]).unwrap();
     assert_eq!(
-        client.process_new_packets().unwrap_err(),
+        client.process_new_packets(&mut shared).unwrap_err(),
         Error::AlertReceived(AlertDescription::BadRecordMac)
     );
     assert!(client.send_close_notify());

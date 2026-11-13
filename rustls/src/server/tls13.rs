@@ -139,12 +139,17 @@ mod client_hello {
 
         /// The session `ticket` names, opened into storage paid from
         /// the connection's budget ([`ticket::open_ticket`]).
-        fn open_tls13_ticket(&self, account: &Account, ticket: &[u8]) -> Option<CryptoBytes> {
-            let lookup = match self.config.ticketer.enabled() {
-                true => ticket::Lookup::Unseal(&*self.config.ticketer),
-                false => ticket::Lookup::Take(&*self.config.session_storage),
+        fn open_tls13_ticket(
+            &self,
+            account: &Account,
+            ticket: &[u8],
+            shared: &mut crate::RunState,
+        ) -> Option<CryptoBytes> {
+            let lookup = match shared.ticketer.enabled() {
+                true => ticket::Lookup::Unseal(shared.ticketer.as_mut()),
+                false => ticket::Lookup::Take(shared.server_sessions.as_mut()),
             };
-            ticket::open_ticket(account, ticket, lookup)
+            ticket::open_ticket(account, ticket, lookup, shared.random.as_mut(), shared.now)
         }
 
         pub(in crate::server) fn handle_client_hello(
@@ -306,11 +311,11 @@ mod client_hello {
                     ));
                 }
 
-                let now = self.config.current_time()?;
+                let now = cx.shared.now;
 
                 for (i, psk_id) in psk_offer.identities.iter().enumerate() {
                     let Some(plain) =
-                        self.open_tls13_ticket(&cx.common.account, &psk_id.identity.0)
+                        self.open_tls13_ticket(&cx.common.account, &psk_id.identity.0, cx.shared)
                     else {
                         continue;
                     };
@@ -448,6 +453,7 @@ mod client_hello {
                     cx.common,
                     server_key.get_key(),
                     sigschemes_ext,
+                    cx.shared.random.as_mut(),
                 )?;
                 client_auth
             } else {
@@ -550,7 +556,7 @@ mod client_hello {
             .start_and_complete(
                 &share.payload.0,
                 &mut cx.common.crypto_room,
-                &*config.provider.secure_random,
+                cx.shared.random.as_mut(),
             )
             .map_err(|err| {
                 cx.common
@@ -670,7 +676,7 @@ mod client_hello {
 
         /* Non-zero max_early_data_size controls whether early_data is allowed at all.
          * We also require stateful resumption. */
-        let early_data_configured = config.max_early_data_size > 0 && !config.ticketer.enabled();
+        let early_data_configured = config.max_early_data_size > 0 && !cx.shared.ticketer.enabled();
 
         /* "For PSKs provisioned via NewSessionTicket, a server MUST validate
          *  that the ticket age for the selected PSK identity (computed by
@@ -819,6 +825,7 @@ mod client_hello {
         common: &mut CommonState,
         signing_key: &dyn sign::SigningKey,
         schemes: &[SignatureScheme],
+        random: &mut dyn crate::crypto::SecureRandom,
     ) -> Result<(), Error> {
         let message = construct_server_verify_message(&flight.transcript.current_hash());
 
@@ -833,7 +840,7 @@ mod client_hello {
 
         let scheme = signer.scheme();
         let (sig, payment) = signer
-            .sign(message.as_ref(), &mut common.crypto_room)?
+            .sign(message.as_ref(), &mut common.crypto_room, random)?
             .into_parts();
 
         let cv = DigitallySignedStruct::new(scheme, sig);
@@ -1090,7 +1097,7 @@ impl ExpectCertificate {
         let Some((end_entity, intermediates)) = client_cert.split_first() else {
             unreachable!("a non-empty chain");
         };
-        let now = self.config.current_time()?;
+        let now = cx.shared.now;
 
         self.config
             .verifier
@@ -1250,29 +1257,27 @@ impl State<ServerConnectionData> for ExpectEarlyData {
 fn get_server_session_value<'a>(
     suite: &'static Tls13CipherSuite,
     secret: &'a [u8],
-    cx: &'a ServerContext<'_>,
+    common: &'a CommonState,
+    data: &'a ServerConnectionData,
     time_now: UnixTime,
     age_obfuscation_offset: u32,
 ) -> persist::ServerSessionValue<'a> {
     let mut value = persist::ServerSessionValue::new(
-        cx.data.sni.as_ref().map(|name| name.as_dns_name()),
+        data.sni.as_ref().map(|name| name.as_dns_name()),
         ProtocolVersion::TLSv1_3,
         suite.common.suite,
         secret,
-        cx.common
-            .peer_certificates
-            .as_deref()
-            .map(|chain| &chain[..]),
-        cx.common
+        common.peer_certificates.as_deref().map(|chain| &chain[..]),
+        common
             .alpn_protocol
             .as_ref()
             .map(|protocol| protocol.as_ref()),
-        &cx.data.resumption_data,
+        &data.resumption_data,
         time_now,
         age_obfuscation_offset,
     );
-    if cx.common.is_quic() {
-        value.set_quic_version(cx.common.quic.version);
+    if common.is_quic() {
+        value.set_quic_version(common.quic.version);
     }
     value
 }
@@ -1295,27 +1300,34 @@ impl ExpectFinished {
         resumption: &KeyScheduleResumption,
         config: &ServerConfig,
     ) -> Result<(), Error> {
-        let secure_random = config.provider.secure_random.as_ref();
-        let age_add = rand::random_u32(secure_random)?;
-        let now = config.current_time()?;
+        let now = cx.shared.now;
+        let age_add = rand::random_u32(cx.shared.random.as_mut())?;
 
-        let stateless = config.ticketer.enabled();
+        let stateless = cx.shared.ticketer.enabled();
         let issue = match stateless {
-            true => ticket::Issue::Seal(&*config.ticketer),
-            false => ticket::Issue::Store(&*config.session_storage),
+            true => ticket::Issue::Seal(cx.shared.ticketer.as_mut()),
+            false => ticket::Issue::Store(cx.shared.server_sessions.as_mut()),
         };
         let mut nonce = [0; ticket::TICKET_NONCE];
-        secure_random.fill(&mut nonce)?;
+        cx.shared.random.fill(&mut nonce)?;
         let secret = resumption.derive_ticket_psk(&nonce);
-        let session = get_server_session_value(suite, secret.as_ref(), cx, now, age_add);
+        let session =
+            get_server_session_value(suite, secret.as_ref(), cx.common, cx.data, now, age_add);
         let account = cx.common.account.clone();
-        let Some(made) = ticket::make_ticket(&account, &session, issue, &nonce, secure_random)?
+        let Some(made) = ticket::make_ticket(
+            &account,
+            &session,
+            issue,
+            &nonce,
+            cx.shared.random.as_mut(),
+            now,
+        )?
         else {
             trace!("resumption not available; not issuing ticket");
             return Ok(());
         };
         let lifetime = match stateless {
-            true => config.ticketer.lifetime(),
+            true => cx.shared.ticketer.lifetime(),
             false => 24 * 60 * 60, // this is a bit of a punt
         };
         // A ticket sealing the client's chain may be more than the

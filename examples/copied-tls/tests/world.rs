@@ -33,18 +33,21 @@ fn date() -> SystemTime {
 
 fn copied() -> tls::Factory {
     tls::Factory::new(|opening| {
-        fictionet_copied_tls::TlsLayer::selecting(move |cx, hello| {
-            let selected = (opening.select)(cx, hello.server_name().map(str::to_owned));
-            let (cx, budget) = (opening.cx.clone(), opening.budget.clone());
-            async move {
-                let selected = selected.await?;
-                Some(Arc::new(
-                    selected
-                        .rustls_config(&cx, SystemTime::UNIX_EPOCH, &budget)
-                        .ok()?,
-                ))
-            }
-        })
+        let shared = tls::run_state(&opening.cx, SystemTime::UNIX_EPOCH);
+        fictionet_copied_tls::TlsLayer::selecting(
+            move |cx, hello| {
+                let selected = (opening.select)(cx, hello.server_name().map(str::to_owned));
+                let budget = opening.budget.clone();
+                async move {
+                    let selected = selected.await?;
+                    Some(tls::SelectedConfig {
+                        config: Arc::new(selected.rustls_config().ok()?),
+                        sessions: Some(tls::session_store(&budget).ok()?),
+                    })
+                }
+            },
+            shared,
+        )
         .handshake_by(opening.deadline)
     })
 }
@@ -106,9 +109,11 @@ async fn connect(
     name: &str,
     protocol: &[u8],
 ) -> (TlsClient<Recorded>, Transcript) {
-    let config = client_config(cx, date(), Some(roots), &[protocol]).unwrap();
+    let config = client_config(Some(roots), &[protocol]).unwrap();
+    let mut shared = tls::run_state(cx, date());
     let session =
-        rustls::ClientConnection::new(config, name.to_owned().try_into().unwrap()).unwrap();
+        rustls::ClientConnection::new(config, name.to_owned().try_into().unwrap(), &mut shared)
+            .unwrap();
     let bytes = Arc::new(Mutex::new(Vec::new()));
     let conn = machine
         .tcp
@@ -121,6 +126,7 @@ async fn connect(
             bytes: bytes.clone(),
         },
         session,
+        shared,
     );
     client.handshake(cx).await.unwrap();
     assert_eq!(client.tls.alpn_protocol(), Some(protocol));

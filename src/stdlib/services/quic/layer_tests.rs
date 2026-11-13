@@ -11,8 +11,7 @@ use crate::stdlib::services::quic::tests::Pair;
 fn a_stuck_engine_timeout_refuses_an_already_armed_timer() {
     let entropy: Arc<dyn crate::Entropy> =
         Arc::new(crate::SeededEntropy::new(crate::Seed::from_u64(7)));
-    let (mut config, _, endpoint) =
-        crate::stdlib::services::quic::tests::configs(entropy.clone(), false);
+    let (mut config, _, endpoint) = crate::stdlib::services::quic::tests::configs(false);
     let mut transport = quinn_proto::TransportConfig::default();
     transport.max_idle_timeout(None);
     config.transport_config(Arc::new(transport));
@@ -26,6 +25,7 @@ fn a_stuck_engine_timeout_refuses_an_already_armed_timer() {
         &mut observer,
         &mut timers,
     );
+    let shared = crate::stdlib::services::quic::tests::run_state(&env);
     let layer = QuicLayer::new(
         &ScopeSource::default(),
         &mut env,
@@ -34,6 +34,7 @@ fn a_stuck_engine_timeout_refuses_an_already_armed_timer() {
         EngineInstant::now(),
         1,
         |_| 0u32.into(),
+        shared,
     )
     .unwrap();
     let mut driver = Driver::new(layer, entropy, budget, Instant::ZERO);
@@ -212,7 +213,7 @@ fn a_chain_over_a_draining_connection_ends_with_the_drain() {
     let entropy: Arc<dyn crate::Entropy> =
         Arc::new(crate::SeededEntropy::new(crate::Seed::from_u64(7)));
     let (client_config, server_config, endpoint) =
-        crate::stdlib::services::quic::tests::configs(entropy.clone(), false);
+        crate::stdlib::services::quic::tests::configs(false);
     let scopes = ScopeSource::default();
     let epoch = EngineInstant::now();
     let client_at: SocketAddr = "127.0.0.1:4444".parse().unwrap();
@@ -228,6 +229,7 @@ fn a_chain_over_a_draining_connection_ends_with_the_drain() {
             &mut observe,
             &mut timers,
         );
+        let shared = crate::stdlib::services::quic::tests::run_state(&env);
         let layer = QuicLayer::new(
             &scopes,
             &mut env,
@@ -236,6 +238,7 @@ fn a_chain_over_a_draining_connection_ends_with_the_drain() {
             epoch,
             16,
             |_| 0u32.into(),
+            shared,
         )
         .unwrap();
         (layer, budget)
@@ -563,7 +566,7 @@ fn page(seed: u64) -> bool {
     let entropy: Arc<dyn crate::Entropy> =
         Arc::new(crate::SeededEntropy::new(crate::Seed::from_u64(seed)));
     let (mut client_config, mut server_config, endpoint) =
-        crate::stdlib::services::quic::tests::configs_with_protocol(entropy.clone(), false, b"h3");
+        crate::stdlib::services::quic::tests::configs_with_protocol(false, b"h3");
     // The engine's own windows, as a browser and a web server have them.
     let mut transport = quinn_proto::TransportConfig::default();
     transport
@@ -587,6 +590,7 @@ fn page(seed: u64) -> bool {
             &mut observe,
             &mut timers,
         );
+        let shared = crate::stdlib::services::quic::tests::run_state(&env);
         let layer = QuicLayer::new(
             &scopes,
             &mut env,
@@ -595,6 +599,7 @@ fn page(seed: u64) -> bool {
             epoch,
             64,
             |_| 0x100u32.into(),
+            shared,
         )
         .unwrap();
         (layer, budget)

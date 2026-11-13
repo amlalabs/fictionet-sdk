@@ -1,7 +1,7 @@
 use super::*;
 use crate::stdlib::layer::{Driver, Observations, Timetable};
 use crate::stdlib::services::quic::layer::tests::hop;
-use crate::stdlib::services::quic::tests::configs;
+use crate::stdlib::services::quic::tests::{configs, run_state, run_state_at};
 use crate::{Entropy, Seed, SeededEntropy};
 use fictionet::stdlib::layer::ScopeSource;
 use std::time::Duration;
@@ -26,12 +26,13 @@ impl Lab {
     fn with_budget(limit: usize, budget: Budget) -> Self {
         let scopes = ScopeSource::default();
         let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(85)));
-        let (client_config, server, endpoint) = configs(entropy.clone(), true);
+        let (client_config, server, endpoint) = configs(true);
         let epoch = EngineInstant::now();
         let listener = Listener::new(
             &scopes,
             &fictionet::stdlib::layer::Budgets::default(),
             ListenerConfig {
+                run_state: Arc::new(run_state_at),
                 endpoint,
                 server: Arc::new(server),
                 connections: limit,
@@ -112,6 +113,7 @@ fn connecting(
         &mut observe,
         &mut timers,
     );
+    let shared = run_state(&env);
     let listener = listener.layer();
     let layer = QuicLayer::new(
         scopes,
@@ -121,6 +123,7 @@ fn connecting(
         listener.epoch,
         16,
         |_| 0u32.into(),
+        shared,
     )
     .unwrap();
     let mut driver = Driver::new(layer, entropy.clone(), budget, Instant::ZERO);
@@ -254,6 +257,7 @@ fn recycled_engine_handle_routes_only_to_the_new_generation() {
     // The endpoint reuses its numeric handle while the old adapter still
     // owns a UDP send. Its generation remains different at the mux boundary.
     let epoch = listener.epoch;
+    let mut shared = run_state_at(lab.entropy.as_ref(), Instant::ZERO);
     let connection = listener
         .endpoint
         .as_mut()
@@ -263,6 +267,7 @@ fn recycled_engine_handle_routes_only_to_the_new_generation() {
             lab.client_config,
             "127.0.0.1:5555".parse().unwrap(),
             "localhost",
+            &mut shared,
         )
         .unwrap();
     assert_eq!(connection.0, old_handle);
@@ -271,6 +276,7 @@ fn recycled_engine_handle_routes_only_to_the_new_generation() {
         epoch,
         Slots::with_budget(&lab.scopes, 16, &lab.budget).unwrap(),
         |_| 0u32.into(),
+        shared,
     );
     layer.connection = Some(connection);
     let budget = Budget::new(1 << 20);
