@@ -359,7 +359,7 @@ mod connection {
     }
 
     /// A shared interface for QUIC connections.
-    pub struct ConnectionCommon<Data> {
+    pub struct ConnectionCommon<Data: SideData> {
         core: ConnectionCore<Data>,
         deframer_buffer: DeframerVecBuffer,
         sendable_plaintext: ChunkVecBuffer,
@@ -467,7 +467,7 @@ mod connection {
         }
     }
 
-    impl<Data> Deref for ConnectionCommon<Data> {
+    impl<Data: SideData> Deref for ConnectionCommon<Data> {
         type Target = CommonState;
 
         fn deref(&self) -> &Self::Target {
@@ -475,13 +475,13 @@ mod connection {
         }
     }
 
-    impl<Data> DerefMut for ConnectionCommon<Data> {
+    impl<Data: SideData> DerefMut for ConnectionCommon<Data> {
         fn deref_mut(&mut self) -> &mut Self::Target {
             &mut self.core.common_state
         }
     }
 
-    impl<Data> From<ConnectionCore<Data>> for ConnectionCommon<Data> {
+    impl<Data: SideData> From<ConnectionCore<Data>> for ConnectionCommon<Data> {
         fn from(core: ConnectionCore<Data>) -> Self {
             Self {
                 core,

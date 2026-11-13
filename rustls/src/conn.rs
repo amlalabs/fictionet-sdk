@@ -37,6 +37,7 @@ mod connection {
     use std::io::{self, BufRead, Read};
 
     use crate::common_state::{CommonState, IoState};
+    use crate::conn::SideData;
     use crate::error::Error;
     use crate::msgs::message::OutboundChunks;
     use crate::suites::ExtractedSecrets;
@@ -365,7 +366,7 @@ https://docs.rs/rustls/latest/rustls/manual/_03_howto/index.html#unexpected-eof"
         fn flush(&mut self) -> io::Result<()>;
     }
 
-    impl<T> ConnectionCommon<T> {
+    impl<T: SideData> ConnectionCommon<T> {
         /// Return the fatal error this connection previously encountered, if any.
         ///
         /// Output that went unpaid fails the connection too.
@@ -404,7 +405,7 @@ https://docs.rs/rustls/latest/rustls/manual/_03_howto/index.html#unexpected-eof"
         }
     }
 
-    impl<T> PlaintextSink for ConnectionCommon<T> {
+    impl<T: SideData> PlaintextSink for ConnectionCommon<T> {
         fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
             self.check_error()?;
             Ok(self.send_plaintext(buf.into()))
@@ -450,13 +451,13 @@ impl ConnectionRandoms {
 }
 
 /// Interface shared by client and server connections.
-pub struct ConnectionCommon<Data> {
+pub struct ConnectionCommon<Data: SideData> {
     pub(crate) core: ConnectionCore<Data>,
     deframer_buffer: DeframerVecBuffer,
     sendable_plaintext: ChunkVecBuffer,
 }
 
-impl<Data> ConnectionCommon<Data> {
+impl<Data: SideData> ConnectionCommon<Data> {
     /// Processes any new packets read by a previous call to
     /// [`Connection::read_tls`].
     ///
@@ -594,7 +595,7 @@ impl<Data> ConnectionCommon<Data> {
 }
 
 #[cfg(feature = "std")]
-impl<Data> ConnectionCommon<Data> {
+impl<Data: SideData> ConnectionCommon<Data> {
     /// Returns an object that allows reading plaintext.
     pub fn reader(&mut self) -> Reader<'_> {
         let common = &mut self.core.common_state;
@@ -855,7 +856,7 @@ impl<Data> ConnectionCommon<Data> {
     }
 }
 
-impl<'a, Data> From<&'a mut ConnectionCommon<Data>> for Context<'a, Data> {
+impl<'a, Data: SideData> From<&'a mut ConnectionCommon<Data>> for Context<'a, Data> {
     fn from(conn: &'a mut ConnectionCommon<Data>) -> Self {
         Self {
             common: &mut conn.core.common_state,
@@ -865,7 +866,7 @@ impl<'a, Data> From<&'a mut ConnectionCommon<Data>> for Context<'a, Data> {
     }
 }
 
-impl<T> Deref for ConnectionCommon<T> {
+impl<T: SideData> Deref for ConnectionCommon<T> {
     type Target = CommonState;
 
     fn deref(&self) -> &Self::Target {
@@ -873,13 +874,13 @@ impl<T> Deref for ConnectionCommon<T> {
     }
 }
 
-impl<T> DerefMut for ConnectionCommon<T> {
+impl<T: SideData> DerefMut for ConnectionCommon<T> {
     fn deref_mut(&mut self) -> &mut Self::Target {
         &mut self.core.common_state
     }
 }
 
-impl<Data> From<ConnectionCore<Data>> for ConnectionCommon<Data> {
+impl<Data: SideData> From<ConnectionCore<Data>> for ConnectionCommon<Data> {
     fn from(core: ConnectionCore<Data>) -> Self {
         let account = &core.common_state.account;
         Self {
@@ -893,7 +894,7 @@ impl<Data> From<ConnectionCore<Data>> for ConnectionCommon<Data> {
     }
 }
 
-impl<Data> ConnectionCommon<Data> {
+impl<Data: SideData> ConnectionCommon<Data> {
     /// Whether every buffer is charged exactly what it holds, as their
     /// invariants say.
     #[cfg(test)]
@@ -947,13 +948,13 @@ impl<Data> ConnectionCommon<Data> {
 }
 
 /// Interface shared by unbuffered client and server connections.
-pub struct UnbufferedConnectionCommon<Data> {
+pub struct UnbufferedConnectionCommon<Data: SideData> {
     pub(crate) core: ConnectionCore<Data>,
     wants_write: bool,
     emitted_peer_closed_state: bool,
 }
 
-impl<Data> From<ConnectionCore<Data>> for UnbufferedConnectionCommon<Data> {
+impl<Data: SideData> From<ConnectionCore<Data>> for UnbufferedConnectionCommon<Data> {
     fn from(core: ConnectionCore<Data>) -> Self {
         Self {
             core,
@@ -963,7 +964,7 @@ impl<Data> From<ConnectionCore<Data>> for UnbufferedConnectionCommon<Data> {
     }
 }
 
-impl<Data> UnbufferedConnectionCommon<Data> {
+impl<Data: SideData> UnbufferedConnectionCommon<Data> {
     /// Extract secrets, so they can be used when configuring kTLS, for example.
     /// Should be used with care as it exposes secret key material.
     pub fn dangerous_extract_secrets(self) -> Result<ExtractedSecrets, Error> {
@@ -981,7 +982,7 @@ impl<Data> UnbufferedConnectionCommon<Data> {
     }
 }
 
-impl<T> Deref for UnbufferedConnectionCommon<T> {
+impl<T: SideData> Deref for UnbufferedConnectionCommon<T> {
     type Target = CommonState;
 
     fn deref(&self) -> &Self::Target {
@@ -989,7 +990,7 @@ impl<T> Deref for UnbufferedConnectionCommon<T> {
     }
 }
 
-pub(crate) struct ConnectionCore<Data> {
+pub(crate) struct ConnectionCore<Data: SideData> {
     pub(crate) state: Result<StateBox<Data>, Error>,
     pub(crate) data: Data,
     pub(crate) common_state: CommonState,
@@ -1000,10 +1001,20 @@ pub(crate) struct ConnectionCore<Data> {
     seen_consecutive_empty_fragments: u8,
 }
 
-impl<Data> ConnectionCore<Data> {
+impl<Data: SideData> ConnectionCore<Data> {
     pub(crate) fn new(state: StateBox<Data>, data: Data, common_state: CommonState) -> Self {
         Self {
             state: Ok(state),
+            ..Self::without_state(data, common_state)
+        }
+    }
+
+    /// A connection with no handshake state yet, as a server's is while
+    /// it waits for the hello that decides its config. It has nothing to
+    /// handle a message with until [`ConnectionCommon::replace_state`].
+    pub(crate) fn without_state(data: Data, common_state: CommonState) -> Self {
+        Self {
+            state: Err(Error::HandshakeNotComplete),
             data,
             hs_deframer: HandshakeDeframer::paid_with(Paid::open(&common_state.account)),
             common_state,
@@ -1149,7 +1160,7 @@ impl<Data> ConnectionCore<Data> {
     /// Pull a message out of the deframer and send any messages that need to be sent as a result.
     fn deframe<'b>(
         &mut self,
-        state: Option<&mut (dyn State<Data> + 'static)>,
+        state: Option<&mut Data::State>,
         buffer: &'b mut [u8],
         buffer_progress: &mut BufferProgress,
     ) -> Result<Option<InboundPlainMessage<'b>>, Error> {
@@ -1167,7 +1178,7 @@ impl<Data> ConnectionCore<Data> {
     /// ready, whole, and [`CommonState::wants_budget`] says so.
     fn take_handshake_message<'b>(
         &mut self,
-        state: Option<&mut (dyn State<Data> + 'static)>,
+        state: Option<&mut Data::State>,
         buffer: &'b mut [u8],
         buffer_progress: &mut BufferProgress,
     ) -> Option<InboundPlainMessage<'b>> {
@@ -1201,7 +1212,7 @@ impl<Data> ConnectionCore<Data> {
 
     fn process_more_input<'b>(
         &mut self,
-        state: Option<&mut (dyn State<Data> + 'static)>,
+        state: Option<&mut Data::State>,
         buffer: &'b mut [u8],
         buffer_progress: &mut BufferProgress,
     ) -> Result<Option<InboundPlainMessage<'b>>, Error> {
@@ -1386,7 +1397,7 @@ impl<Data> ConnectionCore<Data> {
         }
     }
 
-    fn handle_deframe_error(&mut self, error: Error, state: Option<&dyn State<Data>>) -> Error {
+    fn handle_deframe_error(&mut self, error: Error, state: Option<&Data::State>) -> Error {
         match error {
             Error::InvalidMessage(invalid) => {
                 let error = Error::InvalidMessage(invalid);
@@ -1572,7 +1583,19 @@ impl<Data> ConnectionCore<Data> {
 }
 
 /// Data specific to the peer's side (client or server).
-pub trait SideData: Debug {}
+///
+/// Only this crate's two sides have it: through [`sealed::Side`], each names
+/// the states its handshake can be in, which are this crate's own types.
+#[allow(private_bounds)]
+pub trait SideData: Debug + Sized + sealed::Side {}
+
+pub(crate) mod sealed {
+    /// The states a side's handshake can be in. Sealed: only this crate's
+    /// two sides have one.
+    pub(crate) trait Side: Sized {
+        type State: crate::common_state::State<Self>;
+    }
+}
 
 /// An InboundPlainMessage which does not borrow its payload, but
 /// references a range that can later be borrowed.

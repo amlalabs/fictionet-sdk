@@ -48,6 +48,10 @@ path = "benches/benchmarks.rs"
 harness = false
 required-features = ["ring"]
 
+# Fork, so a connection can be copied into a fork of the world it runs in.
+[dependencies.fictionet-buf]
+path = "../buf"
+
 [dependencies.hashbrown]
 version = "0.15"
 features = [

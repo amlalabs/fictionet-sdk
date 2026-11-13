@@ -873,9 +873,7 @@ impl ConnectionCore<ClientConnectionData> {
         transport: Transport,
         account: crate::budget::Account,
     ) -> Result<Self, Error> {
-        let paid = crate::conn::state::StateBox::<ClientConnectionData>::reserve::<
-            hs::NextState<'static>,
-        >(&account)?;
+        let paid = crate::conn::state::StateBox::<ClientConnectionData>::reserve(&account)?;
         let mut common_state = CommonState::new(Side::Client);
         common_state.pay_from(account.clone());
         let mut extra_exts = extra_exts();
@@ -909,7 +907,7 @@ impl ConnectionCore<ClientConnectionData> {
         common_state.crypto_room.release();
         common_state.crypto_admitted = false;
         Ok(Self::new(
-            crate::conn::state::StateBox::new(state, paid),
+            crate::conn::state::StateBox::<ClientConnectionData>::new(state, paid),
             data,
             common_state,
         ))
@@ -1123,3 +1121,7 @@ impl ClientConnectionData {
 }
 
 impl crate::conn::SideData for ClientConnectionData {}
+
+impl crate::conn::sealed::Side for ClientConnectionData {
+    type State = super::state::NextState<'static>;
+}

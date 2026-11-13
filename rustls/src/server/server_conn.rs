@@ -1,4 +1,3 @@
-use alloc::boxed::Box;
 use alloc::vec::Vec;
 use core::fmt;
 use core::fmt::{Debug, Formatter};
@@ -13,7 +12,6 @@ use super::hs;
 use crate::budget::{Account, Paid};
 use crate::builder::ConfigBuilder;
 #[cfg(feature = "std")]
-use crate::common_state::State;
 use crate::common_state::{CommonState, Protocol, Side};
 use crate::conn::state::StateBox;
 use crate::conn::{ConnectionCommon, ConnectionCore, UnbufferedConnectionCommon};
@@ -654,8 +652,7 @@ mod connection {
     use std::io;
 
     use super::{
-        Accepted, Accepting, EarlyDataState, ServerConfig, ServerConnectionData,
-        ServerExtensionsInput,
+        Accepted, EarlyDataState, ServerConfig, ServerConnectionData, ServerExtensionsInput,
     };
     use crate::common_state::{CommonState, Context, Side};
     use crate::conn::{ConnectionCommon, ConnectionCore};
@@ -895,11 +892,7 @@ mod connection {
             Self {
                 failed: false,
                 inner: Some(
-                    ConnectionCore::new(
-                        crate::conn::state::StateBox::new(
-                            Accepting,
-                            crate::budget::Paid::default(),
-                        ),
+                    ConnectionCore::without_state(
                         ServerConnectionData::default(),
                         CommonState::new(Side::Server),
                     )
@@ -919,15 +912,7 @@ mod connection {
             Self {
                 failed: false,
                 inner: Some(
-                    ConnectionCore::new(
-                        crate::conn::state::StateBox::new(
-                            Accepting,
-                            crate::budget::Paid::default(),
-                        ),
-                        ServerConnectionData::default(),
-                        common,
-                    )
-                    .into(),
+                    ConnectionCore::without_state(ServerConnectionData::default(), common).into(),
                 ),
             }
         }
@@ -1251,7 +1236,7 @@ impl Accepted {
         } = self.inner.take().unwrap();
         drop(message);
         connection.core.common_state.release_step();
-        connection.replace_state(StateBox::new(
+        connection.replace_state(StateBox::<ServerConnectionData>::new(
             new,
             state_paid.expect("state admitted before dispatch"),
         ));
@@ -1300,10 +1285,9 @@ impl AcceptedInner {
         self.connection.bound_handshake(config.handshake_room());
 
         if self.state_paid.is_none() {
-            self.state_paid = match StateBox::<ServerConnectionData>::reserve::<
-                hs::NextState<'static>,
-            >(&self.connection.core.common_state.account)
-            {
+            self.state_paid = match StateBox::<ServerConnectionData>::reserve(
+                &self.connection.core.common_state.account,
+            ) {
                 Ok(paid) => Some(paid),
                 Err(_) => return Err(IntoConnectionError::Unpaid),
             };
@@ -1368,20 +1352,6 @@ pub enum IntoConnectionError {
     /// along with any admitted state reservation. Convert the `Accepted`
     /// again once the budget has room. Refusal allocates nothing.
     Unpaid,
-}
-
-#[cfg(feature = "std")]
-struct Accepting;
-
-#[cfg(feature = "std")]
-impl State<ServerConnectionData> for Accepting {
-    fn handle(
-        self: Box<Self>,
-        _cx: &mut hs::ServerContext<'_>,
-        _m: Message<'_>,
-    ) -> Result<Box<dyn State<ServerConnectionData>>, Error> {
-        Err(Error::General("unreachable state".into()))
-    }
 }
 
 #[derive(Default)]
@@ -1491,7 +1461,7 @@ impl ConnectionCore<ServerConnectionData> {
         extra_exts: ServerExtensionsInput<'static>,
         account: Account,
     ) -> Result<Self, Error> {
-        let paid = StateBox::<ServerConnectionData>::reserve::<hs::NextState<'static>>(&account)?;
+        let paid = StateBox::<ServerConnectionData>::reserve(&account)?;
         let mut common = CommonState::new(Side::Server);
         common.pay_from(account);
         common.set_max_fragment_size(config.max_fragment_size)?;
@@ -1499,7 +1469,7 @@ impl ConnectionCore<ServerConnectionData> {
         common.fips = config.fips();
         common.bound_handshake(config.handshake_room());
         Ok(Self::new(
-            StateBox::new(
+            StateBox::<ServerConnectionData>::new(
                 hs::NextState::from(hs::ExpectClientHello::new(
                     config,
                     extra_exts,
@@ -1573,6 +1543,10 @@ impl ServerConnectionData {
 }
 
 impl crate::conn::SideData for ServerConnectionData {}
+
+impl crate::conn::sealed::Side for ServerConnectionData {
+    type State = super::state::NextState<'static>;
+}
 
 #[cfg(feature = "std")]
 #[cfg(test)]

@@ -603,7 +603,7 @@ impl CommonState {
         matches!(self.negotiated_version, Some(ProtocolVersion::TLSv1_3))
     }
 
-    pub(crate) fn process_main_protocol<Data>(
+    pub(crate) fn process_main_protocol<Data: crate::conn::SideData>(
         &mut self,
         msg: Message<'_>,
         state: crate::conn::state::StateBox<Data>,
@@ -1463,7 +1463,8 @@ impl From<usize> for CryptoRequirements {
     }
 }
 
-pub(crate) trait State<Data>: Send + Sync {
+/// What a connection does with its state, which is one side's `NextState`.
+pub(crate) trait State<Data>: Send + Sync + Sized {
     fn crypto_room(&self) -> Result<CryptoRequirements, Error> {
         Ok(0.into())
     }
@@ -1480,7 +1481,7 @@ pub(crate) trait State<Data>: Send + Sync {
         self: Box<Self>,
         cx: &mut Context<'_, Data>,
         message: Message<'_>,
-    ) -> Result<Box<dyn State<Data>>, Error>;
+    ) -> Result<Box<Self>, Error>;
 
     fn export_keying_material(
         &self,

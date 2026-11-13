@@ -85,9 +85,11 @@ fn ccs_transition_reuses_paid_state_without_allocating() {
     };
     let mut costs = Costs::new("real server CCS state transition");
     let state = costs.step(0, 0, linear, || {
-        let paid =
-            StateBox::<ServerConnectionData>::reserve::<hs::NextState<'static>>(&account).unwrap();
-        Charged::new(StateBox::new(state, paid), room.used())
+        let paid = StateBox::<ServerConnectionData>::reserve(&account).unwrap();
+        Charged::new(
+            StateBox::<ServerConnectionData>::new(state.into(), paid),
+            room.used(),
+        )
     });
     let state = costs.step(1, room.used(), linear, || {
         let mut cx = ServerContext {
