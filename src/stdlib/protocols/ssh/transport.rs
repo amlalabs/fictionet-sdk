@@ -45,7 +45,7 @@ mod zlib;
 pub use algorithms::{Cipher, Compression, HostAlgorithm, Kex, Mac};
 pub use dh::{DhGroup, GroupRequest, Groups, MAX_GROUP_BITS, MIN_GROUP_BITS, Moduli};
 use host::Signature;
-pub use host::{Curve, HostKey, HostKeys, PublicKey};
+pub use host::{Curve, HostKey, HostKeys, KeyBlobs, PublicKey, Rfc4253Keys, UserSignature};
 use packet::{Direction, KEY_BYTES, KEY_PACKETS};
 
 const STRICT_CLIENT: &str = "kex-strict-c-v00@openssh.com";
