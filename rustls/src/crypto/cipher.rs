@@ -339,6 +339,17 @@ pub struct AeadKey {
     used: usize,
 }
 
+/// A fork copies the bytes straight into a key of its own, which zeroizes
+/// them when dropped, as this one does.
+impl fictionet_buf::Fork for AeadKey {
+    fn fork(&self) -> Self {
+        Self {
+            buf: self.buf,
+            used: self.used,
+        }
+    }
+}
+
 impl AeadKey {
     #[cfg(feature = "tls12")]
     pub(crate) fn new(buf: &[u8]) -> Self {

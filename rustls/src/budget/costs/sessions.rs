@@ -145,7 +145,7 @@ fn measure_quic_full_and_resumed_sessions() {
                 crate::quic::ServerConnection::new(
                     server_config.clone(),
                     version,
-                    alloc::boxed::Box::new(move |_| crate::quic::ServerAnswer {
+                    Arc::new(move |_| crate::quic::ServerAnswer {
                         version,
                         params: Vec::new(),
                     }),

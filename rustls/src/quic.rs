@@ -1,4 +1,3 @@
-use alloc::boxed::Box;
 use alloc::collections::VecDeque;
 use alloc::vec::Vec;
 #[cfg(feature = "std")]
@@ -12,6 +11,7 @@ use crate::crypto::cipher::{AeadKey, Iv};
 use crate::crypto::tls13::{Expander, Hkdf, OkmBlock};
 use crate::enums::AlertDescription;
 use crate::error::Error;
+use crate::sync::Arc;
 use crate::tls13::key_schedule::{
     hkdf_expand_label, hkdf_expand_label_aead_key, hkdf_expand_label_block,
 };
@@ -23,9 +23,11 @@ mod connection {
     use core::fmt::{self, Debug};
     use core::ops::{Deref, DerefMut};
 
+    use fictionet_buf::Fork;
+
     use pki_types::ServerName;
 
-    use super::{AnswerClientParameters, DirectionalKeys, KeyChange, Version};
+    use super::{Answer, AnswerClientParameters, DirectionalKeys, KeyChange, Version};
     use crate::client::{ClientConfig, ClientConnectionData, Transport};
     use crate::common_state::{CommonState, Protocol, DEFAULT_BUFFER_LIMIT};
     use crate::conn::{ConnectionCore, SideData};
@@ -46,7 +48,7 @@ mod connection {
     /// A server connection is larger than a client one, as in
     /// [`crate::Connection`]: the variants are kept inline rather than boxed.
     #[allow(clippy::large_enum_variant)]
-    #[derive(Debug)]
+    #[derive(Debug, Fork)]
     pub enum Connection {
         /// A client connection
         Client(ClientConnection),
@@ -153,6 +155,7 @@ mod connection {
     }
 
     /// A QUIC client connection.
+    #[derive(Fork)]
     pub struct ClientConnection {
         inner: ConnectionCommon<ClientConnectionData>,
     }
@@ -260,6 +263,7 @@ mod connection {
     }
 
     /// A QUIC server connection.
+    #[derive(Fork)]
     pub struct ServerConnection {
         inner: ConnectionCommon<ServerConnectionData>,
     }
@@ -301,7 +305,7 @@ mod connection {
             core.common_state.protocol = Protocol::Quic;
             core.common_state.quic.version = quic_version;
             core.common_state.quic.early_version = quic_version;
-            core.common_state.quic.answer = Some(answer);
+            core.common_state.quic.answer = Some(Answer(answer));
             Ok(Self { inner: core.into() })
         }
 
@@ -361,6 +365,7 @@ mod connection {
     }
 
     /// A shared interface for QUIC connections.
+    #[derive(Fork)]
     pub struct ConnectionCommon<Data: SideData> {
         core: ConnectionCore<Data>,
         deframer_buffer: DeframerVecBuffer,
@@ -497,7 +502,7 @@ mod connection {
 #[cfg(feature = "std")]
 pub use connection::{ClientConnection, Connection, ConnectionCommon, ServerConnection};
 
-#[derive(Default)]
+#[derive(Default, Fork)]
 pub(crate) struct Quic {
     /// QUIC transport parameters received from the peer during the handshake
     pub(crate) params: Option<Vec<u8>>,
@@ -517,8 +522,17 @@ pub(crate) struct Quic {
     pub(crate) handshake_secrets_derived: bool,
     /// Server: its answer to the client's transport parameters, taken when
     /// the ClientHello is read
-    pub(crate) answer: Option<AnswerClientParameters>,
+    pub(crate) answer: Option<Answer>,
 }
+
+/// A server's answer to the client's transport parameters, as its
+/// connection keeps it until the ClientHello arrives. It is fixed for the run
+/// and writes nothing, so a fork shares it.
+#[derive(Fork)]
+pub(crate) struct Answer(#[fork(share)] pub(crate) Arc<AnswerFn>);
+
+/// What [`AnswerClientParameters`] points to.
+type AnswerFn = dyn Fn(&[u8]) -> ServerAnswer + Send + Sync;
 
 /// A QUIC server's transport parameters and the version its handshake
 /// continues in, chosen from the client's transport parameters
@@ -533,7 +547,12 @@ pub struct ServerAnswer {
 /// Reads a client's TLS-encoded transport parameters, as its ClientHello
 /// carries them, and gives the server's answer. The parameters are empty
 /// when the ClientHello has none, which fails the handshake afterwards.
-pub type AnswerClientParameters = Box<dyn FnOnce(&[u8]) -> ServerAnswer + Send + Sync>;
+///
+/// It is a setting fixed for the run: a function of the client's parameters
+/// that writes nothing, called once, which a fork of the connection shares.
+/// What it chose, the connection keeps
+/// ([`ServerConnection::negotiated_version`]).
+pub type AnswerClientParameters = Arc<dyn Fn(&[u8]) -> ServerAnswer + Send + Sync>;
 
 #[cfg(feature = "std")]
 impl Quic {
