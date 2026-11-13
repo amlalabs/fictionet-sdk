@@ -82,7 +82,7 @@ impl ssh::Handler for Shows {
         };
         let login = Login {
             image: image(),
-            user: &request.user,
+            user: std::str::from_utf8(&request.user).ok()?,
             account: facts.account,
             hostname: &facts.hostname,
             terminal: terminal.as_deref(),
