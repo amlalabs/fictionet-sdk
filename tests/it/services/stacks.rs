@@ -496,7 +496,7 @@ fn another_connection_wakes_a_stack_to_push_a_fill() {
 
 /// A FIX-like session with named timers: a heartbeat every 10 ms and a
 /// logon deadline, and a count of the client's lines.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum SessionTimer {
     Heartbeat,
     Logon,
@@ -576,13 +576,13 @@ fn named_timers_run_side_by_side() {
     let mut h = Harness::new(Seed::from_u64(0), Session::stack());
     h.settle().unwrap();
     assert_eq!(
-        h.layer().timer(&SessionTimer::Logon),
+        h.driver().timers().get(&SessionTimer::Logon),
         Some(Instant::ZERO + Duration::from_millis(25))
     );
     h.advance(Duration::from_millis(20)).unwrap();
     assert_eq!(h.layer().app().beats, 2);
     h.push(b"logon\n").unwrap();
-    assert_eq!(h.layer().timer(&SessionTimer::Logon), None);
+    assert_eq!(h.driver().timers().get(&SessionTimer::Logon), None);
     h.advance(Duration::from_millis(30)).unwrap();
     assert!(!h.ended());
     assert_eq!(h.layer().app().beats, 5);
