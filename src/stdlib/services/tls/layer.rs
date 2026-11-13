@@ -38,6 +38,192 @@ const BODY: usize = (1 << 14) + 2048;
 const ALERT_ROOM: usize = 64;
 const UNRECOGNIZED_NAME: [u8; 7] = [21, 3, 3, 0, 2, 2, 112];
 
+/// Whether an exploration broke the layer's rule `$variant` on purpose:
+/// always false in a build without the `explore` feature.
+macro_rules! broken {
+    ($layer:expr, $variant:ident) => {{
+        #[cfg(feature = "explore")]
+        {
+            $layer.mutation == Some(TlsMutation::$variant)
+        }
+        #[cfg(not(feature = "explore"))]
+        {
+            false
+        }
+    }};
+}
+
+/// One rule of [`TlsLayer`] broken on purpose, for the explorations that
+/// show their checks fail without it. Each is off unless an exploration
+/// selects it ([`TlsLayer::mutate`]).
+#[cfg(feature = "explore")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TlsMutation {
+    /// rustls queues an alert after this side's `close_notify` (its own
+    /// rule, broken in rustls).
+    LoudAfterClose,
+    /// The world's pick is answered even after the layer failed or was
+    /// reset.
+    AnswerAfterFailure,
+    /// A completion from below is taken even if it reports more than is
+    /// out.
+    UncheckedWritten,
+    /// The acceptor's alert goes down without being counted as emitted.
+    UncountedAlert,
+    /// A plaintext write is completed at any completion from below, before
+    /// its ciphertext is all out.
+    NoFence,
+    /// The completed plaintext handed up stays counted, and goes up again.
+    KeepCredit,
+    /// A write is taken while the handshake is still going.
+    WriteWhileHandshaking,
+    /// A write is taken after the layer began to close.
+    WriteWhileClosing,
+    /// The end goes down while ciphertext is still out.
+    EndBeforeDrain,
+    /// The end goes down again each time nothing else is pending.
+    EndAgain,
+    /// A reset keeps the output already made, and the connection.
+    AbortKeepsOutput,
+    /// A completion from below does not complete the plaintext write it
+    /// finished.
+    IgnoreWritten,
+    /// The acceptor's alert, once written, is kept as if still pending.
+    KeepWrittenAlert,
+    /// Nothing more is read once the layer began to close.
+    NoReadAfterClose,
+    /// Early data the config accepted is handed up as plaintext, before
+    /// the handshake is done.
+    TakeEarlyData,
+}
+
+/// What a [`TlsLayer`] holds, for explorations that take two states with
+/// equal snapshots as one: its own fields, and what rustls holds in the
+/// acceptor, the accepted hello and the connection. Times are taken from
+/// the instant the snapshot is read.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct TlsSnapshot {
+    acceptor: Option<rustls::explore::Snapshot>,
+    accepted: Option<Option<rustls::explore::Snapshot>>,
+    unpaid_config: bool,
+    tls: Option<rustls::explore::Snapshot>,
+    lent: bool,
+    input: Option<Vec<u8>>,
+    pending: bool,
+    alert_room: Option<usize>,
+    to_write: Option<Vec<u8>>,
+    to_close: bool,
+    hello: Option<(Option<String>, Vec<Vec<u8>>)>,
+    work: bool,
+    /// The deadline, in microseconds from now.
+    deadline: Option<i128>,
+    initialized: bool,
+    alert: Option<usize>,
+    reject: bool,
+    first_byte: Option<u8>,
+    failure: Option<std::mem::Discriminant<HandshakeError>>,
+    failed: bool,
+    peer_closed: bool,
+    input_ended: bool,
+    ended: bool,
+    closing: bool,
+    end_sent: bool,
+    reset: bool,
+    reset_sent: bool,
+    below: Option<TlsHeld>,
+    above: Option<TlsHeld>,
+    ciphertext_emitted: u64,
+    ciphertext_completed: u64,
+    plaintext_completion: Option<(usize, Option<u64>)>,
+    completed_plaintext_bytes: u64,
+    mutation: Option<TlsMutation>,
+}
+
+#[cfg(feature = "explore")]
+impl TlsSnapshot {
+    /// The ciphertext bytes handed below, and those reported written.
+    pub fn ciphertext(&self) -> (u64, u64) {
+        (self.ciphertext_emitted, self.ciphertext_completed)
+    }
+
+    /// The plaintext bytes of the write taken and not yet completed.
+    pub fn plaintext_pending(&self) -> u64 {
+        self.plaintext_completion
+            .map_or(0, |(bytes, _)| bytes as u64)
+    }
+
+    /// The plaintext bytes completed and not yet handed up.
+    pub fn credit(&self) -> u64 {
+        self.completed_plaintext_bytes
+    }
+
+    /// Whether an event waits to go up: plaintext, an end, a reset or a
+    /// completion.
+    pub fn events_waiting(&self) -> bool {
+        self.above.is_some() || self.completed_plaintext_bytes != 0
+    }
+
+    /// The command waiting for the driver.
+    pub fn below(&self) -> Option<&TlsHeld> {
+        self.below.as_ref()
+    }
+
+    /// Whether the layer began to close: its `close_notify`, a failure or
+    /// a reset.
+    pub fn closing(&self) -> bool {
+        self.closing
+    }
+
+    /// Whether the connection failed.
+    pub fn failed(&self) -> bool {
+        self.failed
+    }
+
+    /// Whether the connection was reset.
+    pub fn reset(&self) -> bool {
+        self.reset
+    }
+}
+
+/// A command or event a [`TlsSnapshot`] holds.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum TlsHeld {
+    /// Bytes.
+    Bytes(Vec<u8>),
+    /// A completion.
+    Written(u64),
+    /// The end of the stream.
+    End,
+    /// A reset.
+    Reset,
+}
+
+#[cfg(feature = "explore")]
+impl TlsHeld {
+    /// The command as a snapshot holds it.
+    pub fn command(command: &StreamCommand) -> TlsHeld {
+        match command {
+            StreamCommand::Write(bytes) => TlsHeld::Bytes(bytes.to_vec()),
+            StreamCommand::End => TlsHeld::End,
+            StreamCommand::Reset => TlsHeld::Reset,
+            StreamCommand::ResetSend(never) | StreamCommand::StopReceive(never) => match *never {},
+        }
+    }
+
+    /// The event as a snapshot holds it.
+    pub fn event(event: &StreamEvent) -> TlsHeld {
+        match event {
+            StreamEvent::Data(bytes) => TlsHeld::Bytes(bytes.to_vec()),
+            StreamEvent::Written(n) => TlsHeld::Written(*n),
+            StreamEvent::Ended => TlsHeld::End,
+            StreamEvent::Reset => TlsHeld::Reset,
+            StreamEvent::ReceiveReset(never) | StreamEvent::SendStopped(never) => match *never {},
+        }
+    }
+}
+
 /// The client's requested name and application protocols, before selection.
 #[derive(Audit)]
 pub struct Hello {
@@ -204,6 +390,10 @@ pub struct TlsLayer {
     ciphertext_completed: u64,
     plaintext_completion: Option<PlaintextCompletion>,
     completed_plaintext_bytes: u64,
+    /// The rule an exploration broke on purpose, if any.
+    #[cfg(feature = "explore")]
+    #[audit(skip)]
+    mutation: Option<TlsMutation>,
 }
 
 /// An accepted plaintext write, completed upstream once downstream has
@@ -341,6 +531,63 @@ impl TlsLayer {
             ciphertext_completed: 0,
             plaintext_completion: None,
             completed_plaintext_bytes: 0,
+            #[cfg(feature = "explore")]
+            mutation: None,
+        }
+    }
+
+    /// Breaks `mutation` on purpose from now on, for explorations.
+    #[cfg(feature = "explore")]
+    pub fn mutate(mut self, mutation: Option<TlsMutation>) -> Self {
+        self.mutation = mutation;
+        self
+    }
+
+    /// What the layer holds, with times taken from `now`, for explorations.
+    #[cfg(feature = "explore")]
+    pub fn snapshot(&self, now: Instant) -> TlsSnapshot {
+        let micros = |at: Instant| {
+            let at = at.since_start().as_micros() as i128;
+            at - now.since_start().as_micros() as i128
+        };
+        TlsSnapshot {
+            acceptor: self.acceptor.as_ref().and_then(Acceptor::snapshot),
+            accepted: self.accepted.as_ref().map(Accepted::snapshot),
+            unpaid_config: self.unpaid_config.is_some(),
+            tls: self.tls.as_ref().map(|tls| tls.snapshot()),
+            lent: self.lent.is_some(),
+            input: self.input.as_ref().map(|input| input.to_vec()),
+            pending: self.pending,
+            alert_room: self.alert_room.as_ref().map(Charge::bytes),
+            to_write: self.to_write.as_ref().map(|bytes| bytes.to_vec()),
+            to_close: self.to_close,
+            hello: self.hello.as_ref().map(|hello| {
+                (hello.server_name.clone(), hello.alpn.clone())
+            }),
+            work: self.work,
+            deadline: self.deadline.next().map(|(at, ())| micros(at)),
+            initialized: self.initialized,
+            alert: self.alert.as_ref().map(AcceptedAlert::len),
+            reject: self.reject,
+            first_byte: self.first_byte,
+            failure: self.failure.as_ref().map(std::mem::discriminant),
+            failed: self.failed,
+            peer_closed: self.peer_closed,
+            input_ended: self.input_ended,
+            ended: self.ended,
+            closing: self.closing,
+            end_sent: self.end_sent,
+            reset: self.reset,
+            reset_sent: self.reset_sent,
+            below: self.below.as_ref().map(TlsHeld::command),
+            above: self.above.as_ref().map(TlsHeld::event),
+            ciphertext_emitted: self.ciphertext_emitted,
+            ciphertext_completed: self.ciphertext_completed,
+            plaintext_completion: self
+                .plaintext_completion
+                .map(|c| (c.plaintext_bytes, c.ciphertext_end)),
+            completed_plaintext_bytes: self.completed_plaintext_bytes,
+            mutation: self.mutation,
         }
     }
 
@@ -407,11 +654,13 @@ impl TlsLayer {
         self.work = false;
         self.deadline = Timers::new();
         self.above = None;
-        self.below = None;
+        if !broken!(self, AbortKeepsOutput) {
+            self.below = None;
+            self.tls = None;
+        }
         self.acceptor = None;
         self.accepted = None;
         self.unpaid_config = None;
-        self.tls = None;
         self.input = None;
         self.pending = false;
         self.alert_room = None;
@@ -464,6 +713,11 @@ impl TlsLayer {
             return true;
         };
         match accepted.into_unbuffered(config.clone()) {
+            #[cfg(feature = "explore")]
+            Ok(mut tls) if broken!(self, LoudAfterClose) => {
+                tls.set_mutation(Some(rustls::explore::Mutation::LoudAfterClose));
+                self.tls = Some(tls);
+            }
             Ok(tls) => self.tls = Some(tls),
             Err(IntoConnectionError::Unpaid) => {
                 self.accepted = Some(accepted);
@@ -523,7 +777,9 @@ impl TlsLayer {
         // Input is read only while there is room above for its plaintext.
         // Without it, output still goes: rustls is given no input, which
         // it allows while no handshake message is being joined in it.
-        let read = !self.failed && self.above.is_none();
+        let read = !self.failed
+            && self.above.is_none()
+            && !(self.closing && broken!(self, NoReadAfterClose));
         let mut none: [u8; 0] = [];
         let bytes: &mut [u8] = match (&mut self.input, read) {
             (Some(input), true) => match input.make_mut(budget) {
@@ -540,6 +796,8 @@ impl TlsLayer {
         let mut done = 0;
         let mut error = None;
         let mut sealed = None;
+        #[cfg(feature = "explore")]
+        let mut early: Option<Vec<u8>> = None;
         let mut stopped = Step::Stop;
         loop {
             let UnbufferedStatus { discard, state } = tls.process_tls_records(&mut bytes[done..]);
@@ -610,6 +868,13 @@ impl TlsLayer {
                 // The budget has no room for what the next message may
                 // make: it waits in the input until memory frees.
                 Ok(ConnectionState::BlockedBudget) => Step::Wait,
+                #[cfg(feature = "explore")]
+                Ok(ConnectionState::ReadEarlyData(mut data)) if broken!(self, TakeEarlyData) => {
+                    if let Some(Ok(bytes)) = data.next_record() {
+                        early = Some(bytes.to_vec());
+                    }
+                    Step::Stop
+                }
                 Ok(ConnectionState::ReadEarlyData(_)) => {
                     error = Some(HandshakeError::Failed(
                         "early data is not taken on this connection".into(),
@@ -644,7 +909,11 @@ impl TlsLayer {
             }
         }
 
-        let moved = plain.is_some() || out.is_some() || done != 0 || error.is_some();
+        #[cfg(feature = "explore")]
+        let plain_early = early.is_some();
+        #[cfg(not(feature = "explore"))]
+        let plain_early = false;
+        let moved = plain.is_some() || plain_early || out.is_some() || done != 0 || error.is_some();
         if read {
             self.pending = matches!(stopped, Step::Wait) && error.is_none();
         }
@@ -657,6 +926,10 @@ impl TlsLayer {
             if done < input.len() {
                 self.input = Some(input.slice(done..input.len()));
             }
+        }
+        #[cfg(feature = "explore")]
+        if let Some(bytes) = early {
+            self.above = Some(StreamEvent::Data(Chunk::unpaid(bytes)));
         }
         if let Some(block) = out {
             let bytes = block.into_chunk()?;
@@ -723,12 +996,20 @@ impl TlsLayer {
         }
     }
 
+    /// The plaintext completed since it was last taken, handed up once.
+    fn take_credit(&mut self) -> u64 {
+        if broken!(self, KeepCredit) {
+            return self.completed_plaintext_bytes;
+        }
+        std::mem::take(&mut self.completed_plaintext_bytes)
+    }
+
     fn complete_plaintext_write(&mut self) {
         if let Some(PlaintextCompletion {
             plaintext_bytes,
             ciphertext_end: Some(end),
         }) = self.plaintext_completion
-            && self.ciphertext_completed >= end
+            && (self.ciphertext_completed >= end || broken!(self, NoFence))
         {
             self.completed_plaintext_bytes += plaintext_bytes as u64;
             self.plaintext_completion = None;
@@ -849,13 +1130,17 @@ impl Layer for TlsLayer {
         match event {
             event if self.reset => Ok(Admit::Closed(event)),
             StreamEvent::Written(n) => {
-                if n > self.ciphertext_emitted - self.ciphertext_completed {
+                if !broken!(self, UncheckedWritten)
+                    && n > self.ciphertext_emitted - self.ciphertext_completed
+                {
                     return Err(HandshakeError::Failed(
                         "TLS output completed more than once".into(),
                     ));
                 }
                 self.ciphertext_completed += n;
-                self.complete_plaintext_write();
+                if !broken!(self, IgnoreWritten) {
+                    self.complete_plaintext_write();
+                }
                 Ok(Admit::Taken)
             }
             StreamEvent::Reset => {
@@ -968,7 +1253,9 @@ impl Layer for TlsLayer {
             self.abort();
             return Ok(Admit::Taken);
         }
-        if self.closing || self.failed || self.reset {
+        let closing = self.closing
+            && !(matches!(command, StreamCommand::Write(_)) && broken!(self, WriteWhileClosing));
+        if closing || self.failed || self.reset {
             return Ok(Admit::Closed(command));
         }
         match command {
@@ -989,7 +1276,7 @@ impl Layer for TlsLayer {
                 // One plaintext write is outstanding until its ciphertext
                 // completes. Pipelining needs a completion record and a
                 // charge for each queued write.
-                if self.is_handshaking()
+                if (self.is_handshaking() && !broken!(self, WriteWhileHandshaking))
                     || self.plaintext_completion.is_some()
                     || self.output_pending()
                     || self.pending
@@ -1022,7 +1309,7 @@ impl Layer for TlsLayer {
         _env: &mut Env<'_, ()>,
         config: Self::Done,
     ) -> Result<(), HandshakeError> {
-        if self.failed || self.reset {
+        if (self.failed || self.reset) && !broken!(self, AnswerAfterFailure) {
             // A pick that finished after the handshake gave up.
             return Ok(());
         }
@@ -1107,9 +1394,16 @@ impl Layer for TlsLayer {
                 return Ok(moved);
             };
             self.reject = false;
-            self.alert = None;
+            if !broken!(self, KeepWrittenAlert) {
+                self.alert = None;
+            } else if bytes.is_empty() {
+                // The kept alert has nothing left to write.
+                return Ok(moved);
+            }
             if !bytes.is_empty() {
-                self.ciphertext_emitted += bytes.len() as u64;
+                if !broken!(self, UncountedAlert) {
+                    self.ciphertext_emitted += bytes.len() as u64;
+                }
                 self.below = Some(StreamCommand::Write(bytes));
             }
             return Ok(true);
@@ -1130,7 +1424,10 @@ impl Layer for TlsLayer {
             self.above = Some(StreamEvent::Ended);
             return Ok(true);
         }
-        if self.closing && !self.end_sent && !self.output_pending() {
+        if self.closing
+            && (!self.end_sent || broken!(self, EndAgain))
+            && (!self.output_pending() || (broken!(self, EndBeforeDrain) && self.below.is_none()))
+        {
             self.end_sent = true;
             self.below = Some(StreamCommand::End);
             return Ok(true);
@@ -1150,16 +1447,13 @@ impl Layer for TlsLayer {
 
     fn take_event(&mut self) -> Option<StreamEvent> {
         if self.completed_plaintext_bytes != 0 {
-            return Some(StreamEvent::Written(std::mem::take(
-                &mut self.completed_plaintext_bytes,
-            )));
+            return Some(StreamEvent::Written(self.take_credit()));
         }
         self.above.take()
     }
 
     fn take_urgent(&mut self) -> Option<StreamEvent> {
-        (self.completed_plaintext_bytes != 0)
-            .then(|| StreamEvent::Written(std::mem::take(&mut self.completed_plaintext_bytes)))
+        (self.completed_plaintext_bytes != 0).then(|| StreamEvent::Written(self.take_credit()))
     }
 
     fn take_work(&mut self) -> Option<Pick> {

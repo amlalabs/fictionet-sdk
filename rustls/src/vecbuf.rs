@@ -193,6 +193,17 @@ impl ChunkVecBuffer {
         self.chunks.is_empty()
     }
 
+    /// The bytes not yet taken, in order, for explorations.
+    #[cfg(feature = "explore")]
+    pub(crate) fn explore_bytes(&self) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        for (i, chunk) in self.chunks.iter().enumerate() {
+            let from = if i == 0 { self.prefix_used } else { 0 };
+            bytes.extend_from_slice(&chunk[from..]);
+        }
+        bytes
+    }
+
     /// How many bytes we're storing
     pub(crate) fn len(&self) -> usize {
         self.chunks

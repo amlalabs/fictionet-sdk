@@ -905,6 +905,13 @@ mod connection {
     }
 
     impl Acceptor {
+        /// What the acceptor holds, `None` once it has yielded its hello
+        /// or failed, for explorations.
+        #[cfg(feature = "explore")]
+        pub fn snapshot(&self) -> Option<crate::explore::Snapshot> {
+            Some(self.inner.as_ref()?.snapshot())
+        }
+
         /// An empty Acceptor whose connection's buffers are paid from
         /// `budget`, from the first byte it reads: see the
         /// [`budget`](crate::budget) module.
@@ -1181,6 +1188,15 @@ impl fictionet_buf::Fork for AcceptedInner {
 }
 
 impl Accepted {
+    /// What the accepted connection holds, `None` once its hello is
+    /// answered, for explorations. The hello itself is the one that was
+    /// read.
+    #[cfg(feature = "explore")]
+    pub fn snapshot(&self) -> Option<crate::explore::Snapshot> {
+        let inner = self.inner.as_ref()?;
+        Some(inner.connection.snapshot())
+    }
+
     /// Get the [`ClientHello`] for this connection.
     pub fn client_hello(&self) -> ClientHello<'_> {
         self.inner
@@ -1576,6 +1592,11 @@ impl crate::conn::SideData for ServerConnectionData {}
 
 impl crate::conn::sealed::Side for ServerConnectionData {
     type State = super::state::NextState<'static>;
+
+    #[cfg(feature = "explore")]
+    fn explore_state(state: &Self::State) -> crate::explore::StateId {
+        crate::explore::StateId::Server(core::mem::discriminant(state))
+    }
 }
 
 #[cfg(feature = "std")]

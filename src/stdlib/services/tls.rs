@@ -85,6 +85,8 @@ pub use factory::{
     CertifiedKey, Factory, Handshake, Negotiation, Opening, Selected, Selecting, Selection,
 };
 pub use layer::{Hello, Pick, Picking, TlsLayer};
+#[cfg(feature = "explore")]
+pub use layer::{TlsHeld, TlsMutation, TlsSnapshot};
 pub use secure::Secure;
 
 use std::future::poll_fn;
