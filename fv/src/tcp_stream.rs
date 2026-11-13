@@ -394,13 +394,10 @@ impl Model {
         if w.flags & (SYN | ACK) == SYN | ACK {
             // The SYN-ACK acknowledges a SYN the peer sent, with a right
             // checksum: the receiver checks it and drops the segment when
-            // it is wrong (RFC 9293 section 3.1, MUST-3). The libFuzzer
-            // build (`--cfg fuzzing`) breaks this: the vendored smoltcp's
-            // `verify_checksum` in `wire/tcp.rs` and `wire/ipv4.rs` then
-            // passes every segment.
+            // it is wrong (RFC 9293 section 3.1, MUST-3).
             // mutant: smoltcp/src/socket/tcp.rs:2256 `self.remote_seq_no = repr.seq_number + 1;` -> `self.remote_seq_no = repr.seq_number + 2;`
             // input: seed-1
-            // mutant: smoltcp/src/wire/tcp.rs:328 `if cfg!(fuzzing) {` -> `if true {`
+            // mutant: smoltcp/src/wire/tcp.rs:945 `if sum == Sum::Check && !packet.verify_checksum(src_addr, dst_addr) {` -> `if false {`
             // input: findings/tcp_stream/syn-with-bad-checksum-answered
             assert!(
                 self.syns.contains(&w.ack.wrapping_sub(1)),
