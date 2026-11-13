@@ -97,12 +97,329 @@ enum Exploration {
     /// Bounded HTTP/2 reader, directional session and detection checks.
     /// The layer composition models remain until their replacements land.
     Http2Layer,
+    /// Production HTTP/3 critical stream and completion guards.
+    QuicHttp3,
+    /// Production QUIC version selection and downgrade decisions.
+    QuicVersions,
+    /// UDP send retirement and urgent completion ordering.
+    QuicCompletions,
+    /// Receive stream final sizes over every bounded peer ordering.
+    QuicFinalSize,
+    /// Address token cache removal and wire version binding.
+    QuicTokens,
+    /// Transport parameter version information against hostile wire input.
+    QuicVersionInformation,
+    /// Received datagrams obey the advertised wire limit and keep their bytes.
+    QuicReceive,
+    /// Send descriptor reservation, acknowledgment and disposal ordering.
+    QuicSendStorage,
+    /// QUIC layer production handoff gate and urgent completions.
+    QuicFlight,
+    /// Production path credit and whole-segment transmit batch reservations.
+    QuicAmplification,
 }
 
 impl Exploration {
     /// Runs it; returns how many of its cases did not find what they should.
     fn run(self) -> usize {
         match self {
+            Exploration::QuicAmplification => usize::from(!check(
+                "QUIC amplification reservations",
+                &fictionet_explore::quic_protocol_amplification::Amplification,
+                Expect::Holds,
+            )),
+            Exploration::QuicFlight => {
+                use fictionet_explore::quic_flight::{Adapter, LayerFlight, Violation};
+                failed([
+                    check(
+                        "QUIC layer flight",
+                        &LayerFlight {
+                            adapter: Adapter::Correct,
+                        },
+                        Expect::Holds,
+                    ),
+                    breaks(
+                        "QUIC reopened handoff gate (control)",
+                        &LayerFlight {
+                            adapter: Adapter::ReopenGate,
+                        },
+                        Violation::OneOutstanding,
+                        |v| *v,
+                    ),
+                    check(
+                        "QUIC flight completion behind receive credit (control)",
+                        &LayerFlight {
+                            adapter: Adapter::BehindReceive,
+                        },
+                        Expect::Deadlock,
+                    ),
+                ])
+            }
+            Exploration::QuicSendStorage => {
+                use fictionet_explore::quic_send_storage::SendStorage;
+                [0, 4, 8, 12]
+                    .into_iter()
+                    .filter(|&units| {
+                        !check(
+                            &format!("QUIC send storage with {units} descriptor units"),
+                            &SendStorage { units },
+                            Expect::Holds,
+                        )
+                    })
+                    .count()
+            }
+            Exploration::QuicReceive => {
+                use fictionet_explore::quic_receive::{Adapter, DatagramReceive, Violation};
+                failed([
+                    check(
+                        "QUIC datagram receive",
+                        &DatagramReceive {
+                            adapter: Adapter::Correct,
+                            no_delivery: false,
+                        },
+                        Expect::Holds,
+                    ),
+                    breaks(
+                        "QUIC payload-only wire size (control)",
+                        &DatagramReceive {
+                            adapter: Adapter::PayloadLength,
+                            no_delivery: false,
+                        },
+                        Violation::WireAdmission,
+                        |v| *v,
+                    ),
+                    breaks(
+                        "QUIC storage as wire limit (control)",
+                        &DatagramReceive {
+                            adapter: Adapter::StorageLimit,
+                            no_delivery: false,
+                        },
+                        Violation::WireAdmission,
+                        |v| *v,
+                    ),
+                    breaks(
+                        "QUIC datagram delivery reachability",
+                        &DatagramReceive {
+                            adapter: Adapter::Correct,
+                            no_delivery: true,
+                        },
+                        Violation::NoDelivery,
+                        |v| *v,
+                    ),
+                ])
+            }
+            Exploration::QuicVersionInformation => {
+                use fictionet_explore::quic_protocol_information::{
+                    Information, Policy, Violation,
+                };
+                failed([
+                    check(
+                        "QUIC version information",
+                        &Information {
+                            policy: Policy::Production,
+                            require_no_acceptance: false,
+                        },
+                        Expect::Holds,
+                    ),
+                    breaks(
+                        "QUIC unchecked connection version (control)",
+                        &Information {
+                            policy: Policy::WithoutConnection,
+                            require_no_acceptance: false,
+                        },
+                        Violation::Decision,
+                        |v| *v,
+                    ),
+                    breaks(
+                        "QUIC copied version list (control)",
+                        &Information {
+                            policy: Policy::CopyInput,
+                            require_no_acceptance: false,
+                        },
+                        Violation::PaidStorage,
+                        |v| *v,
+                    ),
+                    breaks(
+                        "QUIC version acceptance reachability",
+                        &Information {
+                            policy: Policy::Production,
+                            require_no_acceptance: true,
+                        },
+                        Violation::NoAcceptance,
+                        |v| *v,
+                    ),
+                ])
+            }
+            Exploration::QuicFinalSize => {
+                use fictionet_explore::quic_protocol::final_size::{FinalSize, Violation};
+                failed([
+                    check(
+                        "QUIC final sizes",
+                        &FinalSize {
+                            require_no_final: false,
+                        },
+                        Expect::Holds,
+                    ),
+                    breaks(
+                        "QUIC final size reachability",
+                        &FinalSize {
+                            require_no_final: true,
+                        },
+                        Violation::NoFinal,
+                        |v| *v,
+                    ),
+                ])
+            }
+            Exploration::QuicTokens => {
+                use fictionet_explore::quic_storage::{Policy, Tokens, Violation};
+                failed([
+                    check(
+                        "QUIC address tokens",
+                        &Tokens {
+                            policy: Policy::Production,
+                            no_validation: false,
+                        },
+                        Expect::Holds,
+                    ),
+                    breaks(
+                        "QUIC token client version (control)",
+                        &Tokens {
+                            policy: Policy::WithoutClientVersion,
+                            no_validation: false,
+                        },
+                        Violation::ClientVersion,
+                        |v| *v,
+                    ),
+                    breaks(
+                        "QUIC token removal (control)",
+                        &Tokens {
+                            policy: Policy::WithoutRemoval,
+                            no_validation: false,
+                        },
+                        Violation::TakenOnce,
+                        |v| *v,
+                    ),
+                    breaks(
+                        "QUIC token server version (control)",
+                        &Tokens {
+                            policy: Policy::WithoutServerVersion,
+                            no_validation: false,
+                        },
+                        Violation::ServerVersion,
+                        |v| *v,
+                    ),
+                    breaks(
+                        "QUIC token validation reachability",
+                        &Tokens {
+                            policy: Policy::Production,
+                            no_validation: true,
+                        },
+                        Violation::NoValidation,
+                        |v| *v,
+                    ),
+                ])
+            }
+            Exploration::QuicVersions => {
+                use fictionet_explore::quic_protocol::{Policy, Versions, Violation};
+                failed([
+                    check(
+                        "QUIC version decisions",
+                        &Versions {
+                            policy: Policy::Production,
+                        },
+                        Expect::Holds,
+                    ),
+                    breaks(
+                        "QUIC ignored offer (control)",
+                        &Versions {
+                            policy: Policy::IgnoreOffer,
+                        },
+                        Violation::ServerChoosesOffered,
+                        |v| *v,
+                    ),
+                    breaks(
+                        "QUIC ignored downgrade (control)",
+                        &Versions {
+                            policy: Policy::IgnoreDowngrade,
+                        },
+                        Violation::NoDowngrade,
+                        |v| *v,
+                    ),
+                    breaks(
+                        "QUIC judging the negotiated version (control)",
+                        &Versions {
+                            policy: Policy::JudgeNegotiated,
+                        },
+                        Violation::NoFalseRefusal,
+                        |v| *v,
+                    ),
+                ])
+            }
+            Exploration::QuicCompletions => {
+                use fictionet_explore::quic_layers::{
+                    CompletionAdapter, DatagramCompletions, Violation,
+                };
+                failed([
+                    check(
+                        "QUIC UDP completions",
+                        &DatagramCompletions {
+                            adapter: CompletionAdapter::Correct,
+                        },
+                        Expect::Holds,
+                    ),
+                    breaks(
+                        "QUIC completion at admission (control)",
+                        &DatagramCompletions {
+                            adapter: CompletionAdapter::AtAdmission,
+                        },
+                        Violation::AfterHandoff,
+                        |v| *v,
+                    ),
+                    breaks(
+                        "QUIC repeated completion (control)",
+                        &DatagramCompletions {
+                            adapter: CompletionAdapter::Repeat,
+                        },
+                        Violation::OnceInOrder,
+                        |v| *v,
+                    ),
+                    check(
+                        "QUIC completion behind receive credit (control)",
+                        &DatagramCompletions {
+                            adapter: CompletionAdapter::BehindReceive,
+                        },
+                        Expect::Deadlock,
+                    ),
+                ])
+            }
+            Exploration::QuicHttp3 => {
+                use fictionet_explore::quic_http3::{Adapter, Guards, Violation};
+                failed([
+                    check(
+                        "HTTP/3 guards",
+                        &Guards {
+                            adapter: Adapter::Production,
+                        },
+                        Expect::Holds,
+                    ),
+                    breaks(
+                        "HTTP/3 forgotten critical streams (control)",
+                        &Guards {
+                            adapter: Adapter::ForgetStreams,
+                        },
+                        Violation::OneOfEach,
+                        |v| *v,
+                    ),
+                    breaks(
+                        "HTTP/3 excess completion (control)",
+                        &Guards {
+                            adapter: Adapter::Overcomplete,
+                        },
+                        Violation::CompletionOwned,
+                        |v| *v,
+                    ),
+                ])
+            }
             Exploration::Http2Layer => http2(),
             Exploration::Dissector => dissectors(),
             Exploration::DissectorTls => failed([

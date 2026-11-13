@@ -264,6 +264,106 @@ impl SendBuffer {
 /// A place in a [`SendBuffer`] for one write
 pub(super) struct Place<'a>(&'a mut SendBuffer);
 
+/// Observation of production send descriptor calls without connection machinery.
+#[cfg(feature = "explore")]
+pub mod explore {
+    use super::*;
+    use fictionet_buf::BudgetSnapshot;
+
+    /// A production send buffer and the budget it charges.
+    pub struct Descriptors {
+        buffer: SendBuffer,
+        budget: Budget,
+    }
+
+    /// Every mutable field of the buffer, with bytes represented by their contents.
+    /// This fixture admits static byte slices only, so no backing can have a lease,
+    /// charge or mutable owner omitted by this snapshot.
+    #[derive(Clone, Debug, PartialEq, Eq, Hash)]
+    pub struct Snapshot {
+        /// Payloads retained by each descriptor, in send order.
+        pub segments: Vec<Vec<u8>>,
+        /// Reserved descriptor slots.
+        pub capacity: usize,
+        first_slice: usize,
+        /// Charge that covers the descriptor allocation.
+        pub charged: usize,
+        /// The full budget counters.
+        pub budget: BudgetSnapshot,
+        /// Retained bytes not yet acknowledged.
+        pub unacked_len: usize,
+        front_trimmed: usize,
+        /// The next offset to write.
+        pub offset: u64,
+        unsent: u64,
+        acks: Vec<Range<u64>>,
+        retransmits: Vec<Range<u64>>,
+    }
+
+    impl Descriptors {
+        /// Construct with room for this many descriptor units, including moves.
+        pub fn new(units: usize) -> Self {
+            let budget = Budget::new(units * size_of::<Segment>());
+            Self {
+                buffer: SendBuffer::new(&budget),
+                budget,
+            }
+        }
+
+        /// Admit one byte using the production reservation and write path.
+        pub fn write(&mut self) -> bool {
+            let Some(place) = self.buffer.place() else {
+                return false;
+            };
+            place.write(b"x".as_slice().into());
+            true
+        }
+
+        /// Acknowledge a prefix already written by the application.
+        pub fn ack(&mut self, end: u64) {
+            assert!(end <= self.buffer.offset);
+            self.buffer.ack(0..end);
+        }
+
+        /// Discard descriptors and release their reservation.
+        pub fn discard(&mut self) {
+            self.buffer.discard();
+        }
+
+        /// Bytes required for a descriptor allocation of this many slots.
+        pub fn allocation(capacity: usize) -> usize {
+            capacity * size_of::<Segment>()
+        }
+
+        /// Read every production field used by subsequent calls.
+        pub fn snapshot(&self) -> Snapshot {
+            let buffer = &self.buffer;
+            Snapshot {
+                segments: buffer
+                    .unacked_segments
+                    .iter()
+                    .map(|segment| {
+                        let Segment::Bytes(bytes) = segment else {
+                            panic!("fixture admitted a charged chunk")
+                        };
+                        bytes.to_vec()
+                    })
+                    .collect(),
+                capacity: buffer.unacked_segments.capacity(),
+                first_slice: buffer.unacked_segments.as_slices().0.len(),
+                charged: buffer.charge.bytes(),
+                budget: self.budget.explore_snapshot(),
+                unacked_len: buffer.unacked_len,
+                front_trimmed: buffer.front_trimmed,
+                offset: buffer.offset,
+                unsent: buffer.unsent,
+                acks: buffer.acks.iter().collect(),
+                retransmits: buffer.retransmits.iter().collect(),
+            }
+        }
+    }
+}
+
 impl Place<'_> {
     /// Append application data to the end of the stream
     pub(super) fn write(self, data: Segment) {
