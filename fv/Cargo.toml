@@ -27,6 +27,13 @@ libfuzzer-sys = { version = "0.4", default-features = false }
 # takes its datagrams as BytesMut.
 ring = "0.17"
 bytes = "1"
+# The quic harness keeps a fork of every packet key rustls makes, to open
+# each datagram with it as well as with ring.
+fictionet-buf = { path = "../buf" }
+
+# The explore example drives the same specifications through the explorer.
+[dev-dependencies]
+fictionet-explore = { path = "../explore" }
 
 [features]
 libfuzzer = ["libfuzzer-sys/link_libfuzzer"]

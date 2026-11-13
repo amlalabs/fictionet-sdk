@@ -1,12 +1,14 @@
 import Lake
 open Lake DSL
 
-require aeneas from "../../../../../../../../tools/aeneas/backends/lean"
+require aeneas from "../../.aeneas-lean"
 require ip_verification from "../../../packet-udp/lean"
 
 package checksumProofs where
-  packagesDir := "../../../../../../../../tools/aeneas/backends/lean/.lake/packages"
+  packagesDir := "../../.aeneas-lean/.lake/packages"
   leanOptions := #[⟨`warningAsError, true⟩]
 
-lean_lib Checksum
+lean_lib Checksum where
+  roots := #[`Checksum.Funs]
+  globs := #[.one `Checksum.Types, .one `Checksum.FunsExternal, .one `Checksum.Funs]
 @[default_target] lean_lib Proofs

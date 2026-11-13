@@ -178,7 +178,7 @@ Each property of the model is a check on every state:
 | `ResetHeardOnBreak` | a run that ends because the connection broke offered the stack one reset; any other end offered none |
 | `EndsAreEarned` | a finished or idle run has the connection shut, an idle end came from the idle limit, a reset end from the stack's reset, a budget end from a need past the whole limit |
 | `FinishNeedsInput` | a finished or idle run has the stack's input over |
-| `Terminates` | on the graph: a lab that stops with the run still going is a deadlock, unless the others hold the memory it waits for; no cycle keeps the clock still |
+| `Terminates` | `Model::eventually` requires an actual runner result on every fair execution, including cycles that repeatedly reach idle points while time advances |
 | (new) `CancelEnds` | a run whose region is cancelled ends with `StackError::Cancelled` before every task waits again |
 
 The configurations became three setups. The base: two bytes, idle and
@@ -191,9 +191,22 @@ its own when its 1 ms timer fires. `StreamRunner_halfclose.cfg` checked
 checks with the rest.
 
 The key is everything the stack, the connection, the peer and the budget
-hold, the times the properties measure from, and the moves of the last
-3 ms with how long ago they were made; the module's documentation says why
-that fixes the runner's own state.
+hold, the times the properties measure from, and the runner's own state,
+which the production runner leaves in a `StreamProbe` after each poll
+behind the `explore` feature: what it holds each way, its read buffer,
+what it has not flushed or reported, its idle and write clocks, the ends
+of both directions, its memory flag, its work, how it stopped and the
+instant its timer wakes it, every time relative to now. A clock older
+than the longest limit reads as that limit, since the runner only asks
+whether a limit has run out. The key holds no move at a point where every
+task waits. Which tasks the lab has woken cannot be read, so between two
+such points the key holds the point the last move left, the move and the
+turns since. `cargo xtask explore stream` runs the stream explorations
+with `audit`: every state that merged with a kept one is replayed, must
+offer the same choices, and must reach the same key and verdicts under
+each of them. The audit found what the key lacked: whether the child holds
+a view of the budget and a waiter, and, between idle points, which tasks
+the lab had woken. The key holds them now.
 
 ## The datagram runner, explored: `explore/src/datagrams.rs`
 
@@ -222,7 +235,7 @@ them one per round through one slot.
 | `SentInOrder` | what went out before the stack's close is exactly what the stack handed down, in order; when every task waits the stack has nothing left to hand down unless it waits for memory |
 | `NothingAfterEnd` | nothing goes out after the stack handed down its close |
 | `CloseFlushes` | a run that finished because the socket closed has the stack owing nothing and holding nothing |
-| `TimerFires`, `CloseEnds` | on the graph: a lab that stops with the run still going is a deadlock, unless the socket is open with no timer armed, or the others hold the memory the run waits for |
+| `TimerFires`, `CloseEnds` | `Model::recurring` requires a runner result or an open socket with no armed timer; finite executions must end there too |
 | (new) `CancelEnds` | a run whose region is cancelled ends with `StackError::Cancelled` before every task waits again |
 
 The runner keeps no clock of its own, so the key is what the stack, the
@@ -253,7 +266,11 @@ that settled had no refusal and the stack waits for no memory of a view of
 its own (`Layer::waits_for_memory`); otherwise the runner waits for the
 release, as it does on an open socket.
 
-## The runners' results, November 13, 2026
+## Historical runner results, November 13, 2026
+
+The counts below predate the eventuality check and standing production
+mutations. They record the earlier runs, not validation of the current
+implementation.
 
 `cargo xtask explore stream datagrams`, release build, on the workstation
 under load:
@@ -270,20 +287,17 @@ under load:
 | stream, the stack says it is terminal once its End went out (control) | breaks `FinishNeedsInput` | 800 | 859 | 5 ms |
 | datagrams | holds | 4,680 | 5,773 | 33 ms |
 
-Each control is one wrong part outside the runner: in the stack, through
+The first five controls are one wrong part outside the runner: in the stack, through
 the `Layer` trait, or in the limits. The deadline rule's exploration
 (`cargo xtask explore runners`) keeps the datagram model's
 `_without_deadlineinwait` control: a layer that never declares its timer
 is a deadlock under both runners.
 
-The other controls of the two models turned off a rule inside the
-runners' own code (`live.rs`, `lifetime.rs`, `run_datagrams`). No wrong
-part outside the runner can break those: the stack, the connection, the
-socket and the budget reach the runner only through `Layer`,
-`Connection`, `DatagramSocket` and `Budget`, and none of them can make the
-runner read while it holds input or forget a report. So each rule was
-turned off once in the runner itself, by hand, the exploration of its
-setup was run, and the change was not kept:
+The following table records the earlier manual mutations inside
+`live.rs`, `lifetime.rs` and `run_datagrams`. These rules now have standing
+mutations behind the `explore` feature, run by the ordinary stream and
+datagram exploration commands. The historical counts are retained as
+historical measurements only.
 
 | Model control | Rule turned off in the runner | Setup | Found | States | Path |
 | --- | --- | --- | --- | ---: | ---: |
@@ -310,9 +324,58 @@ waits as movement while it holds input, so it never waits and the peer
 never acts again; the run above turned off the rule and kept a waiting
 read from counting, which is what the model's control did.
 
-`_without_oneconversation` has no Rust control: `datagrams` takes its
-stack by value and has no way to make another, so a fresh stack per
-datagram cannot be written against it.
+`_without_oneconversation` now uses `datagrams::Wrong::FreshConversation`:
+the exploration entry point makes the production runner replace its
+driver and stack on each receive. The recreated server loses its
+conversation state, and `InOrderOnce` detects that loss.
+
+The stream mutations, in table order, are `ReadWhileHeld`, `KeepReported`,
+`DropPartial`, `KeepWriteClock`, `KeepIdleOnRead`, `KeepIdleOnWrite`,
+`KeepIdleWhileBusy`, `IdleWhileMemory`, `OmitReset` and `IgnoreStarvation`.
+The datagram mutations are `EndOnRefusal`, `SendAfterEnd`,
+`ReceiveWhileHeld`, `KeepClosed`, `DropSend`, `EndBeforeSettled` and
+`IgnoreDeadline`. Each command requires the intended property or
+deadlock result, rather than accepting any failure.
+
+`Wrong::RearmsForever` adds a separate termination control. It drives the
+real stream runner through the public layer interface with a stack that
+rearms its pause after every timer firing. A standing test replays the
+reported cycle repeatedly, verifies that time advances and idle points
+recur, and checks that the runner never returns. This is a control on the
+termination statement's finite-pause assumption, not a claim that an
+arbitrary layer must terminate.
+
+The recurring target of the datagram runner and of the deadline rule's
+exploration has a control of the same kind. `datagrams::Wrong::RearmsForever`
+is a time server that arms its timer again each time it fires, and
+`runners::Kind::RearmsForever` a layer that does the same under both
+runners. The runner fires every one of those timers and time moves, but a
+timer is always armed, so each must be reported as a recurrence failure.
+
+The deleted configurations used two stream bytes, one byte of stack
+capacity, idle and write limits of two ticks, and at most one pause. The
+base pause lasted three ticks; memory disabled pauses and resets and
+allowed a fill, starvation and a child waiting for memory; speaks used
+a one-tick pause. The Rust setups retain those bounds in milliseconds.
+The half-close configuration's property is checked by the base setup.
+The datagram configuration used three datagrams, three queued closing
+replies, two rounds per yield and a two-tick timer. Rust retains three
+datagrams and the timer, but uses the production limit of 64 rounds and
+65 closing replies to cross that boundary. Both deleted modules and all
+their configurations were read from history; neither was restored.
+
+Termination assumes that time advances and other connections eventually
+release their memory. It does not assume that the peer sends, reads or
+closes. Datagram recurrence is equivalent to the two historical response
+properties within the finite datagram bound: after the last new timer,
+an armed timer must clear or the runner must end, and a closed socket
+cannot return to the open target. The timer-family exploration uses the
+same recurring target. Idle points remain acceptable for deadlock
+checking but cannot discharge these temporal obligations.
+
+These are finite explorations, not proofs for arbitrary traffic or all
+layer implementations. The model did not cover jobs; these explorations do
+not establish arbitrary job scheduling correctness either.
 
 The first runs found two gaps in the explorations, both fixed before the
 table above. Without a move that lets a millisecond pass, the peer could

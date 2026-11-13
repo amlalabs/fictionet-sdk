@@ -718,6 +718,11 @@ fn data_level(input: &mut Input) {
             continue;
         }
         let want = expected_mapping(idsn_a, offset, data, fin, checksums);
+        // RFC 8684 sections 3.3.1 and 3.7: data is sent under a mapping the
+        // receiver knows, and A, which has had no Data ACK, puts a mapping
+        // in every segment. Each mapping here covers only its own segment.
+        // the code as it is breaks it (65,535 bytes with DATA_FIN: no DSS at all)
+        // input: findings/mptcp/no-dss-for-65535-bytes-and-data-fin
         let dss = dss.expect("a segment with data or DATA_FIN has a DSS");
         // mutant: src/stdlib/protocols/mptcp.rs:1094 `let subflow_sequence_number = if payload.is_empty() { 0 } else { offset };` -> `let subflow_sequence_number = offset;`
         // input: seed-9
