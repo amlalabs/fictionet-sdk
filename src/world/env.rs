@@ -1,6 +1,6 @@
 //! [`Env`]: what a step reaches the world through.
 
-use super::core::{Core, Declared, Put, Taken};
+use super::core::{Core, Declared, Put, SPAWNED, Taken};
 use fictionet_buf::Fifo;
 
 use super::{AskId, BudgetId, Charge, Closed, LinkEnd, ProcId};
@@ -47,7 +47,7 @@ pub struct Env<'w, S, P> {
     state: &'w mut S,
     /// Procs spawned in this step, in spawn order, until the world puts
     /// them in place.
-    spawned: &'w mut Fifo<(ProcId, P)>,
+    spawned: &'w mut Fifo<(ProcId, P), SPAWNED>,
     me: ProcId,
     budget: BudgetId,
     declared: Declared,
@@ -59,7 +59,7 @@ impl<'w, S, P> Env<'w, S, P> {
     pub(super) fn new(
         core: &'w mut Core,
         state: &'w mut S,
-        spawned: &'w mut Fifo<(ProcId, P)>,
+        spawned: &'w mut Fifo<(ProcId, P), SPAWNED>,
         me: ProcId,
         cancelling: bool,
     ) -> Env<'w, S, P> {

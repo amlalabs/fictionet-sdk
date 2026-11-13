@@ -7,7 +7,7 @@ use crate::{Audit, Budget, Charge, Fork, Held};
 /// with the lowest index first, whatever order the slots were freed in.
 #[test]
 fn free_slots_are_reused_lowest_index_first() {
-    let mut arena = Arena::new();
+    let mut arena = Arena::<_>::new();
     let ids: Vec<Id<u32>> = (0..6).map(|n| arena.insert(n)).collect();
     for &i in &[4, 1, 3] {
         assert_eq!(arena.remove(ids[i]), Some(i as u32));
@@ -24,7 +24,7 @@ fn free_slots_are_reused_lowest_index_first() {
 #[test]
 fn the_same_calls_give_the_same_ids() {
     fn run() -> Vec<Id<u32>> {
-        let mut arena = Arena::new();
+        let mut arena = Arena::<_>::new();
         let mut ids = Vec::new();
         for n in 0..40u32 {
             if n % 3 == 2 {
@@ -43,7 +43,7 @@ fn the_same_calls_give_the_same_ids() {
 /// through it change nothing.
 #[test]
 fn a_stale_id_resolves_to_nothing() {
-    let mut arena = Arena::new();
+    let mut arena = Arena::<_>::new();
     let old = arena.insert(String::from("old"));
     assert_eq!(arena.remove(old).as_deref(), Some("old"));
     assert_eq!(arena.get(old), None);
@@ -62,7 +62,7 @@ fn a_stale_id_resolves_to_nothing() {
 /// generation a slot has not reached, resolves to nothing.
 #[test]
 fn an_id_never_given_out_resolves_to_nothing() {
-    let mut arena = Arena::new();
+    let mut arena = Arena::<_>::new();
     let id = arena.insert(1u8);
     let past_the_end = Id::<u8>::new(5, 0);
     let ahead = Id::<u8>::new(id.index, id.generation + 1);
@@ -78,7 +78,7 @@ fn an_id_never_given_out_resolves_to_nothing() {
 /// `get_mut` changes the value its id names, and only that one.
 #[test]
 fn get_mut_changes_the_value_its_id_names() {
-    let mut arena = Arena::new();
+    let mut arena = Arena::<_>::new();
     let a = arena.insert(vec![1u8]);
     let b = arena.insert(vec![2u8]);
     arena.get_mut(a).unwrap().push(9);
@@ -90,7 +90,7 @@ fn get_mut_changes_the_value_its_id_names() {
 /// resolves to it.
 #[test]
 fn iteration_is_in_index_order_with_each_values_id() {
-    let mut arena = Arena::new();
+    let mut arena = Arena::<_>::new();
     let ids: Vec<Id<char>> = "abcde".chars().map(|c| arena.insert(c)).collect();
     arena.remove(ids[1]);
     arena.remove(ids[3]);
@@ -110,7 +110,7 @@ fn iteration_is_in_index_order_with_each_values_id() {
 /// remove that took something, and a remove through a stale id leaves it.
 #[test]
 fn the_live_count_follows_inserts_and_removes() {
-    let mut arena = Arena::new();
+    let mut arena = Arena::<_>::new();
     assert!(arena.is_empty());
     let a = arena.insert(());
     let b = arena.insert(());
@@ -128,7 +128,7 @@ fn the_live_count_follows_inserts_and_removes() {
 /// goes to a new slot, so the last id the slot gave never resolves again.
 #[test]
 fn a_slot_whose_generations_ran_out_is_not_reused() {
-    let mut arena = Arena::new();
+    let mut arena = Arena::<_>::new();
     let first = arena.insert(1u8);
     arena.remove(first);
     // Bring the freed slot to its last generation, as 2^32 - 1 reuses
@@ -152,7 +152,7 @@ fn a_slot_whose_generations_ran_out_is_not_reused() {
 #[test]
 fn ids_are_plain_data_for_any_type() {
     struct Opaque;
-    let mut arena = Arena::new();
+    let mut arena = Arena::<_>::new();
     let a = arena.insert(Opaque);
     let b = arena.insert(Opaque);
     let copy = a;
@@ -170,7 +170,7 @@ fn ids_are_plain_data_for_any_type() {
 /// its own, and gives its next value the id the original would.
 #[test]
 fn a_forked_arena_resolves_the_same_ids_to_its_own_values() {
-    let mut arena = Arena::new();
+    let mut arena = Arena::<_>::new();
     let a = arena.insert(vec![1u8]);
     let b = arena.insert(vec![2u8]);
     let c = arena.insert(vec![3u8]);
@@ -195,7 +195,7 @@ fn a_forked_arena_resolves_the_same_ids_to_its_own_values() {
 #[test]
 fn an_arena_holds_what_its_values_hold() {
     let budget = Budget::new(100);
-    let mut arena: Arena<Charge> = Arena::new();
+    let mut arena: Arena<Charge> = Arena::<_>::new();
     let a = arena.insert(budget.charge(10).unwrap());
     arena.insert(budget.charge(20).unwrap());
     drop(arena.remove(a));
@@ -225,7 +225,7 @@ impl Choices {
 fn the_lowest_free_slot_comes_out_first_in_any_order() {
     for seed in 1..=32u64 {
         let mut choose = Choices(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
-        let mut arena = Arena::new();
+        let mut arena = Arena::<_>::new();
         let mut live: Vec<Id<u32>> = Vec::new();
         let mut free: BTreeSet<u32> = BTreeSet::new();
         let mut slots = 0u32;
@@ -251,7 +251,7 @@ fn the_lowest_free_slot_comes_out_first_in_any_order() {
 /// allocating again.
 #[test]
 fn an_arena_with_room_takes_that_many_without_growing() {
-    let mut arena = Arena::with_capacity(10);
+    let mut arena = Arena::<_>::with_capacity(10);
     let room = arena.slots.capacity();
     assert!(room >= 10);
     for n in 0..room {
@@ -265,7 +265,7 @@ fn an_arena_with_room_takes_that_many_without_growing() {
 /// greater id than an earlier one.
 #[test]
 fn ids_of_one_slot_order_by_generation() {
-    let mut arena = Arena::new();
+    let mut arena = Arena::<_>::new();
     let first = arena.insert('a');
     arena.remove(first);
     let second = arena.insert('b');
@@ -280,7 +280,7 @@ fn ids_of_one_slot_order_by_generation() {
 /// calls.
 #[test]
 fn a_forked_arena_keeps_its_room_and_grows_when_it_would() {
-    let mut arena = Arena::with_capacity(16);
+    let mut arena = Arena::<_>::with_capacity(16);
     let ids: Vec<Id<u32>> = (0..12).map(|n| arena.insert(n)).collect();
     for &i in &[3, 7, 1, 9, 5] {
         arena.remove(ids[i]);

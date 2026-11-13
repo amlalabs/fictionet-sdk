@@ -10,6 +10,39 @@ use super::link::{Link, LinkEnd, SendWait, Side, cost};
 use crate::time::Instant;
 use crate::{AttachError, Packet};
 
+// Proof sizes. Each container in the core is an array of a fixed number of
+// places under Kani and grows as it needs in every other build, where these
+// numbers mean nothing. Each is the fewest places the core's own harnesses
+// fill: one proc stepped once, which is the claim they check, with the root
+// node and the proc's own. A harness that needs more fails loudly when a
+// container fills, and raises the number here. A list the core makes while
+// it works is as long as what it lists can be.
+
+/// Procs: the step and `wake_at` harnesses run one. Each proc's part, its
+/// place in the ready queue, and the procs a scan lists are bounded by it.
+pub(super) const PROCS: usize = 1;
+
+/// Budget nodes: the root and the one proc's own node.
+pub(super) const NODES: usize = 2;
+
+/// Links: neither harness makes one, and one keeps the type usable.
+pub(super) const LINKS: usize = 1;
+
+/// Packets queued at one end of a link: neither harness queues one.
+pub(super) const QUEUED: usize = 1;
+
+/// Attachments: neither harness attaches a sandbox.
+pub(super) const ATTACHMENTS: usize = 1;
+
+/// Asks in flight: neither harness asks.
+pub(super) const ASKS: usize = 1;
+
+/// Procs one step spawns: the harnesses' proc spawns none.
+pub(super) const SPAWNED: usize = 1;
+
+/// Link ends, two to a link.
+const ENDS: usize = 2 * LINKS;
+
 /// The name of a proc: a part a world runs, spawned with
 /// [`World::spawn`](super::World::spawn) or [`Env::spawn`](super::Env::spawn).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Audit, Fork)]
@@ -101,19 +134,19 @@ pub(super) struct Core {
     /// Counts the waits armed, to order wakes at one time and waits for
     /// room.
     arming: u64,
-    procs: Arena<Proc>,
+    procs: Arena<Proc, PROCS>,
     /// Procs to step, each at most once.
-    pub(super) ready: Fifo<ProcId>,
-    links: Arena<Link>,
+    pub(super) ready: Fifo<ProcId, PROCS>,
+    links: Arena<Link, LINKS>,
     pub(super) budgets: Budgets,
     /// The root of the budget tree, which never refuses.
     root: BudgetId,
-    attachments: Arena<Attached>,
-    asks: Arena<Asked>,
+    attachments: Arena<Attached, ATTACHMENTS>,
+    asks: Arena<Asked, ASKS>,
 }
 
 /// Puts `id` on the ready queue, unless it is there already or gone.
-fn ready_in(procs: &mut Arena<Proc>, ready: &mut Fifo<ProcId>, id: ProcId) {
+fn ready_in(procs: &mut Arena<Proc, PROCS>, ready: &mut Fifo<ProcId, PROCS>, id: ProcId) {
     if let Some(proc) = procs.get_mut(id.0)
         && !proc.queued
     {
@@ -195,7 +228,7 @@ impl Core {
     }
 
     /// `id`'s children, in the order of their slots.
-    pub(super) fn children(&self, id: ProcId) -> Seq<ProcId> {
+    pub(super) fn children(&self, id: ProcId) -> Seq<ProcId, PROCS> {
         let mut children = Seq::new();
         for (child, proc) in self.procs.iter() {
             if proc.parent == Some(id) {
@@ -225,7 +258,7 @@ impl Core {
     /// Readies every proc whose wake time is at or before `now`, in time
     /// and then arming order, taking each wake out.
     pub(super) fn fire(&mut self, now: Instant) {
-        let mut due: Seq<(Instant, u64, ProcId)> = Seq::new();
+        let mut due: Seq<(Instant, u64, ProcId), PROCS> = Seq::new();
         for (id, proc) in self.procs.iter() {
             if let Some(Wake { at, arming }) = proc.wake
                 && at <= now
@@ -259,14 +292,14 @@ impl Core {
         // Procs waiting to charge, oldest first. Each is readied only if
         // its charge fits and no older one it competes with waits: room in
         // a node goes to the procs waiting for it in the order they came.
-        let mut waiting: Seq<(u64, ProcId, BudgetId, usize)> = Seq::new();
+        let mut waiting: Seq<(u64, ProcId, BudgetId, usize), PROCS> = Seq::new();
         for (id, proc) in self.procs.iter() {
             if let Some(Room { need, armed }) = proc.room {
                 let place = waiting.partition_point(|&(before, ..)| before < armed);
                 waiting.insert(place, (armed, ProcId(id), proc.budget, need));
             }
         }
-        let mut fit: Seq<ProcId> = Seq::new();
+        let mut fit: Seq<ProcId, { PROCS + ENDS }> = Seq::new();
         for place in 0..waiting.len() {
             let (_, id, node, need) = *waiting.get(place).expect("within the length");
             let first = (0..place).all(|before| {
@@ -347,7 +380,7 @@ impl Core {
         let on_links = std::mem::take(&mut proc.on_links);
         let on_asks = std::mem::take(&mut proc.on_asks);
         if on_links {
-            let mut mine = Seq::new();
+            let mut mine: Seq<LinkEnd, ENDS> = Seq::new();
             for (link, of) in self.links.iter() {
                 for side in [Side::Inside, Side::Outside] {
                     if of.end(side).owner == Some(id) && of.end(side).waited() {
@@ -361,7 +394,7 @@ impl Core {
             }
         }
         if on_asks {
-            let mut mine = Seq::new();
+            let mut mine: Seq<_, ASKS> = Seq::new();
             for (ask, of) in self.asks.iter() {
                 if of.by == id && of.waited {
                     mine.push(ask);
@@ -464,7 +497,7 @@ impl Core {
         let Some(proc) = self.procs.remove(id.0) else {
             return;
         };
-        let mut owned = Seq::new();
+        let mut owned: Seq<LinkEnd, ENDS> = Seq::new();
         for (link, of) in self.links.iter() {
             for side in [Side::Inside, Side::Outside] {
                 if of.end(side).owner == Some(id) {
@@ -476,7 +509,7 @@ impl Core {
             self.close(*owned.get(at).expect("within the length"));
         }
         self.retire_budget(proc.budget);
-        let mut asked = Seq::new();
+        let mut asked: Seq<_, ASKS> = Seq::new();
         for (ask, of) in self.asks.iter() {
             if of.by == id {
                 asked.push(ask);
@@ -724,7 +757,7 @@ impl Core {
         if gone.is_empty() {
             return;
         }
-        let mut moved = Seq::new();
+        let mut moved: Seq<_, LINKS> = Seq::new();
         for (id, link) in self.links.iter() {
             if gone.iter().any(|&gone| gone == link.payer) {
                 moved.push(id);

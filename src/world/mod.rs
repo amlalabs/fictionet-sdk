@@ -154,7 +154,7 @@ pub use self::real::{Bell, Real, RealError};
 pub use self::real::{RealClock, turn};
 pub use self::step::Step;
 
-use self::core::Core;
+use self::core::{Core, PROCS};
 use crate::AttachError;
 use crate::time::Instant;
 
@@ -166,7 +166,7 @@ pub struct World<S, P> {
     state: S,
     /// Each proc's part, at its id's index: `None` where the proc in that
     /// slot has retired.
-    parts: Seq<Option<P>>,
+    parts: Seq<Option<P>, PROCS>,
 }
 
 /// Why [`World::step`] refused a time.
