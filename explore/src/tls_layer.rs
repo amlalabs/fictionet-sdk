@@ -66,6 +66,9 @@ pub struct Setup {
     pub commands: u8,
     /// The carrier may report one byte it never took (`CarrierRepeats`).
     pub lies: bool,
+    /// The config takes early data, and the client resumes a session
+    /// and sends a record of early data with its hello (TLS 1.3).
+    pub early_data: bool,
 }
 
 impl Setup {
@@ -74,12 +77,14 @@ impl Setup {
         inputs: 4,
         commands: 3,
         lies: false,
+        early_data: false,
     };
     /// `Layer_live_base.cfg`: three peer inputs and two commands.
     pub const LIVE: Setup = Setup {
         inputs: 3,
         commands: 2,
         lies: false,
+        early_data: false,
     };
     /// `Layer_repeat_base.cfg`: a carrier that reports a byte it never
     /// took, once.
@@ -87,6 +92,15 @@ impl Setup {
         inputs: 4,
         commands: 3,
         lies: true,
+        early_data: false,
+    };
+    /// The `Layer_base.cfg` bounds, with a config that takes early data
+    /// and a client that sends some (`RustlsHoldsEarlyData`).
+    pub const EARLY: Setup = Setup {
+        inputs: 4,
+        commands: 3,
+        lies: false,
+        early_data: true,
     };
 }
 
@@ -137,23 +151,27 @@ impl TlsLayerModel {
         } else {
             &rustls::version::TLS13
         };
-        let config = tls::Selected {
+        let mut config = tls::Selected {
             certificate: certificate.clone(),
             alpn: Vec::new(),
         }
         .rustls_config()
         .unwrap();
+        if setup.early_data {
+            config.max_early_data_size = 1 << 14;
+        }
         let incompatible = tls::config_builder()
             .with_protocol_versions(&[other])
             .unwrap()
             .with_no_client_auth()
             .with_single_cert(certificate.chain.clone(), certificate.key.clone_key())
             .unwrap();
-        let client = tls::client_config_builder()
+        let mut client = tls::client_config_builder()
             .with_protocol_versions(&[version])
             .unwrap()
             .with_root_certificates(roots)
             .with_no_client_auth();
+        client.enable_early_data = setup.early_data;
         Self {
             version,
             setup,
@@ -162,6 +180,34 @@ impl TlsLayerModel {
             incompatible: Arc::new(incompatible),
             client: Arc::new(client),
         }
+    }
+
+    /// Runs a whole handshake between a client and a server of these
+    /// configs and run states, so that the client holds a session it can
+    /// resume and send early data on.
+    fn resume(&self, client_state: &mut rustls::RunState, server_state: &mut rustls::RunState) {
+        let mut client = rustls::ClientConnection::new(
+            self.client.clone(),
+            "layer.example".try_into().unwrap(),
+            client_state,
+        )
+        .unwrap();
+        let mut server = rustls::ServerConnection::new(self.config.clone(), server_state).unwrap();
+        for _ in 0..8 {
+            let mut bytes = client_output(&mut client);
+            server.read_tls(&mut bytes.as_slice()).unwrap();
+            server.process_new_packets(server_state).unwrap();
+            bytes.clear();
+            while server.wants_write() {
+                server.write_tls(&mut bytes).unwrap();
+            }
+            let mut rest = bytes.as_slice();
+            while !rest.is_empty() {
+                client.read_tls(&mut rest).unwrap();
+                client.process_new_packets(client_state).unwrap();
+            }
+        }
+        assert!(!client.is_handshaking() && !server.is_handshaking());
     }
 
     /// The same, with `mutation` broken in the layer.
@@ -673,6 +719,9 @@ impl State {
             Peer::Reset => {
                 world.peer_closed = true;
                 world.peer_gone = true;
+                // A reset from the peer resets the connection the carrier
+                // writes on too.
+                world.carrier.reset = true;
                 Input::Reset
             }
         };
@@ -869,18 +918,30 @@ impl Model for TlsLayerModel {
             Instant::ZERO,
             date(),
         );
-        let client = rustls::ClientConnection::new(
-            self.client.clone(),
-            "layer.example".try_into().unwrap(),
-            &mut client_state,
-        )
-        .unwrap();
         let mut server_state = tls::run_state_from(
             &SeededEntropy::new(Seed::from_u64(47)),
             Instant::ZERO,
             date(),
         );
         server_state.server_sessions = Box::new(tls::session_store(&Budget::unlimited()).unwrap());
+        let mut world = World::default();
+        if self.setup.early_data {
+            client_state.client_sessions =
+                Box::new(tls::client_session_store(&Budget::unlimited()).unwrap());
+            self.resume(&mut client_state, &mut server_state);
+        }
+        let mut client = rustls::ClientConnection::new(
+            self.client.clone(),
+            "layer.example".try_into().unwrap(),
+            &mut client_state,
+        )
+        .unwrap();
+        if self.setup.early_data {
+            let data = stream(0, RECORD);
+            let mut early = client.early_data().expect("the session allows early data");
+            early.write_all(&data).unwrap();
+            world.peer_sent = RECORD as u64;
+        }
         let layer = tls::TlsLayer::new(self.config.clone(), server_state)
             .handshake_by(Instant::ZERO + DEADLINE)
             .mutate(self.mutation);
@@ -895,7 +956,7 @@ impl Model for TlsLayerModel {
             client,
             client_state,
             pick: None,
-            world: World::default(),
+            world,
         }
     }
 
@@ -1116,17 +1177,24 @@ mod tests {
         let states = std::env::var("PROBE_STATES").map_or(2_000, |s| s.parse().unwrap());
         for version in [&rustls::version::TLS13, &rustls::version::TLS12] {
             let began = std::time::Instant::now();
-            let model = TlsLayerModel::new(version, Setup::LIVE);
+            let setup = match std::env::var("PROBE_SETUP").as_deref() {
+                Ok("base") => Setup::BASE,
+                Ok("repeat") => Setup::REPEAT,
+                Ok("early") => Setup::EARLY,
+                _ => Setup::LIVE,
+            };
+            let model = TlsLayerModel::new(version, setup);
             let report = explore(&model, Bounds { states, depth: 10_000 });
             eprintln!("{:?} {:?}: {report}", version.version, began.elapsed());
-            if let crate::Verdict::Violated { path, .. } = &report.verdict {
+            if let crate::Verdict::Violated { path, .. } | crate::Verdict::Recurrence { path, .. } = &report.verdict {
                 let mut state = model.start();
                 for choice in path {
                     model.apply(&mut state, *choice);
                     let layer = state.driver.layer().snapshot(state.driver.now());
                     eprintln!(
-                        "{choice:?}: {:?} pending {} credit {} cipher {:?} handshaking {} failed {}",
+                        "{choice:?}: {:?} owed {:?} pending {} credit {} cipher {:?} handshaking {} failed {}",
                         state.world,
+                        owed(&state),
                         layer.plaintext_pending(),
                         layer.credit(),
                         layer.ciphertext(),

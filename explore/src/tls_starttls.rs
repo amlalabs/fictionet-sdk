@@ -1,6 +1,8 @@
 //! STARTTLS schedules drive the mail session shared with the integration tests.
-//! Complete choice histories conservatively distinguish opaque TLS and driver
-//! states. This finite exploration covers plaintext input and the write fence;
+//! The key is the state the code holds: the session's input, output and
+//! counts, the TLS session it negotiated (the secure layer's and the TLS
+//! layer's snapshots), what the switch holds, and what the harness holds.
+//! This finite exploration covers plaintext input and the write fence;
 //! the integration tests exercise the subsequent cryptographic handshake.
 
 use crate::{Bounds, Model, Report, StateKey, explore};
@@ -11,7 +13,9 @@ use fictionet::stdlib::{
         Successor, Switch, Top,
     },
     network::ConnInfo,
+    services::tls::{SecureSnapshot, TlsHeld, TlsSnapshot},
 };
+use fictionet::time::Instant;
 use std::{
     convert::Infallible,
     sync::{Arc, Mutex},
@@ -287,17 +291,37 @@ impl<const INHERIT: bool> Starttls<INHERIT> {
 pub struct State<const INHERIT: bool> {
     harness: Harness<Switch<Plain, Success<INHERIT>>>,
     trace: Arc<Mutex<Trace>>,
-    path: Vec<Choice>,
     sent: usize,
+    /// The last move let the client take one byte of a longer reply.
+    split: bool,
     failed: bool,
+}
+
+/// What the mail session holds.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct Session {
+    input: Vec<u8>,
+    out: Vec<Vec<u8>>,
+    produced: u64,
+    written: u64,
+    next: Option<(SecureSnapshot, TlsSnapshot)>,
+    below: Vec<TlsHeld>,
+    input_over: bool,
+    end_sent: bool,
+    waiting: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Key {
-    path: Vec<Choice>,
+    session: Option<Session>,
+    /// Whether the switch owes a drop, and how many events it holds.
+    switch: (bool, Vec<TlsHeld>),
     trace: Trace,
     output: Vec<u8>,
+    unread: usize,
+    room: Option<usize>,
     sent: usize,
+    split: bool,
     failed: bool,
 }
 
@@ -305,11 +329,35 @@ impl<const INHERIT: bool> StateKey for State<INHERIT> {
     type Key = Key;
     type Clock = u8;
     fn key(&self) -> Key {
+        let switch = self.harness.layer();
+        // No time passes in this exploration: every time is from zero.
+        let session = switch.first().map(|plain| {
+            let mail = &plain.mail;
+            Session {
+                input: mail.input.clone(),
+                out: mail.out.iter().cloned().collect(),
+                produced: mail.produced,
+                written: mail.written,
+                next: mail
+                    .next
+                    .as_ref()
+                    .map(|secure| (secure.snapshot(), secure.tls().snapshot(Instant::ZERO))),
+                below: mail.below.iter().map(TlsHeld::event).collect(),
+                input_over: mail.input_over,
+                end_sent: mail.end_sent,
+                waiting: mail.waiting,
+            }
+        });
+        let (owed, below, _) = switch.held();
         Key {
-            path: self.path.clone(),
+            session,
+            switch: (owed, below.iter().map(TlsHeld::event).collect()),
             trace: self.trace.lock().unwrap().clone(),
             output: self.harness.output().to_vec(),
+            unread: self.harness.unread(),
+            room: self.harness.room(),
             sent: self.sent,
+            split: self.split,
             failed: self.failed,
         }
     }
@@ -351,8 +399,8 @@ impl<const INHERIT: bool> Model for Starttls<INHERIT> {
         State {
             harness,
             trace,
-            path: Vec::new(),
             sent: 0,
+            split: false,
             failed: false,
         }
     }
@@ -367,14 +415,14 @@ impl<const INHERIT: bool> Model for Starttls<INHERIT> {
             let pending = plain.mail.produced - plain.mail.written;
             if pending > 0 {
                 out.push(Choice::Write(pending as usize));
-                if pending > 1 && !matches!(state.path.last(), Some(Choice::Write(_))) {
+                if pending > 1 && !state.split {
                     out.push(Choice::Write(1));
                 }
             }
         }
     }
     fn apply(&self, state: &mut Self::State, choice: Choice) {
-        state.path.push(choice);
+        state.split = choice == Choice::Write(1);
         let result = match choice {
             Choice::Receive(end) => {
                 let bytes = INPUT[state.sent..end].concat();
