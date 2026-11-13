@@ -3,7 +3,7 @@
 The TLA+ models of how `Chain`, `Switch` and the `Driver` route items
 between layers (`tla/Route.tla`) and of `Children` over a multiplexed
 connection whose children live in `Slots` (`tla/Children.tla`), and the Kani
-proofs over `Slots`, `Budget` and `Charge`, `Timers` and `WorkOwner`
+proofs over `Slots`, `Budget` and `Charge`, the driver's `Timetable` and `WorkOwner`
 (`kani/mod.rs`). The code is in `src/stdlib/layer/`. What each model covers,
 what it leaves out, and what it found is in [VERIFICATION.md](VERIFICATION.md).
 
@@ -108,13 +108,9 @@ cargo kani -p fictionet --harness slots_never_answer_a_stale_id
 cargo kani -p fictionet --harness slots_never_answer_another_connections_id
 cargo kani -p fictionet --harness charges_split_and_drop_within_the_limit
 cargo kani -p fictionet --harness charges_sum_to_the_budget_and_never_pass_its_limit
-cargo kani -p fictionet --harness timers_in_order_three_names
-cargo kani -p fictionet --harness timers_get_three_names
-cargo kani -p fictionet --harness timers_in_order_first_armed_again
-cargo kani -p fictionet --harness timers_in_order_second_armed_again
-cargo kani -p fictionet --harness timers_in_order_first_armed_twice
-cargo kani -p fictionet --harness timers_in_order_one_name_three_times
-cargo kani -p fictionet --harness timers_cancel_fire_and_retain_touch_one_name
+cargo kani -p fictionet --harness arm_refuses_a_time_not_after_now
+cargo kani -p fictionet --harness take_due_removes_what_it_returns
+cargo kani -p fictionet --harness a_terminal_stacks_table_is_empty
 cargo kani -p fictionet --harness stream_credit_splits_keep_the_allocation_owned
 cargo kani -p fictionet --harness charges_sum_to_the_budget_and_never_pass_its_limit
 cargo kani -p fictionet --harness work_cancellation_stays_with_its_owner

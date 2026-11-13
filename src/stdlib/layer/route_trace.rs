@@ -23,6 +23,7 @@ use std::sync::Arc;
 
 use super::*;
 use fictionet::stdlib::codec::Lcg;
+use fictionet::time::Instant;
 use fictionet::{Seed, SeededEntropy};
 
 /// The seeds a run of the test covers.

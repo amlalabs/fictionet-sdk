@@ -163,9 +163,13 @@
 //!    rotating order. A stalled child holds only its own credit. A
 //!    refused event never holds up a write completion behind it
 //!    ([`Layer::take_urgent`]).
-//! 7. **Timers belong to owners.** A layer keeps its own timers
-//!    ([`Timers`]); they go when the layer goes. A child's timers are keyed
-//!    by its [`ChildId`], generation included.
+//! 7. **Timers are pushed, and fire once.** A layer [arms](Env::arm) a
+//!    timer for a time later than now, and the driver keeps it in the
+//!    stack's [`Timetable`] and takes it out when it fires. A part's timers
+//!    are named within its layer's ([`Nest`]): by [`Side`] in a [`Chain`],
+//!    and by [`ChildId`], generation included, in [`Children`]. A part
+//!    that ends has its timers disarmed, and a stack that is terminal has
+//!    none.
 //! 8. **Closed input is explicit.** A layer whose input has ended says
 //!    [`Admit::Closed`] instead of taking and dropping.
 //! 9. **A refused charge waits for memory.** It leaves the layer ready to
@@ -257,8 +261,9 @@ pub use carrier::{
 pub use chain::Chain;
 pub use children::{ChildReport, ChildWork, Children, Overrun};
 pub use choice::Later;
-pub use driver::{Driver, DriverError, Observations, TimerFault};
+pub use driver::{Driver, DriverError, Observations};
 pub use env::{Discard, Env, Observe};
+pub use fictionet::world::NotAfterNow;
 pub use framed::{
     BoundedDecode, BoundedWire, BoundedWriter, Decoded, Framed, FramedError, Framing, WriteFailure,
 };
@@ -266,9 +271,7 @@ pub use harness::{Harness, Worker};
 pub use observed::{Direction, ObservedEvent, ObservedStream, Source, Termination};
 pub use packet::{PacketCommand, PacketEvent, Packets, Whole};
 pub use switch::{Handoff, Handover, Successor, Switch};
-pub use timers::Timers;
-
-use fictionet::time::Instant;
+pub use timers::{Lower, Nest, Refused, Same, Timetable, Upper};
 
 /// One side of a boundary between protocols: what travels up through it,
 /// and what travels down.
@@ -368,7 +371,7 @@ impl<L: core::fmt::Debug + core::fmt::Display, U: core::fmt::Debug + core::fmt::
 /// from above, a due timer, and the result of work the layer asked for.
 /// Output leaves through [`take_command`](Self::take_command),
 /// [`take_event`](Self::take_event) and [`take_work`](Self::take_work), and
-/// [`deadline`](Self::deadline) says when the layer next needs time.
+/// the layer arms a timer through its [`Env`] when it next needs time.
 /// [`advance`](Self::advance) does internal work: a composed layer moves
 /// items between its parts there.
 ///
@@ -396,8 +399,8 @@ pub trait Layer: Sized {
     /// Whether the layer has nothing left to do on its own. The runner reads
     /// it for the whole stack: once the stack is terminal and its output has
     /// drained, the connection is finished without waiting for the peer to
-    /// end its side. A terminal layer reports no
-    /// [deadline](Self::deadline).
+    /// end its side. The driver disarms the timers of a stack that is
+    /// terminal.
     ///
     /// The layer at the top of a stack is terminal once both its directions
     /// are finished: it has sent its end and wants nothing more from the
@@ -436,8 +439,10 @@ pub trait Layer: Sized {
     /// Reports go to [`Env::report`]; nothing needs to read them for the
     /// protocol to make progress.
     type Report;
-    /// The layer's timer names. Use `()` for a layer with none.
-    type Timer: Clone + Eq;
+    /// The layer's timer names. Use `()` for a layer with none. The stack's
+    /// timers are kept in order of name as well as of time, so a name is
+    /// ordered, and they go wherever the stack runs, so a name can be sent.
+    type Timer: Clone + Ord + Send;
     /// Work the layer asks the world to do, such as a lookup or an
     /// application handler.
     type Work;
@@ -449,43 +454,36 @@ pub trait Layer: Sized {
     /// An event from the port below.
     fn on_event(
         &mut self,
-        env: &mut Env<'_, Self::Report>,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
         event: EventOf<Self::Lower>,
     ) -> Result<Admit<EventOf<Self::Lower>>, Self::Error>;
 
     /// A command from the port above.
     fn on_command(
         &mut self,
-        env: &mut Env<'_, Self::Report>,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
         command: CommandOf<Self::Upper>,
     ) -> Result<Admit<CommandOf<Self::Upper>>, Self::Error>;
 
-    /// The timer `timer`, which [`deadline`](Self::deadline) named, is due.
-    /// The layer disarms or rearms it. Returns whether the timer did anything.
+    /// The timer `timer`, which the layer [armed](Env::arm), is due. The
+    /// driver took it out of the stack's timers before this call, so it
+    /// goes off once; a layer that wants time again arms again, for a time
+    /// later than now. A timer whose purpose has gone, as when what it was
+    /// armed for has ended, may simply do nothing.
     ///
-    /// A layer may return `false` only when the timer no longer applies, as
-    /// when what it was armed for is gone. Its deadline is then `None` or
-    /// later than `env.now()`. A layer never returns `false` and leaves its
-    /// deadline due: nothing would move time forward. The driver checks
-    /// this in every build ([`DriverError::Timer`]).
-    ///
-    /// A layer made of parts, such as a [`Chain`] or [`Children`], answers
-    /// for itself, not for the part whose timer it fired. When that part's
-    /// timer no longer applies and another part's timer is due, the layer's
-    /// own deadline is still due, so it returns `true`: its next timer is
-    /// the other part's, and the caller fires that one next.
+    /// A layer made of parts hands the timer to the part that armed it.
     fn on_timer(
         &mut self,
-        _env: &mut Env<'_, Self::Report>,
+        _env: &mut Env<'_, Self::Report, Self::Timer>,
         _timer: Self::Timer,
-    ) -> Result<bool, Self::Error> {
-        Ok(false)
+    ) -> Result<(), Self::Error> {
+        Ok(())
     }
 
     /// Work from [`take_work`](Self::take_work) finished.
     fn on_done(
         &mut self,
-        _env: &mut Env<'_, Self::Report>,
+        _env: &mut Env<'_, Self::Report, Self::Timer>,
         _done: Self::Done,
     ) -> Result<(), Self::Error> {
         Ok(())
@@ -493,14 +491,20 @@ pub trait Layer: Sized {
 
     /// Does a bounded amount of internal work. Returns whether anything
     /// changed; the driver calls it again while something does.
-    fn advance(&mut self, _env: &mut Env<'_, Self::Report>) -> Result<bool, Self::Error> {
+    fn advance(
+        &mut self,
+        _env: &mut Env<'_, Self::Report, Self::Timer>,
+    ) -> Result<bool, Self::Error> {
         Ok(false)
     }
 
     /// Hands over the next command for the port below, if one is ready.
     /// `env` supplies the same scoped budget, entropy, clock, and reports as
     /// admission, so output transformations can reserve before allocating.
-    fn take_command(&mut self, env: &mut Env<'_, Self::Report>) -> Option<CommandOf<Self::Lower>>;
+    fn take_command(
+        &mut self,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<CommandOf<Self::Lower>>;
 
     /// Hands over the next event for the port above, if one is ready.
     fn take_event(&mut self) -> Option<EventOf<Self::Upper>>;
@@ -519,23 +523,6 @@ pub trait Layer: Sized {
 
     /// Hands over the next piece of work for the world, if there is one.
     fn take_work(&mut self) -> Option<Self::Work> {
-        None
-    }
-
-    /// The earliest armed timer and when it is due, or `None` when the layer
-    /// is not waiting for time.
-    ///
-    /// A deadline is a promise to act. Once it is due, the layer's next
-    /// [`on_timer`](Self::on_timer) does something, or the deadline moves. A
-    /// layer that waits for anything other than time (memory, room below,
-    /// its peer, work it asked for) reports no deadline for that wait: what
-    /// it waits for wakes it.
-    ///
-    /// A layer that [is terminal](Self::is_terminal) reports no deadline.
-    ///
-    /// `Timers` breaks ties by arming order; composites rotate ties
-    /// deterministically among owners.
-    fn deadline(&self) -> Option<(Instant, Self::Timer)> {
         None
     }
 }

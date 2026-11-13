@@ -12,7 +12,6 @@ use fictionet::stdlib::layer::{
 use fictionet::stdlib::network::ConnError;
 use fictionet::stdlib::network::packet::CheckedIpPacket;
 use fictionet::stdlib::network::transport::Tcp;
-use fictionet::time::Instant;
 
 use super::{Options, TcpLayer, Verdict};
 
@@ -117,12 +116,11 @@ trait Erased: EndpointState {
         env: &mut Env<'_, ()>,
         command: CommandOf<Tcp>,
     ) -> Result<Admit<CommandOf<Tcp>>, Infallible>;
-    fn timer(&mut self, env: &mut Env<'_, ()>) -> Result<bool, Infallible>;
+    fn timer(&mut self, env: &mut Env<'_, ()>) -> Result<(), Infallible>;
     fn advance(&mut self, env: &mut Env<'_, ()>) -> Result<bool, Infallible>;
     fn take_command(&mut self, env: &mut Env<'_, ()>) -> Option<PacketCommand<Packet>>;
     fn take_event(&mut self) -> Option<EventOf<Tcp>>;
     fn take_urgent(&mut self) -> Option<EventOf<Tcp>>;
-    fn deadline(&self) -> Option<(Instant, ())>;
     fn work(&mut self) -> Option<()>;
     fn done(&mut self, env: &mut Env<'_, ()>) -> Result<(), Infallible>;
     fn terminal(&self) -> bool;
@@ -156,7 +154,7 @@ where
     ) -> Result<Admit<CommandOf<Tcp>>, Infallible> {
         self.on_command(env, command)
     }
-    fn timer(&mut self, env: &mut Env<'_, ()>) -> Result<bool, Infallible> {
+    fn timer(&mut self, env: &mut Env<'_, ()>) -> Result<(), Infallible> {
         self.on_timer(env, ())
     }
     fn advance(&mut self, env: &mut Env<'_, ()>) -> Result<bool, Infallible> {
@@ -170,9 +168,6 @@ where
     }
     fn take_urgent(&mut self) -> Option<EventOf<Tcp>> {
         Layer::take_urgent(self)
-    }
-    fn deadline(&self) -> Option<(Instant, ())> {
-        Layer::deadline(self)
     }
     fn work(&mut self) -> Option<()> {
         self.take_work()
@@ -240,7 +235,7 @@ impl Layer for Stack {
     ) -> Result<Admit<CommandOf<Tcp>>, Infallible> {
         env.part(|env| self.0.command(env, command))
     }
-    fn on_timer(&mut self, env: &mut Env<'_, ()>, _: ()) -> Result<bool, Infallible> {
+    fn on_timer(&mut self, env: &mut Env<'_, ()>, _: ()) -> Result<(), Infallible> {
         env.part(|env| self.0.timer(env))
     }
     fn advance(&mut self, env: &mut Env<'_, ()>) -> Result<bool, Infallible> {
@@ -260,9 +255,6 @@ impl Layer for Stack {
     }
     fn on_done(&mut self, env: &mut Env<'_, ()>, _: ()) -> Result<(), Infallible> {
         env.part(|env| self.0.done(env))
-    }
-    fn deadline(&self) -> Option<(Instant, ())> {
-        self.0.deadline()
     }
 }
 
@@ -302,6 +294,7 @@ mod tests {
     use fictionet::stdlib::layer::probe::{Call, Probe, Task};
     use fictionet::stdlib::layer::{Driver, MAX_DEPTH, MessageCommand, MuxCommand};
     use fictionet::stdlib::network::transport::TcpControl;
+    use fictionet::time::Instant;
     use fictionet::{Seed, SeededEntropy};
 
     type Inner = Probe<Packets<CheckedIpPacket, Packet>, Tcp>;
@@ -352,6 +345,9 @@ mod tests {
         let _ = driver
             .command(MuxCommand::control(MessageCommand::Send(unlisten)))
             .unwrap();
+        driver.run().unwrap();
+        // The probe's timer, armed in its first advance, fires once time reaches it.
+        driver.set_now(driver.deadline().expect("the probe's timer"));
         driver.run().unwrap();
         assert!(driver.take_command().is_none());
         driver.complete(()).unwrap();

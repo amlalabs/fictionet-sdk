@@ -3,9 +3,8 @@ use std::task::{Context, Poll};
 
 use fictionet::Cx;
 use fictionet::stdlib::layer::{
-    Admit, Audit, ByteStream, CommandOf, Env, EventOf, Layer, Port, Top,
+    Admit, Audit, ByteStream, CommandOf, Env, EventOf, Layer, Port, Same, Timetable, Top,
 };
-use fictionet::time::Instant;
 
 use super::Job;
 
@@ -142,10 +141,12 @@ where
 /// picks a stack at run time from an open set, such as the server that
 /// answers a name on a shared TLS port.
 ///
-/// Its reports, work, results and errors are boxed, and its timers are the
-/// boxed stack's own: it names one, its earliest, and fires that one when
-/// it comes due. A stack chosen from a closed set needs no box: a
-/// [`Side`](fictionet::stdlib::layer::Side) of the choices is a layer.
+/// Its reports, work, results and errors are boxed. It keeps the boxed
+/// stack's timers in a [`Timetable`] of its own and arms one timer of its
+/// own for the earliest; when that fires, every one of the stack's timers
+/// that is due goes off, in order. A stack chosen from a closed set needs
+/// no box: a [`Side`](fictionet::stdlib::layer::Side) of the choices is a
+/// layer.
 pub struct Boxed<Lo: Port = ByteStream, Up: Port = Top> {
     inner: Box<dyn Erased<Lo, Up>>,
 }
@@ -172,10 +173,29 @@ impl<Lo: Port, Up: Port> Boxed<Lo, Up> {
             "composition is too deep"
         );
         Boxed {
-            inner: Box::new(stack),
+            inner: Box::new(Kept {
+                layer: stack,
+                timers: Timetable::new(),
+            }),
         }
     }
 }
+
+/// A boxed stack and its timers.
+struct Kept<L: Layer> {
+    layer: L,
+    timers: Timetable<L::Timer>,
+}
+
+/// The stack holds what it holds; its timers hold no charge.
+impl<L: Layer + Audit> Audit for Kept<L> {
+    fn audit(&self, held: &mut fictionet::stdlib::layer::Held) {
+        self.layer.audit(held);
+    }
+}
+
+/// The environment a boxed stack is called with, from the box's.
+type BoxEnv<'e> = Env<'e, BoxReport>;
 
 /// What [`Boxed`] needs of a stack, with its types boxed.
 trait Erased<Lo: Port, Up: Port>: Send + Audit {
@@ -184,22 +204,21 @@ trait Erased<Lo: Port, Up: Port>: Send + Audit {
     fn waits_for_memory(&self) -> bool;
     fn on_event(
         &mut self,
-        env: &mut Env<'_, BoxReport>,
+        env: &mut BoxEnv<'_>,
         event: EventOf<Lo>,
     ) -> Result<Admit<EventOf<Lo>>, BoxError>;
     fn on_command(
         &mut self,
-        env: &mut Env<'_, BoxReport>,
+        env: &mut BoxEnv<'_>,
         command: CommandOf<Up>,
     ) -> Result<Admit<CommandOf<Up>>, BoxError>;
-    fn on_timer(&mut self, env: &mut Env<'_, BoxReport>) -> Result<bool, BoxError>;
-    fn on_done(&mut self, env: &mut Env<'_, BoxReport>, done: BoxDone) -> Result<(), BoxError>;
-    fn advance(&mut self, env: &mut Env<'_, BoxReport>) -> Result<bool, BoxError>;
-    fn take_command(&mut self, env: &mut Env<'_, BoxReport>) -> Option<CommandOf<Lo>>;
+    fn on_timer(&mut self, env: &mut BoxEnv<'_>) -> Result<(), BoxError>;
+    fn on_done(&mut self, env: &mut BoxEnv<'_>, done: BoxDone) -> Result<(), BoxError>;
+    fn advance(&mut self, env: &mut BoxEnv<'_>) -> Result<bool, BoxError>;
+    fn take_command(&mut self, env: &mut BoxEnv<'_>) -> Option<CommandOf<Lo>>;
     fn take_event(&mut self) -> Option<EventOf<Up>>;
     fn take_urgent(&mut self) -> Option<EventOf<Up>>;
     fn take_work(&mut self) -> Option<BoxWork>;
-    fn deadline(&self) -> Option<Instant>;
 }
 
 fn boxed<L: Layer>(report: L::Report) -> BoxReport
@@ -218,7 +237,42 @@ fn error<E: Into<BoxError>>(e: E) -> BoxError {
     e.into()
 }
 
-impl<L, Lo: Port, Up: Port> Erased<Lo, Up> for L
+impl<L: Layer> Kept<L>
+where
+    L::Report: core::fmt::Debug + Send + 'static,
+{
+    /// Calls the stack, one level below the box, with its timers in the
+    /// box's table, then arms the box's own timer for the earliest of
+    /// them.
+    fn call<R>(
+        &mut self,
+        env: &mut BoxEnv<'_>,
+        body: impl FnOnce(&mut L, &mut Env<'_, L::Report, L::Timer>) -> R,
+    ) -> R {
+        let Kept { layer, timers } = self;
+        let result = env.with_timers(timers, |env| env.scoped(layer, boxed::<L>, Same, body));
+        self.arm(env);
+        result
+    }
+
+    /// Arms the box's timer for the stack's earliest. The box's timer is
+    /// always at the earliest of the stack's: one that has come and not
+    /// yet fired is the box's own, armed for that time and due now, so it
+    /// is left as it is.
+    fn arm(&self, env: &mut BoxEnv<'_>) {
+        match self.timers.next() {
+            None => {
+                env.disarm(&());
+            }
+            Some(at) if at > env.now() => {
+                let _ = env.arm((), at);
+            }
+            Some(_) => {}
+        }
+    }
+}
+
+impl<L, Lo: Port, Up: Port> Erased<Lo, Up> for Kept<L>
 where
     L: Layer<Lower = Lo, Upper = Up> + Audit + Send,
     L::Report: core::fmt::Debug + Send + 'static,
@@ -227,73 +281,72 @@ where
     L::Error: Into<BoxError> + Send + Sync + 'static,
 {
     fn depth(&self) -> usize {
-        Layer::depth(self)
+        Layer::depth(&self.layer)
     }
     fn is_terminal(&self) -> bool {
-        Layer::is_terminal(self)
+        Layer::is_terminal(&self.layer)
     }
     fn waits_for_memory(&self) -> bool {
-        Layer::waits_for_memory(self)
+        Layer::waits_for_memory(&self.layer)
     }
 
     fn on_event(
         &mut self,
-        env: &mut Env<'_, BoxReport>,
+        env: &mut BoxEnv<'_>,
         event: EventOf<Lo>,
     ) -> Result<Admit<EventOf<Lo>>, BoxError> {
-        env.scoped(boxed::<L>, |env| Layer::on_event(self, env, event))
+        self.call(env, |layer, env| layer.on_event(env, event))
             .map_err(error)
     }
 
     fn on_command(
         &mut self,
-        env: &mut Env<'_, BoxReport>,
+        env: &mut BoxEnv<'_>,
         command: CommandOf<Up>,
     ) -> Result<Admit<CommandOf<Up>>, BoxError> {
-        env.scoped(boxed::<L>, |env| Layer::on_command(self, env, command))
+        self.call(env, |layer, env| layer.on_command(env, command))
             .map_err(error)
     }
 
-    fn on_timer(&mut self, env: &mut Env<'_, BoxReport>) -> Result<bool, BoxError> {
-        let Some((_, timer)) = Layer::deadline(self) else {
-            return Ok(false);
-        };
-        env.scoped(boxed::<L>, |env| Layer::on_timer(self, env, timer))
-            .map_err(error)
+    /// Every timer of the stack's that is due goes off, in order. Each
+    /// timer the stack arms meanwhile is for a later time, so this ends.
+    fn on_timer(&mut self, env: &mut BoxEnv<'_>) -> Result<(), BoxError> {
+        while let Some(timer) = self.timers.take_due(env.now()) {
+            self.call(env, |layer, env| layer.on_timer(env, timer))
+                .map_err(error)?;
+        }
+        self.arm(env);
+        Ok(())
     }
 
-    fn on_done(&mut self, env: &mut Env<'_, BoxReport>, done: BoxDone) -> Result<(), BoxError> {
+    fn on_done(&mut self, env: &mut BoxEnv<'_>, done: BoxDone) -> Result<(), BoxError> {
         // Only this stack's own work comes back here.
         let Ok(done) = <L::Work as Job>::claim(done) else {
             return Ok(());
         };
-        env.scoped(boxed::<L>, |env| Layer::on_done(self, env, done))
+        self.call(env, |layer, env| layer.on_done(env, done))
             .map_err(error)
     }
 
-    fn advance(&mut self, env: &mut Env<'_, BoxReport>) -> Result<bool, BoxError> {
-        env.scoped(boxed::<L>, |env| Layer::advance(self, env))
+    fn advance(&mut self, env: &mut BoxEnv<'_>) -> Result<bool, BoxError> {
+        self.call(env, |layer, env| layer.advance(env))
             .map_err(error)
     }
 
-    fn take_command(&mut self, env: &mut Env<'_, BoxReport>) -> Option<CommandOf<Lo>> {
-        env.scoped(boxed::<L>, |env| Layer::take_command(self, env))
+    fn take_command(&mut self, env: &mut BoxEnv<'_>) -> Option<CommandOf<Lo>> {
+        self.call(env, |layer, env| layer.take_command(env))
     }
 
     fn take_event(&mut self) -> Option<EventOf<Up>> {
-        Layer::take_event(self)
+        Layer::take_event(&mut self.layer)
     }
 
     fn take_urgent(&mut self) -> Option<EventOf<Up>> {
-        Layer::take_urgent(self)
+        Layer::take_urgent(&mut self.layer)
     }
 
     fn take_work(&mut self) -> Option<BoxWork> {
-        Layer::take_work(self).map(Job::erase)
-    }
-
-    fn deadline(&self) -> Option<Instant> {
-        Layer::deadline(self).map(|(at, _)| at)
+        Layer::take_work(&mut self.layer).map(Job::erase)
     }
 }
 
@@ -316,6 +369,7 @@ impl<Lo: Port, Up: Port> Layer for Boxed<Lo, Up> {
     fn report_bytes(report: &BoxReport) -> Option<usize> {
         report.bytes
     }
+    /// The box's one timer, armed for the boxed stack's earliest.
     type Timer = ();
     type Work = BoxWork;
     type Done = BoxDone;
@@ -333,7 +387,7 @@ impl<Lo: Port, Up: Port> Layer for Boxed<Lo, Up> {
 
     fn on_event(
         &mut self,
-        env: &mut Env<'_, BoxReport>,
+        env: &mut BoxEnv<'_>,
         event: EventOf<Lo>,
     ) -> Result<Admit<EventOf<Lo>>, BoxError> {
         self.inner.on_event(env, event)
@@ -341,25 +395,25 @@ impl<Lo: Port, Up: Port> Layer for Boxed<Lo, Up> {
 
     fn on_command(
         &mut self,
-        env: &mut Env<'_, BoxReport>,
+        env: &mut BoxEnv<'_>,
         command: CommandOf<Up>,
     ) -> Result<Admit<CommandOf<Up>>, BoxError> {
         self.inner.on_command(env, command)
     }
 
-    fn on_timer(&mut self, env: &mut Env<'_, BoxReport>, _: ()) -> Result<bool, BoxError> {
+    fn on_timer(&mut self, env: &mut BoxEnv<'_>, (): ()) -> Result<(), BoxError> {
         self.inner.on_timer(env)
     }
 
-    fn on_done(&mut self, env: &mut Env<'_, BoxReport>, done: BoxDone) -> Result<(), BoxError> {
+    fn on_done(&mut self, env: &mut BoxEnv<'_>, done: BoxDone) -> Result<(), BoxError> {
         self.inner.on_done(env, done)
     }
 
-    fn advance(&mut self, env: &mut Env<'_, BoxReport>) -> Result<bool, BoxError> {
+    fn advance(&mut self, env: &mut BoxEnv<'_>) -> Result<bool, BoxError> {
         self.inner.advance(env)
     }
 
-    fn take_command(&mut self, env: &mut Env<'_, Self::Report>) -> Option<CommandOf<Lo>> {
+    fn take_command(&mut self, env: &mut BoxEnv<'_>) -> Option<CommandOf<Lo>> {
         self.inner.take_command(env)
     }
 
@@ -373,9 +427,5 @@ impl<Lo: Port, Up: Port> Layer for Boxed<Lo, Up> {
 
     fn take_work(&mut self) -> Option<BoxWork> {
         self.inner.take_work()
-    }
-
-    fn deadline(&self) -> Option<(Instant, ())> {
-        self.inner.deadline().map(|at| (at, ()))
     }
 }

@@ -1,6 +1,7 @@
 //! Kani proofs over the parts of the layer foundation that hold state of
 //! their own: the child slots of a mux, the budget, its charges and the
-//! containers they pay for, a layer's timers, and stream credit over chunks.
+//! containers they pay for, the driver's table of timers, and stream credit
+//! over chunks.
 //! Compiled only under `cargo kani`, as a child module of
 //! `src/stdlib/layer/mod.rs`, so every harness calls the production code
 //! through its public API.
@@ -617,7 +618,7 @@ fn a_refused_growth_changes_nothing() {
 }
 
 // ---------------------------------------------------------------------------
-// Timers (src/stdlib/layer/timers.rs)
+// The driver's table of timers (src/stdlib/layer/timers.rs, driver.rs)
 
 /// A moment `t` seconds into the run. Whole seconds keep the solver away
 /// from the division in `Duration::from_millis`.
@@ -625,145 +626,155 @@ fn at(t: u8) -> Instant {
     Instant::from_since_start(Duration::from_secs(t as u64))
 }
 
-// Three arms at any times up to 255 s, so a name may be armed again
-// (moving it) or not: `next` is the timer with the earliest time, and of
-// those with the same time, the one armed first, where arming again counts
-// as a new arming; `get` is each name's last arming and `len` counts the
-// names armed. The five harnesses below are every way three arms can name
-// timers, up to renaming; `Timers` only compares names, so they stand for
-// every sequence of three names. Symbolic names, or the five patterns in
-// one harness, took the solver past the memory cap, and so did the case of
-// three different names with every check at once, so it is split in two.
-
-/// Three different names: `next` and `len`.
-#[kani::proof]
-#[kani::unwind(12)]
-#[kani::solver(minisat)]
-fn timers_in_order_three_names() {
-    come_due_in_order([0, 1, 2], false);
-}
-
-/// Three different names: `get`.
-#[kani::proof]
-#[kani::unwind(12)]
-#[kani::solver(minisat)]
-fn timers_get_three_names() {
-    let times: [u8; 3] = [kani::any(), kani::any(), kani::any()];
-    let mut timers: Timers<u8> = Timers::new();
-    for n in 0..3u8 {
-        timers.set(n, at(times[n as usize]));
+/// A table of up to three timers, named 0 to 2, with two armed at any
+/// times later than the start: the state every harness below calls into.
+fn two_armed() -> (Timetable<u8, 3>, [u8; 2]) {
+    let times: [u8; 2] = [kani::any(), kani::any()];
+    kani::assume(times.iter().all(|t| *t > 0));
+    let mut timers = Timetable::new();
+    for (name, t) in times.iter().enumerate() {
+        assert!(timers.arm(name as u8, at(*t), at(0)).is_ok());
     }
-    for n in 0..3u8 {
-        assert!(timers.get(&n) == Some(at(times[n as usize])));
-    }
-    assert!(timers.get(&3) == None);
+    (timers, times)
 }
 
-/// The first name armed again last.
+/// `arm` refuses any time not later than now, with the time asked for
+/// and the time of the call, and leaves the table as it was; a later time
+/// is armed, for that time, whichever name it is. The one time not later
+/// than now it takes is the one the timer is armed for already, which
+/// changes nothing.
 #[kani::proof]
-#[kani::unwind(12)]
-#[kani::solver(minisat)]
-fn timers_in_order_first_armed_again() {
-    come_due_in_order([0, 1, 0], true);
-}
-
-/// The second name armed again.
-#[kani::proof]
-#[kani::unwind(12)]
-#[kani::solver(minisat)]
-fn timers_in_order_second_armed_again() {
-    come_due_in_order([0, 1, 1], true);
-}
-
-/// The first name armed twice, then another.
-#[kani::proof]
-#[kani::unwind(12)]
-#[kani::solver(minisat)]
-fn timers_in_order_first_armed_twice() {
-    come_due_in_order([0, 0, 1], true);
-}
-
-/// One name armed three times.
-#[kani::proof]
-#[kani::unwind(12)]
-#[kani::solver(minisat)]
-fn timers_in_order_one_name_three_times() {
-    come_due_in_order([0, 0, 0], true);
-}
-
-fn come_due_in_order(names: [u8; 3], check_get: bool) {
-    let times: [u8; 3] = [kani::any(), kani::any(), kani::any()];
-    let mut timers: Timers<u8> = Timers::new();
-    for i in 0..3 {
-        timers.set(names[i], at(times[i]));
-    }
-    // Arming i is still in force unless the same name was armed later.
-    let live = |i: usize| (i + 1..3).all(|j| names[j] != names[i]);
-    // The expected first timer, as its time and name.
-    let mut first: Option<(u8, u8)> = None;
-    let mut count = 0;
-    for i in 0..3 {
-        if live(i) {
-            count += 1;
-            // Ties go to the earlier arming: only a strictly earlier time wins.
-            if first.is_none_or(|(t, _)| times[i] < t) {
-                first = Some((times[i], names[i]));
-            }
+#[kani::unwind(5)]
+fn arm_refuses_a_time_not_after_now() {
+    let (mut timers, times) = two_armed();
+    let (name, when, now): (u8, u8, u8) = (kani::any(), kani::any(), kani::any());
+    kani::assume(name < 3);
+    let next = timers.next();
+    let unchanged = name < 2 && times[name as usize] == when;
+    let armed = timers.arm(name, at(when), at(now));
+    if unchanged {
+        assert!(armed.is_ok());
+        assert_eq!(timers.len(), 2);
+        assert_eq!(timers.next(), next);
+        assert_eq!(timers.get(&name), Some(at(when)));
+    } else if when <= now {
+        assert_eq!(
+            armed,
+            Err(NotAfterNow {
+                at: at(when),
+                now: at(now)
+            })
+        );
+        assert_eq!(timers.len(), 2);
+        assert_eq!(timers.next(), next);
+        for n in 0..2u8 {
+            assert_eq!(timers.get(&n), Some(at(times[n as usize])));
         }
-    }
-    assert!(timers.len() == count);
-    let (t, n) = first.unwrap();
-    assert!(timers.next() == Some((at(t), n)));
-    if check_get {
-        for n in 0..3u8 {
-            let last = (0..3).rev().find(|&i| names[i] == n);
-            assert!(timers.get(&n) == last.map(|i| at(times[i])));
-        }
-    }
-}
-
-/// Two timers armed at any times; then `cancel`, `fire` at any moment, or
-/// `retain`, on either name. `cancel` reports the timer was armed and
-/// disarms it; `fire` disarms exactly a timer that is due and says whether
-/// it did; `retain` disarms what it is told to. The other timer is left
-/// alone, and `next` is then the one left, if any.
-#[kani::proof]
-#[kani::unwind(12)]
-#[kani::solver(minisat)]
-fn timers_cancel_fire_and_retain_touch_one_name() {
-    let (t0, t1): (u8, u8) = (kani::any(), kani::any());
-    let mut timers: Timers<u8> = Timers::new();
-    timers.set(0, at(t0));
-    timers.set(1, at(t1));
-    let name: u8 = kani::any();
-    kani::assume(name < 2);
-    let (mine, other, other_name) = if name == 0 {
-        (t0, t1, 1u8)
+        assert_eq!(timers.get(&2), None);
     } else {
-        (t1, t0, 0u8)
+        assert!(armed.is_ok());
+        assert_eq!(timers.get(&name), Some(at(when)));
+        assert_eq!(timers.len(), if name < 2 { 2 } else { 3 });
+    }
+}
+
+/// `take_due` hands out the timer due first if it is due, and takes it
+/// out: it is no longer armed, one fewer is, and the other is untouched.
+/// When none is due it hands out nothing and changes nothing.
+#[kani::proof]
+#[kani::unwind(5)]
+fn take_due_removes_what_it_returns() {
+    let (mut timers, times) = two_armed();
+    let now: u8 = kani::any();
+    let first = times[0].min(times[1]);
+    match timers.take_due(at(now)) {
+        Some(name) => {
+            assert!(name < 2);
+            let (mine, other) = (times[name as usize], times[1 - name as usize]);
+            assert!(mine <= now);
+            // The one due first, and of two due together the one armed
+            // first.
+            assert!(mine == first);
+            assert!(name == 0 || times[1] < times[0]);
+            assert_eq!(timers.get(&name), None);
+            assert_eq!(timers.get(&(1 - name)), Some(at(other)));
+            assert_eq!(timers.len(), 1);
+        }
+        None => {
+            assert!(first > now);
+            assert_eq!(timers.len(), 2);
+            assert_eq!(timers.next(), Some(at(first)));
+        }
+    }
+}
+
+/// A layer that arms a timer in every advance, and is terminal once told.
+struct Ends {
+    terminal: bool,
+    when: u8,
+}
+
+impl Layer for Ends {
+    type Lower = ByteStream;
+    type Upper = Top;
+    type Report = ();
+    type Timer = u8;
+    type Work = ();
+    type Done = ();
+    type Error = core::convert::Infallible;
+    fn on_event(
+        &mut self,
+        _: &mut Env<'_, (), u8>,
+        event: StreamEvent,
+    ) -> Result<Admit<StreamEvent>, Self::Error> {
+        Ok(Admit::Blocked(event))
+    }
+    fn on_command(
+        &mut self,
+        _: &mut Env<'_, (), u8>,
+        command: core::convert::Infallible,
+    ) -> Result<Admit<core::convert::Infallible>, Self::Error> {
+        match command {}
+    }
+    fn advance(&mut self, env: &mut Env<'_, (), u8>) -> Result<bool, Self::Error> {
+        let _ = env.arm(0, at(self.when));
+        Ok(false)
+    }
+    fn take_command(&mut self, _: &mut Env<'_, (), u8>) -> Option<StreamCommand> {
+        None
+    }
+    fn take_event(&mut self) -> Option<core::convert::Infallible> {
+        None
+    }
+    fn is_terminal(&self) -> bool {
+        self.terminal
+    }
+}
+
+/// After a run of a stack that is terminal, whatever it armed in the run,
+/// its table is empty and it has no deadline. One that is not keeps what
+/// it armed.
+#[kani::proof]
+#[kani::unwind(3)]
+fn a_terminal_stacks_table_is_empty() {
+    let layer = Ends {
+        terminal: kani::any(),
+        when: kani::any(),
     };
-    let gone = match kani::any::<u8>() % 3 {
-        0 => {
-            assert!(timers.cancel(&name));
-            assert!(!timers.cancel(&name));
-            true
-        }
-        1 => {
-            let now: u8 = kani::any();
-            let fired = timers.fire(&name, at(now));
-            assert_eq!(fired, mine <= now);
-            fired
-        }
-        _ => {
-            timers.retain(|t| *t != name);
-            true
-        }
-    };
-    assert_eq!(timers.get(&name), if gone { None } else { Some(at(mine)) });
-    assert_eq!(timers.get(&other_name), Some(at(other)));
-    assert_eq!(timers.len(), if gone { 1 } else { 2 });
-    if gone {
-        assert_eq!(timers.next(), Some((at(other), other_name)));
+    kani::assume(layer.when > 0);
+    let (terminal, when) = (layer.terminal, layer.when);
+    let mut driver = Driver::new(
+        layer,
+        std::sync::Arc::new(fictionet::SeededEntropy::new(fictionet::Seed::from_u64(0))),
+        Budget::unlimited(),
+        at(0),
+    );
+    assert!(driver.run().is_ok());
+    if terminal {
+        assert!(driver.timers().is_empty());
+        assert_eq!(driver.deadline(), None);
+    } else {
+        assert_eq!(driver.deadline(), Some(at(when)));
     }
 }
 
