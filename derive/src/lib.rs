@@ -8,12 +8,18 @@
 //! that does hold a charge is found by the audit too: the budget then
 //! counts bytes that nothing the audit reaches holds, and the check fails.
 //!
+//! `#[derive(Fork)]` writes a `Fork` that forks every field. A field that
+//! is an `Arc` around something never written is marked `#[fork(share)]`,
+//! and its fork is a clone of the pointer. The mark is refused on a field
+//! that is not an `Arc`, and an `Arc` field without it is refused too.
+//!
 //! The written code names `::fictionet_buf`, so a crate that derives
 //! depends on `fictionet-buf` by that name.
 
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as Tokens;
-use quote::{format_ident, quote};
+use quote::{format_ident, quote, quote_spanned};
+use syn::spanned::Spanned;
 use syn::visit::Visit;
 use syn::{Data, DeriveInput, Fields, Ident, Type, parse_macro_input};
 
@@ -81,13 +87,8 @@ fn audit(input: &DeriveInput) -> syn::Result<Tokens> {
         }
     };
     let name = &input.ident;
-    let (impl_generics, type_generics, where_clause) = input.generics.split_for_impl();
-    let mut predicates: Vec<Tokens> = where_clause
-        .map(|clause| clause.predicates.iter().map(|p| quote!(#p)).collect())
-        .unwrap_or_default();
-    for ty in &bounds.types {
-        predicates.push(quote!(#ty: ::fictionet_buf::Audit));
-    }
+    let (impl_generics, type_generics, _) = input.generics.split_for_impl();
+    let predicates = bounds.predicates(&input.generics, quote!(::fictionet_buf::Audit));
     Ok(quote! {
         impl #impl_generics ::fictionet_buf::Audit for #name #type_generics
         where #(#predicates,)*
@@ -101,9 +102,163 @@ fn audit(input: &DeriveInput) -> syn::Result<Tokens> {
     })
 }
 
-/// The types that need an `Audit` bound: the field types that name a
-/// generic parameter, or, for a field whose type names the type being
-/// derived, the parameters it names.
+/// Writes a `Fork` that forks each field, with the same bounds as the
+/// `Audit` derive. A field marked `#[fork(share)]` must be an `Arc`; its
+/// fork is a clone of the pointer, and it adds no bound. An `Arc` field
+/// without the mark is refused, since `Arc` has no `Fork`: the error says
+/// to mark it, or to hold the value itself.
+#[proc_macro_derive(Fork, attributes(fork))]
+pub fn derive_fork(input: TokenStream) -> TokenStream {
+    let input = parse_macro_input!(input as DeriveInput);
+    match fork(&input) {
+        Ok(tokens) => tokens.into(),
+        Err(error) => error.to_compile_error().into(),
+    }
+}
+
+fn fork(input: &DeriveInput) -> syn::Result<Tokens> {
+    let params: Vec<Ident> = input
+        .generics
+        .type_params()
+        .map(|param| param.ident.clone())
+        .collect();
+    let mut bounds = Bounds {
+        name: &input.ident,
+        params: &params,
+        types: Vec::new(),
+    };
+    let body = match &input.data {
+        Data::Struct(data) => {
+            let (pattern, forked) = fork_fields(quote!(Self), &data.fields, &mut bounds)?;
+            quote!(let #pattern = self; #forked)
+        }
+        Data::Enum(data) if data.variants.is_empty() => quote!(match *self {}),
+        Data::Enum(data) => {
+            let mut arms = Vec::new();
+            for variant in &data.variants {
+                let name = &variant.ident;
+                let (pattern, forked) =
+                    fork_fields(quote!(Self::#name), &variant.fields, &mut bounds)?;
+                arms.push(quote!(#pattern => #forked,));
+            }
+            quote!(match self { #(#arms)* })
+        }
+        Data::Union(data) => {
+            return Err(syn::Error::new(
+                data.union_token.span,
+                "Fork cannot be derived for a union: which field is live is not known",
+            ));
+        }
+    };
+    let name = &input.ident;
+    let (impl_generics, type_generics, _) = input.generics.split_for_impl();
+    let predicates = bounds.predicates(&input.generics, quote!(::fictionet_buf::Fork));
+    Ok(quote! {
+        impl #impl_generics ::fictionet_buf::Fork for #name #type_generics
+        where #(#predicates,)*
+        {
+            fn fork(&self) -> Self {
+                #body
+            }
+        }
+    })
+}
+
+/// A pattern that binds every field by reference, written with braces so
+/// it fits named, tuple and unit shapes alike, and the value built from
+/// their forks.
+fn fork_fields(
+    path: Tokens,
+    fields: &Fields,
+    bounds: &mut Bounds<'_>,
+) -> syn::Result<(Tokens, Tokens)> {
+    let mut parts = Vec::new();
+    let mut forks = Vec::new();
+    for (index, field) in fields.iter().enumerate() {
+        let binding = format_ident!("__fork_{}", index);
+        let cfgs: Vec<_> = field
+            .attrs
+            .iter()
+            .filter(|a| a.path().is_ident("cfg"))
+            .collect();
+        let (member, named) = match &field.ident {
+            Some(name) => (syn::Member::Named(name.clone()), format!("`{name}`")),
+            None if !cfgs.is_empty() => {
+                return Err(syn::Error::new_spanned(
+                    field,
+                    "Fork cannot be derived for a tuple field under #[cfg]; name its fields",
+                ));
+            }
+            None => (syn::Member::Unnamed(index.into()), format!("field {index}")),
+        };
+        let forked = if shared(field)? {
+            if !is_arc(&field.ty) {
+                return Err(syn::Error::new_spanned(
+                    &field.ty,
+                    format!(
+                        "{named} is marked #[fork(share)] but is not an `Arc`: only what an \
+                         `Arc` points to can be shared between forks"
+                    ),
+                ));
+            }
+            // A clone of the pointer, which a type that is not std's `Arc`
+            // fails to match, at the field.
+            quote_spanned!(field.ty.span()=> ::std::sync::Arc::clone(#binding))
+        } else {
+            if is_arc(&field.ty) {
+                return Err(syn::Error::new_spanned(
+                    &field.ty,
+                    format!(
+                        "{named} is an `Arc`, which has no Fork: mark it #[fork(share)] if what it \
+                         points to is never written, or hold the value itself so that each fork \
+                         has its own"
+                    ),
+                ));
+            }
+            bounds.note(&field.ty);
+            quote!(::fictionet_buf::Fork::fork(#binding))
+        };
+        parts.push(quote!(#(#cfgs)* #member: #binding));
+        forks.push(quote!(#(#cfgs)* #member: #forked));
+    }
+    Ok((quote!(#path { #(#parts,)* }), quote!(#path { #(#forks,)* })))
+}
+
+/// Whether the field is marked `#[fork(share)]`.
+fn shared(field: &syn::Field) -> syn::Result<bool> {
+    let mut share = false;
+    for attr in field.attrs.iter().filter(|a| a.path().is_ident("fork")) {
+        attr.parse_nested_meta(|meta| {
+            if meta.path.is_ident("share") {
+                share = true;
+                Ok(())
+            } else {
+                Err(meta.error("the one fork field attribute is `share`"))
+            }
+        })?;
+    }
+    Ok(share)
+}
+
+/// Whether a field's type is written as an `Arc`: a path whose last part
+/// is `Arc` with one type argument. What it names is checked by the
+/// compiler, through the clone the derive writes for it.
+fn is_arc(ty: &Type) -> bool {
+    match ty {
+        Type::Group(group) => is_arc(&group.elem),
+        Type::Paren(paren) => is_arc(&paren.elem),
+        Type::Path(path) if path.qself.is_none() => path.path.segments.last().is_some_and(|last| {
+            last.ident == "Arc"
+                && matches!(&last.arguments, syn::PathArguments::AngleBracketed(args)
+                        if args.args.len() == 1)
+        }),
+        _ => false,
+    }
+}
+
+/// The types that need the derived trait as a bound: the field types that
+/// name a generic parameter, or, for a field whose type names the type
+/// being derived, the parameters it names.
 struct Bounds<'a> {
     name: &'a Ident,
     params: &'a [Ident],
@@ -132,6 +287,20 @@ impl Bounds<'_> {
         if !self.types.contains(&ty) {
             self.types.push(ty);
         }
+    }
+
+    /// The type's own where clause, and a bound that each noted type
+    /// implements `bound`.
+    fn predicates(&self, generics: &syn::Generics, bound: Tokens) -> Vec<Tokens> {
+        let mut predicates: Vec<Tokens> = generics
+            .where_clause
+            .iter()
+            .flat_map(|clause| clause.predicates.iter().map(|p| quote!(#p)))
+            .collect();
+        for ty in &self.types {
+            predicates.push(quote!(#ty: #bound));
+        }
+        predicates
     }
 }
 
