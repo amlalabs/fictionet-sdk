@@ -62,10 +62,12 @@
 //!   device that pulls into a full lane must break the bound.
 
 pub mod arena;
+pub mod datagrams;
 pub mod lab;
 pub mod lab_clock;
 pub mod runners;
 mod search;
+pub mod stream;
 pub mod world;
 pub mod world_core;
 pub mod world_edge;
