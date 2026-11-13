@@ -14,7 +14,7 @@
 //! world's deadline or one or two milliseconds past it
 //! ([`World::advance`]), as a late real loop may, or answers an ask still
 //! in flight. These properties are checked on every state, through the
-//! world's [`View`](fictionet::world::View):
+//! world's [`View`]:
 //!
 //! - **StepPost.** Once the ready queue is empty, which is when
 //!   `World::step` would return, the deadline is none or later than now.
@@ -372,7 +372,7 @@ impl Step<Seen, Part> for Budgeter {
     }
 }
 
-/// Charges [`TAKES`] bytes with the `charge` step, holds them 2 ms, gives
+/// Charges `TAKES` bytes with the `charge` step, holds them 2 ms, gives
 /// them back, and goes on 1 ms more before it ends, so that what readies
 /// a proc waiting for that room is the release and not the end of the
 /// proc that gave it back. One that says so notes in the world's state

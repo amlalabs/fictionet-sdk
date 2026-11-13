@@ -2,7 +2,7 @@
 //! it should. `cargo xtask explore` runs this.
 //!
 //! ```text
-//! explore [arena | runners | lab-clock | world-core | world-edge]...
+//! explore [arena | runners | lab-clock | world-core | world-edge | ssh-adjust]...
 //! ```
 //!
 //! With no names, it runs them all. It prints every report, with how long
@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 use fictionet_explore::arena::ArenaCalls;
 use fictionet_explore::lab_clock::{LabClock, Task};
 use fictionet_explore::runners::{Carrier, DatagramRunner, Kind, Runner, StreamRunner};
+use fictionet_explore::ssh_channel::{Adjust, Claim, Policy, Violation};
 use fictionet_explore::world_core::{self, Variant, WorldCore};
 use fictionet_explore::world_edge::{self, Adapter, Device, WorldEdge};
 use fictionet_explore::{Bounds, Expect, Model, Report, Verdict, explore};
@@ -46,15 +47,18 @@ enum Exploration {
     /// Two attachments' frames through the lanes, the edge and a world
     /// that may refuse, which must hold, and its two controls.
     WorldEdge,
+    /// Receive credit and adjustments on the production SSH channel.
+    SshAdjust,
 }
 
 impl Exploration {
-    const ALL: [Exploration; 5] = [
+    const ALL: [Exploration; 6] = [
         Exploration::Arena,
         Exploration::Runners,
         Exploration::LabClock,
         Exploration::WorldCore,
         Exploration::WorldEdge,
+        Exploration::SshAdjust,
     ];
 
     fn named(name: &str) -> Option<Exploration> {
@@ -64,6 +68,7 @@ impl Exploration {
             "lab-clock" => Some(Exploration::LabClock),
             "world-core" => Some(Exploration::WorldCore),
             "world-edge" => Some(Exploration::WorldEdge),
+            "ssh-adjust" => Some(Exploration::SshAdjust),
             _ => None,
         }
     }
@@ -71,6 +76,33 @@ impl Exploration {
     /// Runs it; returns how many of its cases did not find what they should.
     fn run(self) -> usize {
         match self {
+            Exploration::SshAdjust => {
+                let model = |policy, claim| Adjust {
+                    window: 64,
+                    transfer: 64,
+                    policy,
+                    claim,
+                };
+                failed([
+                    check(
+                        "SSH full window adjustments",
+                        &model(Policy::HalfWindow, Claim::AtMost),
+                        Expect::Holds,
+                    ),
+                    breaks(
+                        "SSH adjustment bound is attainable",
+                        &model(Policy::HalfWindow, Claim::Below),
+                        Violation::BoundReached,
+                        |violation| *violation,
+                    ),
+                    breaks(
+                        "SSH with an adjustment after every release (control)",
+                        &model(Policy::EveryRelease, Claim::AtMost),
+                        Violation::Few,
+                        |violation| *violation,
+                    ),
+                ])
+            }
             Exploration::Arena => {
                 let met = check(
                     "arena through every order of seven calls",
@@ -228,7 +260,7 @@ fn main() -> ExitCode {
                 None => {
                     eprintln!(
                         "unknown exploration {name}: expected arena, runners, lab-clock, \
-                         world-core or world-edge"
+                         world-core, world-edge or ssh-adjust"
                     );
                     return ExitCode::FAILURE;
                 }
