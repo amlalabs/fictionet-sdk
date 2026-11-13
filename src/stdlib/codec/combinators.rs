@@ -138,7 +138,7 @@ impl<M, const RAW: bool> Collect<M, RAW> {
 }
 
 /// Accepted line terminators.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Ending {
     /// Only CR followed by LF.
     Crlf,
@@ -176,6 +176,7 @@ impl Error for LineError {}
 /// Incremental line framing with a content limit and an ending policy.
 /// Overlong lines produce one error item, then skip through their terminator.
 /// The scan cursor keeps work linear, including split terminators.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Lines {
     max: usize,
     ending: Ending,

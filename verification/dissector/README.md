@@ -1,399 +1,210 @@
-# The dissector's passive path
+# Passive protocol verification
 
-The dissector (`src/stdlib/dissect`) reads what the observer saw of each
-TCP connection and shows it the way Wireshark does. `Dissector::apply`
-(`mod.rs`) hands each connection's bytes, gaps and ends to its
-`Conversation` (`conversation.rs`), which holds a prefix of each direction
-until a protocol is chosen and then drives that protocol. A registered
-protocol is a `Pair` (`registry.rs`) of `Observed` readers (`present.rs`),
-one per direction. The readers checked here are TLS (`tls.rs`, its records
-framed by `TlsRecords` in `protocols.rs`), HTTP/1 (`protocols/http1.rs`),
-HTTP/2 (`http2.rs`) and DNS over TCP (`protocols/dns.rs`). TLS 1.3 records
-are opened with the keys of the key log, through rustls's key schedule and
-record protection, and the decrypted bytes go to a `Conversation` of their
-own.
+The Rust explorations in `explore/src/dissector` drive production
+`Conversation`, `Pair`, `Observed`, `Http1`, `PartialTable` and endpoint HPACK
+`Table` code. `cargo xtask explore dissector` runs positive schedules and
+deliberately wrong public adapters. A state ceiling is unfinished, never a
+passing verdict. `cargo test -p fictionet-explore --lib dissector` also runs
+boundary regressions. Concrete capture regressions run with
+`cargo test -p fictionet --lib dissect`.
 
-This directory checks that path for bugs: four TLA+ models of the state
-across directions, gaps and ends, and Kani proofs of the readers on bounded
-inputs. The models' headers name the source lines they follow, at commit
-0b884a309 on `comp/v-dissect` (the code after the fixes below). The
-dissector (`src/stdlib/dissect`) and `codec/stream.rs` are unchanged from
-there through e2858ccc4, the main this directory was audited against, so
-those lines still hold; `protocols/hpack.rs` gained nine lines after line
-725, past the `Table::read_block` the models name. Every property has a
-configuration or a broken copy of its function that must fail it, and each
-failure was read to check that it fails for the stated reason. A
-counterexample's length below counts the states of TLC's trace, the
-initial state included.
+State keys contain actual decoder state, buffer contents and cursors, placement
+spans, selection prefixes and flags, shared method queues, both HPACK tables,
+and environment counters used by subsequent choices and assertions. Fixed
+factories and immutable model parameters are shared by every state of a run.
+The stream key excludes its fixed empty key log. No key is a replay history or
+a formatted debug string.
 
-What is checked:
+## Stream selection, gaps, ends and placement
 
-- A reader never panics and never stops making progress on any bytes
-  within the bound: each step takes at most its input, and something
-  unless it waits for more (Kani, every framing step).
-- After a gap, a reader whose framing only a length marks (TLS records,
-  HTTP/2 frames, DNS over TCP) stops that direction; HTTP/1 reads again
-  only from a head; nothing shown joins bytes from both sides of a gap
-  (`Stream.tla`, `dns.rs` and `frames.rs` proofs).
-- A FIN finishes what a reader held, so a message read to the close
-  completes; any other end discards it and tags the packet incomplete
-  (`Stream.tla`).
-- An item points into the packet shown only when all its bytes came in
-  that packet; bytes held from another packet, the end of the capture,
-  and decrypted bytes get a buffer of their own (`Stream.tla`,
-  `place.rs`).
-- A TLS record opens only under its own direction's key in use and at its
-  own sequence number; KeyUpdate moves only its own direction; the
-  decrypted stream is told of the bytes of every record it did not get,
-  ends cleanly only after whole, opened records, and receives only records
-  with the application-data content type opened under an application key
-  (`Tls.tla`, unit tests with real keys). This does not establish full
-  endpoint acceptance: the model omits handshake contents and the
-  endpoint's handshake state machine. The dissector uses the fork's
-  handshake parser; unit tests check rejection of malformed KeyUpdates
-  and hellos, and framing across oversized handshake messages.
-- HTTP/2's passive HPACK tables stay in step with the endpoints' decoders
-  in both directions, through blocks the capture could not read, size
-  updates and the cap on what it keeps; a gap stops that direction and
-  forgets its table, and the other direction reads on with its own
-  (`Hpack.tla`, `Stream.tla` "stop").
-- Each HTTP/1 response is framed by the method of the request it answers,
-  or by none (`Pairing.tla`).
+`stream::Stream` explores three packets, one missing token, delivery in chunks
+of one or two tokens, selection from either direction, selection after an
+end, and FIN, reset, truncated and finalized ends. Stop and head readers receive
+three two-token messages; the close reader receives one two-token message
+without gaps. The readers implement the public `Decode` and `Present`
+contracts, as the old model's token readers did. Framing, buffering, selection,
+placement and end drivers are production code. Concrete DNS, HTTP/1, HTTP/2
+and TLS grammar and reset behavior remain covered by Rust regressions and
+Kani harnesses rather than by the token reader.
 
-## Running
+Predicates check message boundaries, no joining across missing bytes, stopping
+after missing bytes, provenance of packet-backed output, finishing held bytes
+at FIN, and discarding them on other ends. The close reader must produce the
+complete input even when FIN preceded selection. Partial framed messages at
+FIN must report a malformed message. The production dissector's separate
+packet-level incomplete annotation remains covered by capture regressions;
+the `Pair` driver itself does not add that annotation.
 
-TLC 2.19 on JDK 21; Kani 0.68.0 with CBMC 6.11.0. From
-`verification/dissector/tla`, one configuration at a time, with state
-directories off `/tmp`:
+In particular, `a_capture_ending_mid_message_is_incomplete` checks that
+annotation; `reassembly_gap_resets_the_http2_header_table` and
+`reassembly_gap_before_the_first_bytes_also_stops_http2` exercise the concrete
+HTTP/2 reader. DNS's `a_reset_stops_tcp_only` harness checks its actual reset.
 
-```sh
-states=${STATES:?a directory for TLC states, not under /tmp}
-systemd-run --user --scope -q -p MemoryMax=10G -p MemorySwapMax=0 \
-  ~/.cache/adorably-fv/jdk/bin/java -Xmx2g -XX:+UseParallelGC \
-  -cp ~/.cache/adorably-fv/tla2tools.jar tlc2.TLC -workers 2 \
-  -metadir $states/Stream_stop_base -config Stream_stop_base.cfg Stream.tla
-```
+| Former switch | Public wrong part | Required violation |
+| --- | --- | --- |
+| StopOnReset | Reader continues after reset | ItemsAreMessages |
+| HeadOnly | Reader resumes without searching for a head | ItemsAreMessages |
+| DropBuffer | Protocol resets its decoder but retains its `Observed` input | NoJoinAcrossGap |
+| TellEarly | Caller omits a gap before selection | StopsAfterGap |
+| ShownPacket | Caller uses the last packet after capture end | PointsOnlyIntoItsPacket |
+| ClearAtEnd | Protocol ends `Observed` without clearing placement | PointsOnlyIntoItsPacket |
+| FinFinishes | Protocol discards held bytes at FIN | FinFinishesHeld |
+| EndAfterChoice | Caller drops a FIN before selection | FinFinishesHeld |
+| OthersDiscard | Protocol finishes a reset as FIN | OthersDiscardHeld |
 
-Every `*_base.cfg` must pass; every `*_without_<flag>.cfg` must report the
-violation its first comment line names. `CHECK_DEADLOCK FALSE` is set
-everywhere: a finished run has nothing left to do.
+The same predicates check positive schedules and controls. As in the old
+negative configurations, a control selects its named predicate. The production
+pair remains the positive implementation; only the buffer and placement
+controls supply a deliberately wrong `Protocol` around `Observed`.
 
-The Kani harnesses are compiled into the files whose functions they prove,
-under `cfg(kani)`, and call the production code:
+## HTTP request and response pairing
 
-Run one harness from the table at a time through the task runner:
+`pairing::Pairing` drives real HTTP heads and bodies. All sixteen GET/HEAD
+assignments for four requests are explored, with up to two gaps that can skip
+any remaining range, in both directions. A second family first feeds 63 HEAD
+requests, exercising the actual queue limit of 64 without changing production
+capacity. Responses consume that prefix before the four varied requests.
+Both body-bearing successes and bodiless responses are possible.
 
-```sh
-systemd-run --user --scope -q --slice=fictionet-work.slice \
-  -p MemoryMax=8G -p MemorySwapMax=0 \
-  env CARGO_BUILD_JOBS=4 CARGO_INCREMENTAL=0 \
-  CARGO_TARGET_DIR="${CARGO_TARGET_DIR:?set a dedicated target directory}" \
-  cargo xtask kani fictionet lib records_take_exactly_what_their_header_names
-```
+For a body-bearing response the selected boundary must agree with its request
+method or explicitly be unknown. With no loss or overflow it must agree.
+Bodiless responses exercise queue consumption and continued parsing; their
+method is not distinguishable from the public framing boundary, so their
+effect is checked by subsequent body-bearing responses. This is an
+observational check, not access to the private `answer` result.
 
-The former handshake-length and extension-reader harnesses were removed
-with the hand-written readers. Handshake payloads now use the rustls fork's
-parser. Unit tests cover malformed messages, bounded reassembly and exact
-skipping; those changes have no Kani proof here.
+Request-gap and response-gap controls omit the public reset notification and
+must fail `FramedByItsRequest`. The old MarkFull, NoHeadForgets, Sticky and
+PopEach mutations are internal queue operations, not swappable public parts:
+`Http1` owns the queue and role inference. No Rust control claims those exact
+mutations. Positive schedules cover overflow, initially unknown roles,
+repeated responses after loss, and method consumption. Read-only snapshots
+expose state without exposing mutation.
 
-The regression tests for the bugs below, and the dissector's other tests:
+## Passive HPACK evidence
 
-```sh
-systemd-run --user --scope -q --slice=fictionet-work.slice \
-  -p MemoryMax=8G -p MemorySwapMax=0 \
-  env CARGO_BUILD_JOBS=4 CARGO_INCREMENTAL=0 \
-  CARGO_TARGET_DIR="${CARGO_TARGET_DIR:?set a dedicated target directory}" \
-  cargo test -p fictionet --lib dissect
-```
+`hpack::Hpack` explores three and four blocks in each of two independent
+directions. Blocks insert new names, insert names indexed by either of the
+two newest dynamic entries, or update capacity. Capture delivery reads a block,
+fails to read it, or loses framing. The real endpoint decoder receives every
+block. Every retained common index must resolve to the same name and value;
+a sure capture must retain every endpoint entry, and valid observed blocks
+must not fail.
 
-## Stream.tla: one direction, from the observer to its reader
+The endpoint decoder's public settings limit is capped at 64 KiB. The graph
+uses capacities from zero through 4096, including capacities exactly at and
+beside minimum-entry boundaries. Separate production regressions drive the
+passive decoder at 64 KiB, 64 KiB plus one, and 64 KiB plus two. They check
+oversized-entry eviction, retaining the newest entry while evicting an older
+one across the storage cap, and resulting uncertainty. Another regression
+checks that an empty uncertain table remains uncertain when one minimum-sized
+entry would fit exactly. These are finite boundary checks, not a model with
+a configurable production storage cap.
 
-The sender's bytes are tokens in messages of `L` tokens. The observer
-delivers them one or two at a time, from the packet shown or released from
-an earlier one, reports gaps, and ends the direction with a FIN, a reset,
-or, at the end of the capture, as truncated or finalized. Before a protocol
-is chosen the tokens wait in the conversation's prefix; the choice comes
-from this direction's bytes or the other's. Three kinds of reader frame
-what they hold: `stop` (only a length marks a message: TLS records,
-HTTP/2, DNS over TCP), `head` (HTTP/1, which reads again from a head after
-a gap) and `close` (a message read to the end of the stream, as a decoder
-a user registers may be). Packets are numbered; 0 is the end of the
-capture, which shows no packet.
+Omitting unread-block or gap notifications is expressible through the public
+adapter API; both controls must fail `InStep`. The gap control corresponds to
+GapStops. The unread control is broader than ForgetUnsure: it omits `forget`
+entirely. StrictSure, ForgetUnsure, CapUnsure and UnknownNameForgets mutate
+private `PartialTable` internals and cannot be supplied as wrong parts of its
+public API. No control claims those private mutations. Their boundary behavior
+is checked on production tables; missing indexed names occur in the schedules.
 
-| Property | States |
+## TLS records
+
+`cargo xtask explore dissector-tls` feeds independently sealed AES-GCM records
+through the public production `TlsSession`. Both directions send handshake and
+application records, with one injected copy of any prior record in either
+direction. FIN may arrive at any record boundary or inside the next record.
+The first case includes early data without its key, one KeyUpdate per direction,
+application data under a handshake key, and another refused content type.
+The second case has no early data and two KeyUpdates per direction.
+
+The inner protocol records public data, gap and end calls. Its complete state
+is included alongside TLS secrets and sequence numbers, handshake buffers,
+framing and placement state, pending key-log entries and live-session counters,
+inner selection state, offsets and end flags. Debug output redacts secrets.
+The AEAD object is determined by the stored suite and secret and has no
+additional mutable inter-record state. These readers have no clocks.
+
+| Former property | Rust check |
 | --- | --- |
-| `ItemsAreMessages` | every message shown whole is one message of the sender's, all of it and nothing else; read to the close, it is the whole stream |
-| `NoJoinAcrossGap` | nothing shown holds bytes from both sides of a gap |
-| `StopsAfterGap` | a `stop` reader shows nothing from after its first gap |
-| `PointsOnlyIntoItsPacket` | an item that points into a packet points into the packet shown, never the end of the capture, and all its bytes came in it |
-| `FinFinishesHeld` | after a FIN nothing is held: what was held is shown, whole for `close`, cut short otherwise |
-| `OthersDiscardHeld` | after any other end nothing is held, nothing of it is shown, and the packet is tagged incomplete if a message was cut |
+| `OpenedInOrder` | Authenticated records belong to the receiving direction and their sender indexes increase strictly. |
+| `NoSilentHole` | Missing application bytes before delivered data require a gap after all earlier data. |
+| `InnerEndClean` | A clean inner end has no cut record and no unmarked missing application bytes. |
+| `KeysInStep` | At end, every whole genuine record except unavailable early data authenticated, through successive updates. |
+| `InnerOnlyAppData` | Inner bytes come only from application data under an application key. |
 
-| Config | Setting | Result |
-| --- | --- | --- |
-| `Stream_stop_base` | `stop`, three messages of two tokens, three packets, one gap | passes: 354,592 states generated, 274,488 distinct, depth 12 |
-| `Stream_head_base` | `head`, the same | passes: 371,216 generated, 297,104 distinct, depth 12 |
-| `Stream_close_base` | `close`, one message, no gap | passes: 1,180 generated, 870 distinct, depth 8 |
-| `Stream_without_stoponreset` | `Dns::reset` before 9ce2440c9: DNS over TCP reads on after a gap | violates `ItemsAreMessages` (3 states) |
-| `Stream_without_headonly` | HTTP/1 reads on from the byte after a gap | violates `ItemsAreMessages` (3 states) |
-| `Stream_without_dropbuffer` | `Observed::reset` keeps the bytes it held | violates `NoJoinAcrossGap` (4 states) |
-| `Stream_without_tellearly` | the conversation does not tell the protocol it chooses of a gap before the choice | violates `StopsAfterGap` (3 states) |
-| `Stream_without_shownpacket` | `apply` before 045b537eb: the end of the capture places bytes of the last packet in it | violates `PointsOnlyIntoItsPacket` (3 states) |
-| `Stream_without_clearatend` | `Pair::end` before 045b537eb: an end keeps the last run's offsets | violates `PointsOnlyIntoItsPacket` (4 states) |
-| `Stream_without_finfinishes` | a FIN discards what was held | violates `FinFinishesHeld` (3 states) |
-| `Stream_without_endafterchoice` | `Conversation::end` before 71f61b9e4: a FIN before the choice never reaches the protocol | violates `FinFinishesHeld` (4 states): the other direction chose, and the prefix stays held |
-| `Stream_without_othersdiscard` | a reset finishes what was held, as a FIN does | violates `OthersDiscardHeld` (3 states) |
+An additional delivery check requires every genuine application record to
+reach the inner protocol exactly once. It prevents a reader that emits nothing
+from satisfying the safety predicates vacuously.
 
-The `head` reader is more hopeful than `Http1`. After a gap the model
-skips to the next message's first token and reads on from there. The code
-(`Http1::decode`, protocols/http1.rs 130-147) looks for the next blank
-line (`Http1::find`) and reads everything before it as one head: when the
-gap fell inside a body, the rest of that body comes first, the head fails
-to parse, and `decode` skips the head along with it, telling the method
-queue of a miss. With a body in every message, that repeats at each head,
-and the direction shows nothing more. Nothing the code shows is missing
-from the model, so the properties hold of the code too; what the model
-shows after a gap inside a body, the code may not. The code also counts
-the bytes it holds while looking for that blank line as a message in
-progress (`Observed::waiting`), so an end that is not a FIN tags the
-packet `incomplete` where the model, holding nothing while it seeks, does
-not. Both are reported in the audit, not changed. A non-clean end before
-the protocol is chosen marks the direction as having lost bytes
-(`Conversation::lost`), as the model's `early` now does.
-
-## Tls.tla: opening both directions' records
-
-A record opens exactly when it was sealed by that direction's sender under
-the key tried at the number tried (`open_with`, rustls's
-`MessageDecrypter`). Each sender seals, in order: for the client, early
-data under a key the key log lacks (with `Early`); a handshake record
-under the handshake key; then under each application key a data record
-and a KeyUpdate, `K` times, and a last data record. With `Refused`, each
-sender also seals records an endpoint refuses: application data under the
-handshake key, and a record of another content type under application key
-0. The attacker adds copies of records sent before, of either direction.
-A FIN may cut the next record short.
-
-| Property | States |
+| Former switch | Public control or API limitation |
 | --- | --- |
-| `OpenedInOrder` | each direction opens only its own sender's records, each once and in the order sealed: never a copy, never the other direction's |
-| `NoSilentHole` | the decrypted stream never gets bytes past bytes it did not get without being told they are missing |
-| `InnerEndClean` | the decrypted stream ends cleanly only after whole records, with every byte since the last mark |
-| `KeysInStep` | with every key in the key log, each direction opens every record its sender sent, through every KeyUpdate of its own |
-| `InnerOnlyAppData` | the decrypted stream gets only what an endpoint takes as application data |
+| `MarkUnopened` | An inner `Protocol` drops gap callbacks; the same predicate must fail `NoSilentHole`. |
+| `WholeEnd` | An inner `Protocol` treats truncated ends as clean; it must fail `InnerEndClean`. |
+| `CheckSeq` | Authentication and nonce selection are owned by `TlsSession`; no replaceable decrypter is exposed. |
+| `KeepSeq` | A failed authentication cannot mutate the private sequence number through the public API. |
+| `AppAtZero` | Trial of a newly adopted application key is private. |
+| `UpdateOwn` | Direction key ownership cannot be redirected through the public API. |
+| `ResetSeq` | KeyUpdate sequence reset is private. |
+| `AppDataOnly` | The session owns decrypted forwarding; its public API cannot forward a refused plaintext record to the inner protocol. |
 
-| Config | Setting | Result |
-| --- | --- | --- |
-| `Tls_base` | early data, one KeyUpdate each way, one copy, refused records | passes: 5,640 generated, 1,921 distinct, depth 17 |
-| `Tls_noearly_base` | no early data, two KeyUpdates each way, one copy | passes: 5,635 generated, 2,142 distinct, depth 16 |
-| `Tls_without_checkseq` | a record opens at any number | violates `OpenedInOrder` (3 states): a copy opens |
-| `Tls_without_keepseq` | a record that does not open moves the number on | violates `KeysInStep` (5 states) |
-| `Tls_without_appatzero` | the application key is never tried during the handshake | violates `KeysInStep` (4 states) |
-| `Tls_without_updateown` | a KeyUpdate moves the other direction's key | violates `KeysInStep` (6 states) |
-| `Tls_without_resetseq` | the key after a KeyUpdate keeps the old number | violates `KeysInStep` (6 states) |
-| `Tls_without_markunopened` | `Tls::record` before 9fe091d0b: a record not opened leaves no mark | violates `NoSilentHole` (4 states) |
-| `Tls_without_wholeend` | `TlsSession::end` before 9fe091d0b: the decrypted stream always ends cleanly on a FIN | violates `InnerEndClean` (2 states) |
-| `Tls_without_appdataonly` | `Tls::record` before 6fc3f7e3a: every opened record that is not a handshake message or an alert reaches the decrypted stream | violates `InnerOnlyAppData` (3 states): the server's application data under the handshake key, right after its handshake record |
+The two public controls lose evidence at the receiving protocol, rather than
+mutating private TLS fields. The other six private mutations have no controls.
+Positive cases completed at 14,219 states and 27,742 transitions in
+0.58 seconds, and 10,274 states and 19,864 transitions in 0.40 seconds.
 
-The model takes rustls's AEAD as given: a record opens only under its key
-and nonce. Two unit tests in `tls.rs` run the real key schedule and record
-protection: `records_open_only_at_their_own_number_and_key` (copies,
-records ahead of their number and the other direction's records open
-nothing and leave the number; a KeyUpdate in either direction moves only
-that direction) and `a_key_update_replaces_the_key`.
+## Completed command run
 
-## Hpack.tla: the passive HPACK tables of both directions
+`cargo xtask explore dissector dissector-tls` completed every case below.
+The command uses the test profile, with assertions and overflow checks enabled.
+Times exclude compilation. These measured counts are not test assertions.
 
-Each direction's encoder sends header blocks: a literal with incremental
-indexing and a new name, one named by index 62 or 63, or a size update.
-Its endpoint decodes each (`hpack::Table::read_block`: insert, then evict
-to the maximum). The capture reads a block, cannot read it (and forgets
-the table), or misses bytes, which stops that direction. Entries are
-their sizes, in units where the smallest HPACK entry (32 bytes) is 2;
-the passive table keeps at most 7 (`hpack::MAX_TABLE`, 64 KiB; an entry
-costs its name and value plus `hpack::ENTRY_OVERHEAD`, 32), and maximums
-go up to 8, past it. The table's `unsure` flag, `forget` and `evict`,
-with the `>` that makes it sure again, are `PartialTable` in
-`dissect/http2.rs` lines 70-124 (the comparison at line 120).
+| Positive case | States | Transitions | Time |
+| --- | ---: | ---: | ---: |
+| HPACK, three blocks each way | 160,000 | 2,851,200 | 15.48 s |
+| HPACK, four blocks each way | 1,267,876 | 27,753,648 | 132.16 s |
+| Pairing, all sixteen methods without prefill | 151 each | 447 each | 0.77–0.95 ms each |
+| Pairing, all sixteen methods with prefill | 163 each | 464 each | 16.07–26.91 ms each |
+| Stream stop reader | 210,590 | 332,669 | 1.02 s |
+| Stream head reader | 201,492 | 310,467 | 1.08 s |
+| Stream close reader | 739 | 972 | 3.58 ms |
+| TLS with early and refused data | 14,219 | 27,742 | 0.58 s |
+| TLS through two updates | 10,274 | 19,864 | 0.40 s |
 
-| Property | States |
-| --- | --- |
-| `InStep` | at every index both tables hold, a read direction's passive table has the endpoint's entry; while it is sure, it holds every entry the endpoint holds |
-| `NeverFails` | a block the encoder could send and the capture read never fails |
+| Control | States | Transitions | Time | Verdict |
+| --- | ---: | ---: | ---: | --- |
+| HPACK omit unread notification | 4 | 4 | 0.11 ms | InStep |
+| HPACK omit gap notification | 5 | 5 | 0.02 ms | InStep |
+| Pairing omit request gap | 18 | 26 | 0.07 ms | FramedByItsRequest |
+| Pairing omit response gap | 9 | 12 | 0.03 ms | FramedByItsRequest |
+| Stream discard FIN | 9 | 9 | 0.04 ms | FinFinishesHeld |
+| Stream finish reset | 7 | 7 | 0.02 ms | OthersDiscardHeld |
+| Stream omit early gap | 39,075 | 57,581 | 288.20 ms | StopsAfterGap |
+| Stream keep reading after reset | 1,316 | 1,774 | 8.72 ms | ItemsAreMessages |
+| Stream keep alignment after reset | 1,316 | 1,774 | 8.35 ms | ItemsAreMessages |
+| Stream keep buffered bytes | 479 | 572 | 2.85 ms | NoJoinAcrossGap |
+| Stream keep placement at end | 86 | 90 | 0.35 ms | PointsOnlyIntoItsPacket |
+| Stream use last packet after capture end | 320 | 400 | 1.78 ms | PointsOnlyIntoItsPacket |
+| Stream omit early FIN | 260 | 322 | 1.16 ms | FinFinishesHeld |
+| TLS inner protocol drops gaps | 614 | 707 | 16.33 ms | NoSilentHole |
+| TLS inner protocol makes every end clean | 19 | 19 | 0.35 ms | InnerEndClean |
 
-The passive table may hold older entries its endpoint evicted, when
-inserts came while its maximum was not known (after a block it could not
-read). The encoder cannot name them, since the endpoint would refuse the
-block, so they never show in place of a header; `InStep` allows them.
+## Bounded parser proofs and remaining scope
 
-| Config | Setting | Result |
-| --- | --- | --- |
-| `Hpack_base` | three blocks each way | passes: 12,791,641 states generated, 301,512 distinct, depth 7 |
-| `Hpack_long_base` | four blocks each way | passes: 192,387,181 generated, 3,145,857 distinct, depth 9, 4 min 13 s |
-| `Hpack_without_strictsure` | sure again once one more smallest entry would fill the table exactly (`>=` in `evict`) | violates `InStep` (3 states): after a block not read, a size update to the smallest entry leaves an empty table sure while the endpoint holds one entry |
-| `Hpack_without_forgetunsure` | `forget` leaves the table sure | violates `InStep` (2 states) |
-| `Hpack_without_capunsure` | evicting past the cap leaves the table sure | violates `InStep` (5 states) |
-| `Hpack_without_unknownnameforgets` | a new entry whose name is not known is skipped and the table kept | violates `InStep` (4 states): every later entry sits one index off |
-| `Hpack_without_gapstops` | a gap resets the reader but not `Capture` (the direction reads on with its table) | violates `InStep` (2 states) |
+Files under `kani` remain compiled into production parser modules under
+`cfg(kani)`: `records.rs` checks TLS record consumption, `frames.rs` checks
+HTTP/2 framing and padding, `dns.rs` checks TCP length framing and reset,
+`find.rs` checks HTTP delimiter searches, and `place.rs` checks placement.
+Run an individual harness through
+`cargo xtask kani --bounded fictionet lib <harness>`. This mode permits one
+harness, four GiB and sixty seconds including compilation. The one-shot
+attempts for `a_reset_stops_tcp_only` and `padding_comes_off_exactly` both
+exhausted that time during compilation, before verification. Neither has a
+new verdict from this change. The remaining existing harnesses were not rerun
+after the common compilation exceeded the budget. No proof process was left
+running, and no harness or unwinding bound was weakened.
 
-## Pairing.tla: which request each HTTP/1 response answers
-
-The request direction queues each request's method; the response
-direction takes one per response, since a response to HEAD has no body and
-a 2xx to CONNECT starts a tunnel. Either direction may miss requests or
-responses, and the queue may fill. A response whose request is not known
-is shown without its body and stops its direction (`Http1State::ToClose`),
-unless it has no body under any method, a non-2xx with none, when the
-reader goes on to the next head (`read_head`, protocols/http1.rs 489-492);
-the model's `ReadResponse` takes either, and the responses after it stay
-unpaired.
-
-| Property | States |
-| --- | --- |
-| `FramedByItsRequest` | every response read is framed by the method of the request it answers, or by none |
-| `PairedWithoutLoss` | with nothing missed and the queue never full, every response is framed by its request's method |
-
-| Config | Setting | Result |
-| --- | --- | --- |
-| `Pairing_base` | three requests, a queue of two, one gap | passes: 1,032 generated, 760 distinct, depth 7 |
-| `Pairing_full_base` | four requests, a queue of one, two gaps | passes: 14,560 generated, 8,640 distinct, depth 9 |
-| `Pairing_without_markrequestgap` | `Http1::reset` before 834104fac: a missed request leaves no mark | violates `FramedByItsRequest` (5 states) |
-| `Pairing_without_forgetonresponsegap` | before 834104fac: missed responses leave the methods waiting | violates `FramedByItsRequest` (3 states) |
-| `Pairing_without_markfull` | `Methods::push` before 834104fac: a full queue drops its oldest method | violates `FramedByItsRequest` (4 states) |
-| `Pairing_without_noheadforgets` | a direction that read no head counts as one of requests | violates `FramedByItsRequest` (5 states) |
-| `Pairing_without_sticky` | the pairing is known again once Lost is passed | violates `FramedByItsRequest` (3 states) |
-| `Pairing_without_popeach` | a response leaves its method waiting | violates `PairedWithoutLoss` (5 states) |
-
-## Kani
-
-Each harness is a child module of the file whose function it proves
-(`kani/records.rs` in `protocols.rs`, `frames.rs` in
-`http2.rs`, `dns.rs` in `protocols/dns.rs`, `find.rs` in
-`protocols/http1.rs`, `place.rs` in `present.rs`), with Kani's overflow and bounds checks on every operation.
-"Takes something" below is the progress half of the `Decode` contract: a
-step that takes nothing and is not `Need` or `End` would make the driver
-loop.
-
-| Harness | Proves | Time |
-| --- | --- | --- |
-| `records_take_exactly_what_their_header_names` | for any 8 bytes, any payload left to skip, at EOF or not: one `TlsRecords` step takes at most its input and something unless it waits; a skip takes exactly what is left of the payload; a record is its header and exactly the length it names, or the header alone with the length left to skip when that is longer than the buffer and not all there; it waits only while the record is not all there | 0.32 s |
-| `records_take_something_from_a_full_buffer` | once the input fills the decoder's capacity, up to the 65,540 bytes a session reads ahead, a step always gives a record: the driver never finds it stuck at a full buffer | 16 s |
-| `frames_take_exactly_what_their_header_names` | the same for an HTTP/2 direction (`CaptureInputs::decode`) on any 11 bytes, before or after the preface; at EOF with payload left to skip it fails rather than waiting | 118 s |
-| `padding_comes_off_exactly` | `unpad` on any 4-byte DATA payload and flags: the payload itself without PADDED, else the bytes after the pad length short of exactly that many, or nothing when the pad is longer than the rest | 0.25 s |
-| `tcp_messages_take_exactly_what_their_length_names` | `Dns::next` on any 6 bytes of a TCP direction, with any skip, after a gap or not: after a gap it stops and takes nothing; otherwise as for records, by the two-byte length | 0.35 s |
-| `a_reset_stops_tcp_only` | after a gap a TCP direction stops; a datagram's decoder reads on | 0.05 s |
-| `a_resumed_search_finds_the_first_end` | `Http1::find`, resuming where an earlier search of the same growing buffer stopped, finds the same end of a head as a search from the first byte, on any 8 bytes | 9.9 s |
-| `an_item_points_only_at_its_own_bytes` | `Place::locate` for any run and any item of up to 3 bytes: it points into the run only at exactly the item's bytes, else gives a new buffer holding exactly them; a run with no offset never points | 2.9 s |
-
-No harness stubs a function, so `-Z stubbing` is not needed; each builds
-the production type and calls the production function. Each reports
-`VERIFICATION:- SUCCESSFUL` at 0b884a309. Each was also run once against a
-broken copy of its function (every harness in one run, the full-buffer
-one alone), and each failed for that break:
-
-| Broken function | Harness | Failed check |
-| --- | --- | --- |
-| `TlsRecords::decode` takes a record as oversized only past the whole buffer (`> MAX_BUFFER`) | `records_take_exactly_what_their_header_names` | `length <= MAX_BUFFER - 5 && len < 5 + length` |
-| the same | `records_take_something_from_a_full_buffer` | `a full buffer must give a record` |
-| `CaptureInputs::decode` skips half an oversized payload | `frames_take_exactly_what_their_header_names` | `frames.skip == length` |
-| `unpad` keeps the pad length byte | `padding_comes_off_exactly` | `data.is_none()`, `data.as_ptr() == payload.as_ptr() + 1` |
-| `Dns::next` takes a message as oversized only past the whole buffer | `tcp_messages_take_exactly_what_their_length_names` | `length <= MAX_BUFFER - 2 && len < 2 + length` |
-| `Dns::reset` leaves a TCP direction reading (the code before 9ce2440c9) | `a_reset_stops_tcp_only` | `stopped == tcp` |
-| `Http1::find` resumes at the end of the last search, not three bytes before it | `a_resumed_search_finds_the_first_end` | `found == first_end(..)` |
-| `Place::locate` checks only where an item starts | `an_item_points_only_at_its_own_bytes` | `delta + n <= at.len` |
-
-## The bugs, fixed
-
-Each has a test that failed before its fix and passes after.
-
-1. **Bytes decoded at the end of the capture pointed into a packet.** The
-   end of the capture shows no packet, yet bytes held from the last packet
-   were placed at their offsets in it; and a message a FIN completed, in a
-   later packet than its bytes, pointed into the FIN's packet. `apply` now
-   takes the packet it shows, none at the end, and an end clears the
-   packet run first (045b537eb). Tests:
-   `held_bytes_decoded_at_the_end_bring_their_own_buffer`,
-   `a_message_the_fin_completes_brings_its_own_buffer` (`mod.rs`). Models:
-   `Stream_without_shownpacket`, `Stream_without_clearatend`.
-2. **DNS over TCP read on after missing bytes.** Only the two-byte length
-   before each message marks where it starts; after a gap the next byte
-   was read as a length and what followed shown as a message. A TCP
-   direction now stops there (9ce2440c9). Test:
-   `lost_bytes_end_dns_over_tcp_in_their_direction` (`app.rs`). Model:
-   `Stream_without_stoponreset`; proof: `a_reset_stops_tcp_only`.
-3. **HTTP/1 responses were framed by the wrong request's method.** A gap
-   in the request direction dropped the requests it held from the queue,
-   a gap in the response direction left their methods waiting, and a 65th
-   waiting request dropped the oldest method; a response to a lost HEAD
-   then read the next response as its body. A missed request now leaves
-   Lost in the queue, a missed response makes the pairing unknown for
-   good, and a full queue marks its newest entry Lost (834104fac). Tests:
-   `responses_past_lost_requests_are_not_framed_by_the_wrong_method`,
-   `a_full_method_queue_does_not_shift_later_responses`
-   (`protocols/http1.rs`). Models: `Pairing_without_markrequestgap`,
-   `Pairing_without_forgetonresponsegap`, `Pairing_without_markfull`.
-4. **The decrypted stream was not told of records it did not get, and
-   ended cleanly after a cut record.** Early data under a key the key log
-   lacks comes before records that open, and the bytes after it were
-   joined to those before. A FIN inside a record, or after records that
-   did not open, ended the decrypted stream as finished. The stream is now
-   told the bytes are missing, and ends as truncated unless its records
-   ended whole and all opened (9fe091d0b). Tests:
-   `a_record_not_opened_leaves_a_gap_in_the_decrypted_stream`,
-   `a_fin_inside_a_record_does_not_end_the_decrypted_stream_cleanly`
-   (`capture_tests.rs`). Models: `Tls_without_markunopened`,
-   `Tls_without_wholeend`.
-5. **A FIN before the protocol was chosen never reached it.** A direction
-   that ended cleanly while the conversation was still choosing kept its
-   prefix, and the protocol the other direction chose got the prefix but
-   not the end: a message the FIN completed was never shown, and the
-   direction stayed waiting. The conversation now remembers the end and
-   passes it on after the prefix (71f61b9e4). Test:
-   `a_fin_before_the_choice_finishes_the_prefix_after_it`
-   (`conversation.rs`; before: no message shown). Model:
-   `Stream_without_endafterchoice`.
-6. **The decrypted stream got records an endpoint refuses.** Every opened
-   record that was not a handshake message or an alert went to the
-   protocol inside: application data under the handshake key, and other
-   content types such as heartbeat. The peer never reads either, so the
-   dissector could show a request the server never saw. Only application
-   data under an application key goes on now; the rest is a malformed
-   record (6fc3f7e3a). Test:
-   `only_application_data_reaches_the_decrypted_stream` (`tls.rs`;
-   before: the protocol inside read `h` from the handshake key's record).
-   Model: `Tls_without_appdataonly`.
-
-DNS framing moved from `Dns::decode` into `Dns::next` (4bd7a0b23) so the
-harness reaches it without the DNS parser behind each message.
-
-## What is left out
-
-- What messages say: the DNS parser, HTTP/1 header parsing (the lenient
-  head readers in `src/stdlib/protocols/http1.rs`), HPACK's grammar and
-  Huffman coding (`src/stdlib/protocols/hpack.rs`), gRPC, and the text
-  each item shows. `Stream.tla` takes a head as naming itself: HTTP/1
-  reading again after a gap is only as good as a head's first line is
-  told from other bytes (`lenient_bounds` checks the first line's shape,
-  so a text body's line of token characters before `GET` would read as a
-  method). And it takes the reader to find the next head at once, where
-  `Http1` finds it only at the next blank line and loses it when a cut
-  body comes first (the paragraph after the `Stream.tla` table).
-- The observer itself (`network/tcp*`), which `Stream.tla` takes as
-  delivering bytes in order with gaps and ends as its contract states.
-- `Stream.tla` follows one direction; the other shares only the choice
-  of protocol, which `OtherChooses` models. Read-ahead limits and refused
-  input are left out (a refused direction stops, as after a gap).
-- `Tls.tla` takes the keys as known from the start: the hellos and the
-  key log lookup are not in it, nor handshake messages cut across
-  records. Early data is never opened (the key log has no early secret).
-- HPACK sync is checked in `Hpack.tla` only. A Kani harness over
-  `PartialTable` against an endpoint `DynamicTable` (three blocks, entries
-  of 32 or 33 bytes) was still in symbolic execution after 19 minutes,
-  with the parser bypassed and in a two-block form too, and was dropped:
-  the table's `VecDeque` and `Arc` storage are beyond what CBMC gets
-  through here. The model has a cap where the code has `hpack::MAX_TABLE`
-  (64 KiB). HTTP/2 SETTINGS are not read by the passive table: it follows
-  the encoder's size updates, which bound the endpoint's table.
-- The Kani proofs cover the framing steps, not `Capture`,
-  `Http1` or `Tls` as a whole, whose state lives in strings, maps and
-  shared queues; the TLA+ models take those on.
+These bounded Rust checks do not compare against tshark or another external
+dissector. Real-peer comparisons are outside this change. No finite search
+claims correctness for arbitrary stream lengths or arbitrary peer behavior.

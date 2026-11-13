@@ -170,15 +170,7 @@ impl Registry {
     {
         let make: Arc<Make<D>> = Arc::new(make);
         self.register_protocol(name, matches, move |selection, _| {
-            Box::new(Pair {
-                dirs: make(selection).map(|d| Some(Observed::with_buffer(d, limit))),
-                make: make.clone(),
-                limit,
-                transport: selection.transport,
-                ports: selection.ports,
-                protocol: selection.protocol.map(str::to_owned),
-                alpn: selection.alpn.map(str::to_owned),
-            })
+            Box::new(Pair::with_factory(selection, limit, make.clone()))
         });
     }
 
@@ -270,7 +262,7 @@ where
 
 /// A registered decoder pair: one decoder for each direction of a stream,
 /// and the factory and selection that make new ones for each datagram.
-struct Pair<D: Present> {
+pub struct Pair<D: Present> {
     dirs: [Option<Observed<D>>; 2],
     make: Arc<Make<D>>,
     limit: usize,
@@ -278,6 +270,63 @@ struct Pair<D: Present> {
     ports: (u16, u16),
     protocol: Option<String>,
     alpn: Option<String>,
+}
+
+/// Retained state of a registered pair, excluding its fixed decoder factory.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct PairSnapshot<D: Present>
+where
+    D::Error: Clone + std::fmt::Debug + Eq + std::hash::Hash,
+{
+    dirs: [Option<super::ObservedSnapshot<D>>; 2],
+    limit: usize,
+    transport: Transport,
+    ports: (u16, u16),
+    protocol: Option<String>,
+    alpn: Option<String>,
+}
+
+impl<D: Present> Pair<D> {
+    /// Creates the same pair used by registry decoder registrations.
+    pub fn new(
+        selection: Selection<'_>,
+        limit: usize,
+        make: impl Fn(Selection<'_>) -> [D; 2] + Send + Sync + 'static,
+    ) -> Self {
+        Self::with_factory(selection, limit, Arc::new(make))
+    }
+
+    fn with_factory(selection: Selection<'_>, limit: usize, make: Arc<Make<D>>) -> Self {
+        let dirs = make(selection).map(|d| Some(Observed::with_buffer(d, limit)));
+        Self {
+            dirs,
+            make,
+            limit,
+            transport: selection.transport,
+            ports: selection.ports,
+            protocol: selection.protocol.map(str::to_owned),
+            alpn: selection.alpn.map(str::to_owned),
+        }
+    }
+
+    /// Copies both readers and all retained selection metadata.
+    pub fn exploration_key(&self) -> PairSnapshot<D>
+    where
+        D: Clone,
+        D::Error: Clone + std::fmt::Debug + Eq + std::hash::Hash,
+    {
+        PairSnapshot {
+            dirs: self
+                .dirs
+                .each_ref()
+                .map(|dir| dir.as_ref().map(Observed::exploration_key)),
+            limit: self.limit,
+            transport: self.transport,
+            ports: self.ports,
+            protocol: self.protocol.clone(),
+            alpn: self.alpn.clone(),
+        }
+    }
 }
 
 impl<D: Present + Send> Protocol for Pair<D>
